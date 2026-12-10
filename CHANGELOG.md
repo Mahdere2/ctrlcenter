@@ -190,6 +190,9 @@ here.
 
 ### Fixed
 
+- **The documentation search button has a consistent accessible name.**
+  Its keyboard shortcut stays visible on desktop without becoming part
+  of the button label. (#887)
 - **Larger tap targets on a phone**: Upcoming's View calendar, each of a
   feed's headlines and each bookmark are a finger's 44px, where they were
   16, 20 and 32. A larger screen is unchanged. (#819)
