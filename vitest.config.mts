@@ -11,6 +11,10 @@ export default defineConfig({
     // Every test's temporary folders go in one per run, removed at its end
     // (#820).
     globalSetup: ["./vitest.global-setup.ts"],
+    // What a test logs is shown only when it fails. The app's own log lines
+    // from passing tests were ~2,000 of `npm test`'s ~2,100, which buried a
+    // failure and filled the context of every run that read the gate.
+    silent: "passed-only",
     // Two projects, one `npm test` (#289): logic and route handlers run in
     // plain Node; component tests (*.test.tsx) get a jsdom document.
     projects: [
