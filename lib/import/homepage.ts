@@ -51,7 +51,6 @@ const WIDGETS: Record<string, ServiceId> = {
   immich: "immich",
   audiobookshelf: "audiobookshelf",
   lidarr: "lidarr",
-  readarr: "readarr",
   prowlarr: "prowlarr",
   transmission: "transmission",
   deluge: "deluge",

@@ -23,8 +23,8 @@ what's up, and find out what needs you.
   Home, Nginx Proxy Manager, Sonarr, Radarr, qBittorrent and Gluetun. A card
   each for
   <!-- lite-integrations -->**Pi-hole, Uptime Kuma, Speedtest Tracker,
-  Glances, Beszel, Scrutiny, Immich, Audiobookshelf, Lidarr, Readarr,
-  Prowlarr, Transmission and Deluge**<!-- /lite-integrations -->.
+  Glances, Beszel, Scrutiny, Immich, Audiobookshelf, Lidarr, Prowlarr,
+  Transmission and Deluge**<!-- /lite-integrations -->.
 - **Fits your household.** Accounts with two-factor and passkeys, several
   boards, a kiosk for the tablet on the wall, and your own sign-in provider if
   you have one.

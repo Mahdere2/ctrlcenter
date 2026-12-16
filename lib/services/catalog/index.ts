@@ -14,7 +14,6 @@ import { pihole } from "./pihole";
 import { beszel } from "./beszel";
 import { immich } from "./immich";
 import { lidarr } from "./lidarr";
-import { readarr } from "./readarr";
 import { prowlarr } from "./prowlarr";
 import { transmission } from "./transmission";
 import { deluge } from "./deluge";
@@ -34,7 +33,6 @@ export const LITE_IDS = [
   "immich",
   "audiobookshelf",
   "lidarr",
-  "readarr",
   "prowlarr",
   "transmission",
   "deluge",
@@ -46,7 +44,6 @@ const WRITTEN = {
   beszel,
   immich,
   lidarr,
-  readarr,
   prowlarr,
   transmission,
   deluge,

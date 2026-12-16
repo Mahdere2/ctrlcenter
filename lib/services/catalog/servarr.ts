@@ -1,6 +1,6 @@
-// What the Servarr family's lite entries share (#755): Lidarr and Readarr
-// speak the same API (v1) and are read the same way. Not a definition of
-// its own.
+// What the Servarr family's lite entries share (#755): the Servarr API
+// (v1), as Lidarr speaks it, read the same way for each (Readarr's went
+// with it, #1129). Not a definition of its own.
 import type { LiteDefinitionInput } from "./schema";
 
 export const servarr = {

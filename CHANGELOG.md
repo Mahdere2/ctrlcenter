@@ -12,6 +12,14 @@ here.
 
 ## [Unreleased]
 
+### Removed
+
+- **The Readarr integration**, as Readarr's project has ended upstream. A
+  Readarr entry already in `config.yaml` is skipped as the file loads, so
+  nothing else changes: its card goes, and the next save in the admin
+  leaves the entry out, keeping the file as it was in `config.yaml.bak`.
+  (#1129)
+
 ### Fixed
 
 - **An icon whose light or dark version won't load shows its usual

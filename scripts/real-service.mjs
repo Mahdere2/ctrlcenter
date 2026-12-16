@@ -60,8 +60,6 @@ const servarr = (image, port) => ({
 export const RECIPES = {
   prowlarr: servarr("ghcr.io/linuxserver/prowlarr:latest", 9696),
   lidarr: servarr("ghcr.io/linuxserver/lidarr:latest", 8686),
-  // No Readarr: its project was retired in 2025, and no current image runs
-  // on amd64 (linuxserver's develop tag has none).
   transmission: {
     image: "ghcr.io/linuxserver/transmission:latest",
     port: 9091,
@@ -141,7 +139,6 @@ export const RECIPES = {
 // The catalogue's services with no recipe, and why: their pages say they
 // haven't been checked against a running one. Each wants a way in.
 export const UNCHECKED = {
-  readarr: "its project was retired in 2025, and no current image runs on amd64",
   uptimekuma: "its status page has to be made in its own UI (a socket.io session) first",
   immich: "it needs its database and cache containers, and an admin signed up first",
   speedtest: "its API token is made in its own UI",

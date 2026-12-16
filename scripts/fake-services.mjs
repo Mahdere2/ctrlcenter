@@ -1248,8 +1248,6 @@ function liteBody(service, bare, json, now) {
       return undefined;
     case "lidarr":
       return servarrLite(bare, "2.9.6.4552", 3, 128, [{ source: "IndexerCheck", type: "warning", message: "No indexers available with RSS sync enabled" }]);
-    case "readarr":
-      return servarrLite(bare, "0.4.10.2734", 0, 42, []);
     case "prowlarr":
       if (bare === "/api/v1/system/status") return { version: "1.30.2.4939" };
       if (bare === "/api/v1/indexer") return Array.from({ length: 9 }, (_, i) => ({ id: i + 1, enable: i !== 8 }));
@@ -1380,7 +1378,6 @@ function liteService(service, req, res, bare, now) {
       beszel: h.authorization === BESZEL_TOKEN,
       immich: h["x-api-key"] === FAKE_KEY,
       lidarr: h["x-api-key"] === FAKE_KEY,
-      readarr: h["x-api-key"] === FAKE_KEY,
       prowlarr: h["x-api-key"] === FAKE_KEY,
       transmission: basicOk(h),
       deluge: /(?:^|;\s*)_session_id=fake-deluge/.test(h.cookie ?? ""),
@@ -1401,7 +1398,6 @@ const LITE_SERVICES = new Set([
   "beszel",
   "immich",
   "lidarr",
-  "readarr",
   "prowlarr",
   "transmission",
   "deluge",
@@ -1736,7 +1732,6 @@ export function fakeIntegrations(base) {
     row("immich", "immich", "", key),
     row("audiobookshelf", "audiobookshelf", "", key),
     row("lidarr", "lidarr", "", key),
-    row("readarr", "readarr", "", key),
     row("prowlarr", "prowlarr", "", key),
     row("transmission", "transmission", "", login),
     row("deluge", "deluge", "", key),
