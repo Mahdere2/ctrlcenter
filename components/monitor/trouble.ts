@@ -10,6 +10,7 @@ import { serviceState } from "@/lib/monitor-state";
 import { troubleLine } from "@/lib/service-errors";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { tileContent } from "./glances";
+import { LITE_IDS, type LiteServiceId } from "@/lib/services/catalog";
 
 // Why it's on the list, which orders it there: a tripped VPN guard first,
 // then TrueNAS's own alerts, what can't be reached, a red tile's trouble,
@@ -34,6 +35,10 @@ export const stopsDownloads = (message: string): boolean => STOPS_DOWNLOADS.some
 // `down` is red (the deck's "Attention needed", the Overview's bad), `warn`
 // amber.
 export type Trouble = { kind: TroubleKind; tone: "down" | "warn"; message: string };
+
+// An entry of a lighter integration, whose snapshot is the engine's.
+const LITE = new Set<string>(LITE_IDS);
+const isLite = (e: MonitorEntry): e is Extract<MonitorEntry, { type: LiteServiceId }> => LITE.has(e.type);
 
 // The names an errored-torrent problem gives, past which it counts.
 const ERRORED_NAMED = 2;
@@ -63,6 +68,9 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
   if (e.type === "sonarr" || e.type === "radarr")
     for (const h of e.data.health)
       if (h.type === "warning" && stopsDownloads(h.message)) out.push({ kind: "health", tone: "warn", message: h.message });
+  // A lighter integration's amber rules (#1131's try-out): downloads
+  // paused, a provider resting. Its red ones turn its tile red, below.
+  if (isLite(e)) for (const t of e.data.trouble) if (t.warn) out.push({ kind: "health", tone: "warn", message: t.text });
   // Whatever else turned its tile red, in its own words.
   const tile = tileContent(e, now, "admin");
   if (tile.alert && tile.trouble) out.push({ kind: "tile", tone: "down", message: tile.trouble });

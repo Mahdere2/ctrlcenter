@@ -1279,7 +1279,7 @@ function liteBody(service, bare, json, now, query = new URLSearchParams()) {
     case "tdarr":
       if (bare === "/api/v2/status") return { status: "good", version: "2.27.02" };
       if (bare === "/api/v2/cruddb" && json?.data?.docID === "statistics")
-        return { _id: "statistics", totalFileCount: 4821, totalTranscodeCount: 1377, totalHealthCheckCount: 4790, DBQueue: 12 };
+        return { _id: "statistics", totalFileCount: 4821, totalTranscodeCount: 1377, totalHealthCheckCount: 4790, sizeDiff: 312.4, DBQueue: 0 };
       return undefined;
     case "syncthing":
       if (bare === "/rest/system/version") return { version: "v1.29.2" };

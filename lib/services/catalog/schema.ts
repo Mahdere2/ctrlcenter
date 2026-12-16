@@ -97,11 +97,15 @@ const field = z.object({
 
 // A health rule: when its test passes, the service needs a look, and `says`
 // is the sentence shown for it: "{n}" is the value read, and "{one|many}"
-// picks by it ("{n} {drive is|drives are} failing").
+// picks by it ("{n} {drive is|drives are} failing"). `warn` makes it amber,
+// worth a look, rather than red, needing fixing: what's often chosen or
+// passes by itself (downloads paused, a provider resting), as an *arr's
+// warnings are (#1131's try-out). Its alert goes out the same.
 const health = z.object({
   ...measure,
   test,
   says: z.string().min(1).max(80),
+  warn: z.boolean().default(false),
 });
 
 // Where the credentials go. `key` and `user`/`password` name the

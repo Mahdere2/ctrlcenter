@@ -1,5 +1,6 @@
 // Changedetection.io (#1131): its API, with the key in a header (API
-// access is on by default).
+// access is on by default). A failing watch is amber (a page that's down
+// for a while is common), said by its rule rather than a field as well.
 import { defineLite } from "./schema";
 
 export const changedetection = defineLite({
@@ -24,7 +25,8 @@ export const changedetection = defineLite({
   fields: [
     { label: "Watching", from: "info", path: "$.watch_count" },
     { label: "Changed", from: "watches", path: "$.*", reduce: "count", where: [".viewed == false", ".last_changed > 0"] },
-    { label: "Failing", from: "watches", path: "$.*", reduce: "count", where: ".last_error != false" },
   ],
-  health: [{ from: "watches", path: "$.*", reduce: "count", where: ".last_error != false", test: "> 0", says: "{n} {watch is|watches are} failing" }],
+  health: [
+    { from: "watches", path: "$.*", reduce: "count", where: ".last_error != false", test: "> 0", says: "{n} {watch is|watches are} failing", warn: true },
+  ],
 });

@@ -181,6 +181,15 @@ describe("a lighter integration's tile", () => {
     expect(g.alert).toBeUndefined();
     expect(g.calm).toBeUndefined();
   });
+  // #1131's try-out: a pause read "needs fixing" in red.
+  it("says an amber rule's trouble without raising it, and a red one's beside it", () => {
+    const paused = { rule: 0, text: "Downloads are paused", warn: true as const };
+    const amber = liteGlance({ fields, share: null, trouble: [paused] });
+    expect(amber.lines).toEqual(["Downloads are paused", "Down 1"]);
+    expect(amber.alert).toBeUndefined();
+    const g = liteGlance({ fields, share: null, trouble: [paused, { rule: 1, text: "1 monitor is down" }] });
+    expect(g).toMatchObject({ alert: true, trouble: "1 monitor is down", lines: ["Downloads are paused", "1 monitor is down", "Down 1"] });
+  });
 });
 
 // #986: the transcode count was put beside the top stream's viewer, so

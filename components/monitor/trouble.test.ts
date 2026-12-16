@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { MonitorEntry } from "@/lib/monitor";
-import { stopsDownloads, worthALook } from "./trouble";
+import { integrationTrouble, stopsDownloads, worthALook } from "./trouble";
 import { GLANCES, PUBLIC_GLANCES } from "./glances";
 
 // #804: the *arr warnings that mean nothing can be fetched, and the card's
@@ -26,6 +26,33 @@ describe("an *arr's warnings", () => {
     const g = GLANCES.sonarr(d, Date.parse("2026-11-14T12:00:00Z"));
     expect(g.lines.at(-1)).toBe("1 warning");
     expect(g.alert).toBe(false);
+  });
+});
+
+// #1131's try-out: a SABnzbd paused on purpose read "needs fixing" in red.
+describe("a lighter integration's amber rule", () => {
+  const NOW = Date.parse("2026-11-14T12:00:00Z");
+  const sab = (trouble: { rule: number; text: string; warn?: true }[]): MonitorEntry =>
+    ({
+      id: "sab",
+      type: "sabnzbd",
+      label: "SABnzbd",
+      configured: true,
+      enabled: true,
+      urlSet: true,
+      actionsAllowed: false,
+      error: null,
+      at: NOW,
+      data: { fields: [{ label: "Down", value: "0 B/s", number: 0 }], share: null, trouble },
+    }) as unknown as MonitorEntry;
+
+  it("is worth a look, and a red one beside it isn't only that", () => {
+    expect(integrationTrouble(sab([{ rule: 0, text: "Downloads are paused", warn: true }]), NOW)).toEqual([
+      { kind: "health", tone: "warn", message: "Downloads are paused" },
+    ]);
+    expect(worthALook(sab([{ rule: 0, text: "Downloads are paused", warn: true }]), NOW)).toBe(true);
+    expect(worthALook(sab([{ rule: 0, text: "Downloads are paused", warn: true }, { rule: 1, text: "A disk is failing" }]), NOW)).toBe(false);
+    expect(integrationTrouble(sab([]), NOW)).toEqual([]);
   });
 });
 

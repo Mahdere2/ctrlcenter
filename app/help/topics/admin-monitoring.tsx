@@ -215,8 +215,9 @@ export function Integrations() {
         <P>
           Everything updates live while the tab is open: every few
           seconds for the busiest services (Plex, Jellyfin, Tautulli,
-          qBittorrent), up to
-          half a minute for the slower ones (TrueNAS, Sonarr, Radarr).
+          qBittorrent), every half a minute for the slower ones (TrueNAS,
+          Sonarr, Radarr), and every five minutes for what changes slowly
+          (Scrutiny, Immich, Komga, Changedetection.io, Speedtest Tracker).
         </P>
       </Part>
       <Part title="Lighter integrations">
@@ -226,8 +227,10 @@ export function Integrations() {
           card with up to four of its numbers, the same test-connection
           button, a red ring and a line on the deck&apos;s list when it
           reports a problem (a system down, a drive failing its checks,
-          blocking turned off), and an alert for that if you turn it on in
-          its <strong>Alerts</strong> settings. They have no page of their
+          blocking turned off), amber for what&apos;s often chosen or
+          passes by itself (downloads paused, a subtitle provider resting),
+          and an alert for either if you turn it on in its{" "}
+          <strong>Alerts</strong> settings. They have no page of their
           own: <strong>Open</strong> takes you to the service itself, in a
           new tab, at your app&apos;s address for it when there&apos;s one
           (the app at the same host and port, or named for it), since the address

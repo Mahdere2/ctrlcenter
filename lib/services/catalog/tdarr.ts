@@ -11,7 +11,7 @@ export const tdarr = defineLite({
   tagline: "Transcoding",
   icon: "tdarr",
   group: "Media",
-  intro: "How many files it has transcoded and checked, the files it knows, and what's waiting in its queue.",
+  intro: "How many files it has transcoded and checked, the files it knows, and the space it has saved.",
   placeholder: "http://192.168.1.10:8265",
   credentials: "apiKey",
   keyOptional: true,
@@ -33,7 +33,8 @@ export const tdarr = defineLite({
     { label: "Transcoded", from: "stats", path: "$.totalTranscodeCount", format: "compact" },
     { label: "Health checked", from: "stats", path: "$.totalHealthCheckCount", format: "compact" },
     { label: "Files", from: "stats", path: "$.totalFileCount", format: "compact" },
-    { label: "Queued", from: "stats", path: "$.DBQueue" },
+    // In gigabytes. (Its `DBQueue` is its database's queue, not its files'.)
+    { label: "Space saved", from: "stats", path: "$.sizeDiff", format: "bytes", scale: 1e9 },
   ],
   health: [{ from: "status", path: "$.status", test: '!= "good"', says: "Its server says it isn't well" }],
 });

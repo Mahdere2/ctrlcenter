@@ -178,7 +178,10 @@ Object.assign(RECIPES, {
     setup: async (_, url) => {
       await post(`${url}/api/v1/claim`, {}, { "X-Komga-Email": "ctrlcenter@example.com", "X-Komga-Password": PASS });
       const made = await post(`${url}/api/v2/users/me/api-keys`, { comment: "ctrlcenter" }, basic("ctrlcenter@example.com", PASS));
-      return { key: made.key };
+      // Its answers don't say its version, and its image's label is its
+      // base's (Ubuntu's "26.04"): its actuator does.
+      const info = await fetch(`${url}/actuator/info`, { headers: { "X-API-Key": made.key } }).then((r) => r.json());
+      return { key: made.key, version: info?.build?.version };
     },
   },
   tdarr: {
@@ -295,9 +298,9 @@ async function main(args) {
         REAL_USER: login.user ?? "",
         REAL_PASS: login.pass ?? "",
         REAL_IMAGE: recipe.image,
-        // What the image says it is, for a service whose answers don't say
-        // (linuxserver's build suffix left off).
-        REAL_IMAGE_VERSION: spawnSync("docker", ["image", "inspect", "--format", '{{ index .Config.Labels "org.opencontainers.image.version" }}', recipe.image], { encoding: "utf8" })
+        // What the service or its image says it is, for a service whose
+        // answers don't say (linuxserver's build suffix left off).
+        REAL_IMAGE_VERSION: login.version ?? spawnSync("docker", ["image", "inspect", "--format", '{{ index .Config.Labels "org.opencontainers.image.version" }}', recipe.image], { encoding: "utf8" })
           .stdout.trim()
           .replace(/(-r\d+)?-ls\d+$/, "")
           .replace(/^v(?=\d)/, ""),

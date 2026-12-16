@@ -11,7 +11,7 @@
 // type, each with its own id.
 
 import { LITE_CATALOG, LITE_IDS, type LiteServiceId } from "./catalog";
-import { sayRule } from "./catalog/schema";
+import { lowerFirst, sayRule } from "./catalog/schema";
 
 // The full integrations: each its own client, glance and page. Those of a
 // group (MONITOR_GROUPS) are listed in this order.
@@ -498,7 +498,7 @@ function liteMeta(id: LiteServiceId): ServiceMeta {
       {
         id: LITE_HEALTH_CONDITION,
         label: `${d.label} reports a problem`,
-        hint: `${d.health.map((h) => sayRule(h.says, null)).join("; ")}. Cleared when it no longer does.`,
+        hint: `${d.health.map((h, i) => (i === 0 ? sayRule(h.says, null) : lowerFirst(sayRule(h.says, null)))).join("; ")}. Cleared when it no longer does.`,
       },
     ];
   }

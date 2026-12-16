@@ -35,7 +35,8 @@ import type { ResolvedIntegration } from "./resolve";
 export type LiteSnapshot = {
   fields: { label: string; value: string | null; number: number | null }[];
   share: number | null;
-  trouble: { rule: number; text: string }[];
+  // `warn`: an amber rule's (the definition's `warn`), worth a look.
+  trouble: { rule: number; text: string; warn?: true }[];
   // The health rules whose request didn't answer this time: neither
   // tripped nor clear.
   unread?: number[];
@@ -161,7 +162,7 @@ export function mapLiteSnapshot(def: LiteDefinition, replies: Record<string, unk
     const test = parseTest(rule.test);
     if ("error" in test || !passes(test, value)) continue;
     const n = asNumber(value);
-    trouble.push({ rule: index, text: sayRule(rule.says, n !== null ? grouped.format(n) : String(value)) });
+    trouble.push({ rule: index, text: sayRule(rule.says, n !== null ? grouped.format(n) : String(value)), ...(rule.warn ? { warn: true as const } : {}) });
   }
   const head = def.fields[0];
   const headNumber = fields[0].number;

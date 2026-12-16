@@ -27,9 +27,10 @@ export const nzbget = defineLite({
   fields: [
     // In bytes a second.
     { label: "Down", from: "status", path: "$.result.DownloadRate", format: "rate" },
-    { label: "In the queue", from: "groups", path: "$.result[*]", reduce: "count" },
-    { label: "Left", from: "status", path: "$.result.RemainingSizeMB", format: "bytes", scale: 1024 ** 2 },
+    // Free space before the rest, as a pause's line takes the last one's place.
     { label: "Free space", from: "status", path: "$.result.FreeDiskSpaceMB", format: "bytes", scale: 1024 ** 2 },
+    { label: "Left", from: "status", path: "$.result.RemainingSizeMB", format: "bytes", scale: 1024 ** 2 },
+    { label: "In the queue", from: "groups", path: "$.result[*]", reduce: "count" },
   ],
-  health: [{ from: "status", path: "$.result.DownloadPaused", test: "== true", says: "Downloads are paused" }],
+  health: [{ from: "status", path: "$.result.DownloadPaused", test: "== true", says: "Downloads are paused", warn: true }],
 });

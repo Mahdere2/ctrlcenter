@@ -408,16 +408,17 @@ export const GLANCES: {
 // A lite integration's tile (#755): its first field as the headline, with a
 // ring when that's a percentage, the rest as lines, and what its health
 // rules found ahead of them. The same for every audience: the fields are
-// what the definition chose to show. Its trouble is an `alert`, which puts
-// it on the deck's list, its ring and the Overview, but `calm`: the
-// headline is often the good number ("7 up" beside "1 monitor is down"),
-// and drawn red it read as an alarm across a room.
+// what the definition chose to show. A red rule's trouble is an `alert`,
+// which puts it on the deck's list, its ring and the Overview, but `calm`:
+// the headline is often the good number ("7 up" beside "1 monitor is
+// down"), and drawn red it read as an alarm across a room. An amber rule's
+// (`warn`) is a line here, and worth a look there (trouble.ts).
 export function liteGlance(d: LiteSnapshot): Glance {
   const [head, ...rest] = d.fields;
-  const texts = d.trouble.map((t) => t.text);
-  const trouble = texts.length === 0 ? undefined : texts.length === 1 ? texts[0] : `${texts[0]} (and ${texts.length - 1} more)`;
+  const red = d.trouble.filter((t) => !t.warn).map((t) => t.text);
+  const trouble = red.length === 0 ? undefined : red.length === 1 ? red[0] : `${red[0]} (and ${red.length - 1} more)`;
   const lines = [
-    ...texts.map(line),
+    ...d.trouble.map((t) => line(t.text)),
     ...rest.filter((f) => f.value !== null).map((f) => line(`${f.label} ${f.value}`)),
   ].slice(0, 3);
   // The headline's unit goes to its caption, so the number fits its badge:

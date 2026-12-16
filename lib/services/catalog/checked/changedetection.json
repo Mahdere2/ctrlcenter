@@ -7,14 +7,7 @@
   "untried": [],
   "replies": {
     "info": {
-      "checking_now": [
-        {
-          "uuid": "1885d600-fcc9-4576-8245-4b26cba5d03c",
-          "title": "https://news.ycombinator.com/",
-          "url": "https://news.ycombinator.com/",
-          "running_seconds": 2
-        }
-      ],
+      "checking_now": [],
       "fetch_workers": 5,
       "all_muted": false,
       "all_paused": false,
@@ -33,31 +26,31 @@
       ],
       "queue_size": 0,
       "tag_count": 2,
-      "uptime": 2.71,
+      "uptime": 3.09,
       "version": "0.71.3",
       "watch_count": 2
     },
     "watches": {
-      "1885d600-fcc9-4576-8245-4b26cba5d03c": {
+      "d19331c4-07cb-4fc6-aadd-d449b74be79f": {
         "last_changed": 0,
-        "last_checked": 1797434382,
+        "last_checked": 1797438963,
         "last_error": false,
         "link": "https://news.ycombinator.com/",
         "notification_muted": false,
         "open_link": "https://news.ycombinator.com/",
-        "page_title": null,
+        "page_title": "Hacker News",
         "paused": false,
         "processor": "text_json_diff",
         "tags": [
-          "573634dc-bfee-47d4-995b-48722888b2b4"
+          "ab059385-53dc-47ff-933f-996e11db0688"
         ],
         "title": null,
         "url": "https://news.ycombinator.com/",
         "viewed": false
       },
-      "0e0feaea-c888-4b65-b332-87fb73e4b434": {
+      "8fa5777c-a067-46bd-8fc5-d8303b6c7e1c": {
         "last_changed": 0,
-        "last_checked": 1797434382,
+        "last_checked": 1797438963,
         "last_error": false,
         "link": "https://changedetection.io/CHANGELOG.txt",
         "notification_muted": false,
@@ -66,7 +59,7 @@
         "paused": false,
         "processor": "text_json_diff",
         "tags": [
-          "2af4e2a6-1f8d-4951-afb2-3265de4d967c"
+          "3d3b3336-bef0-4c85-8f68-865b375e6981"
         ],
         "title": null,
         "url": "https://changedetection.io/CHANGELOG.txt",
