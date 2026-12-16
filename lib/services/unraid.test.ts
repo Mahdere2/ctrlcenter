@@ -119,6 +119,13 @@ describe("reading the array", () => {
     expect(disks.map((d) => d.name)).toEqual(["parity", "cache", "cache2"]);
   });
 
+  // The review of #1133: a disabled data disk since pulled went from the
+  // page, the card and its alert, though it's the worst a disk can be.
+  it("keeps a disabled data disk that's been pulled", () => {
+    const { disks } = mapUnraidArray(arrayOf({ disks: [disk("disk3", "DATA", { device: "", status: "DISK_NP_DSBL" })] }));
+    expect(disks.find((d) => d.name === "disk3")).toMatchObject({ problem: "disabled and missing" });
+  });
+
   it("names disks as Unraid's pages do", () => {
     expect(["disk12", "parity2", "cache", "nvme_pool", "fast2"].map(diskLabel)).toEqual(["Disk 12", "Parity 2", "Cache", "Nvme_pool", "Fast 2"]);
   });
@@ -379,6 +386,9 @@ describe("an Unraid that answers otherwise", () => {
   it("names a refused key, an address with no API, a page that isn't it, and a redirect that lost the request", async () => {
     answer({ UnraidArray: { status: 401, body: { message: "Unauthorized" } } });
     expect(await probeUnraid(cfg)).toEqual({ ok: false, error: INVALID_KEY });
+    // A 403 that says why: the key lacks a permission, and isn't wrong.
+    answer({ UnraidArray: { status: 403, body: { errors: [{ message: "Forbidden resource", extensions: { code: "FORBIDDEN" } }] } } });
+    expect(await probeUnraid(cfg)).toMatchObject({ ok: false, error: expect.stringMatching(/^The API key can't read the array/) });
     answer({ UnraidArray: { status: 404, body: { message: "Cannot POST /graphql" } } });
     expect(await probeUnraid(cfg)).toEqual({ ok: false, error: NO_API });
     answer({ UnraidArray: { body: "<!doctype html><title>Login</title>" } });

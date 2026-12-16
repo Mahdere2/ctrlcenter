@@ -450,6 +450,9 @@ describe("Unraid on the deck", () => {
     const n = (e.data as { notifications: { unread: Record<string, number> } }).notifications;
     n.unread = { alert: 1, warning: 3, info: 900, total: 904 };
     expect(deckTrouble([e]).problems.map((p) => [p.tone, p.message])).toEqual([["down", "1 more unread alert in Unraid"]]);
+    // Counted as the notifications they are, not as one line (#1133's review).
+    n.unread = { alert: 3, warning: 1, info: 900, total: 904 };
+    expect(deckTrouble([e]).alerts).toEqual([{ type: "unraid", count: 3 }]);
     n.unread = { alert: 0, warning: 3, info: 900, total: 903 };
     expect(deckTrouble([e]).problems.map((p) => [p.tone, p.message])).toEqual([
       ["warn", "Disk 2 is hot (51 C)"],

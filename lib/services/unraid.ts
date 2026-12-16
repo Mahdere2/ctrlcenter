@@ -239,8 +239,6 @@ async function graphql<T extends Record<string, unknown>>(
     cfg.allowInsecureTls && base.startsWith("https:")
       ? await insecureHttpsRequest(url, init, SERVICE_MAX_BYTES, timeoutMs)
       : await serviceRequest(url, init, SERVICE_MAX_BYTES, timeoutMs).then(({ res, text }) => ({ status: res.status, ok: res.ok, text }));
-  if (status === 401 || status === 403) throw new ServiceError(INVALID_KEY);
-  if (status === 404) throw new ServiceError(NO_API);
   type Body = { data?: unknown; errors?: unknown };
   let body: Body | null = null;
   try {
@@ -249,11 +247,15 @@ async function graphql<T extends Record<string, unknown>>(
   } catch {
     // Not JSON: said below.
   }
+  const errors = (Array.isArray(body?.errors) ? (body.errors as unknown[]) : []).filter((e): e is GraphqlError => !!e && typeof e === "object");
+  // A refusal says why where it can: a key that lacks a permission is told
+  // which, rather than that it's wrong.
+  if (status === 401 || status === 403) throw errors.length > 0 ? refusal(errors[0], doc, base) : new ServiceError(INVALID_KEY);
+  if (status === 404) throw new ServiceError(NO_API);
   if (!body) {
     throwForStatus({ status, ok });
     throw new ServiceError(NOT_API);
   }
-  const errors = (Array.isArray(body.errors) ? body.errors : []).filter((e): e is GraphqlError => !!e && typeof e === "object");
   const data = body.data && typeof body.data === "object" && !Array.isArray(body.data) ? (body.data as T) : null;
   // An action's any error is its failure: none of it is optional.
   const failed = errors.length > 0 && (WRITES.has(doc) || Object.values(data ?? {}).some((v) => v === null));
@@ -310,13 +312,16 @@ type RawDisk = Record<string, unknown>;
 
 // An empty slot: one Unraid keeps for a disk not assigned, such as a
 // second parity disk never added (DISK_NP_DSBL there). Its API leaves out a
-// slot with no device already; this keeps it so.
-const emptySlot = (d: RawDisk, status: string) => !text(d.device, 40) && (status === "DISK_NP" || status === "DISK_NP_DSBL");
+// slot with no device already; this keeps it so. A data or cache disk's
+// DISK_NP_DSBL is a disabled disk since pulled, its contents emulated: the
+// worst a disk can be, and kept.
+const emptySlot = (d: RawDisk, status: string, kind: UnraidDiskKind) =>
+  !text(d.device, 40) && (status === "DISK_NP" || (status === "DISK_NP_DSBL" && kind === "parity"));
 
 function mapDisk(d: RawDisk, kind: UnraidDiskKind): UnraidDisk | null {
   const name = text(d.name, 40);
   const status = text(d.status, 40) || "UNKNOWN";
-  if (!name || emptySlot(d, status)) return null;
+  if (!name || emptySlot(d, status, kind)) return null;
   const temp = num(d.temp);
   return {
     id: text(d.id, 300) || name,

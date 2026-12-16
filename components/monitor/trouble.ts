@@ -36,7 +36,9 @@ export const stopsDownloads = (message: string): boolean => STOPS_DOWNLOADS.some
 
 // `down` is red (the deck's "Attention needed", the Overview's bad), `warn`
 // amber.
-export type Trouble = { kind: TroubleKind; tone: "down" | "warn"; message: string };
+// `count`: how many it stands for, where one line says several ("2 more
+// unread alerts in Unraid"); one when unset.
+export type Trouble = { kind: TroubleKind; tone: "down" | "warn"; message: string; count?: number };
 
 // An entry of a lighter integration, whose snapshot is the engine's.
 const LITE = new Set<string>(LITE_IDS);
@@ -65,8 +67,8 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
     // Those counted, but further back than the latest it read: said by count.
     const alerts = unread.alert - notices.filter((n) => n.level === "alert").length;
     const warnings = unread.warning - notices.filter((n) => n.level === "warning").length;
-    if (alerts > 0) out.push({ kind: "alert", tone: "down", message: `${alerts} more unread alert${alerts === 1 ? "" : "s"} in Unraid` });
-    if (warnings > 0) out.push({ kind: "alert", tone: "warn", message: `${warnings} more unread warning${warnings === 1 ? "" : "s"} in Unraid` });
+    if (alerts > 0) out.push({ kind: "alert", tone: "down", message: `${alerts} more unread alert${alerts === 1 ? "" : "s"} in Unraid`, count: alerts });
+    if (warnings > 0) out.push({ kind: "alert", tone: "warn", message: `${warnings} more unread warning${warnings === 1 ? "" : "s"} in Unraid`, count: warnings });
   }
   // A client's errored torrents (#722): amber, the tile isn't red for them.
   if (e.type === "qbittorrent" && e.data.counts.errored > 0) {

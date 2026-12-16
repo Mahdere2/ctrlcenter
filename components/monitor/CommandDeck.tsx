@@ -500,11 +500,14 @@ export function deckTrouble(
     .map((t, i) => ({ t, i }))
     .sort((a, b) => red(a.t) - red(b.t) || rank(a.t.kind) - rank(b.t.kind) || a.i - b.i)
     .map(({ t }) => t);
-  const counts = Object.fromEntries(TROUBLE_ORDER.map((k) => [k, found.filter((t) => t.kind === k).length])) as Record<TroubleKind, number>;
-  const alerting = found.filter((t) => t.kind === "alert").map((t) => t.entry.type);
+  // A line that stands for several counts as them (Unraid's unread past
+  // the latest it read).
+  const weight = (list: { count?: number }[]) => list.reduce((n, t) => n + (t.count ?? 1), 0);
+  const counts = Object.fromEntries(TROUBLE_ORDER.map((k) => [k, weight(found.filter((t) => t.kind === k))])) as Record<TroubleKind, number>;
+  const alerting = found.filter((t) => t.kind === "alert");
   return {
     counts,
-    alerts: [...new Set(alerting)].map((type) => ({ type, count: alerting.filter((t) => t === type).length })),
+    alerts: [...new Set(alerting.map((t) => t.entry.type))].map((type) => ({ type, count: weight(alerting.filter((t) => t.entry.type === type)) })),
     fixing: [...new Set(found.filter((t) => t.kind === "tile").map((t) => t.entry.label))],
     attention: found.some((t) => t.tone === "down"),
     degraded: stale > 0 || found.some((t) => t.tone === "warn"),
