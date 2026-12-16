@@ -208,10 +208,17 @@ describe("a disk's words", () => {
 describe("a server not set up yet", () => {
   it("isn't stopped, and has nothing wrong", () => {
     for (const state of ["NO_DATA_DISKS", "NEW_ARRAY"]) {
-      const { array, disks, parity } = mapUnraidArray(arrayOf({ state, disks: [], capacity: { kilobytes: { free: "0", used: "0", total: "0" } } }));
-      expect(arraySetUp(array)).toBe(false);
+      const { array, disks, parity } = mapUnraidArray(
+        arrayOf({ state, disks: [], parities: [], caches: [], capacity: { kilobytes: { free: "0", used: "0", total: "0" } } })
+      );
+      expect(arraySetUp({ array, disks })).toBe(false);
       expect(unraidProblems({ array, disks, parity })).toEqual([]);
     }
+    // #1133's review: Unraid 7 runs on pools alone, so with a pool assigned
+    // "no data disks" is a server in use, and stopped is stopped.
+    const pools = mapUnraidArray(arrayOf({ state: "NO_DATA_DISKS", disks: [], parities: [] }));
+    expect(arraySetUp(pools)).toBe(true);
+    expect(unraidProblems(pools)).toEqual(["The array is stopped"]);
     expect(arrayStateWords("NO_DATA_DISKS")).toBe("Not set up yet: no data disks");
   });
 });

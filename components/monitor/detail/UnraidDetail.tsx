@@ -227,7 +227,7 @@ export default function UnraidDetail({
   const dataDisks = byKind("data");
   const parities = byKind("parity");
   const pools = byKind("cache");
-  const setUp = arraySetUp(a);
+  const setUp = arraySetUp(data);
   // Docker and the VMs run only while the array does.
   const dockerOff = !a.started && unread("containers");
   // What's wrong, first: the Array tile names it.

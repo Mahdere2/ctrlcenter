@@ -142,11 +142,11 @@ const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
         "array",
         d.array.started
           ? { bad: false, text: "the array is started again", fact: { label: "Array", value: "Started" } }
-          : !arraySetUp(d.array)
+          : !arraySetUp(d)
             ? "hold"
             : {
                 bad: true,
-                text: lowerFirst(arrayIssue(d.array)?.says ?? "the array is stopped"),
+                text: lowerFirst(arrayIssue(d)?.says ?? "the array is stopped"),
                 fact: { label: "Array", value: arrayStateWords(d.array.state) },
               },
       ],

@@ -331,7 +331,7 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
   // An array that isn't started has no space to count, and says so; one
   // not set up yet isn't counted at all.
   const tn = ofType("truenas");
-  const ur = ofType("unraid").filter((e) => arraySetUp(e.data!.array));
+  const ur = ofType("unraid").filter((e) => arraySetUp(e.data!));
   if (tn.length || ur.length) {
     const pools = tn.flatMap((e) => e.data!.pools);
     const arrays = ur.map((e) => e.data!.array);

@@ -32,10 +32,13 @@ const WHY_STOPPED: Record<string, string> = {
   NEW_DISK_TOO_SMALL: "A new disk is too small",
 };
 
-// A server that hasn't been set up yet: no array, or one never started.
-// Not a fault, so not red: there's nothing yet to be wrong with.
+// A server that hasn't been set up yet: no array, or one never started,
+// and no disk assigned anywhere, a pool's included. Not a fault, so not
+// red: there's nothing yet to be wrong with. Unraid 7 runs on pools alone,
+// so "no data disks" with a pool assigned is a server in use, and stopped
+// is as red there as anywhere (#1133's review).
 const NOT_SET_UP = new Set(["NEW_ARRAY", "NO_DATA_DISKS"]);
-export const arraySetUp = (a: Pick<UnraidArray, "state">) => !NOT_SET_UP.has(a.state);
+export const arraySetUp = (d: { array: Pick<UnraidArray, "state">; disks: readonly unknown[] }) => !NOT_SET_UP.has(d.array.state) || d.disks.length > 0;
 
 // The array's state in words: started, not set up yet, or stopped and why.
 export function arrayStateWords(state: string): string {
@@ -130,8 +133,9 @@ type Health = Pick<UnraidSnapshot, "array" | "disks" | "parity">;
 // apart, as they are (trouble.ts). A server not set up yet has none.
 // The array not started, in a sentence and a line; null while it is, and
 // for a server not set up yet.
-export function arrayIssue(a: Pick<UnraidArray, "state" | "started">): { says: string; line: string } | null {
-  if (a.started || !arraySetUp(a)) return null;
+export function arrayIssue(d: { array: Pick<UnraidArray, "state" | "started">; disks: readonly unknown[] }): { says: string; line: string } | null {
+  const a = d.array;
+  if (a.started || !arraySetUp(d)) return null;
   const why = WHY_STOPPED[a.state];
   return a.state === "STOPPED" || !why
     ? { says: "The array is stopped", line: "The array is stopped" }
@@ -141,7 +145,7 @@ export function arrayIssue(a: Pick<UnraidArray, "state" | "started">): { says: s
 export function unraidProblemList(d: Health): { says: string; line: string }[] {
   const out: { says: string; line: string }[] = [];
   const a = d.array;
-  const stopped = arrayIssue(a);
+  const stopped = arrayIssue(d);
   if (stopped) out.push(stopped);
   const disks = d.disks.filter((x) => diskIssue(x, d.parity) !== null);
   if (disks.length === 1) out.push({ says: diskIssue(disks[0], d.parity)!, line: diskLine(disks[0], d.parity)! });

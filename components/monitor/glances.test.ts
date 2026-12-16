@@ -374,6 +374,16 @@ describe("Unraid's glance", () => {
     expect(g).toEqual({ center: "–", caption: "no array", lines: ["Not set up yet: no data disks", "Assign disks to it in Unraid"] });
   });
 
+  // #1133's review: the deck counted its unread alert red while its card
+  // didn't, and a pools-only server stopped wasn't red at all.
+  it("is red for an unread alert on a server not set up yet, and for a pools-only one stopped", () => {
+    const unset = { state: "NO_DATA_DISKS", started: false, size: null, used: null, free: null, usedRatio: null };
+    const alerted = GLANCES.unraid(snap({ array: unset, disks: [], notifications: { unread: { alert: 1, warning: 0, info: 0, total: 1 }, notices: [], complete: true } }), NOW);
+    expect(alerted).toMatchObject({ alert: true, calm: true, trouble: "1 unread alert in Unraid", lines: ["1 alert", "Not set up yet: no data disks", "Assign disks to it in Unraid"] });
+    const pools = GLANCES.unraid(snap({ array: unset, disks: [disk("cache", "Cache", { kind: "cache" })] }), NOW);
+    expect(pools).toMatchObject({ alert: true, trouble: "The array is stopped" });
+  });
+
   it("tells a visitor counts, and nothing it names", () => {
     expect(PUBLIC_GLANCES.unraid(snap({ notifications: { unread: { alert: 2, warning: 0, info: 0, total: 2 }, notices: [], complete: true } }), NOW)).toEqual({
       center: "60%",

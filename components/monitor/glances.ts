@@ -453,8 +453,16 @@ function unraidGlance(d: ServiceSnapshotMap["unraid"]): Glance {
   const t = d.containerTotals;
   const p = d.parity;
   const dataDisks = d.disks.filter((x) => x.kind === "data").length;
-  if (!a.started && !arraySetUp(a)) {
-    return { center: "–", caption: "no array", lines: [line(arrayStateWords(a.state)), ...(dataDisks ? [] : ["Assign disks to it in Unraid"])] };
+  // Not set up: no array to speak of, but an unread alert is still red
+  // and still said, as the deck says it (#1133's review).
+  if (!a.started && !arraySetUp(d)) {
+    const unread = [n.alert > 0 ? plural(n.alert, "alert") : null, n.warning > 0 ? plural(n.warning, "warning") : null].filter(Boolean).join(" · ");
+    return {
+      center: "–",
+      caption: "no array",
+      ...(n.alert > 0 ? { alert: true, calm: true, trouble: `${plural(n.alert, "unread alert")} in Unraid` } : {}),
+      lines: [...(n.alert > 0 ? [unread] : []), arrayStateWords(a.state), "Assign disks to it in Unraid", ...(n.alert > 0 || !unread ? [] : [unread])].map(line).slice(0, 3),
+    };
   }
   const problems = unraidProblemList(d);
   const parity = p.running || p.paused ? `${OPERATION_NAMES[p.operation]} ${p.progress ?? 0}%${p.paused ? " · paused" : ""}` : null;
@@ -745,7 +753,7 @@ export const PUBLIC_GLANCES: {
       alert: g.alert,
       ...(g.calm ? { calm: true } : {}),
       lines: [
-        d.array.started ? (d.array.free !== null ? `${formatBytes(d.array.free)} free` : "Array started") : arraySetUp(d.array) ? "Array stopped" : "No array yet",
+        d.array.started ? (d.array.free !== null ? `${formatBytes(d.array.free)} free` : "Array started") : arraySetUp(d) ? "Array stopped" : "No array yet",
         ...(t.total > 0 ? [`${t.running}/${t.total} containers up`] : []),
         ...(n.alert > 0 ? [plural(n.alert, "alert")] : []),
       ],
