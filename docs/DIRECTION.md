@@ -169,3 +169,16 @@ that day, #1010 to #1018):
   landed; anything else still asks first.
 - **Hearing about it**: a release cut, held or failed, and a Release or
   Docs run that fails, reach the maintainer as a push notification.
+
+On 2026-12-16, as 3.8.0's work began, the maintainer settled three more:
+
+- **The daily run works every night**, Sunday's getting the week's
+  release ready. Its scheduled task's schedule says so, and changes only
+  when this does (#1118).
+- **The runs' smoke runs on CI**: a run pushes its change to a `gate/`
+  branch, where four shards take about 6 minutes against 16 on a cloud
+  machine, and `develop` takes the same commit once it's green (#1119).
+- **An outside pull request that conflicts in the changelog** is brought
+  up to date as before, by the contributions run or its author, with no
+  new convention asked of anyone. `develop` moves faster than someone
+  outside can follow, AI-assisted or not (#1117).

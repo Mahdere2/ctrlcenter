@@ -10,7 +10,7 @@ the weeks table for a release.
 | Run | Where | When | Skill |
 | --- | --- | --- | --- |
 | Triage | Cloud scheduled task, Sonnet | Every 2 hours, at :45 UTC | `triage` |
-| Daily run | Cloud scheduled task, Opus | 1:17 in New York, every night (for 3.7.1's week, from December 14; otherwise Sunday, Tuesday, Thursday and Saturday) | `daily-run` |
+| Daily run | Cloud scheduled task, Opus | 1:17 in New York, every night (agreed 2026-12-16, #1118) | `daily-run` |
 | Daily review | Cloud scheduled task, Opus | About 3:17 PM in New York, every day | `contributions` |
 | Release | The maintainer's machine: a systemd timer, `ctrlcenter-release` | Sundays at 10:23 in New York | `release` ("The release run") |
 
