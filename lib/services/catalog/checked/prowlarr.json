@@ -1,0 +1,12 @@
+{
+  "service": "prowlarr",
+  "version": "3.1.0.5799",
+  "image": "lscr.io/linuxserver/prowlarr:latest",
+  "on": "container",
+  "date": "2026-12-16",
+  "replies": {
+    "indexers": [],
+    "failing": [],
+    "health": []
+  }
+}

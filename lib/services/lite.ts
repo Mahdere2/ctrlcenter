@@ -574,6 +574,12 @@ async function readAll(type: LiteServiceId, def: LiteDefinition, cfg: LiteConfig
   return Object.fromEntries(results);
 }
 
+// What the service answered to each request, before the fields read it:
+// what scripts/real-service.mjs records from a real one.
+export async function readLiteReplies(type: LiteServiceId, cfg: LiteConfig): Promise<Record<string, unknown>> {
+  return readAll(type, LITE_CATALOG[type], cfg);
+}
+
 export async function getLiteSnapshot(type: LiteServiceId, cfg: LiteConfig): Promise<LiteSnapshot> {
   const def = LITE_CATALOG[type];
   return mapLiteSnapshot(def, await readAll(type, def, cfg));

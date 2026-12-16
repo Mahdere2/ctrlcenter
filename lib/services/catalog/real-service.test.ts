@@ -1,0 +1,58 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { LITE_CATALOG, type LiteServiceId } from ".";
+import { mapLiteSnapshot, probeLite, readLiteReplies } from "../lite";
+
+// A catalogue service run for real (scripts/real-service.mjs starts it and
+// sets these): the definition's probe and every request against it, through
+// the app's own engine. Skipped in `npm test`, where nothing is running.
+const id = process.env.REAL_SERVICE as LiteServiceId | undefined;
+
+describe.skipIf(!id)("a catalogue service, run for real", () => {
+  it("answers its definition", async () => {
+    const def = LITE_CATALOG[id!];
+    const cfg = {
+      id: "real",
+      url: process.env.REAL_URL!,
+      apiKey: process.env.REAL_KEY ?? "",
+      username: process.env.REAL_USER ?? "",
+      password: process.env.REAL_PASS ?? "",
+      allowInsecureTls: false,
+    };
+    const probe = await probeLite(id!, cfg);
+    const replies = await readLiteReplies(id!, cfg);
+    const snapshot = mapLiteSnapshot(def, replies);
+    console.log(`REAL ${JSON.stringify({ probe, snapshot })}`);
+    expect(probe.ok, JSON.stringify(probe)).toBe(true);
+    for (const [name, reply] of Object.entries(replies)) expect(reply, `${name} answered nothing`).not.toBeUndefined();
+
+    // Against an earlier recording: a field that had a value then has one
+    // now. One that doesn't is how a new version shows it moved something.
+    const earlier = process.env.REAL_COMPARE;
+    if (earlier) {
+      const recorded = JSON.parse(readFileSync(earlier, "utf8"));
+      const then = mapLiteSnapshot(def, recorded.replies);
+      for (const f of then.fields) {
+        if (f.value === null) continue;
+        const now = snapshot.fields.find((g) => g.label === f.label);
+        expect(now?.value ?? null, `${f.label} had a value with ${def.label} ${recorded.version}, and has none now`).not.toBeNull();
+      }
+    }
+
+    const out = process.env.REAL_RECORD;
+    if (out) {
+      const said = probe.ok && probe.detail ? probe.detail.slice(def.label.length).trim() : "";
+      const version = said || process.env.REAL_IMAGE_VERSION || "";
+      mkdirSync(path.dirname(out), { recursive: true });
+      writeFileSync(
+        out,
+        `${JSON.stringify(
+          { service: id, version, image: process.env.REAL_IMAGE ?? "", on: process.env.REAL_ON ?? "container", date: new Date().toISOString().slice(0, 10), replies },
+          null,
+          2
+        )}\n`
+      );
+    }
+  }, 60_000);
+});

@@ -1,0 +1,34 @@
+{
+  "service": "transmission",
+  "version": "4.1.5",
+  "image": "lscr.io/linuxserver/transmission:latest",
+  "on": "container",
+  "date": "2026-12-16",
+  "replies": {
+    "stats": {
+      "id": 1,
+      "jsonrpc": "2.0",
+      "result": {
+        "active_torrent_count": 0,
+        "cumulative_stats": {
+          "downloaded_bytes": 0,
+          "files_added": 0,
+          "seconds_active": 1,
+          "session_count": 1,
+          "uploaded_bytes": 0
+        },
+        "current_stats": {
+          "downloaded_bytes": 0,
+          "files_added": 0,
+          "seconds_active": 1,
+          "session_count": 1,
+          "uploaded_bytes": 0
+        },
+        "download_speed": 0,
+        "paused_torrent_count": 0,
+        "torrent_count": 0,
+        "upload_speed": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "service": "glances",
+  "version": "5.0.0.1",
+  "image": "nicolargo/glances:latest",
+  "on": "container",
+  "date": "2026-12-16",
+  "replies": {
+    "quicklook": {
+      "cpu": 26.8,
+      "percpu": [
+        {
+          "cpu_number": 0,
+          "total": 6.1,
+          "level": "ok"
+        },
+        {
+          "cpu_number": 1,
+          "total": 3,
+          "level": "ok"
+        },
+        {
+          "cpu_number": 2,
+          "total": 3.1,
+          "level": "ok"
+        },
+        {
+          "cpu_number": 3,
+          "total": 96.9,
+          "level": "critical"
+        }
+      ],
+      "mem": 5.1,
+      "swap": 0,
+      "cpu_log_core": 4,
+      "load": 5.3,
+      "cpu_phys_core": 4,
+      "cpu_hz_current": 2300000000,
+      "cpu_name": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "stats_list": [
+        "cpu",
+        "mem",
+        "load"
+      ],
+      "bar_char": "▪",
+      "max_cpu_display": 4,
+      "percpu_other": null,
+      "time_since_update": 0,
+      "_levels": {
+        "cpu": {
+          "level": "ok",
+          "prominent": false
+        },
+        "mem": {
+          "level": "ok",
+          "prominent": false
+        },
+        "swap": {
+          "level": "ok",
+          "prominent": false
+        },
+        "load": {
+          "level": "ok",
+          "prominent": false
+        }
+      }
+    },
+    "load": {
+      "min1": 0.73388671875,
+      "min5": 0.48876953125,
+      "min15": 0.21337890625,
+      "cpucore": 4,
+      "time_since_update": 0,
+      "_levels": {
+        "min5": {
+          "level": "ok",
+          "prominent": false
+        },
+        "min15": {
+          "level": "ok",
+          "prominent": true
+        }
+      }
+    },
+    "fs": {
+      "data": [
+        {
+          "mnt_point": "/etc/hostname",
+          "device_name": "/dev/vda",
+          "fs_type": "ext4",
+          "options": "rw,relatime,discard,nobarrier,no_prefetch_block_bitmaps,resv_strict,resuid=65534,resgid=65534",
+          "size": 270553174016,
+          "used": 13264314368,
+          "free": 60546207744,
+          "percent": 18
+        },
+        {
+          "mnt_point": "/etc/hosts",
+          "device_name": "/dev/vda",
+          "fs_type": "ext4",
+          "options": "rw,relatime,discard,nobarrier,no_prefetch_block_bitmaps,resv_strict,resuid=65534,resgid=65534",
+          "size": 270553174016,
+          "used": 13264314368,
+          "free": 60546207744,
+          "percent": 18
+        },
+        {
+          "mnt_point": "/etc/resolv.conf",
+          "device_name": "/dev/vda",
+          "fs_type": "ext4",
+          "options": "rw,relatime,discard,nobarrier,no_prefetch_block_bitmaps,resv_strict,resuid=65534,resgid=65534",
+          "size": 270553174016,
+          "used": 13264314368,
+          "free": 60546207744,
+          "percent": 18
+        }
+      ],
+      "time_since_update": 0,
+      "free_space": false,
+      "_levels": {
+        "/etc/hostname": {
+          "percent": {
+            "level": "ok",
+            "prominent": false
+          }
+        },
+        "/etc/hosts": {
+          "percent": {
+            "level": "ok",
+            "prominent": false
+          }
+        },
+        "/etc/resolv.conf": {
+          "percent": {
+            "level": "ok",
+            "prominent": false
+          }
+        }
+      },
+      "_key": "mnt_point"
+    }
+  }
+}

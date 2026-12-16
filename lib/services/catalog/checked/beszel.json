@@ -1,0 +1,16 @@
+{
+  "service": "beszel",
+  "version": "0.21.2",
+  "image": "ghcr.io/henrygd/beszel/beszel:latest",
+  "on": "container",
+  "date": "2026-12-16",
+  "replies": {
+    "systems": {
+      "items": [],
+      "page": 1,
+      "perPage": 200,
+      "totalItems": 0,
+      "totalPages": 0
+    }
+  }
+}

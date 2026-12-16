@@ -1,0 +1,16 @@
+{
+  "service": "audiobookshelf",
+  "version": "2.39.0",
+  "image": "ghcr.io/advplyr/audiobookshelf:latest",
+  "on": "container",
+  "date": "2026-12-16",
+  "replies": {
+    "libraries": {
+      "libraries": []
+    },
+    "online": {
+      "usersOnline": [],
+      "openSessions": []
+    }
+  }
+}

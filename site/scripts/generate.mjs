@@ -89,6 +89,18 @@ const seconds = (ms) => (ms < 60_000 ? `every ${ms / 1000} seconds` : ms === 60_
 const options = (text) => text.replace(/(?<=^|\s)--[a-z-]+/g, "`$&`");
 const variable = (id, what) => `${id.toUpperCase()}_${what}`;
 
+// Whether a lighter integration was checked against the real service
+// (scripts/real-service.mjs), from its recording in lib/services/catalog/checked/.
+function checkedLine(id, label) {
+  const file = path.join(ROOT, "lib", "services", "catalog", "checked", `${id}.json`);
+  if (!fs.existsSync(file)) return `It was built from ${label}'s documentation, and hasn't been checked against a running ${label} yet.`;
+  const { version, date } = JSON.parse(fs.readFileSync(file, "utf8"));
+  const day = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  // A version, or the image's tag where it has none ("master-omnibus").
+  const what = /^\d/.test(version) ? `${label} ${version}, run from its own image,` : `${label}'s \`${version}\` image`;
+  return `Checked against ${what} on ${day}.`;
+}
+
 function integrationPage(id) {
   const m = app.SERVICE_META[id];
   const notesFile = path.join(NOTES, `${id}.md`);
@@ -121,6 +133,7 @@ function integrationPage(id) {
 
   if (lite) {
     out.push("## What it shows", "", ...lite.fields.map((f) => `- ${f.label}${f.format === "rate" ? " (speed)" : ""}`), "");
+    out.push(checkedLine(id, m.label), "");
   }
 
   if (m.alertConditions?.length) {

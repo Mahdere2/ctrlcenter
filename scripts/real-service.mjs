@@ -1,0 +1,224 @@
+// A catalogue integration checked against the real service (agreed with the
+// maintainer on 2026-12-16): the service's own image, started here and set up
+// as someone would set it up, then asked what its definition asks through
+// the app's own engine (lib/services/catalog/real-service.test.ts). A fake
+// written from the same reading of the docs as the definition can't catch a
+// misreading; the service itself can.
+//
+//   node scripts/real-service.mjs <id>            check it against its definition
+//   node scripts/real-service.mjs <id> --record   and record what it answered, its version
+//                                                 and the date, in lib/services/catalog/checked/<id>.json
+//   node scripts/real-service.mjs <id> --keep     leave it running, and print its address and sign-in
+//   node scripts/real-service.mjs --list          the services it can start
+//
+// With a recording there already, a check also fails when a field that had
+// a value then has none now: how a new version of the service shows it moved
+// something (.github/workflows/services.yml runs each, weekly).
+//
+// Needs Docker. A cloud session has it but doesn't run it: start it with
+// `nohup dockerd > /tmp/dockerd.log 2>&1 &`. Each service runs on the host's
+// network, at its usual port. One that can't be set up from outside (no
+// image, or a first run only its own page can do) has no recipe here, and
+// its page on the site says it hasn't been checked against a running one.
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const CHECKED = path.join(ROOT, "lib/services/catalog/checked");
+const PASS = "ctrlcenter-checked";
+
+const sh = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function post(url, body, headers = {}) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status} ${text.slice(0, 200)}`);
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {}; // not JSON: Audiobookshelf's /init answers "OK"
+  }
+}
+
+// The Servarr apps write their API key into config.xml on first start.
+const servarr = (image, port) => ({
+  image,
+  port,
+  ready: "/ping",
+  setup: (name) => ({ key: sh("docker", ["exec", name, "sh", "-c", "grep -o '<ApiKey>[^<]*' /config/config.xml | cut -d'>' -f2"]) }),
+});
+
+// Each service CtrlCenter's catalogue knows that can be started and set up
+// here: its image, the port it answers on, a path that answers once it's
+// up, what its container needs, and how to get the key or sign-in the
+// definition asks for.
+export const RECIPES = {
+  prowlarr: servarr("lscr.io/linuxserver/prowlarr:latest", 9696),
+  lidarr: servarr("lscr.io/linuxserver/lidarr:latest", 8686),
+  // No Readarr: its project was retired in 2025, and no current image runs
+  // on amd64 (linuxserver's develop tag has none).
+  transmission: {
+    image: "lscr.io/linuxserver/transmission:latest",
+    port: 9091,
+    ready: "/transmission/web/",
+    env: { USER: "ctrlcenter", PASS },
+    setup: () => ({ user: "ctrlcenter", pass: PASS }),
+  },
+  deluge: {
+    image: "lscr.io/linuxserver/deluge:latest",
+    port: 8112,
+    ready: "/",
+    // The web UI's password on a first start. A first start's web UI isn't
+    // connected to its daemon yet (its Connection Manager does that), so
+    // connect it, as someone would once.
+    setup: async (_, url) => {
+      const signIn = await fetch(`${url}/json`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ method: "auth.login", params: ["deluge"], id: 1 }) });
+      const cookie = (signIn.headers.get("set-cookie") ?? "").split(";")[0];
+      const hosts = await post(`${url}/json`, { method: "web.get_hosts", params: [], id: 2 }, { Cookie: cookie });
+      const host = hosts.result?.[0]?.[0];
+      if (host) await post(`${url}/json`, { method: "web.connect", params: [host], id: 3 }, { Cookie: cookie });
+      return { key: "deluge" };
+    },
+  },
+  glances: {
+    image: "nicolargo/glances:latest",
+    port: 61208,
+    ready: "/api/4/status",
+    env: { GLANCES_OPT: "-w --disable-webui" },
+    // No password set: it takes any sign-in, as the definition allows.
+    setup: () => ({ user: "glances", pass: PASS }),
+  },
+  pihole: {
+    image: "ghcr.io/pi-hole/pihole:latest",
+    port: 8053,
+    ready: "/api/info/login",
+    env: { FTLCONF_webserver_port: "8053", FTLCONF_webserver_api_password: PASS, FTLCONF_dns_port: "5353" },
+    setup: () => ({ key: PASS }),
+  },
+  scrutiny: {
+    image: "ghcr.io/analogj/scrutiny:master-omnibus",
+    port: 8080,
+    ready: "/api/health",
+    setup: () => ({}),
+  },
+  audiobookshelf: {
+    image: "ghcr.io/advplyr/audiobookshelf:latest",
+    port: 13378,
+    ready: "/healthcheck",
+    env: { PORT: "13378" },
+    // Its first run makes the root user; signing in gives that user's token.
+    setup: async (_, url) => {
+      await post(`${url}/init`, { newRoot: { username: "root", password: PASS } });
+      const signedIn = await post(`${url}/login`, { username: "root", password: PASS });
+      return { key: signedIn.user?.accessToken ?? signedIn.user?.token };
+    },
+  },
+  beszel: {
+    image: "ghcr.io/henrygd/beszel/beszel:latest",
+    port: 8090,
+    ready: "/api/health",
+    // Its first user, from the environment, as its docs' compose file does.
+    env: { USER_EMAIL: "ctrlcenter@example.com", USER_PASSWORD: PASS },
+    setup: () => ({ user: "ctrlcenter@example.com", pass: PASS }),
+  },
+};
+
+// The catalogue's services with no recipe, and why: their pages say they
+// haven't been checked against a running one. Each wants a way in.
+export const UNCHECKED = {
+  readarr: "its project was retired in 2025, and no current image runs on amd64",
+  uptimekuma: "its status page has to be made in its own UI (a socket.io session) first",
+  immich: "it needs its database and cache containers, and an admin signed up first",
+  speedtest: "its API token is made in its own UI",
+};
+
+async function waitFor(url, seconds = 180) {
+  const until = Date.now() + seconds * 1000;
+  while (Date.now() < until) {
+    try {
+      const res = await fetch(url);
+      if (res.status < 500) return;
+    } catch {
+      // not listening yet
+    }
+    await sleep(1000);
+  }
+  throw new Error(`${url} didn't answer within ${seconds} seconds`);
+}
+
+async function main(args) {
+  if (args[0] === "--list" || args.length === 0) {
+    console.log(Object.keys(RECIPES).join("\n"));
+    return args.length === 0 ? 2 : 0;
+  }
+  const id = args[0];
+  const recipe = RECIPES[id];
+  if (!recipe) {
+    console.error(`No recipe for "${id}": it knows ${Object.keys(RECIPES).join(", ")}.`);
+    return 2;
+  }
+  const record = args.includes("--record");
+  const keep = args.includes("--keep");
+  const name = `ctrlcenter-real-${id}`;
+  const url = `http://127.0.0.1:${recipe.port}`;
+
+  spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+  console.log(`Starting ${recipe.image}…`);
+  const env = Object.entries(recipe.env ?? {}).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
+  try {
+    const started = spawnSync("docker", ["run", "-d", "--platform", `linux/${process.arch === "arm64" ? "arm64" : "amd64"}`, "--name", name, "--network", "host", ...env, recipe.image], { encoding: "utf8" });
+    if (started.status !== 0) {
+      const lines = started.stderr.trim().split("\n");
+      throw new Error(`its image didn't start: ${lines.find((l) => /error/i.test(l)) ?? lines.at(-1)}`);
+    }
+    await waitFor(`${url}${recipe.ready}`);
+    const login = await recipe.setup(name, url);
+    const recording = path.join(CHECKED, `${id}.json`);
+    const run = spawnSync("npx", ["vitest", "run", "lib/services/catalog/real-service.test.ts", "--silent=false"], {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        REAL_SERVICE: id,
+        REAL_URL: url,
+        REAL_KEY: login.key ?? "",
+        REAL_USER: login.user ?? "",
+        REAL_PASS: login.pass ?? "",
+        REAL_IMAGE: recipe.image,
+        // What the image says it is, for a service whose answers don't say
+        // (linuxserver's build suffix left off).
+        REAL_IMAGE_VERSION: spawnSync("docker", ["image", "inspect", "--format", '{{ index .Config.Labels "org.opencontainers.image.version" }}', recipe.image], { encoding: "utf8" })
+          .stdout.trim()
+          .replace(/(-r\d+)?-ls\d+$/, "")
+          .replace(/^v(?=\d)/, ""),
+        REAL_COMPARE: fs.existsSync(recording) ? recording : "",
+        REAL_RECORD: record ? recording : "",
+      },
+    });
+    const said = /REAL (\{.*\})/.exec(run.stdout)?.[1];
+    if (said) {
+      const { probe, snapshot } = JSON.parse(said);
+      console.log(`probe     ${probe.ok ? "ok" : "FAILED"}: ${probe.detail ?? probe.error ?? ""}`);
+      for (const f of snapshot.fields) console.log(`field     ${f.label}: ${f.value ?? "(nothing)"}`);
+      for (const t of snapshot.trouble ?? []) console.log(`trouble   ${typeof t === "string" ? t : JSON.stringify(t)}`);
+    }
+    if (run.status !== 0) {
+      console.log(run.stdout.split("\n").filter((l) => /FAIL|Error|expected|×/.test(l)).slice(0, 20).join("\n"));
+      console.log(`FAIL  ${id} doesn't answer its definition as it should.`);
+      return 1;
+    }
+    console.log(`ok    ${id} answers its definition${record ? `; recorded in ${path.relative(ROOT, recording)}` : ""}.`);
+    if (keep) console.log(`It's running at ${url}${login.key ? `, key ${login.key}` : ""}${login.user ? `, sign in as ${login.user} / ${login.pass}` : ""}. Stop it with: docker rm -f ${name}`);
+    return 0;
+  } catch (e) {
+    console.log(`FAIL  ${id}: ${e.message}`);
+    console.log(spawnSync("docker", ["logs", "--tail", "30", name], { encoding: "utf8" }).stdout);
+    return 1;
+  } finally {
+    if (!keep) spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+  }
+}
+
+if (import.meta.filename === process.argv[1]) process.exit(await main(process.argv.slice(2)));

@@ -1,9 +1,10 @@
 // The catalogue of lite integrations (#755): every definition in this
 // folder, by id. Adding a service: write its file (copy one that signs in
 // the same way), add it here and to LITE_IDS, give it sample data in
-// scripts/fake-services.mjs, and add its line to README's list. The
-// typecheck and lib/services/catalog/catalog.test.ts walk you through the
-// rest.
+// scripts/fake-services.mjs, and add its line to README's list. Then check
+// it against the real service: a recipe in scripts/real-service.mjs, and
+// `node scripts/real-service.mjs <id> --record` (daily-run skill, step 4).
+// The typecheck and the tests beside this file walk you through the rest.
 //
 // Pure data, safe for client components. Each definition is checked
 // against the schema as this module loads, so a bad one fails the build.

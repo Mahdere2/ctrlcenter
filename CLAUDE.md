@@ -345,6 +345,11 @@ alone's too, but not a candidate's), so it describes the release people run
   it, is fixed or filed before the change is committed.
 - The sample home those pictures come from shows every kind of widget;
   `lib/sample-home.test.ts` fails when one is missing.
+- A lighter integration is checked against its real service, run from its
+  own image: `node scripts/real-service.mjs <id> --record`, which `npm
+  test` reads back and the Services workflow repeats weekly against the
+  latest image. A service it can't run says why, and its page on the site
+  says it hasn't been checked (agreed 2026-12-16).
 
 ## Third-party licences
 

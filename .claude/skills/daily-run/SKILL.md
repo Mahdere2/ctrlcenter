@@ -122,6 +122,11 @@ With `R=repos/boostctrl/ctrlcenter`:
    didn't run by hand
    (`gh api -X POST $R/actions/workflows/claims.yml/dispatches -f ref=develop -f 'inputs[act]=true'`;
    Cleanup's input is `delete`), and say so in the report (#1018).
+   Services checks each lighter integration against its real service's
+   latest image on Wednesdays (`services.yml`). A service whose job failed
+   has moved something in a new version, or its image changed: rerun
+   `node scripts/real-service.mjs <id>` here to see what, then fix the
+   definition or file it.
 7. **Outside contributors' pull requests** are the contributions skill's,
    which reviews and merges them every afternoon on its own (#1014). This
    run reviews and merges none.
@@ -266,6 +271,25 @@ no tracker, the order the table names them), and for each:
      branch, CI runs on it again there (the nightly and `release.sh` go
      by that run). Go on without waiting for it, but see it green before
      the run ends.
+   - **A new integration is checked against the real service** (agreed
+     2026-12-16), so a misreading of its documentation can't hide in both
+     its definition and its sample data.
+     1. Start Docker: `nohup dockerd > /tmp/dockerd.log 2>&1 &`. It's
+        installed in the cloud but not running.
+     2. Give the service a recipe in `scripts/real-service.mjs`: its
+        image (from GitHub's or linuxserver's registry where it has one,
+        as Docker Hub limits pulls), its port, and the first-run setup
+        that gives the key or sign-in its definition asks for.
+     3. Build the definition against it (`--keep` leaves it running), and
+        make its sample data in `scripts/fake-services.mjs` answer as the
+        real one did.
+     4. Record it (`--record`). `npm test` reads the recording back, and
+        its page on the site says what it was checked against.
+
+     A service that can't run here goes in `UNCHECKED` in the same file,
+     with why, and its page says it hasn't been checked. A recipe
+     elsewhere is the better answer when there's one: #1125 lists the
+     ways in for the four without one.
 4. Anything found along the way and not fixed gets an issue. A small,
    self-contained one that nothing this week needs goes to Backlog with
    `later: good first issue`, never `good first issue` itself: triage

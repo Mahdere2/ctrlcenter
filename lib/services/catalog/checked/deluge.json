@@ -1,0 +1,91 @@
+{
+  "service": "deluge",
+  "version": "2.2.0",
+  "image": "lscr.io/linuxserver/deluge:latest",
+  "on": "container",
+  "date": "2026-12-16",
+  "replies": {
+    "ui": {
+      "result": {
+        "connected": true,
+        "torrents": {},
+        "filters": {
+          "state": [
+            [
+              "All",
+              0
+            ],
+            [
+              "Active",
+              0
+            ],
+            [
+              "Allocating",
+              0
+            ],
+            [
+              "Checking",
+              0
+            ],
+            [
+              "Downloading",
+              0
+            ],
+            [
+              "Seeding",
+              0
+            ],
+            [
+              "Paused",
+              0
+            ],
+            [
+              "Error",
+              0
+            ],
+            [
+              "Queued",
+              0
+            ],
+            [
+              "Moving",
+              0
+            ]
+          ],
+          "tracker_host": [
+            [
+              "All",
+              0
+            ],
+            [
+              "Error",
+              0
+            ]
+          ],
+          "owner": [
+            [
+              "",
+              0
+            ]
+          ]
+        },
+        "stats": {
+          "max_download": -1,
+          "max_upload": -1,
+          "max_num_connections": 200,
+          "num_connections": 0,
+          "upload_rate": 0,
+          "download_rate": 0,
+          "download_protocol_rate": 0,
+          "upload_protocol_rate": 0,
+          "dht_nodes": 0,
+          "has_incoming_connections": 0,
+          "free_space": -1,
+          "external_ip": null
+        }
+      },
+      "error": null,
+      "id": 2
+    }
+  }
+}

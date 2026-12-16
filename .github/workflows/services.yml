@@ -1,0 +1,61 @@
+name: Services
+
+# Each lighter integration checked against the latest image of the real
+# service, once a week (agreed 2026-12-16). scripts/real-service.mjs starts
+# it, sets it up as someone would, and asks it what its definition asks,
+# through the app's own engine. A field that read something in its
+# recording (lib/services/catalog/checked/) and reads nothing now fails the
+# service's job: a new version moved something. Nothing is pushed or filed
+# from here: the daily run's health step reads how it ended.
+on:
+  schedule:
+    - cron: "23 11 * * 3" # Wednesdays, clear of Sunday's release
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: services
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.list.outputs.services }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/real-service.mjs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # The services it has a recipe for.
+      - id: list
+        run: echo "services=$(node --input-type=module -e 'const m = await import("./scripts/real-service.mjs"); console.log(JSON.stringify(Object.keys(m.RECIPES)))')" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: list
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.list.outputs.services) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: node scripts/real-service.mjs "$SERVICE"
+        env:
+          SERVICE: ${{ matrix.service }}

@@ -1,0 +1,15 @@
+{
+  "service": "scrutiny",
+  "version": "master-omnibus",
+  "image": "ghcr.io/analogj/scrutiny:master-omnibus",
+  "on": "container",
+  "date": "2026-12-16",
+  "replies": {
+    "summary": {
+      "data": {
+        "summary": {}
+      },
+      "success": true
+    }
+  }
+}
