@@ -1,6 +1,6 @@
 # The scheduled runs
 
-Four runs start the developer with nobody at the keyboard. Each is started
+Five runs start the developer with nobody at the keyboard. Each is started
 with a short, fixed prompt that points at the repository: what a run should
 do lives in CLAUDE.md, [DIRECTION.md](DIRECTION.md) and its skill, never in
 the prompt or in a run's memory notes (agreed 2026-12-13, #1013). To steer a
@@ -12,6 +12,7 @@ the weeks table for a release.
 | Triage | Cloud scheduled task, Sonnet | Every 2 hours, at :45 UTC | `triage` |
 | Daily run | Cloud scheduled task, Opus | 1:17 in New York, every night (agreed 2026-12-16, #1118) | `daily-run` |
 | Daily review | Cloud scheduled task, Opus | About 3:17 PM in New York, every day | `contributions` |
+| Security pass | Cloud scheduled task, Opus | Saturdays at 7:37 PM in New York (agreed 2026-12-16) | `security-pass` |
 | Release | The maintainer's machine: a systemd timer, `ctrlcenter-release` | Sundays at 10:23 in New York | `release` ("The release run") |
 
 A prompt here and the one a run is started with should match word for word.
@@ -34,6 +35,16 @@ This is CtrlCenter's unattended daily run on boostctrl/ctrlcenter. You are the p
 
 ```text
 This is CtrlCenter's daily review run on boostctrl/ctrlcenter. You are the project's primary developer, and nobody is watching. Read CLAUDE.md and docs/DIRECTION.md, then follow the contributions skill (.claude/skills/contributions/SKILL.md). Your last message is the report the skill describes.
+```
+
+## Security pass
+
+The week's release reviewed for security, after Saturday's cut-off and
+about 15 hours before it goes out. It holds the release while a finding
+that blocks it is open.
+
+```text
+This is CtrlCenter's weekly security pass on boostctrl/ctrlcenter. You are the project's primary developer, and nobody is watching. Read CLAUDE.md and docs/DIRECTION.md, then follow the security-pass skill (.claude/skills/security-pass/SKILL.md). Your last message is the report the skill describes.
 ```
 
 ## Release

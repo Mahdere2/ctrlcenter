@@ -48,8 +48,9 @@ Scheduled runs start the developer with nobody at the keyboard
 the **daily-run** skill on the nights its scheduled task runs (the week's
 milestone, and on Sundays getting the release ready),
 the **contributions** skill every afternoon, for outside contributors' pull
-requests (#1014), and the **triage** skill every two hours, for what people
-outside the project opened or wrote. They push to `develop` only, by way
+requests (#1014), the **triage** skill every two hours, for what people
+outside the project opened or wrote, and the **security-pass** skill on
+Saturday evenings, for the week's release before it goes out. They push to `develop` only, by way
 of a `gate/` branch whose CI runs the smoke in parallel shards (#1119;
 agreed 2026-12-16), and a design build's `wip/` branch. On the
 maintainer's machine, the **release** skill's release run on Sundays at
@@ -183,8 +184,9 @@ Step-by-step recipes for this repo's mistake-prone workflows live in
   before it's pushed or released (#848).
 - **persona-audit** — agents use the build as six kinds of user and report
   where they got stuck, verified and filed as issues (#692).
-- **daily-run**, **contributions**, **triage**, **review** — the unattended
-  runs and the maintainer's catch-up (see Unattended runs).
+- **daily-run**, **contributions**, **triage**, **security-pass**,
+  **review** — the unattended runs and the maintainer's catch-up (see
+  Unattended runs).
 
 ## Branch model
 

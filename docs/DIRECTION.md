@@ -182,3 +182,22 @@ On 2026-12-16, as 3.8.0's work began, the maintainer settled three more:
   up to date as before, by the contributions run or its author, with no
   new convention asked of anyone. `develop` moves faster than someone
   outside can follow, AI-assisted or not (#1117).
+
+Later that day, after looking at the pipeline's blind spots, the
+maintainer agreed:
+
+- **A security pass every Saturday evening**, at 7:37 PM in New York,
+  reviews the week's release before it goes out. Its findings come to the
+  maintainer that evening, and a blocking one holds the release until
+  they've read it. Security fixes stay the maintainer's call (CLAUDE.md,
+  Who decides).
+- **The runs post their reports on the week's tracker issue**, so the
+  maintainer's review finds every one, not only each task's latest. They
+  leave out anything about a vulnerability that isn't fixed.
+- **New integrations are checked against the real service**, run in a
+  container on the cloud machine where it has an image, and each says
+  what it was checked against.
+- **Protection**: `develop` and `main` can't be force-pushed or deleted,
+  and a release tag can't be moved or deleted. After 3.8.0, release tags
+  and `main` take pushes only from a deploy key on the maintainer's
+  machine.

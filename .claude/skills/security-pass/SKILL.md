@@ -1,0 +1,135 @@
+---
+name: security-pass
+description: The week's security review, started by its own cloud scheduled task on Saturday evenings in New York, after the release cut-off and before Sunday's release. Reviews everything the week's release would ship for security, tells the maintainer what it found, and holds the release while a finding that blocks it is open. Use when the prompt asks for the security pass.
+---
+
+# The security pass
+
+Every week's release is reviewed for security before it goes out (agreed
+with the maintainer on 2026-12-16). The pass runs on Saturday at 7:37 PM in
+New York:
+- after the 10:23 cut-off, so what's on `develop` is what ships, fixes
+  aside;
+- about 15 hours before Sunday's 10:23 release, so the maintainer can
+  decide on what it finds and a fix can land.
+
+The two-factor bug in 3.7.1's round (#1089) was found by a session's
+security review, not by the runs: this is that review, every week.
+
+Nobody is watching, and the run remembers nothing of the last one.
+CLAUDE.md is the contract, and anything touching security is the
+maintainer's to decide (Who decides, Asks first). So this run finds,
+checks and reports. It fixes nothing itself.
+
+## Limits
+
+- The daily-run skill's Limits hold here too: read them.
+- **No fixes.** A security change asks first. The fix is made by the
+  maintainer's session, or by the Sunday run once the maintainer has
+  approved it on its issue.
+- **What goes on GitHub.** The repository is public.
+  - **A finding in code a release already has** is a vulnerability in
+    people's installs. It never goes on GitHub: no issue, comment, commit
+    message or tracker report mentions it (SECURITY.md). It goes in the
+    push notification and this run's last message only.
+  - **A finding only on `develop`**, in no release yet (the nightly
+    aside), is filed as an issue, as #1089 was. It gets `security` and
+    `needs-maintainer` and goes in the week's milestone. Say plainly what
+    it is and where, without a recipe for using it.
+- It pushes one thing at most: the hold in DIRECTION.md (step 4).
+
+## 1. Set up
+
+As the daily-run skill's step 1: the session's start set up Node, the
+whole history and `npm ci`. Then make the week's changes one pending
+diff, so the review skills see exactly what the release adds:
+
+```sh
+R=repos/boostctrl/ctrlcenter
+last=$(gh api "$R/releases/latest" --jq .tag_name)        # the last final release
+git fetch origin develop "refs/tags/$last:refs/tags/$last"
+git checkout -B security-pass origin/develop
+git reset --soft "$last"                                  # the week's changes, staged
+git diff --cached --stat
+```
+
+The branch is a reading copy: nothing on it is committed or pushed.
+
+## 2. Review
+
+1. The **security-review** skill on that pending diff.
+2. The **code-review** skill at `xhigh` on it, asked to look for security
+   alone.
+3. Then go through each surface below for what changed in it this week,
+   whether or not the skills named it:
+   - **Signing in**: passwords, two-factor, passkeys, OpenID providers,
+     a proxy's headers, rate limits, "Confirm it's you".
+   - **Sessions and tokens**: cookie flags, what ends a session, API
+     tokens and their scopes, cross-site requests on what changes state.
+   - **Who sees what**: what a signed-out visitor or a member gets from
+     pages and API answers, including status pages, badges, the ambient
+     view and an app's address. Admin routes are behind `proxy.ts`, and
+     each handler checks again (#248).
+   - **Integrations**: credentials stay on the server and never reach the
+     browser. Requests to an address someone typed (redirects elsewhere,
+     internal addresses) go only where they should. TLS settings hold.
+   - **config.yaml and backups**: secrets stay encrypted (#886); what an
+     export and an import carry.
+   - **Reaching the internet**: anything new the app or a visitor's
+     browser contacts, and the content-security policy (DIRECTION.md,
+     What it won't be).
+   - **The container**: the Dockerfile, the entrypoint, its user and what
+     it writes.
+   - **Dependencies** added or bumped this week, and what they run at
+     install.
+4. **Check each finding before it counts.** Read its code path end to
+   end, and drop one the code doesn't bear out. Then note:
+   - what it is, where (file and line), and who could do what with it;
+   - how sure you are;
+   - whether a release already has it: the code is the same at `$last`
+     (`git show "$last":<file>`).
+
+## 3. Sort
+
+- **Blocking**, at least one of:
+  - someone could sign in as someone else, or act as an admin without
+    being one;
+  - someone could read what they shouldn't: a secret, another member's
+    data, or a private app's address as a visitor;
+  - someone could reach a host they shouldn't through the app;
+  - the release would ship a secret.
+- **Not blocking**: hardening, defence in depth, or needs unlikely
+  conditions. These go to next week's milestone.
+
+## 4. Report, and hold if it must
+
+1. **File** each finding that's only on `develop` (Limits).
+2. **Hold the release** while a blocking finding is open, whether it's
+   filed or not.
+   - In DIRECTION.md's weeks table, append an entry to this week's
+     Release cell, after a semicolon:
+     `hold X.Y.Z, Sun <Mon D>, until the maintainer has read the security pass`.
+   - Keep the `final` entry: the hold wins over it, and `release.sh`
+     won't push the release while it's there (`planned()` in
+     `scripts/release-checks.mjs`). The maintainer lifts it by deleting
+     the entry.
+   - Commit it as `Hold X.Y.Z until the maintainer has read the security
+     pass`, saying nothing more, and land it as the daily-run skill's
+     step 4 lands a change: by a `gate/` branch.
+3. **Tell the maintainer**: a push notification with the PushNotification
+   tool, one line. Name what it found and whether it holds the release,
+   for example "Security pass: 2 findings, 1 blocking; 3.8.0 is held".
+4. **The tracker**: a comment on the week's tracker issue headed
+   `Security pass, <date in New York>`. It gives the issues filed, and
+   whether the release is held. It says nothing of findings in released
+   code, not even how many.
+5. **The last message**, private to the maintainer, gives everything:
+   each finding as step 2 noted it, blocking or not, filed or not, and
+   for each what you'd do about it.
+
+## On Sunday
+
+The Sunday run (daily-run skill, step 5) reads the pass's issues before
+anything else. It makes the fixes the maintainer approved on them, each
+through the gate. A hold stays until the maintainer deletes it; no run
+lifts one.

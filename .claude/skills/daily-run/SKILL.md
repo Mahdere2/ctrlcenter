@@ -289,7 +289,12 @@ Never end a run with `develop` red.
 
 On a Sunday in America/New_York, start no new work. Instead:
 
-1. Make sure what landed this week is committed, pushed and green.
+1. Make sure what landed this week is committed, pushed and green. First,
+   Saturday's security pass (the security-pass skill): its issues, and
+   what the maintainer said on them. Make each fix they approved before
+   anything else (a fix lands in the freeze), and leave the rest to
+   them. A `hold` it added to the weeks table stays until the maintainer
+   deletes it.
 2. Compare `## [Unreleased]` in CHANGELOG.md with
    `git log v<last>..develop --oneline` and add what's missing, written
    for the people running it.
