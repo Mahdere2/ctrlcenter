@@ -212,6 +212,12 @@ describe("describeAlert", () => {
     );
     expect(describeAlert({ id: "a", type: "down", reason: "TLS handshake failed" }, app).title).toBe("Plex is down: TLS handshake failed");
     expect(describeAlert({ id: "a", type: "down", reason: "DNS server didn't answer" }, app).title).toBe("Plex is down: DNS server didn't answer");
+    // #974: the words stay plain here. An app on a port fetch refuses is often a
+    // camera on 554, which cannot move: the advice belongs to a channel's own
+    // address, in its delivery detail, and the Help points a check at a TCP one.
+    expect(describeAlert({ id: "a", type: "down", reason: "Port not allowed for web requests" }, app).title).toBe(
+      "Plex is down: port not allowed for web requests"
+    );
     // #875: a channel's test says it's one, in every format.
     const test = { id: "test", type: "down" as const, test: true };
     expect(describeAlert(test, app)).toEqual({ title: "Plex: nothing is down", emoji: "🔔", status: "down", label: "Test" });
@@ -1983,6 +1989,11 @@ describe("trying failed deliveries again (#565)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(await pendingDeliveries()).toEqual([]);
     expect(warn.mock.calls[0][1]).not.toHaveProperty("then");
+    // The reason stays plain, and the advice is in the channel's own detail:
+    // the address with the port in it is the one this reader can change (#974).
+    const [record] = (await deliveryLogs(["hook"])).hook?.recent ?? [];
+    expect(record?.outcome).toBe("failed");
+    expect(record?.detail).toBe("127.0.0.1:9: port not allowed for web requests: change the port in the address");
   });
 
   it("gives up an hour after it was first meant to go out, saying so", async () => {

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { PORT_REFUSED } from "./check-failure";
 import { serviceTrouble, troubleLine, troubleTitle } from "./service-errors";
 
 // #704: a refused key read "Sonarr can't be reached", though Sonarr answered.
@@ -43,7 +44,7 @@ describe("what an integration's error says of the service", () => {
   // connection said "Couldn't connect" where an app's check said why.
   it("says a bare failed connection once, and one with a reason as unreachable", () => {
     expect(troubleLine("Couldn't connect")).toBe("Can't reach it");
-    for (const e of ["Connection refused", "Name not found", "Port not allowed for HTTP", "Certificate not trusted", "Timed out after 10s"]) {
+    for (const e of ["Connection refused", "Name not found", PORT_REFUSED, "Certificate not trusted", "Timed out after 10s"]) {
       expect(serviceTrouble(e), e).toBe("unreachable");
     }
     expect(troubleLine("Connection refused")).toBe("Can't reach it: Connection refused");

@@ -17,9 +17,10 @@ describe("failureReason (#666)", () => {
     expect(failureReason(fetchFailed("ERR_SSL_WRONG_VERSION_NUMBER"))).toBe("TLS handshake failed");
   });
 
-  it("names a port fetch won't use", () => {
+  it("names a port fetch won't use, plainly (#974)", () => {
     const bad = Object.assign(new TypeError("fetch failed"), { cause: new Error("bad port") });
-    expect(failureReason(bad)).toBe("Port not allowed for HTTP");
+    // Plain: the same reason is shown for an app, which may not be able to move.
+    expect(failureReason(bad)).toBe("Port not allowed for web requests");
   });
 
   it("reads a socket's error directly", () => {

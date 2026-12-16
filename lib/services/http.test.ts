@@ -9,6 +9,7 @@ import {
   insecureHttpsRequest,
   SERVICE_MAX_BYTES,
 } from "./http";
+import { PORT_REFUSED } from "../check-failure";
 
 // insecureHttpsRequest (#402) is exercised against a plain local server:
 // node:https is swapped for node:http in this file, so the request and
@@ -36,7 +37,7 @@ describe("serviceRequest's failed connection", () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await expect(serviceRequest(`http://127.0.0.1:${port}/`)).rejects.toThrow("Connection refused");
     // A port fetch won't use at all.
-    await expect(serviceRequest("http://127.0.0.1:9/")).rejects.toThrow("Port not allowed for HTTP");
+    await expect(serviceRequest("http://127.0.0.1:9/")).rejects.toThrow(PORT_REFUSED);
   });
 });
 
