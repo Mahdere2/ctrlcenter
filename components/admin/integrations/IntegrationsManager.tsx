@@ -943,7 +943,7 @@ export default function IntegrationsManager({
               label="Allow actions from the dashboard"
               hint={
                 twoFactorEnabled
-                  ? "Off by default: its page stays read-only. When on, admins with two-factor authentication can act on this service from its page. Every action is logged."
+                  ? `Off by default: its page stays read-only. When on, admins with two-factor authentication can act on this service from its page. Every action is logged.${meta.actionsHint ? ` ${meta.actionsHint}` : ""}`
                   : (
                       <>
                         Needs two-factor authentication on your own account: turn it on under{" "}
@@ -951,6 +951,7 @@ export default function IntegrationsManager({
                           My account → Sign-in
                         </Link>
                         , or sign in with a passkey. Until then you can turn actions off here, but not on, and can&apos;t run them.
+                        {meta.actionsHint ? ` ${meta.actionsHint}` : null}
                       </>
                     )
               }

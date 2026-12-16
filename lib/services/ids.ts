@@ -91,6 +91,9 @@ export type ServiceMeta = {
   guards?: ServiceId;
   // Has dashboard actions behind the allowActions opt-in (#201/#202/#203).
   actions?: boolean;
+  // What the service must allow for them, said beside the switch that
+  // turns them on (Unraid's key, #1133).
+  actionsHint?: string;
   // Offers "allow self-signed certificate" (HTTPS-only controllers).
   insecureTls?: boolean;
   // Takes the address its host's published ports are reached at, for
@@ -417,6 +420,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
     keyHint:
       "In Unraid 7.2 or later, Settings → Management Access → API Keys → Create, with the Viewer role: it reads everything and changes nothing. For actions, also give it Docker's update permission. On Unraid 7.0 or 7.1, install the Unraid Connect plugin for the API first.",
     actions: true,
+    actionsHint: "In Unraid, the API key needs Docker's update permission too, or the Admin role.",
     insecureTls: true,
     group: "Storage & Containers",
     tagline: "Storage",

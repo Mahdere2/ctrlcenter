@@ -154,7 +154,7 @@ function integrationPage(id) {
     out.push(
       "## Actions",
       "",
-      `${m.label} is read-only until you turn on **Allow actions from the dashboard** in its settings, which needs two-factor sign-in. See [Actions from the page](/guide/integrations/#actions-from-the-page).`,
+      `${m.label} is read-only until you turn on **Allow actions from the dashboard** in its settings, which needs two-factor sign-in.${m.actionsHint ? ` ${m.actionsHint}` : ""} See [Actions from the page](/guide/integrations/#actions-from-the-page).`,
       ""
     );
   }
