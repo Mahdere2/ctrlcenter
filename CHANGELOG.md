@@ -55,12 +55,12 @@ here.
   reason "Port not allowed for HTTP" is now "Port not allowed for web
   requests". An alert channel whose address uses such a port also says
   "change the port in the address" in its delivery detail, and the Help and
-  the troubleshooting page say to use a TCP check for an app. (#974)
+  the troubleshooting page say to use a TCP check for an app. (#974) Thanks, @Beehtrix.
 - **Retries and Confirmations say what they count.** The app's Retries are
   quick tries inside one check; the site's Confirmations count whole checks, so
   they multiply: Retries 2 with Confirmations 2 is three tries in each of two
   checks, six failed tries before the alert fires. Both hints now say that.
-  (#966)
+  (#966) Thanks, @Beehtrix.
 
 ### Removed
 
