@@ -157,10 +157,11 @@ describe("UnraidDetail (#1133)", () => {
         notifications: { unread: { alert: 0, warning: 0, info: 1, total: 1 }, notices: [], complete: true },
       })
     );
-    // Disk 2 has 12 errors.
+    // Disk 2 has 12 errors: said in red, under a "Started" that isn't.
     expect(screen.getByText("Disk 2 has 12 errors").className).toContain("text-status-down");
+    expect(screen.getAllByText("Started")[0].className).not.toMatch(/status-down/);
     expect(screen.getByText(/1 paused · 1 stopped/)).toBeTruthy();
-    expect(screen.getByText("None unread · 1 notice")).toBeTruthy();
+    expect(screen.getByText("None unread · 1 info notice in Unraid")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Alerts and warnings" })).toBeNull();
   });
 
@@ -235,5 +236,53 @@ describe("UnraidDetail (#1133)", () => {
     await user.click(within(rowOf("nextcloud")).getByRole("button", { name: "Restart nextcloud" }));
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Restart" }));
     expect((await within(rowOf("nextcloud")).findByRole("alert")).textContent).toMatch(/give it Docker's update permission/);
+  });
+
+  it("says a cancelled check stopped, where, and what it had found", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(
+      data({
+        parity: { status: "CANCELLED", running: false, paused: false, operation: "check", progress: 52, errors: 12, startedAt: null, duration: 30_000, speed: null },
+      })
+    );
+    const array = within(section("Array"));
+    expect(array.getByText("Cancelled at 52% · ran 8h 20m · had found 12 errors")).toBeTruthy();
+    // On one line on a phone.
+    expect(section("Array").textContent).toContain("8h\u00a020m");
+    expect(array.getByText("12 errors")).toBeTruthy();
+  });
+
+  it("says what Unraid refused the key, where the part would be", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const why = "The API key can't read Docker's containers: in Unraid, give it the Viewer role";
+    mount(
+      data({
+        containers: [],
+        containerTotals: { running: 0, paused: 0, stopped: 0, unhealthy: 0, total: 0 },
+        unread: ["containers"],
+        refused: { containers: why, vms: "The API key can't read the VMs: in Unraid, give it the Viewer role" },
+        vms: null,
+      })
+    );
+    expect(screen.getByText("The key can't read Docker")).toBeTruthy();
+    expect(within(section("Containers")).getByText(`${why}.`)).toBeTruthy();
+    expect(within(section("VMs")).getByText(/can't read the VMs/)).toBeTruthy();
+  });
+
+  it("says what Capacity counts when a data disk reports no space", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data({ disks: [...data().disks, disk("disk4", "Disk 4", "data", { status: "DISK_NP_DSBL", device: "", fsSize: null, fsUsed: null, fsFree: null })] }));
+    expect(screen.getByText(/across the 3 of 4 data disks reporting their space\./)).toBeTruthy();
+  });
+
+  it("keeps each size with its unit, and says which size is which", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const { container } = mount(data());
+    // No size anywhere breaks from its unit on a phone.
+    expect(container.textContent!.match(/.{20}\d (B|KB|MB|GB|TB|PB)\b.{10}/g)).toBeNull();
+    expect(container.textContent).toContain("3.6\u00a0TB");
+    // The drive's size, then its file system's use; a pool's usable space.
+    expect(within(section("Disks")).getAllByText("7.3 TB HDD · xfs: 75% used, 1.8 TB free").length).toBeGreaterThan(0);
+    expect(within(section("Array")).getByText(/free of .* usable/)).toBeTruthy();
   });
 });

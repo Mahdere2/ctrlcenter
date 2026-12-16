@@ -38,8 +38,10 @@ import { containerTone } from "./PortainerDetail";
 
 const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 const plural = (n: number, w: string) => `${grouped(n)} ${w}${n === 1 ? "" : "s"}`;
-// Kept on one line: "26h 0m" wrapped between its parts on a phone.
+// Kept on one line: "26h 0m" wrapped between its parts on a phone, and
+// "4.4 TB" between its figure and its unit.
 const NBSP = "\u00a0";
+const bytes = (n: number) => formatBytes(n).replace(" ", NBSP);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // How full, as a tone: past 90% it's urgent, past 80% it needs a look.
@@ -93,14 +95,22 @@ function parityPill(p: UnraidParity): { tone: Tone; label: string } {
   return { tone: "muted", label: "Never run" };
 }
 
+// How the last one ended, where it ended early: "Cancelled at 52%".
+function stoppedAt(p: UnraidParity): string | null {
+  const at = p.progress !== null ? ` at ${p.progress}%` : "";
+  return p.status === "CANCELLED" ? `Cancelled${at}` : p.status === "FAILED" ? `Failed${at}` : null;
+}
+
 function DiskRow({ disk: d, parity }: { disk: UnraidDisk; parity: UnraidParity }) {
   const h = heat(d);
   const issue = diskIssue(d, parity);
   const state = diskState(d, parity);
   const usedRatio = d.fsSize && d.fsUsed !== null ? d.fsUsed / d.fsSize : null;
+  // The drive's size, then its file system's use: "931 GB SSD", "btrfs:
+  // 58% used, 391 GB free".
   const space =
     usedRatio !== null && d.fsSize
-      ? `${Math.round(usedRatio * 100)}% used${d.fsFree !== null ? `, ${formatBytes(d.fsFree)} free` : ""}`
+      ? `${d.fsType ? `${d.fsType}: ` : ""}${Math.round(usedRatio * 100)}% used${d.fsFree !== null ? `, ${bytes(d.fsFree)} free` : ""}`
       : "";
   return (
     <Row
@@ -118,7 +128,7 @@ function DiskRow({ disk: d, parity }: { disk: UnraidDisk; parity: UnraidParity }
         </>
       }
       title={d.label}
-      secondary={[d.size !== null ? formatBytes(d.size) : "", d.ssd ? "SSD" : "HDD", d.fsType, space].filter(Boolean).join(" · ")}
+      secondary={[d.size !== null ? `${bytes(d.size)} ${d.ssd ? "SSD" : "HDD"}` : d.ssd ? "SSD" : "HDD", space].filter(Boolean).join(" · ")}
       trailing={
         <>
           {state ? <Pill tone="down">{state.pill}</Pill> : null}
@@ -223,6 +233,8 @@ export default function UnraidDetail({
   const n = data.notifications.unread;
   const t = data.containerTotals;
   const unread = (part: NonNullable<UnraidDetailData["unread"]>[number]) => data.unread?.includes(part) === true;
+  // What Unraid refused the key, with what it needs (#1133's try-out).
+  const refused = data.refused ?? {};
   const byKind = (kind: UnraidDiskKind) => data.disks.filter((d) => d.kind === kind);
   const dataDisks = byKind("data");
   const parities = byKind("parity");
@@ -265,7 +277,8 @@ export default function UnraidDetail({
         <Stat
           label="Array"
           value={a.started ? "Started" : setUp ? "Stopped" : "Not set up"}
-          tone={problems.length > 0 ? "down" : undefined}
+          // Started is fine: only the problem under it is in red.
+          tone={!a.started && setUp ? "down" : undefined}
           hint={
             problems.length > 0
               ? // The first thing wrong, in the status colour (#1133's try-out).
@@ -277,8 +290,8 @@ export default function UnraidDetail({
         />
         <Stat
           label="Free space"
-          value={a.free !== null ? formatBytes(a.free) : "—"}
-          hint={a.usedRatio !== null && a.size !== null ? `${Math.round(a.usedRatio * 100)}% used of ${formatBytes(a.size)}` : "Counted while the array is started"}
+          value={a.free !== null ? bytes(a.free) : "—"}
+          hint={a.usedRatio !== null && a.size !== null ? `${Math.round(a.usedRatio * 100)}% used of ${bytes(a.size)}` : "Counted while the array is started"}
           visual={a.usedRatio !== null ? <UsageBar ratio={a.usedRatio} tone={fullness(a.usedRatio)} /> : undefined}
         />
         <Stat
@@ -289,12 +302,14 @@ export default function UnraidDetail({
             parities.length === 0 && !(p.running || p.paused)
               ? "No parity disk protects the array"
               : p.running
-                ? [p.speed !== null ? `${p.speed} MB/s` : null, p.errors ? plural(p.errors, "error") + " so far" : null].filter(Boolean).join(" · ") || "Running"
+                ? [p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.errors ? plural(p.errors, "error") + " so far" : null].filter(Boolean).join(" · ") || "Running"
                 : p.paused
                   ? "Paused"
-                  : p.startedAt !== null && now !== null
-                    ? `Last ${ago(p.startedAt, now)}${p.duration ? `, took ${durationLabel(p.duration)}` : ""}`
-                    : undefined
+                  : stoppedAt(p)
+                    ? `${stoppedAt(p)}${p.startedAt !== null && now !== null ? `, ${ago(p.startedAt, now)}` : ""}`
+                    : p.startedAt !== null && now !== null
+                      ? `Last ${ago(p.startedAt, now)}${p.duration ? `, took ${durationLabel(p.duration)}` : ""}`
+                      : undefined
           }
           visual={p.running || p.paused ? <UsageBar ratio={(p.progress ?? 0) / 100} tone="info" /> : undefined}
         />
@@ -304,20 +319,22 @@ export default function UnraidDetail({
           unit={unread("containers") || t.total === 0 ? undefined : `of ${t.total}`}
           tone={t.unhealthy > 0 ? "down" : undefined}
           hint={
-            dockerOff
-              ? "Docker starts with the array"
-              : unread("containers")
-                ? "Docker didn't answer"
-                : t.total === 0
-                  ? "No containers"
-                  : [
-                      t.unhealthy ? `${t.unhealthy} unhealthy` : null,
-                      t.paused ? `${t.paused} paused` : null,
-                      t.stopped ? `${t.stopped} stopped` : null,
-                      updates ? plural(updates, "update") : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "All running"
+            refused.containers
+              ? "The key can't read Docker"
+              : dockerOff
+                ? "Docker starts with the array"
+                : unread("containers")
+                  ? "Docker didn't answer"
+                  : t.total === 0
+                    ? "No containers"
+                    : [
+                        t.unhealthy ? `${t.unhealthy} unhealthy` : null,
+                        t.paused ? `${t.paused} paused` : null,
+                        t.stopped ? `${t.stopped} stopped` : null,
+                        updates ? plural(updates, "update") : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "All running"
           }
         />
         <Stat
@@ -325,13 +342,16 @@ export default function UnraidDetail({
           value={unread("notifications") ? "—" : alerting}
           tone={n.alert > 0 ? "down" : n.warning > 0 ? "warn" : undefined}
           hint={
-            unread("notifications")
-              ? "Couldn't be read"
-              : alerting > 0
-                ? [n.alert ? plural(n.alert, "alert") : null, n.warning ? plural(n.warning, "warning") : null].filter(Boolean).join(" · ") + " unread"
-                : n.info > 0
-                  ? `None unread · ${plural(n.info, "notice")}`
-                  : "None unread"
+            refused.notifications
+              ? "The key can't read them"
+              : unread("notifications")
+                ? "Couldn't be read"
+                : alerting > 0
+                  ? [n.alert ? plural(n.alert, "alert") : null, n.warning ? plural(n.warning, "warning") : null].filter(Boolean).join(" · ") + " unread"
+                  : n.info > 0
+                    ? // Its info notices aren't listed here: Unraid has them.
+                      `None unread · ${plural(n.info, "info notice")} in Unraid`
+                    : "None unread"
           }
         />
         <Stat
@@ -392,7 +412,13 @@ export default function UnraidDetail({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Section
           title="Capacity"
-          description={a.size !== null && a.used !== null ? `${formatBytes(a.used)} used of ${formatBytes(a.size)} across ${plural(filled.length, "data disk")}.` : undefined}
+          description={
+            a.size !== null && a.used !== null
+              ? `${bytes(a.used)} used of ${bytes(a.size)} across ${
+                  filled.length === dataDisks.length ? `${plural(filled.length, "data disk")}` : `the ${filled.length} of ${plural(dataDisks.length, "data disk")} reporting their space`
+                }.`
+              : undefined
+          }
         >
           {a.size !== null && a.used !== null && a.usedRatio !== null ? (
             <Donut
@@ -404,10 +430,10 @@ export default function UnraidDetail({
                   label: d.label,
                   value: d.fsUsed ?? 0,
                   color: (i + 1) as ChartColor,
-                  display: formatBytes(d.fsUsed ?? 0),
+                  display: bytes(d.fsUsed ?? 0),
                 })),
-                ...(others > 0 ? [{ label: "Other", value: others, color: "info" as ChartColor, display: formatBytes(others) }] : []),
-                { label: "Free", value: Math.max(0, a.size - a.used), color: "muted" as ChartColor, display: formatBytes(Math.max(0, a.size - a.used)) },
+                ...(others > 0 ? [{ label: "Other", value: others, color: "info" as ChartColor, display: bytes(others) }] : []),
+                { label: "Free", value: Math.max(0, a.size - a.used), color: "muted" as ChartColor, display: bytes(Math.max(0, a.size - a.used)) },
               ]}
             />
           ) : (
@@ -434,20 +460,28 @@ export default function UnraidDetail({
               primary={p.running || p.paused ? operation : "Parity check"}
               secondary={
                 p.running || p.paused
-                  ? [`${p.progress ?? 0}% done`, p.speed !== null ? `${p.speed} MB/s` : null, p.startedAt !== null && now !== null ? `started ${ago(p.startedAt, now)}` : null, p.errors ? `${plural(p.errors, "error")} so far` : null]
+                  ? [`${p.progress ?? 0}% done`, p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.startedAt !== null && now !== null ? `started ${ago(p.startedAt, now)}` : null, p.errors ? `${plural(p.errors, "error")} so far` : null]
                       .filter(Boolean)
                       .join(" · ")
                   : parities.length === 0
                     ? "No parity disk: nothing to check"
                     : p.status === "NEVER_RUN"
                       ? "Never run on this array"
-                      : [
-                          p.startedAt !== null && now !== null ? `Last ${ago(p.startedAt, now)}` : null,
-                          p.duration ? `took ${durationLabel(p.duration)}` : null,
-                          issue ?? (p.errors === 0 ? "no errors" : null),
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")
+                      : stoppedAt(p)
+                        ? [
+                            `${stoppedAt(p)}${p.startedAt !== null && now !== null ? `, ${ago(p.startedAt, now)}` : ""}`,
+                            p.duration ? `ran ${durationLabel(p.duration)}` : null,
+                            p.errors ? `had found ${plural(p.errors, "error")}` : p.errors === 0 ? "no errors by then" : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : [
+                            p.startedAt !== null && now !== null ? `Last ${ago(p.startedAt, now)}` : null,
+                            p.duration ? `took ${durationLabel(p.duration)}` : null,
+                            p.errors ? `found ${plural(p.errors, "error")}` : p.errors === 0 ? "no errors" : refused.parity ? "its errors unread: the key can't read Vars" : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
               }
               trailing={<Pill tone={pill.tone}>{pill.label}</Pill>}
               below={p.running || p.paused ? <UsageBar ratio={(p.progress ?? 0) / 100} tone="info" /> : undefined}
@@ -459,7 +493,7 @@ export default function UnraidDetail({
                   key={d.id}
                   leading={<GlyphBubble name="disk" tone="muted" />}
                   primary={`${d.label} pool`}
-                  secondary={[`${Math.round(ratio * 100)}% used`, d.fsFree !== null ? `${formatBytes(d.fsFree)} free of ${formatBytes(d.fsSize ?? 0)}` : null, d.fsType]
+                  secondary={[`${Math.round(ratio * 100)}% used`, d.fsFree !== null ? `${bytes(d.fsFree)} free of ${bytes(d.fsSize ?? 0)} usable` : null, d.fsType]
                     .filter(Boolean)
                     .join(" · ")}
                   below={<UsageBar ratio={ratio} tone={fullness(ratio)} />}
@@ -523,7 +557,9 @@ export default function UnraidDetail({
             }
             flush
           >
-            {dockerOff ? (
+            {refused.containers ? (
+              <EmptyRow>{refused.containers}.</EmptyRow>
+            ) : dockerOff ? (
               <EmptyRow>Docker starts with the array: start the array to run its containers.</EmptyRow>
             ) : unread("containers") ? (
               <EmptyRow>Unraid didn&apos;t list its containers: Docker may be off, or the API key can&apos;t read them.</EmptyRow>
@@ -555,7 +591,9 @@ export default function UnraidDetail({
           <Section title="VMs" count={data.vms?.length} flush>
             {data.vms === null ? (
               <EmptyRow>
-                {a.started
+                {refused.vms
+                  ? `${refused.vms}.`
+                  : a.started
                   ? "Unraid didn't list its VMs: the VM Manager may be off, or the API key can't read them."
                   : "VMs start with the array: start the array to run them."}
               </EmptyRow>
