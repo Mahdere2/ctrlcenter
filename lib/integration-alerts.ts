@@ -53,6 +53,9 @@ export type ItemReading = { bad: boolean; text: string; fact?: ReportFact } | "h
 export type ConditionReading = {
   items: Map<string, ItemReading>;
   gone: ((warned: string) => string) | null;
+  // What each of `gone`'s clearings opens with ("archived in Unraid: "),
+  // said once where several are merged into one message.
+  goneLead?: string;
   // For a condition about time (a download stalled): how long an item has
   // to stay past it before its warning, on top of the readings one takes.
   holdMs?: number;
@@ -133,6 +136,9 @@ export const liteHealth: Reader<LiteSnapshot> = (d, ctx) => {
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 // An Unraid's conditions (#1133), each read from its card's snapshot.
+// How an unread notification's clearing opens, said once for several.
+const ARCHIVED = "archived in Unraid: ";
+
 const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
   // The array, as one item: started, or not, and why. A server not set up
   // yet (no array, or one never started) is neither.
@@ -154,8 +160,9 @@ const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
     gone: null,
   }),
   // Each disk, by its name: disabled, missing, wrong, waiting for or under
-  // a rebuild, or with errors; or fine. One taken out of the array drops its
-  // warning quietly.
+  // a rebuild, or with errors; or fine. One Unraid no longer lists clears
+  // its warning, saying so: Unraid's API leaves out a disk with no device,
+  // so it may be gone, or pulled.
   disk: (d) => ({
     items: new Map(
       d.disks.map((x): [string, ItemReading] => {
@@ -169,13 +176,17 @@ const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
         ];
       })
     ),
-    gone: null,
+    // "disk 5 is missing" → "Unraid no longer lists disk 5".
+    gone: (warned) => `Unraid no longer lists ${warned.replace(/ (is|has) .*$/, "")}`,
   }),
   // What the parity check found: errors, or a failure, warned as soon as
   // they're found; cleared by one that finishes clean. One under way that
   // has found nothing yet is neither.
   parity: (d) => {
     if (d.unread?.includes("parity")) return null;
+    // With no parity disk there's no parity to check: neither, whatever
+    // Unraid's figures for the last check say.
+    if (!d.disks.some((x) => x.kind === "parity")) return { items: new Map<string, ItemReading>([["parity", "hold"]]), gone: null };
     const issue = parityIssue(d.parity);
     const clean = d.parity.status === "COMPLETED" && d.parity.errors === 0;
     return {
@@ -200,7 +211,8 @@ const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
       ? null
       : {
           items: new Map(d.notifications.notices.map((n): [string, ItemReading] => [n.id, { bad: true, text: n.message }])),
-          gone: (warned) => `archived in Unraid: ${warned}`,
+          gone: (warned) => `${ARCHIVED}${warned}`,
+          goneLead: ARCHIVED,
           ...(d.notifications.complete ? {} : { unread: () => true }),
         },
   // Its Docker containers, as a Docker host's are read (#650).
@@ -414,6 +426,8 @@ export type HealthEvent = {
   detail: string;
   facts?: ReportFact[];
   headline?: string;
+  // What its detail opens with, where its reading says (`goneLead`).
+  lead?: string;
 };
 export type HealthReading = { integration: string; condition: string; reading: ConditionReading };
 
@@ -459,7 +473,7 @@ export function evaluateHealth(
       const item = key.slice(prefix.length);
       if (!key.startsWith(prefix) || reading.items.has(item) || reading.unread?.(item)) continue;
       if (cur.warned && reading.gone)
-        events.push({ key, integration, condition, type: "cleared", detail: reading.gone(cur.text) });
+        events.push({ key, integration, condition, type: "cleared", detail: reading.gone(cur.text), ...(reading.goneLead ? { lead: reading.goneLead } : {}) });
       next.delete(key);
     }
   }
@@ -482,7 +496,11 @@ export function mergeEvents(events: HealthEvent[]): HealthEvent[] {
   }
   return [...groups.values()].map((group) => {
     if (group.length === 1) return group[0];
-    const named = group.slice(0, MERGE_NAMED).map((e) => e.detail);
+    // What every one of them opens with, said once: "archived in Unraid:
+    // A; B", not before each.
+    const lead = group.every((e) => e.lead && e.lead === group[0].lead && e.detail.startsWith(e.lead)) ? group[0].lead! : "";
+    const bare = (e: HealthEvent) => e.detail.slice(lead.length);
+    const named = group.slice(0, MERGE_NAMED).map(bare);
     const rest = group.length - named.length;
     // The report (#534): each item a row when every one has one, else what
     // each says, a line apiece; and a headline short enough to be one.
@@ -493,16 +511,16 @@ export function mergeEvents(events: HealthEvent[]): HealthEvent[] {
       : [
           {
             label: group[0].type === "warning" ? "Problems" : "Cleared",
-            value: [...listed.map((e) => e.detail), ...(unlisted > 0 ? [`and ${unlisted} more`] : [])].join("\n"),
+            value: [...listed.map(bare), ...(unlisted > 0 ? [`and ${unlisted} more`] : [])].join("\n"),
           },
         ];
     return {
       ...group[0],
       key: healthKey(group[0].integration, group[0].condition, ""),
-      detail: [...named, ...(rest > 0 ? [`and ${rest} more`] : [])].join("; "),
+      detail: lead + [...named, ...(rest > 0 ? [`and ${rest} more`] : [])].join("; "),
       facts,
       // A message that ends its own sentence (an alert's) doesn't end it twice.
-      headline: `${group[0].detail.replace(/[\s.,;:!?]+$/, "")} and ${group.length - 1} more`,
+      headline: `${lead}${bare(group[0]).replace(/[\s.,;:!?]+$/, "")} and ${group.length - 1} more`,
     };
   });
 }

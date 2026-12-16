@@ -207,12 +207,25 @@ describe("Unraid's conditions (#1133)", () => {
   });
 
   it("reads what the parity check found, one under way and clean as neither", () => {
-    const parity = (p: Partial<UnraidSnapshot["parity"]>) => snap({ parity: { ...snap().parity, ...p } });
+    const withParity = [d("parity", "Parity", { kind: "parity" })];
+    const parity = (p: Partial<UnraidSnapshot["parity"]>) => snap({ disks: withParity, parity: { ...snap().parity, ...p } });
+    // With no parity disk, nothing to check: neither, whatever the figures say.
+    expect(items(read("parity", snap({ parity: { ...snap().parity, errors: 0 } }))).parity).toBe("hold");
+    expect(items(read("parity", parity({ status: "CANCELLED", progress: 52, errors: 12 }))).parity).toMatchObject({
+      bad: true,
+      text: "the last parity check or sync was cancelled at 52%, having found 12 errors",
+    });
     expect(items(read("parity", parity({ errors: 0 }))).parity).toMatchObject({ bad: false });
     expect(items(read("parity", parity({ errors: 5 }))).parity).toMatchObject({ bad: true, text: "the last parity check or sync found 5 errors" });
     expect(items(read("parity", parity({ status: "RUNNING", running: true, errors: 0 }))).parity).toBe("hold");
     expect(items(read("parity", parity({ status: "RUNNING", running: true, errors: 2 }))).parity).toMatchObject({ bad: true });
     expect(read("parity", snap({ unread: ["parity"] }))).toBeNull();
+  });
+
+  it("clears a disk Unraid no longer lists, saying so", () => {
+    const r = read("disk", snap({ disks: [d("disk1", "Disk 1")] }));
+    expect(r?.gone?.("disk 5 is missing")).toBe("Unraid no longer lists disk 5");
+    expect(r?.gone?.("disk 12 has 3 errors")).toBe("Unraid no longer lists disk 12");
   });
 
   it("reads the unread notifications by their ids, one archived as over", () => {
@@ -510,6 +523,19 @@ describe("mergeEvents", () => {
         headline: "ap1 is offline and 2 more",
         facts: [{ label: "Problems", value: "ap1 is offline\nap2 is offline\nap3 is offline" }],
       },
+    ]);
+  });
+
+  // #1133's try-out: "archived in Unraid:" said before each of them.
+  it("says once what each clearing opens with, where its reading gives it", () => {
+    const lead = "archived in Unraid: ";
+    const cleared = (item: string) => ev(item, { type: "cleared", detail: `${lead}${item} is hot`, lead });
+    expect(mergeEvents([cleared("Disk 2"), cleared("Disk 3")])).toEqual([
+      expect.objectContaining({
+        detail: "archived in Unraid: Disk 2 is hot; Disk 3 is hot",
+        headline: "archived in Unraid: Disk 2 is hot and 1 more",
+        facts: [{ label: "Cleared", value: "Disk 2 is hot\nDisk 3 is hot" }],
+      }),
     ]);
   });
 

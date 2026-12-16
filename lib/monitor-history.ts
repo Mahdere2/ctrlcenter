@@ -89,14 +89,15 @@ export function metricsOf(type: ServiceId, data: unknown): Record<string, number
       });
     }
     case "unraid": {
-      // How full the array is, while it's started, and the containers
-      // running: none while the array is stopped, as Docker runs only with
-      // it, and nothing recorded while Docker doesn't answer.
+      // How full the array is and the containers running, while it's
+      // started: stopped, there's no reading of either (Docker runs only
+      // with it), and nothing is recorded. Nor the containers while Docker
+      // doesn't answer.
       const array = d.array as Record<string, unknown> | undefined;
+      if (array?.started !== true) return null;
       const totals = d.containerTotals as Record<string, unknown> | undefined;
-      const started = array?.started === true;
       const docker = !(Array.isArray(d.unread) && d.unread.includes("containers"));
-      return pick({ used: started ? array.usedRatio : undefined, containers: !started ? 0 : docker ? totals?.running : undefined });
+      return pick({ used: array.usedRatio, containers: docker ? totals?.running : undefined });
     }
     case "seerr":
       return pick({ pending: d.pending, processing: d.processing });
