@@ -297,6 +297,15 @@ describe("UnraidDetail (#1133)", () => {
     expect(screen.queryByText(/3 data disks/)).toBeNull();
   });
 
+  // #1133's review: every list short left the description a lone ".".
+  it("says only the disks with a problem when every list is short", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data({ unread: ["disks:parity", "disks:data", "disks:cache"] }));
+    const disks = within(section("Disks"));
+    expect(disks.getByText("1 disk with a problem.")).toBeTruthy();
+    expect(disks.queryByText(/^\.$/)).toBeNull();
+  });
+
   it("says what Capacity counts when a data disk reports no space", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data({ disks: [...data().disks, disk("disk4", "Disk 4", "data", { status: "DISK_NP_DSBL", device: "", fsSize: null, fsUsed: null, fsFree: null })] }));

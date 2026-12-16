@@ -529,7 +529,15 @@ export default function UnraidDetail({
         <Section
           title="Disks"
           count={listsUnread.length > 0 ? undefined : data.disks.length}
-          description={data.disks.length > 0 ? `${capital(kinds.join(", "))}${troubled > 0 ? `; ${plural(troubled, "disk")} with a problem` : ""}.` : undefined}
+          // The kinds counted, then those with a problem; either alone when
+          // the other has nothing to say (every list short leaves no count).
+          description={
+            data.disks.length > 0 && (kinds.length > 0 || troubled > 0)
+              ? `${[kinds.length > 0 ? capital(kinds.join(", ")) : null, troubled > 0 ? `${plural(troubled, "disk")} with a problem` : null]
+                  .filter(Boolean)
+                  .join("; ")}.`
+              : undefined
+          }
           flush
         >
           {data.disks.length > 0 ? (
