@@ -16,6 +16,13 @@ export const DNS_NAME_REASONS = {
   invalid: "Not a name to look up",
 } as const;
 
+// fetch refuses the ports browsers keep out of web requests (9, 25, 554, 6000
+// and the rest), before it connects (#974). The words stay plain here, because
+// a check's reason is shown for an app too, and a camera on 554 cannot change
+// its own port: the channel's detail in alerts.ts adds the advice where the
+// address is the reader's to change, and the Help points a check at a TCP check.
+export const PORT_REFUSED = "Port not allowed for web requests";
+
 // Why a ping failed (#781), beside "Name not found" and "No reply in Ns":
 // there's no ping to run, or the container may not ping (#875 gives each
 // its next step).
@@ -103,7 +110,7 @@ export function failureReason(e: unknown, timeoutMs?: number): string | null {
     if (BY_CODE[code]) return BY_CODE[code];
     // fetch refuses the ports browsers do (an RTSP camera's 554, say) before
     // connecting, with no code: only this exact message says so.
-    if (link.message === "bad port") return "Port not allowed for HTTP";
+    if (link.message === "bad port") return PORT_REFUSED;
     if (code.startsWith("ERR_SSL_") || code.startsWith("ERR_TLS_")) return "TLS handshake failed";
   }
   return null;
@@ -111,7 +118,7 @@ export function failureReason(e: unknown, timeoutMs?: number): string | null {
 
 // Whether a text is one of the reasons above (#916): an integration that
 // can't be reached says why with them, as an app's check does.
-const REASONS = new Set([...Object.values(BY_CODE), "Timed out", "Port not allowed for HTTP", "TLS handshake failed"]);
+const REASONS = new Set([...Object.values(BY_CODE), "Timed out", PORT_REFUSED, "TLS handshake failed"]);
 export function isFailureReason(text: string): boolean {
   return REASONS.has(text) || /^Timed out after \d+s$/.test(text);
 }

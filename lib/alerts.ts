@@ -13,7 +13,7 @@ import { loadAlertState, readBook, writeBook } from "./alert-state";
 import { GAVE_UP, TOO_MANY, deliveryRecordsWritten, recordDelivery } from "./delivery-log";
 import type { DeliveryOutcome } from "./delivery-log-shape";
 import { log, hostOf, errorReason } from "./log";
-import { failureReason, reasonInSentence } from "./check-failure";
+import { failureReason, PORT_REFUSED, reasonInSentence } from "./check-failure";
 import { expandEnvRefs, resolveSecret } from "./secrets";
 import { readCappedBytes } from "./fetch-body";
 import { REDIRECTED_AWAY, ServiceError, serviceFetch } from "./services/http";
@@ -846,7 +846,12 @@ export type ChannelResult = { ok: boolean; detail: string };
 type Delivery = ChannelResult & { retry: boolean };
 const retryableStatus = (s: number): boolean => s === 408 || s === 425 || s === 429 || (s >= 500 && s !== 501);
 const PERMANENT_ERRORS = new Set([REDIRECTED_AWAY, "Too many redirects", "Set a valid http(s) URL"]);
-const BAD_PORT = "Port not allowed for HTTP";
+
+// A channel's own address is the reader's to change, so the delivery detail says
+// what to do about a port fetch refuses (#974). An app's check gets the plain
+// reason: a camera on 554 cannot move, and its Help points at a TCP check.
+const withPortAdvice = (e: unknown, why: string): string =>
+  failureReason(e) === PORT_REFUSED ? `${reasonInSentence(why)}: change the port in the address` : reasonInSentence(why);
 
 // Fire one request, time-boxed, and report the outcome instead of throwing so
 // both the poller (which logs) and the test path (which shows the result) share
@@ -869,10 +874,10 @@ async function fire(req: AlertRequest): Promise<Delivery & { status?: number }> 
     const why = errorReason(e);
     return {
       ok: false,
-      detail: service ? e.message : timedOut ? "Timed out" : failureReason(e) ? `${hostOf(req.url)}: ${reasonInSentence(why)}` : why,
+      detail: service ? e.message : timedOut ? "Timed out" : failureReason(e) ? `${hostOf(req.url)}: ${withPortAdvice(e, why)}` : why,
       // fetch refuses a port browsers block (9, 25, 6000) before it connects:
       // no try will ever pass, so it fails at once rather than queueing (#754).
-      retry: !(service && PERMANENT_ERRORS.has(e.message)) && !(timedOut && req.fanOut) && failureReason(e) !== BAD_PORT,
+      retry: !(service && PERMANENT_ERRORS.has(e.message)) && !(timedOut && req.fanOut) && failureReason(e) !== PORT_REFUSED,
     };
   }
 }

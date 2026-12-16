@@ -133,8 +133,9 @@ export function Checks() {
           answer in time. <strong>Certificate not trusted</strong> means a
           self-signed or private certificate: check it over HTTP, or with a
           TLS or TCP check, which don&apos;t judge trust.{" "}
-          <strong>Port not allowed for HTTP</strong> is one of the ports web
-          requests refuse, such as a camera&apos;s 554: use a TCP check.
+          <strong>Port not allowed for web requests</strong> is one of the ports
+          web requests refuse, such as a camera&apos;s 554: use a TCP check, or
+          an address on another port.
           A keyword or JSON query check that gets an answer, but not what
           it looks for, says that over the code: <strong>Keyword not
           found</strong>, <strong>The JSON query didn&apos;t match</strong>,{" "}

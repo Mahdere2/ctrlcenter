@@ -107,7 +107,7 @@ The reason is on the app's status page, and in **Admin → Monitors**:
 | **Timed out** | A firewall may be in the way, or the app is slow. Give it longer under **Advanced check settings**. |
 | **Certificate not trusted** | It's self-signed. Check it over http, or use a TCP or TLS check. |
 | **Certificate expired** | Renew the app's certificate. |
-| **Port not allowed for HTTP** | Use a TCP check. |
+| **Port not allowed for web requests** | Web requests refuse some ports, such as a camera's 554. Use a TCP check, or move the app to another port. |
 | **Keyword not found**, **The JSON query didn't match** | The app answered, but not with what the check looks for. Open the address in a browser: a sign-in page or an error page has the right code but not the word. Check the keyword's spelling, or the query against what the endpoint returns. |
 | **The answer isn't JSON**, **The page is too large to search** | The address isn't the JSON endpoint, or the page is over 2 MB: point the check at the endpoint or a smaller page. |
 | **The JSON query isn't valid** | The check has no query it can read. In **Admin → Apps**, open the app, go to **Monitoring**, and fix its **JSON query**, such as `$.status == "ok"`. |

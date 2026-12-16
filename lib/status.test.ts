@@ -360,7 +360,7 @@ describe("inPlainWords (#803)", () => {
     expect(reasonInPlainWords("Name not found")).toBe("Unreachable");
     expect(reasonInPlainWords("DNS server didn't answer")).toBe("Unreachable");
     expect(reasonInPlainWords("Host unreachable")).toBe("Unreachable");
-    expect(reasonInPlainWords("Port not allowed for HTTP")).toBe("Unreachable");
+    expect(reasonInPlainWords("Port not allowed for web requests")).toBe("Unreachable");
     expect(reasonInPlainWords("Certificate expired")).toBe("Not working");
   });
 });

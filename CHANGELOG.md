@@ -36,6 +36,11 @@ here.
 
 - **Deluge's errored torrents are amber**, worth a look, as qBittorrent's
   are, rather than red. (#1131)
+- **A blocked port says what it means, and what to change where you can**: the
+  reason "Port not allowed for HTTP" is now "Port not allowed for web
+  requests". An alert channel whose address uses such a port also says
+  "change the port in the address" in its delivery detail, and the Help and
+  the troubleshooting page say to use a TCP check for an app. (#974)
 
 ### Removed
 
