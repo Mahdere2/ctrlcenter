@@ -362,7 +362,7 @@ export default function UnraidDetail({
                   color: (i + 1) as ChartColor,
                   display: formatBytes(d.fsUsed ?? 0),
                 })),
-                ...(others > 0 ? [{ label: "Other disks", value: others, color: "info" as ChartColor, display: formatBytes(others) }] : []),
+                ...(others > 0 ? [{ label: "Other", value: others, color: "info" as ChartColor, display: formatBytes(others) }] : []),
                 { label: "Free", value: Math.max(0, a.size - a.used), color: "muted" as ChartColor, display: formatBytes(Math.max(0, a.size - a.used)) },
               ]}
             />

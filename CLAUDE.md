@@ -349,7 +349,10 @@ alone's too, but not a candidate's), so it describes the release people run
   own image: `node scripts/real-service.mjs <id> --record`, which `npm
   test` reads back and the Services workflow repeats weekly against the
   latest image. A service it can't run says why, and its page on the site
-  says it hasn't been checked (agreed 2026-12-16).
+  says it hasn't been checked (agreed 2026-12-16). Unraid, which can't run
+  in a container, is checked against its published API schema instead:
+  `node scripts/check-unraid-schema.mjs`, after any change to
+  `lib/services/unraid-queries.ts`, and weekly in the same workflow.
 
 ## Third-party licences
 
