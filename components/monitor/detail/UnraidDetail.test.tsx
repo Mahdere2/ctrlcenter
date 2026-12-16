@@ -287,6 +287,16 @@ describe("UnraidDetail (#1133)", () => {
     expect(screen.queryByText(/no parity/i)).toBeNull();
   });
 
+  it("shows the disks a list read short holds, and says it's short", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data({ unread: ["disks:data"] }));
+    const disks = section("Disks");
+    expect(within(disks).getByText("Disk 2")).toBeTruthy();
+    expect(within(disks).getByText("Unraid didn't list all of these this time.")).toBeTruthy();
+    // Its count isn't known, so it isn't given.
+    expect(screen.queryByText(/3 data disks/)).toBeNull();
+  });
+
   it("says what Capacity counts when a data disk reports no space", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data({ disks: [...data().disks, disk("disk4", "Disk 4", "data", { status: "DISK_NP_DSBL", device: "", fsSize: null, fsUsed: null, fsFree: null })] }));

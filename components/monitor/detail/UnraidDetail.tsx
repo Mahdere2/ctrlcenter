@@ -241,8 +241,8 @@ export default function UnraidDetail({
   const dataDisks = byKind("data");
   const parities = byKind("parity");
   const pools = byKind("cache");
-  // A disk list Unraid didn't send this time: none of its kind is known,
-  // which isn't none there.
+  // A disk list Unraid didn't send whole this time: what it holds isn't all
+  // of its kind, and none of it isn't none there.
   const listUnread = (kind: UnraidDiskKind) => unread(`disks:${kind}`);
   const listsUnread = (["parity", "data", "cache"] as const).filter(listUnread);
   const noParity = parities.length === 0 && !listUnread("parity");
@@ -272,7 +272,7 @@ export default function UnraidDetail({
   const kinds = [
     listUnread("parity") ? null : parities.length ? `${parities.length} parity` : "no parity disk",
     listUnread("data") ? null : plural(dataDisks.length, "data disk"),
-    pools.length ? `${pools.length} in pools` : null,
+    listUnread("cache") ? null : pools.length ? `${pools.length} in pools` : null,
   ].filter(Boolean);
   // The containers running, as the chart's legend says it: none while the
   // array is stopped, unknown while Docker doesn't answer.
@@ -538,14 +538,15 @@ export default function UnraidDetail({
                 byKind(kind).length === 0 && !listUnread(kind) ? null : (
                   <div key={kind}>
                     <h3 className="bg-fg/[0.02] px-5 py-1.5 text-[11px] font-medium tracking-wide text-ink-50 uppercase">{KIND_HEADINGS[kind]}</h3>
-                    {listUnread(kind) ? (
-                      <EmptyRow>{"Unraid didn't list these this time."}</EmptyRow>
-                    ) : (
+                    {byKind(kind).length > 0 && (
                       <List>
                         {byKind(kind).map((d) => (
                           <DiskRow key={d.id} disk={d} parity={p} />
                         ))}
                       </List>
+                    )}
+                    {listUnread(kind) && (
+                      <EmptyRow>{byKind(kind).length > 0 ? "Unraid didn't list all of these this time." : "Unraid didn't list these this time."}</EmptyRow>
                     )}
                   </div>
                 )

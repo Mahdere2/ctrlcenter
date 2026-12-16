@@ -540,6 +540,21 @@ describe("an Unraid that answers otherwise", () => {
     expect(mapUnraidArray(lists({ state: "NO_DATA_DISKS", parities: [], disks: [], caches: [] }).data).listsUnread).toEqual([]);
   });
 
+  // #1133's review: a disk Unraid couldn't read comes back as null, or
+  // without its name, beside an error. The list is unread, not read short:
+  // the disks it holds are shown, and the one missing isn't taken for gone.
+  it("takes a list with a disk it couldn't read as unread, keeping the disks it holds", () => {
+    const base = arrayOf().array;
+    for (const odd of [null, { status: "DISK_OK" }, { name: "  ", status: "DISK_OK" }, "disk2"]) {
+      const { disks, listsUnread } = mapUnraidArray({ array: { ...base, caches: [...base.caches, odd] } });
+      expect(listsUnread).toEqual(["cache"]);
+      expect(disks.map((d) => d.name)).toEqual(["parity", "disk1", "cache", "cache2"]);
+    }
+    // An empty slot Unraid keeps for a disk never added is no such entry.
+    const empty = { name: "parity2", status: "DISK_NP", device: "" };
+    expect(mapUnraidArray({ array: { ...base, parities: [...base.parities, empty] } }).listsUnread).toEqual([]);
+  });
+
   it("names on Test connection the parts the key can't read", async () => {
     const forbidden = { status: 200, body: { errors: [{ message: "Forbidden resource", extensions: { code: "FORBIDDEN" } }], data: null } };
     answer({

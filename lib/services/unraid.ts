@@ -425,10 +425,12 @@ function mapDisk(d: RawDisk, kind: UnraidDiskKind): UnraidDisk | null {
 // Exported for the unit tests: the array query's answer, as the array, its
 // disks and the parity check (without what it found: see mapUnraidParity).
 // `listsUnread` names the disk lists that didn't come back (null beside an
-// error), each on its own, so one failing leaves the others read; all
-// three when they came back empty for an array that's set up: Unraid always
-// lists what's assigned, a pool's devices included, so empty there is a
-// reading that failed, not every disk gone.
+// error), or came back with an entry that's null or has no name (a disk
+// Unraid couldn't read): each on its own, so one failing leaves the others
+// read, and one read short isn't taken for disks gone. All three when they
+// came back empty for an array that's set up: Unraid always lists what's
+// assigned, a pool's devices included, so empty there is a reading that
+// failed, not every disk gone.
 export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: UnraidDisk[]; parity: UnraidParity; listsUnread: UnraidDiskKind[] } {
   const a = (raw && typeof raw === "object" ? (raw as { array?: unknown }).array : null) as Record<string, unknown> | null;
   if (!a || typeof a !== "object") throw new ServiceError(NOT_API);
@@ -438,18 +440,21 @@ export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: Unrai
   const used = bytesOf(kb?.used, KB);
   const free = bytesOf(kb?.free, KB);
   const known = size !== null && size > 0;
-  const list = (v: unknown, kind: UnraidDiskKind) =>
-    (Array.isArray(v) ? (v as RawDisk[]) : []).flatMap((d) => (d && typeof d === "object" ? [mapDisk(d, kind)].filter((x): x is UnraidDisk => x !== null) : []));
-  const disks = [...list(a.parities, "parity"), ...list(a.disks, "data"), ...list(a.caches, "cache")].slice(0, UNRAID_DISK_CAP);
-  const lists: [UnraidDiskKind, unknown][] = [
-    ["parity", a.parities],
-    ["data", a.disks],
-    ["cache", a.caches],
-  ];
+  const named = (d: unknown): d is RawDisk => !!d && typeof d === "object" && text((d as RawDisk).name, 64) !== "";
+  const lists = (
+    [
+      ["parity", a.parities],
+      ["data", a.disks],
+      ["cache", a.caches],
+    ] as const
+  ).map(([kind, v]) => ({
+    kind,
+    disks: (Array.isArray(v) ? v : []).filter(named).flatMap((d) => [mapDisk(d, kind)].filter((x): x is UnraidDisk => x !== null)),
+    whole: Array.isArray(v) && v.every(named),
+  }));
+  const disks = lists.flatMap((l) => l.disks).slice(0, UNRAID_DISK_CAP);
   const listsUnread: UnraidDiskKind[] =
-    disks.length === 0 && state !== "NEW_ARRAY" && state !== "NO_DATA_DISKS"
-      ? ["parity", "data", "cache"]
-      : lists.filter(([, v]) => !Array.isArray(v)).map(([kind]) => kind);
+    disks.length === 0 && state !== "NEW_ARRAY" && state !== "NO_DATA_DISKS" ? ["parity", "data", "cache"] : lists.filter((l) => !l.whole).map((l) => l.kind);
   const p = (a.parityCheckStatus ?? {}) as Record<string, unknown>;
   const pStatus = rawText(p.status, 20) || "NEVER_RUN";
   const running = pStatus === "RUNNING";
