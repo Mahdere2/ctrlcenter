@@ -200,8 +200,8 @@ describe("auth styles", () => {
     answer = (call) => ok(call.url.includes("token=k3y") ? { status: "ok", n: 4 } : { status: "invalid-token" });
     expect((await run(d)).fields[0].value).toBe("4");
     await expect(run(d, { ...cfg, apiKey: "wrong" })).rejects.toThrow("Sign-in refused — check the API key");
-    // Without the rule, the same reply is an answer with nothing in it.
-    expect((await run(def({ auth: { type: "query", name: "token" } }), { ...cfg, apiKey: "wrong" })).fields[0].value).toBeNull();
+    // Without the rule, the same reply isn't the service's answer.
+    await expect(run(def({ auth: { type: "query", name: "token" } }), { ...cfg, apiKey: "wrong" })).rejects.toThrow("Is the URL a Test?");
   });
 });
 
@@ -226,6 +226,21 @@ describe("requests", () => {
     expect((await run(d)).fields.map((f) => f.value)).toEqual(["1", null]);
     answer = () => new Response("", { status: 500 });
     await expect(run(d)).rejects.toThrow("HTTP 500");
+  });
+
+  // #1131's try-out: JSON from something else at the address read as
+  // connected, with its fields empty or made up.
+  it("fails a reading whose answer isn't the service's, as Test connection would", async () => {
+    const d = def({
+      label: "Immich",
+      requests: { main: { path: "/api/stats" }, who: { path: "/api/who" } },
+      probe: { from: "who", expect: "$.v" },
+    });
+    answer = (call) => (call.url.endsWith("/who") ? ok({ v: "1" }) : ok({ n: 4 }));
+    expect((await run(d)).fields[0].value).toBe("4");
+    expect(calls.filter((c) => c.url.endsWith("/api/who"))).toHaveLength(1);
+    answer = () => ok({ status: false, error: "API Key Incorrect" });
+    await expect(run(d)).rejects.toThrow("Is the URL an Immich?");
   });
 
   it("probes with a fresh sign-in, names the version, and asks whether it's the right service", async () => {
@@ -273,8 +288,13 @@ describe("reading values", () => {
   it("formats numbers for a tile", () => {
     expect(formatLiteValue(15.43, "percent", 1)).toBe("15.4%");
     expect(formatLiteValue(48211, "compact")).toBe("48k");
-    expect(formatLiteValue(9876, "compact")).toBe("9876");
+    expect(formatLiteValue(9876, "compact")).toBe("9,876");
     expect(formatLiteValue(1284903, "compact")).toBe("1.3M");
+    // Five characters at most, for the badge.
+    expect(formatLiteValue(987_654_321, "compact")).toBe("988M");
+    expect(formatLiteValue(99_940_000, "compact")).toBe("99.9M");
+    expect(formatLiteValue(999_600_000, "compact")).toBe("1.0B");
+    expect(formatLiteValue(123_456_789_012, "compact")).toBe("123B");
     expect(formatLiteValue(912_400_000, "bits")).toBe("912 Mbps");
     expect(formatLiteValue(1234, "number")).toBe("1,234");
     expect(formatLiteValue("Bob", "number")).toBeNull();
@@ -537,6 +557,7 @@ describe("older versions and page addresses", () => {
     const d = def({
       credentials: "none",
       requests: { main: { path: "/api/5/x", alternates: ["/api/4/x"] } },
+      probe: { from: "main", expect: "$.data" },
       fields: [{ label: "P", from: "main", path: ["$.nope[*].p", "$.data[*].p"], reduce: "max" }],
     });
     expect((await run(d)).fields[0].value).toBe("3");

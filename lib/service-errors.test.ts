@@ -12,6 +12,8 @@ describe("what an integration's error says of the service", () => {
       "Invalid API key, or it isn't admin's",
       "Login failed — check the username and password",
       "NPM refused the sign-in",
+      "Sign-in refused — check the API key",
+      "Sign-in refused — check the username and password",
       "HTTP 401",
       "HTTP 403",
     ]) {
@@ -33,6 +35,7 @@ describe("what an integration's error says of the service", () => {
     expect(troubleLine("Timed out")).toBe("Can't reach it: Timed out");
     expect(troubleLine("Invalid API key")).toBe("Refused the sign-in: Invalid API key");
     expect(troubleLine("HTTP 500")).toBe("Not working: HTTP 500");
+    expect(troubleLine("Sign-in refused — check the API token")).toBe("Refused the sign-in — check the API token");
     expect(troubleLine(null)).toBe("Can't reach it");
   });
 

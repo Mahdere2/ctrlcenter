@@ -49,12 +49,17 @@ const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const fixed = (n: number, decimals: number) =>
   new Intl.NumberFormat("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(n);
 
+// At most five characters, as a tile's badge holds whole: "9,876", "48k",
+// "98.8M", "988M". A count under ten thousand is grouped as a plain number
+// is, and above a hundred millions or billions drops its decimal ("987.7M"
+// was cut to "987.…", #1131's try-out).
 function compact(n: number): string {
   const abs = Math.abs(n);
-  if (abs >= 999_950_000) return `${(n / 1e9).toFixed(1)}B`;
-  if (abs >= 999_500) return `${(n / 1e6).toFixed(1)}M`;
+  const unit = (v: number, u: string) => `${Math.abs(v) >= 99.95 ? Math.round(v) : v.toFixed(1)}${u}`;
+  if (abs >= 999_500_000) return unit(n / 1e9, "B");
+  if (abs >= 999_500) return unit(n / 1e6, "M");
   if (abs >= 10_000) return `${Math.round(n / 1e3)}k`;
-  return String(Math.round(n));
+  return grouped.format(Math.round(n));
 }
 
 function bits(n: number): string {
@@ -559,10 +564,18 @@ async function fetchRequest(def: LiteDefinition, cfg: LiteConfig, name: string, 
   }
 }
 
-// The requests the fields and rules read, all at once. A required one that
-// fails fails the tile; an optional one leaves its fields empty.
+// What Test connection says of an address whose answer isn't the
+// service's: "Is the URL a SABnzbd?".
+const notTheService = (def: LiteDefinition) => `Is the URL ${/^[AEIOU]/.test(def.label) ? "an" : "a"} ${def.label}?`;
+
+// The requests the fields and rules read, and the one Test connection
+// reads, all at once. A required one that fails fails the tile; an optional
+// one leaves its fields empty. The probe's answer is checked on every
+// reading as Test connection checks it: JSON from something else at the
+// address (another app, a proxy's error) read as connected, its fields
+// empty or made up (#1131's try-out).
 async function readAll(type: LiteServiceId, def: LiteDefinition, cfg: LiteConfig): Promise<Record<string, unknown>> {
-  const used = new Set([...def.fields.map((f) => f.from), ...def.health.map((h) => h.from)]);
+  const used = new Set([def.probe.from, ...def.fields.map((f) => f.from), ...def.health.map((h) => h.from)]);
   const names = Object.keys(def.requests).filter((n) => used.has(n));
   const holder = sharedHolder(type, def, cfg);
   // A session is opened before the requests fan out, so they share it.
@@ -578,7 +591,9 @@ async function readAll(type: LiteServiceId, def: LiteDefinition, cfg: LiteConfig
       }
     })
   );
-  return Object.fromEntries(results);
+  const replies = Object.fromEntries(results);
+  if (readMeasure({ from: def.probe.from, path: def.probe.expect }, replies) === undefined) throw new ServiceError(notTheService(def));
+  return replies;
 }
 
 // What the service answered to each request, before the fields read it:
@@ -602,7 +617,7 @@ export async function probeLite(type: LiteServiceId, cfg: LiteConfig): Promise<P
     return await runProbe(type, async () => {
       const data = await fetchRequest(def, cfg, def.probe.from, holder);
       if (readMeasure({ from: "p", path: def.probe.expect }, { p: data }) === undefined) {
-        throw new ServiceError(`Is the URL ${/^[AEIOU]/.test(def.label) ? "an" : "a"} ${def.label}?`);
+        throw new ServiceError(notTheService(def));
       }
       const version = def.probe.version ? readMeasure({ from: "p", path: def.probe.version }, { p: data }) : undefined;
       return typeof version === "string" && version !== "" ? `${def.label} ${version.slice(0, 32)}` : def.label;

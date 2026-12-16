@@ -15,9 +15,11 @@ export const CONNECTION_LOST = "Connection lost";
 
 const NO_ANSWER = new Set([COULDNT_CONNECT, TIMED_OUT, CONNECTION_CLOSED, SESSION_CLOSED]);
 
-// The services' own words for a sign-in they refused (lib/services/*), and
-// the statuses that mean the same from any of them.
-const REFUSED = /^(Invalid API key|Invalid token|Login failed|NPM refused the sign-in|Unauthorized|HTTP 40[13]$)/;
+// The services' own words for a sign-in they refused (lib/services/*, and
+// the lighter integrations' engine, lib/services/lite.ts), and the statuses
+// that mean the same from any of them. The engine's went unread, so Connect
+// added a key it turned down without a word (#1131's try-out).
+const REFUSED = /^(Invalid API key|Invalid token|Login failed|NPM refused the sign-in|Sign-in refused|Unauthorized|HTTP 40[13]$)/;
 
 export type ServiceTrouble = "unreachable" | "refused" | "other";
 
@@ -41,8 +43,11 @@ export function troubleTitle(label: string, error: string): string {
 // list of what's wrong: "Refused the sign-in: Invalid API key".
 // "Couldn't connect" says nothing "Can't reach it" doesn't: "Can't reach it:
 // Couldn't connect" said it twice (#916).
+// The engine's "Sign-in refused — check the API key" is said once:
+// "Refused the sign-in — check the API key".
 export function troubleLine(error: string | null): string {
   if (!error || error === COULDNT_CONNECT) return "Can't reach it";
+  if (error.startsWith("Sign-in refused")) return `Refused the sign-in${error.slice("Sign-in refused".length)}`;
   const trouble = serviceTrouble(error);
   const lead = trouble === "unreachable" ? "Can't reach it" : trouble === "refused" ? "Refused the sign-in" : "Not working";
   return `${lead}: ${error}`;

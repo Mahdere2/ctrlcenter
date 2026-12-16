@@ -38,6 +38,20 @@ here.
 
 ### Fixed
 
+- **Connect turns down a key that a lighter integration refuses**: Pi-hole,
+  Lidarr, Prowlarr and the other lighter integrations were added with a
+  wrong key or password without a word, and their card said "Not
+  working". Connect now says the service refused it and offers **Add it
+  anyway**, as it does for the full integrations, and the card says
+  "Refused the sign-in". (#1131)
+- **A lighter integration that answers as something else isn't
+  "Connected"**: when its address answers but isn't the service (another
+  app, a proxy's error), its card says "Is the URL a …?", as Test
+  connection does, rather than "Connected" with empty or made-up numbers.
+  (#1131)
+- **Shortened counts read like the rest of a card**: a count under ten
+  thousand is grouped ("8,561", not "8561"), and one in the hundreds of
+  millions shows whole ("988M", not "987.…"). (#1131)
 - **A card's big number shows whole at four digits**: 6,318 books read
   "63…" in the round badge beside a card's lines. A longer figure is now
   set a little smaller, so it fits. (#1131)
