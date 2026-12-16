@@ -3,7 +3,7 @@
 // page, the deck and the alerts say the same thing in the same words. Each
 // problem comes as a sentence, for the deck's list, the Overview and the
 // alerts, and as a line short enough for a card (34 characters).
-import type { UnraidArray, UnraidDisk, UnraidDiskKind, UnraidParity, UnraidSnapshot, UnraidUnlisted } from "./unraid";
+import type { UnraidArray, UnraidDisk, UnraidDiskKind, UnraidParity, UnraidSnapshot } from "./unraid";
 
 // Past this share used, the array is nearly full: red on its card, as a
 // TrueNAS pool is. The array's share, not a disk's: Unraid fills its data
@@ -134,21 +134,7 @@ function parityLine(p: UnraidParity): string | null {
   return cut(`Last check or sync${found}`);
 }
 
-type Health = Pick<UnraidSnapshot, "array" | "disks" | "parity"> & { unlisted?: UnraidUnlisted };
-
-// The disks Unraid counts as missing or disabled that its lists leave out,
-// each kind as a sentence and a line. Unraid's count names none of them:
-// its own Main page does.
-export function unlistedIssues(u: UnraidUnlisted | undefined): { key: "missing" | "disabled"; says: string; line: string }[] {
-  if (!u) return [];
-  const one = (n: number, what: string) => `${n} disk${n === 1 ? " is" : "s are"} ${what}`;
-  return [
-    ...(u.missing > 0 ? [{ key: "missing" as const, says: `${one(u.missing, "missing")} (Unraid's Main page names ${u.missing === 1 ? "it" : "them"})`, line: one(u.missing, "missing") }] : []),
-    ...(u.disabled > 0
-      ? [{ key: "disabled" as const, says: `${one(u.disabled, "disabled and not present")}, ${u.disabled === 1 ? "its" : "their"} contents emulated (Unraid's Main page names ${u.disabled === 1 ? "it" : "them"})`, line: one(u.disabled, "disabled") }]
-      : []),
-  ];
-}
+type Health = Pick<UnraidSnapshot, "array" | "disks" | "parity">;
 
 // Everything on the card's red list, each as a sentence and as a card's
 // line: the array not started, the disks in trouble, what the parity check
@@ -179,7 +165,6 @@ export function unraidProblemList(d: Health): { says: string; line: string }[] {
       line: `${disks.length} disks have a problem`,
     });
   }
-  for (const u of unlistedIssues(d.unlisted)) out.push({ says: u.says, line: cut(u.line) });
   const parity = parityIssue(d.parity);
   if (parity) out.push({ says: parity, line: parityLine(d.parity)! });
   if (a.started && a.usedRatio !== null && a.usedRatio >= UNRAID_FULL) {

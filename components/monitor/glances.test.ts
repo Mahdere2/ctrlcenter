@@ -360,12 +360,6 @@ describe("Unraid's glance", () => {
     for (const l of [...g.lines, ...parity.lines, ...many.lines]) expect(l.length).toBeLessThanOrEqual(34);
   });
 
-  it("leads with a disk Unraid counts as missing and doesn't list", () => {
-    const g = GLANCES.unraid({ ...snap(), unlisted: { missing: 1, disabled: 0 } }, NOW);
-    expect(g).toMatchObject({ alert: true, calm: true, trouble: "1 disk is missing (Unraid's Main page names it)" });
-    expect(g.lines[0]).toBe("1 disk is missing");
-  });
-
   it("says what's wrong with a disk, and a nearly full array, the capacity red for it", () => {
     const g = GLANCES.unraid(
       snap({ array: { state: "STARTED", started: true, size: 10 * TB, used: 9.3 * TB, free: 0.7 * TB, usedRatio: 0.93 }, disks: [disk("disk1", "Disk 1", { status: "DISK_DSBL", problem: "disabled" })] }),

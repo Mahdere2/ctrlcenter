@@ -223,19 +223,6 @@ describe("Unraid's conditions (#1133)", () => {
     expect(read("parity", snap({ unread: ["parity"] }))).toBeNull();
   });
 
-  it("warns of the disks Unraid counts and doesn't list, and clears once it counts none", () => {
-    const withCounts = (missing: number, disabled: number) => snap({ disks: [d("parity", "Parity", { kind: "parity" })], unlisted: { missing, disabled } });
-    expect(Object.fromEntries([...(read("disk", withCounts(1, 0))?.items ?? [])].filter(([k]) => k.startsWith("unlisted:")))).toEqual({
-      "unlisted:missing": { bad: true, text: "1 disk is missing (Unraid's Main page names it)", fact: { label: "Not listed", value: "1 disk is missing" } },
-      "unlisted:disabled": { bad: false, text: "no disk is disabled and not present any more", fact: { label: "Not listed", value: "None" } },
-    });
-    // Its variables not read: neither a reading nor gone.
-    const r = read("disk", snap({ disks: [d("disk1", "Disk 1")] }));
-    expect(r?.items.has("unlisted:missing")).toBe(false);
-    expect(r?.unread?.("unlisted:missing")).toBe(true);
-    expect(r?.unread?.("disk1")).toBe(false);
-  });
-
   // A review of #1133: a parity warning from before the parity disk went
   // held for good.
   it("drops a parity warning quietly once there's no parity disk", () => {
@@ -249,7 +236,7 @@ describe("Unraid's conditions (#1133)", () => {
   });
 
   it("takes disk lists that didn't come back for no reading", () => {
-    const unread = snap({ disks: [], unread: ["disks"], unlisted: undefined });
+    const unread = snap({ disks: [], unread: ["disks"] });
     expect(read("disk", unread)).toBeNull();
     expect(read("parity", unread)).toBeNull();
   });
@@ -1062,21 +1049,6 @@ describe("checkIntegrationAlerts, the other types", () => {
       // Archived in Unraid: over.
       await checkIntegrationAlerts(tower, [snap(5, old)]);
       expect(await sent()).toEqual(["cleared: archived in Unraid: Parity check found 3 errors"]);
-    });
-
-    it("warns of a disk Unraid counts as missing and doesn't list, and clears once it counts none", async () => {
-      const disks = config([{ id: "tower", type: "unraid", url: "http://tower.lan", apiKey: "k", alertOn: ["disk"] }]);
-      const counted = (at: number, missing: number): MonitorEntry => {
-        const e = snap(at, []);
-        (e.data as UnraidSnapshot).disks = [{ id: "p", name: "parity", label: "Parity", kind: "parity", device: "sdb", status: "DISK_OK", problem: null, errors: 0, temperature: null, spunDown: false, ssd: false, size: null, fsSize: null, fsUsed: null, fsFree: null, fsType: "" }];
-        (e.data as UnraidSnapshot).unlisted = { missing, disabled: 0 };
-        return e;
-      };
-      await checkIntegrationAlerts(disks, [counted(1, 1)]);
-      await checkIntegrationAlerts(disks, [counted(2, 1)]);
-      expect(await sent()).toEqual(["warning: 1 disk is missing (Unraid's Main page names it)"]);
-      await checkIntegrationAlerts(disks, [counted(3, 0)]);
-      expect(await sent()).toEqual(["cleared: no disk is missing any more"]);
     });
 
     it("reads the sample Unraid's notifications as the same ones each time", async () => {

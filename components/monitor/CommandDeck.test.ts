@@ -483,12 +483,6 @@ describe("Unraid on the deck", () => {
     expect(storage([unraid({ state: "NO_DATA_DISKS", started: false, size: null, used: null, free: null, usedRatio: null })])).toBeUndefined();
   });
 
-  it("lists a disk Unraid counts as missing and doesn't list", () => {
-    const e = unraid();
-    (e.data as { unlisted?: unknown }).unlisted = { missing: 1, disabled: 0 };
-    expect(deckTrouble([e]).problems.map((p) => [p.tone, p.message])).toEqual([["down", "1 disk is missing (Unraid's Main page names it)"]]);
-  });
-
   it("lists the array's trouble in its own words", () => {
     const t = deckTrouble([unraid({ state: "STOPPED", started: false, usedRatio: null })]);
     expect(t.problems).toEqual([{ tone: "down", message: "The array is stopped", source: "Tower", href: "/admin/integrations/unraid" }]);

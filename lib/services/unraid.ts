@@ -145,18 +145,11 @@ export type UnraidSnapshot = {
   // What couldn't be read this time and came back empty, so an empty list
   // there isn't news: Docker stopped, or a part the key can't read.
   unread?: ("disks" | "containers" | "notifications" | "parity")[];
-  // The array's disks Unraid counts as missing or disabled that its disk
-  // lists leave out: its API lists only disks with a device, so a pulled
-  // disk it's emulating, or a missing one, is only counted. Unknown when
-  // its variables couldn't be read.
-  unlisted?: UnraidUnlisted;
   // Of those, and of the page's own parts, the ones Unraid refused the key
   // (FORBIDDEN), with what it needs: said as that, not as Docker or the VM
   // Manager not answering.
   refused?: Partial<Record<UnraidPart, string>>;
 };
-
-export type UnraidUnlisted = { missing: number; disabled: number };
 
 // The parts read apart from the array, each of which a key may be refused.
 export type UnraidPart = "containers" | "notifications" | "parity" | "vms" | "system";
@@ -507,31 +500,6 @@ export function mapUnraidParity(parity: UnraidParity, raw: unknown): UnraidParit
   return { ...parity, operation, errors: parity.errors ?? (errors !== null && errors >= 0 ? Math.round(errors) : null) };
 }
 
-// What Unraid gives on a disk with no device: a status, and no list.
-const DISABLED = new Set(["DISK_DSBL", "DISK_NP_DSBL", "DISK_DSBL_NEW"]);
-
-// Exported for the unit tests: the array's disks Unraid counts as missing
-// or disabled beyond those its lists show (UnraidSnapshot's `unlisted`).
-// Its md driver counts an unassigned parity slot as disabled: its API's
-// own development state has one parity disk, mdNumDisabled 1 and a healthy
-// array. So the slots without a parity disk are taken off the count. With
-// no parity disk at all, nothing can be disabled and emulated, so none is
-// counted then: a guess wrong either way leaves a disk unsaid, never one
-// that isn't.
-export function mapUnraidUnlisted(raw: unknown, disks: readonly Pick<UnraidDisk, "kind" | "status">[]): UnraidUnlisted | null {
-  const vars = (raw && typeof raw === "object" ? (raw as { vars?: unknown }).vars : null) as Record<string, unknown> | null;
-  const missing = num(vars?.mdNumMissing);
-  const disabled = num(vars?.mdNumDisabled);
-  if (missing === null && disabled === null) return null;
-  const array = disks.filter((d) => d.kind !== "cache");
-  const parities = array.filter((d) => d.kind === "parity").length;
-  const listed = (statuses: Set<string>) => array.filter((d) => statuses.has(d.status)).length;
-  return {
-    missing: Math.max(0, Math.round(missing ?? 0) - listed(new Set(["DISK_NP_MISSING"]))),
-    disabled: parities === 0 ? 0 : Math.max(0, Math.round(disabled ?? 0) - listed(DISABLED) - (2 - Math.min(2, parities))),
-  };
-}
-
 // Exported for the unit tests: the containers by name, counted: running,
 // paused and stopped (exited).
 export function mapUnraidContainers(raw: unknown): { containers: UnraidContainer[]; containerTotals: UnraidContainerTotals } {
@@ -663,12 +631,9 @@ async function readSnapshot(cfg: UnraidConfig): Promise<UnraidSnapshot> {
   ];
   const docker = dockerR.status === "fulfilled" ? mapUnraidContainers(dockerR.value) : mapUnraidContainers(null);
   const refused = refusals({ containers: dockerR, notifications: noticesR, parity: parityR });
-  // What's counted beyond the lists means nothing without the lists.
-  const unlisted = parityR.status === "fulfilled" && disksRead ? mapUnraidUnlisted(parityR.value, disks) : null;
   return {
     array,
     disks,
-    ...(unlisted ? { unlisted } : {}),
     parity: parityR.status === "fulfilled" ? mapUnraidParity(parity, parityR.value) : parity,
     ...docker,
     notifications: noticesR.status === "fulfilled" ? mapUnraidNotifications(noticesR.value) : mapUnraidNotifications(null),
