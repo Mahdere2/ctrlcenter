@@ -134,7 +134,8 @@ Keeping the others mergeable, whatever the count:
   `git merge --no-ff pr-N -m 'Land #N from @name: <its title>'` with its
   closing keywords on lines of their own and its trailers in the body.
   Resolve the conflict keeping both sides (a changelog keeps every entry,
-  with no blank line between them). Run the quality gate on the merge,
+  with no blank line between them). Run the quality gate on the merge
+  here, not on a `gate/` branch, which carries only our own commits. Then
   `node scripts/claims.mjs --pulls` and `node scripts/commit-rules.mjs
   origin/develop..HEAD`, then push. GitHub marks it merged once `develop`
   holds its head. One not approved yet: say where it conflicts and ask

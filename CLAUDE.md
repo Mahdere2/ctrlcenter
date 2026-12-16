@@ -49,7 +49,9 @@ the **daily-run** skill on the nights its scheduled task runs (the week's
 milestone, and on Sundays getting the release ready),
 the **contributions** skill every afternoon, for outside contributors' pull
 requests (#1014), and the **triage** skill every two hours, for what people
-outside the project opened or wrote. They push to `develop` only. On the
+outside the project opened or wrote. They push to `develop` only, by way
+of a `gate/` branch whose CI runs the smoke in parallel shards (#1119;
+agreed 2026-12-16), and a design build's `wip/` branch. On the
 maintainer's machine, the **release** skill's release run on Sundays at
 10:23 in New York cuts exactly what DIRECTION.md's weeks table says (#1010).
 Each prompt is a short pointer to the repository: what a run should know is

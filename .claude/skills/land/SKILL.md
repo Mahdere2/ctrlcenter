@@ -14,9 +14,12 @@ the steps that get dropped at the end of a long, complex task.
    (CLAUDE.md, Releases).
 2. **Quality gate.** `npm run lint && npm run typecheck && npm test &&
    npm run build && npm run smoke` — identical to CI, so a local pass means a
-   green push. Don't skip typecheck: `next build` compiles without checking
-   types (#135). The smoke run needs a Chromium for playwright-core
-   (`npx playwright-core install chromium`, or set `CHROMIUM_PATH`).
+   green push. In a cloud run, whose machine takes 16 minutes over the
+   smoke, CI runs it on a `gate/` branch before `develop` takes the commit
+   (daily-run skill, step 4; #1119). Don't skip typecheck: `next build`
+   compiles without checking types (#135). The smoke run needs a Chromium
+   for playwright-core (`npx playwright-core install chromium`, or set
+   `CHROMIUM_PATH`).
 3. **Visual check.** If the change touches anything rendered (components,
    styles, scenes, layout, help copy), run the **visual-verify** skill. An
    HTML-that-loads smoke test is not verification. **Nothing noticed is

@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [develop, main]
+    # gate/: a run's change, checked here in parallel shards before develop
+    # takes the same commit by fast-forward (#1119). A cloud machine's local
+    # smoke takes 16 minutes in one shard; this takes about 6.
+    branches: [develop, main, "gate/**"]
   pull_request:
     branches: [develop, main]
   # Started by dependabot-merge.yml after it merges (#812): its merge, made
@@ -112,9 +115,11 @@ jobs:
   # first; this checks each commit pushed to develop. A pull request is
   # checked by pr-rules.yml, which runs again when its description changes.
   # Not on main, which only fast-forwards to commits checked on develop, nor
-  # when started by hand: what's on develop was checked as it arrived.
+  # on a gate/ branch, whose commits are checked as develop takes them (and
+  # by the commit-msg hook before), nor when started by hand: what's on
+  # develop was checked as it arrived.
   commit-rules:
-    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
