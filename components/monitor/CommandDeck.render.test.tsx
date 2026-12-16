@@ -105,7 +105,7 @@ describe("the deck's verdict", () => {
         disks: [],
         parity: { status: "NEVER_RUN", running: false, paused: false, operation: "check", progress: null, errors: 0, startedAt: null, duration: null, speed: null },
         containers: [],
-        containerTotals: { running: 0, stopped: 0, unhealthy: 0, total: 0 },
+        containerTotals: { running: 0, paused: 0, stopped: 0, unhealthy: 0, total: 0 },
         notifications: {
           unread: { alert: 2, warning: 0, info: 0, total: 2 },
           notices: [

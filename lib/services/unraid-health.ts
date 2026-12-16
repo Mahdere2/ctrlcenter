@@ -1,29 +1,50 @@
 // What's wrong with an Unraid (#1133), as the server and the browser both
 // read it: nothing here talks to Unraid or needs Node, so the card, the
-// page, the deck and the alerts say the same thing in the same words.
-import type { UnraidDisk, UnraidParity, UnraidSnapshot } from "./unraid";
+// page, the deck and the alerts say the same thing in the same words. Each
+// problem comes as a sentence, for the deck's list, the Overview and the
+// alerts, and as a line short enough for a card (34 characters).
+import type { UnraidArray, UnraidDisk, UnraidDiskKind, UnraidParity, UnraidSnapshot } from "./unraid";
 
 // Past this share used, the array is nearly full: red on its card, as a
-// TrueNAS pool is.
+// TrueNAS pool is. The array's share, not a disk's: Unraid fills its data
+// disks one after another by design, so one disk nearly full is how it's
+// meant to be.
 export const UNRAID_FULL = 0.9;
 
-// Each state the array can be in, in words: started, stopped, or stopped
-// for a reason Unraid gives.
-const ARRAY_STATES: Record<string, string> = {
-  STARTED: "Started",
-  STOPPED: "Stopped",
-  NEW_ARRAY: "Stopped: a new array, not yet started",
-  RECON_DISK: "Stopped: a disk to rebuild",
-  DISABLE_DISK: "Stopped: a disk to disable",
-  SWAP_DSBL: "Stopped: a parity swap to make",
-  INVALID_EXPANSION: "Stopped: the expansion isn't valid",
-  PARITY_NOT_BIGGEST: "Stopped: parity isn't the largest disk",
-  TOO_MANY_MISSING_DISKS: "Stopped: too many disks are missing",
-  NEW_DISK_TOO_SMALL: "Stopped: a new disk is too small",
-  NO_DATA_DISKS: "Stopped: there are no data disks",
+// A card's line is 34 characters (glances.ts).
+const LINE = 34;
+const cut = (s: string) => (s.length > LINE ? `${s.slice(0, LINE - 1)}…` : s);
+
+// "123,456", the same on the server and in every browser.
+export const grouped = (n: number) => n.toLocaleString("en-US");
+const errorsOf = (n: number) => `${grouped(n)} error${n === 1 ? "" : "s"}`;
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+// Why an array that isn't started isn't, as Unraid gives it, in a line.
+const WHY_STOPPED: Record<string, string> = {
+  STOPPED: "The array is stopped",
+  RECON_DISK: "A disk is waiting to be rebuilt",
+  DISABLE_DISK: "A disk is waiting to be disabled",
+  SWAP_DSBL: "A parity swap is waiting",
+  INVALID_EXPANSION: "The expansion isn't valid",
+  PARITY_NOT_BIGGEST: "Parity isn't the largest disk",
+  TOO_MANY_MISSING_DISKS: "Too many disks are missing",
+  NEW_DISK_TOO_SMALL: "A new disk is too small",
 };
-export const arrayStateWords = (state: string): string =>
-  ARRAY_STATES[state] ?? (state ? `${state.charAt(0)}${state.slice(1).toLowerCase().replace(/_/g, " ")}` : "Unknown");
+
+// A server that hasn't been set up yet: no array, or one never started.
+// Not a fault, so not red: there's nothing yet to be wrong with.
+const NOT_SET_UP = new Set(["NEW_ARRAY", "NO_DATA_DISKS"]);
+export const arraySetUp = (a: Pick<UnraidArray, "state">) => !NOT_SET_UP.has(a.state);
+
+// The array's state in words: started, not set up yet, or stopped and why.
+export function arrayStateWords(state: string): string {
+  if (state === "STARTED") return "Started";
+  if (NOT_SET_UP.has(state)) return state === "NEW_ARRAY" ? "Not started yet: a new array" : "Not set up yet: no data disks";
+  const why = WHY_STOPPED[state];
+  if (why) return state === "STOPPED" ? "Stopped" : `Stopped: ${lower(why)}`;
+  return state ? `${state.charAt(0)}${state.slice(1).toLowerCase().replace(/_/g, " ")}` : "Unknown";
+}
 
 // "Parity check", or what runs in its place.
 export const OPERATION_NAMES: Record<UnraidParity["operation"], string> = {
@@ -33,13 +54,50 @@ export const OPERATION_NAMES: Record<UnraidParity["operation"], string> = {
   clear: "Disk clear",
 };
 
-const errorsOf = (n: number) => `${n} error${n === 1 ? "" : "s"}`;
+// What's wrong with a disk, by its status: in a sentence's words, short
+// words for a line, and a chip's. Null for one that's fine. A disk waiting
+// for a rebuild (or a parity disk for a sync) says it's under way while one
+// runs. A status this doesn't know isn't taken for a problem.
+export type DiskState = { says: string; short: string; pill: string };
+export function diskState(d: { status: string; kind: UnraidDiskKind }, parity?: Pick<UnraidParity, "running" | "paused" | "operation"> | null): DiskState | null {
+  const syncing = !!parity && (parity.running || parity.paused) && (parity.operation === "rebuild" || parity.operation === "sync");
+  const rebuilding: DiskState =
+    d.kind === "parity" ? { says: "being synced", short: "being synced", pill: "Syncing" } : { says: "being rebuilt", short: "being rebuilt", pill: "Rebuilding" };
+  switch (d.status) {
+    case "DISK_NP_MISSING":
+      return { says: "missing", short: "missing", pill: "Missing" };
+    case "DISK_WRONG":
+      return { says: "the wrong disk for its slot", short: "the wrong disk", pill: "Wrong disk" };
+    case "DISK_DSBL":
+      return { says: "disabled", short: "disabled", pill: "Disabled" };
+    case "DISK_NP_DSBL":
+      return { says: "disabled and missing", short: "disabled and missing", pill: "Disabled, missing" };
+    case "DISK_DSBL_NEW":
+      return syncing ? rebuilding : { says: "replaced, waiting to be rebuilt", short: "waiting to be rebuilt", pill: "Replaced" };
+    case "DISK_INVALID":
+      if (syncing) return rebuilding;
+      return d.kind === "parity"
+        ? { says: "out of sync, waiting for a parity sync", short: "out of sync", pill: "Out of sync" }
+        : { says: "waiting to be rebuilt", short: "waiting to be rebuilt", pill: "To rebuild" };
+    default:
+      return null;
+  }
+}
 
 // What's wrong with one disk, in a sentence; null when nothing is.
-export function diskIssue(d: UnraidDisk): string | null {
-  if (d.problem && d.errors > 0) return `${d.label} is ${d.problem}, with ${errorsOf(d.errors)}`;
-  if (d.problem) return `${d.label} is ${d.problem}`;
+export function diskIssue(d: UnraidDisk, parity?: UnraidParity | null): string | null {
+  const state = diskState(d, parity);
+  if (state && d.errors > 0) return `${d.label} is ${state.says}, with ${errorsOf(d.errors)}`;
+  if (state) return `${d.label} is ${state.says}`;
   if (d.errors > 0) return `${d.label} has ${errorsOf(d.errors)}`;
+  return null;
+}
+
+// The same, in a card's line.
+function diskLine(d: UnraidDisk, parity?: UnraidParity | null): string | null {
+  const state = diskState(d, parity);
+  if (state) return cut(`${d.label} is ${state.short}`);
+  if (d.errors > 0) return cut(`${d.label} has ${errorsOf(d.errors)}`);
   return null;
 }
 
@@ -58,30 +116,55 @@ export function parityIssue(p: UnraidParity): string | null {
   return null;
 }
 
-const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+function parityLine(p: UnraidParity): string | null {
+  if (!parityIssue(p)) return null;
+  if (p.running || p.paused) return cut(`${OPERATION_NAMES[p.operation]}: ${errorsOf(p.errors ?? 0)}`);
+  return cut(p.errors ? `Last check or sync: ${errorsOf(p.errors)}` : "Last check or sync failed");
+}
 
-// Everything on the card's red list, each a sentence: the array not
-// started, the disks in trouble, what the parity check found, and the
-// array nearly full. Its unread notifications are listed apart, as they
-// are (trouble.ts).
-export function unraidProblems(d: Pick<UnraidSnapshot, "array" | "disks" | "parity">): string[] {
-  const out: string[] = [];
-  if (!d.array.started) {
-    const words = arrayStateWords(d.array.state);
-    out.push(d.array.state === "STOPPED" ? "The array is stopped" : `The array isn't started: ${lower(words.replace(/^Stopped: /, ""))}`);
+type Health = Pick<UnraidSnapshot, "array" | "disks" | "parity">;
+
+// Everything on the card's red list, each as a sentence and as a card's
+// line: the array not started, the disks in trouble, what the parity check
+// found, and the array nearly full. Its unread notifications are listed
+// apart, as they are (trouble.ts). A server not set up yet has none.
+// The array not started, in a sentence and a line; null while it is, and
+// for a server not set up yet.
+export function arrayIssue(a: Pick<UnraidArray, "state" | "started">): { says: string; line: string } | null {
+  if (a.started || !arraySetUp(a)) return null;
+  const why = WHY_STOPPED[a.state];
+  return a.state === "STOPPED" || !why
+    ? { says: "The array is stopped", line: "The array is stopped" }
+    : { says: `The array isn't started: ${lower(why)}`, line: why };
+}
+
+export function unraidProblemList(d: Health): { says: string; line: string }[] {
+  const out: { says: string; line: string }[] = [];
+  const a = d.array;
+  const stopped = arrayIssue(a);
+  if (stopped) out.push(stopped);
+  const disks = d.disks.filter((x) => diskIssue(x, d.parity) !== null);
+  if (disks.length === 1) out.push({ says: diskIssue(disks[0], d.parity)!, line: diskLine(disks[0], d.parity)! });
+  else if (disks.length > 1) {
+    const rest = disks.length - 1;
+    out.push({
+      says: `${diskIssue(disks[0], d.parity)}, and ${rest} more disk${rest === 1 ? " has" : "s have"} a problem`,
+      line: `${disks.length} disks have a problem`,
+    });
   }
-  const disks = d.disks.map(diskIssue).filter((x): x is string => x !== null);
-  if (disks.length === 1) out.push(disks[0]);
-  else if (disks.length > 1) out.push(`${disks[0]}, and ${disks.length - 1} more disk${disks.length === 2 ? " has" : "s have"} a problem`);
   const parity = parityIssue(d.parity);
-  if (parity) out.push(parity);
-  const ratio = d.array.usedRatio;
-  if (d.array.started && ratio !== null && ratio >= UNRAID_FULL) out.push(`The array is ${Math.round(ratio * 100)}% full`);
+  if (parity) out.push({ says: parity, line: parityLine(d.parity)! });
+  if (a.started && a.usedRatio !== null && a.usedRatio >= UNRAID_FULL) {
+    const pct = Math.round(a.usedRatio * 100);
+    out.push({ says: `The array is ${pct}% full`, line: `The array is ${pct}% full` });
+  }
   return out;
 }
 
+export const unraidProblems = (d: Health): string[] => unraidProblemList(d).map((p) => p.says);
+
 // The problems as one sentence, for the deck's list and the Overview.
-export function unraidTrouble(d: Pick<UnraidSnapshot, "array" | "disks" | "parity">): string | undefined {
+export function unraidTrouble(d: Health): string | undefined {
   const parts = unraidProblems(d);
   return parts.length ? parts.map((x, i) => (i ? lower(x) : x)).join(", and ") : undefined;
 }

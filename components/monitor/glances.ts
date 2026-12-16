@@ -18,7 +18,7 @@ import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { daysBetween, localZone } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
-import { OPERATION_NAMES, arrayStateWords, unraidProblems, unraidTrouble } from "@/lib/services/unraid-health";
+import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
 
 // A service's tile visual — chosen so it always means something:
 //   spark    — a line sparkline over a per-unit series (AdGuard query volume)
@@ -440,34 +440,44 @@ function liteGlances(): { [K in LiteServiceId]: (d: LiteSnapshot) => Glance } {
   return Object.fromEntries(LITE_IDS.map((id) => [id, liteGlance])) as { [K in LiteServiceId]: (d: LiteSnapshot) => Glance };
 }
 
-// An Unraid (#1133): how full the array is, with what's wrong said, and
-// lines for its space, a parity check under way or the containers, and the
-// unread notifications it raised (listed by the deck as they are). A
-// stopped array is its headline.
+// An Unraid (#1133): how full the array is, its lines led by what's wrong
+// when anything is (a red card says why), then its space, a parity check
+// under way or the containers, and the unread alerts and warnings (listed
+// by the deck as they are). A stopped array is its headline; its capacity
+// otherwise, which is `calm` when the trouble is something else, so a
+// wall's view doesn't show "66% capacity" in red. A server not yet set up
+// is neither.
 function unraidGlance(d: ServiceSnapshotMap["unraid"]): Glance {
   const a = d.array;
   const n = d.notifications.unread;
   const t = d.containerTotals;
   const p = d.parity;
   const dataDisks = d.disks.filter((x) => x.kind === "data").length;
+  if (!a.started && !arraySetUp(a)) {
+    return { center: "–", caption: "no array", lines: [line(arrayStateWords(a.state)), ...(dataDisks ? [] : ["Assign disks to it in Unraid"])] };
+  }
+  const problems = unraidProblemList(d);
   const parity = p.running || p.paused ? `${OPERATION_NAMES[p.operation]} ${p.progress ?? 0}%${p.paused ? " · paused" : ""}` : null;
   const containers = t.total > 0 ? `${t.running}/${t.total} containers up` : null;
   const notices = [n.alert > 0 ? plural(n.alert, "alert") : null, n.warning > 0 ? plural(n.warning, "warning") : null].filter(Boolean).join(" · ");
   const updates = d.containers.filter((c) => c.updateAvailable).length;
-  // The second line, a check under way or else the containers; the third,
+  const space = a.started ? `${a.free !== null ? `${formatBytes(a.free)} free · ` : ""}${plural(dataDisks, "data disk")}` : null;
+  // First what's wrong (a red card names it): the problems, else the unread
+  // alerts. Then its space, a check under way or else the containers, and
   // what's unread, else the containers the check put off, else updates.
-  const lines = [
-    a.started ? `${a.free !== null ? `${formatBytes(a.free)} free · ` : ""}${plural(dataDisks, "disk")}` : line(arrayStateWords(a.state)),
-    ...[parity ?? containers, notices || (parity ? containers : null) || (updates > 0 ? `${plural(updates, "update")} ready` : null)].filter(
-      (x): x is string => Boolean(x)
-    ),
-  ];
+  const lead = problems.length > 0 ? problems.map((x) => x.line) : n.alert > 0 ? [notices] : [];
+  const rest = [space, parity ?? containers, lead.includes(notices) ? null : notices || null, parity ? containers : null, updates > 0 ? `${plural(updates, "update")} ready` : null];
+  const lines = [...lead, ...rest.filter((x): x is string => Boolean(x))].map(line).slice(0, 3);
   const ratio = a.started ? a.usedRatio : null;
+  const alert = problems.length > 0 || n.alert > 0;
+  // The headline is the trouble when the array is stopped or full.
+  const headlineIsTrouble = !a.started || (ratio ?? 0) >= UNRAID_FULL;
   return {
     center: !a.started ? "!" : ratio !== null ? `${Math.round(ratio * 100)}%` : String(dataDisks),
-    caption: !a.started ? "array stopped" : ratio !== null ? "capacity" : "disks",
+    caption: !a.started ? "array stopped" : ratio !== null ? "capacity" : "data disks",
     ring: ratio ?? undefined,
-    alert: unraidProblems(d).length > 0 || n.alert > 0,
+    alert,
+    ...(alert && !headlineIsTrouble ? { calm: true } : {}),
     trouble: unraidTrouble(d),
     lines,
   };
@@ -733,8 +743,9 @@ export const PUBLIC_GLANCES: {
       caption: g.caption,
       ring: g.ring,
       alert: g.alert,
+      ...(g.calm ? { calm: true } : {}),
       lines: [
-        d.array.started ? (d.array.free !== null ? `${formatBytes(d.array.free)} free` : "Array started") : "Array stopped",
+        d.array.started ? (d.array.free !== null ? `${formatBytes(d.array.free)} free` : "Array started") : arraySetUp(d.array) ? "Array stopped" : "No array yet",
         ...(t.total > 0 ? [`${t.running}/${t.total} containers up`] : []),
         ...(n.alert > 0 ? [plural(n.alert, "alert")] : []),
       ],

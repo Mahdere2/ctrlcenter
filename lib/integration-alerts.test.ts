@@ -177,7 +177,7 @@ describe("Unraid's conditions (#1133)", () => {
     disks: [],
     parity: { status: "COMPLETED", running: false, paused: false, operation: "check", progress: null, errors: 0, startedAt: null, duration: null, speed: null },
     containers: [],
-    containerTotals: { running: 0, stopped: 0, unhealthy: 0, total: 0 },
+    containerTotals: { running: 0, paused: 0, stopped: 0, unhealthy: 0, total: 0 },
     notifications: { unread: { alert: 0, warning: 0, info: 0, total: 0 }, notices: [], complete: true },
     ...over,
   });
@@ -192,6 +192,8 @@ describe("Unraid's conditions (#1133)", () => {
     expect(
       items(read("array", snap({ array: { state: "TOO_MANY_MISSING_DISKS", started: false, size: null, used: null, free: null, usedRatio: null } }))).array
     ).toMatchObject({ bad: true, text: "the array isn't started: too many disks are missing" });
+    // A server not set up yet is neither.
+    expect(items(read("array", snap({ array: { state: "NO_DATA_DISKS", started: false, size: null, used: null, free: null, usedRatio: null } }))).array).toBe("hold");
   });
 
   it("reads each disk, by its name", () => {
@@ -235,7 +237,7 @@ describe("Unraid's conditions (#1133)", () => {
       health,
       ...(exitCode === undefined ? {} : { exitCode }),
     });
-    const s = snap({ containers: [c("web", "ok"), c("db", "stopped", 137), c("job", "other", 0)], containerTotals: { running: 1, stopped: 2, unhealthy: 0, total: 3 } });
+    const s = snap({ containers: [c("web", "ok"), c("db", "stopped", 137), c("job", "other", 0)], containerTotals: { running: 1, paused: 0, stopped: 2, unhealthy: 0, total: 3 } });
     expect(items(read("container", s, { integration: { type: "unraid" }, known: () => true }))).toEqual({
       web: { bad: false, text: "container web is running normally again", fact: { label: "web", value: "Running" } },
       db: { bad: true, text: "container db stopped (exit code 137)", fact: { label: "db", value: "Stopped (exit code 137)" } },

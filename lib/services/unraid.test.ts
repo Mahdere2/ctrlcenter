@@ -29,7 +29,8 @@ import {
   startUnraidContainer,
   stopUnraidContainer,
 } from "./unraid";
-import { arrayStateWords, diskIssue, parityIssue, unraidProblems, unraidTrouble } from "./unraid-health";
+import { arraySetUp, arrayStateWords, diskIssue, diskState, parityIssue, unraidProblems, unraidTrouble } from "./unraid-health";
+import type { UnraidParity } from "./unraid";
 import { UNRAID_DOCUMENTS } from "./unraid-queries";
 
 // Unraid as a full integration (#1133). Its API can't run here: the sample
@@ -147,6 +148,13 @@ describe("reading the parity check", () => {
     expect(mapUnraidParity(parity, { vars: { sbSyncErrs: 0, mdResyncAction: "clear" } }).operation).toBe("clear");
   });
 
+  it("takes what the check found from its own field where Unraid fills it", () => {
+    const { parity } = mapUnraidArray(arrayOf({}, { status: "COMPLETED", progress: 0, errors: 17 }));
+    expect(parity.errors).toBe(17);
+    expect(mapUnraidParity(parity, { vars: { sbSyncErrs: 0 } }).errors).toBe(17);
+    expect(parityIssue(mapUnraidParity(parity, null))).toBe("The last parity check or sync found 17 errors");
+  });
+
   it("doesn't take the operation Unraid would start next for one that ran", () => {
     const { parity } = mapUnraidArray(arrayOf());
     expect(parity).toMatchObject({ running: false, progress: null, speed: null });
@@ -164,6 +172,47 @@ describe("reading the parity check", () => {
     expect(parityIssue(failed)).toBe("The last parity check or sync failed");
     // Errors that couldn't be read aren't zero.
     expect(mapUnraidParity(done, null).errors).toBeNull();
+  });
+});
+
+describe("a disk's words", () => {
+  const p = (over: Partial<UnraidParity> = {}): UnraidParity => ({
+    status: "COMPLETED",
+    running: false,
+    paused: false,
+    operation: "check",
+    progress: null,
+    errors: 0,
+    startedAt: null,
+    duration: null,
+    speed: null,
+    ...over,
+  });
+  const one = (name: string, type: string, status: string) => mapUnraidArray(arrayOf({ disks: [], parities: [], caches: [], [type === "PARITY" ? "parities" : "disks"]: [disk(name, type, { status })] })).disks[0];
+
+  it("says a disk waits for a rebuild, and is being rebuilt while one runs", () => {
+    const rebuild = p({ status: "RUNNING", running: true, operation: "rebuild", progress: 40 });
+    expect(diskState(one("disk3", "DATA", "DISK_INVALID"))).toMatchObject({ pill: "To rebuild" });
+    expect(diskIssue(one("disk3", "DATA", "DISK_INVALID"), rebuild)).toBe("Disk 3 is being rebuilt");
+    expect(diskIssue(one("disk3", "DATA", "DISK_DSBL_NEW"))).toBe("Disk 3 is replaced, waiting to be rebuilt");
+    expect(diskIssue(one("disk3", "DATA", "DISK_DSBL_NEW"), rebuild)).toBe("Disk 3 is being rebuilt");
+    expect(diskIssue(one("parity", "PARITY", "DISK_INVALID"))).toBe("Parity is out of sync, waiting for a parity sync");
+    expect(diskIssue(one("parity", "PARITY", "DISK_INVALID"), p({ status: "RUNNING", running: true, operation: "sync" }))).toBe("Parity is being synced");
+  });
+
+  it("groups a large count", () => {
+    expect(diskIssue({ ...one("disk1", "DATA", "DISK_OK"), errors: 123456 })).toBe("Disk 1 has 123,456 errors");
+  });
+});
+
+describe("a server not set up yet", () => {
+  it("isn't stopped, and has nothing wrong", () => {
+    for (const state of ["NO_DATA_DISKS", "NEW_ARRAY"]) {
+      const { array, disks, parity } = mapUnraidArray(arrayOf({ state, disks: [], capacity: { kilobytes: { free: "0", used: "0", total: "0" } } }));
+      expect(arraySetUp(array)).toBe(false);
+      expect(unraidProblems({ array, disks, parity })).toEqual([]);
+    }
+    expect(arrayStateWords("NO_DATA_DISKS")).toBe("Not set up yet: no data disks");
   });
 });
 
@@ -209,7 +258,7 @@ describe("reading the containers", () => {
         ],
       },
     });
-    expect(containerTotals).toEqual({ running: 2, stopped: 2, unhealthy: 1, total: 5 });
+    expect(containerTotals).toEqual({ running: 2, paused: 1, stopped: 2, unhealthy: 1, total: 5 });
     const by = Object.fromEntries(containers.map((x) => [x.name, x]));
     expect(by.web).toMatchObject({ id: "server:web", state: "running", health: "ok", updateAvailable: true });
     expect(by.worker.health).toBe("unhealthy");
@@ -316,7 +365,7 @@ describe("the sample Unraid", () => {
     expect(d.disks.find((x) => x.name === "disk4")?.errors).toBe(12);
     expect(d.disks.find((x) => x.name === "disk5")).toMatchObject({ spunDown: true, temperature: null });
     expect(d.parity).toMatchObject({ running: true, progress: 63, operation: "check", errors: 0 });
-    expect(d.containerTotals).toEqual({ running: 8, stopped: 2, unhealthy: 0, total: 10 });
+    expect(d.containerTotals).toEqual({ running: 8, paused: 0, stopped: 2, unhealthy: 0, total: 10 });
     expect(d.notifications.notices.map((n) => n.level)).toEqual(["alert", "warning", "warning"]);
     expect(d.vms?.map((v) => v.state)).toEqual(["RUNNING", "RUNNING", "SHUTOFF"]);
     expect(d.system).toMatchObject({ hostname: "Tower", version: "7.2.2" });
@@ -324,7 +373,7 @@ describe("the sample Unraid", () => {
   });
 
   it("names what answered on Test connection", async () => {
-    expect(await probeUnraid(cfg())).toEqual({ ok: true, detail: "Unraid 7.2.2 on Tower: array started, 10 disks" });
+    expect(await probeUnraid(cfg())).toEqual({ ok: true, detail: "Unraid 7.2.2 on Tower: array started, 6 data disks, 2 parity, 2 in pools" });
   });
 
   it("refuses a wrong key in its own words", async () => {

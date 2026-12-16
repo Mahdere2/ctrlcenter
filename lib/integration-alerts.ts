@@ -25,7 +25,7 @@ import type { LiteSnapshot, ServiceId, ServiceSnapshotMap } from "./services/reg
 import { alertAfterMinutes, alertConditionsOn, LITE_HEALTH_CONDITION, LITE_IDS, SERVICE_META, type LiteServiceId } from "./services/ids";
 import { LITE_CATALOG } from "./services/catalog";
 import { listContainerStates, type ContainerState, type PortainerSnapshot } from "./services/portainer";
-import { arrayStateWords, diskIssue, parityIssue } from "./services/unraid-health";
+import { arrayIssue, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, parityIssue } from "./services/unraid-health";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
 import { activeChannels } from "./alert-channels";
@@ -134,32 +134,37 @@ const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 // An Unraid's conditions (#1133), each read from its card's snapshot.
 const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
-  // The array, as one item: started, or not, and why.
+  // The array, as one item: started, or not, and why. A server not set up
+  // yet (no array, or one never started) is neither.
   array: (d) => ({
     items: new Map<string, ItemReading>([
       [
         "array",
         d.array.started
           ? { bad: false, text: "the array is started again", fact: { label: "Array", value: "Started" } }
-          : {
-              bad: true,
-              text: d.array.state === "STOPPED" ? "the array is stopped" : `the array isn't started: ${lowerFirst(arrayStateWords(d.array.state).replace(/^Stopped: /, ""))}`,
-              fact: { label: "Array", value: arrayStateWords(d.array.state) },
-            },
+          : !arraySetUp(d.array)
+            ? "hold"
+            : {
+                bad: true,
+                text: lowerFirst(arrayIssue(d.array)?.says ?? "the array is stopped"),
+                fact: { label: "Array", value: arrayStateWords(d.array.state) },
+              },
       ],
     ]),
     gone: null,
   }),
-  // Each disk, by its name: disabled, missing, wrong or with errors, or
-  // fine. One taken out of the array drops its warning quietly.
+  // Each disk, by its name: disabled, missing, wrong, waiting for or under
+  // a rebuild, or with errors; or fine. One taken out of the array drops its
+  // warning quietly.
   disk: (d) => ({
     items: new Map(
       d.disks.map((x): [string, ItemReading] => {
-        const issue = diskIssue(x);
+        const issue = diskIssue(x, d.parity);
+        const state = diskState(x, d.parity);
         return [
           x.name,
           issue
-            ? { bad: true, text: lowerFirst(issue), fact: { label: x.label, value: x.problem ? x.problem.charAt(0).toUpperCase() + x.problem.slice(1) : `${x.errors} errors` } }
+            ? { bad: true, text: lowerFirst(issue), fact: { label: x.label, value: state ? state.pill : `${grouped(x.errors)} errors` } }
             : { bad: false, text: `${lowerFirst(x.label)} is back to normal`, fact: { label: x.label, value: "OK" } },
         ];
       })

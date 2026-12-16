@@ -29,6 +29,7 @@ import {
 } from "./http";
 import { containerHealth, type ContainerHealth } from "./portainer";
 import { UNRAID_DOCUMENTS, UNRAID_NOTICE_LIMIT, type UnraidDocument } from "./unraid-queries";
+import { diskState } from "./unraid-health";
 import { log, hostOf } from "../log";
 
 export type UnraidConfig = { url: string; apiKey: string; allowInsecureTls?: boolean };
@@ -110,7 +111,7 @@ export type UnraidContainer = {
   health: ContainerHealth;
   exitCode?: number;
 };
-export type UnraidContainerTotals = { running: number; stopped: number; unhealthy: number; total: number };
+export type UnraidContainerTotals = { running: number; paused: number; stopped: number; unhealthy: number; total: number };
 
 // An unread notification at warning or alert. `message` is its subject
 // without Unraid's "Alert [TOWER] - " in front.
@@ -163,7 +164,9 @@ export type UnraidDetail = UnraidSnapshot & {
 };
 
 export const UNRAID_DISK_CAP = 64;
-export const UNRAID_CONTAINER_CAP = 200;
+// As many as a Docker host's page lists (DOCKER_CONTAINER_CAP); the totals
+// count them all.
+export const UNRAID_CONTAINER_CAP = 500;
 export const UNRAID_VM_CAP = 60;
 
 // --- Talking to it ---
@@ -274,6 +277,14 @@ const num = (v: unknown): number | null => {
   if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
   return null;
 };
+// The units, as Unraid's API source has them (its state parser,
+// api/src/store/state-parsers/slots.ts): a disk's `size` is passed on as
+// emhttp writes it in disks.ini, in 1024-byte blocks (an 18 TB drive's
+// 17578328012 is 18.0 × 10¹² bytes that way), while the file system's
+// fsSize, fsUsed and fsFree are converted from those blocks to thousands
+// of bytes before they're sent, as is the array's capacity, their sum.
+// The schema's descriptions call both "KB". Each is made bytes here, so
+// a pool's size under Disks and its space under Array agree.
 const KB = 1000;
 const KIB = 1024;
 const bytesOf = (v: unknown, unit: number): number | null => {
@@ -283,21 +294,6 @@ const bytesOf = (v: unknown, unit: number): number | null => {
 const timeOf = (v: unknown): number | null => {
   const at = typeof v === "string" && v ? Date.parse(v) : NaN;
   return Number.isFinite(at) ? at : null;
-};
-
-// What's wrong with a disk, by its status; null for the ones that are
-// fine. A status this doesn't know is shown as it is, and isn't taken for
-// a problem.
-const DISK_PROBLEMS: Record<string, string | null> = {
-  DISK_OK: null,
-  DISK_NEW: null,
-  DISK_NP: null,
-  DISK_NP_MISSING: "missing",
-  DISK_INVALID: "invalid",
-  DISK_WRONG: "the wrong disk",
-  DISK_DSBL: "disabled",
-  DISK_NP_DSBL: "disabled and missing",
-  DISK_DSBL_NEW: "disabled, replaced and waiting to rebuild",
 };
 
 // "disk1" → "Disk 1", "parity2" → "Parity 2", "cache" → "Cache".
@@ -330,7 +326,9 @@ function mapDisk(d: RawDisk, kind: UnraidDiskKind): UnraidDisk | null {
     kind,
     device: text(d.device, 40),
     status,
-    problem: DISK_PROBLEMS[status] ?? null,
+    // What's wrong in words, without what's under way; the health module
+    // says it with that.
+    problem: diskState({ status, kind })?.says ?? null,
     errors: Math.max(0, Math.round(num(d.numErrors) ?? 0)),
     temperature: temp !== null && temp > 0 && temp < 120 ? Math.round(temp) : null,
     spunDown: d.isSpinning === false,
@@ -363,6 +361,7 @@ export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: Unrai
   const paused = pStatus === "PAUSED";
   const progress = num(p.progress);
   const speed = num(p.speed);
+  const pErrors = num(p.errors);
   return {
     array: {
       state,
@@ -379,7 +378,10 @@ export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: Unrai
       paused,
       operation: "check",
       progress: (running || paused) && progress !== null ? Math.min(100, Math.max(0, Math.round(progress))) : null,
-      errors: null,
+      // The schema has a field for what it found, which Unraid's API
+      // leaves empty today; where one fills it, it's taken. Else Unraid's
+      // own variables say (mapUnraidParity).
+      errors: pErrors !== null && pErrors >= 0 ? Math.round(pErrors) : null,
       startedAt: timeOf(p.date),
       duration: num(p.duration),
       speed: running && speed !== null && speed > 0 ? speed : null,
@@ -403,11 +405,11 @@ export function mapUnraidParity(parity: UnraidParity, raw: unknown): UnraidParit
         : /^clear\b/.test(action)
           ? "clear"
           : "check";
-  return { ...parity, operation, errors: errors !== null && errors >= 0 ? Math.round(errors) : null };
+  return { ...parity, operation, errors: parity.errors ?? (errors !== null && errors >= 0 ? Math.round(errors) : null) };
 }
 
-// Exported for the unit tests: the containers by name, counted. Stopped is
-// exited; paused counts in the total only.
+// Exported for the unit tests: the containers by name, counted: running,
+// paused and stopped (exited).
 export function mapUnraidContainers(raw: unknown): { containers: UnraidContainer[]; containerTotals: UnraidContainerTotals } {
   const d = (raw && typeof raw === "object" ? (raw as { docker?: unknown }).docker : null) as { containers?: unknown } | null;
   const list = Array.isArray(d?.containers) ? (d.containers as Record<string, unknown>[]) : [];
@@ -432,11 +434,12 @@ export function mapUnraidContainers(raw: unknown): { containers: UnraidContainer
   const containerTotals = all.reduce(
     (t, c) => ({
       running: t.running + (c.state === "running" ? 1 : 0),
+      paused: t.paused + (c.state === "paused" ? 1 : 0),
       stopped: t.stopped + (c.state === "exited" ? 1 : 0),
       unhealthy: t.unhealthy + (c.health === "unhealthy" ? 1 : 0),
       total: t.total + 1,
     }),
-    { running: 0, stopped: 0, unhealthy: 0, total: 0 }
+    { running: 0, paused: 0, stopped: 0, unhealthy: 0, total: 0 }
   );
   return { containers: all.sort((a, b) => a.name.localeCompare(b.name)).slice(0, UNRAID_CONTAINER_CAP), containerTotals };
 }
@@ -563,6 +566,16 @@ export async function getUnraidDetail(cfg: UnraidConfig): Promise<UnraidDetail> 
   return { ...snapshot, vms, system };
 }
 
+// "6 data disks, 2 parity, 2 in pools": each count with its kind, as the
+// card and the page give them.
+export function diskCounts(disks: readonly Pick<UnraidDisk, "kind">[]): string {
+  const of = (kind: UnraidDiskKind) => disks.filter((d) => d.kind === kind).length;
+  const data = of("data");
+  return [`${data} data disk${data === 1 ? "" : "s"}`, of("parity") ? `${of("parity")} parity` : "no parity", of("cache") ? `${of("cache")} in pools` : null]
+    .filter(Boolean)
+    .join(", ");
+}
+
 // "Test connection": the array is what everything else needs, so it's what
 // the test reads; the system names what answered.
 export async function probeUnraid(cfg: UnraidConfig): Promise<ProbeResult> {
@@ -571,8 +584,7 @@ export async function probeUnraid(cfg: UnraidConfig): Promise<ProbeResult> {
     const { array, disks } = mapUnraidArray(arrayRaw);
     const version = system?.version ? ` ${system.version}` : "";
     const host = system?.hostname ? ` on ${system.hostname}` : "";
-    const n = disks.length;
-    return `Unraid${version}${host}: array ${array.started ? "started" : "not started"}, ${n} disk${n === 1 ? "" : "s"}`;
+    return `Unraid${version}${host}: array ${array.started ? "started" : "not started"}, ${diskCounts(disks)}`;
   });
 }
 

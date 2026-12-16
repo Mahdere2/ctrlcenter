@@ -52,7 +52,7 @@ const data = (over: Partial<UnraidDetailData> = {}): UnraidDetailData => ({
   ],
   parity: { status: "RUNNING", running: true, paused: false, operation: "check", progress: 63, errors: 0, startedAt: null, duration: null, speed: 187 },
   containers: [box("nextcloud", { updateAvailable: true }), box("minecraft", { state: "exited", status: "Exited (137) 2 days ago", health: "stopped", exitCode: 137 })],
-  containerTotals: { running: 1, stopped: 1, unhealthy: 0, total: 2 },
+  containerTotals: { running: 1, paused: 0, stopped: 1, unhealthy: 0, total: 2 },
   notifications: {
     unread: { alert: 1, warning: 1, info: 2, total: 4 },
     notices: [
@@ -128,7 +128,7 @@ describe("UnraidDetail (#1133)", () => {
       data({
         array: { state: "TOO_MANY_MISSING_DISKS", started: false, size: null, used: null, free: null, usedRatio: null },
         containers: [],
-        containerTotals: { running: 0, stopped: 0, unhealthy: 0, total: 0 },
+        containerTotals: { running: 0, paused: 0, stopped: 0, unhealthy: 0, total: 0 },
         unread: ["containers"],
         vms: null,
       })

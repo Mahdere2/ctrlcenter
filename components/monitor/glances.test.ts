@@ -300,7 +300,7 @@ describe("Unraid's glance", () => {
       disks: [disk("disk1", "Disk 1"), disk("disk2", "Disk 2")],
       parity: { status: "COMPLETED", running: false, paused: false, operation: "check", progress: null, errors: 0, startedAt: null, duration: null, speed: null },
       containers: [{ id: "c", name: "web", image: "", state: "running", status: "Up", autoStart: true, updateAvailable: true, health: "ok" }],
-      containerTotals: { running: 9, stopped: 1, unhealthy: 0, total: 10 },
+      containerTotals: { running: 9, paused: 0, stopped: 1, unhealthy: 0, total: 10 },
       notifications: { unread: { alert: 0, warning: 0, info: 3, total: 3 }, notices: [], complete: true },
       ...over,
     }) as Parameters<typeof GLANCES.unraid>[0];
@@ -312,11 +312,11 @@ describe("Unraid's glance", () => {
       ring: 0.6,
       alert: false,
       trouble: undefined,
-      lines: ["4.0 TB free · 2 disks", "9/10 containers up", "1 update ready"],
+      lines: ["4.0 TB free · 2 data disks", "9/10 containers up", "1 update ready"],
     });
   });
 
-  it("shows a parity check under way, and the unread alerts and warnings", () => {
+  it("shows a parity check under way, and leads with the unread alerts that make it red", () => {
     const g = GLANCES.unraid(
       snap({
         parity: { status: "RUNNING", running: true, paused: false, operation: "check", progress: 41, errors: 0, startedAt: null, duration: null, speed: 180 },
@@ -324,27 +324,54 @@ describe("Unraid's glance", () => {
       }),
       NOW
     );
-    expect(g.lines).toEqual(["4.0 TB free · 2 disks", "Parity check 41%", "1 alert · 2 warnings"]);
-    // An unread alert is red; the deck lists it, so it isn't the tile's trouble.
-    expect(g).toMatchObject({ alert: true, trouble: undefined });
+    expect(g.lines).toEqual(["1 alert · 2 warnings", "4.0 TB free · 2 data disks", "Parity check 41%"]);
+    // The deck lists the alerts, so they aren't the tile's trouble, and the
+    // capacity isn't what's wrong: not drawn red.
+    expect(g).toMatchObject({ alert: true, calm: true, trouble: undefined });
+    // Warnings alone aren't red, and come after the space.
+    expect(GLANCES.unraid(snap({ notifications: { unread: { alert: 0, warning: 2, info: 0, total: 2 }, notices: [], complete: true } }), NOW).lines).toEqual([
+      "4.0 TB free · 2 data disks",
+      "9/10 containers up",
+      "2 warnings",
+    ]);
     // With nothing unread, the containers the check put off.
     expect(
       GLANCES.unraid(snap({ parity: { status: "PAUSED", running: false, paused: true, operation: "rebuild", progress: 12, errors: null, startedAt: null, duration: null, speed: null } }), NOW).lines
-    ).toEqual(["4.0 TB free · 2 disks", "Disk rebuild 12% · paused", "9/10 containers up"]);
+    ).toEqual(["4.0 TB free · 2 data disks", "Disk rebuild 12% · paused", "9/10 containers up"]);
   });
 
-  it("makes a stopped array its headline", () => {
-    const g = GLANCES.unraid(snap({ array: { state: "STOPPED", started: false, size: null, used: null, free: null, usedRatio: null } }), NOW);
-    expect(g).toMatchObject({ center: "!", caption: "array stopped", ring: undefined, alert: true, trouble: "The array is stopped" });
-    expect(g.lines[0]).toBe("Stopped");
+  it("makes a stopped array its headline, and says why in a line that fits", () => {
+    const stopped = (state: string) => GLANCES.unraid(snap({ array: { state, started: false, size: null, used: null, free: null, usedRatio: null } }), NOW);
+    expect(stopped("STOPPED")).toMatchObject({ center: "!", caption: "array stopped", ring: undefined, alert: true, trouble: "The array is stopped" });
+    expect(stopped("STOPPED").calm).toBeUndefined();
+    expect(stopped("STOPPED").lines[0]).toBe("The array is stopped");
+    expect(stopped("TOO_MANY_MISSING_DISKS").lines[0]).toBe("Too many disks are missing");
   });
 
-  it("says what's wrong with a disk, and a nearly full array", () => {
+  it("leads a red card with what's wrong, not drawing the capacity red for it", () => {
+    const g = GLANCES.unraid(snap({ disks: [disk("disk1", "Disk 1", { status: "DISK_DSBL", problem: "disabled" }), disk("disk2", "Disk 2")] }), NOW);
+    expect(g).toMatchObject({ center: "60%", alert: true, calm: true, trouble: "Disk 1 is disabled" });
+    expect(g.lines).toEqual(["Disk 1 is disabled", "4.0 TB free · 2 data disks", "9/10 containers up"]);
+    const parity = GLANCES.unraid(snap({ parity: { status: "COMPLETED", running: false, paused: false, operation: "check", progress: null, errors: 17, startedAt: null, duration: null, speed: null } }), NOW);
+    expect(parity.lines[0]).toBe("Last check or sync: 17 errors");
+    const many = GLANCES.unraid(snap({ disks: [disk("disk1", "Disk 1", { errors: 123456 }), disk("disk12", "Disk 12", { status: "DISK_NP_DSBL", problem: "disabled and missing" })] }), NOW);
+    expect(many.lines[0]).toBe("2 disks have a problem");
+    expect(many.trouble).toBe("Disk 1 has 123,456 errors, and 1 more disk has a problem");
+    for (const l of [...g.lines, ...parity.lines, ...many.lines]) expect(l.length).toBeLessThanOrEqual(34);
+  });
+
+  it("says what's wrong with a disk, and a nearly full array, the capacity red for it", () => {
     const g = GLANCES.unraid(
       snap({ array: { state: "STARTED", started: true, size: 10 * TB, used: 9.3 * TB, free: 0.7 * TB, usedRatio: 0.93 }, disks: [disk("disk1", "Disk 1", { status: "DISK_DSBL", problem: "disabled" })] }),
       NOW
     );
     expect(g).toMatchObject({ alert: true, trouble: "Disk 1 is disabled, and the array is 93% full" });
+    expect(g.calm).toBeUndefined();
+  });
+
+  it("isn't red for a server not set up yet", () => {
+    const g = GLANCES.unraid(snap({ array: { state: "NO_DATA_DISKS", started: false, size: null, used: null, free: null, usedRatio: null }, disks: [] }), NOW);
+    expect(g).toEqual({ center: "–", caption: "no array", lines: ["Not set up yet: no data disks", "Assign disks to it in Unraid"] });
   });
 
   it("tells a visitor counts, and nothing it names", () => {
@@ -353,6 +380,7 @@ describe("Unraid's glance", () => {
       caption: "capacity",
       ring: 0.6,
       alert: true,
+      calm: true,
       lines: ["4.0 TB free", "9/10 containers up", "2 alerts"],
     });
   });

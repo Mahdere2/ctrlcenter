@@ -20,7 +20,7 @@ export const UNRAID_DOCUMENTS = {
   array {
     state
     capacity { kilobytes { free used total } }
-    parityCheckStatus { status progress date duration speed }
+    parityCheckStatus { status progress date duration speed errors }
     parities { ${DISK} }
     disks { ${DISK} }
     caches { ${DISK} }

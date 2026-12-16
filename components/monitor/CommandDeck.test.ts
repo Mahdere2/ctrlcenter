@@ -411,7 +411,7 @@ describe("Unraid on the deck", () => {
         disks: [],
         parity: { status: "COMPLETED", running: false, paused: false, operation: "check", progress: null, errors: 0, startedAt: null, duration: null, speed: null },
         containers: [],
-        containerTotals: { running: 0, stopped: 0, unhealthy: 0, total: 0 },
+        containerTotals: { running: 0, paused: 0, stopped: 0, unhealthy: 0, total: 0 },
         notifications: {
           unread: { alert: notices.filter((n) => n.level === "alert").length, warning: notices.filter((n) => n.level === "warning").length, info: 0, total: notices.length },
           notices: notices.map((n, i) => ({ id: `n${i}`, title: "", description: "", at: null, ...n })),
