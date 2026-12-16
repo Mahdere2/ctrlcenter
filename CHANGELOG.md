@@ -35,15 +35,15 @@ here.
   7.1 with the Unraid Connect plugin) with an API key. Its card shows how
   full the array is, and its page the array's state and space, each disk's
   status, temperature and errors, the parity check's progress and what it
-  found, the Docker containers, the VMs, and the notifications Unraid raised
-  that are still unread. The card turns red when the array isn't started, a
-  disk is disabled, missing or reports errors, the parity check finds
-  errors, or an alert is unread, and each of those can send you an alert.
-  The Integrations page's Storage total adds the array's free space to
-  TrueNAS's. With actions turned on, its containers can be started,
-  stopped and restarted from its page or the search. It's built from
-  Unraid's documentation and published API schema, and hasn't yet been
-  tried against a running Unraid. (#1133)
+  found, the Docker containers, the VMs, and the alerts and warnings Unraid
+  raised that are still unread. The card turns red, and says why, when the
+  array isn't started, a disk is disabled, missing or reports errors, the
+  parity check finds errors, or an alert is unread, and each of those can
+  send you an alert. The Integrations page's Storage and Containers totals
+  count its free space and its containers. Once actions are allowed, start,
+  stop and restart its containers from its page or the search. It's built
+  from Unraid's documentation and published API schema, and hasn't yet
+  been tried against a running Unraid. (#1133)
 
 ### Changed
 

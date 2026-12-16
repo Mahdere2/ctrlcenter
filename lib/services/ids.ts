@@ -411,7 +411,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
     label: "Unraid",
     credentials: "apiKey",
     intro:
-      "The array and each disk's health, the parity check, Docker containers, VMs and Unraid's own notifications on its page. Turn on actions to start, stop and restart containers.",
+      "The array and each disk's health, the parity check, Docker containers, VMs and Unraid's unread alerts and warnings on its page. Turn on actions to start, stop and restart containers.",
     urlLabel: "URL",
     placeholder: "http://192.168.1.10",
     keyHint:

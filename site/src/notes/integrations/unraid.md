@@ -11,11 +11,11 @@ For actions, the key also needs update permission on Docker, or the Admin role. 
 - **The array**: whether it's started, its used and free space, and how full each data disk is. The Integrations page's Storage total adds its free space to any TrueNAS's.
 - **Each disk**, parity, data and pool devices: its status, temperature (or that it's spun down) and read and write errors.
 - **The parity check**: its progress and speed while it runs, and what the last one found. A parity sync, a disk rebuild or a clear shows in its place while it runs.
-- **Docker containers**, running and stopped, each with its status and whether an update is waiting.
+- **Docker containers**, running, paused and stopped, each with its status and whether an update is waiting. The Integrations page's Containers total counts them. Docker runs only while the array is started.
 - **VMs** and their state.
-- **Notifications** Unraid raised that are still unread, alerts and warnings each listed. Archive one in Unraid once it's dealt with, and CtrlCenter lets it go.
+- **Alerts and warnings** Unraid raised that are still unread, the latest ten listed with when each was raised. Archive one in Unraid once it's dealt with, and CtrlCenter lets it go. Its other notifications are counted.
 
-Its card turns red when the array isn't started, a disk is disabled, missing or reports errors, the parity check finds errors, the array is over 90% full, or there's an unread alert.
+Its card turns red, and says why, when the array isn't started, a disk is disabled, missing or reports errors, the parity check finds errors, the array is over 90% full, or there's an unread alert. A server with no array set up yet isn't red.
 
 ## If it won't connect
 

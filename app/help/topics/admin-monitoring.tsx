@@ -254,7 +254,7 @@ export function Integrations() {
           numbers, then the detail. That&apos;s pools, alerts and apps for
           TrueNAS; the array and its space, the parity check, each disk with
           its temperature and errors, the containers, the VMs and the
-          notifications still unread for Unraid; clients and devices for UniFi; environments and their
+          alerts and warnings still unread for Unraid; clients and devices for UniFi; environments and their
           containers for Portainer; the containers on a Docker host, one
           failing its health check first, for Docker; the query trend and
           most-blocked domains for AdGuard Home; who&apos;s streaming,
@@ -387,13 +387,15 @@ export function Integrations() {
           VM Manager is, is left out, and the page says so.
         </P>
         <P>
-          Its card shows how full the array is, and turns red when the array
-          isn&apos;t started, a disk is disabled, missing or reports errors,
-          the parity check finds errors, or Unraid raises an alert you
-          haven&apos;t read; a warning you haven&apos;t read is worth a look.
-          Archive a notification in Unraid once it&apos;s dealt with, and the
-          card lets it go. The deck&apos;s <strong>Storage</strong> total adds
-          the array&apos;s free space to TrueNAS&apos;s.
+          Its card shows how full the array is, and turns red, saying why,
+          when the array isn&apos;t started, a disk is disabled, missing or
+          reports errors, the parity check finds errors, or Unraid raises an
+          alert you haven&apos;t read; a warning you haven&apos;t read is
+          worth a look. Archive a notification in Unraid once it&apos;s dealt
+          with, and the card lets it go. A server with no array set up yet
+          isn&apos;t red. The deck&apos;s <strong>Storage</strong> and{" "}
+          <strong>Containers</strong> totals count its free space and its
+          containers.
         </P>
         <P>
           With <strong>Allow actions from the dashboard</strong> on, its
