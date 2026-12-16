@@ -104,14 +104,17 @@ export async function serviceFetch(
 // (clearing the timer before the body arrives would let a slow-lorised body
 // hang the caller — the same reason lib/feed.ts reads inside its timer). The
 // Response's status/headers are still needed by callers (qBittorrent's 403 →
-// re-login, its login set-cookie), so both come back.
+// re-login, its login set-cookie), so both come back. `timeoutMs` is for a
+// call that waits on the service's own work (Unraid stopping a container
+// gives it ten seconds to stop, #1133).
 export async function serviceRequest(
   url: string,
   init: RequestInit = {},
-  maxBytes: number = SERVICE_MAX_BYTES
+  maxBytes: number = SERVICE_MAX_BYTES,
+  timeoutMs: number = SERVICE_TIMEOUT_MS
 ): Promise<{ res: Response; text: string }> {
   try {
-    const res = await serviceFetch(url, init);
+    const res = await serviceFetch(url, init, timeoutMs);
     // Read the actual body and cap on its real size — do NOT reject on a
     // declared Content-Length that may not match (a service or a middlebox in
     // front of it can send a header far larger than the body, which used to

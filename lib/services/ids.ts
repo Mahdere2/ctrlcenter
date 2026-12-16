@@ -411,11 +411,12 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
     label: "Unraid",
     credentials: "apiKey",
     intro:
-      "The array and each disk's health, the parity check, Docker containers, VMs and Unraid's own notifications, read-only, on its page.",
+      "The array and each disk's health, the parity check, Docker containers, VMs and Unraid's own notifications on its page. Turn on actions to start, stop and restart containers.",
     urlLabel: "URL",
     placeholder: "http://192.168.1.10",
     keyHint:
-      "In Unraid 7.2 or later, Settings → Management Access → API Keys → Create, with the Viewer role: it reads everything and changes nothing. On Unraid 7.0 or 7.1, install the Unraid Connect plugin for the API first.",
+      "In Unraid 7.2 or later, Settings → Management Access → API Keys → Create, with the Viewer role: it reads everything and changes nothing. For actions, also give it Docker's update permission. On Unraid 7.0 or 7.1, install the Unraid Connect plugin for the API first.",
+    actions: true,
     insecureTls: true,
     group: "Storage & Containers",
     tagline: "Storage",

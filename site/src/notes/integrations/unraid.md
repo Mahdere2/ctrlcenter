@@ -4,6 +4,8 @@ CtrlCenter reads Unraid's own API, which is built into Unraid 7.2 and later. On 
 
 The Viewer role reads everything CtrlCenter shows and changes nothing. You can give a key less instead: read permission on Array, Vars (where the parity check's errors are), Docker, VMs, Notifications and Info. A part it can't read is left out of the page, which says so.
 
+For actions, the key also needs update permission on Docker, or the Admin role. They start, stop and restart containers; the VMs and the array are only ever read.
+
 ## What it shows
 
 - **The array**: whether it's started, its used and free space, and how full each data disk is. The Integrations page's Storage total adds its free space to any TrueNAS's.

@@ -40,8 +40,10 @@ here.
   disk is disabled, missing or reports errors, the parity check finds
   errors, or an alert is unread, and each of those can send you an alert.
   The Integrations page's Storage total adds the array's free space to
-  TrueNAS's. It's built from Unraid's documentation and published API
-  schema, and hasn't yet been tried against a running Unraid. (#1133)
+  TrueNAS's. With actions turned on, its containers can be started,
+  stopped and restarted from its page or the search. It's built from
+  Unraid's documentation and published API schema, and hasn't yet been
+  tried against a running Unraid. (#1133)
 
 ### Changed
 

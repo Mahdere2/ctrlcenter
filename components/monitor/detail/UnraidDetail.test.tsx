@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ConfirmProvider } from "@/components/admin/Confirm";
 import type { UnraidContainer, UnraidDetail as UnraidDetailData, UnraidDisk } from "@/lib/services/unraid";
 import { MonitorIntegrationContext } from "../actions";
 import UnraidDetail from "./UnraidDetail";
@@ -67,12 +69,15 @@ const data = (over: Partial<UnraidDetailData> = {}): UnraidDetailData => ({
   ...over,
 });
 
-const mount = (d: UnraidDetailData) =>
+const mount = (d: UnraidDetailData, actionsAllowed = false) =>
   render(
     <MonitorIntegrationContext.Provider value="unraid">
-      <UnraidDetail data={d} />
+      <ConfirmProvider>
+        <UnraidDetail data={d} actionsAllowed={actionsAllowed} />
+      </ConfirmProvider>
     </MonitorIntegrationContext.Provider>
   );
+const rowOf = (name: string) => screen.getByText(name).closest("li")!;
 
 const section = (name: string) => screen.getByRole("region", { name });
 
@@ -124,5 +129,44 @@ describe("UnraidDetail (#1133)", () => {
     expect(screen.getByText("The array is stopped, so there's no space to count.")).toBeTruthy();
     expect(within(section("Containers")).getByText(/Docker may be off/)).toBeTruthy();
     expect(within(section("VMs")).getByText(/the VM Manager may be off/)).toBeTruthy();
+  });
+
+  it("is read-only until actions are on, and says where they're turned on", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data());
+    expect(screen.queryByRole("button", { name: /^(Start|Stop|Restart) / })).toBeNull();
+    expect(screen.getByRole("link", { name: "Allow actions from the dashboard" }).getAttribute("href")).toBe("/admin/integrations?edit=unraid&section=dashboard");
+  });
+
+  it("stops a container once asked, and starts a stopped one without asking", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (url: string) => (url === "/api/monitor/action" ? Response.json({ ok: true }) : Response.json({})));
+    vi.stubGlobal("fetch", fetchMock);
+    mount(data(), true);
+    await user.click(within(rowOf("nextcloud")).getByRole("button", { name: "Stop nextcloud" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Stop" }));
+    await user.click(within(rowOf("minecraft")).getByRole("button", { name: "Start minecraft" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    const sent = fetchMock.mock.calls.filter(([url]) => url === "/api/monitor/action").map((c) => JSON.parse(String((c as unknown as [string, RequestInit])[1].body)));
+    expect(sent).toEqual([
+      { integration: "unraid", service: "unraid", action: "stop", container: "server:nextcloud" },
+      { integration: "unraid", service: "unraid", action: "start", container: "server:minecraft" },
+    ]);
+  });
+
+  it("says under the container why Unraid refused", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/monitor/action"
+          ? Response.json({ error: "The API key can't restart containers: in Unraid, give it Docker's update permission, or the Admin role" }, { status: 502 })
+          : Response.json({})
+      )
+    );
+    mount(data(), true);
+    await user.click(within(rowOf("nextcloud")).getByRole("button", { name: "Restart nextcloud" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Restart" }));
+    expect((await within(rowOf("nextcloud")).findByRole("alert")).textContent).toMatch(/give it Docker's update permission/);
   });
 });

@@ -231,3 +231,52 @@ describe("POST /api/monitor/action, a Docker host (#650)", () => {
     expect((await act({ ...restart, service: "portainer", endpoint: 1 })).status).toBe(409);
   });
 });
+
+describe("POST /api/monitor/action, Unraid (#1133)", () => {
+  // Unraid's container ids: its server's own (a sha256), a colon, Docker's.
+  const SERVER = "f".repeat(64);
+  beforeAll(async () => {
+    await fs.writeFile(
+      configPath,
+      YAML.dump({ integrations: [{ id: "tower", type: "unraid", url: "http://tower.lan", apiKey: "k", allowActions: true }] }),
+      "utf8"
+    );
+    const { activateTotp } = await import("@/lib/config");
+    await activateTotp(FOUNDING_ACCOUNT_ID, "JBSWY3DPEHPK3PXP", []);
+  });
+  const stop = { integration: "tower", service: "unraid", action: "stop", container: `${SERVER}:${CONTAINER}` };
+  const answer = (body: unknown) => {
+    const fetchMock = vi.fn<typeof fetch>(async () => Response.json(body));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+
+  it("sends the action as a GraphQL mutation, for a real container id only", async () => {
+    const fetchMock = answer({ data: { docker: { stop: { id: stop.container, state: "EXITED", status: "Exited (0)" } } } });
+    expect((await act(stop)).status).toBe(200);
+    expect((await act({ ...stop, container: CONTAINER })).status).toBe(200);
+    for (const container of ["../graphql", `${SERVER}:`, `${SERVER}:${CONTAINER}:x`, "a".repeat(63), `${SERVER.slice(1)}:${CONTAINER}`, ""]) {
+      expect((await act({ ...stop, container })).status, container).toBe(400);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("http://tower.lan/graphql");
+    expect(init?.method).toBe("POST");
+    expect((init?.headers as Record<string, string>)["x-api-key"]).toBe("k");
+    const sent = JSON.parse(String(init?.body));
+    expect(sent.variables).toEqual({ id: stop.container });
+    expect(sent.query).toMatch(/^mutation UnraidStopContainer/);
+  });
+
+  it("says when the key may only read", async () => {
+    answer({ errors: [{ message: "Forbidden resource", extensions: { code: "FORBIDDEN" } }], data: null });
+    const res = await act({ ...stop, action: "start" });
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toBe("The API key can't start containers: in Unraid, give it Docker's update permission, or the Admin role");
+  });
+
+  it("reaches only an Unraid integration", async () => {
+    answer({ data: {} });
+    expect((await act({ ...stop, service: "docker", container: CONTAINER })).status).toBe(409);
+  });
+});

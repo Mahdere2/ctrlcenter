@@ -14,6 +14,7 @@ import {
   NOT_API,
   NO_API,
   REDIRECTED,
+  UNRAID_CONTAINER_ID_PATTERN,
   diskLabel,
   getUnraidDetail,
   getUnraidSnapshot,
@@ -24,6 +25,9 @@ import {
   mapUnraidSystem,
   mapUnraidVms,
   probeUnraid,
+  restartUnraidContainer,
+  startUnraidContainer,
+  stopUnraidContainer,
 } from "./unraid";
 import { arrayStateWords, diskIssue, parityIssue, unraidProblems, unraidTrouble } from "./unraid-health";
 import { UNRAID_DOCUMENTS } from "./unraid-queries";
@@ -389,5 +393,74 @@ describe("an Unraid that answers otherwise", () => {
     expect(url).toBe("https://tower.lan/graphql");
     expect(init).toMatchObject({ method: "POST", headers: { "x-api-key": "k", "Content-Type": "application/json" } });
     expect(JSON.parse(init.body).query).toBe(UNRAID_DOCUMENTS.array);
+  });
+});
+
+describe("Unraid's container actions", () => {
+  describe("on the sample Unraid", () => {
+    let server: { base: string; close: () => Promise<void> };
+    beforeAll(async () => {
+      server = await startFakeServices();
+    });
+    afterAll(() => server.close());
+    const cfg = () => ({ url: `${server.base}/unraid`, apiKey: FAKE_KEY });
+    const state = async (name: string) => (await getUnraidSnapshot(cfg())).containers.find((c) => c.name.startsWith(name))!;
+
+    it("starts, stops and restarts a container, by the id Unraid gave it", async () => {
+      const mc = await state("minecraft");
+      expect(mc.state).toBe("exited");
+      expect(mc.id).toMatch(UNRAID_CONTAINER_ID_PATTERN);
+      await startUnraidContainer(cfg(), mc.id);
+      expect((await state("minecraft")).state).toBe("running");
+      await stopUnraidContainer(cfg(), mc.id);
+      expect((await state("minecraft")).status).toMatch(/^Exited \(0\)/);
+      await restartUnraidContainer(cfg(), mc.id);
+      expect((await state("minecraft")).state).toBe("running");
+      // Docker's id alone does as well.
+      await stopUnraidContainer(cfg(), mc.id.split(":")[1]);
+      expect((await state("minecraft")).state).toBe("exited");
+    });
+  });
+
+  describe("an older or stricter Unraid", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const cfg = { url: "http://tower.lan", apiKey: "k" };
+    const ID = `${"f".repeat(64)}:${"a".repeat(64)}`;
+    // Each mutation's answer, by its operation's name.
+    const answer = (by: Record<string, unknown>) => {
+      const sent: string[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, init: RequestInit) => {
+          const name = /mutation (\w+)/.exec(JSON.parse(String(init.body)).query)?.[1] ?? "";
+          sent.push(name);
+          return Response.json(by[name] ?? { data: null, errors: [{ message: "unexpected" }] }, { status: name in by ? 200 : 500 });
+        })
+      );
+      return sent;
+    };
+    const container = (state: string) => ({ id: ID, state, status: "" });
+
+    it("restarts with a stop and a start where its API has no restart, as before 4.36", async () => {
+      const sent = answer({
+        UnraidRestartContainer: { errors: [{ message: 'Cannot query field "restart" on type "DockerMutations".', extensions: { code: "GRAPHQL_VALIDATION_FAILED" } }] },
+        UnraidStopContainer: { data: { docker: { stop: container("EXITED") } } },
+        UnraidStartContainer: { data: { docker: { start: container("RUNNING") } } },
+      });
+      await restartUnraidContainer(cfg, ID);
+      expect(sent).toEqual(["UnraidRestartContainer", "UnraidStopContainer", "UnraidStartContainer"]);
+    });
+
+    it("takes a container already that way as done", async () => {
+      answer({ UnraidStartContainer: { errors: [{ message: "(HTTP code 304) container already started - " }], data: null } });
+      await expect(startUnraidContainer(cfg, ID)).resolves.toBeUndefined();
+    });
+
+    it("passes on what else went wrong", async () => {
+      answer({ UnraidStopContainer: { errors: [{ message: "Container abc not found" }], data: null } });
+      await expect(stopUnraidContainer(cfg, ID)).rejects.toThrow("Unraid said: Container abc not found");
+      answer({ UnraidStopContainer: { errors: [{ message: "Forbidden resource", extensions: { code: "FORBIDDEN" } }], data: null } });
+      await expect(stopUnraidContainer(cfg, ID)).rejects.toThrow("The API key can't stop containers: in Unraid, give it Docker's update permission, or the Admin role");
+    });
   });
 });

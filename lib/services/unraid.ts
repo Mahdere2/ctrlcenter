@@ -17,6 +17,8 @@
 // data, and the data is read all the same.
 
 import {
+  SERVICE_MAX_BYTES,
+  SERVICE_TIMEOUT_MS,
   ServiceError,
   insecureHttpsRequest,
   runProbe,
@@ -189,6 +191,13 @@ const PART: Record<UnraidDocument, string> = {
   restartContainer: "restart containers",
 };
 
+// What a key without it needs, for each kind of document.
+const GIVE = {
+  read: "in Unraid, give it the Viewer role",
+  write: "in Unraid, give it Docker's update permission, or the Admin role",
+};
+const WRITES = new Set<UnraidDocument>(["startContainer", "stopContainer", "restartContainer"]);
+
 // A document this Unraid's API doesn't know, which an older one may not.
 export class UnraidLacks extends ServiceError {}
 
@@ -201,7 +210,7 @@ function refusal(e: GraphqlError, doc: UnraidDocument, base: string): ServiceErr
     return new ServiceError(INVALID_KEY);
   }
   if (code === "FORBIDDEN" || /forbidden/i.test(message)) {
-    return new ServiceError(`The API key can't ${PART[doc]}: in Unraid, give it the Viewer role`);
+    return new ServiceError(`The API key can't ${PART[doc]}: ${WRITES.has(doc) ? GIVE.write : GIVE.read}`);
   }
   if (code === "GRAPHQL_VALIDATION_FAILED" || /^Cannot query field|^Unknown (argument|type)/.test(message)) {
     log.warn("unraid api lacks a field", { host: hostOf(base), document: doc, reason: message.slice(0, 200) });
@@ -216,7 +225,8 @@ function refusal(e: GraphqlError, doc: UnraidDocument, base: string): ServiceErr
 async function graphql<T extends Record<string, unknown>>(
   cfg: UnraidConfig,
   doc: UnraidDocument,
-  variables: Record<string, unknown> = {}
+  variables: Record<string, unknown> = {},
+  timeoutMs = SERVICE_TIMEOUT_MS
 ): Promise<T> {
   const base = serviceBase(cfg.url);
   const url = `${base}/graphql`;
@@ -227,8 +237,8 @@ async function graphql<T extends Record<string, unknown>>(
   };
   const { status, ok, text } =
     cfg.allowInsecureTls && base.startsWith("https:")
-      ? await insecureHttpsRequest(url, init)
-      : await serviceRequest(url, init).then(({ res, text }) => ({ status: res.status, ok: res.ok, text }));
+      ? await insecureHttpsRequest(url, init, SERVICE_MAX_BYTES, timeoutMs)
+      : await serviceRequest(url, init, SERVICE_MAX_BYTES, timeoutMs).then(({ res, text }) => ({ status: res.status, ok: res.ok, text }));
   if (status === 401 || status === 403) throw new ServiceError(INVALID_KEY);
   if (status === 404) throw new ServiceError(NO_API);
   type Body = { data?: unknown; errors?: unknown };
@@ -525,6 +535,12 @@ export function getUnraidSnapshot(cfg: UnraidConfig): Promise<UnraidSnapshot> {
   return readSnapshot(cfg);
 }
 
+// The containers alone: what the command palette offers to start, stop
+// and restart.
+export async function listUnraidContainers(cfg: UnraidConfig): Promise<UnraidContainer[]> {
+  return mapUnraidContainers(await graphql(cfg, "docker")).containers;
+}
+
 // The page's read: the card's, and the VMs and the system, best effort.
 export async function getUnraidDetail(cfg: UnraidConfig): Promise<UnraidDetail> {
   const [snapshot, vms, system] = await Promise.all([
@@ -546,4 +562,46 @@ export async function probeUnraid(cfg: UnraidConfig): Promise<ProbeResult> {
     const n = disks.length;
     return `Unraid${version}${host}: array ${array.started ? "started" : "not started"}, ${n} disk${n === 1 ? "" : "s"}`;
   });
+}
+
+// --- Actions (behind the integration's allowActions and the admin's own
+// second factor, lib/services/guard.ts) ---
+
+// A container's id as Unraid gives it: its server's own id (a sha256), a
+// colon, and Docker's; or Docker's alone, which Unraid takes too. Held to
+// that shape by the action route (#379), though it travels as a GraphQL
+// variable, never in a path.
+export const UNRAID_CONTAINER_ID_PATTERN = /^(?:[0-9a-f]{64}:)?(?:[0-9a-f]{12}|[0-9a-f]{64})$/;
+
+// Unraid gives a stopping container ten seconds before it kills it, then
+// waits to see it stopped, and a restart waits up to ten more to see it
+// running: an action is given longer than a read.
+export const UNRAID_ACTION_TIMEOUT_MS = 30_000;
+
+// Docker answers a container that's already the way it's asked to be with
+// a 304, which Unraid passes on as an error: it's done all the same.
+const ALREADY = /\b304\b|already (started|stopped)/i;
+
+async function containerCommand(cfg: UnraidConfig, id: string, doc: "startContainer" | "stopContainer" | "restartContainer"): Promise<void> {
+  try {
+    await graphql(cfg, doc, { id }, UNRAID_ACTION_TIMEOUT_MS);
+  } catch (e) {
+    if (e instanceof ServiceError && ALREADY.test(e.message)) return;
+    throw e;
+  }
+}
+
+export const startUnraidContainer = (cfg: UnraidConfig, id: string) => containerCommand(cfg, id, "startContainer");
+export const stopUnraidContainer = (cfg: UnraidConfig, id: string) => containerCommand(cfg, id, "stopContainer");
+
+// Unraid's API has had a restart since 4.36; before it, as in Unraid 7.2.0,
+// a restart is a stop and then a start.
+export async function restartUnraidContainer(cfg: UnraidConfig, id: string): Promise<void> {
+  try {
+    await containerCommand(cfg, id, "restartContainer");
+  } catch (e) {
+    if (!(e instanceof UnraidLacks)) throw e;
+    await stopUnraidContainer(cfg, id);
+    await startUnraidContainer(cfg, id);
+  }
 }

@@ -18,6 +18,12 @@ import {
   CONTAINER_ID_PATTERN,
 } from "@/lib/services/portainer";
 import { restartDockerContainer, startDockerContainer, stopDockerContainer } from "@/lib/services/docker";
+import {
+  UNRAID_CONTAINER_ID_PATTERN,
+  restartUnraidContainer,
+  startUnraidContainer,
+  stopUnraidContainer,
+} from "@/lib/services/unraid";
 import { ServiceError } from "@/lib/services/http";
 import { log, hostOf, errorReason } from "@/lib/log";
 import { requireRecentAuth } from "@/lib/reauth";
@@ -73,6 +79,13 @@ const bodySchema = z.discriminatedUnion("service", [
     action: z.enum(["start", "stop", "restart"]),
     container: z.string().regex(CONTAINER_ID_PATTERN),
   }),
+  // Unraid's containers (#1133), by the id its API gives them.
+  z.object({
+    integration,
+    service: z.literal("unraid"),
+    action: z.enum(["start", "stop", "restart"]),
+    container: z.string().regex(UNRAID_CONTAINER_ID_PATTERN),
+  }),
 ]);
 
 type ActionBody = z.infer<typeof bodySchema>;
@@ -103,6 +116,11 @@ async function perform(body: ActionBody, c: ResolvedIntegration): Promise<void> 
       if (body.action === "start") return startDockerContainer(c, body.container);
       if (body.action === "stop") return stopDockerContainer(c, body.container);
       return restartDockerContainer(c, body.container);
+    }
+    case "unraid": {
+      if (body.action === "start") return startUnraidContainer(c, body.container);
+      if (body.action === "stop") return stopUnraidContainer(c, body.container);
+      return restartUnraidContainer(c, body.container);
     }
   }
 }

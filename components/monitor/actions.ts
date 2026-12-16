@@ -30,7 +30,7 @@ export type MonitorActionBody =
       container: string;
     }
   | {
-      service: "docker";
+      service: "docker" | "unraid";
       action: "start" | "stop" | "restart";
       container: string;
     };

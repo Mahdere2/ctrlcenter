@@ -120,7 +120,7 @@ function renderBody(result: DetailResult, refresh: () => void): ReactNode {
     case "truenas":
       return result.data && <TruenasDetail data={result.data} />;
     case "unraid":
-      return result.data && <UnraidDetail data={result.data} />;
+      return result.data && <UnraidDetail data={result.data} actionsAllowed={result.actionsAllowed} onActed={refresh} />;
     case "unifi":
       return result.data && <UnifiDetail data={result.data} />;
     case "gluetun":

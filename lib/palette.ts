@@ -1,7 +1,7 @@
 // The command palette's actions (#546): what an admin can run from the site
 // bar's search, built from what the Monitor's integrations hold right now:
-// the Seerr requests waiting, the qBittorrent torrents and the Portainer and
-// Docker containers, on each integration with actions turned on (and the
+// the Seerr requests waiting, the qBittorrent torrents and the Portainer,
+// Docker and Unraid containers, on each integration with actions turned on (and the
 // admin's own second factor, which every action needs, #367, #1089), the
 // admin's outbound buttons, and a Wake for each app with a MAC address. Each runs through
 // its route (/api/monitor/action, with its checks and its step-up for the
@@ -15,6 +15,7 @@ import { getSeerrDetail, searchSeerr } from "./services/seerr";
 import { getQbittorrentDetail } from "./services/qbittorrent";
 import { getPortainerSnapshot, listContainers, PORTAINER_ENDPOINT_CAP } from "./services/portainer";
 import { getDockerSnapshot } from "./services/docker";
+import { listUnraidContainers } from "./services/unraid";
 import { log, errorReason } from "./log";
 
 // What /api/monitor/action takes.
@@ -23,7 +24,7 @@ export type ActionRequest =
   | { integration: string; service: "seerr"; action: "approve" | "decline"; id: number }
   | { integration: string; service: "seerr"; action: "request"; mediaType: "movie" | "tv"; mediaId: number }
   | { integration: string; service: "portainer"; action: "start" | "stop" | "restart"; endpoint: number; container: string }
-  | { integration: string; service: "docker"; action: "start" | "stop" | "restart"; container: string };
+  | { integration: string; service: "docker" | "unraid"; action: "start" | "stop" | "restart"; container: string };
 
 // One action as the palette lists it: what it says ("Restart plex"), what
 // it's on ("Portainer · Up 2 hours"), the words a search finds it by,
@@ -40,7 +41,7 @@ export type PaletteAction = {
   | { endpoint: "/api/monitor/wake"; request: { app: string } }
 );
 
-const ACTING = new Set(["seerr", "qbittorrent", "portainer", "docker"]);
+const ACTING = new Set(["seerr", "qbittorrent", "portainer", "docker", "unraid"]);
 
 // `actionsAllowed`: whether the admin asking may run actions (#367, #1089).
 export async function paletteActions(config: {
@@ -130,10 +131,11 @@ async function actionsOf(i: Integration, label: string): Promise<PaletteAction[]
         }
       }
     }
-  } else if (i.type === "docker") {
-    for (const c of (await getDockerSnapshot(cfg)).containers) {
+  } else if (i.type === "docker" || i.type === "unraid") {
+    const containers = i.type === "docker" ? (await getDockerSnapshot(cfg)).containers : await listUnraidContainers(cfg);
+    for (const c of containers) {
       if (!c.id) continue;
-      const base = { integration: i.id, service: "docker" as const, container: c.id };
+      const base = { integration: i.id, service: i.type, container: c.id };
       const meta = `${label} · ${c.status || c.state}`;
       if (c.state === "running") {
         add({ id: `${i.id}:restart:${c.id}`, label: `Restart ${c.name}`, meta, destructive: true, request: { ...base, action: "restart" } }, "container");

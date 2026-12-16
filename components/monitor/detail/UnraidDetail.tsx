@@ -4,6 +4,9 @@ import type { UnraidContainer, UnraidDetail as UnraidDetailData, UnraidDisk, Unr
 import { OPERATION_NAMES, arrayStateWords, diskIssue, parityIssue } from "@/lib/services/unraid-health";
 import { formatBytes } from "@/lib/format";
 import { useNow } from "@/components/useNow";
+import { Button } from "@/components/admin/ui";
+import { useConfirm } from "@/components/admin/Confirm";
+import { BUSY, useMonitorAction } from "../actions";
 import {
   Donut,
   Dot,
@@ -16,6 +19,7 @@ import {
   Section,
   Stat,
   StatGrid,
+  TurnOnActions,
   UsageBar,
   ago,
   useMounted,
@@ -28,7 +32,9 @@ import { containerTone } from "./PortainerDetail";
 // Unraid's page (#1133), on the page kit: the array and its space, the
 // parity check, each disk with its status, temperature and errors, the
 // Docker containers, the VMs, and the notifications Unraid raised that are
-// still unread.
+// still unread. With actions on, each container can be started, stopped or
+// restarted (stop and restart confirmed), as a Docker host's can (#650).
+// Nothing is done to the VMs or the array from here.
 
 const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -120,11 +126,28 @@ function DiskRow({ disk: d }: { disk: UnraidDisk }) {
   );
 }
 
-function ContainerRow({ container: c }: { container: UnraidContainer }) {
+type ContainerAction = "start" | "stop" | "restart";
+
+function ContainerRow({
+  container: c,
+  actionsAllowed,
+  busy,
+  error,
+  onAction,
+}: {
+  container: UnraidContainer;
+  actionsAllowed: boolean;
+  busy: boolean;
+  error: string | null;
+  onAction: (action: ContainerAction, c: UnraidContainer) => void;
+}) {
   const tone: Tone = c.health === "unhealthy" ? "down" : containerTone(c.state);
+  const running = c.state === "running";
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
       <Dot tone={tone} />
+      {/* Wide enough for a name and its status on a phone: the buttons wrap
+          under it there. */}
       <div className="min-w-[13rem] flex-1">
         <p className="truncate text-sm text-ink-85" title={c.name}>
           {c.name}
@@ -134,11 +157,53 @@ function ContainerRow({ container: c }: { container: UnraidContainer }) {
         </p>
       </div>
       {c.updateAvailable && <Pill tone="info">Update</Pill>}
+      {actionsAllowed && c.id && (
+        <span className="ml-auto flex shrink-0 gap-2">
+          {running ? (
+            <>
+              <Button aria-label={`Restart ${c.name}`} variant="ghost" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("restart", c)}>
+                Restart
+              </Button>
+              <Button aria-label={`Stop ${c.name}`} variant="danger" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("stop", c)}>
+                Stop
+              </Button>
+            </>
+          ) : c.state === "exited" ? (
+            <Button aria-label={`Start ${c.name}`} variant="ghost" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("start", c)}>
+              Start
+            </Button>
+          ) : null}
+        </span>
+      )}
+      {error && (
+        <p role="alert" className="basis-full pl-5 text-xs text-status-down">
+          {error}
+        </p>
+      )}
     </li>
   );
 }
 
-export default function UnraidDetail({ data }: { data: UnraidDetailData }) {
+export default function UnraidDetail({
+  data,
+  actionsAllowed = false,
+  onActed,
+}: {
+  data: UnraidDetailData;
+  actionsAllowed?: boolean;
+  onActed?: () => void;
+}) {
+  const confirm = useConfirm();
+  const { busy, error, failed, run } = useMonitorAction(onActed);
+  const onAction = async (action: ContainerAction, c: UnraidContainer) => {
+    if (busy === c.id) return;
+    if (action !== "start") {
+      const verb = action === "stop" ? "Stop" : "Restart";
+      const ok = await confirm({ title: `${verb} container`, message: `${verb} “${c.name}”?`, confirmLabel: verb, danger: action === "stop" });
+      if (!ok) return;
+    }
+    await run(c.id, { service: "unraid", action, container: c.id }, `${action} ${c.name}`);
+  };
   const mounted = useMounted();
   const clockNow = useNow(60_000);
   const now = mounted ? clockNow : null;
@@ -387,14 +452,33 @@ export default function UnraidDetail({ data }: { data: UnraidDetailData }) {
         </Section>
 
         <div className="flex min-w-0 flex-col gap-6">
-          <Section title="Containers" count={t.total} flush>
+          <Section
+            title="Containers"
+            count={t.total}
+            description={
+              actionsAllowed ? (
+                "Start, stop or restart a container."
+              ) : (
+                // The switch is in its settings, at Page and tile (#988).
+                <TurnOnActions>to start, stop and restart containers.</TurnOnActions>
+              )
+            }
+            flush
+          >
             {unread("containers") ? (
               <EmptyRow>Unraid didn&apos;t list its containers: Docker may be off, or the API key can&apos;t read them.</EmptyRow>
             ) : containers.length > 0 ? (
               <>
                 <ul className="divide-y divide-fg/[0.07]">
                   {containers.map((c) => (
-                    <ContainerRow key={c.id || c.name} container={c} />
+                    <ContainerRow
+                      key={c.id || c.name}
+                      container={c}
+                      actionsAllowed={actionsAllowed}
+                      busy={busy === c.id}
+                      error={failed === c.id ? error : null}
+                      onAction={onAction}
+                    />
                   ))}
                 </ul>
                 {t.total > containers.length && (

@@ -31,6 +31,14 @@ vi.mock("./services/portainer", async (original) => ({
   ]),
 }));
 
+vi.mock("./services/unraid", async (original) => ({
+  ...(await original<typeof import("./services/unraid")>()),
+  listUnraidContainers: vi.fn(async () => [
+    { id: `${"f".repeat(64)}:${"a".repeat(64)}`, name: "nextcloud", state: "running", status: "Up 3 days" },
+    { id: `${"f".repeat(64)}:${"b".repeat(64)}`, name: "duplicati", state: "exited", status: "Exited (0) 6 hours ago" },
+  ]),
+}));
+
 const { paletteActions, requestActions } = await import("./palette");
 
 const integrations = (allowActions: boolean) => [
@@ -106,6 +114,20 @@ describe("paletteActions", () => {
     const labels = (await paletteActions(config(true, true))).map((a) => a.label);
     expect(labels).not.toContain("Approve “Dune”");
     expect(labels).toContain("Restart plex");
+  });
+});
+
+// #1133: Unraid's containers, as a Docker host's.
+describe("paletteActions, Unraid", () => {
+  it("offers to start, stop and restart its containers", async () => {
+    const tower = integrationSchema.parse({ id: "tower", type: "unraid", url: "http://tower.lan", apiKey: "k", allowActions: true });
+    const actions = await paletteActions({ integrations: [tower], actionsAllowed: true, settings: { webhooks: { buttons: [] } }, apps: [] });
+    expect(actions.map((a) => [a.label, a.meta, a.destructive])).toEqual([
+      ["Restart nextcloud", "Unraid · Up 3 days", true],
+      ["Stop nextcloud", "Unraid · Up 3 days", true],
+      ["Start duplicati", "Unraid · Exited (0) 6 hours ago", false],
+    ]);
+    expect(actions[0].request).toEqual({ integration: "tower", service: "unraid", action: "restart", container: `${"f".repeat(64)}:${"a".repeat(64)}` });
   });
 });
 

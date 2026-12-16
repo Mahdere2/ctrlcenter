@@ -395,6 +395,12 @@ export function Integrations() {
           card lets it go. The deck&apos;s <strong>Storage</strong> total adds
           the array&apos;s free space to TrueNAS&apos;s.
         </P>
+        <P>
+          With <strong>Allow actions from the dashboard</strong> on, its
+          page starts, stops and restarts Docker containers. The key then
+          needs Docker&apos;s update permission as well, or the Admin role.
+          The VMs and the array are only ever read.
+        </P>
       </Part>
       <Part title="Who can see it">
         <ol className={STEPS_CLASS}>
@@ -488,7 +494,8 @@ export function Integrations() {
         <P>
           Connections are read-only by default. For{" "}
           <strong>Portainer</strong>, <strong>Docker</strong>,{" "}
-          <strong>Seerr</strong> and <strong>qBittorrent</strong> you can turn on{" "}
+          <strong>Unraid</strong>, <strong>Seerr</strong> and{" "}
+          <strong>qBittorrent</strong> you can turn on{" "}
           <strong>Allow actions from the dashboard</strong> per integration,
           in its settings under <strong>Page and tile</strong> (its page links
           there while they&apos;re off),
