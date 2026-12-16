@@ -15,7 +15,13 @@ For actions, the key also needs update permission on Docker, or the Admin role. 
 - **VMs** and their state.
 - **Alerts and warnings** Unraid raised that are still unread, the latest ten listed with when each was raised. Archive one in Unraid once it's dealt with, and CtrlCenter lets it go. Its other notifications are counted.
 
-Its card turns red, and says why, when the array isn't started, a disk is disabled, missing or reports errors, the parity check finds errors, the array is over 90% full, or there's an unread alert. A server with no array set up yet isn't red.
+Its card turns red, and says why, when the array isn't started, a disk is disabled, the wrong one or reports errors, the parity check finds errors, the array is over 90% full, or there's an unread alert. A server with no array set up yet isn't red.
+
+## What it can't see
+
+Unraid's API doesn't list a disk with no device. So a disk that's pulled, or drops off, isn't on its page: it shows only as one that's gone from the list, and through Unraid's own alert about it ("Disk 3 in error state"), which the card shows while it's unread and which comes as an alert with the notification switch on.
+
+The disk alert warns when a disk it had seen listed, or warned about, is no longer listed. A disk taken out on purpose warns the same way, and that's over once its slot is filled again or the array is set up afresh with New Config.
 
 ## If it won't connect
 

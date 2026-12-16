@@ -437,7 +437,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
       {
         id: "disk",
         label: "A disk has a problem",
-        hint: "Disabled, missing or the wrong disk, or reporting read or write errors. Cleared when Unraid reports it fine and its errors are cleared.",
+        hint: "Disabled, the wrong disk, reporting read or write errors, or no longer listed. Unraid's API doesn't list a disk with no device, so a pulled disk shows only as gone from the list, and in Unraid's own alert, sent with the notification switch on. Cleared when it's listed again and fine.",
       },
       {
         id: "parity",

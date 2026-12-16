@@ -394,14 +394,21 @@ export function Integrations() {
         </P>
         <P>
           Its card shows how full the array is, and turns red, saying why,
-          when the array isn&apos;t started, a disk is disabled, missing or
-          reports errors, the parity check finds errors, or Unraid raises an
-          alert you haven&apos;t read; a warning you haven&apos;t read is
-          worth a look. Archive a notification in Unraid once it&apos;s dealt
-          with, and the card lets it go. A server with no array set up yet
-          isn&apos;t red. The deck&apos;s <strong>Storage</strong> and{" "}
-          <strong>Containers</strong> totals count its free space and its
-          containers.
+          when the array isn&apos;t started, a disk is disabled, the wrong
+          one or reports errors, the parity check finds errors, or Unraid
+          raises an alert you haven&apos;t read; a warning you haven&apos;t
+          read is worth a look. Archive a notification in Unraid once
+          it&apos;s dealt with, and the card lets it go. A server with no
+          array set up yet isn&apos;t red. The deck&apos;s{" "}
+          <strong>Storage</strong> and <strong>Containers</strong> totals
+          count its free space and its containers.
+        </P>
+        <P>
+          Unraid&apos;s API doesn&apos;t list a disk with no device. So a
+          disk that&apos;s pulled, or drops off, isn&apos;t on its page: it
+          shows only as one that&apos;s gone from the list, and through
+          Unraid&apos;s own alert about it (&ldquo;Disk 3 in error
+          state&rdquo;), which the card shows while it&apos;s unread.
         </P>
         <P>
           With <strong>Allow actions from the dashboard</strong> on, its
@@ -775,12 +782,18 @@ export function Alerts() {
           </li>
           <li>
             <strong>Unraid:</strong> the array isn&apos;t started, a disk is
-            disabled, missing or reports errors, a parity check finds errors
-            or fails, Unraid raises a notification at warning or alert, or a
-            container stops with an error or fails its health check. Each
-            notification is sent while it&apos;s unread, those already
-            unread when you turn the switch on included, and is over once
-            it&apos;s archived in Unraid.
+            disabled, the wrong one or reports errors, a parity check finds
+            errors or fails, Unraid raises a notification at warning or
+            alert, or a container stops with an error or fails its health
+            check. Each notification is sent while it&apos;s unread, those
+            already unread when you turn the switch on included, and is over
+            once it&apos;s archived in Unraid. A pulled disk isn&apos;t
+            listed by Unraid&apos;s API at all: the disk alert warns when one
+            it had seen listed is no longer listed, and Unraid&apos;s own
+            alert about it comes with the notification switch on. A disk
+            taken out on purpose warns the same way, and that&apos;s over
+            once its slot is filled again or the array is set up afresh with
+            New Config.
           </li>
           <li>
             <strong>Sonarr and Radarr:</strong> one of their health checks
