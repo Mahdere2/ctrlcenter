@@ -58,6 +58,11 @@ jobs:
 
       - run: npm ci
       - run: npm run build
+      # The runner image lists Microsoft's package repository, which refused
+      # it (403, "no longer signed") three times on December 16 while the
+      # browser's system packages were installed, failing a run that had
+      # nothing wrong with it. Nothing here needs a package from it.
+      - run: sudo find /etc/apt/sources.list.d -iname '*microsoft*' -print -delete
       - run: npx playwright-core install --with-deps chromium
       - run: npm run smoke -- --shard ${{ matrix.shard }}/4
       - if: failure()
@@ -155,6 +160,11 @@ jobs:
 
       - run: npm ci
       - run: npm run build
+      # The runner image lists Microsoft's package repository, which refused
+      # it (403, "no longer signed") three times on December 16 while the
+      # browser's system packages were installed, failing a run that had
+      # nothing wrong with it. Nothing here needs a package from it.
+      - run: sudo find /etc/apt/sources.list.d -iname '*microsoft*' -print -delete
       - run: npx playwright-core install --with-deps webkit
       - run: npm run smoke:webkit
       - if: failure()

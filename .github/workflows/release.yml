@@ -64,6 +64,11 @@ jobs:
 
       # Browser smoke test of the standalone build: renders the key pages in
       # Chromium and signs in through the real form (scripts/smoke.mjs).
+      # The runner image lists Microsoft's package repository, which refused
+      # it (403, "no longer signed") three times on December 16 while the
+      # browser's system packages were installed, failing a run that had
+      # nothing wrong with it. Nothing here needs a package from it.
+      - run: sudo find /etc/apt/sources.list.d -iname '*microsoft*' -print -delete
       - run: npx playwright-core install --with-deps chromium
       - run: npm run smoke
       - if: failure()
