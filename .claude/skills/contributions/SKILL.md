@@ -157,3 +157,7 @@ The run's last message, short and in plain words:
   scripts), with a line on why (#1123). None, say so.
 - **Left**: how many wait for tomorrow's run, on their authors, or their
   turn (`claim limit`).
+
+Then post it on the week's tracker issue, as a comment headed
+`Daily review, <date in New York>`, as the daily-run skill's step 6 says:
+public, so without anything about a vulnerability that isn't fixed.

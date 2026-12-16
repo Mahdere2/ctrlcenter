@@ -331,3 +331,15 @@ words:
 - **Health**: CI, the nightly, Dependabot, any `wip/` branch deleted, and
   any setup step that failed.
 - **Next**: what the next run picks up.
+
+**Then post it on the week's tracker issue**, as a comment headed
+`Daily run, <date in New York>` with the footer CLAUDE.md asks for
+(`gh api -X POST $R/issues/<tracker>/comments -F body=@/tmp/report.md`;
+the tracker is the open issue in this week's milestone whose title starts
+`Tracker:`). The scheduled task keeps only its latest run where a session
+can read it, so this is how the maintainer's review finds every night's
+report, not just the last one (agreed 2026-12-16). The comment is
+public: anything about a vulnerability that isn't fixed stays out of it
+(the line says only that something waits on the maintainer, and the
+detail goes in a push notification). With no tracker, say so at the top
+of the report.
