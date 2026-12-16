@@ -46,6 +46,10 @@ here.
   are allowed, start, stop and restart its containers from its page or the
   search. It's built from Unraid's documentation and published API schema,
   and hasn't yet been tried against a running Unraid. (#1133)
+- **Connect a service links to how to connect it.** Once a service is
+  picked, the Connection section links "How to connect Sonarr" to that
+  service's page in the documentation, which says where to find its address
+  and its key or sign-in. (#860) Thanks, @Beehtrix.
 
 ### Changed
 
@@ -1129,9 +1133,6 @@ two-factor and the inbound webhooks, which have moved, need a step there.
 
 ### Added
 
-- **Connect a service says where its address and key live.** Once a service is
-  picked, the Connection section links "How to connect Sonarr" to that
-  service's documentation page. (#860)
 - **See what a member sees.** An account in **Admin → Accounts &
   groups** has a **What they see** section: the boards it can open, and
   its apps and bookmarks under each heading they have on the boards, naming
