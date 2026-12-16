@@ -461,7 +461,7 @@ export function AppMonitoring({
             <Hint>
               {d.checkType === "push"
                 ? "How often your job runs, in minutes, up to a week (1440 for once a day): a run missed by more than a minute counts as down. Leave blank to use the site's interval."
-                : "How often this app is checked, how long a check may take, and how many quick re-tries a failed check gets before it counts as down. Leave blank to use the defaults."}
+                : "How often this app is checked, how long a check may take, and how many quick re-tries a failed check gets. Re-tries happen inside one check, so they multiply with Confirmations before down, under Admin → Alerts, which counts whole checks. Leave blank to use the defaults."}
             </Hint>
             {watchesCert(d.checkType) && isHttps(d.url) && (
               <div className="mt-3">

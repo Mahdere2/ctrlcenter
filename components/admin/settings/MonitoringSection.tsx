@@ -81,7 +81,7 @@ export default function MonitoringSection({ d, only }: { d: SettingsDraft; only:
           <>
             <NumberRow
               label="Confirmations before down"
-              hint="Consecutive failed checks required first, or readings past an API widget's threshold or with an integration's problem."
+              hint="How many whole checks in a row must fail first, or readings past an API widget's threshold or with an integration's problem. Each check makes one try plus the app's Retries, so Retries 2 and Confirmations 2 take six failed tries before the alert fires."
               min={1}
               max={10}
               value={alerts.confirmations}

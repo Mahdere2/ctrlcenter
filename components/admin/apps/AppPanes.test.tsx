@@ -38,6 +38,28 @@ describe("the app editor's check, on a proxy's error", () => {
   });
 });
 
+// #966: Retries are quick tries inside one check, and Confirmations count whole
+// checks, so a reader coming from Kuma can tell how many failures an alert takes.
+describe("the app editor's check, on retries and confirmations", () => {
+  it("says a retry happens inside one check", () => {
+    render(
+      <AppMonitoring
+        d={{ ...BLANK_APP, name: "Kuma import", url: "https://kuma.lan", monitor: true, checkType: "http", upMode: "ok", retries: "2" }}
+        set={() => {}}
+        id={null}
+        status={{ up: true, status: 200, ms: 9 }}
+        statusLoaded
+        pushToken=""
+        checksOn
+        defaultInterval={5}
+        advancedOpen
+        onAdvancedOpen={() => {}}
+      />
+    );
+    expect(screen.getByText(/quick re-tries.*inside one check/)).toBeTruthy();
+  });
+});
+
 // #666: a name CtrlCenter's server can't resolve points to the documentation.
 describe("the app editor's check, on a name not found", () => {
   beforeEach(() => vi.stubGlobal("fetch", vi.fn(async () => Response.json({}))));

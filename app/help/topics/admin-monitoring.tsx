@@ -100,7 +100,12 @@ export function Checks() {
           <strong>Advanced check settings</strong> in an app&apos;s{" "}
           <strong>Monitoring</strong> section you can
           give it its own interval, a longer timeout for a slow service, and a
-          few quick retries so a brief blip doesn&apos;t count as an outage.
+          few quick retries so a brief blip doesn&apos;t count as an outage.{" "}
+          <strong>Retries</strong> are quick tries inside one check, while{" "}
+          <strong>Confirmations before down</strong>, on{" "}
+          <strong>Admin → Alerts</strong>, counts whole checks: Retries 2 makes
+          each check try three times, and Confirmations 2 needs two such checks
+          in a row, so six failed tries before an alert fires.
           Switch off <strong>Monitor this app</strong> for anything that
           doesn&apos;t need watching; its history is kept for when it&apos;s
           back on.

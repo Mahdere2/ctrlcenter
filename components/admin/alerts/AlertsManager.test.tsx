@@ -224,6 +224,13 @@ describe("Alerts: a channel's editor (#589)", () => {
 });
 
 describe("Alerts: the page's own settings (#589)", () => {
+  it("says confirmations count whole checks, and so multiply with retries (#966)", () => {
+    mount(CHANNELS);
+    expect(
+      screen.getByText(/whole checks in a row.*six failed tries/)
+    ).toBeTruthy();
+  });
+
   it("saves the card's settings with the page's autosave, which Save now sends at once", async () => {
     const user = userEvent.setup();
     mount(CHANNELS);
