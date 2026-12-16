@@ -32,6 +32,11 @@ here.
   them across from Homepage. Each was checked against the service itself,
   and its page in the documentation says which version. (#1131)
 
+### Changed
+
+- **Deluge's errored torrents are amber**, worth a look, as qBittorrent's
+  are, rather than red. (#1131)
+
 ### Removed
 
 - **The Readarr integration**, as Readarr's project has ended upstream. A

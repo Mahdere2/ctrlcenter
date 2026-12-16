@@ -42,6 +42,7 @@ export const deluge = defineLite({
   ],
   health: [
     { from: "ui", path: "$.result.connected", test: "== false", says: "Not connected to its daemon" },
-    { from: "ui", path: "$.result.torrents.*.state", reduce: "count", where: '== "Error"', test: "> 0", says: "{n} {torrent has|torrents have} errored" },
+    // Amber, as qBittorrent's errored torrents are (#722).
+    { from: "ui", path: "$.result.torrents.*.state", reduce: "count", where: '== "Error"', test: "> 0", says: "{n} {torrent has|torrents have} errored", warn: true },
   ],
 });
