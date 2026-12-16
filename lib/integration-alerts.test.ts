@@ -297,6 +297,9 @@ describe("Unraid's conditions (#1133)", () => {
     expect(run("disk", [all, snap({ disks: [d("disk1", "Disk 1")], unread: ["disks:parity"] })]).sent).toEqual([
       "warning: Unraid no longer lists disk 3: if it was pulled, check Unraid's Main page",
     ]);
+    // As many as a snapshot keeps: a pool's device past them is crowded out, not gone.
+    const many = Array.from({ length: 64 }, (_, i) => d(`pool${String.fromCharCode(97 + (i % 26))}${i + 1}`, `Pool ${i + 1}`, { kind: "cache" }));
+    expect(run("disk", [snap({ disks: [...many.slice(0, 63), d("zpool", "Zpool", { kind: "cache" })] }), snap({ disks: many })]).sent).toEqual([]);
     expect(read("disk", snap({ unread: ["disks:parity", "disks:data", "disks:cache"] }))).toBeNull();
     expect(read("parity", noParity)).toBeNull();
     expect(read("parity", noData)).not.toBeNull();

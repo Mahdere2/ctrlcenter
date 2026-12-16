@@ -26,7 +26,7 @@ import { alertAfterMinutes, alertConditionsOn, LITE_HEALTH_CONDITION, LITE_IDS, 
 import { LITE_CATALOG } from "./services/catalog";
 import { listContainerStates, type ContainerState, type PortainerSnapshot } from "./services/portainer";
 import { arrayIssue, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, kindOfName, parityIssue, slotsStartedOver } from "./services/unraid-health";
-import { diskLabel, type UnraidDiskKind } from "./services/unraid";
+import { diskLabel, UNRAID_DISK_CAP, type UnraidDiskKind } from "./services/unraid";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
 import { activeChannels } from "./alert-channels";
@@ -180,7 +180,10 @@ const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
   disk: (d, ctx) => {
     const kindUnread = (kind: UnraidDiskKind) => d.unread?.includes(`disks:${kind}`) === true;
     if (kindUnread("parity") && kindUnread("data") && kindUnread("cache")) return null;
-    const listUnread = (name: string) => kindUnread(kindOfName(name));
+    // Past the most a snapshot keeps, the pools' last devices are left out,
+    // so one not listed there may only have been crowded out.
+    const crowded = d.disks.length >= UNRAID_DISK_CAP;
+    const listUnread = (name: string) => kindUnread(kindOfName(name)) || (crowded && kindOfName(name) === "cache");
     const startedOver = (name: string) => slotsStartedOver(d.array.state, kindOfName(name));
     const items = new Map<string, ItemReading>();
     for (const x of d.disks) {
