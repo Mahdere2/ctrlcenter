@@ -104,8 +104,16 @@ The branch is a reading copy: nothing on it is committed or pushed.
 ## 4. Report, and hold if it must
 
 1. **File** each finding that's only on `develop` (Limits).
-2. **Hold the release** while a blocking finding is open, whether it's
-   filed or not.
+2. **Hold the release** while a blocking finding that's only on
+   `develop` is open: shipping it would put it in people's installs.
+   - A blocking finding in code a release already has doesn't hold the
+     week's release. Holding wouldn't take it out of the installs that
+     have it, and a hold with no issue behind it would tell anyone
+     watching that there's one. It goes to the maintainer at once
+     (step 3), for a release of fixes alone when they've decided.
+   - Leave the reading copy first, as its HEAD is the last release with
+     the week staged on it:
+     `git reset -q --hard && git checkout -B hold origin/develop`.
    - In DIRECTION.md's weeks table, append an entry to this week's
      Release cell, after a semicolon:
      `hold X.Y.Z, Sun <Mon D>, until the maintainer has read the security pass`.
@@ -121,8 +129,8 @@ The branch is a reading copy: nothing on it is committed or pushed.
    for example "Security pass: 2 findings, 1 blocking; 3.8.0 is held".
 4. **The tracker**: a comment on the week's tracker issue headed
    `Security pass, <date in New York>`. It gives the issues filed, and
-   whether the release is held. It says nothing of findings in released
-   code, not even how many.
+   whether they hold the release. It says nothing of findings in
+   released code, not even how many.
 5. **The last message**, private to the maintainer, gives everything:
    each finding as step 2 noted it, blocking or not, filed or not, and
    for each what you'd do about it.

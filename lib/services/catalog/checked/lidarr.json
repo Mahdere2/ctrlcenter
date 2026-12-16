@@ -4,6 +4,9 @@
   "image": "lscr.io/linuxserver/lidarr:latest",
   "on": "container",
   "date": "2026-12-16",
+  "untried": [
+    "Warnings"
+  ],
   "replies": {
     "queue": {
       "page": 1,

@@ -4,6 +4,11 @@
   "image": "ghcr.io/henrygd/beszel/beszel:latest",
   "on": "container",
   "date": "2026-12-16",
+  "untried": [
+    "Up",
+    "Down",
+    "Busiest CPU"
+  ],
   "replies": {
     "systems": {
       "items": [],

@@ -16,8 +16,11 @@
 // something (.github/workflows/services.yml runs each, weekly).
 //
 // Needs Docker. A cloud session has it but doesn't run it: start it with
-// `nohup dockerd > /tmp/dockerd.log 2>&1 &`. Each service runs on the host's
-// network, at its usual port. One that can't be set up from outside (no
+// `nohup dockerd > /tmp/dockerd.log 2>&1 &`. Each service runs on Docker's
+// own network, its port published at the same number here: not on the
+// host's, where an image (all `latest`, some from Docker Hub) could reach
+// what listens on this machine's loopback, a cloud session's proxy among
+// them. One that can't be set up from outside (no
 // image, or a first run only its own page can do) has no recipe here, and
 // its page on the site says it hasn't been checked against a running one.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -72,14 +75,24 @@ export const RECIPES = {
     ready: "/",
     // The web UI's password on a first start. A first start's web UI isn't
     // connected to its daemon yet (its Connection Manager does that), so
-    // connect it, as someone would once.
+    // connect it, as someone would once, and wait until it is: the web UI
+    // answers before the daemon listens.
     setup: async (_, url) => {
-      const signIn = await fetch(`${url}/json`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ method: "auth.login", params: ["deluge"], id: 1 }) });
-      const cookie = (signIn.headers.get("set-cookie") ?? "").split(";")[0];
-      const hosts = await post(`${url}/json`, { method: "web.get_hosts", params: [], id: 2 }, { Cookie: cookie });
-      const host = hosts.result?.[0]?.[0];
-      if (host) await post(`${url}/json`, { method: "web.connect", params: [host], id: 3 }, { Cookie: cookie });
-      return { key: "deluge" };
+      const call = async (cookie, method, params) => {
+        const res = await fetch(`${url}/json`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie }, body: JSON.stringify({ method, params, id: 1 }) });
+        const body = await res.json();
+        if (body.error) throw new Error(`Deluge's ${method}: ${body.error.message}`);
+        return { result: body.result, cookie: (res.headers.get("set-cookie") ?? cookie).split(";")[0] };
+      };
+      const signIn = await call("", "auth.login", ["deluge"]);
+      if (signIn.result !== true) throw new Error("Deluge's web UI refused its first-start password");
+      for (let i = 0; i < 60; i++) {
+        const [host] = (await call(signIn.cookie, "web.get_hosts", [])).result ?? [];
+        if (host) await call(signIn.cookie, "web.connect", [host[0]]).catch(() => {});
+        if ((await call(signIn.cookie, "web.connected", [])).result === true) return { key: "deluge" };
+        await sleep(1000);
+      }
+      throw new Error("Deluge's web UI never connected to its daemon");
     },
   },
   glances: {
@@ -168,7 +181,9 @@ async function main(args) {
   console.log(`Starting ${recipe.image}…`);
   const env = Object.entries(recipe.env ?? {}).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
   try {
-    const started = spawnSync("docker", ["run", "-d", "--platform", `linux/${process.arch === "arm64" ? "arm64" : "amd64"}`, "--name", name, "--network", "host", ...env, recipe.image], { encoding: "utf8" });
+    const platform = `linux/${process.arch === "arm64" ? "arm64" : "amd64"}`;
+    const port = `127.0.0.1:${recipe.port}:${recipe.port}`;
+    const started = spawnSync("docker", ["run", "-d", "--platform", platform, "--name", name, "-p", port, ...env, recipe.image], { encoding: "utf8" });
     if (started.status !== 0) {
       const lines = started.stderr.trim().split("\n");
       throw new Error(`its image didn't start: ${lines.find((l) => /error/i.test(l)) ?? lines.at(-1)}`);

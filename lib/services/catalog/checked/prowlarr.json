@@ -4,6 +4,11 @@
   "image": "lscr.io/linuxserver/prowlarr:latest",
   "on": "container",
   "date": "2026-12-16",
+  "untried": [
+    "Indexers on",
+    "Failing",
+    "Warnings"
+  ],
   "replies": {
     "indexers": [],
     "failing": [],

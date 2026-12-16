@@ -4,35 +4,36 @@
   "image": "nicolargo/glances:latest",
   "on": "container",
   "date": "2026-12-16",
+  "untried": [],
   "replies": {
     "quicklook": {
-      "cpu": 26.8,
+      "cpu": 25.3,
       "percpu": [
         {
           "cpu_number": 0,
-          "total": 6.1,
+          "total": 0,
           "level": "ok"
         },
         {
           "cpu_number": 1,
-          "total": 3,
+          "total": 2.6,
           "level": "ok"
         },
         {
           "cpu_number": 2,
-          "total": 3.1,
-          "level": "ok"
+          "total": 97.4,
+          "level": "critical"
         },
         {
           "cpu_number": 3,
-          "total": 96.9,
-          "level": "critical"
+          "total": 0,
+          "level": "ok"
         }
       ],
-      "mem": 5.1,
+      "mem": 5,
       "swap": 0,
       "cpu_log_core": 4,
-      "load": 5.3,
+      "load": 10.4,
       "cpu_phys_core": 4,
       "cpu_hz_current": 2300000000,
       "cpu_name": "Intel(R) Xeon(R) Processor @ 2.30GHz",
@@ -65,9 +66,9 @@
       }
     },
     "load": {
-      "min1": 0.73388671875,
-      "min5": 0.48876953125,
-      "min15": 0.21337890625,
+      "min1": 0.265625,
+      "min5": 0.4033203125,
+      "min15": 0.4150390625,
       "cpucore": 4,
       "time_since_update": 0,
       "_levels": {
@@ -89,9 +90,9 @@
           "fs_type": "ext4",
           "options": "rw,relatime,discard,nobarrier,no_prefetch_block_bitmaps,resv_strict,resuid=65534,resgid=65534",
           "size": 270553174016,
-          "used": 13264314368,
-          "free": 60546207744,
-          "percent": 18
+          "used": 13561761792,
+          "free": 60248760320,
+          "percent": 18.4
         },
         {
           "mnt_point": "/etc/hosts",
@@ -99,9 +100,9 @@
           "fs_type": "ext4",
           "options": "rw,relatime,discard,nobarrier,no_prefetch_block_bitmaps,resv_strict,resuid=65534,resgid=65534",
           "size": 270553174016,
-          "used": 13264314368,
-          "free": 60546207744,
-          "percent": 18
+          "used": 13561761792,
+          "free": 60248760320,
+          "percent": 18.4
         },
         {
           "mnt_point": "/etc/resolv.conf",
@@ -109,9 +110,9 @@
           "fs_type": "ext4",
           "options": "rw,relatime,discard,nobarrier,no_prefetch_block_bitmaps,resv_strict,resuid=65534,resgid=65534",
           "size": 270553174016,
-          "used": 13264314368,
-          "free": 60546207744,
-          "percent": 18
+          "used": 13561761792,
+          "free": 60248760320,
+          "percent": 18.4
         }
       ],
       "time_since_update": 0,

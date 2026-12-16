@@ -4,6 +4,7 @@
   "image": "lscr.io/linuxserver/transmission:latest",
   "on": "container",
   "date": "2026-12-16",
+  "untried": [],
   "replies": {
     "stats": {
       "id": 1,

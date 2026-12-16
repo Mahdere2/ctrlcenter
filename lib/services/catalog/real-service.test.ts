@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LITE_CATALOG, type LiteServiceId } from ".";
 import { mapLiteSnapshot, probeLite, readLiteReplies } from "../lite";
+import { owed, readPaths } from "./__tests__/fixed-paths";
 
 // A catalogue service run for real (scripts/real-service.mjs starts it and
 // sets these): the definition's probe and every request against it, through
@@ -26,6 +27,12 @@ describe.skipIf(!id)("a catalogue service, run for real", () => {
     console.log(`REAL ${JSON.stringify({ probe, snapshot })}`);
     expect(probe.ok, JSON.stringify(probe)).toBe(true);
     for (const [name, reply] of Object.entries(replies)) expect(reply, `${name} answered nothing`).not.toBeUndefined();
+    // Each path's fixed part is in what it answered; what a `*` met empty
+    // wasn't tried, and is said so.
+    const readings = readPaths(def, replies);
+    for (const r of readings) if (owed(def, replies, r)) expect(r.found, `${r.what}: ${r.from}'s answer has no such place`).toBe(true);
+    const untried = readings.filter((r) => r.field && r.found && !r.tried).map((r) => r.what);
+    console.log(`REAL-UNTRIED ${JSON.stringify(untried)}`);
 
     // Against an earlier recording: a field that had a value then has one
     // now. One that doesn't is how a new version shows it moved something.
@@ -34,7 +41,7 @@ describe.skipIf(!id)("a catalogue service, run for real", () => {
       const recorded = JSON.parse(readFileSync(earlier, "utf8"));
       const then = mapLiteSnapshot(def, recorded.replies);
       for (const f of then.fields) {
-        if (f.value === null) continue;
+        if (f.value === null || recorded.untried?.includes(f.label)) continue;
         const now = snapshot.fields.find((g) => g.label === f.label);
         expect(now?.value ?? null, `${f.label} had a value with ${def.label} ${recorded.version}, and has none now`).not.toBeNull();
       }
@@ -48,7 +55,7 @@ describe.skipIf(!id)("a catalogue service, run for real", () => {
       writeFileSync(
         out,
         `${JSON.stringify(
-          { service: id, version, image: process.env.REAL_IMAGE ?? "", on: process.env.REAL_ON ?? "container", date: new Date().toISOString().slice(0, 10), replies },
+          { service: id, version, image: process.env.REAL_IMAGE ?? "", on: process.env.REAL_ON ?? "container", date: new Date().toISOString().slice(0, 10), untried, replies },
           null,
           2
         )}\n`

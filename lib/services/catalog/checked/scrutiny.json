@@ -4,6 +4,11 @@
   "image": "ghcr.io/analogj/scrutiny:master-omnibus",
   "on": "container",
   "date": "2026-12-16",
+  "untried": [
+    "Failing",
+    "Drives",
+    "Hottest"
+  ],
   "replies": {
     "summary": {
       "data": {

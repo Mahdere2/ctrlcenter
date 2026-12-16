@@ -4,6 +4,7 @@
   "image": "ghcr.io/pi-hole/pihole:latest",
   "on": "container",
   "date": "2026-12-16",
+  "untried": [],
   "replies": {
     "summary": {
       "queries": {
@@ -76,14 +77,14 @@
       },
       "gravity": {
         "domains_being_blocked": 0,
-        "last_update": 1797409777
+        "last_update": 1797410508
       },
-      "took": 0.0000438690185546875
+      "took": 0.0000984668731689453
     },
     "blocking": {
       "blocking": "enabled",
       "timer": null,
-      "took": 0.000011920928955078125
+      "took": 0.000012874603271484375
     }
   }
 }
