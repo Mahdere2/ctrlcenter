@@ -25,10 +25,10 @@ let sharedMetadata: IconMetadata | null = null;
 export default function Icon({ icon, name, size = 28, className = "", onMissing }: IconProps) {
   const { surfaceIsLight } = useLookPrefs();
   const [metadata, setMetadata] = useState<IconMetadata | null>(sharedMetadata);
-  // Track the URL that failed rather than a boolean, so when the icon changes
+  // Track the URLs that failed rather than a boolean, so when the icon changes
   // (e.g. editing the slug in the admin icon field) the new src is retried
   // instead of staying stuck on the fallback letter.
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   const imgRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
@@ -44,10 +44,16 @@ export default function Icon({ icon, name, size = 28, className = "", onMissing 
   }, []);
 
   // Prefer the variant that suits the current surface; before metadata loads (or
-  // on failure) fall back to the base icon.
-  const url = metadata
-    ? resolveThemedIconUrl(icon, metadata, surfaceIsLight)
-    : resolveIconUrl(icon);
+  // on failure) fall back to the base icon. A variant the CDN refuses falls
+  // back to the base icon too, and only then to the letter (#1093).
+  const base = resolveIconUrl(icon);
+  const themed = metadata ? resolveThemedIconUrl(icon, metadata, surfaceIsLight) : base;
+  const url = themed && !failed.has(themed) ? themed : base && !failed.has(base) ? base : null;
+  const fail = (u: string) => {
+    setFailed((was) => new Set(was).add(u));
+    // Only the base icon's failure leaves the letter.
+    if (u === base || !base || failed.has(base)) onMissing?.();
+  };
 
   // onError alone misses a failure that completes BEFORE React hydrates: the
   // server-rendered <img> 404s (fast now that slug icons come from this app's
@@ -55,22 +61,21 @@ export default function Icon({ icon, name, size = 28, className = "", onMissing 
   // broken-image glyph sticks. decode() settles the same way whenever it's
   // called — it rejects for an image that failed (or goes on to fail) and
   // resolves for one that rendered — so run it once per URL after mount.
-  const missing = useEffectEvent(() => onMissing?.());
+  const failNow = useEffectEvent(fail);
   useEffect(() => {
     const el = imgRef.current;
     if (!el || !url) return;
     let active = true;
     el.decode().catch(() => {
       if (!active) return;
-      setFailedUrl(url);
-      missing();
+      failNow(url);
     });
     return () => {
       active = false;
     };
   }, [url]);
 
-  if (!url || failedUrl === url) {
+  if (!url) {
     return (
       <div
         className={`flex items-center justify-center rounded-lg bg-fg/10 text-ink-70 ${className}`}
@@ -91,10 +96,7 @@ export default function Icon({ icon, name, size = 28, className = "", onMissing 
       width={size}
       height={size}
       className={`object-contain ${className}`}
-      onError={() => {
-        setFailedUrl(url);
-        onMissing?.();
-      }}
+      onError={() => fail(url)}
     />
   );
 }

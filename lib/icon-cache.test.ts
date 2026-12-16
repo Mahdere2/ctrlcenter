@@ -345,6 +345,32 @@ describe("getCdnIconMetadata", () => {
     expect(await cache.getCdnIconMetadata()).toBeNull();
   });
 
+  // #1093: refused like an icon (#1084), it's asked once more after a pause.
+  it.each([403, 503])("asks once more after a refusal (%i)", async (status) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(new Response("Package size exceeded", { status }))
+        .mockResolvedValueOnce(new Response(META, { status: 200 }));
+      vi.stubGlobal("fetch", fetchMock);
+      const got = cache.getCdnIconMetadata();
+      while (vi.getTimerCount() === 0) await new Promise((r) => setImmediate(r));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await got).toBe(META);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't ask again after a 404", async () => {
+    const fetchMock = vi.fn(async () => new Response("Not found", { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await cache.getCdnIconMetadata()).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("serves the stale disk copy when the CDN is unreachable", async () => {
     // Prime a disk copy from a "previous run", aged past the freshness TTL so
     // the module must try the CDN first…

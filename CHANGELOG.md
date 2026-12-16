@@ -12,6 +12,14 @@ here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An icon whose light or dark version won't load shows its usual
+  version** rather than a letter, and the icon picker's list and the icons'
+  light and dark index are asked for once more when the icon set's server
+  turns them down for a moment, as the icons themselves already were.
+  (#1093)
+
 ## [3.7.1] - 2026-12-15
 
 ### Fixed

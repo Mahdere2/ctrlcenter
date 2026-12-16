@@ -346,13 +346,27 @@ export async function getCdnIcon(slug: string): Promise<Uint8Array | null> {
 
 const metadataFile = () => path.join(/* turbopackIgnore: true */ cacheDir(), "metadata.json");
 
+// The metadata from the CDN, stored; null when it can't be had. A refusal
+// (a 403 or a 5xx) is asked once more after a pause, as an icon's is
+// (#1084, #1093).
 async function fetchMetadata(): Promise<string | null> {
+  const got = await fetchMetadataOnce();
+  if (got !== "again") return got;
+  await new Promise((resolve) => setTimeout(resolve, RETRY_PAUSE_MS));
+  const again = await fetchMetadataOnce();
+  return again === "again" ? null : again;
+}
+
+async function fetchMetadataOnce(): Promise<string | null | "again"> {
   try {
     const res = await fetch(CDN_METADATA_URL, {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       redirect: "error",
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      return res.status === 403 || res.status >= 500 ? "again" : null;
+    }
     const text = await res.text();
     if (text.length === 0 || text.length > MAX_METADATA_BYTES) return null;
     JSON.parse(text); // must be valid JSON, not an error page

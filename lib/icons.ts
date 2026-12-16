@@ -41,9 +41,18 @@ export function loadIconMetadata(): Promise<IconMetadata> {
   return metadataPromise;
 }
 
+// How long the picker waits before asking for the list again when the CDN
+// refuses it (a 403 or a 5xx): jsDelivr sometimes turns a file down and
+// serves it a moment later (#1084, #1093).
+const TREE_RETRY_PAUSE_MS = 1_000;
+
 export async function fetchIconSlugs(): Promise<string[]> {
   if (cachedSlugs) return cachedSlugs;
-  const res = await fetch(ICON_TREE_URL);
+  let res = await fetch(ICON_TREE_URL);
+  if (res.status === 403 || res.status >= 500) {
+    await new Promise((resolve) => setTimeout(resolve, TREE_RETRY_PAUSE_MS));
+    res = await fetch(ICON_TREE_URL);
+  }
   if (!res.ok) throw new Error("Failed to load icon list");
   const tree = await res.json();
   const svg: unknown = tree?.svg;
