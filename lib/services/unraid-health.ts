@@ -40,16 +40,10 @@ const WHY_STOPPED: Record<string, string> = {
 const NOT_SET_UP = new Set(["NEW_ARRAY", "NO_DATA_DISKS"]);
 export const arraySetUp = (d: { array: Pick<UnraidArray, "state">; disks: readonly unknown[] }) => !NOT_SET_UP.has(d.array.state) || d.disks.length > 0;
 
-// Which list a disk's name is from, for one Unraid no longer lists: parity
+// Which list a disk's name is from, for one that isn't listed: parity
 // slots are "parity" and "parity2", data slots "disk1" to "disk28", and the
 // rest a pool's devices (a pool's name can't end in a digit).
 export const kindOfName = (name: string): UnraidDiskKind => (/^parity\d*$/.test(name) ? "parity" : /^disk\d+$/.test(name) ? "data" : "cache");
-
-// Whether the slots of a kind were chosen afresh, so a disk of that kind
-// Unraid stopped listing is no longer the array's rather than pulled: a new
-// array (Unraid's New Config) for every kind, and no data disks for the
-// array's own, parity and data, as pools go on without them.
-export const slotsStartedOver = (state: string, kind: UnraidDiskKind) => state === "NEW_ARRAY" || (kind !== "cache" && state === "NO_DATA_DISKS");
 
 // The array's state in words: started, not set up yet, or stopped and why.
 export function arrayStateWords(state: string): string {
