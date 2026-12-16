@@ -1,7 +1,7 @@
 {
   "service": "deluge",
   "version": "2.2.0",
-  "image": "lscr.io/linuxserver/deluge:latest",
+  "image": "ghcr.io/linuxserver/deluge:latest",
   "on": "container",
   "date": "2026-12-16",
   "untried": [

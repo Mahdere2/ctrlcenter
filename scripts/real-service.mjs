@@ -58,19 +58,19 @@ const servarr = (image, port) => ({
 // up, what its container needs, and how to get the key or sign-in the
 // definition asks for.
 export const RECIPES = {
-  prowlarr: servarr("lscr.io/linuxserver/prowlarr:latest", 9696),
-  lidarr: servarr("lscr.io/linuxserver/lidarr:latest", 8686),
+  prowlarr: servarr("ghcr.io/linuxserver/prowlarr:latest", 9696),
+  lidarr: servarr("ghcr.io/linuxserver/lidarr:latest", 8686),
   // No Readarr: its project was retired in 2025, and no current image runs
   // on amd64 (linuxserver's develop tag has none).
   transmission: {
-    image: "lscr.io/linuxserver/transmission:latest",
+    image: "ghcr.io/linuxserver/transmission:latest",
     port: 9091,
     ready: "/transmission/web/",
     env: { USER: "ctrlcenter", PASS },
     setup: () => ({ user: "ctrlcenter", pass: PASS }),
   },
   deluge: {
-    image: "lscr.io/linuxserver/deluge:latest",
+    image: "ghcr.io/linuxserver/deluge:latest",
     port: 8112,
     ready: "/",
     // The web UI's password on a first start. A first start's web UI isn't
@@ -182,6 +182,14 @@ async function main(args) {
   const env = Object.entries(recipe.env ?? {}).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
   try {
     const platform = `linux/${process.arch === "arm64" ? "arm64" : "amd64"}`;
+    // Registries limit pulls, and GitHub's runners share their addresses:
+    // a refused pull is tried again, a little later each time.
+    for (let attempt = 1; ; attempt++) {
+      const pulled = spawnSync("docker", ["pull", "-q", "--platform", platform, recipe.image], { encoding: "utf8" });
+      if (pulled.status === 0) break;
+      if (attempt === 4) throw new Error(`its image couldn't be pulled: ${pulled.stderr.trim().split("\n").at(-1)}`);
+      await sleep(attempt * 15_000);
+    }
     const port = `127.0.0.1:${recipe.port}:${recipe.port}`;
     const started = spawnSync("docker", ["run", "-d", "--platform", platform, "--name", name, "-p", port, ...env, recipe.image], { encoding: "utf8" });
     if (started.status !== 0) {

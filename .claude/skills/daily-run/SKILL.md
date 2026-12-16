@@ -277,8 +277,9 @@ no tracker, the order the table names them), and for each:
      1. Start Docker: `nohup dockerd > /tmp/dockerd.log 2>&1 &`. It's
         installed in the cloud but not running.
      2. Give the service a recipe in `scripts/real-service.mjs`: its
-        image (from GitHub's or linuxserver's registry where it has one,
-        as Docker Hub limits pulls), its port, and the first-run setup
+        image (from GitHub's registry where it has one, linuxserver's
+        `ghcr.io/linuxserver/<name>` among them, as Docker Hub and
+        `lscr.io` limit pulls), its port, and the first-run setup
         that gives the key or sign-in its definition asks for.
      3. Build the definition against it (`--keep` leaves it running), and
         make its sample data in `scripts/fake-services.mjs` answer as the
