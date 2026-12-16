@@ -549,7 +549,7 @@ export default function UnraidDetail({
             </div>
           ) : (
             // Unraid's API lists the disks assigned to the array or a pool.
-            <EmptyRow>No disks are assigned to the array or a pool yet.</EmptyRow>
+            <EmptyRow>{unread("disks") ? "Unraid didn't list its disks this time." : "No disks are assigned to the array or a pool yet."}</EmptyRow>
           )}
         </Section>
 

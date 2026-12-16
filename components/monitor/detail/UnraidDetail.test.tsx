@@ -276,6 +276,12 @@ describe("UnraidDetail (#1133)", () => {
     expect(within(section("Disks")).getByText(/1 disk is disabled, not listed here: Unraid's Main page names it\./)).toBeTruthy();
   });
 
+  it("says when the disk lists didn't come back", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data({ disks: [], unread: ["disks"] }));
+    expect(within(section("Disks")).getByText("Unraid didn't list its disks this time.")).toBeTruthy();
+  });
+
   it("says what Capacity counts when a data disk reports no space", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data({ disks: [...data().disks, disk("disk4", "Disk 4", "data", { status: "DISK_NP_DSBL", device: "", fsSize: null, fsUsed: null, fsFree: null })] }));

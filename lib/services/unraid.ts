@@ -144,7 +144,7 @@ export type UnraidSnapshot = {
   notifications: UnraidNotifications;
   // What couldn't be read this time and came back empty, so an empty list
   // there isn't news: Docker stopped, or a part the key can't read.
-  unread?: ("containers" | "notifications" | "parity")[];
+  unread?: ("disks" | "containers" | "notifications" | "parity")[];
   // The array's disks Unraid counts as missing or disabled that its disk
   // lists leave out: its API lists only disks with a device, so a pulled
   // disk it's emulating, or a missing one, is only counted. Unknown when
@@ -248,8 +248,32 @@ function refusal(e: GraphqlError, doc: UnraidDocument, base: string): ServiceErr
     log.warn("unraid api lacks a field", { host: hostOf(base), document: doc, reason: message.slice(0, 200) });
     return new UnraidLacks("This Unraid's API is older than CtrlCenter reads: update Unraid, or the Unraid Connect plugin");
   }
-  if (/non-empty `?query/i.test(message)) return new ServiceError(REDIRECTED);
+  // A redirect turned the POST into a GET without its query: from an http
+  // address, Unraid sending it on to https; else something on the way.
+  if (/non-empty `?query/i.test(message)) {
+    return new ServiceError(
+      isPlainHttp(base) ? REDIRECTED : "This address sends CtrlCenter on elsewhere, and the request arrives without its query: check the address, and anything in front of Unraid"
+    );
+  }
   return new ServiceError(message ? `Unraid said: ${message.slice(0, 200)}` : "Unraid answered with an error");
+}
+
+// Where a redirect sent the request, in words that say what to change. To
+// https on the same host from an http address is Unraid's own SSL setting;
+// another host, most likely its myunraid.net address. Anything else on the
+// same host (a sign-in page, http, another port) is said as where it went:
+// "use its https address" would be wrong for an https address already.
+export function redirectedTo(base: string, url: string, location: string): string {
+  let to: URL;
+  try {
+    to = new URL(location, url);
+  } catch {
+    return REDIRECTED_ELSEWHERE;
+  }
+  if (to.hostname !== new URL(base).hostname) return REDIRECTED_ELSEWHERE;
+  if (isPlainHttp(base) && to.protocol === "https:") return REDIRECTED;
+  const where = `${to.protocol}//${to.host}${to.pathname}`;
+  return `This address sends CtrlCenter on to ${where.length > 80 ? `${where.slice(0, 79)}…` : where}, not to Unraid's API: if that's a sign-in page or a proxy in front of Unraid, let CtrlCenter past it, or use Unraid's own address`;
 }
 
 // A failure to reach Unraid, in words that say what to change where they
@@ -294,15 +318,7 @@ async function graphql<T extends Record<string, unknown>>(
   }
   const { status, ok, text, location } = answer;
   // Its own https request doesn't follow a redirect: said as one is.
-  if (status >= 300 && status < 400 && location) {
-    let to: URL | null = null;
-    try {
-      to = new URL(location, url);
-    } catch {
-      // Said as elsewhere below.
-    }
-    throw new ServiceError(to && to.hostname === new URL(base).hostname ? REDIRECTED : REDIRECTED_ELSEWHERE);
-  }
+  if (status >= 300 && status < 400 && location) throw new ServiceError(redirectedTo(base, url, location));
   type Body = { data?: unknown; errors?: unknown };
   let body: Body | null = null;
   try {
@@ -415,7 +431,11 @@ function mapDisk(d: RawDisk, kind: UnraidDiskKind): UnraidDisk | null {
 
 // Exported for the unit tests: the array query's answer, as the array, its
 // disks and the parity check (without what it found: see mapUnraidParity).
-export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: UnraidDisk[]; parity: UnraidParity } {
+// `disksRead` is false when the disk lists didn't come back (null beside an
+// error), or came back empty for an array that's set up: Unraid always
+// lists what's assigned, a pool's devices included, so empty there is a
+// reading that failed, not every disk gone.
+export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: UnraidDisk[]; parity: UnraidParity; disksRead: boolean } {
   const a = (raw && typeof raw === "object" ? (raw as { array?: unknown }).array : null) as Record<string, unknown> | null;
   if (!a || typeof a !== "object") throw new ServiceError(NOT_API);
   const state = rawText(a.state, 40) || "UNKNOWN";
@@ -427,6 +447,8 @@ export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: Unrai
   const list = (v: unknown, kind: UnraidDiskKind) =>
     (Array.isArray(v) ? (v as RawDisk[]) : []).flatMap((d) => (d && typeof d === "object" ? [mapDisk(d, kind)].filter((x): x is UnraidDisk => x !== null) : []));
   const disks = [...list(a.parities, "parity"), ...list(a.disks, "data"), ...list(a.caches, "cache")].slice(0, UNRAID_DISK_CAP);
+  const disksRead =
+    [a.parities, a.disks, a.caches].every(Array.isArray) && !(disks.length === 0 && state !== "NEW_ARRAY" && state !== "NO_DATA_DISKS");
   const p = (a.parityCheckStatus ?? {}) as Record<string, unknown>;
   const pStatus = rawText(p.status, 20) || "NEVER_RUN";
   const running = pStatus === "RUNNING";
@@ -444,6 +466,7 @@ export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: Unrai
       usedRatio: known && used !== null ? Math.min(1, Math.max(0, used / size)) : null,
     },
     disks,
+    disksRead,
     parity: {
       status: pStatus,
       running,
@@ -631,15 +654,17 @@ async function readSnapshot(cfg: UnraidConfig): Promise<UnraidSnapshot> {
     graphql(cfg, "notifications", { limit: UNRAID_NOTICE_LIMIT }),
   ]);
   if (arrayR.status === "rejected") throw arrayR.reason;
-  const { array, disks, parity } = mapUnraidArray(arrayR.value);
+  const { array, disks, parity, disksRead } = mapUnraidArray(arrayR.value);
   const unread = [
+    ...(disksRead ? [] : (["disks"] as const)),
     ...(dockerR.status === "rejected" ? (["containers"] as const) : []),
     ...(noticesR.status === "rejected" ? (["notifications"] as const) : []),
     ...(parityR.status === "rejected" ? (["parity"] as const) : []),
   ];
   const docker = dockerR.status === "fulfilled" ? mapUnraidContainers(dockerR.value) : mapUnraidContainers(null);
   const refused = refusals({ containers: dockerR, notifications: noticesR, parity: parityR });
-  const unlisted = parityR.status === "fulfilled" ? mapUnraidUnlisted(parityR.value, disks) : null;
+  // What's counted beyond the lists means nothing without the lists.
+  const unlisted = parityR.status === "fulfilled" && disksRead ? mapUnraidUnlisted(parityR.value, disks) : null;
   return {
     array,
     disks,

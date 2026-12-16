@@ -27,6 +27,7 @@ import {
   mapUnraidUnlisted,
   mapUnraidVms,
   probeUnraid,
+  redirectedTo,
   restartUnraidContainer,
   startUnraidContainer,
   stopUnraidContainer,
@@ -538,8 +539,36 @@ describe("an Unraid that answers otherwise", () => {
     const at = (location: string) => insecure.mockResolvedValue({ status: 302, ok: false, setCookie: [], header: (h: string) => (h === "location" ? location : null), text: "" });
     at("https://192-168-1-10.abc.myunraid.net/graphql");
     expect(await probeUnraid({ url: "https://tower.lan", apiKey: "k", allowInsecureTls: true })).toEqual({ ok: false, error: REDIRECTED_ELSEWHERE });
-    at("/login");
-    expect(await probeUnraid({ url: "https://tower.lan", apiKey: "k", allowInsecureTls: true })).toEqual({ ok: false, error: REDIRECTED });
+    // An https address sent to a sign-in page, down to http or to another
+    // port isn't told to use its https address: it's told where it went.
+    at("/login?next=%2Fgraphql");
+    expect(await probeUnraid({ url: "https://tower.lan", apiKey: "k", allowInsecureTls: true })).toEqual({
+      ok: false,
+      error:
+        "This address sends CtrlCenter on to https://tower.lan/login, not to Unraid's API: if that's a sign-in page or a proxy in front of Unraid, let CtrlCenter past it, or use Unraid's own address",
+    });
+    at("http://tower.lan/graphql");
+    expect((await probeUnraid({ url: "https://tower.lan", apiKey: "k", allowInsecureTls: true })).error).toMatch(/^This address sends CtrlCenter on to http:\/\/tower\.lan\/graphql,/);
+    at("https://tower.lan:8443/graphql");
+    expect((await probeUnraid({ url: "https://tower.lan", apiKey: "k", allowInsecureTls: true })).error).toMatch(/on to https:\/\/tower\.lan:8443\/graphql,/);
+  });
+
+  it("tells an http address sent on to https to use that", () => {
+    expect(redirectedTo("http://tower.lan", "http://tower.lan/graphql", "https://tower.lan/graphql")).toBe(REDIRECTED);
+    expect(redirectedTo("https://tower.lan", "https://tower.lan/graphql", "https://tower.lan/graphql/")).toMatch(/^This address sends CtrlCenter on to/);
+  });
+
+  it("takes disk lists that didn't come back for no reading, not for every disk gone", async () => {
+    const lists = (over: Record<string, unknown>) => ({ data: { array: { ...arrayOf().array, ...over } } });
+    for (const over of [{ disks: null }, { parities: [], disks: [], caches: [] }]) {
+      answer({ UnraidArray: { body: lists(over) }, UnraidParity: { body: { data: { vars: { sbSyncErrs: 0, mdNumMissing: 0, mdNumDisabled: 3 } } } } });
+      const s = await getUnraidSnapshot(cfg);
+      expect(s.unread).toContain("disks");
+      // What's counted beyond the lists means nothing without them.
+      expect(s.unlisted).toBeUndefined();
+    }
+    // A server with nothing assigned lists nothing, and that's a reading.
+    expect(mapUnraidArray(lists({ state: "NO_DATA_DISKS", parities: [], disks: [], caches: [] }).data).disksRead).toBe(true);
   });
 
   it("names on Test connection the parts the key can't read", async () => {

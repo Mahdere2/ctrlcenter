@@ -20,6 +20,7 @@ import {
   CONDITION_READERS,
   checkIntegrationAlerts,
   evaluateHealth,
+  healthKey,
   mergeEvents,
   resetCountedSnapshots,
   type ConditionReading,
@@ -209,8 +210,8 @@ describe("Unraid's conditions (#1133)", () => {
   it("reads what the parity check found, one under way and clean as neither", () => {
     const withParity = [d("parity", "Parity", { kind: "parity" })];
     const parity = (p: Partial<UnraidSnapshot["parity"]>) => snap({ disks: withParity, parity: { ...snap().parity, ...p } });
-    // With no parity disk, nothing to check: neither, whatever the figures say.
-    expect(items(read("parity", snap({ parity: { ...snap().parity, errors: 0 } }))).parity).toBe("hold");
+    // With no parity disk, nothing to check: no item, whatever the figures say.
+    expect(read("parity", snap({ parity: { ...snap().parity, errors: 0 } }))?.items.size).toBe(0);
     expect(items(read("parity", parity({ status: "CANCELLED", progress: 52, errors: 12 }))).parity).toMatchObject({
       bad: true,
       text: "the last parity check or sync was cancelled at 52%, having found 12 errors",
@@ -233,6 +234,24 @@ describe("Unraid's conditions (#1133)", () => {
     expect(r?.items.has("unlisted:missing")).toBe(false);
     expect(r?.unread?.("unlisted:missing")).toBe(true);
     expect(r?.unread?.("disk1")).toBe(false);
+  });
+
+  // A review of #1133: a parity warning from before the parity disk went
+  // held for good.
+  it("drops a parity warning quietly once there's no parity disk", () => {
+    const key = healthKey("tower", "parity", "parity");
+    const prev = new Map<string, HealthState>([[key, { warned: true, streak: 2, text: "the last parity check or sync found 5 errors" }]]);
+    const reading = read("parity", snap({ parity: { ...snap().parity, errors: 5 } }))!;
+    expect(reading.items.size).toBe(0);
+    const { next, events } = evaluateHealth(prev, [{ integration: "tower", condition: "parity", reading }], 2);
+    expect(next.has(key)).toBe(false);
+    expect(events).toEqual([]);
+  });
+
+  it("takes disk lists that didn't come back for no reading", () => {
+    const unread = snap({ disks: [], unread: ["disks"], unlisted: undefined });
+    expect(read("disk", unread)).toBeNull();
+    expect(read("parity", unread)).toBeNull();
   });
 
   it("clears a disk Unraid no longer lists, saying so", () => {

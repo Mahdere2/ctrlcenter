@@ -167,6 +167,9 @@ const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
   // its warning, saying so: Unraid's API leaves out a disk with no device,
   // so it may be gone, or pulled.
   disk: (d) => {
+    // Disk lists that didn't come back are no reading: taken as every disk
+    // gone, each warned one would clear, and warn again at the next.
+    if (d.unread?.includes("disks")) return null;
     const items = new Map(
       d.disks.map((x): [string, ItemReading] => {
         const issue = diskIssue(x, d.parity);
@@ -206,9 +209,12 @@ const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
   // has found nothing yet is neither.
   parity: (d) => {
     if (d.unread?.includes("parity")) return null;
-    // With no parity disk there's no parity to check: neither, whatever
-    // Unraid's figures for the last check say.
-    if (!d.disks.some((x) => x.kind === "parity")) return { items: new Map<string, ItemReading>([["parity", "hold"]]), gone: null };
+    // With no parity disk there's no parity to check: no item, whatever
+    // Unraid's figures for the last check say, so a warning from before the
+    // parity disk went is dropped quietly. While the disks couldn't be
+    // listed, it isn't known: no reading.
+    if (d.unread?.includes("disks")) return null;
+    if (!d.disks.some((x) => x.kind === "parity")) return { items: new Map<string, ItemReading>(), gone: null };
     const issue = parityIssue(d.parity);
     const clean = d.parity.status === "COMPLETED" && d.parity.errors === 0;
     return {
