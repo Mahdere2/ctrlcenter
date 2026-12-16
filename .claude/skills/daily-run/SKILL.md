@@ -324,6 +324,10 @@ words:
 - **Shipped**: commits pushed and issues closed.
 - **Tried**: each feature tried out, what it found, and any held back.
 - **Decided**: the calls made, one line each with why.
+- **Rules changed**: each commit the run pushed that changes the runs'
+  own rules, with a line on why (#1123). These are the paths
+  `git log --format='%h %s' <develop as the run found it>..origin/develop -- CLAUDE.md docs/DIRECTION.md docs/RUNS.md .claude .github .githooks scripts/commit-rules.mjs 'scripts/release*' 'scripts/claims.*' scripts/branches.sh scripts/wait-ci.mjs`
+  lists. None, say so.
 - **Health**: CI, the nightly, Dependabot, any `wip/` branch deleted, and
   any setup step that failed.
 - **Next**: what the next run picks up.

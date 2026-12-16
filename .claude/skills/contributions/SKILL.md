@@ -150,5 +150,10 @@ The run's last message, short and in plain words:
 - **Waiting on you**: each `needs-maintainer` verdict, one line.
 - **Merged**: each pull request merged, and its issue.
 - **Reviewed**: each review's verdict, one line.
+- **Rules changed**: each commit the run pushed or merged that changes
+  the runs' own rules (the paths the daily-run skill's report lists:
+  CLAUDE.md, `docs/`'s DIRECTION.md and RUNS.md, `.claude/`, `.github/`,
+  `.githooks/`, and the commit, release, claims, branches and CI-wait
+  scripts), with a line on why (#1123). None, say so.
 - **Left**: how many wait for tomorrow's run, on their authors, or their
   turn (`claim limit`).
