@@ -38,6 +38,9 @@ here.
 
 ### Fixed
 
+- **A card's big number shows whole at four digits**: 6,318 books read
+  "63…" in the round badge beside a card's lines. A longer figure is now
+  set a little smaller, so it fits. (#1131)
 - **An icon whose light or dark version won't load shows its usual
   version** rather than a letter, and the icon picker's list and the icons'
   light and dark index are asked for once more when the icon set's server

@@ -237,10 +237,13 @@ function NumberBadge({
   caption: string;
   alert?: boolean;
 }) {
+  // A longer figure is set smaller, so it fits the badge whole: four wide
+  // digits at the full size overran it ("6318" read "63…", #1131).
+  const size = center.length >= 5 ? "text-xl" : center.length === 4 ? "text-2xl" : "text-3xl";
   return (
     <span className="flex h-16 w-16 shrink-0 flex-col items-center justify-center leading-none">
       <span
-        className={`max-w-full truncate text-3xl font-bold ${alert ? "text-status-down" : "text-ink-90"}`}
+        className={`max-w-full truncate ${size} font-bold ${alert ? "text-status-down" : "text-ink-90"}`}
       >
         {center}
       </span>

@@ -44,6 +44,19 @@ describe("Complication", () => {
     expect(container.querySelector("svg")!.parentElement!.textContent).toBe("2");
   });
 
+  // #1131: Komga's 6,318 books read "63…".
+  it("sets a longer figure smaller, so the badge holds it whole", () => {
+    const size = (center: string) => {
+      const { unmount } = render(<Complication label="Komga" state="live" center={center} caption="books" lines={["Series 412"]} />);
+      const cls = screen.getByText(center).className;
+      unmount();
+      return /\btext-(3xl|2xl|xl)\b/.exec(cls)?.[1];
+    };
+    expect(size("412")).toBe("3xl");
+    expect(size("6318")).toBe("2xl");
+    expect(size("12.5k")).toBe("xl");
+  });
+
   it("wraps a badge's caption at its spaces, within the badge", () => {
     render(<Complication label="Speedtest Tracker" state="live" center="912" caption="Mbps download" lines={["Upload 88 Mbps"]} />);
     const caption = screen.getByText("Mbps download");
