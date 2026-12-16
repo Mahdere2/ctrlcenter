@@ -187,6 +187,10 @@ export const liteDefinitionSchema = z
     // How often its tile refreshes while a page is open.
     liveMs: z.number().int().min(5_000).max(300_000),
     auth: auth.default({ type: "none" }),
+    // A reply that says the key was refused although it's a 2xx
+    // (Technitium answers 200 with `"status": "invalid-token"`): refused,
+    // as a 401 is, whatever the style of sign-in.
+    refused: z.object({ path: jsonPath, test }).optional(),
     csrfHeader: z.string().optional(),
     // How the service says it's the newer version, for requests with an
     // `olderBody`: a version header on its CSRF challenge (the 409), newer

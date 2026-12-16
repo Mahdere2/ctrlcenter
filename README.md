@@ -24,7 +24,8 @@ what's up, and find out what needs you.
   each for
   <!-- lite-integrations -->**Pi-hole, Uptime Kuma, Speedtest Tracker,
   Glances, Beszel, Scrutiny, Immich, Audiobookshelf, Lidarr, Prowlarr,
-  Transmission and Deluge**<!-- /lite-integrations -->.
+  Transmission, Deluge, SABnzbd, NZBGet, Bazarr, Komga, Tdarr, Syncthing,
+  Netdata, Technitium DNS and Changedetection.io**<!-- /lite-integrations -->.
 - **Fits your household.** Accounts with two-factor and passkeys, several
   boards, a kiosk for the tablet on the wall, and your own sign-in provider if
   you have one.

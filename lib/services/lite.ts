@@ -481,16 +481,23 @@ const refusedStatus = (status: number) => status === 401 || status === 403;
 
 // Whether a 2xx reply says the session is over (Deluge's error code 1).
 function saysExpired(def: LiteDefinition, text: string): boolean {
-  const expired = loginOf(def)?.expired;
-  if (!expired) return false;
+  return saysSo(loginOf(def)?.expired, text);
+}
+
+// Whether a 2xx reply says the credentials were refused (the definition's
+// `refused`), for a service that doesn't answer 401.
+const saysRefused = (def: LiteDefinition, text: string) => saysSo(def.refused, text);
+
+function saysSo(rule: { path: string; test: string } | undefined, text: string): boolean {
+  if (!rule) return false;
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
     return false;
   }
-  const test = parseTest(expired.test);
-  return !("error" in test) && passes(test, readMeasure({ from: "r", path: expired.path }, { r: data }));
+  const test = parseTest(rule.test);
+  return !("error" in test) && passes(test, readMeasure({ from: "r", path: rule.path }, { r: data }));
 }
 
 // Whether a CSRF challenge's version header says the service is older than
@@ -536,7 +543,7 @@ async function fetchRequest(def: LiteDefinition, cfg: LiteConfig, name: string, 
       session = await holder.renew(session);
       continue;
     }
-    if (refusedStatus(reply.status) || expired) {
+    if (refusedStatus(reply.status) || expired || (reply.ok && saysRefused(def, reply.text))) {
       throw new ServiceError(def.credentials === "none" ? `HTTP ${reply.status}` : signInRefused(def));
     }
     // An older version's API, where the definition knows one.

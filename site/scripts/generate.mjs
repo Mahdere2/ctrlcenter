@@ -94,7 +94,8 @@ const variable = (id, what) => `${id.toUpperCase()}_${what}`;
 function checkedLine(id, label) {
   const file = path.join(ROOT, "lib", "services", "catalog", "checked", `${id}.json`);
   if (!fs.existsSync(file)) return `It was built from ${label}'s documentation, and hasn't been checked against a running ${label} yet.`;
-  const { version, date, untried = [] } = JSON.parse(fs.readFileSync(file, "utf8"));
+  const { version: said, date, untried = [] } = JSON.parse(fs.readFileSync(file, "utf8"));
+  const version = said.replace(/^v(?=\d)/, "");
   const day = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
   // A version, or the image's tag where it has none ("master-omnibus").
   const what = /^\d/.test(version) ? `${label} ${version}, run from its own image,` : `${label}'s \`${version}\` image`;

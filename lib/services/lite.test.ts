@@ -193,6 +193,16 @@ describe("auth styles", () => {
     answer = () => new Response("", { status: 401 });
     await expect(run(def({ auth: { type: "header", name: "X-Api-Key" } }))).rejects.toThrow("Sign-in refused — check the API key");
   });
+
+  // Technitium answers a wrong token with 200 and "invalid-token" (#1131).
+  it("takes a 2xx that the definition says is a refusal as one, whatever the style", async () => {
+    const d = def({ auth: { type: "query", name: "token" }, refused: { path: "$.status", test: '== "invalid-token"' } });
+    answer = (call) => ok(call.url.includes("token=k3y") ? { status: "ok", n: 4 } : { status: "invalid-token" });
+    expect((await run(d)).fields[0].value).toBe("4");
+    await expect(run(d, { ...cfg, apiKey: "wrong" })).rejects.toThrow("Sign-in refused — check the API key");
+    // Without the rule, the same reply is an answer with nothing in it.
+    expect((await run(def({ auth: { type: "query", name: "token" } }), { ...cfg, apiKey: "wrong" })).fields[0].value).toBeNull();
+  });
 });
 
 describe("requests", () => {

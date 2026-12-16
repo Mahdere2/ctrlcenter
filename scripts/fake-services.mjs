@@ -1217,7 +1217,7 @@ function servarrLite(bare, version, queue, missing, health) {
 
 // The body of a lite service's request, or undefined when it has none
 // there. `json` is a POST's parsed body.
-function liteBody(service, bare, json, now) {
+function liteBody(service, bare, json, now, query = new URLSearchParams()) {
   switch (service) {
     case "pihole":
       if (bare === "/api/stats/summary")
@@ -1248,6 +1248,63 @@ function liteBody(service, bare, json, now) {
       return undefined;
     case "lidarr":
       return servarrLite(bare, "2.9.6.4552", 3, 128, [{ source: "IndexerCheck", type: "warning", message: "No indexers available with RSS sync enabled" }]);
+    case "sabnzbd":
+      if (bare === "/api" && query.get("mode") === "queue")
+        return {
+          queue: { version: "4.5.1", paused: false, status: "Downloading", kbpersec: String((24_576 * drift()).toFixed(2)), noofslots_total: 6, mbleft: "18432.50", diskspace1: "812.40" },
+        };
+      if (bare === "/api" && query.get("mode") === "warnings")
+        return { warnings: [{ text: "Server news.example.net will be ignored for 10 minutes", type: "WARNING", time: Math.floor(now / 1000) - 600 }] };
+      return undefined;
+    case "nzbget":
+      if (bare === "/jsonrpc" && json?.method === "version") return { version: "1.1", id: json.id, result: "25.0" };
+      if (bare === "/jsonrpc" && json?.method === "status")
+        return { version: "1.1", id: json.id, result: { DownloadRate: Math.round(12 * 1024 ** 2 * drift()), RemainingSizeMB: 9216, FreeDiskSpaceMB: 640_000, DownloadPaused: false } };
+      if (bare === "/jsonrpc" && json?.method === "listgroups") return { version: "1.1", id: json.id, result: [{ NZBID: 1 }, { NZBID: 2 }, { NZBID: 3 }] };
+      return undefined;
+    case "bazarr":
+      if (bare === "/api/system/status") return { data: { bazarr_version: "1.5.2" } };
+      if (bare === "/api/badges") return { episodes: 37, movies: 4, providers: 1, status: 0, announcements: 0 };
+      if (bare === "/api/system/health") return { data: [{ object: "Sonarr", issue: "Can't reach Sonarr's address" }] };
+      return undefined;
+    case "komga":
+      if (bare === "/api/v1/libraries")
+        return [
+          { id: "1", name: "Comics", unavailable: false },
+          { id: "2", name: "Manga", unavailable: false },
+        ];
+      if (bare === "/api/v1/series") return { content: [], totalElements: 412 };
+      if (bare === "/api/v1/books") return { content: [], totalElements: 6318 };
+      return undefined;
+    case "tdarr":
+      if (bare === "/api/v2/status") return { status: "good", version: "2.27.02" };
+      if (bare === "/api/v2/cruddb" && json?.data?.docID === "statistics")
+        return { _id: "statistics", totalFileCount: 4821, totalTranscodeCount: 1377, totalHealthCheckCount: 4790, DBQueue: 12 };
+      return undefined;
+    case "syncthing":
+      if (bare === "/rest/system/version") return { version: "v1.29.2" };
+      if (bare === "/rest/system/connections")
+        return { connections: { "AAAA-NAS": { connected: true }, "BBBB-LAPTOP": { connected: true }, "CCCC-PHONE": { connected: false } } };
+      if (bare === "/rest/config/folders") return ["photos", "documents", "music", "backups", "phone-camera"].map((id) => ({ id }));
+      if (bare === "/rest/system/error") return { errors: null };
+      return undefined;
+    case "netdata":
+      if (bare === "/api/v1/info") return { version: "v2.2.6", alarms: { normal: 212, warning: 2, critical: 1 }, "hosts-available": 3 };
+      return undefined;
+    case "technitium":
+      if (bare === "/api/user/session/get") return { status: "ok", info: { version: "13.4" } };
+      if (bare === "/api/dashboard/stats/get")
+        return { status: "ok", response: { stats: { totalQueries: Math.round(61_234 * drift()), totalBlocked: Math.round(9_870 * drift()), totalClients: 18, blockListZones: 412_887 } } };
+      return undefined;
+    case "changedetection": {
+      if (bare === "/api/v1/systeminfo") return { version: "0.49.4", watch_count: 14, queue_size: 0 };
+      if (bare !== "/api/v1/watch") return undefined;
+      const watches = {};
+      for (let i = 0; i < 14; i++) {
+        watches[`watch-${i}`] = { viewed: i > 1, last_changed: i < 6 ? Math.floor(now / 1000) - i * HOUR / 1000 : 0, last_error: i === 9 ? "Timed out after 45 seconds" : false };
+      }
+      return watches;
+    }
     case "prowlarr":
       if (bare === "/api/v1/system/status") return { version: "1.30.2.4939" };
       if (bare === "/api/v1/indexer") return Array.from({ length: 9 }, (_, i) => ({ id: i + 1, enable: i !== 8 }));
@@ -1370,6 +1427,11 @@ function liteService(service, req, res, bare, now) {
       const ok = json.params?.[0] === FAKE_KEY;
       return send(res, 200, { id: json.id, error: null, result: ok }, ok ? { "set-cookie": "_session_id=fake-deluge; Path=/json" } : {});
     }
+    const query = new URL(req.url ?? "/", "http://x").searchParams;
+    // Technitium answers a wrong token with 200, as it does (#1131).
+    if (service === "technitium" && query.get("token") !== FAKE_KEY) {
+      return send(res, 200, { status: "invalid-token", errorMessage: "Invalid token or session expired." });
+    }
     if (service === "transmission" && h["x-transmission-session-id"] !== TRANSMISSION_SESSION) {
       return send(res, 409, "<h1>409: Conflict</h1>", { "x-transmission-session-id": TRANSMISSION_SESSION, "x-transmission-rpc-version": "6.0.1" });
     }
@@ -1385,9 +1447,18 @@ function liteService(service, req, res, bare, now) {
       scrutiny: true,
       speedtest: h.authorization === `Bearer ${FAKE_KEY}`,
       audiobookshelf: h.authorization === `Bearer ${FAKE_KEY}`,
+      sabnzbd: query.get("apikey") === FAKE_KEY,
+      nzbget: basicOk(h),
+      bazarr: h["x-api-key"] === FAKE_KEY,
+      komga: h["x-api-key"] === FAKE_KEY,
+      tdarr: true,
+      syncthing: h["x-api-key"] === FAKE_KEY,
+      netdata: true,
+      technitium: true,
+      changedetection: h["x-api-key"] === FAKE_KEY,
     }[service];
     if (!ok) return send(res, 401, { error: "Unauthorized" });
-    const body = liteBody(service, bare, json, now);
+    const body = liteBody(service, bare, json, now, query);
     if (body === undefined) return send(res, 404, { error: "Not found" });
     send(res, 200, body);
   });
@@ -1405,6 +1476,15 @@ const LITE_SERVICES = new Set([
   "scrutiny",
   "speedtest",
   "audiobookshelf",
+  "sabnzbd",
+  "nzbget",
+  "bazarr",
+  "komga",
+  "tdarr",
+  "syncthing",
+  "netdata",
+  "technitium",
+  "changedetection",
 ]);
 
 // --- The server ---
@@ -1735,6 +1815,15 @@ export function fakeIntegrations(base) {
     row("prowlarr", "prowlarr", "", key),
     row("transmission", "transmission", "", login),
     row("deluge", "deluge", "", key),
+    row("sabnzbd", "sabnzbd", "", key),
+    row("nzbget", "nzbget", "", login),
+    row("bazarr", "bazarr", "", key),
+    row("komga", "komga", "", key),
+    row("tdarr", "tdarr", ""),
+    row("syncthing", "syncthing", "", key),
+    row("netdata", "netdata", ""),
+    row("technitium", "technitium", "", key),
+    row("changedetection", "changedetection", "", key),
   ];
 }
 

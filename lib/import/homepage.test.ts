@@ -178,6 +178,34 @@ describe("Homepage's files (#544)", () => {
     expect(integrations.filter((i) => "note" in i)).toEqual([]);
   });
 
+  it("brings in #1131's services, asking for a key where Homepage signed in another way", () => {
+    const text = `
+- Lab:
+    - Usenet:
+        widget: { type: sabnzbd, url: "http://sab:8080", key: sabkey }
+    - Usenet too:
+        widget: { type: nzbget, url: "http://nzbget:6789", username: nzb, password: getpw }
+    - Comics:
+        widget: { type: komga, url: "http://komga:25600", username: me@example.com, password: komgapw }
+    - Pages:
+        widget: { type: changedetectionio, url: "http://cd:5000", key: cdkey }
+    - DNS:
+        widget: { type: technitium, url: "http://dns:5380", key: dnstoken }
+    - Host:
+        widget: { type: netdata, url: "http://netdata:19999" }
+`;
+    const { integrations } = read([{ name: "services.yaml", text }]);
+    expect(integrations).toEqual([
+      expect.objectContaining({ type: "sabnzbd", apiKey: "sabkey" }),
+      expect.objectContaining({ type: "nzbget", username: "nzb", password: "getpw" }),
+      // Homepage's Komga widget signs in with a password; CtrlCenter's takes an API key.
+      expect.objectContaining({ type: "komga", apiKey: "", note: "Add its key." }),
+      expect.objectContaining({ type: "changedetection", apiKey: "cdkey" }),
+      expect.objectContaining({ type: "technitium", apiKey: "dnstoken" }),
+      expect.objectContaining({ type: "netdata", url: "http://netdata:19999" }),
+    ]);
+  });
+
   it("skips an Uptime Kuma widget that names no status page, or names it by a variable", () => {
     const text = `
 - Lab:

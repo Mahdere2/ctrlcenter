@@ -22,6 +22,15 @@ import { glances } from "./glances";
 import { scrutiny } from "./scrutiny";
 import { speedtest } from "./speedtest";
 import { audiobookshelf } from "./audiobookshelf";
+import { sabnzbd } from "./sabnzbd";
+import { nzbget } from "./nzbget";
+import { bazarr } from "./bazarr";
+import { komga } from "./komga";
+import { tdarr } from "./tdarr";
+import { syncthing } from "./syncthing";
+import { netdata } from "./netdata";
+import { technitium } from "./technitium";
+import { changedetection } from "./changedetection";
 
 export const LITE_IDS = [
   "pihole",
@@ -36,6 +45,15 @@ export const LITE_IDS = [
   "prowlarr",
   "transmission",
   "deluge",
+  "sabnzbd",
+  "nzbget",
+  "bazarr",
+  "komga",
+  "tdarr",
+  "syncthing",
+  "netdata",
+  "technitium",
+  "changedetection",
 ] as const;
 export type LiteServiceId = (typeof LITE_IDS)[number];
 
@@ -52,6 +70,15 @@ const WRITTEN = {
   scrutiny,
   speedtest,
   audiobookshelf,
+  sabnzbd,
+  nzbget,
+  bazarr,
+  komga,
+  tdarr,
+  syncthing,
+  netdata,
+  technitium,
+  changedetection,
 } satisfies Record<LiteServiceId, { id: LiteServiceId }>;
 
 export const LITE_CATALOG: Record<LiteServiceId, LiteDefinition> = Object.fromEntries(

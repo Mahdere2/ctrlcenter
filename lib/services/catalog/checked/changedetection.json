@@ -1,0 +1,77 @@
+{
+  "service": "changedetection",
+  "version": "0.71.3",
+  "image": "ghcr.io/dgtlmoon/changedetection.io:latest",
+  "on": "container",
+  "date": "2026-12-16",
+  "untried": [],
+  "replies": {
+    "info": {
+      "checking_now": [
+        {
+          "uuid": "1885d600-fcc9-4576-8245-4b26cba5d03c",
+          "title": "https://news.ycombinator.com/",
+          "url": "https://news.ycombinator.com/",
+          "running_seconds": 2
+        }
+      ],
+      "fetch_workers": 5,
+      "all_muted": false,
+      "all_paused": false,
+      "base_url": null,
+      "new_version_available": false,
+      "overdue_watches": [],
+      "processors": [
+        {
+          "name": "text_json_diff",
+          "description": "Zmiany w treści stron internetowych (HTML), plikach JSON i PDF"
+        },
+        {
+          "name": "restock_diff",
+          "description": "Wykrywanie uzupełnienia zapasów i zmian cen na stronach zawierających JEDEN produkt"
+        }
+      ],
+      "queue_size": 0,
+      "tag_count": 2,
+      "uptime": 2.71,
+      "version": "0.71.3",
+      "watch_count": 2
+    },
+    "watches": {
+      "1885d600-fcc9-4576-8245-4b26cba5d03c": {
+        "last_changed": 0,
+        "last_checked": 1797434382,
+        "last_error": false,
+        "link": "https://news.ycombinator.com/",
+        "notification_muted": false,
+        "open_link": "https://news.ycombinator.com/",
+        "page_title": null,
+        "paused": false,
+        "processor": "text_json_diff",
+        "tags": [
+          "573634dc-bfee-47d4-995b-48722888b2b4"
+        ],
+        "title": null,
+        "url": "https://news.ycombinator.com/",
+        "viewed": false
+      },
+      "0e0feaea-c888-4b65-b332-87fb73e4b434": {
+        "last_changed": 0,
+        "last_checked": 1797434382,
+        "last_error": false,
+        "link": "https://changedetection.io/CHANGELOG.txt",
+        "notification_muted": false,
+        "open_link": "https://changedetection.io/CHANGELOG.txt",
+        "page_title": null,
+        "paused": false,
+        "processor": "text_json_diff",
+        "tags": [
+          "2af4e2a6-1f8d-4951-afb2-3265de4d967c"
+        ],
+        "title": null,
+        "url": "https://changedetection.io/CHANGELOG.txt",
+        "viewed": false
+      }
+    }
+  }
+}

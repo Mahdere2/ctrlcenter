@@ -136,6 +136,94 @@ export const RECIPES = {
   },
 };
 
+// A value a service writes to a file in its container on first start, read
+// once it's there: the file can come a little after the web page answers.
+async function fromFile(name, command) {
+  for (let i = 0; i < 30; i++) {
+    const out = spawnSync("docker", ["exec", name, "sh", "-c", command], { encoding: "utf8" }).stdout.trim();
+    if (out) return out;
+    await sleep(1000);
+  }
+  throw new Error(`nothing came of: ${command}`);
+}
+
+const basic = (user, pass) => ({ Authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}` });
+
+// The nine added in #1131.
+Object.assign(RECIPES, {
+  sabnzbd: {
+    image: "ghcr.io/linuxserver/sabnzbd:latest",
+    port: 8080,
+    ready: "/",
+    setup: async (name) => ({ key: await fromFile(name, "grep -m1 '^api_key' /config/sabnzbd.ini | cut -d= -f2 | tr -d ' '") }),
+  },
+  nzbget: {
+    image: "ghcr.io/linuxserver/nzbget:latest",
+    port: 6789,
+    ready: "/",
+    env: { NZBGET_USER: "ctrlcenter", NZBGET_PASS: PASS },
+    setup: () => ({ user: "ctrlcenter", pass: PASS }),
+  },
+  bazarr: {
+    image: "ghcr.io/linuxserver/bazarr:latest",
+    port: 6767,
+    ready: "/",
+    setup: async (name) => ({ key: await fromFile(name, "sed -n '/^auth:/,/^[a-z]/p' /config/config/config.yaml | grep apikey | awk '{print $2}'") }),
+  },
+  komga: {
+    image: "ghcr.io/gotson/komga:latest",
+    port: 25600,
+    ready: "/",
+    // Its first user claims the server; that user then makes an API key.
+    setup: async (_, url) => {
+      await post(`${url}/api/v1/claim`, {}, { "X-Komga-Email": "ctrlcenter@example.com", "X-Komga-Password": PASS });
+      const made = await post(`${url}/api/v2/users/me/api-keys`, { comment: "ctrlcenter" }, basic("ctrlcenter@example.com", PASS));
+      return { key: made.key };
+    },
+  },
+  tdarr: {
+    image: "ghcr.io/haveagitgat/tdarr:latest",
+    port: 8265,
+    ready: "/api/v2/status",
+    // Its sign-in off, as the definition takes it without a key.
+    env: { internalNode: "false", auth: "false" },
+    setup: () => ({}),
+  },
+  syncthing: {
+    image: "ghcr.io/linuxserver/syncthing:latest",
+    port: 8384,
+    ready: "/rest/noauth/health",
+    setup: async (name) => ({ key: await fromFile(name, "grep -o '<apikey>[^<]*' /config/config.xml | cut -d'>' -f2") }),
+  },
+  netdata: {
+    image: "ghcr.io/netdata/netdata:stable",
+    port: 19999,
+    ready: "/api/v1/info",
+    setup: () => ({}),
+  },
+  technitium: {
+    image: "technitium/dns-server:latest",
+    port: 5380,
+    ready: "/",
+    env: { DNS_SERVER_ADMIN_PASSWORD: PASS },
+    // A token that doesn't expire, as its Create Token makes.
+    setup: async (_, url) => {
+      const res = await fetch(`${url}/api/user/createToken?user=admin&pass=${PASS}&tokenName=ctrlcenter`);
+      const made = await res.json();
+      if (made.status !== "ok") throw new Error(`Technitium's createToken: ${made.errorMessage ?? made.status}`);
+      return { key: made.token };
+    },
+  },
+  changedetection: {
+    image: "ghcr.io/dgtlmoon/changedetection.io:latest",
+    port: 5000,
+    ready: "/",
+    setup: async (name) => ({
+      key: await fromFile(name, `python3 -c "import json;print(json.load(open('/datastore/changedetection.json'))['settings']['application']['api_access_token'])" 2>/dev/null`),
+    }),
+  },
+});
+
 // The catalogue's services with no recipe, and why: their pages say they
 // haven't been checked against a running one. Each wants a way in.
 export const UNCHECKED = {

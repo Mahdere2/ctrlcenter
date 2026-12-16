@@ -263,23 +263,29 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       trend: trends.tautulli,
     });
   }
-  // AdGuard's and Pi-hole's together (#916). Pi-hole's health rules are
-  // its blocking being off or failed to start: protection off either way.
+  // AdGuard's, Pi-hole's and Technitium's together (#916, #1131). Pi-hole's
+  // health rules are its blocking being off or failed to start: protection
+  // off either way. Pi-hole says the share it blocked, Technitium how many.
   const ag = ofType("adguard");
   const ph = ofType("pihole").filter((e) => liteNumber(e.data!, "Queries today") !== null);
-  if (ag.length || ph.length) {
+  const technitium = ofType("technitium").filter((e) => liteNumber(e.data!, "Queries in 24 hours") !== null);
+  if (ag.length || ph.length || technitium.length) {
     const piQueries = (d: LiteSnapshot) => liteNumber(d, "Queries today") ?? 0;
-    const queries = sum(ag.map((e) => e.data!.totalQueries)) + sum(ph.map((e) => piQueries(e.data!)));
+    const queries =
+      sum(ag.map((e) => e.data!.totalQueries)) +
+      sum(ph.map((e) => piQueries(e.data!))) +
+      sum(technitium.map((e) => liteNumber(e.data!, "Queries in 24 hours") ?? 0));
     const blocked =
       sum(ag.map((e) => e.data!.totalQueries * e.data!.blockedRatio)) +
-      sum(ph.map((e) => (piQueries(e.data!) * (liteNumber(e.data!, "Blocked") ?? 0)) / 100));
+      sum(ph.map((e) => (piQueries(e.data!) * (liteNumber(e.data!, "Blocked") ?? 0)) / 100)) +
+      sum(technitium.map((e) => liteNumber(e.data!, "Blocked") ?? 0));
     const off = ag.some((e) => !e.data!.protectionEnabled) || ph.some((e) => e.data!.trouble.length > 0);
     out.push({
       label: "DNS queries",
       value: formatCount(queries),
       sub: off ? "Protection off" : `${queries > 0 ? Math.round((blocked / queries) * 100) : 0}% blocked`,
       tone: off ? "down" : undefined,
-      ...opens([...ag, ...ph]),
+      ...opens([...ag, ...ph, ...technitium]),
     });
   }
   const un = ofType("unifi");
@@ -365,12 +371,14 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
     });
   }
   // Last, as downloads are among the cards (#876). qBittorrent's,
-  // Transmission's and Deluge's together (#916).
+  // Transmission's and Deluge's together (#916), and SABnzbd's and NZBGet's
+  // (#1131), which have only a download speed: Usenet uploads nothing.
   const qb = ofType("qbittorrent");
   const tr = ofType("transmission").filter((e) => liteNumber(e.data!, "Down") !== null);
   const dl = ofType("deluge").filter((e) => liteNumber(e.data!, "Down") !== null);
-  if (qb.length || tr.length || dl.length) {
-    const lite = [...tr, ...dl];
+  const usenet = [...ofType("sabnzbd"), ...ofType("nzbget")].filter((e) => liteNumber(e.data!, "Down") !== null);
+  if (qb.length || tr.length || dl.length || usenet.length) {
+    const lite = [...tr, ...dl, ...usenet];
     const rate = (label: string) => sum(lite.map((e) => liteNumber(e.data!, label) ?? 0));
     // "downloading", not "active", which Gluetun's page says of seeding
     // and stalled torrents too (#733). Transmission says only how many are
@@ -379,10 +387,15 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
     const downloading = tr.length
       ? null
       : sum(qb.map((e) => e.data!.counts.downloading)) + sum(dl.map((e) => liteNumber(e.data!, "Downloading") ?? 0));
+    // With Usenet alone, its queue, as an upload speed would always be 0.
+    const torrents = qb.length + tr.length + dl.length > 0;
+    const queued = sum(usenet.map((e) => liteNumber(e.data!, "In the queue") ?? 0));
     out.push({
       label: "Downloads",
       value: `↓ ${formatSpeed(sum(qb.map((e) => e.data!.downSpeed)) + rate("Down"))}`,
-      sub: `↑ ${formatSpeed(sum(qb.map((e) => e.data!.upSpeed)) + rate("Up"))}${downloading === null ? "" : ` · ${downloading} downloading`}`,
+      sub: torrents
+        ? `↑ ${formatSpeed(sum(qb.map((e) => e.data!.upSpeed)) + rate("Up"))}${downloading === null ? "" : ` · ${downloading} downloading`}`
+        : `${queued} in the queue`,
       ...opens([...qb, ...lite]),
       // The trend is qBittorrent's history alone: with another client in
       // the total, it would end somewhere else.

@@ -1,0 +1,26 @@
+{
+  "service": "syncthing",
+  "version": "v2.2.0",
+  "image": "ghcr.io/linuxserver/syncthing:latest",
+  "on": "container",
+  "date": "2026-12-16",
+  "untried": [
+    "Connected",
+    "Devices",
+    "Folders"
+  ],
+  "replies": {
+    "connections": {
+      "connections": {},
+      "total": {
+        "at": "2026-12-16T15:19:33Z",
+        "inBytesTotal": 0,
+        "outBytesTotal": 0
+      }
+    },
+    "folders": [],
+    "errors": {
+      "errors": null
+    }
+  }
+}

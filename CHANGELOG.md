@@ -12,6 +12,22 @@ here.
 
 ## [Unreleased]
 
+### Added
+
+- **Nine more services, each as a card with its numbers, its problems and
+  alerts**: SABnzbd and NZBGet (the download speed, the queue, what's left
+  and the free space, and whether downloads are paused), Bazarr (the
+  episodes and films still missing subtitles), Komga (its books, series
+  and libraries), Tdarr (what it has transcoded and checked), Syncthing
+  (its connected devices and folders), Netdata (its critical alerts and
+  warnings), Technitium DNS (the queries it answered and blocked, and its
+  clients) and Changedetection.io (the pages it watches, the changes not
+  looked at yet, and the watches that fail). Technitium's queries count
+  in the Integrations page's DNS total, and SABnzbd's and NZBGet's speeds
+  in its Downloads. Connect them on Admin → Integrations, or bring them
+  across from Homepage. Each was checked against the service itself, and
+  its page in the documentation says which version. (#1131)
+
 ### Removed
 
 - **The Readarr integration**, as Readarr's project has ended upstream. A

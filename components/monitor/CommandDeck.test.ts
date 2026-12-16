@@ -256,7 +256,7 @@ describe("the Network vital", () => {
 describe("the totals with the lighter integrations", () => {
   // A lighter integration's reading, its fields by the labels its
   // definition gives them.
-  const lite = (type: "pihole" | "transmission" | "deluge", fields: Record<string, number>, trouble: string[] = []): MonitorEntry => {
+  const lite = (type: "pihole" | "transmission" | "deluge" | "technitium" | "sabnzbd" | "nzbget", fields: Record<string, number>, trouble: string[] = []): MonitorEntry => {
     const labels = LITE_CATALOG[type].fields.map((f) => f.label);
     for (const label of Object.keys(fields)) expect(labels).toContain(label);
     const data: LiteSnapshot = {
@@ -329,6 +329,27 @@ describe("the totals with the lighter integrations", () => {
     // Its trend is qBittorrent's alone, which would end somewhere else.
     expect(both!.trend).toBeUndefined();
     expect(vital([qbit(1, 1, 1)], "Downloads")!.trend).toEqual([1, 2]);
+  });
+
+  // #1131: Technitium says how many it blocked, where Pi-hole says the share.
+  it("counts Technitium's queries and what it blocked with the others'", () => {
+    const tech = lite("technitium", { "Queries in 24 hours": 6000, Blocked: 1500 });
+    // 3,000 at 30% from the Pi-hole and 1,500 of 6,000 from Technitium: 2,400 of 9,000.
+    expect(vital([lite("pihole", { "Queries today": 3000, Blocked: 30 }), tech], "DNS queries")).toMatchObject({
+      value: "9000",
+      sub: "27% blocked",
+      sums: ["pihole", "technitium"],
+    });
+  });
+
+  it("adds SABnzbd's and NZBGet's speeds, and gives Usenet alone its queue", () => {
+    const sab = lite("sabnzbd", { Down: 2_000_000, "In the queue": 4 });
+    const nzb = lite("nzbget", { Down: 1_000_000, "In the queue": 2 });
+    const all = vital([qbit(1_000_000, 500_000, 1), sab, nzb], "Downloads");
+    expect(all).toMatchObject({ value: vital([qbit(4_000_000, 0, 0)], "Downloads")!.value, sums: ["qbittorrent", "sabnzbd", "nzbget"] });
+    expect(all!.sub).toMatch(/^↑ /);
+    // Without a torrent client there's no upload to say, so the queue.
+    expect(vital([sab, nzb], "Downloads")).toMatchObject({ sub: "6 in the queue" });
   });
 
   it("leaves the count out with a Transmission, which counts seeding as active", () => {

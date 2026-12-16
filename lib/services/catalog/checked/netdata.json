@@ -1,0 +1,521 @@
+{
+  "service": "netdata",
+  "version": "v2.13.0",
+  "image": "ghcr.io/netdata/netdata:stable",
+  "on": "container",
+  "date": "2026-12-16",
+  "untried": [],
+  "replies": {
+    "info": {
+      "version": "v2.13.0",
+      "uid": "dc5fede8-7bc4-47f0-9241-c18b60fefcd9",
+      "hosts-available": 1,
+      "mirrored_hosts": [
+        "a9500b04131d"
+      ],
+      "mirrored_hosts_status": [
+        {
+          "hostname": "a9500b04131d",
+          "hops": 0,
+          "reachable": true,
+          "guid": "dc5fede8-7bc4-47f0-9241-c18b60fefcd9",
+          "node_id": null,
+          "claim_id": null
+        }
+      ],
+      "alarms": {
+        "normal": 0,
+        "warning": 0,
+        "critical": 0
+      },
+      "os_name": "unknown",
+      "os_id": "unknown",
+      "os_id_like": "unknown",
+      "os_version": "unknown",
+      "os_version_id": "unknown",
+      "os_detection": "unknown",
+      "cores_total": "4",
+      "total_disk_space": "275318349824",
+      "cpu_freq": "2300000000",
+      "ram_total": "16868511744",
+      "container_os_name": "Debian GNU/Linux",
+      "container_os_id": "debian",
+      "container_os_id_like": "unknown",
+      "container_os_version": "13 (trixie)",
+      "container_os_version_id": "13",
+      "container_os_detection": "/etc/os-release",
+      "is_k8s_node": "false",
+      "kernel_name": "Linux",
+      "kernel_version": "6.18.44-fc-v2641",
+      "architecture": "x86_64",
+      "virtualization": "kvm",
+      "virt_detection": "systemd-detect-virt",
+      "container": "docker",
+      "container_detection": "systemd-detect-virt",
+      "cloud_provider_type": "unknown",
+      "cloud_instance_type": "unknown",
+      "cloud_instance_region": "unknown",
+      "host_labels": {
+        "_virtualization": "kvm",
+        "_system_ram_total": "16868511744",
+        "_aclk_proxy": "none",
+        "_system_cpu_model": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "_cloud_instance_type": "unknown",
+        "_cloud_instance_region": "unknown",
+        "_container_detection": "systemd-detect-virt",
+        "_system_cpu_freq": "2300000000",
+        "_os_version": "unknown",
+        "_cloud_provider_type": "unknown",
+        "_kernel_version": "6.18.44-fc-v2641",
+        "_system_cores": "4",
+        "_architecture": "x86_64",
+        "_net_default_iface_ip": "172.17.0.2",
+        "_system_disk_space": "275318349824",
+        "_mqtt_version": "5",
+        "_container": "docker",
+        "_install_type": "oci",
+        "_is_k8s_node": "false",
+        "_net_default_iface": "eth0",
+        "_prebuilt_arch": "amd64",
+        "_aclk_available": "true",
+        "_virt_detection": "systemd-detect-virt",
+        "_os_name": "unknown",
+        "_aclk_ng_new_cloud_protocol": "true",
+        "_has_unstable_connection": "false",
+        "_is_parent": "false",
+        "_is_ephemeral": "false",
+        "_net_default_iface_detection": "procfs",
+        "_hw_product_type": "unknown",
+        "_hw_product_name": "unknown",
+        "_hw_sys_vendor": "unknown",
+        "_hostname": "a9500b04131d",
+        "_os": "linux",
+        "_timezone": "Etc/UTC",
+        "_abbrev_timezone": "UTC"
+      },
+      "functions": {
+        "netdata-streaming": {
+          "help": "Shows real-time streaming connections and replication status between parent and child nodes, including connection health, data flow metrics, and ML status.",
+          "timeout": 10,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "signed-in",
+            "same-space",
+            "sensitive-data"
+          ],
+          "priority": 101
+        },
+        "topology:streaming": {
+          "help": "Shows streaming topology relations across Netdata agents, including directional parent/child links and transport metadata.",
+          "timeout": 10,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "signed-in",
+            "same-space",
+            "sensitive-data"
+          ],
+          "priority": 101
+        },
+        "netdata-api-calls": {
+          "help": "Monitors active and recent Netdata API requests with transaction details, duration, and response sizes.",
+          "timeout": 10,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "signed-in",
+            "same-space",
+            "sensitive-data"
+          ],
+          "priority": 101
+        },
+        "netdata-metrics-cardinality": {
+          "help": "Displays metrics cardinality statistics showing distribution of instances and time-series across contexts and nodes. To change grouping, append parameter to function name: 'netdata-metrics-cardinality' (default, group by context) or 'netdata-metrics-cardinality group:by-node' (group by node).",
+          "timeout": 10,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "anonymous-data"
+          ],
+          "priority": 101
+        },
+        "mount-points": {
+          "help": "Displays filesystem mount points with space utilization, available capacity, and inode usage statistics.",
+          "timeout": 10,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "anonymous-data"
+          ],
+          "priority": 100
+        },
+        "network-interfaces": {
+          "help": "Shows real-time network interface performance including traffic rates, packet counts, drops, and link status.",
+          "timeout": 10,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "anonymous-data"
+          ],
+          "priority": 100
+        },
+        "containers-vms": {
+          "help": "Lists active containers and cgroups with resource usage including CPU, memory, disk I/O, and network traffic.",
+          "timeout": 10,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "anonymous-data"
+          ],
+          "priority": 50
+        },
+        "systemd-services": {
+          "help": "Shows systemd service cgroups with their process counts and resource consumption (CPU, memory, I/O).",
+          "timeout": 10,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "anonymous-data"
+          ],
+          "priority": 33
+        },
+        "systemd-journal": {
+          "help": "View, search and analyze systemd journal entries.",
+          "timeout": 60,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "logs",
+          "access": [
+            "signed-in",
+            "same-space",
+            "sensitive-data"
+          ],
+          "priority": 100
+        },
+        "flows:netflow": {
+          "help": "NetFlow/IPFIX/sFlow flow analysis data",
+          "timeout": 30,
+          "version": 4,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "flows",
+          "access": [
+            "signed-in",
+            "same-space",
+            "commercial",
+            "sensitive-data"
+          ],
+          "priority": 200
+        },
+        "systemd-list-units": {
+          "help": "View the status of systemd units",
+          "timeout": 30,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "signed-in",
+            "same-space",
+            "sensitive-data"
+          ],
+          "priority": 100
+        },
+        "dem-history-status": {
+          "help": "Status of the history storage shared by RUM and synthetic monitoring: retention policy, journal size (including preallocated space) and file count, cleanup times, and any inventory, cleanup, writer or configuration reload error. It cannot show whether history is complete or how far back it reaches.",
+          "timeout": 60,
+          "version": 3,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "dem",
+          "access": [
+            "signed-in",
+            "same-space",
+            "commercial",
+            "sensitive-data"
+          ],
+          "priority": 100
+        },
+        "otel-logs": {
+          "help": "Query OpenTelemetry logs",
+          "timeout": 10,
+          "version": 1,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "logs",
+          "access": [
+            "signed-in",
+            "same-space",
+            "commercial",
+            "sensitive-data"
+          ],
+          "priority": 200
+        },
+        "otel-traces": {
+          "help": "Query OpenTelemetry traces",
+          "timeout": 10,
+          "version": 1,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "traces",
+          "access": [
+            "signed-in",
+            "same-space",
+            "commercial",
+            "sensitive-data"
+          ],
+          "priority": 200
+        },
+        "topology:tracing": {
+          "help": "Service map from OpenTelemetry traces: instrumented services, the services and uninstrumented peers they call, and request, error and latency statistics per call direction.",
+          "timeout": 10,
+          "version": 1,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "signed-in",
+            "same-space",
+            "commercial",
+            "sensitive-data"
+          ],
+          "priority": 200
+        },
+        "processes": {
+          "help": "Provides detailed process information including CPU usage, memory consumption, I/O statistics, file descriptors, page faults, and parent-child relationships (PPID) for all processes including those in containers.",
+          "timeout": 10,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "signed-in",
+            "same-space",
+            "sensitive-data"
+          ],
+          "priority": 10
+        },
+        "block-devices": {
+          "help": "Displays block device I/O statistics including read/write throughput, operations, latency, and utilization.",
+          "timeout": 10,
+          "version": 0,
+          "options": [
+            "GLOBAL"
+          ],
+          "tags": "top",
+          "access": [
+            "anonymous-data"
+          ],
+          "priority": 100
+        }
+      },
+      "collectors": [
+        {
+          "plugin": "idlejitter.plugin",
+          "module": ""
+        },
+        {
+          "plugin": "statsd.plugin",
+          "module": "stats"
+        },
+        {
+          "plugin": "scripts.d",
+          "module": "jobmgr"
+        },
+        {
+          "plugin": "netdata",
+          "module": "pulse"
+        },
+        {
+          "plugin": "netdata",
+          "module": "stats"
+        },
+        {
+          "plugin": "dem",
+          "module": "receiver"
+        },
+        {
+          "plugin": "dem",
+          "module": "chartengine"
+        },
+        {
+          "plugin": "dem",
+          "module": "jobmgr"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/net/dev"
+        },
+        {
+          "plugin": "apps.plugin",
+          "module": ""
+        },
+        {
+          "plugin": "ml.plugin",
+          "module": "training"
+        },
+        {
+          "plugin": "ml.plugin",
+          "module": "detection"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/stat"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/uptime"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/loadavg"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/sys/fs/file-nr"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/sys/kernel/random/entropy_avail"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/pressure"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/softirqs"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/vmstat"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/meminfo"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/sys/block/zram"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/net/sockstat"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/net/netstat"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/net/softnet_stat"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/net/stat/nf_conntrack"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/net/stat/synproxy"
+        },
+        {
+          "plugin": "proc",
+          "module": "/proc/diskstats"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "/proc/diskstats"
+        },
+        {
+          "plugin": "proc.plugin",
+          "module": "ipc"
+        },
+        {
+          "plugin": "cgroups.plugin",
+          "module": "/sys/fs/cgroup"
+        },
+        {
+          "plugin": "diskspace.plugin",
+          "module": ""
+        },
+        {
+          "plugin": "go.d",
+          "module": "jobmgr"
+        }
+      ],
+      "cloud-enabled": true,
+      "cloud-available": true,
+      "agent-claimed": false,
+      "aclk-available": false,
+      "memory-mode": "dbengine",
+      "multidb-disk-quota": 1024,
+      "page-cache-size": 32,
+      "web-enabled": true,
+      "stream-enabled": false,
+      "stream-compression": false,
+      "https-enabled": true,
+      "buildinfo": "Netdata Cloud|Stream Compression|Machine Learning|allocator|dbengine|Native HTTPS|TLS Host Verification|zlib|protobuf|JSON-C|libcap|libcrypto|libyaml|libmnl|apps|cgroup Network Tracking|debugfs|IPMI|NETWORK-VIEWER|SYSTEMD-JOURNAL|perf|slabinfo|MongoDB|Prometheus Remote Write",
+      "release-channel": "stable",
+      "notification-methods": null,
+      "exporting-enabled": false,
+      "exporting-connectors": null,
+      "allmetrics-prometheus-used": 0,
+      "allmetrics-shell-used": 0,
+      "allmetrics-json-used": 0,
+      "dashboard-used": 0,
+      "charts-count": 0,
+      "metrics-count": 0,
+      "ml-info": {
+        "version": 1,
+        "enabled": true,
+        "training-window": 21600,
+        "min-training-window": 900,
+        "max-training-vectors": 1440,
+        "max-samples-to-smooth": 3,
+        "train-every": 10800,
+        "diff-n": 1,
+        "lag-n": 5,
+        "max-kmeans-iters": 1000,
+        "dimension-anomaly-score-threshold": 0.99,
+        "anomaly-detection-grouping-method": "average",
+        "anomaly-detection-query-duration": 300,
+        "hosts-to-skip": "!*",
+        "charts-to-skip": "anomaly_detection.* netdata.*"
+      }
+    }
+  }
+}

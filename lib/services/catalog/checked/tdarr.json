@@ -1,0 +1,30 @@
+{
+  "service": "tdarr",
+  "version": "3.13.00",
+  "image": "ghcr.io/haveagitgat/tdarr:latest",
+  "on": "container",
+  "date": "2026-12-16",
+  "untried": [],
+  "replies": {
+    "status": {
+      "status": "good",
+      "isProduction": true,
+      "os": "linux",
+      "version": "3.13.00",
+      "buildDate": "2026_12_14T08_04_02z",
+      "uptime": 2,
+      "serverEngine": "rust"
+    },
+    "stats": {
+      "_id": "statistics",
+      "totalFileCount": 0,
+      "totalTranscodeCount": 0,
+      "totalHealthCheckCount": 0,
+      "sizeDiff": 0,
+      "DBFetchTime": "1s",
+      "DBLoadStatus": "Stable",
+      "DBQueue": 0,
+      "pies": []
+    }
+  }
+}

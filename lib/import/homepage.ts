@@ -54,6 +54,15 @@ const WIDGETS: Record<string, ServiceId> = {
   prowlarr: "prowlarr",
   transmission: "transmission",
   deluge: "deluge",
+  // #1131. Homepage has no Syncthing widget, only its relay server's.
+  sabnzbd: "sabnzbd",
+  nzbget: "nzbget",
+  bazarr: "bazarr",
+  komga: "komga",
+  tdarr: "tdarr",
+  netdata: "netdata",
+  technitium: "technitium",
+  changedetectionio: "changedetection",
 };
 
 // Why an information widget (widgets.yaml) isn't brought in.
