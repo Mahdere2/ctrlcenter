@@ -20,9 +20,10 @@ Its card turns red, and says why, when the array isn't started, a disk is disabl
 ## If it won't connect
 
 - **"No Unraid API at this address."** The Unraid is older than 7.2 and doesn't have the Unraid Connect plugin, or the address isn't the one you open Unraid's web page at.
-- **"This address answers with a page."** Something answered, but not Unraid's API: check the address, and that nothing in front of Unraid asks for a sign-in of its own.
-- **"Unraid redirected the request."** Unraid sends its http address on to https. Use the `https://` address, and turn on **Allow self-signed certificate** if Unraid made its certificate itself.
-- **"The API key can't read …"** The key is missing a permission. The Viewer role has them all.
+- **"This address doesn't answer as Unraid's API."** Something answered, but not Unraid's API: check the address, that it's Unraid 7.2 or later (or 7.0 or 7.1 with the Unraid Connect plugin), and that nothing in front of Unraid asks for a sign-in of its own.
+- **"Unraid sends this address on to https."** Unraid's **Use SSL/TLS** (Settings → Management Access) sends its http address on to https. Use the `https://` address, and turn on **Allow self-signed certificate** if Unraid made its certificate itself: that setting applies to an https address alone.
+- **"Unraid sends this address on to another."** With SSL set to Strict, Unraid sends every address on to its myunraid.net one. Use the address Unraid's own page opens at.
+- **"The API key can't read …"** The key is missing a permission. The Viewer role has them all. Test connection names any part the key can't read, and the page says so where that part would be.
 
 ## How it was checked
 

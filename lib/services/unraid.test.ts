@@ -14,6 +14,7 @@ import {
   NOT_API,
   NO_API,
   REDIRECTED,
+  REDIRECTED_ELSEWHERE,
   UNRAID_CONTAINER_ID_PATTERN,
   diskLabel,
   getUnraidDetail,
@@ -29,7 +30,7 @@ import {
   startUnraidContainer,
   stopUnraidContainer,
 } from "./unraid";
-import { arraySetUp, arrayStateWords, diskIssue, diskState, parityIssue, unraidProblems, unraidTrouble } from "./unraid-health";
+import { arraySetUp, arrayStateWords, diskIssue, diskState, parityIssue, unraidProblemList, unraidProblems, unraidTrouble } from "./unraid-health";
 import type { UnraidParity } from "./unraid";
 import { UNRAID_DOCUMENTS } from "./unraid-queries";
 
@@ -172,6 +173,37 @@ describe("reading the parity check", () => {
     expect(parityIssue(failed)).toBe("The last parity check or sync failed");
     // Errors that couldn't be read aren't zero.
     expect(mapUnraidParity(done, null).errors).toBeNull();
+  });
+});
+
+describe("a parity check that stopped", () => {
+  it("says it was cancelled or failed, where, and what it had found", () => {
+    const stopped = (status: string, errors: number) => mapUnraidArray(arrayOf({}, { status, progress: 52, date: "2026-12-16T02:00:00Z", duration: 30_000, speed: "0", errors })).parity;
+    expect(stopped("CANCELLED", 12).progress).toBe(52);
+    expect(parityIssue(stopped("CANCELLED", 12))).toBe("The last parity check or sync was cancelled at 52%, having found 12 errors");
+    expect(parityIssue(stopped("CANCELLED", 0))).toBeNull();
+    expect(parityIssue(stopped("FAILED", 0))).toBe("The last parity check or sync failed at 52%");
+    expect(unraidProblemList({ ...mapUnraidArray(arrayOf()), parity: stopped("CANCELLED", 12) }).map((p) => p.line)).toEqual(["Parity stopped at 52%: 12 errors"]);
+    // A completed one's progress is no news.
+    expect(mapUnraidArray(arrayOf({}, { status: "COMPLETED", progress: 100 })).parity.progress).toBeNull();
+  });
+});
+
+describe("what's shown cut", () => {
+  it("says it's cut, past Unraid's longest pool name and a subpool's", () => {
+    const long = `${"a".repeat(40)}~special2`;
+    expect(mapUnraidArray(arrayOf({ caches: [disk(long, "CACHE")] })).disks.find((d) => d.kind === "cache")?.name).toBe(long);
+    const longer = "b".repeat(80);
+    const name = mapUnraidArray(arrayOf({ caches: [disk(longer, "CACHE")] })).disks.find((d) => d.kind === "cache")!.name;
+    expect(name).toHaveLength(64);
+    expect(name.endsWith("…")).toBe(true);
+  });
+
+  it("lists VMs and containers in the order a person counts", () => {
+    const vms = mapUnraidVms({ vms: { domains: ["vm-11", "vm-2", "vm-1"].map((name) => ({ id: name, name, state: "SHUTOFF" })) } });
+    expect(vms.map((v) => v.name)).toEqual(["vm-1", "vm-2", "vm-11"]);
+    const { containers } = mapUnraidContainers({ docker: { containers: ["app10", "app9", "App1"].map((n) => ({ id: n, names: [`/${n}`], state: "RUNNING", status: "Up" })) } });
+    expect(containers.map((c) => c.name)).toEqual(["App1", "app9", "app10"]);
   });
 });
 
@@ -451,6 +483,52 @@ describe("an Unraid that answers otherwise", () => {
     expect(await probeUnraid(cfg)).toEqual({ ok: false, error: NOT_API });
     answer({ UnraidArray: { status: 400, body: { errors: [{ message: "GraphQL operations must contain a non-empty `query` or a `persistedQuery` extension." }] } } });
     expect(await probeUnraid(cfg)).toEqual({ ok: false, error: REDIRECTED });
+  });
+
+  it("says an http address Unraid sends on to https is to be given as https", async () => {
+    // Followed to https, the request meets Unraid's own certificate.
+    const untrusted = () =>
+      vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: { code: "DEPTH_ZERO_SELF_SIGNED_CERT" } }))));
+    untrusted();
+    expect(await probeUnraid(cfg)).toEqual({ ok: false, error: REDIRECTED });
+    // At an https address, the certificate can be allowed.
+    untrusted();
+    expect(await probeUnraid({ ...cfg, url: "https://tower.lan" })).toEqual({
+      ok: false,
+      error: "Certificate not trusted: if Unraid uses a certificate of its own, turn on Allow self-signed certificate",
+    });
+    // Sent to its myunraid.net address.
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://192-168-1-10.abc.myunraid.net/graphql" } })));
+    expect(await probeUnraid(cfg)).toEqual({ ok: false, error: REDIRECTED_ELSEWHERE });
+  });
+
+  it("says a redirect its own https request meets", async () => {
+    const at = (location: string) => insecure.mockResolvedValue({ status: 302, ok: false, setCookie: [], header: (h: string) => (h === "location" ? location : null), text: "" });
+    at("https://192-168-1-10.abc.myunraid.net/graphql");
+    expect(await probeUnraid({ url: "https://tower.lan", apiKey: "k", allowInsecureTls: true })).toEqual({ ok: false, error: REDIRECTED_ELSEWHERE });
+    at("/login");
+    expect(await probeUnraid({ url: "https://tower.lan", apiKey: "k", allowInsecureTls: true })).toEqual({ ok: false, error: REDIRECTED });
+  });
+
+  it("names on Test connection the parts the key can't read", async () => {
+    const forbidden = { status: 200, body: { errors: [{ message: "Forbidden resource", extensions: { code: "FORBIDDEN" } }], data: null } };
+    answer({
+      UnraidArray: { body: { data: arrayOf() } },
+      UnraidSystem: { body: { data: { info: { os: { hostname: "Tower" }, versions: { core: { unraid: "7.2.2" } } } } } },
+      UnraidDocker: forbidden,
+      UnraidVms: forbidden,
+      UnraidParity: { body: { data: { vars: { sbSyncErrs: 0 } } } },
+      UnraidNotifications: { body: { data: { notifications: { overview: { unread: {} }, list: [] } } } },
+    });
+    expect(await probeUnraid(cfg)).toEqual({
+      ok: true,
+      detail: "Unraid 7.2.2 on Tower: array started, 1 data disk, 1 parity, 2 in pools. The key can't read Docker or the VMs: in Unraid, give it the Viewer role",
+    });
+    const s = await getUnraidDetail(cfg);
+    expect(s.refused).toEqual({
+      containers: "The API key can't read Docker's containers: in Unraid, give it the Viewer role",
+      vms: "The API key can't read the VMs: in Unraid, give it the Viewer role",
+    });
   });
 
   it("says when this Unraid's API is too old for what's asked", async () => {

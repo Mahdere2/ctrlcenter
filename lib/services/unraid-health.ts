@@ -108,21 +108,30 @@ function diskLine(d: UnraidDisk, parity?: UnraidParity | null): string | null {
 // wrong. A disk rebuild or clear under way isn't a check of parity, so its
 // count isn't one of parity errors. Once one has ended, Unraid no longer
 // says what it was, only what it found and how it ended: a check, a parity
-// sync or a rebuild, all of which Unraid counts sync errors for.
+// sync or a rebuild, all of which Unraid counts sync errors for. One
+// cancelled or failed says so, and where it stopped, so what it found isn't
+// taken for a whole check's.
 export function parityIssue(p: UnraidParity): string | null {
   if (p.running || p.paused) {
     if (p.operation === "rebuild" || p.operation === "clear") return null;
     return p.errors !== null && p.errors > 0 ? `The ${OPERATION_NAMES[p.operation].toLowerCase()} has found ${errorsOf(p.errors)} so far` : null;
   }
-  if (p.errors !== null && p.errors > 0) return `The last parity check or sync found ${errorsOf(p.errors)}`;
-  if (p.status === "FAILED") return "The last parity check or sync failed";
+  const at = p.progress !== null ? ` at ${p.progress}%` : "";
+  const found = p.errors !== null && p.errors > 0 ? errorsOf(p.errors) : null;
+  if (p.status === "FAILED") return `The last parity check or sync failed${at}${found ? `, having found ${found}` : ""}`;
+  if (p.status === "CANCELLED") return found ? `The last parity check or sync was cancelled${at}, having found ${found}` : null;
+  if (found) return `The last parity check or sync found ${found}`;
   return null;
 }
 
 function parityLine(p: UnraidParity): string | null {
   if (!parityIssue(p)) return null;
   if (p.running || p.paused) return cut(`${OPERATION_NAMES[p.operation]}: ${errorsOf(p.errors ?? 0)}`);
-  return cut(p.errors ? `Last check or sync: ${errorsOf(p.errors)}` : "Last check or sync failed");
+  const at = p.progress !== null ? ` at ${p.progress}%` : "";
+  const found = p.errors ? `: ${errorsOf(p.errors)}` : "";
+  if (p.status === "FAILED") return cut(`Parity failed${at}${found}`);
+  if (p.status === "CANCELLED") return cut(`Parity stopped${at}${found}`);
+  return cut(`Last check or sync${found}`);
 }
 
 type Health = Pick<UnraidSnapshot, "array" | "disks" | "parity">;

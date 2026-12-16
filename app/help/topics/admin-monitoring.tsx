@@ -369,8 +369,12 @@ export function Integrations() {
             open its web page at, and the key.
           </li>
           <li>
-            If that address is https with a certificate Unraid made itself,
-            turn on <strong>Allow self-signed certificate</strong>.
+            If Unraid sends its http address on to https (Use SSL/TLS, under{" "}
+            <strong>Settings → Management Access</strong>), fill in the{" "}
+            <Code>https://</Code> address instead, and if Unraid made its
+            certificate itself, turn on{" "}
+            <strong>Allow self-signed certificate</strong>: it applies to an
+            https address alone.
           </li>
           <li>
             Press <strong>Test connection</strong>, then{" "}
@@ -380,7 +384,9 @@ export function Integrations() {
         <P>
           CtrlCenter reads Unraid&apos;s own API, the one built into Unraid
           7.2 and later. The Viewer role reads everything the page shows and
-          changes nothing. A key can instead be given read permission on
+          changes nothing. If Unraid sends you on to its myunraid.net
+          address, use the address its own page opens at. A key can instead
+          be given read permission on
           just what CtrlCenter reads: Array, Vars (the parity check&apos;s
           errors), Docker, VMs, Notifications and Info. A part the key
           can&apos;t read, Docker while it&apos;s off, or the VMs while the

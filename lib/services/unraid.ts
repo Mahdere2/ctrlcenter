@@ -17,6 +17,7 @@
 // data, and the data is read all the same.
 
 import {
+  REDIRECTED_AWAY,
   SERVICE_MAX_BYTES,
   SERVICE_TIMEOUT_MS,
   ServiceError,
@@ -31,6 +32,7 @@ import { containerHealth, type ContainerHealth } from "./portainer";
 import { UNRAID_DOCUMENTS, UNRAID_NOTICE_LIMIT, type UnraidDocument } from "./unraid-queries";
 import { diskState } from "./unraid-health";
 import { log, hostOf } from "../log";
+import { isPlainHttp } from "../urls";
 
 export type UnraidConfig = { url: string; apiKey: string; allowInsecureTls?: boolean };
 
@@ -81,13 +83,14 @@ export type UnraidDisk = {
 // The parity check, or what Unraid runs in its place: a parity sync
 // building parity, a disk rebuild or a clear (`operation`, said only while
 // one runs). `errors` is what the running or last one found, null when it
-// couldn't be read.
+// couldn't be read. `progress` is where one running is, or where a
+// cancelled or failed one stopped, when Unraid says.
 export type UnraidParity = {
   status: string;
   running: boolean;
   paused: boolean;
   operation: "check" | "sync" | "rebuild" | "clear";
-  // Percent, 0..100, while one runs or is paused.
+  // Percent, 0..100.
   progress: number | null;
   errors: number | null;
   // When the running or last one started, and how long it ran (seconds).
@@ -142,7 +145,14 @@ export type UnraidSnapshot = {
   // What couldn't be read this time and came back empty, so an empty list
   // there isn't news: Docker stopped, or a part the key can't read.
   unread?: ("containers" | "notifications" | "parity")[];
+  // Of those, and of the page's own parts, the ones Unraid refused the key
+  // (FORBIDDEN), with what it needs: said as that, not as Docker or the VM
+  // Manager not answering.
+  refused?: Partial<Record<UnraidPart, string>>;
 };
+
+// The parts read apart from the array, each of which a key may be refused.
+export type UnraidPart = "containers" | "notifications" | "parity" | "vms" | "system";
 
 export type UnraidVm = { id: string; name: string; state: string; running: boolean };
 export type UnraidSystem = {
@@ -176,10 +186,20 @@ export const UNRAID_VM_CAP = 60;
 export const INVALID_KEY = "Invalid API key";
 export const NO_API =
   "No Unraid API at this address. It's built into Unraid 7.2 and later; on 7.0 and 7.1, install the Unraid Connect plugin";
-export const NOT_API = "This address answers with a page, not Unraid's API: check it, and that it's Unraid 7.2 or later";
-// A redirect that turned the POST into a GET (an http address Unraid sends
-// to https), which reaches the API with no query in it.
-export const REDIRECTED = "Unraid redirected the request: use its https address";
+export const NOT_API =
+  "This address doesn't answer as Unraid's API: check it, and that it's Unraid 7.2 or later, or 7.0 or 7.1 with the Unraid Connect plugin";
+// An http address Unraid sends on to https, the most common way it's set
+// up: followed, the request lost its query, or met Unraid's own
+// certificate. Allow self-signed certificate applies to an https address
+// alone, so the address has to be the https one.
+export const REDIRECTED =
+  "Unraid sends this address on to https: use its https:// address, with Allow self-signed certificate on if Unraid uses its own certificate";
+// Sent on to another host: Unraid's myunraid.net address, usually, with
+// SSL set to Strict.
+export const REDIRECTED_ELSEWHERE =
+  "Unraid sends this address on to another, such as its myunraid.net one: use the address Unraid's own page opens at";
+// What fetch says of a certificate it won't take (lib/check-failure.ts).
+const TLS_FAILURES = new Set(["Certificate not trusted", "Certificate expired", "Certificate not valid yet", "Certificate is for another name", "TLS handshake failed"]);
 
 // What each document reads or does, for a key that may not.
 const PART: Record<UnraidDocument, string> = {
@@ -203,6 +223,8 @@ const WRITES = new Set<UnraidDocument>(["startContainer", "stopContainer", "rest
 
 // A document this Unraid's API doesn't know, which an older one may not.
 export class UnraidLacks extends ServiceError {}
+// A part the key may not read or do (Unraid's FORBIDDEN): what it needs.
+export class UnraidRefused extends ServiceError {}
 
 type GraphqlError = { message?: unknown; extensions?: { code?: unknown } | null };
 
@@ -213,7 +235,7 @@ function refusal(e: GraphqlError, doc: UnraidDocument, base: string): ServiceErr
     return new ServiceError(INVALID_KEY);
   }
   if (code === "FORBIDDEN" || /forbidden/i.test(message)) {
-    return new ServiceError(`The API key can't ${PART[doc]}: ${WRITES.has(doc) ? GIVE.write : GIVE.read}`);
+    return new UnraidRefused(`The API key can't ${PART[doc]}: ${WRITES.has(doc) ? GIVE.write : GIVE.read}`);
   }
   if (code === "GRAPHQL_VALIDATION_FAILED" || /^Cannot query field|^Unknown (argument|type)/.test(message)) {
     log.warn("unraid api lacks a field", { host: hostOf(base), document: doc, reason: message.slice(0, 200) });
@@ -221,6 +243,22 @@ function refusal(e: GraphqlError, doc: UnraidDocument, base: string): ServiceErr
   }
   if (/non-empty `?query/i.test(message)) return new ServiceError(REDIRECTED);
   return new ServiceError(message ? `Unraid said: ${message.slice(0, 200)}` : "Unraid answered with an error");
+}
+
+// A failure to reach Unraid, in words that say what to change where they
+// can: an http address can only meet a certificate by being sent on to
+// https, and one sent to another host was most likely sent to Unraid's
+// myunraid.net address. A certificate an https address meets can be
+// allowed.
+function where(e: unknown, base: string): unknown {
+  if (!(e instanceof ServiceError)) return e;
+  if (e.message === REDIRECTED_AWAY) return new ServiceError(REDIRECTED_ELSEWHERE);
+  if (TLS_FAILURES.has(e.message)) {
+    return new ServiceError(
+      isPlainHttp(base) ? REDIRECTED : `${e.message}: if Unraid uses a certificate of its own, turn on Allow self-signed certificate`
+    );
+  }
+  return e;
 }
 
 // POST one document. The data comes back even beside errors, unless one of
@@ -238,10 +276,26 @@ async function graphql<T extends Record<string, unknown>>(
     headers: { "Content-Type": "application/json", Accept: "application/json", "x-api-key": cfg.apiKey },
     body: JSON.stringify({ query: UNRAID_DOCUMENTS[doc], variables }),
   };
-  const { status, ok, text } =
-    cfg.allowInsecureTls && base.startsWith("https:")
-      ? await insecureHttpsRequest(url, init, SERVICE_MAX_BYTES, timeoutMs)
-      : await serviceRequest(url, init, SERVICE_MAX_BYTES, timeoutMs).then(({ res, text }) => ({ status: res.status, ok: res.ok, text }));
+  let answer: { status: number; ok: boolean; text: string; location?: string | null };
+  try {
+    answer =
+      cfg.allowInsecureTls && base.startsWith("https:")
+        ? await insecureHttpsRequest(url, init, SERVICE_MAX_BYTES, timeoutMs).then((r) => ({ ...r, location: r.header("location") }))
+        : await serviceRequest(url, init, SERVICE_MAX_BYTES, timeoutMs).then(({ res, text }) => ({ status: res.status, ok: res.ok, text }));
+  } catch (e) {
+    throw where(e, base);
+  }
+  const { status, ok, text, location } = answer;
+  // Its own https request doesn't follow a redirect: said as one is.
+  if (status >= 300 && status < 400 && location) {
+    let to: URL | null = null;
+    try {
+      to = new URL(location, url);
+    } catch {
+      // Said as elsewhere below.
+    }
+    throw new ServiceError(to && to.hostname === new URL(base).hostname ? REDIRECTED : REDIRECTED_ELSEWHERE);
+  }
   type Body = { data?: unknown; errors?: unknown };
   let body: Body | null = null;
   try {
@@ -270,7 +324,14 @@ async function graphql<T extends Record<string, unknown>>(
 
 // --- Reading what it says ---
 
-const text = (v: unknown, max = 120): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
+// What Unraid wrote, for showing: cut with an ellipsis past `max`, so a
+// cut is seen. Ids and Unraid's own words for a state are read with
+// `rawText`, which never adds one: an id is sent back as it came.
+const text = (v: unknown, max = 120): string => {
+  const s = typeof v === "string" ? v.trim() : "";
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+};
+const rawText = (v: unknown, max = 300): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
 // A number Unraid sends as one, or as a string (its BigInts and capacities).
 const num = (v: unknown): number | null => {
   if (typeof v === "number" && Number.isFinite(v)) return v;
@@ -287,6 +348,8 @@ const num = (v: unknown): number | null => {
 // a pool's size under Disks and its space under Array agree.
 const KB = 1000;
 const KIB = 1024;
+// Names in the order a person counts: "vm-2" before "vm-11".
+const natural = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
 const bytesOf = (v: unknown, unit: number): number | null => {
   const n = num(v);
   return n !== null && n >= 0 ? n * unit : null;
@@ -312,19 +375,21 @@ type RawDisk = Record<string, unknown>;
 // DISK_NP_DSBL is a disabled disk since pulled, its contents emulated: the
 // worst a disk can be, and kept.
 const emptySlot = (d: RawDisk, status: string, kind: UnraidDiskKind) =>
-  !text(d.device, 40) && (status === "DISK_NP" || (status === "DISK_NP_DSBL" && kind === "parity"));
+  !rawText(d.device, 64) && (status === "DISK_NP" || (status === "DISK_NP_DSBL" && kind === "parity"));
 
 function mapDisk(d: RawDisk, kind: UnraidDiskKind): UnraidDisk | null {
-  const name = text(d.name, 40);
-  const status = text(d.status, 40) || "UNKNOWN";
+  // Unraid's pool names run to 40 characters, and a device's adds a
+  // number, or "~" and a ZFS subpool's name: room for all of it.
+  const name = text(d.name, 64);
+  const status = rawText(d.status, 40) || "UNKNOWN";
   if (!name || emptySlot(d, status, kind)) return null;
   const temp = num(d.temp);
   return {
-    id: text(d.id, 300) || name,
+    id: rawText(d.id) || name,
     name,
     label: diskLabel(name),
     kind,
-    device: text(d.device, 40),
+    device: text(d.device, 64),
     status,
     // What's wrong in words, without what's under way; the health module
     // says it with that.
@@ -346,7 +411,7 @@ function mapDisk(d: RawDisk, kind: UnraidDiskKind): UnraidDisk | null {
 export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: UnraidDisk[]; parity: UnraidParity } {
   const a = (raw && typeof raw === "object" ? (raw as { array?: unknown }).array : null) as Record<string, unknown> | null;
   if (!a || typeof a !== "object") throw new ServiceError(NOT_API);
-  const state = text(a.state, 40) || "UNKNOWN";
+  const state = rawText(a.state, 40) || "UNKNOWN";
   const kb = ((a.capacity as Record<string, unknown> | null)?.kilobytes ?? null) as Record<string, unknown> | null;
   const size = bytesOf(kb?.total, KB);
   const used = bytesOf(kb?.used, KB);
@@ -356,7 +421,7 @@ export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: Unrai
     (Array.isArray(v) ? (v as RawDisk[]) : []).flatMap((d) => (d && typeof d === "object" ? [mapDisk(d, kind)].filter((x): x is UnraidDisk => x !== null) : []));
   const disks = [...list(a.parities, "parity"), ...list(a.disks, "data"), ...list(a.caches, "cache")].slice(0, UNRAID_DISK_CAP);
   const p = (a.parityCheckStatus ?? {}) as Record<string, unknown>;
-  const pStatus = text(p.status, 20) || "NEVER_RUN";
+  const pStatus = rawText(p.status, 20) || "NEVER_RUN";
   const running = pStatus === "RUNNING";
   const paused = pStatus === "PAUSED";
   const progress = num(p.progress);
@@ -377,7 +442,11 @@ export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: Unrai
       running,
       paused,
       operation: "check",
-      progress: (running || paused) && progress !== null ? Math.min(100, Math.max(0, Math.round(progress))) : null,
+      // Where it is, or where a cancelled or failed one stopped.
+      progress:
+        progress !== null && (running || paused || ((pStatus === "CANCELLED" || pStatus === "FAILED") && progress > 0 && progress < 100))
+          ? Math.min(100, Math.max(0, Math.round(progress)))
+          : null,
       // The schema has a field for what it found, which Unraid's API
       // leaves empty today; where one fills it, it's taken. Else Unraid's
       // own variables say (mapUnraidParity).
@@ -395,7 +464,7 @@ export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: Unrai
 export function mapUnraidParity(parity: UnraidParity, raw: unknown): UnraidParity {
   const vars = (raw && typeof raw === "object" ? (raw as { vars?: unknown }).vars : null) as Record<string, unknown> | null;
   const errors = num(vars?.sbSyncErrs);
-  const action = text(vars?.mdResyncAction, 40).toLowerCase();
+  const action = rawText(vars?.mdResyncAction, 40).toLowerCase();
   const operation: UnraidParity["operation"] = !(parity.running || parity.paused)
     ? "check"
     : /^recon\s+d/.test(action)
@@ -416,11 +485,11 @@ export function mapUnraidContainers(raw: unknown): { containers: UnraidContainer
   const all = list
     .filter((c) => c && typeof c === "object")
     .map((c): UnraidContainer => {
-      const state = text(c.state, 20).toLowerCase() || "unknown";
+      const state = rawText(c.state, 20).toLowerCase() || "unknown";
       const status = text(c.status, 120);
       const names = Array.isArray(c.names) ? c.names : [];
       return {
-        id: text(c.id, 200),
+        id: rawText(c.id),
         // Docker names come as ["/name"].
         name: text(names[0], 160).replace(/^\//, "") || "(unnamed)",
         image: text(c.image, 160),
@@ -441,7 +510,7 @@ export function mapUnraidContainers(raw: unknown): { containers: UnraidContainer
     }),
     { running: 0, paused: 0, stopped: 0, unhealthy: 0, total: 0 }
   );
-  return { containers: all.sort((a, b) => a.name.localeCompare(b.name)).slice(0, UNRAID_CONTAINER_CAP), containerTotals };
+  return { containers: all.sort((a, b) => natural(a.name, b.name)).slice(0, UNRAID_CONTAINER_CAP), containerTotals };
 }
 
 // "Alert [TOWER] - Disk 4 has read errors" → "Disk 4 has read errors".
@@ -461,7 +530,7 @@ export function mapUnraidNotifications(raw: unknown): UnraidNotifications {
       const title = text(x.title, 120);
       const subject = withoutPrefix(text(x.subject, 300));
       return {
-        id: text(x.id, 300) || `${title}|${subject}`,
+        id: rawText(x.id) || `${title}|${subject}`,
         level: x.importance === "ALERT" ? "alert" : "warning",
         title,
         message: subject || title || "A notification",
@@ -485,10 +554,11 @@ export function mapUnraidVms(raw: unknown): UnraidVm[] {
     .filter((d) => d && typeof d === "object")
     .slice(0, UNRAID_VM_CAP)
     .map((d, i) => {
-      const state = text(d.state, 20) || "NOSTATE";
-      return { id: text(d.id, 200) || `vm-${i}`, name: text(d.name, 120) || "(unnamed)", state, running: state === "RUNNING" };
+      const state = rawText(d.state, 20) || "NOSTATE";
+      return { id: rawText(d.id) || `vm-${i}`, name: text(d.name, 120) || "(unnamed)", state, running: state === "RUNNING" };
     })
-    .sort((a, b) => Number(b.running) - Number(a.running) || a.name.localeCompare(b.name));
+    // Running first, then in natural order: vm-2 before vm-11.
+    .sort((a, b) => Number(b.running) - Number(a.running) || natural(a.name, b.name));
 }
 
 // Exported for the unit tests.
@@ -536,6 +606,7 @@ async function readSnapshot(cfg: UnraidConfig): Promise<UnraidSnapshot> {
     ...(parityR.status === "rejected" ? (["parity"] as const) : []),
   ];
   const docker = dockerR.status === "fulfilled" ? mapUnraidContainers(dockerR.value) : mapUnraidContainers(null);
+  const refused = refusals({ containers: dockerR, notifications: noticesR, parity: parityR });
   return {
     array,
     disks,
@@ -543,7 +614,17 @@ async function readSnapshot(cfg: UnraidConfig): Promise<UnraidSnapshot> {
     ...docker,
     notifications: noticesR.status === "fulfilled" ? mapUnraidNotifications(noticesR.value) : mapUnraidNotifications(null),
     ...(unread.length > 0 ? { unread } : {}),
+    ...(refused ? { refused } : {}),
   };
+}
+
+// The parts Unraid refused the key, each with what it said the key needs.
+function refusals(parts: Partial<Record<UnraidPart, PromiseSettledResult<unknown>>>): Partial<Record<UnraidPart, string>> | null {
+  const out: Partial<Record<UnraidPart, string>> = {};
+  for (const [part, r] of Object.entries(parts) as [UnraidPart, PromiseSettledResult<unknown>][]) {
+    if (r.status === "rejected" && r.reason instanceof UnraidRefused) out[part] = r.reason.message;
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 export function getUnraidSnapshot(cfg: UnraidConfig): Promise<UnraidSnapshot> {
@@ -558,13 +639,34 @@ export async function listUnraidContainers(cfg: UnraidConfig): Promise<UnraidCon
 
 // The page's read: the card's, and the VMs and the system, best effort.
 export async function getUnraidDetail(cfg: UnraidConfig): Promise<UnraidDetail> {
-  const [snapshot, vms, system] = await Promise.all([
+  const [snapshot, vmsR, systemR] = await Promise.all([
     readSnapshot(cfg),
-    graphql(cfg, "vms").then(mapUnraidVms, () => null),
-    graphql(cfg, "system").then(mapUnraidSystem, () => null),
+    graphql(cfg, "vms").then(mapUnraidVms).then(
+      (v): PromiseSettledResult<UnraidVm[]> => ({ status: "fulfilled", value: v }),
+      (reason): PromiseSettledResult<UnraidVm[]> => ({ status: "rejected", reason })
+    ),
+    graphql(cfg, "system").then(mapUnraidSystem).then(
+      (v): PromiseSettledResult<UnraidSystem | null> => ({ status: "fulfilled", value: v }),
+      (reason): PromiseSettledResult<UnraidSystem | null> => ({ status: "rejected", reason })
+    ),
   ]);
-  return { ...snapshot, vms, system };
+  const refused = { ...snapshot.refused, ...refusals({ vms: vmsR, system: systemR }) };
+  return {
+    ...snapshot,
+    vms: vmsR.status === "fulfilled" ? vmsR.value : null,
+    system: systemR.status === "fulfilled" ? systemR.value : null,
+    ...(Object.keys(refused).length > 0 ? { refused } : {}),
+  };
 }
+
+// What each part is called, where Test connection names the ones refused.
+const PART_NAMES: Record<UnraidPart, string> = {
+  containers: "Docker",
+  notifications: "the notifications",
+  parity: "Unraid's variables (the parity check's errors)",
+  vms: "the VMs",
+  system: "the system's details",
+};
 
 // "6 data disks, 2 parity, 2 in pools": each count with its kind, as the
 // card and the page give them.
@@ -577,14 +679,34 @@ export function diskCounts(disks: readonly Pick<UnraidDisk, "kind">[]): string {
 }
 
 // "Test connection": the array is what everything else needs, so it's what
-// the test reads; the system names what answered.
+// the test reads; the system names what answered. The other parts are
+// asked too, so a key that may read the array and not, say, Docker passes
+// with that said, rather than the page finding out.
 export async function probeUnraid(cfg: UnraidConfig): Promise<ProbeResult> {
   return runProbe("unraid", async () => {
-    const [arrayRaw, system] = await Promise.all([graphql(cfg, "array"), graphql(cfg, "system").then(mapUnraidSystem, () => null)]);
+    const settle = <T,>(p: Promise<T>) =>
+      p.then(
+        (value): PromiseSettledResult<T> => ({ status: "fulfilled", value }),
+        (reason): PromiseSettledResult<T> => ({ status: "rejected", reason })
+      );
+    const [arrayRaw, systemR, containers, notifications, parity, vms] = await Promise.all([
+      graphql(cfg, "array"),
+      settle(graphql(cfg, "system").then(mapUnraidSystem)),
+      settle(graphql(cfg, "docker")),
+      settle(graphql(cfg, "notifications", { limit: 1 })),
+      settle(graphql(cfg, "parity")),
+      settle(graphql(cfg, "vms")),
+    ]);
     const { array, disks } = mapUnraidArray(arrayRaw);
+    const system = systemR.status === "fulfilled" ? systemR.value : null;
     const version = system?.version ? ` ${system.version}` : "";
     const host = system?.hostname ? ` on ${system.hostname}` : "";
-    return `Unraid${version}${host}: array ${array.started ? "started" : "not started"}, ${diskCounts(disks)}`;
+    const refused = Object.keys(refusals({ containers, notifications, parity, vms, system: systemR }) ?? {}) as UnraidPart[];
+    const names = refused.map((p) => PART_NAMES[p]);
+    const cannot = names.length
+      ? `. The key can't read ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`}: in Unraid, give it the Viewer role`
+      : "";
+    return `Unraid${version}${host}: array ${array.started ? "started" : "not started"}, ${diskCounts(disks)}${cannot}`;
   });
 }
 
