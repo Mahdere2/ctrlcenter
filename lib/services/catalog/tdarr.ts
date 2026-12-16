@@ -1,5 +1,8 @@
-// Tdarr (#1131): its server's API. Open unless its sign-in is on, when it
-// takes one of its API keys in a header.
+// Tdarr (#1131): its server's API. Open unless its sign-in is on (Tdarr
+// 3's default), when it takes one of its API keys in a header. Checked:
+// with sign-in on it reads `x-api-key` ("Invalid API key") and refuses a
+// request without one (401); a valid key's answer isn't, as a key is made
+// only in its own UI (#1125). The recording is of Tdarr with sign-in off.
 import { defineLite } from "./schema";
 
 export const tdarr = defineLite({
