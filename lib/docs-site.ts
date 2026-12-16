@@ -12,6 +12,9 @@ export const DOCS_PLACES = {
   oldCopies: `${DOCS}reference/files/#go-back-to-an-old-copy`,
 } as const;
 
+// One page per service, made when the site is built (#860).
+export const integrationDoc = (id: string) => `${DOCS}integrations/${id}/`;
+
 // The project's issues, and its bug report form, with the version it asks
 // for already filled in (#915).
 export const ISSUES = "https://github.com/boostctrl/ctrlcenter/issues";

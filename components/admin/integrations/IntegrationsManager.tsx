@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { integrationDoc } from "@/lib/docs-site";
 import type { MonitorSnapshot } from "@/lib/monitor";
 import { SECRET_PLACEHOLDER, type Integration } from "@/lib/schema";
 import {
@@ -649,6 +650,18 @@ export default function IntegrationsManager({
                 {entry.error}
               </p>
             )}
+            {/* Where to find the address and key this form asks for (#860). */}
+            <Hint>
+              <Link
+                href={integrationDoc(draft.type)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-ink-80"
+              >
+                How to connect {meta.label}
+              </Link>{" "}
+              says where to find its {meta.credentials === "apiKey" ? "address and key" : meta.credentials === "userPass" ? "address and sign-in" : "address"}.
+            </Hint>
             <div className="grid gap-4 @[520px]:grid-cols-2">
               <TextField
                 label="Name"

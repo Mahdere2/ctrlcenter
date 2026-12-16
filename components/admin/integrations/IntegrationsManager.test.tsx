@@ -709,6 +709,22 @@ describe("Integrations: connecting (#586)", () => {
     expect(screen.queryByRole("region", { name: "Connect a service" })).toBeNull();
   });
 
+  it("links to the service's documentation page once a service is picked (#860)", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Connect a service" }));
+    const editor = editorOf("Connect a service");
+    const select = within(editor).getByLabelText<HTMLSelectElement>(/^Service/);
+    const first = within(editor).getByRole("link", { name: /^How to connect / });
+    expect(first.getAttribute("href")).toBe(`https://boostctrl.github.io/ctrlcenter/integrations/${select.value}/`);
+
+    // It follows the picker: another service, another page.
+    await user.selectOptions(select, "sonarr");
+    expect(within(editor).getByRole("link", { name: "How to connect Sonarr" }).getAttribute("href")).toBe(
+      "https://boostctrl.github.io/ctrlcenter/integrations/sonarr/"
+    );
+  });
+
   it("puts its tile on a board from the Dashboard section, making the tile the first time (#588)", async () => {
     const user = userEvent.setup();
     const sent: { url: string; method: string; body: Record<string, unknown> }[] = [];
