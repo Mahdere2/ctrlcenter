@@ -8,7 +8,7 @@ export type ButtonVariant = "primary" | "ghost" | "danger" | "plain";
 
 // "md" is the standalone button; "sm" is the compact in-card action (the
 // "+ Add …" rows and card-level links), sized to sit inside a form flow
-// rather than end one; "icon" is a square one holding a single glyph, 44px
+// rather than end one, and 44px tall on a phone; "icon" is a square one holding a single glyph, 44px
 // so it is a fair target on a phone (the admin's menu button, #584); "wall"
 // is one to press from a step away on a wall tablet (the ambient view's Hold,
 // #905), its height and print following the screen.
@@ -23,7 +23,10 @@ export function buttonClasses(
   // square on Bold, pills on Soft — independent of the card radius.
   const geometry =
     size === "sm"
-      ? "px-3 py-1.5 text-xs"
+      ? // 44px tall on a phone, a fair target (#1082), by padding rather
+        // than min-height, so a link and a truncated label size alike;
+        // compact from md up.
+        "px-3 py-3.5 text-xs md:py-1.5"
       : size === "icon"
         ? "inline-flex h-11 w-11 shrink-0 items-center justify-center"
         : size === "wall"

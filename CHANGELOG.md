@@ -19,6 +19,10 @@ here.
   light and dark index are asked for once more when the icon set's server
   turns them down for a moment, as the icons themselves already were.
   (#1093)
+- **The admin's small buttons are easier to tap on a phone**: "New board",
+  "Board settings", the icon picker's "No icon" and "Upload image", the
+  Integrations page's All and Problems chips and the rest are now at least
+  44px tall on a phone, and as compact as before on a larger screen. (#1082)
 
 ## [3.7.1] - 2026-12-15
 
