@@ -404,11 +404,11 @@ export function Integrations() {
           count its free space and its containers.
         </P>
         <P>
-          Unraid&apos;s API doesn&apos;t list a disk with no device. So a
-          disk that&apos;s pulled, or drops off, isn&apos;t on its page: it
-          shows only as one that&apos;s gone from the list, and through
-          Unraid&apos;s own alert about it (&ldquo;Disk 3 in error
-          state&rdquo;), which the card shows while it&apos;s unread.
+          A disk that&apos;s pulled, or drops off, isn&apos;t in Unraid&apos;s
+          API&apos;s lists, so it isn&apos;t on its page. It reaches you
+          through Unraid&apos;s own alert about it (&ldquo;Disk N in error
+          state&rdquo;), which the card shows while it&apos;s unread, and
+          which the notification alert sends.
         </P>
         <P>
           With <strong>Allow actions from the dashboard</strong> on, its
@@ -787,13 +787,10 @@ export function Alerts() {
             alert, or a container stops with an error or fails its health
             check. Each notification is sent while it&apos;s unread, those
             already unread when you turn the switch on included, and is over
-            once it&apos;s archived in Unraid. A pulled disk isn&apos;t
-            listed by Unraid&apos;s API at all: the disk alert warns when one
-            it had seen listed is no longer listed, and Unraid&apos;s own
-            alert about it comes with the notification switch on. A disk
-            taken out on purpose warns the same way, and that&apos;s over
-            once its slot is filled again or the array is set up afresh with
-            New Config.
+            once it&apos;s archived in Unraid. A pulled disk isn&apos;t in
+            Unraid&apos;s API&apos;s lists, so the disk alert says nothing
+            of it: it reaches you as Unraid&apos;s own alert (&ldquo;Disk N
+            in error state&rdquo;), sent when the notification alert is on.
           </li>
           <li>
             <strong>Sonarr and Radarr:</strong> one of their health checks

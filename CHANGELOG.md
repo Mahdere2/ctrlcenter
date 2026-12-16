@@ -39,12 +39,13 @@ here.
   raised that are still unread. The card turns red, and says why, when the
   array isn't started, a disk is disabled, the wrong one or reports errors,
   the parity check finds errors, or an alert is unread, and each of those
-  can send you an alert, as can a disk Unraid stops listing, which is how a
-  pulled one shows. The Integrations page's Storage and Containers totals
-  count its free space and its containers. Once actions are allowed, start,
-  stop and restart its containers from its page or the search. It's built
-  from Unraid's documentation and published API schema, and hasn't yet
-  been tried against a running Unraid. (#1133)
+  can send you an alert. A pulled disk isn't in Unraid's API's lists: it
+  reaches you as Unraid's own alert ("Disk N in error state"), sent when
+  the notification alert is on. The Integrations page's Storage and
+  Containers totals count its free space and its containers. Once actions
+  are allowed, start, stop and restart its containers from its page or the
+  search. It's built from Unraid's documentation and published API schema,
+  and hasn't yet been tried against a running Unraid. (#1133)
 
 ### Changed
 

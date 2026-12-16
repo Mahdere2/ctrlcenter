@@ -19,9 +19,7 @@ Its card turns red, and says why, when the array isn't started, a disk is disabl
 
 ## What it can't see
 
-Unraid's API doesn't list a disk with no device. So a disk that's pulled, or drops off, isn't on its page: it shows only as one that's gone from the list, and through Unraid's own alert about it ("Disk 3 in error state"), which the card shows while it's unread and which comes as an alert with the notification switch on.
-
-The disk alert warns when a disk it had seen listed, or warned about, is no longer listed. A disk taken out on purpose warns the same way, and that's over once its slot is filled again or the array is set up afresh with New Config.
+A disk that's pulled, or drops off, isn't in Unraid's API's lists, so it isn't on its page, and the disk alert says nothing of it. It reaches you through Unraid's own alert about it ("Disk N in error state"), which the card shows while it's unread, and which is sent when the notification alert is on.
 
 ## If it won't connect
 
