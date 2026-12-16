@@ -88,17 +88,17 @@ describe("UnraidDetail (#1133)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data());
     expect(within(section("Array")).getByText("63% done · 187 MB/s")).toBeTruthy();
-    const notices = within(section("Notifications"));
-    expect(notices.getByText("Disk 2 has read errors: WDC_WD80 (sdc)")).toBeTruthy();
+    const notices = within(section("Alerts and warnings"));
+    expect(notices.getByText("Disk 2 has read errors")).toBeTruthy();
+    expect(notices.getByText("WDC_WD80 (sdc)")).toBeTruthy();
     expect(notices.getByText("Disk 1 is hot (51 C)")).toBeTruthy();
   });
 
   it("says when the alerts it counts are further back than it reads", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data({ notifications: { unread: { alert: 2, warning: 0, info: 1500, total: 1502 }, notices: [], complete: false } }));
-    const notices = within(section("Notifications"));
-    expect(notices.getByText(/further back than CtrlCenter reads/)).toBeTruthy();
-    expect(notices.getByText("None among the latest unread.")).toBeTruthy();
+    const notices = within(section("Alerts and warnings"));
+    expect(notices.getByText("None among the latest unread. The rest are in Unraid: archive them there once they're dealt with.")).toBeTruthy();
   });
 
   it("lists each disk with its trouble, its heat, or that it's spun down, by kind", () => {
@@ -109,7 +109,7 @@ describe("UnraidDetail (#1133)", () => {
     expect(within(disks.getByText("Disk 2").closest("li")!).getByText("12 errors")).toBeTruthy();
     expect(within(disks.getByText("Disk 1").closest("li")!).getByText("51°C")).toBeTruthy();
     expect(within(disks.getByText("Disk 3").closest("li")!).getByText("Spun down")).toBeTruthy();
-    expect(disks.getByText("1 disk with a problem.")).toBeTruthy();
+    expect(disks.getByText("1 parity, 3 data disks, 1 in pools; 1 disk with a problem.")).toBeTruthy();
   });
 
   it("lists the containers and the VMs", () => {
@@ -135,8 +135,67 @@ describe("UnraidDetail (#1133)", () => {
     );
     expect(screen.getByText("Too many disks are missing")).toBeTruthy();
     expect(screen.getByText("The array is stopped, so there's no space to count.")).toBeTruthy();
+    // Docker and the VMs run only with the array.
+    expect(screen.getByText("Docker starts with the array")).toBeTruthy();
+    expect(within(section("Containers")).getByText(/Docker starts with the array: start the array/)).toBeTruthy();
+    expect(within(section("VMs")).getByText(/VMs start with the array/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Allow actions from the dashboard" })).toBeNull();
+  });
+
+  it("says what Docker and the VM Manager didn't answer with the array started", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data({ containers: [], containerTotals: { running: 0, paused: 0, stopped: 0, unhealthy: 0, total: 0 }, unread: ["containers"], vms: null }));
     expect(within(section("Containers")).getByText(/Docker may be off/)).toBeTruthy();
     expect(within(section("VMs")).getByText(/the VM Manager may be off/)).toBeTruthy();
+  });
+
+  it("names the first problem on the Array tile, and counts what's paused, none, and the notices", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(
+      data({
+        containerTotals: { running: 1, paused: 1, stopped: 1, unhealthy: 0, total: 3 },
+        notifications: { unread: { alert: 0, warning: 0, info: 1, total: 1 }, notices: [], complete: true },
+      })
+    );
+    // Disk 2 has 12 errors.
+    expect(screen.getByText("Disk 2 has 12 errors").className).toContain("text-status-down");
+    expect(screen.getByText(/1 paused · 1 stopped/)).toBeTruthy();
+    expect(screen.getByText("None unread · 1 notice")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Alerts and warnings" })).toBeNull();
+  });
+
+  it("says when there are no containers, and no parity disk, without the actions hint", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(
+      data({
+        disks: [disk("disk1", "Disk 1", "data")],
+        parity: { status: "NEVER_RUN", running: false, paused: false, operation: "check", progress: null, errors: 0, startedAt: null, duration: null, speed: null },
+        containers: [],
+        containerTotals: { running: 0, paused: 0, stopped: 0, unhealthy: 0, total: 0 },
+      })
+    );
+    expect(screen.getByText("No containers")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Allow actions from the dashboard" })).toBeNull();
+    expect(screen.getByText("No parity disk protects the array")).toBeTruthy();
+    expect(screen.getByText("No parity disk: nothing to check")).toBeTruthy();
+  });
+
+  it("lists ten alerts and warnings, when each was raised, and counts the rest", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const at = Date.now() - 35 * 60_000;
+    const many = Array.from({ length: 14 }, (_, i) => ({ id: `n${i}`, level: "warning" as const, title: "", message: `Warning ${i}`, description: "", at }));
+    mount(data({ notifications: { unread: { alert: 0, warning: 14, info: 0, total: 14 }, notices: many, complete: true } }));
+    const list = within(section("Alerts and warnings"));
+    expect(list.getAllByText(/^Warning \d+$/)).toHaveLength(10);
+    expect(list.getAllByText("35m ago")).toHaveLength(10);
+    expect(list.getByText("4 more in Unraid.")).toBeTruthy();
+  });
+
+  it("keeps a disk's name and its device apart for a screen reader", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data());
+    const name = within(section("Disks")).getByText("Disk 1").closest("p")!;
+    expect(name.textContent).toBe("Disk 1 sdb");
   });
 
   it("is read-only until actions are on, and says where they're turned on", () => {

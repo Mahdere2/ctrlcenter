@@ -262,8 +262,9 @@ const NOTICE_GLYPH: Record<Tone, GlyphName> = {
 };
 
 // What a service reports about itself (health checks, alerts), most severe
-// first, each with its tone's icon and word.
-export function Notices({ items }: { items: { tone: Tone; label: string; message: string }[] }) {
+// first, each with its tone's icon and word, and a line under it where it
+// has one (when it was raised, what about: Unraid's, #1133).
+export function Notices({ items }: { items: { tone: Tone; label: string; message: string; detail?: string }[] }) {
   return (
     <ul className="divide-y divide-fg/[0.07]">
       {items.map((n, i) => (
@@ -271,7 +272,10 @@ export function Notices({ items }: { items: { tone: Tone; label: string; message
           <span className={`mt-0.5 shrink-0 ${TONE_TEXT[n.tone]}`}>
             <Glyph name={NOTICE_GLYPH[n.tone]} />
           </span>
-          <p className="min-w-0 flex-1 text-sm text-ink-80">{n.message}</p>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm text-ink-80">{n.message}</p>
+            {n.detail && <p className="mt-0.5 text-xs text-ink-50 [overflow-wrap:anywhere]">{n.detail}</p>}
+          </div>
           <Pill tone={n.tone}>{n.label}</Pill>
         </li>
       ))}

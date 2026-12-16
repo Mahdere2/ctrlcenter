@@ -1,7 +1,7 @@
 "use client";
 
 import type { UnraidContainer, UnraidDetail as UnraidDetailData, UnraidDisk, UnraidDiskKind, UnraidParity, UnraidVm } from "@/lib/services/unraid";
-import { OPERATION_NAMES, arrayStateWords, diskIssue, parityIssue } from "@/lib/services/unraid-health";
+import { OPERATION_NAMES, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, parityIssue, unraidProblemList } from "@/lib/services/unraid-health";
 import { formatBytes } from "@/lib/format";
 import { useNow } from "@/components/useNow";
 import { Button } from "@/components/admin/ui";
@@ -37,7 +37,9 @@ import { containerTone } from "./PortainerDetail";
 // Nothing is done to the VMs or the array from here.
 
 const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const plural = (n: number, w: string) => `${grouped(n)} ${w}${n === 1 ? "" : "s"}`;
+// Kept on one line: "26h 0m" wrapped between its parts on a phone.
+const NBSP = "\u00a0";
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // How full, as a tone: past 90% it's urgent, past 80% it needs a look.
@@ -55,13 +57,13 @@ function heat(d: UnraidDisk): { tone: Tone | undefined; ratio: number } {
 function uptimeLabel(secs: number): string {
   const d = Math.floor(secs / 86400);
   const h = Math.floor((secs % 86400) / 3600);
-  return d > 0 ? `${d}d ${h}h` : `${h}h ${Math.floor((secs % 3600) / 60)}m`;
+  return d > 0 ? `${d}d${NBSP}${h}h` : `${h}h${NBSP}${Math.floor((secs % 3600) / 60)}m`;
 }
 
 function durationLabel(secs: number): string {
   const h = Math.floor(secs / 3600);
   const m = Math.round((secs % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  return h > 0 ? `${h}h${NBSP}${m}m` : `${m}m`;
 }
 
 const VM_STATES: Record<string, { tone: Tone; label: string }> = {
@@ -78,6 +80,9 @@ const vmState = (v: UnraidVm) => VM_STATES[v.state] ?? { tone: "muted" as Tone, 
 
 const KIND_HEADINGS: Record<UnraidDiskKind, string> = { parity: "Parity", data: "Data", cache: "Pools" };
 
+// The notifications listed: the rest are counted, and read in Unraid.
+const NOTICES_SHOWN = 10;
+
 // The parity check in words: what it's doing or last did, how it went.
 function parityPill(p: UnraidParity): { tone: Tone; label: string } {
   if (p.running) return { tone: "info", label: "Running" };
@@ -88,9 +93,10 @@ function parityPill(p: UnraidParity): { tone: Tone; label: string } {
   return { tone: "muted", label: "Never run" };
 }
 
-function DiskRow({ disk: d }: { disk: UnraidDisk }) {
+function DiskRow({ disk: d, parity }: { disk: UnraidDisk; parity: UnraidParity }) {
   const h = heat(d);
-  const issue = diskIssue(d);
+  const issue = diskIssue(d, parity);
+  const state = diskState(d, parity);
   const usedRatio = d.fsSize && d.fsUsed !== null ? d.fsUsed / d.fsSize : null;
   const space =
     usedRatio !== null && d.fsSize
@@ -102,21 +108,25 @@ function DiskRow({ disk: d }: { disk: UnraidDisk }) {
       primary={
         <>
           {d.label}
-          {d.device && <span className="ml-2 font-mono text-[12px] text-ink-50">{d.device}</span>}
+          {/* A space, not only a margin: a screen reader ran "Disk 1sdc" together. */}
+          {d.device && (
+            <>
+              {" "}
+              <span className="ml-1 font-mono text-[12px] text-ink-50">{d.device}</span>
+            </>
+          )}
         </>
       }
       title={d.label}
       secondary={[d.size !== null ? formatBytes(d.size) : "", d.ssd ? "SSD" : "HDD", d.fsType, space].filter(Boolean).join(" · ")}
       trailing={
         <>
-          {d.problem ? (
-            <Pill tone="down">{capital(d.problem)}</Pill>
-          ) : d.errors > 0 ? (
-            <Pill tone="down">{plural(d.errors, "error")}</Pill>
-          ) : null}
+          {state ? <Pill tone="down">{state.pill}</Pill> : null}
+          {d.errors > 0 ? <Pill tone="down">{plural(d.errors, "error")}</Pill> : null}
+          {/* A disk that isn't there isn't spun down. */}
           {d.temperature !== null ? (
             <Pill tone={h.tone ?? "muted"}>{d.temperature}°C</Pill>
-          ) : d.spunDown ? (
+          ) : d.spunDown && d.device ? (
             <Pill tone="muted">Spun down</Pill>
           ) : null}
         </>
@@ -217,12 +227,17 @@ export default function UnraidDetail({
   const dataDisks = byKind("data");
   const parities = byKind("parity");
   const pools = byKind("cache");
+  const setUp = arraySetUp(a);
+  // Docker and the VMs run only while the array does.
+  const dockerOff = !a.started && unread("containers");
+  // What's wrong, first: the Array tile names it.
+  const problems = unraidProblemList(data);
   // A pool's space, which its first device reports for all of them.
   const poolsWithSpace = pools.filter((d) => d.fsSize && d.fsUsed !== null);
-  const troubled = data.disks.filter((d) => diskIssue(d) !== null).length;
+  const troubled = data.disks.filter((d) => diskIssue(d, p) !== null).length;
   const hottest = data.disks.reduce<UnraidDisk | null>((top, d) => (d.temperature !== null && (top === null || d.temperature > (top.temperature ?? 0)) ? d : top), null);
   const updates = data.containers.filter((c) => c.updateAvailable).length;
-  const pill = parityPill(p);
+  const pill = parities.length === 0 ? { tone: "muted" as Tone, label: "None" } : parityPill(p);
   const issue = parityIssue(p);
   const operation = OPERATION_NAMES[p.operation];
   // Space by data disk: the five fullest by name, the rest together, and
@@ -233,18 +248,31 @@ export default function UnraidDetail({
   // Problem containers first, then by name.
   const containers = [...data.containers].sort((x, y) => Number(y.health === "unhealthy") - Number(x.health === "unhealthy"));
   const notices = data.notifications.notices;
+  const listed = notices.slice(0, NOTICES_SHOWN);
+  const alerting = n.alert + n.warning;
+  const kinds = [
+    parities.length ? `${parities.length} parity` : "no parity disk",
+    plural(dataDisks.length, "data disk"),
+    pools.length ? `${pools.length} in pools` : null,
+  ].filter(Boolean);
+  // The containers running, as the chart's legend says it: none while the
+  // array is stopped, unknown while Docker doesn't answer.
+  const runningNow = !a.started ? 0 : unread("containers") ? undefined : t.running;
 
   return (
     <div className="flex flex-col gap-6">
       <StatGrid six>
         <Stat
           label="Array"
-          value={a.started ? "Started" : "Stopped"}
-          tone={a.started ? undefined : "down"}
+          value={a.started ? "Started" : setUp ? "Stopped" : "Not set up"}
+          tone={problems.length > 0 ? "down" : undefined}
           hint={
-            a.started
-              ? `${plural(dataDisks.length, "data disk")} · ${parities.length} parity`
-              : capital(arrayStateWords(a.state).replace(/^Stopped(: )?/, "")) || "Start it in Unraid"
+            problems.length > 0
+              ? // The first thing wrong, in the status colour (#1133's try-out).
+                <span className="text-status-down">{problems[0].line}</span>
+              : a.started
+                ? `${plural(dataDisks.length, "data disk")} · ${parities.length ? `${parities.length} parity` : "no parity"}`
+                : capital(arrayStateWords(a.state).replace(/^(Stopped|Not set up yet|Not started yet)(: )?/, "")) || "Start it in Unraid"
           }
         />
         <Stat
@@ -258,40 +286,51 @@ export default function UnraidDetail({
           value={p.running || p.paused ? `${p.progress ?? 0}%` : pill.label}
           tone={issue ? "down" : undefined}
           hint={
-            p.running
-              ? [p.speed !== null ? `${p.speed} MB/s` : null, p.errors ? plural(p.errors, "error") + " so far" : null].filter(Boolean).join(" · ") || "Running"
-              : p.paused
-                ? "Paused"
-                : p.startedAt !== null && now !== null
-                  ? `Last ${ago(p.startedAt, now)}${p.duration ? `, took ${durationLabel(p.duration)}` : ""}`
-                  : undefined
+            parities.length === 0 && !(p.running || p.paused)
+              ? "No parity disk protects the array"
+              : p.running
+                ? [p.speed !== null ? `${p.speed} MB/s` : null, p.errors ? plural(p.errors, "error") + " so far" : null].filter(Boolean).join(" · ") || "Running"
+                : p.paused
+                  ? "Paused"
+                  : p.startedAt !== null && now !== null
+                    ? `Last ${ago(p.startedAt, now)}${p.duration ? `, took ${durationLabel(p.duration)}` : ""}`
+                    : undefined
           }
           visual={p.running || p.paused ? <UsageBar ratio={(p.progress ?? 0) / 100} tone="info" /> : undefined}
         />
         <Stat
           label="Containers"
           value={unread("containers") ? "—" : t.running}
-          unit={unread("containers") ? undefined : `of ${t.total}`}
+          unit={unread("containers") || t.total === 0 ? undefined : `of ${t.total}`}
           tone={t.unhealthy > 0 ? "down" : undefined}
           hint={
-            unread("containers")
-              ? "Docker didn't answer"
-              : [t.unhealthy ? `${t.unhealthy} unhealthy` : null, t.stopped ? `${t.stopped} stopped` : null, updates ? plural(updates, "update") : null]
-                  .filter(Boolean)
-                  .join(" · ") || "All running"
+            dockerOff
+              ? "Docker starts with the array"
+              : unread("containers")
+                ? "Docker didn't answer"
+                : t.total === 0
+                  ? "No containers"
+                  : [
+                      t.unhealthy ? `${t.unhealthy} unhealthy` : null,
+                      t.paused ? `${t.paused} paused` : null,
+                      t.stopped ? `${t.stopped} stopped` : null,
+                      updates ? plural(updates, "update") : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "All running"
           }
         />
         <Stat
-          label="Notifications"
-          value={unread("notifications") ? "—" : n.alert + n.warning}
+          label="Alerts and warnings"
+          value={unread("notifications") ? "—" : alerting}
           tone={n.alert > 0 ? "down" : n.warning > 0 ? "warn" : undefined}
           hint={
             unread("notifications")
               ? "Couldn't be read"
-              : n.alert + n.warning > 0
+              : alerting > 0
                 ? [n.alert ? plural(n.alert, "alert") : null, n.warning ? plural(n.warning, "warning") : null].filter(Boolean).join(" · ") + " unread"
                 : n.info > 0
-                  ? `${n.info} unread, none a warning`
+                  ? `None unread · ${plural(n.info, "notice")}`
                   : "None unread"
           }
         />
@@ -314,33 +353,38 @@ export default function UnraidDetail({
           },
           {
             title: "Containers running",
-            metrics: [{ key: "containers", label: "Running", color: 3, now: unread("containers") ? undefined : t.running }],
+            metrics: [{ key: "containers", label: "Running", color: 3, now: runningNow }],
             format: count,
           },
         ]}
       />
 
-      {n.alert + n.warning > 0 && (
+      {alerting > 0 && (
         <Section
-          title="Notifications"
-          count={n.alert + n.warning}
+          title="Alerts and warnings"
+          count={alerting}
           description={
-            notices.length < n.alert + n.warning
-              ? `${notices.length > 0 ? `The latest ${notices.length}: the` : "The"} rest are further back than CtrlCenter reads. See them in Unraid, and archive them once they're dealt with.`
+            listed.length < alerting
+              ? `${listed.length > 0 ? `The latest ${listed.length}, alerts first.` : "None among the latest unread."} The rest are in Unraid: archive them there once they're dealt with.`
               : "Unread, alerts first. Archive them in Unraid once they're dealt with."
           }
           flush
         >
-          {notices.length > 0 ? (
-            <Notices
-              items={notices.map((x) => ({
-                tone: x.level === "alert" ? "down" : "warn",
-                label: x.level === "alert" ? "Alert" : "Warning",
-                message: x.description ? `${x.message}: ${x.description}` : x.message,
-              }))}
-            />
-          ) : (
-            <EmptyRow>None among the latest unread.</EmptyRow>
+          {listed.length > 0 && (
+            <>
+              <Notices
+                items={listed.map((x) => ({
+                  tone: x.level === "alert" ? "down" : "warn",
+                  label: x.level === "alert" ? "Alert" : "Warning",
+                  message: x.message,
+                  // When Unraid raised it, and what about.
+                  detail: [x.at !== null && now !== null ? ago(x.at, now) : null, x.description || null].filter(Boolean).join(" · ") || undefined,
+                }))}
+              />
+              {alerting > listed.length && (
+                <p className="border-t border-fg/[0.07] px-5 py-3 text-xs text-ink-50">{grouped(alerting - listed.length)} more in Unraid.</p>
+              )}
+            </>
           )}
         </Section>
       )}
@@ -368,7 +412,11 @@ export default function UnraidDetail({
             />
           ) : (
             <p className="py-6 text-center text-sm text-ink-50">
-              {a.started ? "Unraid didn't report the array's space." : "The array is stopped, so there's no space to count."}
+              {a.started
+                ? "Unraid didn't report the array's space."
+                : setUp
+                  ? "The array is stopped, so there's no space to count."
+                  : "No array yet, so there's no space to count."}
             </p>
           )}
         </Section>
@@ -376,14 +424,10 @@ export default function UnraidDetail({
         <Section title="Array" flush>
           <List>
             <Row
-              leading={<GlyphBubble name="server" tone={a.started ? "muted" : "down"} />}
+              leading={<GlyphBubble name="server" tone={a.started || !setUp ? "muted" : "down"} />}
               primary="Array"
-              secondary={
-                a.started
-                  ? `${plural(dataDisks.length, "data disk")}, ${plural(parities.length, "parity disk")}${pools.length ? `, ${plural(pools.length, "pool device")}` : ""}`
-                  : arrayStateWords(a.state)
-              }
-              trailing={<Pill tone={a.started ? "up" : "down"}>{a.started ? "Started" : "Stopped"}</Pill>}
+              secondary={a.started ? `${capital(kinds.join(", "))}` : arrayStateWords(a.state)}
+              trailing={<Pill tone={a.started ? "up" : setUp ? "down" : "muted"}>{a.started ? "Started" : setUp ? "Stopped" : "Not set up"}</Pill>}
             />
             <Row
               leading={<GlyphBubble name="pulse" tone={issue ? "down" : p.running ? "info" : "muted"} />}
@@ -393,15 +437,17 @@ export default function UnraidDetail({
                   ? [`${p.progress ?? 0}% done`, p.speed !== null ? `${p.speed} MB/s` : null, p.startedAt !== null && now !== null ? `started ${ago(p.startedAt, now)}` : null, p.errors ? `${plural(p.errors, "error")} so far` : null]
                       .filter(Boolean)
                       .join(" · ")
-                  : p.status === "NEVER_RUN"
-                    ? "Never run on this array"
-                    : [
-                        p.startedAt !== null && now !== null ? `Last ${ago(p.startedAt, now)}` : null,
-                        p.duration ? `took ${durationLabel(p.duration)}` : null,
-                        issue ?? (p.errors === 0 ? "no errors" : null),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
+                  : parities.length === 0
+                    ? "No parity disk: nothing to check"
+                    : p.status === "NEVER_RUN"
+                      ? "Never run on this array"
+                      : [
+                          p.startedAt !== null && now !== null ? `Last ${ago(p.startedAt, now)}` : null,
+                          p.duration ? `took ${durationLabel(p.duration)}` : null,
+                          issue ?? (p.errors === 0 ? "no errors" : null),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
               }
               trailing={<Pill tone={pill.tone}>{pill.label}</Pill>}
               below={p.running || p.paused ? <UsageBar ratio={(p.progress ?? 0) / 100} tone="info" /> : undefined}
@@ -432,11 +478,13 @@ export default function UnraidDetail({
         </Section>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* Each column as tall as it is: the Disks card stretched to the
+          containers' height, with a screenful of nothing in it. */}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <Section
           title="Disks"
           count={data.disks.length}
-          description={troubled > 0 ? `${plural(troubled, "disk")} with a problem.` : "Each as Unraid reports it."}
+          description={data.disks.length > 0 ? `${capital(kinds.join(", "))}${troubled > 0 ? `; ${plural(troubled, "disk")} with a problem` : ""}.` : undefined}
           flush
         >
           {data.disks.length > 0 ? (
@@ -447,7 +495,7 @@ export default function UnraidDetail({
                     <h3 className="bg-fg/[0.02] px-5 py-1.5 text-[11px] font-medium tracking-wide text-ink-50 uppercase">{KIND_HEADINGS[kind]}</h3>
                     <List>
                       {byKind(kind).map((d) => (
-                        <DiskRow key={d.id} disk={d} />
+                        <DiskRow key={d.id} disk={d} parity={p} />
                       ))}
                     </List>
                   </div>
@@ -455,16 +503,18 @@ export default function UnraidDetail({
               )}
             </div>
           ) : (
-            <EmptyRow>Unraid didn&apos;t report its disks.</EmptyRow>
+            // Unraid's API lists the disks assigned to the array or a pool.
+            <EmptyRow>No disks are assigned to the array or a pool yet.</EmptyRow>
           )}
         </Section>
 
         <div className="flex min-w-0 flex-col gap-6">
           <Section
             title="Containers"
-            count={t.total}
+            count={unread("containers") ? undefined : t.total}
             description={
-              actionsAllowed ? (
+              // Nothing to act on with none listed, or Docker off.
+              unread("containers") || t.total === 0 ? undefined : actionsAllowed ? (
                 "Start, stop or restart a container."
               ) : (
                 // The switch is in its settings, at Page and tile (#988).
@@ -473,7 +523,9 @@ export default function UnraidDetail({
             }
             flush
           >
-            {unread("containers") ? (
+            {dockerOff ? (
+              <EmptyRow>Docker starts with the array: start the array to run its containers.</EmptyRow>
+            ) : unread("containers") ? (
               <EmptyRow>Unraid didn&apos;t list its containers: Docker may be off, or the API key can&apos;t read them.</EmptyRow>
             ) : containers.length > 0 ? (
               <>
@@ -502,7 +554,11 @@ export default function UnraidDetail({
 
           <Section title="VMs" count={data.vms?.length} flush>
             {data.vms === null ? (
-              <EmptyRow>Unraid didn&apos;t list its VMs: the VM Manager may be off, or the API key can&apos;t read them.</EmptyRow>
+              <EmptyRow>
+                {a.started
+                  ? "Unraid didn't list its VMs: the VM Manager may be off, or the API key can't read them."
+                  : "VMs start with the array: start the array to run them."}
+              </EmptyRow>
             ) : data.vms.length > 0 ? (
               <List>
                 {data.vms.map((v) => {
