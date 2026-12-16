@@ -1625,7 +1625,9 @@ export function unraidRoot(actions = actionState(), now = Date.now()) {
     return container(row);
   };
   const notices = UNRAID_NOTICES.map(([importance, ago, title, subject, description], i) => ({
-    id: unraidId(`${Math.floor((now - ago * MIN) / 1000)}_notice_${i}.notify`),
+    // Its file's name, as Unraid's ids are: the same at every reading, as
+    // the alert that pairs a warning with its clearing needs (#1133).
+    id: unraidId(`${title.replace(/\W+/g, "_")}_${i}.notify`),
     title,
     subject,
     description,

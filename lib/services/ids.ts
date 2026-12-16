@@ -443,7 +443,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
       {
         id: "notification",
         label: "Unraid raises a notification",
-        hint: "Its own notifications at warning or alert, while they're unread, such as a disk running hot. Cleared when it's archived in Unraid.",
+        hint: "Each of its own notifications at warning or alert while it's unread, such as a disk running hot, those already unread when you turn this on included. Cleared when it's archived in Unraid.",
       },
       {
         id: "container",

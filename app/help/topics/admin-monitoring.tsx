@@ -769,8 +769,10 @@ export function Alerts() {
             <strong>Unraid:</strong> the array isn&apos;t started, a disk is
             disabled, missing or reports errors, a parity check finds errors
             or fails, Unraid raises a notification at warning or alert, or a
-            container stops with an error or fails its health check. A
-            notification is over once it&apos;s archived in Unraid.
+            container stops with an error or fails its health check. Each
+            notification is sent while it&apos;s unread, those already
+            unread when you turn the switch on included, and is over once
+            it&apos;s archived in Unraid.
           </li>
           <li>
             <strong>Sonarr and Radarr:</strong> one of their health checks

@@ -7,7 +7,8 @@ import { SERVICE_IDS, SERVICE_META, alertConditionsOn } from "./services/ids";
 import type { MonitorEntry } from "./monitor";
 import type { LiteSnapshot } from "./services/lite";
 import type { TruenasSnapshot } from "./services/truenas";
-import type { UnraidContainer, UnraidDisk, UnraidNotice, UnraidSnapshot } from "./services/unraid";
+import { getUnraidSnapshot, type UnraidContainer, type UnraidDisk, type UnraidNotice, type UnraidSnapshot } from "./services/unraid";
+import { FAKE_KEY, startFakeServices } from "../scripts/fake-services.mjs";
 import type { ArrSnapshot } from "./services/arr";
 import type { QbittorrentSnapshot } from "./services/qbittorrent";
 import type { UnifiSnapshot } from "./services/unifi";
@@ -956,6 +957,66 @@ describe("checkIntegrationAlerts, the other types", () => {
       serve({ 1: [ok("web")] });
       await checkIntegrationAlerts(ptr, [snap(5, [endpoint(1, "local", 1, 0)])]);
       expect(await sent()).toEqual(["cleared: container web is running normally again"]);
+    });
+  });
+
+  // #1133's try-out: notifications already unread when the switch went on
+  // were never sent. Each is sent, whenever Unraid raised it: nothing goes
+  // by its time, so one raised while CtrlCenter was down, or Unraid out of
+  // reach, is sent at the next reading.
+  describe("Unraid (#1133)", () => {
+    const tower = config([{ id: "tower", type: "unraid", url: "http://tower.lan", apiKey: "k", alertOn: ["notification"] }]);
+    const notice = (id: string, level: UnraidNotice["level"], message: string, at: number | null): UnraidNotice => ({ id, level, title: "", message, description: "", at });
+    const snap = (at: number, notices: UnraidNotice[]): MonitorEntry =>
+      entry<UnraidSnapshot>("tower", "unraid", at, {
+        array: { state: "STARTED", started: true, size: null, used: null, free: null, usedRatio: null },
+        disks: [],
+        parity: { status: "COMPLETED", running: false, paused: false, operation: "check", progress: null, errors: 0, startedAt: null, duration: null, speed: null },
+        containers: [],
+        containerTotals: { running: 0, paused: 0, stopped: 0, unhealthy: 0, total: 0 },
+        notifications: {
+          unread: { alert: notices.filter((n) => n.level === "alert").length, warning: notices.filter((n) => n.level === "warning").length, info: 0, total: notices.length },
+          notices,
+          complete: true,
+        },
+      });
+    const DAY = 86_400_000;
+    const old = [
+      notice("a1", "alert", "Disk 4 has read errors", Date.now() - 3 * DAY),
+      notice("a2", "alert", "Disk 3 is disabled", Date.now() - DAY),
+      notice("w1", "warning", "Disk 2 is hot (51 C)", Date.now() - 2 * 3_600_000),
+      notice("w2", "warning", "Disk 2 is high on usage (91%)", null),
+    ];
+
+    it("sends what's already unread when the switch goes on, whenever Unraid raised it", async () => {
+      await checkIntegrationAlerts(tower, [snap(1, old)]);
+      expect(await sent()).toEqual([]);
+      await checkIntegrationAlerts(tower, [snap(2, old)]);
+      expect(await sent()).toEqual([
+        "warning: Disk 4 has read errors; Disk 3 is disabled; Disk 2 is hot (51 C); Disk 2 is high on usage (91%)",
+      ]);
+      // One raised while CtrlCenter was down, hours before it's read.
+      await restart();
+      const late = notice("w3", "warning", "Parity check found 3 errors", Date.now() - 5 * 3_600_000);
+      await checkIntegrationAlerts(tower, [snap(3, [...old, late])]);
+      await checkIntegrationAlerts(tower, [snap(4, [...old, late])]);
+      expect(await sent()).toEqual(["warning: Parity check found 3 errors"]);
+      // Archived in Unraid: over.
+      await checkIntegrationAlerts(tower, [snap(5, old)]);
+      expect(await sent()).toEqual(["cleared: archived in Unraid: Parity check found 3 errors"]);
+    });
+
+    it("reads the sample Unraid's notifications as the same ones each time", async () => {
+      const server = await startFakeServices();
+      try {
+        const cfg = { url: `${server.base}/unraid`, apiKey: FAKE_KEY };
+        await checkIntegrationAlerts(tower, [entry<UnraidSnapshot>("tower", "unraid", 1, await getUnraidSnapshot(cfg))]);
+        await new Promise((r) => setTimeout(r, 1100));
+        await checkIntegrationAlerts(tower, [entry<UnraidSnapshot>("tower", "unraid", 2, await getUnraidSnapshot(cfg))]);
+        expect(await sent()).toEqual([expect.stringMatching(/^warning: Disk 4 has read errors; Disk 2 is hot \(51 C\); Disk 2 is high on usage \(91%\)$/)]);
+      } finally {
+        await server.close();
+      }
     });
   });
 
