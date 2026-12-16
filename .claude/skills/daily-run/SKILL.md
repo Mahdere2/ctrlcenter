@@ -35,14 +35,34 @@ the repository and on GitHub: issues, labels, milestones, comments.
 
 ## 1. Set up
 
-- Node 24.17 or later (`node -v`; if older, `nvm install 24` or the
-  environment's equivalent), then `npm ci`, which also wires the git hooks
-  that check each commit message.
-- Chromium for the smoke tests: `npx playwright-core install chromium`, or
-  set `CHROMIUM_PATH` to a Chromium already on the machine (look under
-  `/opt/pw-browsers`). The WebKit smoke runs in CI only.
+- **In the cloud, the session's start did the setup**
+  (`.claude/hooks/session-start.sh`): its one line at the top of the
+  session says what it set. Node 24.17 or later first on `PATH`,
+  `CHROMIUM_PATH` at the preinstalled Chromium, the clone's whole history
+  (it starts shallow, which made `git pull` refuse and merges conflict
+  where nothing did), and `npm ci`, which also wires the git hooks that
+  check each commit message. Check `node -v`, and move on.
+- Without that line, or where it says something failed, do it by hand.
+  Each command starts a new shell, so put `export
+  PATH=/opt/node24/bin:$PATH` at the start of every one (nvm isn't there);
+  `CHROMIUM_PATH` is `/opt/pw-browsers/chromium-*/chrome-linux64/chrome`;
+  then `git fetch --unshallow origin` and `npm ci`. Elsewhere, Node 24.17
+  or later and `npx playwright-core install chromium`. The WebKit smoke
+  runs in CI only.
+- A worktree (a subagent's, an outside pull request's) needs its own
+  `npm ci`, about 20 seconds: the build can't find Next through a
+  symlinked `node_modules`.
 - Work on `develop` itself (`git checkout develop && git pull --ff-only`),
   not on a branch of your own.
+- **Our own unfinished work first.** A session of the maintainer's can
+  leave its work in an open pull request from `boostctrl` (a `claude/…`
+  branch), often with a list of what's still to do, and a run can leave a
+  `wip/<issue>` branch (step 2.8)
+  (`gh api "repos/boostctrl/ctrlcenter/pulls?state=open&per_page=100" --jq '.[] | select(.user.login == "boostctrl") | "\(.number) \(.head.ref) \(.title)"'`).
+  Read what each holds before anything else, so nothing in it is done
+  twice: December 15's run made #1106's change again while #1092 already
+  held it. Land one only when its description says the runs may;
+  otherwise leave it, and name it under Waiting on you.
 - `gh api repos/boostctrl/ctrlcenter --jq .full_name`. Without a working
   `gh`, do the code work and say in the report what you couldn't see.
   Cloud sessions reach GitHub through `gh api` only (`gh pr`, `gh issue`,
@@ -58,8 +78,14 @@ fixes the environment.
 With `R=repos/boostctrl/ctrlcenter`:
 
 1. **CI on `develop`**
-   (`gh api "$R/actions/runs?branch=develop&per_page=5" --jq '.workflow_runs[] | "\(.name) \(.head_sha[0:7]) \(.status) \(.conclusion)"'`).
-   If the latest CI run failed, fixing it comes before anything else.
+   (`node scripts/wait-ci.mjs origin/develop --branch develop --max 1`:
+   how CI's own last run on it ended, and for a failure, each failed job's
+   step and the lines that say why). If it failed, fixing it comes before
+   anything else. When only steps that set up the runner failed
+   (installing a browser, `npm ci`), the script says so and gives the
+   command to re-run the failed jobs: re-run them once, and look at the
+   code only if they fail again (December 16's `develop` went red on a
+   package mirror's 403).
 2. **The nightly**
    (`gh api "$R/actions/workflows/nightly.yml/runs?per_page=10" --jq '.workflow_runs[] | "\(.id) \(.event) \(.head_sha[0:7]) \(.conclusion) \(.created_at)"'`).
    It starts after each CI run on `develop` and builds only the day's first
@@ -143,21 +169,33 @@ no tracker, the order the table names them), and for each:
    (a config key, a file format) or can't be undone, write the proposal in
    the issue, label it `needs-maintainer`, and take the next issue.
 3. Build it with the project skills (land, visual-verify, new-widget,
-   new-scene) and run the full quality gate. Then, before anything is
-   pushed:
+   new-scene), checking it as you go with lint, typecheck and the tests.
+   Then, before anything is pushed:
    - **A larger change is reviewed first** (a few hundred lines, or a new
      engine, file format, service client or anything near sign-in): run
-     the code-review skill over the whole diff, fix what it finds, and run
-     the gate again. What reaches `develop` is the reviewed change, never
-     the draft with its fixes following it in a later push (#755 landed
-     a 2,500-line engine fourteen minutes ahead of its review's fixes).
+     the code-review skill over the whole diff and fix what it finds.
+     What reaches `develop` is the reviewed change, never the draft with
+     its fixes following it in a later push (#755 landed a 2,500-line
+     engine fourteen minutes ahead of its review's fixes).
+   - **Then the whole quality gate, once**, on what you'll push, after
+     the review's fixes and never before them as well. On a cloud
+     machine (four cores), lint, typecheck, the tests and the build take
+     about 5 minutes and fit one command. The smoke, in one shard, takes
+     about 16, longer than a command's 10. So start it in the background
+     with its output to a file (`npm run smoke > /tmp/smoke.log 2>&1`),
+     get on with what doesn't change the code (the next issue's reading,
+     the report), and read the file's end when it wakes you.
    - **Every commit pushed builds on its own.** The nightly, a release
      and a later bisect can land on any one of them. When a change spans
-     several commits, check each one (`git rebase -x "npm run typecheck
-     && npm run build" <base>`), and push them together, once the gate
-     has passed on the last. A commit that relies on a file a later one
-     removes, or adds, is reordered or folded in first (16994cf failed
-     its build on a file its successor deleted).
+     several commits, type-check each one in a worktree of its own
+     (`git rebase -x "npx tsc --noEmit" <base>`, which is quick after the
+     first as it's incremental), and build the last and each that adds,
+     deletes or renames a file (`git show --name-status --diff-filter=ADR
+     <commit>` lists them): that's how 16994cf failed its build, on a file
+     its successor deleted. Building every commit of a long series takes
+     hours, so don't. A commit that relies on a file a later one removes,
+     or adds, is reordered or folded in first. Push them together, once
+     the gate has passed on the last.
 
    - **A new or changed feature is tried** with the try-out skill, and what
      it finds is fixed, before it's pushed (#848).
@@ -199,11 +237,12 @@ no tracker, the order the table names them), and for each:
        never any other branch.
      Then review it yourself: the diff with the code-review skill, and the
      pictures. Fix what's wrong, and land it on `develop`.
-   - **Wait for CI in the foreground**: one command that polls until the
-     run finishes, capped at 20 minutes, not a background task. Each time
-     a background task or subagent finishes, it wakes the run, which then
-     reads its whole context again, and that is a large share of a run's
-     usage.
+   - **Wait for CI in the foreground**:
+     `node scripts/wait-ci.mjs --branch develop` waits up to 9 minutes (a
+     command stops at 10) and exits 3 if CI is still going: run it again.
+     CI takes about 6. Not a background task: each time a background task
+     or subagent finishes, it wakes the run, which then reads its whole
+     context again, and that is a large share of a run's usage.
 4. Anything found along the way and not fixed gets an issue. A small,
    self-contained one that nothing this week needs goes to Backlog with
    `later: good first issue`, never `good first issue` itself: triage

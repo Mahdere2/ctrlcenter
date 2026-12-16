@@ -35,8 +35,12 @@ what it needs lives in the repository and on GitHub.
 
 ## 1. Set up
 
-As the daily-run skill's step 1: Node, `npm ci`, a Chromium for the
-smoke tests, and a working `gh api`. With `R=repos/boostctrl/ctrlcenter`.
+As the daily-run skill's step 1: in the cloud, the session's start set up
+Node, `CHROMIUM_PATH`, the whole history and `npm ci` (its line at the
+top says so). Then a working `gh api`. With `R=repos/boostctrl/ctrlcenter`.
+The history matters here: in a shallow clone, merging `develop` into a
+pull request finds two bases and conflicts in files nobody touched (27
+and 43 of them, on December 15).
 
 ## 2. Which
 
@@ -70,11 +74,18 @@ CLAUDE.md's thorough review, each step:
    another pull request of theirs carries commits that aren't its own:
    review its own, and ask them to start it from `develop`.
 2. **Run it as it would land**, merged with today's `develop`:
-   `git fetch origin pull/N/head:pr-N`, a worktree of it,
-   `git merge origin/develop`, then the quality gate, and `npm run look`
-   for anything people see. Leave out what the security rule above says
-   not to run. GitHub doesn't tell a session when a fork's CI finishes:
-   look.
+   `git fetch origin pull/N/head:pr-N`, a worktree of it, `npm ci` there
+   (the build can't find Next through a symlinked `node_modules`), and
+   `git merge origin/develop`: a real merge, not a patch of its diff.
+   Then lint, typecheck and the tests. The build, the smoke and
+   `npm run look` (for anything people see, the Help's words included)
+   are what an approval needs: run them once the review would approve
+   it, not for one you'll send back, which is run again when it returns.
+   Smoke takes most of a run (16 minutes with one shard on a cloud
+   machine), so start one pull request's while you read the next. Leave
+   out what the security rule above says not to run. GitHub doesn't tell
+   a session when a fork's CI finishes: `node scripts/wait-ci.mjs
+   <head sha>` waits for it (exit 3: still going, run it again).
 3. **The code-review skill at `xhigh`** on that merge.
 4. **What it could reach or run**: a dependency, a network call, a script
    or install hook, a workflow, anything minified or obfuscated.

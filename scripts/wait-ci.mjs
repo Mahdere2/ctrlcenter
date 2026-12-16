@@ -1,0 +1,124 @@
+// Wait for CI on a commit, within one command's time.
+//
+//   node scripts/wait-ci.mjs [<commit>] [--branch <name>] [--max <seconds>]
+//
+// Looks at CI's own runs on the commit (HEAD by default): the ci.yml
+// workflow's, not every workflow's, which the Assign workflow's runs crowd
+// out (#1106). --branch narrows them to one branch's. It checks every 20
+// seconds for at most --max seconds, 540 by default: a command stops at 10
+// minutes, and CI takes about 6. Exits:
+//   0  CI passed
+//   1  CI failed: each failed job, the step it failed at, and the lines of
+//      its log that say why. A step that sets up the machine (checkout,
+//      npm ci, installing a browser) failing is the runner, not the code:
+//      re-run the failed jobs once before looking further.
+//   3  still running, or not started yet: run it again
+//
+// So a run waits in the foreground, a few minutes at a time, and isn't woken
+// by a background task (daily-run skill, step 4).
+import { execFileSync } from "node:child_process";
+
+const REPO = "repos/boostctrl/ctrlcenter";
+
+// The run to go by: the newest of CI's own runs on the commit.
+export function pickRun(runs, branch) {
+  const ours = runs
+    .filter((r) => r.path === ".github/workflows/ci.yml" && (!branch || r.head_branch === branch))
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  return ours[0] ?? null;
+}
+
+// Steps that set up the runner rather than test the code: when one of these
+// fails, the code wasn't reached.
+export function isSetupStep(name) {
+  return /^(Set up job|Run actions\/checkout|Run actions\/setup-node|Run npm ci|Run npx playwright-core install|Post |Complete job)/.test(name ?? "");
+}
+
+// The lines of a job's log that say why it failed, without timestamps and
+// colours: test and check failures, TypeScript and build errors, and the
+// runner's own errors, at most `max` of them; the log's last lines if none
+// match.
+export function whyFailed(log, max = 25) {
+  const lines = String(log)
+    .split("\n")
+    .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "").replace(/\x1b\[[0-9;]*m/g, "").trimEnd());
+  const telling = /(^|\s)(FAIL|✗|×)\s|error TS\d+|\bError:|^E: |Type error|Failed to compile|##\[error\]|AssertionError|expected .+ to /;
+  const hits = lines.filter((l) => telling.test(l) && !/^##\[error\]Process completed with exit code/.test(l));
+  const picked = hits.length ? hits : lines.filter((l) => l && !l.startsWith("##[")).slice(-max);
+  return [...new Set(picked)].slice(0, max);
+}
+
+const gh = (path, json = true) => {
+  const out = execFileSync("gh", ["api", path], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  return json ? JSON.parse(out) : out;
+};
+const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
+
+function failures(run) {
+  const jobs = gh(`${REPO}/actions/runs/${run.id}/jobs?per_page=100`).jobs;
+  let setupOnly = true;
+  // Jobs that failed for the same reason (a type error fails the build in
+  // every smoke shard) are said once.
+  const byWhy = new Map();
+  for (const job of jobs.filter((j) => j.conclusion === "failure" || j.conclusion === "timed_out")) {
+    const step = (job.steps ?? []).find((s) => s.conclusion === "failure");
+    if (!step || !isSetupStep(step.name)) setupOnly = false;
+    let why;
+    try {
+      why = whyFailed(gh(`${REPO}/actions/jobs/${job.id}/logs`, false)).map((l) => (l.length > 300 ? `${l.slice(0, 300)}…` : l));
+    } catch {
+      why = ["(its log couldn't be read)"];
+    }
+    const key = why.join("\n");
+    if (!byWhy.has(key)) byWhy.set(key, []);
+    byWhy.get(key).push(`${job.name}${step ? ` at "${step.name}"` : ""} ${job.html_url}`);
+  }
+  for (const [why, where] of byWhy) {
+    console.log(`\nFAIL  ${where.join("\n      ")}`);
+    for (const line of why.split("\n")) console.log(`      ${line}`);
+  }
+  if (setupOnly)
+    console.log(
+      `\nOnly steps that set up the runner failed: re-run the failed jobs once (gh api -X POST ${REPO}/actions/runs/${run.id}/rerun-failed-jobs), then wait again.`
+    );
+}
+
+async function main(args) {
+  let sha = "HEAD";
+  let branch = null;
+  let max = 540;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--branch") branch = args[++i];
+    else if (args[i] === "--max") max = Number(args[++i]);
+    else sha = args[i];
+  }
+  // A pull request's head may not be in this clone: a whole commit id is
+  // taken as it is.
+  if (!/^[0-9a-f]{40}$/.test(sha)) sha = execFileSync("git", ["rev-parse", sha], { encoding: "utf8" }).trim();
+  const short = sha.slice(0, 7);
+  const until = Date.now() + max * 1000;
+  for (;;) {
+    const run = pickRun(gh(`${REPO}/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=20`).workflow_runs, branch);
+    if (run?.status === "completed") {
+      const attempt = run.run_attempt > 1 ? ` (attempt ${run.run_attempt})` : "";
+      if (run.conclusion === "success") {
+        console.log(`ok    CI passed on ${short}${attempt}: ${run.html_url}`);
+        return 0;
+      }
+      console.log(`FAIL  CI ${run.conclusion} on ${short}${attempt}: ${run.html_url}`);
+      failures(run);
+      return 1;
+    }
+    if (Date.now() >= until) {
+      console.log(
+        run
+          ? `wait  CI on ${short} is still ${run.status} after ${max} s: run this again. ${run.html_url}`
+          : `wait  CI hasn't started on ${short} after ${max} s: run this again (was ${short} pushed?)`
+      );
+      return 3;
+    }
+    await sleep(Math.min(20, Math.max(1, (until - Date.now()) / 1000)));
+  }
+}
+
+if (import.meta.filename === process.argv[1]) process.exit(await main(process.argv.slice(2)));

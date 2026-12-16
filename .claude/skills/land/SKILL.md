@@ -52,8 +52,9 @@ the steps that get dropped at the end of a long, complex task.
 7. **Push and confirm.** Before pushing, `node scripts/claims.mjs --pulls`
    names the open outside pull requests the push would make conflict
    (#1078): bring them up to date, or say which in the report for the
-   contributions run. Push `develop`, then check CI on the commit you
-   pushed:
-   `gh api "repos/boostctrl/ctrlcenter/actions/runs?head_sha=$(git rev-parse HEAD)" --jq '.workflow_runs[] | "\(.name) \(.status) \(.conclusion)"'`
-   (`gh run` is refused in cloud sessions; this works everywhere). Look
-   again until it's done. A push isn't landed until CI is green.
+   contributions run. Push `develop`, then wait for CI on the commit you
+   pushed: `node scripts/wait-ci.mjs --branch develop` (`gh run` is
+   refused in cloud sessions; this works everywhere). It waits up to 9
+   minutes and exits 3 while CI is still going, so run it again; on a
+   failure it names each failed job's step and the lines that say why. A
+   push isn't landed until CI is green.
