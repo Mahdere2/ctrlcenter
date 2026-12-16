@@ -33,8 +33,10 @@ export const tdarr = defineLite({
     { label: "Transcoded", from: "stats", path: "$.totalTranscodeCount", format: "compact" },
     { label: "Health checked", from: "stats", path: "$.totalHealthCheckCount", format: "compact" },
     { label: "Files", from: "stats", path: "$.totalFileCount", format: "compact" },
-    // In gigabytes. (Its `DBQueue` is its database's queue, not its files'.)
-    { label: "Space saved", from: "stats", path: "$.sizeDiff", format: "bytes", scale: 1e9 },
+    // In its own gigabytes, of 1024³ bytes, so the card says the figure
+    // Tdarr does; a negative one (files grown) reads as none saved. (Its
+    // `DBQueue` is its database's queue, not its files'.)
+    { label: "Space saved", from: "stats", path: "$.sizeDiff", format: "bytes", scale: 1024 ** 3 },
   ],
   health: [{ from: "status", path: "$.status", test: '!= "good"', says: "Its server says it isn't well" }],
 });
