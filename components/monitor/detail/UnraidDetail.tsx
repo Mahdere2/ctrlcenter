@@ -1,7 +1,7 @@
 "use client";
 
 import type { UnraidContainer, UnraidDetail as UnraidDetailData, UnraidDisk, UnraidDiskKind, UnraidParity, UnraidVm } from "@/lib/services/unraid";
-import { OPERATION_NAMES, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, parityIssue, unraidProblemList } from "@/lib/services/unraid-health";
+import { OPERATION_NAMES, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, parityIssue, unlistedIssues, unraidProblemList } from "@/lib/services/unraid-health";
 import { formatBytes } from "@/lib/format";
 import { useNow } from "@/components/useNow";
 import { Button } from "@/components/admin/ui";
@@ -249,6 +249,8 @@ export default function UnraidDetail({
   // A pool's space, which its first device reports for all of them.
   const poolsWithSpace = pools.filter((d) => d.fsSize && d.fsUsed !== null);
   const troubled = data.disks.filter((d) => diskIssue(d, p) !== null).length;
+  const unlisted = unlistedIssues(data.unlisted);
+  const unlistedCount = (data.unlisted?.missing ?? 0) + (data.unlisted?.disabled ?? 0);
   const hottest = data.disks.reduce<UnraidDisk | null>((top, d) => (d.temperature !== null && (top === null || d.temperature > (top.temperature ?? 0)) ? d : top), null);
   const updates = data.containers.filter((c) => c.updateAvailable).length;
   const pill = parities.length === 0 ? { tone: "muted" as Tone, label: "None" } : parityPill(p);
@@ -520,7 +522,14 @@ export default function UnraidDetail({
         <Section
           title="Disks"
           count={data.disks.length}
-          description={data.disks.length > 0 ? `${capital(kinds.join(", "))}${troubled > 0 ? `; ${plural(troubled, "disk")} with a problem` : ""}.` : undefined}
+          description={
+            data.disks.length > 0
+              ? `${capital(kinds.join(", "))}${troubled > 0 ? `; ${plural(troubled, "disk")} with a problem` : ""}${
+                  // What Unraid counts and doesn't list (#1133): named on its own Main page.
+                  unlisted.length > 0 ? `; ${unlisted.map((u) => u.line).join(" and ")}, not listed here: Unraid's Main page names ${unlistedCount === 1 ? "it" : "them"}` : ""
+                }.`
+              : undefined
+          }
           flush
         >
           {data.disks.length > 0 ? (

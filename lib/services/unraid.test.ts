@@ -24,6 +24,7 @@ import {
   mapUnraidNotifications,
   mapUnraidParity,
   mapUnraidSystem,
+  mapUnraidUnlisted,
   mapUnraidVms,
   probeUnraid,
   restartUnraidContainer,
@@ -173,6 +174,36 @@ describe("reading the parity check", () => {
     expect(parityIssue(failed)).toBe("The last parity check or sync failed");
     // Errors that couldn't be read aren't zero.
     expect(mapUnraidParity(done, null).errors).toBeNull();
+  });
+});
+
+// #1133: Unraid's API lists only disks with a device, so a pulled disk
+// it's emulating, or a missing one, is only in its counts.
+describe("the disks Unraid counts and doesn't list", () => {
+  const d = (kind: "parity" | "data" | "cache", status = "DISK_OK") => ({ kind, status });
+  const vars = (mdNumMissing: number, mdNumDisabled: number) => ({ vars: { mdNumMissing, mdNumDisabled } });
+
+  it("takes an unassigned parity slot off the disabled count, as Unraid counts one", () => {
+    // Unraid's own development state: one parity, mdNumDisabled 1, a healthy array.
+    expect(mapUnraidUnlisted(vars(0, 1), [d("parity"), d("data"), d("data")])).toEqual({ missing: 0, disabled: 0 });
+    expect(mapUnraidUnlisted(vars(0, 2), [d("parity"), d("data")])).toEqual({ missing: 0, disabled: 1 });
+    expect(mapUnraidUnlisted(vars(0, 1), [d("parity"), d("parity"), d("data")])).toEqual({ missing: 0, disabled: 1 });
+  });
+
+  it("counts only what the lists don't show, and nothing disabled without parity", () => {
+    expect(mapUnraidUnlisted(vars(0, 1), [d("parity"), d("parity"), d("data", "DISK_DSBL")])).toEqual({ missing: 0, disabled: 0 });
+    expect(mapUnraidUnlisted(vars(1, 0), [d("parity"), d("data")])).toEqual({ missing: 1, disabled: 0 });
+    expect(mapUnraidUnlisted(vars(0, 2), [d("data"), d("cache")])).toEqual({ missing: 0, disabled: 0 });
+    // Its variables not read: unknown, not none.
+    expect(mapUnraidUnlisted({ vars: { sbSyncErrs: 0 } }, [])).toBeNull();
+  });
+
+  it("says each as a problem, Unraid's Main page naming it", () => {
+    const base = mapUnraidArray(arrayOf());
+    expect(unraidProblemList({ ...base, unlisted: { missing: 1, disabled: 0 } })).toEqual([
+      { says: "1 disk is missing (Unraid's Main page names it)", line: "1 disk is missing" },
+    ]);
+    expect(unraidProblemList({ ...base, unlisted: { missing: 0, disabled: 2 } }).map((p) => p.line)).toEqual(["2 disks are disabled"]);
   });
 });
 
@@ -408,6 +439,7 @@ describe("the sample Unraid", () => {
     expect(d.notifications.notices.map((n) => n.level)).toEqual(["alert", "warning", "warning"]);
     expect(d.vms?.map((v) => v.state)).toEqual(["RUNNING", "RUNNING", "SHUTOFF"]);
     expect(d.system).toMatchObject({ hostname: "Tower", version: "7.2.2" });
+    expect(d.unlisted).toEqual({ missing: 0, disabled: 0 });
     expect(unraidTrouble(d)).toBe("Disk 4 has 12 errors");
   });
 

@@ -269,6 +269,13 @@ describe("UnraidDetail (#1133)", () => {
     expect(within(section("VMs")).getByText(/can't read the VMs/)).toBeTruthy();
   });
 
+  it("names at the top a disk Unraid counts as disabled and doesn't list, and says it under Disks", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data({ disks: data().disks.map((d) => ({ ...d, errors: 0 })), unlisted: { missing: 0, disabled: 1 } }));
+    expect(screen.getByText("1 disk is disabled").className).toContain("text-status-down");
+    expect(within(section("Disks")).getByText(/1 disk is disabled, not listed here: Unraid's Main page names it\./)).toBeTruthy();
+  });
+
   it("says what Capacity counts when a data disk reports no space", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data({ disks: [...data().disks, disk("disk4", "Disk 4", "data", { status: "DISK_NP_DSBL", device: "", fsSize: null, fsUsed: null, fsFree: null })] }));

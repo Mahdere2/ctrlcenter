@@ -28,9 +28,10 @@ export const UNRAID_DOCUMENTS = {
 }`,
   // What the parity check has found, and what kind of operation it is (a
   // check, a parity sync, a disk rebuild or clear): only Unraid's own
-  // variables say.
+  // variables say. So do how many of the array's disks are missing or
+  // disabled, which its disk lists leave out once they have no device.
   parity: `query UnraidParity {
-  vars { sbSyncErrs mdResyncAction }
+  vars { sbSyncErrs mdResyncAction mdNumMissing mdNumDisabled }
 }`,
   docker: `query UnraidDocker {
   docker { containers { id names image state status autoStart isUpdateAvailable } }

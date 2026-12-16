@@ -1648,7 +1648,8 @@ export function unraidRoot(actions = actionState(), now = Date.now()) {
       disks: UNRAID_DATA,
       caches: UNRAID_CACHES,
     },
-    vars: { sbSyncErrs: 0, mdResyncAction: "check P Q" },
+    // Both parity slots are assigned, so neither counts as disabled.
+    vars: { sbSyncErrs: 0, mdResyncAction: "check P Q", mdNumMissing: 0, mdNumDisabled: 0 },
     docker: {
       containers: () => UNRAID_CONTAINERS.map(container),
       start: act("RUNNING", "Up Less than a second"),
