@@ -133,7 +133,7 @@ describe("TrueNAS's conditions", () => {
   it("reads TrueNAS's alerts by their ids, one gone as resolved", () => {
     const r = CONDITION_READERS.truenas!.alert(snap({ alerts: [{ id: "u1", level: "warning", message: "Disk sda is failing" }] }));
     expect(items(r)).toEqual({ u1: { bad: true, text: "Disk sda is failing" } });
-    expect(r?.gone?.("Disk sda is failing")).toBe("resolved: Disk sda is failing");
+    expect(r?.gone?.("Disk sda is failing", "u0")).toBe("resolved: Disk sda is failing");
     // A list that couldn't be read is no reading.
     expect(CONDITION_READERS.truenas!.alert(snap({ unread: ["alerts"] }))).toBeNull();
   });
@@ -223,35 +223,117 @@ describe("Unraid's conditions (#1133)", () => {
     expect(read("parity", snap({ unread: ["parity"] }))).toBeNull();
   });
 
-  // A review of #1133: a parity warning from before the parity disk went
-  // held for good.
-  it("drops a parity warning quietly once there's no parity disk", () => {
-    const key = healthKey("tower", "parity", "parity");
-    const prev = new Map<string, HealthState>([[key, { warned: true, streak: 2, text: "the last parity check or sync found 5 errors" }]]);
-    const reading = read("parity", snap({ parity: { ...snap().parity, errors: 5 } }))!;
-    expect(reading.items.size).toBe(0);
-    const { next, events } = evaluateHealth(prev, [{ integration: "tower", condition: "parity", reading }], 2);
-    expect(next.has(key)).toBe(false);
-    expect(events).toEqual([]);
+  // #1133's review: the same disk lists, run through each reading in turn
+  // as checkIntegrationAlerts does, with what it has seen and warned.
+  const run = (condition: string, steps: UnraidSnapshot[], seed: [string, HealthState][] = []) => {
+    const key = (item: string) => healthKey("tower", condition, item);
+    let book = new Map<string, HealthState>(seed.map(([item, h]) => [key(item), h]));
+    const seen = new Set<string>();
+    const sent: string[] = [];
+    for (const s of steps) {
+      const ctx: ReaderContext = {
+        integration: { type: "unraid" },
+        known: (item) => seen.has(item) || book.has(key(item)),
+        knownItems: () => [...new Set([...seen, ...[...book.keys()].map((k) => k.slice(key("").length))])],
+        warned: (item) => book.get(key(item))?.warned === true,
+      };
+      const reading = read(condition, s, ctx);
+      if (!reading) continue;
+      for (const [item, r] of reading.items) if (r !== "hold" && !r.bad) seen.add(item);
+      for (const item of [...seen]) if (!reading.items.has(item) && !reading.unread?.(item)) seen.delete(item);
+      const { next, events } = evaluateHealth(book, [{ integration: "tower", condition, reading }], 1);
+      book = next;
+      sent.push(...mergeEvents(events).map((e) => `${e.type}: ${e.detail}`));
+    }
+    return { sent, book: [...book.keys()].map((k) => k.slice(key("").length)) };
+  };
+  const disk3 = d("disk3", "Disk 3");
+  const without = snap({ disks: [d("disk1", "Disk 1")] });
+  const stopped = (state: string, over: Partial<UnraidSnapshot> = {}) => snap({ ...over, array: { ...snap().array, state, started: false } });
+
+  it("warns when Unraid stops listing a disk it listed, and clears it once it's listed again and fine", () => {
+    const listed = snap({ disks: [d("disk1", "Disk 1"), disk3] });
+    const disabled = snap({ disks: [d("disk1", "Disk 1"), d("disk3", "Disk 3", { status: "DISK_DSBL", problem: "disabled" })] });
+    expect(run("disk", [listed, without, without, disabled, listed]).sent).toEqual([
+      "warning: Unraid no longer lists disk 3: if it was pulled, check Unraid's Main page",
+      // Back, but disabled: that's said, and its not being listed isn't over.
+      "warning: disk 3 is disabled",
+      "cleared: disk 3 is back to normal",
+    ]);
+    expect(run("disk", [listed, without, listed]).sent).toEqual([
+      "warning: Unraid no longer lists disk 3: if it was pulled, check Unraid's Main page",
+      "cleared: Unraid lists disk 3 again, and it's back to normal",
+    ]);
+    // Warned before it went: warned again that it went, not cleared.
+    expect(run("disk", [disabled, without]).sent).toEqual(["warning: disk 3 is disabled", "warning: Unraid no longer lists disk 3: if it was pulled, check Unraid's Main page"]);
+    // Never listed is never missed: turning the switch on says nothing of it.
+    expect(run("disk", [without, without]).sent).toEqual([]);
   });
 
-  it("takes disk lists that didn't come back for no reading", () => {
-    const unread = snap({ disks: [], unread: ["disks"] });
-    expect(read("disk", unread)).toBeNull();
-    expect(read("parity", unread)).toBeNull();
+  it("forgets a disk once the array's slots are chosen afresh, saying so once", () => {
+    const disabled = snap({ disks: [d("disk1", "Disk 1"), d("disk3", "Disk 3", { status: "DISK_DSBL", problem: "disabled" })] });
+    const r = run("disk", [disabled, without, stopped("NEW_ARRAY", { disks: [d("disk1", "Disk 1")] }), stopped("NEW_ARRAY", { disks: [d("disk1", "Disk 1")] })]);
+    expect(r.sent).toEqual([
+      "warning: disk 3 is disabled",
+      "warning: Unraid no longer lists disk 3: if it was pulled, check Unraid's Main page",
+      "cleared: disk 3 is no longer in the array",
+    ]);
+    expect(r.book).toEqual([]);
+    // Pools go on without data disks: a pool's device isn't forgotten then.
+    const pool = (over: Partial<UnraidDisk> = {}) => d("cache2", "Cache 2", { kind: "cache", ...over });
+    expect(run("disk", [stopped("NO_DATA_DISKS", { disks: [pool()] }), stopped("NO_DATA_DISKS")]).sent).toEqual([
+      "warning: Unraid no longer lists cache 2: if it was pulled, check Unraid's Main page",
+    ]);
   });
 
-  it("clears a disk Unraid no longer lists, saying so", () => {
-    const r = read("disk", snap({ disks: [d("disk1", "Disk 1")] }));
-    expect(r?.gone?.("disk 5 is missing")).toBe("Unraid no longer lists disk 5");
-    expect(r?.gone?.("disk 12 has 3 errors")).toBe("Unraid no longer lists disk 12");
+  it("reads the disk lists that came back, and leaves the one that didn't alone", () => {
+    const parity = d("parity", "Parity", { kind: "parity" });
+    const all = snap({ disks: [parity, d("disk1", "Disk 1"), disk3] });
+    const noData = snap({ disks: [parity], unread: ["disks:data"] });
+    const noParity = snap({ disks: [d("disk1", "Disk 1"), disk3], unread: ["disks:parity"] });
+    expect(run("disk", [all, noData, noData, all]).sent).toEqual([]);
+    expect(run("disk", [all, noParity, all]).sent).toEqual([]);
+    // Each list read on its own: a disk gone from one that came back is missed.
+    expect(run("disk", [all, snap({ disks: [d("disk1", "Disk 1")], unread: ["disks:parity"] })]).sent).toEqual([
+      "warning: Unraid no longer lists disk 3: if it was pulled, check Unraid's Main page",
+    ]);
+    expect(read("disk", snap({ unread: ["disks:parity", "disks:data", "disks:cache"] }))).toBeNull();
+    expect(read("parity", noParity)).toBeNull();
+    expect(read("parity", noData)).not.toBeNull();
+  });
+
+  it("warns when the parity disk a parity warning was about is no longer listed", () => {
+    const parityDisk = [d("parity", "Parity", { kind: "parity" })];
+    const found = snap({ disks: parityDisk, parity: { ...snap().parity, errors: 5 } });
+    const gone = snap({ parity: { ...snap().parity, errors: 5 } });
+    const syncing = snap({ disks: parityDisk, parity: { ...snap().parity, status: "RUNNING", running: true, errors: 0 } });
+    const clean = snap({ disks: parityDisk });
+    expect(run("parity", [found, gone, gone, syncing, clean]).sent).toEqual([
+      "warning: the last parity check or sync found 5 errors",
+      "warning: Unraid no longer lists any parity disk: if it was pulled, check Unraid's Main page",
+      "cleared: Unraid lists a parity disk again",
+      "cleared: a parity check finished without errors",
+    ]);
+    // Listed again with the errors still found: not over.
+    expect(run("parity", [found, gone, found]).sent).toEqual([
+      "warning: the last parity check or sync found 5 errors",
+      "warning: Unraid no longer lists any parity disk: if it was pulled, check Unraid's Main page",
+    ]);
+    // Taken out with the array's slots chosen afresh: said once.
+    expect(run("parity", [found, gone, stopped("NEW_ARRAY")]).sent).toEqual([
+      "warning: the last parity check or sync found 5 errors",
+      "warning: Unraid no longer lists any parity disk: if it was pulled, check Unraid's Main page",
+      "cleared: the array no longer has a parity disk",
+    ]);
+    // A parity disk nothing was wrong with is the disk alert's to miss.
+    expect(run("parity", [clean, gone]).sent).toEqual([]);
   });
 
   it("reads the unread notifications by their ids, one archived as over", () => {
     const n = (id: string, level: UnraidNotice["level"], message: string): UnraidNotice => ({ id, level, title: "", message, description: "", at: null });
     const r = read("notification", snap({ notifications: { unread: { alert: 1, warning: 1, info: 0, total: 2 }, notices: [n("a", "alert", "Disk 4 has read errors"), n("b", "warning", "Disk 2 is hot (51 C)")], complete: true } }));
     expect(items(r)).toEqual({ a: { bad: true, text: "Disk 4 has read errors" }, b: { bad: true, text: "Disk 2 is hot (51 C)" } });
-    expect(r?.gone?.("Disk 2 is hot (51 C)")).toBe("archived in Unraid: Disk 2 is hot (51 C)");
+    expect(r?.gone?.("Disk 2 is hot (51 C)", "b")).toBe("archived in Unraid: Disk 2 is hot (51 C)");
     expect(r?.unread).toBeUndefined();
     // Past the latest it lists, one not listed isn't over.
     expect(read("notification", snap({ notifications: { ...snap().notifications, complete: false } }))?.unread?.("a")).toBe(true);
@@ -302,7 +384,7 @@ describe("the other types' conditions", () => {
       );
       // A warning or a notice is on the service's page, not an alert.
       expect(items(r)).toEqual({ "All indexers are unavailable": { bad: true, text: "All indexers are unavailable" } });
-      expect(r?.gone?.("All indexers are unavailable")).toBe("resolved: All indexers are unavailable");
+      expect(r?.gone?.("All indexers are unavailable", "All indexers are unavailable")).toBe("resolved: All indexers are unavailable");
       expect(CONDITION_READERS[type]!.health(snap({ unread: ["health"] }))).toBeNull();
     }
   });
@@ -321,7 +403,7 @@ describe("the other types' conditions", () => {
     const r = read(snap([{ hash: "h1", name: "Ubuntu 24.04" }]), ctx());
     expect(items(r)).toEqual({ h1: { bad: true, text: "download stalled: Ubuntu 24.04" } });
     // Moving again, finished, paused or removed all read the same.
-    expect(r?.gone?.("download stalled: Ubuntu 24.04")).toBe("no longer stalled: Ubuntu 24.04");
+    expect(r?.gone?.("download stalled: Ubuntu 24.04", "h0")).toBe("no longer stalled: Ubuntu 24.04");
     expect(r?.holdMs).toBe(30 * 60_000);
     expect(read(snap([]), ctx({ integration: { type: "qbittorrent", alertAfter: { stalled: 90 } } }))?.holdMs).toBe(90 * 60_000);
     // Out of range, it is held to the condition's limits.
@@ -345,7 +427,7 @@ describe("the other types' conditions", () => {
     const read = CONDITION_READERS.qbittorrent!.errored;
     const r = read(snap([{ hash: "h2", name: "Debian 13" }]), ctx());
     expect(items(r)).toEqual({ h2: { bad: true, text: "download errored: Debian 13" } });
-    expect(r?.gone?.("download errored: Debian 13")).toBe("no longer errored: Debian 13");
+    expect(r?.gone?.("download errored: Debian 13", "h0")).toBe("no longer errored: Debian 13");
     expect(r?.holdMs ?? 0).toBe(0);
     expect(read(snap([{ hash: "h2", name: "a" }], 80), ctx())?.gone).toBeNull();
   });
@@ -1049,6 +1131,29 @@ describe("checkIntegrationAlerts, the other types", () => {
       // Archived in Unraid: over.
       await checkIntegrationAlerts(tower, [snap(5, old)]);
       expect(await sent()).toEqual(["cleared: archived in Unraid: Parity check found 3 errors"]);
+    });
+
+    // #1133's review: a disk that stops being listed isn't cleared. What
+    // was listed is remembered across a restart by the warning on its way.
+    it("warns when Unraid stops listing a disk, across a restart, and clears it once it's back", async () => {
+      const watching = config([{ id: "tower", type: "unraid", url: "http://tower.lan", apiKey: "k", alertOn: ["disk"] }]);
+      const disksAt = (at: number, names: string[]): MonitorEntry =>
+        entry<UnraidSnapshot>("tower", "unraid", at, {
+          ...(snap(at, []).data as UnraidSnapshot),
+          disks: names.map(
+            (name): UnraidDisk => ({ id: name, name, label: name.replace(/^disk/, "Disk "), kind: "data", device: "sdb", status: "DISK_OK", problem: null, errors: 0, temperature: 35, spunDown: false, ssd: false, size: null, fsSize: null, fsUsed: null, fsFree: null, fsType: "" })
+          ),
+        });
+      await checkIntegrationAlerts(watching, [disksAt(1, ["disk1", "disk3"])]);
+      await checkIntegrationAlerts(watching, [disksAt(2, ["disk1"])]);
+      expect(await sent()).toEqual([]);
+      await restart();
+      await checkIntegrationAlerts(watching, [disksAt(3, ["disk1"])]);
+      expect(await sent()).toEqual(["warning: Unraid no longer lists disk 3: if it was pulled, check Unraid's Main page"]);
+      await checkIntegrationAlerts(watching, [disksAt(4, ["disk1"])]);
+      expect(await sent()).toEqual([]);
+      await checkIntegrationAlerts(watching, [disksAt(5, ["disk1", "disk3"])]);
+      expect(await sent()).toEqual(["cleared: Unraid lists disk 3 again, and it's back to normal"]);
     });
 
     it("reads the sample Unraid's notifications as the same ones each time", async () => {

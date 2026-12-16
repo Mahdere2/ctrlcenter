@@ -241,6 +241,11 @@ export default function UnraidDetail({
   const dataDisks = byKind("data");
   const parities = byKind("parity");
   const pools = byKind("cache");
+  // A disk list Unraid didn't send this time: none of its kind is known,
+  // which isn't none there.
+  const listUnread = (kind: UnraidDiskKind) => unread(`disks:${kind}`);
+  const listsUnread = (["parity", "data", "cache"] as const).filter(listUnread);
+  const noParity = parities.length === 0 && !listUnread("parity");
   const setUp = arraySetUp(data);
   // Docker and the VMs run only while the array does.
   const dockerOff = !a.started && unread("containers");
@@ -251,7 +256,7 @@ export default function UnraidDetail({
   const troubled = data.disks.filter((d) => diskIssue(d, p) !== null).length;
   const hottest = data.disks.reduce<UnraidDisk | null>((top, d) => (d.temperature !== null && (top === null || d.temperature > (top.temperature ?? 0)) ? d : top), null);
   const updates = data.containers.filter((c) => c.updateAvailable).length;
-  const pill = parities.length === 0 ? { tone: "muted" as Tone, label: "None" } : parityPill(p);
+  const pill = noParity ? { tone: "muted" as Tone, label: "None" } : parityPill(p);
   const issue = parityIssue(p);
   const operation = OPERATION_NAMES[p.operation];
   // Space by data disk: the five fullest by name, the rest together, and
@@ -265,8 +270,8 @@ export default function UnraidDetail({
   const listed = notices.slice(0, NOTICES_SHOWN);
   const alerting = n.alert + n.warning;
   const kinds = [
-    parities.length ? `${parities.length} parity` : "no parity disk",
-    plural(dataDisks.length, "data disk"),
+    listUnread("parity") ? null : parities.length ? `${parities.length} parity` : "no parity disk",
+    listUnread("data") ? null : plural(dataDisks.length, "data disk"),
     pools.length ? `${pools.length} in pools` : null,
   ].filter(Boolean);
   // The containers running, as the chart's legend says it: none while the
@@ -286,7 +291,9 @@ export default function UnraidDetail({
               ? // The first thing wrong, in the status colour (#1133's try-out).
                 <span className="text-status-down">{problems[0].line}</span>
               : a.started
-                ? `${plural(dataDisks.length, "data disk")} · ${parities.length ? `${parities.length} parity` : "no parity"}`
+                ? [listUnread("data") ? null : plural(dataDisks.length, "data disk"), listUnread("parity") ? null : parities.length ? `${parities.length} parity` : "no parity"]
+                    .filter(Boolean)
+                    .join(" · ") || "Unraid didn't list its disks"
                 : capital(arrayStateWords(a.state).replace(/^(Stopped|Not set up yet|Not started yet)(: )?/, "")) || "Start it in Unraid"
           }
         />
@@ -301,7 +308,7 @@ export default function UnraidDetail({
           value={p.running || p.paused ? `${p.progress ?? 0}%` : pill.label}
           tone={issue ? "down" : undefined}
           hint={
-            parities.length === 0 && !(p.running || p.paused)
+            noParity && !(p.running || p.paused)
               ? "No parity disk protects the array"
               : p.running
                 ? [p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.errors ? plural(p.errors, "error") + " so far" : null].filter(Boolean).join(" · ") || "Running"
@@ -416,8 +423,10 @@ export default function UnraidDetail({
           title="Capacity"
           description={
             a.size !== null && a.used !== null
-              ? `${bytes(a.used)} used of ${bytes(a.size)} across ${
-                  filled.length === dataDisks.length ? `${plural(filled.length, "data disk")}` : `the ${filled.length} of ${plural(dataDisks.length, "data disk")} reporting their space`
+              ? `${bytes(a.used)} used of ${bytes(a.size)}${
+                  listUnread("data")
+                    ? ""
+                    : ` across ${filled.length === dataDisks.length ? `${plural(filled.length, "data disk")}` : `the ${filled.length} of ${plural(dataDisks.length, "data disk")} reporting their space`}`
                 }.`
               : undefined
           }
@@ -465,7 +474,7 @@ export default function UnraidDetail({
                   ? [`${p.progress ?? 0}% done`, p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.startedAt !== null && now !== null ? `started ${since(p.startedAt, now)}` : null, p.errors ? `${plural(p.errors, "error")} so far` : null]
                       .filter(Boolean)
                       .join(" · ")
-                  : parities.length === 0
+                  : noParity
                     ? "No parity disk: nothing to check"
                     : p.status === "NEVER_RUN"
                       ? "Never run on this array"
@@ -519,28 +528,32 @@ export default function UnraidDetail({
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Section
           title="Disks"
-          count={data.disks.length}
+          count={listsUnread.length > 0 ? undefined : data.disks.length}
           description={data.disks.length > 0 ? `${capital(kinds.join(", "))}${troubled > 0 ? `; ${plural(troubled, "disk")} with a problem` : ""}.` : undefined}
           flush
         >
           {data.disks.length > 0 ? (
             <div className="divide-y divide-fg/[0.07]">
               {(["parity", "data", "cache"] as const).map((kind) =>
-                byKind(kind).length === 0 ? null : (
+                byKind(kind).length === 0 && !listUnread(kind) ? null : (
                   <div key={kind}>
                     <h3 className="bg-fg/[0.02] px-5 py-1.5 text-[11px] font-medium tracking-wide text-ink-50 uppercase">{KIND_HEADINGS[kind]}</h3>
-                    <List>
-                      {byKind(kind).map((d) => (
-                        <DiskRow key={d.id} disk={d} parity={p} />
-                      ))}
-                    </List>
+                    {listUnread(kind) ? (
+                      <EmptyRow>{"Unraid didn't list these this time."}</EmptyRow>
+                    ) : (
+                      <List>
+                        {byKind(kind).map((d) => (
+                          <DiskRow key={d.id} disk={d} parity={p} />
+                        ))}
+                      </List>
+                    )}
                   </div>
                 )
               )}
             </div>
           ) : (
             // Unraid's API lists the disks assigned to the array or a pool.
-            <EmptyRow>{unread("disks") ? "Unraid didn't list its disks this time." : "No disks are assigned to the array or a pool yet."}</EmptyRow>
+            <EmptyRow>{listsUnread.length > 0 ? "Unraid didn't list its disks this time." : "No disks are assigned to the array or a pool yet."}</EmptyRow>
           )}
         </Section>
 

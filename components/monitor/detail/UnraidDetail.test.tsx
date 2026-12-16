@@ -271,8 +271,20 @@ describe("UnraidDetail (#1133)", () => {
 
   it("says when the disk lists didn't come back", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
-    mount(data({ disks: [], unread: ["disks"] }));
+    mount(data({ disks: [], unread: ["disks:parity", "disks:data", "disks:cache"] }));
     expect(within(section("Disks")).getByText("Unraid didn't list its disks this time.")).toBeTruthy();
+  });
+
+  // #1133's review: one list that didn't come back is that list alone.
+  it("says which disk list didn't come back, and shows the others", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data({ disks: data().disks.filter((x) => x.kind !== "parity"), unread: ["disks:parity"] }));
+    const disks = section("Disks");
+    expect(within(disks).getByText("Parity")).toBeTruthy();
+    expect(within(disks).getByText("Unraid didn't list these this time.")).toBeTruthy();
+    expect(within(disks).getByText("Disk 1")).toBeTruthy();
+    // Unread isn't none: no "no parity disk" anywhere.
+    expect(screen.queryByText(/no parity/i)).toBeNull();
   });
 
   it("says what Capacity counts when a data disk reports no space", () => {

@@ -526,15 +526,18 @@ describe("an Unraid that answers otherwise", () => {
     expect(redirectedTo("https://tower.lan", "https://tower.lan/graphql", "https://tower.lan/graphql/")).toMatch(/^This address sends CtrlCenter on to/);
   });
 
-  it("takes disk lists that didn't come back for no reading, not for every disk gone", async () => {
+  it("takes a disk list that didn't come back as unread, and reads the others", async () => {
     const lists = (over: Record<string, unknown>) => ({ data: { array: { ...arrayOf().array, ...over } } });
-    for (const over of [{ disks: null }, { parities: [], disks: [], caches: [] }]) {
-      answer({ UnraidArray: { body: lists(over) }, UnraidParity: { body: { data: { vars: { sbSyncErrs: 0 } } } } });
-      const s = await getUnraidSnapshot(cfg);
-      expect(s.unread).toContain("disks");
-    }
+    answer({ UnraidArray: { body: lists({ disks: null }) }, UnraidParity: { body: { data: { vars: { sbSyncErrs: 0 } } } } });
+    const s = await getUnraidSnapshot(cfg);
+    expect(s.unread?.filter((part) => part.startsWith("disks"))).toEqual(["disks:data"]);
+    expect(s.disks.some((x) => x.kind === "parity")).toBe(true);
+    expect(s.disks.some((x) => x.kind === "data")).toBe(false);
+    // All three empty on an array that's set up: no reading, not every disk gone.
+    answer({ UnraidArray: { body: lists({ parities: [], disks: [], caches: [] }) }, UnraidParity: { body: { data: { vars: { sbSyncErrs: 0 } } } } });
+    expect((await getUnraidSnapshot(cfg)).unread?.filter((part) => part.startsWith("disks"))).toEqual(["disks:parity", "disks:data", "disks:cache"]);
     // A server with nothing assigned lists nothing, and that's a reading.
-    expect(mapUnraidArray(lists({ state: "NO_DATA_DISKS", parities: [], disks: [], caches: [] }).data).disksRead).toBe(true);
+    expect(mapUnraidArray(lists({ state: "NO_DATA_DISKS", parities: [], disks: [], caches: [] }).data).listsUnread).toEqual([]);
   });
 
   it("names on Test connection the parts the key can't read", async () => {

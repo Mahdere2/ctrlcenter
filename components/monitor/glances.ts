@@ -481,7 +481,7 @@ function unraidGlance(d: ServiceSnapshotMap["unraid"]): Glance {
   // The headline is the trouble when the array is stopped or full.
   const headlineIsTrouble = !a.started || (ratio ?? 0) >= UNRAID_FULL;
   return {
-    center: !a.started ? "!" : ratio !== null ? `${Math.round(ratio * 100)}%` : String(dataDisks),
+    center: !a.started ? "!" : ratio !== null ? `${Math.round(ratio * 100)}%` : d.unread?.includes("disks:data") ? "—" : String(dataDisks),
     caption: !a.started ? "array stopped" : ratio !== null ? "capacity" : "data disks",
     ring: ratio ?? undefined,
     alert,

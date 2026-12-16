@@ -144,7 +144,7 @@ export type UnraidSnapshot = {
   notifications: UnraidNotifications;
   // What couldn't be read this time and came back empty, so an empty list
   // there isn't news: Docker stopped, or a part the key can't read.
-  unread?: ("disks" | "containers" | "notifications" | "parity")[];
+  unread?: (`disks:${UnraidDiskKind}` | "containers" | "notifications" | "parity")[];
   // Of those, and of the page's own parts, the ones Unraid refused the key
   // (FORBIDDEN), with what it needs: said as that, not as Docker or the VM
   // Manager not answering.
@@ -424,11 +424,12 @@ function mapDisk(d: RawDisk, kind: UnraidDiskKind): UnraidDisk | null {
 
 // Exported for the unit tests: the array query's answer, as the array, its
 // disks and the parity check (without what it found: see mapUnraidParity).
-// `disksRead` is false when the disk lists didn't come back (null beside an
-// error), or came back empty for an array that's set up: Unraid always
+// `listsUnread` names the disk lists that didn't come back (null beside an
+// error), each on its own, so one failing leaves the others read; all
+// three when they came back empty for an array that's set up: Unraid always
 // lists what's assigned, a pool's devices included, so empty there is a
 // reading that failed, not every disk gone.
-export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: UnraidDisk[]; parity: UnraidParity; disksRead: boolean } {
+export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: UnraidDisk[]; parity: UnraidParity; listsUnread: UnraidDiskKind[] } {
   const a = (raw && typeof raw === "object" ? (raw as { array?: unknown }).array : null) as Record<string, unknown> | null;
   if (!a || typeof a !== "object") throw new ServiceError(NOT_API);
   const state = rawText(a.state, 40) || "UNKNOWN";
@@ -440,8 +441,15 @@ export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: Unrai
   const list = (v: unknown, kind: UnraidDiskKind) =>
     (Array.isArray(v) ? (v as RawDisk[]) : []).flatMap((d) => (d && typeof d === "object" ? [mapDisk(d, kind)].filter((x): x is UnraidDisk => x !== null) : []));
   const disks = [...list(a.parities, "parity"), ...list(a.disks, "data"), ...list(a.caches, "cache")].slice(0, UNRAID_DISK_CAP);
-  const disksRead =
-    [a.parities, a.disks, a.caches].every(Array.isArray) && !(disks.length === 0 && state !== "NEW_ARRAY" && state !== "NO_DATA_DISKS");
+  const lists: [UnraidDiskKind, unknown][] = [
+    ["parity", a.parities],
+    ["data", a.disks],
+    ["cache", a.caches],
+  ];
+  const listsUnread: UnraidDiskKind[] =
+    disks.length === 0 && state !== "NEW_ARRAY" && state !== "NO_DATA_DISKS"
+      ? ["parity", "data", "cache"]
+      : lists.filter(([, v]) => !Array.isArray(v)).map(([kind]) => kind);
   const p = (a.parityCheckStatus ?? {}) as Record<string, unknown>;
   const pStatus = rawText(p.status, 20) || "NEVER_RUN";
   const running = pStatus === "RUNNING";
@@ -459,7 +467,7 @@ export function mapUnraidArray(raw: unknown): { array: UnraidArray; disks: Unrai
       usedRatio: known && used !== null ? Math.min(1, Math.max(0, used / size)) : null,
     },
     disks,
-    disksRead,
+    listsUnread,
     parity: {
       status: pStatus,
       running,
@@ -622,9 +630,9 @@ async function readSnapshot(cfg: UnraidConfig): Promise<UnraidSnapshot> {
     graphql(cfg, "notifications", { limit: UNRAID_NOTICE_LIMIT }),
   ]);
   if (arrayR.status === "rejected") throw arrayR.reason;
-  const { array, disks, parity, disksRead } = mapUnraidArray(arrayR.value);
+  const { array, disks, parity, listsUnread } = mapUnraidArray(arrayR.value);
   const unread = [
-    ...(disksRead ? [] : (["disks"] as const)),
+    ...listsUnread.map((kind) => `disks:${kind}` as const),
     ...(dockerR.status === "rejected" ? (["containers"] as const) : []),
     ...(noticesR.status === "rejected" ? (["notifications"] as const) : []),
     ...(parityR.status === "rejected" ? (["parity"] as const) : []),

@@ -25,7 +25,8 @@ import type { LiteSnapshot, ServiceId, ServiceSnapshotMap } from "./services/reg
 import { alertAfterMinutes, alertConditionsOn, LITE_HEALTH_CONDITION, LITE_IDS, SERVICE_META, type LiteServiceId } from "./services/ids";
 import { LITE_CATALOG } from "./services/catalog";
 import { listContainerStates, type ContainerState, type PortainerSnapshot } from "./services/portainer";
-import { arrayIssue, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, parityIssue } from "./services/unraid-health";
+import { arrayIssue, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, kindOfName, parityIssue, slotsStartedOver } from "./services/unraid-health";
+import { diskLabel, type UnraidDiskKind } from "./services/unraid";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
 import { activeChannels } from "./alert-channels";
@@ -49,10 +50,11 @@ export type ItemReading = { bad: boolean; text: string; fact?: ReportFact } | "h
 // id). `gone` is what the clearing says for an item warned about that's no
 // longer there: a TrueNAS alert that went away was resolved. Null when that
 // only means the item was removed (a pool exported, an app deleted), which
-// drops its warning quietly.
+// drops its warning quietly; and null from it for one item that goes
+// quietly when another of the reading's clearings says it.
 export type ConditionReading = {
   items: Map<string, ItemReading>;
-  gone: ((warned: string) => string) | null;
+  gone: ((warned: string, item: string) => string | null) | null;
   // What each of `gone`'s clearings opens with ("archived in Unraid: "),
   // said once where several are merged into one message.
   goneLead?: string;
@@ -73,6 +75,11 @@ export type ReaderContext = {
   // asks, so what was never seen running isn't announced as having stopped:
   // turning the switch on says nothing about what was off all along.
   known: (item: string) => boolean;
+  // Every item known so, for a condition about what stops being listed (an
+  // Unraid disk): only what it knew can be missed.
+  knownItems?: () => string[];
+  // Whether a warning has been sent for an item, and not yet cleared.
+  warned?: (item: string) => boolean;
   // What the condition's loader read for this snapshot, when it has one.
   detail?: unknown;
 };
@@ -138,6 +145,10 @@ const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 // An Unraid's conditions (#1133), each read from its card's snapshot.
 // How an unread notification's clearing opens, said once for several.
 const ARCHIVED = "archived in Unraid: ";
+// A disk Unraid stopped listing: its own key, and what's said of it.
+const UNLISTED = ":unlisted";
+const UNLISTED_AT_END = /:unlisted$/;
+const unlistedSays = (what: string) => `Unraid no longer lists ${what}: if it was pulled, check Unraid's Main page`;
 
 const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
   // The array, as one item: started, or not, and why. A server not set up
@@ -160,56 +171,89 @@ const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
     gone: null,
   }),
   // Each disk, by its name: disabled, missing, wrong, waiting for or under
-  // a rebuild, or with errors; or fine. One Unraid no longer lists clears
-  // its warning, saying so: Unraid's API leaves out a disk with no device,
-  // so it may be gone, or pulled.
-  disk: (d) => {
-    // Disk lists that didn't come back are no reading: taken as every disk
-    // gone, each warned one would clear, and warn again at the next.
-    if (d.unread?.includes("disks")) return null;
+  // a rebuild, or with errors; or fine. Unraid's API leaves out a disk with
+  // no device, so one that was listed, or warned about, and isn't any more
+  // may have been pulled: a warning of its own, as `<name>:unlisted`, while
+  // its own reading waits. That clears when the disk is listed again and
+  // fine, or when its slots were chosen afresh (Unraid's New Config). A
+  // list that didn't come back says nothing of its disks.
+  disk: (d, ctx) => {
+    const kindUnread = (kind: UnraidDiskKind) => d.unread?.includes(`disks:${kind}`) === true;
+    if (kindUnread("parity") && kindUnread("data") && kindUnread("cache")) return null;
+    const listUnread = (name: string) => kindUnread(kindOfName(name));
+    const startedOver = (name: string) => slotsStartedOver(d.array.state, kindOfName(name));
+    const items = new Map<string, ItemReading>();
+    for (const x of d.disks) {
+      const issue = diskIssue(x, d.parity);
+      const state = diskState(x, d.parity);
+      items.set(
+        x.name,
+        issue
+          ? { bad: true, text: lowerFirst(issue), fact: { label: x.label, value: state ? state.pill : `${grouped(x.errors)} errors` } }
+          : { bad: false, text: `${lowerFirst(x.label)} is back to normal`, fact: { label: x.label, value: "OK" } }
+      );
+    }
+    const unlisted = new Set<string>();
+    for (const item of ctx?.knownItems?.() ?? []) {
+      const name = item.replace(UNLISTED_AT_END, "");
+      if (items.has(name) || unlisted.has(name) || listUnread(name) || startedOver(name)) continue;
+      unlisted.add(name);
+      const label = diskLabel(name);
+      items.set(name + UNLISTED, { bad: true, text: unlistedSays(lowerFirst(label)), fact: { label, value: "Not listed" } });
+    }
     return {
-      items: new Map(
-        d.disks.map((x): [string, ItemReading] => {
-          const issue = diskIssue(x, d.parity);
-          const state = diskState(x, d.parity);
-          return [
-            x.name,
-            issue
-              ? { bad: true, text: lowerFirst(issue), fact: { label: x.label, value: state ? state.pill : `${grouped(x.errors)} errors` } }
-              : { bad: false, text: `${lowerFirst(x.label)} is back to normal`, fact: { label: x.label, value: "OK" } },
-          ];
-        })
-      ),
-      // "disk 5 is missing" → "Unraid no longer lists disk 5".
-      gone: (warned) => `Unraid no longer lists ${warned.replace(/ (is|has) .*$/, "")}`,
+      items,
+      unread: (item) => {
+        const name = item.replace(UNLISTED_AT_END, "");
+        if (listUnread(name)) return true;
+        if (item === name) return unlisted.has(name);
+        // Listed again but not fine: Unraid not listing it isn't over until it is.
+        const r = items.get(name);
+        return typeof r === "object" && r.bad;
+      },
+      gone: (_, item) => {
+        const name = item.replace(UNLISTED_AT_END, "");
+        const label = lowerFirst(diskLabel(name));
+        // Listed again, and fine: said by its own clearing when it had one.
+        if (items.has(name)) return ctx?.warned?.(name) ? null : `Unraid lists ${label} again, and it's back to normal`;
+        // Its slots chosen afresh: its warnings, both of them, end once.
+        return item === name && ctx?.warned?.(name + UNLISTED) ? null : `${label} is no longer in the array`;
+      },
     };
   },
   // What the parity check found: errors, or a failure, warned as soon as
   // they're found; cleared by one that finishes clean. One under way that
   // has found nothing yet is neither.
-  parity: (d) => {
-    if (d.unread?.includes("parity")) return null;
-    // With no parity disk there's no parity to check: no item, whatever
-    // Unraid's figures for the last check say, so a warning from before the
-    // parity disk went is dropped quietly. While the disks couldn't be
-    // listed, it isn't known: no reading.
-    if (d.unread?.includes("disks")) return null;
-    if (!d.disks.some((x) => x.kind === "parity")) return { items: new Map<string, ItemReading>(), gone: null };
-    const issue = parityIssue(d.parity);
-    const clean = d.parity.status === "COMPLETED" && d.parity.errors === 0;
-    return {
-      items: new Map<string, ItemReading>([
-        [
-          "parity",
-          issue
-            ? { bad: true, text: lowerFirst(issue), fact: { label: "Parity", value: d.parity.errors ? `${d.parity.errors} errors` : "Failed" } }
-            : clean
-              ? { bad: false, text: "a parity check finished without errors", fact: { label: "Parity", value: "No errors" } }
-              : "hold",
-        ],
-      ]),
-      gone: null,
-    };
+  parity: (d, ctx) => {
+    if (d.unread?.includes("parity") || d.unread?.includes("disks:parity")) return null;
+    const unlistedKey = "parity" + UNLISTED;
+    if (d.disks.some((x) => x.kind === "parity")) {
+      const issue = parityIssue(d.parity);
+      const clean = d.parity.status === "COMPLETED" && d.parity.errors === 0;
+      const reading: ItemReading = issue
+        ? { bad: true, text: lowerFirst(issue), fact: { label: "Parity", value: d.parity.errors ? `${d.parity.errors} errors` : "Failed" } }
+        : clean
+          ? { bad: false, text: "a parity check finished without errors", fact: { label: "Parity", value: "No errors" } }
+          : "hold";
+      return {
+        items: new Map([["parity", reading]]),
+        // Only "no longer lists any" can be gone here: listed again, and
+        // what the check found isn't a problem, or not yet known.
+        gone: () => "Unraid lists a parity disk again",
+        unread: (item) => item === unlistedKey && reading !== "hold" && reading.bad,
+      };
+    }
+    // No parity disk listed, so no check to read. A warning about what the
+    // last one found isn't over: it goes the way a disk's does.
+    if (slotsStartedOver(d.array.state, "parity"))
+      return {
+        items: new Map<string, ItemReading>(),
+        gone: (_, item) => (item === "parity" && ctx?.warned?.(unlistedKey) ? null : "the array no longer has a parity disk"),
+      };
+    const items = new Map<string, ItemReading>();
+    if (ctx?.warned?.("parity") || ctx?.known(unlistedKey))
+      items.set(unlistedKey, { bad: true, text: unlistedSays("any parity disk"), fact: { label: "Parity", value: "Not listed" } });
+    return { items, gone: null, unread: (item) => item === "parity" };
   },
   // Its unread notifications at warning or alert, by Unraid's id: one
   // archived is over. Past the latest it lists, one not listed may only
@@ -480,8 +524,8 @@ export function evaluateHealth(
     for (const [key, cur] of next) {
       const item = key.slice(prefix.length);
       if (!key.startsWith(prefix) || reading.items.has(item) || reading.unread?.(item)) continue;
-      if (cur.warned && reading.gone)
-        events.push({ key, integration, condition, type: "cleared", detail: reading.gone(cur.text), ...(reading.goneLead ? { lead: reading.goneLead } : {}) });
+      const detail = cur.warned ? reading.gone?.(cur.text, item) : null;
+      if (detail) events.push({ key, integration, condition, type: "cleared", detail, ...(reading.goneLead ? { lead: reading.goneLead } : {}) });
       next.delete(key);
     }
   }
@@ -655,6 +699,8 @@ export async function checkIntegrationAlerts(
       const reading = readCondition(e, condition, {
         integration,
         known: (item) => seen.has(prefix + item) || prev.has(prefix + item),
+        knownItems: () => [...new Set([...seen, ...prev.keys()])].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length)),
+        warned: (item) => prev.get(prefix + item)?.warned === true,
         ...(load ? { detail: await load(integration, e.data) } : {}),
       });
       if (!reading) continue;
