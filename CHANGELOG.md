@@ -23,6 +23,11 @@ here.
   "Board settings", the icon picker's "No icon" and "Upload image", the
   Integrations page's All and Problems chips and the rest are now at least
   44px tall on a phone, and as compact as before on a larger screen. (#1082)
+- **Importing a backup keeps config.yaml as you wrote it**: the import
+  wrote the whole file out again, every default spelled out and your
+  comments gone, so restoring the config's own export grew it by half. It
+  now changes only what the backup changes, as a save in the admin does.
+  (#1085)
 
 ## [3.7.1] - 2026-12-15
 

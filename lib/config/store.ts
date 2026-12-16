@@ -437,7 +437,11 @@ export async function replaceConfig(input: unknown): Promise<Config> {
     // credentials were; fill them from what this instance holds, by id, so
     // restoring it doesn't wipe them. A file with its own secrets keeps them.
     const restored = restoreImportSecrets(validated, current);
-    await writeConfig(restored);
+    // Written into the file as it was, as a save is: only what differs, so
+    // importing the config's own export leaves it as it was, comments and
+    // all, rather than every default spelled out (#1085). What the file held
+    // that the read couldn't take goes, as the import replaces it all.
+    await writeConfig(restored, { raw, changed: true });
     return restored;
   });
   writes.queue = result.catch(() => undefined);

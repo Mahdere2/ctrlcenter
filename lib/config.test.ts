@@ -1181,6 +1181,38 @@ describe("updateBookmark", () => {
 });
 
 describe("replaceConfig", () => {
+  it("leaves the file as it was when the config's own export comes back (#1085)", async () => {
+    const file = [
+      "# My lab",
+      "schemaVersion: 3",
+      "settings:",
+      "  title: Lab # the name on the tab",
+      "apps:",
+      "  - id: plex",
+      "    name: Plex",
+      "    url: https://plex.example.com",
+      "    icon: plex",
+      "bookmarks: []",
+      "",
+    ].join("\n");
+    await fs.writeFile(configPath, file, "utf8");
+    // As a file the app has saved once is: in this build's shape.
+    await config.updateSettings(settingsInput({ title: "Lab" }));
+    const saved = await fs.readFile(configPath, "utf8");
+    // Saved in place, the file is still short, its comments kept.
+    expect(saved).toContain("# the name on the tab");
+    const exported = JSON.parse(JSON.stringify(await config.readConfigInternal()));
+    delete exported.auth;
+    await config.replaceConfig(exported);
+    const after = await fs.readFile(configPath, "utf8");
+    // Beside the accounts, which an import fills in from the instance's own
+    // (a file with none gains its founding admin).
+    const outsideAuth = (text: string) => text.replace(/^auth:\n(?:[ -].*\n)*/m, "");
+    expect(outsideAuth(after)).toBe(outsideAuth(saved));
+    expect(after.length).toBeLessThan(saved.length + 600);
+    expect((await config.readConfigInternal()).apps.map((a) => a.name)).toEqual(["Plex"]);
+  });
+
   it("validates and replaces the whole config", async () => {
     await config.createApp(appInput({ name: "Old", subtitle: "", url: "https://old.com", icon: "" }));
     const replaced = await config.replaceConfig({
