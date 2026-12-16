@@ -3367,7 +3367,9 @@ async function accountsPhase(run) {
       const member = scheme === "light" ? MEMBER : MEMBER_DARK;
       await signInAs(m, member.id, member.password, welcomeOrHome(member.id));
       await run(m, "/welcome", `welcome-${scheme}`, async (page) => {
-        await page.getByRole("heading", { name: "Pick a look" }).waitFor({ timeout: 10_000 });
+        // As long as the sign-in's own wait: a busy runner took more than
+        // 10 seconds here once (#1107).
+        await page.getByRole("heading", { name: "Pick a look" }).waitFor({ timeout: 30_000 });
       });
       await run(m, "/account", `account-member-${scheme}`);
       // The old addresses still lead there (#698): /you to the section it

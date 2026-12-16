@@ -118,7 +118,22 @@ export async function checkPage(context, url, { screenshot, screen, axe = false,
 
   await page.goto(url, { waitUntil: "load" });
   await settle(page, origin);
-  if (before) await before(page);
+  if (before) {
+    try {
+      await before(page);
+    } catch (e) {
+      // Say where the page was when a wait gave up (#1107): "Timeout
+      // 10000ms exceeded" alone can't tell a slow page from one that went
+      // somewhere else (a redirect, a load of its own).
+      const where = await page
+        .evaluate(() => ({ url: location.pathname + location.search, h1: document.querySelector("h1")?.textContent?.trim() ?? "" }))
+        .catch(() => ({ url: page.url(), h1: "" }));
+      if (screenshot) await page.screenshot({ path: screenshot.replace(/\.png$/, "-failed.png"), fullPage: true }).catch(() => {});
+      await page.close().catch(() => {});
+      const why = String(e instanceof Error ? e.message : e).split("\n")[0];
+      throw new Error(`${why} (on ${where.url}, heading ${where.h1 ? `"${where.h1}"` : "none"})`);
+    }
+  }
   await motionDone(page);
 
   const styled = await page.evaluate(() => document.styleSheets.length > 0);
