@@ -12,6 +12,7 @@ import { INTEGRATIONS_PATH, integrationPath, STREAMS_PATH } from "@/lib/admin-na
 import { shadowedTautullis } from "@/lib/streams";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { isLiteType, SERVICE_LABELS } from "@/lib/services/ids";
+import { arraySetUp } from "@/lib/services/unraid-health";
 import { serviceState, STATE_DOT, type ServiceState } from "./state";
 import { arrWeek, tileContent } from "./glances";
 import { formatCount, Glyph, Sparkline, TONE_TEXT, type Tone } from "./kit";
@@ -324,10 +325,13 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
     });
   }
   // TrueNAS's pools and Unraid's arrays (#1133), together: what's free
-  // across them, and the fullest. An array that isn't started has no space
-  // to count, and says so.
+  // across them, and the fullest. An array counts by its own used share,
+  // never a disk's: Unraid fills its data disks one after another by
+  // design, so a full disk in an array with room is how it's meant to be.
+  // An array that isn't started has no space to count, and says so; one
+  // not set up yet isn't counted at all.
   const tn = ofType("truenas");
-  const ur = ofType("unraid");
+  const ur = ofType("unraid").filter((e) => arraySetUp(e.data!.array));
   if (tn.length || ur.length) {
     const pools = tn.flatMap((e) => e.data!.pools);
     const arrays = ur.map((e) => e.data!.array);
@@ -350,19 +354,24 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       trend: trends.truenas,
     });
   }
-  // Portainer's environments and Docker's hosts (#650), counted together.
+  // Portainer's environments, Docker's hosts (#650) and Unraid's own
+  // containers (#1133), counted together: an Unraid whose Docker answered.
   const pt = [...ofType("portainer"), ...ofType("docker")];
-  if (pt.length) {
-    const running = sum(pt.map((e) => e.data!.totals.running));
-    const total = sum(pt.map((e) => e.data!.totals.total));
-    const unhealthy = sum(pt.map((e) => e.data!.totals.unhealthy));
+  const urc = ofType("unraid").filter((e) => !e.data!.unread?.includes("containers"));
+  if (pt.length || urc.length) {
+    const totals = [...pt.map((e) => e.data!.totals), ...urc.map((e) => e.data!.containerTotals)];
+    const running = sum(totals.map((t) => t.running));
+    const total = sum(totals.map((t) => t.total));
+    const unhealthy = sum(totals.map((t) => t.unhealthy));
     out.push({
       label: "Containers",
       value: `${running}/${total}`,
       sub: unhealthy > 0 ? `${unhealthy} unhealthy` : "running",
       tone: unhealthy > 0 ? "down" : undefined,
-      ...opens(pt),
-      trend: trends.portainer,
+      ...opens([...pt, ...urc]),
+      // The trend is Portainer's and Docker's history: with Unraid's in the
+      // total, it would end somewhere else.
+      trend: urc.length ? undefined : trends.portainer,
     });
   }
   const sr = ofType("seerr");
@@ -447,6 +456,11 @@ export function needFixing(names: readonly string[]): string | null {
   return `${namesSaid(shown)} ${names.length === 1 ? "needs" : "need"} fixing`;
 }
 
+// What an alert on the list is called: Unraid's amber ones are its
+// warnings, not alerts (#1133).
+const alertWord = (t: { tone: "down" | "warn"; entry: MonitorEntry }): "alert" | "warning" =>
+  t.entry.type === "unraid" && t.tone === "warn" ? "warning" : "alert";
+
 // The few problems the list shows (#804): the red first, up to five, and
 // only when every red one is shown, up to three worth a look after them, so
 // amber never takes the place of something that needs fixing. The rest are
@@ -476,9 +490,10 @@ export function deckTrouble(
   now: number | null = null
 ): {
   counts: Record<TroubleKind, number>;
-  // Whose the alerts are, by kind of integration, in the deck's order:
-  // "2 TrueNAS alerts", "1 Unraid notification".
-  alerts: { type: MonitorEntry["type"]; count: number }[];
+  // Whose the alerts are, by kind of integration, in the deck's order, and
+  // what they're called: "2 TrueNAS alerts", "1 Unraid alert", "2 Unraid
+  // warnings" (TrueNAS calls its every level an alert; Unraid doesn't).
+  alerts: { type: MonitorEntry["type"]; word: "alert" | "warning"; count: number }[];
   // The integrations whose own trouble turned their tile red, in order.
   fixing: string[];
   attention: boolean;
@@ -507,7 +522,10 @@ export function deckTrouble(
   const alerting = found.filter((t) => t.kind === "alert");
   return {
     counts,
-    alerts: [...new Set(alerting.map((t) => t.entry.type))].map((type) => ({ type, count: weight(alerting.filter((t) => t.entry.type === type)) })),
+    alerts: [...new Set(alerting.map((t) => `${t.entry.type}|${alertWord(t)}`))].map((key) => {
+      const [type, word] = key.split("|") as [MonitorEntry["type"], "alert" | "warning"];
+      return { type, word, count: weight(alerting.filter((t) => t.entry.type === type && alertWord(t) === word)) };
+    }),
     fixing: [...new Set(found.filter((t) => t.kind === "tile").map((t) => t.entry.label))],
     attention: found.some((t) => t.tone === "down"),
     degraded: stale > 0 || found.some((t) => t.tone === "warn"),
@@ -562,10 +580,7 @@ export default function CommandDeck({
         // A NAS's own alerts, the only ones counted here, said as whose
         // they are: "2 alerts" didn't say (#936). Unraid calls its own
         // notifications (#1133).
-        ...alerts.map(({ type, count }) => {
-          const word = type === "unraid" ? "notification" : "alert";
-          return `${count} ${SERVICE_LABELS[type]} ${word}${count === 1 ? "" : "s"}`;
-        }),
+        ...alerts.map(({ type, word, count }) => `${count} ${SERVICE_LABELS[type]} ${word}${count === 1 ? "" : "s"}`),
         // A red tile for another reason (#743), said whose (#1072).
         needFixing(fixing),
       ]

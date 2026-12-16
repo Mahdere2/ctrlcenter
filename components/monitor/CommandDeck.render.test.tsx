@@ -117,7 +117,7 @@ describe("the deck's verdict", () => {
       },
     } as unknown as MonitorEntry;
     render(<CommandDeck snapshot={[truenas, unraid]} now={0} />);
-    expect(screen.getByText("1 TrueNAS alert · 2 Unraid notifications")).toBeTruthy();
+    expect(screen.getByText("1 TrueNAS alert · 2 Unraid alerts")).toBeTruthy();
   });
 
   // #1072: "1 problem" didn't say whose.

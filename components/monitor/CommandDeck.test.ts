@@ -442,7 +442,7 @@ describe("Unraid on the deck", () => {
     // Red, it says why in red, as any integration does.
     const t = deckTrouble([unraid({}, [{ level: "alert", message: "Disk 4 has read errors" }, { level: "warning", message: "Disk 2 is hot (51 C)" }])]);
     expect(t.problems.map((p) => [p.tone, p.message, p.source])).toEqual([["down", "Disk 4 has read errors", "Tower"]]);
-    expect(t.alerts).toEqual([{ type: "unraid", count: 1 }]);
+    expect(t.alerts).toEqual([{ type: "unraid", word: "alert", count: 1 }]);
   });
 
   it("counts the alerts and warnings further back than it reads", () => {
@@ -452,12 +452,35 @@ describe("Unraid on the deck", () => {
     expect(deckTrouble([e]).problems.map((p) => [p.tone, p.message])).toEqual([["down", "1 more unread alert in Unraid"]]);
     // Counted as the notifications they are, not as one line (#1133's review).
     n.unread = { alert: 3, warning: 1, info: 900, total: 904 };
-    expect(deckTrouble([e]).alerts).toEqual([{ type: "unraid", count: 3 }]);
+    expect(deckTrouble([e]).alerts).toEqual([{ type: "unraid", word: "alert", count: 3 }]);
     n.unread = { alert: 0, warning: 3, info: 900, total: 903 };
     expect(deckTrouble([e]).problems.map((p) => [p.tone, p.message])).toEqual([
       ["warn", "Disk 2 is hot (51 C)"],
       ["warn", "2 more unread warnings in Unraid"],
     ]);
+  });
+
+  it("calls Unraid's amber ones warnings, where another integration is red", () => {
+    const portainer = { id: "portainer", type: "portainer", label: "Portainer", ...status, data: { totals: { running: 1, stopped: 0, unhealthy: 1, total: 2 }, endpoints: [], containers: [] } } as unknown as MonitorEntry;
+    const t = deckTrouble([portainer, unraid({}, [{ level: "warning", message: "Disk 2 is hot (51 C)" }, { level: "warning", message: "Disk 3 is hot (50 C)" }])]);
+    expect(t.alerts).toEqual([{ type: "unraid", word: "warning", count: 2 }]);
+  });
+
+  it("adds its containers to the Containers total, while Docker answers", () => {
+    const withContainers = (unread?: string[]) => {
+      const e = unraid();
+      const d = e.data as { containerTotals: Record<string, number>; unread?: string[] };
+      d.containerTotals = { running: 8, paused: 0, stopped: 2, unhealthy: 1, total: 10 };
+      if (unread) d.unread = unread;
+      return e;
+    };
+    const containers = (snapshot: MonitorSnapshot) => vitalsOf(snapshot, 0, { portainer: [1, 2] }).find((v) => v.label === "Containers");
+    expect(containers([withContainers()])).toMatchObject({ value: "8/10", sub: "1 unhealthy", tone: "down", href: "/admin/integrations/unraid", trend: undefined });
+    expect(containers([withContainers(["containers"])])).toBeUndefined();
+  });
+
+  it("leaves a server not set up yet out of Storage", () => {
+    expect(storage([unraid({ state: "NO_DATA_DISKS", started: false, size: null, used: null, free: null, usedRatio: null })])).toBeUndefined();
   });
 
   it("lists the array's trouble in its own words", () => {
