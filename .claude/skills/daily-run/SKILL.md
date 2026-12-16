@@ -206,10 +206,11 @@ no tracker, the order the table names them), and for each:
 
      Only our own commits go on a `gate/` branch, never an outside
      contributor's: CI there runs as our own push, which a pull
-     request's doesn't. If CI can't run (GitHub is down), run the smoke
-     here instead, in the background with its output to a file
-     (`npm run smoke > /tmp/smoke.log 2>&1`), and read the file's end
-     when it wakes you.
+     request's doesn't. If the push is refused, CI hasn't started there
+     within a few minutes (`wait-ci.mjs` says so), or GitHub is down, run
+     the smoke here instead, in the background with its output to a file
+     (`npm run smoke > /tmp/smoke.log 2>&1`), read the file's end when it
+     wakes you, push to `develop` as before, and say why in the report.
    - **Every commit pushed builds on its own.** The nightly, a release
      and a later bisect can land on any one of them. When a change spans
      several commits, type-check each one in a worktree of its own
