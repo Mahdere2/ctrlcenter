@@ -42,6 +42,8 @@ const plural = (n: number, w: string) => `${grouped(n)} ${w}${n === 1 ? "" : "s"
 // "4.4 TB" between its figure and its unit.
 const NBSP = "\u00a0";
 const bytes = (n: number) => formatBytes(n).replace(" ", NBSP);
+// "9h ago", kept together the same way.
+const since = (at: number, now: number) => ago(at, now).replace(" ", NBSP);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // How full, as a tone: past 90% it's urgent, past 80% it needs a look.
@@ -306,9 +308,9 @@ export default function UnraidDetail({
                 : p.paused
                   ? "Paused"
                   : stoppedAt(p)
-                    ? `${stoppedAt(p)}${p.startedAt !== null && now !== null ? `, ${ago(p.startedAt, now)}` : ""}`
+                    ? `${stoppedAt(p)}${p.startedAt !== null && now !== null ? `, ${since(p.startedAt, now)}` : ""}`
                     : p.startedAt !== null && now !== null
-                      ? `Last ${ago(p.startedAt, now)}${p.duration ? `, took ${durationLabel(p.duration)}` : ""}`
+                      ? `Last ${since(p.startedAt, now)}${p.duration ? `, took ${durationLabel(p.duration)}` : ""}`
                       : undefined
           }
           visual={p.running || p.paused ? <UsageBar ratio={(p.progress ?? 0) / 100} tone="info" /> : undefined}
@@ -398,7 +400,7 @@ export default function UnraidDetail({
                   label: x.level === "alert" ? "Alert" : "Warning",
                   message: x.message,
                   // When Unraid raised it, and what about.
-                  detail: [x.at !== null && now !== null ? ago(x.at, now) : null, x.description || null].filter(Boolean).join(" · ") || undefined,
+                  detail: [x.at !== null && now !== null ? since(x.at, now) : null, x.description || null].filter(Boolean).join(" · ") || undefined,
                 }))}
               />
               {alerting > listed.length && (
@@ -460,7 +462,7 @@ export default function UnraidDetail({
               primary={p.running || p.paused ? operation : "Parity check"}
               secondary={
                 p.running || p.paused
-                  ? [`${p.progress ?? 0}% done`, p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.startedAt !== null && now !== null ? `started ${ago(p.startedAt, now)}` : null, p.errors ? `${plural(p.errors, "error")} so far` : null]
+                  ? [`${p.progress ?? 0}% done`, p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.startedAt !== null && now !== null ? `started ${since(p.startedAt, now)}` : null, p.errors ? `${plural(p.errors, "error")} so far` : null]
                       .filter(Boolean)
                       .join(" · ")
                   : parities.length === 0
@@ -469,14 +471,14 @@ export default function UnraidDetail({
                       ? "Never run on this array"
                       : stoppedAt(p)
                         ? [
-                            `${stoppedAt(p)}${p.startedAt !== null && now !== null ? `, ${ago(p.startedAt, now)}` : ""}`,
+                            `${stoppedAt(p)}${p.startedAt !== null && now !== null ? `, ${since(p.startedAt, now)}` : ""}`,
                             p.duration ? `ran ${durationLabel(p.duration)}` : null,
                             p.errors ? `had found ${plural(p.errors, "error")}` : p.errors === 0 ? "no errors by then" : null,
                           ]
                             .filter(Boolean)
                             .join(" · ")
                         : [
-                            p.startedAt !== null && now !== null ? `Last ${ago(p.startedAt, now)}` : null,
+                            p.startedAt !== null && now !== null ? `Last ${since(p.startedAt, now)}` : null,
                             p.duration ? `took ${durationLabel(p.duration)}` : null,
                             p.errors ? `found ${plural(p.errors, "error")}` : p.errors === 0 ? "no errors" : refused.parity ? "its errors unread: the key can't read Vars" : null,
                           ]
