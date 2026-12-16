@@ -1,0 +1,48 @@
+name: Branches
+
+# The branches the runs leave behind, removed once their work has landed, as
+# CLAUDE.md's "Who decides" allows (agreed 2026-12-13 and 2026-12-15):
+# - a gate/ branch, once develop has its commit (#1119);
+# - a wip/<issue> branch, once its issue is closed as completed and no open
+#   pull request uses it (daily-run skill, step 2).
+# Any other branch is never touched. The runs can't do this themselves: a
+# cloud session's GitHub proxy refuses to delete a branch. It runs each time
+# CI passes on develop, which is when a gate/ branch's commit lands. Run by
+# hand from the Actions tab, it only says what it would do unless "Delete" is
+# ticked.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] nothing from the triggering run is checked out or used: each pass reads the branches from the API
+    workflows: [CI]
+    types: [completed]
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      delete:
+        description: Delete (otherwise only say what would go)
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: branches
+
+jobs:
+  tidy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # delete branches
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/branches.sh
+          sparse-checkout-cone-mode: false
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          DRY_RUN: ${{ (github.event_name == 'workflow_run' || inputs.delete) && '0' || '1' }}
+        run: bash scripts/branches.sh
