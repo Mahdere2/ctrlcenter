@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { features } from "../scripts/changelog.mjs";
-import { isResult, joined, late, suspension, untried } from "../scripts/release-checks.mjs";
+import { addedSince, isResult, joined, late, suspension, untried } from "../scripts/release-checks.mjs";
 
 // What a release asks of the features in it (#848): scripts/release-checks.mjs.
 const CHANGELOG = `# Changelog
@@ -63,6 +63,20 @@ describe("a release's features (#848)", () => {
   it("aren't late for being reworded, or folded in from a candidate", () => {
     const then = features(CHANGELOG, { candidates: true });
     expect(late([{ name: "Services, thirteen more", issues: [755] }, { name: "Copy your recovery codes", issues: [790] }], then)).toEqual([]);
+  });
+
+  it("are late when an entry that was there names an issue since (#1090)", () => {
+    const then = features(CHANGELOG);
+    const grown = { name: "The Quick start says more", issues: [791, 1090] };
+    expect(late([grown], then)).toEqual([grown]);
+    expect(addedSince(grown, then)).toEqual([1090]);
+    // Reworded as well.
+    expect(late([{ name: "A fuller Quick start", issues: [791, 1090] }], then)).toHaveLength(1);
+  });
+
+  it("aren't late for taking in an entry that was there", () => {
+    const then = features(CHANGELOG);
+    expect(late([{ name: "The admin Overview says more", issues: [753, 754, 791] }], then)).toEqual([]);
   });
 });
 

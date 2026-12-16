@@ -159,9 +159,18 @@ export function needsCandidate({ note = "", migrations = [], planned = [] }) {
 }
 
 // The features that weren't in the changelog at the cutoff: by their issues,
-// so a reworded entry isn't a new one.
+// so a reworded entry isn't a new one. One that was there is late too when
+// it names an issue no entry named then (#1090): a change folded into an
+// existing entry ("…, and it now also … (#1, #2)") is as new as an entry of
+// its own. An entry folded in from another keeps its issues, so it isn't.
 export function late(now, then) {
-  return now.filter((f) => !then.some((t) => t.name === f.name || t.issues.some((n) => f.issues.includes(n))));
+  return now.filter((f) => !then.some((t) => t.name === f.name || t.issues.some((n) => f.issues.includes(n))) || addedSince(f, then).length > 0);
+}
+
+// The issues `feature` names that no feature named at the cutoff.
+export function addedSince(feature, then) {
+  const named = new Set(then.flatMap((t) => t.issues));
+  return feature.issues.filter((n) => !named.has(n));
 }
 
 // Whether a comment is a try-out's result: by the maintainer's account, since
@@ -348,7 +357,8 @@ function checkFeatures(changelog, at) {
   const suspended = suspension(at);
   const cutoff = new Date(at - DAY_MS).toISOString();
   const commit = suspended ? "" : git("rev-list", "-1", "--first-parent", `--before=${cutoff}`, "HEAD");
-  const tooLate = new Set(suspended ? [] : late(now, commit ? features(git("show", `${commit}:CHANGELOG.md`), { candidates: true }) : []));
+  const then = commit ? features(git("show", `${commit}:CHANGELOG.md`), { candidates: true }) : [];
+  const tooLate = new Set(suspended ? [] : late(now, then));
   // Since the last release that wasn't a candidate, nor only fixes: one of
   // those is merged into develop, so it isn't a first parent (#853).
   const last = git("describe", "--first-parent", "--tags", "--abbrev=0", "--match", "v*", "--exclude", "*-*");
@@ -368,7 +378,16 @@ function checkFeatures(changelog, at) {
   console.log(`Features to check (${now.length}):`);
   for (const f of now) {
     const problems = [];
-    if (tooLate.has(f)) problems.push("landed in the last 24 hours before the release");
+    if (tooLate.has(f)) {
+      const added = addedSince(f, then);
+      // An entry that was there, given an issue since (#1090).
+      const was = then.some((t) => t.name === f.name || t.issues.some((n) => f.issues.includes(n)));
+      problems.push(
+        was && added.length > 0
+          ? `${added.map((n) => `#${n}`).join(", ")} joined it in the last 24 hours before the release`
+          : "landed in the last 24 hours before the release"
+      );
+    }
     if (f.issues.length === 0) problems.push("names no issue, so there's nowhere to look for its try-out");
     else {
       try {
