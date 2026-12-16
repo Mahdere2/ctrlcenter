@@ -20,6 +20,7 @@ export const FULL_SERVICE_IDS = [
   "npm",
   "unifi",
   "truenas",
+  "unraid",
   "portainer",
   "docker",
   "plex",
@@ -403,6 +404,50 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
         id: "app",
         label: "An app stops or crashes",
         hint: "Cleared when it's running again.",
+      },
+    ],
+  },
+  unraid: {
+    label: "Unraid",
+    credentials: "apiKey",
+    intro:
+      "The array and each disk's health, the parity check, Docker containers, VMs and Unraid's own notifications, read-only, on its page.",
+    urlLabel: "URL",
+    placeholder: "http://192.168.1.10",
+    keyHint:
+      "In Unraid 7.2 or later, Settings → Management Access → API Keys → Create, with the Viewer role: it reads everything and changes nothing. On Unraid 7.0 or 7.1, install the Unraid Connect plugin for the API first.",
+    insecureTls: true,
+    group: "Storage & Containers",
+    tagline: "Storage",
+    icon: "unraid",
+    // Unraid isn't a container.
+    images: [],
+    liveMs: 30_000,
+    alertConditions: [
+      {
+        id: "array",
+        label: "The array isn't started",
+        hint: "It's stopped, or Unraid won't start it, such as with too many disks missing. Cleared when it's started.",
+      },
+      {
+        id: "disk",
+        label: "A disk has a problem",
+        hint: "Disabled, missing or the wrong disk, or reporting read or write errors. Cleared when Unraid reports it fine and its errors are cleared.",
+      },
+      {
+        id: "parity",
+        label: "A parity check finds errors",
+        hint: "The running or last check found errors, or failed. Cleared when one finishes without errors.",
+      },
+      {
+        id: "notification",
+        label: "Unraid raises a notification",
+        hint: "Its own notifications at warning or alert, while they're unread, such as a disk running hot. Cleared when it's archived in Unraid.",
+      },
+      {
+        id: "container",
+        label: "A container stops or turns unhealthy",
+        hint: "One that was running stops with an error, or one fails its health check. Cleared when it's running and healthy again. One that finishes or is stopped cleanly says nothing.",
       },
     ],
   },

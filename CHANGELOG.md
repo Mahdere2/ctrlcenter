@@ -31,6 +31,17 @@ here.
   speeds in its Downloads. Connect them on Admin → Integrations, or bring
   them across from Homepage. Each was checked against the service itself,
   and its page in the documentation says which version. (#1131)
+- **Unraid as a full integration**: connect Unraid 7.2 or later (7.0 and
+  7.1 with the Unraid Connect plugin) with an API key. Its card shows how
+  full the array is, and its page the array's state and space, each disk's
+  status, temperature and errors, the parity check's progress and what it
+  found, the Docker containers, the VMs, and the notifications Unraid raised
+  that are still unread. The card turns red when the array isn't started, a
+  disk is disabled, missing or reports errors, the parity check finds
+  errors, or an alert is unread, and each of those can send you an alert.
+  The Integrations page's Storage total adds the array's free space to
+  TrueNAS's. It's built from Unraid's documentation and published API
+  schema, and hasn't yet been tried against a running Unraid. (#1133)
 
 ### Changed
 

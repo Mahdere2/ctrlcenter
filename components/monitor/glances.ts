@@ -18,6 +18,7 @@ import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { daysBetween, localZone } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
+import { OPERATION_NAMES, arrayStateWords, unraidProblems, unraidTrouble } from "@/lib/services/unraid-health";
 
 // A service's tile visual — chosen so it always means something:
 //   spark    — a line sparkline over a per-unit series (AdGuard query volume)
@@ -383,6 +384,7 @@ export const GLANCES: {
       lines,
     };
   },
+  unraid: unraidGlance,
   portainer: (d) => {
     const { running, stopped, unhealthy, total } = d.totals;
     return {
@@ -436,6 +438,39 @@ export function liteGlance(d: LiteSnapshot): Glance {
 
 function liteGlances(): { [K in LiteServiceId]: (d: LiteSnapshot) => Glance } {
   return Object.fromEntries(LITE_IDS.map((id) => [id, liteGlance])) as { [K in LiteServiceId]: (d: LiteSnapshot) => Glance };
+}
+
+// An Unraid (#1133): how full the array is, with what's wrong said, and
+// lines for its space, a parity check under way or the containers, and the
+// unread notifications it raised (listed by the deck as they are). A
+// stopped array is its headline.
+function unraidGlance(d: ServiceSnapshotMap["unraid"]): Glance {
+  const a = d.array;
+  const n = d.notifications.unread;
+  const t = d.containerTotals;
+  const p = d.parity;
+  const dataDisks = d.disks.filter((x) => x.kind === "data").length;
+  const parity = p.running || p.paused ? `${OPERATION_NAMES[p.operation]} ${p.progress ?? 0}%${p.paused ? " · paused" : ""}` : null;
+  const containers = t.total > 0 ? `${t.running}/${t.total} containers up` : null;
+  const notices = [n.alert > 0 ? plural(n.alert, "alert") : null, n.warning > 0 ? plural(n.warning, "warning") : null].filter(Boolean).join(" · ");
+  const updates = d.containers.filter((c) => c.updateAvailable).length;
+  // The second line, a check under way or else the containers; the third,
+  // what's unread, else the containers the check put off, else updates.
+  const lines = [
+    a.started ? `${a.free !== null ? `${formatBytes(a.free)} free · ` : ""}${plural(dataDisks, "disk")}` : line(arrayStateWords(a.state)),
+    ...[parity ?? containers, notices || (parity ? containers : null) || (updates > 0 ? `${plural(updates, "update")} ready` : null)].filter(
+      (x): x is string => Boolean(x)
+    ),
+  ];
+  const ratio = a.started ? a.usedRatio : null;
+  return {
+    center: !a.started ? "!" : ratio !== null ? `${Math.round(ratio * 100)}%` : String(dataDisks),
+    caption: !a.started ? "array stopped" : ratio !== null ? "capacity" : "disks",
+    ring: ratio ?? undefined,
+    alert: unraidProblems(d).length > 0 || n.alert > 0,
+    trouble: unraidTrouble(d),
+    lines,
+  };
 }
 
 // A Docker host's containers (#650): running against the total, the same
@@ -684,6 +719,24 @@ export const PUBLIC_GLANCES: {
         plural(d.pools.length, "pool"),
         ...(d.apps.length > 0 ? [`${running}/${d.apps.length} apps up`] : []),
         ...(d.alerts.length > 0 ? [plural(d.alerts.length, "alert")] : []),
+      ],
+    };
+  },
+  // A visitor sees how full and how well the array is, and counts: no
+  // disk's, container's or notification's name.
+  unraid: (d) => {
+    const g = unraidGlance(d);
+    const n = d.notifications.unread;
+    const t = d.containerTotals;
+    return {
+      center: g.center,
+      caption: g.caption,
+      ring: g.ring,
+      alert: g.alert,
+      lines: [
+        d.array.started ? (d.array.free !== null ? `${formatBytes(d.array.free)} free` : "Array started") : "Array stopped",
+        ...(t.total > 0 ? [`${t.running}/${t.total} containers up`] : []),
+        ...(n.alert > 0 ? [plural(n.alert, "alert")] : []),
       ],
     };
   },

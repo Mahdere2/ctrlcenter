@@ -88,6 +88,13 @@ export function metricsOf(type: ServiceId, data: unknown): Record<string, number
         apps: apps.filter((a) => a.running === true).length,
       });
     }
+    case "unraid": {
+      // How full the array is, while it's started, and the containers
+      // running.
+      const array = d.array as Record<string, unknown> | undefined;
+      const totals = d.containerTotals as Record<string, unknown> | undefined;
+      return pick({ used: array?.started === true ? array.usedRatio : undefined, containers: totals?.running });
+    }
     case "seerr":
       return pick({ pending: d.pending, processing: d.processing });
     default:

@@ -84,6 +84,42 @@ describe("the deck's verdict", () => {
     expect(screen.getByText("2 TrueNAS alerts")).toBeTruthy();
   });
 
+  // #1133: Unraid's are its notifications.
+  it("says whose they are when two kinds of NAS raise them", () => {
+    const truenas = {
+      ...offline(1),
+      id: "truenas",
+      type: "truenas",
+      label: "NAS",
+      error: null,
+      data: { pools: [], apps: [], system: null, alerts: [{ level: "critical", message: "Pool tank is DEGRADED" }] },
+    } as unknown as MonitorEntry;
+    const unraid = {
+      ...offline(2),
+      id: "unraid",
+      type: "unraid",
+      label: "Tower",
+      error: null,
+      data: {
+        array: { state: "STARTED", started: true, size: null, used: null, free: null, usedRatio: null },
+        disks: [],
+        parity: { status: "NEVER_RUN", running: false, paused: false, operation: "check", progress: null, errors: 0, startedAt: null, duration: null, speed: null },
+        containers: [],
+        containerTotals: { running: 0, stopped: 0, unhealthy: 0, total: 0 },
+        notifications: {
+          unread: { alert: 2, warning: 0, info: 0, total: 2 },
+          notices: [
+            { id: "a", level: "alert", title: "", message: "Disk 4 has read errors", description: "", at: null },
+            { id: "b", level: "alert", title: "", message: "Disk 3 is disabled", description: "", at: null },
+          ],
+          complete: true,
+        },
+      },
+    } as unknown as MonitorEntry;
+    render(<CommandDeck snapshot={[truenas, unraid]} now={0} />);
+    expect(screen.getByText("1 TrueNAS alert · 2 Unraid notifications")).toBeTruthy();
+  });
+
   // #1072: "1 problem" didn't say whose.
   it("names a tile that's red for its own trouble", () => {
     const portainer = {

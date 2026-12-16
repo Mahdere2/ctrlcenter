@@ -29,6 +29,7 @@ import SeerrDetail from "./detail/SeerrDetail";
 import PortainerDetail from "./detail/PortainerDetail";
 import DockerDetail from "./detail/DockerDetail";
 import TruenasDetail from "./detail/TruenasDetail";
+import UnraidDetail from "./detail/UnraidDetail";
 import GluetunDetail from "./detail/GluetunDetail";
 
 // The client shell for a service's page (#208): the shared header
@@ -118,6 +119,8 @@ function renderBody(result: DetailResult, refresh: () => void): ReactNode {
       return result.data && <DockerDetail data={result.data} actionsAllowed={result.actionsAllowed} onActed={refresh} />;
     case "truenas":
       return result.data && <TruenasDetail data={result.data} />;
+    case "unraid":
+      return result.data && <UnraidDetail data={result.data} />;
     case "unifi":
       return result.data && <UnifiDetail data={result.data} />;
     case "gluetun":

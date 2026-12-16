@@ -374,7 +374,7 @@ export function Backup() {
             <strong>Lay out the home page as Homepage had it</strong>: an
             Applications card for each group, in the file&apos;s order, in
             place of the one that shows every group. Their widgets for AdGuard Home,
-            UniFi, TrueNAS, Portainer, Plex, Jellyfin, Tautulli, Overseerr or
+            UniFi, TrueNAS, Unraid, Portainer, Plex, Jellyfin, Tautulli, Overseerr or
             Jellyseerr, Sonarr, Radarr, qBittorrent, Gluetun and the lighter
             integrations (Pi-hole, Uptime Kuma, Glances and the rest) become
             integrations, keys and all. Each Docker host in{" "}

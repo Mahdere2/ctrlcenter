@@ -173,7 +173,7 @@ export function Integrations() {
           </li>
         </ol>
         <P>
-          Connect TrueNAS, UniFi, Docker, Portainer, AdGuard Home, Nginx
+          Connect TrueNAS, Unraid, UniFi, Docker, Portainer, AdGuard Home, Nginx
           Proxy Manager, Plex, Jellyfin, Tautulli, Seerr, Sonarr, Radarr,
           qBittorrent or Gluetun on the private{" "}
           <A href="/admin/integrations">Integrations</A> page (
@@ -216,7 +216,7 @@ export function Integrations() {
           Everything updates live while the tab is open: every few
           seconds for the busiest services (Plex, Jellyfin, Tautulli,
           qBittorrent), every half a minute for the slower ones (TrueNAS,
-          Sonarr, Radarr), and every five minutes for what changes slowly
+          Unraid, Sonarr, Radarr), and every five minutes for what changes slowly
           (Scrutiny, Immich, Komga, Changedetection.io, Speedtest Tracker).
         </P>
       </Part>
@@ -252,7 +252,9 @@ export function Integrations() {
         <P>
           Open a card for that service&apos;s own page: its headline
           numbers, then the detail. That&apos;s pools, alerts and apps for
-          TrueNAS; clients and devices for UniFi; environments and their
+          TrueNAS; the array and its space, the parity check, each disk with
+          its temperature and errors, the containers, the VMs and the
+          notifications still unread for Unraid; clients and devices for UniFi; environments and their
           containers for Portainer; the containers on a Docker host, one
           failing its health check first, for Docker; the query trend and
           most-blocked domains for AdGuard Home; who&apos;s streaming,
@@ -348,6 +350,50 @@ export function Integrations() {
           To a reverse proxy in front of TrueNAS, CtrlCenter is one more
           client, often on a Docker network rather than your LAN, so an
           access list made for your own devices may turn it away.
+        </P>
+      </Part>
+      <Part title="Unraid">
+        <ol className={STEPS_CLASS}>
+          <li>
+            In Unraid 7.2 or later, open{" "}
+            <strong>Settings → Management Access → API Keys</strong>, press{" "}
+            <strong>Create</strong>, and give the key the{" "}
+            <strong>Viewer</strong> role. On Unraid 7.0 or 7.1, install the{" "}
+            <strong>Unraid Connect</strong> plugin first: it adds the same
+            API, and you don&apos;t need to sign in to Unraid Connect for it.
+          </li>
+          <li>
+            On <strong>Admin → Integrations</strong>, press{" "}
+            <strong>Connect a service</strong>, choose{" "}
+            <strong>Unraid</strong>, and fill in its address, the one you
+            open its web page at, and the key.
+          </li>
+          <li>
+            If that address is https with a certificate Unraid made itself,
+            turn on <strong>Allow self-signed certificate</strong>.
+          </li>
+          <li>
+            Press <strong>Test connection</strong>, then{" "}
+            <strong>Connect</strong>.
+          </li>
+        </ol>
+        <P>
+          CtrlCenter reads Unraid&apos;s own API, the one built into Unraid
+          7.2 and later. The Viewer role reads everything the page shows and
+          changes nothing. A key can instead be given read permission on
+          just what CtrlCenter reads: Array, Vars (the parity check&apos;s
+          errors), Docker, VMs, Notifications and Info. A part the key
+          can&apos;t read, Docker while it&apos;s off, or the VMs while the
+          VM Manager is, is left out, and the page says so.
+        </P>
+        <P>
+          Its card shows how full the array is, and turns red when the array
+          isn&apos;t started, a disk is disabled, missing or reports errors,
+          the parity check finds errors, or Unraid raises an alert you
+          haven&apos;t read; a warning you haven&apos;t read is worth a look.
+          Archive a notification in Unraid once it&apos;s dealt with, and the
+          card lets it go. The deck&apos;s <strong>Storage</strong> total adds
+          the array&apos;s free space to TrueNAS&apos;s.
         </P>
       </Part>
       <Part title="Who can see it">
@@ -711,6 +757,13 @@ export function Alerts() {
           <li>
             <strong>TrueNAS:</strong> a pool isn&apos;t healthy, TrueNAS
             raises an alert of its own, or an app stops or crashes.
+          </li>
+          <li>
+            <strong>Unraid:</strong> the array isn&apos;t started, a disk is
+            disabled, missing or reports errors, a parity check finds errors
+            or fails, Unraid raises a notification at warning or alert, or a
+            container stops with an error or fails its health check. A
+            notification is over once it&apos;s archived in Unraid.
           </li>
           <li>
             <strong>Sonarr and Radarr:</strong> one of their health checks

@@ -271,3 +271,89 @@ describe("Seerr's glance", () => {
     expect(PUBLIC_GLANCES.seerr(seerr(0), NOW)).toMatchObject({ center: "2", caption: "processing", lines: ["None waiting", "52 total"] });
   });
 });
+
+// #1133: Unraid's card is how full the array is, with what's wrong said.
+describe("Unraid's glance", () => {
+  const TB = 1024 ** 4;
+  const disk = (name: string, label: string, over: Record<string, unknown> = {}) => ({
+    id: name,
+    name,
+    label,
+    kind: "data",
+    device: "sdb",
+    status: "DISK_OK",
+    problem: null,
+    errors: 0,
+    temperature: 35,
+    spunDown: false,
+    ssd: false,
+    size: null,
+    fsSize: null,
+    fsUsed: null,
+    fsFree: null,
+    fsType: "",
+    ...over,
+  });
+  const snap = (over: Record<string, unknown> = {}) =>
+    ({
+      array: { state: "STARTED", started: true, size: 10 * TB, used: 6 * TB, free: 4 * TB, usedRatio: 0.6 },
+      disks: [disk("disk1", "Disk 1"), disk("disk2", "Disk 2")],
+      parity: { status: "COMPLETED", running: false, paused: false, operation: "check", progress: null, errors: 0, startedAt: null, duration: null, speed: null },
+      containers: [{ id: "c", name: "web", image: "", state: "running", status: "Up", autoStart: true, updateAvailable: true, health: "ok" }],
+      containerTotals: { running: 9, stopped: 1, unhealthy: 0, total: 10 },
+      notifications: { unread: { alert: 0, warning: 0, info: 3, total: 3 }, notices: [], complete: true },
+      ...over,
+    }) as Parameters<typeof GLANCES.unraid>[0];
+
+  it("shows how full the array is, its space, the containers and an update waiting", () => {
+    expect(GLANCES.unraid(snap(), NOW)).toEqual({
+      center: "60%",
+      caption: "capacity",
+      ring: 0.6,
+      alert: false,
+      trouble: undefined,
+      lines: ["4.0 TB free · 2 disks", "9/10 containers up", "1 update ready"],
+    });
+  });
+
+  it("shows a parity check under way, and the unread alerts and warnings", () => {
+    const g = GLANCES.unraid(
+      snap({
+        parity: { status: "RUNNING", running: true, paused: false, operation: "check", progress: 41, errors: 0, startedAt: null, duration: null, speed: 180 },
+        notifications: { unread: { alert: 1, warning: 2, info: 0, total: 3 }, notices: [], complete: true },
+      }),
+      NOW
+    );
+    expect(g.lines).toEqual(["4.0 TB free · 2 disks", "Parity check 41%", "1 alert · 2 warnings"]);
+    // An unread alert is red; the deck lists it, so it isn't the tile's trouble.
+    expect(g).toMatchObject({ alert: true, trouble: undefined });
+    // With nothing unread, the containers the check put off.
+    expect(
+      GLANCES.unraid(snap({ parity: { status: "PAUSED", running: false, paused: true, operation: "rebuild", progress: 12, errors: null, startedAt: null, duration: null, speed: null } }), NOW).lines
+    ).toEqual(["4.0 TB free · 2 disks", "Disk rebuild 12% · paused", "9/10 containers up"]);
+  });
+
+  it("makes a stopped array its headline", () => {
+    const g = GLANCES.unraid(snap({ array: { state: "STOPPED", started: false, size: null, used: null, free: null, usedRatio: null } }), NOW);
+    expect(g).toMatchObject({ center: "!", caption: "array stopped", ring: undefined, alert: true, trouble: "The array is stopped" });
+    expect(g.lines[0]).toBe("Stopped");
+  });
+
+  it("says what's wrong with a disk, and a nearly full array", () => {
+    const g = GLANCES.unraid(
+      snap({ array: { state: "STARTED", started: true, size: 10 * TB, used: 9.3 * TB, free: 0.7 * TB, usedRatio: 0.93 }, disks: [disk("disk1", "Disk 1", { status: "DISK_DSBL", problem: "disabled" })] }),
+      NOW
+    );
+    expect(g).toMatchObject({ alert: true, trouble: "Disk 1 is disabled, and the array is 93% full" });
+  });
+
+  it("tells a visitor counts, and nothing it names", () => {
+    expect(PUBLIC_GLANCES.unraid(snap({ notifications: { unread: { alert: 2, warning: 0, info: 0, total: 2 }, notices: [], complete: true } }), NOW)).toEqual({
+      center: "60%",
+      caption: "capacity",
+      ring: 0.6,
+      alert: true,
+      lines: ["4.0 TB free", "9/10 containers up", "2 alerts"],
+    });
+  });
+});

@@ -39,6 +39,7 @@ const WIDGETS: Record<string, ServiceId> = {
   seerr: "seerr",
   portainer: "portainer",
   truenas: "truenas",
+  unraid: "unraid",
   unifi: "unifi",
   gluetun: "gluetun",
   // The lighter integrations (#755).
@@ -267,6 +268,7 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
     ...(byKey && !key.value && !key.file && signs ? ["Add its key."] : []),
     ...(!byKey && !user.value && !user.file && signs ? ["Add its sign-in."] : []),
     ...(type === "portainer" && w.env !== undefined ? ["Homepage read one environment; CtrlCenter reads them all."] : []),
+    ...(type === "unraid" && [w.pool1, w.pool2, w.pool3, w.pool4].some((p) => p !== undefined) ? ["Homepage showed the pools it named; CtrlCenter shows every disk and pool."] : []),
   ];
   out.integrations.push({
     ref: "",

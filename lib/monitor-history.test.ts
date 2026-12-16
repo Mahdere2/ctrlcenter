@@ -35,6 +35,11 @@ describe("metricsOf", () => {
       used: 0.9,
       apps: 1,
     });
+    // Unraid's array and its containers (#1133); a stopped array has no
+    // space to chart.
+    const unraid = (started: boolean) => ({ array: { started, usedRatio: started ? 0.72 : null }, containerTotals: { running: 8 } });
+    expect(metricsOf("unraid", unraid(true))).toEqual({ used: 0.72, containers: 8 });
+    expect(metricsOf("unraid", unraid(false))).toEqual({ containers: 8 });
     // A Docker host's containers chart as Portainer's do (#650).
     expect(metricsOf("docker", { totals: { running: 9, stopped: 2, unhealthy: 1, total: 12 }, containers: [] })).toEqual({
       running: 9,

@@ -152,6 +152,29 @@ describe("Homepage's files (#544)", () => {
     ]);
   });
 
+  // #1133: Homepage's Unraid widget reads the same API, with the same key.
+  it("brings in an Unraid widget with its key", () => {
+    const text = `
+- Storage:
+    - Tower:
+        href: http://tower.lan
+        widget:
+          type: unraid
+          url: http://tower.lan
+          key: unraid-api-key
+          pool1: cache
+`;
+    expect(read([{ name: "services.yaml", text }]).integrations).toEqual([
+      expect.objectContaining({
+        type: "unraid",
+        name: "Tower",
+        url: "http://tower.lan",
+        apiKey: "unraid-api-key",
+        note: "Homepage showed the pools it named; CtrlCenter shows every disk and pool.",
+      }),
+    ]);
+  });
+
   it("brings in the lighter integrations' widgets in their own terms (#755)", () => {
     const text = `
 - Lab:

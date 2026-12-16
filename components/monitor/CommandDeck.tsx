@@ -11,7 +11,7 @@ import { formatBytes, formatSpeed } from "@/lib/format";
 import { INTEGRATIONS_PATH, integrationPath, STREAMS_PATH } from "@/lib/admin-nav";
 import { shadowedTautullis } from "@/lib/streams";
 import { guardVerdict } from "@/lib/vpn-guard";
-import { isLiteType } from "@/lib/services/ids";
+import { isLiteType, SERVICE_LABELS } from "@/lib/services/ids";
 import { serviceState, STATE_DOT, type ServiceState } from "./state";
 import { arrWeek, tileContent } from "./glances";
 import { formatCount, Glyph, Sparkline, TONE_TEXT, type Tone } from "./kit";
@@ -144,7 +144,8 @@ function StatusCore({
 type Vital = { label: string; value: string; sub?: string; tone?: Tone; href: string; sums?: string[]; newTab?: true; trend?: number[] };
 
 // The reading each total's trend line follows over the last hour (#530),
-// summed across the integrations of its type (the fullest pool for TrueNAS).
+// summed across the integrations of its type (the fullest pool for TrueNAS,
+// and the fullest of those and Unraid's arrays, #1133).
 // `as` adds a type's reading to another's line: Jellyfin's streams (#545)
 // and Plex's own (#664) join Tautulli's in the one Streams total.
 const TREND: Partial<Record<MonitorEntry["type"], { key: string; combine: "sum" | "max"; as?: MonitorEntry["type"] }>> = {
@@ -154,6 +155,7 @@ const TREND: Partial<Record<MonitorEntry["type"], { key: string; combine: "sum" 
   plex: { key: "streams", combine: "sum", as: "tautulli" },
   unifi: { key: "clients", combine: "sum" },
   truenas: { key: "used", combine: "max" },
+  unraid: { key: "used", combine: "max", as: "truenas" },
   portainer: { key: "running", combine: "sum" },
   docker: { key: "running", combine: "sum", as: "portainer" },
   seerr: { key: "pending", combine: "sum" },
@@ -321,16 +323,30 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       href: page(vpn[verdicts.indexOf(worst)].id),
     });
   }
+  // TrueNAS's pools and Unraid's arrays (#1133), together: what's free
+  // across them, and the fullest. An array that isn't started has no space
+  // to count, and says so.
   const tn = ofType("truenas");
-  if (tn.length) {
+  const ur = ofType("unraid");
+  if (tn.length || ur.length) {
     const pools = tn.flatMap((e) => e.data!.pools);
-    const fullest = pools.length ? Math.max(...pools.map((p) => p.usedRatio ?? 0)) : null;
+    const arrays = ur.map((e) => e.data!.array);
+    const stopped = arrays.filter((a) => !a.started).length;
+    const ratios = [...pools.map((p) => p.usedRatio ?? 0), ...arrays.filter((a) => a.started).map((a) => a.usedRatio ?? 0)];
+    const fullest = ratios.length ? Math.max(...ratios) : null;
+    // "Fullest pool" with TrueNAS's alone, "Array" with one Unraid's.
+    const what = arrays.length === 0 ? "Fullest pool" : pools.length === 0 && arrays.length === 1 ? "Array" : "Fullest";
     out.push({
       label: "Storage",
-      value: `${formatBytes(sum(pools.map((p) => p.free ?? 0)))} free`,
-      sub: fullest !== null ? `Fullest pool ${Math.round(fullest * 100)}%` : undefined,
-      tone: fullest !== null && fullest >= 0.9 ? "down" : fullest !== null && fullest >= 0.8 ? "warn" : undefined,
-      ...opens(tn),
+      value: `${formatBytes(sum(pools.map((p) => p.free ?? 0)) + sum(arrays.map((a) => a.free ?? 0)))} free`,
+      sub:
+        stopped > 0
+          ? `${stopped === 1 ? "An array" : `${stopped} arrays`} not started`
+          : fullest !== null
+            ? `${what} ${Math.round(fullest * 100)}%${what === "Array" ? " used" : ""}`
+            : undefined,
+      tone: stopped > 0 || (fullest !== null && fullest >= 0.9) ? "down" : fullest !== null && fullest >= 0.8 ? "warn" : undefined,
+      ...opens([...tn, ...ur]),
       trend: trends.truenas,
     });
   }
@@ -460,6 +476,9 @@ export function deckTrouble(
   now: number | null = null
 ): {
   counts: Record<TroubleKind, number>;
+  // Whose the alerts are, by kind of integration, in the deck's order:
+  // "2 TrueNAS alerts", "1 Unraid notification".
+  alerts: { type: MonitorEntry["type"]; count: number }[];
   // The integrations whose own trouble turned their tile red, in order.
   fixing: string[];
   attention: boolean;
@@ -482,8 +501,10 @@ export function deckTrouble(
     .sort((a, b) => red(a.t) - red(b.t) || rank(a.t.kind) - rank(b.t.kind) || a.i - b.i)
     .map(({ t }) => t);
   const counts = Object.fromEntries(TROUBLE_ORDER.map((k) => [k, found.filter((t) => t.kind === k).length])) as Record<TroubleKind, number>;
+  const alerting = found.filter((t) => t.kind === "alert").map((t) => t.entry.type);
   return {
     counts,
+    alerts: [...new Set(alerting)].map((type) => ({ type, count: alerting.filter((t) => t === type).length })),
     fixing: [...new Set(found.filter((t) => t.kind === "tile").map((t) => t.entry.label))],
     attention: found.some((t) => t.tone === "down"),
     degraded: stale > 0 || found.some((t) => t.tone === "warn"),
@@ -520,7 +541,7 @@ export default function CommandDeck({
   const disabled = n("disabled");
   const connected = live + stale + offline;
 
-  const { counts, fixing, attention, degraded, problems } = deckTrouble(snapshot, now);
+  const { counts, alerts, fixing, attention, degraded, problems } = deckTrouble(snapshot, now);
   const tone: Tone = attention ? "down" : degraded ? "warn" : connected > 0 ? "up" : "muted";
   const verdict = attention
     ? "Attention needed"
@@ -535,9 +556,13 @@ export default function CommandDeck({
     ? [
         offline ? `${offline} offline` : null,
         counts.guard ? "VPN guard" : null,
-        // TrueNAS's own alerts, the only ones counted here, said as whose
-        // they are: "2 alerts" didn't say (#936).
-        counts.alert ? `${counts.alert} TrueNAS alert${counts.alert === 1 ? "" : "s"}` : null,
+        // A NAS's own alerts, the only ones counted here, said as whose
+        // they are: "2 alerts" didn't say (#936). Unraid calls its own
+        // notifications (#1133).
+        ...alerts.map(({ type, count }) => {
+          const word = type === "unraid" ? "notification" : "alert";
+          return `${count} ${SERVICE_LABELS[type]} ${word}${count === 1 ? "" : "s"}`;
+        }),
         // A red tile for another reason (#743), said whose (#1072).
         needFixing(fixing),
       ]

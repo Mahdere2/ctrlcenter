@@ -387,3 +387,66 @@ describe("where a total leads", () => {
     expect(library([arr("sonarr", "sonarr"), off, arr("radarr", "radarr")])!.sums).toEqual(["sonarr", "radarr"]);
   });
 });
+
+// #1133: Unraid's free space joins TrueNAS's in the Storage total, and its
+// unread notifications are on the list as TrueNAS's alerts are.
+describe("Unraid on the deck", () => {
+  const TB = 1024 ** 4;
+  const truenas = (free: number, usedRatio: number): MonitorEntry =>
+    ({
+      id: "truenas",
+      type: "truenas",
+      label: "TrueNAS",
+      ...status,
+      data: { pools: [{ name: "tank", status: "ONLINE", healthy: true, usedRatio, free }], apps: [], alerts: [] },
+    }) as unknown as MonitorEntry;
+  const unraid = (array: Partial<Record<string, unknown>> = {}, notices: { level: string; message: string }[] = []): MonitorEntry =>
+    ({
+      id: "unraid",
+      type: "unraid",
+      label: "Tower",
+      ...status,
+      data: {
+        array: { state: "STARTED", started: true, size: 10 * TB, used: 6 * TB, free: 4 * TB, usedRatio: 0.6, ...array },
+        disks: [],
+        parity: { status: "COMPLETED", running: false, paused: false, operation: "check", progress: null, errors: 0, startedAt: null, duration: null, speed: null },
+        containers: [],
+        containerTotals: { running: 0, stopped: 0, unhealthy: 0, total: 0 },
+        notifications: {
+          unread: { alert: notices.filter((n) => n.level === "alert").length, warning: notices.filter((n) => n.level === "warning").length, info: 0, total: notices.length },
+          notices: notices.map((n, i) => ({ id: `n${i}`, title: "", description: "", at: null, ...n })),
+          complete: true,
+        },
+      },
+    }) as unknown as MonitorEntry;
+  const storage = (snapshot: MonitorSnapshot) => vitalsOf(snapshot, 0).find((v) => v.label === "Storage");
+
+  it("adds its free space to TrueNAS's, and the fullest of both", () => {
+    expect(storage([truenas(2 * TB, 0.85), unraid()])).toMatchObject({ value: "6.0 TB free", sub: "Fullest 85%", tone: "warn", sums: ["truenas", "unraid"] });
+    expect(storage([unraid()])).toMatchObject({ value: "4.0 TB free", sub: "Array 60% used", href: "/admin/integrations/unraid" });
+    expect(storage([truenas(2 * TB, 0.5)])).toMatchObject({ sub: "Fullest pool 50%" });
+  });
+
+  it("says when an array isn't started", () => {
+    expect(storage([unraid({ state: "STOPPED", started: false, size: null, used: null, free: null, usedRatio: null })])).toMatchObject({
+      value: "0 B free",
+      sub: "An array not started",
+      tone: "down",
+    });
+  });
+
+  it("lists its unread notifications, an alert red and a warning amber, and says whose they are", () => {
+    const warned = deckTrouble([unraid({}, [{ level: "warning", message: "Disk 2 is hot (51 C)" }])]);
+    expect(warned).toMatchObject({ attention: false, degraded: true });
+    expect(warned.problems.map((p) => [p.tone, p.message, p.source])).toEqual([["warn", "Disk 2 is hot (51 C)", "Tower"]]);
+    // Red, it says why in red, as any integration does.
+    const t = deckTrouble([unraid({}, [{ level: "alert", message: "Disk 4 has read errors" }, { level: "warning", message: "Disk 2 is hot (51 C)" }])]);
+    expect(t.problems.map((p) => [p.tone, p.message, p.source])).toEqual([["down", "Disk 4 has read errors", "Tower"]]);
+    expect(t.alerts).toEqual([{ type: "unraid", count: 1 }]);
+  });
+
+  it("lists the array's trouble in its own words", () => {
+    const t = deckTrouble([unraid({ state: "STOPPED", started: false, usedRatio: null })]);
+    expect(t.problems).toEqual([{ tone: "down", message: "The array is stopped", source: "Tower", href: "/admin/integrations/unraid" }]);
+  });
+});

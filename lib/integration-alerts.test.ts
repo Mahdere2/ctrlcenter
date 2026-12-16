@@ -7,6 +7,7 @@ import { SERVICE_IDS, SERVICE_META, alertConditionsOn } from "./services/ids";
 import type { MonitorEntry } from "./monitor";
 import type { LiteSnapshot } from "./services/lite";
 import type { TruenasSnapshot } from "./services/truenas";
+import type { UnraidContainer, UnraidDisk, UnraidNotice, UnraidSnapshot } from "./services/unraid";
 import type { ArrSnapshot } from "./services/arr";
 import type { QbittorrentSnapshot } from "./services/qbittorrent";
 import type { UnifiSnapshot } from "./services/unifi";
@@ -147,6 +148,100 @@ describe("TrueNAS's conditions", () => {
     });
     expect(CONDITION_READERS.truenas!.app(snap({ unread: ["apps"] }))).toBeNull();
     expect(CONDITION_READERS.truenas!.app(snap({ unread: ["alerts"] }))).not.toBeNull();
+  });
+});
+
+describe("Unraid's conditions (#1133)", () => {
+  const items = (r: ConditionReading | null) => Object.fromEntries(r?.items ?? []);
+  const d = (name: string, label: string, over: Partial<UnraidDisk> = {}): UnraidDisk => ({
+    id: name,
+    name,
+    label,
+    kind: "data",
+    device: "sdb",
+    status: "DISK_OK",
+    problem: null,
+    errors: 0,
+    temperature: 35,
+    spunDown: false,
+    ssd: false,
+    size: null,
+    fsSize: null,
+    fsUsed: null,
+    fsFree: null,
+    fsType: "",
+    ...over,
+  });
+  const snap = (over: Partial<UnraidSnapshot> = {}): UnraidSnapshot => ({
+    array: { state: "STARTED", started: true, size: null, used: null, free: null, usedRatio: null },
+    disks: [],
+    parity: { status: "COMPLETED", running: false, paused: false, operation: "check", progress: null, errors: 0, startedAt: null, duration: null, speed: null },
+    containers: [],
+    containerTotals: { running: 0, stopped: 0, unhealthy: 0, total: 0 },
+    notifications: { unread: { alert: 0, warning: 0, info: 0, total: 0 }, notices: [], complete: true },
+    ...over,
+  });
+  const read = (condition: string, s: UnraidSnapshot, ctx?: ReaderContext) =>
+    (CONDITION_READERS.unraid as Record<string, (d: UnraidSnapshot, ctx?: ReaderContext) => ConditionReading | null>)[condition](s, ctx);
+
+  it("reads the array, and why it won't start", () => {
+    expect(items(read("array", snap()))).toEqual({ array: { bad: false, text: "the array is started again", fact: { label: "Array", value: "Started" } } });
+    expect(items(read("array", snap({ array: { state: "STOPPED", started: false, size: null, used: null, free: null, usedRatio: null } })))).toEqual({
+      array: { bad: true, text: "the array is stopped", fact: { label: "Array", value: "Stopped" } },
+    });
+    expect(
+      items(read("array", snap({ array: { state: "TOO_MANY_MISSING_DISKS", started: false, size: null, used: null, free: null, usedRatio: null } }))).array
+    ).toMatchObject({ bad: true, text: "the array isn't started: too many disks are missing" });
+  });
+
+  it("reads each disk, by its name", () => {
+    const r = read("disk", snap({ disks: [d("disk1", "Disk 1"), d("disk2", "Disk 2", { errors: 12 }), d("parity", "Parity", { status: "DISK_DSBL", problem: "disabled" })] }));
+    expect(items(r)).toEqual({
+      disk1: { bad: false, text: "disk 1 is back to normal", fact: { label: "Disk 1", value: "OK" } },
+      disk2: { bad: true, text: "disk 2 has 12 errors", fact: { label: "Disk 2", value: "12 errors" } },
+      parity: { bad: true, text: "parity is disabled", fact: { label: "Parity", value: "Disabled" } },
+    });
+  });
+
+  it("reads what the parity check found, one under way and clean as neither", () => {
+    const parity = (p: Partial<UnraidSnapshot["parity"]>) => snap({ parity: { ...snap().parity, ...p } });
+    expect(items(read("parity", parity({ errors: 0 }))).parity).toMatchObject({ bad: false });
+    expect(items(read("parity", parity({ errors: 5 }))).parity).toMatchObject({ bad: true, text: "the last parity check found 5 errors" });
+    expect(items(read("parity", parity({ status: "RUNNING", running: true, errors: 0 }))).parity).toBe("hold");
+    expect(items(read("parity", parity({ status: "RUNNING", running: true, errors: 2 }))).parity).toMatchObject({ bad: true });
+    expect(read("parity", snap({ unread: ["parity"] }))).toBeNull();
+  });
+
+  it("reads the unread notifications by their ids, one archived as over", () => {
+    const n = (id: string, level: UnraidNotice["level"], message: string): UnraidNotice => ({ id, level, title: "", message, description: "", at: null });
+    const r = read("notification", snap({ notifications: { unread: { alert: 1, warning: 1, info: 0, total: 2 }, notices: [n("a", "alert", "Disk 4 has read errors"), n("b", "warning", "Disk 2 is hot (51 C)")], complete: true } }));
+    expect(items(r)).toEqual({ a: { bad: true, text: "Disk 4 has read errors" }, b: { bad: true, text: "Disk 2 is hot (51 C)" } });
+    expect(r?.gone?.("Disk 2 is hot (51 C)")).toBe("archived in Unraid: Disk 2 is hot (51 C)");
+    expect(r?.unread).toBeUndefined();
+    // Past the latest it lists, one not listed isn't over.
+    expect(read("notification", snap({ notifications: { ...snap().notifications, complete: false } }))?.unread?.("a")).toBe(true);
+    expect(read("notification", snap({ unread: ["notifications"] }))).toBeNull();
+  });
+
+  it("reads the containers as a Docker host's", () => {
+    const c = (name: string, health: UnraidContainer["health"], exitCode?: number): UnraidContainer => ({
+      id: name,
+      name,
+      image: "",
+      state: health === "ok" || health === "unhealthy" ? "running" : "exited",
+      status: "",
+      autoStart: true,
+      updateAvailable: false,
+      health,
+      ...(exitCode === undefined ? {} : { exitCode }),
+    });
+    const s = snap({ containers: [c("web", "ok"), c("db", "stopped", 137), c("job", "other", 0)], containerTotals: { running: 1, stopped: 2, unhealthy: 0, total: 3 } });
+    expect(items(read("container", s, { integration: { type: "unraid" }, known: () => true }))).toEqual({
+      web: { bad: false, text: "container web is running normally again", fact: { label: "web", value: "Running" } },
+      db: { bad: true, text: "container db stopped (exit code 137)", fact: { label: "db", value: "Stopped (exit code 137)" } },
+      job: "hold",
+    });
+    expect(read("container", snap({ unread: ["containers"] }))).toBeNull();
   });
 });
 

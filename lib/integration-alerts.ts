@@ -25,6 +25,7 @@ import type { LiteSnapshot, ServiceId, ServiceSnapshotMap } from "./services/reg
 import { alertAfterMinutes, alertConditionsOn, LITE_HEALTH_CONDITION, LITE_IDS, SERVICE_META, type LiteServiceId } from "./services/ids";
 import { LITE_CATALOG } from "./services/catalog";
 import { listContainerStates, type ContainerState, type PortainerSnapshot } from "./services/portainer";
+import { arrayStateWords, diskIssue, parityIssue } from "./services/unraid-health";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
 import { activeChannels } from "./alert-channels";
@@ -127,6 +128,84 @@ export const liteHealth: Reader<LiteSnapshot> = (d, ctx) => {
     gone: (warned) => `resolved: ${warned}`,
     ...(unread.size > 0 ? { unread: (item: string) => unread.has(item) } : {}),
   };
+};
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+// An Unraid's conditions (#1133), each read from its card's snapshot.
+const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
+  // The array, as one item: started, or not, and why.
+  array: (d) => ({
+    items: new Map<string, ItemReading>([
+      [
+        "array",
+        d.array.started
+          ? { bad: false, text: "the array is started again", fact: { label: "Array", value: "Started" } }
+          : {
+              bad: true,
+              text: d.array.state === "STOPPED" ? "the array is stopped" : `the array isn't started: ${lowerFirst(arrayStateWords(d.array.state).replace(/^Stopped: /, ""))}`,
+              fact: { label: "Array", value: arrayStateWords(d.array.state) },
+            },
+      ],
+    ]),
+    gone: null,
+  }),
+  // Each disk, by its name: disabled, missing, wrong or with errors, or
+  // fine. One taken out of the array drops its warning quietly.
+  disk: (d) => ({
+    items: new Map(
+      d.disks.map((x): [string, ItemReading] => {
+        const issue = diskIssue(x);
+        return [
+          x.name,
+          issue
+            ? { bad: true, text: lowerFirst(issue), fact: { label: x.label, value: x.problem ? x.problem.charAt(0).toUpperCase() + x.problem.slice(1) : `${x.errors} errors` } }
+            : { bad: false, text: `${lowerFirst(x.label)} is back to normal`, fact: { label: x.label, value: "OK" } },
+        ];
+      })
+    ),
+    gone: null,
+  }),
+  // What the parity check found: errors, or a failure, warned as soon as
+  // they're found; cleared by one that finishes clean. One under way that
+  // has found nothing yet is neither.
+  parity: (d) => {
+    if (d.unread?.includes("parity")) return null;
+    const issue = parityIssue(d.parity);
+    const clean = d.parity.status === "COMPLETED" && d.parity.errors === 0;
+    return {
+      items: new Map<string, ItemReading>([
+        [
+          "parity",
+          issue
+            ? { bad: true, text: lowerFirst(issue), fact: { label: "Parity", value: d.parity.errors ? `${d.parity.errors} errors` : "Failed" } }
+            : clean
+              ? { bad: false, text: "a parity check finished without errors", fact: { label: "Parity", value: "No errors" } }
+              : "hold",
+        ],
+      ]),
+      gone: null,
+    };
+  },
+  // Its unread notifications at warning or alert, by Unraid's id: one
+  // archived is over. Past the latest it lists, one not listed may only
+  // have been crowded out.
+  notification: (d) =>
+    d.unread?.includes("notifications")
+      ? null
+      : {
+          items: new Map(d.notifications.notices.map((n): [string, ItemReading] => [n.id, { bad: true, text: n.message }])),
+          gone: (warned) => `archived in Unraid: ${warned}`,
+          ...(d.notifications.complete ? {} : { unread: () => true }),
+        },
+  // Its Docker containers, as a Docker host's are read (#650).
+  container: (d, ctx) => {
+    if (d.unread?.includes("containers")) return null;
+    const known = ctx?.known ?? (() => true);
+    const items = new Map<string, ItemReading>();
+    for (const c of d.containers) readContainer(items, c.name, c.name, c, known);
+    return { items, gone: null, ...(d.containerTotals.total > d.containers.length ? { unread: () => true } : {}) };
+  },
 };
 
 export const CONDITION_READERS: Readers = {
@@ -262,6 +341,7 @@ export const CONDITION_READERS: Readers = {
       };
     },
   },
+  unraid: UNRAID_READERS,
   truenas: {
     pool: (d) => ({
       items: new Map(

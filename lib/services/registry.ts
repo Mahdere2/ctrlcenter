@@ -37,6 +37,7 @@ import {
   probeTruenas,
   type TruenasSnapshot,
 } from "./truenas";
+import { getUnraidDetail, getUnraidSnapshot, probeUnraid, type UnraidDetail, type UnraidSnapshot } from "./unraid";
 import { getDockerDetail, getDockerSnapshot, probeDocker, type DockerDetail, type DockerSnapshot } from "./docker";
 import { getUnifiSnapshot, probeUnifi, type UnifiSnapshot } from "./unifi";
 import { getGluetunSnapshot, probeGluetun, type GluetunSnapshot } from "./gluetun";
@@ -78,6 +79,7 @@ export type ServiceSnapshotMap = {
   portainer: PortainerSnapshot;
   docker: DockerSnapshot;
   truenas: TruenasSnapshot;
+  unraid: UnraidSnapshot;
   unifi: UnifiSnapshot;
   gluetun: GluetunSnapshot;
 } & LiteMap<LiteSnapshot>;
@@ -97,13 +99,14 @@ export type ProbeFields = {
 // a richer detail read — qBittorrent (uncapped list + session totals),
 // Tautulli (activity + watch history), UniFi and Seerr (the requests waiting
 // for approval, #511).
-export type DetailData = Omit<ServiceSnapshotMap, "qbittorrent" | "tautulli" | "jellyfin" | "plex" | "npm" | "unifi" | "seerr" | "sonarr" | "radarr" | "truenas" | "portainer" | "docker"> & {
+export type DetailData = Omit<ServiceSnapshotMap, "qbittorrent" | "tautulli" | "jellyfin" | "plex" | "npm" | "unifi" | "seerr" | "sonarr" | "radarr" | "truenas" | "unraid" | "portainer" | "docker"> & {
   jellyfin: JellyfinDetail;
   plex: PlexDetail;
   npm: NpmDetail;
   portainer: PortainerDetail;
   docker: DockerDetail;
   truenas: TruenasDetail;
+  unraid: UnraidDetail;
   sonarr: ArrDetail;
   radarr: ArrDetail;
   qbittorrent: QbittorrentDetail;
@@ -183,6 +186,11 @@ export const SERVICES: {
     snapshot: (cfg) => getTruenasSnapshot(cfg),
     detail: (cfg) => getTruenasDetail(cfg),
     probe: ({ url, apiKey, username }) => probeTruenas({ url, apiKey, username }),
+  },
+  unraid: {
+    snapshot: (cfg) => getUnraidSnapshot(cfg),
+    detail: (cfg) => getUnraidDetail(cfg),
+    probe: ({ url, apiKey, allowInsecureTls }) => probeUnraid({ url, apiKey, allowInsecureTls }),
   },
   unifi: {
     snapshot: (cfg) => getUnifiSnapshot(cfg),

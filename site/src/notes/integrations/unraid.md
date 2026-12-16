@@ -1,0 +1,27 @@
+CtrlCenter reads Unraid's own API, which is built into Unraid 7.2 and later. On Unraid 7.0 or 7.1, install the **Unraid Connect** plugin from Community Applications first: it adds the same API, and you don't need to sign in to Unraid Connect to use it.
+
+## A key that reads less
+
+The Viewer role reads everything CtrlCenter shows and changes nothing. You can give a key less instead: read permission on Array, Vars (where the parity check's errors are), Docker, VMs, Notifications and Info. A part it can't read is left out of the page, which says so.
+
+## What it shows
+
+- **The array**: whether it's started, its used and free space, and how full each data disk is. The Integrations page's Storage total adds its free space to any TrueNAS's.
+- **Each disk**, parity, data and pool devices: its status, temperature (or that it's spun down) and read and write errors.
+- **The parity check**: its progress and speed while it runs, and what the last one found. A parity sync, a disk rebuild or a clear shows in its place while it runs.
+- **Docker containers**, running and stopped, each with its status and whether an update is waiting.
+- **VMs** and their state.
+- **Notifications** Unraid raised that are still unread, alerts and warnings each listed. Archive one in Unraid once it's dealt with, and CtrlCenter lets it go.
+
+Its card turns red when the array isn't started, a disk is disabled, missing or reports errors, the parity check finds errors, the array is over 90% full, or there's an unread alert.
+
+## If it won't connect
+
+- **"No Unraid API at this address."** The Unraid is older than 7.2 and doesn't have the Unraid Connect plugin, or the address isn't the one you open Unraid's web page at.
+- **"This address answers with a page."** Something answered, but not Unraid's API: check the address, and that nothing in front of Unraid asks for a sign-in of its own.
+- **"Unraid redirected the request."** Unraid sends its http address on to https. Use the `https://` address, and turn on **Allow self-signed certificate** if Unraid made its certificate itself.
+- **"The API key can't read …"** The key is missing a permission. The Viewer role has them all.
+
+## How it was checked
+
+The Unraid integration was built from Unraid's documentation and its published API schema, and is checked against that schema each week: every request CtrlCenter sends, and the sample Unraid its own tests use. It hasn't been checked against a running Unraid, which can't run where CtrlCenter is built.

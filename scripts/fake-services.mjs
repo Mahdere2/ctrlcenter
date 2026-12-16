@@ -17,6 +17,7 @@ import crypto from "node:crypto";
 import http from "node:http";
 import zlib from "node:zlib";
 import { pathToFileURL } from "node:url";
+import { parse, valueFromASTUntyped } from "graphql";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -370,7 +371,7 @@ const torrentHash = (name) => crypto.createHash("sha1").update(name).digest("hex
 // servers in one process (a test's, the smoke run's) never share it: a
 // torrent stopped, started or removed, a Seerr request approved or declined.
 function actionState() {
-  return { torrents: new Map(), removed: new Set(), requests: new Map(), docker: new Set() };
+  return { torrents: new Map(), removed: new Set(), requests: new Map(), docker: new Set(), unraid: new Map() };
 }
 
 // qBittorrent 5's stop, start, recheck and delete, each for the torrents
@@ -1512,6 +1513,215 @@ function gluetun(path) {
   return undefined;
 }
 
+// --- Unraid's API (/graphql, #1133) ---
+//
+// Built from Unraid's published API schema (unraid/api's
+// api/generated-schema.graphql) and its documentation, not from a running
+// Unraid: scripts/check-unraid-schema.mjs runs each document the client
+// sends against that schema over this sample, and fails when an answer here
+// isn't one Unraid could give. One server, Tower: two parity disks, six data
+// disks and a cache pool of two, a parity check two thirds through, a disk
+// with read errors, a hot one and one spun down; its containers, one
+// stopped with an error; three VMs; unread notifications of each kind.
+
+// What every id Unraid gives starts with: its own, a sha256.
+const UNRAID_SERVER = crypto.createHash("sha256").update("fake-unraid-tower").digest("hex");
+const unraidId = (id) => `${UNRAID_SERVER}:${id}`;
+// A disk's size in 1024-byte blocks, and its file system's in thousands of
+// bytes, as Unraid gives them.
+const kib = (tb) => Math.round((tb * 1e12) / 1024);
+const fsKb = (tb) => Math.round(tb * 1e9 * 0.9999);
+
+function unraidDisk(idx, name, device, serial, tb, type, { temp = null, spinning = true, ssd = false, errors = 0, used = null, fs = "xfs" } = {}) {
+  // A parity disk has no file system, and a pool's other devices report
+  // none of their own: its first holds the pool's.
+  const fsSize = used === null ? null : fsKb(tb);
+  const fsUsed = fsSize === null ? null : Math.round(fsSize * used);
+  return {
+    id: unraidId(serial),
+    idx,
+    name,
+    device,
+    type,
+    status: "DISK_OK",
+    temp,
+    isSpinning: spinning,
+    rotational: !ssd,
+    numErrors: errors,
+    size: kib(tb),
+    fsSize,
+    fsFree: fsSize === null ? null : fsSize - fsUsed,
+    fsUsed,
+    fsType: fsSize === null ? null : fs,
+  };
+}
+
+const UNRAID_PARITIES = [
+  unraidDisk(0, "parity", "sdb", "ST18000NM000J-2TV103_ZR51A2B3", 18, "PARITY", { temp: 34 }),
+  unraidDisk(29, "parity2", "sdc", "ST18000NM000J-2TV103_ZR51C4D5", 18, "PARITY", { temp: 33 }),
+];
+const UNRAID_DATA = [
+  unraidDisk(1, "disk1", "sdd", "ST18000NM000J-2TV103_ZR52E6F7", 18, "DATA", { temp: 36, used: 0.82 }),
+  unraidDisk(2, "disk2", "sde", "WDC_WD140EDGZ-11B1PA0_9LJ0K2M4", 14, "DATA", { temp: 51, used: 0.91 }),
+  unraidDisk(3, "disk3", "sdf", "WDC_WD140EDGZ-11B1PA0_9LJ0N6P8", 14, "DATA", { temp: 38, used: 0.64 }),
+  unraidDisk(4, "disk4", "sdg", "WDC_WD80EFZZ-68BTXN0_WD-CA1B2C3D", 8, "DATA", { temp: 41, used: 0.77, errors: 12 }),
+  unraidDisk(5, "disk5", "sdh", "WDC_WD80EFZZ-68BTXN0_WD-CA4E5F6G", 8, "DATA", { spinning: false, used: 0.45 }),
+  unraidDisk(6, "disk6", "sdi", "ST12000VN0008-2YS101_ZRT0H7J9", 12, "DATA", { temp: 35, used: 0.22 }),
+];
+const UNRAID_CACHES = [
+  unraidDisk(30, "cache", "nvme0n1", "Samsung_SSD_980_PRO_1TB_S5GXNF0R123456", 1, "CACHE", { temp: 44, ssd: true, used: 0.58, fs: "btrfs" }),
+  unraidDisk(31, "cache2", "nvme1n1", "Samsung_SSD_980_PRO_1TB_S5GXNF0R654321", 1, "CACHE", { temp: 46, ssd: true }),
+];
+const unraidSum = (key) => String(UNRAID_DATA.reduce((n, d) => n + (d[key] ?? 0), 0));
+
+// Name, image, state, status, started with the array, an update waiting.
+const UNRAID_CONTAINERS = [
+  ["nextcloud", "lscr.io/linuxserver/nextcloud:latest", "RUNNING", "Up 3 days", true, false],
+  ["mariadb", "lscr.io/linuxserver/mariadb:latest", "RUNNING", "Up 3 days", true, false],
+  ["swag", "lscr.io/linuxserver/swag:latest", "RUNNING", "Up 3 days (healthy)", true, false],
+  ["vaultwarden", "vaultwarden/server:latest", "RUNNING", "Up 3 days (healthy)", true, true],
+  ["paperless-ngx", "ghcr.io/paperless-ngx/paperless-ngx:latest", "RUNNING", "Up 3 days (healthy)", true, false],
+  ["redis", "redis:7-alpine", "RUNNING", "Up 3 days", true, false],
+  ["syncthing", "lscr.io/linuxserver/syncthing:latest", "RUNNING", "Up 26 hours", true, true],
+  ["frigate", "ghcr.io/blakeblackshear/frigate:stable", "RUNNING", "Up 5 hours (healthy)", true, false],
+  ["duplicati", "lscr.io/linuxserver/duplicati:latest", "EXITED", "Exited (0) 6 hours ago", false, false],
+  ["minecraft-server-for-the-cousins-and-their-friends", "itzg/minecraft-server:latest", "EXITED", "Exited (137) 2 days ago", true, false],
+];
+const unraidContainerId = (name) => unraidId(crypto.createHash("sha256").update(`unraid${name}`).digest("hex"));
+
+const UNRAID_VMS = [
+  ["Windows 11", "RUNNING"],
+  ["Home Assistant OS", "RUNNING"],
+  ["Ubuntu Server 24.04", "SHUTOFF"],
+];
+const vmUuid = (name) => crypto.createHash("md5").update(name).digest("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+
+// Newest first: importance, minutes ago, event, subject, description.
+const UNRAID_NOTICES = [
+  ["ALERT", 35, "Unraid Disk 4 error", "Alert [TOWER] - Disk 4 has read errors", "WDC_WD80EFZZ-68BTXN0_WD-CA1B2C3D (sdg)"],
+  ["WARNING", 50, "Unraid Disk 2 temperature", "Warning [TOWER] - Disk 2 is hot (51 C)", "WDC_WD140EDGZ-11B1PA0_9LJ0K2M4 (sde)"],
+  ["INFO", 9 * 60, "Unraid Parity check", "Notice [TOWER] - Parity check started", "Size: 18.0 TB"],
+  ["WARNING", 26 * 60, "Unraid Disk 2 disk utilization", "Warning [TOWER] - Disk 2 is high on usage (91%)", "WDC_WD140EDGZ-11B1PA0_9LJ0K2M4 (sde)"],
+  ["INFO", 30 * 60, "Unraid Status", "Notice [TOWER] - array health report [PASS]", "Array has 8 disks (including parity disks)"],
+  ["INFO", 3 * 24 * 60, "Community Applications", "Notice [TOWER] - 2 plugin updates available", "Open the Plugins page to update them"],
+];
+
+// The whole of what the sample Unraid answers from: each field as the
+// schema names and nests it, and a function where the field takes
+// arguments (graphql-js calls it with them, as unraidAnswer does). The
+// Docker fields are the query's and the mutations' at once.
+export function unraidRoot(actions = actionState(), now = Date.now()) {
+  const container = ([name, image, state, status, autoStart, update]) => {
+    const id = unraidContainerId(name);
+    const acted = actions.unraid.get(id);
+    return { id, names: [`/${name}`], image, state: acted?.state ?? state, status: acted?.status ?? status, autoStart, isUpdateAvailable: update };
+  };
+  const act = (state, status) => ({ id }) => {
+    // The server's own prefix is optional on the way in.
+    const full = id.includes(":") ? id : unraidId(id);
+    const row = UNRAID_CONTAINERS.find(([name]) => unraidContainerId(name) === full);
+    if (!row) throw new Error(`No such container: ${id}`);
+    actions.unraid.set(full, { state, status });
+    return container(row);
+  };
+  const notices = UNRAID_NOTICES.map(([importance, ago, title, subject, description], i) => ({
+    id: unraidId(`${Math.floor((now - ago * MIN) / 1000)}_notice_${i}.notify`),
+    title,
+    subject,
+    description,
+    importance,
+    type: "UNREAD",
+    timestamp: iso(now - ago * MIN),
+  }));
+  const unread = (importance) => notices.filter((n) => n.importance === importance).length;
+  return {
+    array: {
+      state: "STARTED",
+      capacity: {
+        kilobytes: { free: unraidSum("fsFree"), used: unraidSum("fsUsed"), total: unraidSum("fsSize") },
+        disks: { free: String(28 - UNRAID_DATA.length), used: String(UNRAID_DATA.length), total: "28" },
+      },
+      parityCheckStatus: { status: "RUNNING", progress: 63, date: iso(now - 9.2 * HOUR), duration: Math.round(9.2 * 3600), speed: "187" },
+      parities: UNRAID_PARITIES,
+      disks: UNRAID_DATA,
+      caches: UNRAID_CACHES,
+    },
+    vars: { sbSyncErrs: 0, mdResyncAction: "check P Q" },
+    docker: {
+      containers: () => UNRAID_CONTAINERS.map(container),
+      start: act("RUNNING", "Up Less than a second"),
+      stop: act("EXITED", "Exited (0) Less than a second ago"),
+      restart: act("RUNNING", "Up Less than a second"),
+    },
+    notifications: {
+      overview: {
+        unread: { info: unread("INFO"), warning: unread("WARNING"), alert: unread("ALERT"), total: notices.length },
+        archive: { info: 112, warning: 9, alert: 2, total: 123 },
+      },
+      // As Unraid lists them: the page of the latest first, then those of
+      // the importance asked for.
+      list: ({ filter }) =>
+        notices
+          .filter((n) => n.type === filter.type)
+          .slice(filter.offset, filter.offset + filter.limit)
+          .filter((n) => !filter.importance || n.importance === filter.importance),
+    },
+    vms: { domains: UNRAID_VMS.map(([name, state]) => ({ id: unraidId(vmUuid(name)), name, state })) },
+    info: {
+      os: { hostname: "Tower", uptime: iso(now - 23 * DAY - 4 * HOUR) },
+      versions: { core: { unraid: "7.2.2" } },
+      cpu: { brand: "Intel Core i5-12600K", cores: 10, threads: 16 },
+    },
+    metrics: {
+      // drift(), at `now`: the same reading for the same moment.
+      cpu: { percentTotal: Math.round(17 * (1 + 0.4 * Math.sin(now / 9_000 + 1)) * 10) / 10 },
+      memory: { total: 64 * GB, used: Math.round(21.3 * GB), percentTotal: 33.3 },
+    },
+  };
+}
+
+// The fields a selection asks for, from `value`: each under its alias, a
+// function called with the field's arguments, a list item by item.
+function selected(value, selectionSet, variables) {
+  if (value === undefined || value === null) return null;
+  if (!selectionSet) return value;
+  if (Array.isArray(value)) return value.map((v) => selected(v, selectionSet, variables));
+  const out = {};
+  for (const field of selectionSet.selections) {
+    if (field.kind !== "Field") continue;
+    const args = Object.fromEntries((field.arguments ?? []).map((a) => [a.name.value, valueFromASTUntyped(a.value, variables)]));
+    const raw = value[field.name.value];
+    out[field.alias?.value ?? field.name.value] = selected(typeof raw === "function" ? raw(args) : raw, field.selectionSet, variables);
+  }
+  return out;
+}
+
+// What the sample Unraid answers a document: what it selects, and nothing
+// else, as a GraphQL server does.
+export function unraidAnswer(query, variables = {}, actions = actionState(), now = Date.now()) {
+  const operation = parse(query).definitions.find((d) => d.kind === "OperationDefinition");
+  return { data: selected(unraidRoot(actions, now), operation.selectionSet, variables ?? {}) };
+}
+
+// POST /graphql, with the key in x-api-key. A wrong key is a GraphQL error,
+// as Unraid's guard throws it.
+function unraid(req, res, bare, actions) {
+  if (bare !== "/graphql" || req.method !== "POST") return send(res, 404, { message: "Cannot GET " + bare, statusCode: 404 });
+  if (req.headers["x-api-key"] !== FAKE_KEY) {
+    return send(res, 200, { errors: [{ message: "API key validation failed", extensions: { code: "UNAUTHENTICATED" } }], data: null });
+  }
+  let raw = "";
+  req.on("data", (c) => (raw += c));
+  req.on("end", () => {
+    try {
+      const { query, variables } = JSON.parse(raw);
+      send(res, 200, unraidAnswer(query, variables, actions));
+    } catch (e) {
+      send(res, 400, { errors: [{ message: e instanceof Error ? e.message : "Bad request", extensions: { code: "BAD_REQUEST" } }] });
+    }
+  });
+}
+
 // Whether a request carries the fake credentials the service expects.
 function authorized(service, req, url) {
   const h = req.headers;
@@ -1680,6 +1890,8 @@ function handle(req, res, actions) {
   if (url.pathname === "/uptimekuma/api/status-page/heartbeat/home") return send(res, 200, uptimeKuma(now));
   if (LITE_SERVICES.has(service)) return liteService(service, req, res, bare, now);
   if (service === "household") return household(res, bare, now);
+  // Unraid's GraphQL API (#1133) answers a wrong key itself.
+  if (service === "unraid") return unraid(req, res, bare, actions);
   // The socket proxy asks no one for anything (#650).
   if (service === "docker") {
     const { status, body } = dockerProxy(req.method ?? "GET", path, actions);
@@ -1798,6 +2010,7 @@ export function fakeIntegrations(base) {
     row("portainer", "portainer", "", key),
     row("docker", "docker", "Compose box", { portsHost: "compose.home.lan" }),
     row("truenas", "truenas", "", key),
+    row("unraid", "unraid", "", key),
     row("adguard", "adguard", "", login),
     row("npm", "npm", "", login),
     row("unifi", "unifi", "", login),

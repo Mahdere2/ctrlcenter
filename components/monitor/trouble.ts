@@ -13,8 +13,10 @@ import { tileContent } from "./glances";
 import { LITE_IDS, type LiteServiceId } from "@/lib/services/catalog";
 
 // Why it's on the list, which orders it there: a tripped VPN guard first,
-// then TrueNAS's own alerts, what can't be reached, a red tile's trouble,
-// an *arr's warnings that stop downloads, and errored torrents last.
+// then a NAS's own alerts (TrueNAS's, and the notifications Unraid raised
+// at warning or alert that are still unread), what can't be reached, a red
+// tile's trouble, an *arr's warnings that stop downloads, and errored
+// torrents last.
 export type TroubleKind = "guard" | "alert" | "offline" | "tile" | "health" | "errored";
 export const TROUBLE_ORDER: TroubleKind[] = ["guard", "alert", "offline", "tile", "health", "errored"];
 
@@ -57,6 +59,8 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
   }
   if (e.type === "truenas")
     for (const a of e.data.alerts) out.push({ kind: "alert", tone: a.level === "critical" ? "down" : "warn", message: a.message });
+  if (e.type === "unraid")
+    for (const n of e.data.notifications.notices) out.push({ kind: "alert", tone: n.level === "alert" ? "down" : "warn", message: n.message });
   // A client's errored torrents (#722): amber, the tile isn't red for them.
   if (e.type === "qbittorrent" && e.data.counts.errored > 0) {
     const count = e.data.counts.errored;
