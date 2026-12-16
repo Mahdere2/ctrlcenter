@@ -87,6 +87,54 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
 
+      # Start what was built, on its own architecture, before anything is
+      # tagged (#1122): `merge` needs both builds, so neither image is
+      # tagged unless both started and answered. CI's smoke tests the
+      # standalone build, never the image, and arm64's had never been run.
+      - name: Start the image and see it answer
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          data="$RUNNER_TEMP/config"
+          mkdir -p "$data"
+          cp config/config.example.yaml "$data/config.yaml"
+          # Owned by root, as a directory Docker makes for a bind mount is:
+          # the entrypoint takes it over for the app's user.
+          sudo chown -R root:root "$data"
+          fail() {
+            echo "::error::$1"
+            docker logs ctrlcenter 2>&1 | tail -n 100 || true
+            exit 1
+          }
+          docker run -d --name ctrlcenter -p 3000:3000 -v "$data:/config" "$IMAGE@$DIGEST" >/dev/null
+          # Docker's own healthcheck (the Dockerfile's, on /api/health):
+          # its first try comes after 30 seconds.
+          health=starting
+          for _ in $(seq 1 60); do
+            health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' ctrlcenter)
+            case "$health" in healthy | unhealthy | exited | dead) break ;; esac
+            sleep 2
+          done
+          [ "$health" = healthy ] || fail "The container didn't become healthy: it's $health."
+          echo "The container is healthy."
+          for page in / /status /api/health; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "http://localhost:3000$page" || echo none)
+            [ "$code" = 200 ] || fail "$page answered $code, not 200."
+            echo "$page answered 200."
+          done
+          # The app writes to /config as its own user: the status history
+          # opens beside config.yaml as it starts.
+          for _ in $(seq 1 30); do
+            sudo test -s "$data/status-history.db" && break
+            sleep 2
+          done
+          sudo test -s "$data/status-history.db" || fail "The app wrote nothing to /config (no status-history.db)."
+          owner=$(sudo stat -c %u "$data/status-history.db")
+          [ "$owner" = 1001 ] || fail "/config's status-history.db is owned by $owner, not the app's user (1001)."
+          echo "The app wrote to /config as its own user."
+          docker rm -f ctrlcenter >/dev/null
+
       - name: Export digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
