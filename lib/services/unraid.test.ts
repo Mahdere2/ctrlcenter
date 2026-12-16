@@ -112,6 +112,13 @@ describe("reading the array", () => {
     expect(diskIssue(by.disk5)).toBe("Disk 5 is missing");
   });
 
+  it("leaves out an empty slot, such as a second parity disk never added", () => {
+    const { disks } = mapUnraidArray(
+      arrayOf({ parities: [disk("parity", "PARITY"), disk("parity2", "PARITY", { device: "", status: "DISK_NP_DSBL" })], disks: [disk("disk2", "DATA", { device: "", status: "DISK_NP" })] })
+    );
+    expect(disks.map((d) => d.name)).toEqual(["parity", "cache", "cache2"]);
+  });
+
   it("names disks as Unraid's pages do", () => {
     expect(["disk12", "parity2", "cache", "nvme_pool", "fast2"].map(diskLabel)).toEqual(["Disk 12", "Parity 2", "Cache", "Nvme_pool", "Fast 2"]);
   });
@@ -141,13 +148,13 @@ describe("reading the parity check", () => {
 
   it("says what a check found, and that a rebuild's count isn't of parity errors", () => {
     const done = mapUnraidArray(arrayOf()).parity;
-    expect(parityIssue(mapUnraidParity(done, { vars: { sbSyncErrs: 3 } }))).toBe("The last parity check found 3 errors");
+    expect(parityIssue(mapUnraidParity(done, { vars: { sbSyncErrs: 3 } }))).toBe("The last parity check or sync found 3 errors");
     expect(parityIssue(mapUnraidParity(done, { vars: { sbSyncErrs: 0 } }))).toBeNull();
     const now = mapUnraidArray(arrayOf({}, running)).parity;
     expect(parityIssue(mapUnraidParity(now, { vars: { sbSyncErrs: 1, mdResyncAction: "check P" } }))).toBe("The parity check has found 1 error so far");
     expect(parityIssue(mapUnraidParity(now, { vars: { sbSyncErrs: 4, mdResyncAction: "recon D2" } }))).toBeNull();
     const failed = mapUnraidArray(arrayOf({}, { status: "FAILED", progress: 0 })).parity;
-    expect(parityIssue(failed)).toBe("The last parity check failed");
+    expect(parityIssue(failed)).toBe("The last parity check or sync failed");
     // Errors that couldn't be read aren't zero.
     expect(mapUnraidParity(done, null).errors).toBeNull();
   });
@@ -166,7 +173,7 @@ describe("what's wrong, in a sentence", () => {
       })
     );
     expect(unraidTrouble({ ...many, parity: { ...many.parity, errors: 7 } })).toBe(
-      "Disk 1 has 2 errors, and 2 more disks have a problem, and the last parity check found 7 errors, and the array is 95% full"
+      "Disk 1 has 2 errors, and 2 more disks have a problem, and the last parity check or sync found 7 errors, and the array is 95% full"
     );
   });
 });
@@ -449,6 +456,11 @@ describe("Unraid's container actions", () => {
       });
       await restartUnraidContainer(cfg, ID);
       expect(sent).toEqual(["UnraidRestartContainer", "UnraidStopContainer", "UnraidStartContainer"]);
+    });
+
+    it("takes any error beside an action's answer for its failure", async () => {
+      answer({ UnraidStopContainer: { data: { docker: { stop: null } }, errors: [{ message: "Container abc not found" }] } });
+      await expect(stopUnraidContainer(cfg, ID)).rejects.toThrow("Unraid said: Container abc not found");
     });
 
     it("takes a container already that way as done", async () => {

@@ -126,8 +126,8 @@ export type UnraidNotifications = {
   unread: { alert: number; warning: number; info: number; total: number };
   // The unread alerts and warnings among the latest unread, alerts first.
   notices: UnraidNotice[];
-  // Whether those are all of them: past the latest UNRAID_NOTICE_LIMIT,
-  // the overview still counts them, but they aren't listed.
+  // Whether those are all of them: past the latest UNRAID_NOTICE_LIMIT
+  // unread, the overview still counts them, but they aren't listed.
   complete: boolean;
 };
 
@@ -255,7 +255,9 @@ async function graphql<T extends Record<string, unknown>>(
   }
   const errors = (Array.isArray(body.errors) ? body.errors : []).filter((e): e is GraphqlError => !!e && typeof e === "object");
   const data = body.data && typeof body.data === "object" && !Array.isArray(body.data) ? (body.data as T) : null;
-  if (data && !(errors.length > 0 && Object.values(data).some((v) => v === null))) return data;
+  // An action's any error is its failure: none of it is optional.
+  const failed = errors.length > 0 && (WRITES.has(doc) || Object.values(data ?? {}).some((v) => v === null));
+  if (data && !failed) return data;
   if (errors.length > 0) throw refusal(errors[0], doc, base);
   throwForStatus({ status, ok });
   throw new ServiceError(NOT_API);
@@ -306,10 +308,15 @@ export function diskLabel(name: string): string {
 
 type RawDisk = Record<string, unknown>;
 
+// An empty slot: one Unraid keeps for a disk not assigned, such as a
+// second parity disk never added (DISK_NP_DSBL there). Its API leaves out a
+// slot with no device already; this keeps it so.
+const emptySlot = (d: RawDisk, status: string) => !text(d.device, 40) && (status === "DISK_NP" || status === "DISK_NP_DSBL");
+
 function mapDisk(d: RawDisk, kind: UnraidDiskKind): UnraidDisk | null {
   const name = text(d.name, 40);
-  if (!name) return null;
   const status = text(d.status, 40) || "UNKNOWN";
+  if (!name || emptySlot(d, status)) return null;
   const temp = num(d.temp);
   return {
     id: text(d.id, 300) || name,

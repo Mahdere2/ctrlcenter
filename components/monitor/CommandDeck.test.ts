@@ -445,6 +445,18 @@ describe("Unraid on the deck", () => {
     expect(t.alerts).toEqual([{ type: "unraid", count: 1 }]);
   });
 
+  it("counts the alerts and warnings further back than it reads", () => {
+    const e = unraid({}, [{ level: "warning", message: "Disk 2 is hot (51 C)" }]);
+    const n = (e.data as { notifications: { unread: Record<string, number> } }).notifications;
+    n.unread = { alert: 1, warning: 3, info: 900, total: 904 };
+    expect(deckTrouble([e]).problems.map((p) => [p.tone, p.message])).toEqual([["down", "1 more unread alert in Unraid"]]);
+    n.unread = { alert: 0, warning: 3, info: 900, total: 903 };
+    expect(deckTrouble([e]).problems.map((p) => [p.tone, p.message])).toEqual([
+      ["warn", "Disk 2 is hot (51 C)"],
+      ["warn", "2 more unread warnings in Unraid"],
+    ]);
+  });
+
   it("lists the array's trouble in its own words", () => {
     const t = deckTrouble([unraid({ state: "STOPPED", started: false, usedRatio: null })]);
     expect(t.problems).toEqual([{ tone: "down", message: "The array is stopped", source: "Tower", href: "/admin/integrations/unraid" }]);

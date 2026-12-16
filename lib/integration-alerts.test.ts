@@ -206,7 +206,7 @@ describe("Unraid's conditions (#1133)", () => {
   it("reads what the parity check found, one under way and clean as neither", () => {
     const parity = (p: Partial<UnraidSnapshot["parity"]>) => snap({ parity: { ...snap().parity, ...p } });
     expect(items(read("parity", parity({ errors: 0 }))).parity).toMatchObject({ bad: false });
-    expect(items(read("parity", parity({ errors: 5 }))).parity).toMatchObject({ bad: true, text: "the last parity check found 5 errors" });
+    expect(items(read("parity", parity({ errors: 5 }))).parity).toMatchObject({ bad: true, text: "the last parity check or sync found 5 errors" });
     expect(items(read("parity", parity({ status: "RUNNING", running: true, errors: 0 }))).parity).toBe("hold");
     expect(items(read("parity", parity({ status: "RUNNING", running: true, errors: 2 }))).parity).toMatchObject({ bad: true });
     expect(read("parity", snap({ unread: ["parity"] }))).toBeNull();

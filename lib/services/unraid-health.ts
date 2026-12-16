@@ -44,15 +44,17 @@ export function diskIssue(d: UnraidDisk): string | null {
 }
 
 // What the parity check found, in a sentence; null when it found nothing
-// wrong, or hasn't finished. A disk rebuild or clear isn't a check of
-// parity, so its count isn't one of parity errors.
+// wrong. A disk rebuild or clear under way isn't a check of parity, so its
+// count isn't one of parity errors. Once one has ended, Unraid no longer
+// says what it was, only what it found and how it ended: a check, a parity
+// sync or a rebuild, all of which Unraid counts sync errors for.
 export function parityIssue(p: UnraidParity): string | null {
-  if (p.operation === "rebuild" || p.operation === "clear") return null;
-  const name = OPERATION_NAMES[p.operation].toLowerCase();
-  if (p.errors !== null && p.errors > 0) {
-    return p.running || p.paused ? `The ${name} has found ${errorsOf(p.errors)} so far` : `The last ${name} found ${errorsOf(p.errors)}`;
+  if (p.running || p.paused) {
+    if (p.operation === "rebuild" || p.operation === "clear") return null;
+    return p.errors !== null && p.errors > 0 ? `The ${OPERATION_NAMES[p.operation].toLowerCase()} has found ${errorsOf(p.errors)} so far` : null;
   }
-  if (p.status === "FAILED") return `The last ${name} failed`;
+  if (p.errors !== null && p.errors > 0) return `The last parity check or sync found ${errorsOf(p.errors)}`;
+  if (p.status === "FAILED") return "The last parity check or sync failed";
   return null;
 }
 

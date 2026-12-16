@@ -59,8 +59,15 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
   }
   if (e.type === "truenas")
     for (const a of e.data.alerts) out.push({ kind: "alert", tone: a.level === "critical" ? "down" : "warn", message: a.message });
-  if (e.type === "unraid")
-    for (const n of e.data.notifications.notices) out.push({ kind: "alert", tone: n.level === "alert" ? "down" : "warn", message: n.message });
+  if (e.type === "unraid") {
+    const { unread, notices } = e.data.notifications;
+    for (const n of notices) out.push({ kind: "alert", tone: n.level === "alert" ? "down" : "warn", message: n.message });
+    // Those counted, but further back than the latest it read: said by count.
+    const alerts = unread.alert - notices.filter((n) => n.level === "alert").length;
+    const warnings = unread.warning - notices.filter((n) => n.level === "warning").length;
+    if (alerts > 0) out.push({ kind: "alert", tone: "down", message: `${alerts} more unread alert${alerts === 1 ? "" : "s"} in Unraid` });
+    if (warnings > 0) out.push({ kind: "alert", tone: "warn", message: `${warnings} more unread warning${warnings === 1 ? "" : "s"} in Unraid` });
+  }
   // A client's errored torrents (#722): amber, the tile isn't red for them.
   if (e.type === "qbittorrent" && e.data.counts.errored > 0) {
     const count = e.data.counts.errored;

@@ -320,20 +320,28 @@ export default function UnraidDetail({
         ]}
       />
 
-      {notices.length > 0 && (
+      {n.alert + n.warning > 0 && (
         <Section
           title="Notifications"
           count={n.alert + n.warning}
-          description={notices.length < n.alert + n.warning ? `The latest ${notices.length}. Archive them in Unraid once they're dealt with.` : "Unread, alerts first. Archive them in Unraid once they're dealt with."}
+          description={
+            notices.length < n.alert + n.warning
+              ? `${notices.length > 0 ? `The latest ${notices.length}: the` : "The"} rest are further back than CtrlCenter reads. See them in Unraid, and archive them once they're dealt with.`
+              : "Unread, alerts first. Archive them in Unraid once they're dealt with."
+          }
           flush
         >
-          <Notices
-            items={notices.map((x) => ({
-              tone: x.level === "alert" ? "down" : "warn",
-              label: x.level === "alert" ? "Alert" : "Warning",
-              message: x.description ? `${x.message}: ${x.description}` : x.message,
-            }))}
-          />
+          {notices.length > 0 ? (
+            <Notices
+              items={notices.map((x) => ({
+                tone: x.level === "alert" ? "down" : "warn",
+                label: x.level === "alert" ? "Alert" : "Warning",
+                message: x.description ? `${x.message}: ${x.description}` : x.message,
+              }))}
+            />
+          ) : (
+            <EmptyRow>None among the latest unread.</EmptyRow>
+          )}
         </Section>
       )}
 

@@ -72,8 +72,11 @@ export const UNRAID_DOCUMENTS = {
 export type UnraidDocument = keyof typeof UNRAID_DOCUMENTS;
 
 // How many of the latest unread notifications are read for the alerts and
-// warnings among them; the overview counts them all.
-export const UNRAID_NOTICE_LIMIT = 100;
+// warnings among them; the overview counts them all. Generous: Unraid
+// limits before it filters by importance, and a server that leaves its
+// daily reports unread holds hundreds, an alert behind them. They're small
+// files it keeps in memory.
+export const UNRAID_NOTICE_LIMIT = 1000;
 
 // The oldest API this client reads: the one Unraid 7.2.0 ships, whose
 // release notes name it 4.25.3. Every document is checked against it as

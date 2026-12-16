@@ -90,10 +90,11 @@ export function metricsOf(type: ServiceId, data: unknown): Record<string, number
     }
     case "unraid": {
       // How full the array is, while it's started, and the containers
-      // running.
+      // running, when Docker answered.
       const array = d.array as Record<string, unknown> | undefined;
       const totals = d.containerTotals as Record<string, unknown> | undefined;
-      return pick({ used: array?.started === true ? array.usedRatio : undefined, containers: totals?.running });
+      const docker = !(Array.isArray(d.unread) && d.unread.includes("containers"));
+      return pick({ used: array?.started === true ? array.usedRatio : undefined, containers: docker ? totals?.running : undefined });
     }
     case "seerr":
       return pick({ pending: d.pending, processing: d.processing });

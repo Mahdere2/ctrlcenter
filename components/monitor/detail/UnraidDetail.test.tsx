@@ -93,6 +93,14 @@ describe("UnraidDetail (#1133)", () => {
     expect(notices.getByText("Disk 1 is hot (51 C)")).toBeTruthy();
   });
 
+  it("says when the alerts it counts are further back than it reads", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data({ notifications: { unread: { alert: 2, warning: 0, info: 1500, total: 1502 }, notices: [], complete: false } }));
+    const notices = within(section("Notifications"));
+    expect(notices.getByText(/further back than CtrlCenter reads/)).toBeTruthy();
+    expect(notices.getByText("None among the latest unread.")).toBeTruthy();
+  });
+
   it("lists each disk with its trouble, its heat, or that it's spun down, by kind", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data());
