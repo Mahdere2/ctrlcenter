@@ -23,7 +23,10 @@ import { log, hostOf, errorReason } from "./log";
 //   it's on that same host: a feed can't point the server at the LAN, a
 //   camera's snapshot or the router's page;
 // - at most three redirects, each held to the same;
-// - at most MAX_PICTURE_BYTES, within PICTURE_TIMEOUT_MS;
+// - at most MAX_PICTURE_BYTES, within PICTURE_TIMEOUT_MS from the request
+//   to its last byte;
+// - over a connection of its own, never a kept-alive one another fetch
+//   opened, which wasn't checked for this one;
 // - only a PNG, JPEG, GIF, WebP or AVIF, by its own first bytes (never an
 //   SVG, which can carry script), sent on as the type those bytes say.
 
@@ -67,9 +70,14 @@ const blocked = (() => {
   ] as const)
     list.addSubnet(net4, prefix, "ipv4");
   for (const [net6, prefix] of [
-    ["::", 128],
-    ["::1", 128],
+    // The unspecified and loopback addresses, and the old IPv4-compatible
+    // ones (::a.b.c.d) around them.
+    ["::", 96],
     ["100::", 64],
+    // NAT64's local-use prefix, whose IPv4 address could be anyone's, and
+    // 6to4, which can carry a private one.
+    ["64:ff9b:1::", 48],
+    ["2002::", 16],
     ["2001:db8::", 32],
     ["fc00::", 7],
     ["fe80::", 10],
@@ -160,6 +168,9 @@ function requestOnce(url: URL, trusted: boolean): Promise<Picture | { redirect: 
       {
         headers: { Accept: "image/avif,image/webp,image/png,image/jpeg,image/gif;q=0.9", "User-Agent": "CtrlCenter" },
         timeout: PICTURE_TIMEOUT_MS,
+        // No pooled socket: one opened for the feed's own host wasn't
+        // checked, and mustn't carry a fetch that should be.
+        agent: false,
         ...(trusted ? {} : { lookup: publicLookup }),
       },
       (res) => {
@@ -197,6 +208,10 @@ function requestOnce(url: URL, trusted: boolean): Promise<Picture | { redirect: 
         res.on("error", reject);
       }
     );
+    // `timeout` is how long the socket may sit idle; this is the whole
+    // fetch, against a host that sends a byte every few seconds.
+    const deadline = setTimeout(() => req.destroy(new Error("Timed out")), PICTURE_TIMEOUT_MS);
+    req.on("close", () => clearTimeout(deadline));
     req.on("timeout", () => req.destroy(new Error("Timed out")));
     req.on("error", reject);
   });
@@ -226,13 +241,13 @@ const state = globalSingleton("__ctrlcenterFeedPictures", () => ({
   inflight: new Map<string, Promise<Picture | null>>(),
 }));
 
-function remember(address: string, picture: Picture): void {
-  const old = state.cache.get(address);
+function remember(key: string, picture: Picture): void {
+  const old = state.cache.get(key);
   if (old) {
     state.bytes -= old.picture.bytes.length;
-    state.cache.delete(address);
+    state.cache.delete(key);
   }
-  state.cache.set(address, { picture, at: Date.now() });
+  state.cache.set(key, { picture, at: Date.now() });
   state.bytes += picture.bytes.length;
   // The oldest go first: a Map keeps the order things were put in.
   for (const [key, entry] of state.cache) {
@@ -243,30 +258,37 @@ function remember(address: string, picture: Picture): void {
 }
 
 // The picture at `address`, from memory or fetched, or null when it can't
-// be had (and why is logged, by host). Never throws.
+// be had (and why is logged, by host). Never throws. What's kept is kept
+// by the address and the hosts it was fetched as trusting: a picture a
+// widget on the LAN host could have isn't one for a widget that can't, and
+// one refused for the second isn't refused for the first.
 export async function feedPicture(address: string, feedHosts: readonly string[]): Promise<Picture | null> {
+  const hosts = [...new Set(feedHosts.map((h) => h.toLowerCase()))].sort();
+  return cachedPicture(`${hosts.join(" ")}\n${address}`, address, hosts);
+}
+
+async function cachedPicture(key: string, address: string, hosts: string[]): Promise<Picture | null> {
   const now = Date.now();
-  const cached = state.cache.get(address);
+  const cached = state.cache.get(key);
   if (cached && now - cached.at < PICTURE_TTL_MS) return cached.picture;
-  const failed = state.failures.get(address);
+  const failed = state.failures.get(key);
   if (failed !== undefined && now - failed < FAILURE_TTL_MS) return null;
-  let pending = state.inflight.get(address);
+  let pending = state.inflight.get(key);
   if (!pending) {
-    const hosts = feedHosts.map((h) => h.toLowerCase());
     pending = download(address, hosts)
       .then((picture) => {
-        state.failures.delete(address);
-        remember(address, picture);
+        state.failures.delete(key);
+        remember(key, picture);
         return picture;
       })
       .catch((e) => {
         log.debug("feed picture not fetched", { host: hostOf(address), reason: errorReason(e) });
         if (state.failures.size >= MAX_FAILURES) state.failures.delete(state.failures.keys().next().value!);
-        state.failures.set(address, Date.now());
+        state.failures.set(key, Date.now());
         return null;
       })
-      .finally(() => state.inflight.delete(address));
-    state.inflight.set(address, pending);
+      .finally(() => state.inflight.delete(key));
+    state.inflight.set(key, pending);
   }
   return pending;
 }

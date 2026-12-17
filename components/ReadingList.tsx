@@ -3,13 +3,15 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { ChipToggles } from "./ChipGroup";
 import FeedDate from "./widgets/FeedDate";
+import { useViewingAs } from "./SiteHref";
 import { buttonClasses } from "@/lib/buttons";
 import { forgetRead, parseRead, rememberRead, type ReadingFeed, type ReadingItem } from "@/lib/reading";
 
 // The reading page's stories (#841): chips to pick feeds, each story with
 // its summary and picture when the feed carries them, and what's been read
 // dimmed. What's read is remembered on this device (localStorage), by the
-// story's link; nothing about it reaches the server.
+// story's link; nothing about it reaches the server. Under View as (#786)
+// it's neither person's: nothing is dimmed, and nothing can be marked.
 //
 // A story's text is the feed's, outside text: it's shown as text, never as
 // HTML (lib/feed.ts makes it plain), and its picture comes through this
@@ -85,6 +87,11 @@ function Picture({ src, dim }: { src: string; dim: boolean }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a feed's picture through this server, not known at build time
     <img
+      // One that failed before the page came to life fired its error with
+      // nobody listening: it's found here, as the page does.
+      ref={(img) => {
+        if (img?.complete && img.naturalWidth === 0) setFailed(true);
+      }}
       src={src}
       alt=""
       loading="lazy"
@@ -96,7 +103,9 @@ function Picture({ src, dim }: { src: string; dim: boolean }) {
 }
 
 export default function ReadingList({ feeds, items }: { feeds: ReadingFeed[]; items: ReadingItem[] }) {
-  const read = useSyncExternalStore(subscribe, snapshot, () => NONE);
+  const viewingAs = useViewingAs() !== null;
+  const stored = useSyncExternalStore(subscribe, snapshot, () => NONE);
+  const read = viewingAs ? NONE : stored;
   const readSet = useMemo(() => new Set(read), [read]);
   // No chip on means every feed.
   const [picked, setPicked] = useState<string[]>([]);
@@ -108,7 +117,9 @@ export default function ReadingList({ feeds, items }: { feeds: ReadingFeed[]; it
   const allRead = shown.length > 0 && shown.every((i) => readSet.has(i.key));
   const late = feeds.filter((f) => f.state === "late");
   const unreadable = feeds.filter((f) => f.state === "unreadable");
-  const mark = (keys: string[], on: boolean) => save(on ? rememberRead(snapshot(), keys) : forgetRead(snapshot(), keys));
+  const mark = (keys: string[], on: boolean) => {
+    if (!viewingAs) save(on ? rememberRead(snapshot(), keys) : forgetRead(snapshot(), keys));
+  };
 
   return (
     <div className="flex w-full max-w-3xl flex-col gap-5">
@@ -124,7 +135,7 @@ export default function ReadingList({ feeds, items }: { feeds: ReadingFeed[]; it
         ) : (
           <span />
         )}
-        {shown.length > 0 && (
+        {shown.length > 0 && !viewingAs && (
           <button
             type="button"
             className={buttonClasses("ghost", "sm")}
@@ -198,16 +209,18 @@ export default function ReadingList({ feeds, items }: { feeds: ReadingFeed[]; it
                   )}
                 </div>
                 {item.picture && <Picture src={item.picture} dim={isRead} />}
-                <button
-                  type="button"
-                  aria-pressed={isRead}
-                  aria-label={`Read: ${item.title}`}
-                  title={isRead ? "Mark as unread" : "Mark as read"}
-                  onClick={() => mark([item.key], !isRead)}
-                  className={`${buttonClasses("plain", "icon")} col-start-2 row-start-1 -mt-2.5 -mr-2 self-start sm:col-start-3 ${isRead ? "text-ink-60" : "text-ink-40"}`}
-                >
-                  <ReadGlyph read={isRead} />
-                </button>
+                {!viewingAs && (
+                  <button
+                    type="button"
+                    aria-pressed={isRead}
+                    aria-label={`Read: ${item.title}`}
+                    title={isRead ? "Mark as unread" : "Mark as read"}
+                    onClick={() => mark([item.key], !isRead)}
+                    className={`${buttonClasses("plain", "icon")} col-start-2 row-start-1 -mt-2.5 -mr-2 self-start sm:col-start-3 ${isRead ? "text-ink-60" : "text-ink-40"}`}
+                  >
+                    <ReadGlyph read={isRead} />
+                  </button>
+                )}
               </li>
             );
           })}

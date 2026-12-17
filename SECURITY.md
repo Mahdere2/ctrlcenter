@@ -135,7 +135,8 @@ safe.
   someone else's text, so the server fetches a picture only from the host
   of the feed's own address or from a public address (checked as it
   connects, after each redirect too), never anywhere else in your network,
-  and passes on only a PNG, JPEG, GIF, WebP or AVIF of at most 3 MB. A
+  and passes on only a PNG, JPEG, GIF, WebP or AVIF of at most 3 MB, fetched
+  within six seconds. A
   picture is fetched only for someone who can see its feed: one on a
   private board is never fetched for a visitor.
 - **What visitors' browsers connect to besides this server.** With the

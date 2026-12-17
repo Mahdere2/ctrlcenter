@@ -58,6 +58,14 @@ describe("feedPicture (#841)", () => {
     expect(hits).toBe(0);
   });
 
+  it("keeps what it fetched, or couldn't, apart for widgets that trust different hosts", async () => {
+    expect(await feedPicture(`${base}/a.png`, FEED_HOST)).not.toBeNull();
+    expect(await feedPicture(`${base}/a.png`, ["news.example"])).toBeNull();
+    forgetFeedPictures();
+    expect(await feedPicture(`${base}/a.png`, ["news.example"])).toBeNull();
+    expect(await feedPicture(`${base}/a.png`, FEED_HOST)).not.toBeNull();
+  });
+
   it("follows a redirect only where it could go to begin with", async () => {
     expect((await feedPicture(`${base}/to-same`, FEED_HOST))?.type).toBe("image/png");
     expect(await feedPicture(`${base}/to-localhost`, FEED_HOST)).toBeNull();
@@ -100,6 +108,10 @@ describe("isPublicAddress", () => {
       "::ffff:192.168.1.1",
       "::ffff:7f00:1",
       "64:ff9b::a00:1",
+      "::7f00:1",
+      "::10.0.0.1",
+      "64:ff9b:1::c0a8:101",
+      "2002:c0a8:101::1",
       "not an address",
     ])
       expect(isPublicAddress(a), a).toBe(false);
