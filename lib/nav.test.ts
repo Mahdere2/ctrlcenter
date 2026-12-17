@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { activeCalendars, homeBoard, navBoards, navPages, pickBoard, visibleBoards } from "./nav";
+import { activeCalendars, activeFeeds, homeBoard, navBoards, navPages, pickBoard, visibleBoards } from "./nav";
 import { boardsSchema, newInstance, settingsSchema } from "./schema";
 import { ADMIN_VIEW } from "./visibility";
 
@@ -90,6 +90,35 @@ describe("activeCalendars", () => {
     const onlyPrivate = { ...site, boards: boardsSchema.parse([{ id: "home" }, boards[1]]) };
     expect(navPages(onlyPrivate, null).calendar).toBe(false);
     expect(navPages(onlyPrivate, ADMIN_VIEW).calendar).toBe(true);
+  });
+});
+
+describe("activeFeeds (#841)", () => {
+  const sam = { account: { id: "sam", groups: [] }, isAdmin: false };
+  const feedBoards = boardsSchema.parse([
+    { id: "home", layout: { sections: [{ widget: "news" }, { widget: "blank" }] } },
+    { id: "lab", visibility: "private", layout: { sections: [{ widget: "lab-feed" }, { widget: "hidden-feed", hidden: true }] } },
+    { id: "sams", visibility: "private", audience: { users: ["sam"] }, layout: { sections: [{ widget: "sams-feed" }] } },
+  ]);
+  const feed = (id: string) => ({ ...newInstance("feed", id), urls: [`https://news.test/${id}.xml`] });
+  const feedSite = {
+    settings: settingsSchema.parse({}),
+    boards: feedBoards,
+    widgets: [feed("news"), feed("lab-feed"), feed("hidden-feed"), feed("sams-feed"), feed("nowhere"), { ...newInstance("feed", "blank"), urls: [" "] }],
+  };
+
+  it("counts a feed on a board the viewer can open, with an address", () => {
+    expect(activeFeeds(feedSite, null).map((f) => f.id)).toEqual(["news"]);
+    expect(activeFeeds(feedSite, sam).map((f) => f.id)).toEqual(["news", "sams-feed"]);
+    expect(activeFeeds(feedSite, ADMIN_VIEW).map((f) => f.id)).toEqual(["news", "lab-feed", "sams-feed"]);
+  });
+
+  it("offers the reading page only once a feed is on a board they can open", () => {
+    const onlyPrivate = { ...feedSite, boards: feedBoards.slice(1) };
+    expect(navPages(onlyPrivate, null).reading).toBe(false);
+    expect(navPages(onlyPrivate, sam).reading).toBe(true);
+    expect(navPages(onlyPrivate, ADMIN_VIEW).reading).toBe(true);
+    expect(navPages(site, ADMIN_VIEW).reading).toBe(false);
   });
 });
 

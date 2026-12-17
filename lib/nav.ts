@@ -1,5 +1,5 @@
 import type { Board, InstanceOf, Settings, WidgetInstance } from "./schema";
-import { boardName } from "./schema";
+import { boardName, feedUrls } from "./schema";
 import { resolveLayout } from "./layout";
 import { isMember, visibleTo, type Viewing } from "./visibility";
 import { MY_BOARD_HREF, MY_BOARD_ID, MY_BOARD_NAME } from "./my-board-ids";
@@ -90,6 +90,26 @@ export function activeCalendars(source: NavSource, viewer: Viewing | null): Inst
   );
 }
 
+// The feed widgets on show with an address to read (#841), the way
+// activeCalendars finds the calendars: each counts when it's shown on a
+// board this visitor can open, so one placed only on a private board stays
+// off the reading page, and its pictures, for everyone else.
+export function activeFeeds(source: NavSource, viewer: Viewing | null): InstanceOf<"feed">[] {
+  const shown = shownOn(source, viewer);
+  return source.widgets.filter((w): w is InstanceOf<"feed"> => w.type === "feed" && shown.has(w.id) && feedUrls(w).length > 0);
+}
+
+// The widgets shown on a board this visitor can open, by id.
+function shownOn(source: NavSource, viewer: Viewing | null): Set<string> {
+  return new Set(
+    visibleBoards(source.boards, viewer).flatMap((b) =>
+      resolveLayout(b.layout.sections, source.widgets)
+        .filter((w) => !w.hidden)
+        .map((w) => w.id)
+    )
+  );
+}
+
 // What the navigation (the site bar's menu, #640, and the phone's bottom
 // bar, #641) offers: the boards this visitor can open, and whether the
 // feature pages are on. Help and You always appear. One helper for both, so
@@ -99,6 +119,8 @@ export type NavPages = {
   weather: boolean;
   status: boolean;
   calendar: boolean;
+  // The reading page (#841): once a feed is on a board they can open.
+  reading: boolean;
   // A signed-in member (#423), who gets a Sign out in the menu: an admin
   // signs out from the portal.
   member: boolean;
@@ -118,6 +140,7 @@ export function navPages(source: NavSource, viewer: Viewing | null, start: strin
     weather: source.settings.weather.enabled,
     status: source.settings.statusChecks,
     calendar: activeCalendars(source, viewer).length > 0,
+    reading: activeFeeds(source, viewer).length > 0,
     member: isMember(viewer),
     visitor: viewer === null,
     admin: viewer?.isAdmin === true,

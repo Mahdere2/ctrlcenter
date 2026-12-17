@@ -20,7 +20,7 @@ async function ownOf() {
 type Public = Awaited<ReturnType<typeof readPublicConfig>>;
 
 // Where the page is: a board by its id, or one of the pages.
-export type SiteBarCurrent = `board:${string}` | "status" | "weather" | "calendar" | "help" | "account" | "notifications" | "admin" | null;
+export type SiteBarCurrent = `board:${string}` | "status" | "weather" | "calendar" | "reading" | "help" | "account" | "notifications" | "admin" | null;
 
 const initials = (name: string) => {
   const words = name.trim().split(/[\s._-]+/).filter(Boolean);
@@ -61,6 +61,7 @@ export default async function SiteBar({
     nav.status && { id: "status", name: "Status", href: "/status", glyph: "status" as const },
     nav.weather && { id: "weather", name: "Weather", href: "/weather", glyph: "weather" as const },
     nav.calendar && { id: "calendar", name: "Calendar", href: "/calendar", glyph: "calendar" as const },
+    nav.reading && { id: "reading", name: "Reading", href: "/reading", glyph: "reading" as const },
     { id: "help", name: "Help", href: "/help", glyph: "help" as const },
   ]
     .filter((p): p is Exclude<typeof p, false> => Boolean(p))

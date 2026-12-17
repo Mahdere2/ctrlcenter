@@ -1,0 +1,113 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import fs from "node:fs/promises";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import * as YAML from "js-yaml";
+import { renderToStaticMarkup } from "react-dom/server";
+import { useScratchConfig, request, adminSession, memberSession } from "@/lib/testing/routes";
+
+// The reading page (#841) and the one route it calls: a feed on a board
+// that's closed to someone never reaches them, in the page or in a picture,
+// and isn't even read for them.
+let GET: typeof import("./route").GET;
+let ReadingPage: typeof import("@/components/site-pages/ReadingPage").default;
+let pictureId: typeof import("@/lib/feed-picture").pictureId;
+let readPublicConfig: typeof import("@/lib/api-auth").readPublicConfig;
+let admin: string;
+let sam: string;
+let kim: string;
+let server: http.Server;
+let base: string;
+const hits: Record<string, number> = {};
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+const rss = (title: string, story: string, picture: string) =>
+  `<rss><channel><title>${title}</title><item><title>${story}</title><link>https://example.com/${picture}</link>` +
+  `<pubDate>${new Date().toUTCString()}</pubDate><description>About ${story}</description>` +
+  `<enclosure url="${base}/${picture}.png" type="image/png"/></item></channel></rss>`;
+
+beforeAll(async () => {
+  server = http.createServer((req, res) => {
+    const path = req.url ?? "/";
+    hits[path] = (hits[path] ?? 0) + 1;
+    if (path === "/public.xml") return res.writeHead(200, { "content-type": "application/rss+xml" }).end(rss("Town news", "Public story", "public"));
+    if (path === "/private.xml") return res.writeHead(200, { "content-type": "application/rss+xml" }).end(rss("Lab notes", "Secret plans", "secret"));
+    if (path === "/public.png" || path === "/secret.png") return res.writeHead(200, { "content-type": "image/png" }).end(PNG);
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const configPath = await useScratchConfig();
+  vi.stubEnv("ADMIN_PASSWORD", "pw");
+  await fs.writeFile(
+    configPath,
+    YAML.dump({
+      boards: [
+        { id: "home", name: "Home", layout: { sections: [{ widget: "town" }] } },
+        { id: "lab", name: "Lab", visibility: "private", audience: { users: ["sam"] }, layout: { sections: [{ widget: "lab-notes" }] } },
+      ],
+      widgets: [
+        { id: "town", type: "feed", urls: [`${base}/public.xml`] },
+        { id: "lab-notes", type: "feed", urls: [`${base}/private.xml`] },
+      ],
+    }),
+    "utf8"
+  );
+  ({ GET } = await import("./route"));
+  ({ default: ReadingPage } = await import("@/components/site-pages/ReadingPage"));
+  ({ pictureId } = await import("@/lib/feed-picture"));
+  ({ readPublicConfig } = await import("@/lib/api-auth"));
+  admin = await adminSession();
+  sam = await memberSession("sam");
+  kim = await memberSession("kim");
+});
+afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+const picture = (feed: string, name: string, session?: string) =>
+  GET(request(`/api/feed/picture?feed=${encodeURIComponent(feed)}&p=${pictureId(`${base}/${name}.png`)}`, { session }));
+
+// The page as someone signed in with `session` reads it, or a visitor.
+async function page(session?: string) {
+  const pub = await readPublicConfig(request("/reading", { session }));
+  return renderToStaticMarkup(await ReadingPage({ pub, bar: null }));
+}
+
+describe("the reading page and its pictures (#841)", () => {
+  it("shows a visitor only the feeds on boards open to them, and never reads the others", async () => {
+    const html = await page();
+    expect(html).toContain("Public story");
+    expect(html).toContain(`/api/feed/picture?feed=town&amp;p=${pictureId(`${base}/public.png`)}`);
+    for (const secret of ["Secret plans", "Lab notes", "lab-notes", "secret"]) expect(html).not.toContain(secret);
+    expect(hits["/private.xml"]).toBeUndefined();
+    // Nor through the picture route, by the private feed or by the public one.
+    expect((await picture("lab-notes", "secret")).status).toBe(404);
+    expect((await picture("town", "secret")).status).toBe(404);
+    expect(hits["/private.xml"]).toBeUndefined();
+    expect(hits["/secret.png"]).toBeUndefined();
+    const ok = await picture("town", "public");
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("image/png");
+    expect(ok.headers.get("cache-control")).toBe("private, max-age=3600");
+  });
+
+  it("gives a member the feeds on boards shared with them, and no one else's", async () => {
+    const sams = await page(sam);
+    expect(sams).toContain("Secret plans");
+    expect(sams).toContain("Public story");
+    expect((await picture("lab-notes", "secret", sam)).status).toBe(200);
+    const kims = await page(kim);
+    expect(kims).not.toContain("Secret plans");
+    expect((await picture("lab-notes", "secret", kim)).status).toBe(404);
+  });
+
+  it("gives the admin every feed", async () => {
+    expect(await page(admin)).toContain("Secret plans");
+    expect((await picture("lab-notes", "secret", admin)).status).toBe(200);
+  });
+
+  it("answers a picture it doesn't know, or an address, as missing", async () => {
+    expect((await GET(request(`/api/feed/picture?feed=town&p=${encodeURIComponent(`${base}/public.png`)}`))).status).toBe(404);
+    expect((await GET(request("/api/feed/picture?feed=town&p=nope"))).status).toBe(404);
+    expect((await GET(request("/api/feed/picture"))).status).toBe(404);
+  });
+});

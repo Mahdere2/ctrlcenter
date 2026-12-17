@@ -60,6 +60,10 @@ const PUBLIC_ROUTES = [
   "app/api/status/history/[id]/route.ts",
   // Status badges (#295): readPublicConfig decides visibility per caller.
   "app/api/status/badge/[id]/route.ts",
+  // A feed story's picture on the reading page (#841): readPublicConfig
+  // decides which feeds the caller can see, and the route answers only
+  // for theirs.
+  "app/api/feed/picture/route.ts",
 ];
 
 // The session checks a handler may use: the plain one, the id-returning form

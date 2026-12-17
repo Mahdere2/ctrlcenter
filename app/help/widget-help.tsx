@@ -3,7 +3,7 @@
 // in the Boards and widgets topic (app/help/topics/admin-content.tsx).
 import type { ReactNode } from "react";
 import type { WidgetType } from "@/lib/layout";
-import { P } from "./ui";
+import { A, P } from "./ui";
 
 export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: ReactNode }>> = {
   notes: {
@@ -40,6 +40,15 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           minutes, and a slow or unreachable feed drops out rather than
           emptying the card. A <strong>Show summaries</strong> toggle adds
           a short snippet from each entry under its headline.
+        </P>
+        <P>
+          The <A href="/reading">Reading</A> page brings every feed card
+          together, with more of each feed, its summaries and its pictures.
+          It follows the boards: a feed card on a private board is read
+          there only for the people who can open that board. A
+          feed&apos;s pictures come through CtrlCenter, from the
+          feed&apos;s own address or the public internet; one the feed
+          names on another address in your network isn&apos;t fetched.
         </P>
       </>
     ),

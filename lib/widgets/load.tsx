@@ -65,7 +65,7 @@ export const BOARD_WAIT_MS = 1_000;
 
 // `read`'s answer, if it comes within `ms`. Late, it goes on, for the card
 // to stream in with.
-async function within<T>(read: Promise<T>, ms: number): Promise<{ late: true } | { late: false; value: T }> {
+export async function within<T>(read: Promise<T>, ms: number): Promise<{ late: true } | { late: false; value: T }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const result = await Promise.race([
     read.then((value) => ({ late: false as const, value })),

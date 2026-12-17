@@ -129,6 +129,15 @@ safe.
   enters. Restrict the container's egress to the specific service addresses it
   needs rather than the whole LAN/VLAN, so a mistaken or malicious URL can't be
   turned into a way to probe the rest of your network.
+- **A feed's pictures.** The reading page shows a story's picture when its
+  feed carries one, which the server fetches from the address the feed
+  names and passes on, so a visitor's browser never contacts it. A feed is
+  someone else's text, so the server fetches a picture only from the host
+  of the feed's own address or from a public address (checked as it
+  connects, after each redirect too), never anywhere else in your network,
+  and passes on only a PNG, JPEG, GIF, WebP or AVIF of at most 3 MB. A
+  picture is fetched only for someone who can see its feed: one on a
+  private board is never fetched for a visitor.
 - **What visitors' browsers connect to besides this server.** With the
   weather widget on, a visitor's browser fetches forecasts from Open-Meteo
   (`api.open-meteo.com`; the server's own weather requests can go to a
