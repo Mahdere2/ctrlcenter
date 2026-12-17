@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import type { ServiceId } from "@/lib/services/ids";
+import { serviceTrouble } from "@/lib/service-errors";
 import TestConnectionButton from "./TestConnectionButton";
 
 type Result = { ok?: boolean; detail?: string; error?: string };
@@ -17,6 +19,7 @@ export default function IntegrationTest({
   password,
   apiKey,
   allowInsecureTls,
+  onRefused,
 }: {
   service: ServiceId;
   // The integration being edited (#300): env references and legacy env
@@ -27,7 +30,13 @@ export default function IntegrationTest({
   password?: string;
   apiKey?: string;
   allowInsecureTls?: boolean;
+  // The service turned down the key or password sent (#651's try-out):
+  // given what it said and what was sent, the form takes it over, saying
+  // it by the field and sending it no more. True when it has, and this
+  // says nothing of it.
+  onRefused?: (error: string, sent: { url: string; username: string; password: string; apiKey: string }) => boolean;
 }) {
+  const [saidElsewhere, setSaidElsewhere] = useState(false);
   return (
     <TestConnectionButton<Result>
       endpoint="/api/monitor/test"
@@ -35,8 +44,15 @@ export default function IntegrationTest({
       label="Test connection"
       pendingLabel="Testing…"
       disabled={url.trim() === ""}
+      onResult={(data) =>
+        setSaidElsewhere(
+          !data.ok && typeof data.error === "string" && serviceTrouble(data.error) === "refused"
+            ? (onRefused?.(data.error, { url, username: username ?? "", password: password ?? "", apiKey: apiKey ?? "" }) ?? false)
+            : false
+        )
+      }
       renderResult={(data) =>
-        data.ok ? (
+        saidElsewhere ? null : data.ok ? (
           <span className="text-xs text-status-up">
             ✓ Connected{data.detail ? ` — ${data.detail}` : ""}
           </span>

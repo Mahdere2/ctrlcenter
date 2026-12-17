@@ -9,6 +9,7 @@ import {
   GUARDS_NOTHING,
   SERVICE_META,
   alertAfterMinutes,
+  credentialWord,
   guardedBy,
   integrationLabels,
   keepNumberedNames,
@@ -122,10 +123,9 @@ const SECRET_KEYS: SecretKey[] = ["apiKey", "password"];
 // placeholder, nothing, or an environment variable's name.
 const typedIn = (v: string) => v !== "" && v !== SECRET_PLACEHOLDER && !isEnvReference(v);
 
-// What the form calls a credential: a key, or a password (as a key some
-// services call one).
-const secretWord = (type: ServiceId, field: SecretKey) =>
-  field === "apiKey" && !/password/i.test(SERVICE_META[type].keyLabel ?? "") ? "key" : "password";
+// What the form calls a credential: a key, a token or a password, as its
+// field's label does (Home Assistant's access token, Plex's token, #651).
+const secretWord = (type: ServiceId, field: SecretKey) => (field === "apiKey" ? credentialWord(type) : "password");
 
 // What the service said of the sign-in a save would store (#975): it took
 // it, it turned it down (in its words, "Invalid API key"), or it couldn't
@@ -161,11 +161,12 @@ async function askSignIn(i: Integration): Promise<SignIn> {
 const refusalOf = (s: SignIn) => (s?.answer === "refused" ? s.error : null);
 
 // A refusal as the footer and the question about leaving say it: "It
-// refused the new key (Invalid API key)." The question leads with the
-// service's name ("Sonarr has changes that can't be saved."), and named it
-// again here (#975's try-out).
-const refusedLine = (type: ServiceId, field: SecretKey, error: string, isNew: boolean) =>
-  `It refused the ${isNew ? "" : "new "}${secretWord(type, field)} (${error.replace(/\.$/, "")}).`;
+// refused the new key." The question leads with the service's name
+// ("Sonarr has changes that can't be saved."), and named it again here
+// (#975's try-out). What the service said is in the alert by the field,
+// once: the footer said it too, and Test connection a third time (#651's
+// try-out).
+const refusedLine = (type: ServiceId, field: SecretKey, isNew: boolean) => `It refused the ${isNew ? "" : "new "}${secretWord(type, field)}.`;
 
 // Which service a check asked, and as whom (#1083): a refusal stands for
 // that sign-in alone.
@@ -329,7 +330,7 @@ export default function IntegrationsManager({
             next = { ...next, [field]: integrations.find((i) => i.id === id)?.[field] ?? "" };
           } else {
             setRefused({ id, field, value: next[field], error, asked: askedOf(next) });
-            throw new Error(refusedLine(d.type, field, error, false));
+            throw new Error(refusedLine(d.type, field, false));
           }
         }
       }
@@ -375,7 +376,7 @@ export default function IntegrationsManager({
             // held off while the service was asked, and the focus fell to
             // the page, its next Tab past the form to the deck.
             secretInput.current?.focus();
-            throw new Error(refusedLine(d.type, field, error, true));
+            throw new Error(refusedLine(d.type, field, true));
           }
           said =
             heard?.answer === "taken" ? `${name} connected` : heard?.answer === "unreachable" ? `${name} added; it can't be reached yet` : null;
@@ -660,7 +661,7 @@ export default function IntegrationsManager({
               >
                 How to connect {meta.label}
               </Link>{" "}
-              says where to find its {meta.credentials === "apiKey" ? "address and key" : meta.credentials === "userPass" ? "address and sign-in" : "address"}.
+              says where to find its {meta.credentials === "apiKey" ? `address and ${credentialWord(draft.type)}` : meta.credentials === "userPass" ? "address and sign-in" : "address"}.
             </Hint>
             <div className="grid gap-4 @[520px]:grid-cols-2">
               <TextField
@@ -844,10 +845,20 @@ export default function IntegrationsManager({
               password={draft.password}
               apiKey={draft.apiKey}
               allowInsecureTls={draft.allowInsecureTls}
+              // A key or password it turned down is the form's to say, once,
+              // by the field, and isn't sent again by Connect or a save: each
+              // send is another failed sign-in (#651's try-out).
+              onRefused={(error, sent) => {
+                const asked = integrationPayload({ ...draft, ...sent });
+                const field = SECRET_KEYS.find((k) => typedIn(asked[k]));
+                if (!field) return false;
+                setRefused({ id: draft.id, field, value: asked[field], error, asked: askedOf(asked) });
+                return true;
+              }}
             />
             {meta.credentials !== "none" && (
               <Hint>
-                A {meta.credentials === "apiKey" && !/password/i.test(meta.keyLabel ?? "") ? "key" : "password"} is stored
+                A {credentialWord(draft.type)} is stored
                 encrypted and never shown again{isNew ? "" : "; leave the field blank to keep the one saved"}. Any field can name an environment variable instead: write{" "}
                 {/* A long name breaks where it must: on a phone it ran off the editor's edge (#916). */}
                 <code className="[overflow-wrap:anywhere]">{`\${${envVariableExample(label, draft.type, meta.credentials)}}`}</code> and set that

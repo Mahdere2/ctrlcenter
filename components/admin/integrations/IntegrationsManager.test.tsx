@@ -326,7 +326,7 @@ describe("Integrations: configuring (#586)", () => {
       expect(alert.textContent).toBe("NAS refused the new key: Invalid API key. It isn't saved, so NAS is still read with the key before.Put back the key beforeSave it anyway");
       expect(checks.at(-1)).toMatchObject({ integration: "nas", apiKey: "typo-key" });
       expect(saves).toEqual([]);
-      within(editor).getByText("Couldn't save: It refused the new key (Invalid API key).");
+      within(editor).getByText("Couldn't save: It refused the new key.");
       await user.click(within(alert).getByRole("button", { name: "Put back the key before" }));
       expect(key.value).toBe("");
       expect(key.placeholder).toBe("Stored. Type to replace it");
@@ -374,7 +374,7 @@ describe("Integrations: configuring (#586)", () => {
       const question = await within(editor).findByRole("group", { name: "Changes that can't be saved" });
       // The service named once (the try-out of #975).
       expect(within(question).getByRole("alert").textContent).toBe(
-        "NAS has changes that can't be saved. It refused the new key (Invalid API key)."
+        "NAS has changes that can't be saved. It refused the new key."
       );
       await user.click(within(editor).getByRole("button", { name: "Save it anyway" }));
       await waitFor(() => expect(saves).toHaveLength(1));
@@ -422,7 +422,7 @@ describe("Integrations: configuring (#586)", () => {
       await within(editor).findByRole("button", { name: "Save it anyway" }, { timeout: 2000 });
       expect(checks).toHaveLength(1);
       await user.type(within(editor).getByLabelText("Name"), " 2");
-      await within(editor).findByText("Couldn't save: It refused the new key (Invalid API key).", {}, { timeout: 2000 });
+      await within(editor).findByText("Couldn't save: It refused the new key.", {}, { timeout: 2000 });
       expect(checks).toHaveLength(1);
       expect(saves).toEqual([]);
       // Asked about another service, it's asked again.
@@ -925,7 +925,7 @@ describe("Integrations: a key typed into a new one by hand", () => {
     // Under the field it was typed in.
     const field = within(editor).getByLabelText(/^API key/);
     expect(field.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    within(editor).getByText("Couldn't add: It refused the key (Invalid API key).");
+    within(editor).getByText("Couldn't add: It refused the key.");
     expect(checks).toEqual([expect.objectContaining({ service: "portainer", url: "https://portainer.lan:9443", apiKey: "typo" })]);
     expect(saves).toEqual([]);
 
@@ -946,7 +946,7 @@ describe("Integrations: a key typed into a new one by hand", () => {
     const editor = await fillIn(user, "typo");
     await within(editor).findByRole("button", { name: "Add it anyway" });
     await user.click(within(editor).getByRole("button", { name: "Connect" }));
-    await within(editor).findByText("Couldn't add: It refused the key (Invalid API key).");
+    await within(editor).findByText("Couldn't add: It refused the key.");
     expect(checks).toHaveLength(1);
     // Another address is another question.
     await user.type(within(editor).getByLabelText("URL"), "/");
@@ -954,6 +954,46 @@ describe("Integrations: a key typed into a new one by hand", () => {
     await within(editor).findByRole("button", { name: "Add it anyway" });
     expect(checks).toHaveLength(2);
     expect(saves).toEqual([]);
+  });
+
+  // #651's try-out: Test connection's refusal didn't count, so Connect sent
+  // the same token again, two failed sign-ins in Home Assistant's log, and
+  // the form said it three times.
+  it("doesn't send a key Test connection had turned down again on Connect, and says it once", async () => {
+    const user = userEvent.setup();
+    answering((b) => (b.apiKey === "typo" ? { ok: false, error: "Invalid token: make a long-lived access token" } : { ok: true }));
+    mount();
+    await user.click(screen.getByRole("button", { name: "+ Home Assistant" }));
+    const editor = editorOf("Connect a service");
+    await user.type(within(editor).getByLabelText("URL"), "http://ha.lan:8123");
+    await user.type(within(editor).getByLabelText(/^Access token/), "typo");
+    await user.click(within(editor).getByRole("button", { name: "Test connection" }));
+    const alert = await within(editor).findByRole("alert");
+    expect(alert.textContent).toBe("Home Assistant refused the token: Invalid token: make a long-lived access token. It hasn't been added yet.Add it anyway");
+    // Said once, by the field: not again beside Test connection.
+    expect(within(editor).queryByText(/✗/)).toBeNull();
+    expect(checks).toHaveLength(1);
+    await user.click(within(editor).getByRole("button", { name: "Connect" }));
+    await within(editor).findByText("Couldn't add: It refused the token.");
+    expect(checks).toHaveLength(1);
+    expect(within(editor).getAllByText(/make a long-lived access token/)).toHaveLength(1);
+    expect(saves).toEqual([]);
+    // The form calls it what its field does.
+    expect(within(editor).getByText(/says where to find its address and token/)).toBeTruthy();
+    expect(within(editor).getByText(/A token is stored encrypted/)).toBeTruthy();
+  });
+
+  it("still says Test connection's answer when the key wasn't typed in", async () => {
+    const user = userEvent.setup();
+    answering(() => ({ ok: false, error: "Invalid API key" }));
+    mount();
+    await user.click(screen.getByRole("button", { name: "+ Portainer" }));
+    const editor = editorOf("Connect a service");
+    await user.type(within(editor).getByLabelText("URL"), "https://portainer.lan:9443");
+    await user.type(within(editor).getByLabelText(/^API key/), "${{PORTAINER_KEY}");
+    await user.click(within(editor).getByRole("button", { name: "Test connection" }));
+    await within(editor).findByText("✗ Invalid API key");
+    expect(within(editor).queryByRole("alert")).toBeNull();
   });
 
   // The try-out of #1083: after Connect, the focus fell to the page, and

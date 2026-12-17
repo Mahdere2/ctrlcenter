@@ -1,0 +1,30 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { OfflineState } from "./states";
+
+vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
+
+// A page that can't show its service (#508, #704): what it says of a
+// refused key, in the service's own word for it.
+describe("OfflineState", () => {
+  it("says a service tries again, and names its credential as its field does", () => {
+    render(<OfflineState label="Plex" error="Invalid token" settingsHref="/admin/integrations/plex" service="plex" />);
+    expect(screen.getByText("This page tries again every 30 seconds. Plex answered, and turned down the token: check it in Settings.")).toBeTruthy();
+  });
+
+  // #651's try-out: after Add it anyway, Home Assistant's page said it
+  // tried again every 30 seconds, which it deliberately doesn't.
+  it("says Home Assistant won't be sent a refused token again", () => {
+    render(<OfflineState label="Home Assistant" error="Invalid token: make a long-lived access token" settingsHref="/admin/integrations/ha" service="homeassistant" />);
+    expect(
+      screen.getByText(
+        "Home Assistant answered, and turned down the token. CtrlCenter won't send it again until it changes, so Home Assistant doesn't ban its address: change it in Settings."
+      )
+    ).toBeTruthy();
+  });
+
+  it("says a key or password where it doesn't know which service", () => {
+    render(<OfflineState label="Sonarr" error="Invalid API key" settingsHref="/admin/integrations/sonarr" />);
+    expect(screen.getByText(/turned down the key or password: check it in Settings/)).toBeTruthy();
+  });
+});
