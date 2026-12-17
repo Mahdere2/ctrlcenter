@@ -18,6 +18,8 @@ import {
   USE_HTTPS,
   getProxmoxDetail,
   getProxmoxSnapshot,
+  PROXMOX_BACKUP_CAP,
+  PROXMOX_BACKUP_SHOWN,
   mapProxmoxBackups,
   mapProxmoxCluster,
   mapProxmoxGuests,
@@ -32,7 +34,7 @@ import {
   taskOutcome,
   type ProxmoxSnapshot,
 } from "./proxmox";
-import { PROXMOX_BACKUP_HOURS, PROXMOX_TASK_LIMIT, clusterUse, proxmoxProblemList, proxmoxTrouble } from "./proxmox-health";
+import { PROXMOX_BACKUP_ASK_HOURS, PROXMOX_BACKUP_HOURS, PROXMOX_BACKUP_LIMIT, clusterUse, proxmoxBackupsUnsure, proxmoxProblemList, proxmoxTrouble } from "./proxmox-health";
 
 // Proxmox VE as a full integration (#651). It can't run here: the sample
 // Proxmox VE answers as its API schema says it would
@@ -176,27 +178,61 @@ describe("reading the cluster", () => {
   // succeeded doesn't clear an earlier failure.
   it("lists each backup task on its own, the failed first, a later success beside an earlier failure", () => {
     const names = new Map([[104, "windows-11"]]);
-    const backups = mapProxmoxBackups(
+    const { backups, cut } = mapProxmoxBackups(
       [
         { node: "pve1", tasks: [task("vzdump", "", 3000, "OK"), task("vzdump", "", 1000, "job errors"), task("vzdump", "104", 2000, "unable to find VM")] },
         { node: "pve2", tasks: [task("vzdump", "", 1800, "WARNINGS: 1", "pve2"), task("qmstart", "104", 1900, "start failed", "pve2")] },
       ],
-      names
+      names,
+      0
     );
+    expect(cut).toEqual([]);
     expect(backups.map((b) => [b.node, b.vmid, b.guest, b.outcome, b.status])).toEqual([
       ["pve1", 104, "windows-11", "failed", "unable to find VM"],
       ["pve1", null, null, "failed", "job errors"],
       ["pve1", null, null, "ok", "OK"],
       ["pve2", null, null, "warnings", "WARNINGS: 1"],
     ]);
-    // Each keyed by its node and its own id.
-    expect(backups[1].key).toBe("pve1/UPID:pve1:0:0:1000:vzdump::root@pam:");
+    // Each keyed by its node, when it ended and its own id.
+    expect(backups[1].key).toBe("pve1/1000/UPID:pve1:0:0:1000:vzdump::root@pam:");
     expect(backups[0]).toMatchObject({ startedAt: 1_940_000, at: 2_000_000 });
   });
 
-  // #651's review: backups are listed apart, so they're left out before
-  // the cap, which then counts only what the page shows.
-  it("leaves the backups out of the other failed tasks before it caps them", () => {
+  // #651's review: the window counts from when a backup ended, as the
+  // docs say: one that ran for hours and failed an hour ago is red, though
+  // it started more than a day ago; one that ended over a day ago isn't.
+  it("keeps the backups that ended in the window, however long ago they started", () => {
+    const H = 3600;
+    const long = { ...task("vzdump", "", 100 * H, "job errors"), starttime: 70 * H };
+    const old = task("vzdump", "", 75 * H, "job errors");
+    const { backups } = mapProxmoxBackups([{ node: "pve1", tasks: [long, old] }], new Map(), 76 * H * 1000);
+    expect(backups.map((b) => [b.startedAt, b.at])).toEqual([[70 * H * 1000, 100 * H * 1000]]);
+  });
+
+  // #651's review: what's counted against the cap is failures, so a cluster
+  // with many backups that succeed isn't cut, and a node whose failures
+  // weren't all kept is said to be.
+  it("keeps every failure up to its cap, the rest beside them, and names a node whose failures it cut", () => {
+    const ok = Array.from({ length: 300 }, (_, i) => task("vzdump", String(100 + i), 1000 + i, "OK"));
+    const few = mapProxmoxBackups([{ node: "pve1", tasks: [...ok, task("vzdump", "", 900, "job errors")] }], new Map(), 0);
+    expect(few.cut).toEqual([]);
+    expect(few.backups.filter((b) => b.outcome === "failed")).toHaveLength(1);
+    expect(few.backups).toHaveLength(1 + PROXMOX_BACKUP_SHOWN);
+    const many = mapProxmoxBackups(
+      [
+        { node: "pve1", tasks: Array.from({ length: PROXMOX_BACKUP_CAP }, (_, i) => task("vzdump", "", 2000 + i, "job errors")) },
+        { node: "pve2", tasks: [task("vzdump", "", 1000, "job errors", "pve2")] },
+      ],
+      new Map(),
+      0
+    );
+    expect(many.cut).toEqual(["pve2"]);
+  });
+
+  // #651's review: backups are listed apart, so the day's are left out
+  // before the cap, which then counts only what the page shows; older
+  // failed ones are kept, for information.
+  it("leaves the day's backups out of the failed tasks before it caps them, and keeps older ones", () => {
     const tasks = mapProxmoxTasks(
       [
         {
@@ -207,16 +243,20 @@ describe("reading the cluster", () => {
           ],
         },
       ],
-      new Map()
+      new Map(),
+      5000 * 1000
     );
     expect(tasks).toHaveLength(50);
     expect(tasks.every((t) => t.type === "qmstart")).toBe(true);
+    const older = mapProxmoxTasks([{ node: "pve1", tasks: [task("vzdump", "", 900, "job errors"), task("vzdump", "", 1100, "job errors")] }], new Map(), 1000 * 1000);
+    expect(older.map((t) => t.at)).toEqual([900_000]);
   });
 
   it("lists the tasks that failed, newest first, and not those that ended with warnings", () => {
     const tasks = mapProxmoxTasks(
       [{ node: "pve1", tasks: [task("qmstart", "104", 1000, "start failed: QEMU exited with code 1"), task("vzdump", "", 2000, "WARNINGS: 1"), task("aptupdate", "", 3000, "command failed")] }],
-      new Map([[104, "windows-11"]])
+      new Map([[104, "windows-11"]]),
+      0
     );
     expect(tasks.map((t) => [t.type, t.guest, t.status])).toEqual([
       ["aptupdate", null, "command failed"],
@@ -233,6 +273,7 @@ const snap = (over: Partial<ProxmoxSnapshot> = {}): ProxmoxSnapshot => ({
   storages: [],
   storageCount: 0,
   backups: [],
+  backupsFrom: 0,
   ...over,
 });
 
@@ -277,8 +318,20 @@ describe("what's wrong", () => {
       ["2 backups failed in the last day", "2 backups failed"],
     ]);
     expect(proxmoxProblemList(snap({ backups: [s.backups[0]] }))[0].says).toBe("A backup of windows-11 (104) on pve1 failed in the last day");
-    // A node that listed as many as it was asked for may have more.
+    // A node not read whole may have more: "at least", one included.
     expect(proxmoxProblemList(snap({ backups: s.backups, backupsCut: ["pve1"] })).at(-1)?.says).toBe("At least 2 backups failed in the last day");
+    expect(proxmoxProblemList(snap({ backups: [s.backups[0]], backupsCut: ["pve1"] })).map((p) => [p.says, p.line])).toEqual([
+      ["At least 1 backup failed in the last day", "1+ backup failed"],
+    ]);
+  });
+
+  // #651's review: a node not read whole, with no failure seen, read "OK".
+  it("says what isn't known of a node not read whole, and nothing red, when none failed of those read", () => {
+    const ok = { key: "pve1/1/UPID:a", node: "pve1", vmid: null, guest: null, startedAt: 1, at: 1, outcome: "ok" as const, status: "OK" };
+    expect(proxmoxBackupsUnsure(snap({ backups: [ok], backupsCut: ["pve1"] }))).toBe("Not all of pve1's backups in the last day could be read");
+    expect(proxmoxBackupsUnsure(snap({ backups: [], backupsCut: ["pve1", "pve2"] }))).toBe("Not all of pve1's and pve2's backups in the last day could be read");
+    expect(proxmoxProblemList(snap({ backups: [ok], backupsCut: ["pve1"] }))).toEqual([]);
+    expect(proxmoxBackupsUnsure(snap({ backups: [ok] }))).toBeNull();
   });
 
   it("weighs each node's CPU by its CPUs, across the nodes online", () => {
@@ -316,7 +369,8 @@ describe("the sample Proxmox VE", () => {
       ["pve3", null, "warnings"],
     ]);
     expect(d.versions).toEqual({ pve1: "9.1.4", pve2: "9.1.4", pve3: "9.0.11" });
-    expect(d.failedTasks.map((t) => t.type)).toEqual(["qmstart", "vzmigrate"]);
+    // The night before's failed backup is among them, for information.
+    expect(d.failedTasks.map((t) => t.type)).toEqual(["vzdump", "qmstart", "vzmigrate"]);
     expect(d.unread).toBeUndefined();
   });
 
@@ -417,12 +471,15 @@ describe("a Proxmox VE that answers otherwise", () => {
 
   it("asks each node for the last day's backups, and says which reached the most it asks for", async () => {
     const now = Math.floor(Date.now() / 1000);
-    const many = Array.from({ length: PROXMOX_TASK_LIMIT }, (_, i) => task("vzdump", String(100 + i), now - i, i === 50 ? "job errors" : "OK"));
+    const many = Array.from({ length: PROXMOX_BACKUP_LIMIT }, (_, i) => task("vzdump", String(100 + i), now - i, i === 50 ? "job errors" : "OK"));
     answer({ "/nodes/pve1/tasks": { status: 200, body: { data: many } } });
     const s = await getProxmoxSnapshot(cfg);
     const asked = (vi.mocked(fetch).mock.calls as [string][]).map(([url]) => new URL(url)).filter((u) => u.pathname.endsWith("/tasks"));
-    expect(Math.abs(now - PROXMOX_BACKUP_HOURS * 3600 - Number(asked[0].searchParams.get("since")))).toBeLessThan(60);
-    expect(asked[0].searchParams.get("limit")).toBe(String(PROXMOX_TASK_LIMIT));
+    // Asked from two days back, as Proxmox VE lists them by their start;
+    // shown from one day back, by their end.
+    expect(Math.abs(now - PROXMOX_BACKUP_ASK_HOURS * 3600 - Number(asked[0].searchParams.get("since")))).toBeLessThan(60);
+    expect(Math.abs(Date.now() - PROXMOX_BACKUP_HOURS * 3_600_000 - s.backupsFrom)).toBeLessThan(60_000);
+    expect(asked[0].searchParams.get("limit")).toBe(String(PROXMOX_BACKUP_LIMIT));
     expect(asked[0].searchParams.get("typefilter")).toBe("vzdump");
     expect(s.backupsCut).toEqual(["pve1"]);
     expect(s.backups.filter((b) => b.node === "pve1" && b.outcome === "failed").map((b) => b.vmid)).toEqual([150]);

@@ -482,8 +482,9 @@ export function Integrations() {
           same. A guest you&apos;ve stopped isn&apos;t a problem. Its page
           lists each node with its CPU, memory, uptime and version, each
           storage (a shared one once), the backup tasks of the last day,
-          the other tasks that failed in the last two weeks (for
-          information: what failed may have been done since), and every VM
+          the tasks that failed in the last two weeks, older backups among
+          them (for information: what failed may have been done since),
+          and every VM
           and container, the first 200 of a large cluster&apos;s. Its
           storage isn&apos;t in the deck&apos;s <strong>Storage</strong>{" "}
           total: a storage Proxmox VE uses is often a TrueNAS or Unraid

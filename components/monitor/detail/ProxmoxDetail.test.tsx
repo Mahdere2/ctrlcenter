@@ -40,6 +40,7 @@ const data = (over: Partial<ProxmoxDetailData> = {}): ProxmoxDetailData => ({
     { key: "iso@pve1", name: "iso", node: "pve1", shared: false, type: "cifs", status: "unknown", used: null, size: null, usedRatio: null },
   ],
   storageCount: 3,
+  backupsFrom: 0,
   backups: [
     { key: "pve2/UPID:a", node: "pve2", vmid: null, guest: null, startedAt: null, at: null, outcome: "failed", status: "job errors" },
     { key: "pve1/UPID:b", node: "pve1", vmid: 100, guest: "home-assistant", startedAt: null, at: null, outcome: "ok", status: "OK" },
@@ -150,6 +151,18 @@ describe("ProxmoxDetail (#651)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data({ backupsCut: ["pve1"] }));
     expect(screen.getByText("1+ failed")).toBeTruthy();
-    expect(within(section("Backups")).getByText(/pve1 ran at least 100 in the day: the latest 100 are listed\./)).toBeTruthy();
+    // The first tile names it as at least that.
+    expect(screen.getByText("1+ backup failed")).toBeTruthy();
+    expect(within(section("Backups")).getByText(/Not all of pve1's could be read: CtrlCenter reads up to 500 of a node's in two days, so at least these failed\./)).toBeTruthy();
+  });
+
+  // #651's review: with none failed of those read, it read "OK".
+  it("says what isn't known of a node not read whole, none failed of those read", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const d = data();
+    mount({ ...d, backups: d.backups.filter((b) => b.outcome !== "failed"), backupsCut: ["pve1"] });
+    const stat = screen.getByText("Not all read").closest("div")!;
+    expect(stat.textContent).toContain("pve1 ran more than are read");
+    expect(stat.textContent).not.toMatch(/\bOK\b/);
   });
 });

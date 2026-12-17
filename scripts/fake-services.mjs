@@ -1753,9 +1753,9 @@ const pveDrift = (phase, now) => 1 + 0.4 * Math.sin(now / 9_000 + phase);
 const hex8 = (n) => Math.floor(n).toString(16).toUpperCase().padStart(8, "0");
 const upid = (node, type, id, start) => `UPID:${node}:${hex8(start % 1e6)}:${hex8(start % 1e7)}:${hex8(start)}:${type}:${id}:root@pam:`;
 // Each node's finished tasks, newest first: [type, id, hours ago, how long
-// (minutes), status, user]. Last night's backup on pve2 failed; pve3's
-// finished with a warning; home-assistant was backed up alone this
-// morning.
+// (minutes), status, user]. Last night's backup on pve2 failed, and the
+// night before's; pve3's finished with a warning; home-assistant was
+// backed up alone this morning.
 const PVE_TASKS = {
   pve1: [
     ["vzdump", "100", 2, 3, "OK"],
@@ -1767,7 +1767,7 @@ const PVE_TASKS = {
   ],
   pve2: [
     ["vzdump", "", 7, 52, "job errors"],
-    ["vzdump", "", 31, 49, "OK"],
+    ["vzdump", "", 31, 49, "job errors"],
     ["vzmigrate", "206", 96, 2, "migration aborted", "root@pam"],
   ],
   pve3: [

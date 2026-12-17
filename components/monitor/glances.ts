@@ -19,7 +19,7 @@ import { guardVerdict } from "@/lib/vpn-guard";
 import { daysBetween, localZone } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
 import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
-import { clusterUse, proxmoxProblemList, proxmoxTrouble } from "@/lib/services/proxmox-health";
+import { clusterUse, proxmoxBackupsUnsure, proxmoxProblemList, proxmoxTrouble } from "@/lib/services/proxmox-health";
 
 // A service's tile visual — chosen so it always means something:
 //   spark    — a line sparkline over a per-unit series (AdGuard query volume)
@@ -514,8 +514,11 @@ function proxmoxGlance(d: ServiceSnapshotMap["proxmox"]): Glance {
   const unread = d.unread?.includes("guests") === true;
   const use = clusterUse(d.nodes);
   const fullest = d.storages.find((s) => s.usedRatio !== null);
+  // Amber, after what's red: backups not all read, none seen failed.
+  const unsure = proxmoxBackupsUnsure(d) ? "Not all backups read" : null;
   const lines = [
     ...problems.map((p) => p.line),
+    unsure,
     proxmoxNodesLine(d),
     use.cpu !== null && use.mem !== null ? `CPU ${Math.round(use.cpu * 100)}% · memory ${Math.round(use.mem * 100)}%` : null,
     unread ? (d.refused?.guests ? "The token can't read the guests" : "Guests not read") : `${g.running} of ${plural(g.total, "guest")} running`,

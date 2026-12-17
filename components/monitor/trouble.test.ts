@@ -94,3 +94,44 @@ describe("an *arr whose only trouble is amber", () => {
     expect(JSON.stringify(g)).not.toContain("Nyaa");
   });
 });
+
+// #651's review: a Proxmox VE node whose backups weren't all read, none
+// failed of those read, is worth a look, not "OK".
+describe("Proxmox VE's backups not all read", () => {
+  const entry = (over: Record<string, unknown>) =>
+    ({
+      id: "pve",
+      type: "proxmox",
+      label: "Lab",
+      configured: true,
+      enabled: true,
+      urlSet: true,
+      actionsAllowed: false,
+      error: null,
+      at: 0,
+      data: {
+        cluster: { name: "homelab", quorate: true, standalone: false, local: "pve1" },
+        nodes: [{ name: "pve1", online: true, cpu: 0.1, cpus: 4, mem: 1, maxmem: 4, uptime: 60 }],
+        guests: { running: 1, total: 1, vms: 1, vmsRunning: 1, containers: 0, containersRunning: 0, templates: 0 },
+        haErrors: [],
+        storages: [],
+        storageCount: 0,
+        backups: [],
+        backupsFrom: 0,
+        ...over,
+      },
+    }) as MonitorEntry;
+
+  it("is amber, saying which node", () => {
+    const e = entry({ backupsCut: ["pve1"] });
+    expect(integrationTrouble(e, 0)).toEqual([{ kind: "health", tone: "warn", message: "Not all of pve1's backups in the last day could be read" }]);
+    expect(worthALook(e, 0)).toBe(true);
+  });
+
+  it("is red with a failure seen, said as at least that", () => {
+    const failed = { key: "pve1/1/UPID:a", node: "pve1", vmid: null, guest: null, startedAt: 1, at: 1, outcome: "failed", status: "job errors" };
+    expect(integrationTrouble(entry({ backupsCut: ["pve1"], backups: [failed] }), 0)).toEqual([
+      { kind: "tile", tone: "down", message: "At least 1 backup failed in the last day" },
+    ]);
+  });
+});

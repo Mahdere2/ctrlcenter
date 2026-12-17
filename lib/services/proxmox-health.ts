@@ -10,15 +10,22 @@
 // day. A guest that's stopped isn't a problem: it's often meant to be.
 import type { ProxmoxBackup, ProxmoxGuest, ProxmoxGuestRef, ProxmoxSnapshot, ProxmoxStorage } from "./proxmox";
 
-// How far back the backups are read: a backup task that failed in the
-// last day is a problem. A later one that succeeded doesn't clear it, as
-// Proxmox VE doesn't say whether it was the same job; the day's end does.
+// How far back the backups are shown: a backup task that failed in the
+// last day, by when it ended, is a problem. A later one that succeeded
+// doesn't clear it, as Proxmox VE doesn't say whether it was the same job;
+// the day's end does. Proxmox VE lists tasks by when they started, so each
+// node is asked for twice that, and those that ended in the day are kept:
+// a backup that ran for hours and then failed counts from its failure.
 export const PROXMOX_BACKUP_HOURS = 24;
+export const PROXMOX_BACKUP_ASK_HOURS = 48;
+// The most backup tasks one node is asked for in that time: one with as
+// many may have more, and isn't read whole.
+export const PROXMOX_BACKUP_LIMIT = 500;
 // How far back the page's other failed tasks are read: for information,
 // as what failed may have been done since. They colour nothing.
 export const PROXMOX_TASK_DAYS = 14;
-// The most tasks one node is asked for at a time: a node that lists as
-// many may have more.
+// The most of the other failed tasks one node is asked for: for
+// information, so a node with more lists only these.
 export const PROXMOX_TASK_LIMIT = 100;
 
 // HA's error state: "Service is disabled because of LRM errors. Needs
@@ -55,6 +62,20 @@ export const storageFull = (s: Pick<ProxmoxStorage, "usedRatio">) => s.usedRatio
 
 type Health = Pick<ProxmoxSnapshot, "cluster" | "nodes" | "haErrors" | "storages" | "backups" | "backupsCut">;
 
+// "pve1's", "pve1's and pve2's", "3 nodes'".
+const whose = (nodes: readonly string[]) =>
+  nodes.length > 3 ? `${nodes.length} nodes'` : nodes.length === 1 ? `${nodes[0]}'s` : `${nodes.slice(0, -1).map((n) => `${n}'s`).join(", ")} and ${nodes.at(-1)}'s`;
+
+// What isn't known of the day's backups: the nodes with more than were
+// read. Said when no failure was seen among those read, as a failure
+// that was seen is said, with "at least", as red. Amber, worth a look:
+// nothing is known to have failed.
+export function proxmoxBackupsUnsure(d: Pick<Health, "backups" | "backupsCut">): string | null {
+  const cut = d.backupsCut ?? [];
+  if (cut.length === 0 || d.backups.some((b) => b.outcome === "failed")) return null;
+  return `Not all of ${whose(cut)} backups in the last day could be read`;
+}
+
 export type ProxmoxProblem = { says: string; line: string };
 
 // Everything on the card's red list, each as a sentence and as a card's
@@ -73,16 +94,21 @@ export function proxmoxProblemList(d: Health): ProxmoxProblem[] {
   if (ha.length === 1) out.push({ says: `${guestName(ha[0])} is in HA's error state`, line: cut(`${ha[0].name}: HA error`) });
   else if (ha.length > 1) out.push({ says: `${ha.length} guests are in HA's error state`, line: `${ha.length} guests in HA error` });
   const failed = d.backups.filter((b) => b.outcome === "failed");
-  if (failed.length === 1) {
+  // A node that wasn't read whole may have more: "at least".
+  const more = (d.backupsCut?.length ?? 0) > 0;
+  if (failed.length === 1 && !more) {
     const b = failed[0];
     out.push({
       says: `A backup ${backupOf(b)} failed in the last day`,
       line: cut(b.vmid === null ? `Backup on ${b.node} failed` : `Backup of ${b.guest ?? b.vmid} failed`),
     });
-  } else if (failed.length > 1) {
-    // A node that listed as many as it was asked for may have more.
-    const some = `${d.backupsCut?.length ? "At least " : ""}${failed.length}`;
-    out.push({ says: `${some} backups failed in the last day`, line: `${some} backups failed` });
+  } else if (failed.length > 0) {
+    const n = `${failed.length} backup${failed.length === 1 ? "" : "s"}`;
+    out.push(
+      more
+        ? { says: `At least ${n} failed in the last day`, line: `${failed.length}+ backup${failed.length === 1 ? "" : "s"} failed` }
+        : { says: `${n} failed in the last day`, line: `${n} failed` }
+    );
   }
   const full = d.storages.filter(storageFull);
   if (full.length > 0) {

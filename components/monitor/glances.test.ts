@@ -409,6 +409,7 @@ describe("Proxmox VE's glance", () => {
       storages: [{ key: "nas", name: "nas", node: null, shared: true, type: "nfs", status: "available", used: 72, size: 100, usedRatio: 0.72 }],
       storageCount: 1,
       backups: [],
+      backupsFrom: 0,
       ...over,
     }) as Parameters<typeof GLANCES.proxmox>[0];
 
@@ -432,6 +433,14 @@ describe("Proxmox VE's glance", () => {
     );
     expect(g).toMatchObject({ center: "14", alert: true, calm: true, trouble: "Node pve2 is offline, and a backup on pve1 failed in the last day" });
     expect(g.lines).toEqual(["pve2 is offline", "Backup on pve1 failed", "1 of 2 nodes online"]);
+  });
+
+  // #651's review: a node not read whole, none failed of those read, said
+  // as that, and amber rather than red.
+  it("says when a node's backups weren't all read, without turning red", () => {
+    const g = GLANCES.proxmox(snap({ backupsCut: ["pve1"] }), NOW);
+    expect(g.alert).toBe(false);
+    expect(g.lines[0]).toBe("Not all backups read");
   });
 
   it("says nothing of the guests while the token can't read them", () => {

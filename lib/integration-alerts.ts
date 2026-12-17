@@ -27,7 +27,7 @@ import { LITE_CATALOG } from "./services/catalog";
 import { listContainerStates, type ContainerState, type PortainerSnapshot } from "./services/portainer";
 import { arrayIssue, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, kindOfName, parityIssue } from "./services/unraid-health";
 import { UNRAID_DISK_CAP, type UnraidDiskKind } from "./services/unraid";
-import { PROXMOX_BACKUP_CAP, PROXMOX_HA_CAP } from "./services/proxmox";
+import { PROXMOX_HA_CAP } from "./services/proxmox";
 import { PROXMOX_FULL_CLEARS, backupOf, guestName, storageFull, storageName } from "./services/proxmox-health";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
@@ -244,6 +244,10 @@ const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
   },
 };
 
+// How long past the day read a backup on a node that isn't read is held:
+// the two clocks, Proxmox VE's and this one, may differ a little.
+const BACKUP_MARGIN_MS = 10 * 60_000;
+
 // A Proxmox VE cluster's conditions (#651), each read from its card's
 // snapshot. What was already wrong when a switch went on is sent, as
 // TrueNAS's and Unraid's are: an offline node, a full storage, a failed
@@ -322,18 +326,19 @@ const PROXMOX_READERS: Record<string, Reader<ServiceSnapshotMap["proxmox"]>> = {
       ...(d.storageCount > d.storages.length ? { unread: () => true } : {}),
     };
   },
-  // Each backup task that failed in the last day, by its node and its own
-  // id: sent once, and forgotten quietly once it's a day old. A later one
-  // that succeeded doesn't clear it, as Proxmox VE doesn't say it was the
-  // same job. A node offline, not read this time, or with more backups
-  // than were listed holds its own items, and no other node's.
+  // Each backup task that failed in the last day, by its node, when it
+  // ended and its own id: sent once, and forgotten quietly once it's a day
+  // old. A later one that succeeded doesn't clear it, as Proxmox VE doesn't
+  // say it was the same job. A node offline, not read this time, or not
+  // read whole holds its own items, and no other node's, and only while
+  // they could still be in the day read: the key says when each ended.
   backup: (d) => {
     if (d.refused?.nodes) return null;
     const held = new Set([
       ...d.nodes.filter((n) => n.online === false || d.unread?.includes(`backups:${n.name}`)).map((n) => n.name),
       ...(d.backupsCut ?? []),
     ]);
-    const capped = d.backups.length >= PROXMOX_BACKUP_CAP;
+    const from = d.backupsFrom - BACKUP_MARGIN_MS;
     return {
       items: new Map(
         d.backups
@@ -348,7 +353,10 @@ const PROXMOX_READERS: Record<string, Reader<ServiceSnapshotMap["proxmox"]>> = {
           ])
       ),
       gone: null,
-      unread: (item) => capped || held.has(item.slice(0, item.indexOf("/"))),
+      unread: (item) => {
+        const [node, ended] = item.split("/");
+        return held.has(node) && Number(ended) * 1000 >= from;
+      },
     };
   },
 };

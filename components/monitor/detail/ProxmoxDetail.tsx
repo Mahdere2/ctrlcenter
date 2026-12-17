@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ProxmoxBackup, ProxmoxDetail as ProxmoxDetailData, ProxmoxGuest, ProxmoxNode, ProxmoxStorage, ProxmoxTask } from "@/lib/services/proxmox";
-import { PROXMOX_FULL, PROXMOX_TASK_DAYS, PROXMOX_TASK_LIMIT, backupOf, clusterUse, guestId, haFailed, proxmoxProblemList, storageFull, storageName } from "@/lib/services/proxmox-health";
+import { PROXMOX_BACKUP_LIMIT, PROXMOX_FULL, PROXMOX_TASK_DAYS, backupOf, proxmoxBackupsUnsure, clusterUse, guestId, haFailed, proxmoxProblemList, storageFull, storageName } from "@/lib/services/proxmox-health";
 import { formatBytes } from "@/lib/format";
 import { useNow } from "@/components/useNow";
 import { useViewerZone } from "@/components/PrefsProvider";
@@ -232,6 +232,8 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
   const tasks = data.failedTasks;
   // Nodes with more backups in the day than are read at once.
   const cut = data.backupsCut ?? [];
+  // Nothing failed among those read, but not all were.
+  const unsure = proxmoxBackupsUnsure(data);
   // Said under Backups: an offline node can't be asked.
   const notRead =
     unreadBackups.length > 0
@@ -306,12 +308,25 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
         />
         <Stat
           label="Backups"
-          value={tasksRefused ? "—" : failedBackups.length > 0 ? `${failedBackups.length}${cut.length > 0 ? "+" : ""} failed` : data.backups.length > 0 ? "OK" : "None"}
-          tone={failedBackups.length > 0 ? "down" : undefined}
+          value={
+            tasksRefused
+              ? "—"
+              : failedBackups.length > 0
+                ? `${failedBackups.length}${cut.length > 0 ? "+" : ""} failed`
+                : unsure
+                  ? "Not all read"
+                  : data.backups.length > 0
+                    ? "OK"
+                    : "None"
+          }
+          // Red for a failure seen; amber where one may not have been.
+          tone={failedBackups.length > 0 ? "down" : unsure ? "warn" : undefined}
           hint={
             tasksRefused
               ? "The token can't read them"
-              : failedBackups.length > 0
+              : unsure
+                ? `${cut.length === 1 ? cut[0] : plural(cut.length, "node")} ran more than are read`
+                : failedBackups.length > 0
                 ? `${capital(backupOf(failedBackups[0]))}${failedBackups[0].at !== null && now !== null ? `, ${since(failedBackups[0].at, now)}` : ""}`
                 : lastOk !== null && now !== null
                   ? `Last ${since(lastOk, now)}`
@@ -358,7 +373,9 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
             tasksRefused
               ? undefined
               : `Each backup task of the last day, the failed first. A failure counts for a day: one that succeeds later doesn't clear it, as Proxmox VE doesn't say it was the same job.${
-                  cut.length > 0 ? ` ${cut.join(", ")} ran at least ${PROXMOX_TASK_LIMIT} in the day: the latest ${PROXMOX_TASK_LIMIT} are listed.` : ""
+                  cut.length > 0
+                    ? ` Not all of ${cut.join(", ")}'s could be read: CtrlCenter reads up to ${PROXMOX_BACKUP_LIMIT} of a node's in two days${failedBackups.length > 0 ? ", so at least these failed" : ""}.`
+                    : ""
                 }${notRead ? ` ${notRead}` : ""}`
           }
           flush
@@ -378,7 +395,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
           description={
             tasksRefused
               ? undefined
-              : `Other tasks that ended in an error in the last ${PROXMOX_TASK_DAYS} days, newest first, for information: what failed may have been done since. Backups are under Backups.`
+              : `Tasks that ended in an error in the last ${PROXMOX_TASK_DAYS} days, newest first, backups older than a day among them, for information: what failed may have been done since. The last day's backups are under Backups.`
           }
           flush
         >
