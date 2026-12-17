@@ -22,8 +22,8 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
     // ::after overlay), so the star button can be a real, separately-clickable
     // button without nesting interactive content inside an anchor.
     <div
-      // A compact tile on a phone, two across (#642): the icon, the name and
-      // the status dot.
+      // A compact tile on a phone, two across (#642): the icon, the name,
+      // what it's for and the status dot.
       className={`glass-card group relative flex items-center gap-4 px-5 py-4 max-md:min-h-14 max-md:gap-2.5 max-md:px-3 max-md:py-2 ${
         top ? "outline-2 outline-offset-2 outline-[color:var(--scene-from)]" : ""
       } ${hidden ? "border-dashed" : ""}`}
@@ -74,8 +74,10 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
         >
           {app.name}
         </a>
+        {/* On a phone too, smaller and on one line (#819: "Photos" was
+            left off a phone's tile, and Immich was found only by searching). */}
         {app.subtitle && (
-          <p className="truncate text-sm text-ink-55 max-md:hidden">{app.subtitle}</p>
+          <p className="truncate text-sm text-ink-55 max-md:text-xs">{app.subtitle}</p>
         )}
       </div>
       {/* Nothing to pin in a read-only View as (#786). */}

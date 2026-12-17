@@ -110,6 +110,9 @@ here.
 
 ### Fixed
 
+- **On a phone, each app's tile says what it's for**, under its name and
+  smaller ("Photos", "Movies and shows"), as on a larger screen: someone
+  looking for the photos found Immich only by searching. (#819)
 - **"Working, at its own sign-in page"**, where the household read
   "Working, behind a sign-in" as CtrlCenter asking them to sign in. One
   whose check counts a sign-in page as down says "Asks for its own
