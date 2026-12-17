@@ -206,6 +206,15 @@ describe("a day's entries (#839)", () => {
     expect(entryOver(entries[0], at("2026-12-25T15:00Z"), "UTC")).toBe(true);
     expect(entryOver(entries[4], at("2026-12-25T01:00Z"), "UTC")).toBe(false);
   });
+
+  it("never counts an announcement on until it's taken down as over, and says it's on from its start", () => {
+    const notice = entry({ source: "notices", start: at("2026-12-16T08:00Z"), untilRemoved: true });
+    expect(entryOver(notice, at("2026-12-17T12:00Z"), "UTC")).toBe(false);
+    expect(entryOver(notice, at("2027-03-01T12:00Z"), "UTC")).toBe(false);
+    expect(entryWhen(notice, "UTC")).toBe("From Wednesday, December 16, 8:00 AM");
+    // One with no end that isn't, a moment.
+    expect(entryOver({ ...notice, untilRemoved: undefined }, at("2026-12-17T12:00Z"), "UTC")).toBe(true);
+  });
 });
 
 describe("paging the views (#839)", () => {

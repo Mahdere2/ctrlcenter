@@ -57,6 +57,9 @@ export type CalendarEntry = {
   notes?: string;
   // The notes are an announcement's, in its inline markdown.
   markdown?: boolean;
+  // An announcement with a start and no end: on until it's taken down, as
+  // the status page has it, so never over.
+  untilRemoved?: boolean;
 };
 
 // A day of the forecast, on its date at the site's place.
@@ -231,8 +234,10 @@ export function entriesByDay(
 }
 
 // Whether an entry is over at `now`, for a reader in `timeZone`: a timed one
-// at its end (or its start), an all-day one when its last day ends there.
-export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay">, now: number, timeZone: string): boolean {
+// at its end (or its start), an all-day one when its last day ends there,
+// and an announcement that's on until it's taken down never.
+export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">, now: number, timeZone: string): boolean {
+  if (e.untilRemoved) return false;
   if (!e.allDay) return (e.end ?? e.start) <= now;
   return dayBounds(entrySpan(e, timeZone)[1], timeZone)[1] <= now;
 }
@@ -253,8 +258,10 @@ export function entryTimeOn(e: Pick<CalendarEntry, "start" | "end" | "allDay">, 
 }
 
 // An entry's time in full, for its details: "Thursday, December 17, 3:00 –
-// 3:45 PM", "Friday, December 18", "December 21 – January 4".
-export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string): string {
+// 3:45 PM", "Friday, December 18", "December 21 – January 4", or, for an
+// announcement on until it's taken down, "From Thursday, December 17,
+// 3:00 PM".
+export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">, timeZone: string): string {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
   const [first, last] = entrySpan(e, zone);
   const sameYear = first.slice(0, 4) === last.slice(0, 4);
@@ -263,7 +270,7 @@ export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay">, ti
     return `${formatDay(first, { month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })} – ${formatDay(last, { month: "long", day: "numeric", year: "numeric" })}`;
   }
   const date = { weekday: "long", month: "long", day: "numeric" } as const;
-  if (e.end === undefined || e.end <= e.start) return `${formatDay(first, date)}, ${clock(e.start, zone)}`;
+  if (e.end === undefined || e.end <= e.start) return `${e.untilRemoved ? "From " : ""}${formatDay(first, date)}, ${clock(e.start, zone)}`;
   if (first === last) {
     const range = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).formatRange(new Date(e.start), new Date(e.end));
     return `${formatDay(first, date)}, ${normalizeIntlSpaces(range)}`;

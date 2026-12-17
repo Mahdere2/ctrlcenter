@@ -222,7 +222,10 @@ export async function loadCalendarPage(
 
   // Announcements and maintenance, by their windows. One with no start that's
   // up now is on today, as it's on every page's banner or the status page
-  // until it's taken down.
+  // until it's taken down. One with a start and no end (or an end before
+  // it) is on from its start until it's taken down, as the status page has
+  // it, unless that page counts it over: a maintenance window holding apps
+  // whose end is broken (lib/status-announcements.ts).
   const notices: Omit<CalendarEntry, "id" | "source">[] = [];
   for (const a of settings.statusAnnouncements) {
     const start = Date.parse(a.startsAt);
@@ -231,7 +234,8 @@ export async function loadCalendarPage(
     const text = { title: a.title.trim() || kind, detail: kind, ...(a.body.trim() ? { notes: cut(a.body.trim(), MAX_NOTE), markdown: true } : {}) };
     if (Number.isFinite(start)) {
       const end = Number.isFinite(parsedEnd) && parsedEnd > start ? parsedEnd : undefined;
-      if (inRange(start, end)) notices.push({ ...text, start, ...(end === undefined ? {} : { end }), allDay: false });
+      const untilRemoved = end === undefined && announcementState(a, now) !== "expired";
+      if (inRange(start, end)) notices.push({ ...text, start, ...(end === undefined ? {} : { end }), allDay: false, ...(untilRemoved ? { untilRemoved } : {}) });
     } else if (announcementState(a, now) === "active") {
       notices.push({ ...text, start: utc(today), allDay: true });
     }
