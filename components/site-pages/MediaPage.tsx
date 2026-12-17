@@ -1,6 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { MediaPage as MediaRows, MediaRow } from "@/lib/media";
+import { notFound } from "next/navigation";
+import type { PublicConfig } from "@/lib/api-auth";
+import { readConfigInternal } from "@/lib/config";
+import { canSeeMedia, readMediaPage, type MediaPage as MediaRows, type MediaRow } from "@/lib/media";
 import MediaShelf, { type ShelfKind } from "@/components/media/MediaShelf";
 
 // The household's Media page (#840): what's new on the media servers and
@@ -56,4 +59,16 @@ export default function MediaPage({ rows, isAdmin, bar }: { rows: MediaRows | nu
       </main>
     </>
   );
+}
+
+// The page for whoever `pub` reads as: the site's own viewer, or a member
+// under View as (#948). Whoever may not open it (anyone while it's off, but
+// an admin; a visitor while it's for members) gets the same "not found" as
+// an address that was never there.
+export async function MediaRoutePage({ pub, bar }: { pub: PublicConfig; bar: ReactNode }) {
+  const { settings, integrations } = await readConfigInternal();
+  const open = canSeeMedia(settings.media, pub.viewer);
+  if (!open && !pub.isAdmin) notFound();
+  const rows = open ? await readMediaPage(settings.media, integrations) : null;
+  return <MediaPage rows={rows} isAdmin={pub.isAdmin} bar={bar} />;
 }

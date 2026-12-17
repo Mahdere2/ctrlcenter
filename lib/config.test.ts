@@ -1521,12 +1521,12 @@ describe("readConfigInternal stays off public surfaces", () => {
     // the route sets its password.
     "app/api/invites/[token]/route.ts",
     "app/invite/[token]/page.tsx",
-    // The household's Media page (#840) and its posters: public as the
-    // admin chose, gated by canSeeMedia before anything is read. They read
-    // the media settings and the chosen integrations' addresses and keys to
-    // fetch with, and answer with titles, dates and image bytes only
-    // (lib/media.ts), never the config.
-    "app/media/page.tsx",
+    // The Media page's posters (#840): public as the admin chose, gated by
+    // canSeeMedia before anything is read. It reads the media settings and
+    // the chosen integrations' addresses and keys to fetch with, and
+    // answers with image bytes only (lib/media.ts), never the config. The
+    // page itself reads through components/site-pages/MediaPage.tsx, so
+    // View as can show it as a member.
     "app/api/media/poster/[token]/route.ts",
   ];
 
