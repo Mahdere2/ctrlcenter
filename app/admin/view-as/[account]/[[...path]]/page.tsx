@@ -5,6 +5,7 @@ import BoardPage from "@/components/BoardPage";
 import ViewAsFrame, { NotTheirs } from "@/components/ViewAsFrame";
 import CalendarPage from "@/components/site-pages/CalendarPage";
 import { MediaRoutePage } from "@/components/site-pages/MediaPage";
+import ReadingPage from "@/components/site-pages/ReadingPage";
 import StatusDetailPage from "@/components/site-pages/StatusDetailPage";
 import StatusRoutePage from "@/components/site-pages/StatusRoutePage";
 import WeatherPage from "@/components/site-pages/WeatherPage";
@@ -27,6 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // View as (#786): a member's pages as they see them, for the admin alone and
 // read-only, at the site's own addresses under /admin/view-as/<account>
 // (#948): their home board, /b/<board>, and the calendar, media (#840),
+// reading (#841),
 // weather and status pages. Under /admin, so the proxy keeps everyone else out; the page checks
 // again, and readConfigAs reads the config as them only for an admin.
 export default async function ViewAs({ params }: Props) {
@@ -49,6 +51,7 @@ export default async function ViewAs({ params }: Props) {
   if (id === undefined) {
     if (page === "calendar") return frame(<CalendarPage pub={pub} bar={null} />);
     if (page === "media") return frame(<MediaRoutePage pub={pub} bar={null} />);
+    if (page === "reading") return frame(<ReadingPage pub={pub} bar={null} />);
     if (page === "weather") return frame(<WeatherPage pub={pub} bar={null} />);
     if (page === "status") return frame(<StatusRoutePage pub={pub} bar={null} />);
   } else if (page === "status") {

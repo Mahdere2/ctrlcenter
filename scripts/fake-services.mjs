@@ -531,15 +531,16 @@ function jellyfin(bare, params, now) {
 }
 
 // A poster: a small PNG shading from one colour to a darker one, from the
-// item's id, so each looks its own.
-function png(id) {
-  const [w, h] = [52, 78];
+// item's id, so each looks its own. A story's picture (#841) is a wider
+// one, shading from light to its colour.
+function png(id, [w, h] = [52, 78]) {
   const [r, g, b] = [parseInt(id.slice(0, 2), 16), parseInt(id.slice(2, 4), 16), parseInt(id.slice(4, 6), 16)];
+  const poster = w === 52;
+  const shade = (c, y) => (poster ? Math.round(c * (1 - (0.6 * y) / h)) : Math.round(255 - (255 - c) * (0.45 + (0.55 * y) / h)));
   const raw = Buffer.concat(
     Array.from({ length: h }, (_, y) => {
-      const k = 1 - (0.6 * y) / h;
       const row = Buffer.alloc(1 + w * 3);
-      for (let x = 0; x < w; x++) row.set([Math.round(r * k), Math.round(g * k), Math.round(b * k)], 1 + x * 3);
+      for (let x = 0; x < w; x++) row.set([shade(r, y), shade(g, y), shade(b, y)], 1 + x * 3);
       return row;
     })
   );
@@ -2185,7 +2186,9 @@ function readForm(req) {
 //
 // A calendar and a news feed, each in five states: an ordinary one; an empty
 // one; one with far too much; one that's broken (HTTP 500); and a slow one,
-// the ordinary one answered late (#883). And JSON for an API card.
+// the ordinary one answered late (#883). The news carries a picture with
+// some stories (#841), at /household/pictures/<n>.png. And a second feed,
+// release notes, for the reading page's chips, and JSON for an API card.
 
 const SOURCE_STATES = { ordinary: "", empty: "-empty", overfull: "-overfull", broken: "-broken", slow: "-slow" };
 // How late the slow one answers: past the deadline the kiosk's ambient view
@@ -2197,7 +2200,12 @@ export const SLOW_SOURCE_MS = 4_000;
 export function fakeSources(base) {
   const each = (name, ext) =>
     Object.fromEntries(Object.entries(SOURCE_STATES).map(([state, suffix]) => [state, `${base}/household/${name}${suffix}.${ext}`]));
-  return { calendar: each("calendar", "ics"), news: each("news", "xml"), json: `${base}/household/power.json` };
+  return {
+    calendar: each("calendar", "ics"),
+    news: each("news", "xml"),
+    releases: `${base}/household/releases.xml`,
+    json: `${base}/household/power.json`,
+  };
 }
 
 const LONG_TITLE = "Quarterly residents' association meeting about the car park, the gate and the bins";
@@ -2242,18 +2250,56 @@ const HEADLINES = [
   "New bus route links the hospital and the station",
   "Farmers' market moves indoors for the winter",
 ];
-function householdNews(state, now) {
+const SUMMARIES = [
+  "The park's new paths, playground and boathouse open on Saturday, with a fair on the lawn until dusk.",
+  "Up to ten centimetres could fall overnight; the council's gritters go out from eight.",
+  "From next month it opens until six on Saturdays and from noon on Sundays.",
+  "Twelve students built the winning robot in the school's basement after hours.",
+  "The 14 runs every twenty minutes from the station, by way of the high street.",
+  "Forty stalls take over the old market hall from the first weekend of December.",
+];
+// Every other story has a picture, as a local paper's feed has.
+function householdNews(state, now, base) {
   const titles = state === "empty" ? [] : state === "overfull" ? Array.from({ length: 60 }, (_, i) => `${HEADLINES[i % HEADLINES.length]} (${i + 1})`) : HEADLINES;
   const items = titles.map(
     (title, i) =>
       `<item><title>${title}</title><link>https://example.com/news/${i}</link><guid>news-${i}</guid>` +
-      `<pubDate>${new Date(now - i * 3 * HOUR).toUTCString()}</pubDate><description>The first lines of the story, as a feed carries them.</description></item>`
+      `<pubDate>${new Date(now - i * 3 * HOUR).toUTCString()}</pubDate><description>${SUMMARIES[i % SUMMARIES.length]}</description>` +
+      (i % 2 === 0 ? `<enclosure url="${base}/pictures/${i % 6}.png" type="image/png" length="0"/>` : "") +
+      `</item>`
   );
   return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Local news</title><link>https://example.com/news</link><description>Sample</description>${items.join("")}</channel></rss>`;
 }
 
-function household(res, bare, now) {
+// Release notes, without pictures, between the news's stories in time.
+const RELEASES = [
+  ["Photo library 2.4 groups faces by album", "Albums now gather the people in them, and the timeline loads twice as fast."],
+  ["Media server 10.9: subtitles that follow the speaker", "Placed under whoever is talking, and a new phone layout for the player."],
+  ["Router firmware 7.2 fixes a Wi-Fi drop on 5 GHz", "Install it from the router's own page; it restarts once."],
+];
+function householdReleases(now) {
+  const items = RELEASES.map(
+    ([title, summary], i) =>
+      `<entry><title>${title}</title><link rel="alternate" href="https://example.com/releases/${i}"/><id>release-${i}</id>` +
+      `<updated>${new Date(now - (i * 5 + 1) * HOUR).toISOString()}</updated><summary>${summary}</summary></entry>`
+  );
+  return `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Release notes</title>${items.join("")}</feed>`;
+}
+
+// A story's picture: a calm colour each.
+const PICTURE_COLOURS = ["5b8def", "e3a857", "6cbf84", "c46fa0", "4fb3bf", "d9735b"];
+
+function household(req, res, bare, now) {
   if (bare === "/power.json") return send(res, 200, { watts: 412, today: { kwh: 8.6 } });
+  const picture = /^\/pictures\/(\d)\.png$/.exec(bare);
+  if (picture && PICTURE_COLOURS[picture[1]]) {
+    res.writeHead(200, { "content-type": "image/png" });
+    return res.end(png(PICTURE_COLOURS[picture[1]], [240, 160]));
+  }
+  if (bare === "/releases.xml") {
+    res.writeHead(200, { "content-type": "application/atom+xml; charset=utf-8" });
+    return res.end(householdReleases(now));
+  }
   const match = /^\/(calendar|news)(-\w+)?\.(ics|xml)$/.exec(bare);
   const state = Object.keys(SOURCE_STATES).find((s) => SOURCE_STATES[s] === (match?.[2] ?? ""));
   if (!match || !state) return send(res, 404, { error: "Not found" });
@@ -2261,7 +2307,7 @@ function household(res, bare, now) {
   const calendar = match[1] === "calendar";
   const answer = () => {
     res.writeHead(200, { "content-type": calendar ? "text/calendar; charset=utf-8" : "application/rss+xml; charset=utf-8" });
-    res.end(calendar ? householdCalendar(state, now) : householdNews(state, now));
+    res.end(calendar ? householdCalendar(state, now) : householdNews(state, now, `http://${req.headers.host}/household`));
   };
   if (state === "slow") setTimeout(answer, SLOW_SOURCE_MS);
   else answer();
@@ -2308,7 +2354,7 @@ function handle(req, res, actions) {
   // and the page's JSON is read from its root, /uptimekuma/api/….
   if (url.pathname === "/uptimekuma/api/status-page/heartbeat/home") return send(res, 200, uptimeKuma(now));
   if (LITE_SERVICES.has(service)) return liteService(service, req, res, bare, now);
-  if (service === "household") return household(res, bare, now);
+  if (service === "household") return household(req, res, bare, now);
   // Unraid's GraphQL API (#1133) answers a wrong key itself.
   if (service === "unraid") return unraid(req, res, bare, actions);
   // And Proxmox VE's (#651) a wrong token.

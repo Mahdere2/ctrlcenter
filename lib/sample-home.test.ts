@@ -33,7 +33,7 @@ describe("the sample home lab (#848)", () => {
   it("is read whole, with nothing the schema drops", () => {
     const raw = populatedConfig(server.base) as { widgets: { id: string }[]; boards: { layout: { sections: unknown[] } }[] };
     expect(config.widgets.map((w) => w.id)).toEqual(raw.widgets.map((w) => w.id));
-    expect(config.boards.map((b) => b.id)).toEqual(["home", "kitchen", "everything", "server-room"]);
+    expect(config.boards.map((b) => b.id)).toEqual(["home", "kitchen", "everything", "server-room", "lab"]);
     for (const [i, board] of config.boards.entries()) expect(board.layout.sections).toHaveLength(raw.boards[i].layout.sections.length);
   });
 
@@ -50,6 +50,14 @@ describe("the sample home lab (#848)", () => {
     expect(config.boards.find((b) => b.id === "server-room")?.visibility).toBe("private");
     const notes = config.widgets.find((w) => w.id === "this-week");
     expect(notes?.type === "notes" ? notes.content : "").not.toMatch(/backup|certificate|theme/i);
+  });
+
+  it("keeps a feed on a board for the member alone, off every public board (#841)", () => {
+    const lab = config.boards.find((b) => b.id === "lab");
+    expect(lab?.visibility).toBe("private");
+    expect(shownOn("lab")).toContain("feed");
+    for (const b of config.boards.filter((b) => b.visibility === "public"))
+      expect(b.layout.sections.map((r) => r.widget)).not.toContain("releases");
   });
 
   it("points its tiles at something that answers", async () => {

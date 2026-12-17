@@ -7,6 +7,7 @@ export type GlyphName =
   | "weather"
   | "calendar"
   | "media"
+  | "reading"
   | "help"
   | "account"
   | "customize"
@@ -28,6 +29,7 @@ const GLYPHS: Record<GlyphName, string> = {
   calendar: "M3 5h18v16H3zM16 3v4M8 3v4M3 10h18",
   // A screen with a play mark (#840).
   media: "M3 5h18v12H3zM8 21h8M10 8.5v5l4.5-2.5z",
+  reading: "M4 4h12v16H6a2 2 0 0 1-2-2zM16 8h4v10a2 2 0 0 1-4 0M8 8h4M8 12h4M8 16h2",
   help: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01",
   account: "M20 21a8 8 0 0 0-16 0M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
   customize: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",

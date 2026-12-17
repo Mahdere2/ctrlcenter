@@ -481,6 +481,16 @@ export function Pages() {
             on the way. On a phone, swipe a row sideways for more. The admin
             chooses who sees it.
           </li>
+          <li>
+            <A href="/reading">Reading</A> puts the stories from every
+            feed card on the boards you can open together, newest first,
+            each with its summary and picture when the feed has them. The
+            chips at the top show only the feeds you pick. A story you open
+            is dimmed from then on, on that device; the circle beside each
+            marks it read or unread, and <strong>Mark all as read</strong>{" "}
+            does the whole list. It&apos;s in the menu once a board you can
+            open has a feed card.
+          </li>
         </ul>
       </Part>
     </>

@@ -23,6 +23,10 @@ export type FeedItem = {
   // summary budget. Absent when the entry had no body or the body just
   // repeats the title. Rendered only when the admin turns summaries on.
   summary?: string;
+  // The entry's picture, when the feed carries one (#841): an absolute
+  // http(s) address the server fetches for the reading page, through
+  // /api/feed/picture. It never reaches a browser as it is.
+  image?: string;
   // The source feed's label (its title, else its host), stamped at merge time so
   // an interleaved multi-feed list stays scannable. Absent on freshly parsed
   // items and when only one feed contributed (the label would be redundant).
@@ -209,6 +213,65 @@ function atomLink(entry: string, entryLower: string): string {
   return httpOnly(hrefOf(alternate ?? first ?? ""));
 }
 
+// An attribute's value from a start tag's attribute text, entities decoded.
+function attrOf(attrs: string, name: string): string {
+  const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(attrs);
+  return m ? decodeEntities(m[1] ?? m[2] ?? "") : "";
+}
+
+// A picture's address as the feed wrote it, made absolute against the
+// entry's link (a protocol-relative "//cdn…" or a path), and kept only when
+// it's http(s) and of a sane length.
+const MAX_IMAGE_URL = 2048;
+function pictureUrl(raw: string, base: string): string {
+  const src = raw.trim();
+  if (!src || src.length > MAX_IMAGE_URL) return "";
+  try {
+    return httpOnly(new URL(src, base || undefined).href);
+  } catch {
+    return "";
+  }
+}
+
+const isImageType = (type: string) => /^image\//i.test(type.trim());
+
+// An XML entry's picture: a Media RSS picture or thumbnail, an image
+// enclosure (RSS's <enclosure>, Atom's <link rel="enclosure">), else the
+// first <img> in its body. "" when it has none.
+function entryImage(body: string, bodyLower: string, isAtom: boolean, link: string, html: string | null): string {
+  let found = "";
+  const take = (src: string) => {
+    found = pictureUrl(src, link);
+    return found !== "";
+  };
+  eachStartTag(body, bodyLower, "media:content", (attrs) => {
+    const medium = attrOf(attrs, "medium");
+    if (medium === "image" || isImageType(attrOf(attrs, "type"))) return take(attrOf(attrs, "url"));
+  });
+  if (!found) eachStartTag(body, bodyLower, "media:thumbnail", (attrs) => take(attrOf(attrs, "url")));
+  if (!found && !isAtom)
+    eachStartTag(body, bodyLower, "enclosure", (attrs) => (isImageType(attrOf(attrs, "type")) ? take(attrOf(attrs, "url")) : undefined));
+  if (!found && isAtom)
+    eachStartTag(body, bodyLower, "link", (attrs) =>
+      attrOf(attrs, "rel") === "enclosure" && isImageType(attrOf(attrs, "type")) ? take(attrOf(attrs, "href")) : undefined
+    );
+  if (!found && html) found = firstImg(html, link);
+  return found;
+}
+
+// The first <img>'s address in an entry's HTML body, which a feed often
+// carries escaped ("&lt;img src=…"), or in CDATA.
+function firstImg(fragment: string, link: string): string {
+  let html = unwrapCdata(fragment);
+  if (!/<img[\s>]/i.test(html) && /&lt;img[\s&]/i.test(html)) html = decodeEntities(html);
+  let found = "";
+  eachStartTag(html, asciiLower(html), "img", (attrs) => {
+    found = pictureUrl(attrOf(attrs, "src"), link);
+    return found !== "";
+  });
+  return found;
+}
+
 function parseDate(raw: string | null): number | null {
   if (!raw) return null;
   const t = Date.parse(textContent(raw));
@@ -281,18 +344,24 @@ export function parseFeed(xml: string): Feed {
     // The entry body: <description> (RSS) / <summary>, else <content> (Atom),
     // reduced to clipped plain text by the same textContent pipeline as the
     // title — the no-HTML guarantee holds for summaries too.
-    const summary = clipSummary(
-      textContent(
-        (isAtom
-          ? firstTag(body, bodyLower, "summary") ?? firstTag(body, bodyLower, "content")
-          : firstTag(body, bodyLower, "description")) ?? ""
-      )
+    const bodyHtml = isAtom
+      ? firstTag(body, bodyLower, "summary") ?? firstTag(body, bodyLower, "content")
+      : firstTag(body, bodyLower, "description");
+    const summary = clipSummary(textContent(bodyHtml ?? ""));
+    const image = entryImage(
+      body,
+      bodyLower,
+      isAtom,
+      url,
+      (bodyHtml ?? "") + (isAtom ? "" : firstTag(body, bodyLower, "content:encoded") ?? "")
     );
-    items.push(
-      summary && summary !== title
-        ? { title, url, publishedAt, summary }
-        : { title, url, publishedAt }
-    );
+    items.push({
+      title,
+      url,
+      publishedAt,
+      ...(summary && summary !== title ? { summary } : {}),
+      ...(image ? { image } : {}),
+    });
   }
   // The feed's own title: the first <title> that appears before any entry
   // (entries have titles too, so position matters).
@@ -337,6 +406,8 @@ export function parseJsonFeed(body: string): Feed | null {
       summary?: unknown;
       content_text?: unknown;
       content_html?: unknown;
+      image?: unknown;
+      banner_image?: unknown;
     };
     const title = plain(it.title);
     if (!title) continue;
@@ -351,11 +422,19 @@ export function parseJsonFeed(body: string): Feed | null {
         plain(it.content_text) ||
         (typeof it.content_html === "string" ? textContent(it.content_html) : "")
     );
-    items.push(
-      summary && summary !== title
-        ? { title, url, publishedAt, summary }
-        : { title, url, publishedAt }
-    );
+    // Its picture: `image`, else `banner_image`, else the first <img> in
+    // its HTML.
+    const image =
+      (typeof it.image === "string" ? pictureUrl(it.image, url) : "") ||
+      (typeof it.banner_image === "string" ? pictureUrl(it.banner_image, url) : "") ||
+      (typeof it.content_html === "string" ? firstImg(it.content_html, url) : "");
+    items.push({
+      title,
+      url,
+      publishedAt,
+      ...(summary && summary !== title ? { summary } : {}),
+      ...(image ? { image } : {}),
+    });
   }
   return { title: plain(d.title), items };
 }

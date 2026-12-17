@@ -13,6 +13,11 @@ export function ViewAsAccount({ account, children }: { account: string; children
   return <ViewAsContext.Provider value={account}>{children}</ViewAsContext.Provider>;
 }
 
+// The member whose pages the admin is looking at in View as, or null.
+export function useViewingAs(): string | null {
+  return useContext(ViewAsContext);
+}
+
 export function useSiteHref(): (path: string) => string {
   const account = useContext(ViewAsContext);
   return useCallback((path: string) => (account === null ? path : viewAsHref(account, path)), [account]);

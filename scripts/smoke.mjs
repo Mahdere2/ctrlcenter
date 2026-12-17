@@ -107,6 +107,7 @@ const UNIT_SECONDS = {
   "public-light": 15,
   "public-dark": 15,
   "setup-upgrade": 7,
+  reading: 30,
 };
 
 if (!fs.existsSync(path.join(STANDALONE, "server.js"))) {
@@ -281,6 +282,7 @@ function chromiumUnits(run) {
     ["ambient", () => ambientPhase(run)],
     ["media", () => mediaPhase(run)],
     ["status", () => statusPhase(run)],
+    ["reading", () => readingPhase(run)],
     ["setup-upgrade", async () => {
       await setupPhase(run);
       await upgradePhase(run);
@@ -1748,6 +1750,116 @@ async function addBoards() {
 // squeezed, then took the screen), a hold keeps what's on show, Skip to
 // content lies clear of the clock, and the Hold button is one to press
 // from a step away.
+// The reading page (#841): with no feed, with feeds, and as a visitor with
+// a feed on a private board, which reaches them neither in the page nor in
+// a picture. The hallway's feeds are left without their addresses for the
+// first, and put back; the private board and its feed are this phase's own,
+// and taken away after.
+async function readingPhase(run) {
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await signIn(admin);
+  const api = (method, pathname, data) => admin.request[method](`${base}${pathname}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
+  const sources = fakeSources(fakeServices.base);
+  const say = (what) => failures.push(`reading: ${what}`);
+  const page = async (ctx) => (await ctx.request.get(`${base}/reading`)).text();
+  // Whether the menu offers the page: its entry in the bar's places, on a
+  // page that isn't the reading page itself.
+  const offered = async (ctx) => /Reading\\?",\\?"href\\?":\\?"\/reading/.test(await (await ctx.request.get(`${base}/help`)).text());
+  const HALL_FEEDS = ["hall-news", "hall-empty-news", "hall-slow-news"];
+  try {
+    // No feed.
+    const stored = [];
+    for (const id of HALL_FEEDS) stored.push((await (await api("get", `/api/widgets/${id}`)).json()).widget);
+    try {
+      for (const w of stored) {
+        const blank = await api("put", `/api/widgets/${w.id}`, { ...w, urls: [] });
+        if (!blank.ok()) throw new Error(`taking ${w.id}'s address away failed: HTTP ${blank.status()}`);
+      }
+      const visitor = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      for (const [who, ctx] of [["a visitor", visitor], ["the admin", admin]]) {
+        const html = await page(ctx);
+        if (!/nothing to read here yet/.test(html)) say(`with no feed, ${who} isn't told there's nothing to read`);
+        if (await offered(ctx)) say(`with no feed, the menu offers ${who} the reading page`);
+      }
+      await run(visitor, "/reading", "reading-none-light");
+      await visitor.close();
+    } finally {
+      for (const w of stored) {
+        const back = await api("put", `/api/widgets/${w.id}`, w);
+        if (!back.ok()) say(`putting ${w.id}'s address back failed: HTTP ${back.status()}`);
+      }
+    }
+
+    // A private board with feeds of its own: release notes, and the news
+    // by an address nothing has read, which answers late.
+    for (const w of [
+      { id: "reading-lab", type: "feed", title: "Lab notes", urls: [sources.releases], count: 6, summaries: true },
+      { id: "reading-late", type: "feed", title: "Late lab news", urls: [`${sources.news.slow}?reading=${Date.now()}`], count: 6, summaries: false },
+    ]) {
+      const made = await api("put", `/api/widgets/${w.id}`, w);
+      if (!made.ok()) throw new Error(`adding the private feed ${w.id} failed: HTTP ${made.status()}`);
+    }
+    const board = await api("put", "/api/boards", { upsert: [{ id: "reading-lab", name: "Reading lab", visibility: "private" }] });
+    if (!board.ok()) throw new Error(`adding the private board failed: HTTP ${board.status()}`);
+    const rows = await api("put", "/api/boards/reading-lab/layout", { sections: [{ widget: "reading-lab", span: 12 }, { widget: "reading-late", span: 12 }] });
+    if (!rows.ok()) throw new Error(`placing the private feed failed: HTTP ${rows.status()}`);
+    const labPicture = `/api/feed/picture?feed=reading-lab&p=`;
+
+    for (const scheme of ["light", "dark"]) {
+      const visitor = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      await run(visitor, "/reading", `reading-visitor-${scheme}`);
+      if (scheme === "light") {
+        const html = await page(visitor);
+        if (!html.includes("Riverside park reopens")) say("a visitor doesn't see the hallway's news");
+        if (!(await offered(visitor))) say("the menu doesn't offer a visitor the reading page");
+        for (const secret of ["Lab notes", "Late lab news", "Photo library 2.4", "feed=reading-l"]) if (html.includes(secret)) say(`the private board's feed reached a visitor: "${secret}"`);
+        const ids = [...html.matchAll(/\/api\/feed\/picture\?feed=hall-news&amp;p=([\w-]+)/g)].map((m) => m[1]);
+        if (ids.length === 0) say("a visitor sees no pictures");
+        else {
+          const ok = await visitor.request.get(`${base}/api/feed/picture?feed=hall-news&p=${ids[0]}`);
+          if (ok.status() !== 200 || ok.headers()["content-type"] !== "image/png") say(`a picture came back HTTP ${ok.status()} ${ok.headers()["content-type"]}`);
+          // A picture by the private board's feed: missing for a visitor.
+          const hidden = await visitor.request.get(`${base}${labPicture}${ids[0]}`);
+          if (hidden.status() !== 404) say(`a visitor asking the private feed for a picture got HTTP ${hidden.status()}, not 404`);
+        }
+        // The admin's first read of the late feed doesn't wait for it.
+        const mine = await page(admin);
+        if (!mine.includes("Lab notes") || !mine.includes("Photo library 2.4")) say("the admin doesn't see the private board's feed");
+        if (!/Late lab news is slow to answer/.test(mine)) say("the late feed isn't said to be slow");
+      }
+      await visitor.close();
+      // The admin: every feed, a chip picked, and its stories read.
+      const own = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      await signIn(own);
+      await run(own, "/reading", `reading-admin-${scheme}`, async (p) => {
+        const chips = p.getByRole("group", { name: "Show only these feeds" });
+        await chips.getByRole("button", { name: "Lab notes" }).click();
+        // Each story left is one Lab notes carries (some the hallway's news
+        // carries too, by the same link).
+        const stories = await p.locator("main li").allTextContents();
+        if (stories.length === 0 || stories.some((t) => !t.includes("Lab notes"))) say("picking the Lab notes chip still shows other feeds' stories");
+        await p.getByRole("button", { name: "Mark all as read" }).click();
+        await p.getByRole("button", { name: "Mark all as unread" }).waitFor({ timeout: 5_000 });
+        if (scheme === "light") {
+          await p.reload();
+          await p.locator("main li[data-read]").first().waitFor({ timeout: 5_000 });
+          const unread = await p.locator("main li:not([data-read])").count();
+          if (unread === 0) say("marking one feed's stories read marked every feed's");
+          await chips.getByRole("button", { name: "Lab notes" }).click();
+        }
+      });
+      await own.close();
+    }
+    console.log("ok    the reading page: with no feed, with feeds, and a feed on a private board kept from a visitor, in the page and its pictures");
+  } catch (e) {
+    say(e instanceof Error ? e.message.split("\n")[0] : String(e));
+  } finally {
+    for (const id of ["reading-lab", "reading-late"]) await api("delete", `/api/widgets/${id}`).catch(() => {});
+    await api("put", "/api/boards", { remove: ["reading-lab"] }).catch(() => {});
+    await admin.close();
+  }
+}
+
 async function ambientPhase(run) {
   const SIZES = [
     [1280, 800],
@@ -3480,7 +3592,7 @@ async function phonePhase(run) {
     const invited = await api("post", "/api/accounts", { id: "smoke-phone-invited", name: "Smoke Phone Invited", invite: true });
     if (!invited.ok()) throw new Error(`adding the invited account failed: HTTP ${invited.status()}`);
     const token = (await invited.json()).invite?.token;
-    const pages = ["/", "/b/media", "/account", "/status", "/weather", "/calendar", "/help"];
+    const pages = ["/", "/b/media", "/account", "/status", "/weather", "/calendar", "/reading", "/help"];
     for (const scheme of ["light", "dark"]) {
       for (const who of ["visitor", "member"]) {
         const ctx = await browser.newContext({ ...PHONE, colorScheme: scheme });

@@ -116,5 +116,16 @@ export function populatedConfig(base) {
     }
   );
   config.widgets.push(...admins);
+  // A board for Sam alone, the member, with release notes on it (#841):
+  // the reading page reads both feeds for the admin and Sam, the news alone
+  // for a visitor. After "everything", which is public.
+  config.widgets.push({ id: "releases", type: "feed", title: "Release notes", urls: [sources.releases], summaries: true });
+  config.boards.push({
+    id: "lab",
+    name: "Lab",
+    visibility: "private",
+    audience: { users: ["sam"] },
+    layout: { sections: [{ widget: "releases", span: 12 }, { widget: "server", span: 12 }] },
+  });
   return config;
 }
