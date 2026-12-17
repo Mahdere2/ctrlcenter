@@ -132,6 +132,16 @@ describe("a day's entries (#839)", () => {
     expect(days.get("2026-12-24")?.map((e) => e.id)).toEqual(["party"]);
   });
 
+  it("lists what Sonarr and Radarr have coming after the household's own, all day or not", () => {
+    const withReleases: CalendarSource[] = [...sources, { id: "episodes", kind: "episodes", label: "Episodes", color: 7 }, { id: "movies", kind: "movies", label: "Movies", color: 8 }];
+    const day = [
+      entry({ id: "film", source: "movies", title: "Dune: Part Two", start: at("2026-12-25T00:00Z"), allDay: true }),
+      entry({ id: "early", source: "episodes", title: "Severance", start: at("2026-12-25T02:00Z") }),
+      ...entries,
+    ];
+    expect(entriesByDay(day, withReleases, "UTC").get("2026-12-25")?.map((e) => e.id)).toEqual(["xmas", "bins", "party", "walk", "dentist", "film", "early"]);
+  });
+
   it("says each one's time on the day it's listed", () => {
     const party = entries[4];
     expect(entryTimeOn(party, "2026-12-24", "UTC")).toBe("8:00 PM");
@@ -185,7 +195,7 @@ describe("paging the views (#839)", () => {
 
   it("heads each view with what it shows", () => {
     expect(viewLabel("month", "2026-12-17")).toBe("December 2026");
-    expect(viewLabel("week", "2026-12-17")).toBe("December 13 – 19, 2026");
+    expect(viewLabel("week", "2026-12-17")).toBe("Dec 13 – 19, 2026");
     expect(viewLabel("week", "2026-12-31")).toBe("Dec 27, 2026 – Jan 2, 2027");
     expect(viewLabel("week", "2026-11-30")).toBe("Nov 29 – Dec 5, 2026");
     expect(viewLabel("agenda", "2026-12-17")).toBe("From Thursday, December 17");

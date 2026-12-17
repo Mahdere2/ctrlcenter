@@ -15,29 +15,36 @@ export default function WeekView({ day }: { day: string }) {
         const isToday = d === today;
         const times = sunTimes(data, d);
         return (
-          <li
-            key={d}
-            aria-current={isToday ? "date" : undefined}
-            className={`glass-card flex min-w-0 flex-col gap-2 p-3 xl:min-h-[18rem] ${isToday ? "ring-2 ring-[color:var(--scene-from)]" : ""}`}
-            suppressHydrationWarning
-          >
+          <li key={d} aria-current={isToday ? "date" : undefined} className="glass-card flex min-w-0 flex-col gap-2 p-3 xl:min-h-[18rem]" suppressHydrationWarning>
             <div className="flex items-center justify-between gap-2 px-2">
-              <h3 className="flex items-baseline gap-2 text-sm font-semibold" suppressHydrationWarning>
-                <span className="text-ink-60">{formatDay(d, { weekday: "short" })}</span>
-                <span className="text-lg tabular-nums">{Number(d.slice(8))}</span>
-                <span className="sr-only">{formatDay(d, { month: "long" })}</span>
-                {isToday && <span className="text-xs font-medium text-ink-60">Today</span>}
+              <h3 className="flex items-center gap-2 text-sm font-semibold" suppressHydrationWarning>
+                <span className="text-ink-60">{formatDay(d, { weekday: "short" })}</span>{" "}
+                <span
+                  suppressHydrationWarning
+                  className={`flex h-8 min-w-8 items-center justify-center rounded-full px-1 text-base tabular-nums ${
+                    isToday ? "bg-[color:var(--accent-from)] text-[color:var(--accent-fg)]" : ""
+                  }`}
+                >
+                  {Number(d.slice(8))}
+                </span>
+                <span className="sr-only">
+                  {" "}
+                  {formatDay(d, { month: "long" })}
+                  {isToday ? ", today" : ""}
+                </span>
               </h3>
-              <span className="flex items-center gap-2 text-xs">
+              <span className="flex min-w-0 items-center gap-2 text-xs">
                 <MoonMark day={d} />
-                <DayForecast day={d} low />
+                {/* The low, too, where a day has the page's width. */}
+                <DayForecast day={d} low className="xl:hidden" />
+                <DayForecast day={d} className="max-xl:hidden" />
               </span>
             </div>
             {entries.length > 0 ? (
               <ul className="flex flex-1 flex-col">
                 {entries.map((e) => (
                   <li key={e.id}>
-                    <EntryRow entry={e} day={d} />
+                    <EntryRow entry={e} day={d} narrow />
                   </li>
                 ))}
               </ul>

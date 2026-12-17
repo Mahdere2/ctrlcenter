@@ -16,7 +16,7 @@ vi.mock("./config", async (importOriginal) => ({
 const fetchForecast = vi.hoisted(() => vi.fn());
 vi.mock("./weather", async (importOriginal) => ({ ...(await importOriginal<typeof import("./weather")>()), fetchForecast }));
 
-import { loadCalendarPage, releasesShown, MAX_PAGE_ENTRIES } from "./calendar-page-load";
+import { loadCalendarPage, MAX_PAGE_ENTRIES } from "./calendar-page-load";
 
 const FAMILY = "https://cal.example.test/family-token-1f2e.ics";
 const PRIVATE = "https://cal.example.test/private-token-77aa.ics";
@@ -123,6 +123,18 @@ describe("the calendar page with no feed (#839)", () => {
     expect(fetchForecast).not.toHaveBeenCalled();
   });
 
+  it("tells the sun's times by the place's own clock where the forecast names its zone", async () => {
+    setSite({ widgets: [], sections: {}, settings: { timezone: "UTC", weather: { enabled: true } } });
+    stubFetch();
+    fetchForecast.mockResolvedValue({ current: { temperature: 40, code: 0, isDay: true }, daily: [], timeZone: "America/New_York" });
+    expect((await loadCalendarPage({ viewer: null }, NOW)).placeZone).toBe("America/New_York");
+    // One it doesn't name, or names wrongly, falls back to the site's.
+    fetchForecast.mockResolvedValue({ current: { temperature: 40, code: 0, isDay: true }, daily: [], timeZone: "Not/AZone" });
+    expect((await loadCalendarPage({ viewer: null }, NOW)).placeZone).toBe("UTC");
+    setSite({ widgets: [], sections: {} });
+    expect((await loadCalendarPage({ viewer: null }, NOW)).placeZone).toBe("America/Chicago");
+  });
+
   it("says the forecast couldn't be read as no weather", async () => {
     setSite({ widgets: [], sections: {}, settings: { weather: { enabled: true } } });
     stubFetch();
@@ -196,7 +208,7 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
     const data = await loadCalendarPage({ viewer: admin }, NOW);
     expect(data.sources.map((s) => [s.id, s.label])).toEqual([
       ["feed:family", "Family"],
-      ["feed:ops", "Calendar 2"],
+      ["feed:ops", "Calendar"],
       ["countdowns", "Countdowns"],
     ]);
     expect(titles(data)).toContain("Payroll");
@@ -230,7 +242,7 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
     const data = await loadCalendarPage({ viewer: null }, NOW);
     expect(data.sources).toEqual([
       { id: "feed:family", kind: "feed", label: "Family", color: 1 },
-      { id: "feed:gone", kind: "feed", label: "Calendar 2", color: 2, unread: true },
+      { id: "feed:gone", kind: "feed", label: "Calendar", color: 2, unread: true },
     ]);
     expect(titles(data)).toContain("Dentist");
   });
@@ -249,7 +261,7 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
     setSite({
       widgets: [cal("family", FAMILY, { username: "alice", password: "hunter2" } as Partial<WidgetInstance>), cal("ops", PRIVATE)],
       sections: { home: ["family"], infra: ["ops"] },
-      settings: { calendarPage: { releases: { show: "everyone", integrations: ["sonarr", "radarr"] } } },
+      settings: { media: { enabled: true, who: "everyone", integrations: ["sonarr", "radarr"] } },
       integrations: [integration("sonarr", "sonarr", SONARR), integration("radarr", "radarr", RADARR)],
     });
     stubFetch();
@@ -271,11 +283,11 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
   });
 });
 
-describe("what Sonarr and Radarr have coming, on #840's terms (#839)", () => {
+describe("what Sonarr and Radarr have coming, on #840's terms and its one setting (#839)", () => {
   const integrations = [integration("sonarr", "sonarr", SONARR), integration("radarr", "radarr", RADARR), integration("sonarr-4k", "sonarr", `${SONARR}/4k`)];
-  const releases = (show: string, ids: string[]) => ({ calendarPage: { releases: { show, integrations: ids } } });
+  const media = (who: "members" | "everyone", ids: string[], enabled = true) => ({ media: { enabled, who, integrations: ids } });
 
-  it("is off until an admin turns it on, for an admin too", async () => {
+  it("is off until an admin turns the household's media on, for an admin too", async () => {
     setSite({ widgets: [], sections: {}, integrations });
     const fetchMock = stubFetch();
     for (const viewer of [null, member, admin]) {
@@ -283,25 +295,23 @@ describe("what Sonarr and Radarr have coming, on #840's terms (#839)", () => {
       expect(data.sources).toEqual([]);
       expect(data.entries).toEqual([]);
     }
+    // Chosen, but switched off: still nothing, and nothing asked.
+    setSite({ widgets: [], sections: {}, integrations, settings: media("everyone", ["sonarr", "radarr"], false) });
+    for (const viewer of [null, member, admin]) expect((await loadCalendarPage({ viewer }, NOW)).entries).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("shows signed-in people only, when set to members", async () => {
-    setSite({ widgets: [], sections: {}, integrations, settings: releases("members", ["sonarr", "radarr"]) });
+  it("shows signed-in people only, when it's for members", async () => {
+    setSite({ widgets: [], sections: {}, integrations, settings: media("members", ["sonarr", "radarr"]) });
     const fetchMock = stubFetch();
     expect((await loadCalendarPage({ viewer: null }, NOW)).entries).toEqual([]);
+    expect((await loadCalendarPage({ viewer: null }, NOW)).sources).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
     for (const viewer of [member, admin]) expect(titles(await loadCalendarPage({ viewer }, NOW))).toEqual(["Severance", "Dune: Part Two"]);
-    expect(releasesShown("members", false)).toBe(false);
-    expect(releasesShown("members", true)).toBe(true);
-    expect(releasesShown("everyone", false)).toBe(true);
-    expect(releasesShown("off", true)).toBe(false);
-    // A visitor's copy of the settings holds "" here.
-    expect(releasesShown("", true)).toBe(false);
   });
 
-  it("shows everyone a title and a date and no more, when set to everyone", async () => {
-    setSite({ widgets: [], sections: {}, integrations, settings: releases("everyone", ["sonarr", "radarr"]) });
+  it("shows everyone a title and a date and no more, when it's for everyone", async () => {
+    setSite({ widgets: [], sections: {}, integrations, settings: media("everyone", ["sonarr", "radarr"]) });
     stubFetch();
     const data = await loadCalendarPage({ viewer: null }, NOW);
     expect(data.sources).toEqual([
@@ -319,7 +329,7 @@ describe("what Sonarr and Radarr have coming, on #840's terms (#839)", () => {
       widgets: [],
       sections: {},
       integrations: [integration("sonarr", "sonarr", SONARR, { enabled: false }), integration("radarr", "radarr", RADARR), integration("plex", "plex", "http://plex.calendar.test:32400")],
-      settings: releases("everyone", ["sonarr", "plex", "gone"]),
+      settings: media("everyone", ["sonarr", "plex", "gone"]),
     });
     const fetchMock = stubFetch();
     const data = await loadCalendarPage({ viewer: null }, NOW);
@@ -328,7 +338,7 @@ describe("what Sonarr and Radarr have coming, on #840's terms (#839)", () => {
   });
 
   it("lists an episode two Sonarrs both have once", async () => {
-    setSite({ widgets: [], sections: {}, integrations, settings: releases("everyone", ["sonarr", "sonarr-4k"]) });
+    setSite({ widgets: [], sections: {}, integrations, settings: media("everyone", ["sonarr", "sonarr-4k"]) });
     stubFetch();
     const data = await loadCalendarPage({ viewer: null }, NOW);
     expect(titles(data)).toEqual(["Severance"]);
@@ -336,7 +346,7 @@ describe("what Sonarr and Radarr have coming, on #840's terms (#839)", () => {
   });
 
   it("doesn't wait for a slow service: the page goes without it this once", async () => {
-    setSite({ widgets: [], sections: {}, integrations: [integration("slow", "sonarr", `${SONARR}/slow`)], settings: releases("everyone", ["slow"]) });
+    setSite({ widgets: [], sections: {}, integrations: [integration("slow", "sonarr", `${SONARR}/slow`)], settings: media("everyone", ["slow"]) });
     stubFetch({ sonarr: () => new Promise(() => {}) });
     const started = Date.now();
     vi.useRealTimers();

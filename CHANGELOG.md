@@ -14,6 +14,25 @@ here.
 
 ### Added
 
+- **The calendar page is worth opening, with a calendar or without.** It
+  opens on today: the date set large, what's on, the weather, sunrise and
+  sunset, and the moon. Under it, beside the events of the calendars on
+  your boards, it now shows on their dates your announcements and
+  maintenance windows, your countdowns, the next seven days' forecast and
+  the moon's quarters, all from what CtrlCenter already has. Choose a
+  country on Admin → General and it shows that country's public holidays
+  too (Australia, Canada, Ireland, New Zealand, South Africa, the United
+  Kingdom or the United States), worked out on your server like the sun
+  and the moon, with no request to anyone. Where the Media page is on,
+  Sonarr's episodes and Radarr's releases are on the calendar for the
+  same people, as a title and a date. Look at it by month, week or
+  agenda, with a Today button; a phone opens on the agenda. Each calendar
+  and each kind of date has a colour and a chip to show or hide it, and
+  your view and what you hid are remembered on that device. Press an
+  event for its details: its time in your own time zone, its place, its
+  notes and its calendar. An admin with no calendar yet can add one right
+  on the page by pasting its iCal address, and a calendar can be given a
+  name of its own for the page. Calendar is now always in the menu. (#839)
 - **A Media page for the household**, at `/media`: what was added lately
   on Plex and Jellyfin, with its poster, title and year and where to
   watch it; this week's episodes from Sonarr; and the films coming from

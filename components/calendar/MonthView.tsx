@@ -69,6 +69,7 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
                   <button
                     type="button"
                     data-rove-item
+                    data-calendar-day={day}
                     disabled={!within}
                     aria-pressed={isSelected}
                     aria-current={isToday ? "date" : undefined}
@@ -126,7 +127,7 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
         </div>
       </div>
 
-      <div className="glass-card p-5">
+      <div className="glass-card p-5 lg:self-start">
         <DayPanel day={selected} />
       </div>
     </div>

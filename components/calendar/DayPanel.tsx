@@ -21,7 +21,12 @@ export default function DayPanel({ day }: { day: string }) {
     <section aria-live="polite" className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-base font-semibold" suppressHydrationWarning>
-          {near && <span className="block text-xs font-medium text-ink-60">{beside}</span>}
+          {near && (
+            <span className="block text-xs font-medium text-ink-60">
+              {beside}
+              <span className="sr-only">, </span>
+            </span>
+          )}
           {formatDay(day)}
         </h3>
         <DayForecast day={day} low className="pt-0.5 text-sm" />

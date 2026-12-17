@@ -56,7 +56,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: "apps", title: "Apps, bookmarks and icons", line: "Adding and editing apps and bookmarks, groups, tags, who sees what, and icons.", group: "content", admin: { label: "Apps", href: "/admin/apps" } },
   { id: "boards", title: "Boards and widgets", line: "Boards, the layout editor, and every card a board can hold.", group: "content", admin: { label: "Boards & widgets", href: "/admin/boards" } },
   { id: "search-engine", title: "Search engine and custom bangs", line: "Where a search goes, and shortcuts of your own.", group: "content", admin: { label: "General", href: "/admin/general" } },
-  { id: "calendar-feeds", title: "Calendar feeds", line: "An iCal or CalDAV feed for the Upcoming card and the calendar page.", group: "content", admin: { label: "Boards & widgets", href: "/admin/boards" } },
+  { id: "calendar-feeds", title: "Calendar feeds", line: "An iCal or CalDAV feed for the Upcoming card, and what the calendar page shows: holidays, the sun and moon, upcoming episodes.", group: "content", admin: { label: "Boards & widgets", href: "/admin/boards" } },
   { id: "checks", title: "Status checks", line: "How each app is checked, what counts as up, and the status page's history.", group: "monitoring", admin: { label: "Monitors", href: "/admin/checks" } },
   { id: "integrations", title: "Integrations", line: "Connecting TrueNAS, Plex, UniFi and the rest, and what each page shows.", group: "monitoring", admin: { label: "Integrations", href: "/admin/integrations" } },
   { id: "alerts", title: "Alerts", line: "Channels, what each one hears, and quiet hours.", group: "monitoring", admin: { label: "Alerts", href: "/admin/alerts" } },

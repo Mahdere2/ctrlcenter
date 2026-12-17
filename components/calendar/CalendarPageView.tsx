@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { dayKeyAt } from "@/lib/calendar";
 import {
@@ -32,8 +32,9 @@ import { useCalendarMemory, usePhone } from "./useCalendarMemory";
 const VIEW_NAMES: Record<CalendarViewId, string> = { month: "Month", week: "Week", agenda: "Agenda" };
 const STEP_NAMES: Record<CalendarViewId, string> = { month: "month", week: "week", agenda: "week" };
 const VIEWS_ID = "calendar-views";
-// The title of the admin's card for this page's settings (Admin → General).
-export const CALENDAR_SETTINGS_CARD = "Calendar page";
+// The admin's card for this page's settings, on Admin → General
+// (components/admin/settings/CalendarPageSettings.tsx names it the same).
+const CALENDAR_SETTINGS_CARD = "Calendar page";
 
 // The calendar page (#839), under its heading: today's header, then the
 // month, the week or the agenda of everything the page was sent, with a
@@ -70,7 +71,19 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     () => entriesByDay(data.entries.filter((e) => !hidden.has(e.source)), data.sources, timezone),
     [data.entries, data.sources, hidden, timezone]
   );
-  const open = useCallback((entry: CalendarEntry) => setOpened(entry), []);
+  // What had the focus when an entry's details opened, to give it back to:
+  // the dialog's own trap can't, as its Close button takes the focus before
+  // the trap looks.
+  const opener = useRef<HTMLElement | null>(null);
+  const open = useCallback((entry: CalendarEntry) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOpened(entry);
+  }, []);
+  const close = useCallback(() => {
+    opener.current?.focus();
+    opener.current = null;
+    setOpened(null);
+  }, []);
   const shared: CalendarShared = useMemo(
     () => ({ data, sources, byDay, timezone, today, now, units, open }),
     [data, sources, byDay, timezone, today, now, units, open]
@@ -93,7 +106,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
       <>
         <SourceDot source={s} className="h-2.5 w-2.5" />
         {s.label}
-        {s.unread && <span className="text-ink-60">, can&apos;t be read</span>}
+        {s.unread && <span className="font-normal text-ink-60">can&apos;t be read</span>}
       </>
     ),
   }));
@@ -106,10 +119,14 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     const nav = `${buttonClasses("ghost", "icon")} text-lg leading-none`;
     return (
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <ChipGroup label="Calendar view" size="lg" fit options={CALENDAR_VIEWS.map((v) => ({ value: v, label: VIEW_NAMES[v] }))} value={view} onChange={setView} />
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-            <h2 className="on-page min-w-0 flex-1 truncate text-right text-base font-semibold sm:text-lg" aria-live="polite" suppressHydrationWarning>
+        {/* A phone's bar is two rows: the views across it, then what's
+            showing with the buttons that page it. */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="sm:w-fit">
+            <ChipGroup label="Calendar view" size="lg" equal options={CALENDAR_VIEWS.map((v) => ({ value: v, label: VIEW_NAMES[v] }))} value={view} onChange={setView} />
+          </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="on-page min-w-0 flex-1 text-base leading-tight font-semibold sm:flex-none sm:text-lg" aria-live="polite" suppressHydrationWarning>
               {viewLabel(view, view === "month" ? monthStart(day) : day)}
             </h2>
             <button type="button" aria-label={`Previous ${STEP_NAMES[view]}`} disabled={!canPage(view, day, -1, data.from, data.to)} onClick={() => step(-1)} className={nav}>
@@ -147,6 +164,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     <CalendarProvider value={shared}>
       <div className="flex flex-col gap-6">
         <TodayHeader onSeeToday={seeToday} />
+        {offersAdd && <AddCalendar />}
 
         {data.sources.length > 1 && (
           <div className="flex flex-col gap-2">
@@ -183,10 +201,9 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
           )}
         </div>
 
-        {offersAdd && <AddCalendar />}
         {admin && (
           <p className="text-sm text-ink-60">
-            Public holidays, and what Sonarr and Radarr have coming, are turned on in{" "}
+            Public holidays, and who sees what Sonarr and Radarr have coming, are set in{" "}
             <Link href={`/admin/general#${settingsCardId(CALENDAR_SETTINGS_CARD)}`} className="underline underline-offset-2 hover:text-ink-90">
               Admin → General
             </Link>
@@ -194,7 +211,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
           </p>
         )}
       </div>
-      {opened && <EntryDetails entry={opened} onClose={() => setOpened(null)} />}
+      {opened && <EntryDetails entry={opened} onClose={close} />}
     </CalendarProvider>
   );
 }

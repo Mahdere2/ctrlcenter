@@ -9,9 +9,11 @@
 //    all;
 //  - holidays, the sun, the moon and the weather, everyone: they say nothing
 //    about the site but its place, which the weather already names;
-//  - what Sonarr and Radarr have coming, whoever the admin chose (#840's
-//    terms): nobody until it's turned on, then signed-in people or everyone,
-//    from the integrations picked, as a title and a date and no more
+//  - what Sonarr and Radarr have coming, whoever the admin chose for the
+//    integrations' media (#840's terms, and its one setting,
+//    `settings.media`): nobody until it's turned on, then signed-in people
+//    or everyone (lib/media-access.ts), from the Sonarrs and Radarrs picked
+//    there, as a title and a date and no more
 //    (lib/services/arr-releases.ts).
 //
 // What a source is read with (a calendar's address and sign-in, an
@@ -23,6 +25,8 @@ import { DAY_MS, dayKeyAt } from "./calendar";
 import { isCalendarDate, isValidTimeZone } from "./datetime";
 import { holidaysBetween } from "./holidays";
 import { holidayCountryName } from "./holiday-countries";
+import { canSeeMedia } from "./media-access";
+import { mediaFeeds } from "./media";
 import { moonOn, nextMoonPhase } from "./moon";
 import { activeCalendars, activeCountdowns } from "./nav";
 import { weatherPlace } from "./schema/widgets";
@@ -31,7 +35,6 @@ import { resolveIntegration } from "./services/resolve";
 import { sunTimes } from "./solar";
 import { announcementState, STATUS_ANNOUNCEMENT_KIND_META } from "./status-announcements";
 import { fetchForecast } from "./weather";
-import { instanceLabels } from "./widgets/labels";
 import { log, errorReason } from "./log";
 import {
   FEED_COLORS,
@@ -86,16 +89,12 @@ function unique(labels: string[]): string[] {
   });
 }
 
-// Whether the viewer is shown the *arrs' releases (#840's terms).
-export function releasesShown(show: string, signedIn: boolean): boolean {
-  return show === "everyone" || (show === "members" && signedIn);
-}
-
 // The releases of the integrations picked, each kind's together: two
 // Sonarrs' episodes are one list, and one both have is listed once.
 async function readReleases(site: SiteConfig, now: number, waitMs: number): Promise<{ episodes: ArrRelease[] | null; movies: ArrRelease[] | null }> {
-  const picked = new Set(site.settings.calendarPage.releases.integrations);
-  const feeding = site.integrations.filter((i) => picked.has(i.id) && i.enabled && (i.type === "sonarr" || i.type === "radarr"));
+  // The ones the admin chose for the household's media that are still
+  // there, switched on and set up (lib/media.ts); of those, the *arrs.
+  const feeding = mediaFeeds(site.settings.media, site.integrations).filter((i) => i.type === "sonarr" || i.type === "radarr");
   const read = await Promise.all(
     feeding.map(async (i) => {
       const cfg = resolveIntegration(i);
@@ -155,7 +154,6 @@ export async function loadCalendarPage(
     byAddress.set(key, [...(byAddress.get(key) ?? []), c]);
   }
   const feeds = [...byAddress.values()];
-  const { show } = settings.calendarPage.releases;
   const { weather } = settings;
 
   const [reads, releases, forecast] = await Promise.all([
@@ -164,7 +162,8 @@ export async function loadCalendarPage(
         asCalendar(c.id, () => readCalendarDetails(c.url, fromMs, toMs, { username: c.username, password: c.password })).catch(() => null)
       )
     ),
-    releasesShown(show, viewer !== null) ? readReleases(site, now, opts.releasesWaitMs ?? RELEASES_WAIT_MS) : { episodes: null, movies: null },
+    // Off, or not this viewer's to see: nothing is asked of the services.
+    canSeeMedia(settings.media, viewer) ? readReleases(site, now, opts.releasesWaitMs ?? RELEASES_WAIT_MS) : { episodes: null, movies: null },
     // The same forecast the weather page reads, so the two share its cache.
     weather.enabled ? fetchForecast(weather.latitude, weather.longitude, weather.units) : null,
   ]);
@@ -189,13 +188,13 @@ export async function loadCalendarPage(
 
   // The calendars. One names itself in its settings, or by what its feed
   // calls itself, unless that's an address (Google names a person's own
-  // calendar by their email), or as its card is called.
-  const cardLabels = instanceLabels(site.widgets);
+  // calendar by their email); else it's "Calendar", told from the next by a
+  // number.
   const feedLabels = unique(
     feeds.map((widgets, i) => {
       const named = widgets.map((w) => w.name?.trim() ?? "").find(Boolean);
       const own = reads[i]?.name ?? "";
-      return named || (own && !own.includes("@") ? own : "") || cardLabels[widgets[0].id] || "Calendar";
+      return named || (own && !own.includes("@") ? own : "") || "Calendar";
     })
   );
   let notesLeft = NOTES_BUDGET;
@@ -298,7 +297,9 @@ export async function loadCalendarPage(
     now,
     from,
     to,
-    siteZone,
+    // A new install's place is Washington and its zone UTC: the sun there
+    // rises at seven by the place's clock, not at noon by the site's.
+    placeZone: forecast?.timeZone && isValidTimeZone(forecast.timeZone) ? forecast.timeZone : siteZone,
     place: weatherPlace(weather),
     southern: weather.latitude < 0,
     sources,

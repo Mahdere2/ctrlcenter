@@ -33,7 +33,7 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
   const todayWeather = weather?.days[today];
   // The next full moon or new moon, whichever comes first.
   const nextMoon = data.nextMoons.full < data.nextMoons.new ? { name: "Full moon", at: data.nextMoons.full } : { name: "New moon", at: data.nextMoons.new };
-  const nextMoonDay = new Intl.DateTimeFormat("en-US", { timeZone: data.siteZone, weekday: "long", month: "long", day: "numeric" }).format(new Date(nextMoon.at));
+  const nextMoonDay = new Intl.DateTimeFormat("en-US", { timeZone: data.placeZone, weekday: "long", month: "long", day: "numeric" }).format(new Date(nextMoon.at));
 
   return (
     <section aria-labelledby={headingId} className="grid gap-4 lg:grid-cols-3">
@@ -46,7 +46,9 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
           style={{ background: "radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--accent-from) 18%, transparent), transparent 62%)" }}
         />
         <div className="relative flex flex-col gap-6 md:flex-row md:gap-10">
-          <h2 id={headingId} className="shrink-0" suppressHydrationWarning>
+          {/* Said as a date; drawn as a weekday over a numeral beside its
+              month. */}
+          <h2 id={headingId} className="shrink-0" aria-label={formatDay(today, { weekday: "long", month: "long", day: "numeric", year: "numeric" })} suppressHydrationWarning>
             <time dateTime={today} className="flex flex-col" suppressHydrationWarning>
               <span className="text-lg font-medium text-ink-70" suppressHydrationWarning>
                 {formatDay(today, { weekday: "long" })}
@@ -121,7 +123,7 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
                 )}
               </span>
             </span>
-            <span className="text-xs text-ink-55 underline-offset-2 group-hover:underline">Forecast</span>
+            <span className="text-xs text-ink-60 underline underline-offset-2 group-hover:text-ink-90">Forecast</span>
           </SiteLink>
         )}
 

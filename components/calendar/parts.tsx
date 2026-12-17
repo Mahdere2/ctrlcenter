@@ -80,33 +80,53 @@ export function MoonMark({ day, size = 14 }: { day: string; size?: number }) {
   );
 }
 
-// The sun's times on a day, in the site's zone, where it rises and sets.
+// The sun's times on a day, by the clock of the place it rises and sets
+// over.
 export function sunTimes(data: CalendarPageData, day: string): { rise: string; set: string } | null {
   const sun = data.sun[day];
   if (!sun || typeof sun === "string") return null;
-  return { rise: clock(sun[0], data.siteZone), set: clock(sun[1], data.siteZone) };
+  return { rise: clock(sun[0], data.placeZone), set: clock(sun[1], data.placeZone) };
 }
 
 // An entry on a row: its time on that day, its source's colour, and what it
-// is. Pressed, it opens its details.
-export function EntryRow({ entry, day }: { entry: CalendarEntry; day: string }) {
+// is. Pressed, it opens its details. `narrow`: in a column too slim for the
+// time beside the title (a week's seven on a wide screen), the time goes
+// over the title there.
+export function EntryRow({ entry, day, narrow = false }: { entry: CalendarEntry; day: string; narrow?: boolean }) {
   const { sources, timezone, now, open } = useCalendar();
   const source = sources.get(entry.source);
   const over = entryOver(entry, now, timezone);
+  const time = entryTimeOn(entry, day, timezone);
+  // One that's over is set back a step, in inks that still read (#273):
+  // fading the row whole took its smaller words under AA.
+  const title = over ? "text-ink-60" : "text-ink-90";
+  const small = over ? "text-ink-50" : "text-ink-60";
   return (
     <button
       type="button"
       onClick={() => open(entry)}
-      className={`flex min-h-11 w-full items-stretch gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-fg/[0.06] ${over ? "opacity-60" : ""}`}
+      className={`flex min-h-11 w-full items-stretch gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-fg/[0.06] ${narrow ? "xl:gap-2" : ""}`}
     >
-      <span className="w-[4.25rem] shrink-0 pt-0.5 text-xs tabular-nums text-ink-60" suppressHydrationWarning>
-        {entryTimeOn(entry, day, timezone)}
+      {/* Read out as one line: "3:00 PM, Dentist, High Street, Family". */}
+      <span className="sr-only" suppressHydrationWarning>
+        {time},{" "}
       </span>
-      <span aria-hidden className="w-1 shrink-0 rounded-full" style={{ background: sourceColor(source) }} />
+      <span aria-hidden className={`w-[4.25rem] shrink-0 pt-0.5 text-xs tabular-nums ${small} ${narrow ? "xl:hidden" : ""}`} suppressHydrationWarning>
+        {time}
+      </span>
+      <span aria-hidden className={`w-1 shrink-0 rounded-full ${over ? "opacity-50" : ""}`} style={{ background: sourceColor(source) }} />
       <span className="min-w-0 flex-1">
-        <span className="block text-sm text-ink-90 [overflow-wrap:anywhere]">{entry.title}</span>
+        {narrow && (
+          <span className={`hidden text-xs tabular-nums xl:block ${small}`} aria-hidden suppressHydrationWarning>
+            {time}
+          </span>
+        )}
+        <span className={`block text-sm [overflow-wrap:anywhere] ${title}`}>{entry.title}</span>
         {(entry.detail || entry.where) && (
-          <span className="block truncate text-xs text-ink-55">{[entry.detail, entry.where].filter(Boolean).join(" · ")}</span>
+          <span className={`block truncate text-xs ${over ? "text-ink-50" : "text-ink-55"}`}>
+            <span className="sr-only">, </span>
+            {[entry.detail, entry.where].filter(Boolean).join(" · ")}
+          </span>
         )}
         <span className="sr-only">, {source?.label}</span>
       </span>

@@ -59,6 +59,14 @@ export default function MediaSettings({ d }: { d: SettingsDraft }) {
               ))
             )}
           </fieldset>
+          {/* The calendar page goes by this card too (#839). */}
+          <Hint>
+            The same people see Sonarr&apos;s episodes and Radarr&apos;s releases on the{" "}
+            <Link href="/calendar" className="underline underline-offset-2 hover:text-ink-80">
+              calendar page
+            </Link>
+            , on their dates, as a title and a date.
+          </Hint>
           <Hint>
             Open it at{" "}
             <Link href="/media" className="underline underline-offset-2 hover:text-ink-80">

@@ -10,16 +10,6 @@ import { useFocusTrap } from "@/components/admin/useFocusTrap";
 import { useLocalePrefs } from "@/components/PrefsProvider";
 import { SourceDot, useCalendar } from "./parts";
 
-// What kind of thing each source's entries are, said under the title.
-const KIND: Record<string, string> = {
-  feed: "Calendar",
-  holidays: "Holidays",
-  notices: "Announcements",
-  countdowns: "Countdowns",
-  episodes: "Episodes",
-  movies: "Movies",
-};
-
 // An entry's details (#839), opened by pressing it: when, in the reader's
 // own zone, where, its notes, and the calendar it's from. A dialog: the
 // keyboard stays in it, Escape or a press outside closes it, and the focus
@@ -63,10 +53,9 @@ export default function EntryDetails({ entry, onClose }: { entry: CalendarEntry;
           className="glass-card flex max-h-[80vh] flex-col gap-4 overflow-y-auto p-6 text-left [--surface-lift:0px]"
         >
           <div className="flex flex-col gap-1.5">
-            <p className="flex items-center gap-2 text-xs text-ink-60">
-              <SourceDot source={source} className="h-2.5 w-2.5" />
-              {entry.detail ?? KIND[source?.kind ?? "feed"]}
-            </p>
+            {/* What it is, where the page was told: an episode's number,
+                "Maintenance", whose public holiday. */}
+            {entry.detail && <p className="text-xs text-ink-60">{entry.detail}</p>}
             <h2 id={titleId} className="text-xl font-semibold [overflow-wrap:anywhere]">
               {entry.title}
             </h2>

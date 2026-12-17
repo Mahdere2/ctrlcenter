@@ -9,14 +9,15 @@ import { DayForecast, EntryRow, MoonMark, useCalendar } from "./parts";
 // press of Show more adds.
 const AGENDA_DAYS = 14;
 
-// The agenda (#839): what's on from a day onward, day by day, with each
-// day's forecast where the forecast reaches. Today is always listed, with
-// something on it or not, so the list starts from where the reader is.
+// The agenda (#839): what's on from a day onward, day by day. The days the
+// forecast reaches are listed with their weather whether or not anything is
+// on, so with no events at all it's still the week ahead; today is always
+// listed, so the list starts from where the reader is.
 export default function AgendaView({ from }: { from: string }) {
   const { data, byDay, today } = useCalendar();
   const [extra, setExtra] = useState(0);
-  const withEntries = [...byDay.keys()].filter((d) => d >= from && d <= data.to).sort();
-  const all = from <= today && !withEntries.includes(today) && today <= data.to ? [today, ...withEntries].sort() : withEntries;
+  const listed = new Set([...byDay.keys(), ...Object.keys(data.weather?.days ?? {}), today]);
+  const all = [...listed].filter((d) => d >= from && d <= data.to).sort();
   const days = all.slice(0, AGENDA_DAYS + extra);
   const left = all.length - days.length;
 
@@ -43,7 +44,8 @@ export default function AgendaView({ from }: { from: string }) {
                 <h3 className="text-sm font-semibold" suppressHydrationWarning>
                   {near ? (
                     <>
-                      {beside} <span className="font-normal text-ink-60">{formatDay(d)}</span>
+                      {beside}
+                      <span className="sr-only">,</span> <span className="font-normal text-ink-60">{formatDay(d)}</span>
                     </>
                   ) : (
                     formatDay(d)
@@ -63,14 +65,14 @@ export default function AgendaView({ from }: { from: string }) {
                   ))}
                 </ul>
               ) : (
-                <p className="px-2 py-2 text-sm text-ink-60">Nothing on today.</p>
+                <p className="px-2 pt-1 text-sm text-ink-60">{d === today ? "Nothing on today." : "Nothing on."}</p>
               )}
             </li>
           );
         })}
       </ol>
       {left > 0 && (
-        <button type="button" onClick={() => setExtra((n) => n + AGENDA_DAYS)} className={`${buttonClasses("ghost")} self-start`}>
+        <button type="button" onClick={() => setExtra((n) => n + AGENDA_DAYS)} className={`${buttonClasses("ghost")} self-start max-md:min-h-11`}>
           Show more
         </button>
       )}

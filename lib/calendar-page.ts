@@ -75,9 +75,9 @@ export type CalendarPageData = {
   // The dates it covers, both included: what the views can page through.
   from: string;
   to: string;
-  // The site's zone, which the sun's times are told in, and its place's
-  // name ("" when it has none).
-  siteZone: string;
+  // The zone the sun's times are told in: the place's own, as the forecast
+  // names it, else the site's. And the place's name ("" when it has none).
+  placeZone: string;
   place: string;
   // South of the equator the moon is lit from the other side.
   southern: boolean;
@@ -186,9 +186,13 @@ export function entryDays(e: Pick<CalendarEntry, "start" | "end" | "allDay">, ti
 
 // Every entry by the dates it's on. A day's entries are in the order they're
 // read in: what lasts all day first, then by the clock, and among equals by
-// their source's place in `sources` (holidays before a feed's, say).
+// their source's place in `sources` (holidays before a feed's, say). What
+// Sonarr and Radarr have coming follows the rest, all day or not: where a
+// day's cell names only its first few, the household's own come first.
+const LAST: ReadonlySet<CalendarSourceKind> = new Set(["episodes", "movies"]);
 export function entriesByDay(entries: readonly CalendarEntry[], sources: readonly CalendarSource[], timeZone: string): Map<string, CalendarEntry[]> {
   const rank = new Map(sources.map((s, i) => [s.id, i]));
+  const last = new Set(sources.filter((s) => LAST.has(s.kind)).map((s) => s.id));
   const days = new Map<string, CalendarEntry[]>();
   for (const e of entries) {
     for (const day of entryDays(e, timeZone)) {
@@ -203,6 +207,7 @@ export function entriesByDay(entries: readonly CalendarEntry[], sources: readonl
     const whole = (e: CalendarEntry) => e.allDay || e.start < start;
     list.sort(
       (a, b) =>
+        Number(last.has(a.source)) - Number(last.has(b.source)) ||
         Number(whole(b)) - Number(whole(a)) ||
         (whole(a) ? 0 : a.start - b.start) ||
         (rank.get(a.source) ?? 99) - (rank.get(b.source) ?? 99) ||
@@ -301,15 +306,15 @@ export function canPage(view: CalendarViewId, day: string, step: -1 | 1, from: s
 }
 
 // What a view is showing, as its heading says it: "December 2026",
-// "December 13 – 19, 2026", "From Thursday, December 17".
+// "Dec 13 – 19, 2026", "From Thursday, December 17".
 export function viewLabel(view: CalendarViewId, day: string): string {
   if (view === "month") return formatDay(day, { month: "long", year: "numeric" });
   if (view === "agenda") return `From ${formatDay(day)}`;
   const week = weekOf(day);
   const [a, b] = [week[0], week[6]];
-  if (a.slice(0, 7) === b.slice(0, 7)) return `${formatDay(a, { month: "long", day: "numeric" })} – ${formatDay(b, { day: "numeric" })}, ${b.slice(0, 4)}`;
   const year = a.slice(0, 4) === b.slice(0, 4) ? {} : ({ year: "numeric" } as const);
-  return `${formatDay(a, { month: "short", day: "numeric", ...year })} – ${formatDay(b, { month: "short", day: "numeric", year: "numeric" })}`;
+  const to = a.slice(0, 7) === b.slice(0, 7) ? formatDay(b, { day: "numeric" }) : formatDay(b, { month: "short", day: "numeric" });
+  return `${formatDay(a, { month: "short", day: "numeric", ...year })} – ${to}, ${b.slice(0, 4)}`;
 }
 
 // ---- What the device remembers ----------------------------------------------
