@@ -108,7 +108,7 @@ export default function MediaSettings({ d }: { d: SettingsDraft }) {
             <Link href="/media" className="underline underline-offset-2 hover:text-ink-80">
               /media
             </Link>
-            ; the menu and a phone&apos;s bottom bar list it for whoever may, once something feeds it.
+            ; the site bar&apos;s menu lists it for whoever may (on a phone, under Menu in the bottom bar), once something feeds it.
           </Hint>
         </>
       )}

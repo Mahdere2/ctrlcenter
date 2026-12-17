@@ -51,6 +51,15 @@ describe("the help center's topics", () => {
     }
   });
 
+  // #840's second try-out: General's Help said nothing of its Media page
+  // card. Its part points to where each card is told of.
+  it("points from the General page's part to the parts its cards are told of in", () => {
+    expect(partIds("admin-portal")).toContain("the-general-page");
+    expect(partIds("integrations")).toContain("the-media-page");
+    expect(partIds("calendar-feeds")).toContain("the-calendar-page");
+    expect(partIds("search-engine")).toContain("search-engine-and-custom-bangs");
+  });
+
   it("lands every link to the old one-page help on the part it became", () => {
     for (const [anchor, to] of Object.entries(OLD_HELP_ANCHORS)) {
       expect(partIds(to.topic), anchor).toContain(to.section);

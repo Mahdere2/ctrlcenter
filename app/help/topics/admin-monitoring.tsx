@@ -625,12 +625,15 @@ export function Integrations() {
           no file paths, users, or server&apos;s name or address. Its
           posters come through CtrlCenter, which fetches each from the
           integration that listed it with that integration&apos;s key, so
-          the browser never reaches your media server. It reads them again
-          at most every two minutes, however many people open it. The menu
-          and a phone&apos;s bottom bar list it for whoever may open it,
-          once something feeds it; for anyone else, and for everyone while
-          nothing does, it isn&apos;t there. You can still open it, to be
-          told what it needs.
+          the browser never reaches your media server. However many people
+          open it, it asks Sonarr and Radarr again at most every two
+          minutes, and Plex and Jellyfin at most every five, so something
+          just added can take a few minutes to show. The site bar&apos;s
+          menu lists it for whoever may open it (on a phone, under{" "}
+          <strong>Menu</strong> in the bottom bar), once something feeds
+          it; for anyone else, and for everyone while nothing does, it
+          isn&apos;t there. You can still open it, to be told what it
+          needs.
         </P>
         <P>
           When one of them can&apos;t be read, the row says so and shows

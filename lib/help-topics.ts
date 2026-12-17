@@ -52,7 +52,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: "privacy", title: "Privacy and installing", line: "What stays in your browser, and adding CtrlCenter to your home screen.", group: "using" },
 
   // Running CtrlCenter.
-  { id: "admin-portal", title: "The admin portal", line: "The guided setup, the Overview, the sidebar, saving, and finding a setting by name.", group: "portal", admin: { label: "Overview", href: "/admin" } },
+  { id: "admin-portal", title: "The admin portal", line: "The guided setup, the Overview, the sidebar, saving, finding a setting by name, and the General page.", group: "portal", admin: { label: "Overview", href: "/admin" } },
   { id: "apps", title: "Apps, bookmarks and icons", line: "Adding and editing apps and bookmarks, groups, tags, who sees what, and icons.", group: "content", admin: { label: "Apps", href: "/admin/apps" } },
   { id: "boards", title: "Boards and widgets", line: "Boards, the layout editor, and every card a board can hold.", group: "content", admin: { label: "Boards & widgets", href: "/admin/boards" } },
   { id: "search-engine", title: "Search engine and custom bangs", line: "Where a search goes, and shortcuts of your own.", group: "content", admin: { label: "General", href: "/admin/general" } },
@@ -102,7 +102,7 @@ export const ADMIN_PAGE_HELP: Record<AdminPageId, { topic: string; section?: str
   people: { topic: "accounts" },
   "sign-in": { topic: "accounts", section: "signing-in-with-a-provider" },
   tokens: { topic: "your-account", section: "api-tokens" },
-  general: { topic: "admin-portal" },
+  general: { topic: "admin-portal", section: "the-general-page" },
   security: { topic: "security" },
   backup: { topic: "backup" },
 };
