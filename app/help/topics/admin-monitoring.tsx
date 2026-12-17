@@ -461,6 +461,16 @@ export function Integrations() {
           <Code>http</Code> settings), or it turns CtrlCenter away.
         </P>
         <P>
+          A token Home Assistant refuses is sent once. Each refusal is a
+          failed sign-in to Home Assistant, which shows a &ldquo;Login
+          attempt failed&rdquo; notification and, with{" "}
+          <Code>login_attempts_threshold</Code> set, bans the address it
+          came from, perhaps your reverse proxy&apos;s. So the card says the
+          token was refused, and CtrlCenter stops asking until you save a
+          new token or address, press <strong>Test connection</strong>, or
+          restart it.
+        </P>
+        <P>
           Its card counts the entities, and turns red, saying why, when Home
           Assistant raises a repair at error or critical, an integration
           fails to set up, or Home Assistant starts in recovery mode. A

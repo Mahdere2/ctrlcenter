@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import http from "node:http";
 import { FAKE_KEY, acceptWebSocket, startFakeServices } from "../../scripts/fake-services.mjs";
 import {
@@ -8,6 +8,7 @@ import {
   NOT_API,
   NO_API,
   SOCKET_BLOCKED,
+  forgetHaRefusals,
   getHomeAssistantSnapshot,
   mapHaConfig,
   mapHaEntries,
@@ -231,6 +232,7 @@ describe("talking to it", () => {
     fake = await startFakeServices();
   });
   afterAll(() => fake.close());
+  beforeEach(() => forgetHaRefusals());
 
   // A server that answers every request as told, and whose upgrades go
   // where told.
@@ -331,6 +333,88 @@ describe("talking to it", () => {
       integrations: "This Home Assistant doesn't answer for the integrations' state: update it",
     });
     expect(snap.notificationCount).toBe(0);
+    await s.close();
+  });
+  // A refused token is a failed sign-in to Home Assistant: a "Login attempt
+  // failed" notification each time, and with login_attempts_threshold set,
+  // a ban on CtrlCenter's address, which may be a proxy's shared with
+  // everyone. So it's sent once.
+  it("stops sending a token Home Assistant refused, until it or the address changes", async () => {
+    let asked = 0;
+    let taken = "right";
+    const s = await server((req, res) => {
+      asked += 1;
+      if (req.headers.authorization !== `Bearer ${taken}`) return json(res, 401, { message: "401: Unauthorized" });
+      if (req.url === "/api/config") return json(res, 200, { version: "2026.12.2", location_name: "Home", state: "RUNNING" });
+      return json(res, 200, [state("light.kitchen", "on")]);
+    });
+    const wrong = { url: s.url, apiKey: "wrong" };
+    await expect(getHomeAssistantSnapshot(wrong)).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(1);
+    // Every later reading is refused at once, without asking.
+    for (let i = 0; i < 5; i++) await expect(getHomeAssistantSnapshot(wrong)).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(1);
+    expect(INVALID_TOKEN).toMatch(/^Invalid token: .*won't send this one again, so Home Assistant doesn't ban its address$/);
+    // The same address with a trailing slash is the same address.
+    await expect(getHomeAssistantSnapshot({ ...wrong, url: `${s.url}/` })).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(1);
+    // Another address asks afresh.
+    await expect(getHomeAssistantSnapshot({ ...wrong, url: s.url.replace("127.0.0.1", "localhost") })).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(2);
+    // So does a new token.
+    expect((await getHomeAssistantSnapshot({ url: s.url, apiKey: "right" })).entities.total).toBe(1);
+    // Test connection asks once on purpose, and the reading after it still doesn't.
+    asked = 0;
+    expect(await probeHomeAssistant(wrong)).toEqual({ ok: false, error: INVALID_TOKEN });
+    expect(asked).toBe(1);
+    await expect(getHomeAssistantSnapshot(wrong)).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(1);
+    // Taken now (the token made valid in Home Assistant), Test connection
+    // lets it be read again.
+    taken = "wrong";
+    expect((await probeHomeAssistant(wrong)).ok).toBe(true);
+    asked = 0;
+    await getHomeAssistantSnapshot(wrong);
+    expect(asked).toBe(2);
+    await s.close();
+  });
+
+  it("stops sending a token its WebSocket API refused", async () => {
+    let asked = 0;
+    const s = await server(
+      (req, res) => {
+        asked += 1;
+        if (req.url === "/api/config") return json(res, 200, { version: "2026.12.2", location_name: "Home", state: "RUNNING" });
+        return json(res, 200, [state("light.kitchen", "on")]);
+      },
+      (req, socket) => {
+        asked += 1;
+        const ws = acceptWebSocket(req, socket, (text: string, ws: { send: (t: string) => void }) => {
+          if (JSON.parse(text).type === "auth") ws.send(JSON.stringify({ type: "auth_invalid", message: "Invalid access token or password" }));
+        });
+        ws?.send(JSON.stringify({ type: "auth_required", ha_version: "2026.12.2" }));
+      }
+    );
+    const cfg = { url: s.url, apiKey: "k" };
+    await expect(getHomeAssistantSnapshot(cfg)).rejects.toThrow(INVALID_TOKEN);
+    const once = asked;
+    await expect(getHomeAssistantSnapshot(cfg)).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(once);
+    await s.close();
+  });
+
+  it("remembers a few dozen refusals, the oldest forgotten first", async () => {
+    let asked = 0;
+    const s = await server((_req, res) => {
+      asked += 1;
+      json(res, 401, { message: "401: Unauthorized" });
+    });
+    for (let i = 0; i < 40; i++) await expect(getHomeAssistantSnapshot({ url: s.url, apiKey: `token-${i}` })).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(40);
+    await expect(getHomeAssistantSnapshot({ url: s.url, apiKey: "token-39" })).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(40);
+    await expect(getHomeAssistantSnapshot({ url: s.url, apiKey: "token-0" })).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(41);
     await s.close();
   });
 });

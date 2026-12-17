@@ -14,6 +14,7 @@
 // entities by domain, the ones unavailable or unknown, the automations,
 // updates waiting and low batteries.
 
+import { createHash } from "node:crypto";
 import {
   REDIRECTED_AWAY,
   SERVICE_MAX_BYTES,
@@ -27,6 +28,7 @@ import {
 import { HaCommandError, HaSocketUnavailable, HaTokenRefused, openHaSession, type HaSession } from "./homeassistant-ws";
 import { HA_BATTERY_LOW } from "./homeassistant-health";
 import { log, hostOf, errorReason } from "../log";
+import { globalSingleton } from "../singleton";
 import { isPlainHttp } from "../urls";
 
 export type HomeAssistantConfig = { url: string; apiKey: string };
@@ -109,7 +111,8 @@ const STATES_TIMEOUT_MS = 10_000;
 // --- Talking to it ---
 
 // What to change, for each way it can fail to answer.
-export const INVALID_TOKEN = "Invalid token: make a long-lived access token in Home Assistant, on your profile's Security tab";
+export const INVALID_TOKEN =
+  "Invalid token: make a long-lived access token in Home Assistant, on your profile's Security tab. CtrlCenter won't send this one again, so Home Assistant doesn't ban its address";
 export const NO_API = "No Home Assistant API at this address: use the one you open Home Assistant at, such as http://192.168.1.10:8123";
 export const NOT_API =
   "This address doesn't answer as Home Assistant's API: if a sign-in page or a proxy is in front of Home Assistant, let CtrlCenter past it, or use Home Assistant's own address (port 8123)";
@@ -430,7 +433,6 @@ function partWhy(part: HaPart, e: unknown): string {
     return `Home Assistant said: ${e.message}`;
   }
   if (e instanceof HaSocketUnavailable) return SOCKET_BLOCKED;
-  if (e instanceof HaTokenRefused) return "Home Assistant refused the token on its WebSocket API";
   return e instanceof ServiceError ? `Its WebSocket API: ${e.message}` : "Its WebSocket API didn't answer";
 }
 
@@ -456,6 +458,8 @@ async function readSocket(cfg: HomeAssistantConfig, at: string): Promise<Omit<Ha
   try {
     session = await openHaSession(socketUrl(at), cfg.apiKey, { timeoutMs: 8_000 });
   } catch (e) {
+    // Refused here, it's refused: the whole reading is.
+    if (e instanceof HaTokenRefused) throw new ServiceError(INVALID_TOKEN);
     if (e instanceof HaSocketUnavailable) log.warn("home assistant websocket unavailable", { host: hostOf(cfg.url), reason: e.reason || errorReason(e) });
     const why = partWhy("repairs", e);
     return { unreadWhy: { repairs: why, notifications: why, integrations: why } };
@@ -487,13 +491,45 @@ async function readSocket(cfg: HomeAssistantConfig, at: string): Promise<Omit<Ha
   }
 }
 
+// The tokens Home Assistant refused, by a hash of the address and the token
+// (never the token itself). Each refusal is a failed sign-in to Home
+// Assistant: it raises a "Login attempt failed" notification, and with
+// `login_attempts_threshold` set it bans the address it came from, which
+// may be a reverse proxy's, shared with everyone. So a refused token isn't
+// sent again: each later reading returns the refusal at once, until the
+// token or the address changes, or Test connection asks on purpose. Kept
+// in memory, a few dozen at most: a restart asks once more.
+const REFUSED_KEPT = 32;
+const refused = globalSingleton("__ctrlcenterHaRefused", () => new Set<string>());
+const refusalOf = (cfg: HomeAssistantConfig) =>
+  createHash("sha256").update(`${cfg.url.trim().replace(/\/+$/, "")}\n${cfg.apiKey}`).digest("hex");
+
+// For the tests: forget every refusal, as a restart would.
+export function forgetHaRefusals(): void {
+  refused.clear();
+}
+
 // Everything the card and the page read, as Home Assistant answered it.
 // The configuration and the states must answer; the WebSocket API's parts
-// are each best effort.
-export async function readHomeAssistantReplies(cfg: HomeAssistantConfig): Promise<HaReplies> {
-  const config = await rest(cfg, "/api/config");
-  const [states, socket] = await Promise.all([rest(cfg, "/api/states", HA_STATES_MAX_BYTES, STATES_TIMEOUT_MS), readSocket(cfg, config.at)]);
-  return { config: config.body, states: states.body, ...socket };
+// are each best effort. `ask`: send a token that was refused all the same
+// (Test connection), and forget its refusal if it's taken now.
+export async function readHomeAssistantReplies(cfg: HomeAssistantConfig, { ask = false } = {}): Promise<HaReplies> {
+  const key = refusalOf(cfg);
+  if (!ask && refused.has(key)) throw new ServiceError(INVALID_TOKEN);
+  try {
+    const config = await rest(cfg, "/api/config");
+    const [states, socket] = await Promise.all([rest(cfg, "/api/states", HA_STATES_MAX_BYTES, STATES_TIMEOUT_MS), readSocket(cfg, config.at)]);
+    refused.delete(key);
+    return { config: config.body, states: states.body, ...socket };
+  } catch (e) {
+    if (e instanceof ServiceError && e.message === INVALID_TOKEN) {
+      refused.delete(key);
+      refused.add(key);
+      // The oldest goes first.
+      while (refused.size > REFUSED_KEPT) refused.delete(refused.values().next().value as string);
+    }
+    throw e;
+  }
 }
 
 // The snapshot, from what Home Assistant answered.
@@ -510,8 +546,8 @@ export function mapHomeAssistant(r: HaReplies): HomeAssistantSnapshot {
   };
 }
 
-export async function getHomeAssistantSnapshot(cfg: HomeAssistantConfig): Promise<HomeAssistantSnapshot> {
-  return mapHomeAssistant(await readHomeAssistantReplies(cfg));
+export async function getHomeAssistantSnapshot(cfg: HomeAssistantConfig, o: { ask?: boolean } = {}): Promise<HomeAssistantSnapshot> {
+  return mapHomeAssistant(await readHomeAssistantReplies(cfg, o));
 }
 
 // "1,234 entities", the same on the server and in every browser.
@@ -536,5 +572,6 @@ export function probeSummary(d: HomeAssistantSnapshot): string {
 }
 
 export async function probeHomeAssistant(cfg: HomeAssistantConfig): Promise<ProbeResult> {
-  return runProbe("homeassistant", async () => probeSummary(await getHomeAssistantSnapshot(cfg)));
+  // Asked for, so it asks: once, even with a token refused before.
+  return runProbe("homeassistant", async () => probeSummary(await getHomeAssistantSnapshot(cfg, { ask: true })));
 }

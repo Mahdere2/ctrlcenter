@@ -21,7 +21,7 @@ A visitor's tile counts the entities and what's waiting, and names nothing. It d
 
 ## If it won't connect
 
-- **"Invalid token."** Home Assistant turned the token down: make a new long-lived one, as above. A wrong token also makes Home Assistant show a "Login attempt failed" notification of its own.
+- **"Invalid token."** Home Assistant turned the token down: make a new long-lived one, as above. Each refusal is a failed sign-in to Home Assistant, which shows a "Login attempt failed" notification, and with `login_attempts_threshold` set bans the address it came from, perhaps your reverse proxy's. So CtrlCenter sends a refused token once, and stops asking until you save a new token or address, press **Test connection**, or restart CtrlCenter.
 - **"No Home Assistant API at this address"**, or **"This address has a page's path after it."** Use the address Home Assistant opens at, with its port (8123 unless you changed it) and nothing after it.
 - **"This address doesn't answer as Home Assistant's API."** Something answered, but not Home Assistant: a sign-in page of a proxy in front of it, say. Let CtrlCenter past it, or use Home Assistant's own address.
 - **"Home Assistant refused the request (400)."** CtrlCenter reaches it through a reverse proxy Home Assistant doesn't trust. Add the proxy's address to `trusted_proxies`, with `use_x_forwarded_for: true`, under `http:` in Home Assistant's `configuration.yaml`, and restart it.
