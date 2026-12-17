@@ -45,11 +45,14 @@ export function CustomizeBanner({ cards = false }: { cards?: boolean }) {
     // closes.
     const fromMenu = focusLost() || !!document.activeElement?.closest("[data-site-menu]");
     if (on && fromMenu) handFocus(ref.current);
-    else if (on) {
+    if (on) {
       // Turned on from further down the page, it's brought into view
       // (#819: Favorites' Customize, at the foot of a phone's board, put
       // this at the top, off the screen, and nothing near the thumb
-      // changed).
+      // changed). From the Menu too, by touch: the focus is handed to it
+      // without moving the page, which a keyboard's ring then scrolls to,
+      // and a finger's doesn't (the review of #819: a wall screen's board
+      // tells the household "Menu, then Customize").
       const el = ref.current;
       const at = el?.getBoundingClientRect();
       if (el && at && (at.top < 0 || at.bottom > window.innerHeight)) {

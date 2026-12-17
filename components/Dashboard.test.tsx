@@ -166,6 +166,33 @@ describe("Customize (#794)", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
   });
 
+  // The review of #819: chosen from the Menu by a finger, the focus went to
+  // the banner without moving the page, and on a phone scrolled to a
+  // board's foot it stayed out of sight.
+  it("brings its banner into view when it's chosen from the menu", async () => {
+    const user = userEvent.setup();
+    const asked: (ScrollIntoViewOptions | boolean | undefined)[] = [];
+    const was = Element.prototype.getBoundingClientRect;
+    const scroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (how?: ScrollIntoViewOptions | boolean) {
+      if (this.getAttribute("role") === "status") asked.push(how);
+    };
+    Element.prototype.getBoundingClientRect = function () {
+      return this.getAttribute("role") === "status" ? ({ top: -400, bottom: -360 } as DOMRect) : was.call(this);
+    };
+    try {
+      mount();
+      await choose(user, "Customize");
+      expect(document.activeElement).toBe(screen.getByRole("status"));
+      // Brought into view, whether or not a keyboard's ring would have
+      // brought it (this file's matchMedia asks for reduced motion).
+      expect(asked).toContainEqual({ block: "nearest", behavior: "auto" });
+    } finally {
+      Element.prototype.getBoundingClientRect = was;
+      Element.prototype.scrollIntoView = scroll;
+    }
+  });
+
   // Favorites' Customize stays where it was pressed: the keyboard stays on
   // it, on and off.
   it("leaves the keyboard on a toggle that stays", async () => {
