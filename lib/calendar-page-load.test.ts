@@ -263,6 +263,29 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
     expect(fetchMock.mock.calls.filter(([u]) => String(u) === `${FAMILY}?a`)).toHaveLength(1);
   });
 
+  it("reads a calendar on two cards with the environment's password when one is 2.x's", async () => {
+    // The calendar 2.x had (id "calendar") takes its password from the
+    // environment; a second card for it, listed first, has none stored.
+    const feed = "https://cal.example.test/env-token-5c.ics";
+    vi.stubEnv("CTRLCENTER_CALDAV_PASS", "env-secret");
+    setSite({
+      widgets: [cal("family-copy", feed, { username: "alice" } as Partial<WidgetInstance>), cal("calendar", feed, { username: "alice" } as Partial<WidgetInstance>)],
+      sections: { home: ["family-copy", "calendar"] },
+    });
+    const fetchMock = vi.fn<typeof fetch>(async (_input, init) =>
+      new Headers(init?.headers).get("authorization") === `Basic ${Buffer.from("alice:env-secret").toString("base64")}` ? new Response(FAMILY_ICS) : new Response("no", { status: 401 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const data = await loadCalendarPage({ viewer: null }, NOW);
+      expect(data.sources).toEqual([{ id: "feed:family-copy", kind: "feed", label: "Family", color: 1 }]);
+      expect(titles(data)).toContain("Dentist");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("marks a calendar that can't be read, and keeps the rest", async () => {
     setSite({ widgets: [cal("family", FAMILY), cal("gone", "https://cal.example.test/gone-token-1.ics")], sections: { home: ["family", "gone"] } });
     stubFetch();

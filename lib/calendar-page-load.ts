@@ -20,7 +20,7 @@
 // integration's address and key) stays here.
 import type { PublicConfig } from "./api-auth";
 import { getSiteConfig, type SiteConfig } from "./config";
-import { asCalendar, readCalendarDetails } from "./calendar-fetch";
+import { ENV_CALENDAR_ID, asCalendar, readCalendarDetails } from "./calendar-fetch";
 import { DAY_MS, dayKeyAt } from "./calendar";
 import { isCalendarDate, isValidTimeZone } from "./datetime";
 import { holidaysBetween } from "./holidays";
@@ -168,9 +168,13 @@ export async function loadCalendarPage(
 
   const [reads, releases, forecast] = await Promise.all([
     Promise.all(
-      feeds.map(([c]) =>
-        asCalendar(c.id, () => readCalendarDetails(c.url, fromMs, toMs, { username: c.username, password: c.password })).catch(() => null)
-      )
+      feeds.map((group) => {
+        // Read as the calendar 2.x had when it's one of them: only its read
+        // is given the environment's password (CTRLCENTER_CALDAV_PASS), and
+        // the others share its address and sign-in.
+        const c = group.find((w) => w.id === ENV_CALENDAR_ID) ?? group[0];
+        return asCalendar(c.id, () => readCalendarDetails(c.url, fromMs, toMs, { username: c.username, password: c.password })).catch(() => null);
+      })
     ),
     // Off, or not this viewer's to see: nothing is asked of the services.
     canSeeMedia(settings.media, viewer) ? readReleases(site, now, opts.releasesWaitMs ?? RELEASES_WAIT_MS) : { episodes: null, movies: null },
