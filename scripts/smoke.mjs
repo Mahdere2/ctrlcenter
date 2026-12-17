@@ -3717,8 +3717,8 @@ async function calendarPhase(run) {
   const settled = async (page) => {
     await page.waitForFunction(() => document.querySelectorAll('[role="group"][aria-label="Calendar view"]').length === 1, null, { timeout: 10_000 });
   };
-  const small = (page) =>
-    page.locator("main button, main a").evaluateAll((els) =>
+  const small = (page, root = "main") =>
+    page.locator(`${root} button, ${root} a`).evaluateAll((els) =>
       els
         .filter((el) => el.getClientRects().length > 0)
         .map((el) => ({ name: el.getAttribute("aria-label") || el.textContent.trim().slice(0, 40), box: el.getBoundingClientRect() }))
@@ -3804,7 +3804,8 @@ async function calendarPhase(run) {
       await ctx.close();
 
       // A phone opens on the agenda; nothing to press is under 44px, and
-      // the page never scrolls sideways, in any view.
+      // the page never scrolls sideways, in any view, nor in an entry's
+      // details, opened from the agenda.
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
       for (const view of ["Agenda", "Month", "Week"]) {
         await run(phone, "/calendar", `phone-calendar-${view.toLowerCase()}-${scheme}`, async (page) => {
@@ -3815,6 +3816,11 @@ async function calendarPhase(run) {
           if (spill > 0) failures.push(`${where} at 390px, ${view}: the page scrolls ${spill}px sideways`);
           const tiny = await small(page);
           if (tiny.length) failures.push(`${where} at 390px, ${view}: tap targets under 44px: ${tiny.slice(0, 6).join(", ")}`);
+          if (view !== "Agenda") return;
+          await page.locator("#calendar-views").getByRole("button", { name: /Bin day/ }).first().click();
+          await page.getByRole("dialog", { name: "Bin day" }).waitFor({ timeout: 5_000 });
+          const tinyThere = await small(page, '[role="dialog"]');
+          if (tinyThere.length) failures.push(`${where} at 390px, an entry's details: tap targets under 44px: ${tinyThere.join(", ")}`);
         });
       }
       await phone.close();
