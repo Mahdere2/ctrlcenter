@@ -798,8 +798,9 @@ export function ringWords(
 
 // Since when what's down has been, for the wall to say under it (#819:
 // "Old NAS is down" didn't say since when): the time on the day it went,
-// the day and the time within the week, else the date. `from` is when the
-// first of them went.
+// the day and the time within the week, else the date. `from` is when it
+// went: said of one app down alone (the review of #819: given of several,
+// the first one's time was said of them all).
 export function downSinceWords(from: number, now: number, timeZone: string): string {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
   const time = formatInZone(new Date(from), zone, { hour: "numeric", minute: "2-digit" });
