@@ -80,7 +80,10 @@ async function packaged(version) {
   const suite = SUITES[Number(version.split(".")[0])];
   if (!suite) throw new Error(`No Debian release known for Proxmox VE ${version}`);
   const index = await (await fetchOk(`${REPO}/dists/${suite}/pve-no-subscription/binary-amd64/Packages`, `the ${suite} package index`)).text();
-  const stanza = index.split(/\n\n+/).find((s) => /^Package: pve-docs$/m.test(s) && new RegExp(`^Version: ${version.replace(/\./g, "\\.")}$`, "m").test(s));
+  // Matched as text, line by line: the version comes from the command line,
+  // so it's never made into a pattern (CodeQL on #1142).
+  const lines = (s) => s.split("\n");
+  const stanza = index.split(/\n\n+/).find((s) => lines(s).includes("Package: pve-docs") && lines(s).includes(`Version: ${version}`));
   if (!stanza) throw new Error(`No pve-docs ${version} in Proxmox VE's ${suite} repository`);
   const file = /^Filename: (\S+)$/m.exec(stanza)?.[1];
   const sha = /^SHA256: ([0-9a-f]{64})$/m.exec(stanza)?.[1];
