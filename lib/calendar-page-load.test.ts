@@ -16,7 +16,7 @@ vi.mock("./config", async (importOriginal) => ({
 const fetchForecast = vi.hoisted(() => vi.fn());
 vi.mock("./weather", async (importOriginal) => ({ ...(await importOriginal<typeof import("./weather")>()), fetchForecast }));
 
-import { loadCalendarPage, MAX_PAGE_ENTRIES } from "./calendar-page-load";
+import { loadCalendarPage, MAX_PAGE_ENTRIES, NOTES_BUDGET } from "./calendar-page-load";
 import { dayKeyAt } from "./calendar";
 import { nextMoonPhase } from "./moon";
 
@@ -307,6 +307,32 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
     // In order, and today's are among them.
     expect(data.entries.every((e, i, all) => i === 0 || all[i - 1].start <= e.start)).toBe(true);
     expect(data.entries.some((e) => Math.abs(e.start - NOW) < 3_600_000)).toBe(true);
+  });
+
+  it("gives the notes to what's on now and soon first, not the weeks behind", async () => {
+    // Every twelve hours from 70 days back, each with a page of notes: more
+    // than the page carries of them.
+    const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, "");
+    const note = (i: number) => `Agenda ${i}: ${"x".repeat(990)}`.slice(0, 1000);
+    const at = (i: number) => NOW - 70 * DAY + i * DAY / 2;
+    const many = ics("Club", ...Array.from({ length: 300 }, (_, i) => vevent(`UID:n${i}`, `SUMMARY:Meeting ${i}`, `DTSTART:${stamp(at(i))}`, `DESCRIPTION:${note(i)}`)));
+    // And one that began months ago and runs on past today.
+    const term = vevent("UID:term", "SUMMARY:Term", "DTSTART;VALUE=DATE:20260901", "DTEND;VALUE=DATE:20270201", `DESCRIPTION:${note(999)}`);
+    setSite({ widgets: [cal("club", "https://cal.example.test/club.ics")], sections: { home: ["club"] } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(many.replace("END:VCALENDAR", [...term, "END:VCALENDAR"].join("\r\n")))));
+    const data = await loadCalendarPage({ viewer: null }, NOW);
+    expect(300 * 1000).toBeGreaterThan(NOTES_BUDGET);
+    const told = data.entries.filter((e) => e.notes);
+    expect(told.reduce((n, e) => n + e.notes!.length, 0)).toBeLessThanOrEqual(NOTES_BUDGET);
+    const away = (e: { start: number; end?: number }) => (e.start > NOW ? e.start - NOW : Math.max(0, NOW - (e.end ?? e.start)));
+    const farthestTold = Math.max(...told.map(away));
+    expect(data.entries.filter((e) => !e.notes).every((e) => away(e) >= farthestTold)).toBe(true);
+    // Today's and the next days' have theirs; the oldest go without.
+    const byTitle = (t: string) => data.entries.find((e) => e.title === t)!;
+    expect(byTitle("Term").notes).toContain("Agenda 999");
+    expect(byTitle("Meeting 140").notes).toContain("Agenda 140");
+    expect(byTitle("Meeting 160").notes).toContain("Agenda 160");
+    expect(byTitle("Meeting 0").notes).toBeUndefined();
   });
 });
 

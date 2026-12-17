@@ -58,7 +58,9 @@ export const PAGE_AHEAD_DAYS = 130;
 // events, and a pasted agenda in each one's notes.
 export const MAX_PAGE_ENTRIES = 2000;
 const MAX_NOTE = 1000;
-const NOTES_BUDGET = 150_000;
+// The calendars' notes, all told: handed out nearest today first, once the
+// page is cut down to what it carries.
+export const NOTES_BUDGET = 150_000;
 // How long the page waits for Sonarr and Radarr (#883's lesson: a slow
 // service held the whole page). Late, the page goes without them this once;
 // the read carries on, and is there for the next.
@@ -197,7 +199,8 @@ export async function loadCalendarPage(
       return named || (own && !own.includes("@") ? own : "") || "Calendar";
     })
   );
-  let notesLeft = NOTES_BUDGET;
+  // Each event's notes, by its entry's id, for later: see NOTES_BUDGET.
+  const feedNotes = new Map<string, string>();
   feeds.forEach(([c], i) => {
     const id = `feed:${c.id}`;
     const read = reads[i];
@@ -205,16 +208,14 @@ export async function loadCalendarPage(
     add(
       id,
       `f${i}-`,
-      (read?.events ?? []).map((e) => {
-        const notes = e.description && notesLeft > 0 ? cut(e.description, MAX_NOTE) : undefined;
-        notesLeft -= notes?.length ?? 0;
+      (read?.events ?? []).map((e, n) => {
+        if (e.description) feedNotes.set(`f${i}-${n}`, e.description);
         return {
           title: e.summary,
           start: e.start,
           ...(e.end === undefined ? {} : { end: e.end }),
           allDay: e.allDay,
           ...(e.location ? { where: e.location } : {}),
-          ...(notes ? { notes } : {}),
         };
       })
     );
@@ -296,12 +297,21 @@ export async function loadCalendarPage(
     if (/^\d{4}-\d{2}-\d{2}$/.test(d.date)) days[d.date] = { code: d.code, max: d.max, min: d.min, precip: d.precipProbabilityMax };
   }
 
-  // Nearest today first when there are more than the page carries, so what's
-  // cut is the far end of either side.
-  const kept =
-    entries.length > MAX_PAGE_ENTRIES
-      ? [...entries].sort((a, b) => Math.abs(a.start - now) - Math.abs(b.start - now)).slice(0, MAX_PAGE_ENTRIES)
-      : entries;
+  // Nearest now first, one under way counting as now: when there are more
+  // than the page carries, what's cut is the far end of either side, and
+  // the calendars' notes go first to what's on today and soon, not to the
+  // weeks behind.
+  const away = (e: CalendarEntry) => (e.start > now ? e.start - now : Math.max(0, now - (e.end ?? e.start)));
+  const kept = [...entries].sort((a, b) => away(a) - away(b)).slice(0, MAX_PAGE_ENTRIES);
+  let notesLeft = NOTES_BUDGET;
+  for (const e of kept) {
+    const said = feedNotes.get(e.id);
+    if (!said) continue;
+    const notes = cut(said, MAX_NOTE);
+    if (notes.length > notesLeft) continue;
+    e.notes = notes;
+    notesLeft -= notes.length;
+  }
 
   return {
     now,
