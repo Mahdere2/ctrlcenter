@@ -331,6 +331,17 @@ export function canPage(view: CalendarViewId, day: string, step: -1 | 1, from: s
   return next >= first && next <= last;
 }
 
+// The day a view shows when the page is turned to `day`: the same, held to
+// the months or the weeks the page covers whole, as paging is. A day the
+// agenda was paged to can be in neither, and the month or the week picked
+// next would show days that weren't read.
+export function viewDay(view: CalendarViewId, day: string, from: string, to: string): string {
+  if (view === "agenda") return clampDay(day, from, to);
+  const [first, last] = view === "month" ? wholeMonths(from, to) : wholeWeeks(from, to);
+  const at = view === "month" ? monthStart(day) : weekOf(day)[0];
+  return at < first ? first : at > last ? last : day;
+}
+
 // Where a view lands when it's paged from `day`: a month, a week, or a week
 // of the agenda on. Held inside what the page was sent: where it can't go
 // that way, it stays.

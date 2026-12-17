@@ -17,6 +17,7 @@ import {
   pageDay,
   readCalendarMemory,
   relativeDay,
+  viewDay,
   viewLabel,
   weekOf,
   type CalendarEntry,
@@ -263,6 +264,17 @@ describe("paging the views (#839)", () => {
     expect(canPage("agenda", "2026-10-09", -1, from, to)).toBe(true);
     expect(canPage("agenda", from, -1, from, to)).toBe(false);
     expect(canPage("agenda", to, 1, from, to)).toBe(false);
+  });
+
+  it("holds a day the agenda reached to the months and weeks read whole, when the view changes", () => {
+    expect(viewDay("month", to, from, to)).toBe("2027-03-01");
+    expect(viewDay("week", to, from, to)).toBe("2027-04-18");
+    expect(viewDay("month", from, from, to)).toBe("2026-11-01");
+    expect(viewDay("week", from, from, to)).toBe("2026-10-11");
+    // Inside them, the day stays.
+    expect(viewDay("month", "2026-12-17", from, to)).toBe("2026-12-17");
+    expect(viewDay("week", "2026-12-17", from, to)).toBe("2026-12-17");
+    expect(viewDay("agenda", "2027-05-02", from, to)).toBe(to);
   });
 
   it("takes a month or a week the page starts or ends on exactly", () => {

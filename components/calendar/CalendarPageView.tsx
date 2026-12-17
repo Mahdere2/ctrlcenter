@@ -12,6 +12,7 @@ import {
   entriesByDay,
   monthStart,
   pageDay,
+  viewDay,
   viewLabel,
   weekOf,
   type CalendarEntry,
@@ -83,7 +84,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   const [turned, setTurned] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [opened, setOpened] = useState<CalendarEntry | null>(null);
-  const day = turned ?? today;
+  const turnedTo = turned ?? today;
   // An admin with no calendar is offered to add one, onto a board they
   // choose; the offer stays once one is added, to say where it went.
   const [addTo] = useState(admin ? data.addTo : undefined);
@@ -141,6 +142,8 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   }));
 
   const body = (view: CalendarViewId) => {
+    // The day the views are turned to, as this one can show it.
+    const day = viewDay(view, turnedTo, data.from, data.to);
     // The bar's own heading and buttons: until the page knows its screen,
     // it lays out two bars, one for a phone.
     const inBar = (e: MouseEvent<HTMLElement>, selector: string) => e.currentTarget.parentElement?.querySelector<HTMLElement>(selector)?.focus();

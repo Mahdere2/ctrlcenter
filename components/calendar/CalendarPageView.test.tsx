@@ -171,6 +171,20 @@ describe("the views (#839)", () => {
     expect(screen.getByRole("button", { name: "Next month" }).hasAttribute("disabled")).toBe(true);
   });
 
+  it("shows a month or a week read whole after the agenda's been paged to the end", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    await user.click(within(view()).getByRole("button", { name: "Agenda" }));
+    const next = () => screen.getByRole("button", { name: "Next week" });
+    for (let i = 0; i < 30 && !next().hasAttribute("disabled"); i++) await user.click(next());
+    expect(screen.getByRole("heading", { level: 2, name: "From Monday, April 26" })).toBeTruthy();
+    await user.click(within(view()).getByRole("button", { name: "Month" }));
+    expect(screen.getByRole("heading", { level: 2, name: "March 2027" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next month" }).hasAttribute("disabled")).toBe(true);
+    await user.click(within(view()).getByRole("button", { name: "Week" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Apr 18 – 24, 2027" })).toBeTruthy();
+  });
+
   it("lists the week's seven days, each with what's on it", async () => {
     const user = userEvent.setup();
     render(<CalendarPageView data={page()} admin={false} />);
