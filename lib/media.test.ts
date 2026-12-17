@@ -478,6 +478,24 @@ describe("against the sample services", () => {
     expect(await posterRef(all, integrations, "../../etc/passwd")).toBeNull();
   });
 
+  // A token is looked up in the readings the page was drawn from: one asked
+  // for with none there (a restart, or a token made up) reads nothing from
+  // any server (#840's review).
+  it("reads nothing for a token while no reading is held", async () => {
+    const page = await readMediaPage(all, integrations);
+    const token = page.movies.cards[0].poster!.split("/").pop()!;
+    forgetMedia();
+    forgetPlexReadings();
+    const fetching = vi.spyOn(globalThis, "fetch");
+    try {
+      expect(await posterRef(all, integrations, token)).toBeNull();
+      expect(await posterRef(all, integrations, "0".repeat(32))).toBeNull();
+      expect(fetching).not.toHaveBeenCalled();
+    } finally {
+      fetching.mockRestore();
+    }
+  });
+
   // An integration pointed at another server: film 30 on the new box is
   // another film, so the old box's poster mustn't stand for it.
   it("gives a poster a new token when its integration is pointed at another server", async () => {
