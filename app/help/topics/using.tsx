@@ -504,7 +504,8 @@ export function Pages() {
             chips at the top show only the feeds you pick. A story you open
             is dimmed from then on, on that device; the circle beside each
             marks it read or unread, and <strong>Mark all as read</strong>{" "}
-            does the whole list. It&apos;s in the menu once a board you can
+            does the whole list, with <strong>Undo</strong> to put it back.
+            It&apos;s in the menu once a board you can
             open has a feed card.
           </li>
         </ul>

@@ -108,18 +108,17 @@ here.
   picked, the Connection section links "How to connect Sonarr" to that
   service's page in the documentation, in a new tab, which says where to
   find its address and its key or sign-in. (#860) Thanks, @Beehtrix.
-- **A reading page for the feeds**: Reading, in the site bar's menu and
-  the bottom bar's Boards list once a board has an RSS feed card, puts
+- **A reading page for the feeds**: Reading, in the menu's Pages (the
+  site bar's, and the bottom bar's) once a board has an RSS feed card, puts
   every feed's stories together, newest first, each with its summary and
   picture when the feed has them. Chips pick which feeds to show, and the
   stories you've opened are dimmed, remembered on that device (or mark
-  them read, one at a time or all at once). It follows the boards: a
+  them read, one at a time or all at once, with Undo). It follows the boards: a
   visitor sees only the feeds on boards open to them, and a member those
   on boards shared with them. The pictures come through CtrlCenter, which
   fetches them from the public internet or the feed's own address, never
-  elsewhere in your network, so a visitor's browser still talks only to
-  CtrlCenter.
-  (#841)
+  elsewhere in your network, so a visitor's browser never contacts the
+  places a feed names. (#841)
 
 ### Changed
 

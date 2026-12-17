@@ -40,8 +40,19 @@ describe("ReadingList (#841)", () => {
     expect(container.querySelectorAll("li[data-read]")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
     expect(container.querySelectorAll("li[data-read]")).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: "Mark all as unread" }));
-    expect(container.querySelectorAll("li[data-read]")).toHaveLength(0);
+    // Undo puts back what was read before, the story read on its own too,
+    // where a second press of the same button used to unmark every story.
+    expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(container.querySelectorAll("li[data-read]")).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:reading:read")!)).toEqual(["https://n/1"]);
+    expect(screen.getByRole("button", { name: "Mark all as read" })).toBeTruthy();
+  });
+
+  it("says nothing more under a feed it can't read", () => {
+    render(<ReadingList feeds={[{ id: "a", name: "Local news", state: "unreadable" }]} items={[]} />);
+    expect(screen.getByText("Can't read Local news right now.")).toBeTruthy();
+    expect(screen.queryByText(/Nothing in the feeds/)).toBeNull();
   });
 
   it("under View as, shows nothing as read and marks nothing", () => {

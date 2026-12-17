@@ -109,6 +109,11 @@ export default function ReadingList({ feeds, items }: { feeds: ReadingFeed[]; it
   const readSet = useMemo(() => new Set(read), [read]);
   // No chip on means every feed.
   const [picked, setPicked] = useState<string[]>([]);
+  // What was read before the last Mark all as read, to put back with Undo:
+  // the button doesn't turn into its opposite under the pointer, where a
+  // second press would have unmarked every story, those read one by one
+  // before too (#841's try-out).
+  const [before, setBefore] = useState<string[] | null>(null);
   const names = useMemo(() => new Map(feeds.map((f) => [f.id, f.name])), [feeds]);
   const shown = useMemo(
     () => (picked.length === 0 ? items : items.filter((i) => i.feeds.some((f) => picked.includes(f)))),
@@ -118,12 +123,25 @@ export default function ReadingList({ feeds, items }: { feeds: ReadingFeed[]; it
   const late = feeds.filter((f) => f.state === "late");
   const unreadable = feeds.filter((f) => f.state === "unreadable");
   const mark = (keys: string[], on: boolean) => {
-    if (!viewingAs) save(on ? rememberRead(snapshot(), keys) : forgetRead(snapshot(), keys));
+    if (viewingAs) return;
+    setBefore(null);
+    save(on ? rememberRead(snapshot(), keys) : forgetRead(snapshot(), keys));
+  };
+  const markAll = () => {
+    if (viewingAs) return;
+    const had = snapshot();
+    save(rememberRead(had, shown.map((i) => i.key)));
+    setBefore(had);
+  };
+  const undo = () => {
+    if (viewingAs || before === null) return;
+    save(before);
+    setBefore(null);
   };
 
   return (
     <div className="flex w-full max-w-3xl flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         {feeds.length > 1 ? (
           <ChipToggles
             label="Show only these feeds"
@@ -135,26 +153,25 @@ export default function ReadingList({ feeds, items }: { feeds: ReadingFeed[]; it
         ) : (
           <span />
         )}
-        {shown.length > 0 && !viewingAs && (
-          <button
-            type="button"
-            className={buttonClasses("ghost", "sm")}
-            onClick={() =>
-              mark(
-                shown.map((i) => i.key),
-                !allRead
-              )
-            }
-          >
-            {allRead ? "Mark all as unread" : "Mark all as read"}
+        {!viewingAs && before !== null ? (
+          <button type="button" className={`${buttonClasses("ghost", "sm")} max-md:min-h-11`} onClick={undo}>
+            Undo
           </button>
+        ) : (
+          shown.length > 0 &&
+          !viewingAs &&
+          !allRead && (
+            <button type="button" className={`${buttonClasses("ghost", "sm")} max-md:min-h-11`} onClick={markAll}>
+              Mark all as read
+            </button>
+          )
         )}
       </div>
 
       {(late.length > 0 || unreadable.length > 0) && (
         <div className="flex flex-col gap-1 text-sm text-ink-60">
           {late.map((f) => (
-            <p key={f.id}>{`${f.name} is slow to answer: its stories come in when you reload the page.`}</p>
+            <p key={f.id}>{`${f.name} is slow to answer. Reload the page in a moment to look again.`}</p>
           ))}
           {unreadable.map((f) => (
             <p key={f.id}>{`Can't read ${f.name} right now.`}</p>
@@ -163,7 +180,10 @@ export default function ReadingList({ feeds, items }: { feeds: ReadingFeed[]; it
       )}
 
       {shown.length === 0 ? (
-        <p className="text-ink-60">{picked.length > 0 ? "Nothing in these feeds yet." : "Nothing in the feeds yet."}</p>
+        // Under a feed that's slow or can't be read, that line says it all.
+        picked.length > 0 || (late.length === 0 && unreadable.length === 0) ? (
+          <p className="text-ink-60">{picked.length > 0 ? "Nothing in these feeds yet." : "Nothing in the feeds yet."}</p>
+        ) : null
       ) : (
         <ul className="glass-card divide-y divide-fg/10 px-4 sm:px-6" aria-label="Stories, newest first">
           {shown.map((item) => {

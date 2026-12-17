@@ -177,6 +177,41 @@ function textContent(fragment: string): string {
   return decodeEntities(stripTags(unwrapCdata(fragment))).replace(/\s+/g, " ").trim();
 }
 
+// Each <script>…</script> and <style>…</style> dropped with what's in it,
+// which is code, not words. One left open drops the rest.
+function dropCode(html: string): string {
+  const lower = asciiLower(html);
+  let out = "";
+  let pos = 0;
+  for (;;) {
+    const opens = ["<script", "<style"].map((t) => [t, lower.indexOf(t, pos)] as const).filter(([, i]) => i !== -1);
+    if (opens.length === 0) break;
+    const [tag, start] = opens.reduce((a, b) => (b[1] < a[1] ? b : a));
+    out += html.slice(pos, start);
+    const close = lower.indexOf(`</${tag.slice(1)}`, start);
+    if (close === -1) return out;
+    const end = lower.indexOf(">", close);
+    if (end === -1) return out;
+    pos = end + 1;
+  }
+  return pos === 0 ? html : out + html.slice(pos);
+}
+
+// HTML as the words it shows: code dropped, tags stripped, entities
+// decoded, whitespace collapsed.
+function htmlText(html: string): string {
+  return decodeEntities(stripTags(dropCode(html))).replace(/\s+/g, " ").trim();
+}
+
+// An entry's body (RSS's description, Atom's summary or content) as plain
+// text. It's HTML, which a feed carries in CDATA or as markup, or escaped
+// once more for the XML ("&lt;p&gt;…"), which is undone first so its tags
+// go and not only its brackets.
+function bodyText(fragment: string): string {
+  const html = unwrapCdata(fragment);
+  return htmlText(/<[a-z/!]/i.test(html) ? html : decodeEntities(html));
+}
+
 // The inner text of the first <tag>…</tag> in `xml` (any attributes, tag name
 // matched case-insensitively), or null. `lower` is asciiLower(xml).
 function firstTag(xml: string, lower: string, tag: string): string | null {
@@ -266,6 +301,8 @@ function firstImg(fragment: string, link: string): string {
   if (!/<img[\s>]/i.test(html) && /&lt;img[\s&]/i.test(html)) html = decodeEntities(html);
   let found = "";
   eachStartTag(html, asciiLower(html), "img", (attrs) => {
+    // A counter's pixel (width="1"), never a story's picture.
+    if (["width", "height"].some((d) => /^\d+$/.test(attrOf(attrs, d).trim()) && Number(attrOf(attrs, d)) < 50)) return false;
     found = pictureUrl(attrOf(attrs, "src"), link);
     return found !== "";
   });
@@ -347,7 +384,7 @@ export function parseFeed(xml: string): Feed {
     const bodyHtml = isAtom
       ? firstTag(body, bodyLower, "summary") ?? firstTag(body, bodyLower, "content")
       : firstTag(body, bodyLower, "description");
-    const summary = clipSummary(textContent(bodyHtml ?? ""));
+    const summary = clipSummary(bodyText(bodyHtml ?? ""));
     const image = entryImage(
       body,
       bodyLower,
@@ -420,7 +457,7 @@ export function parseJsonFeed(body: string): Feed | null {
     const summary = clipSummary(
       plain(it.summary) ||
         plain(it.content_text) ||
-        (typeof it.content_html === "string" ? textContent(it.content_html) : "")
+        (typeof it.content_html === "string" ? htmlText(it.content_html) : "")
     );
     // Its picture: `image`, else `banner_image`, else the first <img> in
     // its HTML.

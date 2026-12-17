@@ -1902,7 +1902,7 @@ async function readingPhase(run) {
         const stories = await p.locator("main li").allTextContents();
         if (stories.length === 0 || stories.some((t) => !t.includes("Lab notes"))) say("picking the Lab notes chip still shows other feeds' stories");
         await p.getByRole("button", { name: "Mark all as read" }).click();
-        await p.getByRole("button", { name: "Mark all as unread" }).waitFor({ timeout: 5_000 });
+        await p.getByRole("button", { name: "Undo" }).waitFor({ timeout: 5_000 });
         if (scheme === "light") {
           await p.reload();
           await p.locator("main li[data-read]").first().waitFor({ timeout: 5_000 });

@@ -138,6 +138,16 @@ describe("summaries", () => {
     expect(feed.items[0].summary).toBe("Some bold body & more");
   });
 
+  // #841's try-out: a feed that escapes its HTML once more showed its tags.
+  it("makes HTML escaped for the XML plain text too, without its code", () => {
+    const summary = (body: string) => parseFeed(rss(`<description>${body}</description>`)).items[0].summary;
+    expect(summary("&lt;p&gt;Para one.&lt;/p&gt;&lt;p&gt;With &lt;a href='x'&gt;a link&lt;/a&gt; &amp;amp; more&lt;/p&gt;")).toBe("Para one.With a link & more");
+    expect(summary("&lt;p&gt;Hi&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;style&gt;p{color:red}&lt;/style&gt; there")).toBe("Hi there");
+    expect(summary("<![CDATA[<p>Safe</p><SCRIPT type=x>bad()</SCRIPT> words]]>")).toBe("Safe words");
+    expect(summary("Tom &amp; Jerry, 5 &lt; 6")).toBe("Tom & Jerry, 5 < 6");
+    expect(summary("&lt;img src=&quot;http://x/a.png&quot;&gt;Caption")).toBe("Caption");
+  });
+
   it("prefers an Atom summary and falls back to content", () => {
     const entry = (body: string) =>
       `<feed><title>t</title><entry><title>Headline</title>${body}</entry></feed>`;
@@ -197,6 +207,8 @@ describe("pictures (#841)", () => {
 
   it("falls back to the first <img> in the body, escaped or in CDATA, made absolute", () => {
     expect(image('<description>&lt;p&gt;Hi &lt;img src=&quot;/pics/1.jpg&quot;&gt;&lt;/p&gt;</description>')).toBe("https://news.example/pics/1.jpg");
+    // A counter's pixel isn't the story's picture (#841's try-out).
+    expect(image('<description><![CDATA[<img src="https://t.example/p.gif" width="1" height="1"><img src="/pics/2.jpg" width="640">]]></description>')).toBe("https://news.example/pics/2.jpg");
     expect(image('<description><![CDATA[<p><img alt="" src="//cdn.example/2.jpg"></p>]]></description>')).toBe("https://cdn.example/2.jpg");
     expect(image('<content:encoded><![CDATA[<img src="https://cdn.example/3.webp">]]></content:encoded>')).toBe("https://cdn.example/3.webp");
   });
