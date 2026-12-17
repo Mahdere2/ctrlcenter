@@ -12,6 +12,7 @@ import {
   WEEK_NAME,
   ambientComingUp,
   ambientWeek,
+  downSinceWords,
   panelName,
   ringArcs,
   ringCounts,
@@ -205,7 +206,7 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
   // row of their own. On a board with little on it the clock has the first
   // row to itself upright, as wide as the screen, and they all go under it.
   const parts = [
-    data.status ? <StatusRing key="ring" apps={apps} /> : null,
+    data.status ? <StatusRing key="ring" apps={apps} now={minute} timezone={timezone} /> : null,
     data.weather ? <Weather key="weather" current={forecast?.current ?? null} place={placeName(location)} units={units} /> : null,
     data.clocks.length > 0 ? <WorldClocks key="zones" clocks={data.clocks} now={minute} home={timezone} /> : null,
   ].filter((part) => part !== null);
@@ -237,11 +238,11 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
   // pin (with none the foot draws nothing), a line for each thing that
   // can't be read (which is set by the clock's size there, #905: it was
   // small print under a clock a third of the screen tall).
-  const offers = offeredApps(apps, data.favorites, data.favoriteIds, hiddenApps).length > 0;
   // The favorites' share (--amb-pins-rest) is the stylesheet's to give
   // back where the page is marked as having nothing pinned: the foot then
   // draws nothing of them (#819: it used to say how to pin some), and the
   // mark is there before the clock is first drawn, so it never resizes.
+  const offers = offeredApps(apps, data.favorites, data.favoriteIds, hiddenApps).length > 0;
   const sizing = bare
     ? ({
         "--amb-beside": parts.length,
@@ -443,14 +444,21 @@ const ARC_CLASS = {
 // the first poll answers: it never shows "all up" before it knows, and
 // arriving, it moves nothing (#883: it pushed the week and the panels down
 // a fifth of the screen). Two lines under it, whatever it says, for the
-// same reason.
-function StatusRing({ apps }: { apps: AppItem[] }) {
+// same reason. Something down is the first thing the screen says (#819:
+// with one of seventeen down the ring was nearly all green, and its words
+// plain, smaller than a panel's): how many are down in the middle, in the
+// colour of down, and the words in it, larger, with since when.
+function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; timezone: string }) {
   const statuses = useStatuses();
   const incidents = useActiveIncidents();
   const monitored = statuses ? apps.filter((a) => statuses.has(a.id)) : [];
   const known = monitored.length > 0;
   const counts = ringCounts(monitored.map((a) => statuses!.get(a.id)!));
-  const down = monitored.filter((a) => isOutage(statuses!.get(a.id)!)).map((a) => a.name);
+  const downApps = monitored.filter((a) => isOutage(statuses!.get(a.id)!));
+  const down = downApps.map((a) => a.name);
+  // Since the first of them went, where the poller marked it.
+  const went = downApps.map((a) => statuses!.get(a.id)!.downSince).filter((t): t is number => typeof t === "number");
+  const since = went.length > 0 ? downSinceWords(Math.min(...went), now, timezone) : null;
   const maintenance = monitored.filter((a) => statuses!.get(a.id)!.maintenance).map((a) => a.name);
   const message = known ? statusMessage(down, monitored.length, maintenance, incidents) : "";
   // When the words name apps, the names and what happened to them, as the
@@ -487,26 +495,41 @@ function StatusRing({ apps }: { apps: AppItem[] }) {
           ))}
         </svg>
         {known && (
-          <p className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-            <span className="text-[length:clamp(1.4rem,calc(4.3*var(--amb-u)),2.9rem)] font-semibold tabular-nums">{counts.up + counts.warning}</span>
+          <p className={`absolute inset-0 flex flex-col items-center justify-center leading-none ${counts.down > 0 ? "text-status-down" : ""}`}>
+            <span className="text-[length:clamp(1.4rem,calc(4.3*var(--amb-u)),2.9rem)] font-semibold tabular-nums">
+              {counts.down > 0 ? counts.down : counts.up + counts.warning}
+            </span>
             {/* As large as the ring holds under its figure (#905: 12px). */}
-            <span data-ambient-up className="mt-[calc(0.4*var(--amb-u))] text-[length:clamp(0.8rem,calc(1.85*var(--amb-u)),1.25rem)] font-medium whitespace-nowrap text-ink-70">
-              of {counts.total} up
+            <span
+              data-ambient-up
+              className={`mt-[calc(0.4*var(--amb-u))] text-[length:clamp(0.8rem,calc(1.85*var(--amb-u)),1.25rem)] whitespace-nowrap ${counts.down > 0 ? "font-semibold" : "font-medium text-ink-70"}`}
+            >
+              {/* "of 17 down" ran past the ring's inside: the count of
+                  them is in the words under it. */}
+              {counts.down > 0 ? "down" : `of ${counts.total} up`}
             </span>
           </p>
         )}
       </div>
-      <p className="max-w-[12.5em] text-[length:clamp(1rem,calc(2.4*var(--amb-u)),1.3rem)] leading-tight font-medium wall:h-[2.5em] wall:w-[12.5em] wall:text-center">
+      {/* Its size is the larger one, whatever it says, so nothing moves when
+          something goes down; what's all right is said at the size it was. */}
+      <p className="max-w-[10.5em] text-[length:clamp(1.15rem,calc(3*var(--amb-u)),1.6rem)] leading-tight wall:h-[2.5em] wall:w-[10.5em] wall:overflow-hidden wall:text-center">
         {/* The words name what's down (#917), in two lines at most: the
             names on a line with what happened to them when they fit, else
-            on one of their own above it, cut short there. */}
+            on one of their own above it, cut short there; and since when,
+            under them, where there's room. */}
         {named ? (
-          <span className="flex flex-wrap gap-x-[0.3em] wall:justify-center">
+          <span className={`flex flex-wrap gap-x-[0.3em] wall:justify-center ${down.length > 0 ? "font-semibold text-status-down" : "text-[0.8em] font-medium"}`}>
             <span className="max-w-full min-w-0 truncate">{named.names}</span>{" "}
             <span className="whitespace-nowrap">{named.verb}</span>
+            {down.length > 0 && since && (
+              <span data-ambient-since className="basis-full text-[0.8em] font-medium whitespace-nowrap text-ink-80">
+                {since}
+              </span>
+            )}
           </span>
         ) : (
-          <span className="line-clamp-2">{message}</span>
+          <span className="line-clamp-2 text-[0.8em] font-medium">{message}</span>
         )}
       </p>
     </div>

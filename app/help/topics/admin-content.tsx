@@ -392,7 +392,9 @@ export function Boards() {
             <strong>A large clock and the date</strong>, always. The
             board&apos;s world clocks sit beside it, then the weather, where
             it has a weather card or the header card, and status as a ring,
-            where it has a status card or the header card. On a tablet on
+            where it has a status card or the header card. When something
+            is down, the ring counts what&apos;s down in red, and names it
+            in red under it, with since when. On a tablet on
             its side they share the clock&apos;s row, a long place name cut
             short to keep it one row; upright, the ring sits across from the
             clock, with the weather and the world clocks under them. With

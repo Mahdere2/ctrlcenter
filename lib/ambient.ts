@@ -9,7 +9,7 @@
 // and tests.
 
 import { DAY_MS, dayKeyAt, eventDayKey, eventOverAt, eventWhen, type CalendarEvent } from "./calendar";
-import { isCalendarDate, isValidTimeZone } from "./datetime";
+import { formatInZone, isCalendarDate, isValidTimeZone } from "./datetime";
 import { formatBytes } from "./format";
 import type { AppStatus } from "./status";
 import type { CurrentWeather } from "./weather";
@@ -757,4 +757,16 @@ export function ringArcs(c: RingCounts, circumference: number, gap = 0): RingArc
     offset += share;
     return arc;
   });
+}
+
+// Since when what's down has been, for the wall to say under it (#819:
+// "Old NAS is down" didn't say since when): the time on the day it went,
+// the day and the time within the week, else the date. `from` is when the
+// first of them went.
+export function downSinceWords(from: number, now: number, timeZone: string): string {
+  const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const time = formatInZone(new Date(from), zone, { hour: "numeric", minute: "2-digit" });
+  if (dayKeyAt(from, zone) === dayKeyAt(now, zone)) return `since ${time}`;
+  if (now - from < 6 * DAY_MS) return `since ${formatInZone(new Date(from), zone, { weekday: "long" })} ${time}`;
+  return `since ${formatInZone(new Date(from), zone, { month: "short", day: "numeric" })}`;
 }

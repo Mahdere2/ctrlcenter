@@ -30,6 +30,11 @@ export type AppStatus = {
   // its first interval. Not recorded, published or alerted on, so pages
   // show it as waiting for its first check.
   pending?: boolean;
+  // When the outage it's in began, as the poller marked it (AppHistory's
+  // downSince): only in /api/status's answer, and only for one that's down
+  // (#819: the wall and the Status page's summary said what was down, not
+  // since when).
+  downSince?: number;
 };
 
 // What a check depends on, as a string: equal signatures mean a stored result

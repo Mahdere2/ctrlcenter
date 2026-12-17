@@ -101,6 +101,18 @@ describe("GET /api/status", () => {
     expect(checkApp).not.toHaveBeenCalled();
   });
 
+  // #819: the wall and the Status page said what was down, not since when.
+  it("says since when an app that's down has been, as the poller marked it", async () => {
+    const { recordResults } = await import("@/lib/status-history/store");
+    const went = Date.now() - 30 * 60_000;
+    recordResults([{ id: "public-app", up: false, status: 503, ms: 99 }], went);
+    const at = Date.now() - 60_000;
+    pollerRound(at);
+    const body = await (await GET(request("/api/status"))).json();
+    expect(body.results).toEqual([{ id: "public-app", up: false, status: 503, ms: 99, downSince: went }]);
+    recordResults([{ id: "public-app", up: true, status: 200, ms: 9 }], at);
+  });
+
   it("probes on demand when the poller's round is out of date", async () => {
     // Older than two default (5 min) intervals plus slack: the poller stalled.
     pollerRound(Date.now() - 12 * 60_000);

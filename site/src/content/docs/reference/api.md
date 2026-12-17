@@ -34,12 +34,12 @@ A new token lasts 90 days unless you choose otherwise when you make it. For some
   "checkedAt": 1796688000000,
   "results": [
     { "id": "85b49535-e829-4356-8685-fef57bbeab56", "up": true, "status": 200, "ms": 41 },
-    { "id": "0079e6d2-da5d-406f-a206-08b422d5e7f6", "up": false, "status": null, "ms": 5002, "reason": "Timed out after 5s" }
+    { "id": "0079e6d2-da5d-406f-a206-08b422d5e7f6", "up": false, "status": null, "ms": 5002, "reason": "Timed out after 5s", "downSince": 1796684400000 }
   ]
 }
 ```
 
-`checkedAt` is in milliseconds. `id` matches the one in `/api/apps`.
+`checkedAt` is in milliseconds. `id` matches the one in `/api/apps`. An app that's down has `downSince`, when its outage began, in milliseconds, once the background check has seen it go down.
 
 ## In Home Assistant
 

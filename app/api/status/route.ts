@@ -3,7 +3,9 @@ import { readConfigInternal } from "@/lib/config";
 import { viewerOf } from "@/lib/api-auth";
 import { visibleTo } from "@/lib/visibility";
 import { currentStatuses } from "@/lib/status-current";
-import type { StatusResponse } from "@/lib/status";
+import { loadHistory } from "@/lib/status-history";
+import { currentOutageStart } from "@/lib/status-history/store";
+import { isOutage, type StatusResponse } from "@/lib/status";
 import { monitoredApps } from "@/lib/schema";
 
 // Public endpoint (not behind the admin proxy) the dashboard polls to render
@@ -45,11 +47,17 @@ export async function GET(request: NextRequest) {
   for (const [id, at] of current.checkedAt) if (ids.has(id)) checkedAt = Math.min(checkedAt, at);
   if (current.probedAt !== null) checkedAt = Math.min(checkedAt, current.probedAt);
 
+  // The poller's marks, read from disk where it hasn't run yet.
+  if ([...current.results.values()].some((r) => ids.has(r.id) && isOutage(r))) await loadHistory().catch(() => undefined);
   const body: StatusResponse = {
     checkedAt,
     results: apps.flatMap((a) => {
       const r = current.results.get(a.id);
-      return r && ids.has(a.id) ? [r] : [];
+      if (!r || !ids.has(a.id)) return [];
+      // Since when, for one that's down: what the history read gives the
+      // same callers already (#819).
+      const since = isOutage(r) ? currentOutageStart(a.id) : null;
+      return [since !== null ? { ...r, downSince: since } : r];
     }),
   };
   return NextResponse.json(body, { headers: NO_SHARED_CACHE });

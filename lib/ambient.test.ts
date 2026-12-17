@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  downSinceWords,
   AMBIENT_COMING_UP,
   AMBIENT_DAY_EVENTS,
   AMBIENT_FORMS,
@@ -765,5 +766,18 @@ describe("an all-day event on the ambient week", () => {
     const at7pm = Date.parse("2026-12-08T01:00:00Z");
     const week = ambientWeek([bins], at7pm, "America/Chicago");
     expect(week[0].events.map((e) => e.summary)).toEqual(["Bins"]);
+  });
+});
+
+// #819: the wall said what was down, not since when.
+describe("since when what's down has been", () => {
+  const now = Date.parse("2026-12-17T18:00:00Z"); // noon in Chicago, a Thursday
+  const tz = "America/Chicago";
+  it("says the time on the day, the day within the week, and else the date", () => {
+    expect(downSinceWords(Date.parse("2026-12-17T12:17:00Z"), now, tz)).toMatch(/^since 6:17\sAM$/);
+    expect(downSinceWords(Date.parse("2026-12-15T12:17:00Z"), now, tz)).toMatch(/^since Tuesday 6:17\sAM$/);
+    expect(downSinceWords(Date.parse("2026-12-01T12:17:00Z"), now, tz)).toBe("since Dec 1");
+    // Late last night is yesterday, on the wall's own clock.
+    expect(downSinceWords(Date.parse("2026-12-17T05:30:00Z"), now, tz)).toMatch(/^since Wednesday 11:30\sPM$/);
   });
 });

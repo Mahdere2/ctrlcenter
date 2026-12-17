@@ -86,15 +86,32 @@ describe("Ambient", () => {
   });
 
   it("shows status as a ring, with what's down named", () => {
+    // #819: with one of seventeen down, the ring read as all green: how
+    // many are down is in its middle, in the colour of down.
     render(<Ambient data={data()} apps={APPS} />);
-    expect(screen.getByText("3")).toBeTruthy();
-    expect(screen.getByText("of 4 up")).toBeTruthy();
+    expect(screen.getByText("1")).toBeTruthy();
+    expect(screen.getByText("down").parentElement!.className).toContain("text-status-down");
     // The latest ring's words.
     const words = () => [...document.querySelectorAll("[data-ambient-ring] > p:last-child")].at(-1)!.textContent;
     expect(words()).toBe("Old NAS is down");
     statuses.map.set("plex", down);
     render(<Ambient data={data()} apps={APPS} />);
     expect(words()).toBe("Plex and Old NAS are down");
+    // With nothing down, how many are up.
+    cleanup();
+    statuses.map = new Map([["plex", { up: true, status: 200, ms: 5 }]]);
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(screen.getByText("of 1 up")).toBeTruthy();
+  });
+
+  // #819: "Old NAS is down" didn't say since when.
+  it("says since when what's down has been", () => {
+    statuses.map.set("nas", { ...down, downSince: NOW - 2 * 3_600_000 });
+    statuses.map.set("plex", { ...down, downSince: NOW - 30 * 60_000 });
+    render(<Ambient data={data()} apps={APPS} />);
+    const since = document.querySelector("[data-ambient-since]")!;
+    // From the first of them to go, on the wall's clock (Chicago's).
+    expect(since.textContent).toMatch(/^since 8:00\s?AM$/);
   });
 
   // #767: an incident in force is the ring's headline while nothing is down.

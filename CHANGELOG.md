@@ -82,6 +82,10 @@ here.
 
 ### Changed
 
+- **Something down is the first thing the wall screen says.** With one app
+  of seventeen down, the status ring was nearly all green and its words
+  plain and small. Now the ring counts what's down, in red, in its middle,
+  and names it in red under it, larger. (#819)
 - **Deluge's errored torrents are amber**, worth a look, as qBittorrent's
   are, rather than red. (#1131)
 - **A blocked port says what it means, and what to change where you can**: the
@@ -106,6 +110,10 @@ here.
 
 ### Fixed
 
+- **The wall screen says since when something is down**: "Old NAS is
+  down", then "since 6:17 AM", or the day for an outage that began on an
+  earlier one. For anyone reading `/api/status`, an app that's down now
+  has `downSince`, when its outage began. (#819)
 - **A held wall screen says so.** A tap on a headline, a day or a card
   holds what's on show, and only the Hold button, in its corner, used to
   change. The screen now says "Held for two minutes · tap to let go" under
