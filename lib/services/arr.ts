@@ -689,9 +689,19 @@ export type ArrComingItem = {
   // series' TheTVDB id or the film's TMDB id, which every *arr names it
   // by, else its title and year; an episode by its season and number too.
   same: string;
+  // An episode's series, as `same` names it, and its season and number:
+  // the page makes a show's episodes on one day one card.
+  series?: string;
+  season?: number;
+  episode?: number;
 };
 
-export const ARR_COMING_CAP = 24;
+// What one *arr gives the page at most: a busy week of television whole
+// (#840's try-out: 150 episodes stopped at 24), and three months of films.
+export const SONARR_COMING_CAP = 500;
+export const RADARR_COMING_CAP = 200;
+// With `includeSeries`, Sonarr sends each episode with its whole series.
+const COMING_MAX_BYTES = 16 * 1024 * 1024;
 export const SONARR_COMING_DAYS = 7;
 export const RADARR_COMING_DAYS = 90;
 // An episode that aired in the last day is still this week's news.
@@ -738,11 +748,13 @@ export function mapSonarrComing(raw: unknown): ArrComingItem[] {
           at,
           image: posterId(e.seriesId ?? e.series?.id, e.series?.images),
           same: `${series}\n${code || `${titleKey(title)}\n${at ?? ""}`}`,
+          series,
+          ...(code ? { season: e.seasonNumber, episode: e.episodeNumber } : {}),
         },
       ];
     })
     .sort(byAtAsc)
-    .slice(0, ARR_COMING_CAP);
+    .slice(0, SONARR_COMING_CAP);
 }
 
 export function mapRadarrComing(raw: unknown, now = Date.now()): ArrComingItem[] {
@@ -779,14 +791,20 @@ export function mapRadarrComing(raw: unknown, now = Date.now()): ArrComingItem[]
       ];
     })
     .sort(byAtAsc)
-    .slice(0, ARR_COMING_CAP);
+    .slice(0, RADARR_COMING_CAP);
 }
 
 export async function getArrComing(kind: ArrKind, cfg: ArrConfig, now = Date.now()): Promise<ArrComingItem[]> {
   const start = encodeURIComponent(new Date(now - COMING_BACK_MS).toISOString());
   const days = kind === "sonarr" ? SONARR_COMING_DAYS : RADARR_COMING_DAYS;
   const end = encodeURIComponent(new Date(now + days * 86_400_000).toISOString());
-  const raw = await arrJson<unknown>(kind, cfg, `/api/v3/calendar?start=${start}&end=${end}${kind === "sonarr" ? "&includeSeries=true" : ""}`);
+  const { res, text: body } = await serviceRequest(
+    `${serviceBase(cfg.url)}/api/v3/calendar?start=${start}&end=${end}${kind === "sonarr" ? "&includeSeries=true" : ""}`,
+    { headers: { "X-Api-Key": cfg.apiKey } },
+    COMING_MAX_BYTES
+  );
+  throwForStatus(res, { 401: "Invalid API key" });
+  const raw = parseJson<unknown>(body);
   return kind === "sonarr" ? mapSonarrComing(raw) : mapRadarrComing(raw, now);
 }
 

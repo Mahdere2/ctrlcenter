@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { startFakeServices, FAKE_KEY } from "../scripts/fake-services.mjs";
 import { integrationSchema, mediaSchema, settingsSchema, type Integration } from "./schema";
-import { canSeeMedia, fetchPoster, forgetMedia, mediaFeeds, mediaForViewer, mediaRows, posterRef, readMediaPage } from "./media";
+import { canSeeMedia, fetchPoster, forgetMedia, MEDIA_ROW_CAP, mediaFeeds, mediaForViewer, mediaRows, posterRef, readMediaPage } from "./media";
 import { forgetPlexReadings, mapPlexShelf } from "./services/plex";
 import { mapJellyfinShelf } from "./services/jellyfin";
 import { mapRadarrComing, mapSonarrComing, posterId } from "./services/arr";
@@ -181,6 +181,75 @@ describe("two *arrs of a kind", () => {
   });
 });
 
+// A week of television (#840's try-out): 150 episodes stopped at 24, today's
+// and tomorrow's, with nothing to say there were more.
+describe("this week on TV", () => {
+  const NOW = Date.parse("2026-12-17T12:00:00Z");
+  const HOUR = 3_600_000;
+  const reading = (items: unknown[]) => ({ feeds: { sonarr: { ok: true, items } }, posters: new Map() }) as unknown as Parameters<typeof mediaRows>[1];
+  const feeds = [integration({ id: "sonarr", type: "sonarr" })] as Parameters<typeof mediaRows>[0];
+  const episode = (show: number, s: number, e: number, at: number) => ({
+    id: show * 1000 + s * 100 + e,
+    airDateUtc: new Date(at).toISOString(),
+    seasonNumber: s,
+    episodeNumber: e,
+    title: `Episode ${e}`,
+    series: { id: show, title: `Show ${show}`, tvdbId: show, images: [{ coverType: "poster" }] },
+  });
+  it("makes a show's episodes on one day one card, at the first one's time", () => {
+    const at = NOW + 6 * HOUR;
+    const raw = [
+      // A season out at once.
+      ...[1, 2, 3].map((e) => episode(1, 2, e, at)),
+      // Two back to back, and the next on another day.
+      episode(2, 1, 4, at + HOUR),
+      episode(2, 1, 5, at + 2 * HOUR),
+      episode(2, 1, 6, at + 25 * HOUR),
+      // One across seasons.
+      episode(3, 1, 10, at + 3 * HOUR),
+      episode(3, 2, 1, at + 4 * HOUR),
+    ];
+    const page = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "UTC");
+    expect(page.episodes.cards.map((c) => [c.name, c.detail, c.at])).toEqual([
+      ["Show 1", "3 episodes · S02E01–E03", at],
+      ["Show 2", "2 episodes · S01E04–E05", at + HOUR],
+      ["Show 3", "2 episodes · S01E10–S02E01", at + 3 * HOUR],
+      ["Show 2", "S01E06 · Episode 6", at + 25 * HOUR],
+    ]);
+    expect(new Set(page.episodes.cards.map((c) => c.key)).size).toBe(4);
+    expect(page.episodes.more).toBe(0);
+  });
+  it("goes by the site's days: late in its evening is that day, not UTC's next", () => {
+    // 6, 9 and 11 PM in New York, either side of UTC's midnight.
+    const raw = [episode(1, 1, 1, Date.parse("2026-12-17T23:00:00Z")), episode(1, 1, 2, Date.parse("2026-12-18T02:00:00Z")), episode(1, 1, 3, Date.parse("2026-12-18T04:00:00Z"))];
+    const york = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "America/New_York");
+    expect(york.episodes.cards.map((c) => c.detail)).toEqual(["3 episodes · S01E01–E03"]);
+    const utc = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "UTC");
+    expect(utc.episodes.cards.map((c) => c.detail)).toEqual(["S01E01 · Episode 1", "2 episodes · S01E02–E03"]);
+  });
+  const DAY = 24 * HOUR;
+  // Ten shows every night of the week, and eight seasons out at once.
+  const busy = [
+    ...Array.from({ length: 70 }, (_, i) => episode(1 + (i % 10), 1, 1 + Math.floor(i / 10), NOW + 8 * HOUR + Math.floor(i / 10) * DAY + (i % 10) * 60_000)),
+    ...Array.from({ length: 80 }, (_, i) => episode(100 + (i % 8), 1, 1 + Math.floor(i / 8), NOW + (1 + (i % 8) * 0.8) * DAY)),
+  ];
+  it("reads a busy week whole: 150 episodes, to the week's last day", () => {
+    const listed = mapSonarrComing(busy);
+    expect(listed).toHaveLength(150);
+    const page = mediaRows(feeds, reading(listed), NOW, "UTC");
+    expect(page.episodes.cards).toHaveLength(78);
+    expect(page.episodes.more).toBe(0);
+    expect(Math.max(...page.episodes.cards.map((c) => c.at ?? 0))).toBeGreaterThan(NOW + 6 * DAY);
+  });
+  it("says how many episodes are past what it shows, when there are more still", () => {
+    // Thirty shows every night.
+    const raw = Array.from({ length: 210 }, (_, i) => episode(1 + (i % 30), 1, 1 + Math.floor(i / 30), NOW + 8 * HOUR + Math.floor(i / 30) * DAY + (i % 30) * 60_000));
+    const page = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "UTC");
+    expect(page.episodes.cards).toHaveLength(MEDIA_ROW_CAP);
+    expect(page.episodes.more).toBe(210 - MEDIA_ROW_CAP);
+  });
+});
+
 describe("against the sample services", () => {
   let server: { base: string; close: () => Promise<void> };
   let integrations: Integration[];
@@ -210,6 +279,8 @@ describe("against the sample services", () => {
     expect(page.recent.cards.filter((c) => c.name === "Severance")).toHaveLength(1);
     // Nothing to listen to on a page of what's new to watch.
     expect(page.recent.cards.map((c) => c.name)).not.toContain("Romance");
+    // A season out at once is one card.
+    expect(page.episodes.cards.filter((c) => c.name === "Shōgun")).toEqual([expect.objectContaining({ detail: "3 episodes · S01E05–E07" })]);
     // This week only, soonest first.
     const week = page.episodes.cards.map((c) => c.at ?? 0);
     expect(week.length).toBeGreaterThan(2);

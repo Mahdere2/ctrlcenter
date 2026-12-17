@@ -15,6 +15,7 @@ import { isMediaSource } from "./schema";
 import { swrCache } from "./swr-cache";
 import { globalSingleton } from "./singleton";
 import { log, errorReason } from "./log";
+import { dayKeyAt } from "./calendar";
 import { isServiceConfigured } from "./services/registry";
 import { resolveIntegration } from "./services/resolve";
 import { SERVICE_META } from "./services/ids";
@@ -54,6 +55,9 @@ export type MediaCard = {
 
 export type MediaRow = {
   cards: MediaCard[];
+  // What there was past the cards shown: episodes in This week on TV,
+  // else cards.
+  more: number;
   // Whether anything the admin chose feeds this row at all.
   fed: boolean;
   // Whether a source of it couldn't be read, and had nothing from before.
@@ -66,7 +70,11 @@ export type MediaPage = { recent: MediaRow; episodes: MediaRow; movies: MediaRow
 // kind, and the image as that integration named it.
 export type PosterRef = { integration: string; type: MediaSource; ref: string };
 
-export const MEDIA_ROW_CAP = 24;
+// The most cards a row shows; past them, it says how many more there are.
+// A busy week of television is read whole, and with a show's episodes on a
+// day one card, a heavy household's week fits: ten shows every night and
+// eight seasons out at once (#840's try-out stopped at 24).
+export const MEDIA_ROW_CAP = 100;
 // How long a reading is kept before the next visit reads again: the page
 // is open to people who aren't admins, so a stream of visits never becomes
 // a stream of requests to the media servers.
@@ -151,8 +159,21 @@ async function reading(feeds: readonly MediaFeed[]): Promise<Reading> {
 
 const label = (type: MediaSource) => SERVICE_META[type].label;
 
-// The page's rows from what the feeds said.
-export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.now()): MediaPage {
+// "S02E03–E05", or "S01E10–S02E01" across seasons: the first and the last
+// of a show's episodes on a day, by their numbers.
+function episodeRange(items: readonly ArrComingItem[]): string {
+  const numbered = items.filter((i) => i.season !== undefined && i.episode !== undefined);
+  if (numbered.length !== items.length || numbered.length < 2) return "";
+  numbered.sort((a, b) => a.season! - b.season! || a.episode! - b.episode!);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const [first, last] = [numbered[0], numbered[numbered.length - 1]];
+  const from = `S${pad(first.season!)}E${pad(first.episode!)}`;
+  return last.season === first.season ? `${from}–E${pad(last.episode!)}` : `${from}–S${pad(last.season!)}E${pad(last.episode!)}`;
+}
+
+// The page's rows from what the feeds said. `zone` is the site's: a
+// show's episodes on one of its days are one card.
+export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.now(), zone = "UTC"): MediaPage {
   const poster = (f: MediaFeed, image: string | null) => (image === null ? null : posterHref(posterToken(f, image)));
   const of = (types: MediaSource[]) => feeds.filter((f) => types.includes(f.type));
 
@@ -196,56 +217,86 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
   // one card, by which one it is rather than how each writes it: at the
   // sooner of their times, with the fuller of their details ("S01E04 ·
   // The Hollow" over a "S01E04" not yet named), and the first poster.
-  const coming = (types: MediaSource[]): MediaCard[] => {
-    const cards = new Map<string, MediaCard>();
+  type Coming = { card: MediaCard; item: ArrComingItem };
+  const coming = (types: MediaSource[]): Coming[] => {
+    const cards = new Map<string, Coming>();
     for (const f of of(types)) {
       for (const i of r.feeds[f.id]?.items ?? []) {
         const item = i as ArrComingItem;
         if (item.at !== null && item.at < now - 86_400_000) continue;
         const had = cards.get(item.same);
         if (had) {
-          if (item.at !== null && (had.at === null || item.at < had.at)) {
-            had.at = item.at;
-            if (item.release) had.release = item.release;
+          const { card } = had;
+          if (item.at !== null && (card.at === null || item.at < card.at)) {
+            card.at = item.at;
+            if (item.release) card.release = item.release;
           }
-          if (item.detail.length > had.detail.length) had.detail = item.detail;
-          had.poster ??= poster(f, item.image);
+          if (item.detail.length > card.detail.length) card.detail = item.detail;
+          card.poster ??= poster(f, item.image);
           continue;
         }
         cards.set(item.same, {
-          key: sealed(`${f.id}\n${item.id}`, 16),
-          kind: f.type === "sonarr" ? "episode" : "movie",
-          name: item.name,
-          year: item.year,
-          detail: item.detail,
-          at: item.at,
-          ...(item.release ? { release: item.release } : {}),
-          poster: poster(f, item.image),
+          item,
+          card: {
+            key: sealed(`${f.id}\n${item.id}`, 16),
+            kind: f.type === "sonarr" ? "episode" : "movie",
+            name: item.name,
+            year: item.year,
+            detail: item.detail,
+            at: item.at,
+            ...(item.release ? { release: item.release } : {}),
+            poster: poster(f, item.image),
+          },
         });
       }
     }
-    return [...cards.values()].sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
+    return [...cards.values()].sort((a, b) => (a.card.at ?? Infinity) - (b.card.at ?? Infinity));
   };
 
-  const row = (types: MediaSource[], cards: MediaCard[]): MediaRow => {
+  // This week on TV: a show's episodes on one day are one card, at the
+  // first one's time ("3 episodes · S02E03–E05"), as Recently added's "2
+  // new episodes": a season out at once, or two back to back, is one
+  // poster, not a row of the same one.
+  const days = new Map<string, Coming[]>();
+  for (const c of coming(["sonarr"])) {
+    const day = `${c.item.series ?? c.item.same}\n${c.card.at === null ? "" : dayKeyAt(c.card.at, zone)}`;
+    days.set(day, [...(days.get(day) ?? []), c]);
+  }
+  const episodes = [...days.entries()].map(([day, group]): { card: MediaCard; count: number } => {
+    if (group.length === 1) return { card: group[0].card, count: 1 };
+    const range = episodeRange(group.map((g) => g.item));
+    return {
+      card: {
+        ...group[0].card,
+        key: sealed(`episodes\n${day}`, 16),
+        detail: [`${group.length} episodes`, range].filter(Boolean).join(" · "),
+        poster: group.find((g) => g.card.poster)?.card.poster ?? null,
+      },
+      count: group.length,
+    };
+  });
+
+  const row = (types: MediaSource[], counted: { card: MediaCard; count: number }[]): MediaRow => {
     const fs = of(types);
     return {
-      cards: cards.slice(0, MEDIA_ROW_CAP),
+      cards: counted.slice(0, MEDIA_ROW_CAP).map((c) => c.card),
+      more: counted.slice(MEDIA_ROW_CAP).reduce((n, c) => n + c.count, 0),
       fed: fs.length > 0,
-      unread: cards.length === 0 && fs.some((f) => r.feeds[f.id]?.ok === false),
+      unread: counted.length === 0 && fs.some((f) => r.feeds[f.id]?.ok === false),
     };
   };
+  const one = (card: MediaCard) => ({ card, count: 1 });
   return {
-    recent: row(["plex", "jellyfin"], recent),
-    episodes: row(["sonarr"], coming(["sonarr"])),
-    movies: row(["radarr"], coming(["radarr"])),
+    recent: row(["plex", "jellyfin"], recent.map(one)),
+    episodes: row(["sonarr"], episodes),
+    movies: row(["radarr"], coming(["radarr"]).map((c) => one(c.card))),
   };
 }
 
-// The page, read through the cache.
-export async function readMediaPage(media: MediaSettings, integrations: readonly Integration[]): Promise<MediaPage> {
+// The page, read through the cache. `zone` is the site's time zone.
+export async function readMediaPage(media: MediaSettings, integrations: readonly Integration[], opts: { zone?: string } = {}): Promise<MediaPage> {
   const feeds = mediaFeeds(media, integrations);
-  return mediaRows(feeds, await reading(feeds));
+  return mediaRows(feeds, await reading(feeds), Date.now(), opts.zone);
 }
 
 // --- Posters ---

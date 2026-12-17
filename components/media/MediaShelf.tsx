@@ -18,12 +18,16 @@ export default function MediaShelf({
   kind,
   cards,
   empty,
+  more = null,
 }: {
   title: string;
   kind: ShelfKind;
   cards: MediaCard[];
   // What it says when there's nothing in it.
   empty: string;
+  // What it says of what's past its cards: "And 12 more episodes this
+  // week."
+  more?: string | null;
 }) {
   const heading = useId();
   // One clock for the row, for its "tomorrow" and "yesterday".
@@ -54,6 +58,7 @@ export default function MediaShelf({
           </ul>
         </div>
       )}
+      {more && <p className="text-sm text-ink-60">{more}</p>}
     </section>
   );
 }

@@ -11,11 +11,12 @@ import MediaShelf, { type ShelfKind } from "@/components/media/MediaShelf";
 // null when the page is off, which only an admin is shown (anyone else is
 // told it isn't there, by the route).
 export default function MediaPage({ rows, isAdmin, bar }: { rows: MediaRows | null; isAdmin: boolean; bar: ReactNode }) {
-  const shelves: { row: MediaRow; title: string; kind: ShelfKind; empty: string }[] = rows
+  const s = (n: number) => (n === 1 ? "" : "s");
+  const shelves: { row: MediaRow; title: string; kind: ShelfKind; empty: string; more: (n: number) => string }[] = rows
     ? [
-        { row: rows.recent, title: "Recently added", kind: "added", empty: "Nothing new yet." },
-        { row: rows.episodes, title: "This week on TV", kind: "airs", empty: "No episodes this week." },
-        { row: rows.movies, title: "Coming soon", kind: "out", empty: "No films on the way." },
+        { row: rows.recent, title: "Recently added", kind: "added", empty: "Nothing new yet.", more: (n) => `And ${n} more.` },
+        { row: rows.episodes, title: "This week on TV", kind: "airs", empty: "No episodes this week.", more: (n) => `And ${n} more episode${s(n)} this week.` },
+        { row: rows.movies, title: "Coming soon", kind: "out", empty: "No films on the way.", more: (n) => `And ${n} more film${s(n)} to come.` },
       ]
     : [];
   const fed = shelves.filter((s) => s.row.fed);
@@ -53,7 +54,14 @@ export default function MediaPage({ rows, isAdmin, bar }: { rows: MediaRows | nu
           </p>
         ) : (
           fed.map((s) => (
-            <MediaShelf key={s.kind} title={s.title} kind={s.kind} cards={s.row.cards} empty={s.row.unread ? "Can't be read just now. Try again later." : s.empty} />
+            <MediaShelf
+              key={s.kind}
+              title={s.title}
+              kind={s.kind}
+              cards={s.row.cards}
+              empty={s.row.unread ? "Can't be read just now. Try again later." : s.empty}
+              more={s.row.more > 0 ? s.more(s.row.more) : null}
+            />
           ))
         )}
       </main>
@@ -69,6 +77,6 @@ export async function MediaRoutePage({ pub, bar }: { pub: PublicConfig; bar: Rea
   const { settings, integrations } = await readConfigInternal();
   const open = canSeeMedia(settings.media, pub.viewer);
   if (!open && !pub.isAdmin) notFound();
-  const rows = open ? await readMediaPage(settings.media, integrations) : null;
+  const rows = open ? await readMediaPage(settings.media, integrations, { zone: settings.timezone }) : null;
   return <MediaPage rows={rows} isAdmin={pub.isAdmin} bar={bar} />;
 }

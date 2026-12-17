@@ -99,16 +99,25 @@ const SERIES_YEARS = [2022, 2021, 2022, 2024, 2022, 2025, 2023, 2023];
 function sonarr(path, now) {
   if (path.startsWith("/api/v3/calendar")) {
     // As far ahead as asked: the card reads two weeks, the Media page one.
+    // On the half hour, as a real one's air times are, so two Sonarrs
+    // answer alike.
     const end = Date.parse(new URL(path, "http://x").searchParams.get("end") ?? "");
-    return SERIES.map((title, i) => ({
-      id: 500 + i,
-      seriesId: 10 + i,
-      airDateUtc: iso(now + (i * 37 + 5) * HOUR),
-      seasonNumber: 1 + (i % 3),
-      episodeNumber: 2 + i,
-      title: `Episode ${2 + i}`,
-      series: { id: 10 + i, title, titleSlug: slug(title), year: SERIES_YEARS[i], images: cover() },
-    })).filter((e) => !(Date.parse(e.airDateUtc) > end));
+    const airs = (hours) => iso(Math.round((now + hours * HOUR) / (30 * MIN)) * 30 * MIN);
+    return SERIES.flatMap((title, i) => {
+      const first = {
+        id: 500 + i,
+        seriesId: 10 + i,
+        airDateUtc: airs(i * 37 + 5),
+        seasonNumber: 1 + (i % 3),
+        episodeNumber: 2 + i,
+        title: `Episode ${2 + i}`,
+        series: { id: 10 + i, title, titleSlug: slug(title), year: SERIES_YEARS[i], tvdbId: 70_000 + i, images: cover() },
+      };
+      // A season out at once (#840): Shōgun's next two with the first, one
+      // card for the three on the Media page.
+      const rest = i === 3 ? [1, 2].map((n) => ({ ...first, id: 600 + n, episodeNumber: first.episodeNumber + n, title: `Episode ${first.episodeNumber + n}` })) : [];
+      return [first, ...rest];
+    }).filter((e) => !(Date.parse(e.airDateUtc) > end));
   }
   if (path.startsWith("/api/v3/history")) {
     const events = ["downloadFolderImported", "grabbed", "episodeFileRenamed", "grabbed", "downloadFolderImported"];
