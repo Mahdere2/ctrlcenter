@@ -87,7 +87,6 @@ fresh(integrations);
 const seconds = (ms) => (ms < 60_000 ? `every ${ms / 1000} seconds` : ms === 60_000 ? "once a minute" : `every ${ms / 60_000} minutes`);
 // A command's option, which Markdown would turn into a dash.
 const options = (text) => text.replace(/(?<=^|\s)--[a-z-]+/g, "`$&`");
-const variable = (id, what) => `${id.toUpperCase()}_${what}`;
 
 // Whether a lighter integration was checked against the real service
 // (scripts/real-service.mjs), from its recording in lib/services/catalog/checked/,
@@ -165,9 +164,11 @@ function integrationPage(id) {
   }
 
   const yaml = [`integrations:`, `  - id: ${id}`, `    type: ${id}`, `    url: "${m.placeholder}"`];
-  if (m.credentials === "apiKey") yaml.push(`    apiKey: "\${${variable(id, "KEY")}}"`);
+  // The variable the form suggests for it, named as the form names it.
+  const secret = app.envVariableExample(m.label, id, m.credentials);
+  if (m.credentials === "apiKey") yaml.push(`    apiKey: "\${${secret}}"`);
   if (m.keyUserHint) yaml.push(`    username: ${m.keyUserPlaceholder ?? "truenas_admin"}`);
-  if (m.credentials === "userPass") yaml.push(`    username: ${m.usernameLabel === "Email" ? "ctrlcenter@example.com" : id === "glances" ? "glances" : "ctrlcenter"}`, `    password: "\${${variable(id, "PASS")}}"`);
+  if (m.credentials === "userPass") yaml.push(`    username: ${m.usernameLabel === "Email" ? "ctrlcenter@example.com" : id === "glances" ? "glances" : "ctrlcenter"}`, `    password: "\${${secret}}"`);
   if (m.alertConditions?.length) yaml.push(`    alertOn: [${m.alertConditions.map((c) => c.id).join(", ")}]`);
   out.push("## In config.yaml", "", "```yaml title=\"config.yaml\"", ...yaml, "```", "");
   if (m.credentials !== "none") {

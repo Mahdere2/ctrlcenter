@@ -513,7 +513,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
       {
         id: "backup",
         label: "A backup fails",
-        hint: "A backup task that failed in the last day, those that failed before you turn this on included. Each is sent once and over a day after it failed: a later backup that succeeds doesn't clear it, as Proxmox VE doesn't say it was the same job. One that ends with warnings isn't a failure.",
+        hint: "A backup task that failed in the last day, those that failed before you turn this on included. Each is sent once, and dropped a day after it failed: a later backup that succeeds doesn't clear it, as Proxmox VE doesn't say it was the same job. One that ends with warnings isn't a failure.",
       },
     ],
   },

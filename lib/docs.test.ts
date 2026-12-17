@@ -106,6 +106,15 @@ describe("the documentation (#856)", () => {
     if (heading) expect(headings).toContain(heading);
   });
 
+  // #651's try-out: an integration's page suggested ${PROXMOX_KEY} where
+  // its form says ${PROXMOX_VE_KEY}. The pages name it with the form's own
+  // function.
+  it("suggests the variable for a secret that the form does", () => {
+    const generate = fs.readFileSync(path.join(process.cwd(), "site", "scripts", "generate.mjs"), "utf8");
+    expect(generate).toMatch(/app\.envVariableExample\(m\.label, id, m\.credentials\)/);
+    expect(generate).not.toMatch(/toUpperCase\(\)\}_\$\{what\}/);
+  });
+
   it("has no notes for an integration there isn't", async () => {
     const { SERVICE_META } = await import("./services/ids");
     const noted = files(path.join(DOCS_SRC, "notes", "integrations"), /\.md$/).map((f) => path.basename(f, ".md"));

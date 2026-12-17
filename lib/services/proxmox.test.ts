@@ -9,6 +9,7 @@ vi.mock("./http", async (importOriginal) => {
 });
 
 import { FAKE_KEY, PROXMOX_TOKEN, proxmoxAnswer, startFakeServices } from "../../scripts/fake-services.mjs";
+import { SERVICE_META } from "./ids";
 import {
   GIVE_AUDITOR,
   INVALID_TOKEN,
@@ -88,6 +89,16 @@ const task = (type: string, id: string, endtime: number, status: string, node = 
   starttime: endtime - 60,
   endtime,
   status,
+});
+
+// #651's try-out: "Each is sent once and over a day after it failed" read
+// as if it were sent a day later.
+describe("the backup alert's switch", () => {
+  it("says it's sent once, and dropped a day after the failure", () => {
+    const hint = SERVICE_META.proxmox.alertConditions?.find((c) => c.id === "backup")?.hint ?? "";
+    expect(hint).toMatch(/Each is sent once, and dropped a day after it failed/);
+    expect(hint).not.toMatch(/over a day after/);
+  });
 });
 
 describe("the token", () => {

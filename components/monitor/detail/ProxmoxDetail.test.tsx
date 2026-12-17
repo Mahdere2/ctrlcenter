@@ -210,7 +210,30 @@ describe("ProxmoxDetail (#651)", () => {
     expect(screen.getByText("The token can't read its status: quorum isn't watched").className).toContain("text-status-warning");
     expect(within(section("VMs and containers")).getByText("The token can't read the VMs and containers: give it PVEAuditor.")).toBeTruthy();
     expect(within(section("Backups")).getByText("The token can't read the nodes' tasks: give it PVEAuditor.")).toBeTruthy();
-    expect(screen.queryByText("No VMs or containers yet.")).toBeNull();
+    expect(screen.queryByText(/^No VMs or containers/)).toBeNull();
+  });
+
+  // #651's try-out: "No backups in the last day." / "None." / "No VMs or
+  // containers yet." Each says what there's none of, and where or when.
+  it("says each empty list the same way, and what it's of", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(
+      data({
+        backups: [],
+        backupCount: 0,
+        failedTasks: [],
+        failedTaskCount: 0,
+        storages: [],
+        storageCount: 0,
+        guestList: [],
+        guests: { running: 0, total: 0, vms: 0, vmsRunning: 0, containers: 0, containersRunning: 0, templates: 2 },
+      })
+    );
+    expect(within(section("Backups")).getByText("No backups in the last day.")).toBeTruthy();
+    expect(within(section("Failed tasks")).getByText("No tasks failed in the last 14 days.")).toBeTruthy();
+    expect(within(section("Storage")).getByText("No storages in this cluster.")).toBeTruthy();
+    expect(within(section("VMs and containers")).getByText("No VMs or containers in this cluster, only 2 templates.")).toBeTruthy();
+    expect(screen.getByText("No backups in the last day", { selector: "span" })).toBeTruthy();
   });
 
   it("says an offline node's backups weren't read, and a node on its own", () => {

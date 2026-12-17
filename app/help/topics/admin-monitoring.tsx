@@ -938,7 +938,7 @@ export function Alerts() {
             goes offline, a guest fails under HA (the HA manager puts it in
             its error state), a storage is over 90% full (cleared under
             88%), or a backup task fails (each failed task is sent once,
-            and is over a day after it failed: a later backup that succeeds
+            and dropped a day after it failed: a later backup that succeeds
             doesn&apos;t clear it). What&apos;s already wrong
             when you turn a switch on is sent too. A guest you stop yourself
             says nothing.

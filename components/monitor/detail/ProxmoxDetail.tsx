@@ -258,6 +258,10 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
           unreadBackups.every((n) => offline.some((o) => o.name === n)) ? "a node that's offline can't be asked" : "not every node answered"
         }.`
       : "";
+  // Each empty list says what there's none of, and where or when, the
+  // same way (#651's try-out): "No storages in this cluster."
+  const where = c.standalone === true ? "on this node" : "in this cluster";
+  const answered = unreadBackups.length > 0 ? " on the nodes that answered" : "";
   // How the guests are listed.
   const order = `${haErrors > 0 ? "those in HA's error state first, then the running" : "running first"}, by name`;
 
@@ -304,7 +308,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
                 : haErrors > 0
                   ? `${plural(haErrors, "guest")} in HA's error state`
                   : g.total === 0
-                    ? "None yet"
+                    ? `No VMs or containers ${where}`
                     : `${g.vmsRunning} of ${plural(g.vms, "VM")} · ${g.containersRunning} of ${plural(g.containers, "container")}`
           }
         />
@@ -320,7 +324,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
                 : fullest
                   ? `${storageName(fullest)}${fullest.size !== null && fullest.used !== null ? ` · ${bytes(Math.max(0, fullest.size - fullest.used))} free` : ""}`
                   : data.storageCount === 0
-                    ? "None yet"
+                    ? `No storages ${where}`
                     : "None reports its space"
           }
           visual={fullest ? <UsageBar ratio={fullest.usedRatio ?? 0} tone={fullness(fullest.usedRatio ?? 0)} /> : undefined}
@@ -350,7 +354,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
                 : lastOk !== null && now !== null
                   ? `Last ${since(lastOk, now)}`
                   : data.backups.length === 0
-                    ? "None in the last day"
+                    ? "No backups in the last day"
                     : undefined
           }
         />
@@ -412,7 +416,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
             ) : data.backups.length > 0 ? (
               <Shown items={data.backups} first={FIRST.backups} of={data.backupCount} render={(b) => <BackupRow key={b.key} backup={b} now={now} />} />
             ) : (
-              <EmptyRow>No backups in the last day{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
+              <EmptyRow>No backups in the last day{answered}.</EmptyRow>
             )}
           </Section>
           <Section
@@ -454,7 +458,9 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
             ) : tasks.length > 0 ? (
               <Shown items={tasks} first={FIRST.tasks} of={data.failedTaskCount} render={(t) => <TaskRow key={t.upid || `${t.node}:${t.at}:${t.type}`} task={t} now={now} />} />
             ) : (
-              <EmptyRow>None{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
+              <EmptyRow>
+                No tasks failed in the last {PROXMOX_TASK_DAYS} days{answered}.
+              </EmptyRow>
             )}
           </Section>
           <Section
@@ -474,7 +480,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
             ) : data.storages.length > 0 ? (
               <Shown items={data.storages} first={FIRST.storages} render={(s) => <StorageRow key={s.key} storage={s} />} />
             ) : (
-              <EmptyRow>No storages.</EmptyRow>
+              <EmptyRow>No storages {where}.</EmptyRow>
             )}
           </Section>
         </div>
@@ -499,7 +505,10 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
         ) : guests.length > 0 ? (
           <Shown items={guests} first={FIRST.guests} of={g.total} render={(x) => <GuestRow key={x.id} guest={x} />} />
         ) : (
-          <EmptyRow>{g.templates > 0 ? `No VMs or containers yet, only ${plural(g.templates, "template")}.` : "No VMs or containers yet."}</EmptyRow>
+          <EmptyRow>
+            No VMs or containers {where}
+            {g.templates > 0 ? `, only ${plural(g.templates, "template")}` : ""}.
+          </EmptyRow>
         )}
       </Section>
     </div>

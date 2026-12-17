@@ -145,6 +145,9 @@ describe("the example variable a credential's hint gives", () => {
   it("is named for the integration, led by its type when the name leaves the type out", () => {
     expect(envVariableExample("Sonarr 4K", "sonarr", "apiKey")).toBe("SONARR_4K_KEY");
     expect(envVariableExample("Sonarr", "sonarr", "apiKey")).toBe("SONARR_KEY");
+    // #651's try-out: the site suggested ${PROXMOX_KEY} where the form says
+    // this; the site's pages are now made with this same function.
+    expect(envVariableExample("Proxmox VE", "proxmox", "apiKey")).toBe("PROXMOX_VE_KEY");
     expect(envVariableExample("Seerr", "seerr", "apiKey")).toBe("SEERR_KEY");
     expect(envVariableExample("Pi-hole", "pihole", "apiKey")).toBe("PI_HOLE_KEY");
     expect(envVariableExample("qBittorrent", "qbittorrent", "userPass")).toBe("QBITTORRENT_PASSWORD");
