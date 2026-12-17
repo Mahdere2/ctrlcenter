@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { acceptWebSocket } from "../scripts/fake-services.mjs";
 import { configSchema } from "./schema";
 import type { MonitorEntry } from "./monitor";
 import type { HaEntity, HaEntry, HaNotification, HaRepair, HomeAssistantSnapshot } from "./services/homeassistant";
-import { haEntityNow, haListed } from "./services/homeassistant";
+import { forgetHaReadings, getHomeAssistantSnapshot, haEntityNow, haListed } from "./services/homeassistant";
 import { alertStateSaved, resetAlertState } from "./alert-state";
 import {
   CONDITION_READERS,
@@ -22,7 +24,11 @@ import {
 // read, a repair, a notification, an integration that can't set up, an
 // entity that stays unavailable. Each is sent for what's already there when
 // its switch goes on, as Unraid's are, and says what it is.
-vi.mock("./log", () => ({ log: { warn: vi.fn(), info: vi.fn() }, errorReason: (e: unknown) => String(e) }));
+vi.mock("./log", async (original) => ({
+  ...(await original<typeof import("./log")>()),
+  log: { warn: vi.fn(), info: vi.fn() },
+  errorReason: (e: unknown) => String(e),
+}));
 vi.mock("./alerts", async (original) => ({
   ...(await original<typeof import("./alerts")>()),
   dispatchAlerts: vi.fn(async () => {}),
@@ -321,6 +327,61 @@ describe("Home Assistant's alerts, sent", () => {
     expect(await sent()).toEqual([]);
     await checkIntegrationAlerts(cfg, [at(snap({ runningSince: back }), 32)], back + 15 * MIN);
     expect(await sent()).toEqual(["cleared: no longer on Home Assistant's Repairs page: Z-Wave needs updating"]);
+  });
+
+  // #651's review: any reading that failed started Home Assistant's run
+  // afresh, and with it the longer wait after a start, so a home whose
+  // states read timed out every few minutes never sent its clears.
+  it("clears all the same when a reading fails every few minutes", async () => {
+    forgetHaReadings();
+    let fail = false;
+    let raised: string[] = [];
+    const issue = (id: string) => ({ domain: "zwave_js", issue_id: id, translation_key: id, severity: "error", created: "2026-12-16T10:00:00+00:00" });
+    const server = http.createServer((req, res) => {
+      res.writeHead(fail ? 504 : 200, { "content-type": "application/json" });
+      if (fail) return res.end(JSON.stringify({ message: "504: Gateway Timeout" }));
+      if (req.url === "/api/config") return res.end(JSON.stringify({ version: "2026.12.2", location_name: "Home", state: "RUNNING" }));
+      res.end(JSON.stringify([{ entity_id: "light.kitchen", state: "on", attributes: {}, last_changed: "2026-12-16T10:00:00+00:00" }]));
+    });
+    server.on("upgrade", (req, socket) => {
+      const ws = acceptWebSocket(req, socket, (text: string, ws: { send: (t: string) => void }) => {
+        const m = JSON.parse(text);
+        if (m.type === "auth") return ws.send(JSON.stringify({ type: "auth_ok", ha_version: "2026.12.2" }));
+        const result = m.type === "repairs/list_issues" ? { issues: raised.map(issue) } : m.type === "frontend/get_translations" ? { resources: {} } : [];
+        ws.send(JSON.stringify({ id: m.id, type: "result", success: true, result }));
+      });
+      ws?.send(JSON.stringify({ type: "auth_required", ha_version: "2026.12.2" }));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const cfg = config(["repair"]);
+    const t0 = Date.now();
+    const said: string[] = [];
+    // A reading a minute, every fourth failing: a repair there at the
+    // first, gone from the next; another raised at the seventeenth, gone
+    // from the next (which fails).
+    for (let i = 0; i <= 30; i++) {
+      const now = t0 + i * MIN;
+      fail = i % 4 === 2;
+      raised = i === 0 ? ["first"] : i === 17 ? ["second"] : [];
+      const entry = await getHomeAssistantSnapshot({ url, apiKey: "k", id: "ha" }, { now }).then(
+        (d) => at(d, i + 1),
+        (e: Error) => at(null, i + 1, e.message)
+      );
+      await checkIntegrationAlerts(cfg, [entry], now);
+      said.push(...(await sent()).map((x) => `${i}: ${x}`));
+    }
+    await new Promise<void>((r) => server.close(() => r()));
+    // The first clears once it has stayed gone the longer wait after Home
+    // Assistant was first read running, 14 minutes after it went; the
+    // second five minutes after it was first read gone. The failed
+    // readings in between are no restart.
+    expect(said).toEqual([
+      "0: warning: Repair (error): Zwave js: first",
+      "15: cleared: no longer on Home Assistant's Repairs page: Zwave js: first",
+      "17: warning: Repair (error): Zwave js: second",
+      "24: cleared: no longer on Home Assistant's Repairs page: Zwave js: second",
+    ]);
   });
 
   // #651's second try-out: recovery mode, safe mode and a refused token

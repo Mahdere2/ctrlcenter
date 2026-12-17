@@ -273,6 +273,12 @@ function withoutTags(s: string): string {
 // button never pressed, a scene never run, an event never fired read
 // "unknown", and that's how they're meant to be.
 const STATELESS = new Set(["button", "input_button", "event", "notify", "scene", "stt", "tts", "conversation", "wake_word", "ai_task"]);
+// How an entity stands: unknown only where a value is missing, which in
+// those domains it isn't (#651's review).
+function standing(domain: string, state: string): HaEntityNow {
+  if (state === "unavailable") return "unavailable";
+  return state === "unknown" && !STATELESS.has(domain) ? "unknown" : "reporting";
+}
 
 // Exported for the unit tests: Home Assistant's configuration
 // (/api/config), as much of it as the card and the page say. Its location
@@ -321,8 +327,9 @@ export function mapHaStates(raw: unknown, titles: HaTexts = {}): StatesPart {
     const d = domains.get(domain) ?? { domain, name: "", count: 0 };
     d.count += 1;
     domains.set(domain, d);
-    if (state === "unavailable") unavailable.push({ id, name, state, since: timeOf(s.last_changed) });
-    else if (state === "unknown" && !STATELESS.has(domain)) unknown.push({ id, name, state, since: timeOf(s.last_changed) });
+    const now = standing(domain, state);
+    if (now === "unavailable") unavailable.push({ id, name, state: now, since: timeOf(s.last_changed) });
+    else if (now === "unknown") unknown.push({ id, name, state: now, since: timeOf(s.last_changed) });
     if (domain === "automation") {
       automations.total += 1;
       if (state === "on") automations.on += 1;
@@ -464,7 +471,7 @@ export function mapHaEntries(raw: unknown, titles: HaTexts = {}): HomeAssistantS
         entry,
         name: entry ? `${entry} (${integration})` : integration,
         state: STATES[rawText(e.state, 40)],
-          // Home Assistant's own "Failed to set up…" says nothing the state
+        // Home Assistant's own "Failed to set up…" says nothing the state
         // doesn't.
         reason: /^failed to set up\b/i.test(text(e.reason, 200)) ? "" : text(e.reason, 200),
       };
@@ -532,7 +539,10 @@ async function texts(session: HaSession, category: string, domains: string[] | n
 // integrations, each on its own, and the names they need: every loaded
 // integration's, asked with them (the entities' domains are among them, so
 // the states, which can take long on a big home, never hold the session
-// up past its deadline, #651's review), then the repairs' titles.
+// up past its deadline, #651's review), then the repairs' titles, and by
+// name the names of those the parts are about that it hadn't loaded: one
+// that failed to set up, as Z-Wave JS does without its requirement, isn't
+// among the loaded ones, and would read "Zwave js".
 async function readSocket(cfg: HomeAssistantConfig, at: string): Promise<Omit<HaReplies, "config" | "states">> {
   let session: HaSession;
   try {
@@ -555,7 +565,15 @@ async function readSocket(cfg: HomeAssistantConfig, at: string): Promise<Omit<Ha
     // The repairs' own titles, by the integrations that raised them.
     const issues = Array.isArray(obj(value("repairs")).issues) ? (obj(value("repairs")).issues as unknown[]).map(obj) : [];
     const repairDomains = [...new Set(issues.map((i) => rawText(i.domain, 80)).filter(Boolean))].slice(0, HA_LIST_CAP);
-    const [issueTexts, titles] = await Promise.all([texts(session, "issues", repairDomains), titlesRead]);
+    const issuesRead = texts(session, "issues", repairDomains);
+    const loaded = await titlesRead;
+    const troubled = (Array.isArray(value("integrations")) ? (value("integrations") as unknown[]) : [])
+      .map(obj)
+      .filter((e) => e.disabled_by == null && STATES[rawText(e.state, 40)] !== undefined)
+      .map((e) => rawText(e.domain, 80));
+    const unnamed = [...new Set([...repairDomains, ...troubled])].filter((d) => d && loaded[`component.${d}.title`] === undefined).slice(0, HA_LIST_CAP);
+    const [issueTexts, named] = await Promise.all([issuesRead, texts(session, "title", unnamed)]);
+    const titles = { ...loaded, ...named };
     return {
       repairs: value("repairs"),
       notifications: value("notifications"),
@@ -710,18 +728,16 @@ export function haEntityNow(integration: string, id: string): HaEntityNow | "abs
 
 // How long a carried reading stays shown while Home Assistant restarts.
 const CARRIED_MS = 30 * 60_000;
+// How long a clear waits for what it's about to stay gone
+// (lib/integration-alerts.ts), and so the longest gap between readings a
+// run lasts across: a reading that fails now and then (a states read
+// that timed out) leaves it running, but after longer than this unread,
+// Home Assistant may have restarted unseen (#651's review).
+export const HA_GONE_AFTER_MS = 5 * 60_000;
 
 export async function getHomeAssistantSnapshot(cfg: HomeAssistantConfig, o: { ask?: boolean; now?: number } = {}): Promise<HomeAssistantSnapshot> {
   const now = o.now ?? Date.now();
-  let replies: HaReplies;
-  try {
-    replies = await readHomeAssistantReplies(cfg, o);
-  } catch (e) {
-    // Not read: whatever comes next starts its run afresh.
-    const k = keptFor(cfg);
-    if (k) k.runningSince = null;
-    throw e;
-  }
+  const replies = await readHomeAssistantReplies(cfg, o);
   const snapshot = mapHomeAssistant(replies);
   if (!cfg.id) return snapshot;
   const k: Kept = keptFor(cfg) ?? { target: refusalOf(cfg), runningSince: null, last: null, entities: null, entries: null };
@@ -736,12 +752,15 @@ export async function getHomeAssistantSnapshot(cfg: HomeAssistantConfig, o: { as
     }
     return snapshot;
   }
+  // Its run starts afresh once it was seen starting, stopping or held
+  // (above), or after longer without a reading than a clear waits.
+  if (k.last && now - k.last.at > HA_GONE_AFTER_MS) k.runningSince = null;
   k.runningSince ??= now;
   const entities = new Map<string, HaEntityNow>();
   for (const raw of Array.isArray(replies.states) ? replies.states : []) {
     const e = obj(raw);
     const id = rawText(e.entity_id, 255);
-    if (id) entities.set(id, e.state === "unavailable" ? "unavailable" : e.state === "unknown" ? "unknown" : "reporting");
+    if (id) entities.set(id, standing(id.split(".")[0], rawText(e.state, 255)));
   }
   k.entities = entities;
   k.entries = snapshot.unread?.includes("integrations")

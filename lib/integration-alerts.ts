@@ -28,7 +28,7 @@ import { listContainerStates, type ContainerState, type PortainerSnapshot } from
 import { arrayIssue, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, kindOfName, parityIssue } from "./services/unraid-health";
 import { UNRAID_DISK_CAP, type UnraidDiskKind } from "./services/unraid";
 import { entryIssue } from "./services/homeassistant-health";
-import { haEntityNow, haListed } from "./services/homeassistant";
+import { HA_GONE_AFTER_MS, haEntityNow, haListed } from "./services/homeassistant";
 import { serviceTrouble } from "./service-errors";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
@@ -64,8 +64,8 @@ export type ConditionReading = {
   // a reading or two without it says little (Home Assistant's repairs,
   // raised again as its integrations set up after a restart, #651), and
   // the earliest that wait may count from: when the service was last seen
-  // running as itself again. Gone across a gap with no readings (it
-  // restarted, or couldn't be reached), the wait starts once it's back.
+  // running as itself again. Gone before it restarted, or before it went
+  // unread for longer than the wait, the wait starts once it's back.
   goneAfterMs?: number;
   goneFrom?: number;
   // What each of `gone`'s clearings opens with ("archived in Unraid: "),
@@ -286,7 +286,7 @@ const UNAVAILABLE = " is unavailable";
 // A clear waits until what it's about has stayed gone this long: longer
 // straight after Home Assistant has started, when its integrations raise
 // their repairs again, and its entities come and go, as they set up.
-const GONE_AFTER_MS = 5 * 60_000;
+const GONE_AFTER_MS = HA_GONE_AFTER_MS;
 const GONE_AFTER_START_MS = 15 * 60_000;
 const goneAfter = (d: ServiceSnapshotMap["homeassistant"], ctx?: ReaderContext) =>
   d.runningSince !== undefined && ctx?.now !== undefined && ctx.now - d.runningSince < GONE_AFTER_START_MS ? GONE_AFTER_START_MS : GONE_AFTER_MS;
