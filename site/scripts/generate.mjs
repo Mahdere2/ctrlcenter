@@ -90,9 +90,10 @@ const options = (text) => text.replace(/(?<=^|\s)--[a-z-]+/g, "`$&`");
 const variable = (id, what) => `${id.toUpperCase()}_${what}`;
 
 // Whether a lighter integration was checked against the real service
-// (scripts/real-service.mjs), from its recording in lib/services/catalog/checked/.
-function checkedLine(id, label) {
-  const file = path.join(ROOT, "lib", "services", "catalog", "checked", `${id}.json`);
+// (scripts/real-service.mjs), from its recording in lib/services/catalog/checked/,
+// or a full one, from its own in lib/services/checked/ (#651).
+const fullRecording = (id) => path.join(ROOT, "lib", "services", "checked", `${id}.json`);
+function checkedLine(id, label, file = path.join(ROOT, "lib", "services", "catalog", "checked", `${id}.json`)) {
   if (!fs.existsSync(file)) return `It was built from ${label}'s documentation, and hasn't been checked against a running ${label} yet.`;
   const { version: said, date, untried = [] } = JSON.parse(fs.readFileSync(file, "utf8"));
   const version = said.replace(/^v(?=\d)/, "");
@@ -135,6 +136,8 @@ function integrationPage(id) {
   if (m.httpWarning) out.push(`:::caution\n${m.httpWarning}\n:::`, "");
 
   if (notes) out.push(notes, "");
+  // A full integration run for real says so after its notes.
+  if (!lite && fs.existsSync(fullRecording(id))) out.push(checkedLine(id, m.label, fullRecording(id)), "");
 
   if (lite) {
     out.push("## What it shows", "", ...lite.fields.map((f) => `- ${f.label}${f.format === "rate" ? " (speed)" : ""}`), "");

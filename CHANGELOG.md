@@ -59,7 +59,8 @@ here.
   notification, an integration that can't set up, or an entity that stays
   unavailable, those already there when you turn one on included. It only
   reads: nothing in the home is turned on or off from CtrlCenter. Visitors
-  see counts alone. Bring it across from Homepage or Homer. (#651)
+  see counts alone. Bring it across from Homepage or Homer. It was checked
+  against Home Assistant 2026.12 itself, and is again each week. (#651)
 - **Connect a service links to how to connect it.** Once a service is
   picked, the Connection section links "How to connect Sonarr" to that
   service's page in the documentation, which says where to find its address

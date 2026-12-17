@@ -1,13 +1,16 @@
 // A catalogue integration checked against the real service (agreed with the
 // maintainer on 2026-12-16): the service's own image, started here and set up
 // as someone would set it up, then asked what its definition asks through
-// the app's own engine (lib/services/catalog/real-service.test.ts). A fake
+// the app's own engine (lib/services/catalog/real-service.test.ts). A full
+// integration with a recipe (Home Assistant, #651) is asked through its own
+// client, by a test of its own (the recipe's `full`). A fake
 // written from the same reading of the docs as the definition can't catch a
 // misreading; the service itself can.
 //
 //   node scripts/real-service.mjs <id>            check it against its definition
 //   node scripts/real-service.mjs <id> --record   and record what it answered, its version
 //                                                 and the date, in lib/services/catalog/checked/<id>.json
+//                                                 (a full integration's in lib/services/checked/)
 //   node scripts/real-service.mjs <id> --keep     leave it running, and print its address and sign-in
 //   node scripts/real-service.mjs --list          the services it can start
 //
@@ -25,10 +28,13 @@
 // its page on the site says it hasn't been checked against a running one.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CHECKED = path.join(ROOT, "lib/services/catalog/checked");
+// A full integration's recording (#651).
+const FULL_CHECKED = path.join(ROOT, "lib/services/checked");
 const PASS = "ctrlcenter-checked";
 
 const sh = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -227,6 +233,108 @@ Object.assign(RECIPES, {
   },
 });
 
+// --- Home Assistant (#651), a full integration ---
+
+// Its configuration, before its first start: the demo integration's
+// entities (update entities among them), a battery that's low, a sensor
+// that's unavailable, and an automation whose trigger doesn't exist, which
+// Home Assistant raises a repair for and leaves unavailable.
+const HA_CONFIG = `default_config:
+demo:
+template:
+  - sensor:
+      - name: "Hallway sensor battery"
+        unique_id: ctrlcenter_hallway_battery
+        device_class: battery
+        unit_of_measurement: "%"
+        state: "12"
+      - name: "Garage door sensor"
+        unique_id: ctrlcenter_garage_door
+        state: "{{ 1 }}"
+        availability: "{{ false }}"
+automation:
+  - id: ctrlcenter_porch
+    alias: "Porch light at sunset"
+    triggers:
+      - trigger: sun
+        event: sunset
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.bed_light
+  - id: ctrlcenter_broken
+    alias: "Broken automation"
+    triggers:
+      - trigger: not_a_trigger
+    actions: []
+`;
+
+// A session on its WebSocket API, for what has no REST form: making a
+// long-lived token.
+async function haSocket(url, token, command) {
+  const ws = new WebSocket(`${url.replace(/^http/, "ws")}/api/websocket`);
+  try {
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Home Assistant's WebSocket API didn't answer")), 30_000);
+      ws.addEventListener("message", (ev) => {
+        const m = JSON.parse(ev.data);
+        if (m.type === "auth_required") ws.send(JSON.stringify({ type: "auth", access_token: token }));
+        else if (m.type === "auth_ok") ws.send(JSON.stringify({ ...command, id: 1 }));
+        else if (m.type === "auth_invalid") reject(new Error(`Home Assistant refused the token: ${m.message}`));
+        else if (m.id === 1) {
+          clearTimeout(timer);
+          if (m.success) resolve(m.result);
+          else reject(new Error(`Home Assistant's ${command.type}: ${m.error?.message}`));
+        }
+      });
+      ws.addEventListener("error", () => reject(new Error("Home Assistant's WebSocket API failed")));
+    });
+  } finally {
+    ws.close();
+  }
+}
+
+// Onboard it as its first page would (the owner, then the rest of the
+// steps), wait until it has started, raise a notification as an
+// automation would, and make the long-lived token CtrlCenter is given.
+async function haSetup(_, url) {
+  const client = `${url}/`;
+  const { auth_code: code } = await post(`${url}/api/onboarding/users`, { client_id: client, name: "Owner", username: "owner", password: PASS, language: "en" });
+  const res = await fetch(`${url}/auth/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: client }) });
+  if (!res.ok) throw new Error(`Home Assistant's /auth/token: HTTP ${res.status}`);
+  const { access_token: token } = await res.json();
+  const bearer = { Authorization: `Bearer ${token}` };
+  await post(`${url}/api/onboarding/core_config`, {}, bearer);
+  await post(`${url}/api/onboarding/analytics`, {}, bearer);
+  await post(`${url}/api/onboarding/integration`, { client_id: client, redirect_uri: `${url}/?auth_callback=1` }, bearer);
+  let config = {};
+  for (let i = 0; i < 120 && config.state !== "RUNNING"; i++) {
+    if (i > 0) await sleep(1000);
+    config = await fetch(`${url}/api/config`, { headers: bearer }).then((r) => r.json());
+  }
+  if (config.state !== "RUNNING") throw new Error(`Home Assistant didn't finish starting: ${config.state}`);
+  await post(
+    `${url}/api/services/persistent_notification/create`,
+    { notification_id: "ctrlcenter_leak", title: "Water leak in the laundry room", message: "The **laundry leak sensor** reported water. Check under the washing machine." },
+    bearer
+  );
+  const key = await haSocket(url, token, { type: "auth/long_lived_access_token", client_name: "CtrlCenter", lifespan: 30 });
+  return { key, version: config.version };
+}
+
+// The full integrations with a recipe: each has its own test, run as the
+// catalogue's is, and its recording in lib/services/checked/.
+Object.assign(RECIPES, {
+  homeassistant: {
+    image: "ghcr.io/home-assistant/home-assistant:stable",
+    port: 8123,
+    ready: "/api/onboarding",
+    files: { to: "/config", contents: { "configuration.yaml": HA_CONFIG } },
+    setup: haSetup,
+    full: "lib/services/homeassistant.real.test.ts",
+  },
+});
+
 // The catalogue's services with no recipe, and why: their pages say they
 // haven't been checked against a running one. Each wants a way in.
 export const UNCHECKED = {
@@ -279,15 +387,28 @@ async function main(args) {
       await sleep(attempt * 15_000);
     }
     const port = `127.0.0.1:${recipe.port}:${recipe.port}`;
-    const started = spawnSync("docker", ["run", "-d", "--platform", platform, "--name", name, "-p", port, ...env, recipe.image], { encoding: "utf8" });
+    // A service whose files go in before it first starts is made, given
+    // them, then started.
+    const started = recipe.files
+      ? spawnSync("docker", ["create", "--platform", platform, "--name", name, "-p", port, ...env, recipe.image], { encoding: "utf8" })
+      : spawnSync("docker", ["run", "-d", "--platform", platform, "--name", name, "-p", port, ...env, recipe.image], { encoding: "utf8" });
+    if (started.status === 0 && recipe.files) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
+      for (const [file, contents] of Object.entries(recipe.files.contents)) fs.writeFileSync(path.join(dir, file), contents);
+      const copied = spawnSync("docker", ["cp", `${dir}/.`, `${name}:${recipe.files.to}`], { encoding: "utf8" });
+      fs.rmSync(dir, { recursive: true, force: true });
+      if (copied.status !== 0) throw new Error(`its files couldn't be copied in: ${copied.stderr.trim()}`);
+      const begun = spawnSync("docker", ["start", name], { encoding: "utf8" });
+      if (begun.status !== 0) throw new Error(`its image didn't start: ${begun.stderr.trim().split("\n").at(-1)}`);
+    }
     if (started.status !== 0) {
       const lines = started.stderr.trim().split("\n");
       throw new Error(`its image didn't start: ${lines.find((l) => /error/i.test(l)) ?? lines.at(-1)}`);
     }
     await waitFor(`${url}${recipe.ready}`);
     const login = await recipe.setup(name, url);
-    const recording = path.join(CHECKED, `${id}.json`);
-    const run = spawnSync("npx", ["vitest", "run", "lib/services/catalog/real-service.test.ts", "--silent=false"], {
+    const recording = path.join(recipe.full ? FULL_CHECKED : CHECKED, `${id}.json`);
+    const run = spawnSync("npx", ["vitest", "run", recipe.full ?? "lib/services/catalog/real-service.test.ts", "--silent=false"], {
       cwd: ROOT,
       encoding: "utf8",
       env: {
@@ -310,17 +431,19 @@ async function main(args) {
     });
     const said = /REAL (\{.*\})/.exec(run.stdout)?.[1];
     if (said) {
-      const { probe, snapshot } = JSON.parse(said);
+      const { probe, snapshot, read } = JSON.parse(said);
       console.log(`probe     ${probe.ok ? "ok" : "FAILED"}: ${probe.detail ?? probe.error ?? ""}`);
-      for (const f of snapshot.fields) console.log(`field     ${f.label}: ${f.value ?? "(nothing)"}`);
-      for (const t of snapshot.trouble ?? []) console.log(`trouble   ${typeof t === "string" ? t : JSON.stringify(t)}`);
+      for (const f of snapshot?.fields ?? []) console.log(`field     ${f.label}: ${f.value ?? "(nothing)"}`);
+      for (const t of snapshot?.trouble ?? []) console.log(`trouble   ${typeof t === "string" ? t : JSON.stringify(t)}`);
+      // A full integration's: what it read of each part.
+      for (const [part, value] of Object.entries(read ?? {})) console.log(`read      ${part}: ${value}`);
     }
     if (run.status !== 0) {
       console.log(run.stdout.split("\n").filter((l) => /FAIL|Error|expected|×/.test(l)).slice(0, 20).join("\n"));
-      console.log(`FAIL  ${id} doesn't answer its definition as it should.`);
+      console.log(`FAIL  ${id} doesn't answer its ${recipe.full ? "client" : "definition"} as it should.`);
       return 1;
     }
-    console.log(`ok    ${id} answers its definition${record ? `; recorded in ${path.relative(ROOT, recording)}` : ""}.`);
+    console.log(`ok    ${id} answers its ${recipe.full ? "client" : "definition"}${record ? `; recorded in ${path.relative(ROOT, recording)}` : ""}.`);
     if (keep) console.log(`It's running at ${url}${login.key ? `, key ${login.key}` : ""}${login.user ? `, sign in as ${login.user} / ${login.pass}` : ""}. Stop it with: docker rm -f ${name}`);
     return 0;
   } catch (e) {

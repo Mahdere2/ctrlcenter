@@ -28,3 +28,7 @@ A visitor's tile counts the entities and what's waiting, and names nothing. It d
 - **"Home Assistant turned CtrlCenter away (403)."** It may have banned CtrlCenter's address after failed sign-ins: take that address out of `ip_bans.yaml` in its config folder, and restart it.
 - **"TLS handshake failed."** Home Assistant serves plain http unless it's been given a certificate: try its `http://` address.
 - **"Its WebSocket API didn't answer."** A reverse proxy in front of Home Assistant isn't passing WebSocket connections on. Home Assistant's own pages need them too, so its proxy guide shows how; the repairs, notifications and integrations are read there. The rest of the page still shows.
+
+## How it was checked
+
+Home Assistant runs from its own image, so each week CtrlCenter starts the latest one, onboards it, gives it a few things to say (the demo integration's entities and updates, a low battery, an unavailable sensor, an automation that can't set up and a notification) and reads it as it would yours.
