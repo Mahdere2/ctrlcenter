@@ -791,7 +791,8 @@ describe("since when what's down has been", () => {
 describe("the ring's words", () => {
   const DOWN = { one: "is down", many: "are down", every: "Everything is down" };
   const MAINTENANCE = { one: "is under maintenance", many: "are under maintenance" };
-  const said = (forms: ReturnType<typeof ringWords>) => forms.map((f) => ("text" in f ? f.text : `${f.name} | ${f.verb}`));
+  const said = (forms: ReturnType<typeof ringWords>) =>
+    forms.map((f) => (f.cut ? `${f.names} | ${f.verb}` : `${f.names} ${f.verb}`.trim()).replace(/\u00a0/g, " "));
   it("names one, two, and a short list whole, with shorter ways after for a wider font", () => {
     expect(said(ringWords(["Old NAS"], 17, DOWN))).toEqual(["Old NAS is down", "Old NAS | is down"]);
     expect(said(ringWords(["Plex", "Seerr"], 17, DOWN))).toEqual(["Plex and Seerr are down", "Plex and 1 more are down", "2 apps are down"]);

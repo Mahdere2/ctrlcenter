@@ -486,7 +486,7 @@ function useFitted(forms: RingWords[], ref: RefObject<HTMLElement | null>): Ring
     // Measured before the screen shows it: what's drawn is what fits.
     if (el.scrollHeight > el.clientHeight + 1) setTried({ key, at: at + 1 });
   }, [ref, key, at, forms.length, checks]);
-  return forms[Math.min(at, forms.length - 1)] ?? { text: "" };
+  return forms[Math.min(at, forms.length - 1)] ?? { names: "", verb: "" };
 }
 
 // Status as a ring, in place of the status line: each state its share of
@@ -531,12 +531,12 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
     : down.length > 0
       ? ringWords(down, monitored.length, { one: "is down", many: "are down", every: "Everything is down" })
       : incidents.length > 0
-        ? [{ text: message }]
+        ? [{ names: message, verb: "" }]
         : maintenance.length > 0
           ? ringWords(maintenance, monitored.length, { one: "is under maintenance", many: "are under maintenance" }, SMALL_WORDS_MOST)
           : warned.length > 0
             ? ringWords(warned, monitored.length, { one: "needs a look", many: "need a look" }, SMALL_WORDS_MOST)
-            : [{ text: message }];
+            : [{ names: message, verb: "" }];
   const wordsBox = useRef<HTMLSpanElement>(null);
   const words = useFitted(forms, wordsBox);
   const shown = counts.down > 0 ? counts.down : counts.up + counts.warning;
@@ -599,13 +599,23 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
         <span
           ref={wordsBox}
           data-ambient-down={down.length > 0 ? "" : undefined}
-          className={`${"text" in words ? "line-clamp-2 break-words" : "block"} ${down.length > 0 ? "font-semibold text-status-down" : "text-[0.8em] font-medium"}`}
+          className={`${words.cut ? "block" : "line-clamp-2 break-words"} ${down.length > 0 ? "font-semibold text-status-down" : "text-[0.8em] font-medium"}`}
         >
-          {"text" in words ? (
-            words.text
+          {/* What happened is kept on one line: "Paperless-ngx is" over
+              "down" read as two things. */}
+          {words.cut ? (
+            <>
+              <span className="block truncate">{words.names}</span> <span className="block whitespace-nowrap">{words.verb}</span>
+            </>
           ) : (
             <>
-              <span className="block truncate">{words.name}</span> <span className="block whitespace-nowrap">{words.verb}</span>
+              {words.names}
+              {words.verb && (
+                <>
+                  {" "}
+                  <span className="whitespace-nowrap">{words.verb}</span>
+                </>
+              )}
             </>
           )}
         </span>

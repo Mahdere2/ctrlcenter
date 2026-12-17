@@ -133,7 +133,7 @@ describe("Ambient", () => {
       ["pihole", up],
     ]);
     render(<Ambient data={data()} apps={APPS} />);
-    expect(words()).toBe("Plex and 2 more are down");
+    expect(words()).toBe("Plex and 2\u00a0more are down");
     cleanup();
     statuses.map.set("pihole", down);
     render(<Ambient data={data()} apps={APPS} />);
@@ -161,7 +161,7 @@ describe("Ambient", () => {
     ]);
     render(<Ambient data={data()} apps={APPS} />);
     expect(screen.queryByText("All systems operational")).toBeNull();
-    expect(screen.getByText("Old NAS needs a look")).toBeTruthy();
+    expect(document.querySelector("[data-ambient-ring] > p:last-child")!.textContent).toBe("Old NAS needs a look");
     expect(screen.getByRole("img", { name: "2 of 2 apps up" })).toBeTruthy();
   });
 
@@ -200,10 +200,13 @@ describe("Ambient", () => {
     // where the line ended, a name mid-word and "2 more" with them): a
     // list longer than two lines hold is its first name and how many
     // more, and the words wrap between words, not cut on a line.
-    const words = screen.getByText("Plex and 2 more are down");
+    const words = document.querySelector<HTMLElement>("[data-ambient-ring] > p:last-child > span")!;
+    expect(words.textContent).toBe("Plex and 2\u00a0more are down");
     expect(words.className).not.toContain("truncate");
     expect(words.className).toContain("line-clamp-2");
     expect(words.className).toContain("break-words");
+    // What happened stays on one line.
+    expect(within(words).getByText("are down").className).toContain("whitespace-nowrap");
   });
 
   // The review of #819's fixes: a name too long for two lines with "is

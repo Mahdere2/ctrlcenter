@@ -769,16 +769,17 @@ export function ringArcs(c: RingCounts, circumference: number, gap = 0): RingArc
 // are down"), which is always there. The ring shows the first, and the
 // next where the first still runs past its two lines in the font on show.
 // One name too long for them stands cut short on a line of its own, with
-// what happened to it whole under it (`name` and `verb`): the review of
+// what happened to it whole under it (`cut`): the review of
 // #819 found "are down" cut where the limit skipped two names, the shorter
 // forms and a single one. `one` and `many` say what happened, for one name
 // and for more, and `every` what's said where it happened to every app
 // there is, two or more ("Everything is down": seventeen down read "Plex,
 // Jellyfin and 15 more").
-export type RingWords = { text: string } | { name: string; verb: string };
+export type RingWords = { names: string; verb: string; cut?: boolean };
 // Two lines of the words at their size in the default font hold some 40
 // characters; less, for a wider one and a name that breaks badly.
 export const RING_WORDS_MOST = 30;
+const said = (w: RingWords) => `${w.names} ${w.verb}`.trim();
 export function ringWords(
   names: readonly string[],
   total: number,
@@ -787,13 +788,13 @@ export function ringWords(
 ): RingWords[] {
   if (names.length === 0) return [];
   if (names.length === 1) {
-    const text = `${names[0]} ${one}`;
-    const split = { name: names[0], verb: one };
-    return text.length <= most ? [{ text }, split] : [split];
+    const whole = { names: names[0], verb: one };
+    return said(whole).length <= most ? [whole, { ...whole, cut: true }] : [{ ...whole, cut: true }];
   }
-  if (every && names.length === total) return [{ text: every }];
-  const forms = [`${listNames([...names])} ${many}`, `${names[0]} and ${names.length - 1} more ${many}`, `${names.length} apps ${many}`];
-  return [...new Set(forms)].filter((text, i, all) => text.length <= most || i === all.length - 1).map((text) => ({ text }));
+  if (every && names.length === total) return [{ names: every, verb: "" }];
+  // "2 more" and "3 apps" are kept on one line, as the verb is.
+  const forms = [listNames([...names]), `${names[0]} and ${names.length - 1}\u00a0more`, `${names.length}\u00a0apps`].map((n) => ({ names: n, verb: many }));
+  return forms.filter((w, i) => said(w).length <= most || i === forms.length - 1);
 }
 
 // Since when what's down has been, for the wall to say under it (#819:
