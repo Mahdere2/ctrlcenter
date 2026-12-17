@@ -105,6 +105,11 @@ here.
 
 ### Fixed
 
+- **A wrong two-factor code is announced**: "That code didn't match" is
+  now read out by a screen reader, when turning two-factor on or off
+  (#1101).
+- **No empty gap under the recovery codes' Copy all and Download**: what
+  they did is said beside them (#1101).
 - **Integrations says when its cards are filtered**: after Problems or a
   total of several, a heading over the cards names what's shown, how many
   of how many, and has Show all. Problems is kept in the address, so a

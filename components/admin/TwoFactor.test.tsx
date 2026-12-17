@@ -73,4 +73,26 @@ describe("TwoFactor setup", () => {
     expect(saved).toEqual([["ctrlcenter-recovery-codes-localhost.txt", copied]]);
     expect(screen.getByRole("status").textContent).toBe("Downloaded as a text file. Keep it somewhere safe.");
   });
+
+  // #1101: a wrong code's message wasn't announced.
+  it("says a wrong code where a screen reader hears it", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "POST" && String(init.body ?? "").includes("code")
+          ? Response.json({ error: "That code didn't match. Try the current one." }, { status: 400 })
+          : Response.json({ secret: SECRET, otpauthUri: URI, qr: "data:image/png;base64,AA==" })
+      )
+    );
+    render(
+      <ToastProvider>
+        <TwoFactor enabled={false} onChange={() => {}} />
+      </ToastProvider>
+    );
+    await user.click(screen.getByRole("button", { name: "Enable" }));
+    await user.type(await screen.findByLabelText("6-digit code"), "000000");
+    await user.click(screen.getByRole("button", { name: "Activate" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/didn't match/);
+  });
 });

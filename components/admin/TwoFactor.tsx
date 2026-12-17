@@ -293,7 +293,7 @@ export default function TwoFactor({
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
                     />
-                    {error && <p className="text-sm text-status-down">{error}</p>}
+                    {error && <p role="alert" className="text-sm text-status-down">{error}</p>}
                     <div className="flex gap-2">
                       <Button type="submit" disabled={busy}>
                         {busy ? "Verifying…" : "Activate"}
@@ -337,7 +337,7 @@ export default function TwoFactor({
                 </ul>
                 {/* On a phone a list is a screenshot or a fiddly
                     selection (#790): the codes copy or save in one go. */}
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" variant="ghost" onClick={copyCodes}>
                     {codesCopied ? "Copied" : "Copy all"}
                   </Button>
@@ -348,10 +348,12 @@ export default function TwoFactor({
                   >
                     Download
                   </Button>
+                  {/* Beside the buttons, so an empty one leaves no gap over
+                      the main button (#1101). */}
+                  <p role="status" className={`text-sm ${codesSaved && !codesSaved.ok ? "text-status-down" : "text-ink-60"}`}>
+                    {codesSaved?.text}
+                  </p>
                 </div>
-                <p role="status" className={`-mt-2 min-h-5 text-sm ${codesSaved && !codesSaved.ok ? "text-status-down" : "text-ink-60"}`}>
-                  {codesSaved?.text}
-                </p>
                 <Button
                   type="button"
                   onClick={() => {
@@ -380,7 +382,7 @@ export default function TwoFactor({
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                 />
-                {error && <p className="text-sm text-status-down">{error}</p>}
+                {error && <p role="alert" className="text-sm text-status-down">{error}</p>}
                 <div className="flex gap-2">
                   <Button type="submit" disabled={busy}>
                     {busy ? "Disabling…" : "Disable"}
