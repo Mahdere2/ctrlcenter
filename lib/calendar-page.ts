@@ -78,8 +78,9 @@ export type CalendarPageData = {
   // The dates it covers, both included: what the views can page through.
   from: string;
   to: string;
-  // The zone the sun's times are told in: the place's own, as the forecast
-  // names it, else the site's. And the place's name ("" when it has none).
+  // The zone the sun's times are told in, and the moon's quarters fall on
+  // their dates in: the place's own, as the forecast names it, else the
+  // site's. And the place's name ("" when it has none).
   placeZone: string;
   place: string;
   // South of the equator the moon is lit from the other side.

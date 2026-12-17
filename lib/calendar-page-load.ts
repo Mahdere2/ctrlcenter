@@ -273,7 +273,13 @@ export async function loadCalendarPage(
     add("movies", "m", releases.movies.filter((r) => inRange(r.at)).map(release));
   }
 
-  // The sun and the moon on each date, at the site's place.
+  // A new install's place is Washington and its zone UTC: the sun there
+  // rises at seven by the place's clock, not at noon by the site's.
+  const placeZone = forecast?.timeZone && isValidTimeZone(forecast.timeZone) ? forecast.timeZone : siteZone;
+
+  // The sun and the moon on each date, at the site's place. A moon's
+  // quarter is on the date it falls on by the place's clock, the one the
+  // header names its day by.
   const sun: Record<string, DaySun> = {};
   const moon: Record<string, DayMoon> = {};
   for (let i = 0, days = daysApart(from, to); i <= days; i++) {
@@ -281,7 +287,7 @@ export async function loadCalendarPage(
     const [y, m, d] = day.split("-").map(Number);
     const times = sunTimes(y, m, d, weather.latitude, weather.longitude);
     sun[day] = times.kind === "normal" ? [times.sunrise, times.sunset] : times.day ? "up" : "down";
-    const { phase, lit } = moonOn(...dayBounds(day, siteZone));
+    const { phase, lit } = moonOn(...dayBounds(day, placeZone));
     moon[day] = [phase, lit];
   }
 
@@ -301,9 +307,7 @@ export async function loadCalendarPage(
     now,
     from,
     to,
-    // A new install's place is Washington and its zone UTC: the sun there
-    // rises at seven by the place's clock, not at noon by the site's.
-    placeZone: forecast?.timeZone && isValidTimeZone(forecast.timeZone) ? forecast.timeZone : siteZone,
+    placeZone,
     place: weatherPlace(weather),
     southern: weather.latitude < 0,
     sources,

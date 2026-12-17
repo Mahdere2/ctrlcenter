@@ -17,6 +17,8 @@ const fetchForecast = vi.hoisted(() => vi.fn());
 vi.mock("./weather", async (importOriginal) => ({ ...(await importOriginal<typeof import("./weather")>()), fetchForecast }));
 
 import { loadCalendarPage, MAX_PAGE_ENTRIES } from "./calendar-page-load";
+import { dayKeyAt } from "./calendar";
+import { nextMoonPhase } from "./moon";
 
 const FAMILY = "https://cal.example.test/family-token-1f2e.ics";
 const PRIVATE = "https://cal.example.test/private-token-77aa.ics";
@@ -133,6 +135,25 @@ describe("the calendar page with no feed (#839)", () => {
     expect((await loadCalendarPage({ viewer: null }, NOW)).placeZone).toBe("UTC");
     setSite({ widgets: [], sections: {} });
     expect((await loadCalendarPage({ viewer: null }, NOW)).placeZone).toBe("America/Chicago");
+  });
+
+  it("puts a moon's quarter on its date by the place's clock, as the header names it", async () => {
+    // A new install's zone is UTC, and its place's New York: a quarter
+    // early in the morning, UTC, is on the day before there.
+    setSite({ widgets: [], sections: {}, settings: { timezone: "UTC", weather: { enabled: true } } });
+    stubFetch();
+    fetchForecast.mockResolvedValue({ current: { temperature: 40, code: 0, isDay: true }, daily: [], timeZone: "America/New_York" });
+    const data = await loadCalendarPage({ viewer: null }, NOW);
+    const quarters: { at: number; phase: number }[] = [];
+    for (const quarter of [0, 1, 2, 3] as const) {
+      for (let t = nextMoonPhase(Date.parse(`${data.from}T12:00:00Z`), quarter); t < Date.parse(`${data.to}T00:00:00Z`); t = nextMoonPhase(t + DAY, quarter)) {
+        quarters.push({ at: t, phase: quarter * 2 });
+      }
+    }
+    const early = quarters.filter((q) => dayKeyAt(q.at, "UTC") !== dayKeyAt(q.at, "America/New_York"));
+    expect(early.length).toBeGreaterThan(0);
+    for (const q of quarters) expect(data.moon[dayKeyAt(q.at, "America/New_York")][0]).toBe(q.phase);
+    for (const q of early) expect(data.moon[dayKeyAt(q.at, "UTC")][0]).not.toBe(q.phase);
   });
 
   it("says the forecast couldn't be read as no weather", async () => {
