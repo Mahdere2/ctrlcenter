@@ -11,6 +11,8 @@
 //   <pages>            paths to open (default: /)
 //   --as WHO           admin (the default), member, or visitor (signed out)
 //   --phone, --desktop one device (default: both)
+//   --tablet, --tablet-small, --tablet-wide  an iPad upright (820px), an
+//                      iPad mini upright (768px), or an iPad on its side
 //   --light, --dark    one scheme (default: both)
 //   --fresh            a new install waiting at setup, instead
 //   --instance FILE    use a running instance: the instance.json written by
@@ -34,11 +36,17 @@ const START = path.join(ROOT, ".claude", "skills", "persona-audit", "start.mjs")
 const DEVICES = {
   phone: { ...devices["iPhone 13"], defaultBrowserType: undefined },
   desktop: { viewport: { width: 1440, height: 900 } },
+  // Only when asked for (--tablet, --tablet-small, --tablet-wide): iPads
+  // upright and on its side, around where the admin takes its sidebar (#1085).
+  tablet: { ...devices["iPad (gen 7)"], viewport: { width: 820, height: 1180 }, defaultBrowserType: undefined },
+  "tablet-small": { ...devices["iPad Mini"], defaultBrowserType: undefined },
+  "tablet-wide": { ...devices["iPad (gen 7)"], viewport: { width: 1180, height: 820 }, defaultBrowserType: undefined },
 };
+const DEFAULT_DEVICES = ["phone", "desktop"];
 const WHO = ["admin", "member", "visitor"];
 
 function usage(problem) {
-  console.error(`${problem}\nUsage: npm run look -- [/page …] [--as admin|member|visitor] [--phone|--desktop] [--light|--dark] [--fresh] [--instance FILE] [--out DIR]`);
+  console.error(`${problem}\nUsage: npm run look -- [/page …] [--as admin|member|visitor] [--phone|--desktop|--tablet|--tablet-small|--tablet-wide] [--light|--dark] [--fresh] [--instance FILE] [--out DIR]`);
   process.exit(2);
 }
 
@@ -48,7 +56,7 @@ function options(argv) {
     const [flag, inline] = argv[i].startsWith("--") ? argv[i].split(/=(.*)/s) : [argv[i]];
     const value = () => inline ?? argv[++i] ?? usage(`${flag} needs a value.`);
     if (flag === "--as") o.as = value();
-    else if (flag === "--phone" || flag === "--desktop") o.devices.push(flag.slice(2));
+    else if (["--phone", "--desktop", "--tablet", "--tablet-small", "--tablet-wide"].includes(flag)) o.devices.push(flag.slice(2));
     else if (flag === "--light" || flag === "--dark") o.schemes.push(flag.slice(2));
     else if (flag === "--fresh") o.fresh = true;
     else if (flag === "--instance") o.instance = path.resolve(value());
@@ -59,7 +67,7 @@ function options(argv) {
   }
   if (!WHO.includes(o.as)) usage(`--as is one of ${WHO.join(", ")}.`);
   if (o.pages.length === 0) o.pages.push("/");
-  if (o.devices.length === 0) o.devices = Object.keys(DEVICES);
+  if (o.devices.length === 0) o.devices = DEFAULT_DEVICES;
   if (o.schemes.length === 0) o.schemes = ["light", "dark"];
   return o;
 }
@@ -144,9 +152,10 @@ async function main() {
           const name = [slug(page), o.as === "admin" ? null : o.as, device, scheme].filter(Boolean).join("-");
           const file = path.join(o.out, `${name}.png`);
           let sideways = 0;
-          // On a phone, the first screen too: its tab bar is fixed to the
-          // bottom, so the whole-page picture shows it partway down.
-          const screen = device === "phone" ? file.replace(/\.png$/, "-screen.png") : undefined;
+          // On a phone or a tablet, the first screen too: its tab bar is
+          // fixed to the bottom, so the whole-page picture shows it partway
+          // down, and what the first screen holds is the question there.
+          const screen = device !== "desktop" ? file.replace(/\.png$/, "-screen.png") : undefined;
           const result = await checkPage(context, instance.base + page, {
             screenshot: file,
             screen,

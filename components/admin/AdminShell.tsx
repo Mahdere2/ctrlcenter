@@ -21,9 +21,12 @@ import { SiteNavigateContext, type SiteNavigate } from "../site-bar/navigate";
 
 // The admin's frame (#584): one sidebar listing every page, in place of the
 // site strip, the header buttons, the tabs and the Settings rail that used
-// to stack on one page. Below 900px the sidebar gives way to a slim bar with
+// to stack on one page. Below 768px the sidebar gives way to a slim bar with
 // a menu button, and the same list opens under it; it never stacks above the
-// page, which would push every page's content a screen down.
+// page, which would push every page's content a screen down. 768px is where
+// the site bar above takes its full width (#1085): on an upright iPad, a
+// second bar under it took a tablet's height before any setting showed, so
+// the sidebar stays there, with less room around it below 900px.
 //
 // The frame also holds what the pages share (AdminProvider) and the one
 // toast host, confirm dialog and "Confirm it's you" dialog they all use.
@@ -631,7 +634,7 @@ function Frame({
   return (
     <>
       {inSite && <SiteNavigateContext.Provider value={navigate}>{siteBar}</SiteNavigateContext.Provider>}
-      <div className="mx-auto flex min-h-screen w-full max-w-8xl flex-col min-[900px]:flex-row min-[900px]:items-start min-[900px]:gap-6 min-[900px]:px-6 min-[900px]:pt-6">
+      <div className="mx-auto flex min-h-screen w-full max-w-8xl flex-col md:flex-row md:items-start md:gap-4 md:px-4 md:pt-6 min-[900px]:gap-6 min-[900px]:px-6">
         {/* Shared zone suggestions for every `list="settings-tz"` input (the
             default time zone, the world clocks), here so no one page owns it. */}
         <datalist id="settings-tz">
@@ -642,7 +645,7 @@ function Frame({
 
         {/* Narrow screens: a bar with the menu button, in the page's own solid
             colour so nothing shows through it as the page scrolls beneath. */}
-        <SlimBar data-admin-bar aria-label={inSite ? "Admin pages" : undefined} className="sticky top-0 z-30 flex items-center gap-2 border-b border-fg/10 bg-[var(--background)] px-3 py-2 min-[900px]:hidden">
+        <SlimBar data-admin-bar aria-label={inSite ? "Admin pages" : undefined} className="sticky top-0 z-30 flex items-center gap-2 border-b border-fg/10 bg-[var(--background)] px-3 py-2 md:hidden">
           <button
             ref={menuButtonRef}
             type="button"
@@ -688,13 +691,13 @@ function Frame({
             onClick={closeNav}
             // Dimmed as the bottom bar's sheet dims it, so what's behind
             // doesn't read as part of the menu (#940).
-            className="fixed inset-0 z-20 cursor-default bg-black/40 min-[900px]:hidden"
+            className="fixed inset-0 z-20 cursor-default bg-black/40 md:hidden"
           />
         )}
 
         {/* Wide screens: the sidebar, which stays put while the page scrolls.
             It doesn't lift on hover the way a card does. */}
-        <aside className="glass-card sticky top-6 hidden max-h-[calc(100vh-3rem)] w-60 shrink-0 flex-col gap-1 p-2.5 [--surface-lift:0px] min-[900px]:flex">
+        <aside className="glass-card sticky top-6 hidden max-h-[calc(100vh-3rem)] w-60 shrink-0 flex-col gap-1 p-2.5 [--surface-lift:0px] md:flex">
           <div className="px-2.5 pt-1.5 pb-1">
             <p className="truncate text-sm font-semibold text-ink-90">{title}</p>
             <p className="text-xs text-ink-50">Admin</p>
@@ -739,7 +742,7 @@ function Frame({
           )}
         </aside>
 
-        <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-6 px-4 pt-5 pb-24 sm:px-6 min-[900px]:px-0 min-[900px]:pt-1">
+        <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-6 px-4 pt-5 pb-24 sm:px-6 md:px-0 md:pt-1">
           {upgradeNotice && <UpgradeBanner notice={upgradeNotice} />}
           {children}
         </main>

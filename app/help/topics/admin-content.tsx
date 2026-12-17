@@ -49,7 +49,7 @@ export function AdminPortal() {
           Announcements, Inbound webhooks), <strong>Appearance</strong>{" "}
           (Themes, Site look), <strong>People</strong> (Accounts &amp;
           groups, Sign-in methods, API tokens) and <strong>System</strong>{" "}
-          (General, Security, Backup); on a narrow screen the list sits
+          (General, Security, Backup); on a phone the list sits
           behind the <strong>Admin pages</strong> button. A page with something to look at carries a
           count beside its name (<em>1 down</em> beside Monitors, say), the
           same ones the Overview lists, so a problem shows from whichever

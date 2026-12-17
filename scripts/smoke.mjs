@@ -727,9 +727,10 @@ async function menuOutOfReach(page, trigger) {
   });
 }
 
-// The admin below 900px (#584): the sidebar gives way to a bar with a menu
-// button, never stacking above the page, and nothing spills sideways. Checked
-// at a tablet's width and a phone's, with the menu open for the audit. Every
+// The admin below 768px (#584): the sidebar gives way to a bar with a menu
+// button, never stacking above the page, and nothing spills sideways. On an
+// upright iPad the sidebar stays, so the site bar is the one bar over the
+// page (#1085). Checked at a tablet's width and a phone's. Every
 // page is laid out at both widths (#591); the dark scheme, whose colours the
 // wide pass has already audited page for page, repeats the busiest few.
 async function adminNarrow(scheme, run) {
@@ -738,25 +739,30 @@ async function adminNarrow(scheme, run) {
     ...ADMIN_PAGES.map((id) => [`/admin/${id}`, id]),
   ];
   const pages = scheme === "light" ? every : every.filter(([, id]) => ["overview", "apps", "boards", "integrations"].includes(id));
-  for (const [width, height, name] of [
-    [800, 900, "tablet"],
-    [390, 844, "phone"],
+  for (const [width, height, name, sidebar] of [
+    [820, 1180, "tablet", true],
+    [390, 844, "phone", false],
   ]) {
     const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
     await signIn(ctx);
     for (const [address, id] of pages) {
       await run(ctx, address, `admin-${id}-${name}-${scheme}`, async (page) => {
-        const problems = await page.evaluate(() => {
+        const problems = await page.evaluate((sidebar) => {
           const out = [];
           const shown = (el) => !!el && getComputedStyle(el).display !== "none";
-          if (shown(document.querySelector("aside"))) out.push("the sidebar is showing");
-          if (!shown(document.querySelector("[data-admin-bar]"))) out.push("the menu bar is missing");
+          if (sidebar) {
+            if (!shown(document.querySelector("aside"))) out.push("the sidebar is missing");
+            if (shown(document.querySelector("[data-admin-bar]"))) out.push("a second bar stacks under the site bar");
+          } else {
+            if (shown(document.querySelector("aside"))) out.push("the sidebar is showing");
+            if (!shown(document.querySelector("[data-admin-bar]"))) out.push("the menu bar is missing");
+          }
           const heading = document.querySelector("main h1")?.getBoundingClientRect();
           if (!heading || heading.top > window.innerHeight / 2) out.push("the page's heading isn't near the top");
           const spill = document.documentElement.scrollWidth - window.innerWidth;
           if (spill > 0) out.push(`the page is ${spill}px wider than the screen`);
           return out;
-        });
+        }, sidebar);
         for (const p of problems) failures.push(`${address} at ${width}px: ${p}`);
       });
     }
@@ -784,7 +790,7 @@ async function adminNarrow(scheme, run) {
       if (width >= 640 && seen.rows === 0) failures.push(`/admin/apps editor at ${width}px: the other rows are gone`);
       if (!seen.h1) failures.push(`/admin/apps editor at ${width}px: the page has lost its heading`);
     });
-    await run(ctx, "/admin/apps", `admin-menu-${name}-${scheme}`, async (page) => {
+    if (!sidebar) await run(ctx, "/admin/apps", `admin-menu-${name}-${scheme}`, async (page) => {
       await page.getByRole("button", { name: "Admin pages", exact: true }).click();
       const menu = page.getByRole("navigation", { name: "Admin" });
       await menu.getByRole("link", { name: "Backup" }).waitFor({ timeout: 5_000 });
@@ -823,7 +829,7 @@ async function adminNarrow(scheme, run) {
     });
     await ctx.close();
   }
-  console.log(`ok    the admin folds its sidebar into a menu below 900px, on ${pages.length} page${pages.length === 1 ? "" : "s"} (${scheme})`);
+  console.log(`ok    the admin folds its sidebar into a menu below 768px, on ${pages.length} page${pages.length === 1 ? "" : "s"} (${scheme})`);
 }
 
 // The in-place editor on /admin/apps, end to end (#585): a row opens into an

@@ -105,6 +105,10 @@ here.
 
 ### Fixed
 
+- **One bar over the admin on an upright iPad**: from 768px wide, the
+  admin keeps its sidebar under the site bar, instead of a second bar with
+  a menu button that took a tablet's height before any setting showed.
+  Phones still have the menu (#1085).
 - **A key or password Test connection was refused isn't sent again**:
   pressing Connect, or saving, after Test connection was turned down sent
   it once more, another failed sign-in, which qBittorrent counts toward
