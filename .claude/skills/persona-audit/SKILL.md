@@ -1,6 +1,6 @@
 ---
 name: persona-audit
-description: Use CtrlCenter the way a particular kind of person would and report where they got stuck. Use when asked for a persona audit, a user-side walkthrough, or to "try it as a new user / member / admin", and on each release candidate. Agents play six personas against a real build, a second pass verifies every finding against the code and the issue history, and the output is filed issues and a tracker.
+description: Use CtrlCenter the way a particular kind of person would and report where they got stuck. Use when asked for a persona audit, a user-side walkthrough, or to "try it as a new user / member / admin", and on each release candidate. Agents play seven personas against a real build, a second pass verifies every finding against the code and the issue history, and the output is filed issues and a tracker.
 ---
 
 # Persona audit
@@ -33,10 +33,11 @@ what done looks like, a time budget, and what to watch.
 | `keyboard.md` | Keyboard only | `populated` | laptop |
 | `admin.md` | The household's admin | `populated` | desktop |
 | `media-stack.md` | Heavy Plex, Jellyfin and *arr user | `populated` | desktop, then phone |
+| `household.md` | The household, never signed in (#819) | `populated` | phone; and a wall tablet, `household-tablet` |
 
 Before each weekly release (the release skill), run the personas whose
 path the week's changes cross, on the build being released, and say which
-you picked and why. Run all six on a release candidate, and at least once
+you picked and why. Run all seven on a release candidate, and at least once
 every four weeks whatever the changes: in each of the first two runs, every
 persona found things no other did.
 
@@ -56,13 +57,14 @@ a card happens to cross it: the try-out skill does that (#848).
    node .claude/skills/persona-audit/instances.mjs start "$RUN"
    ```
 
-   It starts the seven a full run needs (two fresh for the installer, one
-   fresh for the migrator, four populated) in the background, waits until
+   It starts the nine a full run needs (two fresh for the installer, one
+   fresh for the migrator, six populated) in the background, waits until
    each is healthy (a few seconds), and writes `$RUN/instances.json`: each
    one's address, accounts and process group, by persona run. The runs
    are named for the cards: `installer`,
    `installer-phone` (the installer's phone run), `migrator`,
-   `phone-member`, `keyboard`, `admin` and `media-stack`. Name some to
+   `phone-member`, `keyboard`, `admin`, `media-stack`, `household` and
+   `household-tablet`. Name some to
    start only those (`… start "$RUN" admin media-stack`). Another start in
    the same `$RUN` adds to its manifest, and refuses a run that's still
    going: stop that one first (`… stop "$RUN" admin`). If one exits or

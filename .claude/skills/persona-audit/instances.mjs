@@ -37,6 +37,8 @@ export const RUNS = {
   keyboard: "populated",
   admin: "populated",
   "media-stack": "populated",
+  household: "populated",
+  "household-tablet": "populated",
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

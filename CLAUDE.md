@@ -182,7 +182,7 @@ Step-by-step recipes for this repo's mistake-prone workflows live in
   with `scripts/release-fixes.mjs`, and keep hands off the tag-driven pipeline.
 - **try-out** — a separate agent uses a new feature from its release note,
   before it's pushed or released (#848).
-- **persona-audit** — agents use the build as six kinds of user and report
+- **persona-audit** — agents use the build as seven kinds of user and report
   where they got stuck, verified and filed as issues (#692).
 - **daily-run**, **contributions**, **triage**, **security-pass**,
   **review** — the unattended runs and the maintainer's catch-up (see
