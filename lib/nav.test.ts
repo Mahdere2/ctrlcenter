@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { activeCalendars, activeFeeds, homeBoard, navBoards, navPages, pickBoard, visibleBoards } from "./nav";
+import { activeCalendars, activeCountdowns, activeFeeds, homeBoard, navBoards, navPages, pickBoard, visibleBoards } from "./nav";
 import { boardsSchema, newInstance, settingsSchema } from "./schema";
 import { ADMIN_VIEW } from "./visibility";
 
@@ -86,10 +86,25 @@ describe("activeCalendars", () => {
     expect(activeCalendars(site, ADMIN_VIEW).map((c) => c.id)).toEqual(["cal-public", "cal-private"]);
   });
 
-  it("drives the calendar link per visitor", () => {
+  // #839: the page is worth opening with no calendar at all, so its link
+  // no longer waits for one.
+  it("leaves the calendar link there for everyone, with a calendar or without", () => {
     const onlyPrivate = { ...site, boards: boardsSchema.parse([{ id: "home" }, boards[1]]) };
-    expect(navPages(onlyPrivate, null).calendar).toBe(false);
+    expect(navPages(onlyPrivate, null).calendar).toBe(true);
     expect(navPages(onlyPrivate, ADMIN_VIEW).calendar).toBe(true);
+    expect(navPages({ ...site, widgets: [] }, null).calendar).toBe(true);
+  });
+});
+
+describe("activeCountdowns (#839)", () => {
+  const dates = (id: string) => ({ ...newInstance("countdown", id), items: [{ label: id, date: "2027-01-01" }] });
+  const counted = {
+    ...site,
+    widgets: [dates("cal-public"), dates("cal-private"), dates("cal-hidden"), dates("placed-nowhere")],
+  };
+  it("counts a countdown shown on a board the visitor can open", () => {
+    expect(activeCountdowns(counted, null).map((c) => c.id)).toEqual(["cal-public"]);
+    expect(activeCountdowns(counted, ADMIN_VIEW).map((c) => c.id)).toEqual(["cal-public", "cal-private"]);
   });
 });
 

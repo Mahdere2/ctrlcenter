@@ -711,8 +711,48 @@ export function CalendarFeeds() {
         </P>
         <P>
           Add a calendar widget per feed, for each person or each kind of
-          event. The <A href="/calendar">calendar page</A> merges every
-          calendar shown on the home page.
+          event, and give each a <strong>Name on the calendar page</strong>{" "}
+          (&ldquo;Family&rdquo;, &ldquo;Bins&rdquo;): left blank, it goes by
+          what the feed calls itself.
+        </P>
+      </Part>
+      <Part title="The calendar page">
+        <P>
+          The <A href="/calendar">calendar page</A> is always in the menu. It
+          shows every calendar that is on a board, to the people who can
+          open that board: a calendar placed only on a private board stays
+          off the page for everyone else. The same goes for a Countdown
+          card&apos;s dates. Announcements and maintenance windows are on
+          their dates for everyone, as on the status page.
+        </P>
+        <P>
+          With no calendar yet, the page offers you (and only an admin) a
+          field to paste one&apos;s iCal address into. It checks the address
+          answers with a calendar, then puts it on the first Calendar card
+          that has none (a new install&apos;s home board has one waiting),
+          or adds a card to the first board, and says which board that was:
+          who can open that board sees its events. It asks you to confirm
+          it&apos;s you, as changing a calendar&apos;s address always does.
+        </P>
+        <P>
+          <strong>Public holidays</strong> are on{" "}
+          <strong>Admin → General → Calendar page</strong>: choose Australia,
+          Canada, Ireland, New Zealand, South Africa, the United Kingdom or
+          the United States. They&apos;re a country&apos;s national days off,
+          worked out on your server from rules, with no request to anyone.
+          The sun&apos;s times and the moon are worked out the same way, for
+          the site&apos;s weather location and time zone; the forecast is the
+          one the weather page already reads.
+        </P>
+        <P>
+          <strong>Upcoming episodes and movies</strong> from Sonarr and
+          Radarr go by the{" "}
+          <A href="/help/integrations#the-media-page">Media page&apos;s</A>{" "}
+          setting, on the same page of the admin: nobody sees them until
+          it&apos;s on, then members or everyone as you chose, from the
+          Sonarrs and Radarrs you picked there. On the calendar each is a
+          title and a date, with no poster, nothing to press, and nothing
+          that names a server.
         </P>
       </Part>
     </>

@@ -3,6 +3,9 @@ import {
   parseICS,
   parseICalDate,
   parseRRule,
+  calendarName,
+  descriptionText,
+  MAX_DESCRIPTION,
   expandRecurring,
   upcomingEvents,
   eventOverAt,
@@ -129,6 +132,53 @@ describe("parseICS", () => {
       "END:VEVENT", // no SUMMARY
     ].join("\r\n");
     expect(parseICS(ics)).toHaveLength(0);
+  });
+});
+
+// The calendar page's details (#839).
+describe("an event's notes and its calendar's name (#839)", () => {
+  const feed = (...lines: string[]) =>
+    ["BEGIN:VCALENDAR", "X-WR-CALNAME:Family\\, shared", ...lines, "END:VCALENDAR", ""].join("\r\n");
+
+  it("reads an event's notes as plain text, line breaks kept", () => {
+    const [event] = parseICS(
+      feed("BEGIN:VEVENT", "SUMMARY:Dentist", "DTSTART:20260630T120000Z", "DESCRIPTION:Bring the form.\\nAsk about\\, and book\\; the next one.", "END:VEVENT")
+    );
+    expect(event.description).toBe("Bring the form.\nAsk about, and book; the next one.");
+  });
+
+  it("takes the markup out of notes written as HTML", () => {
+    expect(descriptionText("<p>Agenda:</p><ul><li>Budget &amp; rota</li><li>3 &lt; 4</li></ul>See <a href=\"https://example.com\">the doc</a><br>Thanks")).toBe(
+      "Agenda:\nBudget & rota\n3 < 4\nSee the doc\nThanks"
+    );
+    // A sum isn't a tag.
+    expect(descriptionText("if a < b and c > d")).toBe("if a < b and c > d");
+    expect(descriptionText("<script>alert(1)</script>")).toBe("alert(1)");
+  });
+
+  it("cuts notes that run on", () => {
+    const long = descriptionText("word ".repeat(2000));
+    expect(long.length).toBeLessThanOrEqual(MAX_DESCRIPTION);
+    expect(long.endsWith("…")).toBe(true);
+  });
+
+  it("keeps a recurring event's notes on each time it comes round", () => {
+    const events = parseICS(
+      feed("BEGIN:VEVENT", "UID:a", "SUMMARY:Bins", "DTSTART:20260601T070000Z", "RRULE:FREQ=WEEKLY;COUNT=3", "DESCRIPTION:Green this week", "END:VEVENT")
+    );
+    const from = Date.parse("2026-05-31T00:00:00Z");
+    expect(expandRecurring(events, from, from + 30 * DAY).map((e) => e.description)).toEqual(["Green this week", "Green this week", "Green this week"]);
+  });
+
+  it("leaves an event without notes without any", () => {
+    const [event] = parseICS(feed("BEGIN:VEVENT", "SUMMARY:Dentist", "DTSTART:20260630T120000Z", "DESCRIPTION:", "END:VEVENT"));
+    expect(event).not.toHaveProperty("description");
+  });
+
+  it("reads what the feed calls itself, and nothing an event says", () => {
+    expect(calendarName(feed())).toBe("Family, shared");
+    expect(calendarName("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nX-WR-CALNAME:Not this\r\nEND:VEVENT\r\nEND:VCALENDAR")).toBe("");
+    expect(calendarName("BEGIN:VCALENDAR\r\nEND:VCALENDAR")).toBe("");
   });
 });
 
@@ -620,7 +670,7 @@ describe("fetchCalendar caching", () => {
         "END:VCALENDAR",
       ].join("\r\n");
     // Same name, same globalThis-backed state as the fetcher's cache.
-    const cache = swrCache<CalendarEvent[]>("calendar", 0);
+    const cache = swrCache<{ events: CalendarEvent[]; name: string }>("calendar", 0);
     let body = cal("First", "20990101T120000Z");
     let calls = 0;
     const orig = globalThis.fetch;
@@ -646,7 +696,7 @@ describe("fetchCalendar caching", () => {
 
       // Once it settles, the fresh event is cached — served without another fetch.
       await vi.waitFor(() =>
-        expect(cache.peek(url)?.value[0]?.summary).toBe("Second")
+        expect(cache.peek(url)?.value.events[0]?.summary).toBe("Second")
       );
       const fresh = await fetchCalendar(url, 5);
       expect(fresh[0]?.summary).toBe("Second");

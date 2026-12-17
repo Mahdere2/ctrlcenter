@@ -89,6 +89,7 @@ const SETTINGS: Row[] = [
   ["Site address", "general", "Site", "url domain link in alerts"],
   ["Default time zone", "general", "Site", "timezone clock"],
   ["Weather", "general", "Weather", "location city units celsius fahrenheit forecast"],
+  ["Calendar page", "general", "Calendar page", "public holidays bank holidays country sunrise sunset moon upcoming episodes movies releases"],
   ["Media page", "general", "Media page", "plex jellyfin sonarr radarr posters recently added coming soon household watch movies shows"],
   ["Security checklist", "security", "Checklist", "hardening https session secret safe to expose exposed internet facing public reverse proxy"],
   ["Sessions", "security", "Sessions", "signed in devices sign out everywhere idle timeout"],

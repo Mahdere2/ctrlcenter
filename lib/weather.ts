@@ -130,6 +130,10 @@ export type Forecast = {
   // The location's offset from UTC, in seconds, so "now" can be read in the
   // location's own time like the times above (#486). Null if not reported.
   utcOffsetSeconds: number | null;
+  // The location's time zone by name ("America/Chicago"), where reported:
+  // what a time there on another date is told in (#839), as its offset
+  // moves with the seasons.
+  timeZone?: string;
 };
 
 // The location's minute of the day at `now`, given its UTC offset. Sunrise
@@ -235,6 +239,7 @@ export async function fetchForecast(
       daily,
       utcOffsetSeconds:
         typeof data.utc_offset_seconds === "number" ? data.utc_offset_seconds : null,
+      ...(typeof data.timezone === "string" && data.timezone.length <= 64 ? { timeZone: data.timezone } : {}),
     };
   } catch (e) {
     if (signal?.aborted) return null;

@@ -17,7 +17,7 @@ export function GettingAround() {
           button with three lines and your initials opens the menu. The
           menu has two columns: on the left the{" "}
           <strong>Boards</strong> and the <strong>Pages</strong> (status,
-          weather, calendar and media, when the admin has them on, and Help); on
+          weather and media, when the admin has them on, the calendar, and Help); on
           the right what is yours: <strong>My account</strong>,{" "}
           <strong>Customize</strong> on a board,{" "}
           <strong>Edit this dashboard</strong> for an admin, the admin
@@ -469,10 +469,26 @@ export function Pages() {
             Timed out after 5s&rdquo;), the clue to fixing it.
           </li>
           <li>
-            <A href="/calendar">Calendar</A> shows your full upcoming agenda
-            in your own time zone. The home &ldquo;Upcoming&rdquo; card links
-            here. On a phone the month shows a dot an event in each day, and
-            the day you press lists its events under it.
+            <A href="/calendar">Calendar</A> opens on today: the date, what&apos;s
+            on, the weather, sunrise and sunset, and the moon. Under it is
+            everything with a date: the events of the calendars on your
+            boards, announcements and maintenance, countdowns, public
+            holidays where the admin chose a country, and upcoming episodes
+            and movies where the admin shows them. The next seven days carry
+            their forecast, and the moon is marked at its quarters. It&apos;s
+            always there, with a calendar or without. Choose{" "}
+            <strong>Month</strong>, <strong>Week</strong> or{" "}
+            <strong>Agenda</strong>; the arrows page through them and{" "}
+            <strong>Today</strong> comes back. A phone opens on the agenda. In
+            the month, pick a day for everything on it, with that day&apos;s
+            sun and moon; on a phone each day shows a dot an event, and the
+            day you press is listed under the month. With the keyboard the
+            month is one stop: the arrow keys move between its days and{" "}
+            <Kbd>Enter</Kbd> picks one. Each calendar and each kind of date
+            has a colour and a chip: press a chip to hide it or show it
+            again. Press an event for its details: its time in your own time
+            zone, its place, its notes and which calendar it&apos;s from. The
+            view and what you hid are remembered in this browser.
           </li>
           <li>
             <A href="/media">Media</A> shows what&apos;s new to watch and

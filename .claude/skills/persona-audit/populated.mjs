@@ -42,6 +42,23 @@ export function populatedConfig(base) {
   // that never signs in would want it: fed by both media servers and the
   // HD Sonarr and Radarr.
   config.settings.media = { enabled: true, who: "everyone", integrations: ["plex", "jellyfin", "sonarr", "radarr"] };
+  // The calendar page (#839) with what it can show beside the family's
+  // calendar: the country's holidays, and maintenance later this week.
+  config.settings.calendarPage = { holidays: "us" };
+  const soon = new Date(Date.now() + 3 * 86_400_000);
+  soon.setUTCHours(3, 0, 0, 0);
+  config.settings.statusAnnouncements = [
+    ...(config.settings.statusAnnouncements ?? []),
+    {
+      id: "router-swap",
+      title: "Router swap",
+      body: "The Wi-Fi is **down** for about an hour while the new router goes in.",
+      kind: "maintenance",
+      startsAt: soon.toISOString(),
+      endsAt: new Date(soon.getTime() + 3_600_000).toISOString(),
+      apps: [],
+    },
+  ];
   // Something that is always down, wherever this runs: the sample apps
   // point at public sites, which are up from a networked machine. Its icon
   // reads at a row's size: Synology's is its wordmark (#1074).

@@ -10,7 +10,7 @@ import {
   type Group,
   type WidgetInstance,
 } from "../schema";
-import type { WidgetType } from "../layout";
+import { defaultSpanFor, type WidgetType } from "../layout";
 import { allTags } from "../groups";
 import { integrationLabels } from "../services/ids";
 import { mutate, readConfigInternal } from "./store";
@@ -99,6 +99,41 @@ export async function addWidget(type: WidgetType): Promise<WidgetInstance> {
     if (!parsed.success) throw new InvalidWidgetsError(parsed.error.issues[0]?.message ?? "Can't add that widget");
     config.widgets.push(widget);
     return widget;
+  });
+}
+
+// Put a calendar on the calendar page by its address (#839), for an admin
+// adding one there: a calendar is a Calendar card on a board, so the first
+// such card on show that has no address yet takes it (a new install's home
+// board has one waiting), and with none a new card goes at the end of the
+// first board. Answers with the card and the board it's on, whose audience
+// is who sees its events.
+export async function addCalendarFeed(url: string): Promise<{ widget: WidgetInstance; board: { name: string; visibility: "public" | "private" } }> {
+  return mutate((config) => {
+    const said = (board: (typeof config.boards)[number]) => ({ name: boardName(board), visibility: board.visibility });
+    for (const board of config.boards) {
+      for (const row of board.layout.sections) {
+        const waiting = row.hidden ? undefined : config.widgets.find((w) => w.id === row.widget);
+        if (waiting?.type !== "calendar" || waiting.url.trim() !== "") continue;
+        const widget = { ...waiting, url };
+        const next = config.widgets.map((w) => (w.id === widget.id ? widget : w));
+        const parsed = widgetInstancesUpdateSchemaFor(config.widgets).safeParse(next);
+        if (!parsed.success) throw new InvalidWidgetsError(parsed.error.issues[0]?.message ?? "Invalid calendar");
+        config.widgets = next;
+        return { widget, board: said(board) };
+      }
+    }
+    const board = config.boards[0];
+    if (!board) throw new InvalidWidgetsError("There's no board to put the calendar on");
+    let id = "";
+    do id = `calendar-${randomUUID().slice(0, 8)}`;
+    while (config.widgets.some((w) => w.id === id));
+    const widget = { ...newInstance("calendar", id), url };
+    const parsed = widgetInstancesUpdateSchemaFor(config.widgets).safeParse([...config.widgets, widget]);
+    if (!parsed.success) throw new InvalidWidgetsError(parsed.error.issues[0]?.message ?? "Can't add that calendar");
+    config.widgets.push(widget);
+    board.layout = { ...board.layout, sections: [...board.layout.sections, { widget: id, span: defaultSpanFor("calendar") }] };
+    return { widget, board: said(board) };
   });
 }
 

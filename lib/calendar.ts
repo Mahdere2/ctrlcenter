@@ -13,6 +13,9 @@ export type CalendarEvent = {
   end?: number; // epoch ms
   allDay: boolean;
   location?: string;
+  // Its notes (DESCRIPTION), as plain text, for the calendar page's details
+  // (#839). The cards on a board are sent without them (lib/calendar-fetch).
+  description?: string;
   // Recurrence metadata, present only on the series master (rrule) or on a
   // RECURRENCE-ID override instance. Stripped out once events are expanded.
   rrule?: RecurrenceRule;
@@ -184,6 +187,43 @@ export function parseICalDate(
     return { ms: zonedToUtc(y, mo, d, h, mi, s, tz), allDay: false };
   }
   return { ms: Date.UTC(y, mo, d, h, mi, s), allDay: false };
+}
+
+// An event's notes, as plain text (#839). DESCRIPTION is TEXT like a
+// summary, but its line breaks are kept; and what calendars write there is
+// often HTML (Google's does), so the tags go and a break or a paragraph's end
+// is a new line. What's left is shown as text, never as markup. Cut to
+// MAX_DESCRIPTION, as a pasted agenda can run to pages.
+export const MAX_DESCRIPTION = 2000;
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
+export function descriptionText(v: string): string {
+  const text = v
+    .replace(/\\([\\;,nN])/g, (_, c: string) => (c === "n" || c === "N" ? "\n" : c))
+    .replace(/<\s*br\s*\/?>|<\/\s*(p|div|li|h[1-6])\s*>/gi, "\n")
+    .replace(/<\/?[a-zA-Z][^>]{0,200}>/g, "")
+    .replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (_, e: string) => ENTITIES[e])
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return text.length > MAX_DESCRIPTION ? `${text.slice(0, MAX_DESCRIPTION - 1).trimEnd()}…` : text;
+}
+
+// What a feed calls itself (X-WR-CALNAME, which every common calendar
+// writes), or "" for one that doesn't say. The calendar page names a feed's
+// events by it (#839). Read from outside any event; cut to 60 characters.
+export function calendarName(text: string): string {
+  let depth = 0;
+  for (const line of unfold(text)) {
+    if (line.startsWith("BEGIN:") && line !== "BEGIN:VCALENDAR") depth++;
+    else if (line.startsWith("END:") && line !== "END:VCALENDAR") depth = Math.max(0, depth - 1);
+    else if (depth === 0) {
+      const p = parseLine(line);
+      if (p?.name === "X-WR-CALNAME") return unescapeText(p.value).slice(0, 60).trim();
+    }
+  }
+  return "";
 }
 
 // ---- Recurrence (RRULE) expansion -----------------------------------------
@@ -417,6 +457,7 @@ function expandOne(
       end: hasEnd ? instant + duration : undefined,
       allDay: e.allDay,
       location: e.location,
+      ...(e.description ? { description: e.description } : {}),
     });
   }
   return out;
@@ -452,6 +493,7 @@ export function expandRecurring(
         end: e.end,
         allDay: e.allDay,
         location: e.location,
+        ...(e.description ? { description: e.description } : {}),
       });
     }
   }
@@ -476,6 +518,7 @@ export function parseICS(text: string): CalendarEvent[] {
           allDay: cur.allDay ?? false,
           location: cur.location,
         };
+        if (cur.description) ev.description = cur.description;
         if (cur.rrule) {
           ev.rrule = cur.rrule;
           if (cur.tzid) ev.tzid = cur.tzid;
@@ -496,6 +539,7 @@ export function parseICS(text: string): CalendarEvent[] {
     if (!p) continue;
     if (p.name === "SUMMARY") cur.summary = unescapeText(p.value);
     else if (p.name === "LOCATION") cur.location = unescapeText(p.value) || undefined;
+    else if (p.name === "DESCRIPTION") cur.description = descriptionText(p.value) || undefined;
     else if (p.name === "UID") cur.uid = p.value.trim();
     else if (p.name === "RRULE") {
       const r = parseRRule(p.value);

@@ -14,6 +14,14 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
         value={w.url}
         onChange={(e) => onChange({ url: e.target.value })}
       />
+      <TextField
+        label="Name on the calendar page (optional)"
+        placeholder="Family"
+        maxLength={40}
+        value={w.name ?? ""}
+        onChange={(e) => onChange({ name: e.target.value })}
+        hint="What its chip and its events' details call it there. Left blank, the feed's own name."
+      />
       <div className="grid grid-cols-2 gap-3">
         <TextField
           label="Username (optional)"
@@ -33,7 +41,7 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
         label="Home widget view"
         value={w.homeView}
         onChange={(e) => onChange({ homeView: e.target.value as "agenda" | "month" })}
-        hint="Agenda lists upcoming events; Month shows a mini calendar that links through. The /calendar page always opens on the month view."
+        hint="Agenda lists upcoming events; Month shows a mini calendar that links through. The calendar page has its own views."
       >
         <option value="agenda">Agenda</option>
         <option value="month">Month</option>
@@ -51,7 +59,7 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
         label="Hide when no upcoming events"
         hint={
           <>
-            Drop the home-page card when the agenda is empty. The /calendar
+            Drop the home-page card when the agenda is empty. The calendar
             page is unaffected.
           </>
         }
@@ -70,7 +78,8 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
         credentials (a Nextcloud app password is recommended); the events are
         fetched server-side. Times show in each visitor&apos;s time zone;
         repeating events expand for common rules (daily/weekly/monthly). Every
-        calendar shown on the home page also appears on the /calendar page.
+        calendar shown on a board also appears on the calendar page, for the
+        people who can open that board.
       </Hint>
     </>
   );

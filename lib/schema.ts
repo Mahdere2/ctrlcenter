@@ -23,6 +23,7 @@ export * from "./schema/site-bar";
 export * from "./schema/alerts";
 export * from "./schema/webhooks";
 export * from "./schema/widgets";
+export * from "./schema/calendar-page";
 export * from "./schema/feeds";
 export * from "./schema/instances";
 export * from "./schema/integrations";

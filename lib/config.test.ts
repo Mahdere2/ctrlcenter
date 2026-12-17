@@ -1528,6 +1528,11 @@ describe("readConfigInternal stays off public surfaces", () => {
     // page itself reads through components/site-pages/MediaPage.tsx, so
     // View as can show it as a member.
     "app/api/media/poster/[token]/route.ts",
+    // Admin-only: adds a calendar by its address from the calendar page
+    // (#839). Reads the stored widgets to refuse one already there, and
+    // `auth` for the recent confirmation saving a calendar's address takes
+    // (#378). Answers with the board's name it went on.
+    "app/api/calendar/route.ts",
   ];
 
   it("only allowlisted files under app/ use the unfiltered read", async () => {

@@ -1,0 +1,114 @@
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { useScratchConfig, request, adminSession, memberSession, staleSession } from "@/lib/testing/routes";
+
+// Adding a calendar from the calendar page (#839).
+let route: typeof import("./route");
+let config: typeof import("@/lib/config");
+let session: string;
+
+const ICS = ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:1", "SUMMARY:Dentist", "DTSTART:20990105T100000Z", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+const FEED = "https://cal.example.test/family.ics";
+
+beforeAll(async () => {
+  await useScratchConfig();
+  vi.stubEnv("ADMIN_PASSWORD", "pw");
+  route = await import("./route");
+  config = await import("@/lib/config");
+  session = await adminSession();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+// `as`: a session's token, or null for none; left out, the admin's.
+const post = (body: unknown, as?: string | null, headers?: Record<string, string>) =>
+  route.POST(request("/api/calendar", { method: "POST", body, session: as === null ? undefined : (as ?? session), headers }));
+const calendars = async () => (await config.readConfigInternal()).widgets.filter((w) => w.type === "calendar");
+const answering = (body: string, status = 200) => vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status })));
+
+describe("POST /api/calendar (#839)", () => {
+  it("is the admin's alone, from the site's own pages", async () => {
+    answering(ICS);
+    expect((await post({ url: FEED }, null)).status).toBe(401);
+    expect((await post({ url: FEED }, await memberSession("sam"))).status).toBe(401);
+    expect((await post({ url: FEED }, session, { "sec-fetch-site": "cross-site" })).status).toBe(401);
+    expect((await calendars()).every((c) => c.type === "calendar" && c.url === "")).toBe(true);
+  });
+
+  it("refuses what isn't an address, without asking anything of it", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    for (const url of ["", "   ", "family.ics", "ftp://cal.example.test/a.ics", "javascript:alert(1)", `https://cal.example.test/${"a".repeat(2100)}`]) {
+      const res = await post({ url });
+      expect(res.status, url).toBe(400);
+    }
+    expect((await post("nonsense")).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("asks a session that hasn't confirmed lately to, before it reads the address", async () => {
+    const fetchMock = vi.fn(async () => new Response(ICS));
+    vi.stubGlobal("fetch", fetchMock);
+    const stale = await adminSession();
+    await staleSession(stale);
+    const res = await post({ url: FEED }, stale);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ reauthRequired: true });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("says why an address that isn't a calendar wasn't added, and saves nothing", async () => {
+    answering("<html>Sign in</html>");
+    const page = await post({ url: FEED });
+    expect(page.status).toBe(422);
+    expect((await page.json()).error).toBe("That address didn't answer with a calendar: Not an iCalendar feed. Check it's the calendar's iCal address.");
+    answering("gone", 404);
+    expect((await (await post({ url: FEED })).json()).error).toContain("HTTP 404");
+    expect((await calendars()).every((c) => c.type === "calendar" && c.url === "")).toBe(true);
+  });
+
+  it("gives the address to the Calendar card waiting on the home board", async () => {
+    answering(ICS);
+    const before = await config.readConfigInternal();
+    const res = await post({ url: `  ${FEED}  ` });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ board: "Home", everyone: true, upcoming: 1 });
+    const after = await config.readConfigInternal();
+    // The stock card took it: no card was added, and no board changed.
+    expect(after.widgets).toHaveLength(before.widgets.length);
+    expect(after.widgets.find((w) => w.id === "calendar")).toMatchObject({ type: "calendar", url: FEED });
+    expect(after.boards).toEqual(before.boards);
+  });
+
+  it("won't add the same calendar twice", async () => {
+    answering(ICS);
+    const res = await post({ url: `${FEED}/` });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("That calendar is already on a board");
+  });
+
+  it("adds a card to the first board when none is waiting", async () => {
+    answering(ICS);
+    const res = await post({ url: "webcal://cal.example.test/work.ics" });
+    expect(res.status).toBe(201);
+    const after = await config.readConfigInternal();
+    const added = after.widgets.at(-1)!;
+    expect(added).toMatchObject({ type: "calendar", url: "webcal://cal.example.test/work.ics" });
+    expect(added.id).toMatch(/^calendar-[0-9a-f]{8}$/);
+    expect(after.boards[0].layout.sections.at(-1)).toEqual({ widget: added.id, span: 24 });
+    // And the page reads both.
+    const { activeCalendars } = await import("@/lib/nav");
+    expect(activeCalendars(after, null).map((c) => c.url)).toEqual([FEED, "webcal://cal.example.test/work.ics"]);
+  });
+
+  it("never sends the environment's calendar password to the address it's given", async () => {
+    vi.stubEnv("CTRLCENTER_CALDAV_PASS", "env-secret");
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get("authorization")).toBeNull();
+      return new Response(ICS);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    expect((await post({ url: "https://elsewhere.example.test/a.ics" })).status).toBe(201);
+    expect(fetchMock).toHaveBeenCalled();
+    vi.unstubAllEnvs();
+    vi.stubEnv("ADMIN_PASSWORD", "pw");
+  });
+});

@@ -73,18 +73,24 @@ export function pickBoard<B extends Pick<Board, "id" | "visibility" | "audience"
   return board === home ? { kind: "home" } : { kind: "board", board };
 }
 
-// The calendar widgets on show with a feed to fetch (#297): any number of
-// them, and together they make up the /calendar page. A calendar counts when
-// it's shown on a board this visitor can open, so one placed only on a
-// private board stays off the page for everyone else.
-export function activeCalendars(source: NavSource, viewer: Viewing | null): InstanceOf<"calendar">[] {
-  const shown = new Set(
+// The widgets shown on a board this visitor can open, by id: a card placed
+// only on a private board is nobody else's.
+function shownWidgets(source: NavSource, viewer: Viewing | null): Set<string> {
+  return new Set(
     visibleBoards(source.boards, viewer).flatMap((b) =>
       resolveLayout(b.layout.sections, source.widgets)
         .filter((w) => !w.hidden)
         .map((w) => w.id)
     )
   );
+}
+
+// The calendar widgets on show with a feed to fetch (#297): any number of
+// them, and together they make up the /calendar page. A calendar counts when
+// it's shown on a board this visitor can open, so one placed only on a
+// private board stays off the page for everyone else.
+export function activeCalendars(source: NavSource, viewer: Viewing | null): InstanceOf<"calendar">[] {
+  const shown = shownWidgets(source, viewer);
   return source.widgets.filter(
     (w): w is InstanceOf<"calendar"> =>
       w.type === "calendar" && shown.has(w.id) && w.url.trim() !== ""
@@ -96,25 +102,21 @@ export function activeCalendars(source: NavSource, viewer: Viewing | null): Inst
 // board this visitor can open, so one placed only on a private board stays
 // off the reading page, and its pictures, for everyone else.
 export function activeFeeds(source: NavSource, viewer: Viewing | null): InstanceOf<"feed">[] {
-  const shown = shownOn(source, viewer);
+  const shown = shownWidgets(source, viewer);
   return source.widgets.filter((w): w is InstanceOf<"feed"> => w.type === "feed" && shown.has(w.id) && feedUrls(w).length > 0);
 }
 
-// The widgets shown on a board this visitor can open, by id.
-function shownOn(source: NavSource, viewer: Viewing | null): Set<string> {
-  return new Set(
-    visibleBoards(source.boards, viewer).flatMap((b) =>
-      resolveLayout(b.layout.sections, source.widgets)
-        .filter((w) => !w.hidden)
-        .map((w) => w.id)
-    )
-  );
+// The countdown widgets this visitor is shown, by the same rule: their
+// dates are on the calendar page too (#839).
+export function activeCountdowns(source: NavSource, viewer: Viewing | null): InstanceOf<"countdown">[] {
+  const shown = shownWidgets(source, viewer);
+  return source.widgets.filter((w): w is InstanceOf<"countdown"> => w.type === "countdown" && shown.has(w.id));
 }
 
 // What the navigation (the site bar's menu, #640, and the phone's bottom
 // bar, #641) offers: the boards this visitor can open, and whether the
-// feature pages are on. Help and You always appear. One helper for both, so
-// they can't drift.
+// feature pages are on. The calendar, Help and You always appear. One helper
+// for both, so they can't drift.
 export type NavPages = {
   boards: NavBoard[];
   weather: boolean;
@@ -142,7 +144,9 @@ export function navPages(source: NavSource, viewer: Viewing | null, start: strin
     ],
     weather: source.settings.weather.enabled,
     status: source.settings.statusChecks,
-    calendar: activeCalendars(source, viewer).length > 0,
+    // Always there (#839): with no calendar on any board the page still has
+    // each date's sun, moon and weather, and the site's own dates.
+    calendar: true,
     media: canSeeMedia(source.settings.media, viewer),
     reading: activeFeeds(source, viewer).length > 0,
     member: isMember(viewer),

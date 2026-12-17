@@ -4,6 +4,7 @@ import { useAdmin } from "../AdminContext";
 import AdminPageFrame from "../AdminPageFrame";
 import GeneralSection from "../settings/GeneralSection";
 import WeatherSettings from "../settings/widgets/WeatherSettings";
+import CalendarPageSettings from "../settings/CalendarPageSettings";
 import SearchSettings from "../settings/widgets/SearchSettings";
 import MediaSettings from "../settings/widgets/MediaSettings";
 import { SavedAsTyped } from "../useAutosave";
@@ -17,6 +18,8 @@ export default function GeneralPage() {
         {/* The site's weather location and units: every weather widget and
             header card reads them, so they sit with the site (#588). */}
         <WeatherSettings d={draft} />
+        {/* What the calendar page shows beside the boards' calendars (#839). */}
+        <CalendarPageSettings d={draft} />
         {/* The household's Media page (#840): a page of the site, as the
             weather's is. */}
         <MediaSettings d={draft} />

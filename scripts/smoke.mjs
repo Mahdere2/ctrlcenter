@@ -104,6 +104,8 @@ const UNIT_SECONDS = {
   ambient: 100,
   // An estimate until a CI run times it.
   media: 30,
+  // And this one.
+  calendar: 45,
   "public-light": 15,
   "public-dark": 15,
   "setup-upgrade": 7,
@@ -281,6 +283,7 @@ function chromiumUnits(run) {
     ["phone", () => phonePhase(run)],
     ["ambient", () => ambientPhase(run)],
     ["media", () => mediaPhase(run)],
+    ["calendar", () => calendarPhase(run)],
     ["status", () => statusPhase(run)],
     ["reading", () => readingPhase(run)],
     ["setup-upgrade", async () => {
@@ -1157,12 +1160,72 @@ async function setupPhase(run) {
     await page.goto(`${base}/admin`);
     if (new URL(page.url()).pathname !== ADMIN_HOME) throw new Error("the setup showed again after Skip");
     console.log("ok    a fresh install starts with the setup, and Skip ends it for good");
+    await newInstallCalendar(run, ctx);
   } catch (e) {
     failures.push(`setup: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
     await page.close();
     await ctx.close();
   }
+}
+
+// A new install's calendar page (#839): no calendar and no events, and
+// still a page for a visitor, with today's date, the sun and the moon, on a
+// wide screen and a phone. Its admin is offered a field to paste a
+// calendar's address into, which puts the calendar on the page. `ctx` is
+// the signed-in admin's, on the install setupPhase has just skipped the
+// setup of. Each state is audited.
+async function newInstallCalendar(run, ctx) {
+  const found = failures.length;
+  const bare = async (page, where) => {
+    const main = page.locator("main");
+    await main.locator("time[datetime]").first().waitFor({ timeout: 10_000 });
+    const text = await main.innerText();
+    for (const needed of ["Nothing on today.", "Sunrise", "Sunset", "lit"]) if (!text.includes(needed)) failures.push(`${where}: a new install's page doesn't say "${needed}"`);
+    return text;
+  };
+  for (const scheme of ["light", "dark"]) {
+    const guest = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+    await run(guest, "/calendar", `calendar-new-visitor-${scheme}`, async (page) => {
+      const text = await bare(page, "/calendar");
+      if (text.includes("Add a calendar")) failures.push("/calendar: a visitor is offered to add a calendar");
+      // The month, to look through, with nothing on it.
+      await page.getByRole("group", { name: "Calendar view" }).getByRole("button", { name: "Month", exact: true, pressed: true }).waitFor({ timeout: 10_000 });
+      if ((await page.locator("#calendar-views [data-calendar-day]:not([disabled])").count()) < 28) failures.push("/calendar: a new install's month isn't there");
+    });
+    await guest.close();
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+    await run(phone, "/calendar", `phone-calendar-new-visitor-${scheme}`, async (page) => {
+      await bare(page, "/calendar at 390px");
+      await page.getByRole("group", { name: "Calendar view" }).getByRole("button", { name: "Agenda", exact: true, pressed: true }).waitFor({ timeout: 10_000 });
+      const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (spill > 0) failures.push(`/calendar at 390px, a new install: the page scrolls ${spill}px sideways`);
+    });
+    await phone.close();
+  }
+  // The admin adds a calendar on the page, by its address.
+  const feed = fakeSources(fakeServices.base).calendar.ordinary;
+  await run(ctx, "/calendar", "calendar-new-admin", async (page) => {
+    await bare(page, "/calendar, the admin's");
+    await page.getByRole("heading", { name: "Add a calendar" }).waitFor({ timeout: 5_000 });
+  });
+  await run(ctx, "/calendar", "calendar-new-admin-added", async (page) => {
+    try {
+      await page.getByRole("textbox", { name: "Calendar address" }).fill(feed);
+      await page.getByRole("button", { name: "Add calendar", exact: true }).click();
+      await page.getByText("Added, as a Calendar card on").waitFor({ timeout: 15_000 });
+      // The page is drawn again with the calendar's events on it.
+      await page.locator("main").getByText("Bin day").first().waitFor({ timeout: 15_000 });
+      const html = await page.content();
+      if (html.includes(feed.replace("http://", ""))) failures.push("/calendar: the calendar's address reached the page");
+    } catch (e) {
+      const said = await page.getByRole("alert").allInnerTexts().catch(() => []);
+      failures.push(`/calendar: adding a calendar from the page didn't work${said.length ? ` ("${said.join(" ")}")` : ""}: ${String(e?.message ?? e).split("\n")[0]}`);
+    }
+  });
+  const stored = YAML.load(fs.readFileSync(configPath, "utf8"));
+  if (!stored?.widgets?.some((w) => w.type === "calendar" && w.url)) failures.push("/calendar: the calendar added from the page isn't in config.yaml");
+  if (failures.length === found) console.log("ok    a new install's calendar page: today, the sun and the moon with nothing on, on a wide screen and a phone; and its admin adds a calendar there by its address");
 }
 
 // The 2.x → 3.0 upgrade (#306): swap a 2.13 config in under the running
@@ -3750,6 +3813,185 @@ async function mediaPhase(run) {
   } finally {
     await api("put", "/api/settings", { media: { enabled: false, who: "members", integrations: [] } }).catch(() => {});
     await api("delete", `/api/accounts/${MEMBER.id}`).catch(() => {});
+    await admin.close();
+  }
+}
+
+// The calendar page (#839), with the sample household's calendars on it. As
+// a visitor meets it, in both schemes: the header for today, each of the
+// month, the week and the agenda, and an entry's details, each audited;
+// the month's keyboard (one Tab stop, the arrows between its days, Enter
+// to pick one); a source hidden by its chip stays hidden after a reload;
+// and a phone, which opens on the agenda, with nothing under 44px to press
+// and no sideways scroll, in the month and the week too. Then what an
+// admin turns on: a country's holidays, an announcement on its date, and
+// Sonarr's and Radarr's releases, which a visitor gets only while the
+// household's media (#840) is for everyone, with nothing of the services'
+// in the page. The settings are put back as they were. A new install's
+// page, with no calendar and no events, is newInstallCalendar's.
+async function calendarPhase(run) {
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await signIn(admin);
+  const api = (method, pathname, data) => admin.request[method](`${base}${pathname}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
+  const say = (what) => {
+    throw new Error(what);
+  };
+  const set = async (settings) => {
+    const res = await api("put", "/api/settings", settings);
+    if (!res.ok()) say(`saving the calendar's settings failed: HTTP ${res.status()}`);
+  };
+  const viewButton = (page, name) => page.getByRole("group", { name: "Calendar view" }).getByRole("button", { name, exact: true });
+  const pick = async (page, name) => {
+    await viewButton(page, name).click();
+    await page.getByRole("group", { name: "Calendar view" }).getByRole("button", { name, exact: true, pressed: true }).waitFor({ timeout: 5_000 });
+  };
+  // The page once it knows its screen: one bar of views, not the two it's
+  // sent with.
+  const settled = async (page) => {
+    await page.waitForFunction(() => document.querySelectorAll('[role="group"][aria-label="Calendar view"]').length === 1, null, { timeout: 10_000 });
+  };
+  const small = (page) =>
+    page.locator("main button, main a").evaluateAll((els) =>
+      els
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => ({ name: el.getAttribute("aria-label") || el.textContent.trim().slice(0, 40), box: el.getBoundingClientRect() }))
+        .filter(({ box }) => box.width < 43.5 || box.height < 43.5)
+        .map(({ name, box }) => `"${name}" ${Math.round(box.width)}x${Math.round(box.height)}`)
+    );
+  const before = (await (await api("get", "/api/config")).json()).settings ?? {};
+  try {
+    for (const scheme of ["light", "dark"]) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      const where = `/calendar (${scheme})`;
+      await run(ctx, "/calendar", `calendar-month-${scheme}`, async (page) => {
+        await settled(page);
+        if ((await viewButton(page, "Month").getAttribute("aria-pressed")) !== "true") failures.push(`${where}: a wide screen doesn't open on the month`);
+        const main = page.locator("main");
+        const today = await main.locator("time[datetime]").first().getAttribute("datetime");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(today ?? "")) failures.push(`${where}: the header has no date`);
+        const text = await main.innerText();
+        for (const needed of ["Bin day", "Sunrise", "Sunset", "lit"]) if (!text.includes(needed)) failures.push(`${where}: the page doesn't say "${needed}"`);
+        if (scheme !== "light") return;
+        // The month's keyboard: one Tab stop, the arrows, Enter.
+        const stops = await page.locator("#calendar-views [data-calendar-day]:not([disabled])").evaluateAll((els) => els.filter((el) => el.tabIndex === 0).length);
+        if (stops !== 1) failures.push(`${where}: the month has ${stops} Tab stops, not one`);
+        const pressed = page.locator('#calendar-views [data-calendar-day][aria-pressed="true"]');
+        await pressed.focus();
+        const from = await pressed.getAttribute("aria-label");
+        // Toward the middle of the month, so there's a day to move to.
+        await page.keyboard.press(Number(today.slice(8)) > 15 ? "ArrowLeft" : "ArrowRight");
+        const to = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+        if (!to || to === from) failures.push(`${where}: an arrow key didn't move from ${from}`);
+        await page.keyboard.press("Enter");
+        const picked = await page.evaluate(() => document.activeElement?.getAttribute("aria-pressed"));
+        if (picked !== "true") failures.push(`${where}: Enter didn't pick the day the arrow moved to`);
+        await page.getByRole("button", { name: "Today", exact: true }).click();
+      });
+      await run(ctx, "/calendar", `calendar-week-${scheme}`, async (page) => {
+        await settled(page);
+        await pick(page, "Week");
+        const days = await page.locator("#calendar-views ol > li").count();
+        if (days !== 7) failures.push(`${where}: the week has ${days} days`);
+      });
+      await run(ctx, "/calendar", `calendar-agenda-${scheme}`, async (page) => {
+        await settled(page);
+        // The view picked is remembered: the week, from the last page.
+        if (scheme === "light" && (await viewButton(page, "Week").getAttribute("aria-pressed")) !== "true") failures.push(`${where}: the view picked wasn't remembered`);
+        await pick(page, "Agenda");
+        await page.locator("#calendar-views").getByRole("heading", { level: 3 }).first().waitFor({ timeout: 5_000 });
+      });
+      await run(ctx, "/calendar", `calendar-details-${scheme}`, async (page) => {
+        await settled(page);
+        const row = page.locator("#calendar-views").getByRole("button", { name: /Bin day/ }).first();
+        await row.focus();
+        await page.keyboard.press("Enter");
+        const dialog = page.getByRole("dialog", { name: "Bin day" });
+        await dialog.waitFor({ timeout: 5_000 });
+        const said = await dialog.innerText();
+        for (const needed of ["When", "Calendar"]) if (!said.includes(needed)) failures.push(`${where}: an entry's details don't say "${needed}"`);
+        if (scheme !== "light") return;
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "detached", timeout: 5_000 });
+        if (!(await row.evaluate((el) => el === document.activeElement))) failures.push(`${where}: closing an entry's details didn't give the focus back`);
+        await row.click();
+        await dialog.waitFor({ timeout: 5_000 });
+      });
+      if (scheme === "light") {
+        // A source hidden by its chip stays hidden after a reload.
+        const page = await ctx.newPage();
+        await page.goto(`${base}/calendar`);
+        await settled(page);
+        const chips = page.getByRole("group", { name: "Show on the calendar" });
+        const first = chips.getByRole("button").first();
+        const name = (await first.innerText()).trim();
+        const shown = () => page.locator("main").getByText("Bin day").count();
+        if ((await shown()) === 0) failures.push(`${where}: the household's calendar isn't on the page`);
+        await first.click();
+        if ((await first.getAttribute("aria-pressed")) !== "false") failures.push(`${where}: pressing ${name}'s chip didn't hide it`);
+        if ((await shown()) !== 0) failures.push(`${where}: ${name} is hidden and its events are still on the page`);
+        await page.reload();
+        await settled(page);
+        await page.waitForFunction(() => document.querySelector('[role="group"][aria-label="Show on the calendar"] button')?.getAttribute("aria-pressed") === "false", null, { timeout: 5_000 }).catch(() => failures.push(`${where}: a hidden source wasn't remembered after a reload`));
+        await page.close();
+      }
+      await ctx.close();
+
+      // A phone opens on the agenda; nothing to press is under 44px, and
+      // the page never scrolls sideways, in any view.
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+      for (const view of ["Agenda", "Month", "Week"]) {
+        await run(phone, "/calendar", `phone-calendar-${view.toLowerCase()}-${scheme}`, async (page) => {
+          await settled(page);
+          if (view === "Agenda" && (await viewButton(page, "Agenda").getAttribute("aria-pressed")) !== "true") failures.push(`${where} at 390px: a phone doesn't open on the agenda`);
+          await pick(page, view);
+          const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          if (spill > 0) failures.push(`${where} at 390px, ${view}: the page scrolls ${spill}px sideways`);
+          const tiny = await small(page);
+          if (tiny.length) failures.push(`${where} at 390px, ${view}: tap targets under 44px: ${tiny.slice(0, 6).join(", ")}`);
+        });
+      }
+      await phone.close();
+    }
+    console.log("ok    /calendar with the household's calendars: today's header, the month, the week, the agenda and an entry's details; the month's keyboard; a hidden source remembered; and a phone on the agenda with 44px targets and no sideways scroll");
+
+    // What an admin turns on. The releases wait a moment for a service the
+    // first time (the page goes without them rather than wait), so the page
+    // is read until they're on it.
+    const soon = new Date(Date.now() + 2 * 3_600_000);
+    const notice = { id: "smoke-calendar", title: "Router swap", body: "The Wi-Fi is **down** for an hour.", kind: "maintenance", startsAt: soon.toISOString(), endsAt: new Date(soon.getTime() + 3_600_000).toISOString(), apps: [] };
+    await set({ calendarPage: { holidays: "us" }, statusAnnouncements: [...(before.statusAnnouncements ?? []), notice], media: { enabled: true, who: "everyone", integrations: ["sonarr", "radarr"] } });
+    const read = async () => (await fetch(`${base}/calendar`)).text();
+    let open = await read();
+    for (let i = 0; i < 20 && !(open.includes("Episodes") && open.includes("Movies")); i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      open = await read();
+    }
+    for (const needed of ["Holidays", "Router swap", "Episodes", "Movies", "Severance", "Dune: Part Two"]) if (!open.includes(needed)) say(`with it all turned on, a visitor's page has no "${needed}"`);
+    const leaks = [fakeServices?.base, fakeServices?.base.replace("http://", ""), integrationUrl, "fake-api-key", "MediaCover", "/api/v3/", "titleSlug"].filter((l) => l && open.includes(l));
+    if (leaks.length) say(`the visitor's page carries ${leaks.join(", ")}`);
+    for (const scheme of ["light", "dark"]) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      await run(ctx, "/calendar", `calendar-full-${scheme}`, async (page) => {
+        await settled(page);
+        const chips = await page.getByRole("group", { name: "Show on the calendar" }).getByRole("button").allInnerTexts();
+        for (const needed of ["Holidays", "Announcements", "Episodes", "Movies"]) if (!chips.some((c) => c.includes(needed))) failures.push(`/calendar (${scheme}): no chip for ${needed}`);
+      });
+      await ctx.close();
+    }
+    // For members only: a visitor's page has none of it.
+    await set({ media: { enabled: true, who: "members", integrations: ["sonarr", "radarr"] } });
+    const closed = await read();
+    for (const kept of ["Episodes", "Movies", "Severance", "Dune: Part Two"]) if (closed.includes(kept)) say(`a visitor's page still has "${kept}" while the releases are for members`);
+    if (!closed.includes("Holidays")) say("the holidays went with the releases");
+    console.log("ok    /calendar with holidays, an announcement and the releases: a visitor gets the releases only while they're for everyone, with nothing of the services' in the page");
+  } catch (e) {
+    failures.push(`calendar: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  } finally {
+    await api("put", "/api/settings", {
+      calendarPage: { holidays: before.calendarPage?.holidays ?? "" },
+      statusAnnouncements: before.statusAnnouncements ?? [],
+      media: { enabled: before.media?.enabled ?? false, who: before.media?.who ?? "members", integrations: before.media?.integrations ?? [] },
+    }).catch(() => {});
     await admin.close();
   }
 }

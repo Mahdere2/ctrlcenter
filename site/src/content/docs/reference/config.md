@@ -220,7 +220,7 @@ widgets:
 | `headerCard` (clock, weather and status together) | `showClock` |
 | `apps` | `title`, and `filter` by `group`, `tag` or `private` (`any`, `hide` or `only`) |
 | `bookmarks` | `title`, and `filter` by `group` |
-| `calendar` | `url`, `count`, `homeView` (`agenda` or `month`), `hideWhenEmpty`, `username`, `password` |
+| `calendar` | `url`, `name` (what the calendar page calls it), `count`, `homeView` (`agenda` or `month`), `hideWhenEmpty`, `username`, `password` |
 | `notes` | `title`, `content` |
 | `feed` | `title`, `urls`, `count`, `summaries` |
 | `countdown` | `title`, `items` with a `label` and a `date` |
@@ -319,6 +319,20 @@ settings:
 ```
 
 For a `custom` engine, set `customUrl` with `%s` where the search goes. `field: false` hides the search field.
+
+### The calendar page
+
+The [calendar page](/guide/pages/) shows the calendars on your boards, your countdowns and your announcements, with each date's weather, sun and moon. This adds public holidays to it.
+
+```yaml title="config.yaml"
+settings:
+  calendarPage:
+    holidays: us           # or au, ca, ie, nz, uk, za
+```
+
+`holidays` is the country whose public holidays are on the page: `au` (Australia), `ca` (Canada), `ie` (Ireland), `nz` (New Zealand), `uk` (United Kingdom), `us` (United States) or `za` (South Africa). Leave it out for none. They're a country's national days off, worked out on your server with no request.
+
+What Sonarr and Radarr have coming is on the calendar too, once [the Media page](#the-media-page) is on: for the people `media.who` names, from the Sonarrs and Radarrs in `media.integrations`. There it's a title and a date, with no poster, and nothing that names a server.
 
 ### The Media page
 

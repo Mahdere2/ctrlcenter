@@ -1,0 +1,338 @@
+// The calendar page (#839): what it's sent, and how its views read it. The
+// page is worth opening with no feed at all, so beside the boards' calendars
+// it carries what CtrlCenter already knows on its dates: announcements and
+// maintenance, countdowns, public holidays, what Sonarr and Radarr have
+// coming, and each day's sun, moon and weather.
+//
+// Pure, for the server loader (lib/calendar-page-load.ts), the client views
+// and the tests. Nothing here fetches.
+import { DAY_MS, dayKeyAt, zonedToUtc } from "./calendar";
+import { isValidTimeZone, normalizeIntlSpaces } from "./datetime";
+import type { Units } from "./weather";
+
+// Where an entry comes from. Each source has a colour, and a chip to show or
+// hide it.
+export type CalendarSourceKind = "feed" | "holidays" | "notices" | "countdowns" | "episodes" | "movies";
+
+export type CalendarSource = {
+  // "feed:<widget id>" for a calendar, else the kind.
+  id: string;
+  kind: CalendarSourceKind;
+  // What its chip and an event's details call it: "Family", "Holidays".
+  label: string;
+  // Which of the page's colours it wears, 1 to CALENDAR_COLORS
+  // (--cal-1 … in app/globals.css).
+  color: number;
+  // A calendar that couldn't be read just now: its chip says so.
+  unread?: boolean;
+};
+
+export const CALENDAR_COLORS = 8;
+
+// The colour each built-in source keeps on every install, and the ones the
+// calendars take in turn: a second calendar never looks like the holidays.
+export const SOURCE_COLORS: Record<Exclude<CalendarSourceKind, "feed">, number> = {
+  holidays: 4,
+  notices: 3,
+  countdowns: 5,
+  episodes: 7,
+  movies: 8,
+};
+export const FEED_COLORS = [1, 2, 6, 5, 4, 3, 7, 8];
+
+export type CalendarEntry = {
+  id: string;
+  source: string;
+  title: string;
+  // Epoch ms. An all-day entry is kept as its date's UTC midnight, as a
+  // feed's all-day events are (lib/calendar.ts), so its day never slips in a
+  // zone behind UTC; its `end`, when it has one, is the midnight after its
+  // last day.
+  start: number;
+  end?: number;
+  allDay: boolean;
+  // A few words after the title: an episode's number, "Maintenance".
+  detail?: string;
+  where?: string;
+  notes?: string;
+  // The notes are an announcement's, in its inline markdown.
+  markdown?: boolean;
+};
+
+// A day of the forecast, on its date at the site's place.
+export type DayWeather = { code: number; max: number; min: number; precip: number };
+
+// The sun on a date at the site's place: when it rises and sets (epoch ms),
+// or that it doesn't that day.
+export type DaySun = [rise: number, set: number] | "up" | "down";
+
+// The moon on a date: an index into MOON_PHASES, and its lit share, 0–100.
+export type DayMoon = [phase: number, lit: number];
+
+export type CalendarPageData = {
+  // When the page was made.
+  now: number;
+  // The dates it covers, both included: what the views can page through.
+  from: string;
+  to: string;
+  // The zone the sun's times are told in: the place's own, as the forecast
+  // names it, else the site's. And the place's name ("" when it has none).
+  placeZone: string;
+  place: string;
+  // South of the equator the moon is lit from the other side.
+  southern: boolean;
+  sources: CalendarSource[];
+  entries: CalendarEntry[];
+  // By date, `YYYY-MM-DD`. The sun and the moon for every date covered;
+  // the weather for the days the forecast reaches.
+  sun: Record<string, DaySun>;
+  moon: Record<string, DayMoon>;
+  // When the next full and new moons come (epoch ms).
+  nextMoons: { full: number; new: number };
+  weather: null | {
+    units: Units;
+    now: { temperature: number; code: number; isDay: boolean } | null;
+    days: Record<string, DayWeather>;
+  };
+  // The country the holidays are for, by name; "" when none is set.
+  holidaysFor: string;
+  // Whether any calendar feeds the page: without one an admin is offered to
+  // add one there.
+  hasFeed: boolean;
+};
+
+// ---- Dates, as `YYYY-MM-DD` -------------------------------------------------
+
+const pad = (n: number) => String(n).padStart(2, "0");
+export const isoOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const utcOf = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+
+// A date some days on, or back.
+export function addDays(iso: string, days: number): string {
+  return isoOf(utcOf(iso) + days * DAY_MS);
+}
+
+// Whole days from one date to another.
+export function daysApart(from: string, to: string): number {
+  return Math.round((utcOf(to) - utcOf(from)) / DAY_MS);
+}
+
+// The weekday of a date, 0 for Sunday.
+export const weekdayOf = (iso: string) => new Date(utcOf(iso)).getUTCDay();
+
+// The Sunday-first week a date is in, as its seven dates.
+export function weekOf(iso: string): string[] {
+  const start = addDays(iso, -weekdayOf(iso));
+  return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+}
+
+// The first day of a date's month, moved by whole months.
+export function monthStart(iso: string, months = 0): string {
+  const [y, m] = iso.split("-").map(Number);
+  const at = y * 12 + (m - 1) + months;
+  return `${Math.floor(at / 12)}-${pad((((at % 12) + 12) % 12) + 1)}-01`;
+}
+
+// The weeks a month's grid shows, Sunday first: the month `day` is in, with
+// the days of the months either side that fill its first and last weeks.
+export function monthWeeks(day: string): string[][] {
+  const first = monthStart(day);
+  const last = addDays(monthStart(day, 1), -1);
+  const weeks: string[][] = [];
+  for (let start = weekOf(first)[0]; start <= last; start = addDays(start, 7)) weeks.push(weekOf(start));
+  return weeks;
+}
+
+// A date held inside a range.
+export function clampDay(iso: string, from: string, to: string): string {
+  return iso < from ? from : iso > to ? to : iso;
+}
+
+// A date written out: "Thursday, December 17", or with what's asked for.
+// The date is the calendar's own, so it's formatted as UTC, never shifted.
+export function formatDay(iso: string, opts: Intl.DateTimeFormatOptions = { weekday: "long", month: "long", day: "numeric" }): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...opts }).format(new Date(utcOf(iso)));
+}
+
+// When a day begins and ends in a zone (epoch ms): 23 to 25 hours apart.
+export function dayBounds(iso: string, timeZone: string): [number, number] {
+  const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const [y, m, d] = iso.split("-").map(Number);
+  const next = addDays(iso, 1).split("-").map(Number);
+  return [zonedToUtc(y, m - 1, d, 0, 0, 0, zone), zonedToUtc(next[0], next[1] - 1, next[2], 0, 0, 0, zone)];
+}
+
+// ---- Entries on their days --------------------------------------------------
+
+// How many days one entry is put on at most: a term that runs all year
+// doesn't fill every cell of it.
+export const MAX_ENTRY_DAYS = 62;
+
+// The dates an entry is on, for a reader in `timeZone`. An all-day entry
+// keeps its own dates wherever it's read; a timed one is on each day it
+// touches there, so one that runs past midnight is on both.
+export function entryDays(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string): string[] {
+  const first = e.allDay ? isoOf(e.start) : dayKeyAt(e.start, timeZone);
+  let last = first;
+  if (e.end !== undefined && e.end > e.start) {
+    // An all-day entry's end is the midnight after its last day; a timed one
+    // that ends on the stroke of midnight doesn't reach the day it ends on.
+    last = e.allDay ? isoOf(e.end - DAY_MS) : dayKeyAt(e.end - 1, timeZone);
+    if (last < first) last = first;
+  }
+  const span = Math.min(daysApart(first, last), MAX_ENTRY_DAYS - 1);
+  return Array.from({ length: span + 1 }, (_, i) => addDays(first, i));
+}
+
+// Every entry by the dates it's on. A day's entries are in the order they're
+// read in: what lasts all day first, then by the clock, and among equals by
+// their source's place in `sources` (holidays before a feed's, say). What
+// Sonarr and Radarr have coming follows the rest, all day or not: where a
+// day's cell names only its first few, the household's own come first.
+const LAST: ReadonlySet<CalendarSourceKind> = new Set(["episodes", "movies"]);
+export function entriesByDay(entries: readonly CalendarEntry[], sources: readonly CalendarSource[], timeZone: string): Map<string, CalendarEntry[]> {
+  const rank = new Map(sources.map((s, i) => [s.id, i]));
+  const last = new Set(sources.filter((s) => LAST.has(s.kind)).map((s) => s.id));
+  const days = new Map<string, CalendarEntry[]>();
+  for (const e of entries) {
+    for (const day of entryDays(e, timeZone)) {
+      const list = days.get(day);
+      if (list) list.push(e);
+      else days.set(day, [e]);
+    }
+  }
+  for (const [day, list] of days) {
+    const [start] = dayBounds(day, timeZone);
+    // One that began on an earlier day reads as lasting all of this one.
+    const whole = (e: CalendarEntry) => e.allDay || e.start < start;
+    list.sort(
+      (a, b) =>
+        Number(last.has(a.source)) - Number(last.has(b.source)) ||
+        Number(whole(b)) - Number(whole(a)) ||
+        (whole(a) ? 0 : a.start - b.start) ||
+        (rank.get(a.source) ?? 99) - (rank.get(b.source) ?? 99) ||
+        a.title.localeCompare(b.title)
+    );
+  }
+  return days;
+}
+
+// Whether an entry is over at `now`, for a reader in `timeZone`: a timed one
+// at its end (or its start), an all-day one when its last day ends there.
+export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay">, now: number, timeZone: string): boolean {
+  if (!e.allDay) return (e.end ?? e.start) <= now;
+  const days = entryDays(e, timeZone);
+  return dayBounds(days[days.length - 1], timeZone)[1] <= now;
+}
+
+// A time of day in a zone: "3:00 PM".
+export const clock = (ms: number, timeZone: string) =>
+  normalizeIntlSpaces(
+    new Intl.DateTimeFormat("en-US", { timeZone: isValidTimeZone(timeZone) ? timeZone : "UTC", hour: "numeric", minute: "2-digit" }).format(new Date(ms))
+  );
+
+// An entry's time on one of its days, as a row shows it: "All day",
+// "3:00 PM", or, on a later day of one that runs on, "Until 1:30 AM".
+export function entryTimeOn(e: Pick<CalendarEntry, "start" | "end" | "allDay">, day: string, timeZone: string): string {
+  if (e.allDay) return "All day";
+  const [start, end] = dayBounds(day, timeZone);
+  if (e.start >= start) return clock(e.start, timeZone);
+  return e.end !== undefined && e.end <= end ? `Until ${clock(e.end, timeZone)}` : "All day";
+}
+
+// An entry's time in full, for its details: "Thursday, December 17, 3:00 –
+// 3:45 PM", "Friday, December 18", "December 21 – January 4".
+export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string): string {
+  const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const days = entryDays(e, zone);
+  const first = days[0];
+  const last = days[days.length - 1];
+  const sameYear = first.slice(0, 4) === last.slice(0, 4);
+  if (e.allDay) {
+    if (first === last) return formatDay(first, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+    return `${formatDay(first, { month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })} – ${formatDay(last, { month: "long", day: "numeric", year: "numeric" })}`;
+  }
+  const date = { weekday: "long", month: "long", day: "numeric" } as const;
+  if (e.end === undefined || e.end <= e.start) return `${formatDay(first, date)}, ${clock(e.start, zone)}`;
+  if (first === last) {
+    const range = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).formatRange(new Date(e.start), new Date(e.end));
+    return `${formatDay(first, date)}, ${normalizeIntlSpaces(range)}`;
+  }
+  const short = { weekday: "short", month: "short", day: "numeric" } as const;
+  return `${formatDay(first, short)}, ${clock(e.start, zone)} – ${formatDay(last, short)}, ${clock(e.end, zone)}`;
+}
+
+// A day's name beside today: "Today", "Tomorrow", "Yesterday", else its
+// weekday.
+export function relativeDay(iso: string, today: string): string {
+  const d = daysApart(today, iso);
+  if (d === 0) return "Today";
+  if (d === 1) return "Tomorrow";
+  if (d === -1) return "Yesterday";
+  return formatDay(iso, { weekday: "long" });
+}
+
+// How long the sun is up, in words: "9 h 25 min".
+export function dayLength(sun: DaySun): string {
+  if (sun === "up") return "The sun doesn't set";
+  if (sun === "down") return "The sun doesn't rise";
+  const minutes = Math.max(0, Math.round((sun[1] - sun[0]) / 60_000));
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+// ---- The views' ranges ------------------------------------------------------
+
+export type CalendarViewId = "month" | "week" | "agenda";
+export const CALENDAR_VIEWS: readonly CalendarViewId[] = ["month", "week", "agenda"];
+
+// Where a view lands when it's paged from `day`: a month, a week, or a week
+// of the agenda on. Held inside what the page was sent.
+export function pageDay(view: CalendarViewId, day: string, step: -1 | 1, from: string, to: string): string {
+  const next = view === "month" ? monthStart(day, step) : addDays(day, 7 * step);
+  if (view === "month") {
+    // A month can be opened while any of it is covered.
+    const first = monthStart(from);
+    const last = monthStart(to);
+    return next < first ? first : next > last ? last : next;
+  }
+  return clampDay(next, from, to);
+}
+
+// Whether a view can be paged that way from `day`.
+export function canPage(view: CalendarViewId, day: string, step: -1 | 1, from: string, to: string): boolean {
+  if (view === "month") return step < 0 ? monthStart(day) > monthStart(from) : monthStart(day) < monthStart(to);
+  if (view === "week") return step < 0 ? weekOf(day)[0] > from : weekOf(day)[6] < to;
+  return step < 0 ? day > from : day < to;
+}
+
+// What a view is showing, as its heading says it: "December 2026",
+// "Dec 13 – 19, 2026", "From Thursday, December 17".
+export function viewLabel(view: CalendarViewId, day: string): string {
+  if (view === "month") return formatDay(day, { month: "long", year: "numeric" });
+  if (view === "agenda") return `From ${formatDay(day)}`;
+  const week = weekOf(day);
+  const [a, b] = [week[0], week[6]];
+  const year = a.slice(0, 4) === b.slice(0, 4) ? {} : ({ year: "numeric" } as const);
+  const to = a.slice(0, 7) === b.slice(0, 7) ? formatDay(b, { day: "numeric" }) : formatDay(b, { month: "short", day: "numeric" });
+  return `${formatDay(a, { month: "short", day: "numeric", ...year })} – ${to}, ${b.slice(0, 4)}`;
+}
+
+// ---- What the device remembers ----------------------------------------------
+
+// The view last picked and the sources hidden, kept in the browser
+// (localStorage) so the page opens as it was left on that device.
+export const CALENDAR_MEMORY_KEY = "ctrlcenter:calendar";
+export type CalendarMemory = { view?: CalendarViewId; hidden: string[] };
+
+export function readCalendarMemory(raw: string | null): CalendarMemory {
+  try {
+    const v: unknown = raw ? JSON.parse(raw) : null;
+    if (!v || typeof v !== "object") return { hidden: [] };
+    const o = v as { view?: unknown; hidden?: unknown };
+    const view = CALENDAR_VIEWS.find((id) => id === o.view);
+    const hidden = Array.isArray(o.hidden) ? o.hidden.filter((s): s is string => typeof s === "string" && s.length <= 80).slice(0, 100) : [];
+    return { ...(view ? { view } : {}), hidden };
+  } catch {
+    return { hidden: [] };
+  }
+}
