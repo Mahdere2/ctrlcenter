@@ -142,7 +142,8 @@ here.
   on its own line, with "is down" under it. With everything down it says
   so. Where one app is down it says since when:
   "Old NAS is down", then "since 6:17 AM", or the day for an outage that
-  began on an earlier one. An app with a warning, amber on the ring, is
+  began on an earlier one. At night its red is lifted as the paler text
+  is, so it still reads. An app with a warning, amber on the ring, is
   named ("Grafana needs a look") rather than "All systems operational",
   and a screen reader hears how many of how many ("1 of 17 apps down").
   (#819)
@@ -197,8 +198,7 @@ here.
 - **The wall screen at night stays readable, and says why it's dim.**
   Dimmed from 22:00 to 07:00, its paler text (the weather's words, the
   date, the cities) went grey on grey. It's now lifted to read at night,
-  as is the red of what's down, and "Dimmed for the night" shows quietly
-  at the top. (#819)
+  and "Dimmed for the night" shows quietly at the top. (#819)
 - **Holding the wall screen's Hold button no longer leaves it.** The button
   stood in the corner that a three-second hold leaves the kiosk by, so
   holding it left the wall screen. It, and the favorites beside it, now

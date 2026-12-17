@@ -379,8 +379,7 @@ export function Boards() {
           or restarted. Against burn-in, the layout drifts a few pixels now
           and then, and the screen dims from 22:00 to 07:00, saying{" "}
           <em>Dimmed for the night</em> at the top, with its paler text
-          and the red of what&apos;s down made stronger so they still
-          read.
+          made stronger so it still reads.
         </P>
         <P>
           <strong>As laid out</strong> is the board as you arranged it.{" "}
@@ -398,7 +397,8 @@ export function Boards() {
             in red under it, with since when where one app is down; a long
             list is its first name and how many more, or how many, and a
             name too long for its two lines is cut short on a line of its
-            own. An app with a
+            own. At night its red is made stronger, as the paler text is,
+            so it still reads. An app with a
             warning is amber on the ring, and named as needing a look. On a tablet on
             its side they share the clock&apos;s row, a long place name cut
             short to keep it one row; upright, the ring sits across from the
