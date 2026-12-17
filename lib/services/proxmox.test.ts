@@ -1,0 +1,433 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+// Proxmox VE's API through its own HTTPS path, when the admin allows its
+// own certificate: the rest of the module as it is.
+const { insecure } = vi.hoisted(() => ({ insecure: vi.fn() }));
+vi.mock("./http", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./http")>();
+  return { ...real, insecureHttpsRequest: (...args: Parameters<typeof real.insecureHttpsRequest>) => insecure(...args) };
+});
+
+import { FAKE_KEY, PROXMOX_TOKEN, proxmoxAnswer, startFakeServices } from "../../scripts/fake-services.mjs";
+import {
+  GIVE_AUDITOR,
+  INVALID_TOKEN,
+  NOT_API,
+  NO_API,
+  REDIRECTED_ELSEWHERE,
+  USE_HTTPS,
+  getProxmoxDetail,
+  getProxmoxSnapshot,
+  mapProxmoxBackups,
+  mapProxmoxCluster,
+  mapProxmoxGuests,
+  mapProxmoxNodes,
+  mapProxmoxStorages,
+  mapProxmoxTasks,
+  probeProxmox,
+  proxmoxToken,
+  redirectedTo,
+  sortGuests,
+  taskOutcome,
+  type ProxmoxSnapshot,
+} from "./proxmox";
+import { clusterUse, proxmoxProblemList, proxmoxTrouble } from "./proxmox-health";
+
+// Proxmox VE as a full integration (#651). It can't run here: the sample
+// Proxmox VE answers as its API schema says it would
+// (scripts/check-proxmox-schema.mjs holds it to that), and the rest is its
+// answers as its schema and documentation give them.
+
+const GB = 1024 ** 3;
+const node = (name: string, extra: Record<string, unknown> = {}) => ({ node: name, status: "online", cpu: 0.25, maxcpu: 8, mem: 8 * GB, maxmem: 32 * GB, uptime: 86_400, ...extra });
+const guest = (vmid: number, type: "qemu" | "lxc", name: string, extra: Record<string, unknown> = {}) => ({
+  id: `${type}/${vmid}`,
+  type,
+  vmid,
+  name,
+  node: "pve1",
+  status: "running",
+  cpu: 0.1,
+  maxcpu: 2,
+  mem: GB,
+  maxmem: 4 * GB,
+  uptime: 3600,
+  ...extra,
+});
+const storage = (name: string, node: string, extra: Record<string, unknown> = {}) => ({
+  id: `storage/${node}/${name}`,
+  type: "storage",
+  storage: name,
+  node,
+  status: "available",
+  plugintype: "dir",
+  shared: 0,
+  disk: 40e9,
+  maxdisk: 100e9,
+  ...extra,
+});
+const task = (type: string, id: string, endtime: number, status: string, node = "pve1") => ({
+  upid: `UPID:${node}:0:0:${endtime}:${type}:${id}:root@pam:`,
+  node,
+  type,
+  id,
+  user: "root@pam",
+  starttime: endtime - 60,
+  endtime,
+  status,
+});
+
+describe("the token", () => {
+  it("takes its ID beside its secret, or the whole of it in the secret's field", () => {
+    expect(proxmoxToken("root@pam!ctrlcenter", "abc-123")).toEqual({ id: "root@pam!ctrlcenter", secret: "abc-123" });
+    expect(proxmoxToken("", "PVEAPIToken=root@pam!ctrlcenter=abc-123")).toEqual({ id: "root@pam!ctrlcenter", secret: "abc-123" });
+    expect(proxmoxToken("", "root@pam!ctrlcenter=abc-123")).toEqual({ id: "root@pam!ctrlcenter", secret: "abc-123" });
+    // The whole of it pasted as well as the ID: the same token.
+    expect(proxmoxToken("root@pam!ctrlcenter", "root@pam!ctrlcenter=abc-123")).toEqual({ id: "root@pam!ctrlcenter", secret: "abc-123" });
+    expect(proxmoxToken(" root@pam!ctrlcenter ", " abc-123 ")).toEqual({ id: "root@pam!ctrlcenter", secret: "abc-123" });
+  });
+
+  it("says what's missing or malformed before anything is sent", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const probe = (username: string, apiKey: string) => probeProxmox({ url: "https://pve.lan:8006", username, apiKey });
+    expect(await probe("", "abc")).toEqual({ ok: false, error: "Set the token ID, such as root@pam!ctrlcenter" });
+    expect((await probe("ctrlcenter", "abc")).error).toMatch(/^The token ID isn't one Proxmox VE makes/);
+    expect(await probe("root@pam!ctrlcenter", "")).toEqual({ ok: false, error: "Set the token's secret" });
+    expect((await probe("root@pam!ctrlcenter", "abc\r\nX-Other: 1")).error).toMatch(/^The secret isn't one Proxmox VE makes/);
+    expect(fetch).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("reading the cluster", () => {
+  it("takes quorum and its name from a cluster, and none from a node on its own", () => {
+    expect(
+      mapProxmoxCluster([
+        { type: "cluster", id: "cluster", name: "homelab", nodes: 2, quorate: 0 },
+        { type: "node", id: "node/pve1", name: "pve1", local: 1, online: 1 },
+      ])
+    ).toEqual({ name: "homelab", quorate: false, standalone: false, local: "pve1" });
+    expect(mapProxmoxCluster([{ type: "node", id: "node/pve", name: "pve", local: 1, online: 1 }])).toEqual({ name: null, quorate: null, standalone: true, local: "pve" });
+    // Unread: nothing is known, not "on its own".
+    expect(mapProxmoxCluster(null)).toEqual({ name: null, quorate: null, standalone: null, local: null });
+  });
+
+  it("takes a node's online from corosync where it's read, else its status, in a person's order", () => {
+    const status = [
+      { type: "node", name: "pve2", online: 0 },
+      { type: "node", name: "pve10", online: 1 },
+    ];
+    const nodes = mapProxmoxNodes([node("pve10"), node("pve2", { status: "online" }), node("pve3", { status: "unknown" }), node("pve4", { status: "offline" })], status);
+    expect(nodes.map((n) => [n.name, n.online])).toEqual([
+      ["pve2", false],
+      ["pve3", null],
+      ["pve4", false],
+      ["pve10", true],
+    ]);
+    expect(nodes[0]).toMatchObject({ cpu: 0.25, cpus: 8, mem: 8 * GB, maxmem: 32 * GB, uptime: 86_400 });
+    // A node without its figures (no Sys.Audit) has none, not zeros.
+    expect(mapProxmoxNodes([{ node: "pve1", status: "online" }], null)[0]).toMatchObject({ online: true, cpu: null, mem: null });
+  });
+
+  it("counts the guests, templates apart, and lists those in HA's error state first", () => {
+    const { guests, templates } = mapProxmoxGuests([
+      node("pve1"),
+      guest(101, "qemu", "web"),
+      guest(102, "qemu", "db", { status: "stopped" }),
+      guest(200, "lxc", "dns", { hastate: "error", status: "stopped" }),
+      guest(9000, "qemu", "debian-template", { template: 1, status: "stopped" }),
+      storage("local", "pve1"),
+    ]);
+    expect(templates).toBe(1);
+    expect(guests.map((g) => [g.vmid, g.kind, g.running, g.ha])).toEqual([
+      [101, "qemu", true, null],
+      [102, "qemu", false, null],
+      [200, "lxc", false, "error"],
+    ]);
+    expect(sortGuests(guests).map((g) => g.name)).toEqual(["dns", "web", "db"]);
+  });
+
+  it("lists a shared storage once, with the figures of a node that reports them", () => {
+    const { storages, count } = mapProxmoxStorages([
+      storage("local", "pve1", { disk: 10e9 }),
+      storage("local", "pve2", { disk: 95e9 }),
+      storage("nas", "pve1", { shared: 1, plugintype: "nfs", status: "unknown", disk: undefined, maxdisk: undefined }),
+      storage("nas", "pve2", { shared: 1, plugintype: "nfs", disk: 7e12, maxdisk: 10e12 }),
+      storage("iso", "pve1", { status: "unknown", disk: undefined, maxdisk: undefined }),
+    ]);
+    expect(count).toBe(4);
+    expect(storages.map((s) => [s.key, s.node, s.usedRatio])).toEqual([
+      ["local@pve2", "pve2", 0.95],
+      ["nas", null, 0.7],
+      ["local@pve1", "pve1", 0.1],
+      ["iso@pve1", "pve1", null],
+    ]);
+    expect(storages[3]).toMatchObject({ used: null, size: null, status: "unknown" });
+  });
+
+  it("reads a task's status as Proxmox VE's own task list does", () => {
+    expect(["OK", "WARNINGS: 2", "job errors", "", "WARNINGS: lots"].map(taskOutcome)).toEqual(["ok", "warnings", "failed", null, "failed"]);
+  });
+
+  it("keeps the last backup of each node's job and each guest, the failed first", () => {
+    const names = new Map([[104, "windows-11"]]);
+    const backups = mapProxmoxBackups(
+      [
+        { node: "pve1", tasks: [task("vzdump", "", 1000, "job errors"), task("vzdump", "", 2000, "OK"), task("vzdump", "104", 1500, "unable to find VM")] },
+        { node: "pve2", tasks: [task("vzdump", "", 1800, "WARNINGS: 1", "pve2"), task("qmstart", "104", 1900, "start failed", "pve2")] },
+        // The same guest backed up on another node later: it's one guest.
+        { node: "pve3", tasks: [task("vzdump", "104", 1200, "OK", "pve3")] },
+      ],
+      names
+    );
+    expect(backups.map((b) => [b.key, b.outcome, b.status, b.guest])).toEqual([
+      ["vm:104", "failed", "unable to find VM", "windows-11"],
+      ["node:pve1", "ok", "OK", null],
+      ["node:pve2", "warnings", "WARNINGS: 1", null],
+    ]);
+    expect(backups[0].at).toBe(1_500_000);
+  });
+
+  it("lists the tasks that failed, newest first, and not those that ended with warnings", () => {
+    const tasks = mapProxmoxTasks(
+      [{ node: "pve1", tasks: [task("qmstart", "104", 1000, "start failed: QEMU exited with code 1"), task("vzdump", "", 2000, "WARNINGS: 1"), task("aptupdate", "", 3000, "command failed")] }],
+      new Map([[104, "windows-11"]])
+    );
+    expect(tasks.map((t) => [t.type, t.guest, t.status])).toEqual([
+      ["aptupdate", null, "command failed"],
+      ["qmstart", "windows-11", "start failed: QEMU exited with code 1"],
+    ]);
+  });
+});
+
+const snap = (over: Partial<ProxmoxSnapshot> = {}): ProxmoxSnapshot => ({
+  cluster: { name: "homelab", quorate: true, standalone: false, local: "pve1" },
+  nodes: mapProxmoxNodes([node("pve1"), node("pve2")], null),
+  guests: { running: 3, total: 4, vms: 2, vmsRunning: 2, containers: 2, containersRunning: 1, templates: 0 },
+  haErrors: [],
+  storages: [],
+  storageCount: 0,
+  backups: [],
+  ...over,
+});
+
+describe("what's wrong", () => {
+  it("says nothing of a cluster that's well, or of a guest that's stopped", () => {
+    expect(proxmoxProblemList(snap())).toEqual([]);
+    expect(proxmoxTrouble(snap())).toBeUndefined();
+  });
+
+  it("names each problem in a sentence, and in a line that fits a card", () => {
+    const s = snap({
+      cluster: { name: "homelab", quorate: false, standalone: false, local: "pve1" },
+      nodes: mapProxmoxNodes([node("pve1"), node("pve2", { status: "offline" })], null),
+      haErrors: [{ vmid: 200, kind: "lxc", name: "dns", node: "pve2" }],
+      backups: [{ key: "node:pve2", node: "pve2", vmid: null, guest: null, at: 1, outcome: "failed", status: "job errors" }],
+      storages: mapProxmoxStorages([storage("local-zfs", "pve1", { disk: 93e9 })]).storages,
+    });
+    const problems = proxmoxProblemList(s);
+    expect(problems.map((p) => p.says)).toEqual([
+      "The cluster has lost quorum",
+      "Node pve2 is offline",
+      "dns (CT 200) is in HA's error state",
+      "The last backup on pve2 failed",
+      "Storage local-zfs on pve1 is 93% full",
+    ]);
+    for (const p of problems) expect(p.line.length).toBeLessThanOrEqual(34);
+    expect(proxmoxTrouble(s)).toBe(
+      "The cluster has lost quorum, and node pve2 is offline, and dns (CT 200) is in HA's error state, and the last backup on pve2 failed, and storage local-zfs on pve1 is 93% full"
+    );
+  });
+
+  it("counts several of a kind, and names a guest's own backup", () => {
+    const s = snap({
+      nodes: mapProxmoxNodes([node("pve1", { status: "offline" }), node("pve2", { status: "offline" }), node("pve3", { status: "offline" })], null),
+      backups: [
+        { key: "vm:104", node: "pve1", vmid: 104, guest: "windows-11", at: 1, outcome: "failed", status: "x" },
+        { key: "node:pve2", node: "pve2", vmid: null, guest: null, at: 1, outcome: "failed", status: "x" },
+      ],
+    });
+    expect(proxmoxProblemList(s).map((p) => [p.says, p.line])).toEqual([
+      ["pve1 and 2 more nodes are offline", "3 nodes are offline"],
+      ["2 backups failed", "2 backups failed"],
+    ]);
+    expect(proxmoxProblemList(snap({ backups: [s.backups[0]] }))[0].says).toBe("The last backup of windows-11 (104) failed");
+  });
+
+  it("weighs each node's CPU by its CPUs, across the nodes online", () => {
+    const nodes = mapProxmoxNodes([node("pve1", { cpu: 0.5, maxcpu: 4 }), node("pve2", { cpu: 0.1, maxcpu: 12 }), node("pve3", { status: "offline", cpu: 1 })], null);
+    expect(clusterUse(nodes)).toMatchObject({ cpu: 0.2, cpus: 16, mem: 0.25 });
+  });
+});
+
+describe("the sample Proxmox VE", () => {
+  let server: { base: string; close: () => Promise<void> };
+  beforeAll(async () => {
+    server = await startFakeServices();
+  });
+  afterAll(() => server.close());
+  const cfg = () => ({ url: `${server.base}/proxmox`, username: PROXMOX_TOKEN, apiKey: FAKE_KEY });
+
+  it("is read whole, a shared storage once, and its failed backup said", async () => {
+    const d = await getProxmoxDetail(cfg());
+    expect(d.cluster).toEqual({ name: "homelab", quorate: true, standalone: false, local: "pve1" });
+    expect(d.nodes.map((n) => [n.name, n.online])).toEqual([
+      ["pve1", true],
+      ["pve2", true],
+      ["pve3", true],
+    ]);
+    expect(d.guests).toEqual({ running: 17, total: 20, vms: 9, vmsRunning: 7, containers: 11, containersRunning: 10, templates: 2 });
+    expect(d.guestList).toHaveLength(20);
+    // Two of a node's own on each of three nodes, and two shared.
+    expect(d.storageCount).toBe(8);
+    expect(d.storages.filter((s) => s.shared).map((s) => s.key)).toEqual(["nas-nfs", "pbs"]);
+    expect(proxmoxProblemList(d).map((p) => p.says)).toEqual(["The last backup on pve2 failed"]);
+    expect(d.versions).toEqual({ pve1: "9.1.4", pve2: "9.1.4", pve3: "9.0.11" });
+    expect(d.failedTasks.map((t) => t.type)).toEqual(["vzdump", "qmstart", "vzmigrate"]);
+    expect(d.unread).toBeUndefined();
+  });
+
+  it("counts on Test connection what the card and the page count", async () => {
+    const s = await getProxmoxSnapshot(cfg());
+    expect(await probeProxmox(cfg())).toEqual({
+      ok: true,
+      detail: `Proxmox VE 9.1.4 on pve1: cluster homelab, 3 of 3 nodes online, quorate, ${s.guests.running} of ${s.guests.total} guests running`,
+    });
+  });
+
+  it("turns down a wrong secret in a refused key's words", async () => {
+    expect(await probeProxmox({ ...cfg(), apiKey: "wrong" })).toEqual({ ok: false, error: INVALID_TOKEN });
+  });
+});
+
+describe("a Proxmox VE that answers otherwise", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    insecure.mockReset();
+  });
+  const cfg = { url: "https://pve.lan:8006", username: PROXMOX_TOKEN, apiKey: FAKE_KEY };
+  // Each path's answer: the sample's, unless it's given here.
+  const answer = (by: Record<string, { status: number; body: unknown }> = {}) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        const u = new URL(url);
+        const path = u.pathname.replace(/^\/api2\/json/, "");
+        const given = by[path] ?? proxmoxAnswer(path, u.searchParams, (init.headers as Record<string, string>).Authorization);
+        return new Response(typeof given.body === "string" ? given.body : JSON.stringify(given.body), { status: given.status });
+      })
+    );
+
+  it("leaves out the cluster's status the token can't read, and says what it needs", async () => {
+    answer({ "/cluster/status": { status: 403, body: { data: null } } });
+    const s = await getProxmoxSnapshot(cfg);
+    expect(s.cluster).toEqual({ name: null, quorate: null, standalone: null, local: null });
+    expect(s.unread).toContain("cluster");
+    expect(s.refused?.cluster).toBe(`The token can't read the cluster's status: ${GIVE_AUDITOR}`);
+    expect(s.nodes.every((n) => n.online === true)).toBe(true);
+    expect((await probeProxmox(cfg)).detail).toMatch(/^Proxmox VE 9\.1\.4: 3 of 3 nodes online, 17 of 20 guests running\. The token can't read the cluster's status: in Proxmox VE/);
+  });
+
+  it("tells guests it can't see from none, by what the token may read", async () => {
+    const only = (kept: string[]) => ({
+      "/cluster/resources": { status: 200, body: { data: (proxmoxAnswer("/cluster/resources").body as { data: { type: string }[] }).data.filter((r) => kept.includes(r.type)) } },
+    });
+    answer({ ...only(["node", "storage"]), "/access/permissions": { status: 200, body: { data: { "/vms": {} } } } });
+    const refused = await getProxmoxSnapshot(cfg);
+    expect(refused.refused?.guests).toMatch(/^The token can't read the VMs and containers/);
+    expect(refused.unread).toContain("guests");
+    expect((await probeProxmox(cfg)).detail).toMatch(/3 of 3 nodes online, quorate\. The token can't read the VMs and containers: /);
+    // With VM.Audit, none is none.
+    answer(only(["node", "storage"]));
+    const none = await getProxmoxSnapshot(cfg);
+    expect(none.refused).toBeUndefined();
+    expect(none.guests.total).toBe(0);
+  });
+
+  it("says when the token can't read the nodes' tasks, rather than that nothing was backed up", async () => {
+    answer({
+      "/nodes/pve1/tasks": { status: 200, body: { data: [] } },
+      "/nodes/pve2/tasks": { status: 200, body: { data: [] } },
+      "/nodes/pve3/tasks": { status: 200, body: { data: [] } },
+      "/access/permissions": { status: 200, body: { data: { "/nodes": { "VM.Audit": 1 } } } },
+    });
+    const s = await getProxmoxSnapshot(cfg);
+    expect(s.refused?.nodes).toMatch(/^The token can't read the nodes' tasks/);
+    expect(s.backups).toEqual([]);
+  });
+
+  it("asks no offline node for its backups, and keeps a node that didn't answer apart", async () => {
+    answer({
+      "/cluster/status": {
+        status: 200,
+        body: {
+          data: [
+            { type: "cluster", id: "cluster", name: "homelab", quorate: 1 },
+            { type: "node", id: "node/pve1", name: "pve1", local: 1, online: 1 },
+            { type: "node", id: "node/pve2", name: "pve2", online: 1 },
+            { type: "node", id: "node/pve3", name: "pve3", online: 0 },
+          ],
+        },
+      },
+      "/nodes/pve2/tasks": { status: 595, body: { data: null } },
+    });
+    const s = await getProxmoxSnapshot(cfg);
+    const asked = (vi.mocked(fetch).mock.calls as [string][]).map(([url]) => new URL(url).pathname).filter((p) => p.endsWith("/tasks"));
+    expect(asked).toEqual(["/api2/json/nodes/pve1/tasks", "/api2/json/nodes/pve2/tasks"]);
+    expect(s.unread).toEqual(["backups:pve2"]);
+    expect(s.backups.map((b) => b.key)).toEqual(["node:pve1", "vm:104"]);
+    expect(proxmoxProblemList(s).map((p) => p.says)).toEqual(["Node pve3 is offline"]);
+  });
+
+  it("names a refused token, an address with no API, a page that isn't it, and a redirect elsewhere", async () => {
+    answer({ "/nodes": { status: 401, body: { data: null } } });
+    expect(await probeProxmox(cfg)).toEqual({ ok: false, error: INVALID_TOKEN });
+    answer({ "/nodes": { status: 404, body: "<html>Not found</html>" } });
+    expect(await probeProxmox(cfg)).toEqual({ ok: false, error: NO_API });
+    answer({ "/nodes": { status: 200, body: "<!doctype html><title>Sign in</title>" } });
+    expect(await probeProxmox(cfg)).toEqual({ ok: false, error: NOT_API });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://auth.example.com/login" } })));
+    expect(await probeProxmox(cfg)).toEqual({ ok: false, error: REDIRECTED_ELSEWHERE });
+  });
+
+  it("says what to change about a certificate, and about an http address", async () => {
+    const failing = (code: string) =>
+      vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: { code } }))));
+    failing("DEPTH_ZERO_SELF_SIGNED_CERT");
+    expect((await probeProxmox(cfg)).error).toBe(
+      "Certificate not trusted: Proxmox VE makes its own certificate, so turn on Allow self-signed certificate, or give Proxmox VE one CtrlCenter trusts"
+    );
+    // An http address that meets a certificate was sent on to https.
+    failing("DEPTH_ZERO_SELF_SIGNED_CERT");
+    expect((await probeProxmox({ ...cfg, url: "http://pve.lan:8006" })).error).toBe(USE_HTTPS);
+    // Plain http to its https port.
+    failing("ECONNRESET");
+    expect((await probeProxmox({ ...cfg, url: "http://pve.lan:8006" })).error).toBe(`Connection dropped: ${USE_HTTPS}`);
+    // Elsewhere, a dropped connection is only that.
+    failing("ECONNRESET");
+    expect((await probeProxmox({ ...cfg, url: "http://proxmox.lan" })).error).toBe("Connection dropped");
+  });
+
+  it("says a redirect its own https request meets", async () => {
+    const at = (location: string) => insecure.mockResolvedValue({ status: 302, ok: false, setCookie: [], header: (h: string) => (h === "location" ? location : null), text: "" });
+    at("https://pve.example.com/api2/json/nodes");
+    expect(await probeProxmox({ ...cfg, allowInsecureTls: true })).toEqual({ ok: false, error: REDIRECTED_ELSEWHERE });
+    at("/login");
+    expect((await probeProxmox({ ...cfg, allowInsecureTls: true })).error).toMatch(/^This address sends CtrlCenter on to https:\/\/pve\.lan:8006\/login, not to Proxmox VE's API/);
+    expect(redirectedTo("http://pve.lan", "http://pve.lan/api2/json/nodes", "https://pve.lan/api2/json/nodes")).toBe(USE_HTTPS);
+  });
+
+  it("goes its own way over https when told to allow its certificate, with the token in its header", async () => {
+    insecure.mockImplementation(async (url: string) => {
+      const u = new URL(url);
+      const { status, body } = proxmoxAnswer(u.pathname.replace(/^\/api2\/json/, ""), u.searchParams);
+      return { status, ok: status === 200, setCookie: [], header: () => null, text: JSON.stringify(body) };
+    });
+    const s = await getProxmoxSnapshot({ ...cfg, allowInsecureTls: true });
+    expect(s.guests.total).toBe(20);
+    const [url, init] = insecure.mock.calls[0];
+    expect(url).toMatch(/^https:\/\/pve\.lan:8006\/api2\/json\//);
+    expect(init).toMatchObject({ method: "GET", headers: { Authorization: `PVEAPIToken=${PROXMOX_TOKEN}=${FAKE_KEY}` } });
+  });
+});

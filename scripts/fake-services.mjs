@@ -1698,6 +1698,189 @@ function selected(value, selectionSet, variables) {
   return out;
 }
 
+// --- Proxmox VE's API (/api2/json, #651) ---
+//
+// Built from Proxmox VE's API viewer schema: scripts/check-proxmox-schema.mjs
+// checks each answer here against it (each property one the schema has, of
+// its type, and every one it always gives), so the sample can't say what
+// Proxmox VE couldn't. A cluster of three, homelab: guests of both kinds,
+// two templates, storages of a node's own and shared, and last night's
+// backup on pve2 failed. Its booleans are 1 and 0, as Proxmox VE's are.
+
+export const PROXMOX_TOKEN = "ctrlcenter@pve!dashboard";
+const PVE_NODES = [
+  // name, CPUs, memory (GB), CPU in use, memory in use, uptime (days), version
+  ["pve1", 16, 128, 0.18, 0.61, 41.2, "9.1.4"],
+  ["pve2", 12, 64, 0.31, 0.74, 41.2, "9.1.4"],
+  ["pve3", 8, 32, 0.07, 0.38, 6.4, "9.0.11"],
+];
+// vmid, kind, name, node, running, CPUs, memory (GB), CPU in use, memory in use, uptime (days), HA
+const PVE_GUESTS = [
+  [100, "qemu", "home-assistant", "pve1", true, 2, 4, 0.06, 0.71, 12.3, "started"],
+  [101, "qemu", "opnsense", "pve1", true, 2, 4, 0.04, 0.42, 41.1, null],
+  [102, "qemu", "docker-host", "pve1", true, 6, 24, 0.22, 0.83, 12.3, null],
+  [103, "qemu", "truenas-backup", "pve2", true, 4, 16, 0.03, 0.9, 30.6, null],
+  [104, "qemu", "windows-11", "pve1", false, 8, 16, 0, 0, 0, null],
+  [105, "qemu", "k3s-server-1", "pve1", true, 2, 4, 0.11, 0.66, 9.8, "started"],
+  [106, "qemu", "k3s-server-2", "pve2", true, 2, 4, 0.09, 0.63, 9.8, "started"],
+  [107, "qemu", "k3s-server-3", "pve3", true, 2, 4, 0.1, 0.65, 6.4, "started"],
+  [108, "qemu", "gaming-vm-with-gpu-passthrough", "pve2", false, 8, 32, 0, 0, 0, null],
+  [200, "lxc", "plex", "pve2", true, 4, 8, 0.27, 0.48, 30.6, null],
+  [201, "lxc", "pihole", "pve1", true, 1, 1, 0.01, 0.22, 41.1, "started"],
+  [202, "lxc", "nginx-proxy-manager", "pve1", true, 1, 1, 0.01, 0.31, 41.1, null],
+  [203, "lxc", "vaultwarden", "pve3", true, 1, 1, 0.0, 0.18, 6.4, null],
+  [204, "lxc", "nextcloud", "pve2", true, 2, 4, 0.05, 0.57, 30.6, null],
+  [205, "lxc", "paperless-ngx-with-a-rather-long-name-for-its-container", "pve3", true, 2, 2, 0.02, 0.44, 6.4, null],
+  [206, "lxc", "unifi-network-application", "pve2", true, 1, 2, 0.02, 0.69, 30.6, null],
+  [207, "lxc", "minecraft", "pve3", false, 4, 8, 0, 0, 0, null],
+  [208, "lxc", "jellyfin", "pve2", true, 4, 6, 0.04, 0.35, 30.6, null],
+  [209, "lxc", "grafana", "pve1", true, 1, 1, 0.01, 0.29, 41.1, null],
+  [210, "lxc", "tailscale", "pve3", true, 1, 0.5, 0.0, 0.26, 6.4, null],
+  [9000, "qemu", "debian-13-cloudinit", "pve1", false, 2, 2, 0, 0, 0, null, true],
+  [9001, "lxc", "ubuntu-24-04-standard", "pve1", false, 1, 1, 0, 0, 0, null, true],
+];
+// storage, type, content, shared, size (TB), share used; a node's own on
+// each node, with its size there.
+const PVE_LOCAL = [
+  ["local", "dir", "iso,vztmpl,backup", { pve1: [0.1, 0.42], pve2: [0.1, 0.38], pve3: [0.06, 0.55] }],
+  ["local-zfs", "zfspool", "images,rootdir", { pve1: [1.8, 0.47], pve2: [0.9, 0.86], pve3: [0.45, 0.33] }],
+];
+const PVE_SHARED = [
+  ["nas-nfs", "nfs", "images,iso,backup", 16, 0.72],
+  ["pbs", "pbs", "backup", 8, 0.64],
+];
+const pveDrift = (phase, now) => 1 + 0.4 * Math.sin(now / 9_000 + phase);
+const hex8 = (n) => Math.floor(n).toString(16).toUpperCase().padStart(8, "0");
+const upid = (node, type, id, start) => `UPID:${node}:${hex8(start % 1e6)}:${hex8(start % 1e7)}:${hex8(start)}:${type}:${id}:root@pam:`;
+// Each node's finished tasks, newest first: [type, id, hours ago, how long
+// (minutes), status, user]. Last night's backup on pve2 failed; pve3's
+// finished with a warning.
+const PVE_TASKS = {
+  pve1: [
+    ["vzdump", "", 7, 38, "OK"],
+    ["qmstart", "104", 50, 0.2, "start failed: QEMU exited with code 1", "root@pam"],
+    ["vzdump", "104", 70, 12, "OK"],
+    ["vzdump", "", 31, 41, "OK"],
+    ["aptupdate", "", 20, 1, "OK"],
+  ],
+  pve2: [
+    ["vzdump", "", 7, 52, "job errors"],
+    ["vzdump", "", 31, 49, "OK"],
+    ["vzmigrate", "206", 96, 2, "migration aborted", "root@pam"],
+  ],
+  pve3: [
+    ["vzdump", "", 7, 19, "WARNINGS: 1"],
+    ["vzdump", "", 31, 20, "OK"],
+  ],
+};
+
+function proxmoxResources(now) {
+  const gb = (n) => Math.round(n * GB);
+  const tb = (n) => Math.round(n * 1e12);
+  const nodes = PVE_NODES.map(([node, cpus, mem, cpu, used, days], i) => ({
+    id: `node/${node}`,
+    type: "node",
+    node,
+    status: "online",
+    cpu: Math.round(cpu * pveDrift(i, now) * 1000) / 1000,
+    maxcpu: cpus,
+    mem: gb(mem * used),
+    maxmem: gb(mem),
+    disk: gb(9.2),
+    maxdisk: gb(94),
+    uptime: Math.round(days * 86400),
+    level: "",
+    "cgroup-mode": 2,
+  }));
+  const guests = PVE_GUESTS.map(([vmid, kind, name, node, running, cpus, mem, cpu, used, days, ha, template], i) => ({
+    id: `${kind}/${vmid}`,
+    type: kind,
+    vmid,
+    name,
+    node,
+    status: running ? "running" : "stopped",
+    cpu: running ? Math.round(cpu * pveDrift(i, now) * 1000) / 1000 : 0,
+    maxcpu: cpus,
+    mem: running ? gb(mem * used) : 0,
+    maxmem: gb(mem),
+    disk: 0,
+    maxdisk: gb(32),
+    uptime: running ? Math.round(days * 86400) : 0,
+    template: template ? 1 : 0,
+    ...(ha ? { hastate: ha } : {}),
+  }));
+  const storage = (node, [storage, plugintype, content], shared, size, used) => ({
+    id: `storage/${node}/${storage}`,
+    type: "storage",
+    storage,
+    node,
+    status: "available",
+    plugintype,
+    content,
+    shared,
+    disk: tb(size * used),
+    maxdisk: tb(size),
+  });
+  const storages = PVE_NODES.flatMap(([node]) => [
+    ...PVE_LOCAL.map((s) => storage(node, s, 0, s[3][node][0], s[3][node][1])),
+    ...PVE_SHARED.map(([name, type, content, size, used]) => storage(node, [name, type, content], 1, size, used)),
+  ]);
+  return [...nodes, ...guests, ...storages];
+}
+
+function proxmoxTasks(node, query, now) {
+  const since = Number(query.get("since") ?? 0);
+  const limit = Number(query.get("limit") ?? 50);
+  const type = query.get("typefilter");
+  const errors = query.get("errors") === "1";
+  return (PVE_TASKS[node] ?? [])
+    .map(([kind, id, hours, minutes, status, user = "root@pam"]) => {
+      const start = Math.floor((now - hours * HOUR) / 1000);
+      return { upid: upid(node, kind, id, start), node, pid: start % 1e6, pstart: start % 1e7, starttime: start, endtime: start + Math.round(minutes * 60), type: kind, id, user, status };
+    })
+    .filter((t) => t.starttime >= since && (!type || t.type === type) && (!errors || t.status !== "OK"))
+    .slice(0, limit);
+}
+
+// What the sample Proxmox VE answers a GET under /api2/json, as
+// { status, body }. A wrong token is a 401, as Proxmox VE's own is.
+export function proxmoxAnswer(path, query = new URLSearchParams(), authorization = `PVEAPIToken=${PROXMOX_TOKEN}=${FAKE_KEY}`, now = Date.now()) {
+  if (authorization !== `PVEAPIToken=${PROXMOX_TOKEN}=${FAKE_KEY}`) return { status: 401, body: { data: null } };
+  const data = (d) => ({ status: 200, body: { data: d } });
+  const resources = proxmoxResources(now);
+  if (path === "/version") return data({ version: "9.1.4", release: "9.1", repoid: "a1b2c3d4", console: "xtermjs" });
+  if (path === "/cluster/status")
+    return data([
+      { type: "cluster", id: "cluster", name: "homelab", nodes: PVE_NODES.length, quorate: 1, version: 7 },
+      ...PVE_NODES.map(([name], i) => ({ type: "node", id: `node/${name}`, name, nodeid: i + 1, ip: `192.168.1.${11 + i}`, local: i === 0 ? 1 : 0, online: 1, level: "" })),
+    ]);
+  if (path === "/nodes")
+    return data(
+      resources
+        .filter((r) => r.type === "node")
+        .map(({ node, status, cpu, maxcpu, mem, maxmem, uptime, level }) => ({ node, status, cpu, maxcpu, mem, maxmem, uptime, level, ssl_fingerprint: "AA:BB:CC" }))
+    );
+  if (path === "/cluster/resources") return data(resources);
+  if (path === "/access/permissions") {
+    const at = query.get("path") ?? "/";
+    return data({ [at]: { "Sys.Audit": 1, "VM.Audit": 1, "Datastore.Audit": 1, "Pool.Audit": 1, "SDN.Audit": 1, "Mapping.Audit": 1 } });
+  }
+  const node = /^\/nodes\/([^/]+)\/(tasks|version)$/.exec(path);
+  if (node && PVE_NODES.some(([name]) => name === node[1])) {
+    if (node[2] === "tasks") return data(proxmoxTasks(node[1], query, now));
+    const version = PVE_NODES.find(([name]) => name === node[1])[6];
+    return data({ version, release: version.split(".").slice(0, 2).join("."), repoid: "a1b2c3d4" });
+  }
+  return { status: 501, body: { data: null } };
+}
+
+function proxmox(req, res, bare, query, now) {
+  const api = /^\/api2\/json(\/.*)$/.exec(bare);
+  if (!api || req.method !== "GET") return send(res, 501, { data: null });
+  const { status, body } = proxmoxAnswer(api[1], query, req.headers.authorization ?? "", now);
+  return send(res, status, body);
+}
+
 // What the sample Unraid answers a document: what it selects, and nothing
 // else, as a GraphQL server does.
 export function unraidAnswer(query, variables = {}, actions = actionState(), now = Date.now()) {
@@ -1894,6 +2077,8 @@ function handle(req, res, actions) {
   if (service === "household") return household(res, bare, now);
   // Unraid's GraphQL API (#1133) answers a wrong key itself.
   if (service === "unraid") return unraid(req, res, bare, actions);
+  // And Proxmox VE's (#651) a wrong token.
+  if (service === "proxmox") return proxmox(req, res, bare, url.searchParams, now);
   // The socket proxy asks no one for anything (#650).
   if (service === "docker") {
     const { status, body } = dockerProxy(req.method ?? "GET", path, actions);
