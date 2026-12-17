@@ -19,6 +19,7 @@ import { log, errorReason } from "./log";
 import { dayKeyAt } from "./calendar";
 import { resolveIntegration } from "./services/resolve";
 import { integrationLabels, SERVICE_META } from "./services/ids";
+import { ServiceError } from "./services/http";
 import { getPlexShelf, plexImage, ARTWORK_PATH } from "./services/plex";
 import { getJellyfinShelf, jellyfinImage } from "./services/jellyfin";
 import { arrPoster, getArrComing, RELEASE_KINDS, type ArrComingItem, type ArrRelease, type ArrReleaseKind } from "./services/arr";
@@ -473,16 +474,53 @@ function hold(token: string, poster: HeldPoster) {
   }
 }
 
+// A poster that couldn't be had isn't asked for again for five minutes, as
+// the reading page's pictures aren't (lib/feed-picture.ts): one whose
+// server never answered held its card's tile grey for six seconds on every
+// load, each time asked afresh (#840's second try-out). And a poster asked
+// for twice at once (a show's episodes share one) is fetched once.
+const POSTER_FAILURE_MS = 5 * 60_000;
+const MAX_POSTER_FAILURES = 1_000;
+const posterFailures = globalSingleton<Map<string, number>>("__ctrlcenterMediaPosterFailures", () => new Map());
+const posterFetches = globalSingleton<Map<string, Promise<{ type: string; body: Uint8Array<ArrayBuffer> }>>>("__ctrlcenterMediaPosterFetches", () => new Map());
+
 // For the tests: forget what's held.
 export function forgetMedia(): void {
   posterCache.clear();
+  posterFailures.clear();
   readings.deleteWhere(() => true);
 }
 
-// The poster's bytes, from the cache or from its integration.
+// The poster's bytes, from the cache or from its integration; a ServiceError
+// at once while it failed lately.
 export async function fetchPoster(token: string, feed: MediaFeed, ref: PosterRef): Promise<{ type: string; body: Uint8Array<ArrayBuffer> }> {
   const held = posterCache.get(token);
   if (held && Date.now() - held.at < POSTER_CACHE_MS) return held;
+  const failed = posterFailures.get(token);
+  if (failed !== undefined && Date.now() - failed < POSTER_FAILURE_MS) throw new ServiceError("Couldn't be had lately");
+  let pending = posterFetches.get(token);
+  if (!pending) {
+    pending = downloadPoster(feed, ref)
+      .then(
+        (image) => {
+          posterFailures.delete(token);
+          hold(token, { at: Date.now(), ...image });
+          return image;
+        },
+        (e: unknown) => {
+          posterFailures.delete(token);
+          if (posterFailures.size >= MAX_POSTER_FAILURES) posterFailures.delete(posterFailures.keys().next().value!);
+          posterFailures.set(token, Date.now());
+          throw e;
+        }
+      )
+      .finally(() => posterFetches.delete(token));
+    posterFetches.set(token, pending);
+  }
+  return pending;
+}
+
+async function downloadPoster(feed: MediaFeed, ref: PosterRef): Promise<{ type: string; body: Uint8Array<ArrayBuffer> }> {
   const { url, apiKey } = resolveIntegration(feed);
   const cfg = { url, apiKey };
   let image: { type: string; body: Uint8Array<ArrayBuffer> };
@@ -499,6 +537,5 @@ export async function fetchPoster(token: string, feed: MediaFeed, ref: PosterRef
       image = await arrPoster(feed.type, cfg, ref.ref);
       break;
   }
-  hold(token, { at: Date.now(), ...image });
   return image;
 }

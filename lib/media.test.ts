@@ -571,6 +571,36 @@ describe("against the sample services", () => {
       expect(kept.episodes.notes).toEqual(["Can't be read just now, so this is as it was when last read."]);
     });
 
+    // #840's second try-out: a poster whose server never answered held its
+    // tile grey for six seconds on every load.
+    it("asks for a poster that failed only once in five minutes, and for one asked twice at once only once", async () => {
+      const page = await readMediaPage(all, integrations);
+      const token = page.movies.cards[0].poster!.split("/").pop()!;
+      const found = (await posterRef(all, integrations, token))!;
+      let asked = 0;
+      let down = false;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((url: string | URL | Request, init?: RequestInit) => {
+          if (!String(url).includes("/mediacover/")) return real(url, init);
+          asked += 1;
+          return down ? Promise.reject(new TypeError("fetch failed")) : real(url, init);
+        })
+      );
+      // Two at once: one request.
+      await Promise.all([fetchPoster(token, found.feed, found.ref), fetchPoster(token, found.feed, found.ref)]);
+      expect(asked).toBe(1);
+      forgetMedia();
+      await readMediaPage(all, integrations);
+      down = true;
+      await expect(fetchPoster(token, found.feed, found.ref)).rejects.toBeTruthy();
+      await expect(fetchPoster(token, found.feed, found.ref)).rejects.toThrow("Couldn't be had lately");
+      expect(asked).toBe(2);
+      vi.useFakeTimers({ now: Date.now() + 6 * 60_000, toFake: ["Date"] });
+      await expect(fetchPoster(token, found.feed, found.ref)).rejects.toBeTruthy();
+      expect(asked).toBe(3);
+    });
+
     it("draws the page without a slow one, saying so, rather than waiting for it", async () => {
       sonarrIs("slow");
       const started = Date.now();
