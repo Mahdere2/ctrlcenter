@@ -140,6 +140,8 @@ function GuestRow({ guest: g }: { guest: ProxmoxGuest }) {
   const memRatio = g.mem !== null && g.maxmem ? g.mem / g.maxmem : null;
   return (
     <Row
+      // The dot beside the name, not the middle of a phone's three lines.
+      top
       leading={<Dot tone={tone} />}
       primary={
         <>
@@ -155,11 +157,12 @@ function GuestRow({ guest: g }: { guest: ProxmoxGuest }) {
         g.running && memRatio !== null && g.maxmem && together(`${bytes(g.mem ?? 0)} of ${bytes(g.maxmem)}`),
         g.running && g.uptime && `up ${uptimeLabel(g.uptime)}`,
       ])}
+      // Side by side: stacked, they sat at two widths.
       trailing={
-        <>
+        <span className="flex gap-1">
           <Pill tone={g.running ? "up" : "muted"}>{capital(g.status)}</Pill>
           {g.ha && <Pill tone={failed ? "down" : "info"}>{failed ? "HA error" : "HA"}</Pill>}
-        </>
+        </span>
       }
     />
   );
@@ -173,6 +176,8 @@ function BackupRow({ backup: b, now }: { backup: ProxmoxBackup; now: number | nu
   return (
     <Row
       leading={<GlyphBubble name="box" tone={b.outcome === "failed" ? "down" : "muted"} />}
+      // A failure's words in full, at every width.
+      wrap
       primary={`Backup ${backupOf(b)}`}
       secondary={facts([
         started && `started ${started}`,
@@ -195,6 +200,7 @@ function TaskRow({ task: t, now }: { task: ProxmoxTask; now: number | null }) {
       // For information: it colours nothing, as what failed may have been
       // done since.
       leading={<GlyphBubble name="error" tone="muted" />}
+      wrap
       primary={name}
       secondary={facts([t.node, t.at !== null && now !== null && since(t.at, now), t.user, t.status])}
     />
@@ -378,98 +384,100 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
         ]}
       />
 
+      {/* Each column as tall as it is, its sections one under another, as
+          Unraid's page has them: in rows, the shorter of two left a
+          screenful of nothing beside the other (#651's try-out). */}
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Section
-          title="Backups"
-          count={tasksRefused ? undefined : data.backupCount}
-          description={
-            tasksRefused
-              ? undefined
-              : `Each backup task of the last day, the failed first. A failure counts for a day: one that succeeds later doesn't clear it, as Proxmox VE doesn't say it was the same job.${
-                  cut.length > 0
-                    ? ` Not all of ${cut.join(", ")}'s could be read: CtrlCenter reads up to ${PROXMOX_BACKUP_LIMIT} of a node's in two days${failedBackups.length > 0 ? ", so at least these failed" : ""}.`
-                    : ""
-                }${
-                  data.backups.length < data.backupCount
-                    ? ` ${data.backups.length} of ${data.backupCount.toLocaleString("en-US")} are listed: every one that failed, and the newest of the rest.`
-                    : ""
-                }${notRead ? ` ${notRead}` : ""}`
-          }
-          flush
-        >
-          {tasksRefused ? (
-            <EmptyRow>{tasksRefused}.</EmptyRow>
-          ) : data.backups.length > 0 ? (
-            <Shown items={data.backups} first={FIRST.backups} of={data.backupCount} render={(b) => <BackupRow key={b.key} backup={b} now={now} />} />
-          ) : (
-            <EmptyRow>No backups in the last day{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
-          )}
-        </Section>
-
-        <Section
-          title="Failed tasks"
-          count={tasksRefused ? undefined : data.failedTaskCount}
-          description={
-            tasksRefused
-              ? undefined
-              : `Tasks that ended in an error in the last ${PROXMOX_TASK_DAYS} days, newest first, backups older than a day among them, for information: what failed may have been done since. The last day's backups are under Backups.${
-                  tasks.length < data.failedTaskCount || data.failedTasksCut
-                    ? ` The newest ${tasks.length} of ${data.failedTasksCut ? "at least " : ""}${data.failedTaskCount.toLocaleString("en-US")} are listed.`
-                    : ""
-                }`
-          }
-          flush
-        >
-          {tasksRefused ? (
-            <EmptyRow>{tasksRefused}.</EmptyRow>
-          ) : tasks.length > 0 ? (
-            <Shown items={tasks} first={FIRST.tasks} of={data.failedTaskCount} render={(t) => <TaskRow key={t.upid || `${t.node}:${t.at}:${t.type}`} task={t} now={now} />} />
-          ) : (
-            <EmptyRow>None{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
-          )}
-        </Section>
-      </div>
-
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Section
-          title="Nodes"
-          count={data.nodes.length}
-          description={
-            c.standalone === true
-              ? "A single node, not in a cluster."
-              : c.name
-                ? `Cluster ${c.name}: ${c.quorate === false ? "without quorum" : c.quorate === true ? "quorate" : "its quorum unread"}.`
-                : undefined
-          }
-          flush
-        >
-          <List>
-            {data.nodes.map((n) => (
-              <NodeRow key={n.name} node={n} version={data.versions[n.name]} />
-            ))}
-          </List>
-        </Section>
-
-        <Section
-          title="Storage"
-          count={storagesUnread ? undefined : data.storageCount}
-          description={
-            storagesUnread || data.storageCount === 0
-              ? undefined
-              : `Fullest first. A shared storage once, a node's own under its node.${data.storageCount > data.storages.length ? ` The first ${data.storages.length} of ${data.storageCount}.` : ""}`
-          }
-          flush
-        >
-          {refused.storages ? (
-            <EmptyRow>{refused.storages}.</EmptyRow>
-          ) : storagesUnread ? (
-            <EmptyRow>Proxmox VE didn&apos;t list its storages this time.</EmptyRow>
-          ) : data.storages.length > 0 ? (
-            <Shown items={data.storages} first={FIRST.storages} render={(s) => <StorageRow key={s.key} storage={s} />} />
-          ) : (
-            <EmptyRow>No storages.</EmptyRow>
-          )}
-        </Section>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Section
+            title="Backups"
+            count={tasksRefused ? undefined : data.backupCount}
+            description={
+              tasksRefused
+                ? undefined
+                : `Each backup task of the last day, the failed first. A failure counts for a day: one that succeeds later doesn't clear it, as Proxmox VE doesn't say it was the same job.${
+                    cut.length > 0
+                      ? ` Not all of ${cut.join(", ")}'s could be read: CtrlCenter reads up to ${PROXMOX_BACKUP_LIMIT} of a node's in two days${failedBackups.length > 0 ? ", so at least these failed" : ""}.`
+                      : ""
+                  }${
+                    data.backups.length < data.backupCount
+                      ? ` ${data.backups.length} of ${data.backupCount.toLocaleString("en-US")} are listed: every one that failed, and the newest of the rest.`
+                      : ""
+                  }${notRead ? ` ${notRead}` : ""}`
+            }
+            flush
+          >
+            {tasksRefused ? (
+              <EmptyRow>{tasksRefused}.</EmptyRow>
+            ) : data.backups.length > 0 ? (
+              <Shown items={data.backups} first={FIRST.backups} of={data.backupCount} render={(b) => <BackupRow key={b.key} backup={b} now={now} />} />
+            ) : (
+              <EmptyRow>No backups in the last day{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
+            )}
+          </Section>
+          <Section
+            title="Nodes"
+            count={data.nodes.length}
+            description={
+              c.standalone === true
+                ? "A single node, not in a cluster."
+                : c.name
+                  ? `Cluster ${c.name}: ${c.quorate === false ? "without quorum" : c.quorate === true ? "quorate" : "its quorum unread"}.`
+                  : undefined
+            }
+            flush
+          >
+            <List>
+              {data.nodes.map((n) => (
+                <NodeRow key={n.name} node={n} version={data.versions[n.name]} />
+              ))}
+            </List>
+          </Section>
+        </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Section
+            title="Failed tasks"
+            count={tasksRefused ? undefined : data.failedTaskCount}
+            description={
+              tasksRefused
+                ? undefined
+                : `Tasks that ended in an error in the last ${PROXMOX_TASK_DAYS} days, newest first, backups older than a day among them, for information: what failed may have been done since. The last day's backups are under Backups.${
+                    tasks.length < data.failedTaskCount || data.failedTasksCut
+                      ? ` The newest ${tasks.length} of ${data.failedTasksCut ? "at least " : ""}${data.failedTaskCount.toLocaleString("en-US")} are listed.`
+                      : ""
+                  }`
+            }
+            flush
+          >
+            {tasksRefused ? (
+              <EmptyRow>{tasksRefused}.</EmptyRow>
+            ) : tasks.length > 0 ? (
+              <Shown items={tasks} first={FIRST.tasks} of={data.failedTaskCount} render={(t) => <TaskRow key={t.upid || `${t.node}:${t.at}:${t.type}`} task={t} now={now} />} />
+            ) : (
+              <EmptyRow>None{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
+            )}
+          </Section>
+          <Section
+            title="Storage"
+            count={storagesUnread ? undefined : data.storageCount}
+            description={
+              storagesUnread || data.storageCount === 0
+                ? undefined
+                : `Fullest first. A shared storage once, a node's own under its node.${data.storageCount > data.storages.length ? ` The first ${data.storages.length} of ${data.storageCount}.` : ""}`
+            }
+            flush
+          >
+            {refused.storages ? (
+              <EmptyRow>{refused.storages}.</EmptyRow>
+            ) : storagesUnread ? (
+              <EmptyRow>Proxmox VE didn&apos;t list its storages this time.</EmptyRow>
+            ) : data.storages.length > 0 ? (
+              <Shown items={data.storages} first={FIRST.storages} render={(s) => <StorageRow key={s.key} storage={s} />} />
+            ) : (
+              <EmptyRow>No storages.</EmptyRow>
+            )}
+          </Section>
+        </div>
       </div>
 
       <Section

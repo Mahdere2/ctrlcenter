@@ -116,6 +116,8 @@ export function Row({
   below,
   title,
   href,
+  wrap = false,
+  top = false,
 }: {
   // Where the row's item opens in the service itself, in a new tab (#522).
   href?: string;
@@ -126,15 +128,22 @@ export function Row({
   below?: ReactNode;
   // The full name, for a primary that may be cut short.
   title?: string;
+  // The name and its line under wrapped in full at every width, where what
+  // they say can't be cut (an error's words, #651's try-out).
+  wrap?: boolean;
+  // The marker and the chips beside the name's line, not the row's middle,
+  // for a row whose line under runs to several on a phone.
+  top?: boolean;
 }) {
+  const fit = wrap ? "[overflow-wrap:anywhere]" : "max-sm:[overflow-wrap:anywhere] sm:truncate";
   return (
     <li className="px-5 py-3">
-      <div className="flex items-center gap-3">
-        {leading && <span className="shrink-0">{leading}</span>}
+      <div className={`flex gap-3 ${top ? "items-start" : "items-center"}`}>
+        {leading && <span className={`shrink-0 ${top ? "flex h-5 items-center" : ""}`}>{leading}</span>}
         <div className="min-w-0 flex-1">
           {/* A phone's row wraps a long name to a second line and its line
               under in full, rather than cutting them (#772). */}
-          <p className="text-sm text-ink-85 max-sm:line-clamp-2 max-sm:[overflow-wrap:anywhere] sm:truncate" title={title}>
+          <p className={`text-sm text-ink-85 ${wrap ? fit : `max-sm:line-clamp-2 ${fit}`}`} title={title}>
             {href ? (
               <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">
                 {primary}
@@ -143,9 +152,7 @@ export function Row({
               primary
             )}
           </p>
-          {secondary && (
-            <p className="mt-0.5 text-xs text-ink-50 max-sm:[overflow-wrap:anywhere] sm:truncate">{secondary}</p>
-          )}
+          {secondary && <p className={`mt-0.5 text-xs text-ink-50 ${fit}`}>{secondary}</p>}
         </div>
         {trailing && (
           <div className="flex shrink-0 flex-col items-end gap-1 text-right text-xs tabular-nums text-ink-55">

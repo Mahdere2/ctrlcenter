@@ -170,6 +170,25 @@ describe("ProxmoxDetail (#651)", () => {
     expect(tasks.getByText("Backup of windows-11 (104) on pve2")).toBeTruthy();
   });
 
+  // #651's try-out: errors cut short on a desktop, columns that left a
+  // screenful of nothing, pills at two widths, and a phone's dot beside the
+  // second line.
+  it("wraps a failure's words, stacks each column, and keeps a guest's dot and pills with its name", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data());
+    const failed = within(section("Backups")).getByText("Backup on pve2").closest("li")!;
+    for (const p of failed.querySelectorAll("p")) expect(p.className).not.toMatch(/truncate|line-clamp/);
+    const task = within(section("Failed tasks")).getByText("VM start: windows-11 (102)").closest("li")!;
+    for (const p of task.querySelectorAll("p")) expect(p.className).not.toMatch(/truncate/);
+    // Backups over Nodes, Failed tasks over Storage.
+    expect(section("Backups").parentElement).toBe(section("Nodes").parentElement);
+    expect(section("Failed tasks").parentElement).toBe(section("Storage").parentElement);
+    expect(section("Backups").parentElement).not.toBe(section("Failed tasks").parentElement);
+    const dns = within(section("VMs and containers")).getByText("dns").closest("li")!;
+    expect(dns.firstElementChild!.className).toContain("items-start");
+    expect(within(dns).getByText("Running").parentElement).toBe(within(dns).getByText("HA").parentElement);
+  });
+
   it("says what the token can't read, rather than none", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(
