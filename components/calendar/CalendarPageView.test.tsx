@@ -119,7 +119,7 @@ describe("the views (#839)", () => {
     expect(today.getAttribute("aria-current")).toBe("date");
     const day = () => views().getByRole("heading", { level: 3 }).closest("section")!;
     expect(views().getByRole("heading", { level: 3 }).textContent).toBe("Today, Thursday, December 17");
-    // The household's own first, then what Sonarr has coming.
+    // All day first, then by the clock, whatever the source.
     expect(rowsIn(day())).toEqual(["All day, All dayBin day, Family", "8:00 PM, 8:00 PMSeverance, S02E03 · Who Is Alive?, Episodes"]);
     expect(day().textContent).toContain("1:13 PM – 10:21 PM");
     expect(day().textContent).toContain("Waxing gibbous, 55%");

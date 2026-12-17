@@ -203,12 +203,9 @@ export function entryDays(e: Pick<CalendarEntry, "start" | "end" | "allDay">, ti
 }
 
 // Every entry by the dates it's on, of those the page covers. A day's
-// entries are in the order they're read in: what lasts all day first, then
-// by the clock, and among equals by their source's place in `sources`
-// (holidays before a feed's, say). What Sonarr and Radarr have coming
-// follows the rest, all day or not: where a day's cell names only its first
-// few, the household's own come first.
-const LAST: ReadonlySet<CalendarSourceKind> = new Set(["episodes", "movies"]);
+// entries are in the order they're read in, whatever their source: what
+// lasts all day first, then by the reader's clock, and among equals by
+// their source's place in `sources` (holidays before a feed's, say).
 export function entriesByDay(
   entries: readonly CalendarEntry[],
   sources: readonly CalendarSource[],
@@ -217,7 +214,6 @@ export function entriesByDay(
   to: string
 ): Map<string, CalendarEntry[]> {
   const rank = new Map(sources.map((s, i) => [s.id, i]));
-  const last = new Set(sources.filter((s) => LAST.has(s.kind)).map((s) => s.id));
   const days = new Map<string, CalendarEntry[]>();
   for (const e of entries) {
     for (const day of entryDays(e, timeZone, from, to)) {
@@ -232,7 +228,6 @@ export function entriesByDay(
     const whole = (e: CalendarEntry) => e.allDay || e.start < start;
     list.sort(
       (a, b) =>
-        Number(last.has(a.source)) - Number(last.has(b.source)) ||
         Number(whole(b)) - Number(whole(a)) ||
         (whole(a) ? 0 : a.start - b.start) ||
         (rank.get(a.source) ?? 99) - (rank.get(b.source) ?? 99) ||

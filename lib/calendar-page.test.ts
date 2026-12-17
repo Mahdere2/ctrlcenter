@@ -150,14 +150,23 @@ describe("a day's entries (#839)", () => {
     expect(days.get("2026-12-24")?.map((e) => e.id)).toEqual(["party"]);
   });
 
-  it("lists what Sonarr and Radarr have coming after the household's own, all day or not", () => {
+  it("lists what Sonarr and Radarr have coming in the same order as the rest: all day first, then by the clock", () => {
     const withReleases: CalendarSource[] = [...sources, { id: "episodes", kind: "episodes", label: "Episodes", color: 7 }, { id: "movies", kind: "movies", label: "Movies", color: 8 }];
     const day = [
       entry({ id: "film", source: "movies", title: "Dune: Part Two", start: at("2026-12-25T00:00Z"), allDay: true }),
       entry({ id: "early", source: "episodes", title: "Severance", start: at("2026-12-25T02:00Z") }),
+      entry({ id: "late", source: "episodes", title: "The Expanse", start: at("2026-12-25T23:00Z") }),
       ...entries,
     ];
-    expect(entriesByDay(day, withReleases, "UTC", FROM, TO).get("2026-12-25")?.map((e) => e.id)).toEqual(["xmas", "bins", "party", "walk", "dentist", "film", "early"]);
+    expect(entriesByDay(day, withReleases, "UTC", FROM, TO).get("2026-12-25")?.map((e) => e.id)).toEqual(["xmas", "bins", "party", "film", "early", "walk", "dentist", "late"]);
+    // By the reader's clock: in London in April, 11:56 AM before
+    // 11:00 PM, whichever source each is from.
+    const april = [
+      entry({ id: "lunch", title: "Lunch", start: at("2027-04-20T10:56Z") }),
+      entry({ id: "show", source: "episodes", title: "The Expanse", start: at("2027-04-20T22:00Z") }),
+      entry({ id: "call", title: "Call", start: at("2027-04-20T22:00Z") }),
+    ];
+    expect(entriesByDay(april, withReleases, "Europe/London", FROM, TO).get("2027-04-20")?.map((e) => e.id)).toEqual(["lunch", "call", "show"]);
   });
 
   it("says each one's time on the day it's listed", () => {
