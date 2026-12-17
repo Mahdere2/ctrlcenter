@@ -684,6 +684,11 @@ export type ArrComingItem = {
   release?: "Digital" | "Physical" | "Cinemas";
   // The series' or film's id in the *arr, for its poster.
   image: string | null;
+  // Which episode or film it is, whichever *arr lists it: an HD and a 4K
+  // Sonarr list the same episode, which the page shows once. By the
+  // series' TheTVDB id or the film's TMDB id, which every *arr names it
+  // by, else its title and year; an episode by its season and number too.
+  same: string;
 };
 
 export const ARR_COMING_CAP = 24;
@@ -704,22 +709,35 @@ export function posterId(id: unknown, images: unknown): string | null {
 }
 const yearOf = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 1800 && v < 3000 ? v : null);
 const text = (v: unknown, max = 120) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const idOf = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? String(v) : "");
+// A title as two *arrs may write it differently: case and spacing aside.
+const titleKey = (title: string) => title.toLowerCase().replace(/\s+/g, " ");
 
 export function mapSonarrComing(raw: unknown): ArrComingItem[] {
-  const list = Array.isArray(raw) ? (raw as (RawCalendarEpisode & { id?: unknown; seriesId?: unknown; series?: RawSeries & { id?: unknown; year?: unknown; images?: unknown } })[]) : [];
+  const list = Array.isArray(raw)
+    ? (raw as (RawCalendarEpisode & { id?: unknown; seriesId?: unknown; series?: RawSeries & { id?: unknown; year?: unknown; images?: unknown; tvdbId?: unknown } })[])
+    : [];
   return list
     .flatMap((e): ArrComingItem[] => {
       if (!e || typeof e !== "object") return [];
       const code = seasonEp(e.seasonNumber, e.episodeNumber);
       const id = typeof e.id === "number" ? String(e.id) : `${text(e.series?.title, 60)}-${code}`;
+      const name = text(e.series?.title) || "(unknown series)";
+      const year = yearOf(e.series?.year);
+      // Sonarr calls an episode without a name yet "TBA".
+      const title = /^tba$/i.test(text(e.title)) ? "" : text(e.title);
+      const at = toMs(e.airDateUtc);
+      const tvdb = idOf(e.series?.tvdbId);
+      const series = tvdb ? `tvdb:${tvdb}` : `title:${titleKey(name)}\n${year ?? ""}`;
       return [
         {
           id,
-          name: text(e.series?.title) || "(unknown series)",
-          year: yearOf(e.series?.year),
-          detail: [code, text(e.title)].filter(Boolean).join(" · "),
-          at: toMs(e.airDateUtc),
+          name,
+          year,
+          detail: [code, title].filter(Boolean).join(" · "),
+          at,
           image: posterId(e.seriesId ?? e.series?.id, e.series?.images),
+          same: `${series}\n${code || `${titleKey(title)}\n${at ?? ""}`}`,
         },
       ];
     })
@@ -744,15 +762,19 @@ export function mapRadarrComing(raw: unknown, now = Date.now()): ArrComingItem[]
         .sort((a, b) => a[1] - b[1]);
       const pick = ahead[0];
       if (!pick) return [];
+      const name = text(m.title) || "(unknown movie)";
+      const year = yearOf(m.year);
+      const tmdb = idOf(m.tmdbId);
       return [
         {
           id: typeof m.id === "number" ? String(m.id) : `${text(m.title, 60)}-${m.year ?? ""}`,
-          name: text(m.title) || "(unknown movie)",
-          year: yearOf(m.year),
+          name,
+          year,
           detail: "",
           at: pick[1],
           release: pick[0],
           image: posterId(m.id, m.images),
+          same: tmdb ? `tmdb:${tmdb}` : `title:${titleKey(name)}\n${year ?? ""}`,
         },
       ];
     })

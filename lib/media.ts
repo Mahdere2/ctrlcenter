@@ -191,28 +191,41 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
     recent.push(card);
   }
 
-  const coming = (types: MediaSource[]): MediaCard[] =>
-    of(types)
-      .flatMap((f) =>
-        (r.feeds[f.id]?.items ?? []).map((i): MediaCard => {
-          const item = i as ArrComingItem;
-          return {
-            key: sealed(`${f.id}\n${item.id}`, 16),
-            kind: f.type === "sonarr" ? "episode" : "movie",
-            name: item.name,
-            year: item.year,
-            detail: item.detail,
-            at: item.at,
-            ...(item.release ? { release: item.release } : {}),
-            poster: poster(f, item.image),
-          };
-        })
-      )
-      // Still to come, or aired in the last day; soonest first. Two
-      // Sonarrs with the same show list it once.
-      .filter((c) => c.at === null || c.at >= now - 86_400_000)
-      .filter((c, i, all) => all.findIndex((o) => o.name === c.name && o.detail === c.detail && o.at === c.at) === i)
-      .sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
+  // What's coming: still to come, or aired in the last day; soonest
+  // first. An episode or a film two *arrs list (an HD and a 4K Sonarr) is
+  // one card, by which one it is rather than how each writes it: at the
+  // sooner of their times, with the fuller of their details ("S01E04 ·
+  // The Hollow" over a "S01E04" not yet named), and the first poster.
+  const coming = (types: MediaSource[]): MediaCard[] => {
+    const cards = new Map<string, MediaCard>();
+    for (const f of of(types)) {
+      for (const i of r.feeds[f.id]?.items ?? []) {
+        const item = i as ArrComingItem;
+        if (item.at !== null && item.at < now - 86_400_000) continue;
+        const had = cards.get(item.same);
+        if (had) {
+          if (item.at !== null && (had.at === null || item.at < had.at)) {
+            had.at = item.at;
+            if (item.release) had.release = item.release;
+          }
+          if (item.detail.length > had.detail.length) had.detail = item.detail;
+          had.poster ??= poster(f, item.image);
+          continue;
+        }
+        cards.set(item.same, {
+          key: sealed(`${f.id}\n${item.id}`, 16),
+          kind: f.type === "sonarr" ? "episode" : "movie",
+          name: item.name,
+          year: item.year,
+          detail: item.detail,
+          at: item.at,
+          ...(item.release ? { release: item.release } : {}),
+          poster: poster(f, item.image),
+        });
+      }
+    }
+    return [...cards.values()].sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
+  };
 
   const row = (types: MediaSource[], cards: MediaCard[]): MediaRow => {
     const fs = of(types);

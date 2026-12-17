@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { startFakeServices, FAKE_KEY } from "../scripts/fake-services.mjs";
 import { integrationSchema, mediaSchema, settingsSchema, type Integration } from "./schema";
-import { canSeeMedia, fetchPoster, forgetMedia, mediaFeeds, mediaForViewer, posterRef, readMediaPage } from "./media";
+import { canSeeMedia, fetchPoster, forgetMedia, mediaFeeds, mediaForViewer, mediaRows, posterRef, readMediaPage } from "./media";
 import { forgetPlexReadings, mapPlexShelf } from "./services/plex";
 import { mapJellyfinShelf } from "./services/jellyfin";
 import { mapRadarrComing, mapSonarrComing, posterId } from "./services/arr";
@@ -144,6 +144,43 @@ describe("what the services say, as the page shows it", () => {
   });
 });
 
+// Two of a kind, as a heavy *arr user runs them (#840's try-out): an HD and
+// a 4K Sonarr watching the same shows, and two Radarrs the same films.
+describe("two *arrs of a kind", () => {
+  const NOW = Date.parse("2026-12-17T12:00:00Z");
+  const reading = (feeds: Record<string, unknown[]>) => ({ feeds: Object.fromEntries(Object.entries(feeds).map(([id, items]) => [id, { ok: true, items }])), posters: new Map() }) as unknown as Parameters<typeof mediaRows>[1];
+  const feeds = ["sonarr", "sonarr-4k", "radarr", "radarr-4k"].map((id) => integration({ id, type: id.startsWith("sonarr") ? "sonarr" : "radarr" })) as Parameters<typeof mediaRows>[0];
+  const silo = { id: 9, title: "Silo", year: 2023, tvdbId: 403245, images: [{ coverType: "poster" }] };
+  it("lists an episode they both have once, however each writes it", () => {
+    const hd = mapSonarrComing([
+      { id: 1, seriesId: 9, airDateUtc: "2026-12-18T02:00:00Z", seasonNumber: 2, episodeNumber: 4, title: "The Hollow", series: silo },
+      { id: 2, seriesId: 9, airDateUtc: "2026-12-19T02:00:00Z", seasonNumber: 2, episodeNumber: 5, title: "TBA", series: silo },
+    ]);
+    // The 4K one's ids are its own, its clock a moment off, and its copy of
+    // the episode not yet named.
+    const uhd = mapSonarrComing([
+      { id: 71, seriesId: 3, airDateUtc: "2026-12-18T02:00:00.250Z", seasonNumber: 2, episodeNumber: 4, title: "TBA", series: { ...silo, id: 3, title: "silo " } },
+      { id: 72, seriesId: 3, airDateUtc: "2026-12-19T02:00:00Z", seasonNumber: 2, episodeNumber: 5, title: "TBA", series: { ...silo, id: 3 } },
+    ]);
+    const page = mediaRows(feeds, reading({ sonarr: hd, "sonarr-4k": uhd }), NOW);
+    expect(page.episodes.cards.map((c) => [c.name, c.detail, c.at])).toEqual([
+      ["Silo", "S02E04 · The Hollow", Date.parse("2026-12-18T02:00:00Z")],
+      // "TBA" is no name.
+      ["Silo", "S02E05", Date.parse("2026-12-19T02:00:00Z")],
+    ]);
+  });
+  it("keeps two shows of one name apart, by which show each is", () => {
+    const a = mapSonarrComing([{ id: 1, airDateUtc: "2026-12-18T02:00:00Z", seasonNumber: 1, episodeNumber: 1, series: { title: "Ghosts", year: 2019, tvdbId: 1 } }]);
+    const b = mapSonarrComing([{ id: 1, airDateUtc: "2026-12-18T02:00:00Z", seasonNumber: 1, episodeNumber: 1, series: { title: "Ghosts", year: 2021, tvdbId: 2 } }]);
+    expect(mediaRows(feeds, reading({ sonarr: a, "sonarr-4k": b }), NOW).episodes.cards).toHaveLength(2);
+  });
+  it("lists a film they both have once", () => {
+    const film = (id: number) => ({ id, title: "Arco", year: 2026, tmdbId: 1137350, images: [{ coverType: "poster" }], digitalRelease: "2026-12-20T00:00:00Z" });
+    const page = mediaRows(feeds, reading({ radarr: mapRadarrComing([film(4)], NOW), "radarr-4k": mapRadarrComing([film(80)], NOW) }), NOW);
+    expect(page.movies.cards.map((c) => c.name)).toEqual(["Arco"]);
+  });
+});
+
 describe("against the sample services", () => {
   let server: { base: string; close: () => Promise<void> };
   let integrations: Integration[];
@@ -184,6 +221,17 @@ describe("against the sample services", () => {
     expect(cards.every((c) => c.poster === null || /^\/api\/media\/poster\/[0-9a-f]{32}$/.test(c.poster))).toBe(true);
     const text = JSON.stringify(page);
     for (const leak of [server.base, "127.0.0.1", "plex-box", "media-box", "/library/metadata", "MediaCover", "maya", FAKE_KEY]) expect(text).not.toContain(leak);
+  });
+
+  // The sample's 4K Sonarr is the same service, as the persona audit runs
+  // it: each answer's times a moment apart.
+  it("lists what two Sonarrs and two Radarrs both have once", async () => {
+    const twice = [...integrations, ...["sonarr", "radarr"].map((type) => integration({ id: `${type}-4k`, type: type as Integration["type"], url: `${server.base}/${type}`, apiKey: FAKE_KEY }))];
+    const page = await readMediaPage(media({ ...all, integrations: [...all.integrations, "sonarr-4k", "radarr-4k"] }), twice);
+    const named = (cards: { name: string; detail: string }[]) => cards.map((c) => `${c.name} ${c.detail}`);
+    expect(page.episodes.cards.length).toBeGreaterThan(2);
+    expect(new Set(named(page.episodes.cards)).size).toBe(page.episodes.cards.length);
+    expect(new Set(named(page.movies.cards)).size).toBe(page.movies.cards.length);
   });
 
   it("fetches a poster a token stands for, from the integration that listed it", async () => {
