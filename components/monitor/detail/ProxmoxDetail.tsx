@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ProxmoxBackup, ProxmoxDetail as ProxmoxDetailData, ProxmoxGuest, ProxmoxNode, ProxmoxStorage, ProxmoxTask } from "@/lib/services/proxmox";
-import { PROXMOX_BACKUP_LIMIT, PROXMOX_FULL, PROXMOX_TASK_DAYS, backupOf, proxmoxBackupsUnsure, clusterUse, guestId, haFailed, proxmoxProblemList, storageFull, storageName } from "@/lib/services/proxmox-health";
+import { PROXMOX_BACKUP_LIMIT, PROXMOX_FULL, PROXMOX_TASK_DAYS, backupOf, backupsNotRead, proxmoxBackupsUnsure, clusterUse, guestId, haFailed, proxmoxProblemList, storageFull, storageName } from "@/lib/services/proxmox-health";
 import { formatBytes } from "@/lib/format";
 import { useNow } from "@/components/useNow";
 import { useViewerZone } from "@/components/PrefsProvider";
@@ -232,7 +232,9 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
   const tasks = data.failedTasks;
   // Nodes with more backups in the day than are read at once.
   const cut = data.backupsCut ?? [];
-  // Nothing failed among those read, but not all were.
+  // The nodes whose backups weren't all read: not read whole, or not
+  // answering. With none failed among those read, it's unsure.
+  const notWhole = backupsNotRead(data);
   const unsure = proxmoxBackupsUnsure(data);
   // Said under Backups: an offline node can't be asked.
   const notRead =
@@ -312,7 +314,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
             tasksRefused
               ? "—"
               : failedBackups.length > 0
-                ? `${failedBackups.length}${cut.length > 0 ? "+" : ""} failed`
+                ? `${failedBackups.length}${notWhole.length > 0 ? "+" : ""} failed`
                 : unsure
                   ? "Not all read"
                   : data.backups.length > 0
@@ -325,7 +327,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
             tasksRefused
               ? "The token can't read them"
               : unsure
-                ? `${cut.length === 1 ? cut[0] : plural(cut.length, "node")} ran more than are read`
+                ? `${notWhole.length === 1 ? `${notWhole[0]}'s` : `${plural(notWhole.length, "node")}'`} couldn't all be read`
                 : failedBackups.length > 0
                 ? `${capital(backupOf(failedBackups[0]))}${failedBackups[0].at !== null && now !== null ? `, ${since(failedBackups[0].at, now)}` : ""}`
                 : lastOk !== null && now !== null

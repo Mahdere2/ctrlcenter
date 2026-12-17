@@ -128,6 +128,13 @@ describe("Proxmox VE's backups not all read", () => {
     expect(worthALook(e, 0)).toBe(true);
   });
 
+  // #651's review: a node online whose list didn't come back read "OK".
+  it("is amber for a node online whose backups didn't come back", () => {
+    const e = entry({ unread: ["backups:pve1"] });
+    expect(integrationTrouble(e, 0)).toEqual([{ kind: "health", tone: "warn", message: "Not all of pve1's backups in the last day could be read" }]);
+    expect(worthALook(e, 0)).toBe(true);
+  });
+
   it("is red with a failure seen, said as at least that", () => {
     const failed = { key: "pve1/1/UPID:a", node: "pve1", vmid: null, guest: null, startedAt: 1, at: 1, outcome: "failed", status: "job errors" };
     expect(integrationTrouble(entry({ backupsCut: ["pve1"], backups: [failed] }), 0)).toEqual([

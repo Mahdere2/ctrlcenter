@@ -360,6 +360,25 @@ describe("what's wrong", () => {
     expect(proxmoxBackupsUnsure(snap({ backups: [ok] }))).toBeNull();
   });
 
+  // #651's review: a node online whose list didn't come back (a timeout,
+  // an error) read "OK" with nothing amber.
+  it("counts a node online whose backups didn't come back as not read, and an offline one apart", () => {
+    const ok = { key: "pve1/1/UPID:a", node: "pve1", vmid: null, guest: null, startedAt: 1, at: 1, outcome: "ok" as const, status: "OK" };
+    const failed = { ...ok, key: "pve1/1/UPID:b", outcome: "failed" as const, status: "job errors" };
+    expect(proxmoxBackupsUnsure(snap({ backups: [ok], unread: ["backups:pve2"] }))).toBe("Not all of pve2's backups in the last day could be read");
+    expect(proxmoxProblemList(snap({ backups: [ok], unread: ["backups:pve2"] }))).toEqual([]);
+    // Beside one not read whole, both named.
+    expect(proxmoxBackupsUnsure(snap({ backups: [ok], unread: ["backups:pve2"], backupsCut: ["pve1"] }))).toBe(
+      "Not all of pve1's and pve2's backups in the last day could be read"
+    );
+    // A failure seen is at least that.
+    expect(proxmoxProblemList(snap({ backups: [failed], unread: ["backups:pve2"] })).map((p) => p.says)).toEqual(["At least 1 backup failed in the last day"]);
+    // An offline node is red as that, and its backups no more than unread.
+    const offline = snap({ nodes: mapProxmoxNodes([node("pve1"), node("pve2", { status: "offline" })], null), backups: [ok], unread: ["backups:pve2"] });
+    expect(proxmoxBackupsUnsure(offline)).toBeNull();
+    expect(proxmoxProblemList(offline).map((p) => p.says)).toEqual(["Node pve2 is offline"]);
+  });
+
   it("weighs each node's CPU by its CPUs, across the nodes online", () => {
     const nodes = mapProxmoxNodes([node("pve1", { cpu: 0.5, maxcpu: 4 }), node("pve2", { cpu: 0.1, maxcpu: 12 }), node("pve3", { status: "offline", cpu: 1 })], null);
     expect(clusterUse(nodes)).toMatchObject({ cpu: 0.2, cpus: 16, mem: 0.25 });

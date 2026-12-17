@@ -441,6 +441,8 @@ describe("Proxmox VE's glance", () => {
     const g = GLANCES.proxmox(snap({ backupsCut: ["pve1"] }), NOW);
     expect(g.alert).toBe(false);
     expect(g.lines[0]).toBe("Not all backups read");
+    // So does a node online whose list didn't come back.
+    expect(GLANCES.proxmox(snap({ unread: ["backups:pve2"] }), NOW)).toMatchObject({ alert: false, lines: expect.arrayContaining(["Not all backups read"]) });
   });
 
   it("says nothing of the guests while the token can't read them", () => {

@@ -60,20 +60,29 @@ export const storageName = (s: Pick<ProxmoxStorage, "name" | "node">) => (s.node
 
 export const storageFull = (s: Pick<ProxmoxStorage, "usedRatio">) => s.usedRatio !== null && s.usedRatio >= PROXMOX_FULL;
 
-type Health = Pick<ProxmoxSnapshot, "cluster" | "nodes" | "haErrors" | "storages" | "backups" | "backupsCut">;
+type Health = Pick<ProxmoxSnapshot, "cluster" | "nodes" | "haErrors" | "storages" | "backups" | "backupsCut" | "unread">;
+
+// The nodes whose backups of the day weren't all read: one whose answer
+// may have cut into the day, and one not known to be offline whose list
+// didn't come back (a timeout, an error). An offline node is said as
+// that, and red, already.
+export function backupsNotRead(d: Pick<Health, "nodes" | "backupsCut" | "unread">): string[] {
+  const unanswered = d.nodes.filter((n) => n.online !== false && d.unread?.includes(`backups:${n.name}`)).map((n) => n.name);
+  return [...new Set([...(d.backupsCut ?? []), ...unanswered])];
+}
 
 // "pve1's", "pve1's and pve2's", "3 nodes'".
 const whose = (nodes: readonly string[]) =>
   nodes.length > 3 ? `${nodes.length} nodes'` : nodes.length === 1 ? `${nodes[0]}'s` : `${nodes.slice(0, -1).map((n) => `${n}'s`).join(", ")} and ${nodes.at(-1)}'s`;
 
-// What isn't known of the day's backups: the nodes with more than were
-// read. Said when no failure was seen among those read, as a failure
-// that was seen is said, with "at least", as red. Amber, worth a look:
-// nothing is known to have failed.
-export function proxmoxBackupsUnsure(d: Pick<Health, "backups" | "backupsCut">): string | null {
-  const cut = d.backupsCut ?? [];
-  if (cut.length === 0 || d.backups.some((b) => b.outcome === "failed")) return null;
-  return `Not all of ${whose(cut)} backups in the last day could be read`;
+// What isn't known of the day's backups: the nodes not read whole, or
+// whose list didn't come back. Said when no failure was seen among those
+// read, as a failure that was seen is said, with "at least", as red.
+// Amber, worth a look: nothing is known to have failed.
+export function proxmoxBackupsUnsure(d: Pick<Health, "backups" | "backupsCut" | "nodes" | "unread">): string | null {
+  const notRead = backupsNotRead(d);
+  if (notRead.length === 0 || d.backups.some((b) => b.outcome === "failed")) return null;
+  return `Not all of ${whose(notRead)} backups in the last day could be read`;
 }
 
 export type ProxmoxProblem = { says: string; line: string };
@@ -94,8 +103,8 @@ export function proxmoxProblemList(d: Health): ProxmoxProblem[] {
   if (ha.length === 1) out.push({ says: `${guestName(ha[0])} is in HA's error state`, line: cut(`${ha[0].name}: HA error`) });
   else if (ha.length > 1) out.push({ says: `${ha.length} guests are in HA's error state`, line: `${ha.length} guests in HA error` });
   const failed = d.backups.filter((b) => b.outcome === "failed");
-  // A node that wasn't read whole may have more: "at least".
-  const more = (d.backupsCut?.length ?? 0) > 0;
+  // A node whose backups weren't all read may have more: "at least".
+  const more = backupsNotRead(d).length > 0;
   if (failed.length === 1 && !more) {
     const b = failed[0];
     out.push({

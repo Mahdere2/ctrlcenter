@@ -156,13 +156,23 @@ describe("ProxmoxDetail (#651)", () => {
     expect(within(section("Backups")).getByText(/Not all of pve1's could be read: CtrlCenter reads up to 500 of a node's in two days, so at least these failed\./)).toBeTruthy();
   });
 
+  // #651's review: a node online whose list didn't come back read "OK".
+  it("says a node online whose backups didn't come back wasn't read, rather than OK", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const d = data();
+    mount({ ...d, backups: d.backups.filter((b) => b.outcome !== "failed"), unread: ["backups:pve2"] });
+    const stat = screen.getByText("Not all read").closest("div")!;
+    expect(stat.textContent).toContain("pve2's couldn't all be read");
+    expect(within(section("Backups")).getByText(/The backups on pve2 couldn't be read: not every node answered\./)).toBeTruthy();
+  });
+
   // #651's review: with none failed of those read, it read "OK".
   it("says what isn't known of a node not read whole, none failed of those read", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     const d = data();
     mount({ ...d, backups: d.backups.filter((b) => b.outcome !== "failed"), backupsCut: ["pve1"] });
     const stat = screen.getByText("Not all read").closest("div")!;
-    expect(stat.textContent).toContain("pve1 ran more than are read");
+    expect(stat.textContent).toContain("pve1's couldn't all be read");
     expect(stat.textContent).not.toMatch(/\bOK\b/);
   });
 });
