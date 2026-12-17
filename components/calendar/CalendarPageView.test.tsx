@@ -158,10 +158,14 @@ describe("the views (#839)", () => {
     await user.click(todayButton);
     expect(screen.getByRole("heading", { level: 2, name: "December 2026" })).toBeTruthy();
     expect(views().getByRole("heading", { level: 3 }).textContent).toBe("Today, Thursday, December 17");
-    // As far back as the page was sent, and no further.
-    for (let i = 0; i < 2; i++) await user.click(screen.getByRole("button", { name: "Previous month" }));
-    expect(screen.getByRole("heading", { level: 2, name: "October 2026" })).toBeTruthy();
+    // As far as the page was sent whole, and no further: it starts on
+    // October 8 and ends on April 26, so not into October or April.
+    await user.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(screen.getByRole("heading", { level: 2, name: "November 2026" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Previous month" }).hasAttribute("disabled")).toBe(true);
+    for (let i = 0; i < 4; i++) await user.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByRole("heading", { level: 2, name: "March 2027" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next month" }).hasAttribute("disabled")).toBe(true);
   });
 
   it("lists the week's seven days, each with what's on it", async () => {

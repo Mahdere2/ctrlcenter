@@ -218,24 +218,49 @@ describe("a day's entries (#839)", () => {
 });
 
 describe("paging the views (#839)", () => {
+  // From a Thursday to a Monday: October and April, and the weeks either
+  // end, are only partly read.
   const [from, to] = ["2026-10-08", "2027-04-26"];
 
-  it("moves a month, a week, or a week of the agenda, and stops at what was sent", () => {
+  it("moves a month, a week, or a week of the agenda", () => {
     expect(pageDay("month", "2026-12-17", 1, from, to)).toBe("2027-01-01");
-    expect(pageDay("month", "2026-10-20", -1, from, to)).toBe("2026-10-01");
-    expect(pageDay("month", "2027-04-02", 1, from, to)).toBe("2027-04-01");
+    expect(pageDay("month", "2026-12-17", -1, from, to)).toBe("2026-11-01");
     expect(pageDay("week", "2026-12-17", -1, from, to)).toBe("2026-12-10");
+    expect(pageDay("week", "2026-12-17", 1, from, to)).toBe("2026-12-24");
+    expect(pageDay("agenda", "2026-12-17", 1, from, to)).toBe("2026-12-24");
     expect(pageDay("agenda", "2027-04-24", 1, from, to)).toBe(to);
     expect(clampDay("2020-01-01", from, to)).toBe(from);
   });
 
-  it("says whether there's further to go", () => {
-    expect(canPage("month", "2026-10-20", -1, from, to)).toBe(false);
-    expect(canPage("month", "2026-11-02", -1, from, to)).toBe(true);
-    expect(canPage("month", "2027-04-02", 1, from, to)).toBe(false);
-    expect(canPage("week", "2026-10-10", -1, from, to)).toBe(false);
-    expect(canPage("week", "2026-10-12", -1, from, to)).toBe(true);
+  it("pages the month and the week only to one the page read whole", () => {
+    // November and March are the first and last whole months.
+    expect(canPage("month", "2026-11-02", -1, from, to)).toBe(false);
+    expect(canPage("month", "2026-12-17", -1, from, to)).toBe(true);
+    expect(canPage("month", "2027-02-10", 1, from, to)).toBe(true);
+    expect(canPage("month", "2027-03-01", 1, from, to)).toBe(false);
+    expect(pageDay("month", "2026-11-02", -1, from, to)).toBe("2026-11-02");
+    expect(pageDay("month", "2027-03-01", 1, from, to)).toBe("2027-03-01");
+    // The weeks of October 11 and April 18 are the first and last whole ones.
+    expect(canPage("week", "2026-10-21", -1, from, to)).toBe(true);
+    expect(canPage("week", "2026-10-14", -1, from, to)).toBe(false);
+    expect(canPage("week", "2027-04-14", 1, from, to)).toBe(true);
+    expect(canPage("week", "2027-04-21", 1, from, to)).toBe(false);
+    expect(pageDay("week", "2026-10-14", -1, from, to)).toBe("2026-10-14");
+    // The agenda, to the first and last days read.
+    expect(canPage("agenda", "2026-10-09", -1, from, to)).toBe(true);
+    expect(canPage("agenda", from, -1, from, to)).toBe(false);
     expect(canPage("agenda", to, 1, from, to)).toBe(false);
+  });
+
+  it("takes a month or a week the page starts or ends on exactly", () => {
+    // From a month's first day to its last, both Sunday to Saturday.
+    const [first, last] = ["2026-11-01", "2027-01-30"];
+    expect(canPage("month", "2026-12-17", -1, first, last)).toBe(true);
+    expect(canPage("month", "2026-11-17", -1, first, last)).toBe(false);
+    expect(canPage("month", "2026-12-17", 1, first, last)).toBe(false);
+    expect(canPage("week", "2026-11-08", -1, first, last)).toBe(true);
+    expect(canPage("week", "2027-01-20", 1, first, last)).toBe(true);
+    expect(canPage("week", "2027-01-24", 1, first, last)).toBe(false);
   });
 
   it("heads each view with what it shows", () => {
