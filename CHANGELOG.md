@@ -120,13 +120,27 @@ here.
   elsewhere in your network, so a visitor's browser still talks only to
   CtrlCenter.
   (#841)
+- **A way back to the wall screen.** Once someone has left a tablet's wall
+  screen by holding a corner, its board says so and offers **Back to the
+  wall screen**. With nobody signed in on the tablet, it goes back by itself
+  after ten minutes untouched. **Forget the wall screen** stops it. The line
+  on how to pin favorites has moved there too, from the foot of the wall
+  screen, where the family read it every day and couldn't act on it. (#819)
+- **`/api/status` says since when an app is down**: an app that's down
+  has `downSince`, when its outage began, in milliseconds, once the
+  background check has seen it go down. (#819)
 
 ### Changed
 
 - **Something down is the first thing the wall screen says.** With one app
   of seventeen down, the status ring was nearly all green and its words
   plain and small. Now the ring counts what's down, in red, in its middle,
-  and names it in red under it, larger. (#819)
+  and names it in red under it, larger, with since when: "Old NAS is
+  down", then "since 6:17 AM", or the day for an outage that began on an
+  earlier one. (#819)
+- **The Status page's summary says since when** something is down, "Down
+  since Dec 17, 6:17 AM, for 2h 3m", where only the app's own page said
+  it. (#819)
 - **Deluge's errored torrents are amber**, worth a look, as qBittorrent's
   are, rather than red. (#1131)
 - **A blocked port says what it means, and what to change where you can**: the
@@ -167,13 +181,6 @@ here.
   "Working, behind a sign-in" as CtrlCenter asking them to sign in. One
   whose check counts a sign-in page as down says "Asks for its own
   sign-in". (#819)
-- **The Status page's summary says since when** something is down, "Down
-  since Dec 17, 6:17 AM, for 2h 3m", where only the app's own page said
-  it. (#819)
-- **The wall screen says since when something is down**: "Old NAS is
-  down", then "since 6:17 AM", or the day for an outage that began on an
-  earlier one. For anyone reading `/api/status`, an app that's down now
-  has `downSince`, when its outage began. (#819)
 - **A held wall screen says so.** A tap on a headline, a day or a card
   holds what's on show, and only the Hold button, in its corner, used to
   change. The screen now says "Held for two minutes · tap to let go" under
@@ -187,12 +194,6 @@ here.
   holding it left the wall screen. It, and the favorites beside it, now
   keep clear of every corner. A screen reader hears one way out, "Leave
   the wall screen: hold for three seconds", where it heard four. (#819)
-- **A way back to the wall screen.** Once someone has left a tablet's wall
-  screen by holding a corner, its board says so and offers **Back to the
-  wall screen**. With nobody signed in on the tablet, it goes back by itself
-  after ten minutes untouched. **Forget the wall screen** stops it. The line
-  on how to pin favorites has moved there too, from the foot of the wall
-  screen, where the family read it every day and couldn't act on it. (#819)
 - **An app's status page shows the household what it is, not its
   address**: a member or visitor read "Backups · 127.0.0.1:9" under an
   app's name, which meant nothing to them. They now see its description
