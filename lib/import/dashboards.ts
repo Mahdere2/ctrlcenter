@@ -78,6 +78,7 @@ const HOMER_CARDS: Record<string, { type: ServiceId; key?: string }> = {
   truenasscale: { type: "truenas", key: "api_token" },
   qbittorrent: { type: "qbittorrent" },
   adguardhome: { type: "adguard" },
+  homeassistant: { type: "homeassistant", key: "apikey" },
 };
 
 export function readHomer(doc: unknown, ctx: ReadContext): Read | null {

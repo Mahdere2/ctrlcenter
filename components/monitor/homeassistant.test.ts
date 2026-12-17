@@ -1,0 +1,156 @@
+import { describe, it, expect } from "vitest";
+import type { MonitorEntry } from "@/lib/monitor";
+import type { HaEntry, HaNotification, HaRepair, HomeAssistantSnapshot } from "@/lib/services/homeassistant";
+import { GLANCES, PUBLIC_GLANCES } from "./glances";
+import { detailLevel, integrationTrouble, worthALook } from "./trouble";
+import { deckTrouble } from "./CommandDeck";
+
+// Home Assistant's card, its trouble and the deck (#651): red only for what
+// needs fixing, and a red card says why.
+
+const NOW = Date.UTC(2026, 11, 16, 12);
+const snap = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot => ({
+  version: "2026.12.2",
+  location: "Home",
+  state: "RUNNING",
+  recoveryMode: false,
+  safeMode: false,
+  entities: { total: 1234, unavailable: 0, unknown: 0 },
+  domains: [{ domain: "light", count: 20 }],
+  unavailable: [],
+  unknown: [],
+  automations: { total: 14, on: 12, unavailable: 0 },
+  updates: [],
+  updateCount: 0,
+  batteries: [],
+  lowBatteries: 0,
+  repairs: [],
+  repairCounts: { red: 0, amber: 0 },
+  notifications: [],
+  notificationCount: 0,
+  integrations: { total: 30, failed: 0, retrying: 0, troubled: [] },
+  ...over,
+});
+const repair = (severity: HaRepair["severity"], title: string): HaRepair => ({ id: `x/${title}`, domain: "x", integration: "X", severity, title, at: null, breaksIn: null });
+const notice = (title: string): HaNotification => ({ id: title, title, message: "", at: null });
+const entry = (name: string, state: HaEntry["state"]): HaEntry => ({ id: name, domain: "x", name, state, reason: "" });
+const ha = (data: HomeAssistantSnapshot): MonitorEntry =>
+  ({ id: "ha", type: "homeassistant", label: "Home Assistant", configured: true, enabled: true, urlSet: true, actionsAllowed: false, data, error: null, at: NOW }) as MonitorEntry;
+
+describe("Home Assistant's card", () => {
+  it("is calm when nothing needs a look, and says what's counted", () => {
+    expect(GLANCES.homeassistant(snap(), NOW)).toEqual({
+      center: "1234",
+      caption: "entities",
+      alert: false,
+      trouble: undefined,
+      lines: ["All entities available", "12 of 14 automations on", "Home Assistant 2026.12.2"],
+    });
+    expect(GLANCES.homeassistant(snap({ entities: { total: 1, unavailable: 0, unknown: 0 }, automations: { total: 0, on: 0, unavailable: 0 } }), NOW).caption).toBe("entity");
+  });
+
+  it("leads a red card with what needs fixing, its headline calm", () => {
+    const g = GLANCES.homeassistant(
+      snap({
+        repairs: [repair("error", "Automation Morning blinds failed to set up"), repair("warning", "The country has not been configured")],
+        repairCounts: { red: 1, amber: 1 },
+        integrations: { total: 30, failed: 1, retrying: 0, troubled: [entry("Philips Hue: Bridge", "failed")] },
+        notifications: [notice("Water leak in the laundry room")],
+        notificationCount: 1,
+        entities: { total: 1234, unavailable: 3, unknown: 0 },
+      }),
+      NOW
+    );
+    expect(g).toMatchObject({ alert: true, calm: true, trouble: "Philips Hue: Bridge failed to set up" });
+    expect(g.lines).toEqual(["Failed to set up: Philips Hue: Br…", "Automation Morning blinds failed…", "1 repair to look at"]);
+    for (const l of g.lines) expect(l.length).toBeLessThanOrEqual(34);
+  });
+
+  it("isn't red for what's worth a look, or for what's only counted", () => {
+    const g = GLANCES.homeassistant(
+      snap({
+        repairs: [repair("warning", "The country has not been configured")],
+        repairCounts: { red: 0, amber: 1 },
+        notifications: [notice("A"), notice("B")],
+        notificationCount: 2,
+        integrations: { total: 30, failed: 0, retrying: 1, troubled: [entry("Sonos: Living room", "retrying")] },
+        entities: { total: 1234, unavailable: 4, unknown: 2 },
+        updateCount: 3,
+        lowBatteries: 2,
+      }),
+      NOW
+    );
+    expect(g.alert).toBe(false);
+    expect(g.lines).toEqual(["1 repair to look at", "2 notifications", "Retrying setup: Sonos: Living room"]);
+    const counted = GLANCES.homeassistant(snap({ entities: { total: 1234, unavailable: 4, unknown: 2 }, updateCount: 3, lowBatteries: 2 }), NOW);
+    expect(counted.alert).toBe(false);
+    expect(counted.lines).toEqual(["4 entities unavailable", "12 of 14 automations on", "3 updates ready"]);
+  });
+
+  it("doesn't call repairs none when they couldn't be read", () => {
+    const g = GLANCES.homeassistant(snap({ unread: ["repairs", "notifications", "integrations"] }), NOW);
+    expect(g.lines[0]).toBe("Repairs and more unread");
+  });
+
+  it("shows a visitor counts alone, nothing named and nothing of what's on", () => {
+    const d = snap({
+      repairs: [repair("error", "Automation Morning blinds failed to set up")],
+      repairCounts: { red: 1, amber: 0 },
+      notifications: [notice("Front door unlocked")],
+      notificationCount: 1,
+      integrations: { total: 30, failed: 1, retrying: 0, troubled: [entry("August lock", "failed")] },
+    });
+    expect(PUBLIC_GLANCES.homeassistant(d, NOW)).toEqual({
+      center: "1234",
+      caption: "entities",
+      alert: true,
+      calm: true,
+      lines: ["1 integration failed", "1 repair", "1 notification"],
+    });
+    expect(PUBLIC_GLANCES.homeassistant(snap(), NOW).lines).toEqual(["14 automations"]);
+  });
+});
+
+describe("Home Assistant on the deck", () => {
+  it("lists its repairs and notifications as they're titled, by what it calls them", () => {
+    const d = snap({
+      repairs: [repair("critical", "Z-Wave needs updating"), repair("warning", "The country has not been configured")],
+      repairCounts: { red: 1, amber: 1 },
+      notifications: [notice("Water leak in the laundry room")],
+      notificationCount: 3,
+    });
+    expect(integrationTrouble(ha(d), NOW)).toEqual([
+      { kind: "alert", tone: "down", message: "Z-Wave needs updating", word: "repair" },
+      { kind: "alert", tone: "warn", message: "The country has not been configured", word: "repair" },
+      { kind: "alert", tone: "warn", message: "Water leak in the laundry room", word: "notification" },
+      { kind: "alert", tone: "warn", message: "2 more notifications in Home Assistant", count: 2, word: "notification" },
+    ]);
+    // Red, it lists what's red; amber, what's worth a look.
+    const t = deckTrouble([ha(d)], NOW);
+    expect(t.attention).toBe(true);
+    expect(t.alerts).toEqual([{ type: "homeassistant", word: "repair", count: 1 }]);
+    const amber = deckTrouble([ha({ ...d, repairs: d.repairs.slice(1), repairCounts: { red: 0, amber: 1 } })], NOW);
+    expect(amber.attention).toBe(false);
+    expect(amber.degraded).toBe(true);
+    expect(amber.alerts).toEqual([
+      { type: "homeassistant", word: "repair", count: 1 },
+      { type: "homeassistant", word: "notification", count: 3 },
+    ]);
+  });
+
+  it("is worth a look for a notification, a warning repair or an integration retrying, and red for one that failed", () => {
+    expect(worthALook(ha(snap({ notifications: [notice("A")], notificationCount: 1 })), NOW)).toBe(true);
+    expect(worthALook(ha(snap({ integrations: { total: 3, failed: 0, retrying: 1, troubled: [entry("Sonos", "retrying")] } })), NOW)).toBe(true);
+    expect(worthALook(ha(snap({ entities: { total: 10, unavailable: 5, unknown: 1 }, updateCount: 4, lowBatteries: 3 })), NOW)).toBe(false);
+    const failed = deckTrouble([ha(snap({ integrations: { total: 3, failed: 1, retrying: 0, troubled: [entry("Philips Hue", "failed")] } }))], NOW);
+    expect(failed.fixing).toEqual(["Home Assistant"]);
+    expect(failed.problems).toEqual([expect.objectContaining({ tone: "down", message: "Philips Hue failed to set up", source: "Home Assistant" })]);
+  });
+
+  it("gives its page the card's verdict", () => {
+    const result = { id: "ha", service: "homeassistant", label: "Home Assistant", actionsAllowed: false, error: null } as const;
+    expect(detailLevel({ ...result, data: snap({ repairs: [repair("error", "X")], repairCounts: { red: 1, amber: 0 } }) } as never, NOW)).toBe("down");
+    expect(detailLevel({ ...result, data: snap({ notifications: [notice("A")], notificationCount: 1 }) } as never, NOW)).toBe("warn");
+    expect(detailLevel({ ...result, data: snap() } as never, NOW)).toBeNull();
+  });
+});

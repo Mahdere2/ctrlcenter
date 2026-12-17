@@ -55,7 +55,7 @@ const SETTINGS: Row[] = [
     "Connect a service",
     "integrations",
     null,
-    "add integration sonarr radarr plex qbittorrent portainer docker socket proxy containers truenas unraid nas array parity adguard unifi seerr tautulli jellyfin gluetun vpn nginx proxy manager npm reverse proxy api key",
+    "add integration sonarr radarr plex qbittorrent portainer docker socket proxy containers truenas unraid nas array parity home assistant homeassistant smart home entities automations repairs adguard unifi seerr tautulli jellyfin gluetun vpn nginx proxy manager npm reverse proxy api key",
     ADD,
   ],
   ["Order of the services", "integrations", null, "reorder move drag integration cards arrange sort"],

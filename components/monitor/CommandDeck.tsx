@@ -16,7 +16,7 @@ import { arraySetUp } from "@/lib/services/unraid-health";
 import { serviceState, STATE_DOT, type ServiceState } from "./state";
 import { arrWeek, tileContent } from "./glances";
 import { formatCount, Glyph, Sparkline, TONE_TEXT, type Tone } from "./kit";
-import { integrationTrouble, TROUBLE_ORDER, worthALook, type TroubleKind } from "./trouble";
+import { integrationTrouble, TROUBLE_ORDER, worthALook, type Trouble, type TroubleKind } from "./trouble";
 import { useViewerZone } from "@/components/PrefsProvider";
 
 // The Monitor's command deck (#520, after the health bar of #208 and #509):
@@ -457,9 +457,11 @@ export function needFixing(names: readonly string[]): string | null {
 }
 
 // What an alert on the list is called: Unraid's amber ones are its
-// warnings, not alerts (#1133).
-const alertWord = (t: { tone: "down" | "warn"; entry: MonitorEntry }): "alert" | "warning" =>
-  t.entry.type === "unraid" && t.tone === "warn" ? "warning" : "alert";
+// warnings, not alerts (#1133), and Home Assistant's are its repairs and
+// notifications (#651).
+type AlertWord = "alert" | "warning" | NonNullable<Trouble["word"]>;
+const alertWord = (t: { tone: "down" | "warn"; entry: MonitorEntry; word?: Trouble["word"] }): AlertWord =>
+  t.word ?? (t.entry.type === "unraid" && t.tone === "warn" ? "warning" : "alert");
 
 // The few problems the list shows (#804): the red first, up to five, and
 // only when every red one is shown, up to three worth a look after them, so
@@ -493,7 +495,7 @@ export function deckTrouble(
   // Whose the alerts are, by kind of integration, in the deck's order, and
   // what they're called: "2 TrueNAS alerts", "1 Unraid alert", "2 Unraid
   // warnings" (TrueNAS calls its every level an alert; Unraid doesn't).
-  alerts: { type: MonitorEntry["type"]; word: "alert" | "warning"; count: number }[];
+  alerts: { type: MonitorEntry["type"]; word: AlertWord; count: number }[];
   // The integrations whose own trouble turned their tile red, in order.
   fixing: string[];
   attention: boolean;
@@ -523,7 +525,7 @@ export function deckTrouble(
   return {
     counts,
     alerts: [...new Set(alerting.map((t) => `${t.entry.type}|${alertWord(t)}`))].map((key) => {
-      const [type, word] = key.split("|") as [MonitorEntry["type"], "alert" | "warning"];
+      const [type, word] = key.split("|") as [MonitorEntry["type"], AlertWord];
       return { type, word, count: weight(alerting.filter((t) => t.entry.type === type && alertWord(t) === word)) };
     }),
     fixing: [...new Set(found.filter((t) => t.kind === "tile").map((t) => t.entry.label))],

@@ -964,7 +964,9 @@ function truenas(path) {
 // A WebSocket's server side, as little of it as a test needs (RFC 6455):
 // the handshake, a client's masked text frames — whole, as Node's client
 // sends them — a ping answered, and a close. `onText` gets each message and
-// a `send` for text back. Exported for the tests of the JSON-RPC client.
+// a `send` for text back; so does the caller, for a server that speaks
+// first (Home Assistant's, #651). Exported for the tests of the JSON-RPC
+// client.
 export function acceptWebSocket(req, socket, onText) {
   const key = req.headers["sec-websocket-key"];
   if (typeof key !== "string" || String(req.headers.upgrade).toLowerCase() !== "websocket") {
@@ -1018,6 +1020,7 @@ export function acceptWebSocket(req, socket, onText) {
     }
   });
   socket.on("error", () => undefined);
+  return ws;
 }
 
 // The JSON-RPC methods the client calls, by the REST path whose sample
@@ -1499,6 +1502,209 @@ function send(res, status, body, headers = {}) {
   res.end(text);
 }
 
+// --- Home Assistant (#651): its REST API and its WebSocket API ---
+
+// A home with something to say: an automation that failed to set up (a
+// repair at error, and the automation unavailable), a warning repair, an
+// automation's notification and Home Assistant's own, a Sonos that keeps
+// retrying, a few entities unavailable or unknown, low batteries and
+// updates waiting. Built as Home Assistant 2026.12 answers (what it
+// answered is in lib/services/checked/homeassistant.json).
+const HA_VERSION = "2026.12.2";
+
+function haEntity(entity_id, state, attributes = {}, changedAgo = 3 * HOUR) {
+  return { entity_id, state, attributes, changed: changedAgo };
+}
+
+const HA_ROOMS = ["Kitchen", "Living room", "Hallway", "Bedroom", "Office", "Bathroom", "Garage", "Laundry room", "Porch"];
+const HA_ENTITIES = [
+  ...HA_ROOMS.flatMap((room, i) => [
+    haEntity(`light.${slug(room).replace(/-/g, "_")}_ceiling`, i % 3 === 0 ? "on" : "off", { friendly_name: `${room} ceiling` }),
+    haEntity(`light.${slug(room).replace(/-/g, "_")}_lamp`, i % 4 === 1 ? "on" : "off", { friendly_name: `${room} lamp` }),
+    haEntity(`sensor.${slug(room).replace(/-/g, "_")}_temperature`, (19.5 + (i % 5) * 0.7).toFixed(1), { friendly_name: `${room} temperature`, device_class: "temperature", unit_of_measurement: "°C" }),
+    haEntity(`sensor.${slug(room).replace(/-/g, "_")}_humidity`, String(41 + ((i * 7) % 20)), { friendly_name: `${room} humidity`, device_class: "humidity", unit_of_measurement: "%" }),
+    haEntity(`binary_sensor.${slug(room).replace(/-/g, "_")}_motion`, i % 5 === 2 ? "on" : "off", { friendly_name: `${room} motion`, device_class: "motion" }),
+  ]),
+  ...Array.from({ length: 64 }, (_, i) => haEntity(`sensor.energy_meter_${i + 1}`, String(120 + ((i * 37) % 900)), { friendly_name: `Energy meter ${i + 1}`, device_class: "power", unit_of_measurement: "W" })),
+  ...["Coffee machine", "Dehumidifier", "Christmas lights", "Office heater", "Garden pump", "Router PoE"].map((n, i) =>
+    haEntity(`switch.${slug(n).replace(/-/g, "_")}`, i % 2 === 0 ? "on" : "off", { friendly_name: n })
+  ),
+  ...[
+    ["Porch light at sunset", "on"],
+    ["Lights off at bedtime", "on"],
+    ["Leak alert", "on"],
+    ["Heating schedule", "on"],
+    ["Vacation mode", "off"],
+    ["Notify when the washer finishes", "on"],
+    ["Hallway night light", "on"],
+    ["Garage door left open", "on"],
+    ["Morning blinds", "unavailable"],
+    ["Away mode", "off"],
+    ["Doorbell to speakers", "on"],
+    ["Bin day reminder", "on"],
+  ].map(([n, state]) => haEntity(`automation.${slug(n).replace(/-/g, "_")}`, state, { friendly_name: n, ...(state === "unavailable" ? {} : { last_triggered: null }) }, state === "unavailable" ? 2 * DAY : 5 * HOUR)),
+  ...["Movie night", "Good morning", "Dinner"].map((n) => haEntity(`scene.${slug(n).replace(/-/g, "_")}`, "unknown", { friendly_name: n })),
+  ...["Restart router", "Identify hub"].map((n) => haEntity(`button.${slug(n).replace(/-/g, "_")}`, "unknown", { friendly_name: n })),
+  haEntity("media_player.kitchen_speaker", "idle", { friendly_name: "Kitchen speaker" }),
+  haEntity("media_player.living_room_tv", "unavailable", { friendly_name: "Living room TV" }, 26 * HOUR),
+  haEntity("binary_sensor.garage_door_tilt", "unavailable", { friendly_name: "Garage door tilt sensor", device_class: "garage_door" }, 3 * DAY),
+  haEntity("sensor.garden_soil_moisture", "unavailable", { friendly_name: "Garden soil moisture", unit_of_measurement: "%" }, 9 * HOUR),
+  haEntity("sensor.upstairs_bathroom_extractor_fan_humidity", "unavailable", { friendly_name: "Upstairs bathroom extractor fan humidity sensor by the skylight" }, 40 * MIN),
+  haEntity("sensor.washing_machine_remaining", "unknown", { friendly_name: "Washing machine program remaining" }, 2 * HOUR),
+  haEntity("sensor.backup_last_successful_automatic_backup", "unknown", { friendly_name: "Backup Last successful automatic backup", device_class: "timestamp" }, 2 * DAY),
+  haEntity("sensor.front_door_lock_battery", "14", { friendly_name: "Front door lock battery", device_class: "battery", unit_of_measurement: "%" }),
+  haEntity("sensor.hallway_motion_battery", "8", { friendly_name: "Hallway motion sensor battery", device_class: "battery", unit_of_measurement: "%" }),
+  haEntity("sensor.kitchen_leak_battery", "71", { friendly_name: "Kitchen leak sensor battery", device_class: "battery", unit_of_measurement: "%" }),
+  haEntity("binary_sensor.garden_gate_battery", "on", { friendly_name: "Garden gate sensor battery", device_class: "battery" }),
+  haEntity("lock.front_door", "locked", { friendly_name: "Front door" }),
+  haEntity("climate.living_room", "heat", { friendly_name: "Living room thermostat" }),
+  haEntity("person.alex", "home", { friendly_name: "Alex" }),
+  haEntity("person.sam", "not_home", { friendly_name: "Sam" }),
+  haEntity("sun.sun", "below_horizon", { friendly_name: "Sun" }),
+  haEntity("zone.home", "2", { friendly_name: "Home" }),
+  haEntity("weather.forecast_home", "cloudy", { friendly_name: "Forecast Home" }),
+  ...[
+    ["Home Assistant Core Update", "Home Assistant Core", "2026.12.2", "2026.12.3", "on"],
+    ["Home Assistant Operating System Update", "Home Assistant Operating System", "17.0", "17.0", "off"],
+    ["Zigbee2MQTT Update", "Zigbee2MQTT", "2.7.1", "2.8.0", "on"],
+    ["Hallway motion sensor Firmware", "Aqara Motion Sensor P1", "0x0000001e", "0x00000023", "on"],
+    ["ESPHome Update", "ESPHome", "2026.12.0", "2026.12.0", "off"],
+  ].map(([n, title, installed, latest, state]) =>
+    haEntity(`update.${slug(n).replace(/-/g, "_")}`, state, { friendly_name: n, title, installed_version: installed, latest_version: latest, in_progress: false, skipped_version: null })
+  ),
+];
+
+function homeAssistantStates(now) {
+  return HA_ENTITIES.map((e) => ({
+    entity_id: e.entity_id,
+    state: e.state,
+    attributes: e.attributes,
+    last_changed: iso(now - e.changed),
+    last_updated: iso(now - e.changed),
+  }));
+}
+
+const HA_REPAIRS = [
+  {
+    domain: "automation",
+    issue_id: "automation.morning_blinds_validation_failed_actions",
+    translation_key: "validation_failed_actions",
+    translation_placeholders: { name: "Morning blinds", entity_id: "automation.morning_blinds", error: "Unknown action 'cover.open'", edit: "/config/automation/edit/1" },
+    severity: "error",
+    ago: 2 * DAY,
+  },
+  { domain: "homeassistant", issue_id: "country_not_configured", translation_key: "country_not_configured", translation_placeholders: null, severity: "warning", ago: 6 * DAY },
+  // Ignored in Home Assistant: not listed.
+  { domain: "hue", issue_id: "hue_bridge_v1", translation_key: "deprecated_bridge", translation_placeholders: null, severity: "warning", ago: 30 * DAY, ignored: true },
+];
+
+const HA_TEXTS = {
+  "component.automation.issues.validation_failed_actions.title": "Automation {name} failed to set up",
+  "component.homeassistant.issues.country_not_configured.title": "The country has not been configured",
+  "component.automation.title": "Automation",
+  "component.homeassistant.title": "Home Assistant Core Integration",
+  "component.sonos.title": "Sonos",
+};
+
+const HA_ENTRIES = [
+  ...["met", "sun", "zha", "mqtt", "esphome", "hue", "google_translate", "radio_browser", "shopping_list", "backup", "mobile_app", "cast", "ring", "tplink", "unifi"].map((domain, i) => ({
+    entry_id: `fake${String(i).padStart(4, "0")}`,
+    domain,
+    title: domain === "met" ? "Home" : domain.replace(/_/g, " "),
+    state: "loaded",
+    reason: null,
+    disabled_by: null,
+  })),
+  { entry_id: "fakesonos", domain: "sonos", title: "Living room", state: "setup_retry", reason: "Unable to connect to 192.168.1.40", disabled_by: null },
+  // Turned off by its user: not counted.
+  { entry_id: "fakeoff", domain: "plex", title: "Plex", state: "not_loaded", reason: null, disabled_by: "user" },
+];
+
+export function homeAssistantSocketReply(type, msg, now = Date.now()) {
+  if (type === "repairs/list_issues") {
+    return {
+      issues: HA_REPAIRS.map((r) => ({
+        breaks_in_ha_version: null,
+        created: iso(now - r.ago),
+        dismissed_version: r.ignored ? "2026.11.0" : null,
+        ignored: r.ignored === true,
+        domain: r.domain,
+        is_fixable: false,
+        issue_domain: null,
+        issue_id: r.issue_id,
+        learn_more_url: null,
+        severity: r.severity,
+        translation_key: r.translation_key,
+        translation_placeholders: r.translation_placeholders,
+      })),
+    };
+  }
+  if (type === "persistent_notification/get") {
+    return [
+      {
+        notification_id: "laundry_leak",
+        title: "Water leak in the laundry room",
+        message: "The **laundry leak sensor** reported water at 07:42. Check under the [washing machine](/lovelace/laundry).",
+        created_at: iso(now - 47 * MIN),
+      },
+      {
+        notification_id: "http-login",
+        title: "Login attempt failed",
+        message: "Login attempt or request with invalid authentication from 192.0.2.50 (192.0.2.50). See the log for details.",
+        created_at: iso(now - 5 * HOUR),
+      },
+    ];
+  }
+  if (type === "config_entries/get") return HA_ENTRIES.map((e) => ({ ...e, source: "user", supports_options: false }));
+  if (type === "frontend/get_translations") {
+    const domains = Array.isArray(msg.integration) ? msg.integration : [];
+    const kind = msg.category === "title" ? ".title" : ".issues.";
+    return { resources: Object.fromEntries(Object.entries(HA_TEXTS).filter(([k]) => domains.some((d) => k.startsWith(`component.${d}${kind}`)))) };
+  }
+  return undefined;
+}
+
+function homeAssistant(req, res, bare, now) {
+  if (req.headers.authorization !== `Bearer ${FAKE_KEY}`) return send(res, 401, "401: Unauthorized");
+  if (bare === "/api/config") {
+    return send(res, 200, { location_name: "Maple Street", version: HA_VERSION, state: "RUNNING", recovery_mode: false, safe_mode: false, time_zone: "Europe/Amsterdam", components: ["api", "automation", "repairs"] });
+  }
+  if (bare === "/api/states") return send(res, 200, homeAssistantStates(now));
+  if (bare === "/api/") return send(res, 200, { message: "API running." });
+  return send(res, 404, "404: Not Found");
+}
+
+// One session at /homeassistant/api/websocket: it asks for the token, then
+// answers each command by its id.
+export function homeAssistantSocket(req, socket) {
+  let signedIn = false;
+  const ws = acceptWebSocket(req, socket, (text, ws) => {
+    let msg;
+    try {
+      msg = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (msg.type === "auth") {
+      signedIn = msg.access_token === FAKE_KEY;
+      ws.send(JSON.stringify(signedIn ? { type: "auth_ok", ha_version: HA_VERSION } : { type: "auth_invalid", message: "Invalid access token or password" }));
+      if (!signedIn) ws.close();
+      return;
+    }
+    if (!signedIn) return;
+    const result = homeAssistantSocketReply(msg.type, msg);
+    ws.send(
+      JSON.stringify(
+        result === undefined
+          ? { id: msg.id, type: "result", success: false, error: { code: "unknown_command", message: "Unknown command." } }
+          : { id: msg.id, type: "result", success: true, result }
+      )
+    );
+  });
+  // Home Assistant speaks first.
+  ws?.send(JSON.stringify({ type: "auth_required", ha_version: HA_VERSION }));
+}
+
 // --- Gluetun's control server (/v1) ---
 
 // Where the sample VPN comes out: an address from a range kept for
@@ -1894,6 +2100,8 @@ function handle(req, res, actions) {
   if (service === "household") return household(res, bare, now);
   // Unraid's GraphQL API (#1133) answers a wrong key itself.
   if (service === "unraid") return unraid(req, res, bare, actions);
+  // So does Home Assistant's REST API (#651).
+  if (service === "homeassistant") return homeAssistant(req, res, bare, now);
   // The socket proxy asks no one for anything (#650).
   if (service === "docker") {
     const { status, body } = dockerProxy(req.method ?? "GET", path, actions);
@@ -2013,6 +2221,7 @@ export function fakeIntegrations(base) {
     row("docker", "docker", "Compose box", { portsHost: "compose.home.lan" }),
     row("truenas", "truenas", "", key),
     row("unraid", "unraid", "", key),
+    row("homeassistant", "homeassistant", "", key),
     row("adguard", "adguard", "", login),
     row("npm", "npm", "", login),
     row("unifi", "unifi", "", login),
@@ -2047,9 +2256,12 @@ export function fakeIntegrations(base) {
 export function startFakeServices(port = 0, host = "127.0.0.1") {
   const actions = actionState();
   const server = http.createServer((req, res) => handle(req, res, actions));
-  // TrueNAS's JSON-RPC API (#230); anything else asking to upgrade is refused.
+  // TrueNAS's JSON-RPC API (#230) and Home Assistant's WebSocket API
+  // (#651); anything else asking to upgrade is refused.
   server.on("upgrade", (req, socket) => {
-    if (new URL(req.url ?? "/", "http://fake.local").pathname === "/truenas/api/current") return truenasRpc(req, socket);
+    const at = new URL(req.url ?? "/", "http://fake.local").pathname;
+    if (at === "/truenas/api/current") return truenasRpc(req, socket);
+    if (at === "/homeassistant/api/websocket") return homeAssistantSocket(req, socket);
     socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
   });
   return new Promise((resolve, reject) => {

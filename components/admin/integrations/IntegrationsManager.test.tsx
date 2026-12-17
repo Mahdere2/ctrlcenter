@@ -789,8 +789,9 @@ describe("Integrations: connecting (#586)", () => {
     const select = within(editorOf("Connect a service")).getByLabelText<HTMLSelectElement>(/^Service/);
     expect(select.value).toBe("npm");
     const groups = [...select.querySelectorAll("optgroup")];
-    expect(groups.map((g) => g.label)).toEqual(["Network", "Storage & Containers", "Media", "Downloads"]);
-    expect([...groups[3].querySelectorAll("option")].map((o) => o.value)).toEqual(
+    expect(groups.map((g) => g.label)).toEqual(["Network", "Storage & Containers", "Smart home", "Media", "Downloads"]);
+    expect([...groups[2].querySelectorAll("option")].map((o) => o.value)).toEqual(["homeassistant"]);
+    expect([...groups[4].querySelectorAll("option")].map((o) => o.value)).toEqual(
       expect.arrayContaining(["sonarr", "radarr", "qbittorrent", "gluetun", "prowlarr", "transmission", "deluge"])
     );
     // The row of the rest is in the same order.

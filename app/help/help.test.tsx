@@ -86,6 +86,7 @@ describe("the long topics", () => {
       "connecting-a-service",
       "truenas",
       "unraid",
+      "home-assistant",
       "who-can-see-it",
       "a-docker-host-without-portainer",
       "actions-from-the-page",

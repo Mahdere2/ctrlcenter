@@ -23,6 +23,7 @@ export const FULL_SERVICE_IDS = [
   "unraid",
   "portainer",
   "docker",
+  "homeassistant",
   "plex",
   "jellyfin",
   "tautulli",
@@ -134,10 +135,11 @@ export function serviceOfImage(image: string): ServiceId | null {
   return SERVICE_IDS.find((id) => SERVICE_META[id].images.includes(name)) ?? null;
 }
 
-// The Monitor face's clusters, in order: the infrastructure leads, media
-// follows, and what fetches it comes last (#876). The documentation lists the
+// The Monitor face's clusters, in order: the infrastructure leads, the
+// home it runs (#651) and media follow, and what fetches it comes last
+// (#876). The documentation lists the
 // integrations by them too.
-export const MONITOR_GROUPS = ["Network", "Storage & Containers", "Media", "Downloads"] as const;
+export const MONITOR_GROUPS = ["Network", "Storage & Containers", "Smart home", "Media", "Downloads"] as const;
 
 // The types of each group, as Connect a service lists them (#876): its full
 // integrations, then its lite ones.
@@ -453,6 +455,49 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
         id: "container",
         label: "A container stops or turns unhealthy",
         hint: "One that was running stops with an error, or one fails its health check. Cleared when it's running and healthy again. One that finishes or is stopped cleanly says nothing.",
+      },
+    ],
+  },
+  homeassistant: {
+    label: "Home Assistant",
+    credentials: "apiKey",
+    intro:
+      "What needs a look in your home: Home Assistant's repairs, the notifications it shows (the ones your automations raise among them) and any integration that didn't set up, then its entities, the ones unavailable, the automations, low batteries and updates waiting, on its page. Read-only.",
+    urlLabel: "URL",
+    placeholder: "http://192.168.1.10:8123",
+    keyLabel: "Access token",
+    keyHint:
+      "In Home Assistant, open your profile (bottom left) → Security → Long-lived access tokens → Create token. A user that isn't an administrator is enough: it reads everything CtrlCenter shows.",
+    group: "Smart home",
+    tagline: "Smart home",
+    icon: "home-assistant",
+    // Its own image (ghcr.io/home-assistant/home-assistant, and Docker
+    // Hub's homeassistant/home-assistant) and LinuxServer's.
+    images: ["home-assistant", "homeassistant"],
+    webPorts: [8123],
+    liveMs: 30_000,
+    alertConditions: [
+      {
+        id: "repair",
+        label: "Home Assistant raises a repair",
+        hint: "Each issue on its Repairs page, such as an integration that needs signing in again or an automation that failed to set up, those already there when you turn this on included. Cleared when it's fixed or ignored in Home Assistant.",
+      },
+      {
+        id: "notification",
+        label: "Home Assistant shows a notification",
+        hint: "Each notification it shows, such as one an automation of yours raises, those already showing when you turn this on included. Cleared when it's dismissed.",
+      },
+      {
+        id: "integration",
+        label: "An integration can't set up",
+        hint: "One on its Devices & services page that failed to set up, or keeps retrying, for longer than the time below. Cleared when it's set up, or removed.",
+        after: { label: "For (minutes)", minutes: 15, min: 1, max: 1440 },
+      },
+      {
+        id: "unavailable",
+        label: "An entity stays unavailable",
+        hint: "One that's unavailable for longer than the time below, such as a device that lost power or dropped off its network, those already unavailable when you turn this on included. Cleared when it reports again.",
+        after: { label: "Unavailable for (minutes)", minutes: 30, min: 5, max: 1440 },
       },
     ],
   },
