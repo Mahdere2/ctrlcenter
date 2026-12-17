@@ -214,7 +214,9 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
   const g = data.guests;
   const refused = data.refused ?? {};
   const unread = (part: string) => data.unread?.includes(part) === true;
-  const problems = proxmoxProblemList(data);
+  // The cluster's own problems (quorum, a node, a guest under HA), for its
+  // tile: a storage's and a backup's are under their own tiles.
+  const clusterProblems = proxmoxProblemList(data).filter((p) => p.about === "cluster");
   const online = data.nodes.filter((n) => n.online === true);
   const offline = data.nodes.filter((n) => n.online === false);
   const use = clusterUse(data.nodes);
@@ -254,10 +256,10 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
           value={c.standalone === true ? "Single node" : c.quorate === true ? "Quorate" : c.quorate === false ? "No quorum" : "—"}
           tone={c.quorate === false ? "down" : undefined}
           hint={
-            problems.length > 0 ? (
-              // The first thing wrong, in the status colour, as Unraid's
-              // page does (#1133's try-out).
-              <span className="text-status-down">{problems[0].line}</span>
+            clusterProblems.length > 0 ? (
+              // The first thing wrong with it, in the status colour, as
+              // Unraid's page does (#1133's try-out).
+              <span className="text-status-down">{clusterProblems[0].line}</span>
             ) : refused.cluster ? (
               "The token can't read its status"
             ) : c.standalone === true ? (

@@ -67,11 +67,26 @@ const section = (name: string) => screen.getByRole("region", { name });
 describe("ProxmoxDetail (#651)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("names the first problem at the top, and lists the failed backup and task", () => {
+  // #651's try-out: "Quorate" read with a red "2 backups failed" under it.
+  it("names only the cluster's own problems under the Cluster tile", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(
+      data({
+        nodes: [...data().nodes, { name: "pve3", online: false, cpu: null, cpus: null, mem: null, maxmem: null, uptime: null }],
+        storages: [{ key: "nas", name: "nas", node: null, shared: true, type: "nfs", status: "available", used: 96, size: 100, usedRatio: 0.96 }],
+      })
+    );
+    expect(screen.getByText("Quorate").closest("div")!.textContent).toContain("pve3 is offline");
+    expect(screen.getByText("Quorate").closest("div")!.textContent).not.toMatch(/backup|nas/i);
+  });
+
+  it("says a failed backup under Backups, and lists it and the failed task", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data());
-    expect(screen.getByText("Backup on pve2 failed")).toBeTruthy();
+    // Under its own tile, not the cluster's (#651's try-out).
     expect(screen.getByText("1 failed")).toBeTruthy();
+    expect(screen.queryByText("Backup on pve2 failed")).toBeNull();
+    expect(screen.getByText("Quorate").closest("div")!.textContent).toContain("homelab");
     const backups = within(section("Backups"));
     // Each task on its own, the failed first; warnings aren't a failure.
     expect(backups.getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent)).toEqual([
@@ -153,8 +168,6 @@ describe("ProxmoxDetail (#651)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data({ backupsCut: ["pve1"] }));
     expect(screen.getByText("1+ failed")).toBeTruthy();
-    // The first tile names it as at least that.
-    expect(screen.getByText("1+ backup failed")).toBeTruthy();
     expect(within(section("Backups")).getByText(/Not all of pve1's could be read: CtrlCenter reads up to 500 of a node's in two days, so at least these failed\./)).toBeTruthy();
   });
 
