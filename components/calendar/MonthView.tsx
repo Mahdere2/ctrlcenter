@@ -13,8 +13,8 @@ const CELL_LISTED = 3;
 // forecast where it reaches and the moon at its quarters, and one day in
 // full beside it. The grid is one Tab stop: the arrow keys move between its
 // days and Enter picks one, whose entries are then the buttons that follow.
-// On a phone a cell is the day and a dot an entry, and the day picked is
-// listed under the grid.
+// On a phone a cell is the day and a dot for each of its first few entries,
+// and the day picked is listed under the grid.
 export default function MonthView({ month, picked, onPick }: { month: string; picked: string | null; onPick: (day: string) => void }) {
   const { byDay, today, sources, open } = useCalendar();
   const rove = useRovingFocus<HTMLDivElement>({ grid: true, hint: "Arrow keys move between the days." });

@@ -743,8 +743,10 @@ export function CalendarFeeds() {
           <A href="/help/integrations#the-media-page">Media page&apos;s</A>{" "}
           setting, on the same page of the admin: nobody sees them until
           it&apos;s on, then members or everyone as you chose, from the
-          Sonarrs and Radarrs you picked there. On the calendar each is a
-          title and a date, with no poster, nothing to press, and nothing
+          Sonarrs and Radarrs you picked there. On the calendar each is its
+          title and its time, with an episode&apos;s number and name, or how
+          a film comes out (&ldquo;Digital release&rdquo;); pressed, its
+          details say no more than that. There&apos;s no poster, and nothing
           that names a server.
         </P>
       </Part>

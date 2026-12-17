@@ -429,7 +429,7 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
     for (const viewer of [member, admin]) expect(titles(await loadCalendarPage({ viewer }, NOW))).toEqual(["Severance", "Dune: Part Two"]);
   });
 
-  it("shows everyone a title and a date and no more, when it's for everyone", async () => {
+  it("shows everyone a title, a time and what it is, and no more, when it's for everyone", async () => {
     setSite({ widgets: [], sections: {}, integrations, settings: media("everyone", ["sonarr", "radarr"]) });
     stubFetch();
     const data = await loadCalendarPage({ viewer: null }, NOW);

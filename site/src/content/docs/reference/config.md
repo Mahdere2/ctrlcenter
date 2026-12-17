@@ -332,7 +332,7 @@ settings:
 
 `holidays` is the country whose public holidays are on the page: `au` (Australia), `ca` (Canada), `ie` (Ireland), `nz` (New Zealand), `uk` (United Kingdom), `us` (United States) or `za` (South Africa). Leave it out for none. They're a country's national days off, worked out on your server with no request.
 
-What Sonarr and Radarr have coming is on the calendar too, once [the Media page](#the-media-page) is on: for the people `media.who` names, from the Sonarrs and Radarrs in `media.integrations`. There it's a title and a date, with no poster, and nothing that names a server.
+What Sonarr and Radarr have coming is on the calendar too, once [the Media page](#the-media-page) is on: for the people `media.who` names, from the Sonarrs and Radarrs in `media.integrations`. There each is its title and its time, with an episode's number and name or how a film comes out, and its details say no more: no poster, and nothing that names a server.
 
 ### The Media page
 

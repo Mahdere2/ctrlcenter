@@ -480,8 +480,9 @@ export function Pages() {
             <strong>Agenda</strong>; the arrows page through them and{" "}
             <strong>Today</strong> comes back. A phone opens on the agenda. In
             the month, pick a day for everything on it, with that day&apos;s
-            sun and moon; on a phone each day shows a dot an event, and the
-            day you press is listed under the month. With the keyboard the
+            sun and moon; on a phone each day shows a dot for each of its
+            first three events, and the day you press is listed under the
+            month. With the keyboard the
             month is one stop: the arrow keys move between its days and{" "}
             <Kbd>Enter</Kbd> picks one. Each calendar and each kind of date
             has a colour and a chip: press a chip to hide it or show it

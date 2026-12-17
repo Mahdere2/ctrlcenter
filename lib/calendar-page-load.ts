@@ -13,8 +13,8 @@
 //    integrations' media (#840's terms, and its one setting,
 //    `settings.media`): nobody until it's turned on, then signed-in people
 //    or everyone (lib/media-access.ts), from the Sonarrs and Radarrs picked
-//    there, as a title and a date and no more
-//    (lib/services/arr-releases.ts).
+//    there, as a title, a time, and an episode's number and name or how
+//    a film comes out, and no more (lib/services/arr-releases.ts).
 //
 // What a source is read with (a calendar's address and sign-in, an
 // integration's address and key) stays here.

@@ -49,7 +49,7 @@ export default function CalendarPageSettings({ d }: { d: SettingsDraft }) {
       </SelectField>
       <Hint>
         Upcoming episodes and movies from Sonarr and Radarr are on the calendar {media.enabled ? (media.who === "everyone" ? "for everyone" : "for members") : "once the Media page is on"}
-        , as a title and a date: the{" "}
+        , each as its title and its time, with an episode&apos;s number and name or how a film comes out: the{" "}
         <a href={`#${settingsCardId(MEDIA_CARD)}`} className="underline underline-offset-2 hover:text-ink-80">
           Media page
         </a>{" "}
