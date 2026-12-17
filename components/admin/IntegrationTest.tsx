@@ -20,6 +20,7 @@ export default function IntegrationTest({
   apiKey,
   allowInsecureTls,
   onAnswer,
+  refusedHere = false,
 }: {
   service: ServiceId;
   // The integration being edited (#300): env references and legacy env
@@ -36,8 +37,16 @@ export default function IntegrationTest({
   // sending that key no more, and returns true when it has, so this says
   // nothing of it; any other answer ends what it said of one before.
   onAnswer?: (refusal: string | null, sent: { url: string; username: string; password: string; apiKey: string }) => boolean;
+  // The form says the service turned down what's in it now: nothing beside
+  // the button says otherwise (#651's try-out: a refusal and a ✓ at once).
+  refusedHere?: boolean;
 }) {
   const [saidElsewhere, setSaidElsewhere] = useState(false);
+  // What was tested, and what's in the form now: an answer belongs to the
+  // values it was given, and isn't shown under others typed since (#651's
+  // try-out: a ✓ under a wrong key, a refusal under the right one).
+  const values = JSON.stringify([url, username ?? "", password ?? "", apiKey ?? "", allowInsecureTls ?? false]);
+  const [tested, setTested] = useState<string | null>(null);
   return (
     <TestConnectionButton<Result>
       endpoint="/api/monitor/test"
@@ -46,12 +55,13 @@ export default function IntegrationTest({
       pendingLabel="Testing…"
       disabled={url.trim() === ""}
       onResult={(data) => {
+        setTested(values);
         const refusal = !data.ok && typeof data.error === "string" && serviceTrouble(data.error) === "refused" ? data.error : null;
         const taken = onAnswer?.(refusal, { url, username: username ?? "", password: password ?? "", apiKey: apiKey ?? "" }) === true;
         setSaidElsewhere(refusal !== null && taken);
       }}
       renderResult={(data) =>
-        saidElsewhere ? null : data.ok ? (
+        saidElsewhere || refusedHere || tested !== values ? null : data.ok ? (
           <span className="text-xs text-status-up">
             ✓ Connected{data.detail ? ` — ${data.detail}` : ""}
           </span>

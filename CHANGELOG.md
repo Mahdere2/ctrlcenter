@@ -96,7 +96,10 @@ here.
   it once more, another failed sign-in, which qBittorrent counts toward
   shutting your address out, and the form said the refusal three times.
   It now remembers what Test connection heard, says it once, by the field,
-  and calls a token a token where that's the field's name. (#651)
+  and calls a token a token where that's the field's name. Test
+  connection's answer stays with the values it tested: typed over while it
+  waits, it isn't shown under the new ones, and never beside a refusal of
+  what's in the form. (#651)
 - **Connect turns down a key that a lighter integration refuses**: Pi-hole,
   Lidarr, Prowlarr and the other lighter integrations were added with a
   wrong key or password without a word, and their card said "Not

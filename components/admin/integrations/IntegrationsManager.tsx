@@ -856,6 +856,7 @@ export default function IntegrationsManager({
               // send is another failed sign-in (#651's try-out). Any other
               // answer ends a refusal said before: the service may have been
               // given the key in between (#651's review).
+              refusedHere={turnedDown !== null}
               onAnswer={(error, sent) => {
                 if (error === null) {
                   setRefused((r) => (r?.id === draft.id ? null : r));
