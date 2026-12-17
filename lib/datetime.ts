@@ -190,6 +190,13 @@ export function daysBetween(now: number, at: number, timeZone: string): number {
   return Math.round((dayIn(at, timeZone) - dayIn(now, timeZone)) / DAY_MS);
 }
 
+// Whole days from `now`'s day in a zone to a calendar date kept as that
+// day's UTC midnight (a film's release, #840): 0 today, 1 tomorrow. The
+// date is the same day in every zone, where an instant's isn't.
+export function daysToDate(now: number, date: number, timeZone: string): number {
+  return Math.round((date - dayIn(now, timeZone)) / DAY_MS);
+}
+
 // The weekday `back` days before `now`'s day in a zone: "Mon".
 export function weekdayBefore(now: number, back: number, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(new Date(dayIn(now, timeZone) - back * DAY_MS));

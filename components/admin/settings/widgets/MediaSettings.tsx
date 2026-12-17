@@ -4,8 +4,8 @@ import Link from "next/link";
 import { Card, ControlRow, Hint, ToggleRow } from "../../ui";
 import { ChipGroup } from "@/components/ChipGroup";
 import type { SettingsDraft } from "../useSettingsDraft";
-import { isMediaSource, MEDIA_AUDIENCES, type MediaAudience } from "@/lib/schema/media";
-import { integrationLabels } from "@/lib/services/ids";
+import { isMediaSource, MEDIA_AUDIENCES, MEDIA_SOURCES, type MediaAudience } from "@/lib/schema/media";
+import { integrationLabels, SERVICE_LABELS } from "@/lib/services/ids";
 
 const WHO: Record<MediaAudience, string> = { members: "Members", everyone: "Everyone" };
 
@@ -15,8 +15,18 @@ const WHO: Record<MediaAudience, string> = { members: "Members", everyone: "Ever
 export default function MediaSettings({ d }: { d: SettingsDraft }) {
   const { settings, setSettings, integrations } = d;
   const media = settings.media;
-  const sources = integrations.filter((i) => isMediaSource(i.type));
+  // By kind, the Plexes first, then the Jellyfins, the Sonarrs and the
+  // Radarrs, each kind in the config's order.
+  const sources = integrations
+    .filter((i) => isMediaSource(i.type))
+    .sort((a, b) => MEDIA_SOURCES.indexOf(a.type as (typeof MEDIA_SOURCES)[number]) - MEDIA_SOURCES.indexOf(b.type as (typeof MEDIA_SOURCES)[number]));
   const labels = integrationLabels(integrations);
+  // Its name, and its kind beside a name of its own that doesn't say it:
+  // "Living room (Plex)", but "Plex 2" and "Sonarr 4K" as they are.
+  const named = (i: (typeof sources)[number]) => {
+    const kind = SERVICE_LABELS[i.type];
+    return labels[i.id].toLowerCase().includes(kind.toLowerCase()) ? labels[i.id] : `${labels[i.id]} (${kind})`;
+  };
   const set = (patch: Partial<typeof media>) => setSettings((s) => ({ ...s, media: { ...s.media, ...patch } }));
   return (
     <Card
@@ -49,7 +59,7 @@ export default function MediaSettings({ d }: { d: SettingsDraft }) {
               sources.map((i) => (
                 <ToggleRow
                   key={i.id}
-                  label={labels[i.id]}
+                  label={named(i)}
                   hint={i.type === "sonarr" ? "This week's episodes" : i.type === "radarr" ? "The films coming out" : "What was added lately"}
                   checked={media.integrations.includes(i.id)}
                   onChange={(on) =>
@@ -73,7 +83,7 @@ export default function MediaSettings({ d }: { d: SettingsDraft }) {
             <Link href="/media" className="underline underline-offset-2 hover:text-ink-80">
               /media
             </Link>
-            ; the menu and a phone&apos;s bottom bar list it for whoever may.
+            ; the menu and a phone&apos;s bottom bar list it for whoever may, once something feeds it.
           </Hint>
         </>
       )}

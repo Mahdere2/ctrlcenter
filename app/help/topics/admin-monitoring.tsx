@@ -627,8 +627,21 @@ export function Integrations() {
           integration that listed it with that integration&apos;s key, so
           the browser never reaches your media server. It reads them again
           at most every two minutes, however many people open it. The menu
-          and a phone&apos;s bottom bar list it for whoever may open it;
-          for anyone else, it isn&apos;t there.
+          and a phone&apos;s bottom bar list it for whoever may open it,
+          once something feeds it; for anyone else, and for everyone while
+          nothing does, it isn&apos;t there. You can still open it, to be
+          told what it needs.
+        </P>
+        <P>
+          When one of them can&apos;t be read, the row says so and shows
+          what the others have: by its kind where the cards name it
+          (&ldquo;Jellyfin can&apos;t be read just now&rdquo;), and without
+          naming any server otherwise. One that answered before keeps its
+          list, which the row says is from its last read. One slower than
+          a couple of seconds isn&apos;t waited for: the page is drawn
+          without it, saying it&apos;s slow, and has it on the next visit.
+          On your own page, each row also says which integration it was and
+          why, with a link to it in Integrations.
         </P>
       </Part>
       <Part title="A Docker host without Portainer">

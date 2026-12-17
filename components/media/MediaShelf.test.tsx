@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import MediaShelf from "./MediaShelf";
+import type { MediaCard } from "@/lib/media";
+
+// A row of the Media page (#840), as its try-out found it.
+vi.mock("@/components/PrefsProvider", () => ({ useViewerZone: () => ({ timezone: "America/New_York", zoneTag: "" }) }));
+
+const NOW = Date.parse("2026-06-15T16:00:00Z");
+const DAY = 86_400_000;
+const card = (over: Partial<MediaCard>): MediaCard => ({ key: over.name ?? "k", kind: "movie", name: "Arrival", year: 2016, detail: "", at: NOW, poster: null, ...over });
+const lines = (name: string) => [...screen.getByRole("heading", { name }).closest("article")!.querySelectorAll("p")].map((p) => p.textContent);
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("a card's date", () => {
+  it("says the year of something added in another", () => {
+    render(<MediaShelf title="Recently added" kind="added" empty="" cards={[card({ name: "Old", at: NOW - 400 * DAY }), card({ name: "Recent", at: NOW - 20 * DAY })]} />);
+    expect(lines("Old")).toContain("Added May 11, 2025");
+    expect(lines("Recent")).toContain("Added May 26");
+  });
+  it("takes a date added in the future as today", () => {
+    render(<MediaShelf title="Recently added" kind="added" empty="" cards={[card({ name: "Ahead", at: NOW + 5 * DAY })]} />);
+    expect(lines("Ahead")).toContain("Added today");
+  });
+  it("leaves the line out for an episode with no air date", () => {
+    render(<MediaShelf title="This week on TV" kind="airs" empty="" cards={[card({ name: "Silo", kind: "episode", detail: "S02E05", at: null })]} />);
+    expect(lines("Silo")).toEqual(["S02E05"]);
+  });
+  it("gives a film's day as the date it is, and every way it comes out that day", () => {
+    // Tomorrow's date, which an instant would put on today's evening in
+    // New York.
+    const tomorrow = Date.parse("2026-06-16T00:00:00Z");
+    render(<MediaShelf title="Coming soon" kind="out" empty="" cards={[card({ name: "Opens", at: tomorrow, allDay: true, release: ["Cinemas", "Digital"] })]} />);
+    expect(lines("Opens")).toContain("In cinemas and digital · Tomorrow");
+  });
+});
+
+describe("a poster that can't be had", () => {
+  const poster = "/api/media/poster/" + "a".repeat(32);
+  const shown = () => document.querySelector("article img");
+  const letter = (name: string) => screen.getByRole("heading", { name }).closest("article")!.querySelector("[aria-hidden]")?.textContent;
+
+  it("falls back to the title's letter when it fails", () => {
+    render(<MediaShelf title="Recently added" kind="added" empty="" cards={[card({ name: "Conclave", poster })]} />);
+    const img = shown()!;
+    // As the browser has it while it's on its way.
+    Object.defineProperty(img, "complete", { value: false, configurable: true });
+    img.dispatchEvent(new Event("error"));
+    return vi.waitFor(() => {
+      expect(shown()).toBeNull();
+      expect(letter("Conclave")).toBe("C");
+    });
+  });
+  it("finds one that failed before the page came to life", () => {
+    // Done, with nothing to draw: what a failed load leaves.
+    const complete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "complete");
+    const width = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalWidth");
+    Object.defineProperty(HTMLImageElement.prototype, "complete", { get: () => true, configurable: true });
+    Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { get: () => 0, configurable: true });
+    try {
+      render(<MediaShelf title="Recently added" kind="added" empty="" cards={[card({ name: "Anora", poster })]} />);
+      expect(shown()).toBeNull();
+      expect(letter("Anora")).toBe("A");
+    } finally {
+      if (complete) Object.defineProperty(HTMLImageElement.prototype, "complete", complete);
+      if (width) Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", width);
+    }
+  });
+});
+
+describe("a long name", () => {
+  const long = "Supercalifragilisticexpialidociousandthensomemoreofthesame";
+  it("is whole for a screen reader and on hover, and breaks rather than running off the card", () => {
+    render(<MediaShelf title="Recently added" kind="added" empty="" cards={[card({ name: long, year: 2026 })]} />);
+    const heading = screen.getByRole("heading", { name: long });
+    expect(heading.closest("article")!.getAttribute("title")).toBe(`${long} · 2026`);
+    expect(heading.className).toMatch(/line-clamp-2/);
+    expect(heading.className).toContain("[overflow-wrap:anywhere]");
+  });
+});
+
+describe("a row from the keyboard", () => {
+  // Each element observed, with the callback to report it laid out.
+  let report: (() => void) | null = null;
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private cb: () => void) {}
+        observe() {
+          report = () => act(() => this.cb());
+        }
+        disconnect() {}
+      }
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    report = null;
+  });
+  const laidOut = (scroll: number, client: number) => {
+    const row = document.querySelector<HTMLElement>("[data-media-row]")!;
+    Object.defineProperty(row, "scrollWidth", { value: scroll, configurable: true });
+    Object.defineProperty(row, "clientWidth", { value: client, configurable: true });
+    report!();
+    return row;
+  };
+  const cards = Array.from({ length: 8 }, (_, i) => card({ name: `Film ${i}`, key: `k${i}` }));
+
+  it("is no Tab stop while nothing in it runs past the screen", () => {
+    render(<MediaShelf title="Coming soon" kind="out" empty="" cards={cards} />);
+    const row = laidOut(900, 900);
+    expect(row.hasAttribute("tabindex")).toBe(false);
+  });
+  it("is one when it does, and Home and End go to its ends", () => {
+    render(<MediaShelf title="Coming soon" kind="out" empty="" cards={cards} />);
+    const row = laidOut(1200, 390);
+    expect(row.tabIndex).toBe(0);
+    const scrollTo = vi.fn();
+    row.scrollTo = scrollTo as unknown as typeof row.scrollTo;
+    fireEvent.keyDown(row, { key: "End" });
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 1200 });
+    fireEvent.keyDown(row, { key: "Home" });
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 0 });
+  });
+});

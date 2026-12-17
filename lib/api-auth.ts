@@ -270,7 +270,7 @@ function publicConfigFor(config: Config, viewer: Viewer | null) {
       ...safe,
       // The Media page (#840): whether it's this viewer's to open, and
       // never what feeds it.
-      settings: { ...safe.settings, media: mediaForViewer(safe.settings.media, viewer) },
+      settings: { ...safe.settings, media: mediaForViewer(safe.settings.media, viewer, config.integrations) },
       apps,
       bookmarks,
       groups: isAdmin ? safe.groups : safe.groups.filter((g) => used.has(g.id)),

@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
 import { startFakeServices, FAKE_KEY } from "../scripts/fake-services.mjs";
 import { integrationSchema, mediaSchema, settingsSchema, type Integration } from "./schema";
-import { canSeeMedia, fetchPoster, forgetMedia, mediaFeeds, mediaForViewer, posterRef, readMediaPage } from "./media";
+import { canSeeMedia, fetchPoster, forgetMedia, MEDIA_ROW_CAP, mediaFeeds, mediaForViewer, mediaOpenTo, mediaRows, posterRef, readMediaPage } from "./media";
 import { forgetPlexReadings, mapPlexShelf } from "./services/plex";
 import { mapJellyfinShelf } from "./services/jellyfin";
 import { mapRadarrComing, mapSonarrComing, posterId } from "./services/arr";
@@ -28,15 +28,31 @@ describe("who sees the Media page", () => {
   it("reads as off from a stored value that isn't one", () => {
     expect(settingsSchema.parse({ media: { enabled: "yes", who: "anyone", integrations: "plex" } }).media).toEqual({ enabled: false, who: "members", integrations: [] });
   });
+  const plex = { id: "plex", type: "plex" as const, enabled: true, url: "http://media.lan" };
   it("never tells a viewer what feeds it, or who else may see it", () => {
     const on = media({ enabled: true, who: "members", integrations: ["plex", "sonarr"] });
-    expect(mediaForViewer(on, member)).toEqual({ enabled: true, who: "members", integrations: [] });
-    expect(mediaForViewer(on, null)).toEqual({ enabled: false, who: "members", integrations: [] });
-    expect(mediaForViewer(media({ who: "everyone", integrations: ["plex"] }), admin)).toEqual({ enabled: false, who: "members", integrations: [] });
+    expect(mediaForViewer(on, member, [plex])).toEqual({ enabled: true, who: "members", integrations: [] });
+    expect(mediaForViewer(on, null, [plex])).toEqual({ enabled: false, who: "members", integrations: [] });
+    expect(mediaForViewer(media({ who: "everyone", integrations: ["plex"] }), admin, [plex])).toEqual({ enabled: false, who: "members", integrations: [] });
+  });
+  // With every feed off, the menu offered Media to visitors, and it opened
+  // on "Nothing feeds this page yet." (#840's try-out).
+  it("isn't theirs while nothing feeds it, an admin's menu included", () => {
+    const on = media({ enabled: true, who: "everyone", integrations: ["plex", "gone"] });
+    for (const off of [[], [{ ...plex, enabled: false }], [{ ...plex, url: " " }], [{ ...plex, id: "other" }], [{ ...plex, type: "qbittorrent" as never }]]) {
+      for (const viewer of [null, member, admin]) {
+        expect(mediaOpenTo(on, viewer, off)).toBe(false);
+        expect(mediaForViewer(on, viewer, off).enabled).toBe(false);
+      }
+    }
+    for (const viewer of [null, member, admin]) expect(mediaForViewer(on, viewer, [plex]).enabled).toBe(true);
   });
 });
 
 const integration = (over: Partial<Integration> & Pick<Integration, "id" | "type">): Integration => integrationSchema.parse({ url: "http://media.lan", apiKey: "k", ...over });
+// What each feed answered, as the page reads it.
+const answered = (feeds: Record<string, unknown[]>) =>
+  Object.fromEntries(Object.entries(feeds).map(([id, items]) => [id, { ok: true, items, readAt: 0, error: null, posters: new Map() }])) as Parameters<typeof mediaRows>[1];
 
 describe("what feeds it", () => {
   it("is what the admin chose, of the kinds that can, switched on and set up", () => {
@@ -75,6 +91,8 @@ describe("what the services say, as the page shows it", () => {
           { ratingKey: "1", type: "movie", title: "Conclave", year: 2024, addedAt: 100, thumb: "/library/metadata/1/thumb/9" },
           { ratingKey: "2", type: "episode", title: "Cold Harbor", grandparentTitle: "Severance", parentIndex: 2, index: 10, grandparentThumb: "/library/metadata/7/thumb/9" },
           { ratingKey: "3", type: "track", title: "A song" },
+          // Music isn't something to watch (#840's try-out).
+          { ratingKey: "5", type: "album", title: "Romance", parentTitle: "Fontaines D.C.", thumb: "/library/metadata/5/thumb/9" },
           { ratingKey: "4", type: "movie", title: "Elsewhere", thumb: "http://plex.lan:32400/photo.jpg" },
           { ratingKey: "x", type: "movie", title: "No key" },
         ],
@@ -94,6 +112,7 @@ describe("what the services say, as the page shows it", () => {
         { Id: "b".repeat(32), Name: "Past Lives", Type: "Movie", ProductionYear: 2023, ImageTags: { Primary: "t" }, DateCreated: "2026-12-01T00:00:00Z" },
         { Id: "c".repeat(32), Name: "Chapter 3", Type: "Episode", SeriesName: "Shogun", SeriesId: series, SeriesPrimaryImageTag: "t", ParentIndexNumber: 1, IndexNumber: 3 },
         { Id: "../etc", Name: "Bad", Type: "Movie" },
+        { Id: "d".repeat(32), Name: "Romance", Type: "MusicAlbum", AlbumArtist: "Fontaines D.C.", ImageTags: { Primary: "t" } },
       ],
     });
     expect(shelf.map((i) => [i.name, i.year, i.detail, i.image])).toEqual([
@@ -124,20 +143,229 @@ describe("what the services say, as the page shows it", () => {
       ["Silo", "S01E04 · Later", 2023, "9"],
     ]);
   });
-  it("lists each film by the soonest of its dates still ahead, and none whose dates have passed", () => {
-    const now = Date.parse("2026-12-17T12:00:00Z");
-    const rows = mapRadarrComing(
-      [
-        { id: 1, title: "Out on disc", year: 2026, inCinemas: "2026-10-01T00:00:00Z", digitalRelease: "2026-12-01T00:00:00Z", physicalRelease: "2027-01-10T00:00:00Z" },
-        { id: 2, title: "In cinemas", year: 2027, inCinemas: "2026-12-25T00:00:00Z", digitalRelease: "2027-03-01T00:00:00Z" },
-        { id: 3, title: "Long out", year: 2020, inCinemas: "2020-01-01T00:00:00Z", digitalRelease: "2020-04-01T00:00:00Z" },
-      ],
-      now
-    );
-    expect(rows.map((r) => [r.name, r.release])).toEqual([
-      ["In cinemas", "Cinemas"],
-      ["Out on disc", "Physical"],
+});
+
+// Coming soon (#840's try-out): "Digital · Yesterday" for a film out, the
+// earlier release named over the next, and films Radarr has listed too.
+describe("the films coming", () => {
+  const day = (date: string) => Date.parse(`${date}T00:00:00Z`);
+  // As a real Radarr answers its calendar: each date at the UTC midnight of
+  // its day, one not known left out, and hasFile.
+  const films = [
+    { id: 1, title: "Out yesterday", year: 2026, tmdbId: 1, hasFile: false, inCinemas: "2026-10-01T00:00:00Z", digitalRelease: "2026-12-16T00:00:00Z" },
+    { id: 2, title: "Disc next", year: 2026, tmdbId: 2, hasFile: false, inCinemas: "2026-10-01T00:00:00Z", digitalRelease: "2026-12-16T00:00:00Z", physicalRelease: "2027-01-26T00:00:00Z" },
+    { id: 3, title: "Out today", year: 2026, tmdbId: 3, hasFile: false, digitalRelease: "2026-12-17T00:00:00Z", physicalRelease: "2027-02-01T00:00:00Z" },
+    { id: 4, title: "Opens everywhere", year: 2027, tmdbId: 4, hasFile: false, inCinemas: "2026-12-19T00:00:00Z", digitalRelease: "2026-12-19T00:00:00Z" },
+    { id: 5, title: "Already here", year: 2026, tmdbId: 5, hasFile: true, physicalRelease: "2026-12-20T00:00:00Z" },
+  ];
+  const reading = (feeds: Record<string, unknown[]>) => answered(feeds);
+  const radarrs = ["radarr", "radarr-4k"].map((id) => integration({ id, type: "radarr" })) as Parameters<typeof mediaRows>[0];
+  const coming = (now: number, zone = "UTC", feeds: Record<string, unknown[]> = { radarr: mapRadarrComing(films, now) }) =>
+    mediaRows(radarrs, reading(feeds), now, zone).movies.cards.map((c) => [c.name, c.release, c.at, c.allDay]);
+
+  it("lists a film by its next release from today on, today's too, and none Radarr has", () => {
+    expect(coming(Date.parse("2026-12-17T15:00:00Z"))).toEqual([
+      ["Out today", ["Digital"], day("2026-12-17"), true],
+      // Both, the cinema not dropped.
+      ["Opens everywhere", ["Cinemas", "Digital"], day("2026-12-19"), true],
+      // Not "Digital · Yesterday".
+      ["Disc next", ["Physical"], day("2027-01-26"), true],
     ]);
+  });
+  it("goes by the site's today: a release on its date is today there, whatever UTC's says", () => {
+    // 10 PM on the 16th in New York, the 17th in UTC.
+    const now = Date.parse("2026-12-17T03:00:00Z");
+    expect(coming(now, "America/New_York").map((c) => c[0])).toContain("Out yesterday");
+    expect(coming(now, "UTC").map((c) => c[0])).not.toContain("Out yesterday");
+  });
+  it("leaves out a film one of two Radarrs has, as the HD copy is there to watch", () => {
+    const now = Date.parse("2026-12-17T15:00:00Z");
+    const uhd = films.map((f) => (f.title === "Opens everywhere" ? { ...f, id: 40 } : { ...f, id: 40 + f.id, hasFile: f.title === "Disc next" }));
+    expect(coming(now, "UTC", { radarr: mapRadarrComing(films, now), "radarr-4k": mapRadarrComing(uhd, now) }).map((c) => c[0])).toEqual(["Out today", "Opens everywhere"]);
+  });
+});
+
+// Two of a kind, as a heavy *arr user runs them (#840's try-out): an HD and
+// a 4K Sonarr watching the same shows, and two Radarrs the same films.
+describe("two *arrs of a kind", () => {
+  const NOW = Date.parse("2026-12-17T12:00:00Z");
+  const reading = (feeds: Record<string, unknown[]>) => answered(feeds);
+  const feeds = ["sonarr", "sonarr-4k", "radarr", "radarr-4k"].map((id) => integration({ id, type: id.startsWith("sonarr") ? "sonarr" : "radarr" })) as Parameters<typeof mediaRows>[0];
+  const silo = { id: 9, title: "Silo", year: 2023, tvdbId: 403245, images: [{ coverType: "poster" }] };
+  it("lists an episode they both have once, however each writes it", () => {
+    const hd = mapSonarrComing([
+      { id: 1, seriesId: 9, airDateUtc: "2026-12-18T02:00:00Z", seasonNumber: 2, episodeNumber: 4, title: "The Hollow", series: silo },
+      { id: 2, seriesId: 9, airDateUtc: "2026-12-19T02:00:00Z", seasonNumber: 2, episodeNumber: 5, title: "TBA", series: silo },
+    ]);
+    // The 4K one's ids are its own, its clock a moment off, and its copy of
+    // the episode not yet named.
+    const uhd = mapSonarrComing([
+      { id: 71, seriesId: 3, airDateUtc: "2026-12-18T02:00:00.250Z", seasonNumber: 2, episodeNumber: 4, title: "TBA", series: { ...silo, id: 3, title: "silo " } },
+      { id: 72, seriesId: 3, airDateUtc: "2026-12-19T02:00:00Z", seasonNumber: 2, episodeNumber: 5, title: "TBA", series: { ...silo, id: 3 } },
+    ]);
+    const page = mediaRows(feeds, reading({ sonarr: hd, "sonarr-4k": uhd }), NOW);
+    expect(page.episodes.cards.map((c) => [c.name, c.detail, c.at])).toEqual([
+      ["Silo", "S02E04 · The Hollow", Date.parse("2026-12-18T02:00:00Z")],
+      // "TBA" is no name.
+      ["Silo", "S02E05", Date.parse("2026-12-19T02:00:00Z")],
+    ]);
+  });
+  it("keeps two shows of one name apart, by which show each is", () => {
+    const a = mapSonarrComing([{ id: 1, airDateUtc: "2026-12-18T02:00:00Z", seasonNumber: 1, episodeNumber: 1, series: { title: "Ghosts", year: 2019, tvdbId: 1 } }]);
+    const b = mapSonarrComing([{ id: 1, airDateUtc: "2026-12-18T02:00:00Z", seasonNumber: 1, episodeNumber: 1, series: { title: "Ghosts", year: 2021, tvdbId: 2 } }]);
+    expect(mediaRows(feeds, reading({ sonarr: a, "sonarr-4k": b }), NOW).episodes.cards).toHaveLength(2);
+  });
+  it("lists a film they both have once", () => {
+    const film = (id: number) => ({ id, title: "Arco", year: 2026, tmdbId: 1137350, images: [{ coverType: "poster" }], digitalRelease: "2026-12-20T00:00:00Z" });
+    const page = mediaRows(feeds, reading({ radarr: mapRadarrComing([film(4)], NOW), "radarr-4k": mapRadarrComing([film(80)], NOW) }), NOW);
+    expect(page.movies.cards.map((c) => c.name)).toEqual(["Arco"]);
+  });
+});
+
+// A source down while another answers (#840's try-out): the row said
+// nothing of it, nor of a list kept from an earlier read, unless every
+// source had failed.
+describe("what a row says of a source it couldn't read", () => {
+  const feeds = [
+    integration({ id: "plex", type: "plex", name: "Living room box" }),
+    integration({ id: "jellyfin", type: "jellyfin", name: "Basement server" }),
+    integration({ id: "sonarr", type: "sonarr", name: "Sonarr HD" }),
+    integration({ id: "sonarr-4k", type: "sonarr", name: "Sonarr 4K" }),
+  ] as Parameters<typeof mediaRows>[0];
+  const film = { id: "1", kind: "movie", name: "Conclave", year: 2024, detail: "", at: 1, image: null };
+  const episode = { id: "2", name: "Silo", year: 2023, detail: "S02E04", at: Date.parse("2026-12-18T02:00:00Z"), image: null, same: "silo-2-4", series: "silo" };
+  const NOW = Date.parse("2026-12-17T12:00:00Z");
+  const failed = (items: unknown[], error = "Invalid API key") => ({ ok: false, items, readAt: items.length ? 1 : null, error, posters: new Map() });
+  const page = (r: Record<string, unknown>, labels?: Record<string, string>) => mediaRows(feeds, { ...answered({}), ...r } as Parameters<typeof mediaRows>[1], NOW, "UTC", labels);
+  const names = ["Living room box", "Basement server", "Sonarr HD", "Sonarr 4K"];
+
+  it("says which kind of server can't be read, while the other's cards show", () => {
+    const rows = page({ ...answered({ plex: [film] }), jellyfin: failed([]) });
+    expect(rows.recent).toMatchObject({ unread: false, notes: ["Jellyfin can't be read just now, so what's new on it isn't here."] });
+    expect(rows.recent.cards.map((c) => c.name)).toEqual(["Conclave"]);
+  });
+  it("says a list is from an earlier read, and that a slow one isn't waited for", () => {
+    const rows = page({ plex: failed([film]), jellyfin: "late" });
+    expect(rows.recent.notes).toEqual([
+      "Plex can't be read just now, so what's here from it is as it was when last read.",
+      "Jellyfin is slow to answer, so what's new on it isn't here yet. Reload the page in a moment to look again.",
+    ]);
+  });
+  it("names no kind where two of it feed the row, nor one the cards don't name", () => {
+    const rows = page({ ...answered({ sonarr: [episode] }), "sonarr-4k": failed([]) });
+    expect(rows.episodes.notes).toEqual(["Some of this can't be read just now, so it may not be everything."]);
+    expect(page({ sonarr: failed([episode]), "sonarr-4k": failed([episode]) }).episodes.notes).toEqual(["Can't be read just now, so this is as it was when last read."]);
+    expect(page({ sonarr: "late", "sonarr-4k": "late" }).episodes).toMatchObject({ cards: [], notes: ["Slow to answer just now. Reload the page in a moment to look again."] });
+  });
+  it("says only that it can't be read when no source can, with nothing from before", () => {
+    expect(page({ sonarr: failed([]), "sonarr-4k": failed([], "Couldn't connect") }).episodes).toMatchObject({ cards: [], unread: true, notes: [] });
+  });
+  it("tells an admin alone which integration failed and why, with a link to it", () => {
+    const r = { ...answered({ plex: [film] }), jellyfin: failed([]), sonarr: failed([episode], "Timed out"), "sonarr-4k": "late" };
+    const labels = Object.fromEntries(feeds.map((f) => [f.id, f.name]));
+    const admin = page(r, labels);
+    expect(admin.recent.trouble).toEqual([{ name: "Basement server", line: "Refused the sign-in: Invalid API key", href: "/admin/integrations?edit=jellyfin" }]);
+    expect(admin.episodes.trouble).toEqual([
+      { name: "Sonarr HD", line: "Can't reach it: Timed out. The page shows what it said before", href: "/admin/integrations?edit=sonarr" },
+      expect.objectContaining({ name: "Sonarr 4K", href: "/admin/integrations?edit=sonarr-4k", line: expect.stringMatching(/^Slow to answer/) }),
+    ]);
+    // Anyone else: no names, no ids, no reasons.
+    const theirs = JSON.stringify(page(r));
+    for (const leak of [...names, "sonarr-4k", "edit=", "Invalid API key", "Timed out"]) expect(theirs).not.toContain(leak);
+    expect(theirs).not.toContain("trouble");
+  });
+});
+
+describe("when something was added", () => {
+  // #840's try-out had two cards for two of a show's episodes Plex added
+  // at once; they're one, as Jellyfin's are, whichever server has them.
+  it("makes a show's new episodes one card, on Plex as on Jellyfin", () => {
+    const at = 1_797_500_000;
+    const plex = mapPlexShelf({
+      MediaContainer: {
+        Metadata: [5, 6].map((index) => ({ ratingKey: String(index), type: "episode", title: `Part ${index}`, grandparentTitle: "Severance", parentIndex: 2, index, addedAt: at, grandparentThumb: "/library/metadata/7/thumb/9" })),
+      },
+    });
+    const rows = mediaRows([integration({ id: "plex", type: "plex" })] as Parameters<typeof mediaRows>[0], answered({ plex }), at * 1000 + 60_000);
+    expect(rows.recent.cards.map((c) => [c.name, c.detail, c.on])).toEqual([["Severance", "2 new episodes", ["Plex"]]]);
+  });
+  it("takes a date in the future as now, so it doesn't stay first for days", () => {
+    const NOW = Date.parse("2026-12-17T12:00:00Z");
+    const item = (name: string, at: number) => ({ id: name, kind: "movie", name, year: 2024, detail: "", at, image: null });
+    const rows = mediaRows([integration({ id: "plex", type: "plex" })] as Parameters<typeof mediaRows>[0], answered({ plex: [item("Ahead", NOW + 3 * 86_400_000), item("Earlier", NOW - 60_000)] }), NOW);
+    expect(rows.recent.cards.map((c) => [c.name, c.at])).toEqual([
+      ["Ahead", NOW],
+      ["Earlier", NOW - 60_000],
+    ]);
+  });
+});
+
+// A week of television (#840's try-out): 150 episodes stopped at 24, today's
+// and tomorrow's, with nothing to say there were more.
+describe("this week on TV", () => {
+  const NOW = Date.parse("2026-12-17T12:00:00Z");
+  const HOUR = 3_600_000;
+  const reading = (items: unknown[]) => answered({ sonarr: items });
+  const feeds = [integration({ id: "sonarr", type: "sonarr" })] as Parameters<typeof mediaRows>[0];
+  const episode = (show: number, s: number, e: number, at: number) => ({
+    id: show * 1000 + s * 100 + e,
+    airDateUtc: new Date(at).toISOString(),
+    seasonNumber: s,
+    episodeNumber: e,
+    title: `Episode ${e}`,
+    series: { id: show, title: `Show ${show}`, tvdbId: show, images: [{ coverType: "poster" }] },
+  });
+  it("makes a show's episodes on one day one card, at the first one's time", () => {
+    const at = NOW + 6 * HOUR;
+    const raw = [
+      // A season out at once.
+      ...[1, 2, 3].map((e) => episode(1, 2, e, at)),
+      // Two back to back, and the next on another day.
+      episode(2, 1, 4, at + HOUR),
+      episode(2, 1, 5, at + 2 * HOUR),
+      episode(2, 1, 6, at + 25 * HOUR),
+      // One across seasons.
+      episode(3, 1, 10, at + 3 * HOUR),
+      episode(3, 2, 1, at + 4 * HOUR),
+    ];
+    const page = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "UTC");
+    expect(page.episodes.cards.map((c) => [c.name, c.detail, c.at])).toEqual([
+      ["Show 1", "3 episodes · S02E01–E03", at],
+      ["Show 2", "2 episodes · S01E04–E05", at + HOUR],
+      ["Show 3", "2 episodes · S01E10–S02E01", at + 3 * HOUR],
+      ["Show 2", "S01E06 · Episode 6", at + 25 * HOUR],
+    ]);
+    expect(new Set(page.episodes.cards.map((c) => c.key)).size).toBe(4);
+    expect(page.episodes.more).toBe(0);
+  });
+  it("goes by the site's days: late in its evening is that day, not UTC's next", () => {
+    // 6, 9 and 11 PM in New York, either side of UTC's midnight.
+    const raw = [episode(1, 1, 1, Date.parse("2026-12-17T23:00:00Z")), episode(1, 1, 2, Date.parse("2026-12-18T02:00:00Z")), episode(1, 1, 3, Date.parse("2026-12-18T04:00:00Z"))];
+    const york = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "America/New_York");
+    expect(york.episodes.cards.map((c) => c.detail)).toEqual(["3 episodes · S01E01–E03"]);
+    const utc = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "UTC");
+    expect(utc.episodes.cards.map((c) => c.detail)).toEqual(["S01E01 · Episode 1", "2 episodes · S01E02–E03"]);
+  });
+  const DAY = 24 * HOUR;
+  // Ten shows every night of the week, and eight seasons out at once.
+  const busy = [
+    ...Array.from({ length: 70 }, (_, i) => episode(1 + (i % 10), 1, 1 + Math.floor(i / 10), NOW + 8 * HOUR + Math.floor(i / 10) * DAY + (i % 10) * 60_000)),
+    ...Array.from({ length: 80 }, (_, i) => episode(100 + (i % 8), 1, 1 + Math.floor(i / 8), NOW + (1 + (i % 8) * 0.8) * DAY)),
+  ];
+  it("reads a busy week whole: 150 episodes, to the week's last day", () => {
+    const listed = mapSonarrComing(busy);
+    expect(listed).toHaveLength(150);
+    const page = mediaRows(feeds, reading(listed), NOW, "UTC");
+    expect(page.episodes.cards).toHaveLength(78);
+    expect(page.episodes.more).toBe(0);
+    expect(Math.max(...page.episodes.cards.map((c) => c.at ?? 0))).toBeGreaterThan(NOW + 6 * DAY);
+  });
+  it("says how many episodes are past what it shows, when there are more still", () => {
+    // Thirty shows every night.
+    const raw = Array.from({ length: 210 }, (_, i) => episode(1 + (i % 30), 1, 1 + Math.floor(i / 30), NOW + 8 * HOUR + Math.floor(i / 30) * DAY + (i % 30) * 60_000));
+    const page = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "UTC");
+    expect(page.episodes.cards).toHaveLength(MEDIA_ROW_CAP);
+    expect(page.episodes.more).toBe(210 - MEDIA_ROW_CAP);
   });
 });
 
@@ -168,17 +396,37 @@ describe("against the sample services", () => {
     // A show's new episodes and its new season are one card for the show.
     expect(page.recent.cards.filter((c) => c.name === "Shogun")).toEqual([expect.objectContaining({ kind: "show", detail: "2 new episodes", on: ["Jellyfin"] })]);
     expect(page.recent.cards.filter((c) => c.name === "Severance")).toHaveLength(1);
+    // Nothing to listen to on a page of what's new to watch.
+    expect(page.recent.cards.map((c) => c.name)).not.toContain("Romance");
+    // A season out at once is one card.
+    expect(page.episodes.cards.filter((c) => c.name === "Shōgun")).toEqual([expect.objectContaining({ detail: "3 episodes · S01E05–E07" })]);
     // This week only, soonest first.
     const week = page.episodes.cards.map((c) => c.at ?? 0);
     expect(week.length).toBeGreaterThan(2);
     expect(week.every((at) => at <= Date.now() + 7 * 86_400_000)).toBe(true);
     expect([...week].sort((a, b) => a - b)).toEqual(week);
-    expect(page.movies.cards[0]).toMatchObject({ name: "Dune: Part Two", release: "Digital" });
+    // Coming soon: the films still to come that Radarr hasn't got, by their
+    // next release. The sample Jellyfin's films are Radarr's already.
+    const coming = page.movies.cards.map((c) => c.name);
+    for (const had of ["Dune: Part Two", "Past Lives", "Perfect Days", "Aftersun", "Arrival"]) expect(coming).not.toContain(had);
+    expect(page.movies.cards[0]).toMatchObject({ name: "A Very Long Title About an Expedition Across the Frozen Continent", release: ["Cinemas", "Digital"], allDay: true });
+    expect(page.movies.cards.find((c) => c.name === "The Zone of Interest")).toMatchObject({ release: ["Physical"] });
     // Every poster is this site's, and nothing names the server.
     const cards = [...page.recent.cards, ...page.episodes.cards, ...page.movies.cards];
     expect(cards.every((c) => c.poster === null || /^\/api\/media\/poster\/[0-9a-f]{32}$/.test(c.poster))).toBe(true);
     const text = JSON.stringify(page);
     for (const leak of [server.base, "127.0.0.1", "plex-box", "media-box", "/library/metadata", "MediaCover", "maya", FAKE_KEY]) expect(text).not.toContain(leak);
+  });
+
+  // The sample's 4K Sonarr is the same service, as the persona audit runs
+  // it: each answer's times a moment apart.
+  it("lists what two Sonarrs and two Radarrs both have once", async () => {
+    const twice = [...integrations, ...["sonarr", "radarr"].map((type) => integration({ id: `${type}-4k`, type: type as Integration["type"], url: `${server.base}/${type}`, apiKey: FAKE_KEY }))];
+    const page = await readMediaPage(media({ ...all, integrations: [...all.integrations, "sonarr-4k", "radarr-4k"] }), twice);
+    const named = (cards: { name: string; detail: string }[]) => cards.map((c) => `${c.name} ${c.detail}`);
+    expect(page.episodes.cards.length).toBeGreaterThan(2);
+    expect(new Set(named(page.episodes.cards)).size).toBe(page.episodes.cards.length);
+    expect(new Set(named(page.movies.cards)).size).toBe(page.movies.cards.length);
   });
 
   it("fetches a poster a token stands for, from the integration that listed it", async () => {
@@ -217,10 +465,61 @@ describe("against the sample services", () => {
     expect(await posterRef(all, moved, now)).not.toBeNull();
   });
 
-  it("says a row couldn't be read when its only source can't be, and keeps what it had", async () => {
+  it("says a row couldn't be read when its only source can't be", async () => {
     const wrong = integrations.map((i) => (i.id === "sonarr" ? { ...i, apiKey: "wrong" } : i));
     const page = await readMediaPage(media({ ...all, integrations: ["sonarr"] }), wrong);
-    expect(page.episodes).toMatchObject({ cards: [], fed: true, unread: true });
+    expect(page.episodes).toMatchObject({ cards: [], fed: true, unread: true, notes: [] });
     expect(page.recent.fed).toBe(false);
+  });
+
+  it("says which server can't be read while the other's show, and tells an admin why", async () => {
+    const wrong = integrations.map((i) => (i.id === "jellyfin" ? { ...i, apiKey: "wrong", name: "Basement server" } : i));
+    const page = await readMediaPage(all, wrong);
+    expect(page.recent.cards.length).toBeGreaterThan(2);
+    expect(page.recent.notes).toEqual(["Jellyfin can't be read just now, so what's new on it isn't here."]);
+    expect(page.recent.trouble).toBeUndefined();
+    expect(JSON.stringify(page)).not.toContain("Basement server");
+    forgetMedia();
+    const admin = await readMediaPage(all, wrong, { admin: true });
+    expect(admin.recent.trouble).toEqual([{ name: "Basement server", line: "Refused the sign-in: Invalid API key", href: "/admin/integrations?edit=jellyfin" }]);
+    expect(admin.episodes.trouble).toEqual([]);
+  });
+
+  describe("a source that stops answering, or is slow", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+    const real = globalThis.fetch;
+    // Sonarr's answers fail, or never come, from here on.
+    const sonarrIs = (how: "down" | "slow") =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((url: string | URL | Request, init?: RequestInit) =>
+          String(url).includes("/sonarr/") ? (how === "down" ? Promise.reject(new TypeError("fetch failed")) : new Promise(() => {})) : real(url, init)
+        )
+      );
+
+    it("keeps the list it read before, and says so", async () => {
+      const first = await readMediaPage(all, integrations);
+      expect(first.episodes.notes).toEqual([]);
+      sonarrIs("down");
+      // Past the reading's two minutes: the next visit reads again.
+      vi.useFakeTimers({ now: Date.now() + 3 * 60_000, toFake: ["Date"] });
+      await readMediaPage(all, integrations);
+      await vi.waitFor(async () => expect((await readMediaPage(all, integrations)).episodes.notes).toHaveLength(1));
+      const kept = await readMediaPage(all, integrations);
+      expect(kept.episodes.cards.map((c) => c.name)).toEqual(first.episodes.cards.map((c) => c.name));
+      expect(kept.episodes.notes).toEqual(["Can't be read just now, so this is as it was when last read."]);
+    });
+
+    it("draws the page without a slow one, saying so, rather than waiting for it", async () => {
+      sonarrIs("slow");
+      const started = Date.now();
+      const page = await readMediaPage(all, integrations, { waitMs: 100 });
+      expect(Date.now() - started).toBeLessThan(1_500);
+      expect(page.recent.cards.length).toBeGreaterThan(2);
+      expect(page.episodes).toMatchObject({ cards: [], unread: false, notes: ["Slow to answer just now. Reload the page in a moment to look again."] });
+    });
   });
 });
