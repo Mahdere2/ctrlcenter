@@ -27,7 +27,9 @@ import {
   probeHomeAssistant,
   probeSummary,
   type HomeAssistantSnapshot,
+  wasDown,
 } from "./homeassistant";
+import { ServiceError } from "./http";
 import { entryIssue, haProblemList, haTrouble, unreadLine } from "./homeassistant-health";
 
 vi.mock("../log", () => ({ log: { warn: vi.fn(), info: vi.fn() }, hostOf: (u: string) => u, errorReason: (e: unknown) => String(e) }));
@@ -659,6 +661,12 @@ describe("talking to it", () => {
 
   // #651's review: a restart between two readings, its server down for one
   // of them, is a start, though no reading saw it starting.
+  it("takes only a refused or dropped connection for its server down, not a failure on CtrlCenter's side", () => {
+    for (const m of ["Connection refused", "Connection dropped", "Connection closed"]) expect(wasDown(new ServiceError(m)), m).toBe(true);
+    for (const m of ["Name not found", "Timed out", "Couldn't connect", "Certificate not trusted", "HTTP 502", "Network unreachable"])
+      expect(wasDown(new ServiceError(m)), m).toBe(false);
+  });
+
   it("starts its run afresh after a reading its server dropped, and not after one that answered an error", async () => {
     forgetHaReadings();
     let down = false;

@@ -27,7 +27,6 @@ import {
 import { HaCommandError, HaSocketUnavailable, HaTokenRefused, openHaSession, type HaSession } from "./homeassistant-ws";
 import { HA_BATTERY_LOW } from "./homeassistant-health";
 import { log, hostOf, errorReason } from "../log";
-import { serviceTrouble } from "../service-errors";
 import { globalSingleton } from "../singleton";
 import { isPlainHttp } from "../urls";
 
@@ -737,8 +736,13 @@ const CARRIED_MS = 30 * 60_000;
 export const HA_GONE_AFTER_MS = 5 * 60_000;
 
 // A reading refused or dropped outright, its server not there (as while it
-// restarts), as opposed to one that was slow or answered with an error.
-const wasDown = (e: unknown) => e instanceof ServiceError && serviceTrouble(e.message) === "unreachable" && !/^Timed out/i.test(e.message);
+// restarts), as opposed to one that was slow or answered with an error, or
+// that failed on CtrlCenter's side of the network (a name not found, a
+// certificate): those say nothing of Home Assistant restarting (#651's
+// review). "Connection refused" and "Connection dropped" are
+// lib/check-failure's words for ECONNREFUSED and ECONNRESET.
+const DOWN = /^(Connection refused|Connection dropped|Connection closed)\b/;
+export const wasDown = (e: unknown) => e instanceof ServiceError && DOWN.test(e.message);
 
 export async function getHomeAssistantSnapshot(cfg: HomeAssistantConfig, o: { ask?: boolean; now?: number } = {}): Promise<HomeAssistantSnapshot> {
   const now = o.now ?? Date.now();
