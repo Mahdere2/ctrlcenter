@@ -352,3 +352,16 @@ describe("the sources' colours (#839)", () => {
     }
   });
 });
+
+// #839's second try-out: what can't be read is said in words, not only on a chip.
+describe("missingWords", () => {
+  it("names what couldn't be read and what hasn't answered", async () => {
+    const { missingWords } = await import("./calendar-page");
+    expect(missingWords([{ label: "Family" }, { label: "Holidays" }])).toBeNull();
+    expect(missingWords([{ label: "Family", unread: true }])).toBe("Couldn't read Family just now, so what's on it isn't here.");
+    expect(missingWords([{ label: "Family", unread: true }, { label: "Work", unread: true }, { label: "Episodes", late: true }])).toBe(
+      "Couldn't read Family and Work just now, so what's on them isn't here. Still waiting for Episodes."
+    );
+    expect(missingWords([{ label: "A", late: true }, { label: "B", late: true }, { label: "C", late: true }])).toBe("Still waiting for A, B and C.");
+  });
+});

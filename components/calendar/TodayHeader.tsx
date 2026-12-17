@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { dayLength, formatDay, relativeDay } from "@/lib/calendar-page";
+import { dayLength, formatDay, missingWords, relativeDay } from "@/lib/calendar-page";
 import { MOON_PHASES } from "@/lib/moon";
 import { unitSymbol, weatherCodeLabel, weatherCodeToIcon } from "@/lib/weather";
 import { SiteLink } from "@/components/SiteHref";
@@ -26,6 +26,9 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
   const nextDay = entries.length === 0 ? [...byDay.keys()].filter((d) => d > today).sort()[0] : undefined;
   const next = nextDay ? { day: nextDay, entry: byDay.get(nextDay)![0] } : undefined;
 
+  // A calendar that couldn't be read, or hasn't answered, said here too:
+  // today's list without it isn't the whole of today.
+  const missing = missingWords(data.sources);
   const sun = data.sun[today];
   const times = sunTimes(data, today);
   const moon = data.moon[today];
@@ -70,6 +73,7 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
 
           <div className="min-w-0 flex-1 md:border-l md:border-fg/10 md:pl-8">
             <PartHeading>On today</PartHeading>
+            {missing && <p className="mt-2 text-sm text-ink-70">{missing}</p>}
             {entries.length > 0 ? (
               <>
                 <ul className="-mx-2 mt-2 flex flex-col">

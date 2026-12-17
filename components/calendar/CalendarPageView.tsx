@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { dayKeyAt } from "@/lib/calendar";
 import {
+  missingWords,
   CALENDAR_VIEWS,
   canPage,
   clampDay,
@@ -129,14 +130,15 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   };
 
   const shown = data.sources.filter((s) => !hidden.has(s.id)).map((s) => s.id);
+  const missing = missingWords(data.sources);
   const chips = data.sources.map((s) => ({
     value: s.id,
     label: (
       <>
         <SourceDot source={s} className="h-2.5 w-2.5" />
         {s.label}
-        {s.unread && <span className="font-normal text-ink-60">can&apos;t be read</span>}
-        {s.late && <span className="font-normal text-ink-60">loading…</span>}
+        {s.unread && <span className="font-normal text-ink-60">{" "}can&apos;t be read</span>}
+        {s.late && <span className="font-normal text-ink-60">{" "}loading…</span>}
       </>
     ),
   }));
@@ -250,9 +252,9 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
             />
           </div>
         )}
-        {data.sources.length === 1 && (data.sources[0].unread || data.sources[0].late) && (
-          <p role="status" className="text-sm text-ink-60">
-            {data.sources[0].label} {data.sources[0].unread ? "couldn't be read just now." : "is still loading."}
+        {missing && (
+          <p role="status" className="text-sm text-ink-70">
+            {missing}
           </p>
         )}
 

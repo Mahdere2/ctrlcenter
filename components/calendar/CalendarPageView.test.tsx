@@ -403,7 +403,9 @@ describe("the sources' chips (#839)", () => {
   it("says a calendar that couldn't be read, and shows no chips for one source alone", () => {
     render(<CalendarPageView data={page({ sources: [{ ...SOURCES[1], unread: true }], entries: [] })} admin={false} />);
     expect(screen.queryByRole("group", { name: "Show on the calendar" })).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("Family couldn't be read just now.");
+    expect(screen.getByRole("status").textContent).toBe("Couldn't read Family just now, so what's on it isn't here.");
+    // Said in "On today" too, where an empty day could be taken at its word.
+    expect(screen.getAllByText("Couldn't read Family just now, so what's on it isn't here.")).toHaveLength(2);
   });
 
   it("says one that's still loading, and draws the page again to show it, a few times at most", () => {
@@ -432,7 +434,7 @@ describe("the sources' chips (#839)", () => {
       cleanup();
       router.refresh.mockClear();
       render(<CalendarPageView data={page({ sources: [{ ...SOURCES[1], late: true }], entries: [] })} admin={false} />);
-      expect(screen.getByRole("status").textContent).toBe("Family is still loading.");
+      expect(screen.getByRole("status").textContent).toBe("Still waiting for Family.");
       cleanup();
       router.refresh.mockClear();
       render(<CalendarPageView data={page()} admin={false} />);
