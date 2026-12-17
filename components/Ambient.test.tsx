@@ -724,7 +724,9 @@ describe("Ambient: the rest of the board (#847)", () => {
     ];
     render(<Ambient data={bare({ clocks })} apps={APPS} />);
     const rows = within(screen.getByRole("list", { name: "World clocks" })).getAllByRole("listitem");
-    expect(rows.map((li) => li.textContent?.replace(/\s+/g, " "))).toEqual(["London4:00 PM", "Tokyo1:00 AMSun"]);
+    // The time and its day apart, to a screen reader too (#819's second
+    // try-out: "3:44 AMFri").
+    expect(rows.map((li) => li.textContent?.replace(/\s+/g, " "))).toEqual(["London4:00 PM", "Tokyo1:00 AM Sun"]);
   });
 
   // #883: six, in two columns, took the clock's row and sent the weather

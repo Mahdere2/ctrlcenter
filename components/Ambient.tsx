@@ -403,7 +403,14 @@ function WorldClocks({ clocks, now, home }: { clocks: AmbientData["clocks"]; now
             <span className="max-w-[9em] min-w-0 truncate text-ink-70">{clock.label}</span>
             <span className="shrink-0 font-semibold tabular-nums">
               {time} <span className="text-[0.8em] font-medium text-ink-60">{period}</span>
-              {elsewhere && <span className="ml-[0.5em] text-[0.8em] font-medium text-ink-60">{formatInZone(new Date(now), clock.timeZone, { weekday: "short" })}</span>}
+              {/* A space before the day, which its margin drew and a screen
+                  reader didn't have (#819's second try-out: "3:44 AMFri"). */}
+              {elsewhere && (
+                <>
+                  {" "}
+                  <span className="ml-[0.25em] text-[0.8em] font-medium text-ink-60">{formatInZone(new Date(now), clock.timeZone, { weekday: "short" })}</span>
+                </>
+              )}
             </span>
           </li>
         );
