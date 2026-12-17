@@ -105,6 +105,12 @@ here.
 
 ### Fixed
 
+- **The advice for a ping check that isn't allowed is now one that
+  works**: adding `NET_RAW` to `cap_add` never helped, since CtrlCenter
+  runs as an ordinary user. Docker lets the container ping by default; where
+  a runtime doesn't, the reason "Ping isn't allowed here", the Help, the
+  troubleshooting page and `docker-compose.yml` now say to set the
+  `net.ipv4.ping_group_range` sysctl (#891).
 - **A wrong two-factor code is announced**: "That code didn't match" is
   now read out by a screen reader, when turning two-factor on or off
   (#1101).

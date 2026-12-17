@@ -47,11 +47,11 @@ export function Checks() {
             set <strong>Port</strong> for a server that listens elsewhere.
           </li>
           <li>
-            <strong>Ping.</strong> An ICMP echo (the container must be
-            allowed to ping). A down one says why:{" "}
-            <strong>Ping isn&apos;t allowed here (NET_RAW)</strong> when
-            Docker doesn&apos;t let the container ping (add{" "}
-            <Code>NET_RAW</Code> to its <Code>cap_add</Code>),{" "}
+            <strong>Ping.</strong> An ICMP echo, which Docker lets the
+            container send. A down one says why:{" "}
+            <strong>Ping isn&apos;t allowed here</strong> when the container
+            may not ping (set the <Code>net.ipv4.ping_group_range</Code>{" "}
+            sysctl to <Code>0 2147483647</Code>),{" "}
             <strong>No ping command here</strong> when CtrlCenter runs
             somewhere without one (its image has one: install your
             system&apos;s, or use a TCP check), <strong>Name not found</strong>{" "}

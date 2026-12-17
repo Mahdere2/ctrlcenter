@@ -118,12 +118,14 @@ The reason is on the app's status page, and in **Admin → Monitors**:
 
 The reason is on the app's status page, and in **Admin → Monitors**.
 
-**Ping isn't allowed here (NET_RAW)**, on every ping check: Docker doesn't let the container ping. Allow it in `docker-compose.yml`, then run `docker compose up -d`:
+**Ping isn't allowed here**, on every ping check: the container may not ping. Docker allows it by default, through the `net.ipv4.ping_group_range` setting; an older Docker, or another runtime, may not. Allow it in `docker-compose.yml`, then run `docker compose up -d`:
 
 ```yaml title="docker-compose.yml"
-    cap_add:
-      - NET_RAW
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
 ```
+
+Adding `NET_RAW` to `cap_add` doesn't help: CtrlCenter runs as an ordinary user, which doesn't get the container's capabilities.
 
 | It says | What to do |
 | --- | --- |

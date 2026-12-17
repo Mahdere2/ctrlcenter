@@ -465,10 +465,12 @@ async function checkDnsName(
 // ICMP: one ping to the app URL's host. Uses the system `ping` binary via
 // execFile (args as an array — no shell, and the host is a parsed URL hostname,
 // so there's no command-injection surface). NOTE: in a container ICMP needs the
-// NET_RAW capability (or a permissive net.ipv4.ping_group_range); without it
+// permissive net.ipv4.ping_group_range, which Docker sets by default: the app
+// runs as uid 1001 with no capabilities, so NET_RAW never reaches it (#891,
+// checked on Docker 29 against the image); without it
 // `ping` errors and the app simply reports down rather than crashing.
 // Why a ping failed (#781), from #666's short list: there's no ping to run,
-// ping refused to (a container without NET_RAW), the name didn't resolve,
+// ping refused to (a container whose ping_group_range shuts it out), the name didn't resolve,
 // or no reply came. Exported for the tests.
 export function pingReason(err: { code?: unknown } | null, stderr: string, seconds: number): string {
   if (err?.code === "ENOENT") return PING_REASONS.missing;

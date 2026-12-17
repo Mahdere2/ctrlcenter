@@ -47,7 +47,7 @@ export function readUptimeKuma(doc: unknown, ctx: ReadContext): Read | null {
   const pings = out.apps.filter((a) => a.check.checkType === "icmp").length;
   const notes =
     pings > 0
-      ? [`${pings === 1 ? "Its ping check needs" : `Its ${pings} ping checks need`} CtrlCenter's container to be allowed to ping: add NET_RAW to its cap_add.`]
+      ? [`${pings === 1 ? "Its ping check needs" : `Its ${pings} ping checks need`} CtrlCenter's container to be allowed to ping, as Docker allows by default; where it isn't, set the net.ipv4.ping_group_range sysctl.`]
       : [];
   return { as: "Uptime Kuma backup", items: out, notes };
 }

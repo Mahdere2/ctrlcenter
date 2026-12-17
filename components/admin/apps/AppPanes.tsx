@@ -111,7 +111,7 @@ function checkTypeHint(t: CheckType): string {
     case "dns":
       return "Asks the DNS server at the URL's host for a name. For DNS servers like Pi-hole, AdGuard Home or your router.";
     case "icmp":
-      return "Pings the URL's host. Needs ICMP (NET_RAW) in containers.";
+      return "Pings the URL's host. Docker allows it; elsewhere a container may need the ping_group_range sysctl.";
     case "json":
       return "Fetches the URL as JSON; up only if the query below holds.";
     case "push":
@@ -158,7 +158,7 @@ function pingNextStep(reason: string | undefined): string | null {
     return "CtrlCenter's server has no ping command to run. CtrlCenter's image has one; run elsewhere, install your system's ping, or use a TCP check.";
   }
   if (reason === PING_REASONS.notAllowed) {
-    return "The container may not send pings: add NET_RAW to its cap_add in docker-compose.yml, or use a TCP check.";
+    return "The container may not send pings: set the net.ipv4.ping_group_range sysctl to \"0 2147483647\" in docker-compose.yml, or use a TCP check.";
   }
   if (reason && /^No reply in /.test(reason)) {
     return "The host may be off, or set not to answer pings, as many firewalls and Windows are: a TCP check on a port it serves tells which.";

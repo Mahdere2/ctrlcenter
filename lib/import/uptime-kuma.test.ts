@@ -43,7 +43,7 @@ describe("Uptime Kuma's backup (#544)", () => {
       {
         name: "Uptime_Kuma_Backup.json",
         as: "Uptime Kuma backup",
-        notes: ["Its ping check needs CtrlCenter's container to be allowed to ping: add NET_RAW to its cap_add."],
+        notes: ["Its ping check needs CtrlCenter's container to be allowed to ping, as Docker allows by default; where it isn't, set the net.ipv4.ping_group_range sysctl."],
       },
     ]);
   });
@@ -309,7 +309,7 @@ describe("Uptime Kuma's monitors, said as they come in", () => {
   it("says each of many ping checks' need once", () => {
     const pings = Array.from({ length: 3 }, (_, i) => ({ id: i + 1, name: `Host ${i}`, type: "ping", hostname: `10.0.0.${i + 1}`, active: 1 }));
     const p = read(pings);
-    expect(p.files[0].notes).toEqual(["Its 3 ping checks need CtrlCenter's container to be allowed to ping: add NET_RAW to its cap_add."]);
+    expect(p.files[0].notes).toEqual(["Its 3 ping checks need CtrlCenter's container to be allowed to ping, as Docker allows by default; where it isn't, set the net.ipv4.ping_group_range sysctl."]);
     expect(p.apps.every((a) => a.note === undefined)).toBe(true);
   });
 

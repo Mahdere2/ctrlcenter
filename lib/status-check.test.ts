@@ -678,7 +678,7 @@ describe("checkApp · why it got no answer (#666)", () => {
 // #781: a failed ping says why.
 describe("a failed ping's reason", () => {
   it("names a container that can't ping, a name that doesn't resolve, and no reply", () => {
-    expect(pingReason({ code: 2 }, "ping: socket: Operation not permitted", 5)).toBe("Ping isn't allowed here (NET_RAW)");
+    expect(pingReason({ code: 2 }, "ping: socket: Operation not permitted", 5)).toBe("Ping isn't allowed here");
     expect(pingReason({ code: "ENOENT" }, "", 5)).toBe("No ping command here");
     expect(pingReason({ code: 2 }, "ping: nas.lan: Name or service not known", 5)).toBe("Name not found");
     expect(pingReason({ code: 2 }, "ping: bad address 'nas.lan'", 5)).toBe("Name not found");

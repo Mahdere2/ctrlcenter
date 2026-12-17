@@ -157,7 +157,7 @@ describe("the app editor's ping check, when it fails", () => {
 
   it.each([
     ["No ping command here", /install your system's ping, or use a TCP check/],
-    ["Ping isn't allowed here (NET_RAW)", /add NET_RAW to its cap_add/],
+    ["Ping isn't allowed here", /set the net\.ipv4\.ping_group_range sysctl/],
     ["No reply in 5s", /set not to answer pings/],
   ])("says what to do about %s", (reason, step) => {
     ping(reason);

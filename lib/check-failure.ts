@@ -28,7 +28,7 @@ export const PORT_REFUSED = "Port not allowed for web requests";
 // its next step).
 export const PING_REASONS = {
   missing: "No ping command here",
-  notAllowed: "Ping isn't allowed here (NET_RAW)",
+  notAllowed: "Ping isn't allowed here",
 } as const;
 
 // Why a push check is down (#873): its job hasn't called since CtrlCenter

@@ -10,11 +10,13 @@ services:
     restart: unless-stopped
     ports:
       - "3000:3000"
-    # Uncomment to allow ICMP "ping" uptime checks (the Ping check type) from
-    # inside the container. Without it, ICMP checks just report down; HTTP, TCP,
-    # DNS, and keyword checks work regardless.
-    # cap_add:
-    #   - NET_RAW
+    # Ping checks work as Docker runs the container: it lets any user send
+    # pings (net.ipv4.ping_group_range). A runtime that doesn't (an old
+    # Docker, some Kubernetes) makes every ping check say "Ping isn't
+    # allowed here"; uncomment to allow it. NET_RAW doesn't help: the app
+    # runs as an ordinary user, with no capabilities.
+    # sysctls:
+    #   net.ipv4.ping_group_range: "0 2147483647"
     # Status checks look names up through this container's DNS, which is the
     # host's unless set here. Behind split-horizon DNS (local rewrites in
     # AdGuard Home or Pi-hole for names that are public too), point it at
