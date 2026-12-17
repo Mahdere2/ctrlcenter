@@ -40,6 +40,8 @@ export function backupOf(b: Pick<ProxmoxBackup, "vmid" | "guest" | "node">): str
   if (b.vmid === null) return `on ${b.node}`;
   return b.guest ? `of ${b.guest} (${b.vmid})` : `of guest ${b.vmid}`;
 }
+// The same as what ran: "a backup job on pve1", "the backup of web (101)".
+export const backupRun = (b: Pick<ProxmoxBackup, "vmid" | "guest" | "node">) => (b.vmid === null ? `a backup job on ${b.node}` : `the backup ${backupOf(b)}`);
 
 // A storage as its own page and alerts name it: a node's own with its node.
 export const storageName = (s: Pick<ProxmoxStorage, "name" | "node">) => (s.node ? `${s.name} on ${s.node}` : s.name);
@@ -68,7 +70,10 @@ export function proxmoxProblemList(d: Health): ProxmoxProblem[] {
   const failed = d.backups.filter((b) => b.outcome === "failed");
   if (failed.length === 1) {
     const b = failed[0];
-    out.push({ says: `The last backup ${backupOf(b)} failed`, line: cut(b.vmid === null ? `Backup on ${b.node} failed` : `Backup of ${b.guest ?? b.vmid} failed`) });
+    out.push({
+      says: b.vmid === null ? `The last run of a backup job on ${b.node} failed` : `The last backup ${backupOf(b)} failed`,
+      line: cut(b.vmid === null ? `Backup on ${b.node} failed` : `Backup of ${b.guest ?? b.vmid} failed`),
+    });
   } else if (failed.length > 1) out.push({ says: `${failed.length} backups failed`, line: `${failed.length} backups failed` });
   const full = d.storages.filter(storageFull);
   if (full.length > 0) {

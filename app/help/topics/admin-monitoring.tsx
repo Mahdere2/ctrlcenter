@@ -865,8 +865,11 @@ export function Alerts() {
             <strong>Proxmox VE:</strong> the cluster loses quorum, a node
             goes offline, a guest fails under HA (the HA manager puts it in
             its error state), a storage is over 90% full (cleared under
-            88%), or the last backup of a node&apos;s job or a guest fails
-            (cleared when the next one succeeds). What&apos;s already wrong
+            88%), or the last run of a backup job, or the last backup of a
+            guest, fails (cleared when that job&apos;s or guest&apos;s next
+            backup succeeds; Proxmox VE doesn&apos;t say which job a backup
+            ran for, so a node&apos;s jobs are told apart by the time they
+            start). What&apos;s already wrong
             when you turn a switch on is sent too. A guest you stop yourself
             says nothing.
           </li>

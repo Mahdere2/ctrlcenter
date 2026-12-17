@@ -27,8 +27,8 @@ import { LITE_CATALOG } from "./services/catalog";
 import { listContainerStates, type ContainerState, type PortainerSnapshot } from "./services/portainer";
 import { arrayIssue, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, kindOfName, parityIssue } from "./services/unraid-health";
 import { UNRAID_DISK_CAP, type UnraidDiskKind } from "./services/unraid";
-import { PROXMOX_HA_CAP } from "./services/proxmox";
-import { PROXMOX_FULL_CLEARS, backupOf, guestName, storageFull, storageName } from "./services/proxmox-health";
+import { PROXMOX_BACKUP_CAP, PROXMOX_HA_CAP } from "./services/proxmox";
+import { PROXMOX_FULL_CLEARS, backupOf, backupRun, guestName, storageFull, storageName } from "./services/proxmox-health";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
 import { activeChannels } from "./alert-channels";
@@ -322,28 +322,34 @@ const PROXMOX_READERS: Record<string, Reader<ServiceSnapshotMap["proxmox"]>> = {
       ...(d.storageCount > d.storages.length ? { unread: () => true } : {}),
     };
   },
-  // The last backup of each node's job and each guest backed up alone, by
-  // its key: failed, or succeeded (with warnings or none). One not in this
-  // reading isn't news either way (it ran before the window read, on a node
-  // that didn't answer, or past the most listed): it keeps its state until
-  // its next run says, and a failure is cleared only by a backup that
-  // succeeded.
+  // The last run of each node's backup jobs and the last backup of each
+  // guest backed up alone, by its key: failed, or succeeded (with warnings
+  // or none). One no longer listed ran before the window read, or was a
+  // guest's since removed, and is forgotten quietly; one on a node that
+  // wasn't read this time, or past the most listed, holds. A failure is
+  // cleared only by a backup of the same job or guest that succeeded.
   backup: (d) => {
     if (d.refused?.nodes) return null;
+    const unreadNodes = new Set(d.nodes.filter((n) => n.online === false || d.unread?.includes(`backups:${n.name}`)).map((n) => n.name));
+    const capped = d.backups.length >= PROXMOX_BACKUP_CAP;
     return {
       items: new Map(
         d.backups.map((b): [string, ItemReading] => {
-          const label = b.vmid === null ? `Backup on ${b.node}` : `Backup ${backupOf(b)}`;
+          const label = b.vmid === null ? `Backup job on ${b.node}` : `Backup ${backupOf(b)}`;
           return [
             b.key,
             b.outcome === "failed"
-              ? { bad: true, text: `the last backup ${backupOf(b)} failed: ${b.status}`, fact: { label, value: "Failed" } }
-              : { bad: false, text: `a backup ${backupOf(b)} succeeded`, fact: { label, value: b.outcome === "warnings" ? "Done, with warnings" : "OK" } },
+              ? {
+                  bad: true,
+                  text: b.vmid === null ? `the last run of a backup job on ${b.node} failed: ${b.status}` : `the last backup ${backupOf(b)} failed: ${b.status}`,
+                  fact: { label, value: "Failed" },
+                }
+              : { bad: false, text: `${backupRun(b)} succeeded again`, fact: { label, value: b.outcome === "warnings" ? "Done, with warnings" : "OK" } },
           ];
         })
       ),
       gone: null,
-      unread: () => true,
+      unread: (item) => capped || (item.startsWith("job:") ? unreadNodes.has(item.slice(4, item.lastIndexOf("@"))) : unreadNodes.size > 0),
     };
   },
 };

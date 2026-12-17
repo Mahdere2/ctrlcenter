@@ -508,7 +508,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
       {
         id: "backup",
         label: "A backup fails",
-        hint: "The last backup of a node's job, or of a guest backed up alone, ends in an error, one that failed before you turn this on included. Cleared when the next one succeeds. One that ends with warnings isn't a failure.",
+        hint: "The last run of a backup job, or the last backup of a guest backed up alone, ends in an error, one that failed before you turn this on included. Cleared when that job's or guest's next backup succeeds. Proxmox VE doesn't say which job a backup ran for, so a node's jobs are told apart by the time they start. One that ends with warnings isn't a failure.",
       },
     ],
   },

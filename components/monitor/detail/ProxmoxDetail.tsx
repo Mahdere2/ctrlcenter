@@ -5,7 +5,8 @@ import type { ProxmoxBackup, ProxmoxDetail as ProxmoxDetailData, ProxmoxGuest, P
 import { PROXMOX_BACKUP_DAYS, PROXMOX_FULL, backupOf, clusterUse, guestId, haFailed, proxmoxProblemList, storageFull, storageName } from "@/lib/services/proxmox-health";
 import { formatBytes } from "@/lib/format";
 import { useNow } from "@/components/useNow";
-import { Dot, EmptyRow, GlyphBubble, List, MoreButton, Pill, Row, Section, Stat, StatGrid, UsageBar, ago, useMounted, type Tone } from "../kit";
+import { useViewerZone } from "@/components/PrefsProvider";
+import { Dot, EmptyRow, GlyphBubble, List, MoreButton, Pill, Row, Section, Stat, StatGrid, UsageBar, ago, clock, useMounted, type Tone } from "../kit";
 import { HistoryCharts } from "../kit/timeline";
 
 // Proxmox VE's page (#651), on the page kit: the cluster and its quorum,
@@ -161,13 +162,22 @@ function GuestRow({ guest: g }: { guest: ProxmoxGuest }) {
   );
 }
 
+// A job by when it starts, as the page tells a node's jobs apart: "the
+// 1:00 AM job", in the viewer's zone.
 function BackupRow({ backup: b, now }: { backup: ProxmoxBackup; now: number | null }) {
+  const { timezone, zoneTag } = useViewerZone();
   const o = OUTCOME[b.outcome];
+  const started = b.startedAt !== null && now !== null ? clock(b.startedAt, timezone, zoneTag).replace(" ", NBSP) : null;
   return (
     <Row
       leading={<GlyphBubble name="box" tone={b.outcome === "failed" ? "down" : "muted"} />}
       primary={b.vmid === null ? `Backup job on ${b.node}` : `Backup ${backupOf(b)}`}
-      secondary={facts([b.vmid !== null && `on ${b.node}`, b.at !== null && now !== null && since(b.at, now), b.outcome !== "ok" && b.status])}
+      secondary={facts([
+        b.vmid !== null && `on ${b.node}`,
+        started && `started ${started}`,
+        b.at !== null && now !== null && since(b.at, now),
+        b.outcome !== "ok" && b.status,
+      ])}
       trailing={<Pill tone={o.tone}>{o.label}</Pill>}
     />
   );
@@ -345,7 +355,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
           description={
             tasksRefused
               ? undefined
-              : `The last of each node's job and each guest backed up alone, in the last ${PROXMOX_BACKUP_DAYS} days, the failed first.${notRead ? ` ${notRead}` : ""}`
+              : `The last run of each backup job, told apart by when it starts, and of each guest backed up alone, in the last ${PROXMOX_BACKUP_DAYS} days: the failed first.${notRead ? ` ${notRead}` : ""}`
           }
           flush
         >

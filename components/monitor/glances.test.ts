@@ -426,11 +426,11 @@ describe("Proxmox VE's glance", () => {
     const g = GLANCES.proxmox(
       snap({
         nodes: [node("pve1", true), node("pve2", false)],
-        backups: [{ key: "node:pve1", node: "pve1", vmid: null, guest: null, at: 1, outcome: "failed", status: "job errors" }],
+        backups: [{ key: "job:pve1@01:00", node: "pve1", vmid: null, guest: null, startedAt: 1, at: 1, outcome: "failed", status: "job errors" }],
       }),
       NOW
     );
-    expect(g).toMatchObject({ center: "14", alert: true, calm: true, trouble: "Node pve2 is offline, and the last backup on pve1 failed" });
+    expect(g).toMatchObject({ center: "14", alert: true, calm: true, trouble: "Node pve2 is offline, and the last run of a backup job on pve1 failed" });
     expect(g.lines).toEqual(["pve2 is offline", "Backup on pve1 failed", "1 of 2 nodes online"]);
   });
 

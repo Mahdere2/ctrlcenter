@@ -18,6 +18,7 @@ import {
   USE_HTTPS,
   getProxmoxDetail,
   getProxmoxSnapshot,
+  backupSlot,
   mapProxmoxBackups,
   mapProxmoxCluster,
   mapProxmoxGuests,
@@ -26,6 +27,7 @@ import {
   mapProxmoxTasks,
   probeProxmox,
   proxmoxToken,
+  proxmoxBase,
   redirectedTo,
   sortGuests,
   taskOutcome,
@@ -170,23 +172,40 @@ describe("reading the cluster", () => {
     expect(["OK", "WARNINGS: 2", "job errors", "", "WARNINGS: lots"].map(taskOutcome)).toEqual(["ok", "warnings", "failed", null, "failed"]);
   });
 
-  it("keeps the last backup of each node's job and each guest, the failed first", () => {
+  it("keeps the last run of each node's job and each guest's backup, the failed first", () => {
     const names = new Map([[104, "windows-11"]]);
+    const DAY = 86_400;
+    // A job at 01:00 (3,600 s into the day) and another at 03:00.
+    const at = (day: number, hour: number) => day * DAY + hour * 3600 + 180;
     const backups = mapProxmoxBackups(
       [
-        { node: "pve1", tasks: [task("vzdump", "", 1000, "job errors"), task("vzdump", "", 2000, "OK"), task("vzdump", "104", 1500, "unable to find VM")] },
-        { node: "pve2", tasks: [task("vzdump", "", 1800, "WARNINGS: 1", "pve2"), task("qmstart", "104", 1900, "start failed", "pve2")] },
-        // The same guest backed up on another node later: it's one guest.
-        { node: "pve3", tasks: [task("vzdump", "104", 1200, "OK", "pve3")] },
+        {
+          node: "pve1",
+          tasks: [
+            task("vzdump", "", at(1, 1), "OK"),
+            task("vzdump", "", at(2, 1), "job errors"),
+            task("vzdump", "", at(2, 3), "OK"),
+            task("vzdump", "104", at(2, 5), "unable to find VM"),
+          ],
+        },
+        { node: "pve2", tasks: [task("vzdump", "", at(1, 1), "job errors", "pve2"), task("vzdump", "", at(2, 1), "WARNINGS: 1", "pve2"), task("qmstart", "104", at(2, 6), "start failed", "pve2")] },
+        // The same guest backed up on another node earlier: it's one guest.
+        { node: "pve3", tasks: [task("vzdump", "104", at(1, 5), "OK", "pve3")] },
       ],
       names
     );
+    // The containers' job at 03:00 succeeding doesn't hide the VMs' at 01:00.
     expect(backups.map((b) => [b.key, b.outcome, b.status, b.guest])).toEqual([
       ["vm:104", "failed", "unable to find VM", "windows-11"],
-      ["node:pve1", "ok", "OK", null],
-      ["node:pve2", "warnings", "WARNINGS: 1", null],
+      ["job:pve1@01:00", "failed", "job errors", null],
+      ["job:pve1@03:00", "ok", "OK", null],
+      ["job:pve2@01:00", "warnings", "WARNINGS: 1", null],
     ]);
-    expect(backups[0].at).toBe(1_500_000);
+    expect(backups[0]).toMatchObject({ startedAt: (at(2, 5) - 60) * 1000, at: at(2, 5) * 1000 });
+  });
+
+  it("tells a node's jobs apart by the quarter-hour they start in", () => {
+    expect([0, 3600, 3600 + 899, 3600 + 900, 86_399].map((s) => backupSlot(s * 1000))).toEqual(["00:00", "01:00", "01:00", "01:15", "23:45"]);
   });
 
   it("lists the tasks that failed, newest first, and not those that ended with warnings", () => {
@@ -223,7 +242,7 @@ describe("what's wrong", () => {
       cluster: { name: "homelab", quorate: false, standalone: false, local: "pve1" },
       nodes: mapProxmoxNodes([node("pve1"), node("pve2", { status: "offline" })], null),
       haErrors: [{ vmid: 200, kind: "lxc", name: "dns", node: "pve2" }],
-      backups: [{ key: "node:pve2", node: "pve2", vmid: null, guest: null, at: 1, outcome: "failed", status: "job errors" }],
+      backups: [{ key: "job:pve2@00:00", node: "pve2", vmid: null, guest: null, startedAt: 1, at: 1, outcome: "failed", status: "job errors" }],
       storages: mapProxmoxStorages([storage("local-zfs", "pve1", { disk: 93e9 })]).storages,
     });
     const problems = proxmoxProblemList(s);
@@ -231,12 +250,12 @@ describe("what's wrong", () => {
       "The cluster has lost quorum",
       "Node pve2 is offline",
       "dns (CT 200) is in HA's error state",
-      "The last backup on pve2 failed",
+      "The last run of a backup job on pve2 failed",
       "Storage local-zfs on pve1 is 93% full",
     ]);
     for (const p of problems) expect(p.line.length).toBeLessThanOrEqual(34);
     expect(proxmoxTrouble(s)).toBe(
-      "The cluster has lost quorum, and node pve2 is offline, and dns (CT 200) is in HA's error state, and the last backup on pve2 failed, and storage local-zfs on pve1 is 93% full"
+      "The cluster has lost quorum, and node pve2 is offline, and dns (CT 200) is in HA's error state, and the last run of a backup job on pve2 failed, and storage local-zfs on pve1 is 93% full"
     );
   });
 
@@ -244,8 +263,8 @@ describe("what's wrong", () => {
     const s = snap({
       nodes: mapProxmoxNodes([node("pve1", { status: "offline" }), node("pve2", { status: "offline" }), node("pve3", { status: "offline" })], null),
       backups: [
-        { key: "vm:104", node: "pve1", vmid: 104, guest: "windows-11", at: 1, outcome: "failed", status: "x" },
-        { key: "node:pve2", node: "pve2", vmid: null, guest: null, at: 1, outcome: "failed", status: "x" },
+        { key: "vm:104", node: "pve1", vmid: 104, guest: "windows-11", startedAt: 1, at: 1, outcome: "failed", status: "x" },
+        { key: "job:pve2@00:00", node: "pve2", vmid: null, guest: null, startedAt: 1, at: 1, outcome: "failed", status: "x" },
       ],
     });
     expect(proxmoxProblemList(s).map((p) => [p.says, p.line])).toEqual([
@@ -282,7 +301,7 @@ describe("the sample Proxmox VE", () => {
     // Two of a node's own on each of three nodes, and two shared.
     expect(d.storageCount).toBe(8);
     expect(d.storages.filter((s) => s.shared).map((s) => s.key)).toEqual(["nas-nfs", "pbs"]);
-    expect(proxmoxProblemList(d).map((p) => p.says)).toEqual(["The last backup on pve2 failed"]);
+    expect(proxmoxProblemList(d).map((p) => p.says)).toEqual(["The last run of a backup job on pve2 failed"]);
     expect(d.versions).toEqual({ pve1: "9.1.4", pve2: "9.1.4", pve3: "9.0.11" });
     expect(d.failedTasks.map((t) => t.type)).toEqual(["vzdump", "qmstart", "vzmigrate"]);
     expect(d.unread).toBeUndefined();
@@ -376,7 +395,7 @@ describe("a Proxmox VE that answers otherwise", () => {
     const asked = (vi.mocked(fetch).mock.calls as [string][]).map(([url]) => new URL(url).pathname).filter((p) => p.endsWith("/tasks"));
     expect(asked).toEqual(["/api2/json/nodes/pve1/tasks", "/api2/json/nodes/pve2/tasks"]);
     expect(s.unread).toEqual(["backups:pve2"]);
-    expect(s.backups.map((b) => b.key)).toEqual(["node:pve1", "vm:104"]);
+    expect(s.backups.map((b) => b.key.replace(/@.*/, ""))).toEqual(["job:pve1", "vm:104"]);
     expect(proxmoxProblemList(s).map((p) => p.says)).toEqual(["Node pve3 is offline"]);
   });
 
@@ -389,6 +408,16 @@ describe("a Proxmox VE that answers otherwise", () => {
     expect(await probeProxmox(cfg)).toEqual({ ok: false, error: NOT_API });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://auth.example.com/login" } })));
     expect(await probeProxmox(cfg)).toEqual({ ok: false, error: REDIRECTED_ELSEWHERE });
+  });
+
+  // #651's review: Proxmox VE's own page puts its view after a # in the
+  // address bar, and that address pasted whole read its sign-in page.
+  it("reads an address copied from Proxmox VE's address bar", async () => {
+    expect(proxmoxBase("https://pve.lan:8006/#v1:0:=node%2Fpve1:4:::::::")).toBe("https://pve.lan:8006");
+    expect(proxmoxBase("https://lab.example.com/pve/?x=1#v1")).toBe("https://lab.example.com/pve");
+    answer();
+    expect((await probeProxmox({ ...cfg, url: "https://pve.lan:8006/#v1:0:18:4:::::::" })).ok).toBe(true);
+    expect((vi.mocked(fetch).mock.calls[0] as [string])[0]).toMatch(/^https:\/\/pve\.lan:8006\/api2\/json\//);
   });
 
   it("says what to change about a certificate, and about an http address", async () => {

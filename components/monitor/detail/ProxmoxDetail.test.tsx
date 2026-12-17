@@ -41,8 +41,8 @@ const data = (over: Partial<ProxmoxDetailData> = {}): ProxmoxDetailData => ({
   ],
   storageCount: 3,
   backups: [
-    { key: "node:pve2", node: "pve2", vmid: null, guest: null, at: null, outcome: "failed", status: "job errors" },
-    { key: "node:pve1", node: "pve1", vmid: null, guest: null, at: null, outcome: "warnings", status: "WARNINGS: 1" },
+    { key: "node:pve2", node: "pve2", vmid: null, guest: null, startedAt: null, at: null, outcome: "failed", status: "job errors" },
+    { key: "node:pve1", node: "pve1", vmid: null, guest: null, startedAt: null, at: null, outcome: "warnings", status: "WARNINGS: 1" },
   ],
   guestList: [guest(101, "web"), guest(102, "windows-11", { running: false, status: "stopped" }), guest(200, "dns", { kind: "lxc", id: "lxc/200", ha: "started" })],
   failedTasks: [

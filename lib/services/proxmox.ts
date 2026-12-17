@@ -119,7 +119,9 @@ export type ProxmoxStorage = {
 
 // The last backup (vzdump) of a node's job, or of a guest backed up on its
 // own, in the window read. Its status is Proxmox VE's own words: "OK",
-// "WARNINGS: 2", or the error ("job errors").
+// "WARNINGS: 2", or the error ("job errors"). `key` is "vm:<id>" for a
+// guest's, and "job:<node>@<HH:MM>" for a job's, by the quarter-hour (UTC)
+// it starts in (see backupSlot).
 export type ProxmoxBackupOutcome = "ok" | "warnings" | "failed";
 export type ProxmoxBackup = {
   key: string;
@@ -127,7 +129,8 @@ export type ProxmoxBackup = {
   vmid: number | null;
   // The guest's name, where it's one Proxmox VE lists.
   guest: string | null;
-  // When it ended.
+  // When it started, and when it ended.
+  startedAt: number | null;
   at: number | null;
   outcome: ProxmoxBackupOutcome;
   status: string;
@@ -300,12 +303,23 @@ function where(e: unknown, base: string): unknown {
   return e;
 }
 
+// The address as Proxmox VE's own page shows it in the address bar ends in
+// its view (https://pve.lan:8006/#v1:0:=node%2Fpve1:4:…): the API's paths
+// go after the address, so its fragment and query are left off. A path in
+// front of it, a proxy's, stays.
+export function proxmoxBase(url: string): string {
+  const u = new URL(serviceBase(url));
+  u.hash = "";
+  u.search = "";
+  return u.href.replace(/\/+$/, "");
+}
+
 type Get = { node?: string; query?: Record<string, string | number>; maxBytes?: number };
 
 // GET one read, and the answer's `data`. A 403 is a part the token may not
 // read; a 401 a token Proxmox VE doesn't take at all.
 async function get(cfg: ProxmoxConfig, read: ProxmoxReadName, { node = "", query, maxBytes = SERVICE_MAX_BYTES }: Get = {}): Promise<unknown> {
-  const base = serviceBase(cfg.url);
+  const base = proxmoxBase(cfg.url);
   const header = authorization(cfg);
   const path = PROXMOX_READS[read].path.replace("{node}", encodeURIComponent(node));
   const qs = query ? `?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}` : "";
@@ -553,6 +567,20 @@ export function taskOutcome(status: string): ProxmoxBackupOutcome | null {
   return "failed";
 }
 
+// Proxmox VE doesn't say which job a backup ran for: a job of several
+// guests runs on each node as one vzdump task with no id. Scheduled jobs
+// start at their set time, so a node's are told apart by when they start,
+// each quarter of an hour of the day (UTC) one job's: the last run of the
+// VMs' job at 01:00 isn't hidden by the containers' at 03:00. A job that
+// moves to another time is a new one there; one not run in the window read
+// isn't listed.
+export function backupSlot(startedAt: number): string {
+  const day = ((Math.floor(startedAt / 1000) % 86_400) + 86_400) % 86_400;
+  const quarter = Math.floor(day / 900) * 900;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(Math.floor(quarter / 3600))}:${two((quarter % 3600) / 60)}`;
+}
+
 // Exported for the unit tests: the last backup of each node's job, and of
 // each guest backed up on its own, from each node's vzdump tasks. A job
 // that backs up one guest names it, and a guest's id is the cluster's
@@ -567,11 +595,13 @@ export function mapProxmoxBackups(byNode: readonly { node: string; tasks: unknow
       const outcome = taskOutcome(status);
       if (!outcome) continue;
       const vmid = /^\d+$/.test(rawText(t.id, 20)) ? Number(t.id) : null;
-      const at = timeOf(t.endtime) ?? timeOf(t.starttime);
-      const key = vmid !== null ? `vm:${vmid}` : `node:${node}`;
+      const started = timeOf(t.starttime);
+      const at = timeOf(t.endtime) ?? started;
+      if (vmid === null && started === null) continue;
+      const key = vmid !== null ? `vm:${vmid}` : `job:${node}@${backupSlot(started!)}`;
       const had = latest.get(key);
       if (had && (had.at ?? 0) >= (at ?? 0)) continue;
-      latest.set(key, { key, node: rawText(t.node, 80) || node, vmid, guest: vmid !== null ? (names.get(vmid) ?? null) : null, at, outcome, status });
+      latest.set(key, { key, node: rawText(t.node, 80) || node, vmid, guest: vmid !== null ? (names.get(vmid) ?? null) : null, startedAt: started, at, outcome, status });
     }
   }
   return [...latest.values()]

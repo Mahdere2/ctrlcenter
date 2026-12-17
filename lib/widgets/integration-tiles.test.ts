@@ -135,7 +135,7 @@ const SNAPSHOTS: Record<ServiceId, unknown> = {
     haErrors: [{ vmid: 101, kind: "qemu", name: L("guest"), node: L("node") }],
     storages: [{ key: L("storage-key"), name: L("storage"), node: L("node"), shared: false, type: L("type"), status: L("status"), used: 95, size: 100, usedRatio: 0.95 }],
     storageCount: 1,
-    backups: [{ key: L("backup-key"), node: L("node"), vmid: 101, guest: L("guest"), at: NOW, outcome: "failed", status: L("error") }],
+    backups: [{ key: L("backup-key"), node: L("node"), vmid: 101, guest: L("guest"), startedAt: NOW, at: NOW, outcome: "failed", status: L("error") }],
   },
   unifi: {
     internet: { up: true, isp: L("isp"), wanIp: L("wan-ip"), latencyMs: 12 },

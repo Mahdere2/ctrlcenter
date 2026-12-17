@@ -1146,7 +1146,8 @@ describe("checkIntegrationAlerts, the other types", () => {
     const pve = config([{ id: "pve", type: "proxmox", url: "https://pve.lan:8006", username: "root@pam!ctrlcenter", apiKey: "k", alertOn: ["quorum", "node", "ha", "storage", "backup"] }]);
     const node = (name: string, online: boolean | null): ProxmoxNode => ({ name, online, cpu: 0.1, cpus: 4, mem: 1, maxmem: 4, uptime: 60 });
     const store = (name: string, usedRatio: number | null): ProxmoxStorage => ({ key: name, name, node: null, shared: true, type: "nfs", status: "available", used: usedRatio, size: 1, usedRatio });
-    const backup = (key: string, outcome: ProxmoxBackup["outcome"], status: string): ProxmoxBackup => ({ key, node: "pve2", vmid: null, guest: null, at: 1, outcome, status });
+    const backup = (key: string, outcome: ProxmoxBackup["outcome"], status: string): ProxmoxBackup => ({ key, node: "pve2", vmid: null, guest: null, startedAt: 1, at: 1, outcome, status });
+    const JOB = "job:pve2@01:00";
     const snap = (at: number, over: Partial<ProxmoxSnapshot> = {}): MonitorEntry =>
       entry<ProxmoxSnapshot>("pve", "proxmox", at, {
         cluster: { name: "homelab", quorate: true, standalone: false, local: "pve1" },
@@ -1155,7 +1156,7 @@ describe("checkIntegrationAlerts, the other types", () => {
         haErrors: [],
         storages: [store("nas", 0.5)],
         storageCount: 1,
-        backups: [backup("node:pve2", "ok", "OK")],
+        backups: [backup(JOB, "ok", "OK")],
         ...over,
       });
     const bad: Partial<ProxmoxSnapshot> = {
@@ -1163,7 +1164,7 @@ describe("checkIntegrationAlerts, the other types", () => {
       nodes: [node("pve1", true), node("pve2", false)],
       haErrors: [{ vmid: 200, kind: "lxc", name: "dns", node: "pve2" }],
       storages: [store("nas", 0.93)],
-      backups: [backup("node:pve2", "failed", "job errors")],
+      backups: [backup(JOB, "failed", "job errors")],
     };
 
     it("sends what's already wrong when the switches go on, and clears each when it's over", async () => {
@@ -1174,7 +1175,7 @@ describe("checkIntegrationAlerts, the other types", () => {
         "warning: node pve2 is offline",
         "warning: dns (CT 200) is in HA's error state",
         "warning: storage nas is 93% full",
-        "warning: the last backup on pve2 failed: job errors",
+        "warning: the last run of a backup job on pve2 failed: job errors",
       ]);
       // A storage between the lines holds; under 88% it's over.
       await checkIntegrationAlerts(pve, [snap(3, { ...bad, storages: [store("nas", 0.89)] })]);
@@ -1185,19 +1186,43 @@ describe("checkIntegrationAlerts, the other types", () => {
         "cleared: node pve2 is back online",
         "cleared: no longer in HA's error state: dns (CT 200)",
         "cleared: storage nas is down to 50%",
-        "cleared: a backup on pve2 succeeded",
+        "cleared: a backup job on pve2 succeeded again",
       ]);
     });
 
-    it("keeps a failed backup until one succeeds, though it leaves the window read", async () => {
-      await checkIntegrationAlerts(pve, [snap(1, { backups: [backup("node:pve2", "failed", "job errors")] })]);
-      await checkIntegrationAlerts(pve, [snap(2, { backups: [backup("node:pve2", "failed", "job errors")] })]);
-      expect(await sent()).toEqual(["warning: the last backup on pve2 failed: job errors"]);
-      await checkIntegrationAlerts(pve, [snap(3, { backups: [] })]);
+    // #651's review: a warning whose backup left the window, or whose guest
+    // was removed, stayed in the book for good. It's forgotten quietly,
+    // and held only while its node isn't read.
+    it("holds a failed backup while its node isn't read, and forgets it once it's no longer listed", async () => {
+      const failed = { backups: [backup(JOB, "failed", "job errors")] };
+      await checkIntegrationAlerts(pve, [snap(1, failed)]);
+      await checkIntegrationAlerts(pve, [snap(2, failed)]);
+      expect(await sent()).toEqual(["warning: the last run of a backup job on pve2 failed: job errors"]);
+      // pve2 didn't answer: no reading of its jobs.
+      await checkIntegrationAlerts(pve, [snap(3, { backups: [], unread: ["backups:pve2"] })]);
+      await checkIntegrationAlerts(pve, [snap(4, failed)]);
       expect(await sent()).toEqual([]);
+      // Out of the window: forgotten, with nothing sent, so a failure of
+      // that job later is news again.
+      await checkIntegrationAlerts(pve, [snap(5, { backups: [] })]);
+      expect(await sent()).toEqual([]);
+      await checkIntegrationAlerts(pve, [snap(6, failed)]);
+      await checkIntegrationAlerts(pve, [snap(7, failed)]);
+      expect(await sent()).toEqual(["warning: the last run of a backup job on pve2 failed: job errors"]);
       // Warnings aren't a failure: it's over.
-      await checkIntegrationAlerts(pve, [snap(4, { backups: [backup("node:pve2", "warnings", "WARNINGS: 1")] })]);
-      expect(await sent()).toEqual(["cleared: a backup on pve2 succeeded"]);
+      await checkIntegrationAlerts(pve, [snap(8, { backups: [backup(JOB, "warnings", "WARNINGS: 1")] })]);
+      expect(await sent()).toEqual(["cleared: a backup job on pve2 succeeded again"]);
+    });
+
+    it("keeps one job's failure while another job on the node succeeds", async () => {
+      const both = (outcome: ProxmoxBackup["outcome"]) => ({ backups: [backup(JOB, outcome, outcome === "failed" ? "job errors" : "OK"), backup("job:pve2@03:00", "ok", "OK")] });
+      await checkIntegrationAlerts(pve, [snap(1, both("failed"))]);
+      await checkIntegrationAlerts(pve, [snap(2, both("failed"))]);
+      expect(await sent()).toEqual(["warning: the last run of a backup job on pve2 failed: job errors"]);
+      await checkIntegrationAlerts(pve, [snap(3, both("failed"))]);
+      expect(await sent()).toEqual([]);
+      await checkIntegrationAlerts(pve, [snap(4, both("ok"))]);
+      expect(await sent()).toEqual(["cleared: a backup job on pve2 succeeded again"]);
     });
 
     it("says nothing of a guest stopped, a node that says neither, or a part it couldn't read", async () => {
