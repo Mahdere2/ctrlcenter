@@ -38,6 +38,7 @@ import {
   type TruenasSnapshot,
 } from "./truenas";
 import { getUnraidDetail, getUnraidSnapshot, probeUnraid, type UnraidDetail, type UnraidSnapshot } from "./unraid";
+import { getProxmoxDetail, getProxmoxSnapshot, probeProxmox, type ProxmoxDetail, type ProxmoxSnapshot } from "./proxmox";
 import { getDockerDetail, getDockerSnapshot, probeDocker, type DockerDetail, type DockerSnapshot } from "./docker";
 import { getUnifiSnapshot, probeUnifi, type UnifiSnapshot } from "./unifi";
 import { getGluetunSnapshot, probeGluetun, type GluetunSnapshot } from "./gluetun";
@@ -80,6 +81,7 @@ export type ServiceSnapshotMap = {
   docker: DockerSnapshot;
   truenas: TruenasSnapshot;
   unraid: UnraidSnapshot;
+  proxmox: ProxmoxSnapshot;
   unifi: UnifiSnapshot;
   gluetun: GluetunSnapshot;
 } & LiteMap<LiteSnapshot>;
@@ -99,7 +101,7 @@ export type ProbeFields = {
 // a richer detail read — qBittorrent (uncapped list + session totals),
 // Tautulli (activity + watch history), UniFi and Seerr (the requests waiting
 // for approval, #511).
-export type DetailData = Omit<ServiceSnapshotMap, "qbittorrent" | "tautulli" | "jellyfin" | "plex" | "npm" | "unifi" | "seerr" | "sonarr" | "radarr" | "truenas" | "unraid" | "portainer" | "docker"> & {
+export type DetailData = Omit<ServiceSnapshotMap, "qbittorrent" | "tautulli" | "jellyfin" | "plex" | "npm" | "unifi" | "seerr" | "sonarr" | "radarr" | "truenas" | "unraid" | "proxmox" | "portainer" | "docker"> & {
   jellyfin: JellyfinDetail;
   plex: PlexDetail;
   npm: NpmDetail;
@@ -107,6 +109,7 @@ export type DetailData = Omit<ServiceSnapshotMap, "qbittorrent" | "tautulli" | "
   docker: DockerDetail;
   truenas: TruenasDetail;
   unraid: UnraidDetail;
+  proxmox: ProxmoxDetail;
   sonarr: ArrDetail;
   radarr: ArrDetail;
   qbittorrent: QbittorrentDetail;
@@ -191,6 +194,11 @@ export const SERVICES: {
     snapshot: (cfg) => getUnraidSnapshot(cfg),
     detail: (cfg) => getUnraidDetail(cfg),
     probe: ({ url, apiKey, allowInsecureTls }) => probeUnraid({ url, apiKey, allowInsecureTls }),
+  },
+  proxmox: {
+    snapshot: (cfg) => getProxmoxSnapshot(cfg),
+    detail: (cfg) => getProxmoxDetail(cfg),
+    probe: ({ url, username, apiKey, allowInsecureTls }) => probeProxmox({ url, username, apiKey, allowInsecureTls }),
   },
   unifi: {
     snapshot: (cfg) => getUnifiSnapshot(cfg),

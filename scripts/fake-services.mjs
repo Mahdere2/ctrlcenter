@@ -2198,6 +2198,7 @@ export function fakeIntegrations(base) {
     row("docker", "docker", "Compose box", { portsHost: "compose.home.lan" }),
     row("truenas", "truenas", "", key),
     row("unraid", "unraid", "", key),
+    row("proxmox", "proxmox", "", { username: PROXMOX_TOKEN, apiKey: FAKE_KEY }),
     row("adguard", "adguard", "", login),
     row("npm", "npm", "", login),
     row("unifi", "unifi", "", login),

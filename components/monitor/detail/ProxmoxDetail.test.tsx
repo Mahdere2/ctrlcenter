@@ -1,0 +1,143 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ProxmoxDetail as ProxmoxDetailData, ProxmoxGuest } from "@/lib/services/proxmox";
+import { MonitorIntegrationContext } from "../actions";
+import ProxmoxDetail from "./ProxmoxDetail";
+
+// Proxmox VE's page (#651): the cluster, its nodes, storages, backups,
+// failed tasks and guests, and what it couldn't read said as that.
+
+const GB = 1024 ** 3;
+const guest = (vmid: number, name: string, over: Partial<ProxmoxGuest> = {}): ProxmoxGuest => ({
+  id: `qemu/${vmid}`,
+  vmid,
+  kind: "qemu",
+  name,
+  node: "pve1",
+  status: "running",
+  running: true,
+  cpu: 0.12,
+  cpus: 4,
+  mem: 2 * GB,
+  maxmem: 8 * GB,
+  uptime: 3 * 86_400,
+  ha: null,
+  ...over,
+});
+
+const data = (over: Partial<ProxmoxDetailData> = {}): ProxmoxDetailData => ({
+  cluster: { name: "homelab", quorate: true, standalone: false, local: "pve1" },
+  nodes: [
+    { name: "pve1", online: true, cpu: 0.2, cpus: 16, mem: 64 * GB, maxmem: 128 * GB, uptime: 41 * 86_400 },
+    { name: "pve2", online: true, cpu: 0.4, cpus: 8, mem: 16 * GB, maxmem: 64 * GB, uptime: 41 * 86_400 },
+  ],
+  guests: { running: 2, total: 3, vms: 2, vmsRunning: 1, containers: 1, containersRunning: 1, templates: 1 },
+  haErrors: [],
+  storages: [
+    { key: "local-zfs@pve2", name: "local-zfs", node: "pve2", shared: false, type: "zfspool", status: "available", used: 860e9, size: 1e12, usedRatio: 0.86 },
+    { key: "nas", name: "nas", node: null, shared: true, type: "nfs", status: "available", used: 7.2e12, size: 10e12, usedRatio: 0.72 },
+    { key: "iso@pve1", name: "iso", node: "pve1", shared: false, type: "cifs", status: "unknown", used: null, size: null, usedRatio: null },
+  ],
+  storageCount: 3,
+  backups: [
+    { key: "node:pve2", node: "pve2", vmid: null, guest: null, at: null, outcome: "failed", status: "job errors" },
+    { key: "node:pve1", node: "pve1", vmid: null, guest: null, at: null, outcome: "warnings", status: "WARNINGS: 1" },
+  ],
+  guestList: [guest(101, "web"), guest(102, "windows-11", { running: false, status: "stopped" }), guest(200, "dns", { kind: "lxc", id: "lxc/200", ha: "started" })],
+  failedTasks: [
+    { upid: "u1", node: "pve2", type: "vzdump", id: "", guest: null, status: "job errors", user: "root@pam", at: null },
+    { upid: "u2", node: "pve1", type: "qmstart", id: "102", guest: "windows-11", status: "start failed: QEMU exited with code 1", user: "root@pam", at: null },
+  ],
+  versions: { pve1: "9.1.4", pve2: "9.0.11" },
+  ...over,
+});
+
+const mount = (d: ProxmoxDetailData) =>
+  render(
+    <MonitorIntegrationContext.Provider value="pve">
+      <ProxmoxDetail data={d} />
+    </MonitorIntegrationContext.Provider>
+  );
+const section = (name: string) => screen.getByRole("region", { name });
+
+describe("ProxmoxDetail (#651)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("names the first problem at the top, and lists the failed backup and task", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data());
+    expect(screen.getByText("Backup on pve2 failed")).toBeTruthy();
+    expect(screen.getByText("1 failed")).toBeTruthy();
+    const backups = within(section("Backups"));
+    expect(within(backups.getByText("Backup job on pve2").closest("li")!).getByText("Failed")).toBeTruthy();
+    // Warnings aren't a failure.
+    expect(within(backups.getByText("Backup job on pve1").closest("li")!).getByText("Warnings")).toBeTruthy();
+    // The failed backup isn't listed again among the other tasks.
+    const tasks = within(section("Failed tasks"));
+    expect(tasks.getByText("VM start: windows-11 (102)")).toBeTruthy();
+    expect(tasks.queryByText(/^Backup/)).toBeNull();
+  });
+
+  it("lists each node with its version, each storage the fullest first, and the guests", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data());
+    const nodes = within(section("Nodes"));
+    expect(nodes.getByText("Cluster homelab: quorate.")).toBeTruthy();
+    expect(nodes.getByText(/^Proxmox VE 9\.0\.11 · up/)).toBeTruthy();
+    const storage = within(section("Storage"));
+    expect(storage.getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent)).toEqual(["local-zfs on pve2", "nas", "iso on pve1"]);
+    expect(storage.getByText("cifs · No space reported (Proxmox VE says unknown)")).toBeTruthy();
+    const guests = within(section("VMs and containers"));
+    expect(guests.getByText("2 VMs, 1 container; 1 template not counted. Running first, by name.")).toBeTruthy();
+    expect(within(guests.getByText("dns").closest("li")!).getByText("HA")).toBeTruthy();
+    expect(within(guests.getByText("windows-11").closest("li")!).getByText("Stopped")).toBeTruthy();
+  });
+
+  it("shows a long list's first rows, and the rest on asking", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const many = Array.from({ length: 40 }, (_, i) => guest(100 + i, `vm-${i}`));
+    mount(data({ guestList: many, guests: { running: 40, total: 40, vms: 40, vmsRunning: 40, containers: 0, containersRunning: 0, templates: 0 } }));
+    const guests = within(section("VMs and containers"));
+    expect(guests.getAllByRole("listitem")).toHaveLength(25);
+    await userEvent.click(guests.getByRole("button", { name: "Show all 40" }));
+    expect(guests.getAllByRole("listitem")).toHaveLength(40);
+  });
+
+  it("says what the token can't read, rather than none", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(
+      data({
+        cluster: { name: null, quorate: null, standalone: null, local: null },
+        guests: { running: 0, total: 0, vms: 0, vmsRunning: 0, containers: 0, containersRunning: 0, templates: 0 },
+        guestList: [],
+        backups: [],
+        failedTasks: [],
+        unread: ["cluster", "guests"],
+        refused: {
+          cluster: "The token can't read the cluster's status: give it PVEAuditor",
+          guests: "The token can't read the VMs and containers: give it PVEAuditor",
+          nodes: "The token can't read the nodes' tasks: give it PVEAuditor",
+        },
+      })
+    );
+    expect(screen.getByText("The token can't read its status")).toBeTruthy();
+    expect(within(section("VMs and containers")).getByText("The token can't read the VMs and containers: give it PVEAuditor.")).toBeTruthy();
+    expect(within(section("Backups")).getByText("The token can't read the nodes' tasks: give it PVEAuditor.")).toBeTruthy();
+    expect(screen.queryByText("No VMs or containers yet.")).toBeNull();
+  });
+
+  it("says an offline node's backups weren't read, and a node on its own", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(
+      data({
+        cluster: { name: null, quorate: null, standalone: true, local: "pve" },
+        nodes: [{ name: "pve", online: true, cpu: 0.1, cpus: 4, mem: GB, maxmem: 8 * GB, uptime: 60 }],
+        backups: [],
+      })
+    );
+    expect(screen.getByText("Single node")).toBeTruthy();
+    expect(within(section("Nodes")).getByText("A single node, not in a cluster.")).toBeTruthy();
+    expect(within(section("Backups")).getByText("No backups in the last 14 days.")).toBeTruthy();
+  });
+});

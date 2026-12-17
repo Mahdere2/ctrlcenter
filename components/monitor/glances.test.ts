@@ -395,3 +395,53 @@ describe("Unraid's glance", () => {
     });
   });
 });
+
+// #651: a red card says why, its headline (the guests running) isn't drawn
+// red for a trouble that isn't it, and a visitor sees no name.
+describe("Proxmox VE's glance", () => {
+  const node = (name: string, online: boolean | null, cpu = 0.2) => ({ name, online, cpu, cpus: 8, mem: 8, maxmem: 32, uptime: 60 });
+  const snap = (over: Record<string, unknown> = {}) =>
+    ({
+      cluster: { name: "homelab", quorate: true, standalone: false, local: "pve1" },
+      nodes: [node("pve1", true), node("pve2", true, 0.4)],
+      guests: { running: 14, total: 20, vms: 9, vmsRunning: 7, containers: 11, containersRunning: 7, templates: 2 },
+      haErrors: [],
+      storages: [{ key: "nas", name: "nas", node: null, shared: true, type: "nfs", status: "available", used: 72, size: 100, usedRatio: 0.72 }],
+      storageCount: 1,
+      backups: [],
+      ...over,
+    }) as Parameters<typeof GLANCES.proxmox>[0];
+
+  it("shows the guests running, the nodes and what they're using", () => {
+    expect(GLANCES.proxmox(snap(), NOW)).toEqual({
+      center: "14",
+      caption: "guests running",
+      alert: false,
+      trouble: undefined,
+      lines: ["2 nodes online", "CPU 30% · memory 25%", "14 of 20 guests running"],
+    });
+  });
+
+  it("leads with what's wrong, without drawing the count red", () => {
+    const g = GLANCES.proxmox(
+      snap({
+        nodes: [node("pve1", true), node("pve2", false)],
+        backups: [{ key: "node:pve1", node: "pve1", vmid: null, guest: null, at: 1, outcome: "failed", status: "job errors" }],
+      }),
+      NOW
+    );
+    expect(g).toMatchObject({ center: "14", alert: true, calm: true, trouble: "Node pve2 is offline, and the last backup on pve1 failed" });
+    expect(g.lines).toEqual(["pve2 is offline", "Backup on pve1 failed", "1 of 2 nodes online"]);
+  });
+
+  it("says nothing of the guests while the token can't read them", () => {
+    const g = GLANCES.proxmox(snap({ unread: ["guests"], refused: { guests: "x" }, guests: { running: 0, total: 0, vms: 0, vmsRunning: 0, containers: 0, containersRunning: 0, templates: 0 } }), NOW);
+    expect(g.center).toBe("–");
+    expect(g.lines).toContain("The token can't read the guests");
+  });
+
+  it("gives a visitor counts, and no node's or guest's name", () => {
+    const g = PUBLIC_GLANCES.proxmox(snap({ nodes: [node("pve1", true), node("pve2", false)] }), NOW);
+    expect(g).toEqual({ center: "14", caption: "guests running", alert: true, calm: true, lines: ["1 problem", "1 of 2 nodes online", "14 of 20 guests running"] });
+  });
+});

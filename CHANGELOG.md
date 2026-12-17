@@ -46,6 +46,19 @@ here.
   are allowed, start, stop and restart its containers from its page or the
   search. It's built from Unraid's documentation and published API schema,
   and hasn't yet been tried against a running Unraid. (#1133)
+- **Proxmox VE as a full integration**: connect Proxmox VE 8 or later with
+  an API token given the PVEAuditor role, which reads everything and
+  changes nothing. Its card shows how many guests are running, and its page
+  the cluster's quorum, each node's CPU, memory, uptime and version, each
+  storage's space (a shared one once), the last backup of each job and
+  guest, the other tasks that failed lately, and every VM and LXC
+  container. The card turns red, and says why, when the cluster loses
+  quorum, a node is offline, a guest is in the HA manager's error state, a
+  storage is over 90% full, or the last backup of a job or a guest failed,
+  and each of those can send you an alert. A guest you've stopped isn't a
+  problem. CtrlCenter only reads it: it starts and stops nothing. It's
+  built from Proxmox VE's documentation and published API schema, and
+  hasn't yet been tried against a running Proxmox VE. (#651)
 - **Connect a service links to how to connect it.** Once a service is
   picked, the Connection section links "How to connect Sonarr" to that
   service's page in the documentation, which says where to find its address

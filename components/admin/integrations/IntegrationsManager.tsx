@@ -724,7 +724,8 @@ export default function IntegrationsManager({
                 )}
               </>
             ) : meta.keyUserHint ? (
-              // The key and the user it belongs to (TrueNAS, #230).
+              // The key and the user it belongs to (TrueNAS, #230), or a
+              // token's secret and its ID (Proxmox VE, #651).
               <div className="grid gap-4 @[520px]:grid-cols-2">
                 <SecretField
                   ref={secretInput}
@@ -735,11 +736,11 @@ export default function IntegrationsManager({
                   onChange={(apiKey) => set({ ...draft, apiKey })}
                 />
                 <TextField
-                  label="Key's user"
+                  label={meta.keyUserLabel ?? "Key's user"}
                   autoComplete="off"
                   autoCapitalize="off"
                   spellCheck={false}
-                  placeholder="truenas_admin"
+                  placeholder={meta.keyUserPlaceholder ?? "truenas_admin"}
                   hint={meta.keyUserHint}
                   value={draft.username}
                   onChange={(e) => set({ ...draft, username: e.target.value })}

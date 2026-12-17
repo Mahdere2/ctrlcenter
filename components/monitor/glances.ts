@@ -19,6 +19,7 @@ import { guardVerdict } from "@/lib/vpn-guard";
 import { daysBetween, localZone } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
 import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
+import { clusterUse, proxmoxProblemList, proxmoxTrouble } from "@/lib/services/proxmox-health";
 
 // A service's tile visual — chosen so it always means something:
 //   spark    — a line sparkline over a per-unit series (AdGuard query volume)
@@ -385,6 +386,7 @@ export const GLANCES: {
     };
   },
   unraid: unraidGlance,
+  proxmox: proxmoxGlance,
   portainer: (d) => {
     const { running, stopped, unhealthy, total } = d.totals;
     return {
@@ -487,6 +489,47 @@ function unraidGlance(d: ServiceSnapshotMap["unraid"]): Glance {
     alert,
     ...(alert && !headlineIsTrouble ? { calm: true } : {}),
     trouble: unraidTrouble(d),
+    lines,
+  };
+}
+
+// A Proxmox VE cluster's nodes in a line: "3 nodes online", "2 of 3 nodes
+// online", or a node on its own.
+function proxmoxNodesLine(d: ServiceSnapshotMap["proxmox"]): string {
+  const online = d.nodes.filter((n) => n.online === true).length;
+  const total = d.nodes.length;
+  if (d.cluster.standalone === true && total === 1) return online === 1 ? "A single node, online" : "A single node";
+  return online === total ? `${plural(total, "node")} online` : `${online} of ${plural(total, "node")} online`;
+}
+
+// A Proxmox VE cluster (#651): the guests running, its lines led by what's
+// wrong when anything is (a red card says why), then the nodes, the CPU and
+// memory in use and the fullest storage. The headline is a count, never the
+// trouble, so a red card's is `calm`: a wall's view doesn't show "14
+// running" in red. Nothing is said of the guests while the token can't
+// read them.
+function proxmoxGlance(d: ServiceSnapshotMap["proxmox"]): Glance {
+  const problems = proxmoxProblemList(d);
+  const g = d.guests;
+  const unread = d.unread?.includes("guests") === true;
+  const use = clusterUse(d.nodes);
+  const fullest = d.storages.find((s) => s.usedRatio !== null);
+  const lines = [
+    ...problems.map((p) => p.line),
+    proxmoxNodesLine(d),
+    use.cpu !== null && use.mem !== null ? `CPU ${Math.round(use.cpu * 100)}% · memory ${Math.round(use.mem * 100)}%` : null,
+    unread ? (d.refused?.guests ? "The token can't read the guests" : "Guests not read") : `${g.running} of ${plural(g.total, "guest")} running`,
+    fullest ? `Fullest storage ${Math.round((fullest.usedRatio ?? 0) * 100)}%` : null,
+  ]
+    .filter((x): x is string => Boolean(x))
+    .map(line)
+    .slice(0, 3);
+  return {
+    center: unread ? "–" : String(g.running),
+    caption: "guests running",
+    alert: problems.length > 0,
+    ...(problems.length > 0 ? { calm: true } : {}),
+    trouble: proxmoxTrouble(d),
     lines,
   };
 }
@@ -757,6 +800,24 @@ export const PUBLIC_GLANCES: {
         ...(t.total > 0 ? [`${t.running}/${t.total} containers up`] : []),
         ...(n.alert > 0 ? [plural(n.alert, "alert")] : []),
       ],
+    };
+  },
+  // A visitor sees the guests running, the nodes online and how many
+  // problems there are: no node's, guest's or storage's name.
+  proxmox: (d) => {
+    const g = proxmoxGlance(d);
+    const problems = proxmoxProblemList(d).length;
+    const unread = d.unread?.includes("guests") === true;
+    return {
+      center: g.center,
+      caption: g.caption,
+      alert: g.alert,
+      ...(g.calm ? { calm: true } : {}),
+      lines: [
+        ...(problems > 0 ? [plural(problems, "problem")] : []),
+        proxmoxNodesLine(d),
+        ...(unread ? [] : [`${d.guests.running} of ${plural(d.guests.total, "guest")} running`]),
+      ].slice(0, 3),
     };
   },
   portainer: (d) => {

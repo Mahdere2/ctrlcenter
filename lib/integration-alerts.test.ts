@@ -9,6 +9,7 @@ import type { LiteSnapshot } from "./services/lite";
 import type { TruenasSnapshot } from "./services/truenas";
 import { getUnraidSnapshot, type UnraidContainer, type UnraidDisk, type UnraidNotice, type UnraidSnapshot } from "./services/unraid";
 import { FAKE_KEY, startFakeServices } from "../scripts/fake-services.mjs";
+import type { ProxmoxBackup, ProxmoxNode, ProxmoxSnapshot, ProxmoxStorage } from "./services/proxmox";
 import type { ArrSnapshot } from "./services/arr";
 import type { QbittorrentSnapshot } from "./services/qbittorrent";
 import type { UnifiSnapshot } from "./services/unifi";
@@ -1136,6 +1137,85 @@ describe("checkIntegrationAlerts, the other types", () => {
       } finally {
         await server.close();
       }
+    });
+  });
+
+  // #651: what's already wrong when a switch goes on is sent, as
+  // TrueNAS's and Unraid's is; a guest stopped on purpose says nothing.
+  describe("Proxmox VE (#651)", () => {
+    const pve = config([{ id: "pve", type: "proxmox", url: "https://pve.lan:8006", username: "root@pam!ctrlcenter", apiKey: "k", alertOn: ["quorum", "node", "ha", "storage", "backup"] }]);
+    const node = (name: string, online: boolean | null): ProxmoxNode => ({ name, online, cpu: 0.1, cpus: 4, mem: 1, maxmem: 4, uptime: 60 });
+    const store = (name: string, usedRatio: number | null): ProxmoxStorage => ({ key: name, name, node: null, shared: true, type: "nfs", status: "available", used: usedRatio, size: 1, usedRatio });
+    const backup = (key: string, outcome: ProxmoxBackup["outcome"], status: string): ProxmoxBackup => ({ key, node: "pve2", vmid: null, guest: null, at: 1, outcome, status });
+    const snap = (at: number, over: Partial<ProxmoxSnapshot> = {}): MonitorEntry =>
+      entry<ProxmoxSnapshot>("pve", "proxmox", at, {
+        cluster: { name: "homelab", quorate: true, standalone: false, local: "pve1" },
+        nodes: [node("pve1", true), node("pve2", true)],
+        guests: { running: 2, total: 3, vms: 2, vmsRunning: 1, containers: 1, containersRunning: 1, templates: 0 },
+        haErrors: [],
+        storages: [store("nas", 0.5)],
+        storageCount: 1,
+        backups: [backup("node:pve2", "ok", "OK")],
+        ...over,
+      });
+    const bad: Partial<ProxmoxSnapshot> = {
+      cluster: { name: "homelab", quorate: false, standalone: false, local: "pve1" },
+      nodes: [node("pve1", true), node("pve2", false)],
+      haErrors: [{ vmid: 200, kind: "lxc", name: "dns", node: "pve2" }],
+      storages: [store("nas", 0.93)],
+      backups: [backup("node:pve2", "failed", "job errors")],
+    };
+
+    it("sends what's already wrong when the switches go on, and clears each when it's over", async () => {
+      await checkIntegrationAlerts(pve, [snap(1, bad)]);
+      await checkIntegrationAlerts(pve, [snap(2, bad)]);
+      expect(await sent()).toEqual([
+        "warning: the cluster has lost quorum",
+        "warning: node pve2 is offline",
+        "warning: dns (CT 200) is in HA's error state",
+        "warning: storage nas is 93% full",
+        "warning: the last backup on pve2 failed: job errors",
+      ]);
+      // A storage between the lines holds; under 88% it's over.
+      await checkIntegrationAlerts(pve, [snap(3, { ...bad, storages: [store("nas", 0.89)] })]);
+      expect(await sent()).toEqual([]);
+      await checkIntegrationAlerts(pve, [snap(4)]);
+      expect(await sent()).toEqual([
+        "cleared: the cluster is quorate again",
+        "cleared: node pve2 is back online",
+        "cleared: no longer in HA's error state: dns (CT 200)",
+        "cleared: storage nas is down to 50%",
+        "cleared: a backup on pve2 succeeded",
+      ]);
+    });
+
+    it("keeps a failed backup until one succeeds, though it leaves the window read", async () => {
+      await checkIntegrationAlerts(pve, [snap(1, { backups: [backup("node:pve2", "failed", "job errors")] })]);
+      await checkIntegrationAlerts(pve, [snap(2, { backups: [backup("node:pve2", "failed", "job errors")] })]);
+      expect(await sent()).toEqual(["warning: the last backup on pve2 failed: job errors"]);
+      await checkIntegrationAlerts(pve, [snap(3, { backups: [] })]);
+      expect(await sent()).toEqual([]);
+      // Warnings aren't a failure: it's over.
+      await checkIntegrationAlerts(pve, [snap(4, { backups: [backup("node:pve2", "warnings", "WARNINGS: 1")] })]);
+      expect(await sent()).toEqual(["cleared: a backup on pve2 succeeded"]);
+    });
+
+    it("says nothing of a guest stopped, a node that says neither, or a part it couldn't read", async () => {
+      const quiet: Partial<ProxmoxSnapshot> = {
+        guests: { running: 0, total: 3, vms: 2, vmsRunning: 0, containers: 1, containersRunning: 0, templates: 0 },
+        nodes: [node("pve1", true), node("pve2", null)],
+        cluster: { name: null, quorate: null, standalone: null, local: null },
+        storages: [],
+        unread: ["cluster", "guests", "storages"],
+        refused: { nodes: "The token can't read the nodes' tasks" },
+        backups: [],
+      };
+      for (const at of [1, 2, 3]) await checkIntegrationAlerts(pve, [snap(at, quiet)]);
+      expect(await sent()).toEqual([]);
+      // A node on its own has no quorum to lose.
+      const alone: Partial<ProxmoxSnapshot> = { cluster: { name: null, quorate: null, standalone: true, local: "pve" }, nodes: [node("pve", true)] };
+      for (const at of [4, 5]) await checkIntegrationAlerts(pve, [snap(at, alone)]);
+      expect(await sent()).toEqual([]);
     });
   });
 

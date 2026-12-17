@@ -19,9 +19,9 @@ what's up, and find out what needs you.
 - **Watches them.** Checks each app, keeps 90 days of history on a status
   page, and alerts you by email, Telegram, Discord, ntfy and more.
 - **Reads your services.** A page each, with live numbers and charts, for
-  TrueNAS, Unraid, UniFi, Docker, Portainer, Plex, Jellyfin, Tautulli, Seerr,
-  AdGuard Home, Nginx Proxy Manager, Sonarr, Radarr, qBittorrent and Gluetun. A card
-  each for
+  TrueNAS, Unraid, Proxmox VE, UniFi, Docker, Portainer, Plex, Jellyfin,
+  Tautulli, Seerr, AdGuard Home, Nginx Proxy Manager, Sonarr, Radarr,
+  qBittorrent and Gluetun. A card each for
   <!-- lite-integrations -->**Pi-hole, Uptime Kuma, Speedtest Tracker,
   Glances, Beszel, Scrutiny, Immich, Audiobookshelf, Lidarr, Prowlarr,
   Transmission, Deluge, SABnzbd, NZBGet, Bazarr, Komga, Tdarr, Syncthing,

@@ -1,0 +1,443 @@
+"use client";
+
+import { useState } from "react";
+import type { ProxmoxBackup, ProxmoxDetail as ProxmoxDetailData, ProxmoxGuest, ProxmoxNode, ProxmoxStorage, ProxmoxTask } from "@/lib/services/proxmox";
+import { PROXMOX_BACKUP_DAYS, PROXMOX_FULL, backupOf, clusterUse, guestId, haFailed, proxmoxProblemList, storageFull, storageName } from "@/lib/services/proxmox-health";
+import { formatBytes } from "@/lib/format";
+import { useNow } from "@/components/useNow";
+import { Dot, EmptyRow, GlyphBubble, List, MoreButton, Pill, Row, Section, Stat, StatGrid, UsageBar, ago, useMounted, type Tone } from "../kit";
+import { HistoryCharts } from "../kit/timeline";
+
+// Proxmox VE's page (#651), on the page kit: the cluster and its quorum,
+// each node with its CPU, memory, uptime and version, each storage's
+// space, the last backup of each job and guest, the tasks that failed
+// lately, and every VM and LXC container. Read-only: nothing here starts or
+// stops a guest.
+
+const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
+// Kept on one line: "4.4 TB" broke between its figure and its unit on a
+// phone, "12d 4h" between its parts, "16 CPUs" and "2 GB of 8 GB" too.
+const NBSP = "\u00a0";
+const together = (s: string) => s.replace(/ /g, NBSP);
+// A row's facts, a line breaking after a dot rather than before one.
+const facts = (parts: (string | number | null | false | undefined)[]) => parts.filter((p): p is string => typeof p === "string" && p !== "").join(`${NBSP}· `);
+const bytes = (n: number) => formatBytes(n).replace(" ", NBSP);
+const since = (at: number, now: number) => ago(at, now).replace(" ", NBSP);
+const pct = (r: number) => `${Math.round(r * 100)}%`;
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function uptimeLabel(secs: number): string {
+  const d = Math.floor(secs / 86400);
+  const h = Math.floor((secs % 86400) / 3600);
+  return d > 0 ? `${d}d${NBSP}${h}h` : `${h}h${NBSP}${Math.floor((secs % 3600) / 60)}m`;
+}
+
+// How full a storage is, as a tone: past 90% it's urgent, past 80% it
+// needs a look.
+const fullness = (ratio: number): Tone | undefined => (ratio >= PROXMOX_FULL ? "down" : ratio >= 0.8 ? "warn" : undefined);
+
+// A task's kind in Proxmox VE's own words for it, where it's a common one;
+// else the name it has in Proxmox VE.
+const TASK_WORDS: Record<string, string> = {
+  vzdump: "Backup",
+  qmstart: "VM start",
+  qmstop: "VM stop",
+  qmshutdown: "VM shutdown",
+  qmreboot: "VM reboot",
+  qmigrate: "VM migration",
+  qmrestore: "VM restore",
+  qmclone: "VM clone",
+  vzstart: "CT start",
+  vzstop: "CT stop",
+  vzshutdown: "CT shutdown",
+  vzreboot: "CT reboot",
+  vzmigrate: "CT migration",
+  vzrestore: "CT restore",
+  vzcreate: "CT create",
+  aptupdate: "Package update",
+  srvrestart: "Service restart",
+  startall: "Start all guests",
+  stopall: "Stop all guests",
+};
+
+// The rows shown before "Show all".
+const FIRST = { backups: 8, tasks: 8, storages: 10, guests: 25 };
+
+const OUTCOME: Record<ProxmoxBackup["outcome"], { tone: Tone; label: string }> = {
+  failed: { tone: "down", label: "Failed" },
+  warnings: { tone: "warn", label: "Warnings" },
+  ok: { tone: "up", label: "OK" },
+};
+
+function NodeRow({ node: n, version }: { node: ProxmoxNode; version?: string }) {
+  const tone: Tone = n.online === true ? "up" : n.online === false ? "down" : "muted";
+  const memRatio = n.mem !== null && n.maxmem ? n.mem / n.maxmem : null;
+  return (
+    <Row
+      leading={<GlyphBubble name="server" tone={n.online === false ? "down" : "muted"} />}
+      primary={n.name}
+      title={n.name}
+      secondary={
+        n.online === false
+          ? "Offline: its figures come back with it"
+          : facts([
+              version && `Proxmox VE ${version}`,
+              n.uptime !== null && `up ${uptimeLabel(n.uptime)}`,
+              n.cpus && together(plural(n.cpus, "CPU")),
+              memRatio !== null && n.maxmem && together(`${bytes(n.mem ?? 0)} of ${bytes(n.maxmem)}`),
+            ]) || "No figures"
+      }
+      trailing={<Pill tone={tone}>{n.online === true ? "Online" : n.online === false ? "Offline" : "Unknown"}</Pill>}
+      below={
+        n.online !== false && (n.cpu !== null || memRatio !== null) ? (
+          <div className="grid grid-cols-2 gap-3 text-[11px] text-ink-50">
+            {n.cpu !== null && (
+              <span className="flex flex-col gap-1">
+                <span>CPU {pct(n.cpu)}</span>
+                <UsageBar ratio={n.cpu} className="h-1" />
+              </span>
+            )}
+            {memRatio !== null && (
+              <span className="flex flex-col gap-1">
+                <span>Memory {pct(memRatio)}</span>
+                <UsageBar ratio={memRatio} className="h-1" />
+              </span>
+            )}
+          </div>
+        ) : undefined
+      }
+    />
+  );
+}
+
+function StorageRow({ storage: s }: { storage: ProxmoxStorage }) {
+  const ratio = s.usedRatio;
+  return (
+    <Row
+      leading={<GlyphBubble name="disk" tone={ratio !== null && storageFull(s) ? "down" : "muted"} />}
+      primary={storageName(s)}
+      title={storageName(s)}
+      secondary={facts([
+        s.shared && "Shared",
+        s.type,
+        ratio !== null && s.size !== null && s.used !== null
+          ? together(`${bytes(s.used)} used of ${bytes(s.size)}`)
+          : `No space reported${s.status !== "available" ? ` (Proxmox VE says ${s.status})` : ""}`,
+      ])}
+      trailing={ratio !== null ? <Pill tone={fullness(ratio) ?? "muted"}>{pct(ratio)}</Pill> : undefined}
+      below={ratio !== null ? <UsageBar ratio={ratio} tone={fullness(ratio)} className="h-1" /> : undefined}
+    />
+  );
+}
+
+function GuestRow({ guest: g }: { guest: ProxmoxGuest }) {
+  const failed = haFailed(g);
+  const tone: Tone = failed ? "down" : g.running ? "up" : "muted";
+  const memRatio = g.mem !== null && g.maxmem ? g.mem / g.maxmem : null;
+  return (
+    <Row
+      leading={<Dot tone={tone} />}
+      primary={
+        <>
+          {g.name}
+          {/* A space, not only a margin: a screen reader ran the two together. */}{" "}
+          <span className="ml-1 font-mono text-[12px] text-ink-50">{guestId(g)}</span>
+        </>
+      }
+      title={`${g.name} (${guestId(g)})`}
+      secondary={facts([
+        g.node,
+        g.running && g.cpu !== null && `CPU ${pct(g.cpu)}${g.cpus ? ` of${NBSP}${together(plural(g.cpus, "CPU"))}` : ""}`,
+        g.running && memRatio !== null && g.maxmem && together(`${bytes(g.mem ?? 0)} of ${bytes(g.maxmem)}`),
+        g.running && g.uptime && `up ${uptimeLabel(g.uptime)}`,
+      ])}
+      trailing={
+        <>
+          <Pill tone={g.running ? "up" : "muted"}>{capital(g.status)}</Pill>
+          {g.ha && <Pill tone={failed ? "down" : "info"}>{failed ? "HA error" : "HA"}</Pill>}
+        </>
+      }
+    />
+  );
+}
+
+function BackupRow({ backup: b, now }: { backup: ProxmoxBackup; now: number | null }) {
+  const o = OUTCOME[b.outcome];
+  return (
+    <Row
+      leading={<GlyphBubble name="box" tone={b.outcome === "failed" ? "down" : "muted"} />}
+      primary={b.vmid === null ? `Backup job on ${b.node}` : `Backup ${backupOf(b)}`}
+      secondary={facts([b.vmid !== null && `on ${b.node}`, b.at !== null && now !== null && since(b.at, now), b.outcome !== "ok" && b.status])}
+      trailing={<Pill tone={o.tone}>{o.label}</Pill>}
+    />
+  );
+}
+
+function TaskRow({ task: t, now }: { task: ProxmoxTask; now: number | null }) {
+  const what = TASK_WORDS[t.type] ?? t.type;
+  const of = t.guest ? `${t.guest} (${t.id})` : t.id;
+  return (
+    <Row
+      leading={<GlyphBubble name="error" tone="down" />}
+      primary={of ? `${what}: ${of}` : what}
+      secondary={facts([t.node, t.at !== null && now !== null && since(t.at, now), t.user, t.status])}
+    />
+  );
+}
+
+// A list's first rows, and "Show all" for the rest.
+function Shown<T>({ items, first, render }: { items: readonly T[]; first: number; render: (item: T) => React.ReactNode }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      <List>{(all ? items : items.slice(0, first)).map(render)}</List>
+      {items.length > first && <MoreButton expanded={all} total={items.length} onToggle={() => setAll((v) => !v)} />}
+    </>
+  );
+}
+
+export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
+  const mounted = useMounted();
+  const clockNow = useNow(60_000);
+  const now = mounted ? clockNow : null;
+  const c = data.cluster;
+  const g = data.guests;
+  const refused = data.refused ?? {};
+  const unread = (part: string) => data.unread?.includes(part) === true;
+  const problems = proxmoxProblemList(data);
+  const online = data.nodes.filter((n) => n.online === true);
+  const offline = data.nodes.filter((n) => n.online === false);
+  const use = clusterUse(data.nodes);
+  const fullest = data.storages.find((s) => s.usedRatio !== null) ?? null;
+  const failedBackups = data.backups.filter((b) => b.outcome === "failed");
+  const lastOk = data.backups.filter((b) => b.outcome !== "failed").reduce<number | null>((top, b) => (b.at !== null && (top === null || b.at > top) ? b.at : top), null);
+  // The nodes whose backups and tasks weren't read: offline, or not
+  // answering this time.
+  const unreadBackups = data.nodes.filter((n) => n.online === false || unread(`backups:${n.name}`)).map((n) => n.name);
+  const guestsUnread = unread("guests");
+  const storagesUnread = unread("storages");
+  const tasksRefused = refused.nodes;
+  const guests = data.guestList;
+  const haErrors = data.haErrors.length;
+  const tasks = data.failedTasks.filter((t) => t.type !== "vzdump");
+  // Said under Backups: an offline node can't be asked.
+  const notRead =
+    unreadBackups.length > 0
+      ? `The backups on ${unreadBackups.length > 3 ? plural(unreadBackups.length, "node") : unreadBackups.join(", ")} couldn't be read: ${
+          unreadBackups.every((n) => offline.some((o) => o.name === n)) ? "a node that's offline can't be asked" : "not every node answered"
+        }.`
+      : "";
+  // How the guests are listed.
+  const order = `${haErrors > 0 ? "those in HA's error state first, then the running" : "running first"}, by name`;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <StatGrid six>
+        <Stat
+          label="Cluster"
+          value={c.standalone === true ? "Single node" : c.quorate === true ? "Quorate" : c.quorate === false ? "No quorum" : "—"}
+          tone={c.quorate === false ? "down" : undefined}
+          hint={
+            problems.length > 0 ? (
+              // The first thing wrong, in the status colour, as Unraid's
+              // page does (#1133's try-out).
+              <span className="text-status-down">{problems[0].line}</span>
+            ) : refused.cluster ? (
+              "The token can't read its status"
+            ) : c.standalone === true ? (
+              "Not in a cluster"
+            ) : (
+              c.name ?? undefined
+            )
+          }
+        />
+        <Stat
+          label="Nodes online"
+          value={online.length}
+          unit={`of ${data.nodes.length}`}
+          tone={offline.length > 0 ? "down" : undefined}
+          hint={offline.length > 0 ? `${offline.map((n) => n.name).join(", ")} offline` : online.length === data.nodes.length ? "All online" : "Some don't say"}
+        />
+        <Stat
+          label="Guests running"
+          value={guestsUnread ? "—" : g.running}
+          unit={guestsUnread ? undefined : `of ${g.total}`}
+          tone={haErrors > 0 ? "down" : undefined}
+          hint={
+            refused.guests
+              ? "The token can't read them"
+              : guestsUnread
+                ? "Not read this time"
+                : haErrors > 0
+                  ? `${plural(haErrors, "guest")} in HA's error state`
+                  : g.total === 0
+                    ? "None yet"
+                    : `${g.vmsRunning} of ${plural(g.vms, "VM")} · ${g.containersRunning} of ${plural(g.containers, "container")}`
+          }
+        />
+        <Stat
+          label="Fullest storage"
+          value={fullest ? pct(fullest.usedRatio ?? 0) : "—"}
+          tone={fullest && storageFull(fullest) ? "down" : undefined}
+          hint={
+            refused.storages
+              ? "The token can't read them"
+              : storagesUnread
+                ? "Not read this time"
+                : fullest
+                  ? `${storageName(fullest)}${fullest.size !== null && fullest.used !== null ? ` · ${bytes(Math.max(0, fullest.size - fullest.used))} free` : ""}`
+                  : data.storageCount === 0
+                    ? "None yet"
+                    : "None reports its space"
+          }
+          visual={fullest ? <UsageBar ratio={fullest.usedRatio ?? 0} tone={fullness(fullest.usedRatio ?? 0)} /> : undefined}
+        />
+        <Stat
+          label="Backups"
+          value={tasksRefused ? "—" : failedBackups.length > 0 ? `${failedBackups.length} failed` : data.backups.length > 0 ? "OK" : "None"}
+          tone={failedBackups.length > 0 ? "down" : undefined}
+          hint={
+            tasksRefused
+              ? "The token can't read them"
+              : failedBackups.length > 0
+                ? `${capital(backupOf(failedBackups[0]))}${failedBackups[0].at !== null && now !== null ? `, ${since(failedBackups[0].at, now)}` : ""}`
+                : lastOk !== null && now !== null
+                  ? `Last ${since(lastOk, now)}`
+                  : data.backups.length === 0
+                    ? `None in ${PROXMOX_BACKUP_DAYS} days`
+                    : undefined
+          }
+        />
+        <Stat
+          label="Memory"
+          value={use.mem !== null ? pct(use.mem) : "—"}
+          hint={
+            [use.memUsed !== null && use.memTotal !== null ? `${bytes(use.memUsed)} of ${bytes(use.memTotal)}` : null, use.cpu !== null ? `CPU ${pct(use.cpu)}` : null]
+              .filter(Boolean)
+              .join(" · ") || "Proxmox VE didn't report it"
+          }
+          visual={use.mem !== null ? <UsageBar ratio={use.mem} /> : undefined}
+        />
+      </StatGrid>
+
+      <HistoryCharts
+        charts={[
+          {
+            title: "CPU and memory",
+            metrics: [
+              { key: "cpu", label: "CPU", color: 1, now: use.cpu ?? undefined },
+              { key: "mem", label: "Memory", color: 2, now: use.mem ?? undefined },
+            ],
+            format: (r) => pct(r),
+          },
+          {
+            title: "Guests running",
+            metrics: [{ key: "guests", label: "Running", color: 3, now: guestsUnread ? undefined : g.running }],
+            format: (v) => String(Math.round(v)),
+          },
+        ]}
+      />
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Section
+          title="Backups"
+          count={tasksRefused ? undefined : data.backups.length}
+          description={
+            tasksRefused
+              ? undefined
+              : `The last of each node's job and each guest backed up alone, in the last ${PROXMOX_BACKUP_DAYS} days, the failed first.${notRead ? ` ${notRead}` : ""}`
+          }
+          flush
+        >
+          {tasksRefused ? (
+            <EmptyRow>{tasksRefused}.</EmptyRow>
+          ) : data.backups.length > 0 ? (
+            <Shown items={data.backups} first={FIRST.backups} render={(b) => <BackupRow key={b.key} backup={b} now={now} />} />
+          ) : (
+            <EmptyRow>No backups in the last {PROXMOX_BACKUP_DAYS} days{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
+          )}
+        </Section>
+
+        <Section
+          title="Failed tasks"
+          count={tasksRefused ? undefined : tasks.length}
+          description={tasksRefused ? undefined : `Others that ended in an error in the last ${PROXMOX_BACKUP_DAYS} days, newest first. Backups are under Backups.`}
+          flush
+        >
+          {tasksRefused ? (
+            <EmptyRow>{tasksRefused}.</EmptyRow>
+          ) : tasks.length > 0 ? (
+            <Shown items={tasks} first={FIRST.tasks} render={(t) => <TaskRow key={t.upid || `${t.node}:${t.at}:${t.type}`} task={t} now={now} />} />
+          ) : (
+            <EmptyRow>None{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
+          )}
+        </Section>
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Section
+          title="Nodes"
+          count={data.nodes.length}
+          description={
+            c.standalone === true
+              ? "A single node, not in a cluster."
+              : c.name
+                ? `Cluster ${c.name}: ${c.quorate === false ? "without quorum" : c.quorate === true ? "quorate" : "its quorum unread"}.`
+                : undefined
+          }
+          flush
+        >
+          <List>
+            {data.nodes.map((n) => (
+              <NodeRow key={n.name} node={n} version={data.versions[n.name]} />
+            ))}
+          </List>
+        </Section>
+
+        <Section
+          title="Storage"
+          count={storagesUnread ? undefined : data.storageCount}
+          description={
+            storagesUnread || data.storageCount === 0
+              ? undefined
+              : `Fullest first. A shared storage once, a node's own under its node.${data.storageCount > data.storages.length ? ` The first ${data.storages.length} of ${data.storageCount}.` : ""}`
+          }
+          flush
+        >
+          {refused.storages ? (
+            <EmptyRow>{refused.storages}.</EmptyRow>
+          ) : storagesUnread ? (
+            <EmptyRow>Proxmox VE didn&apos;t list its storages this time.</EmptyRow>
+          ) : data.storages.length > 0 ? (
+            <Shown items={data.storages} first={FIRST.storages} render={(s) => <StorageRow key={s.key} storage={s} />} />
+          ) : (
+            <EmptyRow>No storages.</EmptyRow>
+          )}
+        </Section>
+      </div>
+
+      <Section
+        title="VMs and containers"
+        count={guestsUnread ? undefined : g.total}
+        description={
+          guestsUnread || g.total === 0
+            ? undefined
+            : `${[`${plural(g.vms, "VM")}, ${plural(g.containers, "container")}`, g.templates > 0 ? `${plural(g.templates, "template")} not counted` : null].filter(Boolean).join("; ")}. ${
+                g.total > guests.length ? `The first ${guests.length} of ${g.total}: ${order}` : capital(order)
+              }.`
+        }
+        flush
+      >
+        {refused.guests ? (
+          <EmptyRow>{refused.guests}.</EmptyRow>
+        ) : guestsUnread ? (
+          <EmptyRow>Proxmox VE didn&apos;t list its guests this time.</EmptyRow>
+        ) : guests.length > 0 ? (
+          <Shown items={guests} first={FIRST.guests} render={(x) => <GuestRow key={x.id} guest={x} />} />
+        ) : (
+          <EmptyRow>{g.templates > 0 ? `No VMs or containers yet, only ${plural(g.templates, "template")}.` : "No VMs or containers yet."}</EmptyRow>
+        )}
+      </Section>
+    </div>
+  );
+}

@@ -179,7 +179,7 @@ export function Integrations() {
           </li>
         </ol>
         <P>
-          Connect TrueNAS, Unraid, UniFi, Docker, Portainer, AdGuard Home, Nginx
+          Connect TrueNAS, Unraid, Proxmox VE, UniFi, Docker, Portainer, AdGuard Home, Nginx
           Proxy Manager, Plex, Jellyfin, Tautulli, Seerr, Sonarr, Radarr,
           qBittorrent or Gluetun on the private{" "}
           <A href="/admin/integrations">Integrations</A> page (
@@ -222,7 +222,7 @@ export function Integrations() {
           Everything updates live while the tab is open: every few
           seconds for the busiest services (Plex, Jellyfin, Tautulli,
           qBittorrent), every half a minute for the slower ones (TrueNAS,
-          Unraid, Sonarr, Radarr), and every five minutes for what changes slowly
+          Unraid, Proxmox VE, Sonarr, Radarr), and every five minutes for what changes slowly
           (Scrutiny, Immich, Komga, Changedetection.io, Speedtest Tracker).
         </P>
       </Part>
@@ -260,7 +260,9 @@ export function Integrations() {
           numbers, then the detail. That&apos;s pools, alerts and apps for
           TrueNAS; the array and its space, the parity check, each disk with
           its temperature and errors, the containers, the VMs and the
-          alerts and warnings still unread for Unraid; clients and devices for UniFi; environments and their
+          alerts and warnings still unread for Unraid; the cluster, each
+          node, storage, VM and container, and the backups and tasks that
+          failed for Proxmox VE; clients and devices for UniFi; environments and their
           containers for Portainer; the containers on a Docker host, one
           failing its health check first, for Docker; the query trend and
           most-blocked domains for AdGuard Home; who&apos;s streaming,
@@ -421,6 +423,67 @@ export function Integrations() {
           page starts, stops and restarts Docker containers. The key then
           needs Docker&apos;s update permission as well, or the Admin role.
           The VMs and the array are only ever read.
+        </P>
+      </Part>
+      <Part title="Proxmox VE">
+        <ol className={STEPS_CLASS}>
+          <li>
+            In Proxmox VE, open{" "}
+            <strong>Datacenter → Permissions → API Tokens</strong>, press{" "}
+            <strong>Add</strong>, choose a user (<Code>root@pam</Code>, or
+            one of its own), name the token, and leave{" "}
+            <strong>Privilege Separation</strong> ticked. Copy its{" "}
+            <strong>Token ID</strong> and <strong>Secret</strong>: the secret
+            is shown once.
+          </li>
+          <li>
+            Under <strong>Datacenter → Permissions</strong>, press{" "}
+            <strong>Add → API Token Permission</strong>: path{" "}
+            <Code>/</Code>, the token, and the role{" "}
+            <strong>PVEAuditor</strong>, with <strong>Propagate</strong>{" "}
+            ticked. A user other than <Code>root@pam</Code> needs{" "}
+            <strong>PVEAuditor</strong> on <Code>/</Code> too
+            (<strong>Add → User Permission</strong>), as a separated token
+            may do only what both it and its user may.
+          </li>
+          <li>
+            On <strong>Admin → Integrations</strong>, press{" "}
+            <strong>Connect a service</strong>, choose{" "}
+            <strong>Proxmox VE</strong>, and fill in its address, such as{" "}
+            <Code>https://192.168.1.10:8006</Code>, the{" "}
+            <strong>Token secret</strong> and the <strong>Token ID</strong>,
+            such as <Code>root@pam!ctrlcenter</Code>. Turn on{" "}
+            <strong>Allow self-signed certificate</strong> unless you gave
+            Proxmox VE a certificate of your own.
+          </li>
+          <li>
+            Press <strong>Test connection</strong>, then{" "}
+            <strong>Connect</strong>.
+          </li>
+        </ol>
+        <P>
+          The PVEAuditor role reads everything the page shows and changes
+          nothing: CtrlCenter only ever reads Proxmox VE, and starts or stops
+          nothing. One address reads the whole cluster: any node&apos;s will
+          do. Proxmox VE answers on https, at port 8006, with a certificate
+          it makes itself. A part the token can&apos;t read is left out, and
+          the page and <strong>Test connection</strong> say what it needs,
+          rather than showing none.
+        </P>
+        <P>
+          Its card shows how many guests are running, and turns red, saying
+          why, when the cluster loses quorum, a node goes offline, a guest
+          is in the HA manager&apos;s error state, a storage is over 90%
+          full, or the last backup of a node&apos;s job or a guest failed. A
+          guest you&apos;ve stopped isn&apos;t a problem. Its page lists
+          each node with its CPU, memory, uptime and version, each storage
+          (a shared one once), the last backup of each job and guest and
+          the other tasks that failed in the last two weeks, and every VM
+          and container, the first 200 of a large cluster&apos;s. Its
+          storage isn&apos;t in the deck&apos;s <strong>Storage</strong>{" "}
+          total: a storage Proxmox VE uses is often a TrueNAS or Unraid
+          share counted there already, and two of its own can sit on one
+          disk.
         </P>
       </Part>
       <Part title="Who can see it">
@@ -797,6 +860,15 @@ export function Alerts() {
             Unraid&apos;s API&apos;s lists, so the disk alert says nothing
             of it: it reaches you as Unraid&apos;s own alert (&ldquo;Disk N
             in error state&rdquo;), sent when the notification alert is on.
+          </li>
+          <li>
+            <strong>Proxmox VE:</strong> the cluster loses quorum, a node
+            goes offline, a guest fails under HA (the HA manager puts it in
+            its error state), a storage is over 90% full (cleared under
+            88%), or the last backup of a node&apos;s job or a guest fails
+            (cleared when the next one succeeds). What&apos;s already wrong
+            when you turn a switch on is sent too. A guest you stop yourself
+            says nothing.
           </li>
           <li>
             <strong>Sonarr and Radarr:</strong> one of their health checks

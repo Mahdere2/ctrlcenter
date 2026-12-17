@@ -125,6 +125,18 @@ const SNAPSHOTS: Record<ServiceId, unknown> = {
       complete: true,
     },
   },
+  proxmox: {
+    cluster: { name: L("cluster"), quorate: false, standalone: false, local: L("local") },
+    nodes: [
+      { name: L("node"), online: true, cpu: 0.2, cpus: 8, mem: 1e9, maxmem: 4e9, uptime: 3600 },
+      { name: L("node-2"), online: false, cpu: null, cpus: null, mem: null, maxmem: null, uptime: null },
+    ],
+    guests: { running: 3, total: 5, vms: 2, vmsRunning: 1, containers: 3, containersRunning: 2, templates: 1 },
+    haErrors: [{ vmid: 101, kind: "qemu", name: L("guest"), node: L("node") }],
+    storages: [{ key: L("storage-key"), name: L("storage"), node: L("node"), shared: false, type: L("type"), status: L("status"), used: 95, size: 100, usedRatio: 0.95 }],
+    storageCount: 1,
+    backups: [{ key: L("backup-key"), node: L("node"), vmid: 101, guest: L("guest"), at: NOW, outcome: "failed", status: L("error") }],
+  },
   unifi: {
     internet: { up: true, isp: L("isp"), wanIp: L("wan-ip"), latencyMs: 12 },
     clients: { total: 10, wireless: 7, wired: 3, guests: 1 },

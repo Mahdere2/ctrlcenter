@@ -124,7 +124,7 @@ function integrationPage(id) {
   if (m.credentials === "apiKey") {
     const key = m.keyLabel ?? "API key";
     out.push(`${step++}. **${key}${m.keyOptional ? " (optional)" : ""}:** ${m.keyHint ?? `${m.label}'s ${key}.`}`);
-    if (m.keyUserHint) out.push(`${step++}. **Key's user:** ${m.keyUserHint}`);
+    if (m.keyUserHint) out.push(`${step++}. **${m.keyUserLabel ?? "Key's user"}:** ${m.keyUserHint}`);
   } else if (m.credentials === "userPass") {
     out.push(`${step++}. **${m.usernameLabel ?? "Username"} and password${m.keyOptional ? " (optional)" : ""}:** ${m.signInHint ? options(m.signInHint) : `the sign-in you use for ${m.label}'s own page.`}`);
   } else {
@@ -161,7 +161,7 @@ function integrationPage(id) {
 
   const yaml = [`integrations:`, `  - id: ${id}`, `    type: ${id}`, `    url: "${m.placeholder}"`];
   if (m.credentials === "apiKey") yaml.push(`    apiKey: "\${${variable(id, "KEY")}}"`);
-  if (m.keyUserHint) yaml.push(`    username: truenas_admin`);
+  if (m.keyUserHint) yaml.push(`    username: ${m.keyUserPlaceholder ?? "truenas_admin"}`);
   if (m.credentials === "userPass") yaml.push(`    username: ${m.usernameLabel === "Email" ? "ctrlcenter@example.com" : id === "glances" ? "glances" : "ctrlcenter"}`, `    password: "\${${variable(id, "PASS")}}"`);
   if (m.alertConditions?.length) yaml.push(`    alertOn: [${m.alertConditions.map((c) => c.id).join(", ")}]`);
   out.push("## In config.yaml", "", "```yaml title=\"config.yaml\"", ...yaml, "```", "");

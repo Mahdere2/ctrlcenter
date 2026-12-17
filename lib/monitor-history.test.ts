@@ -43,6 +43,19 @@ describe("metricsOf", () => {
     expect(metricsOf("unraid", unraid(false))).toBeNull();
     // Docker not answering isn't every container down.
     expect(metricsOf("unraid", { ...unraid(true), unread: ["containers"] })).toEqual({ used: 0.72 });
+    // Proxmox VE's CPU (each node's weighed by its CPUs) and memory across
+    // the nodes online, and the guests running (#651).
+    const pve = {
+      nodes: [
+        { name: "pve1", online: true, cpu: 0.5, cpus: 4, mem: 2, maxmem: 8 },
+        { name: "pve2", online: true, cpu: 0.1, cpus: 12, mem: 6, maxmem: 8 },
+        { name: "pve3", online: false, cpu: null, cpus: null, mem: null, maxmem: null },
+      ],
+      guests: { running: 14 },
+    };
+    expect(metricsOf("proxmox", pve)).toEqual({ cpu: 0.2, mem: 0.5, guests: 14 });
+    // Guests the token can't read aren't none running.
+    expect(metricsOf("proxmox", { ...pve, unread: ["guests"] })).toEqual({ cpu: 0.2, mem: 0.5 });
     // A Docker host's containers chart as Portainer's do (#650).
     expect(metricsOf("docker", { totals: { running: 9, stopped: 2, unhealthy: 1, total: 12 }, containers: [] })).toEqual({
       running: 9,

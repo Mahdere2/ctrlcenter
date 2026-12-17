@@ -27,6 +27,8 @@ import { LITE_CATALOG } from "./services/catalog";
 import { listContainerStates, type ContainerState, type PortainerSnapshot } from "./services/portainer";
 import { arrayIssue, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, kindOfName, parityIssue } from "./services/unraid-health";
 import { UNRAID_DISK_CAP, type UnraidDiskKind } from "./services/unraid";
+import { PROXMOX_HA_CAP } from "./services/proxmox";
+import { PROXMOX_FULL_CLEARS, backupOf, guestName, storageFull, storageName } from "./services/proxmox-health";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
 import { activeChannels } from "./alert-channels";
@@ -242,6 +244,110 @@ const UNRAID_READERS: Record<string, Reader<ServiceSnapshotMap["unraid"]>> = {
   },
 };
 
+// A Proxmox VE cluster's conditions (#651), each read from its card's
+// snapshot. What was already wrong when a switch went on is sent, as
+// TrueNAS's and Unraid's are: an offline node, a full storage, a failed
+// backup.
+const PROXMOX_READERS: Record<string, Reader<ServiceSnapshotMap["proxmox"]>> = {
+  // Quorum, as one item. A node on its own has none to lose; while the
+  // token can't read the cluster's status, there's no reading.
+  quorum: (d) => {
+    if (d.cluster.standalone === null) return null;
+    const q = d.cluster.quorate;
+    return {
+      items: new Map<string, ItemReading>(
+        d.cluster.standalone || q === null
+          ? []
+          : [
+              [
+                "quorum",
+                q
+                  ? { bad: false, text: "the cluster is quorate again", fact: { label: "Quorum", value: "Quorate" } }
+                  : { bad: true, text: "the cluster has lost quorum", fact: { label: "Quorum", value: "Lost" } },
+              ],
+            ]
+      ),
+      gone: null,
+    };
+  },
+  // Each node, by its name: offline, or back. One that says neither is
+  // between the two. A node no longer listed was taken out of the cluster.
+  node: (d) => ({
+    items: new Map(
+      d.nodes.map((n): [string, ItemReading] => [
+        n.name,
+        n.online === true
+          ? { bad: false, text: `node ${n.name} is back online`, fact: { label: n.name, value: "Online" } }
+          : n.online === false
+            ? { bad: true, text: `node ${n.name} is offline`, fact: { label: n.name, value: "Offline" } }
+            : "hold",
+      ])
+    ),
+    gone: null,
+  }),
+  // Each guest in HA's error state, by its id; one that leaves it is no
+  // longer listed, which clears it. Past the first PROXMOX_HA_CAP, one not
+  // listed may only have been crowded out.
+  ha: (d) => {
+    if (d.unread?.includes("guests")) return null;
+    return {
+      items: new Map(d.haErrors.map((g): [string, ItemReading] => [String(g.vmid), { bad: true, text: `${guestName(g)} is in HA's error state` }])),
+      gone: (warned) => `no longer in HA's error state: ${warned.replace(/ is in HA's error state$/, "")}`,
+      ...(d.haErrors.length >= PROXMOX_HA_CAP ? { unread: () => true } : {}),
+    };
+  },
+  // Each storage, by its key: over 90% used, or under 88% again; between
+  // the two, or with no space reported, it holds. One no longer listed was
+  // removed. Past the most listed, one not listed may only have been
+  // crowded out.
+  storage: (d) => {
+    if (d.unread?.includes("storages")) return null;
+    return {
+      items: new Map(
+        d.storages.map((s): [string, ItemReading] => {
+          const pct = Math.round((s.usedRatio ?? 0) * 100);
+          return [
+            s.key,
+            s.usedRatio === null
+              ? "hold"
+              : storageFull(s)
+                ? { bad: true, text: `storage ${storageName(s)} is ${pct}% full`, fact: { label: storageName(s), value: `${pct}% used` } }
+                : s.usedRatio < PROXMOX_FULL_CLEARS
+                  ? { bad: false, text: `storage ${storageName(s)} is down to ${pct}%`, fact: { label: storageName(s), value: `${pct}% used` } }
+                  : "hold",
+          ];
+        })
+      ),
+      gone: null,
+      ...(d.storageCount > d.storages.length ? { unread: () => true } : {}),
+    };
+  },
+  // The last backup of each node's job and each guest backed up alone, by
+  // its key: failed, or succeeded (with warnings or none). One not in this
+  // reading isn't news either way (it ran before the window read, on a node
+  // that didn't answer, or past the most listed): it keeps its state until
+  // its next run says, and a failure is cleared only by a backup that
+  // succeeded.
+  backup: (d) => {
+    if (d.refused?.nodes) return null;
+    return {
+      items: new Map(
+        d.backups.map((b): [string, ItemReading] => {
+          const label = b.vmid === null ? `Backup on ${b.node}` : `Backup ${backupOf(b)}`;
+          return [
+            b.key,
+            b.outcome === "failed"
+              ? { bad: true, text: `the last backup ${backupOf(b)} failed: ${b.status}`, fact: { label, value: "Failed" } }
+              : { bad: false, text: `a backup ${backupOf(b)} succeeded`, fact: { label, value: b.outcome === "warnings" ? "Done, with warnings" : "OK" } },
+          ];
+        })
+      ),
+      gone: null,
+      unread: () => true,
+    };
+  },
+};
+
 export const CONDITION_READERS: Readers = {
   ...(Object.fromEntries(LITE_IDS.filter((id) => SERVICE_META[id].alertConditions).map((id) => [id, { [LITE_HEALTH_CONDITION]: liteHealth } as Record<string, Reader<LiteSnapshot>>])) as {
     [K in LiteServiceId]?: Record<string, Reader<LiteSnapshot>>;
@@ -376,6 +482,7 @@ export const CONDITION_READERS: Readers = {
     },
   },
   unraid: UNRAID_READERS,
+  proxmox: PROXMOX_READERS,
   truenas: {
     pool: (d) => ({
       items: new Map(

@@ -11,6 +11,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { ServiceId } from "./services/ids";
+import { clusterUse } from "./services/proxmox-health";
 import { globalSingleton } from "./singleton";
 import { log, errorReason } from "./log";
 
@@ -98,6 +99,15 @@ export function metricsOf(type: ServiceId, data: unknown): Record<string, number
       const totals = d.containerTotals as Record<string, unknown> | undefined;
       const docker = !(Array.isArray(d.unread) && d.unread.includes("containers"));
       return pick({ used: array.usedRatio, containers: docker ? totals?.running : undefined });
+    }
+    case "proxmox": {
+      // The cluster's CPU and memory in use, as shares across the nodes
+      // online, and the guests running: none while the token can't read
+      // them.
+      const use = clusterUse(Array.isArray(d.nodes) ? (d.nodes as Parameters<typeof clusterUse>[0]) : []);
+      const guests = d.guests as Record<string, unknown> | undefined;
+      const read = !(Array.isArray(d.unread) && d.unread.includes("guests"));
+      return pick({ cpu: use.cpu ?? undefined, mem: use.mem ?? undefined, guests: read ? guests?.running : undefined });
     }
     case "seerr":
       return pick({ pending: d.pending, processing: d.processing });

@@ -21,6 +21,7 @@ export const FULL_SERVICE_IDS = [
   "unifi",
   "truenas",
   "unraid",
+  "proxmox",
   "portainer",
   "docker",
   "plex",
@@ -67,8 +68,12 @@ export type ServiceMeta = {
   keyHint?: string;
   keyLabel?: string;
   // An API-key type that also takes the user the key belongs to, beside it
-  // (TrueNAS's sign-in, #230): its field's hint.
+  // (TrueNAS's sign-in, #230): its field's hint. What that field is called
+  // and its example, where they aren't TrueNAS's (Proxmox VE's token ID,
+  // #651).
   keyUserHint?: string;
+  keyUserLabel?: string;
+  keyUserPlaceholder?: string;
   // What a sign-in's name is called, when it isn't a username (Nginx Proxy
   // Manager signs in by email), and a line under the sign-in.
   usernameLabel?: string;
@@ -453,6 +458,57 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
         id: "container",
         label: "A container stops or turns unhealthy",
         hint: "One that was running stops with an error, or one fails its health check. Cleared when it's running and healthy again. One that finishes or is stopped cleanly says nothing.",
+      },
+    ],
+  },
+  proxmox: {
+    label: "Proxmox VE",
+    credentials: "apiKey",
+    intro:
+      "The cluster's quorum and nodes, the VMs and LXC containers, each storage's space and the backups and tasks that failed, read-only, on its page.",
+    urlLabel: "URL",
+    placeholder: "https://192.168.1.10:8006",
+    keyLabel: "Token secret",
+    keyHint:
+      "In Proxmox VE, Datacenter → Permissions → API Tokens → Add, for root@pam or a user of its own, with Privilege Separation ticked, and copy the secret: it's shown once. Then Permissions → Add → API Token Permission: path /, the token, role PVEAuditor, which reads everything and changes nothing. A user other than root@pam needs PVEAuditor on / too.",
+    keyUserLabel: "Token ID",
+    keyUserPlaceholder: "root@pam!ctrlcenter",
+    keyUserHint: "Shown beside the secret when the token is made: its user, ! and its name, such as root@pam!ctrlcenter.",
+    httpWarning:
+      "Proxmox VE answers on https, at port 8006: use its https:// address, with Allow self-signed certificate on if it uses the certificate it made itself.",
+    insecureTls: true,
+    group: "Storage & Containers",
+    tagline: "Virtualization",
+    icon: "proxmox",
+    // Proxmox VE isn't a container: its port names an address (lib/setup.ts).
+    images: [],
+    webPorts: [8006],
+    liveMs: 30_000,
+    alertConditions: [
+      {
+        id: "quorum",
+        label: "The cluster loses quorum",
+        hint: "Too few of its nodes can reach each other for the cluster to make changes. Cleared when it's quorate again. A node on its own has no quorum to lose.",
+      },
+      {
+        id: "node",
+        label: "A node goes offline",
+        hint: "Proxmox VE reports it offline, those already offline when you turn this on included. Cleared when it's back online.",
+      },
+      {
+        id: "ha",
+        label: "A guest fails under HA",
+        hint: "Proxmox VE's HA manager puts a VM or container it manages into its error state, which needs you to step in. Cleared when it leaves it. A guest you stop yourself says nothing.",
+      },
+      {
+        id: "storage",
+        label: "A storage is nearly full",
+        hint: "Over 90% used. Cleared once it's under 88%.",
+      },
+      {
+        id: "backup",
+        label: "A backup fails",
+        hint: "The last backup of a node's job, or of a guest backed up alone, ends in an error, one that failed before you turn this on included. Cleared when the next one succeeds. One that ends with warnings isn't a failure.",
       },
     ],
   },
