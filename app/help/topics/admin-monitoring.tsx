@@ -631,8 +631,12 @@ export function Integrations() {
           just added can take a few minutes to show. The site bar&apos;s
           menu lists it for whoever may open it (on a phone, under{" "}
           <strong>Menu</strong> in the bottom bar), once something feeds
-          it; for anyone else, and for everyone while nothing does, it
-          isn&apos;t there. You can still open it, to be told what it
+          it. While it&apos;s for members, a link to it opened by someone
+          who isn&apos;t signed in asks them to sign in, and comes back to
+          it once they have: the address says there&apos;s a page there,
+          though nothing of what&apos;s on it. For everyone while nothing
+          feeds it, it isn&apos;t there, nor are its posters to anyone who
+          may not open it. You can still open it, to be told what it
           needs.
         </P>
         <P>

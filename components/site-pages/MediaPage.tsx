@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { PublicConfig } from "@/lib/api-auth";
 import { readConfigInternal } from "@/lib/config";
 import { canSeeMedia, mediaOpenTo, readMediaPage, type MediaPage as MediaRows, type MediaRow } from "@/lib/media";
@@ -105,14 +105,20 @@ export default function MediaPage({
 }
 
 // The page for whoever `pub` reads as: the site's own viewer, or a member
-// under View as (#948). Whoever may not open it (anyone while it's off or
-// nothing feeds it, but an admin; a visitor while it's for members) gets
-// the same "not found" as an address that was never there, as the menu
-// doesn't offer it them.
+// under View as (#948). A visitor who isn't signed in, while it's for
+// members and something feeds it, is sent to sign in and back here, as
+// the notifications page sends them: a household's shared link works for
+// whoever signs in, which tells a stranger the page is there (the
+// maintainer's choice, #840). Whoever else may not open it (anyone while
+// it's off or nothing feeds it, but an admin) gets the same "not found" as
+// an address that was never there, as the menu doesn't offer it them.
 export async function MediaRoutePage({ pub, bar }: { pub: PublicConfig; bar: ReactNode }) {
   const { settings, integrations } = await readConfigInternal();
   const open = canSeeMedia(settings.media, pub.viewer);
-  if (!pub.isAdmin && !mediaOpenTo(settings.media, pub.viewer, integrations)) notFound();
+  if (!pub.isAdmin && !mediaOpenTo(settings.media, pub.viewer, integrations)) {
+    if (pub.viewer === null && mediaOpenTo(settings.media, { isAdmin: false }, integrations)) redirect(`/login?next=${encodeURIComponent("/media")}`);
+    notFound();
+  }
   // An admin's page says which integration failed, and why; under View as,
   // the member's doesn't.
   const rows = open ? await readMediaPage(settings.media, integrations, { zone: settings.timezone, admin: pub.isAdmin }) : null;
