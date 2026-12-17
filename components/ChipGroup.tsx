@@ -154,7 +154,13 @@ export function ChipToggles<T extends string>({
                 <path d="M3.5 8.5l3 3 6-7" />
               </svg>
             )}
-            <span className="min-w-0 truncate">{o.label}</span>
+            {/* A name is cut short with "…"; a label made of parts (a
+                calendar's dot, its name and its state) keeps its gaps. */}
+            {typeof o.label === "string" ? (
+              <span className="min-w-0 truncate">{o.label}</span>
+            ) : (
+              <span className="inline-flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap">{o.label}</span>
+            )}
           </button>
         );
       })}
