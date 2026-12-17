@@ -348,8 +348,10 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
   it("doesn't wait for a slow service: the page goes without it this once", async () => {
     setSite({ widgets: [], sections: {}, integrations: [integration("slow", "sonarr", `${SONARR}/slow`)], settings: media("everyone", ["slow"]) });
     stubFetch({ sonarr: () => new Promise(() => {}) });
-    const started = Date.now();
+    // Timed on the real clock: taken on the file's fake one, pinned to NOW,
+    // it was the real clock's lead over NOW, and failed from NOW on.
     vi.useRealTimers();
+    const started = Date.now();
     const data = await loadCalendarPage({ viewer: null }, NOW, { releasesWaitMs: 30 });
     expect(Date.now() - started).toBeLessThan(2_000);
     expect(data.sources.map((s) => s.id)).toEqual(["episodes"]);
