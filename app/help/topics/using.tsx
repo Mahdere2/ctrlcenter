@@ -43,7 +43,8 @@ export function GettingAround() {
         <P>
           The status glance in the dashboard&apos;s header card — the pulse
           dot with <em>Uptime &amp; outages</em> beside it — is the quick
-          way into the <A href="/status">status page</A>.
+          way into the <A href="/status">status page</A>. When something is
+          down it names it, and says since when, as the status page does.
         </P>
       </Part>
     </>

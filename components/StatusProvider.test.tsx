@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { StatusDot, StatusProvider } from "./StatusProvider";
+import { StatusDot, StatusProvider, StatusSummary } from "./StatusProvider";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -74,5 +74,51 @@ describe("a down dot's tooltip", () => {
     dots();
     expect((await screen.findByRole("img", { name: "Not working" })).getAttribute("title")).toBe("Not working · HTTP 200");
     expect(screen.getByRole("img", { name: "Unreachable" }).getAttribute("title")).toBe("Unreachable · Connection refused");
+  });
+});
+
+// The review of #819: the Status page and the wall screen said since when
+// something was down, and a board's own status line, from the same poll,
+// still said only "Old NAS is down".
+describe("a board's status line", () => {
+  const answer = (results: object[]) => vi.stubGlobal("fetch", vi.fn(async () => Response.json({ checkedAt: Date.now(), results })));
+  const APPS = [
+    { id: "plex", name: "Plex" },
+    { id: "nas", name: "Old NAS" },
+  ];
+
+  it("says since when, in the Status page's words", async () => {
+    answer([
+      { id: "plex", up: true, status: 200, ms: 5 },
+      { id: "nas", up: false, status: null, ms: 3, downSince: Date.now() - (2 * 60 + 3) * 60_000 },
+    ]);
+    render(
+      <StatusProvider>
+        <StatusSummary apps={APPS} />
+      </StatusProvider>
+    );
+    const line = await screen.findByRole("link");
+    expect(line.textContent).toMatch(/^Old NAS is down · Down since .+, for 2h 3m/);
+  });
+
+  it("names the one down longest when several are, and says nothing of since when unmarked", async () => {
+    answer([
+      { id: "plex", up: false, status: 502, ms: 5, downSince: Date.now() - 10 * 60_000 },
+      { id: "nas", up: false, status: null, ms: 3, downSince: Date.now() - 65 * 60_000 },
+    ]);
+    const { unmount } = render(
+      <StatusProvider>
+        <StatusSummary apps={APPS} />
+      </StatusProvider>
+    );
+    expect((await screen.findByRole("link")).textContent).toMatch(/^Plex and Old NAS are down · Old NAS has been down longest: since .+, for 1h 5m/);
+    unmount();
+    answer([{ id: "nas", up: false, status: null, ms: 3 }]);
+    render(
+      <StatusProvider>
+        <StatusSummary apps={APPS} />
+      </StatusProvider>
+    );
+    expect((await screen.findByRole("link")).textContent).toMatch(/^Old NAS is down(Uptime|$)/);
   });
 });
