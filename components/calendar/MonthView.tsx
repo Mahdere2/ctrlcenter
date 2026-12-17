@@ -8,6 +8,21 @@ import DayPanel from "./DayPanel";
 import { DayForecast, MoonMark, SourceDot, useCalendar } from "./parts";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// Under the grid (a phone's, a narrow window's), the day picked can be out
+// of sight, or under a phone's bottom bar: it's brought into view, smoothly
+// unless motion is off, on the device or in the site's look. Beside the
+// grid it's in view already.
+function bringIntoView(panel: HTMLElement | null, grid: HTMLElement | null) {
+  if (!panel || !grid) return;
+  const box = panel.getBoundingClientRect();
+  if (box.top < grid.getBoundingClientRect().bottom - 1) return;
+  const bar = document.querySelector("[data-bottom-bar]")?.getBoundingClientRect().height ?? 0;
+  if (box.top >= 0 && box.bottom <= window.innerHeight - bar) return;
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
+  panel.style.scrollMarginBottom = `${bar + 12}px`;
+  panel.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+}
 // How many entries a day's cell names before it counts the rest.
 const CELL_LISTED = 3;
 
@@ -26,6 +41,7 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
   // else the month's first.
   const selected = picked && inMonth(picked) ? picked : inMonth(today) ? today : month;
   const panel = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
 
   const count = (n: number) => (n === 0 ? "" : n === 1 ? ", 1 event" : `, ${n} events`);
   const chip = (e: CalendarEntry) => (
@@ -47,7 +63,7 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="glass-card p-2 sm:p-4">
+      <div ref={grid} className="glass-card p-2 sm:p-4">
         <div role="group" aria-label={formatDay(month, { month: "long", year: "numeric" })} {...rove.props} className="grid grid-cols-7 sm:gap-1">
           {rove.hint}
           {WEEKDAYS.map((d) => (
@@ -77,7 +93,10 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
                     aria-pressed={isSelected}
                     aria-current={isToday ? "date" : undefined}
                     aria-label={`${formatDay(day)}${count(entries.length)}`}
-                    onClick={() => onPick(day)}
+                    onClick={() => {
+                      flushSync(() => onPick(day));
+                      bringIntoView(panel.current, grid.current);
+                    }}
                     suppressHydrationWarning
                     className="flex flex-col items-center justify-center gap-1 rounded-lg -outline-offset-2 disabled:cursor-default max-sm:h-full max-sm:w-full sm:h-7 sm:w-7 sm:rounded-full"
                   >

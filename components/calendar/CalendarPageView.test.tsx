@@ -292,6 +292,48 @@ describe("where the focus goes (#839)", () => {
   });
 });
 
+describe("a day picked in the month, on a phone (#839)", () => {
+  // The grid ends at 400px; the day in full is under it, past a phone's
+  // 844px less its bottom bar.
+  const laidOut = (panelTop: number) => {
+    const rect = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 390, width: 390, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const month = screen.getByRole("group", { name: "December 2026" }).parentElement!;
+    const panel = views().getByRole("heading", { level: 3 }).closest("section")!.parentElement!;
+    month.getBoundingClientRect = () => rect(0, 400);
+    panel.getBoundingClientRect = () => rect(panelTop, 300);
+    const scrolled = vi.fn();
+    panel.scrollIntoView = scrolled;
+    return scrolled;
+  };
+  beforeEach(() => {
+    window.innerHeight = 844;
+    delete document.documentElement.dataset.motion;
+  });
+
+  it("is brought into view when it's out of sight, smoothly unless motion is off", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    let scrolled = laidOut(700);
+    await user.click(screen.getByRole("button", { name: "Friday, December 25, 1 event" }));
+    expect(scrolled).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
+    document.documentElement.dataset.motion = "off";
+    scrolled = laidOut(700);
+    await user.click(screen.getByRole("button", { name: "Monday, December 14" }));
+    expect(scrolled).toHaveBeenCalledWith({ block: "nearest", behavior: "auto" });
+  });
+
+  it("stays put when it's in sight already, or beside the month", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    let scrolled = laidOut(420);
+    await user.click(screen.getByRole("button", { name: "Friday, December 25, 1 event" }));
+    expect(scrolled).not.toHaveBeenCalled();
+    scrolled = laidOut(0);
+    await user.click(screen.getByRole("button", { name: "Monday, December 14" }));
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+});
+
 describe("the sources' chips (#839)", () => {
   it("hides a source's entries everywhere, and remembers it on the device", async () => {
     const user = userEvent.setup();
