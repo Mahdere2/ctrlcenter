@@ -92,6 +92,14 @@ describe("Home Assistant's card", () => {
     expect(one.lines[0]).toBe("Z-Wave needs updating");
   });
 
+  // #651's review: past the list's cap, the repairs at error were counted
+  // as every red one listed, less the critical ones listed.
+  it("counts the red repairs from them all, not the ones listed", () => {
+    const listed = [...Array.from({ length: 60 }, (_, i) => repair("critical", `C${i}`)), ...Array.from({ length: 40 }, (_, i) => repair("error", `E${i}`))];
+    const g = GLANCES.homeassistant(snap({ repairs: listed, repairCounts: { red: 130, amber: 0, critical: 60 } }), NOW);
+    expect(g.lines.slice(0, 2)).toEqual(["60 critical repairs", "70 repairs at error"]);
+  });
+
   // #651's second try-out: while it restarted, the card's dot went green
   // though its last reading had a repair at error.
   it("keeps its last reading's colour while Home Assistant restarts, and says so", () => {

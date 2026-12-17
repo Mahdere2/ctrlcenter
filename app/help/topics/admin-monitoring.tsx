@@ -884,10 +884,13 @@ export function Alerts() {
             itself, 15 for an integration and 30 for an entity, to begin
             with). Each is over once it has stayed gone five minutes, or
             fifteen just after Home Assistant has started, when its
-            integrations raise their repairs again as they set up; the clear
-            says only what it can know (&ldquo;no longer on Home
-            Assistant&apos;s Repairs page&rdquo;, an entity &ldquo;no longer
-            in Home Assistant&rdquo; or &ldquo;available again&rdquo;).
+            integrations raise their repairs again as they set up; after a
+            while it couldn&apos;t be read, that time counts from when it
+            could again. The clear says only what it can know (&ldquo;no
+            longer on Home Assistant&apos;s Repairs page&rdquo;, an entity
+            &ldquo;no longer in Home Assistant&rdquo;, &ldquo;available
+            again&rdquo; or, with no value yet, &ldquo;no longer
+            unavailable, but hasn&apos;t reported a value yet&rdquo;).
             While it starts, stops or runs in recovery or safe mode, nothing
             else is sent or cleared.
           </li>

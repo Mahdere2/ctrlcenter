@@ -5,7 +5,7 @@ import path from "node:path";
 import { configSchema } from "./schema";
 import type { MonitorEntry } from "./monitor";
 import type { HaEntity, HaEntry, HaNotification, HaRepair, HomeAssistantSnapshot } from "./services/homeassistant";
-import { haListed } from "./services/homeassistant";
+import { haEntityNow, haListed } from "./services/homeassistant";
 import { alertStateSaved, resetAlertState } from "./alert-state";
 import {
   CONDITION_READERS,
@@ -31,6 +31,7 @@ vi.mock("./alerts", async (original) => ({
 vi.mock("./services/homeassistant", async (original) => ({
   ...(await original<typeof import("./services/homeassistant")>()),
   haListed: vi.fn(() => null),
+  haEntityNow: vi.fn(() => null),
 }));
 
 const MIN = 60_000;
@@ -124,14 +125,19 @@ describe("Home Assistant's conditions", () => {
   });
 
   // #651's second try-out: entities gone at a restart read "no longer
-  // unavailable".
-  it("says an entity gone from Home Assistant is, not that it's available", () => {
+  // unavailable". And #651's review: one unknown now isn't available.
+  it("says an entity gone from Home Assistant is, not that it's available, nor one without a value yet", () => {
     const r = read("unavailable", snap({ unavailable: [gone("sensor.garage", "Garage door")], entities: { total: 100, unavailable: 1, unknown: 0 } }), ctx())!;
     expect(r.holdMs).toBe(30 * MIN);
-    vi.mocked(haListed).mockReturnValueOnce(false);
-    expect(r.gone!("Garage door is unavailable", "sensor.garage")).toBe("Garage door is no longer in Home Assistant");
-    vi.mocked(haListed).mockReturnValueOnce(true);
-    expect(r.gone!("Garage door is unavailable", "sensor.garage")).toBe("Garage door is available again");
+    const said = (now: ReturnType<typeof haEntityNow>) => {
+      vi.mocked(haEntityNow).mockReturnValueOnce(now);
+      return r.gone!("Garage door is unavailable", "sensor.garage");
+    };
+    expect(said("absent")).toBe("Garage door is no longer in Home Assistant");
+    expect(said("reporting")).toBe("Garage door is available again");
+    expect(said("unknown")).toBe("Garage door is no longer unavailable, but hasn't reported a value yet");
+    expect(said(null)).toBe("Garage door is no longer listed as unavailable");
+    expect(vi.mocked(haEntityNow)).toHaveBeenLastCalledWith("ha", "sensor.garage");
   });
 
   it("waits before a clear, longer just after Home Assistant has started", () => {
@@ -186,6 +192,25 @@ describe("evaluateHealth, for a condition that waits before it clears", () => {
     expect(step([], t0 + 7 * MIN)).toEqual([]);
     expect(step([], t0 + 8 * MIN)).toEqual(["cleared: gone: a"]);
   });
+
+  // #651's review: gone at the last reading before a gap (it restarted,
+  // or couldn't be read), and cleared at the first after it.
+  it("counts the wait from when the service is back, after a gap without readings", () => {
+    const t0 = 1_000_000;
+    let book = new Map<string, HealthState>();
+    const step = (items: [string, boolean][], at: number, goneFrom?: number) => {
+      const out = evaluateHealth(book, [{ integration: "ha", condition: "repair", reading: { ...reading(items), goneFrom } }], 3, at);
+      book = out.next;
+      return out.events.map((e) => `${e.type}: ${e.detail}`);
+    };
+    expect(step([["a", true]], t0, t0 - 60 * MIN)).toEqual(["warning: a"]);
+    expect(step([], t0 + MIN, t0 - 60 * MIN)).toEqual([]);
+    // Twenty minutes without a reading; back, running again since now.
+    const back = t0 + 21 * MIN;
+    expect(step([], back, back)).toEqual([]);
+    expect(step([], back + 4 * MIN, back)).toEqual([]);
+    expect(step([], back + 5 * MIN, back)).toEqual(["cleared: gone: a"]);
+  });
 });
 
 describe("mergeEvents, for Home Assistant's repairs", () => {
@@ -229,6 +254,7 @@ describe("Home Assistant's alerts, sent", () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "ctrl-ha-alerts-"));
     vi.stubEnv("CONFIG_PATH", path.join(dir, "config.yaml"));
     vi.mocked(haListed).mockReturnValue(null);
+    vi.mocked(haEntityNow).mockReturnValue(null);
     await sent();
   });
   afterEach(async () => {
@@ -274,6 +300,27 @@ describe("Home Assistant's alerts, sent", () => {
     await checkIntegrationAlerts(cfg, [at(snap({ runningSince: restarted }), 4)], restarted + 6 * MIN);
     await checkIntegrationAlerts(cfg, [at(there(restarted), 5)], restarted + 7 * MIN);
     expect(await sent()).toEqual([]);
+  });
+
+  // #651's review: gone at the reading before Home Assistant couldn't be
+  // read for a while, a repair cleared at the first reading after, though
+  // it hadn't yet had the time to be raised again.
+  it("doesn't clear a repair at the first reading after a gap", async () => {
+    const cfg = config(["repair"]);
+    const t0 = Date.now();
+    const there = snap({ repairs: [repair("z/1", "Z-Wave needs updating", "critical")], repairCounts: { red: 1, amber: 0 }, runningSince: t0 - 60 * MIN });
+    await checkIntegrationAlerts(cfg, [at(there, 1)], t0);
+    expect(await sent()).toEqual(["warning: Repair (critical): Z-Wave needs updating"]);
+    await checkIntegrationAlerts(cfg, [at(snap({ runningSince: t0 - 60 * MIN }), 2)], t0 + MIN);
+    for (let i = 0; i < 20; i++) await checkIntegrationAlerts(cfg, [at(null, 3 + i, "Connection refused")], t0 + (2 + i) * MIN);
+    // Back: running as itself again since this reading, which the client
+    // says (its run starts afresh after a reading that failed).
+    const back = t0 + 25 * MIN;
+    await checkIntegrationAlerts(cfg, [at(snap({ runningSince: back }), 30)], back);
+    await checkIntegrationAlerts(cfg, [at(snap({ runningSince: back }), 31)], back + 10 * MIN);
+    expect(await sent()).toEqual([]);
+    await checkIntegrationAlerts(cfg, [at(snap({ runningSince: back }), 32)], back + 15 * MIN);
+    expect(await sent()).toEqual(["cleared: no longer on Home Assistant's Repairs page: Z-Wave needs updating"]);
   });
 
   // #651's second try-out: recovery mode, safe mode and a refused token
@@ -330,7 +377,7 @@ describe("Home Assistant's alerts, sent", () => {
     expect(await sent()).toEqual([]);
     await checkIntegrationAlerts(cfg, [at(out, 3)], t0 + 10 * MIN);
     expect(await sent()).toEqual(["warning: Garage door is unavailable"]);
-    vi.mocked(haListed).mockReturnValue(true);
+    vi.mocked(haEntityNow).mockReturnValue("reporting");
     await checkIntegrationAlerts(cfg, [at(snap(), 4)], t0 + 11 * MIN);
     await checkIntegrationAlerts(cfg, [at(snap(), 5)], t0 + 17 * MIN);
     expect(await sent()).toEqual(["cleared: Garage door is available again"]);

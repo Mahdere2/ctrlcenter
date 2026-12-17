@@ -139,14 +139,16 @@ export const HELD_CARD: Record<NonNullable<HomeAssistantSnapshot["held"]>, { cap
 // what it counts.
 export function haLead(d: HomeAssistantSnapshot): { line: string; tone: "down" | "warn" }[] {
   const problems = haProblemList(d);
-  const critical = d.repairs.filter((r) => r.severity === "critical");
-  const error = d.repairs.filter((r) => r.severity === "error");
+  // Counted from them all, not the ones listed (#651's review): past the
+  // list's cap, those at error were undercounted.
+  const critical = d.repairCounts.critical ?? d.repairs.filter((r) => r.severity === "critical").length;
+  const error = d.repairCounts.red - critical;
   const red: string[] = [];
-  const one = d.repairCounts.red === 1 ? (critical[0] ?? error[0]) : undefined;
+  const one = d.repairCounts.red === 1 ? d.repairs.find((r) => r.severity !== "warning") : undefined;
   if (one) red.push(fits(one.title, one.severity === "critical" ? "A critical repair needs fixing" : "A repair needs fixing"));
   else {
-    if (critical.length > 0) red.push(`${counted(critical.length, "critical repair")}`);
-    if (error.length > 0) red.push(`${counted(error.length, "repair")} at error`);
+    if (critical > 0) red.push(`${counted(critical, "critical repair")}`);
+    if (error > 0) red.push(`${counted(error, "repair")} at error`);
   }
   red.push(...problems.filter((p) => p.tone === "down").map((p) => p.line));
   const amber = [

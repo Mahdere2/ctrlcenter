@@ -28,7 +28,7 @@ import { listContainerStates, type ContainerState, type PortainerSnapshot } from
 import { arrayIssue, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, kindOfName, parityIssue } from "./services/unraid-health";
 import { UNRAID_DISK_CAP, type UnraidDiskKind } from "./services/unraid";
 import { entryIssue } from "./services/homeassistant-health";
-import { haListed } from "./services/homeassistant";
+import { haEntityNow, haListed } from "./services/homeassistant";
 import { serviceTrouble } from "./service-errors";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
@@ -62,8 +62,12 @@ export type ConditionReading = {
   gone: ((warned: string, item?: string) => string | null) | null;
   // How long an item warned about has to stay gone before it clears, where
   // a reading or two without it says little (Home Assistant's repairs,
-  // raised again as its integrations set up after a restart, #651).
+  // raised again as its integrations set up after a restart, #651), and
+  // the earliest that wait may count from: when the service was last seen
+  // running as itself again. Gone across a gap with no readings (it
+  // restarted, or couldn't be reached), the wait starts once it's back.
   goneAfterMs?: number;
+  goneFrom?: number;
   // What each of `gone`'s clearings opens with ("archived in Unraid: "),
   // said once where several are merged into one message.
   goneLead?: string;
@@ -288,8 +292,8 @@ const goneAfter = (d: ServiceSnapshotMap["homeassistant"], ctx?: ReaderContext) 
   d.runningSince !== undefined && ctx?.now !== undefined && ctx.now - d.runningSince < GONE_AFTER_START_MS ? GONE_AFTER_START_MS : GONE_AFTER_MS;
 // What the latest reading listed, by the integration's id: whether one gone
 // was removed from Home Assistant, or is back to normal.
-const listedNow = (ctx: ReaderContext | undefined, kind: "entity" | "entry", id: string | undefined) =>
-  ctx?.integration.id && id !== undefined ? haListed(ctx.integration.id, kind, id) : null;
+const entryNow = (ctx: ReaderContext | undefined, id: string | undefined) => (ctx?.integration.id && id !== undefined ? haListed(ctx.integration.id, id) : null);
+const entityNow = (ctx: ReaderContext | undefined, id: string | undefined) => (ctx?.integration.id && id !== undefined ? haEntityNow(ctx.integration.id, id) : null);
 // What's held while Home Assistant isn't running as itself, in an alert's words.
 const NOT_RUNNING: Partial<Record<NonNullable<ServiceSnapshotMap["homeassistant"]["held"]>, { text: string; value: string }>> = {
   recovery: { text: "Home Assistant is in recovery mode: its configuration didn't load, so nothing in the home runs or is watched", value: "Recovery mode" },
@@ -327,6 +331,7 @@ const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = 
           gone: (warned) => `${NOT_A_REPAIR}${warned.replace(REPAIR, "")}`,
           goneLead: NOT_A_REPAIR,
           goneAfterMs: goneAfter(d, ctx),
+          goneFrom: d.runningSince,
           atOnce: true,
           ...(d.repairs.length < d.repairCounts.red + d.repairCounts.amber ? { unread: () => true } : {}),
         },
@@ -351,6 +356,7 @@ const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = 
           gone: (warned) => `${NOT_SHOWN}${warned.startsWith(NOTIFICATION) ? warned.slice(NOTIFICATION.length) : warned}`,
           goneLead: NOT_SHOWN,
           goneAfterMs: goneAfter(d, ctx),
+          goneFrom: d.runningSince,
           atOnce: true,
           ...(d.notifications.length < d.notificationCount ? { unread: () => true } : {}),
         },
@@ -370,10 +376,11 @@ const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = 
       ),
       gone: (warned, item) => {
         const name = warned.replace(/ (didn't set up|can't set up, and Home Assistant keeps retrying)\b[\s\S]*$/, "");
-        const there = listedNow(ctx, "entry", item);
+        const there = entryNow(ctx, item);
         return there === false ? `${name} was removed from Home Assistant` : there ? `${name} is no longer failing` : `${name} is no longer failing, or was removed`;
       },
       goneAfterMs: goneAfter(d, ctx),
+      goneFrom: d.runningSince,
       holdMs: (ctx ? alertAfterMinutes(ctx.integration, "integration") : 0) * 60_000,
       ...(failing.length < d.integrations.failed + d.integrations.retrying ? { unread: () => true } : {}),
     };
@@ -391,10 +398,19 @@ const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = 
           items: new Map(d.unavailable.map((x): [string, ItemReading] => [x.id, { bad: true, text: `${x.name}${UNAVAILABLE}`, fact: { label: x.name, value: "Unavailable" } }])),
           gone: (warned, item) => {
             const name = warned.endsWith(UNAVAILABLE) ? warned.slice(0, -UNAVAILABLE.length) : warned;
-            const there = listedNow(ctx, "entity", item);
-            return there === false ? `${name} is no longer in Home Assistant` : there ? `${name} is available again` : `${name} is no longer listed as unavailable`;
+            // Unknown isn't available: it hasn't reported a value yet
+            // (#651's review).
+            const now = entityNow(ctx, item);
+            return now === "absent"
+              ? `${name} is no longer in Home Assistant`
+              : now === "reporting"
+                ? `${name} is available again`
+                : now === "unknown"
+                  ? `${name} is no longer unavailable, but hasn't reported a value yet`
+                  : `${name} is no longer listed as unavailable`;
           },
           goneAfterMs: goneAfter(d, ctx),
+          goneFrom: d.runningSince,
           holdMs: (ctx ? alertAfterMinutes(ctx.integration, "unavailable") : 0) * 60_000,
           ...(d.unavailable.length < d.entities.unavailable ? { unread: () => true } : {}),
         },
@@ -677,7 +693,8 @@ export function evaluateHealth(
       const wait = Math.max(0, reading.goneAfterMs ?? 0);
       if (cur.warned && wait > 0) {
         const goneSince = cur.goneSince ?? now;
-        if (cur.goneSince === undefined || now - goneSince < wait) {
+        const from = Math.max(goneSince, reading.goneFrom ?? goneSince);
+        if (cur.goneSince === undefined || now - from < wait) {
           next.set(key, { ...cur, goneSince });
           continue;
         }

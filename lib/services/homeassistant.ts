@@ -129,10 +129,11 @@ export type HomeAssistantSnapshot = {
   batteries: HaBattery[];
   lowBatteries: number;
   // The Repairs page's issues not ignored, the most severe first, and how
-  // many there are at each tone: critical and error need fixing, warning
-  // is worth a look.
+  // many there are at each tone, of them all: critical and error need
+  // fixing, warning is worth a look. `critical` is how many of the red are
+  // critical, counted past those listed (#651's review).
   repairs: HaRepair[];
-  repairCounts: { red: number; amber: number };
+  repairCounts: { red: number; amber: number; critical?: number };
   notifications: HaNotification[];
   notificationCount: number;
   // The integrations set up (config entries), not counting those turned
@@ -413,7 +414,8 @@ export function mapHaRepairs(raw: unknown, issueTexts: HaTexts = {}, titles: HaT
     })
     .sort((x, y) => SEVERITY_ORDER[x.severity] - SEVERITY_ORDER[y.severity] || (y.at ?? 0) - (x.at ?? 0));
   const red = repairs.filter((r) => r.severity !== "warning").length;
-  return { repairs: repairs.slice(0, HA_LIST_CAP), repairCounts: { red, amber: repairs.length - red } };
+  const critical = repairs.filter((r) => r.severity === "critical").length;
+  return { repairs: repairs.slice(0, HA_LIST_CAP), repairCounts: { red, amber: repairs.length - red, critical } };
 }
 
 // Exported for the unit tests: the notifications it shows
@@ -512,12 +514,12 @@ function partWhy(part: HaPart, e: unknown): string {
 }
 
 // Home Assistant's translations of one kind (category "issues" or
-// "title") for some integrations; none when it won't say, and the names
-// fall back to the domains.
-async function texts(session: HaSession, category: string, domains: string[]): Promise<HaTexts> {
-  if (domains.length === 0) return {};
+// "title") for some integrations, or for every one it has loaded (null);
+// none when it won't say, and the names fall back to the domains.
+async function texts(session: HaSession, category: string, domains: string[] | null): Promise<HaTexts> {
+  if (domains?.length === 0) return {};
   try {
-    const r = await session.call<{ resources?: unknown }>("frontend/get_translations", { language: "en", category, integration: domains });
+    const r = await session.call<{ resources?: unknown }>("frontend/get_translations", { language: "en", category, ...(domains ? { integration: domains } : {}) });
     const out: HaTexts = {};
     for (const [k, v] of Object.entries(obj(r?.resources))) if (typeof v === "string") out[k] = v;
     return out;
@@ -527,9 +529,11 @@ async function texts(session: HaSession, category: string, domains: string[]): P
 }
 
 // The WebSocket API's parts: the repairs, the notifications and the
-// integrations, each on its own, then the names they need.
-// `domains`: the entities' domains, once the states are read, for their names.
-async function readSocket(cfg: HomeAssistantConfig, at: string, domains: Promise<string[]>): Promise<Omit<HaReplies, "config" | "states">> {
+// integrations, each on its own, and the names they need: every loaded
+// integration's, asked with them (the entities' domains are among them, so
+// the states, which can take long on a big home, never hold the session
+// up past its deadline, #651's review), then the repairs' titles.
+async function readSocket(cfg: HomeAssistantConfig, at: string): Promise<Omit<HaReplies, "config" | "states">> {
   let session: HaSession;
   try {
     session = await openHaSession(socketUrl(at), cfg.apiKey, { timeoutMs: 8_000 });
@@ -542,18 +546,16 @@ async function readSocket(cfg: HomeAssistantConfig, at: string, domains: Promise
   }
   try {
     const parts = ["repairs", "notifications", "integrations"] as const;
+    const titlesRead = texts(session, "title", null);
     const settled = await Promise.allSettled(parts.map((p) => session.call<unknown>(PART_COMMAND[p])));
     const got = Object.fromEntries(parts.map((p, i) => [p, settled[i]])) as Record<HaPart, PromiseSettledResult<unknown>>;
     const value = (p: HaPart) => (got[p].status === "fulfilled" ? (got[p] as PromiseFulfilledResult<unknown>).value : undefined);
     const unreadWhy: Partial<Record<HaPart, string>> = {};
     for (const p of parts) if (got[p].status === "rejected") unreadWhy[p] = partWhy(p, (got[p] as PromiseRejectedResult).reason);
-    // The names the repairs and the troubled integrations need.
+    // The repairs' own titles, by the integrations that raised them.
     const issues = Array.isArray(obj(value("repairs")).issues) ? (obj(value("repairs")).issues as unknown[]).map(obj) : [];
-    const entries = (Array.isArray(value("integrations")) ? (value("integrations") as unknown[]) : []).map(obj);
     const repairDomains = [...new Set(issues.map((i) => rawText(i.domain, 80)).filter(Boolean))].slice(0, HA_LIST_CAP);
-    const entryDomains = entries.filter((e) => STATES[rawText(e.state, 40)] !== undefined).map((e) => rawText(e.domain, 80));
-    const named = [...new Set([...repairDomains, ...entryDomains, ...(await domains)].filter(Boolean))].slice(0, 2 * HA_LIST_CAP);
-    const [issueTexts, titles] = await Promise.all([texts(session, "issues", repairDomains), texts(session, "title", named)]);
+    const [issueTexts, titles] = await Promise.all([texts(session, "issues", repairDomains), titlesRead]);
     return {
       repairs: value("repairs"),
       notifications: value("notifications"),
@@ -594,12 +596,7 @@ export async function readHomeAssistantReplies(cfg: HomeAssistantConfig, { ask =
   if (!ask && refused.has(key)) throw new ServiceError(INVALID_TOKEN);
   try {
     const config = await rest(cfg, "/api/config");
-    const statesRead = rest(cfg, "/api/states", HA_STATES_MAX_BYTES, STATES_TIMEOUT_MS);
-    const domains = statesRead.then(
-      (s) => [...new Set((Array.isArray(s.body) ? s.body : []).map((e) => rawText(obj(e).entity_id, 255).split(".")[0]).filter(Boolean))],
-      () => []
-    );
-    const [states, socket] = await Promise.all([statesRead, readSocket(cfg, config.at, domains)]);
+    const [states, socket] = await Promise.all([rest(cfg, "/api/states", HA_STATES_MAX_BYTES, STATES_TIMEOUT_MS), readSocket(cfg, config.at)]);
     refused.delete(key);
     return { config: config.body, states: states.body, ...socket };
   } catch (e) {
@@ -662,9 +659,18 @@ export function mapHomeAssistant(r: HaReplies): HomeAssistantSnapshot {
 // What's kept of each integration's readings between them, by its id, a
 // few at most, in memory (a restart of CtrlCenter starts afresh): since
 // when it has been running as itself, its last such reading, and what that
-// reading listed (every entity and integration entry), so an alert can
-// tell one gone from Home Assistant from one back to normal.
-type Kept = { runningSince: number | null; last: { snapshot: HomeAssistantSnapshot; at: number } | null; entities: Set<string>; entries: Set<string> | null };
+// reading listed (every entity, as it stood, and integration entry), so an
+// alert can tell one gone from Home Assistant from one back to normal.
+// Each is the Home Assistant it was read from, at its address with its
+// token: repointed, what was kept of another is dropped (#651's review).
+export type HaEntityNow = "reporting" | "unknown" | "unavailable";
+type Kept = {
+  target: string;
+  runningSince: number | null;
+  last: { snapshot: HomeAssistantSnapshot; at: number } | null;
+  entities: Map<string, HaEntityNow> | null;
+  entries: Set<string> | null;
+};
 const KEPT_MAX = 16;
 const kept = globalSingleton("__ctrlcenterHaKept", () => new Map<string, Kept>());
 function keep(id: string, k: Kept): void {
@@ -672,18 +678,34 @@ function keep(id: string, k: Kept): void {
   kept.set(id, k);
   while (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value as string);
 }
+// What's kept for an integration, if it's of the Home Assistant read now.
+function keptFor(cfg: HomeAssistantConfig): Kept | undefined {
+  const k = cfg.id ? kept.get(cfg.id) : undefined;
+  if (k && k.target !== refusalOf(cfg)) {
+    kept.delete(cfg.id!);
+    return undefined;
+  }
+  return k;
+}
 
 // For the tests: forget what's kept, as a restart would.
 export function forgetHaReadings(): void {
   kept.clear();
 }
 
-// Whether an entity, or an integration's entry, was in the latest reading of
-// an integration: null when that isn't known.
-export function haListed(integration: string, kind: "entity" | "entry", id: string): boolean | null {
+// Whether an integration's entry was in the latest reading of an
+// integration: null when that isn't known.
+export function haListed(integration: string, id: string): boolean | null {
+  const entries = kept.get(integration)?.entries;
+  return entries ? entries.has(id) : null;
+}
+
+// How an entity stood in the latest reading of an integration, "absent"
+// when it wasn't in it, null when that isn't known.
+export function haEntityNow(integration: string, id: string): HaEntityNow | "absent" | null {
   const k = kept.get(integration);
-  const set = !k ? null : kind === "entity" ? (k.runningSince === null ? null : k.entities) : k.entries;
-  return set ? set.has(id) : null;
+  if (!k?.entities || k.runningSince === null) return null;
+  return k.entities.get(id) ?? "absent";
 }
 
 // How long a carried reading stays shown while Home Assistant restarts.
@@ -696,13 +718,13 @@ export async function getHomeAssistantSnapshot(cfg: HomeAssistantConfig, o: { as
     replies = await readHomeAssistantReplies(cfg, o);
   } catch (e) {
     // Not read: whatever comes next starts its run afresh.
-    const k = cfg.id ? kept.get(cfg.id) : undefined;
+    const k = keptFor(cfg);
     if (k) k.runningSince = null;
     throw e;
   }
   const snapshot = mapHomeAssistant(replies);
   if (!cfg.id) return snapshot;
-  const k = kept.get(cfg.id) ?? { runningSince: null, last: null, entities: new Set<string>(), entries: null };
+  const k: Kept = keptFor(cfg) ?? { target: refusalOf(cfg), runningSince: null, last: null, entities: null, entries: null };
   if (snapshot.held) {
     k.runningSince = null;
     keep(cfg.id, k);
@@ -715,9 +737,16 @@ export async function getHomeAssistantSnapshot(cfg: HomeAssistantConfig, o: { as
     return snapshot;
   }
   k.runningSince ??= now;
-  const listed = (raw: unknown, key: string) => new Set((Array.isArray(raw) ? raw : []).map((x) => rawText(obj(x)[key], 255)).filter(Boolean));
-  k.entities = listed(replies.states, "entity_id");
-  k.entries = snapshot.unread?.includes("integrations") ? null : listed(replies.entries, "entry_id");
+  const entities = new Map<string, HaEntityNow>();
+  for (const raw of Array.isArray(replies.states) ? replies.states : []) {
+    const e = obj(raw);
+    const id = rawText(e.entity_id, 255);
+    if (id) entities.set(id, e.state === "unavailable" ? "unavailable" : e.state === "unknown" ? "unknown" : "reporting");
+  }
+  k.entities = entities;
+  k.entries = snapshot.unread?.includes("integrations")
+    ? null
+    : new Set((Array.isArray(replies.entries) ? replies.entries : []).map((x) => rawText(obj(x).entry_id, 255)).filter(Boolean));
   const out = { ...snapshot, runningSince: k.runningSince };
   k.last = { snapshot: out, at: now };
   keep(cfg.id, k);
