@@ -136,12 +136,20 @@ function Card({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: numb
   return (
     // Its name and what's under it in full on hover, as two lines may cut
     // them short (a card can't be pressed, so there's nothing else to hover
-    // for). A word too long for the card breaks, and the "…" ends it.
-    <article className="flex flex-col gap-2" data-media-card title={[card.name, sub].filter(Boolean).join(" · ")}>
+    // for). On the lines themselves, not the card: a title on the card
+    // became its name, which a screen reader read before the heading's
+    // same words. A word too long for the card breaks, and the "…" ends it.
+    <article className="flex flex-col gap-2" data-media-card>
       <Poster src={card.poster} name={card.name} />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <h3 className="line-clamp-2 text-sm leading-snug font-semibold [overflow-wrap:anywhere]">{card.name}</h3>
-        {sub && <p className="line-clamp-2 text-xs text-ink-70 [overflow-wrap:anywhere]">{sub}</p>}
+        <h3 title={card.name} className="line-clamp-2 text-sm leading-snug font-semibold [overflow-wrap:anywhere]">
+          {card.name}
+        </h3>
+        {sub && (
+          <p title={sub} className="line-clamp-2 text-xs text-ink-70 [overflow-wrap:anywhere]">
+            {sub}
+          </p>
+        )}
         <When card={card} kind={kind} now={now} />
         {/* Where to watch it. */}
         {card.on?.length ? <p className="text-xs text-ink-60">On {card.on.join(" and ")}</p> : null}
