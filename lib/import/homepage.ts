@@ -40,6 +40,7 @@ const WIDGETS: Record<string, ServiceId> = {
   portainer: "portainer",
   truenas: "truenas",
   unraid: "unraid",
+  proxmox: "proxmox",
   unifi: "unifi",
   gluetun: "gluetun",
   // The lighter integrations (#755).
@@ -250,32 +251,37 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
   }
   if (out.integrations.some((i) => i.type === type && i.url === url)) return;
   const byKey = SERVICE_META[type].credentials === "apiKey";
-  // Deluge's web password is its key here; Homepage calls it a password.
-  const key = secretValue(type === "deluge" ? w.password : w.key);
+  // Deluge's web password is its key here; Homepage calls it a password. So
+  // is Proxmox VE's token secret, whose ID Homepage calls the username.
+  const key = secretValue(type === "deluge" || type === "proxmox" ? w.password : w.key);
   const signs = SERVICE_META[type].credentials !== "none" && !SERVICE_META[type].keyOptional;
   const user = secretValue(w.username);
+  // A key's own user, beside it (Proxmox VE's token ID).
+  const keyUser = type === "proxmox" ? user : null;
   const pass = secretValue(w.password);
   if (byKey && !key.value && !key.file && type === "truenas") {
     out.skipped.push({ what: `${service}'s TrueNAS widget`, why: "It signs in with a username and password; CtrlCenter signs in to TrueNAS with an API key." });
     return;
   }
-  const used = byKey ? [key] : [user, pass];
+  const used = byKey ? [key, ...(keyUser ? [keyUser] : [])] : [user, pass];
   const envs = used.flatMap((s) => (s.env ? [s.env] : []));
   const files = used.flatMap((s) => (s.file ? [s.file] : []));
   const notes = [
     ...(envs.length > 0 ? [`Set ${envs.join(" and ")} for CtrlCenter too: it's read the same way.`] : []),
     ...(files.length > 0 ? [`Homepage read ${files.length === 1 ? "a secret" : "its secrets"} from the file ${files.join(" and ")} names: paste ${files.length === 1 ? "it" : "them"} in here.`] : []),
-    ...(byKey && !key.value && !key.file && signs ? ["Add its key."] : []),
+    ...(byKey && !key.value && !key.file && signs ? [type === "proxmox" ? "Add its token's secret." : "Add its key."] : []),
+    ...(keyUser && !keyUser.value && !keyUser.file && !keyUser.env ? ["Add its token ID."] : []),
     ...(!byKey && !user.value && !user.file && signs ? ["Add its sign-in."] : []),
     ...(type === "portainer" && w.env !== undefined ? ["Homepage read one environment; CtrlCenter reads them all."] : []),
     ...(type === "unraid" && [w.pool1, w.pool2, w.pool3, w.pool4].some((p) => p !== undefined) ? ["Homepage showed the pools it named; CtrlCenter shows every disk and pool."] : []),
+    ...(type === "proxmox" && w.node !== undefined ? ["Homepage showed one node; CtrlCenter shows every node."] : []),
   ];
   out.integrations.push({
     ref: "",
     type,
     name: service.toLowerCase() === label.toLowerCase() ? "" : cutText(service, 60),
     url,
-    username: byKey ? "" : user.value,
+    username: byKey ? (keyUser?.value ?? "") : user.value,
     password: byKey ? "" : pass.value,
     apiKey: byKey ? key.value : "",
     ...(notes.length > 0 ? { note: notes.join(" ") } : {}),

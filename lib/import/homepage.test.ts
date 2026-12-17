@@ -175,6 +175,34 @@ describe("Homepage's files (#544)", () => {
     ]);
   });
 
+  // #651: Homepage's Proxmox widget signs in with the token's ID as the
+  // username and its secret as the password.
+  it("brings in a Proxmox widget with its token's ID and secret", () => {
+    const text = `
+- Lab:
+    - Proxmox:
+        href: https://pve.lan:8006
+        widget:
+          type: proxmox
+          url: https://pve.lan:8006
+          username: api@pam!homepage
+          password: "{{HOMEPAGE_VAR_PVE_SECRET}}"
+          node: pve-1
+`;
+    expect(read([{ name: "services.yaml", text }]).integrations).toEqual([
+      expect.objectContaining({
+        type: "proxmox",
+        name: "Proxmox",
+        url: "https://pve.lan:8006",
+        username: "api@pam!homepage",
+        apiKey: "${HOMEPAGE_VAR_PVE_SECRET}",
+        note: "Set HOMEPAGE_VAR_PVE_SECRET for CtrlCenter too: it's read the same way. Homepage showed one node; CtrlCenter shows every node.",
+      }),
+    ]);
+    const bare = text.replace(/ {10}username: .*\n/, "");
+    expect(read([{ name: "services.yaml", text: bare }]).integrations[0].note).toMatch(/Add its token ID\./);
+  });
+
   it("brings in the lighter integrations' widgets in their own terms (#755)", () => {
     const text = `
 - Lab:

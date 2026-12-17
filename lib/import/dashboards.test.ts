@@ -126,6 +126,30 @@ services:
     expect(p.skipped).toEqual([]);
   });
 
+  // #651: Homer's Proxmox card keeps the whole header as its api_token.
+  it("makes a Proxmox VE integration of its Proxmox card, the token's ID apart", () => {
+    const p = read("config.yml", `
+services:
+  - name: Lab
+    items:
+      - name: Proxmox - Node
+        url: https://pve.lan:8006
+        type: Proxmox
+        node: pve1
+        api_token: "PVEAPIToken=root@pam!homer=1b2c3d4e-0000-4000-8000-000000000000"
+`);
+    expect(p.integrations).toEqual([
+      expect.objectContaining({
+        type: "proxmox",
+        name: "Proxmox - Node",
+        url: "https://pve.lan:8006",
+        username: "root@pam!homer",
+        apiKey: "1b2c3d4e-0000-4000-8000-000000000000",
+        note: "Homer's card showed one node; CtrlCenter shows every node.",
+      }),
+    ]);
+  });
+
   it("makes apps of its items, bookmarks of its links, and integrations of its cards", () => {
     const p = read("config.yml", HOMER);
     expect(p.files[0].as).toBe("Homer");

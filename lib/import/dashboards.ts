@@ -2,6 +2,7 @@
 // sections' groups, their links bookmarks, and Homer's smart cards for a
 // service CtrlCenter connects to integrations.
 import { SERVICE_META, type ServiceId } from "../services/ids";
+import { proxmoxToken } from "../services/proxmox";
 import { HTTP_CHECK, UNCHECKED, cutText, groupName, iconFor, isObject, text, webAddress, withRedirects, type ReadContext } from "./common";
 import { emptyItems, type ImportCheck, type ImportItems } from "./types";
 
@@ -76,6 +77,8 @@ const HOMER_CARDS: Record<string, { type: ServiceId; key?: string }> = {
   plex: { type: "plex", key: "token" },
   portainer: { type: "portainer", key: "apikey" },
   truenasscale: { type: "truenas", key: "api_token" },
+  // Its api_token is the whole header: PVEAPIToken=user@realm!name=secret.
+  proxmox: { type: "proxmox", key: "api_token" },
   qbittorrent: { type: "qbittorrent" },
   adguardhome: { type: "adguard" },
 };
@@ -134,15 +137,27 @@ function homerCard(service: string, card: string, item: Record<string, unknown>,
   const url = webAddress(item.endpoint) ?? webAddress(item.url);
   if (!url) return;
   if (out.integrations.some((i) => i.type === known.type && i.url === url)) return;
-  const key = known.key ? text(item[known.key], 500) : "";
+  const given = known.key ? text(item[known.key], 500) : "";
+  // Proxmox VE's token ID and secret, apart.
+  const token = known.type === "proxmox" ? proxmoxToken("", given) : null;
+  const key = token ? token.secret : given;
   const byKey = SERVICE_META[known.type].credentials === "apiKey";
-  const note = byKey && !key ? "Add its key." : !byKey ? "Add its sign-in: Homer's card had none." : "";
+  const note =
+    byKey && !key
+      ? "Add its key."
+      : token && !token.id
+        ? "Add its token ID."
+        : !byKey
+          ? "Add its sign-in: Homer's card had none."
+          : token && item.node !== undefined
+            ? "Homer's card showed one node; CtrlCenter shows every node."
+            : "";
   out.integrations.push({
     ref: "",
     type: known.type,
     name: service.toLowerCase() === label.toLowerCase() ? "" : cutText(service, 60),
     url,
-    username: "",
+    username: token?.id ?? "",
     password: "",
     apiKey: byKey ? key : "",
     ...(note ? { note } : {}),

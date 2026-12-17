@@ -56,9 +56,10 @@ here.
   quorum, a node is offline, a guest is in the HA manager's error state, a
   storage is over 90% full, or the last backup of a job or a guest failed,
   and each of those can send you an alert. A guest you've stopped isn't a
-  problem. CtrlCenter only reads it: it starts and stops nothing. It's
-  built from Proxmox VE's documentation and published API schema, and
-  hasn't yet been tried against a running Proxmox VE. (#651)
+  problem. CtrlCenter only reads it: it starts and stops nothing. Bring
+  it across from Homepage's Proxmox widget or Homer's Proxmox card, token
+  and all. It's built from Proxmox VE's documentation and published API
+  schema, and hasn't yet been tried against a running Proxmox VE. (#651)
 - **Connect a service links to how to connect it.** Once a service is
   picked, the Connection section links "How to connect Sonarr" to that
   service's page in the documentation, which says where to find its address
