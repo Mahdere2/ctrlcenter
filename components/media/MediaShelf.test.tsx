@@ -159,3 +159,22 @@ describe("a row from the keyboard", () => {
     expect(scrollTo).toHaveBeenLastCalledWith({ left: 0 });
   });
 });
+
+describe("what an admin is told of a source", () => {
+  it("names it and why, and links to it with words wide enough to press", () => {
+    render(
+      <MediaShelf
+        title="Recently added"
+        kind="added"
+        empty=""
+        cards={[card({ name: "Conclave" })]}
+        notes={["Plex can't be read just now, so what's new on it isn't here."]}
+        trouble={[{ name: "Plex", line: "Can't reach it: Timed out", href: "/admin/integrations?edit=plex" }]}
+      />
+    );
+    const link = screen.getByRole("link", { name: "Open it in Integrations" });
+    expect(link.getAttribute("href")).toBe("/admin/integrations?edit=plex");
+    expect(link.className).toContain("max-md:min-h-11");
+    expect(link.closest("li")!.textContent).toBe("Plex: Can't reach it: Timed out. Open it in Integrations");
+  });
+});

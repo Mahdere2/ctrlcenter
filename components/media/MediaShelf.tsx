@@ -63,12 +63,14 @@ export default function MediaShelf({
             <div className="text-xs text-ink-60">
               <p id={`${heading}-trouble`}>Only admins see which, and why:</p>
               <ul aria-labelledby={`${heading}-trouble`} className="flex flex-col">
+                {/* The link is the words after it, as wide as a finger at
+                    the least: a short name ("Plex") was 26px wide. */}
                 {trouble.map((t) => (
                   <li key={t.href}>
-                    <Link href={t.href} className="underline underline-offset-2 hover:text-ink-80 max-md:inline-flex max-md:min-h-11 max-md:items-center">
-                      {t.name}
+                    {t.name}: {t.line}.{" "}
+                    <Link href={t.href} className="underline underline-offset-2 hover:text-ink-80 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center">
+                      Open it in Integrations
                     </Link>
-                    : {t.line}.
                   </li>
                 ))}
               </ul>
