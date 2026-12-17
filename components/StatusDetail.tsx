@@ -352,9 +352,13 @@ export default function StatusDetail({
           <Icon icon={app.icon} name={app.name} size={24} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm text-ink-55">
-            {app.subtitle ? `${app.subtitle} · ${host(app.url)}` : host(app.url)}
-          </p>
+          {/* The address is the admin's: to the household "127.0.0.1:9"
+              means nothing (#982), so it gets the subtitle alone. */}
+          {isAdmin ? (
+            <p className="truncate text-sm text-ink-55">{app.subtitle ? `${app.subtitle} · ${host(app.url)}` : host(app.url)}</p>
+          ) : (
+            app.subtitle && <p className="truncate text-sm text-ink-55">{app.subtitle}</p>
+          )}
           <p
             className={`text-sm ${
               live?.maintenance

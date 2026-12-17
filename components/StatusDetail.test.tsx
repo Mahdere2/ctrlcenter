@@ -58,6 +58,18 @@ describe("status detail for the household (#803)", () => {
     expect(screen.queryByText("Check configuration")).toBeNull();
     expect(screen.queryByText("200-399")).toBeNull();
   });
+
+  // #982: "Backups · 127.0.0.1:9" meant nothing to a member.
+  it("gives the household the subtitle alone, and the admin the address beside it", () => {
+    const app = { id: "old-nas", name: "Old NAS", icon: "", subtitle: "Backups", url: "http://127.0.0.1:9" };
+    const check = { type: "http" as const, port: null, expectStatus: "" };
+    const { unmount } = render(<StatusDetail app={app} check={check} defaultRange="d1" isAdmin={false} />);
+    expect(screen.getByText("Backups")).toBeTruthy();
+    expect(screen.queryByText(/127\.0\.0\.1/)).toBeNull();
+    unmount();
+    render(<StatusDetail app={app} check={check} defaultRange="d1" isAdmin />);
+    expect(screen.getByText("Backups · 127.0.0.1:9")).toBeTruthy();
+  });
 });
 
 // #873, #917: a push app with no reading reads as every page says it, once

@@ -106,6 +106,10 @@ here.
 
 ### Fixed
 
+- **An app's status page shows the household what it is, not its
+  address**: a member or visitor read "Backups · 127.0.0.1:9" under an
+  app's name, which meant nothing to them. They now see its description
+  alone, and only an admin sees the address beside it. (#982)
 - **A lighter service's problem opens it in a new tab**, as its total and
   its card's Open do, and both say so to a screen reader (#1103).
 - **A failed add keeps the keyboard on Connect**, instead of dropping it
