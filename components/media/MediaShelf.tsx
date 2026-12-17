@@ -61,7 +61,7 @@ export default function MediaShelf({
           ))}
           {trouble.length > 0 && (
             <div className="text-xs text-ink-60">
-              <p id={`${heading}-trouble`}>Which, and why, as only an admin sees it:</p>
+              <p id={`${heading}-trouble`}>Only admins see which, and why:</p>
               <ul aria-labelledby={`${heading}-trouble`} className="flex flex-col">
                 {trouble.map((t) => (
                   <li key={t.href}>
