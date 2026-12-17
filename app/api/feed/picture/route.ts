@@ -24,14 +24,7 @@ export async function GET(request: NextRequest) {
   const feed = await fetchFeeds(urls, READING_PER_FEED).catch(() => null);
   const image = feed?.items.find((i) => i.image && pictureId(i.image) === id)?.image;
   if (!image) return missing();
-  const hosts = urls.flatMap((u) => {
-    try {
-      return [new URL(u).hostname.toLowerCase()];
-    } catch {
-      return [];
-    }
-  });
-  const picture = await feedPicture(image, hosts);
+  const picture = await feedPicture(image, urls);
   if (!picture) return NextResponse.json({ error: "Couldn't fetch it" }, { status: 502 });
   return new NextResponse(Buffer.from(picture.bytes), {
     headers: {

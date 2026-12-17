@@ -16,12 +16,17 @@ import { log, hostOf, errorReason } from "./log";
 // that widget's stories. A feed is outside text, so what it names is held
 // to this:
 //
-// - only http(s), on the standard ports, unless it's on the host of one of
-//   the widget's own feed addresses, which the admin chose;
+// - only http(s), on the standard ports, unless it's at one of the
+//   widget's own feed addresses (its scheme, host and port), which the
+//   admin chose;
 // - only a public address, checked as the connection is made (so a name
-//   that resolves differently the second time can't get past it), unless
-//   it's on that same host: a feed can't point the server at the LAN, a
-//   camera's snapshot or the router's page;
+//   that resolves differently the second time can't get past it): a feed
+//   can't point the server at the LAN, a camera's snapshot or the router's
+//   page. At the feed's own address it may be anywhere when that's held to
+//   its name some other way: over https (the certificate is the name's), by
+//   an IP address, or by a name only a LAN has (nas.lan, localhost). Not
+//   over plain http by any other name, whose owner could point it at your
+//   network between the feed and its picture;
 // - at most three redirects, each held to the same;
 // - at most MAX_PICTURE_BYTES, within PICTURE_TIMEOUT_MS from the request
 //   to its last byte;
@@ -153,15 +158,42 @@ export type Picture = { bytes: Uint8Array; type: string };
 
 const STANDARD_PORTS = new Set(["", "80", "443"]);
 
+// A name only a LAN has: one label (nas, localhost) or a suffix no public
+// name ends in.
+const LAN_NAME = /^(?:[^.]+|.+\.(?:local|lan|home|internal|localdomain|intranet|home\.arpa))\.?$/i;
+
+// What a fetch from `url` may reach, given the widget's own feed origins:
+// any port and any address at the feed's own address where that's held to
+// its name, any port alone where it isn't (plain http by a public-looking
+// name), and elsewhere neither.
+export type PictureReach = { anyPort: boolean; anyAddress: boolean };
+export function pictureReach(url: URL, feedOrigins: readonly string[]): PictureReach {
+  if (!feedOrigins.includes(url.origin)) return { anyPort: false, anyAddress: false };
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const heldToName = url.protocol === "https:" || net.isIP(host) !== 0 || LAN_NAME.test(host);
+  return { anyPort: true, anyAddress: heldToName };
+}
+
+// The origins (scheme, host and port) of a widget's feed addresses, sorted.
+export function feedOrigins(urls: readonly string[]): string[] {
+  const origins = urls.flatMap((u) => {
+    try {
+      const url = new URL(u.trim());
+      return url.protocol === "http:" || url.protocol === "https:" ? [url.origin] : [];
+    } catch {
+      return [];
+    }
+  });
+  return [...new Set(origins)].sort();
+}
+
 // One request, no redirects followed: the picture, a redirect's target, or
 // why not.
-function requestOnce(url: URL, trusted: boolean): Promise<Picture | { redirect: string }> {
+function requestOnce(url: URL, reach: PictureReach): Promise<Picture | { redirect: string }> {
   return new Promise((resolve, reject) => {
     const host = url.hostname.replace(/^\[|\]$/g, "");
-    if (!trusted) {
-      if (!STANDARD_PORTS.has(url.port)) return reject(new Refused("not a standard port"));
-      if (net.isIP(host) && !isPublicAddress(host)) return reject(new Refused("not a public address"));
-    }
+    if (!reach.anyPort && !STANDARD_PORTS.has(url.port)) return reject(new Refused("not a standard port"));
+    if (!reach.anyAddress && net.isIP(host) && !isPublicAddress(host)) return reject(new Refused("not a public address"));
     const get = url.protocol === "https:" ? https.get : http.get;
     const req = get(
       url,
@@ -171,7 +203,7 @@ function requestOnce(url: URL, trusted: boolean): Promise<Picture | { redirect: 
         // No pooled socket: one opened for the feed's own host wasn't
         // checked, and mustn't carry a fetch that should be.
         agent: false,
-        ...(trusted ? {} : { lookup: publicLookup }),
+        ...(reach.anyAddress ? {} : { lookup: publicLookup }),
       },
       (res) => {
         const status = res.statusCode ?? 0;
@@ -217,16 +249,15 @@ function requestOnce(url: URL, trusted: boolean): Promise<Picture | { redirect: 
   });
 }
 
-// The picture at `address`, following up to three redirects. `feedHosts`
-// are the hosts of the widget's own feed addresses: a picture there is the
-// admin's own choice, and is fetched wherever it is.
-async function download(address: string, feedHosts: readonly string[]): Promise<Picture> {
+// The picture at `address`, following up to three redirects. `origins`
+// are the widget's own feed addresses' (feedOrigins): a picture there is
+// the admin's own choice, and pictureReach says how far it's trusted.
+async function download(address: string, origins: readonly string[]): Promise<Picture> {
   let url = new URL(address);
   for (let hop = 0; ; hop++) {
     if (url.protocol !== "http:" && url.protocol !== "https:") throw new Refused("not http(s)");
     if (url.username || url.password) throw new Refused("carries a sign-in");
-    const trusted = feedHosts.includes(url.hostname.toLowerCase());
-    const got = await requestOnce(url, trusted);
+    const got = await requestOnce(url, pictureReach(url, origins));
     if (!("redirect" in got)) return got;
     if (hop >= MAX_REDIRECTS) throw new Refused("too many redirects");
     url = new URL(got.redirect, url);
@@ -258,16 +289,17 @@ function remember(key: string, picture: Picture): void {
 }
 
 // The picture at `address`, from memory or fetched, or null when it can't
-// be had (and why is logged, by host). Never throws. What's kept is kept
-// by the address and the hosts it was fetched as trusting: a picture a
-// widget on the LAN host could have isn't one for a widget that can't, and
-// one refused for the second isn't refused for the first.
-export async function feedPicture(address: string, feedHosts: readonly string[]): Promise<Picture | null> {
-  const hosts = [...new Set(feedHosts.map((h) => h.toLowerCase()))].sort();
-  return cachedPicture(`${hosts.join(" ")}\n${address}`, address, hosts);
+// be had (and why is logged, by host). Never throws. `feedUrls` are the
+// widget's own feed addresses. What's kept is kept by the address and the
+// feed origins it was fetched as trusting: a picture a widget on the LAN
+// could have isn't one for a widget that can't, and one refused for the
+// second isn't refused for the first.
+export async function feedPicture(address: string, feedUrls: readonly string[]): Promise<Picture | null> {
+  const origins = feedOrigins(feedUrls);
+  return cachedPicture(`${origins.join(" ")}\n${address}`, address, origins);
 }
 
-async function cachedPicture(key: string, address: string, hosts: string[]): Promise<Picture | null> {
+async function cachedPicture(key: string, address: string, origins: string[]): Promise<Picture | null> {
   const now = Date.now();
   const cached = state.cache.get(key);
   if (cached && now - cached.at < PICTURE_TTL_MS) return cached.picture;
@@ -275,7 +307,7 @@ async function cachedPicture(key: string, address: string, hosts: string[]): Pro
   if (failed !== undefined && now - failed < FAILURE_TTL_MS) return null;
   let pending = state.inflight.get(key);
   if (!pending) {
-    pending = download(address, hosts)
+    pending = download(address, origins)
       .then((picture) => {
         state.failures.delete(key);
         remember(key, picture);

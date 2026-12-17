@@ -47,8 +47,9 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           It follows the boards: a feed card on a private board is read
           there only for the people who can open that board. A
           feed&apos;s pictures come through CtrlCenter, from the
-          feed&apos;s own address or the public internet; one the feed
-          names on another address in your network isn&apos;t fetched.
+          public internet or the feed&apos;s own address (not another port
+          on its machine); one the feed names anywhere else in your network
+          isn&apos;t fetched.
         </P>
       </>
     ),

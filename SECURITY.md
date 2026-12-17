@@ -132,13 +132,17 @@ safe.
 - **A feed's pictures.** The reading page shows a story's picture when its
   feed carries one, which the server fetches from the address the feed
   names and passes on, so a visitor's browser never contacts it. A feed is
-  someone else's text, so the server fetches a picture only from the host
-  of the feed's own address or from a public address (checked as it
-  connects, after each redirect too), never anywhere else in your network,
-  and passes on only a PNG, JPEG, GIF, WebP or AVIF of at most 3 MB, fetched
-  within six seconds. A
-  picture is fetched only for someone who can see its feed: one on a
-  private board is never fetched for a visitor.
+  someone else's text, so the server fetches a picture only from a public
+  address on a standard port (checked as it connects, after each redirect
+  too), or from the feed's own address: its scheme, host and port, not
+  the rest of that machine. Even there, a feed over plain http by a name
+  that isn't a LAN name (`nas.lan`, `localhost`) is held to public
+  addresses, so whoever runs that name can't point it at your network
+  between the feed and its picture; over https the certificate holds the
+  name to its own server. It passes on only a PNG, JPEG, GIF, WebP or AVIF
+  of at most 3 MB, fetched within six seconds. A picture is fetched only
+  for someone who can see its feed: one on a private board is never
+  fetched for a visitor.
 - **What visitors' browsers connect to besides this server.** With the
   weather widget on, a visitor's browser fetches forecasts from Open-Meteo
   (`api.open-meteo.com`; the server's own weather requests can go to a

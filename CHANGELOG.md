@@ -116,8 +116,9 @@ here.
   them read, one at a time or all at once). It follows the boards: a
   visitor sees only the feeds on boards open to them, and a member those
   on boards shared with them. The pictures come through CtrlCenter, which
-  fetches them from the feed's own address or the public internet, never
-  your network, so a visitor's browser still talks only to CtrlCenter.
+  fetches them from the public internet or the feed's own address, never
+  elsewhere in your network, so a visitor's browser still talks only to
+  CtrlCenter.
   (#841)
 
 ### Changed

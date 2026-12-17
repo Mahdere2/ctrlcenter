@@ -83,7 +83,7 @@ CtrlCenter works without the internet, except for:
 | Alerts | the services you send them to |
 | Jellyfin's update check, when you connect Jellyfin | `api.github.com` |
 | Feeds, calendars and API cards | the addresses you give them |
-| Feed pictures, on the Reading page | the addresses a feed names for them, when they're public or on the feed's own host |
+| Feed pictures, on the Reading page | the addresses a feed names for them, when they're public or at the feed's own address |
 
 There's no account with us, and no telemetry. [Security](/project/security/) lists what your visitors' browsers connect to.
 
