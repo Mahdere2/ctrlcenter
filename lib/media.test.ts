@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
 import { startFakeServices, FAKE_KEY } from "../scripts/fake-services.mjs";
 import { integrationSchema, mediaSchema, settingsSchema, type Integration } from "./schema";
 import { canSeeMedia, fetchPoster, forgetMedia, MEDIA_ROW_CAP, mediaFeeds, mediaForViewer, mediaRows, posterRef, readMediaPage } from "./media";
@@ -37,6 +37,9 @@ describe("who sees the Media page", () => {
 });
 
 const integration = (over: Partial<Integration> & Pick<Integration, "id" | "type">): Integration => integrationSchema.parse({ url: "http://media.lan", apiKey: "k", ...over });
+// What each feed answered, as the page reads it.
+const answered = (feeds: Record<string, unknown[]>) =>
+  Object.fromEntries(Object.entries(feeds).map(([id, items]) => [id, { ok: true, items, readAt: 0, error: null, posters: new Map() }])) as Parameters<typeof mediaRows>[1];
 
 describe("what feeds it", () => {
   it("is what the admin chose, of the kinds that can, switched on and set up", () => {
@@ -142,7 +145,7 @@ describe("the films coming", () => {
     { id: 4, title: "Opens everywhere", year: 2027, tmdbId: 4, hasFile: false, inCinemas: "2026-12-19T00:00:00Z", digitalRelease: "2026-12-19T00:00:00Z" },
     { id: 5, title: "Already here", year: 2026, tmdbId: 5, hasFile: true, physicalRelease: "2026-12-20T00:00:00Z" },
   ];
-  const reading = (feeds: Record<string, unknown[]>) => ({ feeds: Object.fromEntries(Object.entries(feeds).map(([id, items]) => [id, { ok: true, items }])), posters: new Map() }) as unknown as Parameters<typeof mediaRows>[1];
+  const reading = (feeds: Record<string, unknown[]>) => answered(feeds);
   const radarrs = ["radarr", "radarr-4k"].map((id) => integration({ id, type: "radarr" })) as Parameters<typeof mediaRows>[0];
   const coming = (now: number, zone = "UTC", feeds: Record<string, unknown[]> = { radarr: mapRadarrComing(films, now) }) =>
     mediaRows(radarrs, reading(feeds), now, zone).movies.cards.map((c) => [c.name, c.release, c.at, c.allDay]);
@@ -173,7 +176,7 @@ describe("the films coming", () => {
 // a 4K Sonarr watching the same shows, and two Radarrs the same films.
 describe("two *arrs of a kind", () => {
   const NOW = Date.parse("2026-12-17T12:00:00Z");
-  const reading = (feeds: Record<string, unknown[]>) => ({ feeds: Object.fromEntries(Object.entries(feeds).map(([id, items]) => [id, { ok: true, items }])), posters: new Map() }) as unknown as Parameters<typeof mediaRows>[1];
+  const reading = (feeds: Record<string, unknown[]>) => answered(feeds);
   const feeds = ["sonarr", "sonarr-4k", "radarr", "radarr-4k"].map((id) => integration({ id, type: id.startsWith("sonarr") ? "sonarr" : "radarr" })) as Parameters<typeof mediaRows>[0];
   const silo = { id: 9, title: "Silo", year: 2023, tvdbId: 403245, images: [{ coverType: "poster" }] };
   it("lists an episode they both have once, however each writes it", () => {
@@ -206,12 +209,66 @@ describe("two *arrs of a kind", () => {
   });
 });
 
+// A source down while another answers (#840's try-out): the row said
+// nothing of it, nor of a list kept from an earlier read, unless every
+// source had failed.
+describe("what a row says of a source it couldn't read", () => {
+  const feeds = [
+    integration({ id: "plex", type: "plex", name: "Living room box" }),
+    integration({ id: "jellyfin", type: "jellyfin", name: "Basement server" }),
+    integration({ id: "sonarr", type: "sonarr", name: "Sonarr HD" }),
+    integration({ id: "sonarr-4k", type: "sonarr", name: "Sonarr 4K" }),
+  ] as Parameters<typeof mediaRows>[0];
+  const film = { id: "1", kind: "movie", name: "Conclave", year: 2024, detail: "", at: 1, image: null };
+  const episode = { id: "2", name: "Silo", year: 2023, detail: "S02E04", at: Date.parse("2026-12-18T02:00:00Z"), image: null, same: "silo-2-4", series: "silo" };
+  const NOW = Date.parse("2026-12-17T12:00:00Z");
+  const failed = (items: unknown[], error = "Invalid API key") => ({ ok: false, items, readAt: items.length ? 1 : null, error, posters: new Map() });
+  const page = (r: Record<string, unknown>, labels?: Record<string, string>) => mediaRows(feeds, { ...answered({}), ...r } as Parameters<typeof mediaRows>[1], NOW, "UTC", labels);
+  const names = ["Living room box", "Basement server", "Sonarr HD", "Sonarr 4K"];
+
+  it("says which kind of server can't be read, while the other's cards show", () => {
+    const rows = page({ ...answered({ plex: [film] }), jellyfin: failed([]) });
+    expect(rows.recent).toMatchObject({ unread: false, notes: ["Jellyfin can't be read just now, so what's new on it isn't here."] });
+    expect(rows.recent.cards.map((c) => c.name)).toEqual(["Conclave"]);
+  });
+  it("says a list is from an earlier read, and that a slow one isn't waited for", () => {
+    const rows = page({ plex: failed([film]), jellyfin: "late" });
+    expect(rows.recent.notes).toEqual([
+      "Plex can't be read just now, so what's here from it is as it was when last read.",
+      "Jellyfin is slow to answer, so what's new on it isn't here yet. Reload the page in a moment to look again.",
+    ]);
+  });
+  it("names no kind where two of it feed the row, nor one the cards don't name", () => {
+    const rows = page({ ...answered({ sonarr: [episode] }), "sonarr-4k": failed([]) });
+    expect(rows.episodes.notes).toEqual(["Some of this can't be read just now, so it may not be everything."]);
+    expect(page({ sonarr: failed([episode]), "sonarr-4k": failed([episode]) }).episodes.notes).toEqual(["Can't be read just now, so this is as it was when last read."]);
+    expect(page({ sonarr: "late", "sonarr-4k": "late" }).episodes).toMatchObject({ cards: [], notes: ["Slow to answer just now. Reload the page in a moment to look again."] });
+  });
+  it("says only that it can't be read when no source can, with nothing from before", () => {
+    expect(page({ sonarr: failed([]), "sonarr-4k": failed([], "Couldn't connect") }).episodes).toMatchObject({ cards: [], unread: true, notes: [] });
+  });
+  it("tells an admin alone which integration failed and why, with a link to it", () => {
+    const r = { ...answered({ plex: [film] }), jellyfin: failed([]), sonarr: failed([episode], "Timed out"), "sonarr-4k": "late" };
+    const labels = Object.fromEntries(feeds.map((f) => [f.id, f.name]));
+    const admin = page(r, labels);
+    expect(admin.recent.trouble).toEqual([{ name: "Basement server", line: "Refused the sign-in: Invalid API key", href: "/admin/integrations?edit=jellyfin" }]);
+    expect(admin.episodes.trouble).toEqual([
+      { name: "Sonarr HD", line: "Can't reach it: Timed out. The page shows what it said before", href: "/admin/integrations?edit=sonarr" },
+      expect.objectContaining({ name: "Sonarr 4K", href: "/admin/integrations?edit=sonarr-4k", line: expect.stringMatching(/^Slow to answer/) }),
+    ]);
+    // Anyone else: no names, no ids, no reasons.
+    const theirs = JSON.stringify(page(r));
+    for (const leak of [...names, "sonarr-4k", "edit=", "Invalid API key", "Timed out"]) expect(theirs).not.toContain(leak);
+    expect(theirs).not.toContain("trouble");
+  });
+});
+
 // A week of television (#840's try-out): 150 episodes stopped at 24, today's
 // and tomorrow's, with nothing to say there were more.
 describe("this week on TV", () => {
   const NOW = Date.parse("2026-12-17T12:00:00Z");
   const HOUR = 3_600_000;
-  const reading = (items: unknown[]) => ({ feeds: { sonarr: { ok: true, items } }, posters: new Map() }) as unknown as Parameters<typeof mediaRows>[1];
+  const reading = (items: unknown[]) => answered({ sonarr: items });
   const feeds = [integration({ id: "sonarr", type: "sonarr" })] as Parameters<typeof mediaRows>[0];
   const episode = (show: number, s: number, e: number, at: number) => ({
     id: show * 1000 + s * 100 + e,
@@ -371,10 +428,61 @@ describe("against the sample services", () => {
     expect(await posterRef(all, moved, now)).not.toBeNull();
   });
 
-  it("says a row couldn't be read when its only source can't be, and keeps what it had", async () => {
+  it("says a row couldn't be read when its only source can't be", async () => {
     const wrong = integrations.map((i) => (i.id === "sonarr" ? { ...i, apiKey: "wrong" } : i));
     const page = await readMediaPage(media({ ...all, integrations: ["sonarr"] }), wrong);
-    expect(page.episodes).toMatchObject({ cards: [], fed: true, unread: true });
+    expect(page.episodes).toMatchObject({ cards: [], fed: true, unread: true, notes: [] });
     expect(page.recent.fed).toBe(false);
+  });
+
+  it("says which server can't be read while the other's show, and tells an admin why", async () => {
+    const wrong = integrations.map((i) => (i.id === "jellyfin" ? { ...i, apiKey: "wrong", name: "Basement server" } : i));
+    const page = await readMediaPage(all, wrong);
+    expect(page.recent.cards.length).toBeGreaterThan(2);
+    expect(page.recent.notes).toEqual(["Jellyfin can't be read just now, so what's new on it isn't here."]);
+    expect(page.recent.trouble).toBeUndefined();
+    expect(JSON.stringify(page)).not.toContain("Basement server");
+    forgetMedia();
+    const admin = await readMediaPage(all, wrong, { admin: true });
+    expect(admin.recent.trouble).toEqual([{ name: "Basement server", line: "Refused the sign-in: Invalid API key", href: "/admin/integrations?edit=jellyfin" }]);
+    expect(admin.episodes.trouble).toEqual([]);
+  });
+
+  describe("a source that stops answering, or is slow", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+    const real = globalThis.fetch;
+    // Sonarr's answers fail, or never come, from here on.
+    const sonarrIs = (how: "down" | "slow") =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((url: string | URL | Request, init?: RequestInit) =>
+          String(url).includes("/sonarr/") ? (how === "down" ? Promise.reject(new TypeError("fetch failed")) : new Promise(() => {})) : real(url, init)
+        )
+      );
+
+    it("keeps the list it read before, and says so", async () => {
+      const first = await readMediaPage(all, integrations);
+      expect(first.episodes.notes).toEqual([]);
+      sonarrIs("down");
+      // Past the reading's two minutes: the next visit reads again.
+      vi.useFakeTimers({ now: Date.now() + 3 * 60_000, toFake: ["Date"] });
+      await readMediaPage(all, integrations);
+      await vi.waitFor(async () => expect((await readMediaPage(all, integrations)).episodes.notes).toHaveLength(1));
+      const kept = await readMediaPage(all, integrations);
+      expect(kept.episodes.cards.map((c) => c.name)).toEqual(first.episodes.cards.map((c) => c.name));
+      expect(kept.episodes.notes).toEqual(["Can't be read just now, so this is as it was when last read."]);
+    });
+
+    it("draws the page without a slow one, saying so, rather than waiting for it", async () => {
+      sonarrIs("slow");
+      const started = Date.now();
+      const page = await readMediaPage(all, integrations, { waitMs: 100 });
+      expect(Date.now() - started).toBeLessThan(1_500);
+      expect(page.recent.cards.length).toBeGreaterThan(2);
+      expect(page.episodes).toMatchObject({ cards: [], unread: false, notes: ["Slow to answer just now. Reload the page in a moment to look again."] });
+    });
   });
 });

@@ -12,13 +12,15 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { Integration, MediaSettings, MediaSource } from "./schema";
 import { isMediaSource } from "./schema";
-import { swrCache } from "./swr-cache";
+import { swrCache, type SwrLoader } from "./swr-cache";
+import { within } from "./within";
+import { troubleLine } from "./service-errors";
 import { globalSingleton } from "./singleton";
 import { log, errorReason } from "./log";
 import { dayKeyAt } from "./calendar";
 import { isServiceConfigured } from "./services/registry";
 import { resolveIntegration } from "./services/resolve";
-import { SERVICE_META } from "./services/ids";
+import { integrationLabels, SERVICE_META } from "./services/ids";
 import { getPlexShelf, plexImage, ARTWORK_PATH } from "./services/plex";
 import { getJellyfinShelf, jellyfinImage } from "./services/jellyfin";
 import { arrPoster, getArrComing, RELEASE_KINDS, type ArrComingItem, type ArrRelease, type ArrReleaseKind } from "./services/arr";
@@ -62,9 +64,21 @@ export type MediaRow = {
   more: number;
   // Whether anything the admin chose feeds this row at all.
   fed: boolean;
-  // Whether a source of it couldn't be read, and had nothing from before.
+  // Whether no source of it could be read, with nothing from before: the
+  // row says only that.
   unread: boolean;
+  // What the row says of a source it couldn't read whole this time: by
+  // its kind where the cards name it ("Jellyfin can't be read just now"),
+  // else in words that name none. Never a server's or an integration's
+  // own name.
+  notes: string[];
+  // The admin's alone: which integration it was, and why.
+  trouble?: MediaTrouble[];
 };
+
+// An integration that didn't answer as it should, as an admin is told:
+// its name on Admin → Integrations, what went wrong, and a link to it.
+export type MediaTrouble = { name: string; line: string; href: string };
 
 export type MediaPage = { recent: MediaRow; episodes: MediaRow; movies: MediaRow };
 
@@ -81,13 +95,28 @@ export const MEDIA_ROW_CAP = 100;
 // is open to people who aren't admins, so a stream of visits never becomes
 // a stream of requests to the media servers.
 const READING_MS = 2 * 60_000;
+// How long the page waits for a source before it's drawn without it (as
+// the reading page's READING_WAIT_MS): one on the same network answers well
+// inside it, and a slow one held the whole page blank for six seconds
+// (#840's try-out). Its reading goes on, for the next visit.
+export const MEDIA_WAIT_MS = 2_500;
 
-// What one integration said, kept beside the reading: a source that fails
-// keeps what it said before.
-type FeedReading = { ok: boolean; items: (ShelfItem | ArrComingItem)[] };
-type Reading = { feeds: Record<string, FeedReading>; posters: Map<string, PosterRef> };
+// What one integration said. One that fails keeps what it said before,
+// with when that was, and why it failed this time ("Invalid API key").
+export type FeedReading = {
+  ok: boolean;
+  items: (ShelfItem | ArrComingItem)[];
+  readAt: number | null;
+  error: string | null;
+  posters: Map<string, PosterRef>;
+};
+// Each feed as this visit found it, by its id: its reading, or "late" when
+// it hadn't answered in MEDIA_WAIT_MS. A feed missing here said nothing.
+export type Reading = Record<string, FeedReading | "late">;
 
-const readings = swrCache<Reading>("media", READING_MS);
+// One reading for each integration, so a slow or new one holds up none of
+// the others.
+const readings = swrCache<FeedReading>("mediaFeeds", READING_MS);
 
 // A secret of this process's own, that a poster's token and a card's key
 // are sealed with: what the page hands a visitor says nothing of an
@@ -109,12 +138,10 @@ export function posterToken(feed: Pick<Integration, "id" | "type" | "url" | "use
 export const POSTER_TOKEN = /^[0-9a-f]{32}$/;
 export const posterHref = (token: string) => `/api/media/poster/${token}`;
 
-// The reading's key: every feed's address and credentials, so a changed
-// key or address reads afresh.
-function readingKey(feeds: readonly MediaFeed[]): string {
-  const h = createHash("sha256");
-  for (const f of feeds) h.update(`${f.id}\n${f.type}\n${f.url}\n${f.username}\n${f.password}\n${f.apiKey}\n\n`);
-  return h.digest("hex");
+// A feed's reading's key: its address and credentials, so a changed key
+// or address reads afresh.
+function readingKey(f: MediaFeed): string {
+  return createHash("sha256").update(`${f.id}\n${f.type}\n${f.url}\n${f.username}\n${f.password}\n${f.apiKey}`).digest("hex");
 }
 
 async function readFeed(feed: MediaFeed, now: number): Promise<(ShelfItem | ArrComingItem)[]> {
@@ -131,32 +158,35 @@ async function readFeed(feed: MediaFeed, now: number): Promise<(ShelfItem | ArrC
   }
 }
 
-async function read(feeds: readonly MediaFeed[], prev: Reading | undefined): Promise<Reading> {
-  const now = Date.now();
-  const results = await Promise.allSettled(feeds.map((f) => readFeed(f, now)));
-  const out: Reading = { feeds: {}, posters: new Map() };
-  feeds.forEach((f, i) => {
-    const r = results[i];
-    if (r.status === "fulfilled") out.feeds[f.id] = { ok: true, items: r.value };
-    else {
-      log.debug("media feed unread", { integration: f.id, reason: errorReason(r.reason) });
-      out.feeds[f.id] = { ok: false, items: prev?.feeds[f.id]?.items ?? [] };
+const read =
+  (f: MediaFeed): SwrLoader<FeedReading> =>
+  async (prev) => {
+    try {
+      const items = await readFeed(f, Date.now());
+      const posters = new Map<string, PosterRef>();
+      for (const item of items) if (item.image !== null) posters.set(posterToken(f, item.image), { integration: f.id, type: f.type, ref: item.image });
+      return { ok: true, items, readAt: Date.now(), error: null, posters };
+    } catch (e) {
+      const error = errorReason(e);
+      log.debug("media feed unread", { integration: f.id, reason: error });
+      const kept = prev?.value;
+      return { ok: false, items: kept?.items ?? [], readAt: kept?.readAt ?? null, error, posters: kept?.posters ?? new Map() };
     }
-    for (const item of out.feeds[f.id].items) {
-      if (item.image === null) continue;
-      out.posters.set(posterToken(f, item.image), { integration: f.id, type: f.type, ref: item.image });
-    }
-  });
-  return out;
-}
+  };
 
-async function reading(feeds: readonly MediaFeed[]): Promise<Reading> {
-  const key = readingKey(feeds);
-  const value = await readings.get(key, async (prev) => read(feeds, prev?.value));
-  // One set of feeds at a time: a reading for what the admin chose before
-  // goes.
-  readings.deleteWhere((k) => k !== key);
-  return value ?? (await read(feeds, undefined));
+async function reading(feeds: readonly MediaFeed[], waitMs: number): Promise<Reading> {
+  // The feeds the admin chose: one no longer chosen, or since pointed
+  // elsewhere, goes.
+  const keys = new Set(feeds.map(readingKey));
+  readings.deleteWhere((k) => !keys.has(k));
+  const out: Reading = {};
+  await Promise.all(
+    feeds.map(async (f) => {
+      const answer = await within(readings.get(readingKey(f), read(f)), waitMs);
+      out[f.id] = answer.late ? "late" : (answer.value ?? { ok: false, items: [], readAt: null, error: null, posters: new Map() });
+    })
+  );
+  return out;
 }
 
 const label = (type: MediaSource) => SERVICE_META[type].label;
@@ -173,11 +203,46 @@ function episodeRange(items: readonly ArrComingItem[]): string {
   return last.season === first.season ? `${from}–E${pad(last.episode!)}` : `${from}–S${pad(last.season!)}E${pad(last.episode!)}`;
 }
 
+// What a row says of a source it couldn't read whole: one that didn't
+// answer this time with nothing from before ("unread"), one whose list is
+// from an earlier read ("kept"), and one too slow to wait for ("late").
+type Trouble = "unread" | "kept" | "late";
+// By its kind, where the cards name the kind ("On Jellyfin").
+const KIND_NOTE: Record<Trouble, (kind: string) => string> = {
+  unread: (kind) => `${kind} can't be read just now, so what's new on it isn't here.`,
+  kept: (kind) => `${kind} can't be read just now, so what's here from it is as it was when last read.`,
+  late: (kind) => `${kind} is slow to answer, so what's new on it isn't here yet. Reload the page in a moment to look again.`,
+};
+// Naming none: part of the row, or all of it.
+const SOME_NOTE: Record<Trouble, string> = {
+  unread: "Some of this can't be read just now, so it may not be everything.",
+  kept: "Some of this can't be read just now, so it may be out of date.",
+  late: "Some of this is slow to answer. Reload the page in a moment to look again.",
+};
+const WHOLE_NOTE: Record<Trouble, string> = {
+  unread: "Can't be read just now. Try again later.",
+  kept: "Can't be read just now, so this is as it was when last read.",
+  late: "Slow to answer just now. Reload the page in a moment to look again.",
+};
+// What an admin is told of a late one.
+const LATE_LINE = `Slow to answer: no reply within ${MEDIA_WAIT_MS / 1000} seconds, so the page was drawn without it`;
+
 // The page's rows from what the feeds said. `zone` is the site's: a
-// show's episodes on one of its days are one card.
-export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.now(), zone = "UTC"): MediaPage {
+// show's episodes on one of its days are one card. `labels`, the
+// integrations' names as Admin → Integrations has them, is for an admin's
+// page alone: with it, each row says which integration failed, and why.
+export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.now(), zone = "UTC", labels?: Record<string, string>): MediaPage {
   const poster = (f: MediaFeed, image: string | null) => (image === null ? null : posterHref(posterToken(f, image)));
   const of = (types: MediaSource[]) => feeds.filter((f) => types.includes(f.type));
+  const itemsOf = (f: MediaFeed) => {
+    const read = r[f.id];
+    return read === undefined || read === "late" ? [] : read.items;
+  };
+  const troubleOf = (f: MediaFeed): Trouble | null => {
+    const read = r[f.id];
+    if (read === undefined || (read !== "late" && read.ok)) return null;
+    return read === "late" ? "late" : read.items.length > 0 ? "kept" : "unread";
+  };
 
   // Recently added: newest first. A film both servers have is one card
   // saying both, and a show's new episodes and seasons are one card for
@@ -186,7 +251,7 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
   const recent: MediaCard[] = [];
   const seen = new Map<string, { card: MediaCard; episodes: Set<string> }>();
   const added = servers
-    .flatMap((f) => (r.feeds[f.id]?.items ?? []).map((item) => ({ f, item: item as ShelfItem })))
+    .flatMap((f) => itemsOf(f).map((item) => ({ f, item: item as ShelfItem })))
     .sort((a, b) => (b.item.at ?? 0) - (a.item.at ?? 0));
   for (const { f, item } of added) {
     const show = item.kind === "episode" || item.kind === "season" || item.kind === "show";
@@ -223,7 +288,7 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
   const coming = (types: MediaSource[]): Coming[] => {
     const cards = new Map<string, Coming>();
     for (const f of of(types)) {
-      for (const i of r.feeds[f.id]?.items ?? []) {
+      for (const i of itemsOf(f)) {
         const item = i as ArrComingItem;
         const had = cards.get(item.same);
         if (had) {
@@ -281,13 +346,42 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
     };
   });
 
-  const row = (types: MediaSource[], counted: { card: MediaCard; count: number }[]): MediaRow => {
+  // A row, and what it says of the sources it couldn't read whole (#840's
+  // try-out: one down while another answered said nothing, nor did a list
+  // kept from before). `named`: its cards say which kind of server has
+  // each, so a note may too, where only one of that kind feeds it.
+  const row = (types: MediaSource[], counted: { card: MediaCard; count: number }[], named = false): MediaRow => {
     const fs = of(types);
+    const troubled = fs.flatMap((f) => {
+      const t = troubleOf(f);
+      return t ? [{ f, t }] : [];
+    });
+    const unread = counted.length === 0 && fs.length > 0 && troubled.length === fs.length && troubled.every((x) => x.t === "unread");
+    const notes = unread
+      ? []
+      : troubled.map(({ f, t }) => {
+          if (named && fs.filter((o) => o.type === f.type).length === 1) return KIND_NOTE[t](label(f.type));
+          return troubled.length === fs.length && troubled.every((x) => x.t === t) ? WHOLE_NOTE[t] : SOME_NOTE[t];
+        });
     return {
       cards: counted.slice(0, MEDIA_ROW_CAP).map((c) => c.card),
       more: counted.slice(MEDIA_ROW_CAP).reduce((n, c) => n + c.count, 0),
       fed: fs.length > 0,
-      unread: counted.length === 0 && fs.some((f) => r.feeds[f.id]?.ok === false),
+      unread,
+      notes: [...new Set(notes)],
+      ...(labels
+        ? {
+            trouble: troubled.map(({ f, t }) => {
+              const read = r[f.id];
+              const error = read === "late" || read === undefined ? null : read.error;
+              return {
+                name: labels[f.id] ?? label(f.type),
+                line: t === "late" ? LATE_LINE : `${troubleLine(error)}${t === "kept" ? ". The page shows what it said before" : ""}`,
+                href: `/admin/integrations?edit=${encodeURIComponent(f.id)}`,
+              };
+            }),
+          }
+        : {}),
     };
   };
   // Coming soon: the films with a release still to come, from the site's
@@ -307,29 +401,39 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
 
   const one = (card: MediaCard) => ({ card, count: 1 });
   return {
-    recent: row(["plex", "jellyfin"], recent.map(one)),
+    recent: row(["plex", "jellyfin"], recent.map(one), true),
     episodes: row(["sonarr"], episodes),
     movies: row(["radarr"], films.sort(soonest).map((c) => one(c.card))),
   };
 }
 
-// The page, read through the cache. `zone` is the site's time zone.
-export async function readMediaPage(media: MediaSettings, integrations: readonly Integration[], opts: { zone?: string } = {}): Promise<MediaPage> {
+// The page, read through the cache: each source that answers within
+// `waitMs`, and the rest said to be slow. `zone` is the site's time zone;
+// `admin`, whether it's an admin's page, which says which integration
+// failed and why.
+export async function readMediaPage(
+  media: MediaSettings,
+  integrations: readonly Integration[],
+  opts: { zone?: string; admin?: boolean; waitMs?: number } = {}
+): Promise<MediaPage> {
   const feeds = mediaFeeds(media, integrations);
-  return mediaRows(feeds, await reading(feeds), Date.now(), opts.zone);
+  const read = await reading(feeds, opts.waitMs ?? MEDIA_WAIT_MS);
+  return mediaRows(feeds, read, Date.now(), opts.zone, opts.admin ? integrationLabels(integrations) : undefined);
 }
 
 // --- Posters ---
 
 // The poster a token stands for, while the integration it came from still
-// feeds the page and still lists it; else null.
+// feeds the page and its reading, the one the page was drawn from, still
+// lists it; else null. It reads nothing: a token is only ever handed out
+// from a reading there is, so one made up can't set a server reading.
 export async function posterRef(media: MediaSettings, integrations: readonly Integration[], token: string): Promise<{ feed: MediaFeed; ref: PosterRef } | null> {
   if (!POSTER_TOKEN.test(token)) return null;
-  const feeds = mediaFeeds(media, integrations);
-  if (feeds.length === 0) return null;
-  const ref = (await reading(feeds)).posters.get(token);
-  const feed = ref ? feeds.find((f) => f.id === ref.integration && f.type === ref.type) : undefined;
-  return ref && feed ? { feed, ref } : null;
+  for (const feed of mediaFeeds(media, integrations)) {
+    const ref = readings.peek(readingKey(feed))?.value.posters.get(token);
+    if (ref && ref.integration === feed.id && ref.type === feed.type) return { feed, ref };
+  }
+  return null;
 }
 
 // The Media page's poster size: twice what a card shows on a phone.

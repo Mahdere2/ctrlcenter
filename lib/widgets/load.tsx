@@ -36,6 +36,7 @@ import type { LayoutWidget } from "../layout";
 import type { HomeData } from "./data";
 import { instanceLabels } from "./labels";
 import { publicInstance } from "./public";
+import { within } from "../within";
 
 const DAY = 86_400_000;
 
@@ -65,17 +66,7 @@ export const BOARD_WAIT_MS = 1_000;
 
 // `read`'s answer, if it comes within `ms`. Late, it goes on, for the card
 // to stream in with.
-export async function within<T>(read: Promise<T>, ms: number): Promise<{ late: true } | { late: false; value: T }> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const result = await Promise.race([
-    read.then((value) => ({ late: false as const, value })),
-    new Promise<{ late: true }>((resolve) => {
-      timer = setTimeout(() => resolve({ late: true }), ms);
-    }),
-  ]);
-  clearTimeout(timer);
-  return result;
-}
+export { within };
 
 // A late card, streamed into its place when its source answers (#955).
 async function Arrives<T>({ read, children }: { read: Promise<T>; children: (value: T) => ReactNode }) {

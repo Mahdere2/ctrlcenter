@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
-import type { MediaCard } from "@/lib/media";
+import Link from "next/link";
+import type { MediaCard, MediaTrouble } from "@/lib/media";
 import { useViewerZone } from "@/components/PrefsProvider";
 import { clock, daysFrom, useMounted } from "@/components/monitor/kit/time";
 import { daysToDate, formatInZone } from "@/lib/datetime";
@@ -19,6 +20,8 @@ export default function MediaShelf({
   cards,
   empty,
   more = null,
+  notes = [],
+  trouble = [],
 }: {
   title: string;
   kind: ShelfKind;
@@ -28,6 +31,11 @@ export default function MediaShelf({
   // What it says of what's past its cards: "And 12 more episodes this
   // week."
   more?: string | null;
+  // What it says of a source it couldn't read whole ("Jellyfin can't be
+  // read just now…"), and, on an admin's page alone, which integration and
+  // why.
+  notes?: string[];
+  trouble?: MediaTrouble[];
 }) {
   const heading = useId();
   // One clock for the row, for its "tomorrow" and "yesterday".
@@ -37,8 +45,33 @@ export default function MediaShelf({
       <h2 id={heading} className="text-xl font-semibold">
         {title}
       </h2>
+      {(notes.length > 0 || trouble.length > 0) && (
+        <div className="flex flex-col gap-1">
+          {notes.map((n) => (
+            <p key={n} className="text-sm text-ink-60">
+              {n}
+            </p>
+          ))}
+          {trouble.length > 0 && (
+            <div className="text-xs text-ink-60">
+              <p id={`${heading}-trouble`}>Which, and why, as only an admin sees it:</p>
+              <ul aria-labelledby={`${heading}-trouble`} className="flex flex-col">
+                {trouble.map((t) => (
+                  <li key={t.href}>
+                    <Link href={t.href} className="underline underline-offset-2 hover:text-ink-80 max-md:inline-flex max-md:min-h-11 max-md:items-center">
+                      {t.name}
+                    </Link>
+                    : {t.line}.
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
       {cards.length === 0 ? (
-        <p className="text-ink-60">{empty}</p>
+        // A source that's slow or can't be read: its line says it all.
+        notes.length > 0 ? null : <p className="text-ink-60">{empty}</p>
       ) : (
         // A Tab stop, so the row can be scrolled from the keyboard when it
         // runs past the screen.

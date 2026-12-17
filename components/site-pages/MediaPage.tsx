@@ -61,6 +61,8 @@ export default function MediaPage({ rows, isAdmin, bar }: { rows: MediaRows | nu
               cards={s.row.cards}
               empty={s.row.unread ? "Can't be read just now. Try again later." : s.empty}
               more={s.row.more > 0 ? s.more(s.row.more) : null}
+              notes={s.row.notes}
+              trouble={s.row.trouble ?? []}
             />
           ))
         )}
@@ -77,6 +79,8 @@ export async function MediaRoutePage({ pub, bar }: { pub: PublicConfig; bar: Rea
   const { settings, integrations } = await readConfigInternal();
   const open = canSeeMedia(settings.media, pub.viewer);
   if (!open && !pub.isAdmin) notFound();
-  const rows = open ? await readMediaPage(settings.media, integrations, { zone: settings.timezone }) : null;
+  // An admin's page says which integration failed, and why; under View as,
+  // the member's doesn't.
+  const rows = open ? await readMediaPage(settings.media, integrations, { zone: settings.timezone, admin: pub.isAdmin }) : null;
   return <MediaPage rows={rows} isAdmin={pub.isAdmin} bar={bar} />;
 }
