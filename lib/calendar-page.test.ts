@@ -21,7 +21,11 @@ import {
   weekOf,
   type CalendarEntry,
   type CalendarSource,
+  CALENDAR_COLORS,
+  FEED_COLORS,
+  SOURCE_COLORS,
 } from "./calendar-page";
+import { contrast } from "./color";
 
 const at = (iso: string) => Date.parse(iso);
 const entry = (over: Partial<CalendarEntry>): CalendarEntry => ({ id: "x", source: "feed:a", title: "Event", start: 0, allDay: false, ...over });
@@ -296,5 +300,28 @@ describe("the sun's day (#839)", () => {
     expect(dayLength([at("2026-12-17T13:14Z"), at("2026-12-17T22:39Z")])).toBe("9 h 25 min");
     expect(dayLength("up")).toBe("The sun doesn't set");
     expect(dayLength("down")).toBe("The sun doesn't rise");
+  });
+});
+
+describe("the sources' colours (#839)", () => {
+  it("never gives a calendar a built-in kind's colour, and keeps eight for the calendars", () => {
+    const builtIn = new Set(Object.values(SOURCE_COLORS));
+    expect(FEED_COLORS.filter((c) => builtIn.has(c))).toEqual([]);
+    expect(new Set(FEED_COLORS).size).toBe(8);
+    expect(Math.max(...FEED_COLORS, ...builtIn)).toBeLessThanOrEqual(CALENDAR_COLORS);
+  });
+
+  it("has every colour in both schemes, each a mark's 3:1 against the page", async () => {
+    const fs = await import("node:fs/promises");
+    const css = await fs.readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+    const block = (selector: string) => css.match(new RegExp(`${selector} \\{[^}]*?--cal-1:[^}]*\\}`))?.[0] ?? "";
+    for (const [selector, page] of [[":root", "#06070d"], ["\\.theme-light", "#eceef3"]] as const) {
+      const text = block(selector);
+      for (let n = 1; n <= CALENDAR_COLORS; n++) {
+        const color = text.match(new RegExp(`--cal-${n}: (#[0-9a-f]{6});`))?.[1];
+        expect(color, `--cal-${n} in ${selector}`).toBeDefined();
+        expect(contrast(color!, page), `--cal-${n} in ${selector}`).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
 });

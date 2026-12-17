@@ -32,10 +32,12 @@ export type CalendarSource = {
   late?: boolean;
 };
 
-export const CALENDAR_COLORS = 8;
+export const CALENDAR_COLORS = 13;
 
 // The colour each built-in source keeps on every install, and the ones the
-// calendars take in turn: a second calendar never looks like the holidays.
+// calendars take in turn, none of them a built-in kind's: no calendar looks
+// like the holidays or the episodes. Past eight calendars they repeat, among
+// the calendars only.
 export const SOURCE_COLORS: Record<Exclude<CalendarSourceKind, "feed">, number> = {
   holidays: 4,
   notices: 3,
@@ -43,7 +45,7 @@ export const SOURCE_COLORS: Record<Exclude<CalendarSourceKind, "feed">, number> 
   episodes: 7,
   movies: 8,
 };
-export const FEED_COLORS = [1, 2, 6, 5, 4, 3, 7, 8];
+export const FEED_COLORS = [1, 2, 6, 9, 10, 11, 12, 13];
 
 export type CalendarEntry = {
   id: string;
