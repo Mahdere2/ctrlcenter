@@ -7,7 +7,7 @@
 // No network probes and no guess at "is this exposed to the internet": the
 // rows state what the app can see and let the admin judge.
 
-import { canSeeMedia } from "./media-access";
+import { feedsMedia, mediaOpenTo } from "./media-access";
 import { accountsOf, foundingAccount, passwordConfigured } from "./accounts";
 import type { Config } from "./schema";
 import { integrationLabels } from "./services/ids";
@@ -595,13 +595,16 @@ export function truenasFacts(integrations: Config["integrations"]): SecurityFact
 
 // Gather the facts from the config, the environment and (unless `sessions`
 // is false, as at boot) the live session list.
-// Whether the Media page shows signed-out visitors anything: it's theirs
-// to open and an integration the admin chose for it is still there; and
-// whether one of those is an *arr, whose releases the calendar lists too.
-function publicMedia(config: { settings: Config["settings"]; integrations: Config["integrations"] }): { media: boolean; releases: boolean } {
-  if (!canSeeMedia(config.settings.media, null)) return { media: false, releases: false };
-  const chosen = config.integrations.filter((i) => config.settings.media.integrations.includes(i.id));
-  return { media: chosen.length > 0, releases: chosen.some((i) => i.type === "sonarr" || i.type === "radarr") };
+// Whether the Media page shows signed-out visitors anything, by the rule
+// the page and the menu go by: it's theirs to open and something feeds it
+// (an integration chosen for it, switched on and set up); and whether one
+// of those is an *arr, whose releases the calendar lists too. A chosen one
+// switched off feeds neither, so it isn't counted (a visitor gets the
+// page's "not found").
+export function publicMedia(config: { settings: Pick<Config["settings"], "media">; integrations: Config["integrations"] }): { media: boolean; releases: boolean } {
+  const { media } = config.settings;
+  if (!mediaOpenTo(media, null, config.integrations)) return { media: false, releases: false };
+  return { media: true, releases: config.integrations.some((i) => feedsMedia(media, i) && (i.type === "sonarr" || i.type === "radarr")) };
 }
 
 export async function collectSecurityFacts(
