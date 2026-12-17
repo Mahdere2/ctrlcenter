@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import type { MediaCard } from "@/lib/media";
 import { useViewerZone } from "@/components/PrefsProvider";
 import { clock, daysFrom, useMounted } from "@/components/monitor/kit/time";
-import { formatInZone } from "@/lib/datetime";
+import { daysToDate, formatInZone } from "@/lib/datetime";
 import { useNow } from "@/components/useNow";
 
 // A row of the Media page (#840): posters with their titles, as streaming
@@ -99,27 +99,39 @@ function Poster({ src, name }: { src: string | null; name: string }) {
 }
 
 // When: "Added yesterday", "Tomorrow, 9:00 PM", "Digital · Dec 19",
-// in the viewer's zone, so nothing until the page is up (#752).
+// in the viewer's zone, so nothing until the page is up (#752). A film's
+// day is a date, the same in every zone.
 function When({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: number }) {
   const { timezone, zoneTag } = useViewerZone();
   const mounted = useMounted();
+  const release = card.release?.length ? releaseWords(card.release) : "";
   if (card.at === null || !mounted) {
-    return <p className="text-xs text-ink-60">{card.release ? releaseWord(card.release) : "\u00a0"}</p>;
+    return <p className="text-xs text-ink-60">{release || "\u00a0"}</p>;
   }
-  const days = daysFrom(card.at, now, timezone);
+  const at = card.at;
+  // A date is shown in UTC, where it's kept as that day's midnight.
+  const zone = card.allDay ? "UTC" : timezone;
+  const days = card.allDay ? daysToDate(now, at, timezone) : daysFrom(at, now, timezone);
   const day = (past: boolean) => {
     if (days === 0) return "today";
     if (days === -1) return "yesterday";
     if (days === 1) return "tomorrow";
-    if ((past && days > -7 && days < 0) || (!past && days > 1 && days < 7)) return formatInZone(new Date(card.at!), timezone, { weekday: "long" });
-    return formatInZone(new Date(card.at!), timezone, { month: "short", day: "numeric" });
+    if ((past && days > -7 && days < 0) || (!past && days > 1 && days < 7)) return formatInZone(new Date(at), zone, { weekday: "long" });
+    return formatInZone(new Date(at), zone, { month: "short", day: "numeric" });
   };
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   let text: string;
   if (kind === "added") text = `Added ${day(true)}`;
-  else if (kind === "airs") text = `${cap(day(false))}, ${clock(card.at, timezone, zoneTag)}`;
-  else text = [card.release ? releaseWord(card.release) : "", cap(day(false))].filter(Boolean).join(" · ");
+  else if (kind === "airs") text = `${cap(day(false))}, ${clock(at, timezone, zoneTag)}`;
+  else text = [release, cap(day(false))].filter(Boolean).join(" · ");
   return <p className="text-xs text-ink-60">{text}</p>;
 }
 
-const releaseWord = (r: NonNullable<MediaCard["release"]>) => (r === "Cinemas" ? "In cinemas" : r === "Digital" ? "Digital" : "On disc");
+// How a film comes out that day: "In cinemas", "In cinemas and digital",
+// "Digital and on disc".
+const RELEASE_WORDS = { Cinemas: "in cinemas", Digital: "digital", Physical: "on disc" } as const;
+function releaseWords(release: NonNullable<MediaCard["release"]>): string {
+  const words = release.map((r) => RELEASE_WORDS[r]);
+  const said = words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+  return said.charAt(0).toUpperCase() + said.slice(1);
+}

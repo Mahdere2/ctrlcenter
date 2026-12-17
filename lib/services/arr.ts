@@ -679,9 +679,15 @@ export type ArrComingItem = {
   year: number | null;
   // "S02E03 · The Hollow" for an episode; nothing for a film.
   detail: string;
+  // When an episode airs; a film's soonest release in `releases`.
   at: number | null;
-  // How a film comes out on that date.
-  release?: "Digital" | "Physical" | "Cinemas";
+  // A film's releases from yesterday on, each as the day it names, kept as
+  // that day's UTC midnight (Radarr keeps a date as an instant): the page
+  // shows the next one from its own today, which a reader's zone can put a
+  // day either side of UTC's.
+  releases?: ArrRelease[];
+  // Whether Radarr has the film's file already: it's out, not coming.
+  hasFile?: boolean;
   // The series' or film's id in the *arr, for its poster.
   image: string | null;
   // Which episode or film it is, whichever *arr lists it: an HD and a 4K
@@ -696,6 +702,11 @@ export type ArrComingItem = {
   episode?: number;
 };
 
+// How a film comes out: in cinemas, digitally, or on disc.
+export type ArrReleaseKind = "Cinemas" | "Digital" | "Physical";
+export type ArrRelease = { kind: ArrReleaseKind; at: number };
+export const RELEASE_KINDS: readonly ArrReleaseKind[] = ["Cinemas", "Digital", "Physical"];
+
 // What one *arr gives the page at most: a busy week of television whole
 // (#840's try-out: 150 episodes stopped at 24), and three months of films.
 export const SONARR_COMING_CAP = 500;
@@ -705,7 +716,8 @@ const COMING_MAX_BYTES = 16 * 1024 * 1024;
 export const SONARR_COMING_DAYS = 7;
 export const RADARR_COMING_DAYS = 90;
 // An episode that aired in the last day is still this week's news.
-const COMING_BACK_MS = 86_400_000;
+const DAY_MS = 86_400_000;
+const COMING_BACK_MS = DAY_MS;
 
 // The id the *arr's poster is fetched by (/api/v3/mediacover/<id>/…): the
 // series' or film's own id, when the record lists a poster. The calendar's
@@ -757,23 +769,29 @@ export function mapSonarrComing(raw: unknown): ArrComingItem[] {
     .slice(0, SONARR_COMING_CAP);
 }
 
+// A film on Radarr's calendar, as a real Radarr 5 and 6 answer it: its
+// dates as instants at the UTC midnight of the day each names
+// ("2026-12-19T00:00:00Z"), any of them left out while it isn't known, and
+// `hasFile` once Radarr has the film.
 export function mapRadarrComing(raw: unknown, now = Date.now()): ArrComingItem[] {
-  const list = Array.isArray(raw) ? (raw as (RawCalendarMovie & { id?: unknown })[]) : [];
+  const list = Array.isArray(raw) ? (raw as (RawCalendarMovie & { id?: unknown; hasFile?: unknown })[]) : [];
+  const yesterday = Math.floor(now / DAY_MS) * DAY_MS - DAY_MS;
   return list
     .flatMap((m): ArrComingItem[] => {
       if (!m || typeof m !== "object") return [];
-      // The soonest of its dates still ahead: one already past is no news.
-      const ahead = (
+      // Its releases from UTC's yesterday on: what's past everywhere is no
+      // news. The page picks the next from its own today.
+      const releases = (
         [
+          ["Cinemas", toMs(m.inCinemas)],
           ["Digital", toMs(m.digitalRelease)],
           ["Physical", toMs(m.physicalRelease)],
-          ["Cinemas", toMs(m.inCinemas)],
         ] as const
-      )
-        .filter((d): d is readonly [ArrComingItem["release"] & string, number] => d[1] !== null && d[1] >= now - COMING_BACK_MS)
-        .sort((a, b) => a[1] - b[1]);
-      const pick = ahead[0];
-      if (!pick) return [];
+      ).flatMap(([kind, t]): ArrRelease[] => {
+        const day = t === null ? null : Math.floor(t / DAY_MS) * DAY_MS;
+        return day !== null && day >= yesterday ? [{ kind, at: day }] : [];
+      });
+      if (releases.length === 0) return [];
       const name = text(m.title) || "(unknown movie)";
       const year = yearOf(m.year);
       const tmdb = idOf(m.tmdbId);
@@ -783,8 +801,9 @@ export function mapRadarrComing(raw: unknown, now = Date.now()): ArrComingItem[]
           name,
           year,
           detail: "",
-          at: pick[1],
-          release: pick[0],
+          at: Math.min(...releases.map((r) => r.at)),
+          releases,
+          hasFile: m.hasFile === true,
           image: posterId(m.id, m.images),
           same: tmdb ? `tmdb:${tmdb}` : `title:${titleKey(name)}\n${year ?? ""}`,
         },
@@ -795,7 +814,9 @@ export function mapRadarrComing(raw: unknown, now = Date.now()): ArrComingItem[]
 }
 
 export async function getArrComing(kind: ArrKind, cfg: ArrConfig, now = Date.now()): Promise<ArrComingItem[]> {
-  const start = encodeURIComponent(new Date(now - COMING_BACK_MS).toISOString());
+  // A film's dates are days: from UTC's yesterday, where a reader's today
+  // may still be.
+  const start = encodeURIComponent(new Date(kind === "sonarr" ? now - COMING_BACK_MS : Math.floor(now / DAY_MS) * DAY_MS - DAY_MS).toISOString());
   const days = kind === "sonarr" ? SONARR_COMING_DAYS : RADARR_COMING_DAYS;
   const end = encodeURIComponent(new Date(now + days * 86_400_000).toISOString());
   const { res, text: body } = await serviceRequest(

@@ -190,18 +190,50 @@ function sonarr(path, now) {
   return undefined;
 }
 
+// Radarr's calendar (#840): each film's dates in days from today, in
+// cinemas, digitally and on disc (null for one not known yet), and whether
+// Radarr has its file. The films on the sample Jellyfin are Radarr's
+// already; the rest show what the Media page's Coming soon makes of each
+// case.
+const RADARR_CALENDAR = [
+  // Radarr has these: on the servers, not coming.
+  [0, true, -320, -250, 20],
+  [1, true, -500, -400, 5],
+  [3, true, -400, -300, 12],
+  [6, true, -700, -600, 8],
+  // Out digitally yesterday: the disc is next.
+  [2, false, -60, -1, 40],
+  // In cinemas and digitally the same day, today.
+  [4, false, 0, 0, 60],
+  // Every date passed.
+  [5, false, -3000, -1, null],
+  [["Paper Harbour", 2026, 990001], false, null, 1, 30],
+  [["The Quiet Orchard", 2027, 990002], false, 3, 45, null],
+  [["Salt and Signal", 2026, 990003], false, -100, -40, 6],
+  [["Midnight Ferry", 2027, 990004], false, 12, 70, 110],
+];
+
 function radarr(path, now) {
   if (path.startsWith("/api/v3/calendar")) {
-    return MOVIES.map(([title, year, tmdbId], i) => ({
-      id: 30 + i,
-      title,
-      year,
-      tmdbId,
-      images: cover(),
-      inCinemas: iso(now - 90 * DAY + i * DAY),
-      digitalRelease: iso(now + (i * 2 + 1) * DAY),
-      physicalRelease: iso(now + (i * 3 + 20) * DAY),
-    }));
+    // As a real Radarr answers: a date at the UTC midnight of its day, one
+    // not known left out, and a film with any date between start and end.
+    const params = new URL(path, "http://x").searchParams;
+    const [start, end] = [Date.parse(params.get("start") ?? ""), Date.parse(params.get("end") ?? "")];
+    const day = (n) => (n === null ? undefined : iso(Math.floor(now / DAY) * DAY + n * DAY));
+    return RADARR_CALENDAR.map(([film, hasFile, cinemas, digital, disc], i) => {
+      const [title, year, tmdbId] = typeof film === "number" ? MOVIES[film] : film;
+      return {
+        id: typeof film === "number" ? 30 + film : 60 + i,
+        title,
+        year,
+        tmdbId,
+        hasFile,
+        images: cover(),
+        inCinemas: day(cinemas),
+        digitalRelease: day(digital),
+        physicalRelease: day(disc),
+      };
+    }).filter((m) => [m.inCinemas, m.digitalRelease, m.physicalRelease].some((d) => d && !(Date.parse(d) < start) && !(Date.parse(d) > end)));
   }
   if (path.startsWith("/api/v3/history")) {
     const events = ["grabbed", "downloadFolderImported", "movieFileDeleted"];

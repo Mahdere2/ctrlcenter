@@ -21,7 +21,7 @@ import { resolveIntegration } from "./services/resolve";
 import { SERVICE_META } from "./services/ids";
 import { getPlexShelf, plexImage, ARTWORK_PATH } from "./services/plex";
 import { getJellyfinShelf, jellyfinImage } from "./services/jellyfin";
-import { arrPoster, getArrComing, type ArrComingItem } from "./services/arr";
+import { arrPoster, getArrComing, RELEASE_KINDS, type ArrComingItem, type ArrRelease, type ArrReleaseKind } from "./services/arr";
 import type { MediaShelfKind, ShelfItem } from "./services/shelf";
 
 export { canSeeMedia, mediaForViewer } from "./media-access";
@@ -45,8 +45,10 @@ export type MediaCard = {
   detail: string;
   // When it was added, or when it airs or comes out.
   at: number | null;
-  // How a film comes out on that date.
-  release?: "Digital" | "Physical" | "Cinemas";
+  // A film's: `at` is the day it comes out, as that day's UTC midnight,
+  // and `release` every way it comes out that day ("Cinemas", "Digital").
+  allDay?: true;
+  release?: ArrReleaseKind[];
   // Where to watch it: the kinds of server that have it ("Plex").
   on?: string[];
   // The poster's address on CtrlCenter, or null for none.
@@ -212,31 +214,31 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
     recent.push(card);
   }
 
-  // What's coming: still to come, or aired in the last day; soonest
-  // first. An episode or a film two *arrs list (an HD and a 4K Sonarr) is
-  // one card, by which one it is rather than how each writes it: at the
-  // sooner of their times, with the fuller of their details ("S01E04 ·
-  // The Hollow" over a "S01E04" not yet named), and the first poster.
-  type Coming = { card: MediaCard; item: ArrComingItem };
+  // What's coming. An episode or a film two *arrs list (an HD and a 4K
+  // Sonarr) is one card, by which one it is rather than how each writes
+  // it: at the sooner of their times, with the fuller of their details
+  // ("S01E04 · The Hollow" over a "S01E04" not yet named), the first
+  // poster, and a film's releases from both.
+  type Coming = { card: MediaCard; item: ArrComingItem; releases: ArrRelease[]; hasFile: boolean };
   const coming = (types: MediaSource[]): Coming[] => {
     const cards = new Map<string, Coming>();
     for (const f of of(types)) {
       for (const i of r.feeds[f.id]?.items ?? []) {
         const item = i as ArrComingItem;
-        if (item.at !== null && item.at < now - 86_400_000) continue;
         const had = cards.get(item.same);
         if (had) {
           const { card } = had;
-          if (item.at !== null && (card.at === null || item.at < card.at)) {
-            card.at = item.at;
-            if (item.release) card.release = item.release;
-          }
+          if (item.at !== null && (card.at === null || item.at < card.at)) card.at = item.at;
           if (item.detail.length > card.detail.length) card.detail = item.detail;
           card.poster ??= poster(f, item.image);
+          had.releases.push(...(item.releases ?? []));
+          had.hasFile ||= item.hasFile === true;
           continue;
         }
         cards.set(item.same, {
           item,
+          releases: [...(item.releases ?? [])],
+          hasFile: item.hasFile === true,
           card: {
             key: sealed(`${f.id}\n${item.id}`, 16),
             kind: f.type === "sonarr" ? "episode" : "movie",
@@ -244,21 +246,24 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
             year: item.year,
             detail: item.detail,
             at: item.at,
-            ...(item.release ? { release: item.release } : {}),
             poster: poster(f, item.image),
           },
         });
       }
     }
-    return [...cards.values()].sort((a, b) => (a.card.at ?? Infinity) - (b.card.at ?? Infinity));
+    return [...cards.values()];
   };
+  const soonest = (a: { card: MediaCard }, b: { card: MediaCard }) => (a.card.at ?? Infinity) - (b.card.at ?? Infinity);
 
   // This week on TV: a show's episodes on one day are one card, at the
   // first one's time ("3 episodes · S02E03–E05"), as Recently added's "2
   // new episodes": a season out at once, or two back to back, is one
   // poster, not a row of the same one.
+  // Still to come, or aired in the last day; soonest first.
   const days = new Map<string, Coming[]>();
-  for (const c of coming(["sonarr"])) {
+  for (const c of coming(["sonarr"])
+    .filter((c) => c.card.at === null || c.card.at >= now - 86_400_000)
+    .sort(soonest)) {
     const day = `${c.item.series ?? c.item.same}\n${c.card.at === null ? "" : dayKeyAt(c.card.at, zone)}`;
     days.set(day, [...(days.get(day) ?? []), c]);
   }
@@ -285,11 +290,26 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
       unread: counted.length === 0 && fs.some((f) => r.feeds[f.id]?.ok === false),
     };
   };
+  // Coming soon: the films with a release still to come, from the site's
+  // today on, that Radarr doesn't have yet (any Radarr: an HD copy is one
+  // to watch already). By the next of their releases, saying every way it
+  // comes out that day ("In cinemas and digital"): one already out, as a
+  // digital release yesterday ahead of the disc, is no news (#840's
+  // try-out).
+  const today = Date.parse(`${dayKeyAt(now, zone)}T00:00:00Z`);
+  const films = coming(["radarr"]).flatMap((c): Coming[] => {
+    const ahead = c.releases.filter((rel) => rel.at >= today);
+    if (c.hasFile || ahead.length === 0) return [];
+    const next = Math.min(...ahead.map((rel) => rel.at));
+    const release = RELEASE_KINDS.filter((kind) => ahead.some((rel) => rel.kind === kind && rel.at === next));
+    return [{ ...c, card: { ...c.card, at: next, allDay: true, release } }];
+  });
+
   const one = (card: MediaCard) => ({ card, count: 1 });
   return {
     recent: row(["plex", "jellyfin"], recent.map(one)),
     episodes: row(["sonarr"], episodes),
-    movies: row(["radarr"], coming(["radarr"]).map((c) => one(c.card))),
+    movies: row(["radarr"], films.sort(soonest).map((c) => one(c.card))),
   };
 }
 

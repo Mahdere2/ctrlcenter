@@ -127,20 +127,45 @@ describe("what the services say, as the page shows it", () => {
       ["Silo", "S01E04 · Later", 2023, "9"],
     ]);
   });
-  it("lists each film by the soonest of its dates still ahead, and none whose dates have passed", () => {
-    const now = Date.parse("2026-12-17T12:00:00Z");
-    const rows = mapRadarrComing(
-      [
-        { id: 1, title: "Out on disc", year: 2026, inCinemas: "2026-10-01T00:00:00Z", digitalRelease: "2026-12-01T00:00:00Z", physicalRelease: "2027-01-10T00:00:00Z" },
-        { id: 2, title: "In cinemas", year: 2027, inCinemas: "2026-12-25T00:00:00Z", digitalRelease: "2027-03-01T00:00:00Z" },
-        { id: 3, title: "Long out", year: 2020, inCinemas: "2020-01-01T00:00:00Z", digitalRelease: "2020-04-01T00:00:00Z" },
-      ],
-      now
-    );
-    expect(rows.map((r) => [r.name, r.release])).toEqual([
-      ["In cinemas", "Cinemas"],
-      ["Out on disc", "Physical"],
+});
+
+// Coming soon (#840's try-out): "Digital · Yesterday" for a film out, the
+// earlier release named over the next, and films Radarr has listed too.
+describe("the films coming", () => {
+  const day = (date: string) => Date.parse(`${date}T00:00:00Z`);
+  // As a real Radarr answers its calendar: each date at the UTC midnight of
+  // its day, one not known left out, and hasFile.
+  const films = [
+    { id: 1, title: "Out yesterday", year: 2026, tmdbId: 1, hasFile: false, inCinemas: "2026-10-01T00:00:00Z", digitalRelease: "2026-12-16T00:00:00Z" },
+    { id: 2, title: "Disc next", year: 2026, tmdbId: 2, hasFile: false, inCinemas: "2026-10-01T00:00:00Z", digitalRelease: "2026-12-16T00:00:00Z", physicalRelease: "2027-01-26T00:00:00Z" },
+    { id: 3, title: "Out today", year: 2026, tmdbId: 3, hasFile: false, digitalRelease: "2026-12-17T00:00:00Z", physicalRelease: "2027-02-01T00:00:00Z" },
+    { id: 4, title: "Opens everywhere", year: 2027, tmdbId: 4, hasFile: false, inCinemas: "2026-12-19T00:00:00Z", digitalRelease: "2026-12-19T00:00:00Z" },
+    { id: 5, title: "Already here", year: 2026, tmdbId: 5, hasFile: true, physicalRelease: "2026-12-20T00:00:00Z" },
+  ];
+  const reading = (feeds: Record<string, unknown[]>) => ({ feeds: Object.fromEntries(Object.entries(feeds).map(([id, items]) => [id, { ok: true, items }])), posters: new Map() }) as unknown as Parameters<typeof mediaRows>[1];
+  const radarrs = ["radarr", "radarr-4k"].map((id) => integration({ id, type: "radarr" })) as Parameters<typeof mediaRows>[0];
+  const coming = (now: number, zone = "UTC", feeds: Record<string, unknown[]> = { radarr: mapRadarrComing(films, now) }) =>
+    mediaRows(radarrs, reading(feeds), now, zone).movies.cards.map((c) => [c.name, c.release, c.at, c.allDay]);
+
+  it("lists a film by its next release from today on, today's too, and none Radarr has", () => {
+    expect(coming(Date.parse("2026-12-17T15:00:00Z"))).toEqual([
+      ["Out today", ["Digital"], day("2026-12-17"), true],
+      // Both, the cinema not dropped.
+      ["Opens everywhere", ["Cinemas", "Digital"], day("2026-12-19"), true],
+      // Not "Digital · Yesterday".
+      ["Disc next", ["Physical"], day("2027-01-26"), true],
     ]);
+  });
+  it("goes by the site's today: a release on its date is today there, whatever UTC's says", () => {
+    // 10 PM on the 16th in New York, the 17th in UTC.
+    const now = Date.parse("2026-12-17T03:00:00Z");
+    expect(coming(now, "America/New_York").map((c) => c[0])).toContain("Out yesterday");
+    expect(coming(now, "UTC").map((c) => c[0])).not.toContain("Out yesterday");
+  });
+  it("leaves out a film one of two Radarrs has, as the HD copy is there to watch", () => {
+    const now = Date.parse("2026-12-17T15:00:00Z");
+    const uhd = films.map((f) => (f.title === "Opens everywhere" ? { ...f, id: 40 } : { ...f, id: 40 + f.id, hasFile: f.title === "Disc next" }));
+    expect(coming(now, "UTC", { radarr: mapRadarrComing(films, now), "radarr-4k": mapRadarrComing(uhd, now) }).map((c) => c[0])).toEqual(["Out today", "Opens everywhere"]);
   });
 });
 
@@ -286,7 +311,12 @@ describe("against the sample services", () => {
     expect(week.length).toBeGreaterThan(2);
     expect(week.every((at) => at <= Date.now() + 7 * 86_400_000)).toBe(true);
     expect([...week].sort((a, b) => a - b)).toEqual(week);
-    expect(page.movies.cards[0]).toMatchObject({ name: "Dune: Part Two", release: "Digital" });
+    // Coming soon: the films still to come that Radarr hasn't got, by their
+    // next release. The sample Jellyfin's films are Radarr's already.
+    const coming = page.movies.cards.map((c) => c.name);
+    for (const had of ["Dune: Part Two", "Past Lives", "Perfect Days", "Aftersun", "Arrival"]) expect(coming).not.toContain(had);
+    expect(page.movies.cards[0]).toMatchObject({ name: "A Very Long Title About an Expedition Across the Frozen Continent", release: ["Cinemas", "Digital"], allDay: true });
+    expect(page.movies.cards.find((c) => c.name === "The Zone of Interest")).toMatchObject({ release: ["Physical"] });
     // Every poster is this site's, and nothing names the server.
     const cards = [...page.recent.cards, ...page.episodes.cards, ...page.movies.cards];
     expect(cards.every((c) => c.poster === null || /^\/api\/media\/poster\/[0-9a-f]{32}$/.test(c.poster))).toBe(true);
