@@ -140,7 +140,8 @@ here.
   first name and how many more ("Grafana and 3 more are down"), or how
   many ("3 apps are down"), and one name too long for them is cut short
   on its own line, with "is down" under it. With everything down it says
-  so. Where one app is down it says since when:
+  so. Where one app is down, or several went down together, it says
+  since when:
   "Old NAS is down", then "since 6:17 AM", or the day for an outage that
   began on an earlier one. While it waits for the first answer it says
   so, where it can't check the apps it says that, and what it shows from
