@@ -379,7 +379,8 @@ export function Boards() {
           or restarted. Against burn-in, the layout drifts a few pixels now
           and then, and the screen dims from 22:00 to 07:00, saying{" "}
           <em>Dimmed for the night</em> at the top, with its paler text
-          made stronger so it still reads.
+          and the red of what&apos;s down made stronger so they still
+          read.
         </P>
         <P>
           <strong>As laid out</strong> is the board as you arranged it.{" "}
