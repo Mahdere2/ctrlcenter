@@ -223,6 +223,12 @@ here.
 - **A calendar's cancelled events are left out**: a Calendar card showed
   an event its calendar had cancelled as if it were on, and a cancelled
   meeting of a series too. (#839)
+- **A calendar that's down says so at once**: a Calendar card whose
+  calendar didn't answer showed "Loading…" for up to twelve seconds on
+  every visit before it said the calendar couldn't be read. Now a
+  calendar that couldn't be read is asked again once a minute, and
+  meanwhile its card, and a kiosk's ambient view, say so straight away.
+  (#839)
 
 ## [3.7.1] - 2026-12-15
 
