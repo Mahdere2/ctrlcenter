@@ -178,9 +178,15 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
       >
         {children}
         {/* Why the screen is dimmer: said once, quietly, at the top, in the
-            margin every board keeps, drifting with the rest (#819). */}
+            margin every board keeps, drifting with the rest (#819). The
+            dimming is for the eye alone, and so is this: outside the
+            page's landmarks, it isn't read out. */}
         {night && (
-          <p data-kiosk-night className="pointer-events-none absolute top-[0.4vmin] left-1/2 -translate-x-1/2 text-xs whitespace-nowrap text-ink-70">
+          <p
+            aria-hidden
+            data-kiosk-night
+            className="pointer-events-none absolute top-[0.4vmin] left-1/2 -translate-x-1/2 text-xs whitespace-nowrap text-ink-70"
+          >
             Dimmed for the night
           </p>
         )}

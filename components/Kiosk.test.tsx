@@ -150,7 +150,9 @@ describe("the kiosk (#548)", () => {
     vi.setSystemTime(new Date(2026, 11, 17, 23, 0));
     const { unmount } = render(<Kiosk exit="/">board</Kiosk>);
     expect("night" in document.documentElement.dataset).toBe(true);
-    expect(screen.getByText("Dimmed for the night")).toBeTruthy();
+    // For the eye, as the dimming is: a screen reader isn't told, and it
+    // stands outside the page's landmarks (axe's region rule).
+    expect(screen.getByText("Dimmed for the night").getAttribute("aria-hidden")).toBe("true");
     unmount();
     expect("night" in document.documentElement.dataset).toBe(false);
     vi.setSystemTime(new Date(2026, 11, 17, 12, 0));
