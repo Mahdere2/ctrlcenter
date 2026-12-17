@@ -3,7 +3,9 @@ import { isAdminRequest } from "@/lib/api-auth";
 import { probeCalendar } from "@/lib/calendar-fetch";
 import { InvalidWidgetsError, addCalendarFeed, readConfigInternal } from "@/lib/config";
 import { requireRecentAuth } from "@/lib/reauth";
+import { boardName } from "@/lib/schema";
 import { isSavedUrl, withoutEnvSecrets } from "@/lib/secrets";
+import { boardOpeners } from "@/lib/visibility";
 
 // Admin-only: add a calendar by its address, from the calendar page (#839),
 // where an admin with no calendar is offered to paste one in place of
@@ -14,6 +16,11 @@ import { isSavedUrl, withoutEnvSecrets } from "@/lib/secrets";
 // The address is read first, so one that isn't a calendar is refused with
 // why, and nothing is saved. Read without the environment's calendar
 // password, which belongs to another address (lib/calendar-fetch).
+//
+// `board` is the board the admin chose for it, whose audience the page
+// named before they added it; left out, it goes where the page offered
+// first (lib/config/widgets.ts, calendarSpot). Answers with that board's
+// name and who can open it.
 const ADDRESS = /^(https?|webcal):\/\//i;
 const MAX_ADDRESS = 2000;
 
@@ -27,7 +34,14 @@ export async function POST(request: NextRequest) {
   if (url.length > MAX_ADDRESS || !ADDRESS.test(url)) {
     return NextResponse.json({ error: "A calendar's address starts with https://, http:// or webcal://" }, { status: 400 });
   }
-  const { auth, widgets } = await readConfigInternal();
+  if (body.board !== undefined && typeof body.board !== "string") {
+    return NextResponse.json({ error: "Choose a board for the calendar" }, { status: 400 });
+  }
+  const boardId: string | undefined = body.board;
+  const { auth, widgets, boards } = await readConfigInternal();
+  if (boardId !== undefined && !boards.some((b) => b.id === boardId)) {
+    return NextResponse.json({ error: "That board isn't there any more. Reload the page to choose another." }, { status: 400 });
+  }
   if (widgets.some((w) => w.type === "calendar" && isSavedUrl(url, w.url))) {
     return NextResponse.json({ error: "That calendar is already on a board" }, { status: 409 });
   }
@@ -42,8 +56,8 @@ export async function POST(request: NextRequest) {
     );
   }
   try {
-    const { board } = await addCalendarFeed(url);
-    return NextResponse.json({ board: board.name, everyone: board.visibility === "public", upcoming: probe.count }, { status: 201 });
+    const { board } = await addCalendarFeed(url, boardId);
+    return NextResponse.json({ board: boardName(board), who: boardOpeners(board), upcoming: probe.count }, { status: 201 });
   } catch (e) {
     if (e instanceof InvalidWidgetsError) return NextResponse.json({ error: e.message }, { status: 400 });
     throw e;

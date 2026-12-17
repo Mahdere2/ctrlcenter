@@ -9,6 +9,7 @@
 import { DAY_MS, dayKeyAt, zonedToUtc } from "./calendar";
 import { isValidTimeZone, normalizeIntlSpaces } from "./datetime";
 import type { Units } from "./weather";
+import type { Openers } from "./visibility";
 
 // Where an entry comes from. Each source has a colour, and a chip to show or
 // hide it.
@@ -104,7 +105,13 @@ export type CalendarPageData = {
   // Whether any calendar feeds the page: without one an admin is offered to
   // add one there.
   hasFeed: boolean;
+  // For that admin alone: the boards a calendar can go on, with who can
+  // open each, and the one offered first (lib/config/widgets.ts,
+  // calendarSpot).
+  addTo?: { boards: CalendarBoard[]; chosen: string };
 };
+
+export type CalendarBoard = { id: string; name: string; who: Openers };
 
 // ---- Dates, as `YYYY-MM-DD` -------------------------------------------------
 

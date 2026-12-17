@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CALENDAR_MEMORY_KEY, addDays, type CalendarEntry, type CalendarPageData, type CalendarSource } from "@/lib/calendar-page";
 
@@ -312,7 +312,11 @@ describe("an entry's details (#839)", () => {
 });
 
 describe("with no calendar and no events (#839)", () => {
-  const bare = () => page({ sources: [], entries: [], hasFeed: false, holidaysFor: "", weather: null });
+  const HOME = { id: "home", name: "Home", who: { level: "everyone", named: 0 } } as const;
+  const INFRA = { id: "infra", name: "Infra", who: { level: "admins", named: 0 } } as const;
+  const FAMILY = { id: "family", name: "Family", who: { level: "some", named: 2 } } as const;
+  const bare = (addTo: CalendarPageData["addTo"] = { boards: [HOME], chosen: "home" }) =>
+    page({ sources: [], entries: [], hasFeed: false, holidaysFor: "", weather: null, addTo });
 
   it("is still a page: today, the sun and the moon, and a month to look through", () => {
     render(<CalendarPageView data={bare()} admin={false} />);
@@ -329,17 +333,45 @@ describe("with no calendar and no events (#839)", () => {
     expect(screen.queryByRole("link", { name: /Admin/ })).toBeNull();
   });
 
-  it("offers an admin a field to paste a calendar's address into, and says where it went", async () => {
+  it("offers an admin a field to paste a calendar's address into, says who will see it, and where it went", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ board: "Home", everyone: true, upcoming: 3 }), { status: 201 }));
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ board: "Home", who: { level: "everyone", named: 0 }, upcoming: 3 }), { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
     render(<CalendarPageView data={bare()} admin />);
-    expect(screen.getByRole("heading", { name: "Add a calendar" })).toBeTruthy();
-    await user.type(screen.getByRole("textbox", { name: "Calendar address" }), "https://cal.example.test/family.ics");
+    const card = screen.getByRole("heading", { name: "Add a calendar" }).closest("section")!;
+    // One board: nothing to choose, but it's named before anything's added.
+    expect(within(card).queryByRole("combobox")).toBeNull();
+    const field = screen.getByRole("textbox", { name: "Calendar address" });
+    expect(card.textContent).toContain("It goes on Home, which everyone can open, signed in or not: anyone will see this calendar's events and their notes.");
+    expect(field.getAttribute("aria-describedby")?.split(" ")).toHaveLength(2);
+    await user.type(field, "https://cal.example.test/family.ics");
     await user.click(screen.getByRole("button", { name: "Add calendar" }));
-    expect(fetchMock).toHaveBeenCalledWith("/api/calendar", expect.objectContaining({ method: "POST", body: JSON.stringify({ url: "https://cal.example.test/family.ics" }) }));
-    expect((await screen.findByRole("status")).textContent).toContain("Added, as a Calendar card on Home. Everyone who can open that board sees its events.");
+    expect(fetchMock).toHaveBeenCalledWith("/api/calendar", expect.objectContaining({ method: "POST", body: JSON.stringify({ url: "https://cal.example.test/family.ics", board: "home" }) }));
+    expect((await screen.findByRole("status")).textContent).toContain("Added, as a Calendar card on Home, which everyone can open, signed in or not.");
     expect(screen.getByRole("link", { name: "Admin → General" }).getAttribute("href")).toBe("/admin/general#settings-card-calendar-page");
+    vi.unstubAllGlobals();
+  });
+
+  it("lets the admin choose another board, saying who can open each, and adds it there", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ board: "Infra", who: INFRA.who, upcoming: 0 }), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CalendarPageView data={bare({ boards: [HOME, INFRA, FAMILY], chosen: "home" })} admin />);
+    const card = screen.getByRole("heading", { name: "Add a calendar" }).closest("section")!;
+    const board = within(card).getByRole("combobox", { name: "Board" }) as HTMLSelectElement;
+    // The one it would go on unasked is chosen to start with.
+    expect(board.value).toBe("home");
+    expect([...board.options].map((o) => o.textContent)).toEqual(["Home — Everyone", "Infra — Admins only", "Family — Admins and 2 more"]);
+    expect(card.textContent).toContain("anyone will see this calendar's events and their notes");
+    await user.selectOptions(board, "family");
+    expect(card.textContent).toContain("It goes on Family, which admins and 2 more can open: they'll see this calendar's events and their notes.");
+    await user.selectOptions(board, "infra");
+    expect(card.textContent).toContain("It goes on Infra, which only admins can open: only they will see this calendar's events.");
+    expect(document.getElementById(board.getAttribute("aria-describedby")!)?.textContent).toContain("only admins");
+    await user.type(screen.getByRole("textbox", { name: "Calendar address" }), "https://cal.example.test/ops.ics");
+    await user.click(screen.getByRole("button", { name: "Add calendar" }));
+    expect(fetchMock).toHaveBeenCalledWith("/api/calendar", expect.objectContaining({ body: JSON.stringify({ url: "https://cal.example.test/ops.ics", board: "infra" }) }));
+    expect((await screen.findByRole("status")).textContent).toContain("Added, as a Calendar card on Infra, which only admins can open. It has no upcoming events yet.");
     vi.unstubAllGlobals();
   });
 
@@ -353,7 +385,10 @@ describe("with no calendar and no events (#839)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("doesn't offer it to an admin who has a calendar", () => {
+  it("doesn't offer it to an admin who has a calendar, or to anyone else", () => {
+    render(<CalendarPageView data={bare()} admin={false} />);
+    expect(screen.queryByRole("heading", { name: "Add a calendar" })).toBeNull();
+    cleanup();
     render(<CalendarPageView data={page()} admin />);
     expect(screen.queryByRole("heading", { name: "Add a calendar" })).toBeNull();
     expect(screen.getByRole("link", { name: "Admin → General" })).toBeTruthy();

@@ -61,9 +61,9 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   const [picked, setPicked] = useState<string | null>(null);
   const [opened, setOpened] = useState<CalendarEntry | null>(null);
   const day = turned ?? today;
-  // An admin with no calendar is offered to add one; the offer stays once
-  // one is added, to say where it went.
-  const [offersAdd] = useState(admin && !data.hasFeed);
+  // An admin with no calendar is offered to add one, onto a board they
+  // choose; the offer stays once one is added, to say where it went.
+  const [addTo] = useState(admin ? data.addTo : undefined);
 
   const hidden = useMemo(() => new Set(memory.hidden), [memory.hidden]);
   const sources = useMemo(() => new Map(data.sources.map((s) => [s.id, s])), [data.sources]);
@@ -164,7 +164,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     <CalendarProvider value={shared}>
       <div className="flex flex-col gap-6">
         <TodayHeader onSeeToday={seeToday} />
-        {offersAdd && <AddCalendar />}
+        {addTo && <AddCalendar boards={addTo.boards} chosen={addTo.chosen} />}
 
         {data.sources.length > 1 && (
           <div className="flex flex-col gap-2">

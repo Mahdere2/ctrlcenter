@@ -7,7 +7,9 @@ import {
   newInstance,
   widgetInstancesUpdateSchema,
   widgetInstancesUpdateSchemaFor,
+  type Board,
   type Group,
+  type InstanceOf,
   type WidgetInstance,
 } from "../schema";
 import { defaultSpanFor, type WidgetType } from "../layout";
@@ -102,29 +104,56 @@ export async function addWidget(type: WidgetType): Promise<WidgetInstance> {
   });
 }
 
-// Put a calendar on the calendar page by its address (#839), for an admin
-// adding one there: a calendar is a Calendar card on a board, so the first
-// such card on show that has no address yet takes it (a new install's home
-// board has one waiting), and with none a new card goes at the end of the
-// first board. Answers with the card and the board it's on, whose audience
-// is who sees its events.
-export async function addCalendarFeed(url: string): Promise<{ widget: WidgetInstance; board: { name: string; visibility: "public" | "private" } }> {
-  return mutate((config) => {
-    const said = (board: (typeof config.boards)[number]) => ({ name: boardName(board), visibility: board.visibility });
-    for (const board of config.boards) {
-      for (const row of board.layout.sections) {
-        const waiting = row.hidden ? undefined : config.widgets.find((w) => w.id === row.widget);
-        if (waiting?.type !== "calendar" || waiting.url.trim() !== "") continue;
-        const widget = { ...waiting, url };
-        const next = config.widgets.map((w) => (w.id === widget.id ? widget : w));
-        const parsed = widgetInstancesUpdateSchemaFor(config.widgets).safeParse(next);
-        if (!parsed.success) throw new InvalidWidgetsError(parsed.error.issues[0]?.message ?? "Invalid calendar");
-        config.widgets = next;
-        return { widget, board: said(board) };
-      }
+// Where a calendar added by its address goes (#839): on the board asked
+// for, or with none asked for, the first board with a Calendar card waiting
+// (a new install's home board has one), else the first board. On that
+// board, a card waiting there takes it: one on show, with no address yet,
+// and on no other board, so who sees its events is who can open that one.
+// With none, a new card goes at the board's end. Null when there's no such
+// board.
+export function calendarSpot(
+  config: { boards: readonly Board[]; widgets: readonly WidgetInstance[] },
+  boardId?: string
+): { board: Board; waiting?: InstanceOf<"calendar"> } | null {
+  const waitingOn = (board: Board) => {
+    for (const row of board.layout.sections) {
+      if (row.hidden) continue;
+      const w = config.widgets.find((x) => x.id === row.widget);
+      if (w?.type !== "calendar" || w.url.trim() !== "") continue;
+      if (config.boards.some((b) => b !== board && b.layout.sections.some((r) => r.widget === w.id))) continue;
+      return w;
     }
-    const board = config.boards[0];
-    if (!board) throw new InvalidWidgetsError("There's no board to put the calendar on");
+    return undefined;
+  };
+  if (boardId !== undefined) {
+    const board = config.boards.find((b) => b.id === boardId);
+    return board ? { board, waiting: waitingOn(board) } : null;
+  }
+  for (const board of config.boards) {
+    const waiting = waitingOn(board);
+    if (waiting) return { board, waiting };
+  }
+  return config.boards[0] ? { board: config.boards[0] } : null;
+}
+
+// Put a calendar on the calendar page by its address (#839), for an admin
+// adding one there: a calendar is a Calendar card on a board, so it goes
+// where calendarSpot says, on the board the admin chose or the one the page
+// offered first. Answers with the card and the board it's on, whose
+// audience is who sees its events.
+export async function addCalendarFeed(url: string, boardId?: string): Promise<{ widget: WidgetInstance; board: Board }> {
+  return mutate((config) => {
+    const spot = calendarSpot(config, boardId);
+    if (!spot) throw new InvalidWidgetsError(boardId === undefined ? "There's no board to put the calendar on" : "That board isn't there any more");
+    const { board, waiting } = spot;
+    if (waiting) {
+      const widget = { ...waiting, url };
+      const next = config.widgets.map((w) => (w.id === widget.id ? widget : w));
+      const parsed = widgetInstancesUpdateSchemaFor(config.widgets).safeParse(next);
+      if (!parsed.success) throw new InvalidWidgetsError(parsed.error.issues[0]?.message ?? "Invalid calendar");
+      config.widgets = next;
+      return { widget, board };
+    }
     let id = "";
     do id = `calendar-${randomUUID().slice(0, 8)}`;
     while (config.widgets.some((w) => w.id === id));
@@ -133,7 +162,7 @@ export async function addCalendarFeed(url: string): Promise<{ widget: WidgetInst
     if (!parsed.success) throw new InvalidWidgetsError(parsed.error.issues[0]?.message ?? "Can't add that calendar");
     config.widgets.push(widget);
     board.layout = { ...board.layout, sections: [...board.layout.sections, { widget: id, span: defaultSpanFor("calendar") }] };
-    return { widget, board: said(board) };
+    return { widget, board };
   });
 }
 

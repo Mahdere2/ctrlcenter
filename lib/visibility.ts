@@ -35,6 +35,18 @@ export function canSee(item: Visible, viewer: Viewing | null): boolean {
 // one, so the account named here never matters.
 export const ADMIN_VIEW: Viewing = { account: { id: "admin", groups: [] }, isAdmin: true };
 
+// Who can open a board, as Boards & widgets words it: everyone, signed in
+// or not; members, every signed-in account; admins and the people and
+// groups it names (`named` of them); or admins only. What the calendar
+// page's add card says before a calendar goes on one (#839).
+export type Openers = { level: "everyone" | "members" | "some" | "admins"; named: number };
+export function boardOpeners(board: { visibility: "public" | "private"; audience?: Audience }): Openers {
+  if (board.visibility === "public") return { level: "everyone", named: 0 };
+  if (board.audience?.members) return { level: "members", named: 0 };
+  const named = (board.audience?.users?.length ?? 0) + (board.audience?.groups?.length ?? 0);
+  return named > 0 ? { level: "some", named } : { level: "admins", named: 0 };
+}
+
 export function visibleTo<T extends Visible>(items: readonly T[], viewer: Viewing | null): T[] {
   return items.filter((item) => canSee(item, viewer));
 }

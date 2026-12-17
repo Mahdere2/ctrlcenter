@@ -1210,6 +1210,10 @@ async function newInstallCalendar(run, ctx) {
   });
   await run(ctx, "/calendar", "calendar-new-admin-added", async (page) => {
     try {
+      // Before it's added: the board it goes on, and who can open that.
+      const card = page.locator("section", { has: page.getByRole("heading", { name: "Add a calendar" }) });
+      const offered = await card.innerText();
+      if (!offered.includes("It goes on Home, which everyone can open")) failures.push(`/calendar: the add card doesn't say the board a calendar goes on, and who can open it ("${offered.replace(/\s+/g, " ").slice(0, 200)}")`);
       await page.getByRole("textbox", { name: "Calendar address" }).fill(feed);
       await page.getByRole("button", { name: "Add calendar", exact: true }).click();
       await page.getByText("Added, as a Calendar card on").waitFor({ timeout: 15_000 });

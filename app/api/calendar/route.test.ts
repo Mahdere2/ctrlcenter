@@ -70,7 +70,7 @@ describe("POST /api/calendar (#839)", () => {
     const before = await config.readConfigInternal();
     const res = await post({ url: `  ${FEED}  ` });
     expect(res.status).toBe(201);
-    expect(await res.json()).toEqual({ board: "Home", everyone: true, upcoming: 1 });
+    expect(await res.json()).toEqual({ board: "Home", who: { level: "everyone", named: 0 }, upcoming: 1 });
     const after = await config.readConfigInternal();
     // The stock card took it: no card was added, and no board changed.
     expect(after.widgets).toHaveLength(before.widgets.length);
@@ -97,6 +97,37 @@ describe("POST /api/calendar (#839)", () => {
     // And the page reads both.
     const { activeCalendars } = await import("@/lib/nav");
     expect(activeCalendars(after, null).map((c) => c.url)).toEqual([FEED, "webcal://cal.example.test/work.ics"]);
+  });
+
+  it("puts it on the board chosen, and says who can open that board", async () => {
+    answering(ICS);
+    await config.replaceBoards([
+      { id: "home", name: "Home", visibility: "public" },
+      { id: "infra", name: "Infra", visibility: "private" },
+      { id: "family", name: "Family", visibility: "private", audience: { members: true } },
+    ]);
+    const before = await config.readConfigInternal();
+    const res = await post({ url: "https://cal.example.test/ops.ics", board: "infra" });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ board: "Infra", who: { level: "admins", named: 0 }, upcoming: 1 });
+    const after = await config.readConfigInternal();
+    const added = after.widgets.at(-1)!;
+    expect(added).toMatchObject({ type: "calendar", url: "https://cal.example.test/ops.ics" });
+    expect(after.boards.find((b) => b.id === "infra")!.layout.sections).toEqual([{ widget: added.id, span: 24 }]);
+    // No other board took it.
+    expect(after.boards.find((b) => b.id === "home")).toEqual(before.boards.find((b) => b.id === "home"));
+    expect((await (await post({ url: "https://cal.example.test/kids.ics", board: "family" })).json()).who).toEqual({ level: "members", named: 0 });
+  });
+
+  it("refuses a board that isn't there, or isn't a board's name, before reading the address", async () => {
+    const fetchMock = vi.fn(async () => new Response(ICS));
+    vi.stubGlobal("fetch", fetchMock);
+    const gone = await post({ url: "https://cal.example.test/new.ics", board: "attic" });
+    expect(gone.status).toBe(400);
+    expect((await gone.json()).error).toBe("That board isn't there any more. Reload the page to choose another.");
+    expect((await post({ url: "https://cal.example.test/new.ics", board: 7 })).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await calendars()).some((c) => c.type === "calendar" && c.url.includes("new.ics"))).toBe(false);
   });
 
   it("never sends the environment's calendar password to the address it's given", async () => {

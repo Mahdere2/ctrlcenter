@@ -19,7 +19,7 @@
 // What a source is read with (a calendar's address and sign-in, an
 // integration's address and key) stays here.
 import type { PublicConfig } from "./api-auth";
-import { getSiteConfig, type SiteConfig } from "./config";
+import { calendarSpot, getSiteConfig, type SiteConfig } from "./config";
 import { ENV_CALENDAR_ID, asCalendar, readCalendarDetails } from "./calendar-fetch";
 import { DAY_MS, dayKeyAt } from "./calendar";
 import { isCalendarDate, isValidTimeZone } from "./datetime";
@@ -29,6 +29,7 @@ import { canSeeMedia } from "./media-access";
 import { mediaFeeds } from "./media";
 import { moonOn, nextMoonPhase } from "./moon";
 import { activeCalendars, activeCountdowns } from "./nav";
+import { boardName } from "./schema";
 import { weatherPlace } from "./schema/widgets";
 import { getArrReleases, type ArrRelease } from "./services/arr-releases";
 import { resolveIntegration } from "./services/resolve";
@@ -36,6 +37,7 @@ import { sunTimes } from "./solar";
 import { announcementState, STATUS_ANNOUNCEMENT_KIND_META } from "./status-announcements";
 import { fetchForecast } from "./weather";
 import { log, errorReason } from "./log";
+import { boardOpeners } from "./visibility";
 import {
   FEED_COLORS,
   SOURCE_COLORS,
@@ -348,5 +350,15 @@ export async function loadCalendarPage(
       : null,
     holidaysFor: holidays.length > 0 ? holidayCountryName(country) : "",
     hasFeed: feeds.length > 0,
+    // An admin with no calendar adds one here, onto a board they choose:
+    // each board, with who can open it, and the one it would go on unasked.
+    ...(viewer?.isAdmin && feeds.length === 0
+      ? {
+          addTo: {
+            boards: site.boards.map((b) => ({ id: b.id, name: boardName(b), who: boardOpeners(b) })),
+            chosen: calendarSpot(site)?.board.id ?? "",
+          },
+        }
+      : {}),
   };
 }

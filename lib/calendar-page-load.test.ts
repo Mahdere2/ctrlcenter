@@ -297,6 +297,24 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
     expect(titles(data)).toContain("Dentist");
   });
 
+  it("gives an admin with no calendar the boards to add one to, with who can open each, and nobody else", async () => {
+    setSite({ widgets: [cal("stock", ""), cal("ops", "")], sections: { home: ["stock"], infra: ["ops"] } });
+    stubFetch();
+    const data = await loadCalendarPage({ viewer: admin }, NOW);
+    expect(data.addTo).toEqual({
+      boards: [
+        { id: "home", name: "Home", who: { level: "everyone", named: 0 } },
+        { id: "infra", name: "Infra", who: { level: "admins", named: 0 } },
+      ],
+      // Where the stock card waits.
+      chosen: "home",
+    });
+    for (const viewer of [null, member]) expect((await loadCalendarPage({ viewer }, NOW)).addTo).toBeUndefined();
+    // Nor once there's a calendar.
+    setSite();
+    expect((await loadCalendarPage({ viewer: admin }, NOW)).addTo).toBeUndefined();
+  });
+
   it("leaves a hidden card's calendar and countdown off the page", async () => {
     setSite();
     const s = site.current as { boards: { layout: { sections: { widget: string; hidden?: boolean }[] } }[] };

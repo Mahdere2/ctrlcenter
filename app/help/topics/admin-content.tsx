@@ -714,11 +714,15 @@ export function CalendarFeeds() {
         </P>
         <P>
           With no calendar yet, the page offers you (and only an admin) a
-          field to paste one&apos;s iCal address into. It checks the address
-          answers with a calendar, then puts it on the first Calendar card
-          that has none (a new install&apos;s home board has one waiting),
-          or adds a card to the first board, and says which board that was:
-          who can open that board sees its events. It asks you to confirm
+          field to paste one&apos;s iCal address into. A calendar is a
+          Calendar card on a board, and everyone who can open that board
+          sees its events and their notes, so before you add it the page
+          names the board it will go on and who can open it: the first board
+          with an empty Calendar card (a new install&apos;s home board has
+          one waiting), else the first board. With more than one board, you
+          can choose another there. It checks the address answers with a
+          calendar, then puts it on that board&apos;s empty Calendar card,
+          or adds one at the board&apos;s end. It asks you to confirm
           it&apos;s you, as changing a calendar&apos;s address always does.
         </P>
         <P>
