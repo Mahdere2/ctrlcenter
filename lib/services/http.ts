@@ -279,7 +279,9 @@ export function parseJson<T>(text: string): T {
 // The uniform shape of a "Test connection" probe: `detail` names what
 // answered ("qBittorrent v5.0.1") so the admin knows the right service is on
 // the other end, not just that something spoke HTTP.
-export type ProbeResult = { ok: boolean; detail?: string; error?: string };
+// `warning`: what works but isn't all there, said apart from the detail
+// (a part the key can't read, and so isn't watched: Proxmox VE's, #651).
+export type ProbeResult = { ok: boolean; detail?: string; error?: string; warning?: string };
 
 // Run a probe body, folding a thrown ServiceError into the result shape. An
 // unexpected error is logged and reported generically — its message wasn't

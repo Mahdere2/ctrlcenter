@@ -472,8 +472,9 @@ describe("Proxmox VE's glance", () => {
   it("says nothing of the guests while the token can't read them", () => {
     const g = GLANCES.proxmox(snap({ unread: ["guests"], refused: { guests: "x" }, guests: { running: 0, total: 0, vms: 0, vmsRunning: 0, containers: 0, containersRunning: 0, templates: 0 } }), NOW);
     expect(g.center).toBe("–");
-    // No count of them, only what it is.
-    expect(g.lines.at(-1)).toBe("Proxmox VE 9.1.4");
+    // Worth a look, as they aren't watched; no count of them.
+    expect(g.lines[0]).toBe("Token can't read guests");
+    expect(g.alert).toBe(false);
   });
 
   it("gives a visitor counts, and no node's or guest's name", () => {

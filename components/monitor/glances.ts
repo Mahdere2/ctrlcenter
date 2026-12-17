@@ -19,7 +19,7 @@ import { guardVerdict } from "@/lib/vpn-guard";
 import { daysBetween, localZone } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
 import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
-import { clusterUse, proxmoxBackupsUnsure, proxmoxProblemList, proxmoxTrouble } from "@/lib/services/proxmox-health";
+import { clusterUse, proxmoxBackupsUnsure, proxmoxPartsNotRead, proxmoxProblemList, proxmoxTrouble } from "@/lib/services/proxmox-health";
 import { counted, cutLine, grouped, haProblemList, haTrouble } from "@/lib/services/homeassistant-health";
 
 // A service's tile visual — chosen so it always means something:
@@ -519,7 +519,9 @@ function proxmoxGlance(d: ServiceSnapshotMap["proxmox"]): Glance {
   const use = clusterUse(d.nodes);
   const lead = [
     ...problems.map((p) => p.line),
-    // Amber, after what's red: backups not all read, none seen failed.
+    // Amber, after what's red: a part not read, so not watched, and
+    // backups not all read, none seen failed.
+    ...proxmoxPartsNotRead(d).map((p) => p.line),
     proxmoxBackupsUnsure(d) ? "Not all backups read" : null,
   ].filter((x): x is string => Boolean(x));
   const version = d.version ? `Proxmox VE ${d.version}` : "Proxmox VE";

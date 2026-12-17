@@ -144,7 +144,8 @@ describe("ProxmoxDetail (#651)", () => {
         },
       })
     );
-    expect(screen.getByText("The token can't read its status")).toBeTruthy();
+    // In amber, saying what isn't watched (#651's try-out).
+    expect(screen.getByText("The token can't read its status: quorum isn't watched").className).toContain("text-status-warning");
     expect(within(section("VMs and containers")).getByText("The token can't read the VMs and containers: give it PVEAuditor.")).toBeTruthy();
     expect(within(section("Backups")).getByText("The token can't read the nodes' tasks: give it PVEAuditor.")).toBeTruthy();
     expect(screen.queryByText("No VMs or containers yet.")).toBeNull();

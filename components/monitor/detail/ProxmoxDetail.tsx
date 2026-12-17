@@ -26,6 +26,9 @@ const bytes = (n: number) => formatBytes(n).replace(" ", NBSP);
 const since = (at: number, now: number) => ago(at, now).replace(" ", NBSP);
 const pct = (r: number) => `${Math.round(r * 100)}%`;
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+// What isn't watched as it wasn't read: worth a look, in amber (#651's
+// try-out: a token that could read nothing of it looked healthy).
+const amber = (s: string) => <span className="text-status-warning">{s}</span>;
 
 function uptimeLabel(secs: number): string {
   const d = Math.floor(secs / 86400);
@@ -261,7 +264,9 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
               // Unraid's page does (#1133's try-out).
               <span className="text-status-down">{clusterProblems[0].line}</span>
             ) : refused.cluster ? (
-              "The token can't read its status"
+              amber("The token can't read its status: quorum isn't watched")
+            ) : unread("cluster") ? (
+              amber("Not read this time")
             ) : c.standalone === true ? (
               "Not in a cluster"
             ) : (
@@ -283,9 +288,9 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
           tone={haErrors > 0 ? "down" : undefined}
           hint={
             refused.guests
-              ? "The token can't read them"
+              ? amber("The token can't read them")
               : guestsUnread
-                ? "Not read this time"
+                ? amber("Not read this time")
                 : haErrors > 0
                   ? `${plural(haErrors, "guest")} in HA's error state`
                   : g.total === 0
@@ -299,9 +304,9 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
           tone={fullest && storageFull(fullest) ? "down" : undefined}
           hint={
             refused.storages
-              ? "The token can't read them"
+              ? amber("The token can't read them: they aren't watched")
               : storagesUnread
-                ? "Not read this time"
+                ? amber("Not read this time")
                 : fullest
                   ? `${storageName(fullest)}${fullest.size !== null && fullest.used !== null ? ` · ${bytes(Math.max(0, fullest.size - fullest.used))} free` : ""}`
                   : data.storageCount === 0
@@ -324,10 +329,10 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
                     : "None"
           }
           // Red for a failure seen; amber where one may not have been.
-          tone={failedBackups.length > 0 ? "down" : unsure ? "warn" : undefined}
+          tone={failedBackups.length > 0 ? "down" : unsure || tasksRefused ? "warn" : undefined}
           hint={
             tasksRefused
-              ? "The token can't read them"
+              ? amber("The token can't read them: they aren't watched")
               : unsure
                 ? `${notWhole.length === 1 ? `${notWhole[0]}'s` : `${plural(notWhole.length, "node")}'`} couldn't all be read`
                 : failedBackups.length > 0

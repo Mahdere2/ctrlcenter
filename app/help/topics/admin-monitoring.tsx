@@ -472,9 +472,11 @@ export function Integrations() {
           nothing: CtrlCenter only ever reads Proxmox VE, and starts or stops
           nothing. One address reads the whole cluster: any node&apos;s will
           do. Proxmox VE answers on https, at port 8006, with a certificate
-          it makes itself. A part the token can&apos;t read is left out, and
-          the page and <strong>Test connection</strong> say what it needs,
-          rather than showing none.
+          it makes itself. A part the token can&apos;t read isn&apos;t
+          watched, and no alert about it can be sent: its card and page are
+          worth a look, in amber, and say what to give the token, as{" "}
+          <strong>Test connection</strong> does, rather than showing
+          none.
         </P>
         <P>
           Its card shows how many guests are running, and turns red, saying

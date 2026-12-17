@@ -35,7 +35,16 @@ import {
   taskOutcome,
   type ProxmoxSnapshot,
 } from "./proxmox";
-import { PROXMOX_BACKUP_ASK_HOURS, PROXMOX_BACKUP_HOURS, PROXMOX_BACKUP_LIMIT, clusterUse, proxmoxBackupsUnsure, proxmoxProblemList, proxmoxTrouble } from "./proxmox-health";
+import {
+  PROXMOX_BACKUP_ASK_HOURS,
+  PROXMOX_BACKUP_HOURS,
+  PROXMOX_BACKUP_LIMIT,
+  clusterUse,
+  proxmoxBackupsUnsure,
+  proxmoxPartsNotRead,
+  proxmoxProblemList,
+  proxmoxTrouble,
+} from "./proxmox-health";
 
 // Proxmox VE as a full integration (#651). It can't run here: the sample
 // Proxmox VE answers as its API schema says it would
@@ -362,6 +371,21 @@ describe("what's wrong", () => {
     expect(proxmoxBackupsUnsure(snap({ backups: [ok] }))).toBeNull();
   });
 
+  // #651's try-out: a token that could read none of these looked healthy.
+  it("says what can't be watched as it wasn't read: what the token may not, and what didn't answer", () => {
+    expect(proxmoxPartsNotRead({})).toEqual([]);
+    expect(proxmoxPartsNotRead({ refused: { cluster: "x", storages: "x" }, unread: ["cluster", "storages"] })).toEqual([
+      {
+        says: `The token can't read the cluster's status and the storages, so quorum and storages can't be watched: ${GIVE_AUDITOR}`,
+        line: "Token can't read 2 parts",
+      },
+    ]);
+    expect(proxmoxPartsNotRead({ refused: { nodes: "x" }, unread: ["nodes", "guests"] })).toEqual([
+      { says: `The token can't read the nodes' tasks, so backups can't be watched: ${GIVE_AUDITOR}`, line: "Token can't read tasks" },
+      { says: "Proxmox VE didn't answer for the VMs and containers this time, so guests under HA can't be watched until it does", line: "Couldn't read guests" },
+    ]);
+  });
+
   // #651's review: a node online whose list didn't come back (a timeout,
   // an error) read "OK" with nothing amber.
   it("counts a node online whose backups didn't come back as not read, and an offline one apart", () => {
@@ -459,7 +483,12 @@ describe("a Proxmox VE that answers otherwise", () => {
     expect(s.unread).toContain("cluster");
     expect(s.refused?.cluster).toBe(`The token can't read the cluster's status: ${GIVE_AUDITOR}`);
     expect(s.nodes.every((n) => n.online === true)).toBe(true);
-    expect((await probeProxmox(cfg)).detail).toMatch(/^Proxmox VE 9\.1\.4: 3 of 3 nodes online, 17 of 20 guests running\. The token can't read the cluster's status: in Proxmox VE/);
+    // It connects, and says apart what won't be watched (#651's try-out).
+    expect(await probeProxmox(cfg)).toEqual({
+      ok: true,
+      detail: "Proxmox VE 9.1.4: 3 of 3 nodes online, 17 of 20 guests running",
+      warning: `The token can't read the cluster's status, so quorum can't be watched: ${GIVE_AUDITOR}`,
+    });
   });
 
   it("tells guests it can't see from none, by what the token may read", async () => {
@@ -470,7 +499,10 @@ describe("a Proxmox VE that answers otherwise", () => {
     const refused = await getProxmoxSnapshot(cfg);
     expect(refused.refused?.guests).toMatch(/^The token can't read the VMs and containers/);
     expect(refused.unread).toContain("guests");
-    expect((await probeProxmox(cfg)).detail).toMatch(/3 of 3 nodes online, quorate\. The token can't read the VMs and containers: /);
+    expect(await probeProxmox(cfg)).toMatchObject({
+      detail: "Proxmox VE 9.1.4 on pve1: cluster homelab, 3 of 3 nodes online, quorate",
+      warning: expect.stringMatching(/^The token can't read the VMs and containers, so guests under HA can't be watched: in Proxmox VE/),
+    });
     // With VM.Audit, none is none.
     answer(only(["node", "storage"]));
     const none = await getProxmoxSnapshot(cfg);

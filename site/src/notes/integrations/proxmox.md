@@ -6,7 +6,7 @@ CtrlCenter reads Proxmox VE's own API, with an API token, and only ever reads it
 2. Under **Datacenter → Permissions**, press **Add → API Token Permission**: path `/`, the token, role **PVEAuditor**, with **Propagate** ticked.
 3. A user other than `root@pam` needs **PVEAuditor** on `/` as well (**Add → User Permission**): a token with separated privileges may do only what both it and its user may.
 
-PVEAuditor reads everything the page shows and changes nothing. A token given less is read for what it may see. Proxmox VE leaves out of its lists what a token can't see, rather than refusing it, so CtrlCenter asks what the token may read before it says there's none, and the page and Test connection say what it needs:
+PVEAuditor reads everything the page shows and changes nothing. A token given less is read for what it may see. Proxmox VE leaves out of its lists what a token can't see, rather than refusing it, so CtrlCenter asks what the token may read before it says there's none. What it can't read isn't watched, and no alert about it can be sent: the card and the page are worth a look, in amber, and say what to give the token, as Test connection does. Each part needs:
 
 - **The cluster's status** (quorum, and which nodes corosync sees online): Sys.Audit on `/`.
 - **The nodes' tasks** (backups, failed tasks): Sys.Audit on `/nodes`.

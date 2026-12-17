@@ -18,6 +18,7 @@
 // is checked against what the token may read (/access/permissions) before
 // it's said to be empty.
 
+export { GIVE_AUDITOR, PART_NAMES };
 import {
   REDIRECTED_AWAY,
   SERVICE_MAX_BYTES,
@@ -29,6 +30,7 @@ import {
   type ProbeResult,
 } from "./http";
 import { PROXMOX_READS, type ProxmoxReadName } from "./proxmox-paths";
+import { GIVE_AUDITOR, PART_NAMES, proxmoxPartsNotRead } from "./proxmox-health";
 import { PROXMOX_BACKUP_ASK_HOURS, PROXMOX_BACKUP_HOURS, PROXMOX_BACKUP_LIMIT, PROXMOX_TASK_DAYS, PROXMOX_TASK_LIMIT, haFailed } from "./proxmox-health";
 import { COULDNT_CONNECT } from "../service-errors";
 import { log, hostOf } from "../log";
@@ -224,10 +226,6 @@ export const NOT_API =
 export const USE_HTTPS =
   "Proxmox VE answers on https, at port 8006: use its https:// address, with Allow self-signed certificate on if it uses the certificate it made itself";
 export const REDIRECTED_ELSEWHERE = "This address sends CtrlCenter on to another host: use Proxmox VE's own address, such as https://192.168.1.10:8006";
-// What a token without a privilege needs. With privilege separation (the
-// default), a token may do only what both it and its user may.
-export const GIVE_AUDITOR =
-  "in Proxmox VE, give the token the PVEAuditor role on / (Datacenter → Permissions → Add → API Token Permission), and its user too unless it's root@pam";
 
 // What fetch says of a certificate it won't take (lib/check-failure.ts).
 const TLS_FAILURES = new Set(["Certificate not trusted", "Certificate expired", "Certificate not valid yet", "Certificate is for another name", "TLS handshake failed"]);
@@ -247,13 +245,6 @@ const READ_WORDS: Record<ProxmoxReadName, string> = {
   permissions: "its own permissions",
 };
 
-// What each part is, where the token can't read it.
-export const PART_NAMES: Record<ProxmoxPart, string> = {
-  cluster: "the cluster's status",
-  nodes: "the nodes' tasks",
-  guests: "the VMs and containers",
-  storages: "the storages",
-};
 const refusedPart = (part: ProxmoxPart) => `The token can't read ${PART_NAMES[part]}: ${GIVE_AUDITOR}`;
 
 // A token's ID: user@realm!name, by Proxmox VE's own pattern for one.
@@ -787,15 +778,18 @@ export function nodesOnline(nodes: readonly Pick<ProxmoxNode, "online">[]): { on
   return { online: nodes.filter((n) => n.online === true).length, total: nodes.length };
 }
 
-// The parts named, in a sentence's list.
-const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`);
 
 // "Test connection": the card's own read, so what it counts is what the
 // card and the page count, with the version of the node that answered and
 // what the token can't read.
 export async function probeProxmox(cfg: ProxmoxConfig): Promise<ProbeResult> {
-  return runProbe("proxmox", async () => {
+  // What can't be watched, said apart, beside the connection that works.
+  let warning = "";
+  const result = await runProbe("proxmox", async () => {
     const s = await getProxmoxSnapshot(cfg);
+    warning = proxmoxPartsNotRead(s)
+      .map((p) => p.says)
+      .join(". ");
     const v = s.version ?? "";
     const { online, total } = nodesOnline(s.nodes);
     const c = s.cluster;
@@ -805,8 +799,7 @@ export async function probeProxmox(cfg: ProxmoxConfig): Promise<ProbeResult> {
         : `${c.name ? `cluster ${c.name}, ` : ""}${online} of ${total} node${total === 1 ? "" : "s"} online${c.quorate === true ? ", quorate" : c.quorate === false ? ", no quorum" : ""}`;
     const g = s.guests;
     const guests = s.unread?.includes("guests") ? "" : `, ${g.running} of ${g.total} guest${g.total === 1 ? "" : "s"} running`;
-    const refused = (Object.keys(s.refused ?? {}) as ProxmoxPart[]).map((p) => PART_NAMES[p]);
-    const cannot = refused.length ? `. The token can't read ${listed(refused)}: ${GIVE_AUDITOR}` : "";
-    return `Proxmox VE${v ? ` ${v}` : ""}${c.local ? ` on ${c.local}` : ""}: ${nodes}${guests}${cannot}`;
+    return `Proxmox VE${v ? ` ${v}` : ""}${c.local ? ` on ${c.local}` : ""}: ${nodes}${guests}`;
   });
+  return result.ok && warning ? { ...result, warning } : result;
 }

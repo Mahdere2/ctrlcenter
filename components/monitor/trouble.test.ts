@@ -137,6 +137,16 @@ describe("Proxmox VE's backups not all read", () => {
     expect(worthALook(e, 0)).toBe(true);
   });
 
+  // #651's try-out: a token that couldn't read the storages left the card
+  // green and their alerts unsent.
+  it("is amber for a part the token can't read, saying what isn't watched", () => {
+    const e = entry({ refused: { storages: "x" }, unread: ["storages"] });
+    expect(integrationTrouble(e, 0)).toEqual([
+      { kind: "health", tone: "warn", message: expect.stringMatching(/^The token can't read the storages, so storages can't be watched: in Proxmox VE, give the token the PVEAuditor role/) },
+    ]);
+    expect(worthALook(e, 0)).toBe(true);
+  });
+
   it("is red with a failure seen, said as at least that", () => {
     const failed = { key: "pve1/1/UPID:a", node: "pve1", vmid: null, guest: null, startedAt: 1, at: 1, outcome: "failed", status: "job errors" };
     expect(integrationTrouble(entry({ backupsCut: ["pve1"], backups: [failed] }), 0)).toEqual([

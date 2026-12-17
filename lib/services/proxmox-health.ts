@@ -8,7 +8,25 @@
 // Red: the cluster without quorum, a node offline, a guest in HA's error
 // state, a storage nearly full, and a backup task that failed in the last
 // day. A guest that's stopped isn't a problem: it's often meant to be.
-import type { ProxmoxBackup, ProxmoxGuest, ProxmoxGuestRef, ProxmoxSnapshot, ProxmoxStorage } from "./proxmox";
+import type { ProxmoxBackup, ProxmoxGuest, ProxmoxGuestRef, ProxmoxPart, ProxmoxSnapshot, ProxmoxStorage } from "./proxmox";
+
+// What a token without a privilege needs. With privilege separation (the
+// default), a token may do only what both it and its user may.
+export const GIVE_AUDITOR =
+  "in Proxmox VE, give the token the PVEAuditor role on / (Datacenter → Permissions → Add → API Token Permission), and its user too unless it's root@pam";
+
+// What each part is, where it can't be read; the same in a card's line;
+// and what goes unwatched while it can't be.
+export const PART_NAMES: Record<ProxmoxPart, string> = {
+  cluster: "the cluster's status",
+  nodes: "the nodes' tasks",
+  guests: "the VMs and containers",
+  storages: "the storages",
+};
+const PART_SHORT: Record<ProxmoxPart, string> = { cluster: "cluster status", nodes: "tasks", guests: "guests", storages: "storages" };
+const WATCHED: Record<ProxmoxPart, string> = { cluster: "quorum", nodes: "backups", guests: "guests under HA", storages: "storages" };
+const PARTS: readonly ProxmoxPart[] = ["cluster", "nodes", "guests", "storages"];
+const listed = (names: readonly string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 // How far back the backups are shown: a backup task that failed in the
 // last day, by when it ended, is a problem. A later one that succeeded
@@ -89,6 +107,27 @@ export function proxmoxBackupsUnsure(d: Pick<Health, "backups" | "backupsCut" | 
 // HA), a storage's or a backup's, which each have a tile of their own on
 // the page.
 export type ProxmoxProblem = { says: string; line: string; about: "cluster" | "storage" | "backup" };
+
+// What can't be watched as it wasn't read: the parts the token may not
+// read, with what to give it, and those that didn't answer this time.
+// Amber, worth a look: nothing is known to be wrong, but what's wrong
+// there would go unseen, its alerts unsent.
+export function proxmoxPartsNotRead(d: Pick<ProxmoxSnapshot, "refused" | "unread">): { says: string; line: string }[] {
+  const refused = PARTS.filter((p) => d.refused?.[p]);
+  const missed = PARTS.filter((p) => p !== "nodes" && !d.refused?.[p] && d.unread?.includes(p));
+  const out: { says: string; line: string }[] = [];
+  if (refused.length > 0)
+    out.push({
+      says: `The token can't read ${listed(refused.map((p) => PART_NAMES[p]))}, so ${listed(refused.map((p) => WATCHED[p]))} can't be watched: ${GIVE_AUDITOR}`,
+      line: refused.length === 1 ? cut(`Token can't read ${PART_SHORT[refused[0]]}`) : `Token can't read ${refused.length} parts`,
+    });
+  if (missed.length > 0)
+    out.push({
+      says: `Proxmox VE didn't answer for ${listed(missed.map((p) => PART_NAMES[p]))} this time, so ${listed(missed.map((p) => WATCHED[p]))} can't be watched until it does`,
+      line: missed.length === 1 ? cut(`Couldn't read ${PART_SHORT[missed[0]]}`) : `${missed.length} parts not read`,
+    });
+  return out;
+}
 
 // Everything on the card's red list, each as a sentence and as a card's
 // line, the most far-reaching first.

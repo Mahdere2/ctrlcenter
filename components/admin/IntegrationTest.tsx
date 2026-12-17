@@ -3,7 +3,9 @@
 import type { ServiceId } from "@/lib/services/ids";
 import TestConnectionButton from "./TestConnectionButton";
 
-type Result = { ok?: boolean; detail?: string; error?: string };
+// `warning`: what works but isn't all there, such as a part the key can't
+// read and so isn't watched (#651), said in amber under the connection.
+type Result = { ok?: boolean; detail?: string; error?: string; warning?: string };
 
 // "Test connection" button for an Integrations card: probes the values
 // currently in the form (before saving) via the admin-only /api/monitor/test
@@ -37,8 +39,9 @@ export default function IntegrationTest({
       disabled={url.trim() === ""}
       renderResult={(data) =>
         data.ok ? (
-          <span className="text-xs text-status-up">
-            ✓ Connected{data.detail ? ` — ${data.detail}` : ""}
+          <span className="text-xs">
+            <span className="text-status-up">✓ Connected{data.detail ? ` — ${data.detail}` : ""}</span>
+            {data.warning && <span className="mt-1 block text-status-warning">{data.warning}.</span>}
           </span>
         ) : (
           <span className="text-xs text-status-down">✗ {data.error}</span>

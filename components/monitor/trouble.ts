@@ -11,7 +11,7 @@ import { troubleLine } from "@/lib/service-errors";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { tileContent } from "./glances";
 import { LITE_IDS, type LiteServiceId } from "@/lib/services/catalog";
-import { proxmoxBackupsUnsure } from "@/lib/services/proxmox-health";
+import { proxmoxBackupsUnsure, proxmoxPartsNotRead } from "@/lib/services/proxmox-health";
 import { haProblemList } from "@/lib/services/homeassistant-health";
 
 // Why it's on the list, which orders it there: a tripped VPN guard first,
@@ -106,9 +106,12 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
   if (e.type === "sonarr" || e.type === "radarr")
     for (const h of e.data.health)
       if (h.type === "warning" && stopsDownloads(h.message)) out.push({ kind: "health", tone: "warn", message: h.message });
-  // A Proxmox VE node whose backups of the day weren't all read, none of
-  // those read failed (#651): amber, as nothing is known to have failed.
+  // A Proxmox VE part the token can't read, or that didn't answer, and a
+  // node whose backups of the day weren't all read, none of those read
+  // failed (#651): amber, as nothing is known to be wrong, but what's wrong
+  // there would go unseen.
   if (e.type === "proxmox") {
+    for (const p of proxmoxPartsNotRead(e.data)) out.push({ kind: "health", tone: "warn", message: p.says });
     const unsure = proxmoxBackupsUnsure(e.data);
     if (unsure) out.push({ kind: "health", tone: "warn", message: unsure });
   }
