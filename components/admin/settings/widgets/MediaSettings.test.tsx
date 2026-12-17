@@ -20,11 +20,14 @@ describe("what feeds the Media page", () => {
       integration("plex", "plex"),
       integration("qb", "qbittorrent"),
       integration("den", "plex", "Den"),
+      // The kind's letters in a word of its own aren't the kind.
+      integration("complex", "plex", "Complex"),
+      integration("hd", "plex", "plex-hd"),
       integration("sonarr", "sonarr"),
     ];
     const d = { settings: settingsSchema.parse({ media: { enabled: true } }), setSettings: () => {}, integrations } as unknown as SettingsDraft;
     render(<MediaSettings d={d} />);
     const switches = screen.getAllByRole("switch").slice(1).map((s) => s.getAttribute("aria-label"));
-    expect(switches).toEqual(["Plex", "Den (Plex)", "Living room (Jellyfin)", "Sonarr 4K", "Sonarr", "Radarr"]);
+    expect(switches).toEqual(["Plex", "Den (Plex)", "Complex (Plex)", "plex-hd", "Living room (Jellyfin)", "Sonarr 4K", "Sonarr", "Radarr"]);
   });
 });

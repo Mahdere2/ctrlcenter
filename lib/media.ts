@@ -104,6 +104,8 @@ export const MEDIA_WAIT_MS = 2_500;
 export type FeedReading = {
   ok: boolean;
   items: (ShelfItem | ArrComingItem)[];
+  // How many more an *arr's cap left out of `items` (capComing).
+  cut: number;
   readAt: number | null;
   error: string | null;
   posters: Map<string, PosterRef>;
@@ -142,14 +144,15 @@ function readingKey(f: MediaFeed): string {
   return createHash("sha256").update(`${f.id}\n${f.type}\n${f.url}\n${f.username}\n${f.password}\n${f.apiKey}`).digest("hex");
 }
 
-async function readFeed(feed: MediaFeed, now: number): Promise<(ShelfItem | ArrComingItem)[]> {
+// What a feed lists, and how many more its cap left out (an *arr's).
+async function readFeed(feed: MediaFeed, now: number): Promise<{ items: (ShelfItem | ArrComingItem)[]; cut: number }> {
   const { url, apiKey } = resolveIntegration(feed);
   const cfg = { url, apiKey };
   switch (feed.type) {
     case "plex":
-      return getPlexShelf(cfg);
+      return { items: await getPlexShelf(cfg), cut: 0 };
     case "jellyfin":
-      return getJellyfinShelf(cfg);
+      return { items: await getJellyfinShelf(cfg), cut: 0 };
     case "sonarr":
     case "radarr":
       return getArrComing(feed.type, cfg, now);
@@ -160,15 +163,15 @@ const read =
   (f: MediaFeed): SwrLoader<FeedReading> =>
   async (prev) => {
     try {
-      const items = await readFeed(f, Date.now());
+      const { items, cut } = await readFeed(f, Date.now());
       const posters = new Map<string, PosterRef>();
       for (const item of items) if (item.image !== null) posters.set(posterToken(f, item.image), { integration: f.id, type: f.type, ref: item.image });
-      return { ok: true, items, readAt: Date.now(), error: null, posters };
+      return { ok: true, items, cut, readAt: Date.now(), error: null, posters };
     } catch (e) {
       const error = errorReason(e);
       log.debug("media feed unread", { integration: f.id, reason: error });
       const kept = prev?.value;
-      return { ok: false, items: kept?.items ?? [], readAt: kept?.readAt ?? null, error, posters: kept?.posters ?? new Map() };
+      return { ok: false, items: kept?.items ?? [], cut: kept?.cut ?? 0, readAt: kept?.readAt ?? null, error, posters: kept?.posters ?? new Map() };
     }
   };
 
@@ -181,7 +184,7 @@ async function reading(feeds: readonly MediaFeed[], waitMs: number): Promise<Rea
   await Promise.all(
     feeds.map(async (f) => {
       const answer = await within(readings.get(readingKey(f), read(f)), waitMs);
-      out[f.id] = answer.late ? "late" : (answer.value ?? { ok: false, items: [], readAt: null, error: null, posters: new Map() });
+      out[f.id] = answer.late ? "late" : (answer.value ?? { ok: false, items: [], cut: 0, readAt: null, error: null, posters: new Map() });
     })
   );
   return out;
@@ -363,9 +366,19 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
           if (named && fs.filter((o) => o.type === f.type).length === 1) return KIND_NOTE[t](label(f.type));
           return troubled.length === fs.length && troubled.every((x) => x.t === t) ? WHOLE_NOTE[t] : SOME_NOTE[t];
         });
+    // What a source's own cap left out counts too: the most any one of
+    // them left out, as two of a kind (an HD and a 4K Sonarr) leave out
+    // much the same episodes.
+    const cut = Math.max(
+      0,
+      ...fs.map((f) => {
+        const read = r[f.id];
+        return read === undefined || read === "late" ? 0 : read.cut;
+      })
+    );
     return {
       cards: counted.slice(0, MEDIA_ROW_CAP).map((c) => c.card),
-      more: counted.slice(MEDIA_ROW_CAP).reduce((n, c) => n + c.count, 0),
+      more: counted.slice(MEDIA_ROW_CAP).reduce((n, c) => n + c.count, 0) + cut,
       fed: fs.length > 0,
       unread,
       notes: [...new Set(notes)],

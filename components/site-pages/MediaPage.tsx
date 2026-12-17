@@ -9,8 +9,10 @@ import MediaShelf, { type ShelfKind } from "@/components/media/MediaShelf";
 // The household's Media page (#840): what's new on the media servers and
 // what's coming from the *arrs, for the people the admin chose. `rows` is
 // null when the page is off, which only an admin is shown (anyone else is
-// told it isn't there, by the route).
-export default function MediaPage({ rows, isAdmin, bar }: { rows: MediaRows | null; isAdmin: boolean; bar: ReactNode }) {
+// told it isn't there, by the route). `chosen`: whether integrations are
+// chosen for it, which then aren't switched on or set up if nothing feeds
+// it.
+export default function MediaPage({ rows, isAdmin, chosen = false, bar }: { rows: MediaRows | null; isAdmin: boolean; chosen?: boolean; bar: ReactNode }) {
   const s = (n: number) => (n === 1 ? "" : "s");
   const shelves: { row: MediaRow; title: string; kind: ShelfKind; empty: string; more: (n: number) => string }[] = rows
     ? [
@@ -41,16 +43,27 @@ export default function MediaPage({ rows, isAdmin, bar }: { rows: MediaRows | nu
         ) : fed.length === 0 ? (
           <p className="text-ink-60">
             Nothing feeds this page yet.
-            {isAdmin && (
-              <>
-                {" "}
-                Choose a Plex, Jellyfin, Sonarr or Radarr for it in{" "}
-                <Link href="/admin/general#settings-card-media-page" className="underline hover:text-ink-80">
-                  Admin → General
-                </Link>
-                .
-              </>
-            )}
+            {isAdmin &&
+              (chosen ? (
+                // Chosen already: what they need is on their own page.
+                <>
+                  {" "}
+                  The integrations chosen for it are switched off or not set up. Switch one on, or finish setting it up, in{" "}
+                  <Link href="/admin/integrations" className="underline hover:text-ink-80">
+                    Admin → Integrations
+                  </Link>
+                  .
+                </>
+              ) : (
+                <>
+                  {" "}
+                  Choose a Plex, Jellyfin, Sonarr or Radarr for it in{" "}
+                  <Link href="/admin/general#settings-card-media-page" className="underline hover:text-ink-80">
+                    Admin → General
+                  </Link>
+                  .
+                </>
+              ))}
           </p>
         ) : (
           fed.map((s) => (
@@ -83,5 +96,6 @@ export async function MediaRoutePage({ pub, bar }: { pub: PublicConfig; bar: Rea
   // An admin's page says which integration failed, and why; under View as,
   // the member's doesn't.
   const rows = open ? await readMediaPage(settings.media, integrations, { zone: settings.timezone, admin: pub.isAdmin }) : null;
-  return <MediaPage rows={rows} isAdmin={pub.isAdmin} bar={bar} />;
+  const chosen = integrations.some((i) => settings.media.integrations.includes(i.id));
+  return <MediaPage rows={rows} isAdmin={pub.isAdmin} chosen={chosen} bar={bar} />;
 }

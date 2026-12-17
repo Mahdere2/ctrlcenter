@@ -22,10 +22,13 @@ export default function MediaSettings({ d }: { d: SettingsDraft }) {
     .sort((a, b) => MEDIA_SOURCES.indexOf(a.type as (typeof MEDIA_SOURCES)[number]) - MEDIA_SOURCES.indexOf(b.type as (typeof MEDIA_SOURCES)[number]));
   const labels = integrationLabels(integrations);
   // Its name, and its kind beside a name of its own that doesn't say it:
-  // "Living room (Plex)", but "Plex 2" and "Sonarr 4K" as they are.
+  // "Living room (Plex)", but "Plex 2" and "Sonarr 4K" as they are. The
+  // kind as a word of the name: "Complex" doesn't say Plex.
   const named = (i: (typeof sources)[number]) => {
     const kind = SERVICE_LABELS[i.type];
-    return labels[i.id].toLowerCase().includes(kind.toLowerCase()) ? labels[i.id] : `${labels[i.id]} (${kind})`;
+    // (Plex, Jellyfin, Sonarr and Radarr are plain words, nothing to escape.)
+    const word = new RegExp(`(^|[^\\p{L}\\p{N}])${kind}($|[^\\p{L}\\p{N}])`, "iu");
+    return word.test(labels[i.id]) ? labels[i.id] : `${labels[i.id]} (${kind})`;
   };
   const set = (patch: Partial<typeof media>) => setSettings((s) => ({ ...s, media: { ...s.media, ...patch } }));
   return (

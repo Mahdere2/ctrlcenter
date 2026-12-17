@@ -4,7 +4,7 @@ import { integrationSchema, mediaSchema, settingsSchema, type Integration } from
 import { canSeeMedia, fetchPoster, forgetMedia, MEDIA_ROW_CAP, mediaFeeds, mediaForViewer, mediaOpenTo, mediaRows, posterRef, readMediaPage } from "./media";
 import { forgetPlexReadings, mapPlexShelf } from "./services/plex";
 import { mapJellyfinShelf } from "./services/jellyfin";
-import { mapRadarrComing, mapSonarrComing, posterId } from "./services/arr";
+import { capComing, mapRadarrComing, mapSonarrComing, posterId, RADARR_COMING_CAP, SONARR_COMING_CAP } from "./services/arr";
 import { keepMediaFeeds } from "./config/integrations";
 
 // The household's Media page (#840): who sees it, what it shows, and which
@@ -52,7 +52,7 @@ describe("who sees the Media page", () => {
 const integration = (over: Partial<Integration> & Pick<Integration, "id" | "type">): Integration => integrationSchema.parse({ url: "http://media.lan", apiKey: "k", ...over });
 // What each feed answered, as the page reads it.
 const answered = (feeds: Record<string, unknown[]>) =>
-  Object.fromEntries(Object.entries(feeds).map(([id, items]) => [id, { ok: true, items, readAt: 0, error: null, posters: new Map() }])) as Parameters<typeof mediaRows>[1];
+  Object.fromEntries(Object.entries(feeds).map(([id, items]) => [id, { ok: true, items, cut: 0, readAt: 0, error: null, posters: new Map() }])) as Parameters<typeof mediaRows>[1];
 
 describe("what feeds it", () => {
   it("is what the admin chose, of the kinds that can, switched on and set up", () => {
@@ -178,6 +178,20 @@ describe("the films coming", () => {
     expect(coming(now, "America/New_York").map((c) => c[0])).toContain("Out yesterday");
     expect(coming(now, "UTC").map((c) => c[0])).not.toContain("Out yesterday");
   });
+  it("caps a Radarr's films still to come, never the ones it has, and counts what it leaves out", () => {
+    const now = Date.parse("2026-12-17T15:00:00Z");
+    const date = (n: number) => new Date(Date.parse("2026-12-18T00:00:00Z") + n * 86_400_000).toISOString();
+    // 300 films it has, with disc releases sooner than any coming one.
+    const had = Array.from({ length: 300 }, (_, i) => ({ id: i + 1, title: `Had ${i}`, tmdbId: i + 1, hasFile: true, physicalRelease: date(0) }));
+    const coming = Array.from({ length: RADARR_COMING_CAP + 10 }, (_, i) => ({ id: 1000 + i, title: `Coming ${i}`, tmdbId: 1000 + i, hasFile: false, digitalRelease: date(1 + (i % 80)) }));
+    const capped = capComing("radarr", mapRadarrComing([...had, ...coming], now));
+    expect(capped.items.filter((i) => !i.hasFile)).toHaveLength(RADARR_COMING_CAP);
+    expect(capped.cut).toBe(10);
+    const r = { radarr: { ok: true, items: capped.items, cut: capped.cut, readAt: 0, error: null, posters: new Map() } } as Parameters<typeof mediaRows>[1];
+    const page = mediaRows(radarrs, r, now, "UTC");
+    expect(page.movies.cards.every((c) => c.name.startsWith("Coming"))).toBe(true);
+    expect(page.movies.cards.length + page.movies.more).toBe(RADARR_COMING_CAP + 10);
+  });
   it("leaves out a film one of two Radarrs has, as the HD copy is there to watch", () => {
     const now = Date.parse("2026-12-17T15:00:00Z");
     const uhd = films.map((f) => (f.title === "Opens everywhere" ? { ...f, id: 40 } : { ...f, id: 40 + f.id, hasFile: f.title === "Disc next" }));
@@ -235,7 +249,7 @@ describe("what a row says of a source it couldn't read", () => {
   const film = { id: "1", kind: "movie", name: "Conclave", year: 2024, detail: "", at: 1, image: null };
   const episode = { id: "2", name: "Silo", year: 2023, detail: "S02E04", at: Date.parse("2026-12-18T02:00:00Z"), image: null, same: "silo-2-4", series: "silo" };
   const NOW = Date.parse("2026-12-17T12:00:00Z");
-  const failed = (items: unknown[], error = "Invalid API key") => ({ ok: false, items, readAt: items.length ? 1 : null, error, posters: new Map() });
+  const failed = (items: unknown[], error = "Invalid API key") => ({ ok: false, items, cut: 0, readAt: items.length ? 1 : null, error, posters: new Map() });
   const page = (r: Record<string, unknown>, labels?: Record<string, string>) => mediaRows(feeds, { ...answered({}), ...r } as Parameters<typeof mediaRows>[1], NOW, "UTC", labels);
   const names = ["Living room box", "Basement server", "Sonarr HD", "Sonarr 4K"];
 
@@ -360,6 +374,20 @@ describe("this week on TV", () => {
     expect(page.episodes.more).toBe(0);
     expect(Math.max(...page.episodes.cards.map((c) => c.at ?? 0))).toBeGreaterThan(NOW + 6 * DAY);
   });
+  // #840's review: the *arrs' own caps came before grouping and before the
+  // films Radarr has were left out, uncounted, so a downloaded film could
+  // take a coming one's place and "And N more" read short.
+  it("counts what a Sonarr's own cap leaves out", () => {
+    const raw = Array.from({ length: SONARR_COMING_CAP + 20 }, (_, i) => episode(1, 1 + Math.floor(i / 100), 1 + (i % 100), NOW + HOUR + i * 60_000));
+    const capped = capComing("sonarr", mapSonarrComing(raw));
+    expect(capped.items).toHaveLength(SONARR_COMING_CAP);
+    expect(capped.cut).toBe(20);
+    const r = { sonarr: { ok: true, items: capped.items, cut: capped.cut, readAt: 0, error: null, posters: new Map() } } as Parameters<typeof mediaRows>[1];
+    const page = mediaRows(feeds, r, NOW, "UTC");
+    // One show on one day, 500 episodes a card: the 20 past the cap are
+    // said all the same.
+    expect(page.episodes.more).toBe(20);
+  });
   it("says how many episodes are past what it shows, when there are more still", () => {
     // Thirty shows every night.
     const raw = Array.from({ length: 210 }, (_, i) => episode(1 + (i % 30), 1, 1 + Math.floor(i / 30), NOW + 8 * HOUR + Math.floor(i / 30) * DAY + (i % 30) * 60_000));
@@ -448,6 +476,24 @@ describe("against the sample services", () => {
     expect(await posterRef(all, integrations.map((i) => (i.id === "radarr" ? { ...i, enabled: false } : i)), token)).toBeNull();
     expect(await posterRef(all, integrations, "0".repeat(32))).toBeNull();
     expect(await posterRef(all, integrations, "../../etc/passwd")).toBeNull();
+  });
+
+  // A token is looked up in the readings the page was drawn from: one asked
+  // for with none there (a restart, or a token made up) reads nothing from
+  // any server (#840's review).
+  it("reads nothing for a token while no reading is held", async () => {
+    const page = await readMediaPage(all, integrations);
+    const token = page.movies.cards[0].poster!.split("/").pop()!;
+    forgetMedia();
+    forgetPlexReadings();
+    const fetching = vi.spyOn(globalThis, "fetch");
+    try {
+      expect(await posterRef(all, integrations, token)).toBeNull();
+      expect(await posterRef(all, integrations, "0".repeat(32))).toBeNull();
+      expect(fetching).not.toHaveBeenCalled();
+    } finally {
+      fetching.mockRestore();
+    }
   });
 
   // An integration pointed at another server: film 30 on the new box is

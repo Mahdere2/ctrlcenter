@@ -708,7 +708,9 @@ export type ArrRelease = { kind: ArrReleaseKind; at: number };
 export const RELEASE_KINDS: readonly ArrReleaseKind[] = ["Cinemas", "Digital", "Physical"];
 
 // What one *arr gives the page at most: a busy week of television whole
-// (#840's try-out: 150 episodes stopped at 24), and three months of films.
+// (#840's try-out: 150 episodes stopped at 24), and three months of films
+// still to come. What a cap leaves out is counted (capComing), for the
+// page's "And N more".
 export const SONARR_COMING_CAP = 500;
 export const RADARR_COMING_CAP = 200;
 // With `includeSeries`, Sonarr sends each episode with its whole series.
@@ -765,8 +767,7 @@ export function mapSonarrComing(raw: unknown): ArrComingItem[] {
         },
       ];
     })
-    .sort(byAtAsc)
-    .slice(0, SONARR_COMING_CAP);
+    .sort(byAtAsc);
 }
 
 // A film on Radarr's calendar, as a real Radarr 5 and 6 answer it: its
@@ -809,11 +810,22 @@ export function mapRadarrComing(raw: unknown, now = Date.now()): ArrComingItem[]
         },
       ];
     })
-    .sort(byAtAsc)
-    .slice(0, RADARR_COMING_CAP);
+    .sort(byAtAsc);
 }
 
-export async function getArrComing(kind: ArrKind, cfg: ArrConfig, now = Date.now()): Promise<ArrComingItem[]> {
+// One *arr's list as the page keeps it, soonest first, and how many the
+// cap left out. A Sonarr's episodes up to SONARR_COMING_CAP. A Radarr's
+// films it hasn't got up to RADARR_COMING_CAP, so those it has (often its
+// disc releases of films long downloaded) never take a coming one's place
+// (#840's review); those are kept besides, outside the cap and bounded by
+// the read's size, as the page leaves out a film any Radarr has.
+export function capComing(kind: ArrKind, items: readonly ArrComingItem[]): { items: ArrComingItem[]; cut: number } {
+  if (kind === "sonarr") return { items: items.slice(0, SONARR_COMING_CAP), cut: Math.max(0, items.length - SONARR_COMING_CAP) };
+  const coming = items.filter((i) => !i.hasFile);
+  return { items: [...coming.slice(0, RADARR_COMING_CAP), ...items.filter((i) => i.hasFile)].sort(byAtAsc), cut: Math.max(0, coming.length - RADARR_COMING_CAP) };
+}
+
+export async function getArrComing(kind: ArrKind, cfg: ArrConfig, now = Date.now()): Promise<{ items: ArrComingItem[]; cut: number }> {
   // A film's dates are days: from UTC's yesterday, where a reader's today
   // may still be.
   const start = encodeURIComponent(new Date(kind === "sonarr" ? now - COMING_BACK_MS : Math.floor(now / DAY_MS) * DAY_MS - DAY_MS).toISOString());
@@ -826,7 +838,7 @@ export async function getArrComing(kind: ArrKind, cfg: ArrConfig, now = Date.now
   );
   throwForStatus(res, { 401: "Invalid API key" });
   const raw = parseJson<unknown>(body);
-  return kind === "sonarr" ? mapSonarrComing(raw) : mapRadarrComing(raw, now);
+  return capComing(kind, kind === "sonarr" ? mapSonarrComing(raw) : mapRadarrComing(raw, now));
 }
 
 // A series' or film's poster from the *arr's own copy (#840), by its id

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { adminFallback, isPrivateIp, securityChecklist, truenasFacts, type SecurityFacts } from "./security-checklist";
+import { adminFallback, isPrivateIp, publicMedia, securityChecklist, truenasFacts, type SecurityFacts } from "./security-checklist";
 import { configSchema } from "./schema";
 
 // A deployment with nothing to fix, to vary one fact at a time.
@@ -367,6 +367,23 @@ describe("securityChecklist: signed-out visitors (#785)", () => {
   it("says the calendar lists the releases when an *arr feeds the page", () => {
     const arrs = row({ everyone: { apps: 0, bookmarks: 0, boards: [], media: true, releases: true } }, "everyone");
     expect(arrs.detail).toContain("The calendar page lists the episodes and films coming, too.");
+  });
+
+  // Whether visitors see it goes by the page's own rule (#840's review): on
+  // for everyone and fed by an integration switched on and set up. A
+  // chosen one switched off feeds nothing, and a visitor gets "not found".
+  it("counts the Media page as everyone's only while something feeds it", () => {
+    const config = (media: object, integrations: object[]) => {
+      const c = configSchema.parse({ settings: { media }, integrations: integrations.map((i) => ({ url: "http://media.lan", apiKey: "k", ...i })) });
+      return { settings: c.settings, integrations: c.integrations };
+    };
+    const everyone = { enabled: true, who: "everyone", integrations: ["plex", "radarr"] };
+    expect(publicMedia(config(everyone, [{ id: "plex", type: "plex" }, { id: "radarr", type: "radarr" }]))).toEqual({ media: true, releases: true });
+    expect(publicMedia(config(everyone, [{ id: "plex", type: "plex" }, { id: "radarr", type: "radarr", enabled: false }]))).toEqual({ media: true, releases: false });
+    expect(publicMedia(config(everyone, [{ id: "plex", type: "plex", enabled: false }]))).toEqual({ media: false, releases: false });
+    expect(publicMedia(config(everyone, [{ id: "radarr", type: "radarr", url: "" }]))).toEqual({ media: false, releases: false });
+    expect(publicMedia(config({ ...everyone, who: "members" }, [{ id: "plex", type: "plex" }]))).toEqual({ media: false, releases: false });
+    expect(publicMedia(config({ ...everyone, enabled: false }, [{ id: "plex", type: "plex" }]))).toEqual({ media: false, releases: false });
   });
 
   it("says when nothing is for everyone", () => {

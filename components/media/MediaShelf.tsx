@@ -63,12 +63,14 @@ export default function MediaShelf({
             <div className="text-xs text-ink-60">
               <p id={`${heading}-trouble`}>Only admins see which, and why:</p>
               <ul aria-labelledby={`${heading}-trouble`} className="flex flex-col">
+                {/* The link is the words after it, as wide as a finger at
+                    the least: a short name ("Plex") was 26px wide. */}
                 {trouble.map((t) => (
                   <li key={t.href}>
-                    <Link href={t.href} className="underline underline-offset-2 hover:text-ink-80 max-md:inline-flex max-md:min-h-11 max-md:items-center">
-                      {t.name}
+                    {t.name}: {t.line}.{" "}
+                    <Link href={t.href} className="underline underline-offset-2 hover:text-ink-80 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center">
+                      Open it in Integrations
                     </Link>
-                    : {t.line}.
                   </li>
                 ))}
               </ul>
@@ -134,12 +136,20 @@ function Card({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: numb
   return (
     // Its name and what's under it in full on hover, as two lines may cut
     // them short (a card can't be pressed, so there's nothing else to hover
-    // for). A word too long for the card breaks, and the "…" ends it.
-    <article className="flex flex-col gap-2" data-media-card title={[card.name, sub].filter(Boolean).join(" · ")}>
+    // for). On the lines themselves, not the card: a title on the card
+    // became its name, which a screen reader read before the heading's
+    // same words. A word too long for the card breaks, and the "…" ends it.
+    <article className="flex flex-col gap-2" data-media-card>
       <Poster src={card.poster} name={card.name} />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <h3 className="line-clamp-2 text-sm leading-snug font-semibold [overflow-wrap:anywhere]">{card.name}</h3>
-        {sub && <p className="line-clamp-2 text-xs text-ink-70 [overflow-wrap:anywhere]">{sub}</p>}
+        <h3 title={card.name} className="line-clamp-2 text-sm leading-snug font-semibold [overflow-wrap:anywhere]">
+          {card.name}
+        </h3>
+        {sub && (
+          <p title={sub} className="line-clamp-2 text-xs text-ink-70 [overflow-wrap:anywhere]">
+            {sub}
+          </p>
+        )}
         <When card={card} kind={kind} now={now} />
         {/* Where to watch it. */}
         {card.on?.length ? <p className="text-xs text-ink-60">On {card.on.join(" and ")}</p> : null}
@@ -195,7 +205,11 @@ function When({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: numb
   const at = kind === "added" ? Math.min(card.at, now) : card.at;
   // A date is shown in UTC, where it's kept as that day's midnight.
   const zone = card.allDay ? "UTC" : timezone;
-  const days = card.allDay ? daysToDate(now, at, timezone) : daysFrom(at, now, timezone);
+  // A release is on the page only while the site counts it as today or
+  // later (lib/media.ts): a viewer whose zone is ahead of the site's, past
+  // its midnight, is told "today", not "yesterday", of one still coming
+  // there (#840's review).
+  const days = card.allDay ? Math.max(0, daysToDate(now, at, timezone)) : daysFrom(at, now, timezone);
   const day = (past: boolean) => {
     if (days === 0) return "today";
     if (days === -1) return "yesterday";

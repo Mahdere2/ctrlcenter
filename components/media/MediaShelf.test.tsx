@@ -4,7 +4,8 @@ import MediaShelf from "./MediaShelf";
 import type { MediaCard } from "@/lib/media";
 
 // A row of the Media page (#840), as its try-out found it.
-vi.mock("@/components/PrefsProvider", () => ({ useViewerZone: () => ({ timezone: "America/New_York", zoneTag: "" }) }));
+const viewer = vi.hoisted(() => ({ zone: "America/New_York" }));
+vi.mock("@/components/PrefsProvider", () => ({ useViewerZone: () => ({ timezone: viewer.zone, zoneTag: "" }) }));
 
 const NOW = Date.parse("2026-06-15T16:00:00Z");
 const DAY = 86_400_000;
@@ -17,6 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  viewer.zone = "America/New_York";
 });
 
 describe("a card's date", () => {
@@ -39,6 +41,32 @@ describe("a card's date", () => {
     const tomorrow = Date.parse("2026-06-16T00:00:00Z");
     render(<MediaShelf title="Coming soon" kind="out" empty="" cards={[card({ name: "Opens", at: tomorrow, allDay: true, release: ["Cinemas", "Digital"] })]} />);
     expect(lines("Opens")).toContain("In cinemas and digital · Tomorrow");
+  });
+});
+
+// The site in Los Angeles keeps a release while it's today there; a viewer
+// in Berlin, past their midnight, was told "Yesterday" (#840's review).
+describe("a release, for a viewer ahead of the site's zone", () => {
+  it("is never yesterday while the site still counts it as today", () => {
+    viewer.zone = "Europe/Berlin";
+    // 8 PM on the 19th in Los Angeles: 5 AM on the 20th in Berlin.
+    vi.setSystemTime(Date.parse("2026-12-20T04:00:00Z"));
+    const day = (date: string) => Date.parse(`${date}T00:00:00Z`);
+    render(
+      <MediaShelf
+        title="Coming soon"
+        kind="out"
+        empty=""
+        cards={[
+          card({ name: "Still today there", at: day("2026-12-19"), allDay: true, release: ["Digital"] }),
+          card({ name: "Their today", at: day("2026-12-20"), allDay: true, release: ["Physical"] }),
+          card({ name: "Their tomorrow", at: day("2026-12-21"), allDay: true, release: ["Cinemas"] }),
+        ]}
+      />
+    );
+    expect(lines("Still today there")).toContain("Digital · Today");
+    expect(lines("Their today")).toContain("On disc · Today");
+    expect(lines("Their tomorrow")).toContain("In cinemas · Tomorrow");
   });
 });
 
@@ -78,11 +106,19 @@ describe("a poster that can't be had", () => {
 describe("a long name", () => {
   const long = "Supercalifragilisticexpialidociousandthensomemoreofthesame";
   it("is whole for a screen reader and on hover, and breaks rather than running off the card", () => {
-    render(<MediaShelf title="Recently added" kind="added" empty="" cards={[card({ name: long, year: 2026 })]} />);
+    render(<MediaShelf title="Recently added" kind="added" empty="" cards={[card({ name: long, year: 2026, detail: "Director's cut" })]} />);
     const heading = screen.getByRole("heading", { name: long });
-    expect(heading.closest("article")!.getAttribute("title")).toBe(`${long} · 2026`);
+    expect(heading.getAttribute("title")).toBe(long);
+    expect(screen.getByText("2026 · Director's cut").getAttribute("title")).toBe("2026 · Director's cut");
     expect(heading.className).toMatch(/line-clamp-2/);
     expect(heading.className).toContain("[overflow-wrap:anywhere]");
+  });
+  // #840's review: a title on the card was its accessible name, so a screen
+  // reader said each card's name twice.
+  it("gives the card no name of its own beside its heading's", () => {
+    render(<MediaShelf title="Recently added" kind="added" empty="" cards={[card({ name: "Conclave", year: 2024 })]} />);
+    expect(screen.getByRole("heading", { name: "Conclave" }).closest("article")!.hasAttribute("title")).toBe(false);
+    expect(screen.getByRole("article").getAttribute("aria-label")).toBeNull();
   });
 });
 
@@ -129,5 +165,24 @@ describe("a row from the keyboard", () => {
     expect(scrollTo).toHaveBeenLastCalledWith({ left: 1200 });
     fireEvent.keyDown(row, { key: "Home" });
     expect(scrollTo).toHaveBeenLastCalledWith({ left: 0 });
+  });
+});
+
+describe("what an admin is told of a source", () => {
+  it("names it and why, and links to it with words wide enough to press", () => {
+    render(
+      <MediaShelf
+        title="Recently added"
+        kind="added"
+        empty=""
+        cards={[card({ name: "Conclave" })]}
+        notes={["Plex can't be read just now, so what's new on it isn't here."]}
+        trouble={[{ name: "Plex", line: "Can't reach it: Timed out", href: "/admin/integrations?edit=plex" }]}
+      />
+    );
+    const link = screen.getByRole("link", { name: "Open it in Integrations" });
+    expect(link.getAttribute("href")).toBe("/admin/integrations?edit=plex");
+    expect(link.className).toContain("max-md:min-h-11");
+    expect(link.closest("li")!.textContent).toBe("Plex: Can't reach it: Timed out. Open it in Integrations");
   });
 });
