@@ -173,9 +173,10 @@ export function mapJellyfinRecent(raw: unknown): JellyfinRecent[] {
   });
 }
 
-// What was added, for the household's Media page (#840).
+// What was added, for the household's Media page (#840): what there is to
+// watch, so the films and episodes alone are asked for, never music.
 export const JELLYFIN_SHELF_CAP = 24;
-const SHELF_KINDS: Record<string, MediaShelfKind> = { Movie: "movie", Series: "show", Episode: "episode", Season: "season", MusicAlbum: "album" };
+const SHELF_KINDS: Record<string, MediaShelfKind> = { Movie: "movie", Series: "show", Episode: "episode", Season: "season" };
 
 export function mapJellyfinShelf(raw: unknown): ShelfItem[] {
   const list = Array.isArray((raw as { Items?: unknown })?.Items) ? (raw as { Items: RawItem[] }).Items : [];
@@ -200,7 +201,7 @@ export function mapJellyfinShelf(raw: unknown): ShelfItem[] {
         kind,
         name,
         year: year && year > 1800 ? year : null,
-        detail: kind === "album" ? str(i.AlbumArtist) : "",
+        detail: "",
         at,
         image: str(i.ImageTags?.Primary) ? id : null,
       },
@@ -375,8 +376,8 @@ export async function getJellyfinDetail(cfg: JellyfinConfig): Promise<JellyfinDe
 }
 
 // What was added lately, for the Media page (#840): the list the page
-// reads, a longer page of it with the albums too, read once every SLOW_MS
-// a server as the page's is.
+// reads, a longer page of it, read once every SLOW_MS a server as the
+// page's is.
 const shelfState = globalSingleton<Map<string, { at: number; value: Promise<unknown> }>>("__ctrlcenterJellyfinShelf", () => new Map());
 export async function getJellyfinShelf(cfg: JellyfinConfig): Promise<ShelfItem[]> {
   const key = createHash("sha256").update(`${serviceBase(cfg.url)}\n${cfg.apiKey}`).digest("hex");
@@ -384,7 +385,7 @@ export async function getJellyfinShelf(cfg: JellyfinConfig): Promise<ShelfItem[]
   if (hit && Date.now() - hit.at < SLOW_MS) return mapJellyfinShelf(await hit.value);
   const value = jellyfinJson<unknown>(
     cfg,
-    `/Items?SortBy=DateCreated&SortOrder=Descending&Recursive=true&IncludeItemTypes=Movie,Episode,MusicAlbum&Limit=${JELLYFIN_SHELF_CAP}&Fields=DateCreated,ProductionYear&EnableImageTypes=Primary&ImageTypeLimit=1`
+    `/Items?SortBy=DateCreated&SortOrder=Descending&Recursive=true&IncludeItemTypes=Movie,Episode&Limit=${JELLYFIN_SHELF_CAP}&Fields=DateCreated,ProductionYear&EnableImageTypes=Primary&ImageTypeLimit=1`
   );
   const entry = { at: Date.now(), value };
   shelfState.set(key, entry);

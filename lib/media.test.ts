@@ -75,6 +75,8 @@ describe("what the services say, as the page shows it", () => {
           { ratingKey: "1", type: "movie", title: "Conclave", year: 2024, addedAt: 100, thumb: "/library/metadata/1/thumb/9" },
           { ratingKey: "2", type: "episode", title: "Cold Harbor", grandparentTitle: "Severance", parentIndex: 2, index: 10, grandparentThumb: "/library/metadata/7/thumb/9" },
           { ratingKey: "3", type: "track", title: "A song" },
+          // Music isn't something to watch (#840's try-out).
+          { ratingKey: "5", type: "album", title: "Romance", parentTitle: "Fontaines D.C.", thumb: "/library/metadata/5/thumb/9" },
           { ratingKey: "4", type: "movie", title: "Elsewhere", thumb: "http://plex.lan:32400/photo.jpg" },
           { ratingKey: "x", type: "movie", title: "No key" },
         ],
@@ -94,6 +96,7 @@ describe("what the services say, as the page shows it", () => {
         { Id: "b".repeat(32), Name: "Past Lives", Type: "Movie", ProductionYear: 2023, ImageTags: { Primary: "t" }, DateCreated: "2026-12-01T00:00:00Z" },
         { Id: "c".repeat(32), Name: "Chapter 3", Type: "Episode", SeriesName: "Shogun", SeriesId: series, SeriesPrimaryImageTag: "t", ParentIndexNumber: 1, IndexNumber: 3 },
         { Id: "../etc", Name: "Bad", Type: "Movie" },
+        { Id: "d".repeat(32), Name: "Romance", Type: "MusicAlbum", AlbumArtist: "Fontaines D.C.", ImageTags: { Primary: "t" } },
       ],
     });
     expect(shelf.map((i) => [i.name, i.year, i.detail, i.image])).toEqual([
@@ -168,6 +171,8 @@ describe("against the sample services", () => {
     // A show's new episodes and its new season are one card for the show.
     expect(page.recent.cards.filter((c) => c.name === "Shogun")).toEqual([expect.objectContaining({ kind: "show", detail: "2 new episodes", on: ["Jellyfin"] })]);
     expect(page.recent.cards.filter((c) => c.name === "Severance")).toHaveLength(1);
+    // Nothing to listen to on a page of what's new to watch.
+    expect(page.recent.cards.map((c) => c.name)).not.toContain("Romance");
     // This week only, soonest first.
     const week = page.episodes.cards.map((c) => c.at ?? 0);
     expect(week.length).toBeGreaterThan(2);

@@ -171,13 +171,16 @@ export function mapPlexRecent(raw: unknown): PlexRecent[] {
     });
 }
 
-// What was added, for the household's Media page (#840).
+// What was added, for the household's Media page (#840): what there is to
+// watch. Music, photos and home videos aren't, so they're passed over, and
+// a longer page is read so that what's left still fills the row.
 export const PLEX_SHELF_CAP = 24;
-const SHELF_KINDS: Record<string, MediaShelfKind> = { movie: "movie", show: "show", episode: "episode", season: "season", album: "album" };
+const PLEX_SHELF_READ = 60;
+const SHELF_KINDS: Record<string, MediaShelfKind> = { movie: "movie", show: "show", episode: "episode", season: "season" };
 
 export function mapPlexShelf(raw: unknown): ShelfItem[] {
   return items<RawItem>((raw as Container<unknown>)?.MediaContainer, "Metadata")
-    .slice(0, PLEX_SHELF_CAP)
+    .slice(0, PLEX_SHELF_READ)
     .flatMap((i): ShelfItem[] => {
       const id = str(i?.ratingKey, 20);
       const kind = SHELF_KINDS[str(i?.type, 20)];
@@ -195,8 +198,9 @@ export function mapPlexShelf(raw: unknown): ShelfItem[] {
       if (kind === "season") {
         return [{ id, kind, name: str(i.parentTitle) || title, year: null, detail: title, at, image: artwork(i.thumb) ?? artwork(i.parentThumb) }];
       }
-      return [{ id, kind, name: title, year: year && year > 1800 ? year : null, detail: kind === "album" ? str(i.parentTitle) : "", at, image: artwork(i.thumb) }];
-    });
+      return [{ id, kind, name: title, year: year && year > 1800 ? year : null, detail: "", at, image: artwork(i.thumb) }];
+    })
+    .slice(0, PLEX_SHELF_CAP);
 }
 
 // --- Reading Plex ---
@@ -313,7 +317,7 @@ export async function getPlexDetail(cfg: PlexConfig): Promise<PlexDetail> {
 // page reads, a longer page of it, held as the page's is.
 export async function getPlexShelf(cfg: PlexConfig): Promise<ShelfItem[]> {
   const raw = await held(cfg, "shelf", () =>
-    plexJson<unknown>(cfg, `/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=${PLEX_SHELF_CAP}`)
+    plexJson<unknown>(cfg, `/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=${PLEX_SHELF_READ}`)
   );
   return mapPlexShelf(raw);
 }
