@@ -5,10 +5,10 @@ name: Services
 # it, sets it up as someone would, and asks it what its definition asks,
 # through the app's own engine. A field that read something in its
 # recording (lib/services/catalog/checked/) and reads nothing now fails the
-# service's job: a new version moved something. Unraid (#1133), which
-# can't run on a runner, is checked against its published API schema
-# instead. Nothing is pushed or filed from here: the daily run's health step
-# reads how it ended.
+# service's job: a new version moved something. Unraid (#1133) and
+# Proxmox VE (#651), which can't run on a runner, are checked against their
+# published API schemas instead. Nothing is pushed or filed from here: the
+# daily run's health step reads how it ended.
 on:
   schedule:
     - cron: "23 11 * * 3" # Wednesdays, clear of Sunday's release
@@ -82,3 +82,23 @@ jobs:
 
       - run: npm ci
       - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-unraid-schema.mjs
+
+  # Every path, parameter and property the Proxmox VE integration reads,
+  # checked against Proxmox VE's published API schema (the latest, and
+  # Proxmox VE 8.0's, from its documentation package), and the sample
+  # Proxmox VE run through it: a property Proxmox VE renames or removes
+  # fails here. The schema is downloaded as the job runs.
+  proxmox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-proxmox-schema.mjs

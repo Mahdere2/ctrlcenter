@@ -353,6 +353,9 @@ alone's too, but not a candidate's), so it describes the release people run
   in a container, is checked against its published API schema instead:
   `node scripts/check-unraid-schema.mjs`, after any change to
   `lib/services/unraid-queries.ts`, and weekly in the same workflow.
+  Proxmox VE, which can't either, is checked against its published API
+  schema the same way: `node scripts/check-proxmox-schema.mjs`, after any
+  change to `lib/services/proxmox-paths.ts`.
 
 ## Third-party licences
 
