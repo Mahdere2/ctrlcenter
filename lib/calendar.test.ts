@@ -487,6 +487,36 @@ describe("expandRecurring", () => {
     expect(out.map((e) => `${e.summary} ${new Date(e.start).toISOString().slice(5, 10)}`)).toEqual(["Weekly 06-01", "Dentist 06-04", "Weekly 06-15"]);
     expect(out.some((e) => "cancelled" in e)).toBe(false);
   });
+
+  it("takes out a meeting a cancelled override names, with no summary of its own", () => {
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "BEGIN:VEVENT",
+      "UID:s@x",
+      "SUMMARY:Weekly",
+      "DTSTART:20260601T150000Z",
+      "RRULE:FREQ=WEEKLY;COUNT=3",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:s@x",
+      "RECURRENCE-ID:20260608T150000Z",
+      "STATUS:CANCELLED",
+      "DTSTART:20260608T150000Z",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:s@x",
+      "RECURRENCE-ID:20260615T150000Z",
+      "SUMMARY:",
+      "STATUS:CANCELLED",
+      "DTSTART:20260615T150000Z",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    const now = Date.parse("2026-05-31T00:00:00Z");
+    const out = expandRecurring(parseICS(ics), now, now + 60 * DAY);
+    expect(out.map((e) => new Date(e.start).toISOString())).toEqual(["2026-06-01T15:00:00.000Z"]);
+    expect(out.every((e) => e.summary === "Weekly")).toBe(true);
+  });
 });
 
 // A feed is third-party input: one event used to hang the server, break every
