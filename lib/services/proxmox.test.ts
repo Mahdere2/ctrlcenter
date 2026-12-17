@@ -453,6 +453,23 @@ describe("the sample Proxmox VE", () => {
     });
   });
 
+  // #651's try-out: Proxmox VE 7.4 connected with nothing said, though
+  // CtrlCenter is checked against 8.0 and later.
+  it("says a Proxmox VE older than it's checked against is that, and connects", async () => {
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      new URL(url).pathname.endsWith("/api2/json/version")
+        ? Promise.resolve(Response.json({ data: { version: "7.4-17", release: "7.4", repoid: "a1b2c3d4" } }))
+        : real(url, init)
+    );
+    expect(await probeProxmox(cfg())).toMatchObject({
+      ok: true,
+      detail: expect.stringMatching(/^Proxmox VE 7\.4-17 on pve1: .*\. Proxmox VE 7\.4 is older than 8\.0, the oldest CtrlCenter is checked against: it may work, but isn't checked$/),
+    });
+    vi.unstubAllGlobals();
+    expect((await probeProxmox(cfg())).detail).not.toMatch(/older than/);
+  });
+
   it("turns down a wrong secret in a refused key's words", async () => {
     expect(await probeProxmox({ ...cfg(), apiKey: "wrong" })).toEqual({ ok: false, error: INVALID_TOKEN });
   });

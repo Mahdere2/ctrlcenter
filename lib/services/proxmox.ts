@@ -29,7 +29,10 @@ import {
   serviceRequest,
   type ProbeResult,
 } from "./http";
-import { PROXMOX_READS, type ProxmoxReadName } from "./proxmox-paths";
+import { PROXMOX_OLDEST_DOCS, PROXMOX_READS, type ProxmoxReadName } from "./proxmox-paths";
+
+// The oldest major version CtrlCenter is checked against.
+const PROXMOX_OLDEST_MAJOR = Number(PROXMOX_OLDEST_DOCS.split(".")[0]);
 import { GIVE_AUDITOR, PART_NAMES, proxmoxPartsNotRead } from "./proxmox-health";
 import { PROXMOX_BACKUP_ASK_HOURS, PROXMOX_BACKUP_HOURS, PROXMOX_BACKUP_LIMIT, PROXMOX_TASK_DAYS, PROXMOX_TASK_LIMIT, haFailed } from "./proxmox-health";
 import { COULDNT_CONNECT } from "../service-errors";
@@ -799,7 +802,11 @@ export async function probeProxmox(cfg: ProxmoxConfig): Promise<ProbeResult> {
         : `${c.name ? `cluster ${c.name}, ` : ""}${online} of ${total} node${total === 1 ? "" : "s"} online${c.quorate === true ? ", quorate" : c.quorate === false ? ", no quorum" : ""}`;
     const g = s.guests;
     const guests = s.unread?.includes("guests") ? "" : `, ${g.running} of ${g.total} guest${g.total === 1 ? "" : "s"} running`;
-    return `Proxmox VE${v ? ` ${v}` : ""}${c.local ? ` on ${c.local}` : ""}: ${nodes}${guests}`;
+    // One older than CtrlCenter is checked against (PROXMOX_OLDEST_DOCS'
+    // major) may work, but that isn't known: said, not refused.
+    const major = Number(/^(\d+)\./.exec(s.release ?? "")?.[1]);
+    const older = Number.isFinite(major) && major < PROXMOX_OLDEST_MAJOR ? `. Proxmox VE ${s.release} is older than ${PROXMOX_OLDEST_MAJOR}.0, the oldest CtrlCenter is checked against: it may work, but isn't checked` : "";
+    return `Proxmox VE${v ? ` ${v}` : ""}${c.local ? ` on ${c.local}` : ""}: ${nodes}${guests}${older}`;
   });
   return result.ok && warning ? { ...result, warning } : result;
 }
