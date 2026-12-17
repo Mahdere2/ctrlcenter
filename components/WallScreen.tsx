@@ -89,13 +89,14 @@ export default function WallScreen({ here, pins, signedOut }: { here: string; pi
           )}
         </p>
       </div>
+      {/* A finger's 44px on a phone or a small tablet. */}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClasses("ghost")} onClick={forget}>
+        <button type="button" className={`${buttonClasses("ghost")} max-md:min-h-11`} onClick={forget}>
           Forget the wall screen
         </button>
         {/* A page load, as typing the address was: the kiosk sets itself
             up from the start. */}
-        <a href={href} className={buttonClasses("primary")}>
+        <a href={href} className={`${buttonClasses("primary")} inline-flex items-center max-md:min-h-11`}>
           Back to the wall screen
         </a>
       </div>
