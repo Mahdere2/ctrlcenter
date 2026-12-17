@@ -39,6 +39,8 @@ export type HomeAssistantConfig = { url: string; apiKey: string };
 export type HaEntity = { id: string; name: string; state: "unavailable" | "unknown"; since: number | null };
 // How many entities a domain has ("light", "sensor").
 export type HaDomain = { domain: string; count: number };
+// An automation that isn't on: off, or unavailable.
+export type HaAutomation = { id: string; name: string; state: "off" | "unavailable"; since: number | null };
 // An update waiting (an `update` entity that's on): what it updates, from
 // which version to which.
 export type HaUpdate = { id: string; name: string; installed: string; latest: string; installing: boolean };
@@ -59,10 +61,21 @@ export type HaNotification = { id: string; title: string; message: string; at: n
 // reload or a change of its options, and is still loaded and running
 // until Home Assistant restarts. `name` is the integration's and its
 // entry's ("Met.no: Home").
-export type HaEntry = { id: string; domain: string; name: string; state: "failed" | "retrying" | "unloadFailed"; reason: string };
+export type HaEntry = { id: string; domain: string; integration: string; name: string; state: "failed" | "retrying" | "unloadFailed"; reason: string };
 
-// The parts read over the WebSocket API, each of which can go unread.
-export type HaPart = "repairs" | "notifications" | "integrations";
+// The parts read over the WebSocket API, each of which can go unread, and
+// the entities (with the automations, updates and batteries among them),
+// which go unread while Home Assistant isn't running as itself (`held`).
+export type HaPart = "repairs" | "notifications" | "integrations" | "entities";
+type SocketPart = Exclude<HaPart, "entities">;
+
+// Why nothing it says is taken as it stands: it's starting or stopping,
+// when its integrations and entities come and go; in recovery mode, when
+// its configuration didn't load and they aren't running at all; or in safe
+// mode, without its custom integrations. Read then, an integration would
+// look set up, an entity gone, a notification dismissed, and their alerts
+// clear for nothing anyone did.
+export type HaHeld = "starting" | "stopping" | "recovery" | "safe";
 
 export type HomeAssistantSnapshot = {
   version: string;
@@ -74,6 +87,9 @@ export type HomeAssistantSnapshot = {
   // it; and running with custom integrations left out (safe mode).
   recoveryMode: boolean;
   safeMode: boolean;
+  // Set while what it says is held (HaHeld): every part is then unread,
+  // its lists empty and its counts nought, none of which is news.
+  held?: HaHeld;
   entities: { total: number; unavailable: number; unknown: number };
   // Every domain with an entity, the most first.
   domains: HaDomain[];
@@ -83,6 +99,9 @@ export type HomeAssistantSnapshot = {
   unavailable: HaEntity[];
   unknown: HaEntity[];
   automations: { total: number; on: number; unavailable: number };
+  // The automations off or unavailable, by name, the unavailable first: one
+  // unavailable has an error in its configuration, and raises a repair.
+  automationsOff: HaAutomation[];
   updates: HaUpdate[];
   updateCount: number;
   batteries: HaBattery[];
@@ -104,8 +123,10 @@ export type HomeAssistantSnapshot = {
   unreadWhy?: Partial<Record<HaPart, string>>;
 };
 
-export const HA_ENTITY_CAP = 100;
-export const HA_LIST_CAP = 50;
+// The most of each list a snapshot keeps; the counts count them all. Room
+// enough that a home seldom runs past one, and a page cut short says so.
+export const HA_ENTITY_CAP = 250;
+export const HA_LIST_CAP = 100;
 // /api/states is every entity with its attributes: a big home's runs to
 // megabytes. Read with more room than a service's usual answer.
 export const HA_STATES_MAX_BYTES = 24 * 1024 * 1024;
@@ -249,7 +270,7 @@ export function mapHaConfig(raw: unknown): Pick<HomeAssistantSnapshot, "version"
 
 type StatesPart = Pick<
   HomeAssistantSnapshot,
-  "entities" | "domains" | "unavailable" | "unknown" | "automations" | "updates" | "updateCount" | "batteries" | "lowBatteries"
+  "entities" | "domains" | "unavailable" | "unknown" | "automations" | "automationsOff" | "updates" | "updateCount" | "batteries" | "lowBatteries"
 >;
 
 // Exported for the unit tests: every entity's state (/api/states), counted
@@ -262,6 +283,7 @@ export function mapHaStates(raw: unknown): StatesPart {
   const updates: HaUpdate[] = [];
   const batteries: HaBattery[] = [];
   const automations = { total: 0, on: 0, unavailable: 0 };
+  const automationsOff: HaAutomation[] = [];
   let total = 0;
   for (const e of raw) {
     const s = obj(e);
@@ -282,6 +304,7 @@ export function mapHaStates(raw: unknown): StatesPart {
       automations.total += 1;
       if (state === "on") automations.on += 1;
       if (state === "unavailable") automations.unavailable += 1;
+      if (state === "off" || state === "unavailable") automationsOff.push({ id, name, state, since: timeOf(s.last_changed) });
     }
     // An update entity is on while an update waits; one skipped is off.
     if (domain === "update" && state === "on") {
@@ -309,6 +332,9 @@ export function mapHaStates(raw: unknown): StatesPart {
     unavailable: unavailable.sort(byName).slice(0, HA_ENTITY_CAP),
     unknown: unknown.sort(byName).slice(0, HA_ENTITY_CAP),
     automations,
+    automationsOff: automationsOff
+      .sort((x, y) => Number(x.state === "off") - Number(y.state === "off") || byName(x, y))
+      .slice(0, HA_LIST_CAP),
     updates: updates.sort(byName).slice(0, HA_LIST_CAP),
     updateCount: updates.length,
     // The lowest first; one that only says it's low, before them.
@@ -372,8 +398,9 @@ export function mapHaNotifications(raw: unknown): Pick<HomeAssistantSnapshot, "n
   const list = (Array.isArray(raw) ? raw : []).map(obj).filter((n) => rawText(n.notification_id) || rawText(n.message));
   const notifications = list
     .map((n): HaNotification => {
-      const message = plainText(rawText(n.message, 4000));
-      const title = plainText(rawText(n.title, 400), 120);
+      // Long enough to be read whole on the page, as Home Assistant shows it.
+      const message = plainText(rawText(n.message, 4000), 1000);
+      const title = plainText(rawText(n.title, 400), 200);
       return {
         id: rawText(n.notification_id) || `${title}|${message}`.slice(0, 255),
         // One with no title is known by its message.
@@ -406,6 +433,7 @@ export function mapHaEntries(raw: unknown, titles: HaTexts = {}): HomeAssistantS
       return {
         id: rawText(e.entry_id) || domain,
         domain,
+        integration,
         name: title && title.toLowerCase() !== integration.toLowerCase() ? `${integration}: ${title}` : integration,
         state: STATES[rawText(e.state, 40)],
         reason: text(e.reason, 200),
@@ -432,7 +460,7 @@ export type HaReplies = {
   unreadWhy?: Partial<Record<HaPart, string>>;
 };
 
-const PART_COMMAND: Record<HaPart, string> = {
+const PART_COMMAND: Record<SocketPart, string> = {
   repairs: "repairs/list_issues",
   notifications: "persistent_notification/get",
   integrations: "config_entries/get",
@@ -441,6 +469,7 @@ const PART_WORDS: Record<HaPart, string> = {
   repairs: "the repairs",
   notifications: "the notifications",
   integrations: "the integrations' state",
+  entities: "the entities",
 };
 
 // Why one part couldn't be read, in words that say what to change.
@@ -550,12 +579,44 @@ export async function readHomeAssistantReplies(cfg: HomeAssistantConfig, { ask =
   }
 }
 
+// Whether what it says is held, and why: its own state comes first.
+export function heldOf(c: Pick<HomeAssistantSnapshot, "state" | "recoveryMode" | "safeMode">): HaHeld | undefined {
+  if (c.recoveryMode) return "recovery";
+  if (c.safeMode) return "safe";
+  if (c.state === "RUNNING") return undefined;
+  return /^(STOPPING|FINAL_WRITE|STOPPED)$/.test(c.state) ? "stopping" : "starting";
+}
+
+// What's said of each part while it's held, as Test connection and the page
+// say it.
+export const HELD_WHY: Record<HaHeld, string> = {
+  starting: "Home Assistant is starting: it's read once it's running",
+  stopping: "Home Assistant is stopping: it's read once it's running again",
+  recovery: "Home Assistant is in recovery mode: its configuration didn't load, so its integrations and entities aren't running",
+  safe: "Home Assistant is in safe mode, without its custom integrations: it's read once it's back to normal",
+};
+
 // The snapshot, from what Home Assistant answered.
 export function mapHomeAssistant(r: HaReplies): HomeAssistantSnapshot {
+  const config = mapHaConfig(r.config);
+  const held = heldOf(config);
+  if (held) {
+    const parts: HaPart[] = ["repairs", "notifications", "integrations", "entities"];
+    return {
+      ...config,
+      held,
+      ...mapHaStates([]),
+      ...mapHaRepairs(null),
+      ...mapHaNotifications(null),
+      integrations: mapHaEntries(null),
+      unread: parts,
+      unreadWhy: Object.fromEntries(parts.map((p) => [p, HELD_WHY[held]])),
+    };
+  }
   const why = r.unreadWhy ?? {};
   const unread = (Object.keys(why) as HaPart[]).filter((p) => why[p]);
   return {
-    ...mapHaConfig(r.config),
+    ...config,
     ...mapHaStates(r.states),
     ...mapHaRepairs(why.repairs ? null : r.repairs, r.issueTexts, r.titles),
     ...mapHaNotifications(why.notifications ? null : r.notifications),
@@ -576,6 +637,7 @@ const counted = (n: number, one: string, many = `${one}s`) => `${grouped(n)} ${n
 // shows. A part that couldn't be read is named, with what to change.
 export function probeSummary(d: HomeAssistantSnapshot): string {
   const at = d.location ? ` at ${d.location}` : "";
+  if (d.held) return `Home Assistant ${d.version}${at}. ${HELD_WHY[d.held]}`;
   const counts = [
     counted(d.entities.total, "entity", "entities"),
     d.unread?.includes("repairs") ? null : counted(d.repairCounts.red + d.repairCounts.amber, "repair"),

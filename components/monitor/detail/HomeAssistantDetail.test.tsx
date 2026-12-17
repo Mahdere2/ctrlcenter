@@ -31,6 +31,7 @@ const data = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
   ],
   unknown: [{ id: "sensor.washer_remaining", name: "Washing machine program remaining", state: "unknown", since: null }],
   automations: { total: 12, on: 9, unavailable: 1 },
+  automationsOff: [],
   updates: [{ id: "update.core", name: "Home Assistant Core Update", installed: "2026.12.2", latest: "2026.12.3", installing: false }],
   updateCount: 1,
   batteries: [
@@ -46,7 +47,7 @@ const data = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
   repairCounts: { red: 1, amber: 1 },
   notifications: [{ id: "leak", title: "Water leak in the laundry room", message: "Check under the washing machine.", at: null }],
   notificationCount: 1,
-  integrations: { total: 16, failed: 0, retrying: 1, unloadFailed: 0, troubled: [{ id: "s", domain: "sonos", name: "Sonos: Living room", state: "retrying", reason: "Unable to connect to 192.168.1.40" }] },
+  integrations: { total: 16, failed: 0, retrying: 1, unloadFailed: 0, troubled: [{ id: "s", domain: "sonos", integration: "Sonos", name: "Sonos: Living room", state: "retrying", reason: "Unable to connect to 192.168.1.40" }] },
   ...over,
 });
 
@@ -64,8 +65,9 @@ describe("HomeAssistantDetail (#651)", () => {
   it("says what needs fixing first, then what's waiting", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data());
-    // The top tile names the repair that needs fixing, not "Running" alone.
-    expect(screen.getByText("Automation Morning blinds failed to set up", { selector: "span" })).toBeTruthy();
+    // The top tile says a repair needs fixing, not "Running" alone, in words
+    // that fit it: its title is under Repairs, whole.
+    expect(screen.getByText("A repair needs fixing", { selector: "span" }).className).toContain("text-status-down");
     const repairs = within(section("Repairs"));
     expect(repairs.getByText("Error")).toBeTruthy();
     expect(repairs.getByText("Home Assistant · breaks in 2027.1.0")).toBeTruthy();
@@ -93,15 +95,15 @@ describe("HomeAssistantDetail (#651)", () => {
     const many = Array.from({ length: 30 }, (_, i) => ({ id: `sensor.s${i}`, name: `Sensor ${i}`, state: "unavailable" as const, since: null }));
     mount(data({ unavailable: many, unknown: [], entities: { total: 155, unavailable: 140, unknown: 0 } }));
     const quiet = within(section("Unavailable or unknown"));
-    expect(quiet.getAllByRole("listitem")).toHaveLength(12);
+    expect(quiet.getAllByRole("listitem")).toHaveLength(10);
     await userEvent.setup().click(quiet.getByRole("button", { name: "Show all 30" }));
     expect(quiet.getAllByRole("listitem")).toHaveLength(30);
-    expect(quiet.getByText("The first 30 of 140: the rest are in Home Assistant.")).toBeTruthy();
+    expect(quiet.getByText("30 of 140 shown here. Home Assistant has the other 110.")).toBeTruthy();
   });
 
   it("lists an integration that couldn't be unloaded as still running, not failed", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
-    mount(data({ integrations: { total: 16, failed: 0, retrying: 0, unloadFailed: 1, troubled: [{ id: "u", domain: "sun", name: "Sun", state: "unloadFailed", reason: "" }] } }));
+    mount(data({ integrations: { total: 16, failed: 0, retrying: 0, unloadFailed: 1, troubled: [{ id: "u", domain: "sun", integration: "Sun", name: "Sun", state: "unloadFailed", reason: "" }] } }));
     const integrations = within(section("Integrations"));
     expect(integrations.getByText("Couldn't unload")).toBeTruthy();
     expect(integrations.getByText("Still running: restart Home Assistant to reload it")).toBeTruthy();
@@ -136,5 +138,74 @@ describe("HomeAssistantDetail (#651)", () => {
     expect(within(section("Unavailable or unknown")).getByText("Every entity is reporting.")).toBeTruthy();
     expect(within(section("Updates")).getByText("No updates waiting.")).toBeTruthy();
     expect(within(section("Low batteries")).getByText("No battery is low.")).toBeTruthy();
+  });
+  // #651's try-out, against a real Home Assistant.
+  it("says recovery mode truthfully, and nothing it can't know", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const why = "Home Assistant is in recovery mode: its configuration didn't load, so its integrations and entities aren't running";
+    mount(
+      data({
+        held: "recovery",
+        recoveryMode: true,
+        unread: ["repairs", "notifications", "integrations", "entities"],
+        unreadWhy: { repairs: why, notifications: why, integrations: why, entities: why },
+        integrations: { total: 0, failed: 0, retrying: 0, unloadFailed: 0, troubled: [] },
+      })
+    );
+    expect(screen.getByText("Recovery mode")).toBeTruthy();
+    expect(within(section("Needs a look")).getByText("Home Assistant is in recovery mode: its configuration didn't load")).toBeTruthy();
+    expect(within(section("Not read for now")).getByText(/its integrations and entities aren't running\. Its repairs, notifications, integrations and entities, and their alerts, wait until then\./)).toBeTruthy();
+    // Nothing said of what it can't know.
+    for (const words of [/set up\./, "None yet", "None waiting", "All available"]) expect(screen.queryByText(words)).toBeNull();
+  });
+
+  it("names the automations off, every domain, and counts the integrations it lists", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(
+      data({
+        automationsOff: [
+          { id: "automation.morning_blinds", name: "Morning blinds", state: "unavailable", since: null },
+          { id: "automation.away", name: "Away mode", state: "off", since: null },
+        ],
+        domains: Array.from({ length: 14 }, (_, i) => ({ domain: i === 0 ? "binary_sensor" : `domain${i}`, count: 20 - i })),
+      })
+    );
+    const automations = within(section("Automations off"));
+    expect(automations.getByText("Morning blinds")).toBeTruthy();
+    expect(automations.getByText("Off")).toBeTruthy();
+    // Every domain, a few at a time, with nothing hidden in an "Other".
+    const domains = within(section("Entities by domain"));
+    expect(domains.getByText("Binary sensor")).toBeTruthy();
+    expect(domains.queryByText("Other")).toBeNull();
+    await userEvent.setup().click(domains.getByRole("button", { name: "Show all 14" }));
+    expect(domains.getAllByRole("listitem")).toHaveLength(14);
+    // The badge counts what's listed, and says of how many.
+    const integrations = section("Integrations");
+    expect(within(integrations).getByText("1", { selector: "span" })).toBeTruthy();
+    expect(within(integrations).getByText(/^1 of 16 integrations didn't set up/)).toBeTruthy();
+  });
+
+  it("keeps the Entities tile neutral, labels an update plainly, and breaks an id at its dots and underscores", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const { container } = mount(data());
+    const entities = screen.getByText("Entities", { selector: "span" }).parentElement!;
+    expect(within(entities).getByText("155").className).toContain("text-ink-90");
+    // No chip that looks like a button: an update is a row, and says so.
+    expect(within(section("Updates")).queryByText("Update")).toBeNull();
+    const id = within(section("Unavailable or unknown")).getByText((_, el) => el?.textContent === "binary_sensor.garage_door_tilt" && el.tagName === "SPAN");
+    expect(id.querySelectorAll("wbr")).toHaveLength(4);
+    expect(container.querySelectorAll("[class*=truncate]").length).toBeGreaterThan(0);
+  });
+
+  it("shows every notification on asking, each whole", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const long = "A".repeat(600);
+    const many = Array.from({ length: 14 }, (_, i) => ({ id: `n${i}`, title: `Notice ${i}`, message: i === 0 ? long : "", at: null }));
+    mount(data({ notifications: many, notificationCount: 14 }));
+    const notices = within(section("Notifications"));
+    expect(notices.getAllByText(/^Notice \d+$/)).toHaveLength(10);
+    expect(notices.getByText(long)).toBeTruthy();
+    await userEvent.setup().click(notices.getByRole("button", { name: "Show all 14" }));
+    expect(notices.getAllByText(/^Notice \d+$/)).toHaveLength(14);
   });
 });

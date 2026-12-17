@@ -11,13 +11,15 @@ Use the address you open Home Assistant at, without a page's path after it: `htt
 - **Repairs**: the issues on Home Assistant's Repairs page, in its own words, the most severe first. One you've ignored there is left out.
 - **Notifications** it shows, newest first: the ones your automations raise, and its own, such as a failed sign-in.
 - **Integrations** that failed to set up, or keep retrying, with why where Home Assistant says, and any that couldn't be unloaded: those are still running until Home Assistant restarts.
+- **Automations** off or unavailable, by name. One whose configuration has an error is unavailable, and raises a repair.
 - **Entities**: how many, by domain, and the ones unavailable or unknown, by name. A button, a scene or an event reads unknown until it's used, so those aren't listed.
-- **Automations**: how many are on, off and unavailable. One whose configuration has an error is unavailable, and raises a repair.
 - **Updates** waiting, from Home Assistant itself to a sensor's firmware, and **batteries** below 20%.
 
 Its card turns red, and says why, when Home Assistant raises a repair at error or critical, an integration fails to set up, or it's started in recovery mode because its configuration didn't load. A repair at warning, a notification, an integration that keeps retrying or couldn't be unloaded, safe mode, and repairs, notifications or integrations it couldn't read are worth a look. Entities unavailable, batteries low and updates waiting are shown and counted, but don't colour the card: most homes have a few of each all the time. Turn on the alert for an entity that stays unavailable to hear of one.
 
-A visitor's tile counts the entities and what's waiting, and names nothing. It doesn't say what's on, which would say whether anyone's home.
+A visitor's tile counts the entities and what needs fixing, and names nothing. It doesn't say what's on, which would say whether anyone's home.
+
+While Home Assistant starts or stops, or runs in recovery mode (its configuration didn't load) or safe mode, its page and card say so, and nothing it says then is taken as it stands: its alerts wait, none of them clears, and its history pauses until it's running as itself again.
 
 ## If it won't connect
 

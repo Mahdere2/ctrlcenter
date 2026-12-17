@@ -18,14 +18,16 @@ import type { HaEntry, HaPart, HomeAssistantSnapshot } from "./homeassistant";
 export const HA_BATTERY_LOW = 20;
 
 const LINE = 34;
-export const cutLine = (s: string) => (s.length > LINE ? `${s.slice(0, LINE - 1).trimEnd()}…` : s);
+// A card's line: what's said, when it fits, else the same in fewer words.
+// Never cut: "Failed to set up: AdGuard Home: A…" said nothing of why.
+export const fits = (said: string, shorter: string) => (said.length <= LINE ? said : shorter);
 // "1,234", the same on the server and in every browser.
 export const grouped = (n: number) => n.toLocaleString("en-US");
 export const counted = (n: number, one: string, many = `${one}s`) => `${grouped(n)} ${n === 1 ? one : many}`;
 
 export type HaProblem = { says: string; line: string; tone: "down" | "warn" };
 
-type Health = Pick<HomeAssistantSnapshot, "recoveryMode" | "safeMode" | "integrations" | "unread" | "unreadWhy">;
+type Health = Pick<HomeAssistantSnapshot, "recoveryMode" | "safeMode" | "integrations" | "unread" | "unreadWhy" | "held">;
 
 // The words for an integration that isn't as it should be, and why where
 // Home Assistant says. One that couldn't be unloaded is still running: it
@@ -40,7 +42,7 @@ export function entryIssue(e: HaEntry): string {
 // The parts the WebSocket API didn't give, and why, in a sentence that
 // says what to change: behind a proxy that doesn't pass WebSockets on, the
 // repairs, notifications and integrations go unseen.
-const PART_NAMES: Record<HaPart, string> = { repairs: "repairs", notifications: "notifications", integrations: "integrations" };
+const PART_NAMES: Record<HaPart, string> = { repairs: "repairs", notifications: "notifications", integrations: "integrations", entities: "entities" };
 const listed = (words: string[]) => (words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 export function unreadIssue(d: Pick<HomeAssistantSnapshot, "unread" | "unreadWhy">): string | null {
   const parts = d.unread ?? [];
@@ -66,35 +68,40 @@ export function haProblemList(d: Health): HaProblem[] {
   const nFailed = Math.max(d.integrations.failed, failed.length);
   const nRetrying = Math.max(d.integrations.retrying, retrying.length);
   const nStuck = Math.max(d.integrations.unloadFailed, stuck.length);
-  // A card's line leads with what's wrong, so a long name is what's cut.
-  if (nFailed === 1 && failed[0]) out.push({ says: entryIssue(failed[0]), line: cutLine(`Failed to set up: ${failed[0].name}`), tone: "down" });
-  else if (nFailed > 1) {
+  // A card's line names the integration where it fits, and counts where
+  // there are several.
+  if (nFailed === 1 && failed[0]) {
+    out.push({ says: entryIssue(failed[0]), line: fits(`${failed[0].integration} didn't set up`, "An integration didn't set up"), tone: "down" });
+  } else if (nFailed > 1) {
     out.push({
       says: `${failed[0] ? entryIssue(failed[0]) : "An integration failed to set up"}, and ${counted(nFailed - 1, "more integration", "more integrations")} did too`,
-      line: `${nFailed} integrations failed to set up`,
+      line: `${grouped(nFailed)} integrations didn't set up`,
       tone: "down",
     });
   }
-  if (nRetrying === 1 && retrying[0]) out.push({ says: entryIssue(retrying[0]), line: cutLine(`Retrying setup: ${retrying[0].name}`), tone: "warn" });
-  else if (nRetrying > 1) {
+  if (nRetrying === 1 && retrying[0]) {
+    out.push({ says: entryIssue(retrying[0]), line: fits(`${retrying[0].integration} is retrying setup`, "An integration is retrying setup"), tone: "warn" });
+  } else if (nRetrying > 1) {
     out.push({
       says: `${retrying[0] ? entryIssue(retrying[0]) : "An integration can't set up"}, and ${counted(nRetrying - 1, "more integration is", "more integrations are")} retrying too`,
-      line: `${nRetrying} integrations retrying setup`,
+      line: `${grouped(nRetrying)} integrations retrying setup`,
       tone: "warn",
     });
   }
-  if (nStuck === 1 && stuck[0]) out.push({ says: entryIssue(stuck[0]), line: cutLine(`Couldn't unload: ${stuck[0].name}`), tone: "warn" });
-  else if (nStuck > 1) {
+  if (nStuck === 1 && stuck[0]) {
+    out.push({ says: entryIssue(stuck[0]), line: fits(`${stuck[0].integration} couldn't unload`, "An integration couldn't unload"), tone: "warn" });
+  } else if (nStuck > 1) {
     out.push({
-      says: `${nStuck} integrations couldn't be unloaded, and are still running: restart Home Assistant to reload them`,
-      line: `${nStuck} integrations couldn't unload`,
+      says: `${grouped(nStuck)} integrations couldn't be unloaded, and are still running: restart Home Assistant to reload them`,
+      line: `${grouped(nStuck)} integrations couldn't unload`,
       tone: "warn",
     });
   }
   if (d.safeMode) out.push({ says: "Home Assistant is running in safe mode, without its custom integrations", line: "Safe mode: no custom integrations", tone: "warn" });
   // What couldn't be read is worth a look: a repair or an integration that
-  // failed would go unseen.
-  const unread = unreadIssue(d);
+  // failed would go unseen. Not while it's held: starting or stopping is
+  // how it should be, and recovery and safe mode say themselves above.
+  const unread = d.held ? null : unreadIssue(d);
   if (unread) out.push({ says: unread, line: unreadLine(d)!, tone: "warn" });
   return out;
 }
@@ -108,10 +115,20 @@ export function haTrouble(d: Health): string | undefined {
 }
 
 // What it shows that the parts not read leave unsaid, in a card's line.
-const PART_LINE = { repairs: "repairs", notifications: "notifications", integrations: "integrations" } as const;
+const PART_LINE = { repairs: "repairs", notifications: "notifications", integrations: "integrations", entities: "entities" } as const;
 export function unreadLine(d: Pick<HomeAssistantSnapshot, "unread">): string | null {
   const parts = d.unread ?? [];
   if (parts.length === 0) return null;
   const first = PART_LINE[parts[0]];
   return parts.length === 1 ? `Couldn't read its ${first}` : `${first.charAt(0).toUpperCase()}${first.slice(1)} and more unread`;
 }
+
+// What a held Home Assistant's card says: its headline's caption, and two
+// lines. Recovery mode is red, and says why; the rest is how it should be,
+// or worth a look (safe mode, said as a problem above).
+export const HELD_CARD: Record<NonNullable<HomeAssistantSnapshot["held"]>, { caption: string; lines: [string, string] }> = {
+  starting: { caption: "starting", lines: ["Starting", "Read once it's running"] },
+  stopping: { caption: "stopping", lines: ["Stopping", "Read once it's running again"] },
+  recovery: { caption: "recovery mode", lines: ["Recovery mode: config didn't load", "Its integrations aren't running"] },
+  safe: { caption: "safe mode", lines: ["Safe mode: no custom integrations", "Read once it's back to normal"] },
+};

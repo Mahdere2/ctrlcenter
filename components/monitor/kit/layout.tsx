@@ -116,6 +116,7 @@ export function Row({
   below,
   title,
   href,
+  wrap = false,
 }: {
   // Where the row's item opens in the service itself, in a new tab (#522).
   href?: string;
@@ -126,6 +127,10 @@ export function Row({
   below?: ReactNode;
   // The full name, for a primary that may be cut short.
   title?: string;
+  // Wrap the name and the line under it, at any width, rather than cut
+  // them: for rows told apart by what's at their end (an entity's id,
+  // Home Assistant's, #651).
+  wrap?: boolean;
 }) {
   return (
     <li className="px-5 py-3">
@@ -134,7 +139,7 @@ export function Row({
         <div className="min-w-0 flex-1">
           {/* A phone's row wraps a long name to a second line and its line
               under in full, rather than cutting them (#772). */}
-          <p className="text-sm text-ink-85 max-sm:line-clamp-2 max-sm:[overflow-wrap:anywhere] sm:truncate" title={title}>
+          <p className={`text-sm text-ink-85 ${wrap ? "[overflow-wrap:anywhere]" : "max-sm:line-clamp-2 max-sm:[overflow-wrap:anywhere] sm:truncate"}`} title={title}>
             {href ? (
               <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">
                 {primary}
@@ -144,7 +149,7 @@ export function Row({
             )}
           </p>
           {secondary && (
-            <p className="mt-0.5 text-xs text-ink-50 max-sm:[overflow-wrap:anywhere] sm:truncate">{secondary}</p>
+            <p className={`mt-0.5 text-xs text-ink-50 ${wrap ? "[overflow-wrap:anywhere]" : "max-sm:[overflow-wrap:anywhere] sm:truncate"}`}>{secondary}</p>
           )}
         </div>
         {trailing && (

@@ -19,7 +19,7 @@ import { guardVerdict } from "@/lib/vpn-guard";
 import { daysBetween, localZone } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
 import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
-import { counted, cutLine, grouped, haProblemList, haTrouble } from "@/lib/services/homeassistant-health";
+import { HELD_CARD, counted, fits, grouped, haProblemList, haTrouble } from "@/lib/services/homeassistant-health";
 
 // A service's tile visual — chosen so it always means something:
 //   spark    — a line sparkline over a per-unit series (AdGuard query volume)
@@ -499,19 +499,31 @@ function unraidGlance(d: ServiceSnapshotMap["unraid"]): Glance {
 // headline is never the trouble, so it's `calm` when red: a wall's view
 // doesn't show "1,234 entities" in red.
 function homeAssistantGlance(d: ServiceSnapshotMap["homeassistant"]): Glance {
+  // Starting, stopping, recovery or safe mode: nothing it says now is
+  // taken as it stands, and the card says which.
+  if (d.held) {
+    const held = HELD_CARD[d.held];
+    return { center: "–", caption: held.caption, alert: d.held === "recovery", trouble: haTrouble(d), lines: [...held.lines] };
+  }
   const problems = haProblemList(d);
   const red = problems.filter((p) => p.tone === "down").map((p) => p.line);
   const amber = problems.filter((p) => p.tone === "warn").map((p) => p.line);
   const redRepairs = d.repairs.filter((r) => r.severity !== "warning");
   const repairsRed = d.repairCounts.red;
   const repairsAmber = d.repairCounts.amber;
+  // Each line worded to fit the card, never cut (#651's try-out).
   const lead = [
     ...red,
-    repairsRed === 1 && redRepairs[0] ? cutLine(redRepairs[0].title) : repairsRed > 1 ? `${repairsRed} repairs need fixing` : null,
+    repairsRed === 1 && redRepairs[0] ? fits(redRepairs[0].title, "A repair needs fixing") : repairsRed > 1 ? `${grouped(repairsRed)} repairs need fixing` : null,
   ];
   const worth = [
     repairsAmber > 0 ? `${counted(repairsAmber, "repair")} to look at` : null,
-    d.notificationCount === 1 && d.notifications[0] ? cutLine(d.notifications[0].title) : d.notificationCount > 1 ? counted(d.notificationCount, "notification") : null,
+    // Said as a notification, which its bare title didn't.
+    d.notificationCount === 1 && d.notifications[0]
+      ? fits(`Notification: ${d.notifications[0].title}`, "1 notification")
+      : d.notificationCount > 1
+        ? counted(d.notificationCount, "notification")
+        : null,
     // An integration retrying or that couldn't unload, safe mode, and a
     // part that couldn't be read.
     ...amber,
@@ -525,7 +537,7 @@ function homeAssistantGlance(d: ServiceSnapshotMap["homeassistant"]): Glance {
   const lines = [...lead, ...worth, ...info].filter((x): x is string => Boolean(x)).map(line).slice(0, 3);
   const alert = red.length > 0 || repairsRed > 0;
   return {
-    center: formatCount(d.entities.total),
+    center: entitiesCenter(d.entities.total),
     caption: d.entities.total === 1 ? "entity" : "entities",
     alert,
     ...(alert ? { calm: true } : {}),
@@ -533,6 +545,9 @@ function homeAssistantGlance(d: ServiceSnapshotMap["homeassistant"]): Glance {
     lines,
   };
 }
+
+// The entities counted on the card: "1,952", and "12.3k" past what fits.
+const entitiesCenter = (n: number) => (n < 10_000 ? grouped(n) : formatCount(n));
 
 // A Docker host's containers (#650): running against the total, the same
 // on the Monitor and on a public tile, as the counts are all it shows.
@@ -813,16 +828,17 @@ export const PUBLIC_GLANCES: {
     };
   },
   docker: dockerGlance,
-  // A visitor sees how many entities and what's waiting, counted: no
+  // A visitor sees how many entities and what needs fixing, counted: no
   // repair's, notification's, integration's or entity's name, and nothing
   // of what's on, which would say whether anyone's home.
   homeassistant: (d) => {
     const g = homeAssistantGlance(d);
-    const repairs = d.repairCounts.red + d.repairCounts.amber;
+    if (d.held) return { center: g.center, caption: g.caption, alert: g.alert, lines: [HELD_CARD[d.held].lines[0]] };
+    // Only what turns its card red is counted, as Unraid's alerts are: what's
+    // worth a look stays the admin's (#935).
     const lines = [
-      d.integrations.failed > 0 ? counted(d.integrations.failed, "integration failed", "integrations failed") : null,
-      repairs > 0 ? counted(repairs, "repair") : null,
-      d.notificationCount > 0 ? counted(d.notificationCount, "notification") : null,
+      d.integrations.failed > 0 ? `${counted(d.integrations.failed, "integration")} didn't set up` : null,
+      d.repairCounts.red > 0 ? `${counted(d.repairCounts.red, "repair")} to fix` : null,
       d.updateCount > 0 ? `${counted(d.updateCount, "update")} ready` : null,
       d.automations.total > 0 ? `${counted(d.automations.total, "automation")}` : null,
     ].filter((x): x is string => x !== null);

@@ -482,8 +482,15 @@ export function Integrations() {
           updates waiting are shown and counted but don&apos;t colour the
           card, since most homes have a few of each all the time; the
           alerts can tell you of an entity that stays unavailable. Visitors
-          see counts alone, and nothing of what&apos;s on, which would say
-          whether anyone&apos;s home.
+          see counts alone, of what needs fixing, and nothing of what&apos;s
+          on, which would say whether anyone&apos;s home.
+        </P>
+        <P>
+          While Home Assistant starts or stops, or runs in recovery mode
+          (its configuration didn&apos;t load) or safe mode, its page and
+          card say so, and CtrlCenter takes nothing it says as it stands:
+          its alerts wait, none of them clears, and its history pauses
+          until it&apos;s running as itself again.
         </P>
       </Part>
       <Part title="Who can see it">

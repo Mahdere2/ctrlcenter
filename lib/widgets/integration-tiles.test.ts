@@ -138,6 +138,7 @@ const SNAPSHOTS: Record<ServiceId, unknown> = {
     unavailable: [{ id: L("entity-id"), name: L("entity"), state: "unavailable", since: NOW }],
     unknown: [{ id: L("unknown-id"), name: L("unknown"), state: "unknown", since: NOW }],
     automations: { total: 8, on: 7, unavailable: 1 },
+    automationsOff: [],
     updates: [{ id: L("update-id"), name: L("update"), installed: L("installed"), latest: L("latest"), installing: false }],
     updateCount: 1,
     batteries: [{ id: L("battery-id"), name: L("battery"), level: 9 }],
@@ -147,8 +148,8 @@ const SNAPSHOTS: Record<ServiceId, unknown> = {
     notifications: [{ id: L("notice-id"), title: L("notice"), message: L("message"), at: NOW }],
     notificationCount: 1,
     integrations: { total: 20, failed: 1, retrying: 1, unloadFailed: 0, troubled: [
-      { id: L("entry-id"), domain: L("domain"), name: L("failed"), state: "failed", reason: L("reason") },
-      { id: L("entry-2"), domain: L("domain"), name: L("retrying"), state: "retrying", reason: L("reason") },
+      { id: L("entry-id"), domain: L("domain"), integration: L("failed"), name: L("failed"), state: "failed", reason: L("reason") },
+      { id: L("entry-2"), domain: L("domain"), integration: L("retrying"), name: L("retrying"), state: "retrying", reason: L("reason") },
     ] },
   },
   unifi: {

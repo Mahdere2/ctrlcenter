@@ -28,6 +28,7 @@ const snap = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
   unavailable: [],
   unknown: [],
   automations: { total: 0, on: 0, unavailable: 0 },
+  automationsOff: [],
   updates: [],
   updateCount: 0,
   batteries: [],
@@ -42,7 +43,7 @@ const snap = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
 const repair = (id: string, title: string, severity: HaRepair["severity"] = "error"): HaRepair => ({ id, domain: "x", integration: "X", severity, title, at: null, breaksIn: null });
 const notice = (id: string, title: string, message = ""): HaNotification => ({ id, title, message, at: null });
 const gone = (id: string, name: string): HaEntity => ({ id, name, state: "unavailable", since: null });
-const entry = (id: string, name: string, state: HaEntry["state"]): HaEntry => ({ id, domain: "x", name, state, reason: "" });
+const entry = (id: string, name: string, state: HaEntry["state"]): HaEntry => ({ id, domain: "x", integration: name, name, state, reason: "" });
 
 describe("Home Assistant's conditions", () => {
   const read = (condition: string, s: HomeAssistantSnapshot, ctx?: ReaderContext) =>

@@ -102,7 +102,10 @@ export function metricsOf(type: ServiceId, data: unknown): Record<string, number
     case "seerr":
       return pick({ pending: d.pending, processing: d.processing });
     case "homeassistant": {
-      // Its entities, and how many of them are unavailable (#651).
+      // Its entities, and how many of them are unavailable (#651). Nothing
+      // while they aren't read: starting, stopping or recovering, it has
+      // none to count, which isn't none unavailable.
+      if (d.held !== undefined || (Array.isArray(d.unread) && d.unread.includes("entities"))) return null;
       const entities = d.entities as Record<string, unknown> | undefined;
       return pick({ entities: entities?.total, unavailable: entities?.unavailable });
     }
