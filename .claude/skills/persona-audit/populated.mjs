@@ -17,12 +17,22 @@ const day = (offset) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Ch
 export function populatedConfig(base) {
   const config = YAML.load(fs.readFileSync(SAMPLE, "utf8"));
   const sources = fakeSources(base);
+  // The boards the household sees carry the household's notes and dates
+  // (#819: "Rotate the backup drive", "Domain renewal" and "Server
+  // maintenance" sat on the home page and the kitchen wall, beside the
+  // calendar's Upcoming). The admin's chores are on a board of theirs.
+  const thisWeek = config.widgets.find((w) => w.id === "this-week");
+  const chores = thisWeek?.content ?? "";
+  if (thisWeek)
+    thisWeek.content = ["- Bins out on **Wednesday** night", "- Swimming kit for Friday's lesson", "- The spare room ready for Grandma by Tuesday"].join("\n");
   const countdown = config.widgets.find((w) => w.id === "countdown");
-  if (countdown)
+  if (countdown) {
+    countdown.title = "Days to go";
     countdown.items = [
-      { label: "Domain renewal", date: day(7) },
-      { label: "Server maintenance", date: day(14) },
+      { label: "School holidays", date: day(5) },
+      { label: "Family trip", date: day(21) },
     ];
+  }
   // Two of a kind, as a heavy *arr user runs them: a 4K Sonarr beside the HD
   // one, answered by the same sample service.
   const integrations = fakeIntegrations(base);
@@ -39,6 +49,20 @@ export function populatedConfig(base) {
     icon: "openmediavault",
     group: "infrastructure",
   });
+
+  // The admin's own, for their board alone.
+  const admins = [
+    { id: "server-notes", type: "notes", title: "Server chores", content: chores },
+    {
+      id: "server-dates",
+      type: "countdown",
+      title: "Server dates",
+      items: [
+        { label: "Domain renewal", date: day(7) },
+        { label: "Server maintenance", date: day(14) },
+      ],
+    },
+  ];
 
   // The widgets the screenshots do without.
   config.widgets.push(
@@ -78,7 +102,15 @@ export function populatedConfig(base) {
       name: "Everything",
       visibility: "public",
       layout: { sections: config.widgets.map((w) => ({ widget: w.id, span: 8 })) },
+    },
+    // The admin's chores and dates, on a board only they open.
+    {
+      id: "server-room",
+      name: "Server room",
+      visibility: "private",
+      layout: { sections: admins.map((w) => ({ widget: w.id, span: 12 })) },
     }
   );
+  config.widgets.push(...admins);
   return config;
 }

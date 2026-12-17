@@ -28,7 +28,8 @@ nothing does.
 
    A feature of the first run wants `fresh`. The populated one has every kind
    of widget, a **Kitchen** board for a wall tablet, an **Everything** board
-   with one of each, and in `instance.json` under `sources` a calendar and a
+   with one of each, a private **Server room** board with the admin's own
+   notes and dates, and in `instance.json` under `sources` a calendar and a
    feed in five states: ordinary, empty, overfull, broken and slow.
 
 2. **Give it to a separate agent**, with the prompt below and nothing more:

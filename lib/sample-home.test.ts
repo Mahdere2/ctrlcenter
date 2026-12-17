@@ -33,7 +33,7 @@ describe("the sample home lab (#848)", () => {
   it("is read whole, with nothing the schema drops", () => {
     const raw = populatedConfig(server.base) as { widgets: { id: string }[]; boards: { layout: { sections: unknown[] } }[] };
     expect(config.widgets.map((w) => w.id)).toEqual(raw.widgets.map((w) => w.id));
-    expect(config.boards.map((b) => b.id)).toEqual(["home", "kitchen", "everything"]);
+    expect(config.boards.map((b) => b.id)).toEqual(["home", "kitchen", "everything", "server-room"]);
     for (const [i, board] of config.boards.entries()) expect(board.layout.sections).toHaveLength(raw.boards[i].layout.sections.length);
   });
 
@@ -41,6 +41,15 @@ describe("the sample home lab (#848)", () => {
     expect(shownOn("home")).toEqual(expect.arrayContaining(["calendar", "feed"]));
     expect(shownOn("kitchen")).toEqual(expect.arrayContaining(["calendar", "feed", "favorites"]));
     expect(config.boards.find((b) => b.id === "kitchen")?.kiosk).toBe("ambient");
+  });
+
+  // #819: the admin's chores sat on the home page and the kitchen wall.
+  it("keeps the admin's notes and dates on a board only they open", () => {
+    const publicIds = config.boards.filter((b) => b.visibility === "public").flatMap((b) => b.layout.sections.map((r) => r.widget));
+    expect(publicIds.filter((id) => id.startsWith("server-"))).toEqual([]);
+    expect(config.boards.find((b) => b.id === "server-room")?.visibility).toBe("private");
+    const notes = config.widgets.find((w) => w.id === "this-week");
+    expect(notes?.type === "notes" ? notes.content : "").not.toMatch(/backup|certificate|theme/i);
   });
 
   it("points its tiles at something that answers", async () => {

@@ -59,6 +59,13 @@ export function forecast(params, zone = "UTC") {
   const hours = Array.from({ length: 48 }, (_, i) => hour + i * HOUR);
   const days = Array.from({ length: 7 }, (_, i) => day + i * DAY);
   const isDay = (ms) => (new Date(ms).getUTCHours() >= 7 && new Date(ms).getUTCHours() < 17 ? 1 : 0);
+  // A day's chance of rain is the most of its hours' (#819: "0% today"
+  // stood over hours of up to 55%), past the hours given, a pattern.
+  const rain = hours.map((_, i) => (i % 12) * 5);
+  const dayRain = days.map((ms, i) => {
+    const within = hours.flatMap((h, k) => (h >= ms && h < ms + DAY ? [rain[k]] : []));
+    return within.length > 0 ? Math.max(...within) : (i * 15) % 90;
+  });
   return {
     latitude: Number(params.get("latitude")) || 0,
     longitude: Number(params.get("longitude")) || 0,
@@ -82,7 +89,7 @@ export function forecast(params, zone = "UTC") {
       time: hours.map(isoMinute),
       temperature_2m: hours.map((_, i) => t(54 + Math.round(6 * Math.sin(i / 4)))),
       weather_code: hours.map((_, i) => codes[Math.floor(i / 7) % codes.length]),
-      precipitation_probability: hours.map((_, i) => (i % 12) * 5),
+      precipitation_probability: rain,
       is_day: hours.map(isDay),
       uv_index: hours.map((ms) => (isDay(ms) ? 3 : 0)),
     },
@@ -93,7 +100,7 @@ export function forecast(params, zone = "UTC") {
       temperature_2m_min: days.map((_, i) => t(41 + i)),
       sunrise: days.map((ms) => isoMinute(ms + 7 * HOUR + 12 * 60_000)),
       sunset: days.map((ms) => isoMinute(ms + 16 * HOUR + 48 * 60_000)),
-      precipitation_probability_max: days.map((_, i) => (i * 15) % 90),
+      precipitation_probability_max: dayRain,
       uv_index_max: days.map(() => 3.5),
       wind_speed_10m_max: days.map((_, i) => 10 + i),
     },
