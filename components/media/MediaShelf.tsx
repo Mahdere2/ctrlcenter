@@ -195,7 +195,11 @@ function When({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: numb
   const at = kind === "added" ? Math.min(card.at, now) : card.at;
   // A date is shown in UTC, where it's kept as that day's midnight.
   const zone = card.allDay ? "UTC" : timezone;
-  const days = card.allDay ? daysToDate(now, at, timezone) : daysFrom(at, now, timezone);
+  // A release is on the page only while the site counts it as today or
+  // later (lib/media.ts): a viewer whose zone is ahead of the site's, past
+  // its midnight, is told "today", not "yesterday", of one still coming
+  // there (#840's review).
+  const days = card.allDay ? Math.max(0, daysToDate(now, at, timezone)) : daysFrom(at, now, timezone);
   const day = (past: boolean) => {
     if (days === 0) return "today";
     if (days === -1) return "yesterday";

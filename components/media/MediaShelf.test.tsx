@@ -4,7 +4,8 @@ import MediaShelf from "./MediaShelf";
 import type { MediaCard } from "@/lib/media";
 
 // A row of the Media page (#840), as its try-out found it.
-vi.mock("@/components/PrefsProvider", () => ({ useViewerZone: () => ({ timezone: "America/New_York", zoneTag: "" }) }));
+const viewer = vi.hoisted(() => ({ zone: "America/New_York" }));
+vi.mock("@/components/PrefsProvider", () => ({ useViewerZone: () => ({ timezone: viewer.zone, zoneTag: "" }) }));
 
 const NOW = Date.parse("2026-06-15T16:00:00Z");
 const DAY = 86_400_000;
@@ -17,6 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  viewer.zone = "America/New_York";
 });
 
 describe("a card's date", () => {
@@ -39,6 +41,32 @@ describe("a card's date", () => {
     const tomorrow = Date.parse("2026-06-16T00:00:00Z");
     render(<MediaShelf title="Coming soon" kind="out" empty="" cards={[card({ name: "Opens", at: tomorrow, allDay: true, release: ["Cinemas", "Digital"] })]} />);
     expect(lines("Opens")).toContain("In cinemas and digital · Tomorrow");
+  });
+});
+
+// The site in Los Angeles keeps a release while it's today there; a viewer
+// in Berlin, past their midnight, was told "Yesterday" (#840's review).
+describe("a release, for a viewer ahead of the site's zone", () => {
+  it("is never yesterday while the site still counts it as today", () => {
+    viewer.zone = "Europe/Berlin";
+    // 8 PM on the 19th in Los Angeles: 5 AM on the 20th in Berlin.
+    vi.setSystemTime(Date.parse("2026-12-20T04:00:00Z"));
+    const day = (date: string) => Date.parse(`${date}T00:00:00Z`);
+    render(
+      <MediaShelf
+        title="Coming soon"
+        kind="out"
+        empty=""
+        cards={[
+          card({ name: "Still today there", at: day("2026-12-19"), allDay: true, release: ["Digital"] }),
+          card({ name: "Their today", at: day("2026-12-20"), allDay: true, release: ["Physical"] }),
+          card({ name: "Their tomorrow", at: day("2026-12-21"), allDay: true, release: ["Cinemas"] }),
+        ]}
+      />
+    );
+    expect(lines("Still today there")).toContain("Digital · Today");
+    expect(lines("Their today")).toContain("On disc · Today");
+    expect(lines("Their tomorrow")).toContain("In cinemas · Tomorrow");
   });
 });
 
