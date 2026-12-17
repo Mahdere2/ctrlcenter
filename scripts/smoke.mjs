@@ -3822,14 +3822,14 @@ async function calendarPhase(run) {
     console.log("ok    /calendar with the household's calendars: today's header, the month, the week, the agenda and an entry's details; the month's keyboard; a hidden source remembered; and a phone on the agenda with 44px targets and no sideways scroll");
 
     // What an admin turns on. The releases wait a moment for a service the
-    // first time (the page goes without them rather than wait), so the page
-    // is read until they're on it.
+    // first time (the page goes without them rather than wait, and says
+    // they couldn't be read), so the page is read until they're on it.
     const soon = new Date(Date.now() + 2 * 3_600_000);
     const notice = { id: "smoke-calendar", title: "Router swap", body: "The Wi-Fi is **down** for an hour.", kind: "maintenance", startsAt: soon.toISOString(), endsAt: new Date(soon.getTime() + 3_600_000).toISOString(), apps: [] };
     await set({ calendarPage: { holidays: "us" }, statusAnnouncements: [...(before.statusAnnouncements ?? []), notice], media: { enabled: true, who: "everyone", integrations: ["sonarr", "radarr"] } });
     const read = async () => (await fetch(`${base}/calendar`)).text();
     let open = await read();
-    for (let i = 0; i < 20 && !(open.includes("Episodes") && open.includes("Movies")); i++) {
+    for (let i = 0; i < 20 && !(open.includes("Severance") && open.includes("Dune: Part Two")); i++) {
       await new Promise((r) => setTimeout(r, 500));
       open = await read();
     }

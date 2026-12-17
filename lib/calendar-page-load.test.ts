@@ -406,7 +406,30 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
     const started = Date.now();
     const data = await loadCalendarPage({ viewer: null }, NOW, { releasesWaitMs: 30 });
     expect(Date.now() - started).toBeLessThan(2_000);
-    expect(data.sources.map((s) => s.id)).toEqual(["episodes"]);
+    // Said, as a calendar that can't be read is: not an empty list.
+    expect(data.sources).toEqual([{ id: "episodes", kind: "episodes", label: "Episodes", color: 7, unread: true }]);
     expect(data.entries).toEqual([]);
+  });
+
+  it("marks one that can't be read, and keeps what the others answered", async () => {
+    // Addresses of their own: a read is kept a while (lib/swr-cache.ts).
+    const own = [integration("sonarr", "sonarr", SONARR), integration("broken", "sonarr", `${SONARR}/broken`), integration("quiet", "radarr", `${RADARR}/quiet`)];
+    setSite({ widgets: [], sections: {}, integrations: own, settings: media("everyone", ["sonarr", "broken", "quiet"]) });
+    // One Sonarr fails; the other has the episode.
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.startsWith(`${SONARR}/broken`)) return new Response("down", { status: 500 });
+      if (url.startsWith(SONARR)) return new Response(JSON.stringify([episode]));
+      if (url.startsWith(`${RADARR}/quiet`)) return new Response(JSON.stringify([]));
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const data = await loadCalendarPage({ viewer: null }, NOW);
+    expect(data.sources).toEqual([
+      { id: "episodes", kind: "episodes", label: "Episodes", color: 7, unread: true },
+      // One that answered with nothing coming has nothing to say.
+      { id: "movies", kind: "movies", label: "Movies", color: 8 },
+    ]);
+    expect(titles(data)).toEqual(["Severance"]);
   });
 });

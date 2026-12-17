@@ -23,7 +23,8 @@ export type CalendarSource = {
   // Which of the page's colours it wears, 1 to CALENDAR_COLORS
   // (--cal-1 … in app/globals.css).
   color: number;
-  // A calendar that couldn't be read just now: its chip says so.
+  // A calendar, or a Sonarr or Radarr, that couldn't be read just now (it
+  // failed, or answered too late): its chip says so.
   unread?: boolean;
 };
 

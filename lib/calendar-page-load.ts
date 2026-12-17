@@ -62,8 +62,8 @@ const MAX_NOTE = 1000;
 // page is cut down to what it carries.
 export const NOTES_BUDGET = 150_000;
 // How long the page waits for Sonarr and Radarr (#883's lesson: a slow
-// service held the whole page). Late, the page goes without them this once;
-// the read carries on, and is there for the next.
+// service held the whole page). Late, the page goes without them this once,
+// and their chip says so; the read carries on, and is there for the next.
 export const RELEASES_WAIT_MS = 1_500;
 
 const utc = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -91,15 +91,22 @@ function unique(labels: string[]): string[] {
   });
 }
 
+// One kind's releases, and whether any of its integrations couldn't be
+// read just now: one that failed, or didn't answer in time.
+type Releases = { rows: ArrRelease[]; unread: boolean };
+
 // The releases of the integrations picked, each kind's together: two
-// Sonarrs' episodes are one list, and one both have is listed once.
-async function readReleases(site: SiteConfig, now: number, waitMs: number): Promise<{ episodes: ArrRelease[] | null; movies: ArrRelease[] | null }> {
+// Sonarrs' episodes are one list, and one both have is listed once. A kind
+// with none picked is null.
+async function readReleases(site: SiteConfig, now: number, waitMs: number): Promise<{ episodes: Releases | null; movies: Releases | null }> {
   // The ones the admin chose for the household's media that are still
   // there, switched on and set up (lib/media.ts); of those, the *arrs.
   const feeding = mediaFeeds(site.settings.media, site.integrations).filter((i) => i.type === "sonarr" || i.type === "radarr");
   const read = await Promise.all(
     feeding.map(async (i) => {
       const cfg = resolveIntegration(i);
+      // Null when it couldn't be read, undefined when it was late: either
+      // way not an answer of nothing coming.
       const rows = await within(
         getArrReleases(i.type as "sonarr" | "radarr", { url: cfg.url, apiKey: cfg.apiKey }, now).catch((e: unknown) => {
           log.warn(`the calendar couldn't read an integration's releases: ${errorReason(e)}`);
@@ -107,15 +114,15 @@ async function readReleases(site: SiteConfig, now: number, waitMs: number): Prom
         }),
         waitMs
       );
-      return { type: i.type, rows: rows ?? [] };
+      return { type: i.type, rows: rows ?? null };
     })
   );
-  const of = (type: string): ArrRelease[] | null => {
-    if (!feeding.some((i) => i.type === type)) return null;
+  const of = (type: string): Releases | null => {
+    const mine = read.filter((r) => r.type === type);
+    if (mine.length === 0) return null;
     const seen = new Set<string>();
-    return read
-      .filter((r) => r.type === type)
-      .flatMap((r) => r.rows)
+    const rows = mine
+      .flatMap((r) => r.rows ?? [])
       .filter((r) => {
         const key = `${r.title}|${r.detail}|${r.at}`;
         if (seen.has(key)) return false;
@@ -123,6 +130,7 @@ async function readReleases(site: SiteConfig, now: number, waitMs: number): Prom
         return true;
       })
       .sort((a, b) => a.at - b.at);
+    return { rows, unread: mine.some((r) => r.rows === null) };
   };
   return { episodes: of("sonarr"), movies: of("radarr") };
 }
@@ -265,13 +273,15 @@ export async function loadCalendarPage(
 
   // What Sonarr and Radarr have coming.
   const release = (r: ArrRelease) => ({ title: r.title, start: r.at, allDay: r.allDay, ...(r.detail ? { detail: r.detail } : {}) });
+  // One that couldn't be read just now is marked so, as a calendar is.
+  const unread = (r: Releases) => (r.unread ? { unread: true } : {});
   if (releases.episodes) {
-    sources.push({ id: "episodes", kind: "episodes", label: "Episodes", color: SOURCE_COLORS.episodes });
-    add("episodes", "e", releases.episodes.filter((r) => inRange(r.at)).map(release));
+    sources.push({ id: "episodes", kind: "episodes", label: "Episodes", color: SOURCE_COLORS.episodes, ...unread(releases.episodes) });
+    add("episodes", "e", releases.episodes.rows.filter((r) => inRange(r.at)).map(release));
   }
   if (releases.movies) {
-    sources.push({ id: "movies", kind: "movies", label: "Movies", color: SOURCE_COLORS.movies });
-    add("movies", "m", releases.movies.filter((r) => inRange(r.at)).map(release));
+    sources.push({ id: "movies", kind: "movies", label: "Movies", color: SOURCE_COLORS.movies, ...unread(releases.movies) });
+    add("movies", "m", releases.movies.rows.filter((r) => inRange(r.at)).map(release));
   }
 
   // A new install's place is Washington and its zone UTC: the sun there
