@@ -14,7 +14,6 @@
 // entities by domain, the ones unavailable or unknown, the automations,
 // updates waiting and low batteries.
 
-import { createHash } from "node:crypto";
 import {
   REDIRECTED_AWAY,
   SERVICE_MAX_BYTES,
@@ -211,7 +210,10 @@ export function plainText(markdown: string, max = 300): string {
     .replace(/(^|\s)[*_]([^*_\s][^*_]*?)[*_](?=\s|$|[.,;:!?])/g, "$1$2")
     .replace(/^\s{0,3}#{1,6}\s+/gm, "")
     .replace(/^\s*[-*+]\s+/gm, "")
-    .replace(/<[^>]+>/g, "");
+    .replace(/<[^>]+>/g, "")
+    // Whatever angle brackets are left, unpaired or nested ("<<b>script>"),
+    // go too: the text goes out in alerts' Markdown as well as on the page.
+    .replace(/[<>]/g, "");
   return text(s, max);
 }
 
@@ -499,8 +501,9 @@ async function readSocket(cfg: HomeAssistantConfig, at: string): Promise<Omit<Ha
   }
 }
 
-// The tokens Home Assistant refused, by a hash of the address and the token
-// (never the token itself). Each refusal is a failed sign-in to Home
+// The tokens Home Assistant refused, with the address each was refused at:
+// in memory only, as the config that holds them is, and never logged. Each
+// refusal is a failed sign-in to Home
 // Assistant: it raises a "Login attempt failed" notification, and with
 // `login_attempts_threshold` set it bans the address it came from, which
 // may be a reverse proxy's, shared with everyone. So a refused token isn't
@@ -509,8 +512,7 @@ async function readSocket(cfg: HomeAssistantConfig, at: string): Promise<Omit<Ha
 // in memory, a few dozen at most: a restart asks once more.
 const REFUSED_KEPT = 32;
 const refused = globalSingleton("__ctrlcenterHaRefused", () => new Set<string>());
-const refusalOf = (cfg: HomeAssistantConfig) =>
-  createHash("sha256").update(`${cfg.url.trim().replace(/\/+$/, "")}\n${cfg.apiKey}`).digest("hex");
+const refusalOf = (cfg: HomeAssistantConfig) => `${cfg.url.trim().replace(/\/+$/, "")}\n${cfg.apiKey}`;
 
 // For the tests: forget every refusal, as a restart would.
 export function forgetHaRefusals(): void {

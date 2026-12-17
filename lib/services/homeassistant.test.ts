@@ -150,6 +150,8 @@ describe("reading what Home Assistant says", () => {
     ]);
     expect(n.notificationCount).toBe(3);
     expect(plainText("# Heading\n- item *one*")).toBe("Heading item one");
+    // No angle bracket survives, however nested (CodeQL's finding on #1140).
+    expect(plainText("<<b>script>alert(1)<</b>/script> 2 < 3")).not.toMatch(/[<>]/);
   });
 
   it("names the integrations that didn't set up, the failed first, and leaves out the ones turned off", () => {
