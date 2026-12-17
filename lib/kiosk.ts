@@ -46,10 +46,12 @@ export const LEFT_WALL_KEY = "ctrlcenter:left-wall-screen";
 export const RETURN_MS = 10 * 60_000;
 
 // The board id kept under WALL_KEY, or null. Before the way back was on
-// every board, it kept the board's address, `/b/<id>`; the home board's,
-// `/`, names no board, and is let go.
-export function wallBoardId(kept: string | null): string | null {
-  if (!kept || kept === "/") return null;
+// every board, it kept the board's address: `/b/<id>`, or `/` for the home
+// board a visitor opens, the first wall address the Help gives (`/?kiosk`),
+// which is `home` (the review of #819: it was let go).
+export function wallBoardId(kept: string | null, home: string | null = null): string | null {
+  if (!kept) return null;
+  if (kept === "/") return home;
   if (!kept.startsWith("/")) return kept;
   const m = /^\/b\/([^/?#]+)$/.exec(kept);
   if (!m) return null;

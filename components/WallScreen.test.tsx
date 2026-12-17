@@ -52,7 +52,7 @@ describe("the way back to the wall screen (#819)", () => {
     expect(assigned).toEqual(["/b/kitchen?kiosk"]);
   });
 
-  it("says nothing of a wall screen whose board is gone, or was kept as an address", () => {
+  it("says nothing of a wall screen whose board is gone", () => {
     localStorage.setItem(WALL_KEY, "garage");
     const gone = render(<WallScreen boards={BOARDS} signedOut />);
     expect(screen.queryByRole("region", { name: "Wall screen" })).toBeNull();
@@ -64,6 +64,16 @@ describe("the way back to the wall screen (#819)", () => {
       "kitchen",
       "a b",
     ]);
+  });
+
+  // The review of #819: a `/` kept by a nightly, the Help's first wall
+  // address (`/?kiosk`), was let go. It's the visitor's home board.
+  it("takes a home address kept before for the home board", () => {
+    expect(wallBoardId("/", "home")).toBe("home");
+    localStorage.setItem(WALL_KEY, "/");
+    render(<WallScreen boards={BOARDS} signedOut />);
+    expect(screen.getByText("This tablet's wall screen is Home.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Back to the wall screen" }).getAttribute("href")).toBe("/b/home?kiosk");
   });
 
   it("goes back by itself after a while untouched, waiting again at a touch", () => {

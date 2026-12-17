@@ -37,7 +37,10 @@ export type WallBoard = { id: string; name: string; offered: readonly string[] }
 // try-out of #819: both left the focus on the page's body, and Forget said
 // nothing).
 export default function WallScreen({ boards, signedOut }: { boards: readonly WallBoard[]; signedOut: boolean }) {
-  const [stored, setStored] = useState<string | null>(null);
+  const [kept, setKept] = useState<string | null>(null);
+  // A `/` kept before is the visitor's home board, the first of `boards`
+  // (they come in visibleBoards' order, whose first is it).
+  const stored = wallBoardId(kept, boards[0]?.id ?? null);
   const [forgotten, setForgotten] = useState(false);
   const { favorites, loaded } = useFavorites();
   const { hiddenApps } = useMyDashboard();
@@ -52,7 +55,7 @@ export default function WallScreen({ boards, signedOut }: { boards: readonly Wal
   useEffect(() => {
     try {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one read of browser storage after mount
-      setStored(wallBoardId(window.localStorage.getItem(WALL_KEY)));
+      setKept(window.localStorage.getItem(WALL_KEY));
     } catch {
       // Storage refused: nothing to offer.
     }
