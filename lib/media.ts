@@ -327,10 +327,11 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
   // first one's time ("3 episodes · S02E03–E05"), as Recently added's "2
   // new episodes": a season out at once, or two back to back, is one
   // poster, not a row of the same one.
-  // Still to come, or aired in the last day; soonest first.
+  // Still to come this week, or aired in the last day; soonest first. One
+  // with no air date isn't this week's (#840's second try-out).
   const days = new Map<string, Coming[]>();
   for (const c of coming(["sonarr"])
-    .filter((c) => c.card.at === null || c.card.at >= now - 86_400_000)
+    .filter((c) => c.card.at !== null && c.card.at >= now - 86_400_000)
     .sort(soonest)) {
     const day = `${c.item.series ?? c.item.same}\n${c.card.at === null ? "" : dayKeyAt(c.card.at, zone)}`;
     days.set(day, [...(days.get(day) ?? []), c]);

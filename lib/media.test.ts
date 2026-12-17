@@ -105,6 +105,13 @@ describe("what the services say, as the page shows it", () => {
       { id: "4", kind: "movie", name: "Elsewhere", year: null, detail: "", at: null, image: null },
     ]);
   });
+  // #840's second try-out: an episode with no series' name showed its own
+  // twice, as the card's title and under it.
+  it("names an episode with no show's by its own, once", () => {
+    const plex = mapPlexShelf({ MediaContainer: { Metadata: [{ ratingKey: "9", type: "episode", title: "Pilot", parentIndex: 1, index: 1 }] } });
+    const jellyfin = mapJellyfinShelf({ Items: [{ Id: "e".repeat(32), Name: "Pilot", Type: "Episode", ParentIndexNumber: 1, IndexNumber: 1 }] });
+    for (const [item] of [plex, jellyfin]) expect([item.name, item.detail]).toEqual(["Pilot", "S01E01"]);
+  });
   it("reads Jellyfin's the same way, an episode's poster by its series", () => {
     const series = "a".repeat(32);
     const shelf = mapJellyfinShelf({
@@ -351,6 +358,11 @@ describe("this week on TV", () => {
     ]);
     expect(new Set(page.episodes.cards.map((c) => c.key)).size).toBe(4);
     expect(page.episodes.more).toBe(0);
+  });
+  it("leaves out an episode with no air date, which isn't this week's", () => {
+    const raw = [episode(1, 1, 1, NOW + 6 * HOUR), { ...episode(2, 1, 1, NOW), airDateUtc: undefined, series: { title: "Undated Show", tvdbId: 2 } }];
+    const page = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "UTC");
+    expect(page.episodes.cards.map((c) => c.name)).toEqual(["Show 1"]);
   });
   it("goes by the site's days: late in its evening is that day, not UTC's next", () => {
     // 6, 9 and 11 PM in New York, either side of UTC's midnight.

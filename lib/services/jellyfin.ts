@@ -192,7 +192,10 @@ export function mapJellyfinShelf(raw: unknown): ShelfItem[] {
       const e = num(i.IndexNumber);
       const code = kind === "episode" && s !== null && e !== null ? `S${pad(s)}E${pad(e)}` : "";
       const image = series && str(i.SeriesPrimaryImageTag) ? series : str(i.ImageTags?.Primary) ? id : null;
-      return [{ id, kind, name: str(i.SeriesName) || name, year: null, detail: [code, name].filter(Boolean).join(" · "), at, image }];
+      // With no series' name, the episode's own is the card's, and isn't
+      // said again under it.
+      const show = str(i.SeriesName);
+      return [{ id, kind, name: show || name, year: null, detail: [code, show ? name : ""].filter(Boolean).join(" · "), at, image }];
     }
     const year = num(i.ProductionYear);
     return [
