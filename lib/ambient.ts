@@ -11,7 +11,7 @@
 import { DAY_MS, dayKeyAt, eventDayKey, eventOverAt, eventWhen, type CalendarEvent } from "./calendar";
 import { formatInZone, isCalendarDate, isValidTimeZone } from "./datetime";
 import { formatBytes } from "./format";
-import type { AppStatus } from "./status";
+import { listNames, type AppStatus } from "./status";
 import type { CurrentWeather } from "./weather";
 import type { WidgetType } from "./layout";
 import type { WidgetInstance } from "./schema";
@@ -757,6 +757,23 @@ export function ringArcs(c: RingCounts, circumference: number, gap = 0): RingArc
     offset += share;
     return arc;
   });
+}
+
+// What the ring's words say of the apps they name (#917, #819), whole: in
+// two lines under the ring, a long list was cut where the lines ended
+// ("Grafana, Mealie and … are down", "Plex, Jellyfin and 10 … are down",
+// a long name mid-word), and what was cut had nowhere else to be read.
+// The names wrap now, and a list too long for the two lines is its first
+// name and how many more ("Grafana and 3 more are down"). `one` and
+// `many` say what happened, for one name and for more, and `every` what's
+// said where it happened to every app there is, two or more ("Everything
+// is down": seventeen down read "Plex, Jellyfin and 15 more").
+export const RING_WORDS_MOST = 32;
+export function ringWords(names: readonly string[], total: number, { one, many, every }: { one: string; many: string; every?: string }): string {
+  if (names.length === 1) return `${names[0]} ${one}`;
+  if (every && names.length === total) return every;
+  const all = `${listNames([...names])} ${many}`;
+  return names.length === 2 || all.length <= RING_WORDS_MOST ? all : `${names[0]} and ${names.length - 1} more ${many}`;
 }
 
 // Since when what's down has been, for the wall to say under it (#819:

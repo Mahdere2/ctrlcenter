@@ -122,6 +122,49 @@ describe("Ambient", () => {
     expect(document.querySelector("[data-ambient-since]")).toBeNull();
   });
 
+  // The review of #819: the words were cut where two lines ended, "2 more"
+  // with them, and seventeen down never said everything was.
+  it("names what's down whole, and says when everything is", () => {
+    const words = () => [...document.querySelectorAll("[data-ambient-ring] > p:last-child")].at(-1)!.textContent;
+    statuses.map = new Map([
+      ["plex", down],
+      ["nas", down],
+      ["ha", down],
+      ["pihole", up],
+    ]);
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(words()).toBe("Plex and 2 more are down");
+    cleanup();
+    statuses.map.set("pihole", down);
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(words()).toBe("Everything is down");
+  });
+
+  // The review of #819: a screen reader heard "1 down", the figure and the
+  // word under it, and not of how many.
+  it("is read out as how many of how many", () => {
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(screen.getByRole("img", { name: "1 of 4 apps down" })).toBeTruthy();
+    cleanup();
+    statuses.map = new Map([["plex", up]]);
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(screen.getByRole("img", { name: "1 of 1 app up" })).toBeTruthy();
+  });
+
+  // The review of #819: a warning's amber arc stood beside "All systems
+  // operational". It's named, as a visitor's tiles and the Status page show
+  // it (#935 kept an integration's health off public tiles, not a check's).
+  it("doesn't call a warning all clear", () => {
+    statuses.map = new Map<string, AppStatus>([
+      ["plex", up],
+      ["nas", { ...up, status: 502, warning: "Its proxy answered HTTP 502: the app behind it isn't responding" }],
+    ]);
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(screen.queryByText("All systems operational")).toBeNull();
+    expect(screen.getByText("Old NAS needs a look")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "2 of 2 apps up" })).toBeTruthy();
+  });
+
   // #767: an incident in force is the ring's headline while nothing is down.
   it("names an incident in force when nothing shown is down", () => {
     statuses.map = new Map([["plex", { up: true, status: 200, ms: 5 }]]);
@@ -153,13 +196,14 @@ describe("Ambient", () => {
     statuses.map.set("plex", down);
     statuses.map.set("ha", down);
     render(<Ambient data={data()} apps={APPS} />);
-    // The names in the words (#917), cut short on a line of their own if
-    // they must, never what happened to them.
-    const names = screen.getByText("Plex, Old NAS and Home Assistant");
-    expect(names.className).toContain("truncate");
-    expect(names.nextElementSibling?.textContent).toBe("are down");
-    expect(names.nextElementSibling?.className).not.toContain("truncate");
-    expect(names.parentElement!.textContent).toBe("Plex, Old NAS and Home Assistant are down");
+    // The names in the words (#917), whole (the review of #819: cut short
+    // where the line ended, a name mid-word and "2 more" with them): a
+    // list longer than two lines hold is its first name and how many
+    // more, and the words wrap between words, not cut on a line.
+    const words = screen.getByText("Plex and 2 more are down");
+    expect(words.className).not.toContain("truncate");
+    expect(words.className).toContain("line-clamp-2");
+    expect(words.className).toContain("break-words");
   });
 
   it("keeps the weather's place while the reading is on its way, unseen and unsaid", () => {

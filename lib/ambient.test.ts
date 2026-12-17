@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   downSinceWords,
+  ringWords,
   AMBIENT_COMING_UP,
   AMBIENT_DAY_EVENTS,
   AMBIENT_FORMS,
@@ -779,5 +780,28 @@ describe("since when what's down has been", () => {
     expect(downSinceWords(Date.parse("2026-12-01T12:17:00Z"), now, tz)).toBe("since Dec 1");
     // Late last night is yesterday, on the wall's own clock.
     expect(downSinceWords(Date.parse("2026-12-17T05:30:00Z"), now, tz)).toMatch(/^since Wednesday 11:30\sPM$/);
+  });
+});
+
+// The review of #819: in two lines under the ring, a long list was cut where
+// the lines ended, "2 more" with it, and nothing on the wall said who "…"
+// was.
+describe("the ring's words", () => {
+  const DOWN = { one: "is down", many: "are down", every: "Everything is down" };
+  it("names one, two, and a short list whole", () => {
+    expect(ringWords(["Old NAS"], 17, DOWN)).toBe("Old NAS is down");
+    expect(ringWords(["Home Assistant", "Old NAS"], 17, DOWN)).toBe("Home Assistant and Old NAS are down");
+    expect(ringWords(["Plex", "Seerr", "Mealie"], 17, DOWN)).toBe("Plex, Seerr and Mealie are down");
+  });
+  it("gives a list too long for its lines as its first name and how many more", () => {
+    expect(ringWords(["Grafana", "Mealie", "Home Assistant", "Old NAS"], 17, DOWN)).toBe("Grafana and 3 more are down");
+    const twelve = ["Plex", "Jellyfin", ...Array.from({ length: 10 }, (_, i) => `App ${i}`)];
+    expect(ringWords(twelve, 17, DOWN)).toBe("Plex and 11 more are down");
+  });
+  it("says when everything is down, and not of one app alone", () => {
+    expect(ringWords(Array.from({ length: 17 }, (_, i) => `App ${i}`), 17, DOWN)).toBe("Everything is down");
+    expect(ringWords(["Old NAS"], 1, DOWN)).toBe("Old NAS is down");
+    // Without words for it, every app is named as any list is.
+    expect(ringWords(["Plex", "Old NAS"], 2, { one: "needs a look", many: "need a look" })).toBe("Plex and Old NAS need a look");
   });
 });

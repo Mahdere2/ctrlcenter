@@ -132,12 +132,18 @@ here.
 
 ### Changed
 
-- **Something down is the first thing the wall screen says.** With one app
-  of seventeen down, the status ring was nearly all green and its words
-  plain and small. Now the ring counts what's down, in red, in its middle,
-  and names it in red under it, larger, with since when where one app is
-  down: "Old NAS is down", then "since 6:17 AM", or the day for an outage
-  that began on an earlier one. (#819)
+- **Something down is the first thing the ambient wall screen says.** On a
+  board shown on a wall as Ambient, with one app of seventeen down, the
+  status ring was nearly all green and its words plain and small. Now the
+  ring counts what's down, in red, in its middle, and names it in red
+  under it, larger and whole: a list too long for its two lines is its
+  first name and how many more ("Grafana and 3 more are down"), and with
+  everything down it says so. Where one app is down it says since when:
+  "Old NAS is down", then "since 6:17 AM", or the day for an outage that
+  began on an earlier one. An app with a warning, amber on the ring, is
+  named ("Grafana needs a look") rather than "All systems operational",
+  and a screen reader hears how many of how many ("1 of 17 apps down").
+  (#819)
 - **The Status page's summary and a board's status line say since when**
   something is down, "Down since Dec 17, 6:17 AM, for 2h 3m", where only
   the app's own page said it. With several down, they name the one down

@@ -394,7 +394,9 @@ export function Boards() {
             it has a weather card or the header card, and status as a ring,
             where it has a status card or the header card. When something
             is down, the ring counts what&apos;s down in red, and names it
-            in red under it, with since when where one app is down. On a tablet on
+            in red under it, with since when where one app is down; a long
+            list is its first name and how many more. An app with a
+            warning is amber on the ring, and named as needing a look. On a tablet on
             its side they share the clock&apos;s row, a long place name cut
             short to keep it one row; upright, the ring sits across from the
             clock, with the weather and the world clocks under them. With

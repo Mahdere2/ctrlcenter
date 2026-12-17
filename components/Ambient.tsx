@@ -16,6 +16,7 @@ import {
   panelName,
   ringArcs,
   ringCounts,
+  ringWords,
   uniqueNames,
   type AmbientData,
   type AmbientForecast,
@@ -24,7 +25,7 @@ import {
 } from "@/lib/ambient";
 import { dayKeyAt } from "@/lib/calendar";
 import { formatInZone, isValidTimeZone } from "@/lib/datetime";
-import { downLongest, isOutage, listNames, statusMessage } from "@/lib/status";
+import { downLongest, isOutage, statusMessage } from "@/lib/status";
 import { placeName, unitSymbol, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import type { AppItem } from "@/lib/schema";
 
@@ -464,24 +465,39 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
   const longest = downLongest(downApps.map((a) => ({ name: a.name, downSince: statuses!.get(a.id)!.downSince })));
   const since = longest?.alone ? downSinceWords(longest.since, now, timezone) : null;
   const maintenance = monitored.filter((a) => statuses!.get(a.id)!.maintenance).map((a) => a.name);
+  // Up with a warning (a proxy's 502 passed on, a certificate near its
+  // end): amber on the ring, as on a tile, so not "All systems
+  // operational" in the words beside it (the review of #819). A warning
+  // reaches a visitor's tiles and the Status page as it does the wall:
+  // #935 kept an integration's health off public tiles, not a check's.
+  const warned = monitored.filter((a) => statuses!.get(a.id)!.up && statuses!.get(a.id)!.warning).map((a) => a.name);
   const message = known ? statusMessage(down, monitored.length, maintenance, incidents) : "";
-  // When the words name apps, the names and what happened to them, as the
-  // message has them (what's down first, then an incident, then
-  // maintenance), so the names can give way to the ellipsis and not the
-  // verb (#917).
-  const named = !known
-    ? null
+  // The words: what's down first, then an incident, then maintenance, then
+  // a warning, each named whole (ringWords), else the status line's own.
+  const words = !known
+    ? ""
     : down.length > 0
-      ? { names: listNames(down), verb: down.length === 1 ? "is down" : "are down" }
-      : incidents.length === 0 && maintenance.length > 0
-        ? { names: listNames(maintenance), verb: maintenance.length === 1 ? "is under maintenance" : "are under maintenance" }
-        : null;
+      ? ringWords(down, monitored.length, { one: "is down", many: "are down", every: "Everything is down" })
+      : incidents.length > 0
+        ? message
+        : maintenance.length > 0
+          ? ringWords(maintenance, monitored.length, { one: "is under maintenance", many: "are under maintenance" })
+          : warned.length > 0
+            ? ringWords(warned, monitored.length, { one: "needs a look", many: "need a look" })
+            : message;
+  const shown = counts.down > 0 ? counts.down : counts.up + counts.warning;
   return (
     // On a phone the words stand beside the ring, so its row is the two of
     // them (#905: the ring sat under the world clocks with nothing beside
     // it); on a wall, under it.
     <div data-ambient-ring={known ? "known" : "waiting"} className={`flex shrink-0 items-center gap-[3vmin] wall:flex-col wall:gap-[calc(1.2*var(--amb-u))] ${PLACE.ring}`}>
-      <div className="relative size-[clamp(5rem,calc(13*var(--amb-u)),8.75rem)] shrink-0">
+      {/* Read out whole, "1 of 17 apps down" (the review of #819: a screen
+          reader heard "1 down", its figure and the word under it). */}
+      <div
+        role={known ? "img" : undefined}
+        aria-label={known ? `${shown} of ${counts.total} ${counts.total === 1 ? "app" : "apps"} ${counts.down > 0 ? "down" : "up"}` : undefined}
+        className="relative size-[clamp(5rem,calc(13*var(--amb-u)),8.75rem)] shrink-0"
+      >
         <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden>
           <circle cx="60" cy="60" r={R} fill="none" stroke="currentColor" strokeOpacity="0.1" strokeWidth={STROKE} />
           {ringArcs(counts, CIRCUMFERENCE, GAP).map((arc) => (
@@ -499,10 +515,12 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
           ))}
         </svg>
         {known && (
-          <p className={`absolute inset-0 flex flex-col items-center justify-center leading-none ${counts.down > 0 ? "text-status-down" : ""}`}>
-            <span className="text-[length:clamp(1.4rem,calc(4.3*var(--amb-u)),2.9rem)] font-semibold tabular-nums">
-              {counts.down > 0 ? counts.down : counts.up + counts.warning}
-            </span>
+          <p
+            aria-hidden
+            data-ambient-down={counts.down > 0 ? "" : undefined}
+            className={`absolute inset-0 flex flex-col items-center justify-center leading-none ${counts.down > 0 ? "text-status-down" : ""}`}
+          >
+            <span className="text-[length:clamp(1.4rem,calc(4.3*var(--amb-u)),2.9rem)] font-semibold tabular-nums">{shown}</span>
             {/* As large as the ring holds under its figure (#905: 12px). */}
             <span
               data-ambient-up
@@ -516,24 +534,23 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
         )}
       </div>
       {/* Its size is the larger one, whatever it says, so nothing moves when
-          something goes down; what's all right is said at the size it was. */}
-      <p className="max-w-[10.5em] text-[length:clamp(1.15rem,calc(3*var(--amb-u)),1.6rem)] leading-tight wall:h-[2.5em] wall:w-[10.5em] wall:overflow-hidden wall:text-center">
-        {/* The words name what's down (#917), in two lines at most: the
-            names on a line with what happened to them when they fit, else
-            on one of their own above it, cut short there; and since when,
-            under them, where there's room. */}
-        {named ? (
-          <span className={`flex flex-wrap gap-x-[0.3em] wall:justify-center ${down.length > 0 ? "font-semibold text-status-down" : "text-[0.8em] font-medium"}`}>
-            <span className="max-w-full min-w-0 truncate">{named.names}</span>{" "}
-            <span className="whitespace-nowrap">{named.verb}</span>
-            {down.length > 0 && since && (
-              <span data-ambient-since className="basis-full text-[0.8em] font-medium whitespace-nowrap text-ink-80">
-                {since}
-              </span>
-            )}
+          something goes down; what's all right is said at the size it was.
+          On a wall it keeps the room of two lines of words and a line of
+          since when under them, whether they're there or not. */}
+      <p className="max-w-[10.5em] text-[length:clamp(1.15rem,calc(3*var(--amb-u)),1.6rem)] leading-tight wall:h-[3.5em] wall:w-[10.5em] wall:overflow-hidden wall:text-center">
+        {/* The words name what's down (#917), whole, in two lines at most
+            (ringWords), wrapping between words; and since when, under
+            them, of one app down alone. */}
+        <span
+          data-ambient-down={down.length > 0 ? "" : undefined}
+          className={`line-clamp-2 break-words ${down.length > 0 ? "font-semibold text-status-down" : "text-[0.8em] font-medium"}`}
+        >
+          {words}
+        </span>
+        {down.length > 0 && since && (
+          <span data-ambient-since className="block text-[0.8em] font-medium whitespace-nowrap text-ink-80">
+            {since}
           </span>
-        ) : (
-          <span className="line-clamp-2 text-[0.8em] font-medium">{message}</span>
         )}
       </p>
     </div>
