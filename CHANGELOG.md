@@ -110,6 +110,9 @@ here.
 
 ### Fixed
 
+- **The Status page's summary says since when** something is down, "Down
+  since Dec 17, 6:17 AM, for 2h 3m", where only the app's own page said
+  it. (#819)
 - **The wall screen says since when something is down**: "Old NAS is
   down", then "since 6:17 AM", or the day for an outage that began on an
   earlier one. For anyone reading `/api/status`, an app that's down now

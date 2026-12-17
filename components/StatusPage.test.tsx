@@ -142,3 +142,20 @@ describe("the status page's rows from sm up", () => {
     for (const strip of strips) expect(strip.hasAttribute("tabindex")).toBe(false);
   });
 });
+
+// #819: the summary said what was down, and since when only a tap deeper.
+describe("the status page's summary", () => {
+  it("says since when what's down has been", async () => {
+    const went = Date.now() - (2 * 60 + 3) * 60_000;
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      const res = await answer(url as string);
+      if (String(url).startsWith("/api/status/history")) return res;
+      const body = await res.json();
+      body.results[1].downSince = went;
+      return Response.json(body);
+    });
+    render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} />);
+    expect((await screen.findByText(/^Down since/)).textContent).toMatch(/^Down since .+, for 2h 3m · Updated/);
+  });
+});

@@ -121,6 +121,15 @@ export default function StatusPage({
     })
     .map((a) => a.name);
   const maintenanceNames = apps.filter((a) => statuses.get(a.id)?.maintenance).map((a) => a.name);
+  // Since when, in the summary itself (#819: "Old NAS is down" said since
+  // when only on its own page, a tap further): from when the first of what's
+  // down went, as the poller marked it. Several down say it of the first.
+  const went = apps
+    .map((a) => statuses.get(a.id))
+    .filter((s): s is AppStatus => s !== undefined && isOutage(s))
+    .map((s) => s.downSince)
+    .filter((t): t is number => typeof t === "number");
+  const firstDown = went.length > 0 ? Math.min(...went) : null;
   // An incident in force is the headline while nothing shown is down (#767).
   const incidents = activeIncidents(announcements, now);
   const polled = checkedAt !== null && total > 0;
@@ -156,7 +165,13 @@ export default function StatusPage({
               {statusMessage(downNames, total, maintenanceNames, incidents)}
             </p>
             {checkedAt !== null && (
-              <p className="text-xs text-ink-40">
+              <p className="text-xs text-ink-60">
+                {firstDown !== null && (
+                  <>
+                    {downNames.length > 1 ? "The first down since" : "Down since"} {instantLabel(firstDown, timezone, zoneTag)}, for {downDuration(firstDown, now)}
+                    {" · "}
+                  </>
+                )}
                 Updated {relativeTime(checkedAt, now)}
               </p>
             )}
