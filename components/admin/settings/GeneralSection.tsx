@@ -191,7 +191,7 @@ export default function GeneralSection({
                   background: `radial-gradient(120% 100% at 50% -10%, ${theme.accentFrom}, transparent 60%), ${bg}`,
                 }}
               >
-                <span className="rounded bg-black/20 px-1 text-[9px] text-white/80 capitalize">
+                <span className="rounded bg-black/60 px-1 text-[9px] text-white capitalize">
                   {m}
                 </span>
               </div>

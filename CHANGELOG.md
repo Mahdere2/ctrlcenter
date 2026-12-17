@@ -105,6 +105,9 @@ here.
 
 ### Fixed
 
+- **Site look's Light preview is labelled legibly**: its label was pale
+  text on a faint chip over the light background, and is now white on a
+  darker chip, as on the Dark one.
 - **One bar over the admin on an upright iPad**: from 768px wide, the
   admin keeps its sidebar under the site bar, instead of a second bar with
   a menu button that took a tablet's height before any setting showed.
