@@ -9,7 +9,7 @@ vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => router,
 }));
-const { default: Kiosk, LATE_MS } = await import("./Kiosk");
+const { default: Kiosk, DIM_FADE_MS, LATE_MS } = await import("./Kiosk");
 const { WALL_KEY } = await import("@/lib/kiosk");
 
 // The one way out a screen reader is given (#819).
@@ -159,6 +159,47 @@ describe("the kiosk (#548)", () => {
     render(<Kiosk exit="/">board</Kiosk>);
     expect("night" in document.documentElement.dataset).toBe(false);
     expect(screen.queryByText("Dimmed for the night")).toBeNull();
+  });
+
+  // The review of #819: at 07:00 the lift and the line went at once, while
+  // the dimming took ten minutes to fade, so the paler text was under
+  // 4.5:1 meanwhile. They stay until it has faded out.
+  it("keeps the night's lift until the dimming has faded out in the morning", () => {
+    vi.setSystemTime(new Date(2026, 11, 17, 6, 59, 30));
+    render(<Kiosk exit="/">board</Kiosk>);
+    const dim = document.querySelector<HTMLElement>("[data-kiosk-dim]")!;
+    const lifted = () => "night" in document.documentElement.dataset;
+    expect(dim.style.opacity).toBe("0.35");
+    expect(lifted()).toBe(true);
+    // 07:00: the dimming starts to go, and the lift and the line stay.
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(dim.style.opacity).toBe("0");
+    expect(lifted()).toBe(true);
+    expect(screen.getByText("Dimmed for the night")).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(DIM_FADE_MS - 60_000));
+    expect(lifted()).toBe(true);
+    // Faded out: they go too.
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(lifted()).toBe(false);
+    expect(screen.queryByText("Dimmed for the night")).toBeNull();
+  });
+
+  it("lifts the text as the dimming starts at night, and keeps it if night comes back while it fades", () => {
+    vi.setSystemTime(new Date(2026, 11, 17, 21, 59, 30));
+    render(<Kiosk exit="/">board</Kiosk>);
+    const lifted = () => "night" in document.documentElement.dataset;
+    expect(lifted()).toBe(false);
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(lifted()).toBe(true);
+    // A tablet whose clock is set back an hour, from 07:00 to 06:00 while
+    // the dimming fades: it's night again, and the lift doesn't go.
+    vi.setSystemTime(new Date(2026, 11, 18, 7, 0, 30));
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(lifted()).toBe(true);
+    vi.setSystemTime(new Date(2026, 11, 18, 6, 0, 30));
+    act(() => void vi.advanceTimersByTime(60_000));
+    act(() => void vi.advanceTimersByTime(DIM_FADE_MS));
+    expect(lifted()).toBe(true);
   });
 });
 

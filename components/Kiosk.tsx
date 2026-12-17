@@ -10,6 +10,8 @@ import { CORNER_CLEAR_PX, CORNER_PX, HOLD_MS, IDLE_MS, WALL_KEY, driftAt, isNigh
 const REFRESH_MS = 10 * 60_000;
 const HEALTH_MS = 60_000;
 const DRIFT_MS = 4 * 60_000;
+// How long the night's dimming takes to come, and to go in the morning.
+export const DIM_FADE_MS = 10 * 60_000;
 // How soon a page drawn without a source that hadn't answered yet is drawn
 // again (#883), doubling each time it still hasn't.
 export const LATE_MS = 3_000;
@@ -30,6 +32,9 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [night, setNight] = useState(false);
+  // The night's lift of the paler text, and the line that says why it's
+  // dim: from the dimming's start until it has faded out in the morning.
+  const [lifted, setLifted] = useState(false);
 
   // What was late is asked for again soon, and less soon each time it's
   // still missing, up to the ordinary ten minutes.
@@ -105,15 +110,36 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
     };
   }, [router]);
 
-  // Against burn-in: the drift, and the dimmer night.
+  // Against burn-in: the drift, and the dimmer night. The lift stays on
+  // until the dimming has faded out (#819: at 07:00 it went at once, under
+  // a dimming that took ten minutes to go, and the paler text was grey on
+  // grey meanwhile).
   useEffect(() => {
-    const tick = () => setNight(isNight(new Date().getHours()));
+    let up = false;
+    let fading: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      const dark = isNight(new Date().getHours());
+      setNight(dark);
+      if (dark) {
+        clearTimeout(fading);
+        fading = undefined;
+        up = true;
+        setLifted(true);
+      } else if (up && fading === undefined) {
+        fading = setTimeout(() => {
+          up = false;
+          fading = undefined;
+          setLifted(false);
+        }, DIM_FADE_MS);
+      }
+    };
     tick();
     const clock = setInterval(tick, 60_000);
     const drift = setInterval(() => setStep((s) => s + 1), DRIFT_MS);
     return () => {
       clearInterval(clock);
       clearInterval(drift);
+      clearTimeout(fading);
     };
   }, []);
   const [dx, dy] = driftAt(step);
@@ -122,12 +148,12 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
   // went grey on grey).
   useEffect(() => {
     const html = document.documentElement;
-    if (night) html.dataset.night = "";
+    if (lifted) html.dataset.night = "";
     else delete html.dataset.night;
     return () => {
       delete html.dataset.night;
     };
-  }, [night]);
+  }, [lifted]);
 
   // A hold in a corner, wherever on the page it starts: the corners aren't
   // laid over the board, so a tap on a tile there still opens it (#656).
@@ -181,7 +207,7 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
             margin every board keeps, drifting with the rest (#819). The
             dimming is for the eye alone, and so is this: outside the
             page's landmarks, it isn't read out. */}
-        {night && (
+        {lifted && (
           <p
             aria-hidden
             data-kiosk-night
@@ -195,8 +221,9 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
           in the stylesheet: together they keep it at 4.5:1 (#819). */}
       <div
         aria-hidden
-        className="pointer-events-none fixed inset-0 z-40 bg-black transition-opacity duration-[600s]"
-        style={{ opacity: night ? 0.35 : 0 }}
+        data-kiosk-dim
+        className="pointer-events-none fixed inset-0 z-40 bg-black"
+        style={{ opacity: night ? 0.35 : 0, transition: `opacity ${DIM_FADE_MS}ms ease` }}
       />
       {/* One way out for a keyboard and a screen reader, the first corner;
           every corner for a finger and a mouse (#819: four buttons of the
