@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { activeCalendars, homeBoard, navBoards, navPages, pickBoard, visibleBoards } from "./nav";
+import { activeCalendars, activeCountdowns, homeBoard, navBoards, navPages, pickBoard, visibleBoards } from "./nav";
 import { boardsSchema, newInstance, settingsSchema } from "./schema";
 import { ADMIN_VIEW } from "./visibility";
 
@@ -90,6 +90,18 @@ describe("activeCalendars", () => {
     const onlyPrivate = { ...site, boards: boardsSchema.parse([{ id: "home" }, boards[1]]) };
     expect(navPages(onlyPrivate, null).calendar).toBe(false);
     expect(navPages(onlyPrivate, ADMIN_VIEW).calendar).toBe(true);
+  });
+});
+
+describe("activeCountdowns (#839)", () => {
+  const dates = (id: string) => ({ ...newInstance("countdown", id), items: [{ label: id, date: "2027-01-01" }] });
+  const counted = {
+    ...site,
+    widgets: [dates("cal-public"), dates("cal-private"), dates("cal-hidden"), dates("placed-nowhere")],
+  };
+  it("counts a countdown shown on a board the visitor can open", () => {
+    expect(activeCountdowns(counted, null).map((c) => c.id)).toEqual(["cal-public"]);
+    expect(activeCountdowns(counted, ADMIN_VIEW).map((c) => c.id)).toEqual(["cal-public", "cal-private"]);
   });
 });
 

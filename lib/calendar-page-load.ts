@@ -1,0 +1,319 @@
+// The server's half of the calendar page (#839): everything it shows, read
+// for this viewer and cut down to what the page draws.
+//
+// Who sees what follows each source's own rule, and no source widens
+// another's:
+//  - a calendar or a countdown, when it's on a board the viewer can open
+//    (lib/nav.ts), as on the boards themselves;
+//  - announcements and maintenance, everyone: the status page shows them to
+//    all;
+//  - holidays, the sun, the moon and the weather, everyone: they say nothing
+//    about the site but its place, which the weather already names;
+//  - what Sonarr and Radarr have coming, whoever the admin chose (#840's
+//    terms): nobody until it's turned on, then signed-in people or everyone,
+//    from the integrations picked, as a title and a date and no more
+//    (lib/services/arr-releases.ts).
+//
+// What a source is read with (a calendar's address and sign-in, an
+// integration's address and key) stays here.
+import type { PublicConfig } from "./api-auth";
+import { getSiteConfig, type SiteConfig } from "./config";
+import { asCalendar, readCalendarDetails } from "./calendar-fetch";
+import { DAY_MS, dayKeyAt } from "./calendar";
+import { isCalendarDate, isValidTimeZone } from "./datetime";
+import { holidaysBetween } from "./holidays";
+import { holidayCountryName } from "./holiday-countries";
+import { moonOn, nextMoonPhase } from "./moon";
+import { activeCalendars, activeCountdowns } from "./nav";
+import { weatherPlace } from "./schema/widgets";
+import { getArrReleases, type ArrRelease } from "./services/arr-releases";
+import { resolveIntegration } from "./services/resolve";
+import { sunTimes } from "./solar";
+import { announcementState, STATUS_ANNOUNCEMENT_KIND_META } from "./status-announcements";
+import { fetchForecast } from "./weather";
+import { instanceLabels } from "./widgets/labels";
+import { log, errorReason } from "./log";
+import {
+  FEED_COLORS,
+  SOURCE_COLORS,
+  addDays,
+  daysApart,
+  dayBounds,
+  type CalendarEntry,
+  type CalendarPageData,
+  type CalendarSource,
+  type DayMoon,
+  type DaySun,
+  type DayWeather,
+} from "./calendar-page";
+
+// The dates the page covers around today: last month to look back at, and
+// the months ahead the views can page to.
+export const PAGE_BACK_DAYS = 70;
+export const PAGE_AHEAD_DAYS = 130;
+// What the page carries at most: a busy shared calendar has thousands of
+// events, and a pasted agenda in each one's notes.
+export const MAX_PAGE_ENTRIES = 2000;
+const MAX_NOTE = 1000;
+const NOTES_BUDGET = 150_000;
+// How long the page waits for Sonarr and Radarr (#883's lesson: a slow
+// service held the whole page). Late, the page goes without them this once;
+// the read carries on, and is there for the next.
+export const RELEASES_WAIT_MS = 1_500;
+
+const utc = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+
+async function within<T>(read: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+  try {
+    return await Promise.race([read, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Labels told apart by a number: "Family", "Family 2".
+function unique(labels: string[]): string[] {
+  const seen = new Map<string, number>();
+  return labels.map((l) => {
+    const n = (seen.get(l) ?? 0) + 1;
+    seen.set(l, n);
+    return n === 1 ? l : `${l} ${n}`;
+  });
+}
+
+// Whether the viewer is shown the *arrs' releases (#840's terms).
+export function releasesShown(show: string, signedIn: boolean): boolean {
+  return show === "everyone" || (show === "members" && signedIn);
+}
+
+// The releases of the integrations picked, each kind's together: two
+// Sonarrs' episodes are one list, and one both have is listed once.
+async function readReleases(site: SiteConfig, now: number, waitMs: number): Promise<{ episodes: ArrRelease[] | null; movies: ArrRelease[] | null }> {
+  const picked = new Set(site.settings.calendarPage.releases.integrations);
+  const feeding = site.integrations.filter((i) => picked.has(i.id) && i.enabled && (i.type === "sonarr" || i.type === "radarr"));
+  const read = await Promise.all(
+    feeding.map(async (i) => {
+      const cfg = resolveIntegration(i);
+      const rows = await within(
+        getArrReleases(i.type as "sonarr" | "radarr", { url: cfg.url, apiKey: cfg.apiKey }, now).catch((e: unknown) => {
+          log.warn(`the calendar couldn't read an integration's releases: ${errorReason(e)}`);
+          return null;
+        }),
+        waitMs
+      );
+      return { type: i.type, rows: rows ?? [] };
+    })
+  );
+  const of = (type: string): ArrRelease[] | null => {
+    if (!feeding.some((i) => i.type === type)) return null;
+    const seen = new Set<string>();
+    return read
+      .filter((r) => r.type === type)
+      .flatMap((r) => r.rows)
+      .filter((r) => {
+        const key = `${r.title}|${r.detail}|${r.at}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .sort((a, b) => a.at - b.at);
+  };
+  return { episodes: of("sonarr"), movies: of("radarr") };
+}
+
+export async function loadCalendarPage(
+  pub: Pick<PublicConfig, "viewer">,
+  now: number,
+  opts: { releasesWaitMs?: number } = {}
+): Promise<CalendarPageData> {
+  const { viewer } = pub;
+  // The full config: each calendar's credentials go into its fetch, and the
+  // integrations and what feeds the page are the admin's alone.
+  const site = await getSiteConfig();
+  const { settings } = site;
+  const siteZone = isValidTimeZone(settings.timezone) ? settings.timezone : "UTC";
+  const today = dayKeyAt(now, siteZone);
+  const from = addDays(today, -PAGE_BACK_DAYS);
+  const to = addDays(today, PAGE_AHEAD_DAYS);
+  // A day's slack either side: a reader's zone can be most of a day from
+  // the site's.
+  const fromMs = utc(from) - DAY_MS;
+  const toMs = utc(to) + 2 * DAY_MS;
+  const inRange = (start: number, end?: number) => (end ?? start) >= fromMs && start <= toMs;
+
+  // One read for each address: the same calendar on two boards, or as an
+  // agenda card and a month card, is one calendar here.
+  const calendars = activeCalendars(site, viewer);
+  const byAddress = new Map<string, (typeof calendars)[number][]>();
+  for (const c of calendars) {
+    const key = JSON.stringify([c.url.trim(), c.username, c.password]);
+    byAddress.set(key, [...(byAddress.get(key) ?? []), c]);
+  }
+  const feeds = [...byAddress.values()];
+  const { show } = settings.calendarPage.releases;
+  const { weather } = settings;
+
+  const [reads, releases, forecast] = await Promise.all([
+    Promise.all(
+      feeds.map(([c]) =>
+        asCalendar(c.id, () => readCalendarDetails(c.url, fromMs, toMs, { username: c.username, password: c.password })).catch(() => null)
+      )
+    ),
+    releasesShown(show, viewer !== null) ? readReleases(site, now, opts.releasesWaitMs ?? RELEASES_WAIT_MS) : { episodes: null, movies: null },
+    // The same forecast the weather page reads, so the two share its cache.
+    weather.enabled ? fetchForecast(weather.latitude, weather.longitude, weather.units) : null,
+  ]);
+
+  const sources: CalendarSource[] = [];
+  const entries: CalendarEntry[] = [];
+  const add = (source: string, tag: string, rows: Omit<CalendarEntry, "id" | "source">[]) => {
+    rows.forEach((row, i) => entries.push({ id: `${tag}${i}`, source, ...row }));
+  };
+
+  // Public holidays, first: a day's name leads what's on it.
+  const country = settings.calendarPage.holidays;
+  const holidays = holidaysBetween(country, from, to);
+  if (holidays.length > 0) {
+    sources.push({ id: "holidays", kind: "holidays", label: "Holidays", color: SOURCE_COLORS.holidays });
+    add(
+      "holidays",
+      "h",
+      holidays.map((h) => ({ title: h.name, start: utc(h.date), allDay: true, detail: `Public holiday, ${holidayCountryName(country)}` }))
+    );
+  }
+
+  // The calendars. One names itself in its settings, or by what its feed
+  // calls itself, unless that's an address (Google names a person's own
+  // calendar by their email), or as its card is called.
+  const cardLabels = instanceLabels(site.widgets);
+  const feedLabels = unique(
+    feeds.map((widgets, i) => {
+      const named = widgets.map((w) => w.name?.trim() ?? "").find(Boolean);
+      const own = reads[i]?.name ?? "";
+      return named || (own && !own.includes("@") ? own : "") || cardLabels[widgets[0].id] || "Calendar";
+    })
+  );
+  let notesLeft = NOTES_BUDGET;
+  feeds.forEach(([c], i) => {
+    const id = `feed:${c.id}`;
+    const read = reads[i];
+    sources.push({ id, kind: "feed", label: feedLabels[i], color: FEED_COLORS[i % FEED_COLORS.length], ...(read ? {} : { unread: true }) });
+    add(
+      id,
+      `f${i}-`,
+      (read?.events ?? []).map((e) => {
+        const notes = e.description && notesLeft > 0 ? cut(e.description, MAX_NOTE) : undefined;
+        notesLeft -= notes?.length ?? 0;
+        return {
+          title: e.summary,
+          start: e.start,
+          ...(e.end === undefined ? {} : { end: e.end }),
+          allDay: e.allDay,
+          ...(e.location ? { where: e.location } : {}),
+          ...(notes ? { notes } : {}),
+        };
+      })
+    );
+  });
+
+  // Announcements and maintenance, by their windows. One with no start that's
+  // up now is on today, as it's on every page's banner or the status page
+  // until it's taken down.
+  const notices: Omit<CalendarEntry, "id" | "source">[] = [];
+  for (const a of settings.statusAnnouncements) {
+    const start = Date.parse(a.startsAt);
+    const parsedEnd = Date.parse(a.endsAt);
+    const kind = STATUS_ANNOUNCEMENT_KIND_META[a.kind].label;
+    const text = { title: a.title.trim() || kind, detail: kind, ...(a.body.trim() ? { notes: cut(a.body.trim(), MAX_NOTE), markdown: true } : {}) };
+    if (Number.isFinite(start)) {
+      const end = Number.isFinite(parsedEnd) && parsedEnd > start ? parsedEnd : undefined;
+      if (inRange(start, end)) notices.push({ ...text, start, ...(end === undefined ? {} : { end }), allDay: false });
+    } else if (announcementState(a, now) === "active") {
+      notices.push({ ...text, start: utc(today), allDay: true });
+    }
+  }
+  if (notices.length > 0) {
+    sources.push({ id: "notices", kind: "notices", label: "Announcements", color: SOURCE_COLORS.notices });
+    add("notices", "n", notices);
+  }
+
+  // Countdowns, on their dates.
+  const dates = activeCountdowns(site, viewer)
+    .flatMap((w) => w.items)
+    .filter((item) => isCalendarDate(item.date) && item.date >= from && item.date <= to);
+  if (dates.length > 0) {
+    sources.push({ id: "countdowns", kind: "countdowns", label: "Countdowns", color: SOURCE_COLORS.countdowns });
+    const seen = new Set<string>();
+    add(
+      "countdowns",
+      "c",
+      dates
+        .map((item) => ({ title: item.label.trim() || "Countdown", start: utc(item.date), allDay: true }))
+        // The same date on two cards is one date.
+        .filter((e) => !seen.has(`${e.title}|${e.start}`) && seen.add(`${e.title}|${e.start}`))
+    );
+  }
+
+  // What Sonarr and Radarr have coming.
+  const release = (r: ArrRelease) => ({ title: r.title, start: r.at, allDay: r.allDay, ...(r.detail ? { detail: r.detail } : {}) });
+  if (releases.episodes) {
+    sources.push({ id: "episodes", kind: "episodes", label: "Episodes", color: SOURCE_COLORS.episodes });
+    add("episodes", "e", releases.episodes.filter((r) => inRange(r.at)).map(release));
+  }
+  if (releases.movies) {
+    sources.push({ id: "movies", kind: "movies", label: "Movies", color: SOURCE_COLORS.movies });
+    add("movies", "m", releases.movies.filter((r) => inRange(r.at)).map(release));
+  }
+
+  // The sun and the moon on each date, at the site's place.
+  const sun: Record<string, DaySun> = {};
+  const moon: Record<string, DayMoon> = {};
+  for (let i = 0, days = daysApart(from, to); i <= days; i++) {
+    const day = addDays(from, i);
+    const [y, m, d] = day.split("-").map(Number);
+    const times = sunTimes(y, m, d, weather.latitude, weather.longitude);
+    sun[day] = times.kind === "normal" ? [times.sunrise, times.sunset] : times.day ? "up" : "down";
+    const { phase, lit } = moonOn(...dayBounds(day, siteZone));
+    moon[day] = [phase, lit];
+  }
+
+  const days: Record<string, DayWeather> = {};
+  for (const d of forecast?.daily ?? []) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d.date)) days[d.date] = { code: d.code, max: d.max, min: d.min, precip: d.precipProbabilityMax };
+  }
+
+  // Nearest today first when there are more than the page carries, so what's
+  // cut is the far end of either side.
+  const kept =
+    entries.length > MAX_PAGE_ENTRIES
+      ? [...entries].sort((a, b) => Math.abs(a.start - now) - Math.abs(b.start - now)).slice(0, MAX_PAGE_ENTRIES)
+      : entries;
+
+  return {
+    now,
+    from,
+    to,
+    siteZone,
+    place: weatherPlace(weather),
+    southern: weather.latitude < 0,
+    sources,
+    entries: kept.sort((a, b) => a.start - b.start),
+    sun,
+    moon,
+    nextMoons: { full: nextMoonPhase(now, 2), new: nextMoonPhase(now, 0) },
+    weather: forecast
+      ? {
+          units: weather.units,
+          now: { temperature: forecast.current.temperature, code: forecast.current.code, isDay: forecast.current.isDay },
+          days,
+        }
+      : null,
+    holidaysFor: holidays.length > 0 ? holidayCountryName(country) : "",
+    hasFeed: feeds.length > 0,
+  };
+}

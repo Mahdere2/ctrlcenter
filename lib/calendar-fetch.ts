@@ -4,6 +4,7 @@
 // client components that format events never import network or secret code.
 import { createHash } from "node:crypto";
 import {
+  calendarName,
   eventOverAt,
   RECUR_WINDOW_MS,
   expandRecurring,
@@ -27,7 +28,9 @@ const CAL_MAX_BYTES = 5 * 1024 * 1024;
 // homepage (force-dynamic) doesn't make a blocking third-party request on every
 // render. Stale-while-revalidate with one in-flight refetch per key and
 // stale-on-failure (see lib/swr-cache.ts).
-const calendars = swrCache<CalendarEvent[]>("calendar", CAL_CACHE_TTL_MS);
+// With what the feed calls itself, for the calendar page (#839).
+type ParsedCalendar = { events: CalendarEvent[]; name: string };
+const calendars = swrCache<ParsedCalendar>("calendar", CAL_CACHE_TTL_MS);
 
 export type CalendarAuth = { username?: string; password?: string };
 
@@ -112,20 +115,32 @@ async function requestIcs(
 // blocks the render on the third-party fetch (previously every lapsed TTL did).
 //
 // So null is a calendar that can't be read, told from one with nothing in it.
-async function readParsedEvents(
+async function readParsed(
   url: string,
   auth?: CalendarAuth
-): Promise<CalendarEvent[] | null> {
+): Promise<ParsedCalendar | null> {
   const target = url.trim().replace(/^webcal:\/\//i, "https://");
   if (!/^https?:\/\//i.test(target)) return null;
   // Only a successful ICS parse replaces the entry; a failure (undefined)
   // keeps serving the last good one.
   const headers = calendarHeaders(auth);
-  const events = await calendars.get(cacheKey(target, headers), async () => {
+  const parsed = await calendars.get(cacheKey(target, headers), async () => {
     const { text } = await requestIcs(target, headers);
-    return text ? parseICS(text) : undefined;
+    return text ? { events: parseICS(text), name: calendarName(text) } : undefined;
   });
-  return events ?? null;
+  return parsed ?? null;
+}
+async function readParsedEvents(url: string, auth?: CalendarAuth): Promise<CalendarEvent[] | null> {
+  return (await readParsed(url, auth))?.events ?? null;
+}
+
+// An event as a card on a board is sent it: without its notes, which only
+// the calendar page's details show (#839).
+function lean(e: CalendarEvent): CalendarEvent {
+  if (e.description === undefined) return e;
+  const rest = { ...e };
+  delete rest.description;
+  return rest;
 }
 
 // Expand a parsed feed over a window, or [] if that fails. expandRecurring
@@ -168,7 +183,7 @@ export async function readCalendar(
   const events = await readParsedEvents(url, auth);
   if (events === null) return null;
   const expanded = expandSafely(events, now, now + RECUR_WINDOW_MS);
-  return upcomingEvents(expanded, now, count);
+  return upcomingEvents(expanded, now, count).map(lean);
 }
 
 // Every event overlapping [from, to] — past and future, no count cap — sorted by
@@ -193,16 +208,31 @@ export async function readCalendarRange(
   to: number,
   auth?: CalendarAuth
 ): Promise<CalendarEvent[] | null> {
-  const events = await readParsedEvents(url, auth);
-  if (!events) return null;
-  const expanded = expandSafely(events, from, to);
-  return expanded
-    .filter(
-      // A day's slack for an all-day event, whose day ends in the reader's
-      // zone (#849): the month grid places it by its date.
-      (e) => eventOverAt(e) > from && e.start < to
-    )
-    .sort((a, b) => a.start - b.start);
+  return (await readCalendarDetails(url, from, to, auth))?.events.map(lean) ?? null;
+}
+
+// The same range for the calendar page (#839): each event with its notes,
+// and what the feed calls itself ("" when it doesn't say). Null when the
+// calendar can't be read. Never throws.
+export async function readCalendarDetails(
+  url: string,
+  from: number,
+  to: number,
+  auth?: CalendarAuth
+): Promise<{ name: string; events: CalendarEvent[] } | null> {
+  const parsed = await readParsed(url, auth);
+  if (!parsed) return null;
+  const expanded = expandSafely(parsed.events, from, to);
+  return {
+    name: parsed.name,
+    events: expanded
+      .filter(
+        // A day's slack for an all-day event, whose day ends in the reader's
+        // zone (#849): the month grid places it by its date.
+        (e) => eventOverAt(e) > from && e.start < to
+      )
+      .sort((a, b) => a.start - b.start),
+  };
 }
 
 // Fresh (uncached) reachability check for the admin: does the URL serve a parsable

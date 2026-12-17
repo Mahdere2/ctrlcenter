@@ -220,7 +220,7 @@ widgets:
 | `headerCard` (clock, weather and status together) | `showClock` |
 | `apps` | `title`, and `filter` by `group`, `tag` or `private` (`any`, `hide` or `only`) |
 | `bookmarks` | `title`, and `filter` by `group` |
-| `calendar` | `url`, `count`, `homeView` (`agenda` or `month`), `hideWhenEmpty`, `username`, `password` |
+| `calendar` | `url`, `name` (what the calendar page calls it), `count`, `homeView` (`agenda` or `month`), `hideWhenEmpty`, `username`, `password` |
 | `notes` | `title`, `content` |
 | `feed` | `title`, `urls`, `count`, `summaries` |
 | `countdown` | `title`, `items` with a `label` and a `date` |
@@ -319,6 +319,27 @@ settings:
 ```
 
 For a `custom` engine, set `customUrl` with `%s` where the search goes. `field: false` hides the search field.
+
+### The calendar page
+
+The [calendar page](/guide/pages/) shows the calendars on your boards, your countdowns and your announcements. These add to it.
+
+```yaml title="config.yaml"
+settings:
+  calendarPage:
+    holidays: us           # public holidays: au, ca, ie, nz, uk, us or za
+    releases:
+      show: members        # or everyone; off until you set it
+      integrations: [sonarr, radarr]
+```
+
+| Setting | What it does |
+| --- | --- |
+| `holidays` | The country whose public holidays are on the page: `au` (Australia), `ca` (Canada), `ie` (Ireland), `nz` (New Zealand), `uk` (United Kingdom), `us` (United States) or `za` (South Africa). Leave it out for none. They're worked out on your server, with no request. |
+| `releases.show` | Who sees what Sonarr and Radarr have coming: `off`, `members` (anyone signed in) or `everyone` |
+| `releases.integrations` | The `id` of each Sonarr or Radarr [integration](#integrations) that feeds it. One left out is never read for the page. |
+
+A release is shown as a title and a date. The page never shows a service's name or address, a file's path, or a link into the service.
 
 ### Alerts
 

@@ -24,6 +24,7 @@
   "dependencies": {
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.0",
+    "holiday-rules": "0.1.0",
     "jose": "^6.3.1",
     "js-yaml": "^5.5.1",
     "next": "16.5.1",

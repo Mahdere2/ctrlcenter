@@ -72,22 +72,35 @@ export function pickBoard<B extends Pick<Board, "id" | "visibility" | "audience"
   return board === home ? { kind: "home" } : { kind: "board", board };
 }
 
-// The calendar widgets on show with a feed to fetch (#297): any number of
-// them, and together they make up the /calendar page. A calendar counts when
-// it's shown on a board this visitor can open, so one placed only on a
-// private board stays off the page for everyone else.
-export function activeCalendars(source: NavSource, viewer: Viewing | null): InstanceOf<"calendar">[] {
-  const shown = new Set(
+// The widgets shown on a board this visitor can open, by id: a card placed
+// only on a private board is nobody else's.
+function shownWidgets(source: NavSource, viewer: Viewing | null): Set<string> {
+  return new Set(
     visibleBoards(source.boards, viewer).flatMap((b) =>
       resolveLayout(b.layout.sections, source.widgets)
         .filter((w) => !w.hidden)
         .map((w) => w.id)
     )
   );
+}
+
+// The calendar widgets on show with a feed to fetch (#297): any number of
+// them, and together they make up the /calendar page. A calendar counts when
+// it's shown on a board this visitor can open, so one placed only on a
+// private board stays off the page for everyone else.
+export function activeCalendars(source: NavSource, viewer: Viewing | null): InstanceOf<"calendar">[] {
+  const shown = shownWidgets(source, viewer);
   return source.widgets.filter(
     (w): w is InstanceOf<"calendar"> =>
       w.type === "calendar" && shown.has(w.id) && w.url.trim() !== ""
   );
+}
+
+// The countdown widgets this visitor is shown, by the same rule: their
+// dates are on the calendar page too (#839).
+export function activeCountdowns(source: NavSource, viewer: Viewing | null): InstanceOf<"countdown">[] {
+  const shown = shownWidgets(source, viewer);
+  return source.widgets.filter((w): w is InstanceOf<"countdown"> => w.type === "countdown" && shown.has(w.id));
 }
 
 // What the navigation (the site bar's menu, #640, and the phone's bottom

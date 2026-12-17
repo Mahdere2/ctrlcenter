@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { fetchCalendarRange, readCalendar } from "./calendar-fetch";
+import { fetchCalendarRange, readCalendar, readCalendarDetails } from "./calendar-fetch";
 
 const ICS = [
   "BEGIN:VCALENDAR",
@@ -69,5 +69,49 @@ describe("readCalendar", () => {
     expect(await readCalendar("not a url")).toBeNull();
     vi.stubGlobal("fetch", vi.fn(async () => new Response("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", { status: 200 })));
     expect(await readCalendar("https://cal.test/quiet.ics")).toEqual([]);
+  });
+});
+
+// The calendar page's details (#839): a board's cards go without the notes.
+describe("readCalendarDetails (#839)", () => {
+  const NOTED = [
+    "BEGIN:VCALENDAR",
+    "X-WR-CALNAME:Family",
+    "BEGIN:VEVENT",
+    "UID:noted-1",
+    "DTSTART:20270105T100000Z",
+    "SUMMARY:Dentist",
+    "LOCATION:High Street",
+    "DESCRIPTION:Bring the form",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+
+  it("gives the page each event's notes and the feed's name", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(NOTED, { status: 200 })));
+    const read = await readCalendarDetails("https://cal.test/noted.ics", FROM, TO);
+    expect(read?.name).toBe("Family");
+    expect(read?.events).toEqual([{ summary: "Dentist", start: Date.parse("2027-01-05T10:00:00Z"), end: undefined, allDay: false, location: "High Street", description: "Bring the form" }]);
+  });
+
+  it("gives a board's card the same events without their notes", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(NOTED, { status: 200 })));
+    const range = await fetchCalendarRange("https://cal.test/noted-card.ics", FROM, TO);
+    expect(range).toHaveLength(1);
+    expect(range[0]).not.toHaveProperty("description");
+    vi.useFakeTimers({ now: FROM });
+    try {
+      const upcoming = await readCalendar("https://cal.test/noted-card.ics");
+      expect(upcoming).toHaveLength(1);
+      expect(upcoming?.[0]).not.toHaveProperty("description");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is null for a calendar that can't be read", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Not found", { status: 404 })));
+    expect(await readCalendarDetails("https://cal.test/gone.ics", FROM, TO)).toBeNull();
   });
 });

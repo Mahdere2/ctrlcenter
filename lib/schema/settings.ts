@@ -20,6 +20,7 @@ import {
 } from "./announcements";
 import { layoutSchema, layoutUpdateSchema } from "./layout";
 import { signInSchema } from "./sign-in";
+import { calendarPageSchema, calendarPageUpdateSchema } from "./calendar-page";
 
 // The read-only MCP endpoint (#547): off until an admin turns it on. Whether
 // it's on is nobody else's business, so a visitor's copy says off.
@@ -72,6 +73,10 @@ export const settingsSchema = z.object({
   integrationOrder: lenientArray(z.string()).default([]),
   mcp: mcpSchema.default(mcpSchema.parse({})).register(secretFields, { redact: "all" }),
   weather: weatherSchema.default(weatherSchema.parse({})),
+  // What the calendar page shows beside the boards' calendars (#839): public
+  // holidays, and what Sonarr and Radarr have coming. Not `calendar`, which
+  // was 2.x's one calendar: the 3.0 migration moved that to a widget.
+  calendarPage: calendarPageSchema.default(calendarPageSchema.parse({})),
   alerts: alertsSchema.default(alertsSchema.parse({})),
   announcement: announcementSchema.default(announcementSchema.parse({})),
   // Maintenance/upcoming-change notices for the /status page. Lenient like a
@@ -138,6 +143,7 @@ export const settingsInputSchema = z.object({
   integrationOrder: z.array(z.string().min(1).max(64)).max(MAX_INTEGRATIONS).optional(),
   mcp: patchOf(mcpSchema).optional(),
   weather: weatherUpdateSchema.optional(),
+  calendarPage: calendarPageUpdateSchema.optional(),
   alerts: alertsUpdateSchema.optional(),
   announcement: announcementUpdateSchema.optional(),
   // The admin sends the whole list (each entry carries a client-minted id), so

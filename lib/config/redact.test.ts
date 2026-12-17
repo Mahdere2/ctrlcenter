@@ -55,6 +55,17 @@ describe("stripSecrets", () => {
     // page gets only the widget's public shape (lib/widgets/public.ts).
     expect(calendarOf(stripSecrets(stripAuth(config())))).toMatchObject({ url: CAL_URL, username: "", password: "" });
   });
+
+  // #839: which integrations are connected is the admin's alone (#300), and
+  // so is which of them feed the calendar page.
+  it("keeps what feeds the calendar page from the public config, and in a backup", () => {
+    const stored = config({ settings: { calendarPage: { holidays: "uk", releases: { show: "everyone", integrations: ["sonarr", "radarr-4k"] } } } });
+    const seen = stripSecrets(stripAuth(stored)).settings.calendarPage;
+    expect(seen.holidays).toBe("uk");
+    expect(JSON.stringify(seen)).not.toMatch(/sonarr|radarr|everyone/);
+    // A backup without secrets keeps the choice: it names no secret.
+    expect(stripExportSecrets(stripAuth(stored)).settings.calendarPage.releases).toEqual({ show: "everyone", integrations: ["sonarr", "radarr-4k"] });
+  });
 });
 
 describe("restoreImportSecrets", () => {

@@ -1,0 +1,198 @@
+import { describe, it, expect } from "vitest";
+import {
+  addDays,
+  canPage,
+  clampDay,
+  dayBounds,
+  dayLength,
+  daysApart,
+  entriesByDay,
+  entryDays,
+  entryOver,
+  entryTimeOn,
+  entryWhen,
+  formatDay,
+  monthStart,
+  pageDay,
+  readCalendarMemory,
+  relativeDay,
+  viewLabel,
+  weekOf,
+  MAX_ENTRY_DAYS,
+  type CalendarEntry,
+  type CalendarSource,
+} from "./calendar-page";
+
+const at = (iso: string) => Date.parse(iso);
+const entry = (over: Partial<CalendarEntry>): CalendarEntry => ({ id: "x", source: "feed:a", title: "Event", start: 0, allDay: false, ...over });
+
+describe("the calendar page's dates (#839)", () => {
+  it("steps and measures dates across a month, a year and a leap day", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
+    expect(daysApart("2026-12-17", "2027-01-01")).toBe(15);
+    expect(daysApart("2026-12-17", "2026-12-10")).toBe(-7);
+  });
+
+  it("gives a date's week, Sunday first", () => {
+    expect(weekOf("2026-12-17")).toEqual(["2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"]);
+    expect(weekOf("2026-12-13")[0]).toBe("2026-12-13");
+    expect(weekOf("2027-01-01")[0]).toBe("2026-12-27");
+  });
+
+  it("finds a month's first day, months on and back", () => {
+    expect(monthStart("2026-12-17")).toBe("2026-12-01");
+    expect(monthStart("2026-12-17", 1)).toBe("2027-01-01");
+    expect(monthStart("2026-01-31", -1)).toBe("2025-12-01");
+    expect(monthStart("2026-12-17", 14)).toBe("2028-02-01");
+  });
+
+  it("writes a date out without a zone moving it", () => {
+    expect(formatDay("2026-12-17")).toBe("Thursday, December 17");
+    expect(formatDay("2026-01-01", { month: "long", year: "numeric" })).toBe("January 2026");
+  });
+
+  it("knows where a day begins and ends in a zone, a short one included", () => {
+    expect(dayBounds("2026-12-17", "UTC")).toEqual([at("2026-12-17T00:00Z"), at("2026-12-18T00:00Z")]);
+    expect(dayBounds("2026-12-17", "America/Chicago")[0]).toBe(at("2026-12-17T06:00Z"));
+    // The clocks go forward in Chicago on March 8, 2026: a 23-hour day.
+    const [start, end] = dayBounds("2026-03-08", "America/Chicago");
+    expect((end - start) / 3_600_000).toBe(23);
+    expect(dayBounds("2026-12-17", "Not/AZone")[0]).toBe(at("2026-12-17T00:00Z"));
+  });
+
+  it("names a day beside today", () => {
+    expect(relativeDay("2026-12-17", "2026-12-17")).toBe("Today");
+    expect(relativeDay("2026-12-18", "2026-12-17")).toBe("Tomorrow");
+    expect(relativeDay("2026-12-16", "2026-12-17")).toBe("Yesterday");
+    expect(relativeDay("2026-12-21", "2026-12-17")).toBe("Monday");
+  });
+});
+
+describe("an entry's days (#839)", () => {
+  it("puts an all-day entry on its own date in any zone", () => {
+    const binDay = entry({ start: at("2026-12-17T00:00Z"), allDay: true });
+    expect(entryDays(binDay, "America/Los_Angeles")).toEqual(["2026-12-17"]);
+    expect(entryDays(binDay, "Pacific/Auckland")).toEqual(["2026-12-17"]);
+  });
+
+  it("puts one that lasts several days on each, its end being the midnight after", () => {
+    const visit = entry({ start: at("2026-12-22T00:00Z"), end: at("2026-12-25T00:00Z"), allDay: true });
+    expect(entryDays(visit, "UTC")).toEqual(["2026-12-22", "2026-12-23", "2026-12-24"]);
+  });
+
+  it("puts a timed entry on the reader's day, and on both when it runs past midnight", () => {
+    const late = entry({ start: at("2026-12-18T04:30Z"), end: at("2026-12-18T07:00Z") });
+    expect(entryDays(late, "UTC")).toEqual(["2026-12-18"]);
+    // 10:30 PM to 1 AM in Chicago.
+    expect(entryDays(late, "America/Chicago")).toEqual(["2026-12-17", "2026-12-18"]);
+    // One that ends on the stroke of midnight doesn't reach the next day.
+    expect(entryDays(entry({ start: at("2026-12-17T22:00Z"), end: at("2026-12-18T00:00Z") }), "UTC")).toEqual(["2026-12-17"]);
+  });
+
+  it("holds a term that runs all year to a couple of months of cells", () => {
+    const term = entry({ start: at("2026-01-01T00:00Z"), end: at("2027-01-01T00:00Z"), allDay: true });
+    expect(entryDays(term, "UTC")).toHaveLength(MAX_ENTRY_DAYS);
+  });
+
+  it("reads a backwards end as no end", () => {
+    expect(entryDays(entry({ start: at("2026-12-17T10:00Z"), end: at("2026-12-16T10:00Z") }), "UTC")).toEqual(["2026-12-17"]);
+  });
+});
+
+describe("a day's entries (#839)", () => {
+  const sources: CalendarSource[] = [
+    { id: "holidays", kind: "holidays", label: "Holidays", color: 4 },
+    { id: "feed:a", kind: "feed", label: "Family", color: 1 },
+  ];
+  const entries = [
+    entry({ id: "dentist", title: "Dentist", start: at("2026-12-25T15:00Z") }),
+    entry({ id: "bins", title: "Bin day", start: at("2026-12-25T00:00Z"), allDay: true }),
+    entry({ id: "xmas", source: "holidays", title: "Christmas Day", start: at("2026-12-25T00:00Z"), allDay: true }),
+    entry({ id: "walk", title: "Walk", start: at("2026-12-25T09:00Z") }),
+    entry({ id: "party", title: "Party", start: at("2026-12-24T20:00Z"), end: at("2026-12-25T02:00Z") }),
+  ];
+
+  it("lists what lasts all day first, the holiday leading, then by the clock", () => {
+    const days = entriesByDay(entries, sources, "UTC");
+    expect(days.get("2026-12-25")?.map((e) => e.id)).toEqual(["xmas", "bins", "party", "walk", "dentist"]);
+    expect(days.get("2026-12-24")?.map((e) => e.id)).toEqual(["party"]);
+  });
+
+  it("says each one's time on the day it's listed", () => {
+    const party = entries[4];
+    expect(entryTimeOn(party, "2026-12-24", "UTC")).toBe("8:00 PM");
+    expect(entryTimeOn(party, "2026-12-25", "UTC")).toBe("Until 2:00 AM");
+    expect(entryTimeOn(entries[1], "2026-12-25", "UTC")).toBe("All day");
+    // In the reader's zone.
+    expect(entryTimeOn(entries[0], "2026-12-25", "America/Chicago")).toBe("9:00 AM");
+    // The middle day of three.
+    expect(entryTimeOn(entry({ start: at("2026-12-24T20:00Z"), end: at("2026-12-26T02:00Z") }), "2026-12-25", "UTC")).toBe("All day");
+  });
+
+  it("says when in full, for its details", () => {
+    expect(entryWhen(entries[0], "UTC")).toBe("Friday, December 25, 3:00 PM");
+    expect(entryWhen(entry({ start: at("2026-12-25T15:00Z"), end: at("2026-12-25T15:45Z") }), "America/Chicago")).toBe("Friday, December 25, 9:00 – 9:45 AM");
+    expect(entryWhen(entries[4], "UTC")).toBe("Thu, Dec 24, 8:00 PM – Fri, Dec 25, 2:00 AM");
+    expect(entryWhen(entries[1], "America/Chicago")).toBe("Friday, December 25, 2026");
+    expect(entryWhen(entry({ start: at("2026-12-21T00:00Z"), end: at("2027-01-05T00:00Z"), allDay: true }), "UTC")).toBe("December 21, 2026 – January 4, 2027");
+    expect(entryWhen(entry({ start: at("2026-12-21T00:00Z"), end: at("2026-12-24T00:00Z"), allDay: true }), "UTC")).toBe("December 21 – December 23, 2026");
+  });
+
+  it("knows when one is over where it's read", () => {
+    const binDay = entry({ start: at("2026-12-17T00:00Z"), allDay: true });
+    // Still bin day in Chicago at 3 AM UTC on the 18th.
+    expect(entryOver(binDay, at("2026-12-18T03:00Z"), "America/Chicago")).toBe(false);
+    expect(entryOver(binDay, at("2026-12-18T03:00Z"), "UTC")).toBe(true);
+    expect(entryOver(entries[0], at("2026-12-25T15:00Z"), "UTC")).toBe(true);
+    expect(entryOver(entries[4], at("2026-12-25T01:00Z"), "UTC")).toBe(false);
+  });
+});
+
+describe("paging the views (#839)", () => {
+  const [from, to] = ["2026-10-08", "2027-04-26"];
+
+  it("moves a month, a week, or a week of the agenda, and stops at what was sent", () => {
+    expect(pageDay("month", "2026-12-17", 1, from, to)).toBe("2027-01-01");
+    expect(pageDay("month", "2026-10-20", -1, from, to)).toBe("2026-10-01");
+    expect(pageDay("month", "2027-04-02", 1, from, to)).toBe("2027-04-01");
+    expect(pageDay("week", "2026-12-17", -1, from, to)).toBe("2026-12-10");
+    expect(pageDay("agenda", "2027-04-24", 1, from, to)).toBe(to);
+    expect(clampDay("2020-01-01", from, to)).toBe(from);
+  });
+
+  it("says whether there's further to go", () => {
+    expect(canPage("month", "2026-10-20", -1, from, to)).toBe(false);
+    expect(canPage("month", "2026-11-02", -1, from, to)).toBe(true);
+    expect(canPage("month", "2027-04-02", 1, from, to)).toBe(false);
+    expect(canPage("week", "2026-10-10", -1, from, to)).toBe(false);
+    expect(canPage("week", "2026-10-12", -1, from, to)).toBe(true);
+    expect(canPage("agenda", to, 1, from, to)).toBe(false);
+  });
+
+  it("heads each view with what it shows", () => {
+    expect(viewLabel("month", "2026-12-17")).toBe("December 2026");
+    expect(viewLabel("week", "2026-12-17")).toBe("December 13 – 19, 2026");
+    expect(viewLabel("week", "2026-12-31")).toBe("Dec 27, 2026 – Jan 2, 2027");
+    expect(viewLabel("week", "2026-11-30")).toBe("Nov 29 – Dec 5, 2026");
+    expect(viewLabel("agenda", "2026-12-17")).toBe("From Thursday, December 17");
+  });
+});
+
+describe("what the device remembers (#839)", () => {
+  it("reads a view and the hidden sources, and nothing it doesn't know", () => {
+    expect(readCalendarMemory(JSON.stringify({ view: "week", hidden: ["holidays", 3, "feed:a"] }))).toEqual({ view: "week", hidden: ["holidays", "feed:a"] });
+    expect(readCalendarMemory(JSON.stringify({ view: "year", hidden: "all" }))).toEqual({ hidden: [] });
+    expect(readCalendarMemory("not json")).toEqual({ hidden: [] });
+    expect(readCalendarMemory(null)).toEqual({ hidden: [] });
+    expect(readCalendarMemory("[]")).toEqual({ hidden: [] });
+  });
+});
+
+describe("the sun's day (#839)", () => {
+  it("says how long it's up, or that it doesn't set or rise", () => {
+    expect(dayLength([at("2026-12-17T13:14Z"), at("2026-12-17T22:39Z")])).toBe("9 h 25 min");
+    expect(dayLength("up")).toBe("The sun doesn't set");
+    expect(dayLength("down")).toBe("The sun doesn't rise");
+  });
+});
