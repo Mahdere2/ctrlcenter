@@ -1,0 +1,188 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { startFakeServices, FAKE_KEY } from "../scripts/fake-services.mjs";
+import { integrationSchema, mediaSchema, settingsSchema, type Integration } from "./schema";
+import { canSeeMedia, fetchPoster, forgetMedia, mediaFeeds, mediaForViewer, posterRef, readMediaPage } from "./media";
+import { forgetPlexReadings, mapPlexShelf } from "./services/plex";
+import { mapJellyfinShelf } from "./services/jellyfin";
+import { coverId, mapRadarrComing, mapSonarrComing } from "./services/arr";
+
+// The household's Media page (#840): who sees it, what it shows, and which
+// posters a token can stand for.
+
+const member = { isAdmin: false };
+const admin = { isAdmin: true };
+const media = (m: object) => mediaSchema.parse(m);
+
+describe("who sees the Media page", () => {
+  it("is off for everyone until it's turned on, admins included", () => {
+    for (const viewer of [null, member, admin]) expect(canSeeMedia(media({ who: "everyone" }), viewer)).toBe(false);
+  });
+  it("is for members and admins when it's for members, never a visitor", () => {
+    const on = media({ enabled: true, who: "members" });
+    expect([canSeeMedia(on, null), canSeeMedia(on, member), canSeeMedia(on, admin)]).toEqual([false, true, true]);
+  });
+  it("takes in a visitor when it's for everyone", () => {
+    expect(canSeeMedia(media({ enabled: true, who: "everyone" }), null)).toBe(true);
+  });
+  it("reads as off from a stored value that isn't one", () => {
+    expect(settingsSchema.parse({ media: { enabled: "yes", who: "anyone", integrations: "plex" } }).media).toEqual({ enabled: false, who: "members", integrations: [] });
+  });
+  it("never tells a viewer what feeds it, or who else may see it", () => {
+    const on = media({ enabled: true, who: "members", integrations: ["plex", "sonarr"] });
+    expect(mediaForViewer(on, member)).toEqual({ enabled: true, who: "members", integrations: [] });
+    expect(mediaForViewer(on, null)).toEqual({ enabled: false, who: "members", integrations: [] });
+    expect(mediaForViewer(media({ who: "everyone", integrations: ["plex"] }), admin)).toEqual({ enabled: false, who: "members", integrations: [] });
+  });
+});
+
+const integration = (over: Partial<Integration> & Pick<Integration, "id" | "type">): Integration => integrationSchema.parse({ url: "http://media.lan", apiKey: "k", ...over });
+
+describe("what feeds it", () => {
+  it("is what the admin chose, of the kinds that can, switched on and set up", () => {
+    const list = [
+      integration({ id: "plex", type: "plex" }),
+      integration({ id: "off", type: "jellyfin", enabled: false }),
+      integration({ id: "bare", type: "sonarr", url: "" }),
+      integration({ id: "qb", type: "qbittorrent" }),
+      integration({ id: "radarr", type: "radarr" }),
+      integration({ id: "unchosen", type: "sonarr" }),
+    ];
+    expect(mediaFeeds(media({ integrations: ["radarr", "plex", "off", "bare", "qb", "gone"] }), list).map((i) => i.id)).toEqual(["plex", "radarr"]);
+  });
+});
+
+describe("what the services say, as the page shows it", () => {
+  it("reads Plex's additions by their own names, an episode by its show's", () => {
+    const shelf = mapPlexShelf({
+      MediaContainer: {
+        Metadata: [
+          { ratingKey: "1", type: "movie", title: "Conclave", year: 2024, addedAt: 100, thumb: "/library/metadata/1/thumb/9" },
+          { ratingKey: "2", type: "episode", title: "Cold Harbor", grandparentTitle: "Severance", parentIndex: 2, index: 10, grandparentThumb: "/library/metadata/7/thumb/9" },
+          { ratingKey: "3", type: "track", title: "A song" },
+          { ratingKey: "4", type: "movie", title: "Elsewhere", thumb: "http://plex.lan:32400/photo.jpg" },
+          { ratingKey: "x", type: "movie", title: "No key" },
+        ],
+      },
+    });
+    expect(shelf).toEqual([
+      { id: "1", kind: "movie", name: "Conclave", year: 2024, detail: "", at: 100_000, image: "/library/metadata/1/thumb/9" },
+      { id: "2", kind: "episode", name: "Severance", year: null, detail: "S02E10 · Cold Harbor", at: null, image: "/library/metadata/7/thumb/9" },
+      // An address in place of an artwork path is no image.
+      { id: "4", kind: "movie", name: "Elsewhere", year: null, detail: "", at: null, image: null },
+    ]);
+  });
+  it("reads Jellyfin's the same way, an episode's poster by its series", () => {
+    const series = "a".repeat(32);
+    const shelf = mapJellyfinShelf({
+      Items: [
+        { Id: "b".repeat(32), Name: "Past Lives", Type: "Movie", ProductionYear: 2023, ImageTags: { Primary: "t" }, DateCreated: "2026-12-01T00:00:00Z" },
+        { Id: "c".repeat(32), Name: "Chapter 3", Type: "Episode", SeriesName: "Shogun", SeriesId: series, SeriesPrimaryImageTag: "t", ParentIndexNumber: 1, IndexNumber: 3 },
+        { Id: "../etc", Name: "Bad", Type: "Movie" },
+      ],
+    });
+    expect(shelf.map((i) => [i.name, i.year, i.detail, i.image])).toEqual([
+      ["Past Lives", 2023, "", "b".repeat(32)],
+      ["Shogun", null, "S01E03 · Chapter 3", series],
+    ]);
+  });
+  it("finds an *arr's own poster by the id in its address, and nothing else", () => {
+    expect(coverId([{ coverType: "banner", url: "/MediaCover/3/banner.jpg" }, { coverType: "poster", url: "/sonarr/MediaCover/12/poster.jpg?lastWrite=1" }])).toBe("12");
+    expect(coverId([{ coverType: "poster", url: "https://image.tmdb.org/t/p/original/x.jpg", remoteUrl: "https://image.tmdb.org/x.jpg" }])).toBeNull();
+    expect(coverId([{ coverType: "poster", url: "/MediaCover/../../x/poster.jpg" }])).toBeNull();
+    expect(coverId("nope")).toBeNull();
+  });
+  it("lists this week's episodes soonest first, by their series", () => {
+    const rows = mapSonarrComing([
+      { id: 2, airDateUtc: "2026-12-20T02:00:00Z", seasonNumber: 1, episodeNumber: 4, title: "Later", series: { title: "Silo", year: 2023, images: [{ coverType: "poster", url: "/MediaCover/9/poster.jpg" }] } },
+      { id: 1, airDateUtc: "2026-12-18T02:00:00Z", seasonNumber: 2, episodeNumber: 3, title: "Sooner", series: { title: "Andor" } },
+    ]);
+    expect(rows.map((r) => [r.name, r.detail, r.year, r.image])).toEqual([
+      ["Andor", "S02E03 · Sooner", null, null],
+      ["Silo", "S01E04 · Later", 2023, "9"],
+    ]);
+  });
+  it("lists each film by the soonest of its dates still ahead, and none whose dates have passed", () => {
+    const now = Date.parse("2026-12-17T12:00:00Z");
+    const rows = mapRadarrComing(
+      [
+        { id: 1, title: "Out on disc", year: 2026, inCinemas: "2026-10-01T00:00:00Z", digitalRelease: "2026-12-01T00:00:00Z", physicalRelease: "2027-01-10T00:00:00Z" },
+        { id: 2, title: "In cinemas", year: 2027, inCinemas: "2026-12-25T00:00:00Z", digitalRelease: "2027-03-01T00:00:00Z" },
+        { id: 3, title: "Long out", year: 2020, inCinemas: "2020-01-01T00:00:00Z", digitalRelease: "2020-04-01T00:00:00Z" },
+      ],
+      now
+    );
+    expect(rows.map((r) => [r.name, r.release])).toEqual([
+      ["In cinemas", "Cinemas"],
+      ["Out on disc", "Physical"],
+    ]);
+  });
+});
+
+describe("against the sample services", () => {
+  let server: { base: string; close: () => Promise<void> };
+  let integrations: Integration[];
+  const all = media({ enabled: true, who: "everyone", integrations: ["plex", "jellyfin", "sonarr", "radarr", "qbittorrent"] });
+  beforeAll(async () => {
+    server = await startFakeServices();
+    integrations = ["plex", "jellyfin", "sonarr", "radarr", "qbittorrent", "seerr"].map((type) =>
+      integration({ id: type, type: type as Integration["type"], url: `${server.base}/${type}`, apiKey: FAKE_KEY })
+    );
+  });
+  afterAll(async () => {
+    await server?.close();
+  });
+  beforeEach(() => {
+    forgetMedia();
+    forgetPlexReadings();
+  });
+
+  it("shows what was added, this week's episodes and the films coming, with posters through CtrlCenter", async () => {
+    const page = await readMediaPage(all, integrations);
+    expect(page.recent.fed && page.episodes.fed && page.movies.fed).toBe(true);
+    // Newest first, from both servers, each saying where it is.
+    expect(page.recent.cards[0]).toMatchObject({ name: "Dune: Part Two", year: 2024, on: ["Jellyfin"] });
+    expect(page.recent.cards.find((c) => c.name === "Conclave")).toMatchObject({ year: 2024, on: ["Plex"] });
+    // A show's new episodes and its new season are one card for the show.
+    expect(page.recent.cards.filter((c) => c.name === "Shogun")).toEqual([expect.objectContaining({ kind: "show", detail: "2 new episodes", on: ["Jellyfin"] })]);
+    expect(page.recent.cards.filter((c) => c.name === "Severance")).toHaveLength(1);
+    // This week only, soonest first.
+    const week = page.episodes.cards.map((c) => c.at ?? 0);
+    expect(week.length).toBeGreaterThan(2);
+    expect(week.every((at) => at <= Date.now() + 7 * 86_400_000)).toBe(true);
+    expect([...week].sort((a, b) => a - b)).toEqual(week);
+    expect(page.movies.cards[0]).toMatchObject({ name: "Dune: Part Two", release: "Digital" });
+    // Every poster is this site's, and nothing names the server.
+    const cards = [...page.recent.cards, ...page.episodes.cards, ...page.movies.cards];
+    expect(cards.every((c) => c.poster === null || /^\/api\/media\/poster\/[0-9a-f]{32}$/.test(c.poster))).toBe(true);
+    const text = JSON.stringify(page);
+    for (const leak of [server.base, "127.0.0.1", "plex-box", "media-box", "/library/metadata", "MediaCover", "maya", FAKE_KEY]) expect(text).not.toContain(leak);
+  });
+
+  it("fetches a poster a token stands for, from the integration that listed it", async () => {
+    const page = await readMediaPage(all, integrations);
+    for (const card of [page.recent.cards.find((c) => c.on?.includes("Plex")), page.recent.cards[0], page.episodes.cards[0], page.movies.cards[0]]) {
+      const token = card!.poster!.split("/").pop()!;
+      const found = await posterRef(all, integrations, token);
+      expect(found).not.toBeNull();
+      const image = await fetchPoster(token, found!.feed, found!.ref);
+      expect(image.type).toBe("image/png");
+      expect(image.body.byteLength).toBeGreaterThan(50);
+    }
+  });
+
+  it("stands for nothing once its integration stops feeding the page, and never for a made-up token", async () => {
+    const page = await readMediaPage(all, integrations);
+    const token = page.movies.cards[0].poster!.split("/").pop()!;
+    expect(await posterRef(media({ ...all, integrations: ["plex"] }), integrations, token)).toBeNull();
+    expect(await posterRef(all, integrations.map((i) => (i.id === "radarr" ? { ...i, enabled: false } : i)), token)).toBeNull();
+    expect(await posterRef(all, integrations, "0".repeat(32))).toBeNull();
+    expect(await posterRef(all, integrations, "../../etc/passwd")).toBeNull();
+  });
+
+  it("says a row couldn't be read when its only source can't be, and keeps what it had", async () => {
+    const wrong = integrations.map((i) => (i.id === "sonarr" ? { ...i, apiKey: "wrong" } : i));
+    const page = await readMediaPage(media({ ...all, integrations: ["sonarr"] }), wrong);
+    expect(page.episodes).toMatchObject({ cards: [], fed: true, unread: true });
+    expect(page.recent.fed).toBe(false);
+  });
+});

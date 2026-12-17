@@ -114,7 +114,7 @@ describe("against the sample Jellyfin", () => {
       ["Music", "music", 1204],
       ["Family videos from the old camcorder tapes", "homevideos", 96],
     ]);
-    expect(d.recent[0]).toMatchObject({ title: "Dune: Part Two", kind: "Movie" });
+    expect(d.recent[0]).toMatchObject({ title: "Dune: Part Two (2024)", kind: "Movie" });
     expect(d.recent[1].title).toBe("Shogun · S01E01 · Chapter 3");
     expect(d.failedTasks).toEqual([expect.objectContaining({ name: "Extract Chapter Images" })]);
   });

@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { globalSingleton } from "../singleton";
 import { readCappedBytes } from "../fetch-body";
 import { plexStreamMethod, type StreamMethod, type StreamReason } from "../stream-method";
+import type { MediaShelfKind, ShelfItem } from "./shelf";
 
 export type PlexConfig = { url: string; apiKey: string };
 
@@ -170,6 +171,34 @@ export function mapPlexRecent(raw: unknown): PlexRecent[] {
     });
 }
 
+// What was added, for the household's Media page (#840).
+export const PLEX_SHELF_CAP = 24;
+const SHELF_KINDS: Record<string, MediaShelfKind> = { movie: "movie", show: "show", episode: "episode", season: "season", album: "album" };
+
+export function mapPlexShelf(raw: unknown): ShelfItem[] {
+  return items<RawItem>((raw as Container<unknown>)?.MediaContainer, "Metadata")
+    .slice(0, PLEX_SHELF_CAP)
+    .flatMap((i): ShelfItem[] => {
+      const id = str(i?.ratingKey, 20);
+      const kind = SHELF_KINDS[str(i?.type, 20)];
+      if (!/^\d+$/.test(id) || !kind) return [];
+      const title = str(i.title) || "(untitled)";
+      const added = num(i.addedAt);
+      const at = added !== null && added > 0 ? added * 1000 : null;
+      const year = num(i.year);
+      if (kind === "episode") {
+        const s = num(i.parentIndex);
+        const e = num(i.index);
+        const code = s !== null && e !== null ? `S${pad(s)}E${pad(e)}` : "";
+        return [{ id, kind, name: str(i.grandparentTitle) || title, year: null, detail: [code, title].filter(Boolean).join(" · "), at, image: artwork(i.grandparentThumb) ?? artwork(i.thumb) }];
+      }
+      if (kind === "season") {
+        return [{ id, kind, name: str(i.parentTitle) || title, year: null, detail: title, at, image: artwork(i.thumb) ?? artwork(i.parentThumb) }];
+      }
+      return [{ id, kind, name: title, year: year && year > 1800 ? year : null, detail: kind === "album" ? str(i.parentTitle) : "", at, image: artwork(i.thumb) }];
+    });
+}
+
 // --- Reading Plex ---
 
 const KEY_ERRORS = { 401: "Invalid token", 403: "Invalid token" };
@@ -280,16 +309,31 @@ export async function getPlexDetail(cfg: PlexConfig): Promise<PlexDetail> {
   };
 }
 
+// What was added lately, for the Media page (#840): the same list the
+// page reads, a longer page of it, held as the page's is.
+export async function getPlexShelf(cfg: PlexConfig): Promise<ShelfItem[]> {
+  const raw = await held(cfg, "shelf", () =>
+    plexJson<unknown>(cfg, `/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=${PLEX_SHELF_CAP}`)
+  );
+  return mapPlexShelf(raw);
+}
+
 // An item's artwork, for the page (#664): fetched with the token through
 // Plex's own image resizer, so the browser never needs it, by the artwork's
 // path on the server alone, and only a raster image is passed on. Read
 // capped as it arrives, and a body not taken is cancelled, as Jellyfin's.
 export const PLEX_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-export async function plexImage(cfg: PlexConfig, path: string): Promise<{ type: string; body: Uint8Array<ArrayBuffer> }> {
+// `size` is the poster's, in pixels: the Monitor page's small one, or the
+// Media page's (#840).
+export async function plexImage(
+  cfg: PlexConfig,
+  path: string,
+  size: { width: number; height: number } = { width: 104, height: 156 }
+): Promise<{ type: string; body: Uint8Array<ArrayBuffer> }> {
   if (!ARTWORK_PATH.test(path)) throw new ServiceError("Not artwork");
   const res = await serviceFetch(
-    `${serviceBase(cfg.url)}/photo/:/transcode?width=104&height=156&minSize=1&upscale=1&url=${encodeURIComponent(path)}`,
+    `${serviceBase(cfg.url)}/photo/:/transcode?width=${Math.round(size.width)}&height=${Math.round(size.height)}&minSize=1&upscale=1&url=${encodeURIComponent(path)}`,
     { headers: { "X-Plex-Token": cfg.apiKey } }
   );
   const refuse = async (e: unknown): Promise<never> => {

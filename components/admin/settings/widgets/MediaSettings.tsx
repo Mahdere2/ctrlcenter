@@ -1,0 +1,73 @@
+"use client";
+
+import Link from "next/link";
+import { Card, ControlRow, Hint, ToggleRow } from "../../ui";
+import { ChipGroup } from "@/components/ChipGroup";
+import type { SettingsDraft } from "../useSettingsDraft";
+import { isMediaSource, MEDIA_AUDIENCES, type MediaAudience } from "@/lib/schema/media";
+import { integrationLabels } from "@/lib/services/ids";
+
+const WHO: Record<MediaAudience, string> = { members: "Members", everyone: "Everyone" };
+
+// The Media page's card on Admin → General (#840): off until it's turned
+// on, who sees it, and which integrations feed it. It shows people who
+// aren't admins what those integrations know, so each is chosen by name.
+export default function MediaSettings({ d }: { d: SettingsDraft }) {
+  const { settings, setSettings, integrations } = d;
+  const media = settings.media;
+  const sources = integrations.filter((i) => isMediaSource(i.type));
+  const labels = integrationLabels(integrations);
+  const set = (patch: Partial<typeof media>) => setSettings((s) => ({ ...s, media: { ...s.media, ...patch } }));
+  return (
+    <Card
+      title="Media page"
+      intro="A page for the household: what's new on Plex and Jellyfin, this week's episodes from Sonarr and the films coming from Radarr, with their posters. It reads only, and shows no server's name or address."
+      toggle={{
+        checked: media.enabled,
+        label: "Show the Media page",
+        // Turned on with nothing chosen, it takes every one it can.
+        onChange: (enabled) =>
+          set(enabled && media.integrations.length === 0 ? { enabled, integrations: sources.map((i) => i.id) } : { enabled }),
+      }}
+    >
+      {media.enabled && (
+        <>
+          <ControlRow label="Who sees it" hint="Members are everyone signed in. Everyone takes in visitors who aren't. Admins always do.">
+            <ChipGroup label="Who sees the Media page" shrink options={MEDIA_AUDIENCES.map((v) => ({ value: v, label: WHO[v] }))} value={media.who} onChange={(who) => set({ who })} />
+          </ControlRow>
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-2 text-sm text-ink-70">What feeds it</legend>
+            {sources.length === 0 ? (
+              <Hint>
+                Connect a Plex, Jellyfin, Sonarr or Radarr in{" "}
+                <Link href="/admin/integrations" className="underline underline-offset-2 hover:text-ink-80">
+                  Integrations
+                </Link>{" "}
+                first.
+              </Hint>
+            ) : (
+              sources.map((i) => (
+                <ToggleRow
+                  key={i.id}
+                  label={labels[i.id]}
+                  hint={i.type === "sonarr" ? "This week's episodes" : i.type === "radarr" ? "The films coming out" : "What was added lately"}
+                  checked={media.integrations.includes(i.id)}
+                  onChange={(on) =>
+                    set({ integrations: on ? [...media.integrations.filter((id) => id !== i.id), i.id] : media.integrations.filter((id) => id !== i.id) })
+                  }
+                />
+              ))
+            )}
+          </fieldset>
+          <Hint>
+            Open it at{" "}
+            <Link href="/media" className="underline underline-offset-2 hover:text-ink-80">
+              /media
+            </Link>
+            ; the menu and a phone&apos;s bottom bar list it for whoever may.
+          </Hint>
+        </>
+      )}
+    </Card>
+  );
+}

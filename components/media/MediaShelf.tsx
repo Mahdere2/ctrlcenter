@@ -1,0 +1,120 @@
+"use client";
+
+import { useId, useState } from "react";
+import type { MediaCard } from "@/lib/media";
+import { useViewerZone } from "@/components/PrefsProvider";
+import { clock, daysFrom, useMounted } from "@/components/monitor/kit/time";
+import { formatInZone } from "@/lib/datetime";
+import { useNow } from "@/components/useNow";
+
+// A row of the Media page (#840): posters with their titles, as streaming
+// apps show them. On a phone it scrolls sideways, each poster snapping to
+// the edge; on a wider screen the posters wrap. Read only: nothing in it
+// opens or changes anything.
+export type ShelfKind = "added" | "airs" | "out";
+
+export default function MediaShelf({
+  title,
+  kind,
+  cards,
+  empty,
+}: {
+  title: string;
+  kind: ShelfKind;
+  cards: MediaCard[];
+  // What it says when there's nothing in it.
+  empty: string;
+}) {
+  const heading = useId();
+  // One clock for the row, for its "tomorrow" and "yesterday".
+  const now = useNow(60_000);
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-3">
+      <h2 id={heading} className="text-xl font-semibold">
+        {title}
+      </h2>
+      {cards.length === 0 ? (
+        <p className="text-ink-60">{empty}</p>
+      ) : (
+        // A Tab stop, so the row can be scrolled from the keyboard when it
+        // runs past the screen.
+        <div
+          tabIndex={0}
+          role="group"
+          aria-labelledby={heading}
+          data-media-row={kind}
+          className="-mx-6 overflow-x-auto overscroll-x-contain px-6 pb-2 [scrollbar-width:thin] focus-visible:outline-2 focus-visible:outline-offset-2 sm:mx-0 sm:overflow-visible sm:px-0"
+        >
+          <ul className="flex snap-x snap-mandatory scroll-px-6 gap-4 sm:grid sm:snap-none sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-x-5 sm:gap-y-6">
+            {cards.map((c) => (
+              <li key={c.key} className="w-32 shrink-0 snap-start sm:w-auto">
+                <Card card={c} kind={kind} now={now} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Card({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: number }) {
+  // A film's year; an episode is told by its code, not its show's year.
+  const sub = [card.year && kind !== "airs" ? String(card.year) : "", card.detail].filter(Boolean).join(" · ");
+  return (
+    <article className="flex flex-col gap-2" data-media-card>
+      <Poster src={card.poster} name={card.name} />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <h3 className="line-clamp-2 text-sm leading-snug font-semibold">{card.name}</h3>
+        {sub && <p className="line-clamp-2 text-xs text-ink-70">{sub}</p>}
+        <When card={card} kind={kind} now={now} />
+        {/* Where to watch it. */}
+        {card.on?.length ? <p className="text-xs text-ink-60">On {card.on.join(" and ")}</p> : null}
+      </div>
+    </article>
+  );
+}
+
+// The poster, through CtrlCenter (lib/media.ts), or the title's first
+// letter when there's none or it can't be had.
+function Poster({ src, name }: { src: string | null; name: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="flex aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-xl bg-fg/[0.08] shadow-sm ring-1 ring-fg/10">
+      {src && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a poster from the site's own route, sized by the server
+        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+      ) : (
+        <span aria-hidden className="text-3xl font-semibold text-ink-50">
+          {name.trim().charAt(0).toUpperCase()}
+        </span>
+      )}
+    </div>
+  );
+}
+
+// When: "Added yesterday", "Tomorrow, 9:00 PM", "Digital · Dec 19",
+// in the viewer's zone, so nothing until the page is up (#752).
+function When({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: number }) {
+  const { timezone, zoneTag } = useViewerZone();
+  const mounted = useMounted();
+  if (card.at === null || !mounted) {
+    return <p className="text-xs text-ink-60">{card.release ? releaseWord(card.release) : "\u00a0"}</p>;
+  }
+  const days = daysFrom(card.at, now, timezone);
+  const day = (past: boolean) => {
+    if (days === 0) return "today";
+    if (days === -1) return "yesterday";
+    if (days === 1) return "tomorrow";
+    if ((past && days > -7 && days < 0) || (!past && days > 1 && days < 7)) return formatInZone(new Date(card.at!), timezone, { weekday: "long" });
+    return formatInZone(new Date(card.at!), timezone, { month: "short", day: "numeric" });
+  };
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  let text: string;
+  if (kind === "added") text = `Added ${day(true)}`;
+  else if (kind === "airs") text = `${cap(day(false))}, ${clock(card.at, timezone, zoneTag)}`;
+  else text = [card.release ? releaseWord(card.release) : "", cap(day(false))].filter(Boolean).join(" · ");
+  return <p className="text-xs text-ink-60">{text}</p>;
+}
+
+const releaseWord = (r: NonNullable<MediaCard["release"]>) => (r === "Cinemas" ? "In cinemas" : r === "Digital" ? "Digital" : "On disc");

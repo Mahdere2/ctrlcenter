@@ -89,15 +89,24 @@ function since(path, records) {
   return records.filter((r) => !(Date.parse(r.date) < from));
 }
 
+// A poster as an *arr lists it: its own copy, by the series' or film's id,
+// which the household's Media page fetches through CtrlCenter (#840).
+const cover = (id) => [{ coverType: "poster", url: `/MediaCover/${id}/poster.jpg?lastWrite=638700000000000000` }];
+const SERIES_YEARS = [2022, 2021, 2022, 2024, 2022, 2025, 2023, 2023];
+
 function sonarr(path, now) {
   if (path.startsWith("/api/v3/calendar")) {
+    // As far ahead as asked: the card reads two weeks, the Media page one.
+    const end = Date.parse(new URL(path, "http://x").searchParams.get("end") ?? "");
     return SERIES.map((title, i) => ({
+      id: 500 + i,
+      seriesId: 10 + i,
       airDateUtc: iso(now + (i * 37 + 5) * HOUR),
       seasonNumber: 1 + (i % 3),
       episodeNumber: 2 + i,
       title: `Episode ${2 + i}`,
-      series: { title, titleSlug: slug(title) },
-    }));
+      series: { title, titleSlug: slug(title), year: SERIES_YEARS[i], images: cover(10 + i) },
+    })).filter((e) => !(Date.parse(e.airDateUtc) > end));
   }
   if (path.startsWith("/api/v3/history")) {
     const events = ["downloadFolderImported", "grabbed", "episodeFileRenamed", "grabbed", "downloadFolderImported"];
@@ -173,9 +182,11 @@ function sonarr(path, now) {
 function radarr(path, now) {
   if (path.startsWith("/api/v3/calendar")) {
     return MOVIES.map(([title, year, tmdbId], i) => ({
+      id: 30 + i,
       title,
       year,
       tmdbId,
+      images: cover(30 + i),
       inCinemas: iso(now - 90 * DAY + i * DAY),
       digitalRelease: iso(now + (i * 2 + 1) * DAY),
       physicalRelease: iso(now + (i * 3 + 20) * DAY),
@@ -483,20 +494,21 @@ function jellyfin(bare, params, now) {
   }
   if (bare === "/Items") {
     const added = [
-      ["Dune: Part Two", "Movie", null, 2 * HOUR],
+      ["Dune: Part Two", "Movie", null, 2 * HOUR, 2024],
       ["Chapter 3", "Episode", "Shogun", 5 * HOUR],
       ["Chapter 2", "Episode", "Shogun", 5 * HOUR + MIN],
-      ["Perfect Days", "Movie", null, DAY],
-      ["The Holdovers", "Movie", null, 2 * DAY],
+      ["Perfect Days", "Movie", null, DAY, 2023],
+      ["The Holdovers", "Movie", null, 2 * DAY, 2023],
       ["Pilot", "Episode", "A Series With A Rather Long Name", 3 * DAY],
-      ["Past Lives", "Movie", null, 4 * DAY],
-      ["Aftersun", "Movie", null, 6 * DAY],
+      ["Past Lives", "Movie", null, 4 * DAY, 2023],
+      ["Aftersun", "Movie", null, 6 * DAY, 2022],
     ];
     return {
-      Items: added.map(([name, type, series, ago], i) => ({
+      Items: added.map(([name, type, series, ago, year], i) => ({
         Id: jid(`added-${i}`),
         Name: name,
         Type: type,
+        ...(year ? { ProductionYear: year } : {}),
         ...(series ? { SeriesName: series, SeriesId: jid(series), SeriesPrimaryImageTag: "tag", ParentIndexNumber: 1, IndexNumber: i } : { ImageTags: { Primary: "tag" } }),
         DateCreated: new Date(now - ago).toISOString(),
       })),
@@ -516,14 +528,19 @@ function jellyfin(bare, params, now) {
   return undefined;
 }
 
-// A poster: a small PNG of one colour, from the item's id, so each looks
-// its own.
+// A poster: a small PNG shading from one colour to a darker one, from the
+// item's id, so each looks its own.
 function png(id) {
   const [w, h] = [52, 78];
   const [r, g, b] = [parseInt(id.slice(0, 2), 16), parseInt(id.slice(2, 4), 16), parseInt(id.slice(4, 6), 16)];
-  const row = Buffer.alloc(1 + w * 3);
-  for (let x = 0; x < w; x++) row.set([r, g, b], 1 + x * 3);
-  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  const raw = Buffer.concat(
+    Array.from({ length: h }, (_, y) => {
+      const k = 1 - (0.6 * y) / h;
+      const row = Buffer.alloc(1 + w * 3);
+      for (let x = 0; x < w; x++) row.set([Math.round(r * k), Math.round(g * k), Math.round(b * k)], 1 + x * 3);
+      return row;
+    })
+  );
   const chunk = (type, data) => {
     const len = Buffer.alloc(4);
     len.writeUInt32BE(data.length);
@@ -2310,6 +2327,12 @@ function handle(req, res, actions) {
   if (poster) {
     res.writeHead(200, { "content-type": "image/png" });
     return res.end(png(poster[1]));
+  }
+  // An *arr's own copy of a poster (#840).
+  const arrCover = service === "sonarr" || service === "radarr" ? /^\/api\/v3\/mediacover\/(\d+)\/poster-250\.jpg$/.exec(bare) : null;
+  if (arrCover) {
+    res.writeHead(200, { "content-type": "image/png" });
+    return res.end(png(jid(`${service}-${arrCover[1]}`)));
   }
   // Plex's image resizer, for an item's artwork by its path.
   if (service === "plex" && bare === "/photo/:/transcode") {

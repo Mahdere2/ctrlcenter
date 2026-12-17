@@ -112,7 +112,8 @@ describe("siteSearch for an admin", () => {
     siteSearch(q, { ...index, ...(admin ? { admin } : {}) }).map((g) => g.name);
 
   it("lists the admin's pages and settings after the places on the site", () => {
-    expect(names("media", { first: false })).toEqual(["Apps", "Go to", "The web"]);
+    // The Media page's card (#840) is the admin's, after the site's places.
+    expect(names("media", { first: false })).toEqual(["Apps", "Go to", "Admin", "The web"]);
     expect(names("time zone", { first: false })).toEqual(["Admin", "The web"]);
     const [admin] = siteSearch("time zone", { ...index, admin: { first: false } });
     expect(admin.results[0]).toMatchObject({

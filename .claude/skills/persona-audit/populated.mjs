@@ -28,6 +28,10 @@ export function populatedConfig(base) {
   const integrations = fakeIntegrations(base);
   const sonarr = integrations.find((i) => i.type === "sonarr");
   config.integrations = [...integrations, { ...sonarr, id: "sonarr-4k", name: "Sonarr 4K" }];
+  // The household's Media page (#840), open to everyone, as a household
+  // that never signs in would want it: fed by both media servers and the
+  // HD Sonarr and Radarr.
+  config.settings.media = { enabled: true, who: "everyone", integrations: ["plex", "jellyfin", "sonarr", "radarr"] };
   // Something that is always down, wherever this runs: the sample apps
   // point at public sites, which are up from a networked machine. Its icon
   // reads at a row's size: Synology's is its wordmark (#1074).

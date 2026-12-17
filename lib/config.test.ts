@@ -1521,6 +1521,13 @@ describe("readConfigInternal stays off public surfaces", () => {
     // the route sets its password.
     "app/api/invites/[token]/route.ts",
     "app/invite/[token]/page.tsx",
+    // The household's Media page (#840) and its posters: public as the
+    // admin chose, gated by canSeeMedia before anything is read. They read
+    // the media settings and the chosen integrations' addresses and keys to
+    // fetch with, and answer with titles, dates and image bytes only
+    // (lib/media.ts), never the config.
+    "app/media/page.tsx",
+    "app/api/media/poster/[token]/route.ts",
   ];
 
   it("only allowlisted files under app/ use the unfiltered read", async () => {
