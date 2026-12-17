@@ -53,7 +53,8 @@ export function CustomizeBanner({ cards = false }: { cards?: boolean }) {
       const el = ref.current;
       const at = el?.getBoundingClientRect();
       if (el && at && (at.top < 0 || at.bottom > window.innerHeight)) {
-        const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        // Still under CtrlCenter's own Reduce motion too, as the browser's.
+        const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
         el.scrollIntoView?.({ block: "nearest", behavior: still ? "auto" : "smooth" });
       }
     } else if (!on && focusLost()) focusSiteMenu();
