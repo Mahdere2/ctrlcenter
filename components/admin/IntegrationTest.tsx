@@ -19,7 +19,7 @@ export default function IntegrationTest({
   password,
   apiKey,
   allowInsecureTls,
-  onRefused,
+  onAnswer,
 }: {
   service: ServiceId;
   // The integration being edited (#300): env references and legacy env
@@ -30,11 +30,12 @@ export default function IntegrationTest({
   password?: string;
   apiKey?: string;
   allowInsecureTls?: boolean;
-  // The service turned down the key or password sent (#651's try-out):
-  // given what it said and what was sent, the form takes it over, saying
-  // it by the field and sending it no more. True when it has, and this
-  // says nothing of it.
-  onRefused?: (error: string, sent: { url: string; username: string; password: string; apiKey: string }) => boolean;
+  // What the service answered of what was sent (#651's try-out): its
+  // refusal of the key or password, in its words, or null for any other
+  // answer. The form takes a refusal over, saying it by the field and
+  // sending that key no more, and returns true when it has, so this says
+  // nothing of it; any other answer ends what it said of one before.
+  onAnswer?: (refusal: string | null, sent: { url: string; username: string; password: string; apiKey: string }) => boolean;
 }) {
   const [saidElsewhere, setSaidElsewhere] = useState(false);
   return (
@@ -44,13 +45,11 @@ export default function IntegrationTest({
       label="Test connection"
       pendingLabel="Testing…"
       disabled={url.trim() === ""}
-      onResult={(data) =>
-        setSaidElsewhere(
-          !data.ok && typeof data.error === "string" && serviceTrouble(data.error) === "refused"
-            ? (onRefused?.(data.error, { url, username: username ?? "", password: password ?? "", apiKey: apiKey ?? "" }) ?? false)
-            : false
-        )
-      }
+      onResult={(data) => {
+        const refusal = !data.ok && typeof data.error === "string" && serviceTrouble(data.error) === "refused" ? data.error : null;
+        const taken = onAnswer?.(refusal, { url, username: username ?? "", password: password ?? "", apiKey: apiKey ?? "" }) === true;
+        setSaidElsewhere(refusal !== null && taken);
+      }}
       renderResult={(data) =>
         saidElsewhere ? null : data.ok ? (
           <span className="text-xs text-status-up">

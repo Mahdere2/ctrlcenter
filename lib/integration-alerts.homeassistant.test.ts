@@ -66,7 +66,16 @@ describe("Home Assistant's conditions", () => {
     expect(read("repair", s)!.gone!("Automation Morning blinds failed to set up")).toBe(
       "no longer on Home Assistant's Repairs page (fixed, or ignored): Automation Morning blinds failed to set up"
     );
-    expect(items(read("notification", s))).toEqual({ leak: { bad: true, text: "Water leak", fact: { label: "Water leak", value: "Check under the washer." } } });
+    // Its message in its text too, which is all a channel without the
+    // report's rows sends (#651's review), cut to fit a title there.
+    expect(items(read("notification", s))).toEqual({
+      leak: { bad: true, text: "Water leak: Check under the washer.", fact: { label: "Water leak", value: "Check under the washer." } },
+    });
+    const long = read("notification", snap({ notifications: [notice("leak", "Leak sensor", `Water detected under the kitchen sink. ${"Check it. ".repeat(40)}`)], notificationCount: 1 }))!;
+    const said = (long.items.get("leak") as { text: string; fact: { value: string } });
+    expect(said.text).toMatch(/^Leak sensor: Water detected under the kitchen sink\. .*…$/);
+    expect(said.text.length).toBeLessThanOrEqual("Leak sensor: ".length + 160);
+    expect(said.fact.value.length).toBeGreaterThan(300);
     // A restart drops every notification: gone isn't said to be dismissed.
     expect(read("notification", s)!.gone!("Water leak")).toBe("no longer shown in Home Assistant (dismissed, or Home Assistant restarted): Water leak");
     // Events, each sent at the first reading that sees it.

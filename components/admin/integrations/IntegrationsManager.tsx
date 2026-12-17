@@ -397,6 +397,12 @@ export default function IntegrationsManager({
     },
   });
   const { target, draft, state } = editor;
+  // The draft as it is now, for an answer that comes back after it may have
+  // changed (a slow Test connection, #651's review).
+  const latestDraft = useRef(draft);
+  useEffect(() => {
+    latestDraft.current = draft;
+  }, [draft]);
   const openId = target?.kind === "item" ? target.id : null;
   // Whether the new one open came from a service found, and so is checked
   // before it's added.
@@ -847,13 +853,23 @@ export default function IntegrationsManager({
               allowInsecureTls={draft.allowInsecureTls}
               // A key or password it turned down is the form's to say, once,
               // by the field, and isn't sent again by Connect or a save: each
-              // send is another failed sign-in (#651's try-out).
-              onRefused={(error, sent) => {
+              // send is another failed sign-in (#651's try-out). Any other
+              // answer ends a refusal said before: the service may have been
+              // given the key in between (#651's review).
+              onAnswer={(error, sent) => {
+                if (error === null) {
+                  setRefused((r) => (r?.id === draft.id ? null : r));
+                  return false;
+                }
                 const asked = integrationPayload({ ...draft, ...sent });
                 const field = SECRET_KEYS.find((k) => typedIn(asked[k]));
                 if (!field) return false;
                 setRefused({ id: draft.id, field, value: asked[field], error, asked: askedOf(asked) });
-                return true;
+                // Said by the field only while the field still holds what was
+                // sent: typed over during a slow test, the alert there wouldn't
+                // show, and Test connection says it itself.
+                const now = latestDraft.current;
+                return !!now && now.id === draft.id && now[field] === asked[field] && askedOf(now) === askedOf(asked);
               }}
             />
             {meta.credentials !== "none" && (

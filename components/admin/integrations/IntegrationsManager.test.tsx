@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { ListPatch } from "@/lib/list-patch";
 import type { MonitorEntry, MonitorSnapshot } from "@/lib/monitor";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SECRET_PLACEHOLDER, configSchema, integrationSchema, type Integration } from "@/lib/schema";
 
@@ -981,6 +981,60 @@ describe("Integrations: a key typed into a new one by hand", () => {
     // The form calls it what its field does.
     expect(within(editor).getByText(/says where to find its address and token/)).toBeTruthy();
     expect(within(editor).getByText(/A token is stored encrypted/)).toBeTruthy();
+  });
+
+  // #651's review: a refusal Test connection heard never cleared, so with
+  // the password since set in the service, Test connected and the red
+  // alert stayed, and Connect threw without asking.
+  it("lets a refusal go once Test connection hears otherwise", async () => {
+    const user = userEvent.setup();
+    let set = false;
+    answering(() => (set ? { ok: true, detail: "Portainer 2.27" } : { ok: false, error: "Invalid API key" }));
+    mount();
+    await user.click(screen.getByRole("button", { name: "+ Portainer" }));
+    const editor = editorOf("Connect a service");
+    await user.type(within(editor).getByLabelText("URL"), "https://portainer.lan:9443");
+    await user.type(within(editor).getByLabelText(/^API key/), "newkey");
+    await user.click(within(editor).getByRole("button", { name: "Test connection" }));
+    await within(editor).findByRole("alert");
+    // The key is given its access in Portainer, and tested again.
+    set = true;
+    await user.click(within(editor).getByRole("button", { name: "Test connection" }));
+    await within(editor).findByText("✓ Connected — Portainer 2.27");
+    expect(within(editor).queryByRole("alert")).toBeNull();
+    await user.click(within(editor).getByRole("button", { name: "Connect" }));
+    await screen.findByText("Portainer connected");
+    expect(checks).toHaveLength(3);
+    expect(saves).toEqual([{ upsert: [expect.objectContaining({ apiKey: "newkey" })] }]);
+  });
+
+  // #651's review: typed over during a slow Test connection, its refusal
+  // was hidden for the field's alert, which didn't show: said nowhere.
+  it("says a refusal beside Test connection when the field has changed since it was sent", async () => {
+    const user = userEvent.setup();
+    let answer: (v: Record<string, unknown>) => void = () => {};
+    checks = [];
+    const fetchMock = vi.mocked(fetch);
+    const old = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url, init) => {
+      if (url === "/api/monitor/test") {
+        checks.push(JSON.parse(String(init?.body)));
+        return Response.json(await new Promise<Record<string, unknown>>((r) => (answer = r)));
+      }
+      return old(url, init);
+    });
+    mount();
+    await user.click(screen.getByRole("button", { name: "+ Portainer" }));
+    const editor = editorOf("Connect a service");
+    await user.type(within(editor).getByLabelText("URL"), "https://portainer.lan:9443");
+    await user.type(within(editor).getByLabelText(/^API key/), "typo");
+    await user.click(within(editor).getByRole("button", { name: "Test connection" }));
+    await waitFor(() => expect(checks).toHaveLength(1));
+    // Typed over while it was asked.
+    await user.type(within(editor).getByLabelText(/^API key/), "-fixed");
+    await act(async () => answer({ ok: false, error: "Invalid API key" }));
+    await within(editor).findByText("✗ Invalid API key");
+    expect(within(editor).queryByRole("alert")).toBeNull();
   });
 
   it("still says Test connection's answer when the key wasn't typed in", async () => {

@@ -258,6 +258,9 @@ const NOT_SHOWN = "no longer shown in Home Assistant (dismissed, or Home Assista
 const NOT_A_REPAIR = "no longer on Home Assistant's Repairs page (fixed, or ignored): ";
 const UNAVAILABLE = " is unavailable";
 const SEVERITY_WORDS = { critical: "Critical", error: "Error", warning: "Warning" } as const;
+// How much of a notification's message its alert's text carries.
+const NOTICE_SAID = 160;
+const clipped = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = {
   // Each issue on its Repairs page, by its integration and id, sent at the
   // first reading that sees it: one fixed or ignored is gone. Past the ones
@@ -276,13 +279,18 @@ const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = 
           ...(d.repairs.length < d.repairCounts.red + d.repairCounts.amber ? { unread: () => true } : {}),
         },
   // Each notification it shows, by its id, sent at the first reading that
-  // sees it, its title the alert's and its message the report's.
+  // sees it: its title and its message, cut to fit a title, which is all a
+  // channel without the report's rows sends (#651's review), and its whole
+  // message as the report's row.
   notification: (d) =>
     d.unread?.includes("notifications")
       ? null
       : {
           items: new Map(
-            d.notifications.map((n): [string, ItemReading] => [n.id, { bad: true, text: n.title, fact: { label: n.title, value: n.message || "Shown in Home Assistant" } }])
+            d.notifications.map((n): [string, ItemReading] => [
+              n.id,
+              { bad: true, text: n.message ? `${n.title}: ${clipped(n.message, NOTICE_SAID)}` : n.title, fact: { label: n.title, value: n.message || "Shown in Home Assistant" } },
+            ])
           ),
           gone: (warned) => `${NOT_SHOWN}${warned}`,
           goneLead: NOT_SHOWN,
