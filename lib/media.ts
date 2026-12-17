@@ -79,8 +79,16 @@ type Reading = { feeds: Record<string, FeedReading>; posters: Map<string, Poster
 
 const readings = swrCache<Reading>("media", READING_MS);
 
-export const posterToken = (integration: string, type: MediaSource, ref: string): string =>
-  createHash("sha256").update(`${integration}\n${type}\n${ref}`).digest("hex").slice(0, 32);
+// A poster's token, and the key its bytes are held by: the image as the
+// integration named it, and which server that integration reaches, by its
+// address and key as resolved. An integration pointed at another server
+// lists other posters under new tokens, so the old server's artwork, held
+// under the old ones, is never shown for the new server's ("movie 30" on
+// each box is a different film).
+export function posterToken(feed: Pick<Integration, "id" | "type" | "url" | "username" | "password" | "apiKey" | "allowInsecureTls">, ref: string): string {
+  const { url, username, apiKey } = resolveIntegration(feed);
+  return createHash("sha256").update(`${feed.id}\n${feed.type}\n${url}\n${username}\n${apiKey}\n${ref}`).digest("hex").slice(0, 32);
+}
 export const POSTER_TOKEN = /^[0-9a-f]{32}$/;
 export const posterHref = (token: string) => `/api/media/poster/${token}`;
 
@@ -119,7 +127,7 @@ async function read(feeds: readonly MediaFeed[], prev: Reading | undefined): Pro
     }
     for (const item of out.feeds[f.id].items) {
       if (item.image === null) continue;
-      out.posters.set(posterToken(f.id, f.type, item.image), { integration: f.id, type: f.type, ref: item.image });
+      out.posters.set(posterToken(f, item.image), { integration: f.id, type: f.type, ref: item.image });
     }
   });
   return out;
@@ -138,7 +146,7 @@ const label = (type: MediaSource) => SERVICE_META[type].label;
 
 // The page's rows from what the feeds said.
 export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.now()): MediaPage {
-  const poster = (f: MediaFeed, image: string | null) => (image === null ? null : posterHref(posterToken(f.id, f.type, image)));
+  const poster = (f: MediaFeed, image: string | null) => (image === null ? null : posterHref(posterToken(f, image)));
   const of = (types: MediaSource[]) => feeds.filter((f) => types.includes(f.type));
 
   // Recently added: newest first. A film both servers have is one card

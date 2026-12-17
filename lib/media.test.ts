@@ -202,6 +202,21 @@ describe("against the sample services", () => {
     expect(await posterRef(all, integrations, "../../etc/passwd")).toBeNull();
   });
 
+  // An integration pointed at another server: film 30 on the new box is
+  // another film, so the old box's poster mustn't stand for it.
+  it("gives a poster a new token when its integration is pointed at another server", async () => {
+    const page = await readMediaPage(all, integrations);
+    const token = page.movies.cards[0].poster!.split("/").pop()!;
+    const found = await posterRef(all, integrations, token);
+    await fetchPoster(token, found!.feed, found!.ref);
+    const moved = integrations.map((i) => (i.id === "radarr" ? { ...i, url: `${server.base}/radarr/` } : i));
+    const after = await readMediaPage(all, moved);
+    const now = after.movies.cards[0].poster!.split("/").pop()!;
+    expect(now).not.toBe(token);
+    expect(await posterRef(all, moved, token)).toBeNull();
+    expect(await posterRef(all, moved, now)).not.toBeNull();
+  });
+
   it("says a row couldn't be read when its only source can't be, and keeps what it had", async () => {
     const wrong = integrations.map((i) => (i.id === "sonarr" ? { ...i, apiKey: "wrong" } : i));
     const page = await readMediaPage(media({ ...all, integrations: ["sonarr"] }), wrong);
