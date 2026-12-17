@@ -86,10 +86,13 @@ describe("activeCalendars", () => {
     expect(activeCalendars(site, ADMIN_VIEW).map((c) => c.id)).toEqual(["cal-public", "cal-private"]);
   });
 
-  it("drives the calendar link per visitor", () => {
+  // #839: the page is worth opening with no calendar at all, so its link
+  // no longer waits for one.
+  it("leaves the calendar link there for everyone, with a calendar or without", () => {
     const onlyPrivate = { ...site, boards: boardsSchema.parse([{ id: "home" }, boards[1]]) };
-    expect(navPages(onlyPrivate, null).calendar).toBe(false);
+    expect(navPages(onlyPrivate, null).calendar).toBe(true);
     expect(navPages(onlyPrivate, ADMIN_VIEW).calendar).toBe(true);
+    expect(navPages({ ...site, widgets: [] }, null).calendar).toBe(true);
   });
 });
 

@@ -1,0 +1,59 @@
+"use client";
+
+import { formatDay, weekOf } from "@/lib/calendar-page";
+import { DayForecast, EntryRow, MoonMark, sunTimes, useCalendar } from "./parts";
+
+// The week (#839): its seven days side by side on a wide screen, one under
+// another on a narrow one. Each has all that's on it, its forecast where
+// the forecast reaches, the moon at its quarters and the sun's times.
+export default function WeekView({ day }: { day: string }) {
+  const { data, byDay, today } = useCalendar();
+  return (
+    <ol className="grid gap-3 xl:grid-cols-7">
+      {weekOf(day).map((d) => {
+        const entries = byDay.get(d) ?? [];
+        const isToday = d === today;
+        const times = sunTimes(data, d);
+        return (
+          <li
+            key={d}
+            aria-current={isToday ? "date" : undefined}
+            className={`glass-card flex min-w-0 flex-col gap-2 p-3 xl:min-h-[18rem] ${isToday ? "ring-2 ring-[color:var(--scene-from)]" : ""}`}
+            suppressHydrationWarning
+          >
+            <div className="flex items-center justify-between gap-2 px-2">
+              <h3 className="flex items-baseline gap-2 text-sm font-semibold" suppressHydrationWarning>
+                <span className="text-ink-60">{formatDay(d, { weekday: "short" })}</span>
+                <span className="text-lg tabular-nums">{Number(d.slice(8))}</span>
+                <span className="sr-only">{formatDay(d, { month: "long" })}</span>
+                {isToday && <span className="text-xs font-medium text-ink-60">Today</span>}
+              </h3>
+              <span className="flex items-center gap-2 text-xs">
+                <MoonMark day={d} />
+                <DayForecast day={d} low />
+              </span>
+            </div>
+            {entries.length > 0 ? (
+              <ul className="flex flex-1 flex-col">
+                {entries.map((e) => (
+                  <li key={e.id}>
+                    <EntryRow entry={e} day={d} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="flex-1 px-2 text-sm text-ink-55">Nothing on.</p>
+            )}
+            {times && (
+              <p className="px-2 text-xs tabular-nums text-ink-55">
+                <span className="sr-only">Sunrise and sunset: </span>
+                <span aria-hidden>Sun </span>
+                {times.rise} – {times.set}
+              </p>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

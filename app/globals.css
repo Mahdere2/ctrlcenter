@@ -147,6 +147,22 @@
   --group-emerald: #5ee9b5;
   --group-amber: #ffd236;
   --group-rose: #ffa2ae;
+  /* The calendar page's sources (#839): eight hues for the mark beside an
+     entry (a dot, a bar, a chip's swatch), never for its words, which stay
+     in ink and name the calendar too. Each holds 3:1 against the page, a
+     card and a pressed chip on this surface; .theme-light deepens them. */
+  --cal-1: #5aa9ff;
+  --cal-2: #4fd39a;
+  --cal-3: #f5b83d;
+  --cal-4: #ff8597;
+  --cal-5: #b9a2ff;
+  --cal-6: #ff9d5c;
+  --cal-7: #3fd2d6;
+  --cal-8: #f08ae6;
+  /* The moon on that page: its lit part and the part in shadow. */
+  --moon-lit: #f6edcf;
+  --moon-dark: color-mix(in srgb, var(--fg) 14%, transparent);
+  --moon-edge: color-mix(in srgb, var(--fg) 45%, transparent);
 }
 [data-motion="calm"] {
   --motion-scale: 2.5;
@@ -577,6 +593,17 @@
   --group-emerald: #005f46;
   --group-amber: #953d00;
   --group-rose: #a30037;
+  --cal-1: #1c68cc;
+  --cal-2: #0a7d56;
+  --cal-3: #985a00;
+  --cal-4: #cf2a4e;
+  --cal-5: #7040d6;
+  --cal-6: #b54808;
+  --cal-7: #0a7783;
+  --cal-8: #b02ea6;
+  --moon-lit: #fffbe8;
+  --moon-dark: color-mix(in srgb, var(--fg) 30%, transparent);
+  --moon-edge: color-mix(in srgb, var(--fg) 60%, transparent);
 }
 
 /* Emboss's light-source highlight must be a true white in light mode — the

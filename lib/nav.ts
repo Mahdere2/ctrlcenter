@@ -105,8 +105,8 @@ export function activeCountdowns(source: NavSource, viewer: Viewing | null): Ins
 
 // What the navigation (the site bar's menu, #640, and the phone's bottom
 // bar, #641) offers: the boards this visitor can open, and whether the
-// feature pages are on. Help and You always appear. One helper for both, so
-// they can't drift.
+// feature pages are on. The calendar, Help and You always appear. One helper
+// for both, so they can't drift.
 export type NavPages = {
   boards: NavBoard[];
   weather: boolean;
@@ -130,7 +130,9 @@ export function navPages(source: NavSource, viewer: Viewing | null, start: strin
     ],
     weather: source.settings.weather.enabled,
     status: source.settings.statusChecks,
-    calendar: activeCalendars(source, viewer).length > 0,
+    // Always there (#839): with no calendar on any board the page still has
+    // each date's sun, moon and weather, and the site's own dates.
+    calendar: true,
     member: isMember(viewer),
     visitor: viewer === null,
     admin: viewer?.isAdmin === true,

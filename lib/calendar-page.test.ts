@@ -13,6 +13,7 @@ import {
   entryWhen,
   formatDay,
   monthStart,
+  monthWeeks,
   pageDay,
   readCalendarMemory,
   relativeDay,
@@ -45,6 +46,18 @@ describe("the calendar page's dates (#839)", () => {
     expect(monthStart("2026-12-17", 1)).toBe("2027-01-01");
     expect(monthStart("2026-01-31", -1)).toBe("2025-12-01");
     expect(monthStart("2026-12-17", 14)).toBe("2028-02-01");
+  });
+
+  it("lays a month out in whole weeks, with its neighbours' days", () => {
+    const december = monthWeeks("2026-12-17");
+    expect(december).toHaveLength(5);
+    expect(december[0][0]).toBe("2026-11-29");
+    expect(december[4][6]).toBe("2027-01-02");
+    // February 2026 starts on a Sunday and fits four weeks exactly.
+    expect(monthWeeks("2026-02-10")).toHaveLength(4);
+    // May 2026 starts on a Friday and runs into a sixth.
+    expect(monthWeeks("2026-05-01")).toHaveLength(6);
+    expect(monthWeeks("2026-05-01").flat()).toContain("2026-05-31");
   });
 
   it("writes a date out without a zone moving it", () => {

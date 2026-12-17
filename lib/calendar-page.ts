@@ -7,7 +7,7 @@
 // Pure, for the server loader (lib/calendar-page-load.ts), the client views
 // and the tests. Nothing here fetches.
 import { DAY_MS, dayKeyAt, zonedToUtc } from "./calendar";
-import { isValidTimeZone } from "./datetime";
+import { isValidTimeZone, normalizeIntlSpaces } from "./datetime";
 import type { Units } from "./weather";
 
 // Where an entry comes from. Each source has a colour, and a chip to show or
@@ -133,6 +133,16 @@ export function monthStart(iso: string, months = 0): string {
   return `${Math.floor(at / 12)}-${pad((((at % 12) + 12) % 12) + 1)}-01`;
 }
 
+// The weeks a month's grid shows, Sunday first: the month `day` is in, with
+// the days of the months either side that fill its first and last weeks.
+export function monthWeeks(day: string): string[][] {
+  const first = monthStart(day);
+  const last = addDays(monthStart(day, 1), -1);
+  const weeks: string[][] = [];
+  for (let start = weekOf(first)[0]; start <= last; start = addDays(start, 7)) weeks.push(weekOf(start));
+  return weeks;
+}
+
 // A date held inside a range.
 export function clampDay(iso: string, from: string, to: string): string {
   return iso < from ? from : iso > to ? to : iso;
@@ -210,8 +220,11 @@ export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay">, no
   return dayBounds(days[days.length - 1], timeZone)[1] <= now;
 }
 
-const clock = (ms: number, timeZone: string) =>
-  new Intl.DateTimeFormat("en-US", { timeZone: isValidTimeZone(timeZone) ? timeZone : "UTC", hour: "numeric", minute: "2-digit" }).format(new Date(ms));
+// A time of day in a zone: "3:00 PM".
+export const clock = (ms: number, timeZone: string) =>
+  normalizeIntlSpaces(
+    new Intl.DateTimeFormat("en-US", { timeZone: isValidTimeZone(timeZone) ? timeZone : "UTC", hour: "numeric", minute: "2-digit" }).format(new Date(ms))
+  );
 
 // An entry's time on one of its days, as a row shows it: "All day",
 // "3:00 PM", or, on a later day of one that runs on, "Until 1:30 AM".
@@ -238,7 +251,7 @@ export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay">, ti
   if (e.end === undefined || e.end <= e.start) return `${formatDay(first, date)}, ${clock(e.start, zone)}`;
   if (first === last) {
     const range = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).formatRange(new Date(e.start), new Date(e.end));
-    return `${formatDay(first, date)}, ${range.replace(/[\u2009\u202f]/g, " ")}`;
+    return `${formatDay(first, date)}, ${normalizeIntlSpaces(range)}`;
   }
   const short = { weekday: "short", month: "short", day: "numeric" } as const;
   return `${formatDay(first, short)}, ${clock(e.start, zone)} – ${formatDay(last, short)}, ${clock(e.end, zone)}`;

@@ -1,0 +1,124 @@
+"use client";
+
+import { createContext, useContext, type ReactNode } from "react";
+import { clock, entryOver, entryTimeOn, type CalendarEntry, type CalendarPageData, type CalendarSource } from "@/lib/calendar-page";
+import { MOON_PHASES } from "@/lib/moon";
+import { temperatureIn, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
+import MoonGlyph from "./MoonGlyph";
+
+// What every part of the calendar page (#839) reads: the page's data, the
+// reader's zone, today and units, the entries on show by their days, and
+// how to open one's details.
+export type CalendarShared = {
+  data: CalendarPageData;
+  sources: ReadonlyMap<string, CalendarSource>;
+  byDay: ReadonlyMap<string, CalendarEntry[]>;
+  timezone: string;
+  today: string;
+  now: number;
+  units: Units;
+  open: (entry: CalendarEntry) => void;
+};
+
+const Shared = createContext<CalendarShared | null>(null);
+export const CalendarProvider = Shared.Provider;
+export function useCalendar(): CalendarShared {
+  const value = useContext(Shared);
+  if (!value) throw new Error("useCalendar outside the calendar page");
+  return value;
+}
+
+export const sourceColor = (source: CalendarSource | undefined) => `var(--cal-${source?.color ?? 1})`;
+
+// A source's colour as a mark: a dot beside a title, a swatch on its chip.
+export function SourceDot({ source, className = "h-2 w-2" }: { source: CalendarSource | undefined; className?: string }) {
+  return <span aria-hidden className={`inline-block shrink-0 rounded-full ${className}`} style={{ background: sourceColor(source) }} />;
+}
+
+// A temperature in the reader's units, from the site's.
+export function useDegrees(): (value: number) => string {
+  const { data, units } = useCalendar();
+  const from = data.weather?.units ?? units;
+  return (value) => `${Math.round(temperatureIn(value, from, units))}°`;
+}
+
+// A day's forecast, where the forecast reaches it: the sky and the high,
+// and the low where there's room.
+export function DayForecast({ day, low = false, className = "" }: { day: string; low?: boolean; className?: string }) {
+  const { data } = useCalendar();
+  const degrees = useDegrees();
+  const w = data.weather?.days[day];
+  if (!w) return null;
+  return (
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap tabular-nums ${className}`}>
+      <span className="wx-icon" aria-hidden>
+        {weatherCodeToIcon(w.code)}
+      </span>
+      <span className="sr-only">{weatherCodeLabel(w.code)}, high </span>
+      <span className="text-ink-80">{degrees(w.max)}</span>
+      {low && (
+        <>
+          <span className="sr-only">, low </span>
+          <span className="text-ink-50">{degrees(w.min)}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+// The moon on a day it's new, full or at a quarter: its glyph, named. Other
+// days draw nothing here (the day's own panel names every day's moon).
+export function MoonMark({ day, size = 14 }: { day: string; size?: number }) {
+  const { data } = useCalendar();
+  const moon = data.moon[day];
+  if (!moon || moon[0] % 2 !== 0) return null;
+  return (
+    <span className="inline-flex items-center" title={MOON_PHASES[moon[0]]}>
+      <MoonGlyph phase={moon[0]} lit={moon[1]} southern={data.southern} size={size} />
+      <span className="sr-only">{MOON_PHASES[moon[0]]}</span>
+    </span>
+  );
+}
+
+// The sun's times on a day, in the site's zone, where it rises and sets.
+export function sunTimes(data: CalendarPageData, day: string): { rise: string; set: string } | null {
+  const sun = data.sun[day];
+  if (!sun || typeof sun === "string") return null;
+  return { rise: clock(sun[0], data.siteZone), set: clock(sun[1], data.siteZone) };
+}
+
+// An entry on a row: its time on that day, its source's colour, and what it
+// is. Pressed, it opens its details.
+export function EntryRow({ entry, day }: { entry: CalendarEntry; day: string }) {
+  const { sources, timezone, now, open } = useCalendar();
+  const source = sources.get(entry.source);
+  const over = entryOver(entry, now, timezone);
+  return (
+    <button
+      type="button"
+      onClick={() => open(entry)}
+      className={`flex min-h-11 w-full items-stretch gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-fg/[0.06] ${over ? "opacity-60" : ""}`}
+    >
+      <span className="w-[4.25rem] shrink-0 pt-0.5 text-xs tabular-nums text-ink-60" suppressHydrationWarning>
+        {entryTimeOn(entry, day, timezone)}
+      </span>
+      <span aria-hidden className="w-1 shrink-0 rounded-full" style={{ background: sourceColor(source) }} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm text-ink-90 [overflow-wrap:anywhere]">{entry.title}</span>
+        {(entry.detail || entry.where) && (
+          <span className="block truncate text-xs text-ink-55">{[entry.detail, entry.where].filter(Boolean).join(" · ")}</span>
+        )}
+        <span className="sr-only">, {source?.label}</span>
+      </span>
+    </button>
+  );
+}
+
+// A heading for a card's part, in the page's one small-heading style.
+export function PartHeading({ children, id }: { children: ReactNode; id?: string }) {
+  return (
+    <h3 id={id} className="text-xs font-semibold tracking-[0.16em] text-ink-55 uppercase">
+      {children}
+    </h3>
+  );
+}
