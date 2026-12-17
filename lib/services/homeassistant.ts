@@ -209,12 +209,20 @@ export function plainText(markdown: string, max = 300): string {
     .replace(/(\*\*|__)(.*?)\1/g, "$2")
     .replace(/(^|\s)[*_]([^*_\s][^*_]*?)[*_](?=\s|$|[.,;:!?])/g, "$1$2")
     .replace(/^\s{0,3}#{1,6}\s+/gm, "")
-    .replace(/^\s*[-*+]\s+/gm, "")
-    .replace(/<[^>]+>/g, "")
-    // Whatever angle brackets are left, unpaired or nested ("<<b>script>"),
-    // go too: the text goes out in alerts' Markdown as well as on the page.
-    .replace(/[<>]/g, "");
-  return text(s, max);
+    .replace(/^\s*[-*+]\s+/gm, "");
+  return text(withoutTags(s), max);
+}
+
+// Tags taken out until none is left (one pass leaves "<script>" of
+// "<<b>script>"), then any angle bracket still standing: the text goes out
+// in alerts' Markdown as well as on the page.
+function withoutTags(s: string): string {
+  let out = s;
+  for (let before = ""; before !== out; ) {
+    before = out;
+    out = out.replace(/<[^<>]*>/g, "");
+  }
+  return out.replace(/[<>]/g, "");
 }
 
 // Domains whose entities have no state of their own until they're used: a
