@@ -58,10 +58,20 @@ describe("Home Assistant's conditions", () => {
       notifications: [notice("leak", "Water leak", "Check under the washer.")],
       notificationCount: 1,
     });
-    expect(items(read("repair", s))).toEqual({ "automation/blinds": { bad: true, text: "Automation Morning blinds failed to set up" } });
-    expect(read("repair", s)!.gone!("Automation Morning blinds failed to set up")).toBe("resolved: Automation Morning blinds failed to set up");
-    expect(items(read("notification", s))).toEqual({ leak: { bad: true, text: "Water leak: Check under the washer." } });
-    expect(read("notification", s)!.gone!("Water leak")).toBe("dismissed in Home Assistant: Water leak");
+    // Each with a report's row that says more than its title, as Unraid's
+    // disks' and TrueNAS's pools' do: whose and how severe, or its message.
+    expect(items(read("repair", s))).toEqual({
+      "automation/blinds": { bad: true, text: "Automation Morning blinds failed to set up", fact: { label: "X", value: "Error" } },
+    });
+    expect(read("repair", s)!.gone!("Automation Morning blinds failed to set up")).toBe(
+      "no longer on Home Assistant's Repairs page (fixed, or ignored): Automation Morning blinds failed to set up"
+    );
+    expect(items(read("notification", s))).toEqual({ leak: { bad: true, text: "Water leak", fact: { label: "Water leak", value: "Check under the washer." } } });
+    // A restart drops every notification: gone isn't said to be dismissed.
+    expect(read("notification", s)!.gone!("Water leak")).toBe("no longer shown in Home Assistant (dismissed, or Home Assistant restarted): Water leak");
+    // Events, each sent at the first reading that sees it.
+    expect([read("repair", s)!.atOnce, read("notification", s)!.atOnce]).toEqual([true, true]);
+    expect(read("unavailable", s, ctx())!.atOnce).toBeUndefined();
     expect(read("repair", snap({ unread: ["repairs"] }))).toBeNull();
     expect(read("notification", snap({ unread: ["notifications"] }))).toBeNull();
     expect(read("integration", snap({ unread: ["integrations"] }), ctx())).toBeNull();
@@ -135,12 +145,39 @@ describe("Home Assistant's alerts, sent", () => {
       notifications: [notice("leak", "Water leak in the laundry room")],
       notificationCount: 1,
     });
+    // At the first reading, though the channels ask for two in a row.
     await checkIntegrationAlerts(cfg, [at(there, 1)]);
-    expect(await sent()).toEqual([]);
-    await checkIntegrationAlerts(cfg, [at(there, 2)]);
     expect(await sent()).toEqual(["warning: Automation Morning blinds failed to set up", "warning: Water leak in the laundry room"]);
+    await checkIntegrationAlerts(cfg, [at(there, 2)]);
+    expect(await sent()).toEqual([]);
     await checkIntegrationAlerts(cfg, [at(snap(), 3)]);
-    expect(await sent()).toEqual(["cleared: resolved: Automation Morning blinds failed to set up", "cleared: dismissed in Home Assistant: Water leak in the laundry room"]);
+    expect(await sent()).toEqual([
+      "cleared: no longer on Home Assistant's Repairs page (fixed, or ignored): Automation Morning blinds failed to set up",
+      "cleared: no longer shown in Home Assistant (dismissed, or Home Assistant restarted): Water leak in the laundry room",
+    ]);
+  });
+
+  // #651's try-out: in recovery mode, and while it started, the alerts sent
+  // clears for an integration that "set up", entities "no longer
+  // unavailable" and notifications "dismissed", none of which anyone did.
+  it("holds every alert while Home Assistant starts, stops or recovers, and clears nothing", async () => {
+    const cfg = config(["repair", "notification", "integration", "unavailable"], { integration: 1, unavailable: 5 });
+    const why = "Home Assistant is starting";
+    const there = snap({
+      repairs: [repair("automation/blinds", "Automation Morning blinds failed to set up")],
+      repairCounts: { red: 1, amber: 0 },
+      notifications: [notice("leak", "Water leak in the laundry room")],
+      notificationCount: 1,
+      integrations: { total: 10, failed: 1, retrying: 0, unloadFailed: 0, troubled: [entry("e1", "AdGuard Home", "failed")] },
+      unavailable: [gone("sensor.garage", "Garage door")],
+      entities: { total: 100, unavailable: 1, unknown: 0 },
+    });
+    const held = snap({ held: "starting", unread: ["repairs", "notifications", "integrations", "entities"], unreadWhy: { repairs: why, notifications: why, integrations: why, entities: why } });
+    const t0 = Date.now();
+    for (let i = 0; i < 6; i++) await checkIntegrationAlerts(cfg, [at(there, i + 1)], t0 + i * MIN);
+    expect((await sent()).length).toBeGreaterThan(0);
+    for (let i = 0; i < 10; i++) await checkIntegrationAlerts(cfg, [at(held, 10 + i)], t0 + (10 + i) * MIN);
+    expect(await sent()).toEqual([]);
   });
 
   it("sends an entity that was already unavailable once it has been for the time set", async () => {

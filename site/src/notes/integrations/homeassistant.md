@@ -21,6 +21,8 @@ A visitor's tile counts the entities and what needs fixing, and names nothing. I
 
 While Home Assistant starts or stops, or runs in recovery mode (its configuration didn't load) or safe mode, its page and card say so, and nothing it says then is taken as it stands: its alerts wait, none of them clears, and its history pauses until it's running as itself again.
 
+Repairs and notifications are sent at the first reading that sees them. Home Assistant keeps no notification across a restart, so one that's gone is said to be no longer shown: dismissed, or dropped by a restart.
+
 ## If it won't connect
 
 - **"Invalid token."** Home Assistant turned the token down: make a new long-lived one, as above. Each refusal is a failed sign-in to Home Assistant, which shows a "Login attempt failed" notification, and with `login_attempts_threshold` set bans the address it came from, perhaps your reverse proxy's. So CtrlCenter sends a refused token once, and stops asking until you save a new token or address, press **Test connection**, or restart CtrlCenter.

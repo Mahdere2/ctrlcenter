@@ -872,10 +872,15 @@ export function Alerts() {
             <strong>Home Assistant:</strong> it raises a repair, shows a
             notification, an integration fails to set up or keeps retrying,
             or an entity stays unavailable. Repairs and notifications
-            already there when you turn the switch on are sent too, and each
-            is over once it&apos;s fixed, ignored or dismissed. An
-            integration and an entity alert once they&apos;ve lasted the
-            time you set (15 and 30 minutes to begin with).
+            already there when you turn the switch on are sent too, each at
+            the first reading that sees it, and each is over once it&apos;s
+            fixed, ignored or dismissed. Home Assistant keeps no
+            notification across a restart, so one gone is said to be no
+            longer shown, dismissed or dropped by a restart. An integration
+            and an entity alert once they&apos;ve lasted the time you set
+            (15 and 30 minutes to begin with). Nothing is sent or cleared
+            while Home Assistant starts, stops or runs in recovery or safe
+            mode.
           </li>
           <li>
             <strong>Sonarr and Radarr:</strong> one of their health checks
