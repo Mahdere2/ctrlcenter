@@ -8,9 +8,14 @@ import {
   NOT_API,
   NO_API,
   SOCKET_BLOCKED,
+  forgetHaReadings,
   forgetHaRefusals,
+  HA_GONE_AFTER_MS,
+  HA_LIST_CAP,
   HELD_WHY,
   getHomeAssistantSnapshot,
+  haEntityNow,
+  haListed,
   heldOf,
   mapHomeAssistant,
   mapHaConfig,
@@ -22,7 +27,9 @@ import {
   probeHomeAssistant,
   probeSummary,
   type HomeAssistantSnapshot,
+  wasDown,
 } from "./homeassistant";
+import { ServiceError } from "./http";
 import { entryIssue, haProblemList, haTrouble, unreadLine } from "./homeassistant-health";
 
 vi.mock("../log", () => ({ log: { warn: vi.fn(), info: vi.fn() }, hostOf: (u: string) => u, errorReason: (e: unknown) => String(e) }));
@@ -59,12 +66,20 @@ describe("reading what Home Assistant says", () => {
       { state: "on" },
     ]);
     expect(s.entities).toEqual({ total: 9, unavailable: 2, unknown: 1 });
-    expect(s.domains[0]).toEqual({ domain: "automation", count: 3 });
-    expect(s.domains.find((d) => d.domain === "light")).toEqual({ domain: "light", count: 2 });
+    expect(s.domains[0]).toEqual({ domain: "automation", name: "", count: 3 });
+    expect(s.domains.find((d) => d.domain === "light")).toEqual({ domain: "light", name: "", count: 2 });
     expect(s.unavailable.map((e) => e.name)).toEqual(["Garage door", "Morning blinds"]);
     expect(s.unknown.map((e) => e.id)).toEqual(["sensor.washer"]);
     expect(s.unavailable[0].since).toBe(Date.parse("2026-12-16T10:00:00+00:00"));
     expect(s.automations).toEqual({ total: 3, on: 1, unavailable: 1 });
+  });
+
+  it("names each domain as Home Assistant does, where it says", () => {
+    const s = mapHaStates([state("todo.shopping", "2"), state("light.kitchen", "on")], { "component.todo.title": "To-do list" });
+    expect(s.domains).toEqual([
+      { domain: "light", name: "", count: 1 },
+      { domain: "todo", name: "To-do list", count: 1 },
+    ]);
   });
 
   it("names the automations off, the unavailable first", () => {
@@ -178,7 +193,17 @@ describe("reading what Home Assistant says", () => {
     ]);
     expect(r.repairs[0].breaksIn).toBe("2027.1.0");
     expect(r.repairs[2].integration).toBe("Homeassistant");
-    expect(r.repairCounts).toEqual({ red: 2, amber: 1 });
+    expect(r.repairCounts).toEqual({ red: 2, amber: 1, critical: 1 });
+  });
+
+  // #651's review: past the list's cap, the critical ones are still counted.
+  it("counts every repair, though it lists at most its cap", () => {
+    const issue = (n: number, severity: string) => ({ domain: "zwave_js", issue_id: `i${n}`, translation_key: "x", severity, created: "2026-12-15T00:00:00+00:00" });
+    const r = mapHaRepairs({
+      issues: [...Array.from({ length: 70 }, (_, i) => issue(i, "error")), ...Array.from({ length: 60 }, (_, i) => issue(100 + i, "critical")), issue(999, "warning")],
+    });
+    expect(r.repairs).toHaveLength(HA_LIST_CAP);
+    expect(r.repairCounts).toEqual({ red: 130, amber: 1, critical: 60 });
   });
 
   it("reads each notification without its Markdown, newest first", () => {
@@ -221,12 +246,16 @@ describe("reading what Home Assistant says", () => {
     expect(e.retrying).toBe(1);
     expect(e.unloadFailed).toBe(1);
     expect(e.troubled.map((x) => [x.name, x.state])).toEqual([
-      ["Philips Hue: Bridge", "failed"],
-      ["Met.no: Home", "retrying"],
+      ["Bridge (Philips Hue)", "failed"],
+      ["Home (Met.no)", "retrying"],
       ["Sun", "unloadFailed"],
     ]);
+    // The entry's own name, for a card's line.
+    expect(e.troubled.map((x) => x.entry)).toEqual(["Bridge", "Home", ""]);
     expect(entryIssue(e.troubled[2])).toBe("Sun couldn't be unloaded, and is still running: restart Home Assistant to reload it");
-    expect(entryIssue(e.troubled[1])).toBe("Met.no: Home can't set up, and Home Assistant keeps retrying: Update of data from the web site failed");
+    // One plain sentence (#651's try-out: four colons deep).
+    expect(entryIssue(e.troubled[1])).toBe("Home (Met.no) can't set up, and Home Assistant keeps retrying: Update of data from the web site failed");
+    expect(entryIssue(e.troubled[0])).toBe("Bridge (Philips Hue) didn't set up");
   });
 });
 
@@ -255,8 +284,8 @@ const snapshot = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnaps
 });
 
 describe("what needs a look", () => {
-  const failed = { id: "1", domain: "hue", integration: "Philips Hue", name: "Philips Hue", state: "failed" as const, reason: "" };
-  const retrying = { id: "2", domain: "sonos", integration: "Sonos", name: "Sonos: Living room", state: "retrying" as const, reason: "Unable to connect" };
+  const failed = { id: "1", domain: "hue", integration: "Philips Hue", entry: "", name: "Philips Hue", state: "failed" as const, reason: "" };
+  const retrying = { id: "2", domain: "sonos", integration: "Sonos", entry: "", name: "Sonos: Living room", state: "retrying" as const, reason: "Unable to connect" };
 
   it("is red for recovery mode and an integration that failed, amber for one retrying and safe mode", () => {
     const d = snapshot({ recoveryMode: true, safeMode: true, integrations: { total: 3, failed: 1, retrying: 1, unloadFailed: 0, troubled: [failed, retrying] } });
@@ -266,14 +295,14 @@ describe("what needs a look", () => {
       ["warn", "Sonos is retrying setup"],
       ["warn", "Safe mode: no custom integrations"],
     ]);
-    expect(haTrouble(d)).toBe("Home Assistant is in recovery mode: its configuration didn't load, and Philips Hue failed to set up");
+    expect(haTrouble(d)).toBe("Home Assistant is in recovery mode: its configuration didn't load, and Philips Hue didn't set up");
     for (const p of haProblemList(d)) expect(p.line.length).toBeLessThanOrEqual(34);
   });
 
   // Each card line fits, never cut: a long name gives way to fewer words
   // (#651's try-out: "Failed to set up: AdGuard Home: A…").
   it("words a card's line to fit, and never cuts it", () => {
-    const long = { ...failed, integration: "Meteorologisk institutt (Met.no)", name: "Meteorologisk institutt (Met.no): Home" };
+    const long = { ...failed, integration: "Meteorologisk institutt (Met.no)", entry: "", name: "Meteorologisk institutt (Met.no): Home" };
     expect(haProblemList(snapshot({ integrations: { total: 3, failed: 1, retrying: 0, unloadFailed: 0, troubled: [long] } }))[0].line).toBe("An integration didn't set up");
     expect(haProblemList(snapshot({ integrations: { total: 3, failed: 1, retrying: 0, unloadFailed: 0, troubled: [{ ...failed, integration: "AdGuard Home" }] } }))[0]).toMatchObject({
       line: "AdGuard Home didn't set up",
@@ -282,12 +311,12 @@ describe("what needs a look", () => {
 
   it("counts several integrations past the one it names", () => {
     const d = snapshot({ integrations: { total: 9, failed: 3, retrying: 0, unloadFailed: 0, troubled: [failed, { ...failed, id: "x", name: "ESPHome" }, { ...failed, id: "y", name: "MQTT" }] } });
-    expect(haProblemList(d)).toEqual([{ says: "Philips Hue failed to set up, and 2 more integrations did too", line: "3 integrations didn't set up", tone: "down" }]);
+    expect(haProblemList(d)).toEqual([{ says: "Philips Hue didn't set up, and 2 more integrations did too", line: "3 integrations didn't set up", tone: "down" }]);
     expect(haTrouble(snapshot())).toBeUndefined();
   });
 
   it("is amber, never red, for one that couldn't be unloaded", () => {
-    const stuck = { id: "3", domain: "sun", integration: "Sun", name: "Sun", state: "unloadFailed" as const, reason: "" };
+    const stuck = { id: "3", domain: "sun", integration: "Sun", entry: "", name: "Sun", state: "unloadFailed" as const, reason: "" };
     const d = snapshot({ integrations: { total: 3, failed: 0, retrying: 0, unloadFailed: 1, troubled: [stuck] } });
     expect(haProblemList(d)).toEqual([
       { says: "Sun couldn't be unloaded, and is still running: restart Home Assistant to reload it", line: "Sun couldn't unload", tone: "warn" },
@@ -342,7 +371,7 @@ describe("talking to it", () => {
     const s = await getHomeAssistantSnapshot(cfg);
     expect(s.unread).toBeUndefined();
     expect(s.repairs.map((r) => r.title)).toEqual(["Automation Morning blinds failed to set up", "The country has not been configured"]);
-    expect(s.integrations.troubled.map((e) => e.name)).toEqual(["Sonos: Living room"]);
+    expect(s.integrations.troubled.map((e) => e.name)).toEqual(["Living room (Sonos)"]);
     expect(await probeHomeAssistant(cfg)).toEqual({
       ok: true,
       detail: `Home Assistant 2026.12.2 at Maple Street: ${s.entities.total} entities, 2 repairs, 2 notifications`,
@@ -424,6 +453,55 @@ describe("talking to it", () => {
     expect(snap.notificationCount).toBe(0);
     await s.close();
   });
+  // #651's review: on a big home, the states can take most of the reading's
+  // time, and the names were asked for only once they'd come, past the
+  // WebSocket session's deadline. Now they're asked with the rest.
+  it("asks for the names it needs without waiting for the states", async () => {
+    const seen: string[] = [];
+    let asked: () => void = () => {};
+    const bothAsked = new Promise<void>((r) => (asked = r));
+    const s = await server(
+      (req, res) => {
+        if (req.url === "/api/config") return json(res, 200, { version: "2026.12.2", location_name: "Home", state: "RUNNING" });
+        // The states answer once both kinds of names have been asked for, or
+        // after a while all the same.
+        const answer = () => {
+          seen.push("states");
+          json(res, 200, [state("light.kitchen", "on"), state("sensor.porch", "21")]);
+        };
+        void Promise.race([bothAsked, new Promise((r) => setTimeout(r, 1_500))]).then(answer);
+      },
+      (req, socket) => {
+        const ws = acceptWebSocket(req, socket, (text: string, ws: { send: (t: string) => void }) => {
+          const m = JSON.parse(text);
+          const ok = (result: unknown) => ws.send(JSON.stringify({ id: m.id, type: "result", success: true, result }));
+          if (m.type === "auth") return ws.send(JSON.stringify({ type: "auth_ok", ha_version: "2026.12.2" }));
+          if (m.type === "repairs/list_issues")
+            return ok({ issues: [{ domain: "zwave_js", issue_id: "x", translation_key: "old_firmware", severity: "error", created: "2026-12-15T00:00:00+00:00" }] });
+          if (m.type === "frontend/get_translations") {
+            seen.push(`${m.category}${m.integration ? `: ${m.integration.join(", ")}` : ""}`);
+            if (seen.includes("title") && seen.includes("issues: zwave_js")) asked();
+            return ok({
+              resources:
+                m.category === "title"
+                  ? { "component.light.title": "Light", "component.sensor.title": "Sensor", "component.zwave_js.title": "Z-Wave" }
+                  : { "component.zwave_js.issues.old_firmware.title": "A Z-Wave stick's firmware is too old" },
+            });
+          }
+          ok([]);
+        });
+        ws?.send(JSON.stringify({ type: "auth_required", ha_version: "2026.12.2" }));
+      }
+    );
+    const snap = await getHomeAssistantSnapshot({ url: s.url, apiKey: "k" });
+    // Every loaded integration's title, asked for at once, and the repairs'
+    // texts for theirs, both before the states had come.
+    expect(seen).toEqual(["title", "issues: zwave_js", "states"]);
+    expect(snap.domains.map((d) => d.name).sort()).toEqual(["Light", "Sensor"]);
+    expect(snap.repairs.map((r) => [r.integration, r.title])).toEqual([["Z-Wave", "A Z-Wave stick's firmware is too old"]]);
+    await s.close();
+  });
+
   // A refused token is a failed sign-in to Home Assistant: a "Login attempt
   // failed" notification each time, and with login_attempts_threshold set,
   // a ban on CtrlCenter's address, which may be a proxy's shared with
@@ -505,5 +583,176 @@ describe("talking to it", () => {
     await expect(getHomeAssistantSnapshot({ url: s.url, apiKey: "token-0" })).rejects.toThrow(INVALID_TOKEN);
     expect(asked).toBe(41);
     await s.close();
+  });
+  // #651's second try-out: while Home Assistant started, its card turned
+  // green though its last reading had a repair at error; and an entity
+  // gone at a restart read as back to normal.
+  it("keeps an integration's last reading through a restart, and what it listed", async () => {
+    forgetHaReadings();
+    const one = (id: string, s: string) => ({ entity_id: id, state: s, attributes: {}, last_changed: "2026-12-16T10:00:00+00:00" });
+    let state = "RUNNING";
+    let entities = [one("light.kitchen", "on"), one("sensor.garage", "unavailable"), one("sensor.porch", "unavailable")];
+    const s = await server((req, res) => {
+      if (req.url === "/api/config") return json(res, 200, { version: "2026.12.2", location_name: "Home", state });
+      return json(res, 200, entities);
+    });
+    const cfg = { url: s.url, apiKey: "k", id: "ha" };
+    const first = await getHomeAssistantSnapshot(cfg, { now: 1_000 });
+    expect(first.runningSince).toBe(1_000);
+    expect(haEntityNow("ha", "sensor.garage")).toBe("unavailable");
+    // Starting: its last reading, said as carried.
+    state = "NOT_RUNNING";
+    const starting = await getHomeAssistantSnapshot(cfg, { now: 2_000 });
+    expect(starting).toMatchObject({ held: "starting", carriedFrom: 1_000, state: "NOT_RUNNING" });
+    expect(starting.entities.total).toBe(3);
+    // Not running as itself: how an entity stands now isn't known.
+    expect(haEntityNow("ha", "sensor.garage")).toBeNull();
+    // Running again: its run starts afresh, and what it lists now is known.
+    state = "RUNNING";
+    entities = [one("light.kitchen", "on"), one("sensor.porch", "unknown"), one("button.restart", "unknown")];
+    const again = await getHomeAssistantSnapshot(cfg, { now: 3_000 });
+    expect(again.runningSince).toBe(3_000);
+    expect(again.held).toBeUndefined();
+    expect(haEntityNow("ha", "sensor.garage")).toBe("absent");
+    expect(haEntityNow("ha", "light.kitchen")).toBe("reporting");
+    // Back, but without a value yet: not the same as reporting (#651's review).
+    expect(haEntityNow("ha", "sensor.porch")).toBe("unknown");
+    // A button never pressed reads unknown, and that's how it's meant to be.
+    expect(haEntityNow("ha", "button.restart")).toBe("reporting");
+    expect(haEntityNow("other", "light.kitchen")).toBeNull();
+    // Its integration entries weren't read (no WebSocket here): not known.
+    expect(haListed("ha", "entry-1")).toBeNull();
+    // Without an id (a test before saving), nothing is kept.
+    expect((await getHomeAssistantSnapshot({ url: s.url, apiKey: "k" })).runningSince).toBeUndefined();
+    await s.close();
+  });
+
+  // #651's review: any reading that failed started its run afresh, so a
+  // home whose states read timed out now and then never sent its clears.
+  it("keeps its run across a reading that failed, and starts it afresh after a long gap", async () => {
+    forgetHaReadings();
+    let fail = false;
+    let state = "RUNNING";
+    const s = await server((req, res) => {
+      if (fail) return json(res, 500, { message: "500: Internal Server Error" });
+      if (req.url === "/api/config") return json(res, 200, { version: "2026.12.2", location_name: "Home", state });
+      return json(res, 200, [{ entity_id: "light.kitchen", state: "on", attributes: {}, last_changed: "2026-12-16T10:00:00+00:00" }]);
+    });
+    const cfg = { url: s.url, apiKey: "k", id: "ha" };
+    const read = async (at: number, failing = false) => {
+      fail = failing;
+      if (failing) return getHomeAssistantSnapshot(cfg, { now: at }).then(() => "read", () => "failed");
+      return (await getHomeAssistantSnapshot(cfg, { now: at })).runningSince;
+    };
+    const MIN = 60_000;
+    expect(await read(0)).toBe(0);
+    expect(await read(MIN, true)).toBe("failed");
+    expect(await read(2 * MIN)).toBe(0);
+    // Unread for longer than a clear waits: it may have restarted unseen.
+    expect(await read(3 * MIN, true)).toBe("failed");
+    expect(await read(2 * MIN + HA_GONE_AFTER_MS + 1)).toBe(2 * MIN + HA_GONE_AFTER_MS + 1);
+    // Seen starting: afresh.
+    state = "NOT_RUNNING";
+    await read(10 * MIN);
+    state = "RUNNING";
+    expect(await read(11 * MIN)).toBe(11 * MIN);
+    await s.close();
+  });
+
+  // #651's review: a restart between two readings, its server down for one
+  // of them, is a start, though no reading saw it starting.
+  it("takes only a refused or dropped connection for its server down, not a failure on CtrlCenter's side", () => {
+    for (const m of ["Connection refused", "Connection dropped", "Connection closed"]) expect(wasDown(new ServiceError(m)), m).toBe(true);
+    for (const m of ["Name not found", "Timed out", "Couldn't connect", "Certificate not trusted", "HTTP 502", "Network unreachable"])
+      expect(wasDown(new ServiceError(m)), m).toBe(false);
+  });
+
+  it("starts its run afresh after a reading its server dropped, and not after one that answered an error", async () => {
+    forgetHaReadings();
+    let down = false;
+    const s = await server((req, res) => {
+      if (down) return void req.socket.destroy();
+      if (req.url === "/api/config") return json(res, 200, { version: "2026.12.2", location_name: "Home", state: "RUNNING" });
+      return json(res, 200, []);
+    });
+    const cfg = { url: s.url, apiKey: "k", id: "ha" };
+    const MIN = 60_000;
+    expect((await getHomeAssistantSnapshot(cfg, { now: 0 })).runningSince).toBe(0);
+    down = true;
+    await expect(getHomeAssistantSnapshot(cfg, { now: MIN })).rejects.toThrow();
+    down = false;
+    expect((await getHomeAssistantSnapshot(cfg, { now: 2 * MIN })).runningSince).toBe(2 * MIN);
+    await s.close();
+  });
+
+  // #651's review: a component that failed to load isn't among the loaded
+  // ones whose titles Home Assistant gives unasked, and read "Zwave js".
+  it("asks by name for the titles of the integrations it hadn't loaded", async () => {
+    const asked: string[] = [];
+    const s = await server(
+      (req, res) => {
+        if (req.url === "/api/config") return json(res, 200, { version: "2026.12.2", location_name: "Home", state: "RUNNING" });
+        return json(res, 200, [state("light.kitchen", "on")]);
+      },
+      (req, socket) => {
+        const ws = acceptWebSocket(req, socket, (text: string, ws: { send: (t: string) => void }) => {
+          const m = JSON.parse(text);
+          const ok = (result: unknown) => ws.send(JSON.stringify({ id: m.id, type: "result", success: true, result }));
+          if (m.type === "auth") return ws.send(JSON.stringify({ type: "auth_ok", ha_version: "2026.12.2" }));
+          if (m.type === "repairs/list_issues") return ok({ issues: [{ domain: "mqtt", issue_id: "x", translation_key: "broker_gone", severity: "error" }] });
+          if (m.type === "config_entries/get")
+            return ok([
+              { entry_id: "z", domain: "zwave_js", title: "Z-Wave JS", state: "setup_error", reason: "Requirements for zwave_js not found", disabled_by: null },
+              { entry_id: "h", domain: "hue", title: "Bridge", state: "setup_retry", disabled_by: null },
+              { entry_id: "l", domain: "light", title: "Light", state: "loaded", disabled_by: null },
+            ]);
+          if (m.type === "frontend/get_translations") {
+            if (m.category === "title") asked.push(m.integration ? m.integration.join(", ") : "loaded");
+            const all: Record<string, string> = { "component.zwave_js.title": "Z-Wave", "component.mqtt.title": "MQTT", "component.hue.title": "Philips Hue", "component.light.title": "Light" };
+            const loaded = ["hue", "light"];
+            const wanted: string[] = m.category === "title" ? (m.integration ?? loaded) : [];
+            return ok({ resources: Object.fromEntries(Object.entries(all).filter(([k]) => wanted.includes(k.split(".")[1]))) });
+          }
+          ok([]);
+        });
+        ws?.send(JSON.stringify({ type: "auth_required", ha_version: "2026.12.2" }));
+      }
+    );
+    const snap = await getHomeAssistantSnapshot({ url: s.url, apiKey: "k" });
+    // Only those it hadn't named, the repairs' and the troubled entries'.
+    expect(asked).toEqual(["loaded", "mqtt, zwave_js"]);
+    expect(snap.integrations.troubled.map((e) => e.name)).toEqual(["Z-Wave JS (Z-Wave)", "Bridge (Philips Hue)"]);
+    expect(snap.repairs.map((r) => r.integration)).toEqual(["MQTT"]);
+    await s.close();
+  });
+
+  // #651's review: what was kept of one Home Assistant stood for another
+  // once an integration was pointed at it, or given another token.
+  it("drops what it kept of a Home Assistant once the integration is repointed", async () => {
+    forgetHaReadings();
+    const one = (id: string, s: string) => ({ entity_id: id, state: s, attributes: {}, last_changed: "2026-12-16T10:00:00+00:00" });
+    const serve = (state: () => string, entities: unknown[]) =>
+      server((req, res) => (req.url === "/api/config" ? json(res, 200, { version: "2026.12.2", location_name: "Home", state: state() }) : json(res, 200, entities)));
+    let state = "RUNNING";
+    const a = await serve(() => state, [one("light.kitchen", "on"), one("sensor.garage", "unavailable")]);
+    const b = await serve(() => state, [one("light.hall", "on")]);
+    await getHomeAssistantSnapshot({ url: a.url, apiKey: "k", id: "ha" }, { now: 1_000 });
+    expect(haEntityNow("ha", "sensor.garage")).toBe("unavailable");
+    // Another token for the same address: its run starts afresh.
+    const token = await getHomeAssistantSnapshot({ url: a.url, apiKey: "k2", id: "ha" }, { now: 2_000 });
+    expect(token.runningSince).toBe(2_000);
+    // Another address, starting: nothing of the first is carried.
+    state = "NOT_RUNNING";
+    const starting = await getHomeAssistantSnapshot({ url: b.url, apiKey: "k2", id: "ha" }, { now: 3_000 });
+    expect(starting.held).toBe("starting");
+    expect(starting.carriedFrom).toBeUndefined();
+    expect(starting.entities.total).toBe(0);
+    expect(haEntityNow("ha", "sensor.garage")).toBeNull();
+    state = "RUNNING";
+    await getHomeAssistantSnapshot({ url: b.url, apiKey: "k2", id: "ha" }, { now: 4_000 });
+    expect(haEntityNow("ha", "sensor.garage")).toBe("absent");
+    expect(haEntityNow("ha", "light.hall")).toBe("reporting");
+    await a.close();
+    await b.close();
   });
 });

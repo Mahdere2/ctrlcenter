@@ -30,6 +30,8 @@ import { UNRAID_DISK_CAP, type UnraidDiskKind } from "./services/unraid";
 import { PROXMOX_HA_CAP } from "./services/proxmox";
 import { PROXMOX_FULL_CLEARS, backupOf, guestName, storageFull, storageName } from "./services/proxmox-health";
 import { entryIssue } from "./services/homeassistant-health";
+import { HA_GONE_AFTER_MS, haEntityNow, haListed } from "./services/homeassistant";
+import { serviceTrouble } from "./service-errors";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
 import { activeChannels } from "./alert-channels";
@@ -46,17 +48,28 @@ import { log, errorReason } from "./log";
 // either way. `fact` is the item as a row of the alert's report (#534):
 // what it is, and how it stands. A problem that is all message (a health
 // check's, an alert's) has none.
-export type ItemReading = { bad: boolean; text: string; fact?: ReportFact } | "hold";
+// `rank` orders the items of one message, the worst first (a critical repair
+// before a warning, #651's try-out); none ranks as 0.
+export type ItemReading = { bad: boolean; text: string; fact?: ReportFact; rank?: number } | "hold";
 
 // What one condition reads in one snapshot: each item it can see, by a key
 // that stays the same while the item does (a pool's name, a TrueNAS alert's
 // id). `gone` is what the clearing says for an item warned about that's no
-// longer there: a TrueNAS alert that went away was resolved. Null when that
-// only means the item was removed (a pool exported, an app deleted), which
-// drops its warning quietly.
+// longer there, given what its warning said and its key: a TrueNAS alert
+// that went away was resolved. Null, or a `gone` that answers null, when
+// that only means the item was removed (a pool exported, an app deleted),
+// which drops its warning quietly.
 export type ConditionReading = {
   items: Map<string, ItemReading>;
-  gone: ((warned: string) => string) | null;
+  gone: ((warned: string, item?: string) => string | null) | null;
+  // How long an item warned about has to stay gone before it clears, where
+  // a reading or two without it says little (Home Assistant's repairs,
+  // raised again as its integrations set up after a restart, #651), and
+  // the earliest that wait may count from: when the service was last seen
+  // running as itself again. Gone before it restarted, or before it went
+  // unread for longer than the wait, the wait starts once it's back.
+  goneAfterMs?: number;
+  goneFrom?: number;
   // What each of `gone`'s clearings opens with ("archived in Unraid: "),
   // said once where several are merged into one message.
   goneLead?: string;
@@ -76,7 +89,10 @@ export type ConditionReading = {
 // What a reader can ask beyond the snapshot.
 export type ReaderContext = {
   // The integration as it is set up, for a condition's own options.
-  integration: Pick<Integration, "type" | "alertAfter">;
+  integration: Pick<Integration, "type" | "alertAfter"> & { id?: string };
+  // When the reading is taken, for a condition that minds how long ago
+  // something began.
+  now?: number;
   // Whether an item was read as fine before, or has a problem on the books
   // already. A condition about something that stops (a container, a device)
   // asks, so what was never seen running isn't announced as having stopped:
@@ -369,31 +385,72 @@ const PROXMOX_READERS: Record<string, Reader<ServiceSnapshotMap["proxmox"]>> = {
 
 // A Home Assistant's conditions (#651), each read from its card's
 // snapshot. Each is sent for what's there when its switch goes on: a repair
-// waiting, a notification showing, an entity long unavailable.
+// waiting, a notification showing, an entity long unavailable, Home
+// Assistant in recovery mode.
 // A notification gone may have been dismissed, or dropped by a restart of
 // Home Assistant, which keeps none across one: there's no telling which.
 const NOT_SHOWN = "no longer shown in Home Assistant (dismissed, or Home Assistant restarted): ";
-// A repair gone was fixed, or ignored on its Repairs page.
-const NOT_A_REPAIR = "no longer on Home Assistant's Repairs page (fixed, or ignored): ";
-const UNAVAILABLE = " is unavailable";
+// A repair gone may have been fixed, ignored, or not raised again yet.
+const NOT_A_REPAIR = "no longer on Home Assistant's Repairs page: ";
 const SEVERITY_WORDS = { critical: "Critical", error: "Error", warning: "Warning" } as const;
+// Home Assistant's alerts (#651) each say what they are: "Repair
+// (critical): …", "Notification: …", "Shed hub (Try tools) didn't set up".
+const SEVERITY_RANK = { critical: 0, error: 1, warning: 2 } as const;
+const REPAIR = /^Repair \((?:critical|error|warning)\): /;
+const NOTIFICATION = "Notification: ";
 // How much of a notification's message its alert's text carries.
 const NOTICE_SAID = 160;
 const clipped = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+const UNAVAILABLE = " is unavailable";
+// A clear waits until what it's about has stayed gone this long: longer
+// straight after Home Assistant has started, when its integrations raise
+// their repairs again, and its entities come and go, as they set up.
+const GONE_AFTER_MS = HA_GONE_AFTER_MS;
+const GONE_AFTER_START_MS = 15 * 60_000;
+const goneAfter = (d: ServiceSnapshotMap["homeassistant"], ctx?: ReaderContext) =>
+  d.runningSince !== undefined && ctx?.now !== undefined && ctx.now - d.runningSince < GONE_AFTER_START_MS ? GONE_AFTER_START_MS : GONE_AFTER_MS;
+// What the latest reading listed, by the integration's id: whether one gone
+// was removed from Home Assistant, or is back to normal.
+const entryNow = (ctx: ReaderContext | undefined, id: string | undefined) => (ctx?.integration.id && id !== undefined ? haListed(ctx.integration.id, id) : null);
+const entityNow = (ctx: ReaderContext | undefined, id: string | undefined) => (ctx?.integration.id && id !== undefined ? haEntityNow(ctx.integration.id, id) : null);
+// What's held while Home Assistant isn't running as itself, in an alert's words.
+const NOT_RUNNING: Partial<Record<NonNullable<ServiceSnapshotMap["homeassistant"]["held"]>, { text: string; value: string }>> = {
+  recovery: { text: "Home Assistant is in recovery mode: its configuration didn't load, so nothing in the home runs or is watched", value: "Recovery mode" },
+  safe: { text: "Home Assistant is in safe mode, without its custom integrations: what they run isn't running or watched", value: "Safe mode" },
+};
+
 const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = {
+  // Whether it runs as itself: recovery or safe mode is a problem, starting
+  // or stopping is neither, and a token it turns down is read apart
+  // (HA_FAILURE_READERS), as no snapshot comes of it.
+  running: (d, ctx) => {
+    const held = d.held ? NOT_RUNNING[d.held] : undefined;
+    const item: ItemReading = held
+      ? { bad: true, text: held.text, fact: { label: "Home Assistant", value: held.value } }
+      : d.held
+        ? "hold"
+        : { bad: false, text: "Home Assistant is running and read normally again", fact: { label: "Home Assistant", value: "Running" } };
+    return { items: new Map([["running", item]]), gone: null, holdMs: (ctx ? alertAfterMinutes(ctx.integration, "running") : 0) * 60_000 };
+  },
   // Each issue on its Repairs page, by its integration and id, sent at the
-  // first reading that sees it: one fixed or ignored is gone. Past the ones
-  // listed, one not listed may only have been crowded out. Its report says
-  // whose it is and how severe, as Unraid's disks' and TrueNAS's pools' do.
-  repair: (d) =>
-    d.unread?.includes("repairs")
+  // first reading that sees it, the worst first: one gone is over once it
+  // has stayed gone. Past the ones listed, one not listed may only have been
+  // crowded out. Its report says whose it is and how severe.
+  repair: (d, ctx) =>
+    d.held || d.unread?.includes("repairs")
       ? null
       : {
           items: new Map(
-            d.repairs.map((r): [string, ItemReading] => [r.id, { bad: true, text: r.title, fact: { label: r.integration, value: SEVERITY_WORDS[r.severity] } }])
+            d.repairs.map((r): [string, ItemReading] => [
+              r.id,
+              { bad: true, text: `Repair (${r.severity}): ${r.title}`, fact: { label: r.integration, value: SEVERITY_WORDS[r.severity] }, rank: SEVERITY_RANK[r.severity] },
+            ])
           ),
-          gone: (warned) => `${NOT_A_REPAIR}${warned}`,
+          // It doesn't say why: fixed, ignored, or not raised again yet.
+          gone: (warned) => `${NOT_A_REPAIR}${warned.replace(REPAIR, "")}`,
           goneLead: NOT_A_REPAIR,
+          goneAfterMs: goneAfter(d, ctx),
+          goneFrom: d.runningSince,
           atOnce: true,
           ...(d.repairs.length < d.repairCounts.red + d.repairCounts.amber ? { unread: () => true } : {}),
         },
@@ -401,48 +458,102 @@ const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = 
   // sees it: its title and its message, cut to fit a title, which is all a
   // channel without the report's rows sends (#651's review), and its whole
   // message as the report's row.
-  notification: (d) =>
-    d.unread?.includes("notifications")
+  notification: (d, ctx) =>
+    d.held || d.unread?.includes("notifications")
       ? null
       : {
           items: new Map(
             d.notifications.map((n): [string, ItemReading] => [
               n.id,
-              { bad: true, text: n.message ? `${n.title}: ${clipped(n.message, NOTICE_SAID)}` : n.title, fact: { label: n.title, value: n.message || "Shown in Home Assistant" } },
+              {
+                bad: true,
+                text: `${NOTIFICATION}${n.title}${n.message ? `${/[.!?]$/.test(n.title) ? "" : "."} ${clipped(n.message, NOTICE_SAID)}` : ""}`,
+                fact: { label: n.title, value: n.message || "Shown in Home Assistant" },
+              },
             ])
           ),
-          gone: (warned) => `${NOT_SHOWN}${warned}`,
+          gone: (warned) => `${NOT_SHOWN}${warned.startsWith(NOTIFICATION) ? warned.slice(NOTIFICATION.length) : warned}`,
           goneLead: NOT_SHOWN,
+          goneAfterMs: goneAfter(d, ctx),
+          goneFrom: d.runningSince,
           atOnce: true,
           ...(d.notifications.length < d.notificationCount ? { unread: () => true } : {}),
         },
   // Each integration that failed to set up or keeps retrying, once it has
-  // for the time set. One set up, or removed, is over. One that couldn't be
+  // for the time set, the failed first. One set up again, or removed, is
+  // over once it has stayed so: said as which. One that couldn't be
   // unloaded is still running: not this.
-  integration: (d, ctx) =>
-    d.unread?.includes("integrations")
+  integration: (d, ctx) => {
+    if (d.held || d.unread?.includes("integrations")) return null;
+    const failing = d.integrations.troubled.filter((e) => e.state !== "unloadFailed");
+    return {
+      items: new Map(
+        failing.map((e): [string, ItemReading] => [
+          e.id,
+          { bad: true, text: entryIssue(e), fact: { label: e.name, value: e.state === "failed" ? "Didn't set up" : "Retrying setup" }, rank: e.state === "failed" ? 0 : 1 },
+        ])
+      ),
+      gone: (warned, item) => {
+        const name = warned.replace(/ (didn't set up|can't set up, and Home Assistant keeps retrying)\b[\s\S]*$/, "");
+        const there = entryNow(ctx, item);
+        return there === false ? `${name} was removed from Home Assistant` : there ? `${name} is no longer failing` : `${name} is no longer failing, or was removed`;
+      },
+      goneAfterMs: goneAfter(d, ctx),
+      goneFrom: d.runningSince,
+      holdMs: (ctx ? alertAfterMinutes(ctx.integration, "integration") : 0) * 60_000,
+      ...(failing.length < d.integrations.failed + d.integrations.retrying ? { unread: () => true } : {}),
+    };
+  },
+  // Each entity unavailable, by its id, once it has been for the time set:
+  // the time runs from the first reading that sees it, so one already
+  // unavailable when the switch goes on waits the whole of it. One that's
+  // available again, or gone from Home Assistant, is over once it has
+  // stayed so, and said as which. While the entities aren't read (Home
+  // Assistant starting, stopping or recovering), nothing.
+  unavailable: (d, ctx) =>
+    d.held || d.unread?.includes("entities")
       ? null
       : {
-          items: new Map(
-            d.integrations.troubled.filter((e) => e.state !== "unloadFailed").map((e): [string, ItemReading] => [
-              e.id,
-              { bad: true, text: entryIssue(e), fact: { label: e.name, value: e.state === "failed" ? "Failed to set up" : "Retrying setup" } },
-            ])
-          ),
-          gone: (warned) => `resolved: ${warned}`,
-          holdMs: (ctx ? alertAfterMinutes(ctx.integration, "integration") : 0) * 60_000,
-          ...(d.integrations.troubled.filter((e) => e.state !== "unloadFailed").length < d.integrations.failed + d.integrations.retrying ? { unread: () => true } : {}),
+          items: new Map(d.unavailable.map((x): [string, ItemReading] => [x.id, { bad: true, text: `${x.name}${UNAVAILABLE}`, fact: { label: x.name, value: "Unavailable" } }])),
+          gone: (warned, item) => {
+            const name = warned.endsWith(UNAVAILABLE) ? warned.slice(0, -UNAVAILABLE.length) : warned;
+            // Unknown isn't available: it hasn't reported a value yet
+            // (#651's review).
+            const now = entityNow(ctx, item);
+            return now === "absent"
+              ? `${name} is no longer in Home Assistant`
+              : now === "reporting"
+                ? `${name} is available again`
+                : now === "unknown"
+                  ? `${name} is no longer unavailable, but hasn't reported a value yet`
+                  : `${name} is no longer listed as unavailable`;
+          },
+          goneAfterMs: goneAfter(d, ctx),
+          goneFrom: d.runningSince,
+          holdMs: (ctx ? alertAfterMinutes(ctx.integration, "unavailable") : 0) * 60_000,
+          ...(d.unavailable.length < d.entities.unavailable ? { unread: () => true } : {}),
         },
-  // Each entity unavailable, by its id, once it has been for the time set.
-  // One that reports again, or is removed, is over. While the entities
-  // aren't read (Home Assistant starting, stopping or recovering), nothing.
-  unavailable: (d, ctx) => d.unread?.includes("entities") ? null : ({
-    items: new Map(d.unavailable.map((x): [string, ItemReading] => [x.id, { bad: true, text: `${x.name}${UNAVAILABLE}`, fact: { label: x.name, value: "Unavailable" } }])),
-    gone: (warned) => `${warned.endsWith(UNAVAILABLE) ? warned.slice(0, -UNAVAILABLE.length) : warned} is no longer unavailable`,
-    holdMs: (ctx ? alertAfterMinutes(ctx.integration, "unavailable") : 0) * 60_000,
-    ...(d.unavailable.length < d.entities.unavailable ? { unread: () => true } : {}),
-  }),
 };
+
+// What a condition reads of a reading that failed, where it's one of its
+// own: Home Assistant's own condition hears a token it turned down, or an
+// answer CtrlCenter can't read, both of which leave nothing in the home
+// watched. Every other condition reads nothing of a failure, and one that
+// can't be reached at all is for its app's uptime check to say.
+type FailureReader = (error: string, ctx: ReaderContext) => ConditionReading | null;
+const HA_FAILURE_READERS: Record<string, FailureReader> = {
+  running: (error, ctx) => {
+    const trouble = serviceTrouble(error);
+    if (trouble === "unreachable") return null;
+    const text =
+      trouble === "refused"
+        ? "Home Assistant turned CtrlCenter's token down, so nothing in the home is watched: make a new long-lived token in Home Assistant, on your profile's Security tab, and save it in CtrlCenter"
+        : `CtrlCenter can't read Home Assistant, so nothing in the home is watched: ${error}`;
+    const item: ItemReading = { bad: true, text, fact: { label: "Home Assistant", value: trouble === "refused" ? "Turned the token down" : "Can't be read" } };
+    return { items: new Map([["running", item]]), gone: null, holdMs: alertAfterMinutes(ctx.integration, "running") * 60_000 };
+  },
+};
+const FAILURE_READERS: { [K in ServiceId]?: Record<string, FailureReader> } = { homeassistant: HA_FAILURE_READERS };
 
 export const CONDITION_READERS: Readers = {
   ...(Object.fromEntries(LITE_IDS.filter((id) => SERVICE_META[id].alertConditions).map((id) => [id, { [LITE_HEALTH_CONDITION]: liteHealth } as Record<string, Reader<LiteSnapshot>>])) as {
@@ -636,7 +747,9 @@ function readCondition(e: MonitorEntry, condition: string, ctx: ReaderContext): 
 // needs), and what the last one said, for the clearing of an item that
 // goes away. `since` is when this run of readings began, kept for a
 // condition about time.
-export type HealthState = { warned: boolean; streak: number; text: string; since?: number };
+// `goneSince` is when an item warned about was first read gone, for a
+// condition that waits before it clears (`goneAfterMs`).
+export type HealthState = { warned: boolean; streak: number; text: string; since?: number; goneSince?: number };
 // `facts` are the report's rows (#534): the item's own, or, for one message
 // about several, each of theirs. `headline` is set on a merged one alone.
 export type HealthEvent = {
@@ -649,6 +762,8 @@ export type HealthEvent = {
   headline?: string;
   // What its detail opens with, where its reading says (`goneLead`).
   lead?: string;
+  // Its item's rank, the worst first in one message.
+  rank?: number;
 };
 export type HealthReading = { integration: string; condition: string; reading: ConditionReading };
 
@@ -682,7 +797,7 @@ export function evaluateHealth(
         const since = cur?.since ?? now;
         const warned = cur?.warned === true || (streak >= need && now - since >= holdMs);
         if (warned && !cur?.warned)
-          events.push({ key, integration, condition, type: "warning", detail: r.text, ...(r.fact ? { facts: [r.fact] } : {}) });
+          events.push({ key, integration, condition, type: "warning", detail: r.text, ...(r.fact ? { facts: [r.fact] } : {}), ...(r.rank !== undefined ? { rank: r.rank } : {}) });
         next.set(key, { warned, streak, text: r.text.slice(0, TEXT_MAX), ...(holdMs > 0 ? { since } : {}) });
       } else if (cur) {
         if (cur.warned)
@@ -693,8 +808,19 @@ export function evaluateHealth(
     for (const [key, cur] of next) {
       const item = key.slice(prefix.length);
       if (!key.startsWith(prefix) || reading.items.has(item) || reading.unread?.(item)) continue;
-      if (cur.warned && reading.gone)
-        events.push({ key, integration, condition, type: "cleared", detail: reading.gone(cur.text), ...(reading.goneLead ? { lead: reading.goneLead } : {}) });
+      // Gone, but not for long enough yet: kept, and cleared only once it
+      // has stayed gone. Seen again, its run starts afresh (above).
+      const wait = Math.max(0, reading.goneAfterMs ?? 0);
+      if (cur.warned && wait > 0) {
+        const goneSince = cur.goneSince ?? now;
+        const from = Math.max(goneSince, reading.goneFrom ?? goneSince);
+        if (cur.goneSince === undefined || now - from < wait) {
+          next.set(key, { ...cur, goneSince });
+          continue;
+        }
+      }
+      const said = cur.warned && reading.gone ? reading.gone(cur.text, item) : null;
+      if (said) events.push({ key, integration, condition, type: "cleared", detail: said, ...(reading.goneLead && said.startsWith(reading.goneLead) ? { lead: reading.goneLead } : {}) });
       next.delete(key);
     }
   }
@@ -708,14 +834,16 @@ const MERGE_LISTED = 20;
 
 // One message for what one reading found under one condition: a switch that
 // drops takes every access point behind it, and that is one piece of news,
-// not ten. Events come out in the order their first one was found.
+// not ten. Events come out in the order their first one was found; within
+// one, the worst first, so what's named isn't the least of it.
 export function mergeEvents(events: HealthEvent[]): HealthEvent[] {
   const groups = new Map<string, HealthEvent[]>();
   for (const e of events) {
     const group = `${e.integration}|${e.condition}|${e.type}`;
     groups.set(group, [...(groups.get(group) ?? []), e]);
   }
-  return [...groups.values()].map((group) => {
+  return [...groups.values()].map((found) => {
+    const group = found.map((e, i) => ({ e, i })).sort((a, b) => (a.e.rank ?? 0) - (b.e.rank ?? 0) || a.i - b.i).map(({ e }) => e);
     if (group.length === 1) return group[0];
     // What every one of them opens with, said once: "archived in Unraid:
     // A; B", not before each.
@@ -757,7 +885,8 @@ function isHealthState(v: unknown): v is HealthState {
     Number.isInteger(h.streak) &&
     h.streak >= 0 &&
     typeof h.text === "string" &&
-    (h.since === undefined || (typeof h.since === "number" && Number.isFinite(h.since)))
+    (h.since === undefined || (typeof h.since === "number" && Number.isFinite(h.since))) &&
+    (h.goneSince === undefined || (typeof h.goneSince === "number" && Number.isFinite(h.goneSince)))
   );
 }
 
@@ -857,7 +986,21 @@ export async function checkIntegrationAlerts(
   for (const e of snapshot) {
     const conditions = watched.get(e.id);
     const integration = byId.get(e.id);
-    if (!conditions || !integration || !e.data || e.error !== null || e.at === null || e.at <= (counted.get(e.id) ?? 0)) continue;
+    if (!conditions || !integration || e.at === null || e.at <= (counted.get(e.id) ?? 0)) continue;
+    // A reading that failed is read only by a condition about failing (Home
+    // Assistant's own, #651); every other keeps its items as they were.
+    if (e.error !== null) {
+      const failing = FAILURE_READERS[e.type];
+      if (!failing) continue;
+      counted.set(e.id, e.at);
+      entries.set(e.id, e);
+      for (const condition of conditions) {
+        const reading = failing[condition]?.(e.error, { integration, known: () => true, now });
+        if (reading) readings.push({ integration: e.id, condition, reading });
+      }
+      continue;
+    }
+    if (!e.data) continue;
     counted.set(e.id, e.at);
     entries.set(e.id, e);
     for (const condition of conditions) {
@@ -867,6 +1010,7 @@ export async function checkIntegrationAlerts(
       const prefix = healthKey(e.id, condition, "");
       const reading = readCondition(e, condition, {
         integration,
+        now,
         known: (item) => seen.has(prefix + item) || prev.has(prefix + item),
         ...(load ? { detail: await load(integration, e.data) } : {}),
       });

@@ -16,7 +16,7 @@ const snap = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
   recoveryMode: false,
   safeMode: false,
   entities: { total: 1234, unavailable: 0, unknown: 0 },
-  domains: [{ domain: "light", count: 20 }],
+  domains: [{ domain: "light", name: "", count: 20 }],
   unavailable: [],
   unknown: [],
   automations: { total: 14, on: 12, unavailable: 0 },
@@ -34,7 +34,12 @@ const snap = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
 });
 const repair = (severity: HaRepair["severity"], title: string): HaRepair => ({ id: `x/${title}`, domain: "x", integration: "X", severity, title, at: null, breaksIn: null });
 const notice = (title: string): HaNotification => ({ id: title, title, message: "", at: null });
-const entry = (name: string, state: HaEntry["state"]): HaEntry => ({ id: name, domain: "x", integration: name.split(":")[0], name, state, reason: "" });
+// "Philips Hue: Bridge" is the Bridge entry of Philips Hue, named as Home
+// Assistant's own pages name it: "Bridge (Philips Hue)".
+const entry = (said: string, state: HaEntry["state"]): HaEntry => {
+  const [integration, title = ""] = said.split(": ");
+  return { id: said, domain: "x", integration, entry: title, name: title ? `${title} (${integration})` : integration, state, reason: "" };
+};
 const ha = (data: HomeAssistantSnapshot): MonitorEntry =>
   ({ id: "ha", type: "homeassistant", label: "Home Assistant", configured: true, enabled: true, urlSet: true, actionsAllowed: false, data, error: null, at: NOW }) as MonitorEntry;
 
@@ -62,11 +67,47 @@ describe("Home Assistant's card", () => {
       }),
       NOW
     );
-    expect(g).toMatchObject({ alert: true, calm: true, trouble: "Philips Hue: Bridge failed to set up" });
-    // Each worded to fit, never cut: the repair's title doesn't, so it's
-    // said in fewer words, and the page has it whole.
-    expect(g.lines).toEqual(["Philips Hue didn't set up", "A repair needs fixing", "1 repair to look at"]);
+    expect(g).toMatchObject({ alert: true, calm: true, trouble: "Bridge (Philips Hue) didn't set up" });
+    // The worst first, a repair at error before an integration, each worded
+    // to fit, never cut: the repair's title doesn't, so it's said in fewer
+    // words, and the page has it whole. The entry named, as the page names
+    // it, and the warning counted as what it is.
+    expect(g.lines).toEqual(["A repair needs fixing", "Bridge didn't set up", "1 repair at warning"]);
     for (const l of g.lines) expect(l.length).toBeLessThanOrEqual(34);
+  });
+
+  // #651's second try-out: "Try tools didn't set up" led over a critical
+  // repair.
+  it("leads with a critical repair, then one at error, then an integration that didn't set up", () => {
+    const g = GLANCES.homeassistant(
+      snap({
+        repairs: [repair("critical", "Z-Wave needs a firmware update"), repair("error", "X"), repair("error", "Y")],
+        repairCounts: { red: 3, amber: 0 },
+        integrations: { total: 30, failed: 1, retrying: 0, unloadFailed: 0, troubled: [entry("Try tools: Shed hub", "failed")] },
+      }),
+      NOW
+    );
+    expect(g.lines).toEqual(["1 critical repair", "2 repairs at error", "Shed hub didn't set up"]);
+    const one = GLANCES.homeassistant(snap({ repairs: [repair("critical", "Z-Wave needs updating")], repairCounts: { red: 1, amber: 0 } }), NOW);
+    expect(one.lines[0]).toBe("Z-Wave needs updating");
+  });
+
+  // #651's review: past the list's cap, the repairs at error were counted
+  // as every red one listed, less the critical ones listed.
+  it("counts the red repairs from them all, not the ones listed", () => {
+    const listed = [...Array.from({ length: 60 }, (_, i) => repair("critical", `C${i}`)), ...Array.from({ length: 40 }, (_, i) => repair("error", `E${i}`))];
+    const g = GLANCES.homeassistant(snap({ repairs: listed, repairCounts: { red: 130, amber: 0, critical: 60 } }), NOW);
+    expect(g.lines.slice(0, 2)).toEqual(["60 critical repairs", "70 repairs at error"]);
+  });
+
+  // #651's second try-out: while it restarted, the card's dot went green
+  // though its last reading had a repair at error.
+  it("keeps its last reading's colour while Home Assistant restarts, and says so", () => {
+    const d = snap({ held: "starting", carriedFrom: NOW - 60_000, repairs: [repair("error", "X")], repairCounts: { red: 1, amber: 0 } });
+    const g = GLANCES.homeassistant(d, NOW);
+    expect(g).toMatchObject({ alert: true, lines: ["Starting: its last reading", "X", "All entities available"] });
+    expect(integrationTrouble(ha(d), NOW).map((t) => t.tone)).toEqual(["down"]);
+    expect(PUBLIC_GLANCES.homeassistant(d, NOW).lines[0]).toBe("Starting");
   });
 
   it("isn't red for what's worth a look, or for what's only counted", () => {
@@ -84,7 +125,7 @@ describe("Home Assistant's card", () => {
       NOW
     );
     expect(g.alert).toBe(false);
-    expect(g.lines).toEqual(["1 repair to look at", "2 notifications", "Sonos is retrying setup"]);
+    expect(g.lines).toEqual(["1 repair at warning", "2 notifications", "Living room is retrying setup"]);
     const counted = GLANCES.homeassistant(snap({ entities: { total: 1234, unavailable: 4, unknown: 2 }, updateCount: 3, lowBatteries: 2 }), NOW);
     expect(counted.alert).toBe(false);
     expect(counted.lines).toEqual(["4 entities unavailable", "12 of 14 automations on", "3 updates ready"]);
@@ -176,7 +217,7 @@ describe("Home Assistant on the deck", () => {
     expect(worthALook(ha(snap({ entities: { total: 10, unavailable: 5, unknown: 1 }, updateCount: 4, lowBatteries: 3 })), NOW)).toBe(false);
     const failed = deckTrouble([ha(snap({ integrations: { total: 3, failed: 1, retrying: 0, unloadFailed: 0, troubled: [entry("Philips Hue", "failed")] } }))], NOW);
     expect(failed.fixing).toEqual(["Home Assistant"]);
-    expect(failed.problems).toEqual([expect.objectContaining({ tone: "down", message: "Philips Hue failed to set up", source: "Home Assistant" })]);
+    expect(failed.problems).toEqual([expect.objectContaining({ tone: "down", message: "Philips Hue didn't set up", source: "Home Assistant" })]);
   });
 
   // A proxy that doesn't pass /api/websocket on leaves the repairs, the

@@ -17,13 +17,13 @@ const data = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
   safeMode: false,
   entities: { total: 155, unavailable: 2, unknown: 1 },
   domains: [
-    { domain: "sensor", count: 90 },
-    { domain: "light", count: 18 },
-    { domain: "automation", count: 12 },
-    { domain: "switch", count: 6 },
-    { domain: "binary_sensor", count: 12 },
-    { domain: "update", count: 5 },
-    { domain: "person", count: 2 },
+    { domain: "sensor", name: "", count: 90 },
+    { domain: "light", name: "", count: 18 },
+    { domain: "automation", name: "", count: 12 },
+    { domain: "switch", name: "", count: 6 },
+    { domain: "binary_sensor", name: "", count: 12 },
+    { domain: "update", name: "", count: 5 },
+    { domain: "person", name: "", count: 2 },
   ],
   unavailable: [
     { id: "binary_sensor.garage_door_tilt", name: "Garage door tilt sensor", state: "unavailable", since: null },
@@ -47,7 +47,7 @@ const data = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
   repairCounts: { red: 1, amber: 1 },
   notifications: [{ id: "leak", title: "Water leak in the laundry room", message: "Check under the washing machine.", at: null }],
   notificationCount: 1,
-  integrations: { total: 16, failed: 0, retrying: 1, unloadFailed: 0, troubled: [{ id: "s", domain: "sonos", integration: "Sonos", name: "Sonos: Living room", state: "retrying", reason: "Unable to connect to 192.168.1.40" }] },
+  integrations: { total: 16, failed: 0, retrying: 1, unloadFailed: 0, troubled: [{ id: "s", domain: "sonos", integration: "Sonos", entry: "", name: "Sonos: Living room", state: "retrying", reason: "Unable to connect to 192.168.1.40" }] },
   ...over,
 });
 
@@ -103,7 +103,7 @@ describe("HomeAssistantDetail (#651)", () => {
 
   it("lists an integration that couldn't be unloaded as still running, not failed", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
-    mount(data({ integrations: { total: 16, failed: 0, retrying: 0, unloadFailed: 1, troubled: [{ id: "u", domain: "sun", integration: "Sun", name: "Sun", state: "unloadFailed", reason: "" }] } }));
+    mount(data({ integrations: { total: 16, failed: 0, retrying: 0, unloadFailed: 1, troubled: [{ id: "u", domain: "sun", integration: "Sun", entry: "", name: "Sun", state: "unloadFailed", reason: "" }] } }));
     const integrations = within(section("Integrations"));
     expect(integrations.getByText("Couldn't unload")).toBeTruthy();
     expect(integrations.getByText("Still running: restart Home Assistant to reload it")).toBeTruthy();
@@ -153,8 +153,10 @@ describe("HomeAssistantDetail (#651)", () => {
       })
     );
     expect(screen.getByText("Recovery mode")).toBeTruthy();
-    expect(within(section("Needs a look")).getByText("Home Assistant is in recovery mode: its configuration didn't load")).toBeTruthy();
-    expect(within(section("Not read for now")).getByText(/its integrations and entities aren't running\. Its repairs, notifications, integrations and entities, and their alerts, wait until then\./)).toBeTruthy();
+    // Its subline doesn't say it again (#651's second try-out).
+    expect(screen.getByText("Its configuration didn't load")).toBeTruthy();
+    expect(within(section("Problems")).getByText("Home Assistant is in recovery mode: its configuration didn't load")).toBeTruthy();
+    expect(within(section("Not read for now")).getByText(/its integrations and entities aren't running\. Its repairs, notifications, integrations and entities, and their alerts, wait until it's running normally again\./)).toBeTruthy();
     // Nothing said of what it can't know.
     for (const words of [/set up\./, "None yet", "None waiting", "All available"]) expect(screen.queryByText(words)).toBeNull();
   });
@@ -167,7 +169,7 @@ describe("HomeAssistantDetail (#651)", () => {
           { id: "automation.morning_blinds", name: "Morning blinds", state: "unavailable", since: null },
           { id: "automation.away", name: "Away mode", state: "off", since: null },
         ],
-        domains: Array.from({ length: 14 }, (_, i) => ({ domain: i === 0 ? "binary_sensor" : `domain${i}`, count: 20 - i })),
+        domains: Array.from({ length: 14 }, (_, i) => ({ domain: i === 0 ? "binary_sensor" : `domain${i}`, name: i === 1 ? "To-do list" : "", count: 20 - i })),
       })
     );
     const automations = within(section("Automations off"));
@@ -207,5 +209,31 @@ describe("HomeAssistantDetail (#651)", () => {
     expect(notices.getByText(long)).toBeTruthy();
     await userEvent.setup().click(notices.getByRole("button", { name: "Show all 14" }));
     expect(notices.getAllByText(/^Notice \d+$/)).toHaveLength(14);
+  });
+  // #651's second try-out.
+  it("says what it shows isn't current: a restart's last reading, or a refresh that failed", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const { rerender } = mount(data({ held: "starting", state: "NOT_RUNNING", carriedFrom: Date.now() - 120_000 }));
+    expect(screen.getByText("Starting")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/^Home Assistant is starting: what follows is its last reading.*It's read again, and its alerts with it, once it's running\.$/);
+    // Its last reading's lists stand, so the page isn't blank.
+    expect(within(section("Repairs")).getByText("Error")).toBeTruthy();
+    rerender(
+      <MonitorIntegrationContext.Provider value="ha">
+        <HomeAssistantDetail data={data()} stale />
+      </MonitorIntegrationContext.Provider>
+    );
+    expect(screen.getByText("Not answering")).toBeTruthy();
+    expect(screen.getByText("Showing its last reading")).toBeTruthy();
+    expect(screen.queryByText("Running")).toBeNull();
+  });
+
+  it("titles its problems as what they are, and its domains by Home Assistant's names", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data({ domains: [{ domain: "todo", name: "To-do list", count: 3 }] }));
+    expect(within(section("Problems")).getByText("Worth a look")).toBeTruthy();
+    const domains = section("Entities by domain");
+    expect(within(domains).getByText("To-do list")).toBeTruthy();
+    expect(within(domains).getByText("155 entities in 1 domain, the largest first.")).toBeTruthy();
   });
 });

@@ -34,7 +34,7 @@ type Health = Pick<HomeAssistantSnapshot, "recoveryMode" | "safeMode" | "integra
 // takes a restart of Home Assistant to load it afresh.
 const why = (e: HaEntry) => (e.reason ? `: ${e.reason.replace(/[\s:.]+$/, "")}` : "");
 export function entryIssue(e: HaEntry): string {
-  if (e.state === "failed") return `${e.name} failed to set up${why(e)}`;
+  if (e.state === "failed") return `${e.name} didn't set up${why(e)}`;
   if (e.state === "retrying") return `${e.name} can't set up, and Home Assistant keeps retrying${why(e)}`;
   return `${e.name} couldn't be unloaded, and is still running: restart Home Assistant to reload it`;
 }
@@ -71,7 +71,7 @@ export function haProblemList(d: Health): HaProblem[] {
   // A card's line names the integration where it fits, and counts where
   // there are several.
   if (nFailed === 1 && failed[0]) {
-    out.push({ says: entryIssue(failed[0]), line: fits(`${failed[0].integration} didn't set up`, "An integration didn't set up"), tone: "down" });
+    out.push({ says: entryIssue(failed[0]), line: fits(`${failed[0].entry || failed[0].integration} didn't set up`, "An integration didn't set up"), tone: "down" });
   } else if (nFailed > 1) {
     out.push({
       says: `${failed[0] ? entryIssue(failed[0]) : "An integration failed to set up"}, and ${counted(nFailed - 1, "more integration", "more integrations")} did too`,
@@ -80,7 +80,7 @@ export function haProblemList(d: Health): HaProblem[] {
     });
   }
   if (nRetrying === 1 && retrying[0]) {
-    out.push({ says: entryIssue(retrying[0]), line: fits(`${retrying[0].integration} is retrying setup`, "An integration is retrying setup"), tone: "warn" });
+    out.push({ says: entryIssue(retrying[0]), line: fits(`${retrying[0].entry || retrying[0].integration} is retrying setup`, "An integration is retrying setup"), tone: "warn" });
   } else if (nRetrying > 1) {
     out.push({
       says: `${retrying[0] ? entryIssue(retrying[0]) : "An integration can't set up"}, and ${counted(nRetrying - 1, "more integration is", "more integrations are")} retrying too`,
@@ -89,7 +89,7 @@ export function haProblemList(d: Health): HaProblem[] {
     });
   }
   if (nStuck === 1 && stuck[0]) {
-    out.push({ says: entryIssue(stuck[0]), line: fits(`${stuck[0].integration} couldn't unload`, "An integration couldn't unload"), tone: "warn" });
+    out.push({ says: entryIssue(stuck[0]), line: fits(`${stuck[0].entry || stuck[0].integration} couldn't unload`, "An integration couldn't unload"), tone: "warn" });
   } else if (nStuck > 1) {
     out.push({
       says: `${grouped(nStuck)} integrations couldn't be unloaded, and are still running: restart Home Assistant to reload them`,
@@ -132,3 +132,34 @@ export const HELD_CARD: Record<NonNullable<HomeAssistantSnapshot["held"]>, { cap
   recovery: { caption: "recovery mode", lines: ["Recovery mode: config didn't load", "Its integrations aren't running"] },
   safe: { caption: "safe mode", lines: ["Safe mode: no custom integrations", "Read once it's back to normal"] },
 };
+
+// What's wrong, the worst first, as a card's lines and the page's first
+// tile say it (#651's try-out): a critical repair, a repair at error, an
+// integration that didn't set up; then what's worth a look, each saying
+// what it counts.
+export function haLead(d: HomeAssistantSnapshot): { line: string; tone: "down" | "warn" }[] {
+  const problems = haProblemList(d);
+  // Counted from them all, not the ones listed (#651's review): past the
+  // list's cap, those at error were undercounted.
+  const critical = d.repairCounts.critical ?? d.repairs.filter((r) => r.severity === "critical").length;
+  const error = d.repairCounts.red - critical;
+  const red: string[] = [];
+  const one = d.repairCounts.red === 1 ? d.repairs.find((r) => r.severity !== "warning") : undefined;
+  if (one) red.push(fits(one.title, one.severity === "critical" ? "A critical repair needs fixing" : "A repair needs fixing"));
+  else {
+    if (critical > 0) red.push(`${counted(critical, "critical repair")}`);
+    if (error > 0) red.push(`${counted(error, "repair")} at error`);
+  }
+  red.push(...problems.filter((p) => p.tone === "down").map((p) => p.line));
+  const amber = [
+    d.repairCounts.amber > 0 ? `${counted(d.repairCounts.amber, "repair")} at warning` : null,
+    // Said as a notification, which its bare title didn't.
+    d.notificationCount === 1 && d.notifications[0]
+      ? fits(`Notification: ${d.notifications[0].title}`, "1 notification")
+      : d.notificationCount > 1
+        ? counted(d.notificationCount, "notification")
+        : null,
+    ...problems.filter((p) => p.tone === "warn").map((p) => p.line),
+  ].filter((x): x is string => x !== null);
+  return [...red.map((line) => ({ line, tone: "down" as const })), ...amber.map((line) => ({ line, tone: "warn" as const }))];
+}

@@ -1028,9 +1028,12 @@ describe("Integrations: a key typed into a new one by hand", () => {
     expect(saves).toEqual([{ upsert: [expect.objectContaining({ apiKey: "newkey" })] }]);
   });
 
-  // #651's review: typed over during a slow Test connection, its refusal
-  // was hidden for the field's alert, which didn't show: said nowhere.
-  it("says a refusal beside Test connection when the field has changed since it was sent", async () => {
+  // #651's review and second try-out: typed over during a slow Test
+  // connection, its answer was said under the new values, a refusal under
+  // the right key, a ✓ under a wrong one. An answer belongs to the values it
+  // was given: it isn't shown under others, and is again, by the field,
+  // once they're back.
+  it("keeps Test connection's answer with the values it tested", async () => {
     const user = userEvent.setup();
     let answer: (v: Record<string, unknown>) => void = () => {};
     checks = [];
@@ -1047,14 +1050,47 @@ describe("Integrations: a key typed into a new one by hand", () => {
     await user.click(screen.getByRole("button", { name: "+ Portainer" }));
     const editor = editorOf("Connect a service");
     await user.type(within(editor).getByLabelText("URL"), "https://portainer.lan:9443");
-    await user.type(within(editor).getByLabelText(/^API key/), "typo");
+    const field = within(editor).getByLabelText(/^API key/);
+    await user.type(field, "typo");
     await user.click(within(editor).getByRole("button", { name: "Test connection" }));
     await waitFor(() => expect(checks).toHaveLength(1));
-    // Typed over while it was asked.
-    await user.type(within(editor).getByLabelText(/^API key/), "-fixed");
+    // Typed over while it was asked: its refusal isn't said under the new key.
+    await user.type(field, "-fixed");
     await act(async () => answer({ ok: false, error: "Invalid API key" }));
-    await within(editor).findByText("✗ Invalid API key");
-    expect(within(editor).queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(within(editor).getByRole("button", { name: "Test connection" }).textContent).toBe("Test connection"));
+    expect(within(editor).queryByText(/Invalid API key/)).toBeNull();
+    // Back to the key it tested: said once, by the field.
+    await user.clear(field);
+    await user.type(field, "typo");
+    expect((await within(editor).findByRole("alert")).textContent).toContain("Invalid API key");
+    expect(within(editor).queryByText("✗ Invalid API key")).toBeNull();
+    // The right key, tested, then a wrong one typed: no ✓ under it.
+    await user.clear(field);
+    await user.type(field, "right");
+    await user.click(within(editor).getByRole("button", { name: "Test connection" }));
+    await waitFor(() => expect(checks).toHaveLength(2));
+    await user.type(field, "x");
+    await act(async () => answer({ ok: true, detail: "Portainer 2.27" }));
+    await waitFor(() => expect(within(editor).getByRole("button", { name: "Test connection" }).textContent).toBe("Test connection"));
+    expect(within(editor).queryByText(/Connected/)).toBeNull();
+  });
+
+  it("never shows a ✓ beside a refusal of what's in the form", async () => {
+    const user = userEvent.setup();
+    let taken = true;
+    answering(() => (taken ? { ok: true, detail: "Portainer 2.27" } : { ok: false, error: "Invalid API key" }));
+    mount();
+    await user.click(screen.getByRole("button", { name: "+ Portainer" }));
+    const editor = editorOf("Connect a service");
+    await user.type(within(editor).getByLabelText("URL"), "https://portainer.lan:9443");
+    await user.type(within(editor).getByLabelText(/^API key/), "key");
+    await user.click(within(editor).getByRole("button", { name: "Test connection" }));
+    await within(editor).findByText("✓ Connected — Portainer 2.27");
+    // Revoked in Portainer before Connect asks.
+    taken = false;
+    await user.click(within(editor).getByRole("button", { name: "Connect" }));
+    await within(editor).findByRole("alert");
+    expect(within(editor).queryByText(/Connected/)).toBeNull();
   });
 
   it("still says Test connection's answer when the key wasn't typed in", async () => {

@@ -53,6 +53,14 @@ export function trimmed(r: HaReplies): HaReplies {
   });
   const used = (texts: Record<string, string> | undefined, keep: (k: string) => boolean) =>
     Object.fromEntries(Object.entries(texts ?? {}).filter(([k]) => keep(k)));
+  // Every loaded integration's title is asked for: kept are the ones read,
+  // of the entities' domains, the integrations' and the repairs'.
+  const list = (x: unknown, key: string) => (Array.isArray(x) ? x : []).map((v) => String((v as Record<string, unknown>)?.[key] ?? ""));
+  const domains = new Set([
+    ...states.map((e) => String(e.entity_id).split(".")[0]),
+    ...list(r.entries, "domain"),
+    ...list((r.repairs as { issues?: unknown } | undefined)?.issues, "domain"),
+  ]);
   const config = r.config as Record<string, unknown>;
   return {
     // Its configuration less where it is: only its name is read.
@@ -62,7 +70,7 @@ export function trimmed(r: HaReplies): HaReplies {
     notifications: r.notifications,
     entries: r.entries,
     issueTexts: used(r.issueTexts, (k) => k.endsWith(".title")),
-    titles: r.titles ?? {},
+    titles: used(r.titles, (k) => domains.has(k.split(".")[1])),
     ...(r.unreadWhy ? { unreadWhy: r.unreadWhy } : {}),
   };
 }

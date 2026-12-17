@@ -18,7 +18,7 @@ describe("OfflineState", () => {
     render(<OfflineState label="Home Assistant" error="Invalid token: make a long-lived access token" settingsHref="/admin/integrations/ha" service="homeassistant" />);
     expect(
       screen.getByText(
-        "Home Assistant answered, and turned down the token. CtrlCenter won't send it again until it changes, so Home Assistant doesn't ban its address: change it in Settings."
+        "Home Assistant answered, and turned down the token: change it in Settings, and CtrlCenter tries the new one."
       )
     ).toBeTruthy();
   });

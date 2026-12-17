@@ -951,18 +951,35 @@ export function Alerts() {
             says nothing.
           </li>
           <li>
-            <strong>Home Assistant:</strong> it raises a repair, shows a
+            <strong>Home Assistant:</strong> it isn&apos;t running normally
+            (recovery or safe mode) or can&apos;t be read (it turns
+            CtrlCenter&apos;s token down, say), it raises a repair, shows a
             notification, an integration fails to set up or keeps retrying,
-            or an entity stays unavailable. Repairs and notifications
-            already there when you turn the switch on are sent too, each at
-            the first reading that sees it, and each is over once it&apos;s
-            fixed, ignored or dismissed. Home Assistant keeps no
-            notification across a restart, so one gone is said to be no
-            longer shown, dismissed or dropped by a restart. An integration
-            and an entity alert once they&apos;ve lasted the time you set
-            (15 and 30 minutes to begin with). Nothing is sent or cleared
-            while Home Assistant starts, stops or runs in recovery or safe
-            mode.
+            or an entity stays unavailable. Each says what it is
+            (&ldquo;Repair (critical): …&rdquo;, &ldquo;Notification:
+            …&rdquo;), the worst first where several arrive together. What
+            it finds already there when you turn a switch on is sent too:
+            repairs and notifications at the first reading that sees them,
+            and the rest once they&apos;ve lasted the time you set, counted
+            from when you turn the switch on, so an entity already
+            unavailable waits the whole of it (5 minutes for Home Assistant
+            itself, 15 for an integration and 30 for an entity, to begin
+            with). Each is over once it has stayed gone five minutes, or
+            fifteen just after Home Assistant has started, when its
+            integrations raise their repairs again as they set up. A
+            reading that fails now and then (slow, an error page, or a
+            hiccup on CtrlCenter&apos;s side of the network) changes
+            nothing, but a connection its server refused or dropped, as
+            while it restarts, or more than five minutes without a reading,
+            is taken as a start: the time then counts from when it&apos;s
+            read again. The clear says only what it can know
+            (&ldquo;no longer on Home Assistant&apos;s Repairs page&rdquo;,
+            an entity &ldquo;no longer in Home Assistant&rdquo;,
+            &ldquo;available again&rdquo; or, with no value yet, &ldquo;no
+            longer unavailable, but hasn&apos;t reported a value
+            yet&rdquo;).
+            While it starts, stops or runs in recovery or safe mode, nothing
+            else is sent or cleared.
           </li>
           <li>
             <strong>Sonarr and Radarr:</strong> one of their health checks
@@ -1008,15 +1025,22 @@ export function Alerts() {
         </ul>
         <P>
           Each problem sends a warning, and a cleared warning when
-          it&apos;s over. Several found at once arrive as one message. A
-          switch says nothing about what was already stopped or offline
-          when you turned it on: it tells you when something that was fine
-          stops being fine. All of it is read from the Integrations
-          page&apos;s data once a minute, so it adds next to nothing to
-          what is asked of the service, and it takes as many readings in a
-          row as an outage takes failed checks. While a service can&apos;t
-          be reached these send nothing: to hear of that, give the service
-          an app whose uptime check watches the same address. A channel narrowed to some apps lists the integrations
+          it&apos;s over. Several found at once under one switch arrive as
+          one message; each switch sends its own, so a repair and a
+          notification seen together are two. A switch about something
+          that stops (a container, a device) says nothing about what was
+          already stopped or offline when you turned it on: it tells you
+          when something that was fine stops being fine. One about a
+          problem the service reports (a pool, its own alerts, a repair, a
+          notification, an entity unavailable) sends what&apos;s already
+          there when you turn it on. All of it is read from the
+          Integrations page&apos;s data once a minute, so it adds next to
+          nothing to what is asked of the service, and it takes as many
+          readings in a row as an outage takes failed checks, but for Home
+          Assistant&apos;s repairs and notifications, sent at the first. While a
+          service can&apos;t be reached these send nothing: to hear of
+          that, give the service an app whose uptime check watches the
+          same address. A channel narrowed to some apps lists the integrations
           with a switch on.
         </P>
       </Part>

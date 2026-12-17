@@ -1604,6 +1604,8 @@ const HA_TEXTS = {
   "component.automation.title": "Automation",
   "component.homeassistant.title": "Home Assistant Core Integration",
   "component.sonos.title": "Sonos",
+  "component.binary_sensor.title": "Binary sensor",
+  "component.media_player.title": "Media player",
 };
 
 const HA_ENTRIES = [
@@ -1657,9 +1659,14 @@ export function homeAssistantSocketReply(type, msg, now = Date.now()) {
   }
   if (type === "config_entries/get") return HA_ENTRIES.map((e) => ({ ...e, source: "user", supports_options: false }));
   if (type === "frontend/get_translations") {
-    const domains = Array.isArray(msg.integration) ? msg.integration : [];
+    // Those of the integrations asked about, or of every one loaded.
+    const domains = Array.isArray(msg.integration) ? msg.integration : null;
     const kind = msg.category === "title" ? ".title" : ".issues.";
-    return { resources: Object.fromEntries(Object.entries(HA_TEXTS).filter(([k]) => domains.some((d) => k.startsWith(`component.${d}${kind}`)))) };
+    return {
+      resources: Object.fromEntries(
+        Object.entries(HA_TEXTS).filter(([k]) => k.includes(kind) && (!domains || domains.some((d) => k.startsWith(`component.${d}${kind}`))))
+      ),
+    };
   }
   return undefined;
 }

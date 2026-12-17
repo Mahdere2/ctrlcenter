@@ -2,7 +2,7 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 import type { HaAutomation, HaEntity, HaEntry, HaPart, HaRepair, HomeAssistantSnapshot } from "@/lib/services/homeassistant";
-import { HA_BATTERY_LOW, HELD_CARD, counted, entryIssue, fits, grouped, haProblemList } from "@/lib/services/homeassistant-health";
+import { HA_BATTERY_LOW, HELD_CARD, counted, entryIssue, grouped, haLead, haProblemList } from "@/lib/services/homeassistant-health";
 import { useNow } from "@/components/useNow";
 import { Dot, EmptyRow, GlyphBubble, List, MoreButton, Notices, Pill, Row, Section, Stat, StatGrid, UsageBar, ago, useMounted, type Tone } from "../kit";
 import { HistoryCharts } from "../kit/timeline";
@@ -131,7 +131,8 @@ function AutomationRow({ automation: a, now }: { automation: HaAutomation; now: 
   );
 }
 
-export default function HomeAssistantDetail({ data: d }: { data: HomeAssistantSnapshot }) {
+// `stale`: the last refresh failed, and this is the reading before it.
+export default function HomeAssistantDetail({ data: d, stale = false }: { data: HomeAssistantSnapshot; stale?: boolean }) {
   const mounted = useMounted();
   const clockNow = useNow(60_000);
   const now = mounted ? clockNow : null;
@@ -139,16 +140,10 @@ export default function HomeAssistantDetail({ data: d }: { data: HomeAssistantSn
   const why = (part: HaPart) => d.unreadWhy?.[part] ?? "Home Assistant didn't answer for it this time";
   const problems = haProblemList(d);
   const repairs = d.repairCounts.red + d.repairCounts.amber;
-  // What needs fixing first, in the status tile's words, each fitting it:
-  // a red problem, a red repair, then what's worth a look.
-  const redRepair = d.repairs.find((r) => r.severity !== "warning");
-  const first: { line: string; tone: "down" | "warn" } | null =
-    problems.find((p) => p.tone === "down") ??
-    (redRepair
-      ? { line: d.repairCounts.red === 1 ? fits(redRepair.title, "A repair needs fixing") : `${grouped(d.repairCounts.red)} repairs need fixing`, tone: "down" }
-      : null) ??
-    problems.find((p) => p.tone === "warn") ??
-    null;
+  // What's wrong first, the worst first, in the status tile's words, as
+  // the card says it: a critical repair, one at error, an integration that
+  // didn't set up, then what's worth a look.
+  const first = haLead(d)[0] ?? null;
   const a = d.automations;
   const off = a.total - a.on - a.unavailable;
   const e = d.entities;
@@ -157,12 +152,11 @@ export default function HomeAssistantDetail({ data: d }: { data: HomeAssistantSn
   const quietCount = e.unavailable + e.unknown;
   const troubledCount = d.integrations.failed + d.integrations.retrying + d.integrations.unloadFailed;
   const largest = d.domains[0]?.count ?? 0;
-  const status = d.held
-    ? capital(HELD_CARD[d.held].caption)
-    : d.state === "RUNNING"
-      ? "Running"
-      : capital(d.state.toLowerCase().replace(/_/g, " "));
-  const held = d.held ? HELD_CARD[d.held] : null;
+  // Not "Running" for what isn't current (#651's try-out): a refresh that
+  // failed shows the last reading, and so does a restart.
+  const status = stale ? "Not answering" : d.held ? capital(HELD_CARD[d.held].caption) : d.state === "RUNNING" ? "Running" : capital(d.state.toLowerCase().replace(/_/g, " "));
+  const HELD_HINT = { starting: "Read once it's running", stopping: "Read once it's running again", recovery: "Its configuration didn't load", safe: "Its custom integrations are off" } as const;
+  const lastRead = d.carriedFrom !== undefined && now !== null ? ` ${since(d.carriedFrom, now)}` : "";
 
   const statusTile = (
     <Stat
@@ -170,8 +164,12 @@ export default function HomeAssistantDetail({ data: d }: { data: HomeAssistantSn
       value={status}
       tone={d.recoveryMode ? "down" : undefined}
       hint={
-        held ? (
-          held.lines[d.held === "recovery" || d.held === "safe" ? 0 : 1]
+        stale ? (
+          "Showing its last reading"
+        ) : d.held && d.carriedFrom !== undefined ? (
+          `Its last reading${lastRead ? `,${lastRead}` : ""}`
+        ) : d.held ? (
+          HELD_HINT[d.held]
         ) : first ? (
           <span className={first.tone === "down" ? "text-status-down" : "text-status-warning"}>{first.line}</span>
         ) : (
@@ -181,19 +179,22 @@ export default function HomeAssistantDetail({ data: d }: { data: HomeAssistantSn
     />
   );
 
-  // Starting, stopping, recovery or safe mode: nothing to read as it
-  // stands, and nothing else on the page would be true.
-  if (d.held) {
+  // Starting, stopping, recovery or safe mode, with no last reading to
+  // stand by: nothing to read as it stands, and nothing else on the page
+  // would be true.
+  if (d.held && d.carriedFrom === undefined) {
     return (
       <div className="flex flex-col gap-6">
         <StatGrid>{statusTile}</StatGrid>
         {problems.length > 0 && (
-          <Section title="Needs a look" flush>
+          <Section title="Problems" flush>
             <Notices items={problems.map((p) => ({ tone: p.tone, label: p.tone === "down" ? "Needs fixing" : "Worth a look", message: p.says }))} />
           </Section>
         )}
         <Section title="Not read for now" flush>
-          <EmptyRow>{why("entities")}. Its repairs, notifications, integrations and entities, and their alerts, wait until then.</EmptyRow>
+          <EmptyRow>
+            {why("entities")}. Its repairs, notifications, integrations and entities, and their alerts, wait until it&apos;s running normally again.
+          </EmptyRow>
         </Section>
         <HistoryCharts
           charts={[{ title: "Unavailable entities", metrics: [{ key: "unavailable", label: "Unavailable", color: "warn" }], format: (v) => grouped(Math.round(v)) }]}
@@ -248,10 +249,18 @@ export default function HomeAssistantDetail({ data: d }: { data: HomeAssistantSn
         />
       </StatGrid>
 
+      {d.held && (
+        // Restarting: its last reading as itself, said as that.
+        <p role="status" className="rounded-xl border border-status-warning/30 bg-status-warning/10 px-4 py-3 text-sm text-ink-85">
+          {d.held === "starting" ? "Home Assistant is starting" : "Home Assistant is stopping"}: what follows is its last reading
+          {lastRead ? `,${lastRead}` : ""}. It&apos;s read again, and its alerts with it, once it&apos;s running.
+        </p>
+      )}
+
       {problems.length > 0 && (
         // Each problem in full, where the tile above has room for the first
-        // in a line: a second one said nowhere else.
-        <Section title="Needs a look" count={problems.length} flush>
+        // in a line: a second one said nowhere else. Badged as each is.
+        <Section title="Problems" count={problems.length} flush>
           <Notices items={problems.map((p) => ({ tone: p.tone, label: p.tone === "down" ? "Needs fixing" : "Worth a look", message: p.says }))} />
         </Section>
       )}
@@ -338,10 +347,10 @@ export default function HomeAssistantDetail({ data: d }: { data: HomeAssistantSn
           )}
         </Section>
 
+        {/* No badge: its count of domains was read as one of entities. */}
         <Section
           title="Entities by domain"
-          count={d.domains.length}
-          description={e.total > 0 ? `${counted(e.total, "entity", "entities")}, the largest domain first.` : undefined}
+          description={e.total > 0 ? `${counted(e.total, "entity", "entities")} in ${counted(d.domains.length, "domain")}, the largest first.` : undefined}
           flush
         >
           {d.domains.length > 0 ? (
@@ -351,7 +360,7 @@ export default function HomeAssistantDetail({ data: d }: { data: HomeAssistantSn
               {(x) => (
                 <Row
                   key={x.domain}
-                  primary={domainWords(x.domain)}
+                  primary={x.name || domainWords(x.domain)}
                   trailing={<span className="text-sm text-ink-85">{grouped(x.count)}</span>}
                   below={<UsageBar ratio={largest > 0 ? x.count / largest : 0} tone="info" className="h-1" />}
                 />

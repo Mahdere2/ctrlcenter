@@ -126,7 +126,7 @@ function renderBody(result: DetailResult, refresh: () => void): ReactNode {
     case "proxmox":
       return result.data && <ProxmoxDetail data={result.data} />;
     case "homeassistant":
-      return result.data && <HomeAssistantDetail data={result.data} />;
+      return result.data && <HomeAssistantDetail data={result.data} stale={result.error !== null} />;
     case "unifi":
       return result.data && <UnifiDetail data={result.data} />;
     case "gluetun":
