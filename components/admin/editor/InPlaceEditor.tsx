@@ -265,7 +265,17 @@ export default function InPlaceEditor({
               <button type="button" data-editor-leave onClick={onClose} className={buttonClasses("ghost", "sm")}>
                 Cancel
               </button>
-              <button type="button" onClick={onAdd} disabled={adding} className={buttonClasses("primary", "sm")}>
+              {/* Held, not disabled, while adding: a disabled button lets go
+                  of the keyboard, which a failed add then left on the page
+                  (#1103). */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!adding) onAdd();
+                }}
+                aria-disabled={adding || undefined}
+                className={`${buttonClasses("primary", "sm")} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
+              >
                 {addLabel ?? `Add ${noun}`}
               </button>
             </span>

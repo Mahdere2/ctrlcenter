@@ -907,11 +907,27 @@ describe("Integrations: connecting a service found on a server (#543)", () => {
     const editor = await screen.findByRole("region", { name: "Connect a service" });
     await user.click(within(editor).getByRole("button", { name: "Connect" }));
     await within(editor).findByText(/your sign-in has ended: sign in again/);
+    // The keyboard stays on Connect, held rather than disabled while it
+    // asked (#1103).
+    expect(document.activeElement).toBe(within(editor).getByRole("button", { name: "Connect" }));
     answer = new Response(JSON.stringify({ error: { formErrors: [], fieldErrors: { url: ["Invalid input"] } } }), { status: 400 });
     await user.click(within(editor).getByRole("button", { name: "Connect" }));
     await within(editor).findByText(/the connection couldn't be checked: Invalid input/);
     expect(within(editor).queryByText(/object Object/)).toBeNull();
     expect(saves).toHaveLength(0);
+  });
+
+  // #1103: a second unnamed Portainer was said to be "Portainer added".
+  it("says a second one of a type, unnamed, by the name its card gets", async () => {
+    const user = userEvent.setup();
+    const first = integrationSchema.parse({ id: "portainer", type: "portainer", name: "", url: "https://one.lan:9443" });
+    mount([sonarr, nas, first]);
+    await user.click(screen.getByRole("button", { name: "Connect a service" }));
+    const editor = editorOf("Connect a service");
+    await user.selectOptions(within(editor).getByLabelText<HTMLSelectElement>(/^Service/), "portainer");
+    await user.type(within(editor).getByLabelText("URL"), "https://two.lan:9443");
+    await user.click(within(editor).getByRole("button", { name: "Connect" }));
+    await screen.findByText("Portainer 2 added");
   });
 
   it("checks nothing first for one started by hand with no key", async () => {

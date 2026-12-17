@@ -430,7 +430,9 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
   return out;
 }
 
-type Problem = { tone: "down" | "warn"; message: string; source: string; href: string };
+// `newTab`: a lighter service's, whose address leads to the service itself,
+// as its total's and its card's Open do (#1103).
+type Problem = { tone: "down" | "warn"; message: string; source: string; href: string; newTab?: true };
 
 // Names in a sentence: "Radarr", "Radarr and TrueNAS", "Radarr, TrueNAS
 // and qBittorrent".
@@ -531,7 +533,13 @@ export function deckTrouble(
     fixing: [...new Set(found.filter((t) => t.kind === "tile").map((t) => t.entry.label))],
     attention: found.some((t) => t.tone === "down"),
     degraded: stale > 0 || found.some((t) => t.tone === "warn"),
-    problems: sorted.map((t) => ({ tone: t.tone, message: t.message, source: t.entry.label, href: page(t.entry.id) })),
+    problems: sorted.map((t) => ({
+      tone: t.tone,
+      message: t.message,
+      source: t.entry.label,
+      href: page(t.entry.id),
+      ...(isLiteType(t.entry.type) ? { newTab: true as const } : {}),
+    })),
   };
 }
 
@@ -703,7 +711,11 @@ export default function CommandDeck({
         <ul className="divide-y divide-fg/[0.07] border-t border-fg/[0.07]">
           {listed.shown.map((p, i) => (
             <li key={`${p.href}-${i}`}>
-              <Link href={p.href} className="flex items-center gap-3 px-6 py-3 transition-colors -outline-offset-2 hover:bg-fg/[0.03] lg:px-8">
+              <Link
+                href={p.href}
+                className="flex items-center gap-3 px-6 py-3 transition-colors -outline-offset-2 hover:bg-fg/[0.03] lg:px-8"
+                {...(p.newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+              >
                 <span className={`shrink-0 ${TONE_TEXT[p.tone]}`}>
                   <Glyph name={p.tone === "down" ? "error" : "alert"} />
                 </span>
@@ -713,7 +725,10 @@ export default function CommandDeck({
                     <span className="sr-only">{p.tone === "down" ? "Critical: " : "Warning: "}</span>
                     {p.message}
                   </span>
-                  <span className="block text-xs text-ink-50">{p.source}</span>
+                  <span className="block text-xs text-ink-50">
+                    {p.source}
+                    {p.newTab && <span className="sr-only"> (opens in a new tab)</span>}
+                  </span>
                 </span>
                 <span className="shrink-0 text-ink-40">
                   <Glyph name="chevron" />

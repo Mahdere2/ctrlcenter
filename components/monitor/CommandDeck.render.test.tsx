@@ -184,4 +184,24 @@ describe("a total of several", () => {
     expect(total.getAttribute("target")).toBe("_blank");
     expect(total.getAttribute("rel")).toBe("noopener noreferrer");
   });
+
+  // #1103: its row in the list of problems still opened in this tab.
+  it("opens a lighter service's problem in a new tab, and says so", () => {
+    const pihole = {
+      ...offline(1),
+      id: "pihole",
+      type: "pihole",
+      label: "Pi-hole",
+      error: null,
+      data: {
+        fields: [{ label: "Queries today", value: "500", number: 500 }],
+        share: null,
+        trouble: [{ rule: 0, text: "Blocking is off" }],
+      },
+    } as unknown as MonitorEntry;
+    render(<CommandDeck snapshot={[pihole]} now={0} onShowSums={() => {}} />);
+    const row = screen.getByRole("link", { name: /Blocking is off.*Pi-hole\s*\(opens in a new tab\)$/ });
+    expect(row.getAttribute("target")).toBe("_blank");
+    expect(row.getAttribute("rel")).toBe("noopener noreferrer");
+  });
 });

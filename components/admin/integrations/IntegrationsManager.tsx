@@ -352,7 +352,14 @@ export default function IntegrationsManager({
     },
     add: async (d) => {
       const typed = integrationPayload(d);
-      const name = typed.name || SERVICE_META[d.type].label;
+      const id = newIntegrationId(
+        d.type,
+        integrations.map((i) => i.id),
+        newThemeId().slice(0, 6)
+      );
+      // As its card will be named: a second unnamed Portainer is
+      // "Portainer 2" (#1103).
+      const name = typed.name || integrationLabels([...integrations, asStored({ ...typed, id })])[id] || SERVICE_META[d.type].label;
       // What the service said, for what's said once it's added (#1083):
       // "connected" only of one that answered. Nothing, when it wasn't
       // asked (no key typed, or an environment variable's name).
@@ -389,11 +396,6 @@ export default function IntegrationsManager({
             heard?.answer === "taken" ? `${name} connected` : heard?.answer === "unreachable" ? `${name} added; it can't be reached yet` : null;
         }
       }
-      const id = newIntegrationId(
-        d.type,
-        integrations.map((i) => i.id),
-        newThemeId().slice(0, 6)
-      );
       const next = { ...typed, id };
       await saveIntegrations({ upsert: [next] });
       forgetNew();
@@ -1275,7 +1277,7 @@ export default function IntegrationsManager({
                     {entry?.configured && (
                       <Link
                         href={integrationPath(i.id)}
-                        aria-label={`Open ${label}`}
+                        aria-label={SERVICE_META[i.type].lite ? `Open ${label} (opens in a new tab)` : `Open ${label}`}
                         className={buttonClasses("ghost", "sm")}
                         // A lighter integration has no page: Open leads to
                         // the service itself, in a tab of its own (#755).

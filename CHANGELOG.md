@@ -106,6 +106,12 @@ here.
 
 ### Fixed
 
+- **A lighter service's problem opens it in a new tab**, as its total and
+  its card's Open do, and both say so to a screen reader (#1103).
+- **A failed add keeps the keyboard on Connect**, instead of dropping it
+  to the page (#1103).
+- **A second unnamed service of a type is added as "Portainer 2"**, the
+  name its card shows, not "Portainer" (#1103).
 - **TrueNAS's warnings about plain http say what TrueNAS does**: it
   revokes a key that signs in to its WebSocket API over http, which
   CtrlCenter doesn't do there, as it reads the older REST API. The form's
