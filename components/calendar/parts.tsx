@@ -18,6 +18,9 @@ export type CalendarShared = {
   now: number;
   units: Units;
   open: (entry: CalendarEntry) => void;
+  // Whether any source's chip is off: a day with nothing on says it's
+  // nothing among those shown (`shownOnly`).
+  hiding: boolean;
 };
 
 const Shared = createContext<CalendarShared | null>(null);
@@ -27,6 +30,9 @@ export function useCalendar(): CalendarShared {
   if (!value) throw new Error("useCalendar outside the calendar page");
   return value;
 }
+
+// " among the calendars shown", where a chip hides some.
+export const shownOnly = (hiding: boolean) => (hiding ? " among the calendars shown" : "");
 
 export const sourceColor = (source: CalendarSource | undefined) => `var(--cal-${source?.color ?? 1})`;
 

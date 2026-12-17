@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { formatDay, relativeDay } from "@/lib/calendar-page";
 import { buttonClasses } from "@/lib/buttons";
-import { DayForecast, EntryRow, MoonMark, useCalendar } from "./parts";
+import { DayForecast, EntryRow, MoonMark, shownOnly, useCalendar } from "./parts";
 
 // How many days with something on the agenda lists, and how many more each
 // press of Show more adds.
@@ -15,7 +15,7 @@ const AGENDA_DAYS = 14;
 // on, so with no events at all it's still the week ahead; today is always
 // listed, so the list starts from where the reader is.
 export default function AgendaView({ from }: { from: string }) {
-  const { data, byDay, today } = useCalendar();
+  const { data, byDay, today, hiding } = useCalendar();
   const [extra, setExtra] = useState(0);
   const list = useRef<HTMLOListElement>(null);
   const listed = new Set([...byDay.keys(), ...Object.keys(data.weather?.days ?? {}), today]);
@@ -27,7 +27,8 @@ export default function AgendaView({ from }: { from: string }) {
     return (
       <div className="glass-card p-6">
         <p className="text-sm text-ink-60" suppressHydrationWarning>
-          Nothing on from {formatDay(from)} to {formatDay(data.to, { month: "long", day: "numeric" })}.
+          Nothing on from {formatDay(from)} to {formatDay(data.to, { month: "long", day: "numeric" })}
+          {shownOnly(hiding)}.
         </p>
       </div>
     );
@@ -67,7 +68,8 @@ export default function AgendaView({ from }: { from: string }) {
                   ))}
                 </ul>
               ) : (
-                <p className="px-2 pt-1 text-sm text-ink-60">{d === today ? "Nothing on today." : "Nothing on."}</p>
+                <p className="px-2 pt-1 text-sm text-ink-60">{d === today ? "Nothing on today" : "Nothing on"}
+                  {shownOnly(hiding)}.</p>
               )}
             </li>
           );

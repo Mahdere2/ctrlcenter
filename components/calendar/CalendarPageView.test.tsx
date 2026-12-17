@@ -356,6 +356,21 @@ describe("the sources' chips (#839)", () => {
     expect(screen.getAllByText("Severance").length).toBeGreaterThan(0);
   });
 
+  it("says a day's nothing is among the calendars shown, once a chip hides some", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    const chips = screen.getByRole("group", { name: "Show on the calendar" });
+    for (const name of ["Holidays", "Family", "Episodes"]) await user.click(within(chips).getByRole("button", { name }));
+    const header = screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!;
+    expect(header.textContent).toContain("Nothing on today among the calendars shown.");
+    expect(views().getByRole("heading", { level: 3 }).closest("section")!.textContent).toContain("Nothing on this day among the calendars shown.");
+    await user.click(within(view()).getByRole("button", { name: "Week" }));
+    expect(views().getAllByRole("heading", { level: 3 })[0].closest("li")!.textContent).toContain("Nothing on among the calendars shown.");
+    // All shown again, a day with nothing on says just that.
+    for (const name of ["Holidays", "Family", "Episodes"]) await user.click(within(chips).getByRole("button", { name }));
+    expect(views().getAllByRole("heading", { level: 3 })[0].closest("li")!.textContent).toContain("Nothing on.");
+  });
+
   it("keeps one hidden that isn't on the page just now", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(CALENDAR_MEMORY_KEY, JSON.stringify({ hidden: ["movies"] }));

@@ -6,7 +6,7 @@ import { MOON_PHASES } from "@/lib/moon";
 import { unitSymbol, weatherCodeLabel, weatherCodeToIcon } from "@/lib/weather";
 import { SiteLink } from "@/components/SiteHref";
 import MoonGlyph from "./MoonGlyph";
-import { EntryRow, PartHeading, sunTimes, useCalendar, useDegrees } from "./parts";
+import { EntryRow, PartHeading, shownOnly, sunTimes, useCalendar, useDegrees } from "./parts";
 
 // How many of today's entries the header lists before it counts the rest.
 const TODAY_LISTED = 4;
@@ -15,7 +15,7 @@ const TODAY_LISTED = 4;
 // the sky over the site's place: the weather, the sun's rising and setting,
 // and the moon. All of it is there with no calendar at all.
 export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) {
-  const { data, byDay, today, units } = useCalendar();
+  const { data, byDay, today, units, hiding } = useCalendar();
   const degrees = useDegrees();
   const headingId = useId();
   const entries = byDay.get(today) ?? [];
@@ -91,7 +91,7 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
               </>
             ) : (
               <div className="mt-3 flex flex-col gap-1 text-sm">
-                <p className="text-ink-70">Nothing on today.</p>
+                <p className="text-ink-70">Nothing on today{shownOnly(hiding)}.</p>
                 {next && (
                   <p className="text-ink-55" suppressHydrationWarning>
                     Next: <span className="text-ink-80">{next.entry.title}</span>, {relativeDay(next.day, today) === "Tomorrow" ? "tomorrow" : formatDay(next.day)}

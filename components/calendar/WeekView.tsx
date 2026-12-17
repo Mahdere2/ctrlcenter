@@ -1,13 +1,13 @@
 "use client";
 
 import { formatDay, weekOf } from "@/lib/calendar-page";
-import { DayForecast, EntryRow, MoonMark, sunTimes, useCalendar } from "./parts";
+import { DayForecast, EntryRow, MoonMark, shownOnly, sunTimes, useCalendar } from "./parts";
 
 // The week (#839): its seven days side by side on a wide screen, one under
 // another on a narrow one. Each has all that's on it, its forecast where
 // the forecast reaches, the moon at its quarters and the sun's times.
 export default function WeekView({ day }: { day: string }) {
-  const { data, byDay, today } = useCalendar();
+  const { data, byDay, today, hiding } = useCalendar();
   return (
     <ol className="grid gap-3 xl:grid-cols-7">
       {weekOf(day).map((d) => {
@@ -49,7 +49,7 @@ export default function WeekView({ day }: { day: string }) {
                 ))}
               </ul>
             ) : (
-              <p className="flex-1 px-2 text-sm text-ink-55">Nothing on.</p>
+              <p className="flex-1 px-2 text-sm text-ink-55">Nothing on{shownOnly(hiding)}.</p>
             )}
             {/* Said in full: "Sun 7:10 AM" under a day reads as Sunday. */}
             {times && (

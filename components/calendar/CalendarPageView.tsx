@@ -102,9 +102,10 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     opener.current = null;
     setOpened(null);
   }, []);
+  const hiding = data.sources.some((s) => hidden.has(s.id));
   const shared: CalendarShared = useMemo(
-    () => ({ data, sources, byDay, timezone, today, now, units, open }),
-    [data, sources, byDay, timezone, today, now, units, open]
+    () => ({ data, sources, byDay, timezone, today, now, units, open, hiding }),
+    [data, sources, byDay, timezone, today, now, units, open, hiding]
   );
 
   const chosen: CalendarViewId | null = memory.view ?? (phone === null ? null : phone ? "agenda" : "month");
