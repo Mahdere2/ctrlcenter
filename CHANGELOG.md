@@ -121,11 +121,14 @@ here.
   elsewhere in your network, so a visitor's browser never contacts the
   places a feed names. (#841)
 - **A way back to the wall screen.** Once someone has left a tablet's wall
-  screen by holding a corner, its board says so and offers **Back to the
-  wall screen**. With nobody signed in on the tablet, it goes back by itself
-  after ten minutes untouched. **Forget the wall screen** stops it. The line
-  on how to pin favorites has moved there too, from the foot of the wall
-  screen, where the family read it every day and couldn't act on it. (#819)
+  screen by holding a corner, every board on that tablet says which is its
+  wall screen ("This tablet's wall screen is Kitchen") and offers **Back
+  to the wall screen**. With nobody signed in on the tablet, it goes back
+  by itself after ten minutes untouched. **Forget the wall screen** stops
+  it. A kiosk opened while signed in as the admin, to try it out, isn't
+  remembered. The line on how to pin favorites has moved there too, from
+  the foot of the wall screen, where the family read it every day and
+  couldn't act on it. (#819)
 - **`/api/status` says since when an app is down**: an app that's down
   has `downSince`, when its outage began, in milliseconds, once the
   background check has seen it go down. (#819)

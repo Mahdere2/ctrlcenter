@@ -10,7 +10,7 @@ vi.mock("next/navigation", async (original) => ({
   useRouter: () => router,
 }));
 const { default: Kiosk, DIM_FADE_MS, LATE_MS } = await import("./Kiosk");
-const { WALL_KEY } = await import("@/lib/kiosk");
+const { LEFT_WALL_KEY, WALL_KEY } = await import("@/lib/kiosk");
 
 // The one way out a screen reader is given (#819).
 const NAME = "Leave the wall screen: hold for three seconds";
@@ -130,17 +130,33 @@ describe("the kiosk (#548)", () => {
   });
 
   // #819: once out, nothing brought the wall screen back.
-  it("remembers the board it showed once left, for the board to offer the way back", () => {
+  it("remembers the board it showed once left, for the boards to offer the way back", () => {
     try {
-      render(<Kiosk exit="/b/kitchen">board</Kiosk>);
+      const { unmount } = render(
+        <Kiosk exit="/b/kitchen" wall="kitchen">
+          board
+        </Kiosk>
+      );
       // Opened, to try it, it isn't this browser's wall screen yet.
       expect(localStorage.getItem(WALL_KEY)).toBeNull();
       fireEvent.pointerDown(window, { clientX: 10, clientY: 10, pointerId: 1 });
       act(() => void vi.advanceTimersByTime(3000));
       expect(assigned).toEqual(["/b/kitchen"]);
-      expect(localStorage.getItem(WALL_KEY)).toBe("/b/kitchen");
+      expect(localStorage.getItem(WALL_KEY)).toBe("kitchen");
+      // Just left, in this tab: the board's notice takes the keyboard.
+      expect(sessionStorage.getItem(LEFT_WALL_KEY)).toBe("1");
+      unmount();
+      // The second try-out of #819: the admin's own computer, a kiosk
+      // opened to try it, is given no wall to remember.
+      localStorage.removeItem(WALL_KEY);
+      render(<Kiosk exit="/b/kitchen">board</Kiosk>);
+      fireEvent.pointerDown(window, { clientX: 10, clientY: 10, pointerId: 2 });
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(assigned).toEqual(["/b/kitchen", "/b/kitchen"]);
+      expect(localStorage.getItem(WALL_KEY)).toBeNull();
     } finally {
       localStorage.removeItem(WALL_KEY);
+      sessionStorage.removeItem(LEFT_WALL_KEY);
     }
   });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { RETURN_MS, WALL_KEY } from "@/lib/kiosk";
+import { LEFT_WALL_KEY, RETURN_MS, WALL_KEY, wallBoardId } from "@/lib/kiosk";
 
 // #819: once a family member had left the wall screen, nothing brought it
 // back but the address retyped with ?kiosk.
@@ -12,6 +12,11 @@ vi.mock("./PrefsProvider", () => ({
 const { default: WallScreen } = await import("./WallScreen");
 const { EditModeProvider } = await import("./EditMode");
 
+const BOARDS = [
+  { id: "home", name: "Home", offered: [] },
+  { id: "kitchen", name: "Kitchen", offered: ["plex", "immich"] },
+];
+
 let assigned: string[];
 beforeEach(() => {
   vi.useFakeTimers();
@@ -22,23 +27,48 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.removeItem(WALL_KEY);
+  sessionStorage.removeItem(LEFT_WALL_KEY);
   pins.favorites = [];
+  document.body.innerHTML = "";
 });
 
 describe("the way back to the wall screen (#819)", () => {
-  it("is offered on the board this browser showed as its wall screen, and nowhere else", () => {
-    localStorage.setItem(WALL_KEY, "/b/kitchen");
-    const other = render(<WallScreen here="/" offered={[]} signedOut />);
+  it("is offered on a browser with a wall screen, naming its board, and nowhere else", () => {
+    const none = render(<WallScreen boards={BOARDS} signedOut />);
     expect(screen.queryByRole("region", { name: "Wall screen" })).toBeNull();
-    other.unmount();
-    render(<WallScreen here="/b/kitchen" offered={[]} signedOut />);
+    none.unmount();
+    localStorage.setItem(WALL_KEY, "kitchen");
+    render(<WallScreen boards={BOARDS} signedOut />);
+    expect(screen.getByText("This tablet's wall screen is Kitchen.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to the wall screen" }).getAttribute("href")).toBe("/b/kitchen?kiosk");
-    expect(screen.queryByText(/pin them/)).toBeNull();
+  });
+
+  // The second try-out of #819: left for another board, Home, which the
+  // pinning line itself sends them to, the way back wasn't there.
+  it("is on every board, going back to the wall's own", () => {
+    localStorage.setItem(WALL_KEY, "kitchen");
+    render(<WallScreen boards={BOARDS} signedOut />);
+    act(() => void vi.advanceTimersByTime(RETURN_MS));
+    expect(assigned).toEqual(["/b/kitchen?kiosk"]);
+  });
+
+  it("says nothing of a wall screen whose board is gone, or was kept as an address", () => {
+    localStorage.setItem(WALL_KEY, "garage");
+    const gone = render(<WallScreen boards={BOARDS} signedOut />);
+    expect(screen.queryByRole("region", { name: "Wall screen" })).toBeNull();
+    gone.unmount();
+    expect([wallBoardId("/b/kitchen"), wallBoardId("/"), wallBoardId(null), wallBoardId("kitchen"), wallBoardId("/b/a%20b")]).toEqual([
+      "kitchen",
+      null,
+      null,
+      "kitchen",
+      "a b",
+    ]);
   });
 
   it("goes back by itself after a while untouched, waiting again at a touch", () => {
-    localStorage.setItem(WALL_KEY, "/b/kitchen");
-    render(<WallScreen here="/b/kitchen" offered={[]} signedOut />);
+    localStorage.setItem(WALL_KEY, "kitchen");
+    render(<WallScreen boards={BOARDS} signedOut />);
     act(() => void vi.advanceTimersByTime(RETURN_MS - 1000));
     fireEvent.pointerDown(window);
     act(() => void vi.advanceTimersByTime(RETURN_MS - 1000));
@@ -48,8 +78,8 @@ describe("the way back to the wall screen (#819)", () => {
   });
 
   it("goes back by itself only where nobody is signed in", () => {
-    localStorage.setItem(WALL_KEY, "/b/kitchen");
-    render(<WallScreen here="/b/kitchen" offered={[]} signedOut={false} />);
+    localStorage.setItem(WALL_KEY, "kitchen");
+    render(<WallScreen boards={BOARDS} signedOut={false} />);
     expect(screen.getByRole("link", { name: "Back to the wall screen" })).toBeTruthy();
     expect(screen.queryByText(/minutes untouched/)).toBeNull();
     act(() => void vi.advanceTimersByTime(3 * RETURN_MS));
@@ -57,37 +87,65 @@ describe("the way back to the wall screen (#819)", () => {
   });
 
   it("doesn't take the board away while it's being edited", () => {
-    localStorage.setItem(WALL_KEY, "/b/kitchen");
+    localStorage.setItem(WALL_KEY, "kitchen");
     render(
       <EditModeProvider isAdmin initialEditing>
-        <WallScreen here="/b/kitchen" offered={[]} signedOut />
+        <WallScreen boards={BOARDS} signedOut />
       </EditModeProvider>
     );
     act(() => void vi.advanceTimersByTime(3 * RETURN_MS));
     expect(assigned).toEqual([]);
   });
 
-  it("is forgotten when asked, and says how to have apps on the wall where none are pinned", () => {
-    localStorage.setItem(WALL_KEY, "/b/kitchen");
-    render(<WallScreen here="/b/kitchen" offered={["plex", "immich"]} signedOut />);
+  // The second try-out of #819: Forget said nothing, and the focus fell to
+  // the page's body.
+  it("is forgotten when asked, says so, and gives the keyboard to the board's heading", () => {
+    localStorage.setItem(WALL_KEY, "kitchen");
+    render(
+      <main id="main-content">
+        <WallScreen boards={BOARDS} signedOut />
+        <h1>Good afternoon!</h1>
+      </main>
+    );
     expect(screen.getByText(/pin them on this screen/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Forget the wall screen" }));
-    expect(screen.queryByRole("region", { name: "Wall screen" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Back to the wall screen" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("This tablet no longer goes back to a wall screen.");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Good afternoon!" }));
     expect(localStorage.getItem(WALL_KEY)).toBeNull();
     act(() => void vi.advanceTimersByTime(2 * RETURN_MS));
     expect(assigned).toEqual([]);
   });
 
+  // The second try-out of #819: after leaving the wall, the focus was on
+  // the page's body.
+  it("takes the keyboard when the wall screen was just left, once", () => {
+    localStorage.setItem(WALL_KEY, "kitchen");
+    sessionStorage.setItem(LEFT_WALL_KEY, "1");
+    const first = render(<WallScreen boards={BOARDS} signedOut />);
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Wall screen" }));
+    first.unmount();
+    expect(sessionStorage.getItem(LEFT_WALL_KEY)).toBeNull();
+    render(<WallScreen boards={BOARDS} signedOut />);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   // The review of #819: it said nothing on a tablet with another board's
   // apps pinned and none of this one's, whose wall screen showed none.
-  it("says how to pin by what this board's wall screen offers, not by any pin", () => {
-    localStorage.setItem(WALL_KEY, "/b/kitchen");
+  it("says how to pin by what the wall screen offers, not by any pin", () => {
+    localStorage.setItem(WALL_KEY, "kitchen");
     pins.favorites = ["grafana"];
-    const other = render(<WallScreen here="/b/kitchen" offered={["plex", "immich"]} signedOut />);
+    const other = render(<WallScreen boards={BOARDS} signedOut />);
     expect(screen.getByText(/pin them on this screen/)).toBeTruthy();
     other.unmount();
     pins.favorites = ["grafana", "immich"];
-    render(<WallScreen here="/b/kitchen" offered={["plex", "immich"]} signedOut />);
+    const some = render(<WallScreen boards={BOARDS} signedOut />);
+    expect(screen.queryByText(/pin them on this screen/)).toBeNull();
+    some.unmount();
+    // A wall laid out as on its board offers none, and says nothing of it.
+    pins.favorites = [];
+    localStorage.setItem(WALL_KEY, "home");
+    render(<WallScreen boards={BOARDS} signedOut />);
     expect(screen.queryByText(/pin them on this screen/)).toBeNull();
   });
 });
