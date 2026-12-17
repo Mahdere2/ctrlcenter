@@ -352,7 +352,11 @@ alone's too, but not a candidate's), so it describes the release people run
   says it hasn't been checked (agreed 2026-12-16). Unraid, which can't run
   in a container, is checked against its published API schema instead:
   `node scripts/check-unraid-schema.mjs`, after any change to
-  `lib/services/unraid-queries.ts`, and weekly in the same workflow.
+  `lib/services/unraid-queries.ts`, and weekly in the same workflow. A
+  full integration whose service runs in a container is checked against it
+  the same way as a lighter one: Home Assistant's recipe in
+  `scripts/real-service.mjs` onboards its image and records what it
+  answers (`lib/services/checked/homeassistant.json`).
 
 ## Third-party licences
 
