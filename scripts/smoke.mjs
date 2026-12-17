@@ -3834,7 +3834,10 @@ async function mediaPhase(run) {
     const html = await (await member.request.get(`${base}/media`)).text();
     const found = posters(html);
     if (found.length < 5) say(`the member's page has ${found.length} posters`);
-    if ((await status("/media")) !== 404) say("/media is there for a visitor while it's for members");
+    // A visitor is asked to sign in, and brought back (the maintainer's
+    // choice, #840), though its posters stay not found.
+    const away = await fetch(`${base}/media`, { redirect: "manual" });
+    if (![303, 307, 308].includes(away.status) || !/\/login\?next=%2Fmedia$/.test(away.headers.get("location") ?? "")) say(`a visitor isn't asked to sign in to /media while it's for members (HTTP ${away.status})`);
     if ((await status(found[0])) !== 404) say("a poster is there for a visitor while the page is for members");
     if ((await status(found[0], member)) !== 200) say("a poster isn't there for a member");
     await member.close();
@@ -3883,7 +3886,7 @@ async function mediaPhase(run) {
     await set({ enabled: false });
     if ((await status("/media")) !== 404) say("/media is still there for a visitor once it's off");
     if ((await status(posters(open)[0])) !== 404) say("a poster is still there for a visitor once the page is off");
-    console.log("ok    /media: off, it's not there, posters neither; for members, a member's and not a visitor's; for everyone, a visitor's too, with no server's address, name or path, and rows that scroll sideways on a phone");
+    console.log("ok    /media: off, it's not there, posters neither; for members, a member's, and a visitor is asked to sign in, posters not theirs; for everyone, a visitor's too, with no server's address, name or path, and rows that scroll sideways on a phone");
   } catch (e) {
     failures.push(`media: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {

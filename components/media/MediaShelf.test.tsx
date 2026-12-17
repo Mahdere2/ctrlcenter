@@ -169,6 +169,25 @@ describe("a row from the keyboard", () => {
 });
 
 describe("what an admin is told of a source", () => {
+  // #840's second try-out: on an empty row the admin's reason came before
+  // the row's own words, under "Only admins see which", where the kind was
+  // everyone's to read.
+  it("comes after what everyone is told, said to be for admins alone", () => {
+    render(
+      <MediaShelf
+        title="This week on TV"
+        kind="airs"
+        empty="Can't be read just now. Try again later."
+        cards={[]}
+        trouble={[{ name: "Sonarr 4K", line: "Can't reach it: Timed out", href: "/admin/integrations?edit=sonarr-4k" }]}
+      />
+    );
+    const text = screen.getByRole("region", { name: "This week on TV" }).textContent!;
+    expect(text.indexOf("Can't be read just now")).toBeGreaterThan(-1);
+    expect(text.indexOf("Can't be read just now")).toBeLessThan(text.indexOf("Seen by admins only:"));
+    expect(text.indexOf("Seen by admins only:")).toBeLessThan(text.indexOf("Sonarr 4K: Can't reach it"));
+    expect(text).not.toContain("Only admins see which");
+  });
   it("names it and why, and links to it with words wide enough to press", () => {
     render(
       <MediaShelf

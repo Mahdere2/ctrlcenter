@@ -193,7 +193,10 @@ export function mapPlexShelf(raw: unknown): ShelfItem[] {
         const s = num(i.parentIndex);
         const e = num(i.index);
         const code = s !== null && e !== null ? `S${pad(s)}E${pad(e)}` : "";
-        return [{ id, kind, name: str(i.grandparentTitle) || title, year: null, detail: [code, title].filter(Boolean).join(" · "), at, image: artwork(i.grandparentThumb) ?? artwork(i.thumb) }];
+        // With no show's name, the episode's own is the card's, and isn't
+        // said again under it.
+        const show = str(i.grandparentTitle);
+        return [{ id, kind, name: show || title, year: null, detail: [code, show ? title : ""].filter(Boolean).join(" · "), at, image: artwork(i.grandparentThumb) ?? artwork(i.thumb) }];
       }
       if (kind === "season") {
         return [{ id, kind, name: str(i.parentTitle) || title, year: null, detail: title, at, image: artwork(i.thumb) ?? artwork(i.parentThumb) }];

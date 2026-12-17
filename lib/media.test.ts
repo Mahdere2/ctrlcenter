@@ -105,6 +105,13 @@ describe("what the services say, as the page shows it", () => {
       { id: "4", kind: "movie", name: "Elsewhere", year: null, detail: "", at: null, image: null },
     ]);
   });
+  // #840's second try-out: an episode with no series' name showed its own
+  // twice, as the card's title and under it.
+  it("names an episode with no show's by its own, once", () => {
+    const plex = mapPlexShelf({ MediaContainer: { Metadata: [{ ratingKey: "9", type: "episode", title: "Pilot", parentIndex: 1, index: 1 }] } });
+    const jellyfin = mapJellyfinShelf({ Items: [{ Id: "e".repeat(32), Name: "Pilot", Type: "Episode", ParentIndexNumber: 1, IndexNumber: 1 }] });
+    for (const [item] of [plex, jellyfin]) expect([item.name, item.detail]).toEqual(["Pilot", "S01E01"]);
+  });
   it("reads Jellyfin's the same way, an episode's poster by its series", () => {
     const series = "a".repeat(32);
     const shelf = mapJellyfinShelf({
@@ -250,7 +257,8 @@ describe("what a row says of a source it couldn't read", () => {
   const episode = { id: "2", name: "Silo", year: 2023, detail: "S02E04", at: Date.parse("2026-12-18T02:00:00Z"), image: null, same: "silo-2-4", series: "silo" };
   const NOW = Date.parse("2026-12-17T12:00:00Z");
   const failed = (items: unknown[], error = "Invalid API key") => ({ ok: false, items, cut: 0, readAt: items.length ? 1 : null, error, posters: new Map() });
-  const page = (r: Record<string, unknown>, labels?: Record<string, string>) => mediaRows(feeds, { ...answered({}), ...r } as Parameters<typeof mediaRows>[1], NOW, "UTC", labels);
+  const page = (r: Record<string, unknown>, labels?: Record<string, string>) =>
+    mediaRows(feeds, { ...answered({}), ...r } as Parameters<typeof mediaRows>[1], NOW, "UTC", labels ? { labels } : undefined);
   const names = ["Living room box", "Basement server", "Sonarr HD", "Sonarr 4K"];
 
   it("says which kind of server can't be read, while the other's cards show", () => {
@@ -273,6 +281,13 @@ describe("what a row says of a source it couldn't read", () => {
   });
   it("says only that it can't be read when no source can, with nothing from before", () => {
     expect(page({ sonarr: failed([]), "sonarr-4k": failed([], "Couldn't connect") }).episodes).toMatchObject({ cards: [], unread: true, notes: [] });
+  });
+  it("tells an admin of one chosen that feeds nothing, in its row, and nobody else", () => {
+    const off = { ...integration({ id: "radarr-off", type: "radarr", name: "Radarr 4K" }), enabled: false };
+    const rows = mediaRows(feeds, answered({ sonarr: [episode] }), NOW, "UTC", { labels: { "radarr-off": "Radarr 4K" }, idle: [off] });
+    expect(rows.movies).toMatchObject({ fed: false, trouble: [{ name: "Radarr 4K", line: "Switched off, so it feeds nothing here", href: "/admin/integrations?edit=radarr-off" }] });
+    expect(rows.episodes.trouble).toEqual([]);
+    expect(mediaRows(feeds, answered({ sonarr: [episode] }), NOW, "UTC").movies.trouble).toBeUndefined();
   });
   it("tells an admin alone which integration failed and why, with a link to it", () => {
     const r = { ...answered({ plex: [film] }), jellyfin: failed([]), sonarr: failed([episode], "Timed out"), "sonarr-4k": "late" };
@@ -351,6 +366,11 @@ describe("this week on TV", () => {
     ]);
     expect(new Set(page.episodes.cards.map((c) => c.key)).size).toBe(4);
     expect(page.episodes.more).toBe(0);
+  });
+  it("leaves out an episode with no air date, which isn't this week's", () => {
+    const raw = [episode(1, 1, 1, NOW + 6 * HOUR), { ...episode(2, 1, 1, NOW), airDateUtc: undefined, series: { title: "Undated Show", tvdbId: 2 } }];
+    const page = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "UTC");
+    expect(page.episodes.cards.map((c) => c.name)).toEqual(["Show 1"]);
   });
   it("goes by the site's days: late in its evening is that day, not UTC's next", () => {
     // 6, 9 and 11 PM in New York, either side of UTC's midnight.
@@ -531,6 +551,14 @@ describe("against the sample services", () => {
     expect(admin.episodes.trouble).toEqual([]);
   });
 
+  it("names a chosen source that's switched off on an admin's page, and on nobody else's", async () => {
+    const off = [...integrations, integration({ id: "sonarr-4k", type: "sonarr", name: "Sonarr 4K", url: `${server.base}/sonarr`, apiKey: FAKE_KEY, enabled: false })];
+    const chosen = media({ ...all, integrations: [...all.integrations, "sonarr-4k"] });
+    const admin = await readMediaPage(chosen, off, { admin: true });
+    expect(admin.episodes.trouble).toEqual([{ name: "Sonarr 4K", line: "Switched off, so it feeds nothing here", href: "/admin/integrations?edit=sonarr-4k" }]);
+    expect((await readMediaPage(chosen, off)).episodes.trouble).toBeUndefined();
+  });
+
   describe("a source that stops answering, or is slow", () => {
     afterEach(() => {
       vi.useRealTimers();
@@ -557,6 +585,36 @@ describe("against the sample services", () => {
       const kept = await readMediaPage(all, integrations);
       expect(kept.episodes.cards.map((c) => c.name)).toEqual(first.episodes.cards.map((c) => c.name));
       expect(kept.episodes.notes).toEqual(["Can't be read just now, so this is as it was when last read."]);
+    });
+
+    // #840's second try-out: a poster whose server never answered held its
+    // tile grey for six seconds on every load.
+    it("asks for a poster that failed only once in five minutes, and for one asked twice at once only once", async () => {
+      const page = await readMediaPage(all, integrations);
+      const token = page.movies.cards[0].poster!.split("/").pop()!;
+      const found = (await posterRef(all, integrations, token))!;
+      let asked = 0;
+      let down = false;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((url: string | URL | Request, init?: RequestInit) => {
+          if (!String(url).includes("/mediacover/")) return real(url, init);
+          asked += 1;
+          return down ? Promise.reject(new TypeError("fetch failed")) : real(url, init);
+        })
+      );
+      // Two at once: one request.
+      await Promise.all([fetchPoster(token, found.feed, found.ref), fetchPoster(token, found.feed, found.ref)]);
+      expect(asked).toBe(1);
+      forgetMedia();
+      await readMediaPage(all, integrations);
+      down = true;
+      await expect(fetchPoster(token, found.feed, found.ref)).rejects.toBeTruthy();
+      await expect(fetchPoster(token, found.feed, found.ref)).rejects.toThrow("Couldn't be had lately");
+      expect(asked).toBe(2);
+      vi.useFakeTimers({ now: Date.now() + 6 * 60_000, toFake: ["Date"] });
+      await expect(fetchPoster(token, found.feed, found.ref)).rejects.toBeTruthy();
+      expect(asked).toBe(3);
     });
 
     it("draws the page without a slow one, saying so, rather than waiting for it", async () => {

@@ -52,36 +52,41 @@ export default function MediaShelf({
       <h2 id={heading} className="text-xl font-semibold">
         {title}
       </h2>
-      {(notes.length > 0 || trouble.length > 0) && (
+      {/* What everyone is told first: what it couldn't read, or, with no
+          cards and nothing to say of that, why it's empty. A source that's
+          slow or can't be read: its line says it all. */}
+      {notes.length > 0 ? (
         <div className="flex flex-col gap-1">
           {notes.map((n) => (
             <p key={n} className="text-sm text-ink-60">
               {n}
             </p>
           ))}
-          {trouble.length > 0 && (
-            <div className="text-xs text-ink-60">
-              <p id={`${heading}-trouble`}>Only admins see which, and why:</p>
-              <ul aria-labelledby={`${heading}-trouble`} className="flex flex-col">
-                {/* The link is the words after it, as wide as a finger at
-                    the least: a short name ("Plex") was 26px wide. */}
-                {trouble.map((t) => (
-                  <li key={t.href}>
-                    {t.name}: {t.line}.{" "}
-                    <Link href={t.href} className="underline underline-offset-2 hover:text-ink-80 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center">
-                      Open it in Integrations
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+        </div>
+      ) : (
+        cards.length === 0 && <p className="text-ink-60">{empty}</p>
+      )}
+      {/* Then, on an admin's page alone, which integration and why (#840's
+          second try-out: it came before the row's own words, under a line
+          that said only admins saw which, where the kind was everyone's). */}
+      {trouble.length > 0 && (
+        <div className="text-xs text-ink-60">
+          <p id={`${heading}-trouble`}>Seen by admins only:</p>
+          <ul aria-labelledby={`${heading}-trouble`} className="flex flex-col">
+            {/* The link is the words after it, as wide as a finger at the
+                least: a short name ("Plex") was 26px wide. */}
+            {trouble.map((t) => (
+              <li key={t.href}>
+                {t.name}: {t.line}.{" "}
+                <Link href={t.href} className="underline underline-offset-2 hover:text-ink-80 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center">
+                  Open it in Integrations
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
-      {cards.length === 0 ? (
-        // A source that's slow or can't be read: its line says it all.
-        notes.length > 0 ? null : <p className="text-ink-60">{empty}</p>
-      ) : (
+      {cards.length > 0 && (
         // A Tab stop when it runs past the screen, so it can be scrolled
         // from the keyboard; one that doesn't, as the wider screens' grid
         // never does, is none (#840's try-out). On a phone it runs to the

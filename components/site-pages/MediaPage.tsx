@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { PublicConfig } from "@/lib/api-auth";
 import { readConfigInternal } from "@/lib/config";
 import { canSeeMedia, mediaOpenTo, readMediaPage, type MediaPage as MediaRows, type MediaRow } from "@/lib/media";
 import MediaShelf, { type ShelfKind } from "@/components/media/MediaShelf";
+import MediaRefresh from "@/components/media/MediaRefresh";
 
 // The household's Media page (#840): what's new on the media servers and
 // what's coming from the *arrs, for the people the admin chose. `rows` is
@@ -12,7 +13,21 @@ import MediaShelf, { type ShelfKind } from "@/components/media/MediaShelf";
 // told it isn't there, by the route). `chosen`: whether integrations are
 // chosen for it, which then aren't switched on or set up if nothing feeds
 // it.
-export default function MediaPage({ rows, isAdmin, chosen = false, bar }: { rows: MediaRows | null; isAdmin: boolean; chosen?: boolean; bar: ReactNode }) {
+// `zone` is the site's time zone, which the page left open redraws itself
+// at the day's change in.
+export default function MediaPage({
+  rows,
+  isAdmin,
+  chosen = false,
+  zone = "UTC",
+  bar,
+}: {
+  rows: MediaRows | null;
+  isAdmin: boolean;
+  chosen?: boolean;
+  zone?: string;
+  bar: ReactNode;
+}) {
   const s = (n: number) => (n === 1 ? "" : "s");
   const shelves: { row: MediaRow; title: string; kind: ShelfKind; empty: string; more: (n: number) => string }[] = rows
     ? [
@@ -21,14 +36,19 @@ export default function MediaPage({ rows, isAdmin, chosen = false, bar }: { rows
         { row: rows.movies, title: "Coming soon", kind: "out", empty: "No films on the way.", more: (n) => `And ${n} more film${s(n)} to come.` },
       ]
     : [];
-  const fed = shelves.filter((s) => s.row.fed);
+  // The rows something feeds, and on an admin's page one nothing feeds that
+  // has something to tell them, as the only Sonarr switched off (#840's
+  // second try-out: its row was gone without a word).
+  const fed = shelves.filter((s) => s.row.fed || (s.row.trouble?.length ?? 0) > 0);
+  const anyFed = shelves.some((s) => s.row.fed);
   return (
     <>
       {bar}
+      {rows && anyFed && <MediaRefresh zone={zone} drawnAt={rows.at} />}
       <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-10 px-6 pt-12 pb-24 sm:px-10 md:pt-7">
         <div>
           <h1 className="mt-3 text-3xl font-bold">Media</h1>
-          {rows && fed.length > 0 && <p className="mt-1 text-ink-60">What&apos;s new to watch, and what&apos;s coming.</p>}
+          {rows && anyFed && <p className="mt-1 text-ink-60">What&apos;s new to watch, and what&apos;s coming.</p>}
         </div>
 
         {!rows ? (
@@ -40,7 +60,7 @@ export default function MediaPage({ rows, isAdmin, chosen = false, bar }: { rows
             </Link>
             .
           </p>
-        ) : fed.length === 0 ? (
+        ) : !anyFed ? (
           <p className="text-ink-60">
             Nothing feeds this page yet.
             {isAdmin &&
@@ -72,7 +92,7 @@ export default function MediaPage({ rows, isAdmin, chosen = false, bar }: { rows
               title={s.title}
               kind={s.kind}
               cards={s.row.cards}
-              empty={s.row.unread ? "Can't be read just now. Try again later." : s.empty}
+              empty={!s.row.fed ? "Nothing feeds this row." : s.row.unread ? "Can't be read just now. Try again later." : s.empty}
               more={s.row.more > 0 ? s.more(s.row.more) : null}
               notes={s.row.notes}
               trouble={s.row.trouble ?? []}
@@ -85,17 +105,23 @@ export default function MediaPage({ rows, isAdmin, chosen = false, bar }: { rows
 }
 
 // The page for whoever `pub` reads as: the site's own viewer, or a member
-// under View as (#948). Whoever may not open it (anyone while it's off or
-// nothing feeds it, but an admin; a visitor while it's for members) gets
-// the same "not found" as an address that was never there, as the menu
-// doesn't offer it them.
+// under View as (#948). A visitor who isn't signed in, while it's for
+// members and something feeds it, is sent to sign in and back here, as
+// the notifications page sends them: a household's shared link works for
+// whoever signs in, which tells a stranger the page is there (the
+// maintainer's choice, #840). Whoever else may not open it (anyone while
+// it's off or nothing feeds it, but an admin) gets the same "not found" as
+// an address that was never there, as the menu doesn't offer it them.
 export async function MediaRoutePage({ pub, bar }: { pub: PublicConfig; bar: ReactNode }) {
   const { settings, integrations } = await readConfigInternal();
   const open = canSeeMedia(settings.media, pub.viewer);
-  if (!pub.isAdmin && !mediaOpenTo(settings.media, pub.viewer, integrations)) notFound();
+  if (!pub.isAdmin && !mediaOpenTo(settings.media, pub.viewer, integrations)) {
+    if (pub.viewer === null && mediaOpenTo(settings.media, { isAdmin: false }, integrations)) redirect(`/login?next=${encodeURIComponent("/media")}`);
+    notFound();
+  }
   // An admin's page says which integration failed, and why; under View as,
   // the member's doesn't.
   const rows = open ? await readMediaPage(settings.media, integrations, { zone: settings.timezone, admin: pub.isAdmin }) : null;
   const chosen = integrations.some((i) => settings.media.integrations.includes(i.id));
-  return <MediaPage rows={rows} isAdmin={pub.isAdmin} chosen={chosen} bar={bar} />;
+  return <MediaPage rows={rows} isAdmin={pub.isAdmin} chosen={chosen} zone={settings.timezone} bar={bar} />;
 }

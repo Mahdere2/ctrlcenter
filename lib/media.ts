@@ -19,6 +19,8 @@ import { log, errorReason } from "./log";
 import { dayKeyAt } from "./calendar";
 import { resolveIntegration } from "./services/resolve";
 import { integrationLabels, SERVICE_META } from "./services/ids";
+import { isMediaSource } from "./schema/media";
+import { ServiceError } from "./services/http";
 import { getPlexShelf, plexImage, ARTWORK_PATH } from "./services/plex";
 import { getJellyfinShelf, jellyfinImage } from "./services/jellyfin";
 import { arrPoster, getArrComing, RELEASE_KINDS, type ArrComingItem, type ArrRelease, type ArrReleaseKind } from "./services/arr";
@@ -78,7 +80,9 @@ export type MediaRow = {
 // its name on Admin → Integrations, what went wrong, and a link to it.
 export type MediaTrouble = { name: string; line: string; href: string };
 
-export type MediaPage = { recent: MediaRow; episodes: MediaRow; movies: MediaRow };
+// `at`: when it was drawn, which day the page left open redraws itself
+// after (components/media/MediaRefresh.tsx).
+export type MediaPage = { recent: MediaRow; episodes: MediaRow; movies: MediaRow; at: number };
 
 // A poster a token stands for: the integration it came from, by id and
 // kind, and the image as that integration named it.
@@ -228,11 +232,23 @@ const WHOLE_NOTE: Record<Trouble, string> = {
 // What an admin is told of a late one.
 const LATE_LINE = `Slow to answer: no reply within ${MEDIA_WAIT_MS / 1000} seconds, so the page was drawn without it`;
 
+// What an admin is told of one chosen for the page that feeds nothing.
+const idleLine = (i: Pick<Integration, "enabled">) =>
+  !i.enabled ? "Switched off, so it feeds nothing here" : "Not set up (it has no address), so it feeds nothing here";
+
 // The page's rows from what the feeds said. `zone` is the site's: a
-// show's episodes on one of its days are one card. `labels`, the
-// integrations' names as Admin → Integrations has them, is for an admin's
-// page alone: with it, each row says which integration failed, and why.
-export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.now(), zone = "UTC", labels?: Record<string, string>): MediaPage {
+// show's episodes on one of its days are one card. `admin` is for an
+// admin's page alone: `labels`, the integrations' names as Admin →
+// Integrations has them, with which each row says which integration
+// failed, and why; and `idle`, the ones chosen for it that feed nothing
+// (switched off, or with no address), which its row names too.
+export function mediaRows(
+  feeds: readonly MediaFeed[],
+  r: Reading,
+  now = Date.now(),
+  zone = "UTC",
+  admin?: { labels: Record<string, string>; idle?: readonly Integration[] }
+): MediaPage {
   const poster = (f: MediaFeed, image: string | null) => (image === null ? null : posterHref(posterToken(f, image)));
   const of = (types: MediaSource[]) => feeds.filter((f) => types.includes(f.type));
   const itemsOf = (f: MediaFeed) => {
@@ -327,10 +343,11 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
   // first one's time ("3 episodes · S02E03–E05"), as Recently added's "2
   // new episodes": a season out at once, or two back to back, is one
   // poster, not a row of the same one.
-  // Still to come, or aired in the last day; soonest first.
+  // Still to come this week, or aired in the last day; soonest first. One
+  // with no air date isn't this week's (#840's second try-out).
   const days = new Map<string, Coming[]>();
   for (const c of coming(["sonarr"])
-    .filter((c) => c.card.at === null || c.card.at >= now - 86_400_000)
+    .filter((c) => c.card.at !== null && c.card.at >= now - 86_400_000)
     .sort(soonest)) {
     const day = `${c.item.series ?? c.item.same}\n${c.card.at === null ? "" : dayKeyAt(c.card.at, zone)}`;
     days.set(day, [...(days.get(day) ?? []), c]);
@@ -382,17 +399,22 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
       fed: fs.length > 0,
       unread,
       notes: [...new Set(notes)],
-      ...(labels
+      ...(admin
         ? {
-            trouble: troubled.map(({ f, t }) => {
-              const read = r[f.id];
-              const error = read === "late" || read === undefined ? null : read.error;
-              return {
-                name: labels[f.id] ?? label(f.type),
-                line: t === "late" ? LATE_LINE : `${troubleLine(error)}${t === "kept" ? ". The page shows what it said before" : ""}`,
-                href: `/admin/integrations?edit=${encodeURIComponent(f.id)}`,
-              };
-            }),
+            trouble: [
+              ...troubled.map(({ f, t }) => {
+                const read = r[f.id];
+                const error = read === "late" || read === undefined ? null : read.error;
+                return {
+                  name: admin.labels[f.id] ?? label(f.type),
+                  line: t === "late" ? LATE_LINE : `${troubleLine(error)}${t === "kept" ? ". The page shows what it said before" : ""}`,
+                  href: `/admin/integrations?edit=${encodeURIComponent(f.id)}`,
+                };
+              }),
+              ...(admin.idle ?? [])
+                .filter((i) => (types as readonly string[]).includes(i.type))
+                .map((i) => ({ name: admin.labels[i.id] ?? i.id, line: idleLine(i), href: `/admin/integrations?edit=${encodeURIComponent(i.id)}` })),
+            ],
           }
         : {}),
     };
@@ -414,6 +436,7 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
 
   const one = (card: MediaCard) => ({ card, count: 1 });
   return {
+    at: now,
     recent: row(["plex", "jellyfin"], recent.map(one), true),
     episodes: row(["sonarr"], episodes),
     movies: row(["radarr"], films.sort(soonest).map((c) => one(c.card))),
@@ -431,7 +454,11 @@ export async function readMediaPage(
 ): Promise<MediaPage> {
   const feeds = mediaFeeds(media, integrations);
   const read = await reading(feeds, opts.waitMs ?? MEDIA_WAIT_MS);
-  return mediaRows(feeds, read, Date.now(), opts.zone, opts.admin ? integrationLabels(integrations) : undefined);
+  // Chosen, of a kind that can feed it, but switched off or not set up
+  // (#840's second try-out: the only Sonarr, switched off, took the TV row
+  // away without a word, the admin's page too).
+  const idle = integrations.filter((i) => media.integrations.includes(i.id) && isMediaSource(i.type) && !feeds.includes(i as MediaFeed));
+  return mediaRows(feeds, read, Date.now(), opts.zone, opts.admin ? { labels: integrationLabels(integrations), idle } : undefined);
 }
 
 // --- Posters ---
@@ -472,16 +499,53 @@ function hold(token: string, poster: HeldPoster) {
   }
 }
 
+// A poster that couldn't be had isn't asked for again for five minutes, as
+// the reading page's pictures aren't (lib/feed-picture.ts): one whose
+// server never answered held its card's tile grey for six seconds on every
+// load, each time asked afresh (#840's second try-out). And a poster asked
+// for twice at once (a show's episodes share one) is fetched once.
+const POSTER_FAILURE_MS = 5 * 60_000;
+const MAX_POSTER_FAILURES = 1_000;
+const posterFailures = globalSingleton<Map<string, number>>("__ctrlcenterMediaPosterFailures", () => new Map());
+const posterFetches = globalSingleton<Map<string, Promise<{ type: string; body: Uint8Array<ArrayBuffer> }>>>("__ctrlcenterMediaPosterFetches", () => new Map());
+
 // For the tests: forget what's held.
 export function forgetMedia(): void {
   posterCache.clear();
+  posterFailures.clear();
   readings.deleteWhere(() => true);
 }
 
-// The poster's bytes, from the cache or from its integration.
+// The poster's bytes, from the cache or from its integration; a ServiceError
+// at once while it failed lately.
 export async function fetchPoster(token: string, feed: MediaFeed, ref: PosterRef): Promise<{ type: string; body: Uint8Array<ArrayBuffer> }> {
   const held = posterCache.get(token);
   if (held && Date.now() - held.at < POSTER_CACHE_MS) return held;
+  const failed = posterFailures.get(token);
+  if (failed !== undefined && Date.now() - failed < POSTER_FAILURE_MS) throw new ServiceError("Couldn't be had lately");
+  let pending = posterFetches.get(token);
+  if (!pending) {
+    pending = downloadPoster(feed, ref)
+      .then(
+        (image) => {
+          posterFailures.delete(token);
+          hold(token, { at: Date.now(), ...image });
+          return image;
+        },
+        (e: unknown) => {
+          posterFailures.delete(token);
+          if (posterFailures.size >= MAX_POSTER_FAILURES) posterFailures.delete(posterFailures.keys().next().value!);
+          posterFailures.set(token, Date.now());
+          throw e;
+        }
+      )
+      .finally(() => posterFetches.delete(token));
+    posterFetches.set(token, pending);
+  }
+  return pending;
+}
+
+async function downloadPoster(feed: MediaFeed, ref: PosterRef): Promise<{ type: string; body: Uint8Array<ArrayBuffer> }> {
   const { url, apiKey } = resolveIntegration(feed);
   const cfg = { url, apiKey };
   let image: { type: string; body: Uint8Array<ArrayBuffer> };
@@ -498,6 +562,5 @@ export async function fetchPoster(token: string, feed: MediaFeed, ref: PosterRef
       image = await arrPoster(feed.type, cfg, ref.ref);
       break;
   }
-  hold(token, { at: Date.now(), ...image });
   return image;
 }

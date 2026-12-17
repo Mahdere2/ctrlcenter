@@ -625,12 +625,19 @@ export function Integrations() {
           no file paths, users, or server&apos;s name or address. Its
           posters come through CtrlCenter, which fetches each from the
           integration that listed it with that integration&apos;s key, so
-          the browser never reaches your media server. It reads them again
-          at most every two minutes, however many people open it. The menu
-          and a phone&apos;s bottom bar list it for whoever may open it,
-          once something feeds it; for anyone else, and for everyone while
-          nothing does, it isn&apos;t there. You can still open it, to be
-          told what it needs.
+          the browser never reaches your media server. However many people
+          open it, it asks Sonarr and Radarr again at most every two
+          minutes, and Plex and Jellyfin at most every five, so something
+          just added can take a few minutes to show. The site bar&apos;s
+          menu lists it for whoever may open it (on a phone, under{" "}
+          <strong>Menu</strong> in the bottom bar), once something feeds
+          it. While it&apos;s for members, a link to it opened by someone
+          who isn&apos;t signed in asks them to sign in, and comes back to
+          it once they have: the address says there&apos;s a page there,
+          though nothing of what&apos;s on it. For everyone while nothing
+          feeds it, it isn&apos;t there, nor are its posters to anyone who
+          may not open it. You can still open it, to be told what it
+          needs.
         </P>
         <P>
           When one of them can&apos;t be read, the row says so and shows
@@ -641,7 +648,9 @@ export function Integrations() {
           a couple of seconds isn&apos;t waited for: the page is drawn
           without it, saying it&apos;s slow, and has it on the next visit.
           On your own page, each row also says which integration it was and
-          why, with a link to it in Integrations.
+          why, with a link to it in Integrations, and names one chosen for
+          it that&apos;s switched off or has no address, which feeds
+          nothing; the card on General says so beside it too.
         </P>
       </Part>
       <Part title="A Docker host without Portainer">

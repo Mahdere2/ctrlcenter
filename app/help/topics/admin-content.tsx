@@ -82,6 +82,23 @@ export function AdminPortal() {
           mistaken import can be undone.
         </P>
       </Part>
+      <Part title="The General page">
+        <P>
+          <A href="/admin/general">General</A> holds what is the
+          site&apos;s as a whole, a card each: the <strong>Site</strong>{" "}
+          (its name and icon in the browser&apos;s tab, the address
+          CtrlCenter is opened at, and the time zone its clocks and
+          schedules keep); the <strong>Weather</strong>&apos;s place and
+          units, which a visitor starts from until they set their own; the{" "}
+          <strong>Calendar page</strong>&apos;s holidays, in{" "}
+          <A href="/help/calendar-feeds#the-calendar-page">The calendar page</A>; the{" "}
+          <strong>Media page</strong>, which shows the household what&apos;s
+          new on Plex and Jellyfin and what&apos;s coming from Sonarr and
+          Radarr, in <A href="/help/integrations#the-media-page">The Media page</A>; and{" "}
+          <strong>Search</strong>, in{" "}
+          <A href="/help/search-engine#search-engine-and-custom-bangs">Search engine and custom bangs</A>.
+        </P>
+      </Part>
     </>
   );
 }
