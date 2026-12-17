@@ -137,8 +137,10 @@ here.
   status ring was nearly all green and its words plain and small. Now the
   ring counts what's down, in red, in its middle, and names it in red
   under it, larger and whole: a list too long for its two lines is its
-  first name and how many more ("Grafana and 3 more are down"), and with
-  everything down it says so. Where one app is down it says since when:
+  first name and how many more ("Grafana and 3 more are down"), or how
+  many ("3 apps are down"), and one name too long for them is cut short
+  on its own line, with "is down" under it. With everything down it says
+  so. Where one app is down it says since when:
   "Old NAS is down", then "since 6:17 AM", or the day for an outage that
   began on an earlier one. An app with a warning, amber on the ring, is
   named ("Grafana needs a look") rather than "All systems operational",

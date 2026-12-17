@@ -206,6 +206,21 @@ describe("Ambient", () => {
     expect(words.className).toContain("break-words");
   });
 
+  // The review of #819's fixes: a name too long for two lines with "is
+  // down" lost "is down" to the clamp. It's cut short on its own line, and
+  // what happened to it stands whole under it.
+  it("keeps what happened whole under one name too long for the lines", () => {
+    const long = [app("ha", "Home Assistant (Raspberry Pi)"), ...APPS.filter((a) => a.id !== "ha")];
+    statuses.map.set("ha", down);
+    statuses.map.set("nas", up);
+    render(<Ambient data={data()} apps={long} />);
+    const name = screen.getByText("Home Assistant (Raspberry Pi)");
+    expect(name.className).toContain("truncate");
+    expect(name.nextElementSibling!.textContent).toBe("is down");
+    expect(name.nextElementSibling!.className).toContain("whitespace-nowrap");
+    expect(name.parentElement!.className).not.toContain("line-clamp-2");
+  });
+
   it("keeps the weather's place while the reading is on its way, unseen and unsaid", () => {
     const { unmount } = render(<Ambient data={data({ initialForecast: null })} apps={APPS} />);
     const place = document.querySelector("[data-ambient-weather]")!;

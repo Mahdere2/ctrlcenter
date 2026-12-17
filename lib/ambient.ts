@@ -763,17 +763,37 @@ export function ringArcs(c: RingCounts, circumference: number, gap = 0): RingArc
 // two lines under the ring, a long list was cut where the lines ended
 // ("Grafana, Mealie and … are down", "Plex, Jellyfin and 10 … are down",
 // a long name mid-word), and what was cut had nowhere else to be read.
-// The names wrap now, and a list too long for the two lines is its first
-// name and how many more ("Grafana and 3 more are down"). `one` and
-// `many` say what happened, for one name and for more, and `every` what's
-// said where it happened to every app there is, two or more ("Everything
-// is down": seventeen down read "Plex, Jellyfin and 15 more").
-export const RING_WORDS_MOST = 32;
-export function ringWords(names: readonly string[], total: number, { one, many, every }: { one: string; many: string; every?: string }): string {
-  if (names.length === 1) return `${names[0]} ${one}`;
-  if (every && names.length === total) return every;
-  const all = `${listNames([...names])} ${many}`;
-  return names.length === 2 || all.length <= RING_WORDS_MOST ? all : `${names[0]} and ${names.length - 1} more ${many}`;
+// Each way of saying it, longest first, kept to those that fit the two
+// lines (`most` characters, at the words' size): the list, its first name
+// and how many more ("Grafana and 3 more are down"), and how many ("3 apps
+// are down"), which is always there. The ring shows the first, and the
+// next where the first still runs past its two lines in the font on show.
+// One name too long for them stands cut short on a line of its own, with
+// what happened to it whole under it (`name` and `verb`): the review of
+// #819 found "are down" cut where the limit skipped two names, the shorter
+// forms and a single one. `one` and `many` say what happened, for one name
+// and for more, and `every` what's said where it happened to every app
+// there is, two or more ("Everything is down": seventeen down read "Plex,
+// Jellyfin and 15 more").
+export type RingWords = { text: string } | { name: string; verb: string };
+// Two lines of the words at their size in the default font hold some 40
+// characters; less, for a wider one and a name that breaks badly.
+export const RING_WORDS_MOST = 30;
+export function ringWords(
+  names: readonly string[],
+  total: number,
+  { one, many, every }: { one: string; many: string; every?: string },
+  most = RING_WORDS_MOST
+): RingWords[] {
+  if (names.length === 0) return [];
+  if (names.length === 1) {
+    const text = `${names[0]} ${one}`;
+    const split = { name: names[0], verb: one };
+    return text.length <= most ? [{ text }, split] : [split];
+  }
+  if (every && names.length === total) return [{ text: every }];
+  const forms = [`${listNames([...names])} ${many}`, `${names[0]} and ${names.length - 1} more ${many}`, `${names.length} apps ${many}`];
+  return [...new Set(forms)].filter((text, i, all) => text.length <= most || i === all.length - 1).map((text) => ({ text }));
 }
 
 // Since when what's down has been, for the wall to say under it (#819:
