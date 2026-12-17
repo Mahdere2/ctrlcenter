@@ -185,6 +185,8 @@ describe("the calendar page with no feed (#839)", () => {
           { id: "c", title: "Long over", body: "", kind: "incident", startsAt: "", endsAt: "2026-12-01T00:00:00Z", apps: [] },
           { id: "d", title: "Backwards", body: "", kind: "info", startsAt: "2026-12-21T10:00:00Z", endsAt: "2026-12-21T09:00:00Z", apps: [] },
           { id: "e", title: "Water off", body: "", kind: "info", startsAt: "2026-12-16T08:00:00Z", endsAt: "", apps: [] },
+          // Begun long before the page's first day, and still on.
+          { id: "g", title: "Quiet hours", body: "", kind: "info", startsAt: "2026-06-01T08:00:00Z", endsAt: "", apps: [] },
           // A window that holds apps is over once its end is broken.
           { id: "f", title: "Disk swap", body: "", kind: "maintenance", startsAt: "2026-12-15T08:00:00Z", endsAt: "2026-12-15T07:00:00Z", apps: ["plex"] },
         ],
@@ -194,7 +196,8 @@ describe("the calendar page with no feed (#839)", () => {
     const data = await loadCalendarPage({ viewer: null }, NOW);
     expect(data.sources).toEqual([{ id: "notices", kind: "notices", label: "Announcements", color: 3 }]);
     expect(data.entries).toEqual([
-      { id: "n4", source: "notices", title: "Disk swap", detail: "Maintenance", start: Date.parse("2026-12-15T08:00:00Z"), allDay: false },
+      { id: "n4", source: "notices", title: "Quiet hours", detail: "Notice", start: Date.parse("2026-06-01T08:00:00Z"), allDay: false, untilRemoved: true },
+      { id: "n5", source: "notices", title: "Disk swap", detail: "Maintenance", start: Date.parse("2026-12-15T08:00:00Z"), allDay: false },
       // From its start until it's taken down, as on the status page.
       { id: "n3", source: "notices", title: "Water off", detail: "Notice", start: Date.parse("2026-12-16T08:00:00Z"), allDay: false, untilRemoved: true },
       // Today in Chicago, as a date.

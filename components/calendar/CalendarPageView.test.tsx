@@ -101,6 +101,13 @@ describe("today's header (#839)", () => {
     expect(dialog.textContent).toContain("September 1, 2026 – January 31, 2027");
   });
 
+  it("lists an announcement begun yesterday that's on until it's taken down", () => {
+    const water: CalendarEntry = { id: "n0", source: "notices", title: "Water off", detail: "Notice", start: at("2026-12-16", "08:00"), allDay: false, untilRemoved: true };
+    render(<CalendarPageView data={page({ sources: [...SOURCES, { id: "notices", kind: "notices", label: "Announcements", color: 3 }], entries: [water] })} admin={false} />);
+    const header = screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!;
+    expect(rowsIn(header)).toEqual(["All day, All dayWater off, Notice, Announcements"]);
+  });
+
   it("goes without the weather where it's off, and still has the sun and the moon", () => {
     render(<CalendarPageView data={page({ weather: null })} admin={false} />);
     const header = screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!;

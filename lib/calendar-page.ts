@@ -184,8 +184,13 @@ export function dayBounds(iso: string, timeZone: string): [number, number] {
 // An entry's first and last dates, for a reader in `timeZone`, however far
 // apart. An all-day entry keeps its own dates wherever it's read; a timed
 // one is on each day it touches there, so one that runs past midnight is on
-// both.
-export function entrySpan(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string): [first: string, last: string] {
+// both. An announcement on until it's taken down lasts, as far as anyone
+// knows, to the reader's today at `now`, when that's given.
+export function entrySpan(
+  e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">,
+  timeZone: string,
+  now?: number
+): [first: string, last: string] {
   const first = e.allDay ? isoOf(e.start) : dayKeyAt(e.start, timeZone);
   let last = first;
   if (e.end !== undefined && e.end > e.start) {
@@ -193,14 +198,23 @@ export function entrySpan(e: Pick<CalendarEntry, "start" | "end" | "allDay">, ti
     // that ends on the stroke of midnight doesn't reach the day it ends on.
     last = e.allDay ? isoOf(e.end - DAY_MS) : dayKeyAt(e.end - 1, timeZone);
     if (last < first) last = first;
+  } else if (e.untilRemoved && now !== undefined) {
+    const today = dayKeyAt(now, timeZone);
+    if (today > last) last = today;
   }
   return [first, last];
 }
 
 // The dates an entry is on that the page covers, `from` to `to`: a term
 // that began before them, or runs on past them, is on each of their days.
-export function entryDays(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string, from: string, to: string): string[] {
-  const [first, last] = entrySpan(e, timeZone);
+export function entryDays(
+  e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">,
+  timeZone: string,
+  from: string,
+  to: string,
+  now?: number
+): string[] {
+  const [first, last] = entrySpan(e, timeZone, now);
   const a = first < from ? from : first;
   const b = last > to ? to : last;
   if (a > b) return [];
@@ -216,12 +230,13 @@ export function entriesByDay(
   sources: readonly CalendarSource[],
   timeZone: string,
   from: string,
-  to: string
+  to: string,
+  now?: number
 ): Map<string, CalendarEntry[]> {
   const rank = new Map(sources.map((s, i) => [s.id, i]));
   const days = new Map<string, CalendarEntry[]>();
   for (const e of entries) {
-    for (const day of entryDays(e, timeZone, from, to)) {
+    for (const day of entryDays(e, timeZone, from, to, now)) {
       const list = days.get(day);
       if (list) list.push(e);
       else days.set(day, [e]);

@@ -253,7 +253,8 @@ export async function loadCalendarPage(
     if (Number.isFinite(start)) {
       const end = Number.isFinite(parsedEnd) && parsedEnd > start ? parsedEnd : undefined;
       const untilRemoved = end === undefined && announcementState(a, now) !== "expired";
-      if (inRange(start, end)) notices.push({ ...text, start, ...(end === undefined ? {} : { end }), allDay: false, ...(untilRemoved ? { untilRemoved } : {}) });
+      // One on until it's taken down is on today, however long ago it began.
+      if (untilRemoved ? start <= toMs : inRange(start, end)) notices.push({ ...text, start, ...(end === undefined ? {} : { end }), allDay: false, ...(untilRemoved ? { untilRemoved } : {}) });
     } else if (announcementState(a, now) === "active") {
       notices.push({ ...text, start: utc(today), allDay: true });
     }
@@ -321,7 +322,7 @@ export async function loadCalendarPage(
   // than the page carries, what's cut is the far end of either side, and
   // the calendars' notes go first to what's on today and soon, not to the
   // weeks behind.
-  const away = (e: CalendarEntry) => (e.start > now ? e.start - now : Math.max(0, now - (e.end ?? e.start)));
+  const away = (e: CalendarEntry) => (e.start > now ? e.start - now : e.untilRemoved ? 0 : Math.max(0, now - (e.end ?? e.start)));
   const kept = [...entries].sort((a, b) => away(a) - away(b)).slice(0, MAX_PAGE_ENTRIES);
   let notesLeft = NOTES_BUDGET;
   for (const e of kept) {

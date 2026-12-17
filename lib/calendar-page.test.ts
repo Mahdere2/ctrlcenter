@@ -221,6 +221,21 @@ describe("a day's entries (#839)", () => {
     expect(entryOver(entries[4], at("2026-12-25T01:00Z"), "UTC")).toBe(false);
   });
 
+  it("puts an announcement on until it's taken down on each day from its start to the reader's today", () => {
+    const notice = entry({ id: "water", source: "notices", title: "Water off", start: at("2026-12-16T08:00Z"), untilRemoved: true });
+    const now = at("2026-12-17T12:00Z");
+    const days = entriesByDay([notice], sources, "UTC", FROM, TO, now);
+    expect([...days.keys()]).toEqual(["2026-12-16", "2026-12-17"]);
+    // Today it's on all day, from yesterday.
+    expect(entryTimeOn(notice, "2026-12-17", "UTC")).toBe("All day");
+    // One begun before the page's first day, still on.
+    const old = { ...notice, start: at("2026-08-01T08:00Z") };
+    expect(entryDays(old, "UTC", FROM, TO, now)[0]).toBe(FROM);
+    expect(entryDays(old, "UTC", FROM, TO, now).at(-1)).toBe("2026-12-17");
+    // Read in Auckland, it's already the 18th.
+    expect(entryDays(notice, "Pacific/Auckland", FROM, TO, now).at(-1)).toBe("2026-12-18");
+  });
+
   it("never counts an announcement on until it's taken down as over, and says it's on from its start", () => {
     const notice = entry({ source: "notices", start: at("2026-12-16T08:00Z"), untilRemoved: true });
     expect(entryOver(notice, at("2026-12-17T12:00Z"), "UTC")).toBe(false);
