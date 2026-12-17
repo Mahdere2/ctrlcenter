@@ -139,6 +139,32 @@ const SNAPSHOTS: Record<ServiceId, unknown> = {
     backupsCut: [L("cut-node")],
     backups: [{ key: L("backup-key"), node: L("node"), vmid: 101, guest: L("guest"), startedAt: NOW, at: NOW, outcome: "failed", status: L("error") }],
   },
+  // A home with every list holding a name, and one of each kind of
+  // trouble: none of it reaches a visitor, nor what's on (#651).
+  homeassistant: {
+    version: L("version"),
+    location: L("location"),
+    state: "RUNNING",
+    recoveryMode: false,
+    safeMode: false,
+    entities: { total: 120, unavailable: 1, unknown: 1 },
+    domains: [{ domain: "light", count: 10 }],
+    unavailable: [{ id: L("entity-id"), name: L("entity"), state: "unavailable", since: NOW }],
+    unknown: [{ id: L("unknown-id"), name: L("unknown"), state: "unknown", since: NOW }],
+    automations: { total: 8, on: 7, unavailable: 1 },
+    updates: [{ id: L("update-id"), name: L("update"), installed: L("installed"), latest: L("latest"), installing: false }],
+    updateCount: 1,
+    batteries: [{ id: L("battery-id"), name: L("battery"), level: 9 }],
+    lowBatteries: 1,
+    repairs: [{ id: L("repair-id"), domain: L("domain"), integration: L("integration"), severity: "error", title: L("repair"), at: NOW, breaksIn: null }],
+    repairCounts: { red: 1, amber: 0 },
+    notifications: [{ id: L("notice-id"), title: L("notice"), message: L("message"), at: NOW }],
+    notificationCount: 1,
+    integrations: { total: 20, failed: 1, retrying: 1, unloadFailed: 0, troubled: [
+      { id: L("entry-id"), domain: L("domain"), name: L("failed"), state: "failed", reason: L("reason") },
+      { id: L("entry-2"), domain: L("domain"), name: L("retrying"), state: "retrying", reason: L("reason") },
+    ] },
+  },
   unifi: {
     internet: { up: true, isp: L("isp"), wanIp: L("wan-ip"), latencyMs: 12 },
     clients: { total: 10, wireless: 7, wired: 3, guests: 1 },

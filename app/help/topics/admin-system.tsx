@@ -374,7 +374,7 @@ export function Backup() {
             <strong>Lay out the home page as Homepage had it</strong>: an
             Applications card for each group, in the file&apos;s order, in
             place of the one that shows every group. Their widgets for AdGuard Home,
-            UniFi, TrueNAS, Unraid, Proxmox VE, Portainer, Plex, Jellyfin, Tautulli, Overseerr or
+            UniFi, TrueNAS, Unraid, Proxmox VE, Home Assistant, Portainer, Plex, Jellyfin, Tautulli, Overseerr or
             Jellyseerr, Sonarr, Radarr, qBittorrent, Gluetun and the lighter
             integrations (Pi-hole, Uptime Kuma, Glances and the rest) become
             integrations, keys and all. Each Docker host in{" "}
@@ -400,8 +400,8 @@ export function Backup() {
             <strong>Homer</strong>: <Code>config.yml</Code>. Items become
             apps and the navbar&apos;s links bookmarks; a Ping card is an
             HTTP check, and a Sonarr, Radarr, Seerr, Plex, Tautulli,
-            Portainer, TrueNAS, Proxmox, qBittorrent or AdGuard Home card an
-            integration.
+            Portainer, TrueNAS, Proxmox, Home Assistant, qBittorrent or
+            AdGuard Home card an integration.
           </li>
           <li>
             <strong>Heimdall</strong>: the <Code>HeimdallExport.json</Code>{" "}

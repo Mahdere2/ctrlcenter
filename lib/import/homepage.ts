@@ -41,6 +41,7 @@ const WIDGETS: Record<string, ServiceId> = {
   truenas: "truenas",
   unraid: "unraid",
   proxmox: "proxmox",
+  homeassistant: "homeassistant",
   unifi: "unifi",
   gluetun: "gluetun",
   // The lighter integrations (#755).
@@ -275,6 +276,9 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
     ...(type === "portainer" && w.env !== undefined ? ["Homepage read one environment; CtrlCenter reads them all."] : []),
     ...(type === "unraid" && [w.pool1, w.pool2, w.pool3, w.pool4].some((p) => p !== undefined) ? ["Homepage showed the pools it named; CtrlCenter shows every disk and pool."] : []),
     ...(type === "proxmox" && w.node !== undefined ? ["Homepage showed one node; CtrlCenter shows every node."] : []),
+    ...(type === "homeassistant" && (w.custom !== undefined || w.fields !== undefined)
+      ? ["Homepage showed the states it was told to; CtrlCenter shows Home Assistant's repairs, notifications and entities."]
+      : []),
   ];
   out.integrations.push({
     ref: "",

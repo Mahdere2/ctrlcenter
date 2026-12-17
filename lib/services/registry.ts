@@ -40,6 +40,7 @@ import {
 import { getUnraidDetail, getUnraidSnapshot, probeUnraid, type UnraidDetail, type UnraidSnapshot } from "./unraid";
 import { getProxmoxDetail, getProxmoxSnapshot, probeProxmox, type ProxmoxDetail, type ProxmoxSnapshot } from "./proxmox";
 import { getDockerDetail, getDockerSnapshot, probeDocker, type DockerDetail, type DockerSnapshot } from "./docker";
+import { getHomeAssistantSnapshot, probeHomeAssistant, type HomeAssistantSnapshot } from "./homeassistant";
 import { getUnifiSnapshot, probeUnifi, type UnifiSnapshot } from "./unifi";
 import { getGluetunSnapshot, probeGluetun, type GluetunSnapshot } from "./gluetun";
 import { getJellyfinDetail, getJellyfinSnapshot, probeJellyfin, type JellyfinDetail, type JellyfinSnapshot } from "./jellyfin";
@@ -79,6 +80,7 @@ export type ServiceSnapshotMap = {
   seerr: SeerrSnapshot;
   portainer: PortainerSnapshot;
   docker: DockerSnapshot;
+  homeassistant: HomeAssistantSnapshot;
   truenas: TruenasSnapshot;
   unraid: UnraidSnapshot;
   proxmox: ProxmoxSnapshot;
@@ -184,6 +186,12 @@ export const SERVICES: {
     snapshot: (cfg) => getDockerSnapshot(cfg),
     detail: (cfg) => getDockerDetail(cfg),
     probe: ({ url }) => probeDocker({ url }),
+  },
+  // Its page reads what its card does: every list is in the snapshot.
+  homeassistant: {
+    snapshot: (cfg) => getHomeAssistantSnapshot(cfg),
+    detail: (cfg) => getHomeAssistantSnapshot(cfg),
+    probe: ({ url, apiKey }) => probeHomeAssistant({ url, apiKey }),
   },
   truenas: {
     snapshot: (cfg) => getTruenasSnapshot(cfg),

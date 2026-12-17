@@ -20,6 +20,7 @@ import { daysBetween, localZone } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
 import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
 import { clusterUse, proxmoxBackupsUnsure, proxmoxProblemList, proxmoxTrouble } from "@/lib/services/proxmox-health";
+import { counted, cutLine, grouped, haProblemList, haTrouble } from "@/lib/services/homeassistant-health";
 
 // A service's tile visual — chosen so it always means something:
 //   spark    — a line sparkline over a per-unit series (AdGuard query volume)
@@ -406,6 +407,7 @@ export const GLANCES: {
     };
   },
   docker: dockerGlance,
+  homeassistant: homeAssistantGlance,
   ...liteGlances(),
 };
 
@@ -533,6 +535,47 @@ function proxmoxGlance(d: ServiceSnapshotMap["proxmox"]): Glance {
     alert: problems.length > 0,
     ...(problems.length > 0 ? { calm: true } : {}),
     trouble: proxmoxTrouble(d),
+    lines,
+  };
+}
+
+// A Home Assistant (#651): how many entities it has, its lines led by what
+// needs fixing (a red card says why), then what's worth a look, then the
+// entities not reporting, the automations and the updates waiting. Its
+// headline is never the trouble, so it's `calm` when red: a wall's view
+// doesn't show "1,234 entities" in red.
+function homeAssistantGlance(d: ServiceSnapshotMap["homeassistant"]): Glance {
+  const problems = haProblemList(d);
+  const red = problems.filter((p) => p.tone === "down").map((p) => p.line);
+  const amber = problems.filter((p) => p.tone === "warn").map((p) => p.line);
+  const redRepairs = d.repairs.filter((r) => r.severity !== "warning");
+  const repairsRed = d.repairCounts.red;
+  const repairsAmber = d.repairCounts.amber;
+  const lead = [
+    ...red,
+    repairsRed === 1 && redRepairs[0] ? cutLine(redRepairs[0].title) : repairsRed > 1 ? `${repairsRed} repairs need fixing` : null,
+  ];
+  const worth = [
+    repairsAmber > 0 ? `${counted(repairsAmber, "repair")} to look at` : null,
+    d.notificationCount === 1 && d.notifications[0] ? cutLine(d.notifications[0].title) : d.notificationCount > 1 ? counted(d.notificationCount, "notification") : null,
+    // An integration retrying or that couldn't unload, safe mode, and a
+    // part that couldn't be read.
+    ...amber,
+  ];
+  const a = d.automations;
+  const info = [
+    d.entities.unavailable > 0 ? `${counted(d.entities.unavailable, "entity", "entities")} unavailable` : "All entities available",
+    a.total > 0 ? `${grouped(a.on)} of ${counted(a.total, "automation")} on` : null,
+    d.updateCount > 0 ? `${counted(d.updateCount, "update")} ready` : d.lowBatteries > 0 ? `${counted(d.lowBatteries, "battery", "batteries")} low` : `Home Assistant ${d.version}`,
+  ];
+  const lines = [...lead, ...worth, ...info].filter((x): x is string => Boolean(x)).map(line).slice(0, 3);
+  const alert = red.length > 0 || repairsRed > 0;
+  return {
+    center: formatCount(d.entities.total),
+    caption: d.entities.total === 1 ? "entity" : "entities",
+    alert,
+    ...(alert ? { calm: true } : {}),
+    trouble: haTrouble(d),
     lines,
   };
 }
@@ -834,6 +877,27 @@ export const PUBLIC_GLANCES: {
     };
   },
   docker: dockerGlance,
+  // A visitor sees how many entities and what's waiting, counted: no
+  // repair's, notification's, integration's or entity's name, and nothing
+  // of what's on, which would say whether anyone's home.
+  homeassistant: (d) => {
+    const g = homeAssistantGlance(d);
+    const repairs = d.repairCounts.red + d.repairCounts.amber;
+    const lines = [
+      d.integrations.failed > 0 ? counted(d.integrations.failed, "integration failed", "integrations failed") : null,
+      repairs > 0 ? counted(repairs, "repair") : null,
+      d.notificationCount > 0 ? counted(d.notificationCount, "notification") : null,
+      d.updateCount > 0 ? `${counted(d.updateCount, "update")} ready` : null,
+      d.automations.total > 0 ? `${counted(d.automations.total, "automation")}` : null,
+    ].filter((x): x is string => x !== null);
+    return {
+      center: g.center,
+      caption: g.caption,
+      alert: g.alert,
+      ...(g.calm ? { calm: true } : {}),
+      lines: lines.length > 0 ? lines.slice(0, 3) : ["Connected"],
+    };
+  },
   ...liteGlances(),
 };
 

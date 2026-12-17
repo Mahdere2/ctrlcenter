@@ -60,6 +60,21 @@ here.
   it across from Homepage's Proxmox widget or Homer's Proxmox card, token
   and all. It's built from Proxmox VE's documentation and published API
   schema, and hasn't yet been tried against a running Proxmox VE. (#651)
+- **Home Assistant as a full integration**: connect it with a long-lived
+  access token, which a user that isn't an administrator can make. Its
+  card counts the entities and says what needs a look, and its page shows
+  Home Assistant's repairs, the notifications it shows (the ones your
+  automations raise among them), the integrations that didn't set up, the
+  entities by domain and those unavailable or unknown, the automations,
+  updates waiting and low batteries. The card turns red, and says why,
+  for a repair at error or critical, an integration that failed to set up
+  or recovery mode; a repair at warning, a notification or an integration
+  that keeps retrying is worth a look. Alerts can tell you of a repair, a
+  notification, an integration that can't set up, or an entity that stays
+  unavailable, those already there when you turn one on included. It only
+  reads: nothing in the home is turned on or off from CtrlCenter. Visitors
+  see counts alone. Bring it across from Homepage or Homer. It was checked
+  against Home Assistant 2026.12 itself, and is again each week. (#651)
 - **Connect a service links to how to connect it.** Once a service is
   picked, the Connection section links "How to connect Sonarr" to that
   service's page in the documentation, which says where to find its address

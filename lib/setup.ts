@@ -33,7 +33,6 @@ const KNOWN_PORTS: Record<number, string> = {
   2283: "Immich",
   3001: "Uptime Kuma",
   6767: "Bazarr",
-  8123: "Home Assistant",
   8384: "Syncthing",
   8686: "Lidarr",
   8787: "Readarr",

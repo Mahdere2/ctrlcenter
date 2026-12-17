@@ -170,6 +170,22 @@ services:
   });
 });
 
+describe("Homer's Home Assistant card (#651)", () => {
+  it("makes a Home Assistant integration of it, with its token", () => {
+    const p = read("config.yml", `
+services:
+  - name: Home
+    items:
+      - name: Home Assistant
+        url: http://ha.lan:8123
+        type: HomeAssistant
+        apikey: ha-token
+`);
+    expect(p.integrations).toEqual([expect.objectContaining({ type: "homeassistant", name: "", url: "http://ha.lan:8123", apiKey: "ha-token" })]);
+    expect(p.skipped).toEqual([]);
+  });
+});
+
 describe("Heimdall (#544)", () => {
   it("makes apps of its export's tiles, grouped by their first tag", () => {
     const p = read("HeimdallExport.json", HEIMDALL);

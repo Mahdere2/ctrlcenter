@@ -179,9 +179,10 @@ export function Integrations() {
           </li>
         </ol>
         <P>
-          Connect TrueNAS, Unraid, Proxmox VE, UniFi, Docker, Portainer, AdGuard Home, Nginx
-          Proxy Manager, Plex, Jellyfin, Tautulli, Seerr, Sonarr, Radarr,
-          qBittorrent or Gluetun on the private{" "}
+          Connect TrueNAS, Unraid, Proxmox VE, Home Assistant, UniFi, Docker,
+          Portainer, AdGuard Home, Nginx Proxy Manager, Plex, Jellyfin,
+          Tautulli, Seerr, Sonarr, Radarr, qBittorrent or Gluetun on the
+          private{" "}
           <A href="/admin/integrations">Integrations</A> page (
           <strong>Admin → Integrations</strong>) — as many of each as you
           run, each with its own name — and the same page shows them at a
@@ -209,8 +210,8 @@ export function Integrations() {
           says so, with <strong>Put back the key before</strong> and{" "}
           <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
           narrows the cards to the red and amber ones. The cards start
-          out by kind (network, then storage and containers, then media, then
-          downloads);
+          out by kind (network, then storage and containers, then the smart
+          home, then media, then downloads);
           drag one by the grip at the bottom left of its card to put it
           anywhere, or use <strong>Move earlier</strong> and{" "}
           <strong>Move later</strong> in its settings&apos;{" "}
@@ -222,7 +223,7 @@ export function Integrations() {
           Everything updates live while the tab is open: every few
           seconds for the busiest services (Plex, Jellyfin, Tautulli,
           qBittorrent), every half a minute for the slower ones (TrueNAS,
-          Unraid, Proxmox VE, Sonarr, Radarr), and every five minutes for what changes slowly
+          Unraid, Proxmox VE, Home Assistant, Sonarr, Radarr), and every five minutes for what changes slowly
           (Scrutiny, Immich, Komga, Changedetection.io, Speedtest Tracker).
         </P>
       </Part>
@@ -262,7 +263,11 @@ export function Integrations() {
           its temperature and errors, the containers, the VMs and the
           alerts and warnings still unread for Unraid; the cluster, each
           node, storage, VM and container, and the backups and tasks that
-          failed for Proxmox VE; clients and devices for UniFi; environments and their
+          failed for Proxmox VE; the repairs, the notifications, the
+          integrations that didn&apos;t set up, the entities by domain and
+          those unavailable or unknown, the automations, updates waiting and
+          low batteries for Home Assistant; clients and devices for UniFi;
+          environments and their
           containers for Portainer; the containers on a Docker host, one
           failing its health check first, for Docker; the query trend and
           most-blocked domains for AdGuard Home; who&apos;s streaming,
@@ -490,6 +495,65 @@ export function Integrations() {
           total: a storage Proxmox VE uses is often a TrueNAS or Unraid
           share counted there already, and two of its own can sit on one
           disk.
+        </P>
+      </Part>
+      <Part title="Home Assistant">
+        <ol className={STEPS_CLASS}>
+          <li>
+            In Home Assistant, open your profile (bottom left), then its{" "}
+            <strong>Security</strong> tab, and under{" "}
+            <strong>Long-lived access tokens</strong> press{" "}
+            <strong>Create token</strong>. Name it CtrlCenter, and copy it:
+            Home Assistant shows it once.
+          </li>
+          <li>
+            On <strong>Admin → Integrations</strong>, press{" "}
+            <strong>Connect a service</strong>, choose{" "}
+            <strong>Home Assistant</strong>, and fill in its address, the one
+            you open it at without a page&apos;s path after it (
+            <Code>http://192.168.1.10:8123</Code>), and the token.
+          </li>
+          <li>
+            Press <strong>Test connection</strong>, then{" "}
+            <strong>Connect</strong>.
+          </li>
+        </ol>
+        <P>
+          A token made by a user that isn&apos;t an administrator reads
+          everything CtrlCenter shows: add a user for it under{" "}
+          <strong>Settings → People</strong> if you&apos;d rather not use
+          your own. CtrlCenter only reads: it never turns anything on or
+          off, runs an automation or calls a service. Behind a reverse
+          proxy, the proxy has to pass WebSocket connections on to{" "}
+          <Code>/api/websocket</Code>, which is where the repairs, the
+          notifications and the integrations are read, and Home Assistant
+          has to trust the proxy (<Code>trusted_proxies</Code> in its{" "}
+          <Code>http</Code> settings), or it turns CtrlCenter away.
+        </P>
+        <P>
+          A token Home Assistant refuses is sent once. Each refusal is a
+          failed sign-in to Home Assistant, which shows a &ldquo;Login
+          attempt failed&rdquo; notification and, with{" "}
+          <Code>login_attempts_threshold</Code> set, bans the address it
+          came from, perhaps your reverse proxy&apos;s. So the card says the
+          token was refused, and CtrlCenter stops asking until you save a
+          new token or address, press <strong>Test connection</strong>, or
+          restart it.
+        </P>
+        <P>
+          Its card counts the entities, and turns red, saying why, when Home
+          Assistant raises a repair at error or critical, an integration
+          fails to set up, or Home Assistant starts in recovery mode. A
+          repair at warning, a notification it shows (such as one your
+          automations raise), an integration that keeps retrying or
+          couldn&apos;t be unloaded (it&apos;s still running until Home
+          Assistant restarts), safe mode, and repairs, notifications or
+          integrations it couldn&apos;t read are worth a look. Entities unavailable, low batteries and
+          updates waiting are shown and counted but don&apos;t colour the
+          card, since most homes have a few of each all the time; the
+          alerts can tell you of an entity that stays unavailable. Visitors
+          see counts alone, and nothing of what&apos;s on, which would say
+          whether anyone&apos;s home.
         </P>
       </Part>
       <Part title="Who can see it">
@@ -876,6 +940,15 @@ export function Alerts() {
             doesn&apos;t clear it). What&apos;s already wrong
             when you turn a switch on is sent too. A guest you stop yourself
             says nothing.
+          </li>
+          <li>
+            <strong>Home Assistant:</strong> it raises a repair, shows a
+            notification, an integration fails to set up or keeps retrying,
+            or an entity stays unavailable. Repairs and notifications
+            already there when you turn the switch on are sent too, and each
+            is over once it&apos;s fixed, ignored or dismissed. An
+            integration and an entity alert once they&apos;ve lasted the
+            time you set (15 and 30 minutes to begin with).
           </li>
           <li>
             <strong>Sonarr and Radarr:</strong> one of their health checks

@@ -203,6 +203,38 @@ describe("Homepage's files (#544)", () => {
     expect(read([{ name: "services.yaml", text: bare }]).integrations[0].note).toMatch(/Add its token ID\./);
   });
 
+  // #651: Homepage's Home Assistant widget reads the same API, with the
+  // same long-lived token.
+  it("brings in a Home Assistant widget with its token", () => {
+    const text = `
+- Home:
+    - Home Assistant:
+        href: http://ha.lan:8123
+        widget:
+          type: homeassistant
+          url: http://ha.lan:8123
+          key: ha-token
+    - House:
+        widget:
+          type: homeassistant
+          url: http://house.lan:8123
+          key: other-token
+          custom:
+            - state: sensor.total_power
+`;
+    expect(read([{ name: "services.yaml", text }]).integrations).toEqual([
+      expect.objectContaining({ type: "homeassistant", name: "", url: "http://ha.lan:8123", apiKey: "ha-token" }),
+      expect.objectContaining({
+        type: "homeassistant",
+        name: "House",
+        url: "http://house.lan:8123",
+        apiKey: "other-token",
+        note: "Homepage showed the states it was told to; CtrlCenter shows Home Assistant's repairs, notifications and entities.",
+      }),
+    ]);
+    expect(read([{ name: "services.yaml", text }]).integrations[0].note).toBeUndefined();
+  });
+
   it("brings in the lighter integrations' widgets in their own terms (#755)", () => {
     const text = `
 - Lab:

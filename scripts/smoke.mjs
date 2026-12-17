@@ -372,7 +372,7 @@ async function adminPhase(scheme, run) {
       // Every stream across Plex, Tautulli and Jellyfin (#721).
       ["/admin/integrations/streams", "integration-streams"],
       // Every integration's page with its sample data (#507).
-      ...["sonarr", "radarr", "seerr", "plex", "tautulli", "jellyfin", "npm", "qbittorrent", "portainer", "docker", "truenas", "unraid", "proxmox", "adguard", "unifi", "gluetun"].map((id) => [
+      ...["sonarr", "radarr", "seerr", "plex", "tautulli", "jellyfin", "npm", "qbittorrent", "portainer", "docker", "truenas", "unraid", "proxmox", "homeassistant", "adguard", "unifi", "gluetun"].map((id) => [
         `/admin/integrations/${id}`,
         `integration-${id}`,
       ]),

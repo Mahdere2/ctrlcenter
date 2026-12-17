@@ -29,6 +29,7 @@ import { arrayIssue, arraySetUp, arrayStateWords, diskIssue, diskState, grouped,
 import { UNRAID_DISK_CAP, type UnraidDiskKind } from "./services/unraid";
 import { PROXMOX_HA_CAP } from "./services/proxmox";
 import { PROXMOX_FULL_CLEARS, backupOf, guestName, storageFull, storageName } from "./services/proxmox-health";
+import { entryIssue } from "./services/homeassistant-health";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
 import { activeChannels } from "./alert-channels";
@@ -361,6 +362,62 @@ const PROXMOX_READERS: Record<string, Reader<ServiceSnapshotMap["proxmox"]>> = {
   },
 };
 
+// A Home Assistant's conditions (#651), each read from its card's
+// snapshot. Each is sent for what's there when its switch goes on: a repair
+// waiting, a notification showing, an entity long unavailable.
+const DISMISSED = "dismissed in Home Assistant: ";
+const UNAVAILABLE = " is unavailable";
+const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = {
+  // Each issue on its Repairs page, by its integration and id: one fixed or
+  // ignored is gone. Past the ones listed, one not listed may only have been
+  // crowded out.
+  repair: (d) =>
+    d.unread?.includes("repairs")
+      ? null
+      : {
+          items: new Map(d.repairs.map((r): [string, ItemReading] => [r.id, { bad: true, text: r.title }])),
+          gone: (warned) => `resolved: ${warned}`,
+          ...(d.repairs.length < d.repairCounts.red + d.repairCounts.amber ? { unread: () => true } : {}),
+        },
+  // Each notification it shows, by its id: one dismissed is over.
+  notification: (d) =>
+    d.unread?.includes("notifications")
+      ? null
+      : {
+          items: new Map(
+            d.notifications.map((n): [string, ItemReading] => [n.id, { bad: true, text: n.message ? `${n.title}: ${n.message}` : n.title }])
+          ),
+          gone: (warned) => `${DISMISSED}${warned}`,
+          goneLead: DISMISSED,
+          ...(d.notifications.length < d.notificationCount ? { unread: () => true } : {}),
+        },
+  // Each integration that failed to set up or keeps retrying, once it has
+  // for the time set. One set up, or removed, is over. One that couldn't be
+  // unloaded is still running: not this.
+  integration: (d, ctx) =>
+    d.unread?.includes("integrations")
+      ? null
+      : {
+          items: new Map(
+            d.integrations.troubled.filter((e) => e.state !== "unloadFailed").map((e): [string, ItemReading] => [
+              e.id,
+              { bad: true, text: entryIssue(e), fact: { label: e.name, value: e.state === "failed" ? "Failed to set up" : "Retrying setup" } },
+            ])
+          ),
+          gone: (warned) => `resolved: ${warned}`,
+          holdMs: (ctx ? alertAfterMinutes(ctx.integration, "integration") : 0) * 60_000,
+          ...(d.integrations.troubled.filter((e) => e.state !== "unloadFailed").length < d.integrations.failed + d.integrations.retrying ? { unread: () => true } : {}),
+        },
+  // Each entity unavailable, by its id, once it has been for the time set.
+  // One that reports again, or is removed, is over.
+  unavailable: (d, ctx) => ({
+    items: new Map(d.unavailable.map((x): [string, ItemReading] => [x.id, { bad: true, text: `${x.name}${UNAVAILABLE}`, fact: { label: x.name, value: "Unavailable" } }])),
+    gone: (warned) => `${warned.endsWith(UNAVAILABLE) ? warned.slice(0, -UNAVAILABLE.length) : warned} is no longer unavailable`,
+    holdMs: (ctx ? alertAfterMinutes(ctx.integration, "unavailable") : 0) * 60_000,
+    ...(d.unavailable.length < d.entities.unavailable ? { unread: () => true } : {}),
+  }),
+};
+
 export const CONDITION_READERS: Readers = {
   ...(Object.fromEntries(LITE_IDS.filter((id) => SERVICE_META[id].alertConditions).map((id) => [id, { [LITE_HEALTH_CONDITION]: liteHealth } as Record<string, Reader<LiteSnapshot>>])) as {
     [K in LiteServiceId]?: Record<string, Reader<LiteSnapshot>>;
@@ -496,6 +553,7 @@ export const CONDITION_READERS: Readers = {
   },
   unraid: UNRAID_READERS,
   proxmox: PROXMOX_READERS,
+  homeassistant: HA_READERS,
   truenas: {
     pool: (d) => ({
       items: new Map(

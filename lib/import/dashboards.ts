@@ -81,6 +81,7 @@ const HOMER_CARDS: Record<string, { type: ServiceId; key?: string }> = {
   proxmox: { type: "proxmox", key: "api_token" },
   qbittorrent: { type: "qbittorrent" },
   adguardhome: { type: "adguard" },
+  homeassistant: { type: "homeassistant", key: "apikey" },
 };
 
 export function readHomer(doc: unknown, ctx: ReadContext): Read | null {

@@ -12,10 +12,12 @@ import { guardVerdict } from "@/lib/vpn-guard";
 import { tileContent } from "./glances";
 import { LITE_IDS, type LiteServiceId } from "@/lib/services/catalog";
 import { proxmoxBackupsUnsure } from "@/lib/services/proxmox-health";
+import { haProblemList } from "@/lib/services/homeassistant-health";
 
 // Why it's on the list, which orders it there: a tripped VPN guard first,
-// then a NAS's own alerts (TrueNAS's, and the notifications Unraid raised
-// at warning or alert that are still unread), what can't be reached, a red
+// then a service's own alerts (TrueNAS's, the notifications Unraid raised
+// at warning or alert that are still unread, Home Assistant's repairs and
+// notifications), what can't be reached, a red
 // tile's trouble, an *arr's warnings that stop downloads, and errored
 // torrents last.
 export type TroubleKind = "guard" | "alert" | "offline" | "tile" | "health" | "errored";
@@ -38,8 +40,10 @@ export const stopsDownloads = (message: string): boolean => STOPS_DOWNLOADS.some
 // `down` is red (the deck's "Attention needed", the Overview's bad), `warn`
 // amber.
 // `count`: how many it stands for, where one line says several ("2 more
-// unread alerts in Unraid"); one when unset.
-export type Trouble = { kind: TroubleKind; tone: "down" | "warn"; message: string; count?: number };
+// unread alerts in Unraid"); one when unset. `word`: what an alert is
+// called where it isn't an alert (Home Assistant's repairs and
+// notifications, #651).
+export type Trouble = { kind: TroubleKind; tone: "down" | "warn"; message: string; count?: number; word?: "repair" | "notification" };
 
 // An entry of a lighter integration, whose snapshot is the engine's.
 const LITE = new Set<string>(LITE_IDS);
@@ -70,6 +74,26 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
     const warnings = unread.warning - notices.filter((n) => n.level === "warning").length;
     if (alerts > 0) out.push({ kind: "alert", tone: "down", message: `${alerts} more unread alert${alerts === 1 ? "" : "s"} in Unraid`, count: alerts });
     if (warnings > 0) out.push({ kind: "alert", tone: "warn", message: `${warnings} more unread warning${warnings === 1 ? "" : "s"} in Unraid`, count: warnings });
+  }
+  // Home Assistant's repairs (#651), red where it calls them an error or
+  // critical, and the notifications it shows, amber: each as it titles it,
+  // and those past the ones listed by count. Then its amber problems: an
+  // integration that keeps retrying, safe mode. Its red ones turn its tile
+  // red, below.
+  if (e.type === "homeassistant") {
+    const d = e.data;
+    for (const r of d.repairs) out.push({ kind: "alert", tone: r.severity === "warning" ? "warn" : "down", message: r.title, word: "repair" });
+    const red = d.repairCounts.red - d.repairs.filter((r) => r.severity !== "warning").length;
+    const amber = d.repairCounts.amber - d.repairs.filter((r) => r.severity === "warning").length;
+    if (red > 0) out.push({ kind: "alert", tone: "down", message: `${red} more repair${red === 1 ? "" : "s"} in Home Assistant`, count: red, word: "repair" });
+    if (amber > 0) out.push({ kind: "alert", tone: "warn", message: `${amber} more repair${amber === 1 ? "" : "s"} in Home Assistant`, count: amber, word: "repair" });
+    for (const n of d.notifications) out.push({ kind: "alert", tone: "warn", message: n.title, word: "notification" });
+    const notices = d.notificationCount - d.notifications.length;
+    if (notices > 0) out.push({ kind: "alert", tone: "warn", message: `${notices} more notification${notices === 1 ? "" : "s"} in Home Assistant`, count: notices, word: "notification" });
+    // Its amber problems, a part the WebSocket API didn't give among them:
+    // unread, a repair at error or an integration that failed would go
+    // unseen, so that's worth a look, with what to change.
+    for (const p of haProblemList(d)) if (p.tone === "warn") out.push({ kind: "health", tone: "warn", message: p.says });
   }
   // A client's errored torrents (#722): amber, the tile isn't red for them.
   if (e.type === "qbittorrent" && e.data.counts.errored > 0) {

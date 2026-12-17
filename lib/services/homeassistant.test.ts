@@ -1,0 +1,449 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import http from "node:http";
+import { FAKE_KEY, acceptWebSocket, startFakeServices } from "../../scripts/fake-services.mjs";
+import {
+  BAD_REQUEST,
+  BANNED,
+  INVALID_TOKEN,
+  NOT_API,
+  NO_API,
+  SOCKET_BLOCKED,
+  forgetHaRefusals,
+  getHomeAssistantSnapshot,
+  mapHaConfig,
+  mapHaEntries,
+  mapHaNotifications,
+  mapHaRepairs,
+  mapHaStates,
+  plainText,
+  probeHomeAssistant,
+  probeSummary,
+  type HomeAssistantSnapshot,
+} from "./homeassistant";
+import { entryIssue, haProblemList, haTrouble, unreadLine } from "./homeassistant-health";
+
+vi.mock("../log", () => ({ log: { warn: vi.fn(), info: vi.fn() }, hostOf: (u: string) => u, errorReason: (e: unknown) => String(e) }));
+
+// Home Assistant (#651): its REST API and its WebSocket API, read-only.
+
+const state = (entity_id: string, s: string, attributes: Record<string, unknown> = {}, last_changed = "2026-12-16T10:00:00+00:00") => ({ entity_id, state: s, attributes, last_changed });
+
+describe("reading what Home Assistant says", () => {
+  it("takes its version, its location's name and how it's running, and nothing of where it is", () => {
+    expect(mapHaConfig({ version: "2026.12.2", location_name: "Home", state: "RUNNING", recovery_mode: false, safe_mode: true, latitude: 52.1 })).toEqual({
+      version: "2026.12.2",
+      location: "Home",
+      state: "RUNNING",
+      recoveryMode: false,
+      safeMode: true,
+    });
+    // JSON at /api/config that isn't Home Assistant's.
+    expect(() => mapHaConfig({ ok: true })).toThrow(NOT_API);
+  });
+
+  it("counts the entities by domain, and names the ones unavailable or unknown", () => {
+    const s = mapHaStates([
+      state("light.kitchen", "on", { friendly_name: "Kitchen" }),
+      state("light.porch", "off", { friendly_name: "Porch" }),
+      state("sensor.garage", "unavailable", { friendly_name: "Garage door" }),
+      state("sensor.washer", "unknown", { friendly_name: "Washer remaining" }),
+      // A button never pressed reads unknown, and that's how it's meant to be.
+      state("button.restart", "unknown", { friendly_name: "Restart" }),
+      state("scene.movie", "unknown"),
+      state("automation.porch", "on"),
+      state("automation.blinds", "unavailable", { friendly_name: "Morning blinds" }),
+      state("automation.away", "off"),
+      { state: "on" },
+    ]);
+    expect(s.entities).toEqual({ total: 9, unavailable: 2, unknown: 1 });
+    expect(s.domains[0]).toEqual({ domain: "automation", count: 3 });
+    expect(s.domains.find((d) => d.domain === "light")).toEqual({ domain: "light", count: 2 });
+    expect(s.unavailable.map((e) => e.name)).toEqual(["Garage door", "Morning blinds"]);
+    expect(s.unknown.map((e) => e.id)).toEqual(["sensor.washer"]);
+    expect(s.unavailable[0].since).toBe(Date.parse("2026-12-16T10:00:00+00:00"));
+    expect(s.automations).toEqual({ total: 3, on: 1, unavailable: 1 });
+  });
+
+  it("lists the updates waiting and the batteries that are low", () => {
+    const s = mapHaStates([
+      state("update.core", "on", { friendly_name: "Home Assistant Core Update", installed_version: "2026.12.2", latest_version: "2026.12.3", in_progress: false }),
+      // Skipped, or up to date: off.
+      state("update.os", "off", { installed_version: "17.0", latest_version: "17.0" }),
+      state("update.z2m", "on", { friendly_name: "Zigbee2MQTT", installed_version: "2.7.1", latest_version: "2.8.0", in_progress: 40 }),
+      state("sensor.lock_battery", "14", { friendly_name: "Front door lock battery", device_class: "battery", unit_of_measurement: "%" }),
+      state("sensor.motion_battery", "8.4", { friendly_name: "Hallway motion battery", device_class: "battery", unit_of_measurement: "%" }),
+      state("sensor.leak_battery", "71", { device_class: "battery", unit_of_measurement: "%" }),
+      state("sensor.gone_battery", "unavailable", { device_class: "battery", unit_of_measurement: "%" }),
+      state("binary_sensor.gate_battery", "on", { friendly_name: "Gate battery", device_class: "battery" }),
+      state("binary_sensor.door_battery", "off", { device_class: "battery" }),
+    ]);
+    expect(s.updates).toEqual([
+      { id: "update.core", name: "Home Assistant Core Update", installed: "2026.12.2", latest: "2026.12.3", installing: false },
+      { id: "update.z2m", name: "Zigbee2MQTT", installed: "2.7.1", latest: "2.8.0", installing: true },
+    ]);
+    expect(s.updateCount).toBe(2);
+    expect(s.batteries).toEqual([
+      { id: "binary_sensor.gate_battery", name: "Gate battery", level: null },
+      { id: "sensor.motion_battery", name: "Hallway motion battery", level: 8 },
+      { id: "sensor.lock_battery", name: "Front door lock battery", level: 14 },
+    ]);
+    expect(s.lowBatteries).toBe(3);
+  });
+
+  it("caps the lists of a big home, and counts every one", () => {
+    const many = Array.from({ length: 250 }, (_, i) => state(`sensor.s${i}`, "unavailable", { friendly_name: `Sensor ${i}` }));
+    const s = mapHaStates(many);
+    expect(s.entities.unavailable).toBe(250);
+    expect(s.unavailable).toHaveLength(100);
+    // In the order a person counts.
+    expect(s.unavailable.slice(0, 3).map((e) => e.name)).toEqual(["Sensor 0", "Sensor 1", "Sensor 2"]);
+  });
+
+  it("titles each repair in Home Assistant's own words, the most severe first, leaving out the ignored", () => {
+    const issues = {
+      issues: [
+        { domain: "homeassistant", issue_id: "country_not_configured", translation_key: "country_not_configured", severity: "warning", created: "2026-12-10T00:00:00+00:00", ignored: false, dismissed_version: null },
+        {
+          domain: "automation",
+          issue_id: "automation.blinds_validation_failed_actions",
+          translation_key: "validation_failed_actions",
+          translation_placeholders: { name: "Morning blinds" },
+          severity: "error",
+          created: "2026-12-15T00:00:00+00:00",
+          breaks_in_ha_version: null,
+        },
+        { domain: "hue", issue_id: "old_bridge", translation_key: "deprecated_bridge", severity: "critical", ignored: true, dismissed_version: "2026.11.0" },
+        // No translation: said as what it is.
+        { domain: "zwave_js", issue_id: "x", translation_key: "invalid_server_version", severity: "critical", breaks_in_ha_version: "2027.1.0" },
+      ],
+    };
+    const texts = {
+      "component.automation.issues.validation_failed_actions.title": "Automation {name} failed to set up",
+      "component.homeassistant.issues.country_not_configured.title": "The country has not been configured",
+    };
+    const r = mapHaRepairs(issues, texts, { "component.automation.title": "Automation", "component.zwave_js.title": "Z-Wave" });
+    expect(r.repairs.map((x) => [x.severity, x.title])).toEqual([
+      ["critical", "Z-Wave: invalid server version"],
+      ["error", "Automation Morning blinds failed to set up"],
+      ["warning", "The country has not been configured"],
+    ]);
+    expect(r.repairs[0].breaksIn).toBe("2027.1.0");
+    expect(r.repairs[2].integration).toBe("Homeassistant");
+    expect(r.repairCounts).toEqual({ red: 2, amber: 1 });
+  });
+
+  it("reads each notification without its Markdown, newest first", () => {
+    const n = mapHaNotifications([
+      { notification_id: "old", title: "Login attempt failed", message: "From 192.0.2.50.", created_at: "2026-12-10T00:00:00+00:00" },
+      {
+        notification_id: "leak",
+        title: "Water **leak**",
+        message: "The **laundry sensor** reported water. See [the laundry](/lovelace/laundry), and `check` under\n\nthe washer.",
+        created_at: "2026-12-16T00:00:00+00:00",
+      },
+      { notification_id: "bare", message: "No title here", created_at: null },
+    ]);
+    expect(n.notifications.map((x) => [x.id, x.title, x.message])).toEqual([
+      ["leak", "Water leak", "The laundry sensor reported water. See the laundry, and check under the washer."],
+      ["old", "Login attempt failed", "From 192.0.2.50."],
+      ["bare", "No title here", ""],
+    ]);
+    expect(n.notificationCount).toBe(3);
+    expect(plainText("# Heading\n- item *one*")).toBe("Heading item one");
+    // No angle bracket survives, however nested (CodeQL's finding on #1140).
+    expect(plainText("<<b>script>alert(1)<</b>/script> 2 < 3")).not.toMatch(/[<>]/);
+  });
+
+  it("names the integrations that didn't set up, the failed first, and leaves out the ones turned off", () => {
+    const e = mapHaEntries(
+      [
+        { entry_id: "1", domain: "met", title: "Home", state: "setup_retry", reason: "Update of data from the web site failed:", disabled_by: null },
+        { entry_id: "2", domain: "sun", title: "Sun", state: "loaded", disabled_by: null },
+        { entry_id: "3", domain: "hue", title: "Bridge", state: "setup_error", reason: null, disabled_by: null },
+        { entry_id: "4", domain: "plex", title: "Plex", state: "setup_error", disabled_by: "user" },
+        { entry_id: "5", domain: "radio_browser", title: "Radio Browser", state: "setup_in_progress", disabled_by: null },
+        // Couldn't be unloaded: still loaded and running, not failed.
+        { entry_id: "6", domain: "sun", title: "Sun", state: "failed_unload", reason: null, disabled_by: null },
+      ],
+      { "component.met.title": "Met.no", "component.hue.title": "Philips Hue", "component.sun.title": "Sun" }
+    );
+    expect(e.total).toBe(5);
+    expect(e.failed).toBe(1);
+    expect(e.retrying).toBe(1);
+    expect(e.unloadFailed).toBe(1);
+    expect(e.troubled.map((x) => [x.name, x.state])).toEqual([
+      ["Philips Hue: Bridge", "failed"],
+      ["Met.no: Home", "retrying"],
+      ["Sun", "unloadFailed"],
+    ]);
+    expect(entryIssue(e.troubled[2])).toBe("Sun couldn't be unloaded, and is still running: restart Home Assistant to reload it");
+    expect(entryIssue(e.troubled[1])).toBe("Met.no: Home can't set up, and Home Assistant keeps retrying: Update of data from the web site failed");
+  });
+});
+
+const snapshot = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot => ({
+  version: "2026.12.2",
+  location: "Home",
+  state: "RUNNING",
+  recoveryMode: false,
+  safeMode: false,
+  entities: { total: 0, unavailable: 0, unknown: 0 },
+  domains: [],
+  unavailable: [],
+  unknown: [],
+  automations: { total: 0, on: 0, unavailable: 0 },
+  updates: [],
+  updateCount: 0,
+  batteries: [],
+  lowBatteries: 0,
+  repairs: [],
+  repairCounts: { red: 0, amber: 0 },
+  notifications: [],
+  notificationCount: 0,
+  integrations: { total: 0, failed: 0, retrying: 0, unloadFailed: 0, troubled: [] },
+  ...over,
+});
+
+describe("what needs a look", () => {
+  const failed = { id: "1", domain: "hue", name: "Philips Hue", state: "failed" as const, reason: "" };
+  const retrying = { id: "2", domain: "sonos", name: "Sonos: Living room", state: "retrying" as const, reason: "Unable to connect" };
+
+  it("is red for recovery mode and an integration that failed, amber for one retrying and safe mode", () => {
+    const d = snapshot({ recoveryMode: true, safeMode: true, integrations: { total: 3, failed: 1, retrying: 1, unloadFailed: 0, troubled: [failed, retrying] } });
+    expect(haProblemList(d).map((p) => [p.tone, p.line])).toEqual([
+      ["down", "Recovery mode: config didn't load"],
+      ["down", "Failed to set up: Philips Hue"],
+      ["warn", "Retrying setup: Sonos: Living room"],
+      ["warn", "Safe mode: no custom integrations"],
+    ]);
+    expect(haTrouble(d)).toBe("Home Assistant is in recovery mode: its configuration didn't load, and Philips Hue failed to set up");
+    for (const p of haProblemList(d)) expect(p.line.length).toBeLessThanOrEqual(34);
+  });
+
+  it("counts several integrations past the one it names", () => {
+    const d = snapshot({ integrations: { total: 9, failed: 3, retrying: 0, unloadFailed: 0, troubled: [failed, { ...failed, id: "x", name: "ESPHome" }, { ...failed, id: "y", name: "MQTT" }] } });
+    expect(haProblemList(d)).toEqual([{ says: "Philips Hue failed to set up, and 2 more integrations did too", line: "3 integrations failed to set up", tone: "down" }]);
+    expect(haTrouble(snapshot())).toBeUndefined();
+  });
+
+  it("is amber, never red, for one that couldn't be unloaded", () => {
+    const stuck = { id: "3", domain: "sun", name: "Sun", state: "unloadFailed" as const, reason: "" };
+    const d = snapshot({ integrations: { total: 3, failed: 0, retrying: 0, unloadFailed: 1, troubled: [stuck] } });
+    expect(haProblemList(d)).toEqual([
+      { says: "Sun couldn't be unloaded, and is still running: restart Home Assistant to reload it", line: "Couldn't unload: Sun", tone: "warn" },
+    ]);
+    expect(haTrouble(d)).toBeUndefined();
+  });
+
+  it("is worth a look when a part couldn't be read, saying what to change", () => {
+    const d = snapshot({
+      unread: ["repairs", "notifications", "integrations"],
+      unreadWhy: { repairs: SOCKET_BLOCKED, notifications: SOCKET_BLOCKED, integrations: SOCKET_BLOCKED },
+    });
+    expect(haProblemList(d)).toEqual([
+      { says: `Home Assistant's repairs, notifications and integrations couldn't be read. ${SOCKET_BLOCKED}`, line: "Repairs and more unread", tone: "warn" },
+    ]);
+    // Parts unread for different reasons are each said.
+    const two = snapshot({ unread: ["repairs", "integrations"], unreadWhy: { repairs: "A", integrations: "B" } });
+    expect(haProblemList(two)[0].says).toBe("Home Assistant's repairs couldn't be read. A. Home Assistant's integrations couldn't be read. B");
+  });
+
+  it("says which part couldn't be read", () => {
+    expect(unreadLine(snapshot())).toBeNull();
+    expect(unreadLine(snapshot({ unread: ["integrations"] }))).toBe("Couldn't read its integrations");
+    expect(unreadLine(snapshot({ unread: ["repairs", "notifications", "integrations"] }))).toBe("Repairs and more unread");
+  });
+});
+
+describe("talking to it", () => {
+  let fake: { base: string; close: () => Promise<void> };
+  beforeAll(async () => {
+    fake = await startFakeServices();
+  });
+  afterAll(() => fake.close());
+  beforeEach(() => forgetHaRefusals());
+
+  // A server that answers every request as told, and whose upgrades go
+  // where told.
+  async function server(answer: (req: http.IncomingMessage, res: http.ServerResponse) => void, upgrade?: (req: http.IncomingMessage, socket: import("node:stream").Duplex) => void) {
+    const s = http.createServer(answer);
+    s.on("upgrade", upgrade ?? ((_req, socket) => socket.end("HTTP/1.1 404 Not Found\r\n\r\n")));
+    await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+    const { port } = s.address() as { port: number };
+    return { url: `http://127.0.0.1:${port}`, close: () => new Promise<void>((r) => s.close(() => r())) };
+  }
+  const json = (res: http.ServerResponse, status: number, body: unknown) => {
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
+
+  it("reads the sample through both APIs, and says so in Test connection", async () => {
+    const cfg = { url: `${fake.base}/homeassistant`, apiKey: FAKE_KEY };
+    const s = await getHomeAssistantSnapshot(cfg);
+    expect(s.unread).toBeUndefined();
+    expect(s.repairs.map((r) => r.title)).toEqual(["Automation Morning blinds failed to set up", "The country has not been configured"]);
+    expect(s.integrations.troubled.map((e) => e.name)).toEqual(["Sonos: Living room"]);
+    expect(await probeHomeAssistant(cfg)).toEqual({
+      ok: true,
+      detail: `Home Assistant 2026.12.2 at Maple Street: ${s.entities.total} entities, 2 repairs, 2 notifications`,
+    });
+  });
+
+  it("says a wrong token is one", async () => {
+    expect(await probeHomeAssistant({ url: `${fake.base}/homeassistant`, apiKey: "wrong" })).toEqual({ ok: false, error: INVALID_TOKEN });
+  });
+
+  it("says what to change for each way a request is turned away", async () => {
+    for (const [status, words] of [
+      [400, BAD_REQUEST],
+      [403, BANNED],
+      [404, NO_API],
+    ] as const) {
+      const s = await server((_req, res) => json(res, status, { message: "no" }));
+      expect(await probeHomeAssistant({ url: s.url, apiKey: "k" }), String(status)).toEqual({ ok: false, error: words });
+      await s.close();
+    }
+    // A sign-in page in front of it.
+    const page = await server((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end("<html>Sign in</html>");
+    });
+    expect(await probeHomeAssistant({ url: page.url, apiKey: "k" })).toEqual({ ok: false, error: NOT_API });
+    // An address with a page's path after it, as copied from the browser.
+    expect(await probeHomeAssistant({ url: `${page.url}/lovelace/0`, apiKey: "k" })).toEqual({
+      ok: false,
+      error: `This address has a page's path after it (/lovelace/0): use Home Assistant's address alone, such as ${page.url}`,
+    });
+    await page.close();
+  });
+
+  it("reads the rest when its WebSocket API doesn't answer, and says why", async () => {
+    // REST passed on to the sample, and every upgrade refused: a proxy that
+    // doesn't pass WebSockets on.
+    const proxy = await server((req, res) => {
+      const up = http.request(`${fake.base}/homeassistant${req.url}`, { headers: req.headers }, (r) => {
+        res.writeHead(r.statusCode ?? 502, r.headers);
+        r.pipe(res);
+      });
+      up.end();
+    });
+    const s = await getHomeAssistantSnapshot({ url: proxy.url, apiKey: FAKE_KEY });
+    expect(s.unread).toEqual(["repairs", "notifications", "integrations"]);
+    expect(s.unreadWhy?.repairs).toBe(SOCKET_BLOCKED);
+    expect(s.repairs).toEqual([]);
+    expect(s.entities.total).toBeGreaterThan(0);
+    expect(probeSummary(s)).toBe(
+      `Home Assistant 2026.12.2 at Maple Street: ${s.entities.total} entities. It couldn't read the repairs, the notifications or the integrations' state. ${SOCKET_BLOCKED}`
+    );
+    await proxy.close();
+  });
+
+  it("reads the parts the token may, and says which it can't", async () => {
+    const s = await server(
+      (req, res) => {
+        if (req.url === "/api/config") return json(res, 200, { version: "2026.12.2", location_name: "Home", state: "RUNNING" });
+        return json(res, 200, [state("light.kitchen", "on")]);
+      },
+      (req, socket) => {
+        const ws = acceptWebSocket(req, socket, (text: string, ws: { send: (t: string) => void }) => {
+          const m = JSON.parse(text);
+          if (m.type === "auth") return ws.send(JSON.stringify({ type: "auth_ok", ha_version: "2026.12.2" }));
+          if (m.type === "repairs/list_issues") return ws.send(JSON.stringify({ id: m.id, type: "result", success: false, error: { code: "unauthorized", message: "Unauthorized" } }));
+          if (m.type === "config_entries/get") return ws.send(JSON.stringify({ id: m.id, type: "result", success: false, error: { code: "unknown_command", message: "Unknown command." } }));
+          ws.send(JSON.stringify({ id: m.id, type: "result", success: true, result: [] }));
+        });
+        ws?.send(JSON.stringify({ type: "auth_required", ha_version: "2026.12.2" }));
+      }
+    );
+    const snap = await getHomeAssistantSnapshot({ url: s.url, apiKey: "k" });
+    expect(snap.unread).toEqual(["repairs", "integrations"]);
+    expect(snap.unreadWhy).toEqual({
+      repairs: "The token's user can't read the repairs: make the token as an administrator",
+      integrations: "This Home Assistant doesn't answer for the integrations' state: update it",
+    });
+    expect(snap.notificationCount).toBe(0);
+    await s.close();
+  });
+  // A refused token is a failed sign-in to Home Assistant: a "Login attempt
+  // failed" notification each time, and with login_attempts_threshold set,
+  // a ban on CtrlCenter's address, which may be a proxy's shared with
+  // everyone. So it's sent once.
+  it("stops sending a token Home Assistant refused, until it or the address changes", async () => {
+    let asked = 0;
+    let taken = "right";
+    const s = await server((req, res) => {
+      asked += 1;
+      if (req.headers.authorization !== `Bearer ${taken}`) return json(res, 401, { message: "401: Unauthorized" });
+      if (req.url === "/api/config") return json(res, 200, { version: "2026.12.2", location_name: "Home", state: "RUNNING" });
+      return json(res, 200, [state("light.kitchen", "on")]);
+    });
+    const wrong = { url: s.url, apiKey: "wrong" };
+    await expect(getHomeAssistantSnapshot(wrong)).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(1);
+    // Every later reading is refused at once, without asking.
+    for (let i = 0; i < 5; i++) await expect(getHomeAssistantSnapshot(wrong)).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(1);
+    expect(INVALID_TOKEN).toMatch(/^Invalid token: .*won't send this one again, so Home Assistant doesn't ban its address$/);
+    // The same address with a trailing slash is the same address.
+    await expect(getHomeAssistantSnapshot({ ...wrong, url: `${s.url}/` })).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(1);
+    // Another address asks afresh.
+    await expect(getHomeAssistantSnapshot({ ...wrong, url: s.url.replace("127.0.0.1", "localhost") })).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(2);
+    // So does a new token.
+    expect((await getHomeAssistantSnapshot({ url: s.url, apiKey: "right" })).entities.total).toBe(1);
+    // Test connection asks once on purpose, and the reading after it still doesn't.
+    asked = 0;
+    expect(await probeHomeAssistant(wrong)).toEqual({ ok: false, error: INVALID_TOKEN });
+    expect(asked).toBe(1);
+    await expect(getHomeAssistantSnapshot(wrong)).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(1);
+    // Taken now (the token made valid in Home Assistant), Test connection
+    // lets it be read again.
+    taken = "wrong";
+    expect((await probeHomeAssistant(wrong)).ok).toBe(true);
+    asked = 0;
+    await getHomeAssistantSnapshot(wrong);
+    expect(asked).toBe(2);
+    await s.close();
+  });
+
+  it("stops sending a token its WebSocket API refused", async () => {
+    let asked = 0;
+    const s = await server(
+      (req, res) => {
+        asked += 1;
+        if (req.url === "/api/config") return json(res, 200, { version: "2026.12.2", location_name: "Home", state: "RUNNING" });
+        return json(res, 200, [state("light.kitchen", "on")]);
+      },
+      (req, socket) => {
+        asked += 1;
+        const ws = acceptWebSocket(req, socket, (text: string, ws: { send: (t: string) => void }) => {
+          if (JSON.parse(text).type === "auth") ws.send(JSON.stringify({ type: "auth_invalid", message: "Invalid access token or password" }));
+        });
+        ws?.send(JSON.stringify({ type: "auth_required", ha_version: "2026.12.2" }));
+      }
+    );
+    const cfg = { url: s.url, apiKey: "k" };
+    await expect(getHomeAssistantSnapshot(cfg)).rejects.toThrow(INVALID_TOKEN);
+    const once = asked;
+    await expect(getHomeAssistantSnapshot(cfg)).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(once);
+    await s.close();
+  });
+
+  it("remembers a few dozen refusals, the oldest forgotten first", async () => {
+    let asked = 0;
+    const s = await server((_req, res) => {
+      asked += 1;
+      json(res, 401, { message: "401: Unauthorized" });
+    });
+    for (let i = 0; i < 40; i++) await expect(getHomeAssistantSnapshot({ url: s.url, apiKey: `token-${i}` })).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(40);
+    await expect(getHomeAssistantSnapshot({ url: s.url, apiKey: "token-39" })).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(40);
+    await expect(getHomeAssistantSnapshot({ url: s.url, apiKey: "token-0" })).rejects.toThrow(INVALID_TOKEN);
+    expect(asked).toBe(41);
+    await s.close();
+  });
+});

@@ -111,6 +111,11 @@ export function metricsOf(type: ServiceId, data: unknown): Record<string, number
     }
     case "seerr":
       return pick({ pending: d.pending, processing: d.processing });
+    case "homeassistant": {
+      // Its entities, and how many of them are unavailable (#651).
+      const entities = d.entities as Record<string, unknown> | undefined;
+      return pick({ entities: entities?.total, unavailable: entities?.unavailable });
+    }
     default:
       return null;
   }

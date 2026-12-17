@@ -56,6 +56,8 @@ describe("metricsOf", () => {
     expect(metricsOf("proxmox", pve)).toEqual({ cpu: 0.2, mem: 0.5, guests: 14 });
     // Guests the token can't read aren't none running.
     expect(metricsOf("proxmox", { ...pve, unread: ["guests"] })).toEqual({ cpu: 0.2, mem: 0.5 });
+    // Home Assistant's entities, and the ones unavailable (#651).
+    expect(metricsOf("homeassistant", { entities: { total: 155, unavailable: 4, unknown: 2 } })).toEqual({ entities: 155, unavailable: 4 });
     // A Docker host's containers chart as Portainer's do (#650).
     expect(metricsOf("docker", { totals: { running: 9, stopped: 2, unhealthy: 1, total: 12 }, containers: [] })).toEqual({
       running: 9,

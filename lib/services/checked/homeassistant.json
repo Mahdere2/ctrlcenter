@@ -1,0 +1,1479 @@
+{
+  "service": "homeassistant",
+  "version": "2026.12.2",
+  "image": "ghcr.io/home-assistant/home-assistant:stable",
+  "on": "container",
+  "date": "2026-12-17",
+  "replies": {
+    "config": {
+      "version": "2026.12.2",
+      "location_name": "Home",
+      "state": "RUNNING",
+      "recovery_mode": false,
+      "safe_mode": false
+    },
+    "states": [
+      {
+        "entity_id": "conversation.home_assistant",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Home Assistant"
+        },
+        "last_changed": "2026-12-17T00:05:39.071296+00:00"
+      },
+      {
+        "entity_id": "zone.home",
+        "state": "0",
+        "attributes": {
+          "friendly_name": "Home"
+        },
+        "last_changed": "2026-12-17T00:05:39.663502+00:00"
+      },
+      {
+        "entity_id": "person.owner",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Owner"
+        },
+        "last_changed": "2026-12-17T00:05:39.671983+00:00"
+      },
+      {
+        "entity_id": "sensor.hallway_sensor_battery",
+        "state": "12.0",
+        "attributes": {
+          "friendly_name": "Hallway sensor battery",
+          "device_class": "battery",
+          "unit_of_measurement": "%"
+        },
+        "last_changed": "2026-12-17T00:05:45.411757+00:00"
+      },
+      {
+        "entity_id": "sensor.garage_door_sensor",
+        "state": "unavailable",
+        "attributes": {
+          "friendly_name": "Garage door sensor"
+        },
+        "last_changed": "2026-12-17T00:05:45.412375+00:00"
+      },
+      {
+        "entity_id": "sun.sun",
+        "state": "above_horizon",
+        "attributes": {
+          "friendly_name": "Sun"
+        },
+        "last_changed": "2026-12-17T00:05:45.409308+00:00"
+      },
+      {
+        "entity_id": "sensor.sun_next_dawn",
+        "state": "2026-12-17T22:40:11+00:00",
+        "attributes": {
+          "friendly_name": "Sun Next dawn",
+          "device_class": "timestamp"
+        },
+        "last_changed": "2026-12-17T00:05:45.409539+00:00"
+      },
+      {
+        "entity_id": "sensor.sun_next_dusk",
+        "state": "2026-12-17T09:34:25+00:00",
+        "attributes": {
+          "friendly_name": "Sun Next dusk",
+          "device_class": "timestamp"
+        },
+        "last_changed": "2026-12-17T00:05:45.409596+00:00"
+      },
+      {
+        "entity_id": "sensor.sun_next_midnight",
+        "state": "2026-12-17T16:07:32+00:00",
+        "attributes": {
+          "friendly_name": "Sun Next midnight",
+          "device_class": "timestamp"
+        },
+        "last_changed": "2026-12-17T00:05:45.409631+00:00"
+      },
+      {
+        "entity_id": "sensor.sun_next_noon",
+        "state": "2026-12-17T04:06:57+00:00",
+        "attributes": {
+          "friendly_name": "Sun Next noon",
+          "device_class": "timestamp"
+        },
+        "last_changed": "2026-12-17T00:05:45.409664+00:00"
+      },
+      {
+        "entity_id": "sensor.sun_next_rising",
+        "state": "2026-12-17T23:08:03+00:00",
+        "attributes": {
+          "friendly_name": "Sun Next rising",
+          "device_class": "timestamp"
+        },
+        "last_changed": "2026-12-17T00:05:45.409693+00:00"
+      },
+      {
+        "entity_id": "sensor.sun_next_setting",
+        "state": "2026-12-17T09:06:33+00:00",
+        "attributes": {
+          "friendly_name": "Sun Next setting",
+          "device_class": "timestamp"
+        },
+        "last_changed": "2026-12-17T00:05:45.409728+00:00"
+      },
+      {
+        "entity_id": "automation.porch_light_at_sunset",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Porch light at sunset"
+        },
+        "last_changed": "2026-12-17T00:05:40.176859+00:00"
+      },
+      {
+        "entity_id": "automation.broken_automation",
+        "state": "unavailable",
+        "attributes": {
+          "friendly_name": "Broken automation"
+        },
+        "last_changed": "2026-12-17T00:05:40.177122+00:00"
+      },
+      {
+        "entity_id": "image_processing.demo_face",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Demo Face",
+          "device_class": "face"
+        },
+        "last_changed": "2026-12-17T00:05:40.599322+00:00"
+      },
+      {
+        "entity_id": "device_tracker.demo_paulus",
+        "state": "not_home",
+        "attributes": {
+          "friendly_name": "Paulus"
+        },
+        "last_changed": "2026-12-17T00:05:40.603485+00:00"
+      },
+      {
+        "entity_id": "device_tracker.demo_anne_therese",
+        "state": "not_home",
+        "attributes": {
+          "friendly_name": "Anne Therese"
+        },
+        "last_changed": "2026-12-17T00:05:40.604005+00:00"
+      },
+      {
+        "entity_id": "device_tracker.demo_home_boy",
+        "state": "not_home",
+        "attributes": {
+          "friendly_name": "Home Boy"
+        },
+        "last_changed": "2026-12-17T00:05:40.604136+00:00"
+      },
+      {
+        "entity_id": "air_quality.demo_air_quality_home",
+        "state": "14",
+        "attributes": {
+          "friendly_name": "Demo Air Quality Home",
+          "unit_of_measurement": "μg/m³"
+        },
+        "last_changed": "2026-12-17T00:05:40.636569+00:00"
+      },
+      {
+        "entity_id": "air_quality.demo_air_quality_office",
+        "state": "4",
+        "attributes": {
+          "friendly_name": "Demo Air Quality Office",
+          "unit_of_measurement": "μg/m³"
+        },
+        "last_changed": "2026-12-17T00:05:40.636791+00:00"
+      },
+      {
+        "entity_id": "alarm_control_panel.security",
+        "state": "disarmed",
+        "attributes": {
+          "friendly_name": "Security"
+        },
+        "last_changed": "2026-12-17T00:05:40.637759+00:00"
+      },
+      {
+        "entity_id": "binary_sensor.basement_floor_wet",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "Basement Floor Wet",
+          "device_class": "moisture"
+        },
+        "last_changed": "2026-12-17T00:05:40.638941+00:00"
+      },
+      {
+        "entity_id": "binary_sensor.movement_backyard",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Movement Backyard",
+          "device_class": "motion"
+        },
+        "last_changed": "2026-12-17T00:05:40.639617+00:00"
+      },
+      {
+        "entity_id": "binary_sensor.outside_temperature_battery_charging",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "Outside Temperature Battery Charging",
+          "device_class": "battery_charging"
+        },
+        "last_changed": "2026-12-17T00:05:40.639983+00:00"
+      },
+      {
+        "entity_id": "button.push",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Push"
+        },
+        "last_changed": "2026-12-17T00:05:40.640562+00:00"
+      },
+      {
+        "entity_id": "camera.demo_camera",
+        "state": "streaming",
+        "attributes": {
+          "friendly_name": "Demo camera"
+        },
+        "last_changed": "2026-12-17T00:05:40.640939+00:00"
+      },
+      {
+        "entity_id": "camera.demo_camera_png",
+        "state": "streaming",
+        "attributes": {
+          "friendly_name": "Demo camera png"
+        },
+        "last_changed": "2026-12-17T00:05:40.641443+00:00"
+      },
+      {
+        "entity_id": "camera.demo_camera_without_stream",
+        "state": "streaming",
+        "attributes": {
+          "friendly_name": "Demo camera without stream"
+        },
+        "last_changed": "2026-12-17T00:05:40.641538+00:00"
+      },
+      {
+        "entity_id": "calendar.calendar_1",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "Calendar 1"
+        },
+        "last_changed": "2026-12-17T00:05:40.643213+00:00"
+      },
+      {
+        "entity_id": "calendar.calendar_2",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Calendar 2"
+        },
+        "last_changed": "2026-12-17T00:05:40.643355+00:00"
+      },
+      {
+        "entity_id": "climate.heatpump",
+        "state": "heat",
+        "attributes": {
+          "friendly_name": "HeatPump"
+        },
+        "last_changed": "2026-12-17T00:05:40.644297+00:00"
+      },
+      {
+        "entity_id": "climate.hvac",
+        "state": "cool",
+        "attributes": {
+          "friendly_name": "Hvac"
+        },
+        "last_changed": "2026-12-17T00:05:40.645108+00:00"
+      },
+      {
+        "entity_id": "climate.ecobee",
+        "state": "heat_cool",
+        "attributes": {
+          "friendly_name": "Ecobee"
+        },
+        "last_changed": "2026-12-17T00:05:40.645571+00:00"
+      },
+      {
+        "entity_id": "cover.kitchen_window",
+        "state": "closed",
+        "attributes": {
+          "friendly_name": "Kitchen Window"
+        },
+        "last_changed": "2026-12-17T00:05:40.647079+00:00"
+      },
+      {
+        "entity_id": "cover.hall_window",
+        "state": "open",
+        "attributes": {
+          "friendly_name": "Hall Window",
+          "device_class": "shutter"
+        },
+        "last_changed": "2026-12-17T00:05:40.647511+00:00"
+      },
+      {
+        "entity_id": "cover.living_room_window",
+        "state": "open",
+        "attributes": {
+          "friendly_name": "Living Room Window",
+          "device_class": "blind"
+        },
+        "last_changed": "2026-12-17T00:05:40.647974+00:00"
+      },
+      {
+        "entity_id": "cover.garage_door",
+        "state": "closed",
+        "attributes": {
+          "friendly_name": "Garage Door",
+          "device_class": "garage"
+        },
+        "last_changed": "2026-12-17T00:05:40.648315+00:00"
+      },
+      {
+        "entity_id": "cover.pergola_roof",
+        "state": "open",
+        "attributes": {
+          "friendly_name": "Pergola Roof",
+          "device_class": "awning"
+        },
+        "last_changed": "2026-12-17T00:05:40.648723+00:00"
+      },
+      {
+        "entity_id": "cover.bedroom_curtains",
+        "state": "open",
+        "attributes": {
+          "friendly_name": "Bedroom Curtains",
+          "device_class": "curtain"
+        },
+        "last_changed": "2026-12-17T00:05:40.649176+00:00"
+      },
+      {
+        "entity_id": "cover.front_gate",
+        "state": "closed",
+        "attributes": {
+          "friendly_name": "Front Gate",
+          "device_class": "gate"
+        },
+        "last_changed": "2026-12-17T00:05:40.649540+00:00"
+      },
+      {
+        "entity_id": "cover.office_blind",
+        "state": "open",
+        "attributes": {
+          "friendly_name": "Office Blind",
+          "device_class": "blind"
+        },
+        "last_changed": "2026-12-17T00:05:40.650207+00:00"
+      },
+      {
+        "entity_id": "date.date",
+        "state": "2020-01-01",
+        "attributes": {
+          "friendly_name": "Date"
+        },
+        "last_changed": "2026-12-17T00:05:40.651025+00:00"
+      },
+      {
+        "entity_id": "datetime.date_and_time",
+        "state": "2020-01-01T12:00:00+00:00",
+        "attributes": {
+          "friendly_name": "Date and Time"
+        },
+        "last_changed": "2026-12-17T00:05:40.651695+00:00"
+      },
+      {
+        "entity_id": "event.push_button_press",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Push Button press",
+          "device_class": "button"
+        },
+        "last_changed": "2026-12-17T00:05:40.652243+00:00"
+      },
+      {
+        "entity_id": "fan.living_room_fan",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "Living Room Fan"
+        },
+        "last_changed": "2026-12-17T00:05:40.652644+00:00"
+      },
+      {
+        "entity_id": "fan.ceiling_fan",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "Ceiling Fan"
+        },
+        "last_changed": "2026-12-17T00:05:40.652777+00:00"
+      },
+      {
+        "entity_id": "fan.percentage_full_fan",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "Percentage Full Fan"
+        },
+        "last_changed": "2026-12-17T00:05:40.652902+00:00"
+      },
+      {
+        "entity_id": "fan.percentage_limited_fan",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "Percentage Limited Fan"
+        },
+        "last_changed": "2026-12-17T00:05:40.653026+00:00"
+      },
+      {
+        "entity_id": "fan.preset_only_limited_fan",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "Preset Only Limited Fan"
+        },
+        "last_changed": "2026-12-17T00:05:40.653131+00:00"
+      },
+      {
+        "entity_id": "geo_location.blizzard",
+        "state": "17.7",
+        "attributes": {
+          "friendly_name": "Blizzard",
+          "unit_of_measurement": "km"
+        },
+        "last_changed": "2026-12-17T00:05:40.653404+00:00"
+      },
+      {
+        "entity_id": "geo_location.tsunami",
+        "state": "23.0",
+        "attributes": {
+          "friendly_name": "Tsunami",
+          "unit_of_measurement": "km"
+        },
+        "last_changed": "2026-12-17T00:05:40.653508+00:00"
+      },
+      {
+        "entity_id": "humidifier.humidifier",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Humidifier",
+          "device_class": "humidifier"
+        },
+        "last_changed": "2026-12-17T00:05:40.653830+00:00"
+      },
+      {
+        "entity_id": "humidifier.dehumidifier",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Dehumidifier",
+          "device_class": "dehumidifier"
+        },
+        "last_changed": "2026-12-17T00:05:40.653892+00:00"
+      },
+      {
+        "entity_id": "humidifier.hygrostat",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Hygrostat"
+        },
+        "last_changed": "2026-12-17T00:05:40.653944+00:00"
+      },
+      {
+        "entity_id": "lawn_mower.my_lawn_mower",
+        "state": "docked",
+        "attributes": {
+          "friendly_name": "My Lawn Mower"
+        },
+        "last_changed": "2026-12-17T00:05:40.654787+00:00"
+      },
+      {
+        "entity_id": "light.bed_light",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "Bed Light"
+        },
+        "last_changed": "2026-12-17T00:05:40.655561+00:00"
+      },
+      {
+        "entity_id": "light.ceiling_lights",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Ceiling Lights"
+        },
+        "last_changed": "2026-12-17T00:05:40.655929+00:00"
+      },
+      {
+        "entity_id": "light.kitchen_lights",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Kitchen Lights"
+        },
+        "last_changed": "2026-12-17T00:05:40.656193+00:00"
+      },
+      {
+        "entity_id": "light.office_rgbw_lights",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Office RGBW Lights"
+        },
+        "last_changed": "2026-12-17T00:05:40.656567+00:00"
+      },
+      {
+        "entity_id": "light.living_room_rgbww_lights",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Living Room RGBWW Lights"
+        },
+        "last_changed": "2026-12-17T00:05:40.656971+00:00"
+      },
+      {
+        "entity_id": "light.entrance_color_white_lights",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Entrance Color + White Lights"
+        },
+        "last_changed": "2026-12-17T00:05:40.657223+00:00"
+      },
+      {
+        "entity_id": "lock.front_door",
+        "state": "locked",
+        "attributes": {
+          "friendly_name": "Front Door"
+        },
+        "last_changed": "2026-12-17T00:05:40.657560+00:00"
+      },
+      {
+        "entity_id": "lock.kitchen_door",
+        "state": "unlocked",
+        "attributes": {
+          "friendly_name": "Kitchen Door"
+        },
+        "last_changed": "2026-12-17T00:05:40.657629+00:00"
+      },
+      {
+        "entity_id": "lock.poorly_installed_door",
+        "state": "unlocked",
+        "attributes": {
+          "friendly_name": "Poorly Installed Door"
+        },
+        "last_changed": "2026-12-17T00:05:40.657714+00:00"
+      },
+      {
+        "entity_id": "lock.openable_lock",
+        "state": "locked",
+        "attributes": {
+          "friendly_name": "Openable Lock"
+        },
+        "last_changed": "2026-12-17T00:05:40.657769+00:00"
+      },
+      {
+        "entity_id": "media_player.living_room",
+        "state": "playing",
+        "attributes": {
+          "friendly_name": "Living Room"
+        },
+        "last_changed": "2026-12-17T00:05:40.658381+00:00"
+      },
+      {
+        "entity_id": "media_player.bedroom",
+        "state": "playing",
+        "attributes": {
+          "friendly_name": "Bedroom"
+        },
+        "last_changed": "2026-12-17T00:05:40.658608+00:00"
+      },
+      {
+        "entity_id": "media_player.walkman",
+        "state": "playing",
+        "attributes": {
+          "friendly_name": "Walkman"
+        },
+        "last_changed": "2026-12-17T00:05:40.659732+00:00"
+      },
+      {
+        "entity_id": "media_player.kitchen",
+        "state": "playing",
+        "attributes": {
+          "friendly_name": "Kitchen"
+        },
+        "last_changed": "2026-12-17T00:05:40.660106+00:00"
+      },
+      {
+        "entity_id": "media_player.lounge_room",
+        "state": "playing",
+        "attributes": {
+          "friendly_name": "Lounge room",
+          "device_class": "tv"
+        },
+        "last_changed": "2026-12-17T00:05:40.660397+00:00"
+      },
+      {
+        "entity_id": "media_player.browse",
+        "state": "playing",
+        "attributes": {
+          "friendly_name": "Browse"
+        },
+        "last_changed": "2026-12-17T00:05:40.660608+00:00"
+      },
+      {
+        "entity_id": "media_player.group",
+        "state": "playing",
+        "attributes": {
+          "friendly_name": "Group"
+        },
+        "last_changed": "2026-12-17T00:05:40.660754+00:00"
+      },
+      {
+        "entity_id": "media_player.search",
+        "state": "playing",
+        "attributes": {
+          "friendly_name": "Search"
+        },
+        "last_changed": "2026-12-17T00:05:40.660906+00:00"
+      },
+      {
+        "entity_id": "notify.notifier",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Notifier"
+        },
+        "last_changed": "2026-12-17T00:05:40.661988+00:00"
+      },
+      {
+        "entity_id": "number.volume",
+        "state": "42.0",
+        "attributes": {
+          "friendly_name": "volume"
+        },
+        "last_changed": "2026-12-17T00:05:40.663038+00:00"
+      },
+      {
+        "entity_id": "number.pwm_1",
+        "state": "0.42",
+        "attributes": {
+          "friendly_name": "PWM 1"
+        },
+        "last_changed": "2026-12-17T00:05:40.663477+00:00"
+      },
+      {
+        "entity_id": "number.large_range",
+        "state": "500",
+        "attributes": {
+          "friendly_name": "Large Range"
+        },
+        "last_changed": "2026-12-17T00:05:40.663869+00:00"
+      },
+      {
+        "entity_id": "number.small_range",
+        "state": "128",
+        "attributes": {
+          "friendly_name": "Small Range"
+        },
+        "last_changed": "2026-12-17T00:05:40.664246+00:00"
+      },
+      {
+        "entity_id": "number.temperature_setting",
+        "state": "22",
+        "attributes": {
+          "friendly_name": "Temperature setting",
+          "device_class": "temperature",
+          "unit_of_measurement": "°C"
+        },
+        "last_changed": "2026-12-17T00:05:40.664733+00:00"
+      },
+      {
+        "entity_id": "remote.remote_one",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "Remote One"
+        },
+        "last_changed": "2026-12-17T00:05:40.665651+00:00"
+      },
+      {
+        "entity_id": "remote.remote_two",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Remote Two"
+        },
+        "last_changed": "2026-12-17T00:05:40.665924+00:00"
+      },
+      {
+        "entity_id": "select.speed",
+        "state": "ridiculous_speed",
+        "attributes": {
+          "friendly_name": "Speed"
+        },
+        "last_changed": "2026-12-17T00:05:40.666922+00:00"
+      },
+      {
+        "entity_id": "sensor.outside_temperature",
+        "state": "15.6",
+        "attributes": {
+          "friendly_name": "Outside Temperature",
+          "device_class": "temperature",
+          "unit_of_measurement": "°C"
+        },
+        "last_changed": "2026-12-17T00:05:40.668006+00:00"
+      },
+      {
+        "entity_id": "sensor.outside_temperature_battery",
+        "state": "12",
+        "attributes": {
+          "friendly_name": "Outside Temperature Battery",
+          "device_class": "battery",
+          "unit_of_measurement": "%"
+        },
+        "last_changed": "2026-12-17T00:05:40.668233+00:00"
+      },
+      {
+        "entity_id": "sensor.outside_humidity",
+        "state": "54",
+        "attributes": {
+          "friendly_name": "Outside Humidity",
+          "device_class": "humidity",
+          "unit_of_measurement": "%"
+        },
+        "last_changed": "2026-12-17T00:05:40.668517+00:00"
+      },
+      {
+        "entity_id": "sensor.carbon_monoxide",
+        "state": "54",
+        "attributes": {
+          "friendly_name": "Carbon monoxide",
+          "device_class": "carbon_monoxide",
+          "unit_of_measurement": "ppm"
+        },
+        "last_changed": "2026-12-17T00:05:40.668749+00:00"
+      },
+      {
+        "entity_id": "sensor.carbon_dioxide",
+        "state": "54",
+        "attributes": {
+          "friendly_name": "Carbon dioxide",
+          "device_class": "carbon_dioxide",
+          "unit_of_measurement": "ppm"
+        },
+        "last_changed": "2026-12-17T00:05:40.668987+00:00"
+      },
+      {
+        "entity_id": "sensor.carbon_dioxide_battery",
+        "state": "99",
+        "attributes": {
+          "friendly_name": "Carbon dioxide Battery",
+          "device_class": "battery",
+          "unit_of_measurement": "%"
+        },
+        "last_changed": "2026-12-17T00:05:40.669153+00:00"
+      },
+      {
+        "entity_id": "sensor.power_consumption",
+        "state": "100",
+        "attributes": {
+          "friendly_name": "Power consumption",
+          "device_class": "power",
+          "unit_of_measurement": "W"
+        },
+        "last_changed": "2026-12-17T00:05:40.669521+00:00"
+      },
+      {
+        "entity_id": "sensor.total_energy_kwh",
+        "state": "0",
+        "attributes": {
+          "friendly_name": "Total energy 1",
+          "device_class": "energy",
+          "unit_of_measurement": "kWh"
+        },
+        "last_changed": "2026-12-17T00:05:40.670953+00:00"
+      },
+      {
+        "entity_id": "sensor.total_energy_mwh",
+        "state": "0",
+        "attributes": {
+          "friendly_name": "Total energy 2",
+          "device_class": "energy",
+          "unit_of_measurement": "MWh"
+        },
+        "last_changed": "2026-12-17T00:05:40.672129+00:00"
+      },
+      {
+        "entity_id": "sensor.total_gas_m3",
+        "state": "0",
+        "attributes": {
+          "friendly_name": "Total gas 1",
+          "device_class": "gas",
+          "unit_of_measurement": "m³"
+        },
+        "last_changed": "2026-12-17T00:05:40.672697+00:00"
+      },
+      {
+        "entity_id": "sensor.total_gas_ft3",
+        "state": "0.0",
+        "attributes": {
+          "friendly_name": "Total gas 2",
+          "device_class": "gas",
+          "unit_of_measurement": "m³"
+        },
+        "last_changed": "2026-12-17T00:05:40.673116+00:00"
+      },
+      {
+        "entity_id": "sensor.thermostat",
+        "state": "eco",
+        "attributes": {
+          "friendly_name": "Thermostat",
+          "device_class": "enum"
+        },
+        "last_changed": "2026-12-17T00:05:40.673402+00:00"
+      },
+      {
+        "entity_id": "siren.siren",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Siren"
+        },
+        "last_changed": "2026-12-17T00:05:40.673918+00:00"
+      },
+      {
+        "entity_id": "siren.siren_with_all_features",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Siren with all features"
+        },
+        "last_changed": "2026-12-17T00:05:40.673992+00:00"
+      },
+      {
+        "entity_id": "stt.demo_stt",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Demo STT"
+        },
+        "last_changed": "2026-12-17T00:05:40.674267+00:00"
+      },
+      {
+        "entity_id": "switch.decorative_lights",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Decorative Lights"
+        },
+        "last_changed": "2026-12-17T00:05:40.674748+00:00"
+      },
+      {
+        "entity_id": "switch.ac",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "AC",
+          "device_class": "outlet"
+        },
+        "last_changed": "2026-12-17T00:05:40.674971+00:00"
+      },
+      {
+        "entity_id": "text.text",
+        "state": "Hello world",
+        "attributes": {
+          "friendly_name": "Text"
+        },
+        "last_changed": "2026-12-17T00:05:40.675445+00:00"
+      },
+      {
+        "entity_id": "text.password",
+        "state": "Hello world",
+        "attributes": {
+          "friendly_name": "Password"
+        },
+        "last_changed": "2026-12-17T00:05:40.675673+00:00"
+      },
+      {
+        "entity_id": "text.text_with_1_to_5_characters",
+        "state": "Hello",
+        "attributes": {
+          "friendly_name": "Text with 1 to 5 characters"
+        },
+        "last_changed": "2026-12-17T00:05:40.675879+00:00"
+      },
+      {
+        "entity_id": "text.text_with_only_lower_case_characters",
+        "state": "world",
+        "attributes": {
+          "friendly_name": "Text with only lower case characters"
+        },
+        "last_changed": "2026-12-17T00:05:40.676193+00:00"
+      },
+      {
+        "entity_id": "time.time",
+        "state": "12:00:00",
+        "attributes": {
+          "friendly_name": "Time"
+        },
+        "last_changed": "2026-12-17T00:05:40.676690+00:00"
+      },
+      {
+        "entity_id": "tts.demo_tts",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Demo TTS"
+        },
+        "last_changed": "2026-12-17T00:05:40.676919+00:00"
+      },
+      {
+        "entity_id": "update.demo_update_no_install",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Demo Update No Install",
+          "installed_version": "1.0.0",
+          "latest_version": "1.0.1",
+          "in_progress": false,
+          "title": "Awesomesoft Inc."
+        },
+        "last_changed": "2026-12-17T00:05:40.678555+00:00"
+      },
+      {
+        "entity_id": "update.demo_no_update",
+        "state": "off",
+        "attributes": {
+          "friendly_name": "Demo No Update",
+          "installed_version": "1.0.0",
+          "latest_version": "1.0.0",
+          "in_progress": false,
+          "title": "AdGuard Home"
+        },
+        "last_changed": "2026-12-17T00:05:40.678843+00:00"
+      },
+      {
+        "entity_id": "update.demo_add_on",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Demo add-on",
+          "installed_version": "1.0.0",
+          "latest_version": "1.0.1",
+          "in_progress": false,
+          "title": "AdGuard Home"
+        },
+        "last_changed": "2026-12-17T00:05:40.679070+00:00"
+      },
+      {
+        "entity_id": "update.demo_living_room_bulb_update",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Demo Living Room Bulb Update",
+          "device_class": "firmware",
+          "installed_version": "1.93.3",
+          "latest_version": "1.94.2",
+          "in_progress": false,
+          "title": "Philips Lamps Firmware"
+        },
+        "last_changed": "2026-12-17T00:05:40.679360+00:00"
+      },
+      {
+        "entity_id": "update.demo_update_with_progress",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Demo Update with Progress",
+          "device_class": "firmware",
+          "installed_version": "1.93.3",
+          "latest_version": "1.94.2",
+          "in_progress": false,
+          "title": "Philips Lamps Firmware"
+        },
+        "last_changed": "2026-12-17T00:05:40.679629+00:00"
+      },
+      {
+        "entity_id": "update.demo_update_with_decimal_progress",
+        "state": "on",
+        "attributes": {
+          "friendly_name": "Demo Update with Decimal Progress",
+          "device_class": "firmware",
+          "installed_version": "1.93.3",
+          "latest_version": "1.94.2",
+          "in_progress": false,
+          "title": "Philips Lamps Firmware"
+        },
+        "last_changed": "2026-12-17T00:05:40.679851+00:00"
+      },
+      {
+        "entity_id": "vacuum.demo_vacuum_0_ground_floor",
+        "state": "docked",
+        "attributes": {
+          "friendly_name": "Demo vacuum 0 ground floor"
+        },
+        "last_changed": "2026-12-17T00:05:40.680393+00:00"
+      },
+      {
+        "entity_id": "vacuum.demo_vacuum_1_first_floor",
+        "state": "docked",
+        "attributes": {
+          "friendly_name": "Demo vacuum 1 first floor"
+        },
+        "last_changed": "2026-12-17T00:05:40.680651+00:00"
+      },
+      {
+        "entity_id": "vacuum.demo_vacuum_2_second_floor",
+        "state": "docked",
+        "attributes": {
+          "friendly_name": "Demo vacuum 2 second floor"
+        },
+        "last_changed": "2026-12-17T00:05:40.680855+00:00"
+      },
+      {
+        "entity_id": "vacuum.demo_vacuum_3_third_floor",
+        "state": "docked",
+        "attributes": {
+          "friendly_name": "Demo vacuum 3 third floor"
+        },
+        "last_changed": "2026-12-17T00:05:40.681069+00:00"
+      },
+      {
+        "entity_id": "vacuum.demo_vacuum_4_fourth_floor",
+        "state": "docked",
+        "attributes": {
+          "friendly_name": "Demo vacuum 4 fourth floor"
+        },
+        "last_changed": "2026-12-17T00:05:40.681248+00:00"
+      },
+      {
+        "entity_id": "valve.front_garden",
+        "state": "open",
+        "attributes": {
+          "friendly_name": "Front Garden"
+        },
+        "last_changed": "2026-12-17T00:05:40.681818+00:00"
+      },
+      {
+        "entity_id": "valve.orchard",
+        "state": "closed",
+        "attributes": {
+          "friendly_name": "Orchard"
+        },
+        "last_changed": "2026-12-17T00:05:40.682618+00:00"
+      },
+      {
+        "entity_id": "valve.back_garden",
+        "state": "open",
+        "attributes": {
+          "friendly_name": "Back Garden"
+        },
+        "last_changed": "2026-12-17T00:05:40.682826+00:00"
+      },
+      {
+        "entity_id": "valve.trees",
+        "state": "open",
+        "attributes": {
+          "friendly_name": "Trees"
+        },
+        "last_changed": "2026-12-17T00:05:40.683245+00:00"
+      },
+      {
+        "entity_id": "water_heater.demo_water_heater",
+        "state": "eco",
+        "attributes": {
+          "friendly_name": "Demo Water Heater"
+        },
+        "last_changed": "2026-12-17T00:05:40.683810+00:00"
+      },
+      {
+        "entity_id": "water_heater.demo_water_heater_celsius",
+        "state": "eco",
+        "attributes": {
+          "friendly_name": "Demo Water Heater Celsius"
+        },
+        "last_changed": "2026-12-17T00:05:40.683956+00:00"
+      },
+      {
+        "entity_id": "weather.demo_weather_south",
+        "state": "sunny",
+        "attributes": {
+          "friendly_name": "Demo Weather South"
+        },
+        "last_changed": "2026-12-17T00:05:40.684569+00:00"
+      },
+      {
+        "entity_id": "weather.demo_weather_north",
+        "state": "rainy",
+        "attributes": {
+          "friendly_name": "Demo Weather North"
+        },
+        "last_changed": "2026-12-17T00:05:40.684751+00:00"
+      },
+      {
+        "entity_id": "todo.shopping_list",
+        "state": "0",
+        "attributes": {
+          "friendly_name": "Shopping list"
+        },
+        "last_changed": "2026-12-17T00:05:40.695357+00:00"
+      },
+      {
+        "entity_id": "tts.google_translate_en_com",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Google Translate en com"
+        },
+        "last_changed": "2026-12-17T00:05:40.713578+00:00"
+      },
+      {
+        "entity_id": "event.backup_automatic_backup",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Backup Automatic backup"
+        },
+        "last_changed": "2026-12-17T00:05:45.486658+00:00"
+      },
+      {
+        "entity_id": "sensor.backup_backup_manager_state",
+        "state": "idle",
+        "attributes": {
+          "friendly_name": "Backup Backup Manager state",
+          "device_class": "enum"
+        },
+        "last_changed": "2026-12-17T00:05:45.487603+00:00"
+      },
+      {
+        "entity_id": "sensor.backup_next_scheduled_automatic_backup",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Backup Next scheduled automatic backup",
+          "device_class": "timestamp"
+        },
+        "last_changed": "2026-12-17T00:05:45.487954+00:00"
+      },
+      {
+        "entity_id": "sensor.backup_last_successful_automatic_backup",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Backup Last successful automatic backup",
+          "device_class": "timestamp"
+        },
+        "last_changed": "2026-12-17T00:05:45.488221+00:00"
+      },
+      {
+        "entity_id": "sensor.backup_last_attempted_automatic_backup",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Backup Last attempted automatic backup",
+          "device_class": "timestamp"
+        },
+        "last_changed": "2026-12-17T00:05:45.488584+00:00"
+      },
+      {
+        "entity_id": "sensor.backup_last_successful_automatic_backup_size",
+        "state": "unknown",
+        "attributes": {
+          "friendly_name": "Backup Last successful automatic backup size",
+          "device_class": "data_size",
+          "unit_of_measurement": "MiB"
+        },
+        "last_changed": "2026-12-17T00:05:45.488955+00:00"
+      }
+    ],
+    "repairs": {
+      "issues": [
+        {
+          "breaks_in_ha_version": null,
+          "created": "2026-12-17T00:05:35.943945+00:00",
+          "dismissed_version": null,
+          "ignored": false,
+          "domain": "homeassistant",
+          "is_fixable": false,
+          "issue_domain": null,
+          "issue_id": "country_not_configured",
+          "learn_more_url": "homeassistant://config/general",
+          "severity": "warning",
+          "translation_key": "country_not_configured",
+          "translation_placeholders": null
+        },
+        {
+          "breaks_in_ha_version": null,
+          "created": "2026-12-17T00:05:40.177072+00:00",
+          "dismissed_version": null,
+          "ignored": false,
+          "domain": "automation",
+          "is_fixable": false,
+          "issue_domain": null,
+          "issue_id": "automation.broken_automation_validation_failed_triggers",
+          "learn_more_url": null,
+          "severity": "error",
+          "translation_key": "validation_failed_triggers",
+          "translation_placeholders": {
+            "edit": "/config/automation/edit/ctrlcenter_broken",
+            "entity_id": "automation.broken_automation",
+            "error": "Invalid trigger 'not_a_trigger' specified at 'triggers[0]'. Got {'trigger': 'not_a_trigger'}",
+            "name": "Broken automation"
+          }
+        }
+      ]
+    },
+    "notifications": [
+      {
+        "message": "This is an example of a persistent notification.",
+        "notification_id": "119cd590d19adb8116a0537a7bc0fdc5",
+        "title": "Example Notification",
+        "created_at": "2026-12-17T00:05:40.302071+00:00"
+      },
+      {
+        "message": "The **laundry leak sensor** reported water. Check under the washing machine.",
+        "notification_id": "ctrlcenter_leak",
+        "title": "Water leak in the laundry room",
+        "created_at": "2026-12-17T00:05:45.665024+00:00"
+      }
+    ],
+    "entries": [
+      {
+        "created_at": 1797465940.08708,
+        "entry_id": "01MA0N383QTTX83GGZX9CVX8JF",
+        "domain": "sun",
+        "modified_at": 1797465940.087085,
+        "title": "Sun",
+        "source": "import",
+        "state": "loaded",
+        "supports_options": false,
+        "supports_remove_device": false,
+        "supports_unload": true,
+        "supports_reconfigure": false,
+        "supported_subentry_types": {},
+        "pref_disable_new_entities": false,
+        "pref_disable_polling": false,
+        "disabled_by": null,
+        "reason": null,
+        "error_reason_translation_domain": null,
+        "error_reason_translation_key": null,
+        "error_reason_translation_placeholders": null,
+        "num_subentries": 0
+      },
+      {
+        "created_at": 1797465940.301637,
+        "entry_id": "01MA0N38ADMCYYZ5R1KND27WYP",
+        "domain": "demo",
+        "modified_at": 1797465940.301642,
+        "title": "Demo",
+        "source": "import",
+        "state": "loaded",
+        "supports_options": true,
+        "supports_remove_device": false,
+        "supports_unload": true,
+        "supports_reconfigure": false,
+        "supported_subentry_types": {},
+        "pref_disable_new_entities": false,
+        "pref_disable_polling": false,
+        "disabled_by": null,
+        "reason": null,
+        "error_reason_translation_domain": null,
+        "error_reason_translation_key": null,
+        "error_reason_translation_placeholders": null,
+        "num_subentries": 0
+      },
+      {
+        "created_at": 1797465940.30726,
+        "entry_id": "01MA0N38AKQEC4WV0E23D0FZSZ",
+        "domain": "shopping_list",
+        "modified_at": 1797465940.307263,
+        "title": "Shopping list",
+        "source": "onboarding",
+        "state": "loaded",
+        "supports_options": false,
+        "supports_remove_device": false,
+        "supports_unload": false,
+        "supports_reconfigure": false,
+        "supported_subentry_types": {},
+        "pref_disable_new_entities": false,
+        "pref_disable_polling": false,
+        "disabled_by": null,
+        "reason": null,
+        "error_reason_translation_domain": null,
+        "error_reason_translation_key": null,
+        "error_reason_translation_placeholders": null,
+        "num_subentries": 0
+      },
+      {
+        "created_at": 1797465940.515956,
+        "entry_id": "01MA0N38H3PGR6SBBN27H47QCZ",
+        "domain": "radio_browser",
+        "modified_at": 1797465940.515962,
+        "title": "Radio Browser",
+        "source": "onboarding",
+        "state": "setup_in_progress",
+        "supports_options": false,
+        "supports_remove_device": false,
+        "supports_unload": true,
+        "supports_reconfigure": false,
+        "supported_subentry_types": {},
+        "pref_disable_new_entities": false,
+        "pref_disable_polling": false,
+        "disabled_by": null,
+        "reason": null,
+        "error_reason_translation_domain": null,
+        "error_reason_translation_key": null,
+        "error_reason_translation_placeholders": null,
+        "num_subentries": 0
+      },
+      {
+        "created_at": 1797465940.536626,
+        "entry_id": "01MA0N38HRKZXMDDTYQR98VC9C",
+        "domain": "met",
+        "modified_at": 1797465940.536635,
+        "title": "Home",
+        "source": "onboarding",
+        "state": "setup_retry",
+        "supports_options": true,
+        "supports_remove_device": false,
+        "supports_unload": true,
+        "supports_reconfigure": false,
+        "supported_subentry_types": {},
+        "pref_disable_new_entities": false,
+        "pref_disable_polling": false,
+        "disabled_by": null,
+        "reason": "Update of data from the web site failed: ",
+        "error_reason_translation_domain": "met",
+        "error_reason_translation_key": "update_failed",
+        "error_reason_translation_placeholders": {
+          "error": ""
+        },
+        "num_subentries": 0
+      },
+      {
+        "created_at": 1797465940.541756,
+        "entry_id": "01MA0N38HXAXHHNEE98ARBKR88",
+        "domain": "google_translate",
+        "modified_at": 1797465940.541759,
+        "title": "Google Translate text-to-speech",
+        "source": "onboarding",
+        "state": "loaded",
+        "supports_options": false,
+        "supports_remove_device": false,
+        "supports_unload": true,
+        "supports_reconfigure": false,
+        "supported_subentry_types": {},
+        "pref_disable_new_entities": false,
+        "pref_disable_polling": false,
+        "disabled_by": null,
+        "reason": null,
+        "error_reason_translation_domain": null,
+        "error_reason_translation_key": null,
+        "error_reason_translation_placeholders": null,
+        "num_subentries": 0
+      },
+      {
+        "created_at": 1797465945.415887,
+        "entry_id": "01MA0N3DA7SKP6714RT41GBG3N",
+        "domain": "marketplace",
+        "modified_at": 1797465945.41589,
+        "title": "",
+        "source": "system",
+        "state": "loaded",
+        "supports_options": true,
+        "supports_remove_device": true,
+        "supports_unload": true,
+        "supports_reconfigure": true,
+        "supported_subentry_types": {},
+        "pref_disable_new_entities": false,
+        "pref_disable_polling": false,
+        "disabled_by": null,
+        "reason": null,
+        "error_reason_translation_domain": null,
+        "error_reason_translation_key": null,
+        "error_reason_translation_placeholders": null,
+        "num_subentries": 0
+      },
+      {
+        "created_at": 1797465945.416353,
+        "entry_id": "01MA0N3DA8D4JBXECRZF41JR8H",
+        "domain": "go2rtc",
+        "modified_at": 1797465945.416356,
+        "title": "go2rtc",
+        "source": "system",
+        "state": "loaded",
+        "supports_options": false,
+        "supports_remove_device": false,
+        "supports_unload": true,
+        "supports_reconfigure": false,
+        "supported_subentry_types": {},
+        "pref_disable_new_entities": false,
+        "pref_disable_polling": false,
+        "disabled_by": null,
+        "reason": null,
+        "error_reason_translation_domain": null,
+        "error_reason_translation_key": null,
+        "error_reason_translation_placeholders": null,
+        "num_subentries": 0
+      },
+      {
+        "created_at": 1797465945.41702,
+        "entry_id": "01MA0N3DA9Q9BS8794YG0JS5Z5",
+        "domain": "analytics",
+        "modified_at": 1797465945.417022,
+        "title": "Analytics",
+        "source": "system",
+        "state": "loaded",
+        "supports_options": false,
+        "supports_remove_device": false,
+        "supports_unload": false,
+        "supports_reconfigure": false,
+        "supported_subentry_types": {},
+        "pref_disable_new_entities": false,
+        "pref_disable_polling": false,
+        "disabled_by": null,
+        "reason": null,
+        "error_reason_translation_domain": null,
+        "error_reason_translation_key": null,
+        "error_reason_translation_placeholders": null,
+        "num_subentries": 0
+      },
+      {
+        "created_at": 1797465945.452595,
+        "entry_id": "01MA0N3DBCG1BEC186C2X3XECA",
+        "domain": "backup",
+        "modified_at": 1797465945.452598,
+        "title": "Backup",
+        "source": "system",
+        "state": "loaded",
+        "supports_options": false,
+        "supports_remove_device": false,
+        "supports_unload": true,
+        "supports_reconfigure": false,
+        "supported_subentry_types": {},
+        "pref_disable_new_entities": false,
+        "pref_disable_polling": false,
+        "disabled_by": null,
+        "reason": null,
+        "error_reason_translation_domain": null,
+        "error_reason_translation_key": null,
+        "error_reason_translation_placeholders": null,
+        "num_subentries": 0
+      }
+    ],
+    "issueTexts": {
+      "component.homeassistant.issues.config_entry_only.title": "The {domain} integration does not support YAML configuration",
+      "component.homeassistant.issues.config_entry_reauth.title": "Authentication expired for {name}",
+      "component.homeassistant.issues.config_entry_unique_id_collision.title": "Multiple {domain} config entries with same unique ID",
+      "component.homeassistant.issues.config_entry_unique_id_collision_many.title": "Multiple {domain} config entries with same unique ID",
+      "component.homeassistant.issues.country_not_configured.title": "The country has not been configured",
+      "component.homeassistant.issues.deprecated_architecture.title": "Deprecation notice: 32-bit architecture",
+      "component.homeassistant.issues.deprecated_container.title": "Deprecation notice: 32-bit architecture",
+      "component.homeassistant.issues.deprecated_method.title": "Unsupported installation method",
+      "component.homeassistant.issues.deprecated_method_architecture.title": "Unsupported installation method and architecture",
+      "component.homeassistant.issues.deprecated_os_aarch64.title": "Deprecation notice: 32-bit architecture",
+      "component.homeassistant.issues.deprecated_os_armv7.title": "Deprecation notice: 32-bit architecture",
+      "component.homeassistant.issues.deprecated_system_packages_config_flow_integration.title": "The {integration_title} integration is being removed",
+      "component.homeassistant.issues.deprecated_system_packages_yaml_integration.title": "The {integration_title} integration is being removed",
+      "component.homeassistant.issues.deprecated_trigger_behavior.title": "Deprecated trigger behavior option in use",
+      "component.homeassistant.issues.deprecated_yaml.title": "The {integration_title} YAML configuration is being removed",
+      "component.homeassistant.issues.entity_own_area_without_own_name.title": "Entity {entity_id} has an area but no name of its own",
+      "component.homeassistant.issues.historic_currency.title": "The configured currency is no longer in use",
+      "component.homeassistant.issues.imperial_unit_system.title": "The imperial unit system is deprecated",
+      "component.homeassistant.issues.integration_not_found.fix_flow.step.init.title": "Integration {domain} not found",
+      "component.homeassistant.issues.integration_not_found.title": "Integration {domain} not found",
+      "component.homeassistant.issues.legacy_templates_false.title": "legacy_templates config key is being removed",
+      "component.homeassistant.issues.legacy_templates_true.title": "The support for legacy templates is being removed",
+      "component.homeassistant.issues.orphaned_ignored_config_entry.fix_flow.step.init.title": "Orphaned ignored config entry for {domain}",
+      "component.homeassistant.issues.orphaned_ignored_config_entry.title": "Orphaned ignored config entry for {domain}",
+      "component.homeassistant.issues.platform_config_not_supported.title": "Unsupported YAML configuration for the {integration_domain} integration",
+      "component.homeassistant.issues.platform_only.title": "The {domain} integration does not support YAML configuration under its own key",
+      "component.homeassistant.issues.platform_setup_not_supported.title": "Unused YAML configuration for the {integration_domain} integration",
+      "component.homeassistant.issues.storage_corruption.fix_flow.step.confirm.title": "Storage corruption detected for {storage_key}",
+      "component.homeassistant.issues.storage_corruption.title": "Storage corruption detected for {storage_key}",
+      "component.homeassistant.issues.unsupported_local_deps.title": "Deprecation notice: Installation method",
+      "component.automation.issues.service_not_found.fix_flow.step.confirm.title": "{name} uses an unknown action",
+      "component.automation.issues.service_not_found.title": "{name} uses an unknown action",
+      "component.automation.issues.validation_failed_actions.title": "Automation {name} failed to set up",
+      "component.automation.issues.validation_failed_blueprint.title": "Automation {name} failed to set up",
+      "component.automation.issues.validation_failed_conditions.title": "Automation {name} failed to set up",
+      "component.automation.issues.validation_failed_schema.title": "Automation {name} failed to set up",
+      "component.automation.issues.validation_failed_triggers.title": "Automation {name} failed to set up"
+    },
+    "titles": {
+      "component.homeassistant.title": "Home Assistant Core Integration",
+      "component.met.title": "Meteorologisk institutt (Met.no)",
+      "component.automation.title": "Automation"
+    }
+  }
+}
