@@ -41,3 +41,36 @@ describe("a card's date", () => {
     expect(lines("Opens")).toContain("In cinemas and digital · Tomorrow");
   });
 });
+
+describe("a poster that can't be had", () => {
+  const poster = "/api/media/poster/" + "a".repeat(32);
+  const shown = () => document.querySelector("article img");
+  const letter = (name: string) => screen.getByRole("heading", { name }).closest("article")!.querySelector("[aria-hidden]")?.textContent;
+
+  it("falls back to the title's letter when it fails", () => {
+    render(<MediaShelf title="Recently added" kind="added" empty="" cards={[card({ name: "Conclave", poster })]} />);
+    const img = shown()!;
+    // As the browser has it while it's on its way.
+    Object.defineProperty(img, "complete", { value: false, configurable: true });
+    img.dispatchEvent(new Event("error"));
+    return vi.waitFor(() => {
+      expect(shown()).toBeNull();
+      expect(letter("Conclave")).toBe("C");
+    });
+  });
+  it("finds one that failed before the page came to life", () => {
+    // Done, with nothing to draw: what a failed load leaves.
+    const complete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "complete");
+    const width = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalWidth");
+    Object.defineProperty(HTMLImageElement.prototype, "complete", { get: () => true, configurable: true });
+    Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { get: () => 0, configurable: true });
+    try {
+      render(<MediaShelf title="Recently added" kind="added" empty="" cards={[card({ name: "Anora", poster })]} />);
+      expect(shown()).toBeNull();
+      expect(letter("Anora")).toBe("A");
+    } finally {
+      if (complete) Object.defineProperty(HTMLImageElement.prototype, "complete", complete);
+      if (width) Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", width);
+    }
+  });
+});

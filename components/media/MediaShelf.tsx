@@ -114,14 +114,29 @@ function Card({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: numb
 }
 
 // The poster, through CtrlCenter (lib/media.ts), or the title's first
-// letter when there's none or it can't be had.
+// letter when there's none or it can't be had: gone, not an image, or too
+// big, which the route answers with an error, never the browser's broken
+// picture (#840's try-out).
 function Poster({ src, name }: { src: string | null; name: string }) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="flex aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-xl bg-fg/[0.08] shadow-sm ring-1 ring-fg/10">
       {src && !failed ? (
         // eslint-disable-next-line @next/next/no-img-element -- a poster from the site's own route, sized by the server
-        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+        <img
+          // One that failed before the page came to life fired its error
+          // with nobody listening: it's found here, as the reading page's
+          // pictures are.
+          ref={(img) => {
+            if (img?.complete && img.naturalWidth === 0) setFailed(true);
+          }}
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
       ) : (
         <span aria-hidden className="text-3xl font-semibold text-ink-50">
           {name.trim().charAt(0).toUpperCase()}
