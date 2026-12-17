@@ -30,7 +30,16 @@ export function useActiveIncidents(): string[] {
   return activeIncidents(incidents, now);
 }
 
-const POLL_MS = 60_000;
+export const POLL_MS = 60_000;
+
+// How the asking goes (#819's second try-out: the wall's ring said nothing
+// while /api/status couldn't be read, and kept saying what it last heard
+// for minutes after, as if it were now): `at`, when the last answer came
+// (null before the first), and `failing`, the last time it was asked it
+// didn't answer.
+export type StatusHealth = { at: number | null; failing: boolean };
+const HealthContext = createContext<StatusHealth>({ at: null, failing: false });
+export const useStatusHealth = (): StatusHealth => useContext(HealthContext);
 
 // Polls /api/status and exposes the latest results by app id. Wraps the whole
 // page (header status row + per-app dots) so a single fetch backs every
@@ -48,24 +57,33 @@ export function StatusProvider({
   children: ReactNode;
 }) {
   const [statuses, setStatuses] = useState<Map<string, AppStatus>>(new Map());
+  const [health, setHealth] = useState<StatusHealth>({ at: null, failing: false });
 
   const load = useCallback(async (signal: AbortSignal) => {
+    const failed = () => {
+      if (!signal.aborted) setHealth((h) => (h.failing ? h : { ...h, failing: true }));
+    };
     try {
       const res = await fetch("/api/status", { cache: "no-store", signal });
-      if (!res.ok) return;
+      if (!res.ok) return failed();
       const data: StatusResponse = await res.json();
-      if (!signal.aborted) setStatuses(new Map(data.results.map((d) => [d.id, d])));
+      if (signal.aborted) return;
+      setStatuses(new Map(data.results.map((d) => [d.id, d])));
+      setHealth({ at: Date.now(), failing: false });
     } catch {
-      // Network hiccups just leave the previous statuses in place.
+      // Network hiccups leave the previous statuses in place, and say so.
+      failed();
     }
   }, []);
   usePolling(load, POLL_MS, { enabled });
 
   return (
     <StatusContext.Provider value={statuses}>
-      <AdminContext.Provider value={isAdmin}>
-        <IncidentsContext.Provider value={incidents}>{children}</IncidentsContext.Provider>
-      </AdminContext.Provider>
+      <HealthContext.Provider value={health}>
+        <AdminContext.Provider value={isAdmin}>
+          <IncidentsContext.Provider value={incidents}>{children}</IncidentsContext.Provider>
+        </AdminContext.Provider>
+      </HealthContext.Provider>
     </StatusContext.Provider>
   );
 }

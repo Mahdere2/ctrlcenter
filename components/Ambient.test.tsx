@@ -171,6 +171,34 @@ describe("Ambient", () => {
     expect(screen.getByRole("img", { name: "2 of 2 apps up" })).toBeTruthy();
   });
 
+  // #819's second try-out: with /api/status refused, the ring was an empty
+  // grey circle; once it had answered and then didn't, it kept saying what
+  // it last heard, as if it were now.
+  it("says it's checking, that it can't, and when what it shows was last checked", () => {
+    const words = () => [...document.querySelectorAll("[data-ambient-ring] > p:last-child")].at(-1)!.textContent;
+    try {
+      statuses.map = new Map();
+      render(<Ambient data={data()} apps={APPS} />);
+      expect(words()).toBe("Checking the apps…");
+      cleanup();
+      statuses.health = { at: null, failing: true };
+      render(<Ambient data={data()} apps={APPS} />);
+      expect(words()).toBe("Can't check the apps right now");
+      cleanup();
+      // Known, and last answered three minutes ago: what it shows is
+      // said with when it was checked, in place of since when.
+      statuses.map = new Map([
+        ["plex", up],
+        ["nas", { ...down, downSince: NOW - 3_600_000 }],
+      ]);
+      statuses.health = { at: NOW - 3 * 60_000, failing: true };
+      render(<Ambient data={data()} apps={APPS} />);
+      expect(words()).toMatch(/^Old NAS is downNot checked since 9:57\sAM$/);
+    } finally {
+      statuses.health = { at: null, failing: false };
+    }
+  });
+
   // #767: an incident in force is the ring's headline while nothing is down.
   it("names an incident in force when nothing shown is down", () => {
     statuses.map = new Map([["plex", { up: true, status: 200, ms: 5 }]]);

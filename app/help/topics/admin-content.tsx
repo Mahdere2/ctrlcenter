@@ -397,7 +397,10 @@ export function Boards() {
             in red under it, with since when where one app is down; a long
             list is its first name and how many more, or how many, and a
             name too long for its two lines is cut short on a line of its
-            own. At night its red is made stronger, as the paler text is,
+            own. Until the first answer the ring says it&apos;s checking,
+            where it can&apos;t check it says so, and once what it shows is
+            more than a couple of minutes old it says when it was last
+            checked. At night its red is made stronger, as the paler text is,
             so it still reads. An app with a
             warning is amber on the ring, and named as needing a look. On a tablet on
             its side they share the clock&apos;s row, a long place name cut

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { StatusDot, StatusProvider, StatusSummary } from "./StatusProvider";
+import { StatusDot, StatusProvider, StatusSummary, useStatusHealth } from "./StatusProvider";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -142,5 +142,31 @@ describe("a board's status line", () => {
     expect(line.textContent).toMatch(/^Plex needs a look/);
     expect(line.querySelector(".bg-status-warning-mark")).toBeTruthy();
     expect(line.querySelector(".animate-ping, [class*='animate-ping']")).toBeNull();
+  });
+});
+
+// #819's second try-out: the wall's ring couldn't tell a slow first answer
+// from none, nor an old answer from a new one.
+describe("how the asking goes", () => {
+  function Health() {
+    const { at, failing } = useStatusHealth();
+    return <p>{`${at === null ? "never" : "answered"} ${failing ? "failing" : "fine"}`}</p>;
+  }
+  it("says when it last had an answer, and whether the last ask failed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    const { unmount } = render(
+      <StatusProvider>
+        <Health />
+      </StatusProvider>
+    );
+    expect(await screen.findByText("never failing")).toBeTruthy();
+    unmount();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ checkedAt: Date.now(), results: [] })));
+    render(
+      <StatusProvider>
+        <Health />
+      </StatusProvider>
+    );
+    expect(await screen.findByText("answered fine")).toBeTruthy();
   });
 });

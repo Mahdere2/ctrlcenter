@@ -142,8 +142,11 @@ here.
   on its own line, with "is down" under it. With everything down it says
   so. Where one app is down it says since when:
   "Old NAS is down", then "since 6:17 AM", or the day for an outage that
-  began on an earlier one. At night its red is lifted as the paler text
-  is, so it still reads. An app with a warning, amber on the ring, is
+  began on an earlier one. While it waits for the first answer it says
+  so, where it can't check the apps it says that, and what it shows from
+  an answer more than a couple of minutes old says when it was last
+  checked. At night its red is lifted as the paler text is, so it still
+  reads. An app with a warning, amber on the ring, is
   named ("Grafana needs a look") rather than "All systems operational",
   and a screen reader hears how many of how many ("1 of 17 apps down").
   (#819)

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFavorites, useLocalePrefs, useMyDashboard } from "./PrefsProvider";
 import { pinsScript } from "@/lib/prefs";
-import { useActiveIncidents, useStatuses } from "./StatusProvider";
+import { POLL_MS, useActiveIncidents, useStatuses, useStatusHealth } from "./StatusProvider";
 import { useLiveForecast } from "./useLiveWeather";
 import Foot, { offeredApps } from "./ambient/Favorites";
 import Week from "./ambient/Week";
@@ -24,7 +24,7 @@ import {
 } from "@/lib/ambient";
 import { dayKeyAt } from "@/lib/calendar";
 import { formatInZone, isValidTimeZone } from "@/lib/datetime";
-import { downSince, downSinceWords, isOutage, statusSummary, type StatusWords } from "@/lib/status";
+import { downSince, downSinceWords, isOutage, sinceWhen, statusSummary, type StatusWords } from "@/lib/status";
 import { placeName, unitSymbol, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import type { AppItem } from "@/lib/schema";
 
@@ -452,6 +452,8 @@ const ARC_CLASS = {
   down: "stroke-status-down",
 } as const;
 
+// What the ring shows is old news past a couple of asks of /api/status.
+const STALE_MS = 2.5 * POLL_MS;
 
 // The first of the ring's ways of saying it that fits its two lines in the
 // font on show (the review of #819: one that fitted the count of
@@ -513,8 +515,19 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
   // the words name, or of several that went in the same check (the review
   // of #819: "Mealie and Old NAS are down", "since 11:23 AM", Old NAS's).
   const went = downSince(downApps.map((a) => ({ name: a.name, downSince: statuses!.get(a.id)!.downSince })));
-  const since = down.length > 0 && went?.all ? downSinceWords(went.since, now, timezone) : null;
-  const forms: StatusWords[] = known ? summary.forms : [];
+  // What isn't known (#819's second try-out: the ring was an empty grey
+  // circle while /api/status couldn't be read, and repeated what it last
+  // heard for minutes once it couldn't): before the first answer, that
+  // it's checking, or that it can't; once an answer is older than a
+  // couple of asks, when it was, in place of since when.
+  const health = useStatusHealth();
+  const stale = known && health.at !== null && now - health.at > STALE_MS;
+  const since = stale
+    ? `Not checked since ${sinceWhen(health.at!, now, timezone)}`
+    : down.length > 0 && went?.all
+      ? downSinceWords(went.since, now, timezone)
+      : null;
+  const forms: StatusWords[] = known ? summary.forms : [{ names: health.failing ? "Can't check the apps right now" : "Checking the apps…", verb: "" }];
   const wordsBox = useRef<HTMLSpanElement>(null);
   const words = useFitted(forms, wordsBox);
   const shown = counts.down > 0 ? counts.down : counts.up + counts.warning;
