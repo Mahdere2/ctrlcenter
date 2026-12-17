@@ -487,13 +487,22 @@ export default function IntegrationsManager({
   // Every card, the red and amber ones, or the ones a deck total adds up
   // (#797), under that total's name.
   type View = "all" | "problems" | { label: string; ids: readonly string[] };
-  const [view, setView] = useState<View>("all");
+  const [view, setViewState] = useState<View>("all");
+  // Problems is kept in the address (#1100), so a reload keeps it; a
+  // total's view names cards that may be gone by then, so it isn't.
+  const setView = (next: View) => {
+    setViewState(next);
+    const url = new URL(window.location.href);
+    if (next === "problems") url.searchParams.set("show", "problems");
+    else url.searchParams.delete("show");
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+  };
   const inView = (c: (typeof cards)[number]) =>
     view === "all" ? true : view === "problems" ? c.problem : view.ids.includes(c.integration.id);
   // Opened at ?show=problems, from the Overview's rows (#936): Problems on.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- once, from the address it opened at
-    if (new URLSearchParams(window.location.search).get("show") === "problems") setView("problems");
+    if (new URLSearchParams(window.location.search).get("show") === "problems") setViewState("problems");
   }, []);
   // The deck's "and N more" (#936): the Problems filter, and the reader
   // taken to it, keyboard focus and all. A total of several does the same
@@ -1181,9 +1190,33 @@ export default function IntegrationsManager({
           cards after it fill the rest of the opened card's row and the editor
           sits under that row, whatever the column count. */}
       <section aria-labelledby="integration-cards" className="@container scroll-mt-20">
-        <h2 id="integration-cards" ref={cardsHeading} tabIndex={-1} className="sr-only outline-none">
-          {view === "problems" ? "Problems" : view === "all" ? "Services" : view.label}
-        </h2>
+        {/* Shown once the cards are filtered (#1100): the chips above may be
+            scrolled away after a total's jump, so it says what's shown here,
+            with the way back to all of them. */}
+        <div className={view === "all" ? "contents" : "mb-3 flex flex-wrap items-center gap-x-3 gap-y-1"}>
+          <h2 id="integration-cards" ref={cardsHeading} tabIndex={-1} className={view === "all" ? "sr-only outline-none" : "text-base font-semibold text-ink-90 outline-none"}>
+            {view === "problems" ? "Problems" : view === "all" ? "Services" : view.label}
+          </h2>
+          {view !== "all" && (
+            <>
+              <span className="text-sm text-ink-50">
+                {cards.filter(inView).length} of {cards.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setView("all");
+                  setPinned(null);
+                  // The button goes with the filter: the keyboard stays here.
+                  requestAnimationFrame(() => cardsHeading.current?.focus({ preventScroll: true }));
+                }}
+                className={buttonClasses("ghost", "sm")}
+              >
+                Show all
+              </button>
+            </>
+          )}
+        </div>
         {cards.length > 0 && shown.length === 0 && (
           <p className="rounded-[var(--surface-radius)] border border-dashed border-fg/15 px-5 py-6 text-sm text-ink-60">
             {view === "problems" ? "Nothing needs attention." : "None of these is connected now."}

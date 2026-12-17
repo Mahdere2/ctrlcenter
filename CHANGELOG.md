@@ -105,6 +105,12 @@ here.
 
 ### Fixed
 
+- **Integrations says when its cards are filtered**: after Problems or a
+  total of several, a heading over the cards names what's shown, how many
+  of how many, and has Show all. Problems is kept in the address, so a
+  reload keeps it (#1100).
+- **A total's caption wraps evenly**: Library's no longer leaves "week"
+  alone on its second line (#1100).
 - **A refused key no longer holds back the rest of an integration's
   changes**: a rename or a new address typed alongside it is saved, with
   the key from before still in use, while the editor says the new key was

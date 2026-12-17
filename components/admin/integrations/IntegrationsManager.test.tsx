@@ -140,6 +140,23 @@ describe("Integrations: the cards (#586)", () => {
     expect(cards()).toEqual(["Sonarr 4K"]);
   });
 
+  // #1100: nothing on screen said the cards were filtered, and a reload
+  // went back to All.
+  it("says on screen what Problems shows, keeps it in the address, and has Show all", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Problems 1" }));
+    const heading = screen.getByRole("heading", { name: "Problems" });
+    expect(heading.className).not.toContain("sr-only");
+    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(window.location.search).toBe("?show=problems");
+    await user.click(screen.getByRole("button", { name: "Show all" }));
+    expect(cards()).toHaveLength(2);
+    expect(window.location.search).toBe("");
+    expect(screen.getByRole("heading", { name: "Services" }).className).toContain("sr-only");
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+  });
+
   // #804: an *arr that can't fetch was grey with a green dot, and left out
   // of Problems.
   it("shows an integration whose trouble is all amber as worth a look, under Problems", async () => {

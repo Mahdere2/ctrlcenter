@@ -664,9 +664,10 @@ export default function CommandDeck({
                     </span>
                     {/* Two lines at any width: Library's "grabbed or
                         imported this week" was cut short on a desktop's
-                        four across (#878, #936). */}
+                        four across (#878, #936), and balanced, so
+                        "week" doesn't sit alone on the second (#1100). */}
                     {v.sub && (
-                      <span className={`line-clamp-2 text-xs ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}>
+                      <span className={`line-clamp-2 text-xs text-balance ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}>
                         {v.sub}
                       </span>
                     )}
