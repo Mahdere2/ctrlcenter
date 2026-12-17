@@ -277,6 +277,18 @@ describe("what a row says of a source it couldn't read", () => {
 });
 
 describe("when something was added", () => {
+  // #840's try-out had two cards for two of a show's episodes Plex added
+  // at once; they're one, as Jellyfin's are, whichever server has them.
+  it("makes a show's new episodes one card, on Plex as on Jellyfin", () => {
+    const at = 1_797_500_000;
+    const plex = mapPlexShelf({
+      MediaContainer: {
+        Metadata: [5, 6].map((index) => ({ ratingKey: String(index), type: "episode", title: `Part ${index}`, grandparentTitle: "Severance", parentIndex: 2, index, addedAt: at, grandparentThumb: "/library/metadata/7/thumb/9" })),
+      },
+    });
+    const rows = mediaRows([integration({ id: "plex", type: "plex" })] as Parameters<typeof mediaRows>[0], answered({ plex }), at * 1000 + 60_000);
+    expect(rows.recent.cards.map((c) => [c.name, c.detail, c.on])).toEqual([["Severance", "2 new episodes", ["Plex"]]]);
+  });
   it("takes a date in the future as now, so it doesn't stay first for days", () => {
     const NOW = Date.parse("2026-12-17T12:00:00Z");
     const item = (name: string, at: number) => ({ id: name, kind: "movie", name, year: 2024, detail: "", at, image: null });
