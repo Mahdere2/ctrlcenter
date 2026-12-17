@@ -5,6 +5,7 @@ import type { PublicConfig } from "@/lib/api-auth";
 import { readConfigInternal } from "@/lib/config";
 import { canSeeMedia, mediaOpenTo, readMediaPage, type MediaPage as MediaRows, type MediaRow } from "@/lib/media";
 import MediaShelf, { type ShelfKind } from "@/components/media/MediaShelf";
+import MediaRefresh from "@/components/media/MediaRefresh";
 
 // The household's Media page (#840): what's new on the media servers and
 // what's coming from the *arrs, for the people the admin chose. `rows` is
@@ -12,7 +13,21 @@ import MediaShelf, { type ShelfKind } from "@/components/media/MediaShelf";
 // told it isn't there, by the route). `chosen`: whether integrations are
 // chosen for it, which then aren't switched on or set up if nothing feeds
 // it.
-export default function MediaPage({ rows, isAdmin, chosen = false, bar }: { rows: MediaRows | null; isAdmin: boolean; chosen?: boolean; bar: ReactNode }) {
+// `zone` is the site's time zone, which the page left open redraws itself
+// at the day's change in.
+export default function MediaPage({
+  rows,
+  isAdmin,
+  chosen = false,
+  zone = "UTC",
+  bar,
+}: {
+  rows: MediaRows | null;
+  isAdmin: boolean;
+  chosen?: boolean;
+  zone?: string;
+  bar: ReactNode;
+}) {
   const s = (n: number) => (n === 1 ? "" : "s");
   const shelves: { row: MediaRow; title: string; kind: ShelfKind; empty: string; more: (n: number) => string }[] = rows
     ? [
@@ -29,6 +44,7 @@ export default function MediaPage({ rows, isAdmin, chosen = false, bar }: { rows
   return (
     <>
       {bar}
+      {rows && anyFed && <MediaRefresh zone={zone} drawnAt={rows.at} />}
       <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-10 px-6 pt-12 pb-24 sm:px-10 md:pt-7">
         <div>
           <h1 className="mt-3 text-3xl font-bold">Media</h1>
@@ -101,5 +117,5 @@ export async function MediaRoutePage({ pub, bar }: { pub: PublicConfig; bar: Rea
   // the member's doesn't.
   const rows = open ? await readMediaPage(settings.media, integrations, { zone: settings.timezone, admin: pub.isAdmin }) : null;
   const chosen = integrations.some((i) => settings.media.integrations.includes(i.id));
-  return <MediaPage rows={rows} isAdmin={pub.isAdmin} chosen={chosen} bar={bar} />;
+  return <MediaPage rows={rows} isAdmin={pub.isAdmin} chosen={chosen} zone={settings.timezone} bar={bar} />;
 }

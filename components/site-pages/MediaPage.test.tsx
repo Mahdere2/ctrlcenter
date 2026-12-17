@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import MediaPage from "./MediaPage";
 import type { MediaPage as MediaRows, MediaRow } from "@/lib/media";
@@ -7,9 +7,11 @@ import type { MediaPage as MediaRows, MediaRow } from "@/lib/media";
 // review): with integrations chosen but each switched off, "Choose one in
 // Admin → General" sent them where every one was chosen already.
 afterEach(cleanup);
+// A page with something on it redraws itself (MediaRefresh).
+vi.mock("next/navigation", async (original) => ({ ...(await original<typeof import("next/navigation")>()), useRouter: () => ({ refresh: vi.fn() }) }));
 
 const unfed: MediaRow = { cards: [], more: 0, fed: false, unread: false, notes: [] };
-const rows: MediaRows = { recent: unfed, episodes: unfed, movies: unfed };
+const rows: MediaRows = { recent: unfed, episodes: unfed, movies: unfed, at: 0 };
 
 describe("a row nothing feeds", () => {
   // #840's second try-out: with the only Sonarr switched off, the TV row
@@ -17,7 +19,7 @@ describe("a row nothing feeds", () => {
   it("is on an admin's page, saying why, while something else feeds the page", () => {
     const fed: MediaRow = { ...unfed, fed: true, cards: [{ key: "k", kind: "movie", name: "Conclave", year: 2024, detail: "", at: 1, poster: null, on: ["Plex"] }] };
     const idle: MediaRow = { ...unfed, trouble: [{ name: "Sonarr 4K", line: "Switched off, so it feeds nothing here", href: "/admin/integrations?edit=sonarr-4k" }] };
-    render(<MediaPage rows={{ recent: fed, episodes: idle, movies: unfed }} isAdmin chosen bar={null} />);
+    render(<MediaPage rows={{ recent: fed, episodes: idle, movies: unfed, at: 0 }} isAdmin chosen bar={null} />);
     const tv = screen.getByRole("region", { name: "This week on TV" }).textContent!;
     expect(tv).toContain("Nothing feeds this row.");
     expect(tv).toContain("Sonarr 4K: Switched off, so it feeds nothing here.");

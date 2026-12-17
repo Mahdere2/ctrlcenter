@@ -80,7 +80,9 @@ export type MediaRow = {
 // its name on Admin → Integrations, what went wrong, and a link to it.
 export type MediaTrouble = { name: string; line: string; href: string };
 
-export type MediaPage = { recent: MediaRow; episodes: MediaRow; movies: MediaRow };
+// `at`: when it was drawn, which day the page left open redraws itself
+// after (components/media/MediaRefresh.tsx).
+export type MediaPage = { recent: MediaRow; episodes: MediaRow; movies: MediaRow; at: number };
 
 // A poster a token stands for: the integration it came from, by id and
 // kind, and the image as that integration named it.
@@ -434,6 +436,7 @@ export function mediaRows(
 
   const one = (card: MediaCard) => ({ card, count: 1 });
   return {
+    at: now,
     recent: row(["plex", "jellyfin"], recent.map(one), true),
     episodes: row(["sonarr"], episodes),
     movies: row(["radarr"], films.sort(soonest).map((c) => one(c.card))),
