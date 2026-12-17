@@ -732,8 +732,10 @@ export function CalendarFeeds() {
           the United States. They&apos;re a country&apos;s national days off,
           worked out on your server from rules, with no request to anyone.
           The sun&apos;s times and the moon are worked out the same way, for
-          the site&apos;s weather location and time zone; the forecast is the
-          one the weather page already reads.
+          the site&apos;s weather location, and told by that place&apos;s own
+          clock: its time zone as the forecast names it, or the site&apos;s
+          when there&apos;s no forecast. The forecast is the one the weather
+          page already reads.
         </P>
         <P>
           <strong>Upcoming episodes and movies</strong> from Sonarr and
