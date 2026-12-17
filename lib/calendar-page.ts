@@ -184,8 +184,13 @@ export function dayBounds(iso: string, timeZone: string): [number, number] {
 // An entry's first and last dates, for a reader in `timeZone`, however far
 // apart. An all-day entry keeps its own dates wherever it's read; a timed
 // one is on each day it touches there, so one that runs past midnight is on
-// both.
-export function entrySpan(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string): [first: string, last: string] {
+// both. An announcement on until it's taken down lasts, as far as anyone
+// knows, to the reader's today at `now`, when that's given.
+export function entrySpan(
+  e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">,
+  timeZone: string,
+  now?: number
+): [first: string, last: string] {
   const first = e.allDay ? isoOf(e.start) : dayKeyAt(e.start, timeZone);
   let last = first;
   if (e.end !== undefined && e.end > e.start) {
@@ -193,14 +198,23 @@ export function entrySpan(e: Pick<CalendarEntry, "start" | "end" | "allDay">, ti
     // that ends on the stroke of midnight doesn't reach the day it ends on.
     last = e.allDay ? isoOf(e.end - DAY_MS) : dayKeyAt(e.end - 1, timeZone);
     if (last < first) last = first;
+  } else if (e.untilRemoved && now !== undefined) {
+    const today = dayKeyAt(now, timeZone);
+    if (today > last) last = today;
   }
   return [first, last];
 }
 
 // The dates an entry is on that the page covers, `from` to `to`: a term
 // that began before them, or runs on past them, is on each of their days.
-export function entryDays(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string, from: string, to: string): string[] {
-  const [first, last] = entrySpan(e, timeZone);
+export function entryDays(
+  e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">,
+  timeZone: string,
+  from: string,
+  to: string,
+  now?: number
+): string[] {
+  const [first, last] = entrySpan(e, timeZone, now);
   const a = first < from ? from : first;
   const b = last > to ? to : last;
   if (a > b) return [];
@@ -216,12 +230,13 @@ export function entriesByDay(
   sources: readonly CalendarSource[],
   timeZone: string,
   from: string,
-  to: string
+  to: string,
+  now?: number
 ): Map<string, CalendarEntry[]> {
   const rank = new Map(sources.map((s, i) => [s.id, i]));
   const days = new Map<string, CalendarEntry[]>();
   for (const e of entries) {
-    for (const day of entryDays(e, timeZone, from, to)) {
+    for (const day of entryDays(e, timeZone, from, to, now)) {
       const list = days.get(day);
       if (list) list.push(e);
       else days.set(day, [e]);
@@ -329,6 +344,17 @@ export function canPage(view: CalendarViewId, day: string, step: -1 | 1, from: s
   const [first, last] = view === "month" ? wholeMonths(from, to) : wholeWeeks(from, to);
   const next = view === "month" ? monthStart(day, step) : addDays(weekOf(day)[0], 7 * step);
   return next >= first && next <= last;
+}
+
+// The day a view shows when the page is turned to `day`: the same, held to
+// the months or the weeks the page covers whole, as paging is. A day the
+// agenda was paged to can be in neither, and the month or the week picked
+// next would show days that weren't read.
+export function viewDay(view: CalendarViewId, day: string, from: string, to: string): string {
+  if (view === "agenda") return clampDay(day, from, to);
+  const [first, last] = view === "month" ? wholeMonths(from, to) : wholeWeeks(from, to);
+  const at = view === "month" ? monthStart(day) : weekOf(day)[0];
+  return at < first ? first : at > last ? last : day;
 }
 
 // Where a view lands when it's paged from `day`: a month, a week, or a week

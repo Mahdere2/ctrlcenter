@@ -25,7 +25,8 @@ here.
   Kingdom or the United States), worked out on your server like the sun
   and the moon, with no request to anyone. Where the Media page is on,
   Sonarr's episodes and Radarr's releases are on the calendar for the
-  same people, as a title and a date. Look at it by month, week or
+  same people, each as its title and its time, with an episode's number
+  and name or how a film comes out. Look at it by month, week or
   agenda, with a Today button; a phone opens on the agenda. Each calendar
   and each kind of date has a colour and a chip to show or hide it, and
   your view and what you hid are remembered on that device. Press an
@@ -293,6 +294,12 @@ here.
 - **A calendar's cancelled events are left out**: a Calendar card showed
   an event its calendar had cancelled as if it were on, and a cancelled
   meeting of a series too. (#839)
+- **A calendar that's down says so at once**: a Calendar card whose
+  calendar didn't answer showed "Loading…" for up to twelve seconds on
+  every visit before it said the calendar couldn't be read. Now a
+  calendar that couldn't be read is asked again once a minute, and
+  meanwhile its card, and a kiosk's ambient view, say so straight away.
+  (#839)
 
 ## [3.7.1] - 2026-12-15
 

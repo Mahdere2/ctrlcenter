@@ -517,9 +517,12 @@ export function parseICS(text: string): CalendarEvent[] {
       continue;
     }
     if (line === "END:VEVENT") {
-      if (cur && cur.summary && typeof cur.start === "number") {
+      // One with no summary is kept only when it's cancelled: RFC 5545
+      // doesn't ask a cancelled meeting of a series for one, and it still
+      // has to take that meeting out (expandRecurring), then go itself.
+      if (cur && (cur.summary || cur.cancelled) && typeof cur.start === "number") {
         const ev: CalendarEvent = {
-          summary: cur.summary,
+          summary: cur.summary ?? "",
           start: cur.start,
           end: cur.end,
           allDay: cur.allDay ?? false,

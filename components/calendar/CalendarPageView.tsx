@@ -12,6 +12,7 @@ import {
   entriesByDay,
   monthStart,
   pageDay,
+  viewDay,
   viewLabel,
   weekOf,
   type CalendarEntry,
@@ -39,7 +40,8 @@ const VIEWS_ID = "calendar-views";
 const CALENDAR_SETTINGS_CARD = "Calendar page";
 // A source that hadn't answered when the page was drawn is still being read
 // on the server: the page is drawn again a few seconds on to show it, a few
-// times at most (a calendar that hangs is given up on after twelve).
+// times at most for the same ones late (a calendar that hangs is given up on
+// after twelve). Others late later, such as one just added, get as many.
 const LATE_REDRAW_MS = 3_000;
 const LATE_REDRAWS = 4;
 
@@ -62,12 +64,16 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     return () => clearInterval(timer);
   }, []);
   const today = clampDay(dayKeyAt(now, timezone), data.from, data.to);
-  const late = data.sources.some((s) => s.late);
-  const redraws = useRef(0);
+  const late = data.sources
+    .filter((s) => s.late)
+    .map((s) => s.id)
+    .join(" ");
+  const redraws = useRef({ late: "", count: 0 });
   useEffect(() => {
-    if (!late || redraws.current >= LATE_REDRAWS) return;
+    if (redraws.current.late !== late) redraws.current = { late, count: 0 };
+    if (!late || redraws.current.count >= LATE_REDRAWS) return;
     const timer = setTimeout(() => {
-      redraws.current += 1;
+      redraws.current.count += 1;
       router.refresh();
     }, LATE_REDRAW_MS);
     return () => clearTimeout(timer);
@@ -78,7 +84,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   const [turned, setTurned] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [opened, setOpened] = useState<CalendarEntry | null>(null);
-  const day = turned ?? today;
+  const turnedTo = turned ?? today;
   // An admin with no calendar is offered to add one, onto a board they
   // choose; the offer stays once one is added, to say where it went.
   const [addTo] = useState(admin ? data.addTo : undefined);
@@ -86,8 +92,8 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   const hidden = useMemo(() => new Set(memory.hidden), [memory.hidden]);
   const sources = useMemo(() => new Map(data.sources.map((s) => [s.id, s])), [data.sources]);
   const byDay = useMemo(
-    () => entriesByDay(data.entries.filter((e) => !hidden.has(e.source)), data.sources, timezone, data.from, data.to),
-    [data.entries, data.sources, data.from, data.to, hidden, timezone]
+    () => entriesByDay(data.entries.filter((e) => !hidden.has(e.source)), data.sources, timezone, data.from, data.to, now),
+    [data.entries, data.sources, data.from, data.to, hidden, timezone, now]
   );
   // What had the focus when an entry's details opened, to give it back to:
   // the dialog's own trap can't, as its Close button takes the focus before
@@ -136,6 +142,8 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   }));
 
   const body = (view: CalendarViewId) => {
+    // The day the views are turned to, as this one can show it.
+    const day = viewDay(view, turnedTo, data.from, data.to);
     // The bar's own heading and buttons: until the page knows its screen,
     // it lays out two bars, one for a phone.
     const inBar = (e: MouseEvent<HTMLElement>, selector: string) => e.currentTarget.parentElement?.querySelector<HTMLElement>(selector)?.focus();

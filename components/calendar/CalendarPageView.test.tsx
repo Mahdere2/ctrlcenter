@@ -101,6 +101,13 @@ describe("today's header (#839)", () => {
     expect(dialog.textContent).toContain("September 1, 2026 – January 31, 2027");
   });
 
+  it("lists an announcement begun yesterday that's on until it's taken down", () => {
+    const water: CalendarEntry = { id: "n0", source: "notices", title: "Water off", detail: "Notice", start: at("2026-12-16", "08:00"), allDay: false, untilRemoved: true };
+    render(<CalendarPageView data={page({ sources: [...SOURCES, { id: "notices", kind: "notices", label: "Announcements", color: 3 }], entries: [water] })} admin={false} />);
+    const header = screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!;
+    expect(rowsIn(header)).toEqual(["All day, All dayWater off, Notice, Announcements"]);
+  });
+
   it("goes without the weather where it's off, and still has the sun and the moon", () => {
     render(<CalendarPageView data={page({ weather: null })} admin={false} />);
     const header = screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!;
@@ -169,6 +176,20 @@ describe("the views (#839)", () => {
     for (let i = 0; i < 4; i++) await user.click(screen.getByRole("button", { name: "Next month" }));
     expect(screen.getByRole("heading", { level: 2, name: "March 2027" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Next month" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("shows a month or a week read whole after the agenda's been paged to the end", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    await user.click(within(view()).getByRole("button", { name: "Agenda" }));
+    const next = () => screen.getByRole("button", { name: "Next week" });
+    for (let i = 0; i < 30 && !next().hasAttribute("disabled"); i++) await user.click(next());
+    expect(screen.getByRole("heading", { level: 2, name: "From Monday, April 26" })).toBeTruthy();
+    await user.click(within(view()).getByRole("button", { name: "Month" }));
+    expect(screen.getByRole("heading", { level: 2, name: "March 2027" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next month" }).hasAttribute("disabled")).toBe(true);
+    await user.click(within(view()).getByRole("button", { name: "Week" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Apr 18 – 24, 2027" })).toBeTruthy();
   });
 
   it("lists the week's seven days, each with what's on it", async () => {
@@ -399,6 +420,15 @@ describe("the sources' chips (#839)", () => {
         rerender(<CalendarPageView data={{ ...late, now: late.now + i }} admin={false} />);
       }
       expect(router.refresh).toHaveBeenCalledTimes(4);
+      // Once they're in, one late later, such as a calendar just added, is
+      // drawn again for too.
+      rerender(<CalendarPageView data={page({ now: late.now + 10 })} admin={false} />);
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(router.refresh).toHaveBeenCalledTimes(4);
+      const added = page({ now: late.now + 11, sources: [...SOURCES, { id: "feed:new", kind: "feed", label: "Work", color: 6, late: true }] });
+      rerender(<CalendarPageView data={added} admin={false} />);
+      act(() => vi.advanceTimersByTime(3_000));
+      expect(router.refresh).toHaveBeenCalledTimes(5);
       cleanup();
       router.refresh.mockClear();
       render(<CalendarPageView data={page({ sources: [{ ...SOURCES[1], late: true }], entries: [] })} admin={false} />);

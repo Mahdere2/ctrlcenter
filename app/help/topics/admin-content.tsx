@@ -734,11 +734,13 @@ export function CalendarFeeds() {
           Calendar card on a board, and everyone who can open that board
           sees its events and their notes, so before you add it the page
           names the board it will go on and who can open it: the first board
-          with an empty Calendar card (a new install&apos;s home board has
-          one waiting), else the first board. With more than one board, you
-          can choose another there. It checks the address answers with a
-          calendar, then puts it on that board&apos;s empty Calendar card,
-          or adds one at the board&apos;s end. It asks you to confirm
+          with an empty Calendar card, else the first board. With more than
+          one board, you can choose another there. It checks the address
+          answers with a calendar, then puts it on that board&apos;s empty
+          Calendar card, or adds one at the board&apos;s end. A card with a
+          username or password of its own, or the one a new install starts
+          with, isn&apos;t used for it: a calendar pasted here is read with
+          no sign-in. It asks you to confirm
           it&apos;s you, as changing a calendar&apos;s address always does.
         </P>
         <P>

@@ -17,6 +17,7 @@ import {
   pageDay,
   readCalendarMemory,
   relativeDay,
+  viewDay,
   viewLabel,
   weekOf,
   type CalendarEntry,
@@ -220,6 +221,21 @@ describe("a day's entries (#839)", () => {
     expect(entryOver(entries[4], at("2026-12-25T01:00Z"), "UTC")).toBe(false);
   });
 
+  it("puts an announcement on until it's taken down on each day from its start to the reader's today", () => {
+    const notice = entry({ id: "water", source: "notices", title: "Water off", start: at("2026-12-16T08:00Z"), untilRemoved: true });
+    const now = at("2026-12-17T12:00Z");
+    const days = entriesByDay([notice], sources, "UTC", FROM, TO, now);
+    expect([...days.keys()]).toEqual(["2026-12-16", "2026-12-17"]);
+    // Today it's on all day, from yesterday.
+    expect(entryTimeOn(notice, "2026-12-17", "UTC")).toBe("All day");
+    // One begun before the page's first day, still on.
+    const old = { ...notice, start: at("2026-08-01T08:00Z") };
+    expect(entryDays(old, "UTC", FROM, TO, now)[0]).toBe(FROM);
+    expect(entryDays(old, "UTC", FROM, TO, now).at(-1)).toBe("2026-12-17");
+    // Read in Auckland, it's already the 18th.
+    expect(entryDays(notice, "Pacific/Auckland", FROM, TO, now).at(-1)).toBe("2026-12-18");
+  });
+
   it("never counts an announcement on until it's taken down as over, and says it's on from its start", () => {
     const notice = entry({ source: "notices", start: at("2026-12-16T08:00Z"), untilRemoved: true });
     expect(entryOver(notice, at("2026-12-17T12:00Z"), "UTC")).toBe(false);
@@ -263,6 +279,17 @@ describe("paging the views (#839)", () => {
     expect(canPage("agenda", "2026-10-09", -1, from, to)).toBe(true);
     expect(canPage("agenda", from, -1, from, to)).toBe(false);
     expect(canPage("agenda", to, 1, from, to)).toBe(false);
+  });
+
+  it("holds a day the agenda reached to the months and weeks read whole, when the view changes", () => {
+    expect(viewDay("month", to, from, to)).toBe("2027-03-01");
+    expect(viewDay("week", to, from, to)).toBe("2027-04-18");
+    expect(viewDay("month", from, from, to)).toBe("2026-11-01");
+    expect(viewDay("week", from, from, to)).toBe("2026-10-11");
+    // Inside them, the day stays.
+    expect(viewDay("month", "2026-12-17", from, to)).toBe("2026-12-17");
+    expect(viewDay("week", "2026-12-17", from, to)).toBe("2026-12-17");
+    expect(viewDay("agenda", "2027-05-02", from, to)).toBe(to);
   });
 
   it("takes a month or a week the page starts or ends on exactly", () => {

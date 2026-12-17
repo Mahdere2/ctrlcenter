@@ -6,6 +6,7 @@
 // poster, no link into the service. The page decides who sees them
 // (lib/calendar-page-load.ts); this only reads. Server-side only.
 
+import { globalSingleton } from "../singleton";
 import { swrCache } from "../swr-cache";
 import { DAY_MS } from "../calendar";
 import { serviceBase, serviceRequest, parseJson, throwForStatus } from "./http";
@@ -96,6 +97,14 @@ export function mapMovies(raw: unknown, from: number, to: number): ArrRelease[] 
 // read again (lib/swr-cache.ts): by its kind and address, and the day, as
 // the range moves on with it.
 const releases = swrCache<ArrRelease[]>("arrReleases", RELEASES_TTL_MS);
+// When a service's cold read fails, it isn't asked again for a minute, as a
+// calendar or a feed isn't (lib/calendar-fetch.ts, lib/feed.ts): one that's
+// down, or whose host is off and takes seconds to fail, costs one try a
+// minute, and the calendar page says it can't be read instead of waiting on
+// it each time it's drawn. Only the cold path looks here; one with an
+// answer kept refreshes behind it anyway. Keyed as the releases are.
+const RELEASES_FAILURE_TTL_MS = 60_000;
+const releaseFailures = globalSingleton("__ctrlcenterArrReleaseFailures", () => new Map<string, number>());
 
 // The releases around `now`, or null when the service can't be read and
 // never has been. Never throws.
@@ -109,16 +118,24 @@ export async function getArrReleases(kind: ArrKind, cfg: ArrConfig, now: number)
   const today = Math.floor(now / DAY_MS) * DAY_MS;
   const from = today - RELEASES_BACK_DAYS * DAY_MS;
   const to = today + RELEASES_AHEAD_DAYS * DAY_MS;
-  const value = await releases.get(`${kind}|${base}|${today}`, async () => {
+  const key = `${kind}|${base}|${today}`;
+  if (!releases.peek(key)) {
+    const failedAt = releaseFailures.get(key);
+    if (failedAt !== undefined && Date.now() - failedAt < RELEASES_FAILURE_TTL_MS) return null;
+  }
+  const value = await releases.get(key, async () => {
     try {
       const query = `start=${encodeURIComponent(new Date(from).toISOString())}&end=${encodeURIComponent(new Date(to).toISOString())}`;
       const path = kind === "sonarr" ? `/api/v3/calendar?${query}&includeSeries=true` : `/api/v3/calendar?${query}`;
       const { res, text: body } = await serviceRequest(`${base}${path}`, { headers: { "X-Api-Key": cfg.apiKey } }, RELEASES_MAX_BYTES);
       throwForStatus(res, { 401: "Invalid API key" });
       const raw = parseJson<unknown>(body);
-      return kind === "sonarr" ? mapEpisodes(raw, from, to) : mapMovies(raw, from, to);
+      const rows = kind === "sonarr" ? mapEpisodes(raw, from, to) : mapMovies(raw, from, to);
+      releaseFailures.delete(key);
+      return rows;
     } catch {
       // The last answer stands; the Monitor's own card says what's wrong.
+      releaseFailures.set(key, Date.now());
       return undefined;
     }
   });

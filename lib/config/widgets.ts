@@ -12,6 +12,7 @@ import {
   type InstanceOf,
   type WidgetInstance,
 } from "../schema";
+import { ENV_CALENDAR_ID } from "../calendar-fetch";
 import { defaultSpanFor, type WidgetType } from "../layout";
 import { allTags } from "../groups";
 import { integrationLabels } from "../services/ids";
@@ -105,10 +106,13 @@ export async function addWidget(type: WidgetType): Promise<WidgetInstance> {
 }
 
 // Where a calendar added by its address goes (#839): on the board asked
-// for, or with none asked for, the first board with a Calendar card waiting
-// (a new install's home board has one), else the first board. On that
-// board, a card waiting there takes it: one on show, with no address yet,
-// and on no other board, so who sees its events is who can open that one.
+// for, or with none asked for, the first board with a Calendar card waiting,
+// else the first board. On that board, a card waiting there takes it: one
+// on show, with no address yet, and on no other board, so who sees its
+// events is who can open that one. And one with no sign-in of its own, and
+// not 2.x's (ENV_CALENDAR_ID): the address pasted would be read with that
+// card's username and password, and 2.x's with CTRLCENTER_CALDAV_PASS,
+// sent to whatever host it names. A new install's stock card is 2.x's id.
 // With none, a new card goes at the board's end. Null when there's no such
 // board.
 export function calendarSpot(
@@ -120,6 +124,7 @@ export function calendarSpot(
       if (row.hidden) continue;
       const w = config.widgets.find((x) => x.id === row.widget);
       if (w?.type !== "calendar" || w.url.trim() !== "") continue;
+      if (w.id === ENV_CALENDAR_ID || w.username.trim() !== "" || w.password !== "") continue;
       if (config.boards.some((b) => b !== board && b.layout.sections.some((r) => r.widget === w.id))) continue;
       return w;
     }
