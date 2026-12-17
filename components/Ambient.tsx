@@ -24,7 +24,7 @@ import {
 } from "@/lib/ambient";
 import { dayKeyAt } from "@/lib/calendar";
 import { formatInZone, isValidTimeZone } from "@/lib/datetime";
-import { isOutage, listNames, statusMessage } from "@/lib/status";
+import { downLongest, isOutage, listNames, statusMessage } from "@/lib/status";
 import { placeName, unitSymbol, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import type { AppItem } from "@/lib/schema";
 
@@ -456,9 +456,13 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
   const counts = ringCounts(monitored.map((a) => statuses!.get(a.id)!));
   const downApps = monitored.filter((a) => isOutage(statuses!.get(a.id)!));
   const down = downApps.map((a) => a.name);
-  // Since the first of them went, where the poller marked it.
-  const went = downApps.map((a) => statuses!.get(a.id)!.downSince).filter((t): t is number => typeof t === "number");
-  const since = went.length > 0 ? downSinceWords(Math.min(...went), now, timezone) : null;
+  // Since when, where the poller marked it, and only of one app down alone,
+  // which the words name: with several, a time would be said of them all
+  // that was one's alone (the review of #819: "Mealie and Old NAS are
+  // down", "since 11:23 AM", Old NAS's). The Status page names the one
+  // down longest.
+  const longest = downLongest(downApps.map((a) => ({ name: a.name, downSince: statuses!.get(a.id)!.downSince })));
+  const since = longest?.alone ? downSinceWords(longest.since, now, timezone) : null;
   const maintenance = monitored.filter((a) => statuses!.get(a.id)!.maintenance).map((a) => a.name);
   const message = known ? statusMessage(down, monitored.length, maintenance, incidents) : "";
   // When the words name apps, the names and what happened to them, as the

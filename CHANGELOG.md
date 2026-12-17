@@ -135,12 +135,13 @@ here.
 - **Something down is the first thing the wall screen says.** With one app
   of seventeen down, the status ring was nearly all green and its words
   plain and small. Now the ring counts what's down, in red, in its middle,
-  and names it in red under it, larger, with since when: "Old NAS is
-  down", then "since 6:17 AM", or the day for an outage that began on an
-  earlier one. (#819)
+  and names it in red under it, larger, with since when where one app is
+  down: "Old NAS is down", then "since 6:17 AM", or the day for an outage
+  that began on an earlier one. (#819)
 - **The Status page's summary says since when** something is down, "Down
   since Dec 17, 6:17 AM, for 2h 3m", where only the app's own page said
-  it. (#819)
+  it. With several down, it names the one down longest: "Old NAS has been
+  down longest: since …". (#819)
 - **Deluge's errored torrents are amber**, worth a look, as qBittorrent's
   are, rather than red. (#1131)
 - **A blocked port says what it means, and what to change where you can**: the

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  downLongest,
   summarize,
   matchesStatus,
   passingOnGateway,
@@ -76,6 +77,22 @@ describe("matchesStatus", () => {
     expect(matchesStatus(401, "200-299, 401")).toBe(true);
     expect(matchesStatus(404, "200-399")).toBe(false);
     expect(matchesStatus(204, "200-399")).toBe(true);
+  });
+});
+
+// #819 and its review: since when is said of one app, never of several.
+describe("downLongest", () => {
+  it("is the one down longest of those marked, and whether it's down alone", () => {
+    expect(downLongest([])).toBeNull();
+    expect(downLongest([{ name: "Plex" }])).toBeNull();
+    expect(downLongest([{ name: "Plex", downSince: 5 }])).toEqual({ name: "Plex", since: 5, alone: true });
+    // One marked of two down is still named: the other is down too.
+    expect(downLongest([{ name: "Plex" }, { name: "NAS", downSince: 9 }])).toEqual({ name: "NAS", since: 9, alone: false });
+    expect(downLongest([{ name: "Plex", downSince: 7 }, { name: "NAS", downSince: 3 }, { name: "Wiki", downSince: 4 }])).toEqual({
+      name: "NAS",
+      since: 3,
+      alone: false,
+    });
   });
 });
 

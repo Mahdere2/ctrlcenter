@@ -452,7 +452,9 @@ export function Pages() {
           <li>
             <A href="/status">Status</A> reports per-service uptime over a
             range you pick, with a 90-day timeline for each monitored
-            service. Click anywhere on a service&apos;s card to open its
+            service. Its summary at the top says what&apos;s down and since
+            when, for how long: with several down, of the one down longest,
+            by name. Click anywhere on a service&apos;s card to open its
             detail view: a larger, finer-grained uptime graph,
             response-time analytics, every range&apos;s uptime at once, the
             outage log — exact start and end times, with any note the admin

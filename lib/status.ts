@@ -484,6 +484,18 @@ export function listNames(names: string[]): string {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
+// Since when what's down has been, for a summary to say (#819): the one
+// down longest, as the poller marked it, and whether it's the only one
+// down, where the words over it already name it. With several down it's
+// named, so a time is never said of an app it isn't for (the review of
+// #819: "The first down since" was chosen by counting every app down, its
+// time taken only from those marked). Null where none is marked.
+export function downLongest(down: readonly { name: string; downSince?: number }[]): { name: string; since: number; alone: boolean } | null {
+  let first: { name: string; since: number } | null = null;
+  for (const d of down) if (typeof d.downSince === "number" && (first === null || d.downSince < first.since)) first = { name: d.name, since: d.downSince };
+  return first && { ...first, alone: down.length === 1 };
+}
+
 // The summary line for the status banner / dashboard pill. Names what's
 // down, the first few of several (#917: "Multiple services down" named
 // none), and what's under maintenance the same way. An incident

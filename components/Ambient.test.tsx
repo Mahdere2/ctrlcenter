@@ -107,11 +107,19 @@ describe("Ambient", () => {
   // #819: "Old NAS is down" didn't say since when.
   it("says since when what's down has been", () => {
     statuses.map.set("nas", { ...down, downSince: NOW - 2 * 3_600_000 });
-    statuses.map.set("plex", { ...down, downSince: NOW - 30 * 60_000 });
     render(<Ambient data={data()} apps={APPS} />);
     const since = document.querySelector("[data-ambient-since]")!;
-    // From the first of them to go, on the wall's clock (Chicago's).
+    // On the wall's clock (Chicago's).
     expect(since.textContent).toMatch(/^since 8:00\s?AM$/);
+  });
+
+  // The review of #819: with several down, the first one's time was said
+  // of them all ("Mealie and Old NAS are down", "since 11:23 AM").
+  it("says since when only of one app down alone", () => {
+    statuses.map.set("nas", { ...down, downSince: NOW - 2 * 3_600_000 });
+    statuses.map.set("plex", { ...down, downSince: NOW - 30 * 60_000 });
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(document.querySelector("[data-ambient-since]")).toBeNull();
   });
 
   // #767: an incident in force is the ring's headline while nothing is down.

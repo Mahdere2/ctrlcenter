@@ -158,4 +158,25 @@ describe("the status page's summary", () => {
     render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} />);
     expect((await screen.findByText(/^Down since/)).textContent).toMatch(/^Down since .+, for 2h 3m · Updated/);
   });
+
+  // The review of #819: "The first down since" was chosen by counting every
+  // app down, its time taken from those the poller had marked, so with one
+  // marked of two down it gave that one's time to both. With several down,
+  // the one down longest is named.
+  it("names the one down longest when several are down", async () => {
+    const longest = Date.now() - (5 * 60 + 1) * 60_000;
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      const res = await answer(url as string);
+      if (String(url).startsWith("/api/status/history")) return res;
+      const body = await res.json();
+      // NAS down for 5h 1m, Misc down too, and not marked.
+      body.results[1].downSince = longest;
+      body.results[3] = { id: "misc", up: false, status: 502, ms: 5 };
+      return Response.json(body);
+    });
+    render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} />);
+    expect(await screen.findByText("NAS and Misc are down")).toBeTruthy();
+    expect((await screen.findByText(/has been down longest/)).textContent).toMatch(/^NAS has been down longest: since .+, for 5h 1m · Updated/);
+  });
 });
