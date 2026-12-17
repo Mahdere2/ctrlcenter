@@ -185,6 +185,48 @@ describe("summaries", () => {
   });
 });
 
+describe("pictures (#841)", () => {
+  const rss = (item: string) => `<rss><channel><title>P</title><item><title>Story</title><link>https://news.example/s</link>${item}</item></channel></rss>`;
+  const image = (item: string) => parseFeed(rss(item)).items[0].image;
+
+  it("takes a Media RSS picture, then a thumbnail, then an image enclosure", () => {
+    expect(image('<media:content url="https://img.example/a.jpg" medium="image"/><media:thumbnail url="https://img.example/t.jpg"/>')).toBe("https://img.example/a.jpg");
+    expect(image('<media:content url="https://img.example/v.mp4" type="video/mp4"/><media:thumbnail url="https://img.example/t.jpg"/>')).toBe("https://img.example/t.jpg");
+    expect(image('<enclosure url="https://cdn.example/a.mp3" type="audio/mpeg"/><enclosure url="https://cdn.example/b.png" type="image/png"/>')).toBe("https://cdn.example/b.png");
+  });
+
+  it("falls back to the first <img> in the body, escaped or in CDATA, made absolute", () => {
+    expect(image('<description>&lt;p&gt;Hi &lt;img src=&quot;/pics/1.jpg&quot;&gt;&lt;/p&gt;</description>')).toBe("https://news.example/pics/1.jpg");
+    expect(image('<description><![CDATA[<p><img alt="" src="//cdn.example/2.jpg"></p>]]></description>')).toBe("https://cdn.example/2.jpg");
+    expect(image('<content:encoded><![CDATA[<img src="https://cdn.example/3.webp">]]></content:encoded>')).toBe("https://cdn.example/3.webp");
+  });
+
+  it("keeps only http(s) pictures, and none at all when there are none", () => {
+    expect(image('<media:thumbnail url="javascript:alert(1)"/>')).toBeUndefined();
+    expect(image('<description><![CDATA[<img src="data:image/png;base64,AAAA">]]></description>')).toBeUndefined();
+    expect(image("<description>Just words</description>")).toBeUndefined();
+    expect("image" in parseFeed(RSS).items[0]).toBe(false);
+  });
+
+  it("reads an Atom image enclosure, and a JSON Feed's image, banner or first <img>", () => {
+    const atom = parseFeed(`<feed><entry><title>t</title><link href="https://a.example/1"/><link rel="enclosure" type="image/jpeg" href="https://a.example/1.jpg"/></entry></feed>`);
+    expect(atom.items[0].image).toBe("https://a.example/1.jpg");
+    const json = (item: object) =>
+      parseJsonFeed(JSON.stringify({ version: "https://jsonfeed.org/version/1.1", items: [{ title: "t", url: "https://j.example/1", ...item }] }))?.items[0].image;
+    expect(json({ image: "https://j.example/i.png", banner_image: "https://j.example/b.png" })).toBe("https://j.example/i.png");
+    expect(json({ banner_image: "https://j.example/b.png" })).toBe("https://j.example/b.png");
+    expect(json({ content_html: '<p><img src="/c.png"></p>' })).toBe("https://j.example/c.png");
+    expect(json({ image: "ftp://j.example/i.png" })).toBeUndefined();
+  });
+
+  it("stays linear over eighty thousand <img tags", () => {
+    const start = performance.now();
+    const feed = parseFeed(rss(`<description><![CDATA[${'<img src="x" '.repeat(80_000)}]]></description>`));
+    expect(feed.items).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
+});
+
 describe("parseJsonFeed", () => {
   const JSON_FEED = JSON.stringify({
     version: "https://jsonfeed.org/version/1.1",
