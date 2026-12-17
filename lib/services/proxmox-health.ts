@@ -6,13 +6,20 @@
 // characters).
 //
 // Red: the cluster without quorum, a node offline, a guest in HA's error
-// state, a storage nearly full, and the last backup of a job or a guest
-// failed. A guest that's stopped isn't a problem: it's often meant to be.
+// state, a storage nearly full, and a backup task that failed in the last
+// day. A guest that's stopped isn't a problem: it's often meant to be.
 import type { ProxmoxBackup, ProxmoxGuest, ProxmoxGuestRef, ProxmoxSnapshot, ProxmoxStorage } from "./proxmox";
 
-// How far back the backups and failed tasks are read: two weeks, so a
-// weekly job's failure is still there when the next week's runs.
-export const PROXMOX_BACKUP_DAYS = 14;
+// How far back the backups are read: a backup task that failed in the
+// last day is a problem. A later one that succeeded doesn't clear it, as
+// Proxmox VE doesn't say whether it was the same job; the day's end does.
+export const PROXMOX_BACKUP_HOURS = 24;
+// How far back the page's other failed tasks are read: for information,
+// as what failed may have been done since. They colour nothing.
+export const PROXMOX_TASK_DAYS = 14;
+// The most tasks one node is asked for at a time: a node that lists as
+// many may have more.
+export const PROXMOX_TASK_LIMIT = 100;
 
 // HA's error state: "Service is disabled because of LRM errors. Needs
 // manual intervention" (Proxmox VE's HA manager documentation).
@@ -35,20 +42,18 @@ export const guestId = (g: Pick<ProxmoxGuestRef, "kind" | "vmid">) => `${g.kind 
 // "web (VM 101)".
 export const guestName = (g: Pick<ProxmoxGuestRef, "kind" | "vmid" | "name">) => `${g.name} (${guestId(g)})`;
 
-// What a backup was of: a node's job, or one guest.
+// What a backup task was of: one guest, where it names it, on its node.
 export function backupOf(b: Pick<ProxmoxBackup, "vmid" | "guest" | "node">): string {
   if (b.vmid === null) return `on ${b.node}`;
-  return b.guest ? `of ${b.guest} (${b.vmid})` : `of guest ${b.vmid}`;
+  return `of ${b.guest ? `${b.guest} (${b.vmid})` : `guest ${b.vmid}`} on ${b.node}`;
 }
-// The same as what ran: "a backup job on pve1", "the backup of web (101)".
-export const backupRun = (b: Pick<ProxmoxBackup, "vmid" | "guest" | "node">) => (b.vmid === null ? `a backup job on ${b.node}` : `the backup ${backupOf(b)}`);
 
 // A storage as its own page and alerts name it: a node's own with its node.
 export const storageName = (s: Pick<ProxmoxStorage, "name" | "node">) => (s.node ? `${s.name} on ${s.node}` : s.name);
 
 export const storageFull = (s: Pick<ProxmoxStorage, "usedRatio">) => s.usedRatio !== null && s.usedRatio >= PROXMOX_FULL;
 
-type Health = Pick<ProxmoxSnapshot, "cluster" | "nodes" | "haErrors" | "storages" | "backups">;
+type Health = Pick<ProxmoxSnapshot, "cluster" | "nodes" | "haErrors" | "storages" | "backups" | "backupsCut">;
 
 export type ProxmoxProblem = { says: string; line: string };
 
@@ -71,10 +76,14 @@ export function proxmoxProblemList(d: Health): ProxmoxProblem[] {
   if (failed.length === 1) {
     const b = failed[0];
     out.push({
-      says: b.vmid === null ? `The last run of a backup job on ${b.node} failed` : `The last backup ${backupOf(b)} failed`,
+      says: `A backup ${backupOf(b)} failed in the last day`,
       line: cut(b.vmid === null ? `Backup on ${b.node} failed` : `Backup of ${b.guest ?? b.vmid} failed`),
     });
-  } else if (failed.length > 1) out.push({ says: `${failed.length} backups failed`, line: `${failed.length} backups failed` });
+  } else if (failed.length > 1) {
+    // A node that listed as many as it was asked for may have more.
+    const some = `${d.backupsCut?.length ? "At least " : ""}${failed.length}`;
+    out.push({ says: `${some} backups failed in the last day`, line: `${some} backups failed` });
+  }
   const full = d.storages.filter(storageFull);
   if (full.length > 0) {
     const s = full[0];

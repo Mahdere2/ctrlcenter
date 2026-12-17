@@ -50,12 +50,12 @@ here.
   an API token given the PVEAuditor role, which reads everything and
   changes nothing. Its card shows how many guests are running, and its page
   the cluster's quorum, each node's CPU, memory, uptime and version, each
-  storage's space (a shared one once), the last backup of each job and
-  guest, the other tasks that failed lately, and every VM and LXC
-  container. The card turns red, and says why, when the cluster loses
-  quorum, a node is offline, a guest is in the HA manager's error state, a
-  storage is over 90% full, or the last backup of a job or a guest failed,
-  and each of those can send you an alert. A guest you've stopped isn't a
+  storage's space (a shared one once), the backup tasks of the last day,
+  the other tasks that failed lately, and every VM and LXC container. The
+  card turns red, and says why, when the cluster loses quorum, a node is
+  offline, a guest is in the HA manager's error state, a storage is over
+  90% full, or a backup task failed in the last day, and each of those can
+  send you an alert. A guest you've stopped isn't a
   problem. CtrlCenter only reads it: it starts and stops nothing. Bring
   it across from Homepage's Proxmox widget or Homer's Proxmox card, token
   and all. It's built from Proxmox VE's documentation and published API

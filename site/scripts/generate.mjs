@@ -123,8 +123,10 @@ function integrationPage(id) {
   out.push(`${step++}. **${m.urlLabel}:** the address CtrlCenter's server reaches it at, such as \`${m.placeholder}\`.`);
   if (m.credentials === "apiKey") {
     const key = m.keyLabel ?? "API key";
+    const user = () => out.push(`${step++}. **${m.keyUserLabel ?? "Key's user"}:** ${m.keyUserHint}`);
+    if (m.keyUserHint && m.keyUserFirst) user();
     out.push(`${step++}. **${key}${m.keyOptional ? " (optional)" : ""}:** ${m.keyHint ?? `${m.label}'s ${key}.`}`);
-    if (m.keyUserHint) out.push(`${step++}. **${m.keyUserLabel ?? "Key's user"}:** ${m.keyUserHint}`);
+    if (m.keyUserHint && !m.keyUserFirst) user();
   } else if (m.credentials === "userPass") {
     out.push(`${step++}. **${m.usernameLabel ?? "Username"} and password${m.keyOptional ? " (optional)" : ""}:** ${m.signInHint ? options(m.signInHint) : `the sign-in you use for ${m.label}'s own page.`}`);
   } else {

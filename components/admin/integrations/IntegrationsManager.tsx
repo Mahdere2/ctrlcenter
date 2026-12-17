@@ -605,6 +605,20 @@ export default function IntegrationsManager({
       refused?.id === draft.id && draft[refused.field] === refused.value && refused.asked === askedOf(draft) ? refused : null;
     const before = turnedDown && !isNew ? (stored?.[turnedDown.field] ?? "") : "";
 
+    // The user a key belongs to, or a token's ID, beside the key.
+    const keyUserField = meta.keyUserHint ? (
+      <TextField
+        label={meta.keyUserLabel ?? "Key's user"}
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        placeholder={meta.keyUserPlaceholder ?? "truenas_admin"}
+        hint={meta.keyUserHint}
+        value={draft.username}
+        onChange={(e) => set({ ...draft, username: e.target.value })}
+      />
+    ) : null;
+
     const sections: EditorSection[] = [
       {
         id: "connection",
@@ -725,8 +739,10 @@ export default function IntegrationsManager({
               </>
             ) : meta.keyUserHint ? (
               // The key and the user it belongs to (TrueNAS, #230), or a
-              // token's secret and its ID (Proxmox VE, #651).
+              // token's ID and then its secret, as Proxmox VE shows them
+              // (#651).
               <div className="grid gap-4 @[520px]:grid-cols-2">
+                {meta.keyUserFirst && keyUserField}
                 <SecretField
                   ref={secretInput}
                   label={meta.keyLabel ?? "API key"}
@@ -735,16 +751,7 @@ export default function IntegrationsManager({
                   hint={meta.keyHint}
                   onChange={(apiKey) => set({ ...draft, apiKey })}
                 />
-                <TextField
-                  label={meta.keyUserLabel ?? "Key's user"}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  placeholder={meta.keyUserPlaceholder ?? "truenas_admin"}
-                  hint={meta.keyUserHint}
-                  value={draft.username}
-                  onChange={(e) => set({ ...draft, username: e.target.value })}
-                />
+                {!meta.keyUserFirst && keyUserField}
               </div>
             ) : (
               <SecretField

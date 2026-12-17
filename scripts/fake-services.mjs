@@ -1754,9 +1754,11 @@ const hex8 = (n) => Math.floor(n).toString(16).toUpperCase().padStart(8, "0");
 const upid = (node, type, id, start) => `UPID:${node}:${hex8(start % 1e6)}:${hex8(start % 1e7)}:${hex8(start)}:${type}:${id}:root@pam:`;
 // Each node's finished tasks, newest first: [type, id, hours ago, how long
 // (minutes), status, user]. Last night's backup on pve2 failed; pve3's
-// finished with a warning.
+// finished with a warning; home-assistant was backed up alone this
+// morning.
 const PVE_TASKS = {
   pve1: [
+    ["vzdump", "100", 2, 3, "OK"],
     ["vzdump", "", 7, 38, "OK"],
     ["qmstart", "104", 50, 0.2, "start failed: QEMU exited with code 1", "root@pam"],
     ["vzdump", "104", 70, 12, "OK"],

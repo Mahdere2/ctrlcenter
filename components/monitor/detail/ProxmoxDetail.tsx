@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ProxmoxBackup, ProxmoxDetail as ProxmoxDetailData, ProxmoxGuest, ProxmoxNode, ProxmoxStorage, ProxmoxTask } from "@/lib/services/proxmox";
-import { PROXMOX_BACKUP_DAYS, PROXMOX_FULL, backupOf, clusterUse, guestId, haFailed, proxmoxProblemList, storageFull, storageName } from "@/lib/services/proxmox-health";
+import { PROXMOX_FULL, PROXMOX_TASK_DAYS, PROXMOX_TASK_LIMIT, backupOf, clusterUse, guestId, haFailed, proxmoxProblemList, storageFull, storageName } from "@/lib/services/proxmox-health";
 import { formatBytes } from "@/lib/format";
 import { useNow } from "@/components/useNow";
 import { useViewerZone } from "@/components/PrefsProvider";
@@ -11,7 +11,7 @@ import { HistoryCharts } from "../kit/timeline";
 
 // Proxmox VE's page (#651), on the page kit: the cluster and its quorum,
 // each node with its CPU, memory, uptime and version, each storage's
-// space, the last backup of each job and guest, the tasks that failed
+// space, the backup tasks of the last day, the other tasks that failed
 // lately, and every VM and LXC container. Read-only: nothing here starts or
 // stops a guest.
 
@@ -162,8 +162,7 @@ function GuestRow({ guest: g }: { guest: ProxmoxGuest }) {
   );
 }
 
-// A job by when it starts, as the page tells a node's jobs apart: "the
-// 1:00 AM job", in the viewer's zone.
+// One backup task, with when it started in the viewer's zone.
 function BackupRow({ backup: b, now }: { backup: ProxmoxBackup; now: number | null }) {
   const { timezone, zoneTag } = useViewerZone();
   const o = OUTCOME[b.outcome];
@@ -171,9 +170,8 @@ function BackupRow({ backup: b, now }: { backup: ProxmoxBackup; now: number | nu
   return (
     <Row
       leading={<GlyphBubble name="box" tone={b.outcome === "failed" ? "down" : "muted"} />}
-      primary={b.vmid === null ? `Backup job on ${b.node}` : `Backup ${backupOf(b)}`}
+      primary={`Backup ${backupOf(b)}`}
       secondary={facts([
-        b.vmid !== null && `on ${b.node}`,
         started && `started ${started}`,
         b.at !== null && now !== null && since(b.at, now),
         b.outcome !== "ok" && b.status,
@@ -188,7 +186,9 @@ function TaskRow({ task: t, now }: { task: ProxmoxTask; now: number | null }) {
   const of = t.guest ? `${t.guest} (${t.id})` : t.id;
   return (
     <Row
-      leading={<GlyphBubble name="error" tone="down" />}
+      // For information: it colours nothing, as what failed may have been
+      // done since.
+      leading={<GlyphBubble name="error" tone="muted" />}
       primary={of ? `${what}: ${of}` : what}
       secondary={facts([t.node, t.at !== null && now !== null && since(t.at, now), t.user, t.status])}
     />
@@ -229,7 +229,9 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
   const tasksRefused = refused.nodes;
   const guests = data.guestList;
   const haErrors = data.haErrors.length;
-  const tasks = data.failedTasks.filter((t) => t.type !== "vzdump");
+  const tasks = data.failedTasks;
+  // Nodes with more backups in the day than are read at once.
+  const cut = data.backupsCut ?? [];
   // Said under Backups: an offline node can't be asked.
   const notRead =
     unreadBackups.length > 0
@@ -304,7 +306,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
         />
         <Stat
           label="Backups"
-          value={tasksRefused ? "—" : failedBackups.length > 0 ? `${failedBackups.length} failed` : data.backups.length > 0 ? "OK" : "None"}
+          value={tasksRefused ? "—" : failedBackups.length > 0 ? `${failedBackups.length}${cut.length > 0 ? "+" : ""} failed` : data.backups.length > 0 ? "OK" : "None"}
           tone={failedBackups.length > 0 ? "down" : undefined}
           hint={
             tasksRefused
@@ -314,7 +316,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
                 : lastOk !== null && now !== null
                   ? `Last ${since(lastOk, now)}`
                   : data.backups.length === 0
-                    ? `None in ${PROXMOX_BACKUP_DAYS} days`
+                    ? "None in the last day"
                     : undefined
           }
         />
@@ -355,7 +357,9 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
           description={
             tasksRefused
               ? undefined
-              : `The last run of each backup job, told apart by when it starts, and of each guest backed up alone, in the last ${PROXMOX_BACKUP_DAYS} days: the failed first.${notRead ? ` ${notRead}` : ""}`
+              : `Each backup task of the last day, the failed first. A failure counts for a day: one that succeeds later doesn't clear it, as Proxmox VE doesn't say it was the same job.${
+                  cut.length > 0 ? ` ${cut.join(", ")} ran at least ${PROXMOX_TASK_LIMIT} in the day: the latest ${PROXMOX_TASK_LIMIT} are listed.` : ""
+                }${notRead ? ` ${notRead}` : ""}`
           }
           flush
         >
@@ -364,14 +368,18 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
           ) : data.backups.length > 0 ? (
             <Shown items={data.backups} first={FIRST.backups} render={(b) => <BackupRow key={b.key} backup={b} now={now} />} />
           ) : (
-            <EmptyRow>No backups in the last {PROXMOX_BACKUP_DAYS} days{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
+            <EmptyRow>No backups in the last day{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
           )}
         </Section>
 
         <Section
           title="Failed tasks"
           count={tasksRefused ? undefined : tasks.length}
-          description={tasksRefused ? undefined : `Others that ended in an error in the last ${PROXMOX_BACKUP_DAYS} days, newest first. Backups are under Backups.`}
+          description={
+            tasksRefused
+              ? undefined
+              : `Other tasks that ended in an error in the last ${PROXMOX_TASK_DAYS} days, newest first, for information: what failed may have been done since. Backups are under Backups.`
+          }
           flush
         >
           {tasksRefused ? (

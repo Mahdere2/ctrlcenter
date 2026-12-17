@@ -74,6 +74,8 @@ export type ServiceMeta = {
   keyUserHint?: string;
   keyUserLabel?: string;
   keyUserPlaceholder?: string;
+  // That field before the key, where the service shows them that way.
+  keyUserFirst?: true;
   // What a sign-in's name is called, when it isn't a username (Nginx Proxy
   // Manager signs in by email), and a line under the sign-in.
   usernameLabel?: string;
@@ -472,6 +474,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
     keyHint:
       "In Proxmox VE, Datacenter → Permissions → API Tokens → Add, for root@pam or a user of its own, with Privilege Separation ticked, and copy the secret: it's shown once. Then Permissions → Add → API Token Permission: path /, the token, role PVEAuditor, which reads everything and changes nothing. A user other than root@pam needs PVEAuditor on / too.",
     keyUserLabel: "Token ID",
+    keyUserFirst: true,
     keyUserPlaceholder: "root@pam!ctrlcenter",
     keyUserHint: "Shown beside the secret when the token is made: its user, ! and its name, such as root@pam!ctrlcenter.",
     httpWarning:
@@ -508,7 +511,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
       {
         id: "backup",
         label: "A backup fails",
-        hint: "The last run of a backup job, or the last backup of a guest backed up alone, ends in an error, one that failed before you turn this on included. Cleared when that job's or guest's next backup succeeds. Proxmox VE doesn't say which job a backup ran for, so a node's jobs are told apart by the time they start. One that ends with warnings isn't a failure.",
+        hint: "A backup task that failed in the last day, those that failed before you turn this on included. Each is sent once and over a day after it failed: a later backup that succeeds doesn't clear it, as Proxmox VE doesn't say it was the same job. One that ends with warnings isn't a failure.",
       },
     ],
   },

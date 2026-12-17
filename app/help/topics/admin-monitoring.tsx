@@ -451,8 +451,9 @@ export function Integrations() {
             <strong>Connect a service</strong>, choose{" "}
             <strong>Proxmox VE</strong>, and fill in its address, such as{" "}
             <Code>https://192.168.1.10:8006</Code>, the{" "}
-            <strong>Token secret</strong> and the <strong>Token ID</strong>,
-            such as <Code>root@pam!ctrlcenter</Code>. Turn on{" "}
+            <strong>Token ID</strong>, such as{" "}
+            <Code>root@pam!ctrlcenter</Code>, and the{" "}
+            <strong>Token secret</strong>. Turn on{" "}
             <strong>Allow self-signed certificate</strong> unless you gave
             Proxmox VE a certificate of your own.
           </li>
@@ -474,11 +475,15 @@ export function Integrations() {
           Its card shows how many guests are running, and turns red, saying
           why, when the cluster loses quorum, a node goes offline, a guest
           is in the HA manager&apos;s error state, a storage is over 90%
-          full, or the last backup of a node&apos;s job or a guest failed. A
-          guest you&apos;ve stopped isn&apos;t a problem. Its page lists
-          each node with its CPU, memory, uptime and version, each storage
-          (a shared one once), the last backup of each job and guest and
-          the other tasks that failed in the last two weeks, and every VM
+          full, or a backup task failed in the last day. A backup that
+          failed stays red for a day, whatever runs after it: Proxmox VE
+          doesn&apos;t say which job a backup ran for, so CtrlCenter
+          doesn&apos;t guess whether a later one that succeeded was the
+          same. A guest you&apos;ve stopped isn&apos;t a problem. Its page
+          lists each node with its CPU, memory, uptime and version, each
+          storage (a shared one once), the backup tasks of the last day,
+          the other tasks that failed in the last two weeks (for
+          information: what failed may have been done since), and every VM
           and container, the first 200 of a large cluster&apos;s. Its
           storage isn&apos;t in the deck&apos;s <strong>Storage</strong>{" "}
           total: a storage Proxmox VE uses is often a TrueNAS or Unraid
@@ -865,11 +870,9 @@ export function Alerts() {
             <strong>Proxmox VE:</strong> the cluster loses quorum, a node
             goes offline, a guest fails under HA (the HA manager puts it in
             its error state), a storage is over 90% full (cleared under
-            88%), or the last run of a backup job, or the last backup of a
-            guest, fails (cleared when that job&apos;s or guest&apos;s next
-            backup succeeds; Proxmox VE doesn&apos;t say which job a backup
-            ran for, so a node&apos;s jobs are told apart by the time they
-            start). What&apos;s already wrong
+            88%), or a backup task fails (each failed task is sent once,
+            and is over a day after it failed: a later backup that succeeds
+            doesn&apos;t clear it). What&apos;s already wrong
             when you turn a switch on is sent too. A guest you stop yourself
             says nothing.
           </li>

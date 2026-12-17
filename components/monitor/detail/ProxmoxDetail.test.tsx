@@ -41,12 +41,12 @@ const data = (over: Partial<ProxmoxDetailData> = {}): ProxmoxDetailData => ({
   ],
   storageCount: 3,
   backups: [
-    { key: "node:pve2", node: "pve2", vmid: null, guest: null, startedAt: null, at: null, outcome: "failed", status: "job errors" },
-    { key: "node:pve1", node: "pve1", vmid: null, guest: null, startedAt: null, at: null, outcome: "warnings", status: "WARNINGS: 1" },
+    { key: "pve2/UPID:a", node: "pve2", vmid: null, guest: null, startedAt: null, at: null, outcome: "failed", status: "job errors" },
+    { key: "pve1/UPID:b", node: "pve1", vmid: 100, guest: "home-assistant", startedAt: null, at: null, outcome: "ok", status: "OK" },
+    { key: "pve1/UPID:c", node: "pve1", vmid: null, guest: null, startedAt: null, at: null, outcome: "warnings", status: "WARNINGS: 1" },
   ],
   guestList: [guest(101, "web"), guest(102, "windows-11", { running: false, status: "stopped" }), guest(200, "dns", { kind: "lxc", id: "lxc/200", ha: "started" })],
   failedTasks: [
-    { upid: "u1", node: "pve2", type: "vzdump", id: "", guest: null, status: "job errors", user: "root@pam", at: null },
     { upid: "u2", node: "pve1", type: "qmstart", id: "102", guest: "windows-11", status: "start failed: QEMU exited with code 1", user: "root@pam", at: null },
   ],
   versions: { pve1: "9.1.4", pve2: "9.0.11" },
@@ -70,13 +70,18 @@ describe("ProxmoxDetail (#651)", () => {
     expect(screen.getByText("Backup on pve2 failed")).toBeTruthy();
     expect(screen.getByText("1 failed")).toBeTruthy();
     const backups = within(section("Backups"));
-    expect(within(backups.getByText("Backup job on pve2").closest("li")!).getByText("Failed")).toBeTruthy();
-    // Warnings aren't a failure.
-    expect(within(backups.getByText("Backup job on pve1").closest("li")!).getByText("Warnings")).toBeTruthy();
-    // The failed backup isn't listed again among the other tasks.
+    // Each task on its own, the failed first; warnings aren't a failure.
+    expect(backups.getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent)).toEqual([
+      "Backup on pve2",
+      "Backup of home-assistant (100) on pve1",
+      "Backup on pve1",
+    ]);
+    expect(within(backups.getAllByRole("listitem")[0]).getByText("Failed")).toBeTruthy();
+    expect(within(backups.getAllByRole("listitem")[2]).getByText("Warnings")).toBeTruthy();
+    expect(backups.getByText(/^Each backup task of the last day, the failed first\. A failure counts for a day/)).toBeTruthy();
     const tasks = within(section("Failed tasks"));
     expect(tasks.getByText("VM start: windows-11 (102)")).toBeTruthy();
-    expect(tasks.queryByText(/^Backup/)).toBeNull();
+    expect(tasks.getByText(/for information: what failed may have been done since/)).toBeTruthy();
   });
 
   it("lists each node with its version, each storage the fullest first, and the guests", () => {
@@ -138,6 +143,13 @@ describe("ProxmoxDetail (#651)", () => {
     );
     expect(screen.getByText("Single node")).toBeTruthy();
     expect(within(section("Nodes")).getByText("A single node, not in a cluster.")).toBeTruthy();
-    expect(within(section("Backups")).getByText("No backups in the last 14 days.")).toBeTruthy();
+    expect(within(section("Backups")).getByText("No backups in the last day.")).toBeTruthy();
+  });
+
+  it("says a node had more backups than were read", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data({ backupsCut: ["pve1"] }));
+    expect(screen.getByText("1+ failed")).toBeTruthy();
+    expect(within(section("Backups")).getByText(/pve1 ran at least 100 in the day: the latest 100 are listed\./)).toBeTruthy();
   });
 });

@@ -1146,8 +1146,18 @@ describe("checkIntegrationAlerts, the other types", () => {
     const pve = config([{ id: "pve", type: "proxmox", url: "https://pve.lan:8006", username: "root@pam!ctrlcenter", apiKey: "k", alertOn: ["quorum", "node", "ha", "storage", "backup"] }]);
     const node = (name: string, online: boolean | null): ProxmoxNode => ({ name, online, cpu: 0.1, cpus: 4, mem: 1, maxmem: 4, uptime: 60 });
     const store = (name: string, usedRatio: number | null): ProxmoxStorage => ({ key: name, name, node: null, shared: true, type: "nfs", status: "available", used: usedRatio, size: 1, usedRatio });
-    const backup = (key: string, outcome: ProxmoxBackup["outcome"], status: string): ProxmoxBackup => ({ key, node: "pve2", vmid: null, guest: null, startedAt: 1, at: 1, outcome, status });
-    const JOB = "job:pve2@01:00";
+    // A backup task, by its node and its own id.
+    const backup = (upid: string, outcome: ProxmoxBackup["outcome"], status: string, on = "pve2"): ProxmoxBackup => ({
+      key: `${on}/${upid}`,
+      node: on,
+      vmid: null,
+      guest: null,
+      startedAt: 1,
+      at: 1,
+      outcome,
+      status,
+    });
+    const JOB = "UPID:pve2:1";
     const snap = (at: number, over: Partial<ProxmoxSnapshot> = {}): MonitorEntry =>
       entry<ProxmoxSnapshot>("pve", "proxmox", at, {
         cluster: { name: "homelab", quorate: true, standalone: false, local: "pve1" },
@@ -1175,7 +1185,7 @@ describe("checkIntegrationAlerts, the other types", () => {
         "warning: node pve2 is offline",
         "warning: dns (CT 200) is in HA's error state",
         "warning: storage nas is 93% full",
-        "warning: the last run of a backup job on pve2 failed: job errors",
+        "warning: a backup on pve2 failed: job errors",
       ]);
       // A storage between the lines holds; under 88% it's over.
       await checkIntegrationAlerts(pve, [snap(3, { ...bad, storages: [store("nas", 0.89)] })]);
@@ -1186,43 +1196,57 @@ describe("checkIntegrationAlerts, the other types", () => {
         "cleared: node pve2 is back online",
         "cleared: no longer in HA's error state: dns (CT 200)",
         "cleared: storage nas is down to 50%",
-        "cleared: a backup job on pve2 succeeded again",
       ]);
     });
 
-    // #651's review: a warning whose backup left the window, or whose guest
-    // was removed, stayed in the book for good. It's forgotten quietly,
-    // and held only while its node isn't read.
-    it("holds a failed backup while its node isn't read, and forgets it once it's no longer listed", async () => {
-      const failed = { backups: [backup(JOB, "failed", "job errors")] };
-      await checkIntegrationAlerts(pve, [snap(1, failed)]);
-      await checkIntegrationAlerts(pve, [snap(2, failed)]);
-      expect(await sent()).toEqual(["warning: the last run of a backup job on pve2 failed: job errors"]);
-      // pve2 didn't answer: no reading of its jobs.
-      await checkIntegrationAlerts(pve, [snap(3, { backups: [], unread: ["backups:pve2"] })]);
-      await checkIntegrationAlerts(pve, [snap(4, failed)]);
+    // #651's review: each failed backup task is its own, sent once and
+    // forgotten quietly when it leaves the day read. A later one that
+    // succeeded doesn't clear it, as Proxmox VE doesn't say it was the same
+    // job.
+    it("sends each failed backup task once, keeps it past a later success, and drops it quietly with the day", async () => {
+      const failed = backup(JOB, "failed", "job errors");
+      const later = backup("UPID:pve2:2", "ok", "OK");
+      await checkIntegrationAlerts(pve, [snap(1, { backups: [failed] })]);
+      await checkIntegrationAlerts(pve, [snap(2, { backups: [failed] })]);
+      expect(await sent()).toEqual(["warning: a backup on pve2 failed: job errors"]);
+      await checkIntegrationAlerts(pve, [snap(3, { backups: [failed, later] })]);
+      await checkIntegrationAlerts(pve, [snap(4, { backups: [failed, later] })]);
       expect(await sent()).toEqual([]);
-      // Out of the window: forgotten, with nothing sent, so a failure of
-      // that job later is news again.
-      await checkIntegrationAlerts(pve, [snap(5, { backups: [] })]);
+      // Another failure is news of its own.
+      const again = backup("UPID:pve2:3", "failed", "job errors");
+      await checkIntegrationAlerts(pve, [snap(5, { backups: [again, failed, later] })]);
+      await checkIntegrationAlerts(pve, [snap(6, { backups: [again, failed, later] })]);
+      expect(await sent()).toEqual(["warning: a backup on pve2 failed: job errors"]);
+      // A day on, out of the window: forgotten, with nothing sent.
+      await checkIntegrationAlerts(pve, [snap(7, { backups: [later] })]);
       expect(await sent()).toEqual([]);
-      await checkIntegrationAlerts(pve, [snap(6, failed)]);
-      await checkIntegrationAlerts(pve, [snap(7, failed)]);
-      expect(await sent()).toEqual(["warning: the last run of a backup job on pve2 failed: job errors"]);
-      // Warnings aren't a failure: it's over.
-      await checkIntegrationAlerts(pve, [snap(8, { backups: [backup(JOB, "warnings", "WARNINGS: 1")] })]);
-      expect(await sent()).toEqual(["cleared: a backup job on pve2 succeeded again"]);
     });
 
-    it("keeps one job's failure while another job on the node succeeds", async () => {
-      const both = (outcome: ProxmoxBackup["outcome"]) => ({ backups: [backup(JOB, outcome, outcome === "failed" ? "job errors" : "OK"), backup("job:pve2@03:00", "ok", "OK")] });
-      await checkIntegrationAlerts(pve, [snap(1, both("failed"))]);
-      await checkIntegrationAlerts(pve, [snap(2, both("failed"))]);
-      expect(await sent()).toEqual(["warning: the last run of a backup job on pve2 failed: job errors"]);
-      await checkIntegrationAlerts(pve, [snap(3, both("failed"))]);
+    it("holds only the items of a node it couldn't read, or that listed as many as it was asked for", async () => {
+      const on2 = backup(JOB, "failed", "job errors");
+      const on1 = backup("UPID:pve1:1", "failed", "job errors", "pve1");
+      await checkIntegrationAlerts(pve, [snap(1, { backups: [on2, on1] })]);
+      await checkIntegrationAlerts(pve, [snap(2, { backups: [on2, on1] })]);
+      expect(await sent()).toEqual(["warning: a backup on pve2 failed: job errors; a backup on pve1 failed: job errors"]);
+      // pve2 didn't answer, pve1 did and lists its failure no more: pve2's
+      // holds, and pve1's goes, though another node wasn't read.
+      await checkIntegrationAlerts(pve, [snap(3, { backups: [], unread: ["backups:pve2"] })]);
+      await checkIntegrationAlerts(pve, [snap(4, { backups: [on2] })]);
       expect(await sent()).toEqual([]);
-      await checkIntegrationAlerts(pve, [snap(4, both("ok"))]);
-      expect(await sent()).toEqual(["cleared: a backup job on pve2 succeeded again"]);
+      // An offline node, and one that listed as many as it was asked for,
+      // hold theirs too.
+      await checkIntegrationAlerts(pve, [snap(5, { backups: [on1] })]);
+      await checkIntegrationAlerts(pve, [snap(6, { backups: [on1] })]);
+      expect(await sent()).toEqual(["warning: a backup on pve1 failed: job errors"]);
+      await checkIntegrationAlerts(pve, [snap(7, { nodes: [node("pve1", false), node("pve2", true)], backups: [], backupsCut: ["pve2"] })]);
+      await checkIntegrationAlerts(pve, [snap(8, { backups: [on1, on2] })]);
+      await checkIntegrationAlerts(pve, [snap(9, { backups: [on1, on2] })]);
+      expect(await sent()).toEqual(["warning: a backup on pve2 failed: job errors"]);
+      // pve2 listed as many as it was asked for: its own holds, pve1's goes.
+      await checkIntegrationAlerts(pve, [snap(10, { backups: [], backupsCut: ["pve2"] })]);
+      await checkIntegrationAlerts(pve, [snap(11, { backups: [on1, on2] })]);
+      await checkIntegrationAlerts(pve, [snap(12, { backups: [on1, on2] })]);
+      expect(await sent()).toEqual(["warning: a backup on pve1 failed: job errors"]);
     });
 
     it("says nothing of a guest stopped, a node that says neither, or a part it couldn't read", async () => {

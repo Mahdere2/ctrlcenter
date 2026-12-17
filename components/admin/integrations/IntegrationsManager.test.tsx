@@ -620,6 +620,24 @@ describe("Integrations: configuring (#586)", () => {
     await waitFor(() => expect(saves.at(-1)?.upsert?.[0].username).toBe("truenas_admin"), { timeout: 2000 });
   });
 
+  // #651: Proxmox VE shows a token's ID before its secret, and so does its
+  // form; TrueNAS's keeps its key first.
+  it("asks Proxmox VE for its token's ID, then its secret, and leaves TrueNAS's order", async () => {
+    const user = userEvent.setup();
+    const pve = integrationSchema.parse({ id: "pve", type: "proxmox", name: "Lab", url: "https://pve.lan:8006", apiKey: SECRET_PLACEHOLDER });
+    mount([sonarr, nas, pve]);
+    const before = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    await user.click(screen.getByRole("button", { name: "Configure Lab" }));
+    const lab = editorOf("Configure Lab");
+    const id = within(lab).getByRole("textbox", { name: /^Token ID/ });
+    expect(before(id, within(lab).getByLabelText(/^Token secret/))).toBe(true);
+    await user.type(id, "root@pam!ctrlcenter");
+    await waitFor(() => expect(saves.at(-1)?.upsert?.[0].username).toBe("root@pam!ctrlcenter"), { timeout: 2000 });
+    await user.click(screen.getByRole("button", { name: "Configure NAS" }));
+    const truenas = editorOf("Configure NAS");
+    expect(before(within(truenas).getByLabelText(/^API key/), within(truenas).getByRole("textbox", { name: /^Key's user/ }))).toBe(true);
+  });
+
   it("asks a Docker host for no credentials, only where its ports are reached (#650)", async () => {
     const user = userEvent.setup();
     const docker = integrationSchema.parse({ id: "box", type: "docker", name: "Compose box", url: "http://socket-proxy:2375" });

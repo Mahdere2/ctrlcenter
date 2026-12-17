@@ -21,10 +21,12 @@ The secret's field also takes the whole token as Proxmox VE writes it, `root@pam
 - **Each node**: online or not, its CPU and memory in use, its uptime and its Proxmox VE version.
 - **The VMs and LXC containers**: running or stopped, their CPU and memory, and whether the HA manager looks after them. Templates aren't counted. A large cluster's page lists the first 200: those in the HA manager's error state, then the running, by name.
 - **Each storage**: how full it is. A shared storage is listed once, however many nodes use it; a node's own under its node.
-- **Backups**: the last run of each backup job, and the last backup of each guest backed up on its own, in the last two weeks, failed or not. Proxmox VE doesn't say which job a backup ran for, so a node's jobs are told apart by the time of day they start: a job moved to another time is listed afresh there.
-- **Failed tasks**: the other tasks that ended in an error in the last two weeks, such as a VM that wouldn't start.
+- **Backups**: each backup task of the last day, the failed first.
+- **Failed tasks**: the other tasks that ended in an error in the last two weeks, such as a VM that wouldn't start. They're for information, and turn nothing red: what failed may have been done since.
 
-Its card turns red, and says why, when the cluster loses quorum, a node is offline, a guest is in the HA manager's error state, a storage is over 90% full, or the last backup of a job or a guest failed. A guest that's stopped isn't a problem: it's often meant to be. A backup that finished with warnings isn't a failure; its page says so.
+Its card turns red, and says why, when the cluster loses quorum, a node is offline, a guest is in the HA manager's error state, a storage is over 90% full, or a backup task failed in the last day. A guest that's stopped isn't a problem: it's often meant to be. A backup that finished with warnings isn't a failure; its page says so.
+
+A backup task that failed stays red for a day, whatever runs after it, and its alert is sent once. Proxmox VE doesn't say which backup job a task ran for, so CtrlCenter doesn't guess whether a later one that succeeded was the same job.
 
 Its storage isn't in the Integrations page's Storage total: a storage Proxmox VE uses is often a TrueNAS or Unraid share counted there already, and two of its own, such as `local` and `local-zfs`, can sit on one disk.
 
