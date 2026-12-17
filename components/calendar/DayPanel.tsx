@@ -20,7 +20,7 @@ export default function DayPanel({ day }: { day: string }) {
   return (
     <section aria-live="polite" className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
-        <h3 className="text-base font-semibold" suppressHydrationWarning>
+        <h3 data-day-heading={day} tabIndex={-1} className="text-base font-semibold" suppressHydrationWarning>
           {near && (
             <span className="block text-xs font-medium text-ink-60">
               {beside}

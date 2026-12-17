@@ -30,6 +30,14 @@ export function useCalendar(): CalendarShared {
 
 export const sourceColor = (source: CalendarSource | undefined) => `var(--cal-${source?.color ?? 1})`;
 
+// Give the focus to the first element matching `selector` that's on screen
+// (until the page knows its screen it lays out a phone's views and a wider
+// screen's), else the first at all.
+export function focusFirst(selector: string, within: ParentNode = document): void {
+  const all = [...within.querySelectorAll<HTMLElement>(selector)];
+  (all.find((el) => el.getClientRects().length > 0) ?? all[0])?.focus();
+}
+
 // A source's colour as a mark: a dot beside a title, a swatch on its chip.
 export function SourceDot({ source, className = "h-2 w-2" }: { source: CalendarSource | undefined; className?: string }) {
   return <span aria-hidden className={`inline-block shrink-0 rounded-full ${className}`} style={{ background: sourceColor(source) }} />;

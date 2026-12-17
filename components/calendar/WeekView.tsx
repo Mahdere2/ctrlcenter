@@ -17,7 +17,7 @@ export default function WeekView({ day }: { day: string }) {
         return (
           <li key={d} aria-current={isToday ? "date" : undefined} className="glass-card flex min-w-0 flex-col gap-2 p-3 xl:min-h-[18rem]" suppressHydrationWarning>
             <div className="flex items-center justify-between gap-2 px-2">
-              <h3 className="flex items-center gap-2 text-sm font-semibold" suppressHydrationWarning>
+              <h3 data-day-heading={d} tabIndex={-1} className="flex items-center gap-2 text-sm font-semibold" suppressHydrationWarning>
                 <span className="text-ink-60">{formatDay(d, { weekday: "short" })}</span>{" "}
                 <span
                   suppressHydrationWarning

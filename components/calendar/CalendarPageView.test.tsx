@@ -236,6 +236,62 @@ describe("the views (#839)", () => {
   });
 });
 
+describe("where the focus goes (#839)", () => {
+  const focused = () => document.activeElement as HTMLElement;
+  const busy = (day: string, n: number): CalendarEntry[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `b${day}${i}`, source: "feed:family", title: `Thing ${i + 1}`, start: at(day, `${String(9 + i).padStart(2, "0")}:00`), allDay: false }));
+
+  it("goes to what the view shows after Today, and to the button back once paging goes no further", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    expect(focused().getAttribute("aria-label")).toBe("Next month");
+    await user.click(screen.getByRole("button", { name: "Today" }));
+    expect(focused().tagName).toBe("H2");
+    expect(focused().textContent).toBe("December 2026");
+    // To March, the last month the page has whole: the button disables
+    // itself, and the focus goes to Previous.
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByRole("button", { name: "Next month" }).hasAttribute("disabled")).toBe(true);
+    expect(focused().getAttribute("aria-label")).toBe("Previous month");
+  });
+
+  it("goes to the day in full from a day's +more, and to today's from the header's And more today", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page({ entries: [...busy("2026-12-22", 5), ...busy(TODAY, 6)] })} admin={false} />);
+    const month = screen.getByRole("group", { name: "December 2026" });
+    await user.click(within(month).getByRole("button", { name: "+2 more" }));
+    expect(focused().textContent).toBe("Tuesday, December 22");
+    await user.click(screen.getByRole("button", { name: "And 2 more today" }));
+    expect(focused().textContent).toBe("Today, Thursday, December 17");
+    expect(focused().closest("#calendar-views")).toBeTruthy();
+  });
+
+  it("goes to the first day Show more adds", async () => {
+    const user = userEvent.setup();
+    const days = Array.from({ length: 20 }, (_, i) => addDays(TODAY, i + 1));
+    render(<CalendarPageView data={page({ entries: days.flatMap((d) => busy(d, 1)) })} admin={false} />);
+    await user.click(within(view()).getByRole("button", { name: "Agenda" }));
+    await user.click(screen.getByRole("button", { name: "Show more" }));
+    // Today and the thirteen days after it were listed; the fifteenth is new.
+    expect(focused().textContent).toBe("Thursday, December 31");
+  });
+
+  it("goes to what adding a calendar answered, and stays on the button while it's adding", async () => {
+    const user = userEvent.setup();
+    let answer: (r: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))));
+    render(<CalendarPageView data={page({ sources: [], entries: [], hasFeed: false, addTo: { boards: [{ id: "home", name: "Home", who: { level: "everyone", named: 0 } }], chosen: "home" } })} admin />);
+    await user.type(screen.getByRole("textbox", { name: "Calendar address" }), "https://cal.example.test/nope.ics");
+    await user.click(screen.getByRole("button", { name: "Add calendar" }));
+    expect(focused().textContent).toBe("Adding…");
+    await act(async () => answer(new Response(JSON.stringify({ error: "That address didn't answer with a calendar: HTTP 404." }), { status: 422 })));
+    expect(focused().getAttribute("role")).toBe("alert");
+    expect(focused().textContent).toContain("HTTP 404");
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("the sources' chips (#839)", () => {
   it("hides a source's entries everywhere, and remembers it on the device", async () => {
     const user = userEvent.setup();

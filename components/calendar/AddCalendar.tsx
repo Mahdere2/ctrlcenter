@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { buttonClasses } from "@/lib/buttons";
@@ -51,6 +52,8 @@ export default function AddCalendar({ boards, chosen }: { boards: readonly Calen
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [added, setAdded] = useState<Added | null>(null);
+  // Where the focus goes once it's answered: what it said.
+  const said = useRef<HTMLParagraphElement>(null);
   const target = boards.find((b) => b.id === board);
   const several = boards.length > 1;
 
@@ -67,15 +70,20 @@ export default function AddCalendar({ boards, chosen }: { boards: readonly Calen
       });
       const body = (await res.json().catch(() => null)) as (Partial<Added> & { error?: string; reauthRequired?: boolean }) | null;
       if (!res.ok) {
-        setProblem(body?.reauthRequired ? "Adding a calendar needs you to confirm it's you. Nothing was added." : (body?.error ?? "The calendar couldn't be added."));
+        flushSync(() => setProblem(body?.reauthRequired ? "Adding a calendar needs you to confirm it's you. Nothing was added." : (body?.error ?? "The calendar couldn't be added.")));
+        said.current?.focus();
         return;
       }
-      setAdded({ board: body?.board ?? target?.name ?? "your board", who: body?.who ?? target?.who ?? { level: "admins", named: 0 }, upcoming: body?.upcoming ?? 0 });
-      setUrl("");
+      flushSync(() => {
+        setAdded({ board: body?.board ?? target?.name ?? "your board", who: body?.who ?? target?.who ?? { level: "admins", named: 0 }, upcoming: body?.upcoming ?? 0 });
+        setUrl("");
+      });
+      said.current?.focus();
       // The page is drawn again, with the calendar on it.
       router.refresh();
     } catch {
-      setProblem("The calendar couldn't be added: the server didn't answer.");
+      flushSync(() => setProblem("The calendar couldn't be added: the server didn't answer."));
+      said.current?.focus();
     } finally {
       setBusy(false);
     }
@@ -100,7 +108,9 @@ export default function AddCalendar({ boards, chosen }: { boards: readonly Calen
     </label>
   );
   const button = (
-    <button type="submit" disabled={busy} className={`${buttonClasses("primary")} max-sm:min-h-11`}>
+    // Not disabled while it's adding, which would drop the focus to the page:
+    // a second press is ignored.
+    <button type="submit" aria-disabled={busy} className={`${buttonClasses("primary")} max-sm:min-h-11 aria-disabled:cursor-wait aria-disabled:opacity-70`}>
       {busy ? "Adding…" : "Add calendar"}
     </button>
   );
@@ -144,12 +154,12 @@ export default function AddCalendar({ boards, chosen }: { boards: readonly Calen
         )}
       </form>
       {problem && (
-        <p role="alert" className="mt-3 text-sm text-status-down">
+        <p ref={said} tabIndex={-1} role="alert" className="mt-3 text-sm text-status-down">
           {problem}
         </p>
       )}
-      {added && (
-        <p role="status" className="mt-3 text-sm text-ink-80">
+      {added && !problem && (
+        <p ref={said} tabIndex={-1} role="status" className="mt-3 text-sm text-ink-80">
           Added, as a Calendar card on {added.board}, {opens(added.who)}. {added.upcoming === 0 ? "It has no upcoming events yet." : ""}
         </p>
       )}

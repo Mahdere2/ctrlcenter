@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+import { flushSync } from "react-dom";
 import { formatDay, monthWeeks, type CalendarEntry } from "@/lib/calendar-page";
 import { useRovingFocus } from "@/components/useRovingFocus";
 import DayPanel from "./DayPanel";
@@ -23,6 +25,7 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
   // The day in full: the one picked, else today when it's in this month,
   // else the month's first.
   const selected = picked && inMonth(picked) ? picked : inMonth(today) ? today : month;
+  const panel = useRef<HTMLDivElement>(null);
 
   const count = (n: number) => (n === 0 ? "" : n === 1 ? ", 1 event" : `, ${n} events`);
   const chip = (e: CalendarEntry) => (
@@ -112,7 +115,11 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
                         <button
                           type="button"
                           tabIndex={-1}
-                          onClick={() => onPick(day)}
+                          onClick={() => {
+                            // To the day in full, where the rest are.
+                            flushSync(() => onPick(day));
+                            panel.current?.querySelector<HTMLElement>("[data-day-heading]")?.focus();
+                          }}
                           className="rounded px-1.5 py-0.5 text-xs text-ink-60 hover:bg-fg/10 hover:text-ink-90"
                         >
                           +{entries.length - CELL_LISTED} more
@@ -127,7 +134,7 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
         </div>
       </div>
 
-      <div className="glass-card p-5 lg:self-start">
+      <div ref={panel} className="glass-card p-5 lg:self-start">
         <DayPanel day={selected} />
       </div>
     </div>

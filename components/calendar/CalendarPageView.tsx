@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { dayKeyAt } from "@/lib/calendar";
@@ -27,7 +28,7 @@ import EntryDetails from "./EntryDetails";
 import MonthView from "./MonthView";
 import TodayHeader from "./TodayHeader";
 import WeekView from "./WeekView";
-import { CalendarProvider, SourceDot, type CalendarShared } from "./parts";
+import { CalendarProvider, SourceDot, focusFirst, type CalendarShared } from "./parts";
 import { useCalendarMemory, usePhone } from "./useCalendarMemory";
 
 const VIEW_NAMES: Record<CalendarViewId, string> = { month: "Month", week: "Week", agenda: "Agenda" };
@@ -109,11 +110,15 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   const chosen: CalendarViewId | null = memory.view ?? (phone === null ? null : phone ? "agenda" : "month");
   const setView = (view: CalendarViewId) => remember({ ...memory, view });
   // From the header's "and 2 more today": the views turn to today, where
-  // each lists all of it, and come into sight.
+  // each lists all of it, and come into sight, with the focus on today's
+  // heading there.
   const seeToday = () => {
-    setTurned(null);
-    setPicked(today);
+    flushSync(() => {
+      setTurned(null);
+      setPicked(today);
+    });
     document.getElementById(VIEWS_ID)?.scrollIntoView({ block: "start" });
+    focusFirst(`#${VIEWS_ID} [data-day-heading="${today}"]`);
   };
 
   const shown = data.sources.filter((s) => !hidden.has(s.id)).map((s) => s.id);
@@ -130,9 +135,18 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   }));
 
   const body = (view: CalendarViewId) => {
-    const step = (dir: -1 | 1) => {
-      setTurned(pageDay(view, day, dir, data.from, data.to));
-      setPicked(null);
+    // The bar's own heading and buttons: until the page knows its screen,
+    // it lays out two bars, one for a phone.
+    const inBar = (e: MouseEvent<HTMLElement>, selector: string) => e.currentTarget.parentElement?.querySelector<HTMLElement>(selector)?.focus();
+    // Paged as far as it goes, the button disables itself: the focus goes
+    // to the one back, not to the page.
+    const step = (dir: -1 | 1, e: MouseEvent<HTMLElement>) => {
+      const next = pageDay(view, day, dir, data.from, data.to);
+      flushSync(() => {
+        setTurned(next);
+        setPicked(null);
+      });
+      if (!canPage(view, next, dir, data.from, data.to)) inBar(e, `[data-page="${dir < 0 ? "next" : "prev"}"]`);
     };
     const nav = `${buttonClasses("ghost", "icon")} text-lg leading-none`;
     return (
@@ -144,13 +158,33 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
             <ChipGroup label="Calendar view" size="lg" equal options={CALENDAR_VIEWS.map((v) => ({ value: v, label: VIEW_NAMES[v] }))} value={view} onChange={setView} />
           </div>
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="on-page min-w-0 flex-1 text-base leading-tight font-semibold sm:flex-none sm:text-lg" aria-live="polite" suppressHydrationWarning>
+            <h2
+              data-view-heading
+              tabIndex={-1}
+              className="on-page min-w-0 flex-1 text-base leading-tight font-semibold sm:flex-none sm:text-lg"
+              aria-live="polite"
+              suppressHydrationWarning
+            >
               {viewLabel(view, view === "month" ? monthStart(day) : day)}
             </h2>
-            <button type="button" aria-label={`Previous ${STEP_NAMES[view]}`} disabled={!canPage(view, day, -1, data.from, data.to)} onClick={() => step(-1)} className={nav}>
+            <button
+              type="button"
+              data-page="prev"
+              aria-label={`Previous ${STEP_NAMES[view]}`}
+              disabled={!canPage(view, day, -1, data.from, data.to)}
+              onClick={(e) => step(-1, e)}
+              className={nav}
+            >
               ‹
             </button>
-            <button type="button" aria-label={`Next ${STEP_NAMES[view]}`} disabled={!canPage(view, day, 1, data.from, data.to)} onClick={() => step(1)} className={nav}>
+            <button
+              type="button"
+              data-page="next"
+              aria-label={`Next ${STEP_NAMES[view]}`}
+              disabled={!canPage(view, day, 1, data.from, data.to)}
+              onClick={(e) => step(1, e)}
+              className={nav}
+            >
               ›
             </button>
             <button
@@ -162,9 +196,14 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
                     ? weekOf(day)[0] === weekOf(today)[0]
                     : day === today
               }
-              onClick={() => {
-                setTurned(null);
-                setPicked(null);
+              // Back at today, the button disables itself: the focus goes to
+              // what the view now shows.
+              onClick={(e) => {
+                flushSync(() => {
+                  setTurned(null);
+                  setPicked(null);
+                });
+                inBar(e, "[data-view-heading]");
               }}
               className={`${buttonClasses("ghost")} max-md:min-h-11`}
             >
