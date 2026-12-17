@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pickRun, isSetupStep, whyFailed } from "../scripts/wait-ci.mjs";
+import { codeScanning, pickRun, isSetupStep, whyFailed } from "../scripts/wait-ci.mjs";
 
 // scripts/wait-ci.mjs: a run waits for CI on its push in the foreground and
 // reads why it failed in a few lines (daily-run skill, step 4).
@@ -20,6 +20,18 @@ describe("waiting for CI", () => {
     expect(pickRun(runs, null)?.id).toBe(3);
     expect(pickRun([run({ id: 4, head_branch: "main", created_at: "2026-12-16T04:00:00Z" }), ...runs], "develop")?.id).toBe(3);
     expect(pickRun([], null)).toBeNull();
+  });
+
+  // #1142 landed with two new CodeQL alerts that CI's pass didn't show.
+  it("waits for code scanning where it ran, and fails on what it found", () => {
+    const check = (name: string, status: string, conclusion: string | null, title = "") => ({ name, status, conclusion, output: { title } });
+    expect(codeScanning([check("verify", "completed", "success")])).toEqual({ state: "none" });
+    expect(codeScanning([check("Analyze (actions)", "in_progress", null)])).toEqual({ state: "running" });
+    expect(codeScanning([check("Analyze (actions)", "completed", "success"), check("CodeQL", "completed", "success")])).toEqual({ state: "passed" });
+    expect(codeScanning([check("CodeQL", "completed", "failure", "2 new alerts including 2 high severity security vulnerabilities")])).toEqual({
+      state: "failed",
+      says: ["CodeQL: 2 new alerts including 2 high severity security vulnerabilities"],
+    });
   });
 
   it("tells a step that sets up the runner from one that tests the code", () => {

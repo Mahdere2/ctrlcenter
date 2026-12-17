@@ -4,7 +4,7 @@
 //
 // Looks at CI's own runs on the commit (HEAD by default): the ci.yml
 // workflow's, not every workflow's, which the Assign workflow's runs crowd
-// out (#1106). --branch narrows them to one branch's. It checks every 20
+// out (#1106); and, once CI has passed, code scanning's, where it ran. --branch narrows them to one branch's. It checks every 20
 // seconds for at most --max seconds, 540 by default: a command stops at 10
 // minutes, and CI takes about 6. Exits:
 //   0  CI passed
@@ -26,6 +26,19 @@ export function pickRun(runs, branch) {
     .filter((r) => r.path === ".github/workflows/ci.yml" && (!branch || r.head_branch === branch))
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   return ours[0] ?? null;
+}
+
+// Code scanning, which GitHub runs apart from CI (its "Analyze" runs, and
+// the "CodeQL" check that says whether they found new alerts): CI passing
+// said nothing of it, and Proxmox VE's pull request landed with two new
+// alerts unseen (#1142). None on the commit is nothing to wait for.
+export function codeScanning(checkRuns) {
+  const runs = checkRuns.filter((c) => c.name === "CodeQL" || /^Analyze \(/.test(c.name ?? ""));
+  if (runs.length === 0) return { state: "none" };
+  if (runs.some((c) => c.status !== "completed")) return { state: "running" };
+  const failed = runs.filter((c) => !["success", "neutral", "skipped"].includes(c.conclusion));
+  if (failed.length > 0) return { state: "failed", says: failed.map((c) => `${c.name}: ${c.output?.title || c.conclusion}`) };
+  return { state: "passed" };
 }
 
 // Steps that set up the runner rather than test the code: when one of these
@@ -102,8 +115,16 @@ async function main(args) {
     if (run?.status === "completed") {
       const attempt = run.run_attempt > 1 ? ` (attempt ${run.run_attempt})` : "";
       if (run.conclusion === "success") {
-        console.log(`ok    CI passed on ${short}${attempt}: ${run.html_url}`);
-        return 0;
+        const scan = codeScanning(gh(`${REPO}/commits/${sha}/check-runs?per_page=100`).check_runs ?? []);
+        if (scan.state === "failed") {
+          console.log(`FAIL  CI passed on ${short}${attempt}, but code scanning didn't:`);
+          for (const line of scan.says) console.log(`      ${line}`);
+          return 1;
+        }
+        if (scan.state !== "running") {
+          console.log(`ok    CI passed on ${short}${attempt}${scan.state === "passed" ? ", and code scanning" : ""}: ${run.html_url}`);
+          return 0;
+        }
       }
       console.log(`FAIL  CI ${run.conclusion} on ${short}${attempt}: ${run.html_url}`);
       failures(run);
@@ -112,7 +133,7 @@ async function main(args) {
     if (Date.now() >= until) {
       console.log(
         run
-          ? `wait  CI on ${short} is still ${run.status} after ${max} s: run this again. ${run.html_url}`
+          ? `wait  ${run.status === "completed" ? "Code scanning" : "CI"} on ${short} is still running after ${max} s: run this again. ${run.html_url}`
           : `wait  CI hasn't started on ${short} after ${max} s: run this again (was ${short} pushed?)`
       );
       return 3;
