@@ -24,6 +24,7 @@ export default function TestConnectionButton<T>({
   renderResult,
   renderExtra,
   onDone,
+  onResult,
 }: {
   endpoint: string;
   // Omit for a bodyless POST (the alert test fires through the saved config).
@@ -39,6 +40,9 @@ export default function TestConnectionButton<T>({
   // After each try, whatever came of it: for a page whose own view the
   // probe changes (a channel's Recent deliveries, #875).
   onDone?: () => void;
+  // What a try that answered said, for a form that acts on it (an
+  // integration's refused key, #651).
+  onResult?: (data: T) => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<T | null>(null);
@@ -67,6 +71,7 @@ export default function TestConnectionButton<T>({
         // would otherwise settle on nothing at all (#470).
         setError("Unexpected response");
       } else {
+        onResult?.(data as T);
         setResult(data as T);
       }
     } catch {

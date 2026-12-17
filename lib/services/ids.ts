@@ -102,6 +102,10 @@ export type ServiceMeta = {
   // What the service must allow for them, said beside the switch that
   // turns them on (Unraid's key, #1133).
   actionsHint?: string;
+  // A key it turned down isn't sent again until it changes, as each one
+  // sent is another failed sign-in that can get CtrlCenter banned (Home
+  // Assistant, #651): its page says so, rather than that it tries again.
+  asksOnce?: true;
   // Offers "allow self-signed certificate" (HTTPS-only controllers), and
   // that switch's hint where it isn't the shared one: Proxmox VE makes its
   // own certificate, so it's usually on (#651's try-out).
@@ -136,6 +140,15 @@ export type ServiceMeta = {
   // off until it's turned on. Read on the server by lib/integration-alerts.ts.
   alertConditions?: AlertCondition[];
 };
+
+// What the admin calls its credential, as its field's label does: a
+// password, a token (Plex's, Home Assistant's), or a key.
+export function credentialWord(type: ServiceId): "key" | "token" | "password" {
+  const m = SERVICE_META[type];
+  if (m.credentials !== "apiKey") return "password";
+  const label = m.keyLabel ?? "";
+  return /password/i.test(label) ? "password" : /token/i.test(label) ? "token" : "key";
+}
 
 // The integration a container image or a TrueNAS catalog app is (#543):
 // "lscr.io/linuxserver/sonarr:latest" and "sonarr" are Sonarr's.
@@ -529,6 +542,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
     urlLabel: "URL",
     placeholder: "http://192.168.1.10:8123",
     keyLabel: "Access token",
+    asksOnce: true,
     keyHint:
       "In Home Assistant, open your profile (bottom left) → Security → Long-lived access tokens → Create token. A user that isn't an administrator is enough: it reads everything CtrlCenter shows.",
     group: "Smart home",

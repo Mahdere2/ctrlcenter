@@ -9,19 +9,25 @@ import { useMonitorIntegration } from "../actions";
 import { Glyph } from "./glyphs";
 import { STATE_DOT, type ServiceState } from "../state";
 import { serviceTrouble } from "@/lib/service-errors";
+import { SERVICE_META, credentialWord, type ServiceId } from "@/lib/services/ids";
 
 // Can't be reached, and nothing to show from before. A service that answered
-// and turned the key or password down says so (#704): it is reachable.
+// and turned the key or password down says so (#704): it is reachable. One
+// that asks no more with a refused key (Home Assistant, #651) says that,
+// not that it tries again.
 export function OfflineState({
   label,
   error,
   settingsHref,
+  service,
 }: {
   label: string;
   error: string | null;
   settingsHref: string;
+  service?: ServiceId;
 }) {
   const trouble = error ? serviceTrouble(error) : "unreachable";
+  const word = service ? credentialWord(service) : "key or password";
   return (
     <section className="glass-card flex flex-col items-center gap-5 px-6 py-16 text-center [--surface-lift:0px]">
       <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-status-down/12 text-status-down">
@@ -38,8 +44,10 @@ export function OfflineState({
         {error && <p className="font-mono text-xs text-ink-55">{error}</p>}
       </div>
       <p className="max-w-md text-sm text-ink-55">
-        {trouble === "refused"
-          ? `This page tries again every 30 seconds. ${label} answered, and turned down the key or password: check it in Settings.`
+        {trouble === "refused" && service && SERVICE_META[service].asksOnce
+          ? `${label} answered, and turned down the ${word}. CtrlCenter won't send it again until it changes, so ${label} doesn't ban its address: change it in Settings.`
+          : trouble === "refused"
+          ? `This page tries again every 30 seconds. ${label} answered, and turned down the ${word}: check it in Settings.`
           : `This page tries again every 30 seconds. Check that ${label} is running, and that its address and credentials in Settings are right.`}
       </p>
       <Link href={settingsHref} className={buttonClasses("ghost", "sm")}>

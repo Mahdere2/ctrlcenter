@@ -63,6 +63,11 @@ export type ConditionReading = {
   // For a condition about time (a download stalled): how long an item has
   // to stay past it before its warning, on top of the readings one takes.
   holdMs?: number;
+  // A condition whose items are events, not states (Home Assistant's
+  // repairs and notifications, #651): each is sent at the first reading
+  // that sees it, without the readings in a row a state takes to confirm.
+  // A notification raised doesn't flap the way a check does.
+  atOnce?: boolean;
   // The items this reading couldn't see (an environment whose containers
   // couldn't be listed): one of them missing from `items` is not gone.
   unread?: (item: string) => boolean;
@@ -365,30 +370,50 @@ const PROXMOX_READERS: Record<string, Reader<ServiceSnapshotMap["proxmox"]>> = {
 // A Home Assistant's conditions (#651), each read from its card's
 // snapshot. Each is sent for what's there when its switch goes on: a repair
 // waiting, a notification showing, an entity long unavailable.
-const DISMISSED = "dismissed in Home Assistant: ";
+// A notification gone may have been dismissed, or dropped by a restart of
+// Home Assistant, which keeps none across one: there's no telling which.
+const NOT_SHOWN = "no longer shown in Home Assistant (dismissed, or Home Assistant restarted): ";
+// A repair gone was fixed, or ignored on its Repairs page.
+const NOT_A_REPAIR = "no longer on Home Assistant's Repairs page (fixed, or ignored): ";
 const UNAVAILABLE = " is unavailable";
+const SEVERITY_WORDS = { critical: "Critical", error: "Error", warning: "Warning" } as const;
+// How much of a notification's message its alert's text carries.
+const NOTICE_SAID = 160;
+const clipped = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = {
-  // Each issue on its Repairs page, by its integration and id: one fixed or
-  // ignored is gone. Past the ones listed, one not listed may only have been
-  // crowded out.
+  // Each issue on its Repairs page, by its integration and id, sent at the
+  // first reading that sees it: one fixed or ignored is gone. Past the ones
+  // listed, one not listed may only have been crowded out. Its report says
+  // whose it is and how severe, as Unraid's disks' and TrueNAS's pools' do.
   repair: (d) =>
     d.unread?.includes("repairs")
       ? null
       : {
-          items: new Map(d.repairs.map((r): [string, ItemReading] => [r.id, { bad: true, text: r.title }])),
-          gone: (warned) => `resolved: ${warned}`,
+          items: new Map(
+            d.repairs.map((r): [string, ItemReading] => [r.id, { bad: true, text: r.title, fact: { label: r.integration, value: SEVERITY_WORDS[r.severity] } }])
+          ),
+          gone: (warned) => `${NOT_A_REPAIR}${warned}`,
+          goneLead: NOT_A_REPAIR,
+          atOnce: true,
           ...(d.repairs.length < d.repairCounts.red + d.repairCounts.amber ? { unread: () => true } : {}),
         },
-  // Each notification it shows, by its id: one dismissed is over.
+  // Each notification it shows, by its id, sent at the first reading that
+  // sees it: its title and its message, cut to fit a title, which is all a
+  // channel without the report's rows sends (#651's review), and its whole
+  // message as the report's row.
   notification: (d) =>
     d.unread?.includes("notifications")
       ? null
       : {
           items: new Map(
-            d.notifications.map((n): [string, ItemReading] => [n.id, { bad: true, text: n.message ? `${n.title}: ${n.message}` : n.title }])
+            d.notifications.map((n): [string, ItemReading] => [
+              n.id,
+              { bad: true, text: n.message ? `${n.title}: ${clipped(n.message, NOTICE_SAID)}` : n.title, fact: { label: n.title, value: n.message || "Shown in Home Assistant" } },
+            ])
           ),
-          gone: (warned) => `${DISMISSED}${warned}`,
-          goneLead: DISMISSED,
+          gone: (warned) => `${NOT_SHOWN}${warned}`,
+          goneLead: NOT_SHOWN,
+          atOnce: true,
           ...(d.notifications.length < d.notificationCount ? { unread: () => true } : {}),
         },
   // Each integration that failed to set up or keeps retrying, once it has
@@ -409,8 +434,9 @@ const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = 
           ...(d.integrations.troubled.filter((e) => e.state !== "unloadFailed").length < d.integrations.failed + d.integrations.retrying ? { unread: () => true } : {}),
         },
   // Each entity unavailable, by its id, once it has been for the time set.
-  // One that reports again, or is removed, is over.
-  unavailable: (d, ctx) => ({
+  // One that reports again, or is removed, is over. While the entities
+  // aren't read (Home Assistant starting, stopping or recovering), nothing.
+  unavailable: (d, ctx) => d.unread?.includes("entities") ? null : ({
     items: new Map(d.unavailable.map((x): [string, ItemReading] => [x.id, { bad: true, text: `${x.name}${UNAVAILABLE}`, fact: { label: x.name, value: "Unavailable" } }])),
     gone: (warned) => `${warned.endsWith(UNAVAILABLE) ? warned.slice(0, -UNAVAILABLE.length) : warned} is no longer unavailable`,
     holdMs: (ctx ? alertAfterMinutes(ctx.integration, "unavailable") : 0) * 60_000,
@@ -641,10 +667,10 @@ export function evaluateHealth(
   confirmations: number,
   now = Date.now()
 ): { next: Map<string, HealthState>; events: HealthEvent[] } {
-  const need = Math.max(1, Math.floor(confirmations));
   const next = new Map(prev);
   const events: HealthEvent[] = [];
   for (const { integration, condition, reading } of readings) {
+    const need = reading.atOnce ? 1 : Math.max(1, Math.floor(confirmations));
     const prefix = healthKey(integration, condition, "");
     const holdMs = Math.max(0, reading.holdMs ?? 0);
     for (const [item, r] of reading.items) {

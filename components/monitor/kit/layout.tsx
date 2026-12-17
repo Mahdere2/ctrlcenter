@@ -128,8 +128,10 @@ export function Row({
   below?: ReactNode;
   // The full name, for a primary that may be cut short.
   title?: string;
-  // The name and its line under wrapped in full at every width, where what
-  // they say can't be cut (an error's words, #651's try-out).
+  // The name and its line under wrapped in full at every width, rather
+  // than cut, where what they say can't be (an error's words, Proxmox
+  // VE's) or rows are told apart by what's at their end (an entity's id,
+  // Home Assistant's) (#651).
   wrap?: boolean;
   // The marker and the chips beside the name's line, not the row's middle,
   // for a row whose line under runs to several on a phone.

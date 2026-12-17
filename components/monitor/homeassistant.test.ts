@@ -20,6 +20,7 @@ const snap = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
   unavailable: [],
   unknown: [],
   automations: { total: 14, on: 12, unavailable: 0 },
+  automationsOff: [],
   updates: [],
   updateCount: 0,
   batteries: [],
@@ -33,14 +34,14 @@ const snap = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
 });
 const repair = (severity: HaRepair["severity"], title: string): HaRepair => ({ id: `x/${title}`, domain: "x", integration: "X", severity, title, at: null, breaksIn: null });
 const notice = (title: string): HaNotification => ({ id: title, title, message: "", at: null });
-const entry = (name: string, state: HaEntry["state"]): HaEntry => ({ id: name, domain: "x", name, state, reason: "" });
+const entry = (name: string, state: HaEntry["state"]): HaEntry => ({ id: name, domain: "x", integration: name.split(":")[0], name, state, reason: "" });
 const ha = (data: HomeAssistantSnapshot): MonitorEntry =>
   ({ id: "ha", type: "homeassistant", label: "Home Assistant", configured: true, enabled: true, urlSet: true, actionsAllowed: false, data, error: null, at: NOW }) as MonitorEntry;
 
 describe("Home Assistant's card", () => {
   it("is calm when nothing needs a look, and says what's counted", () => {
     expect(GLANCES.homeassistant(snap(), NOW)).toEqual({
-      center: "1234",
+      center: "1,234",
       caption: "entities",
       alert: false,
       trouble: undefined,
@@ -62,7 +63,9 @@ describe("Home Assistant's card", () => {
       NOW
     );
     expect(g).toMatchObject({ alert: true, calm: true, trouble: "Philips Hue: Bridge failed to set up" });
-    expect(g.lines).toEqual(["Failed to set up: Philips Hue: Br…", "Automation Morning blinds failed…", "1 repair to look at"]);
+    // Each worded to fit, never cut: the repair's title doesn't, so it's
+    // said in fewer words, and the page has it whole.
+    expect(g.lines).toEqual(["Philips Hue didn't set up", "A repair needs fixing", "1 repair to look at"]);
     for (const l of g.lines) expect(l.length).toBeLessThanOrEqual(34);
   });
 
@@ -81,10 +84,33 @@ describe("Home Assistant's card", () => {
       NOW
     );
     expect(g.alert).toBe(false);
-    expect(g.lines).toEqual(["1 repair to look at", "2 notifications", "Retrying setup: Sonos: Living room"]);
+    expect(g.lines).toEqual(["1 repair to look at", "2 notifications", "Sonos is retrying setup"]);
     const counted = GLANCES.homeassistant(snap({ entities: { total: 1234, unavailable: 4, unknown: 2 }, updateCount: 3, lowBatteries: 2 }), NOW);
     expect(counted.alert).toBe(false);
     expect(counted.lines).toEqual(["4 entities unavailable", "12 of 14 automations on", "3 updates ready"]);
+  });
+
+  it("says it's starting, stopping or recovering, and counts nothing then", () => {
+    const why = "held";
+    const held = (h: NonNullable<HomeAssistantSnapshot["held"]>) =>
+      snap({ held: h, recoveryMode: h === "recovery", unread: ["repairs", "notifications", "integrations", "entities"], unreadWhy: { repairs: why, notifications: why, integrations: why, entities: why } });
+    expect(GLANCES.homeassistant(held("starting"), NOW)).toEqual({ center: "–", caption: "starting", alert: false, trouble: undefined, lines: ["Starting", "Read once it's running"] });
+    expect(GLANCES.homeassistant(held("recovery"), NOW)).toMatchObject({ caption: "recovery mode", alert: true, lines: ["Recovery mode: config didn't load", "Its integrations aren't running"] });
+    expect(PUBLIC_GLANCES.homeassistant(held("starting"), NOW)).toEqual({ center: "–", caption: "starting", alert: false, lines: ["Starting"] });
+    // Starting isn't trouble; recovery mode is.
+    expect(integrationTrouble(ha(held("starting")), NOW)).toEqual([]);
+    expect(integrationTrouble(ha(held("recovery")), NOW)).toEqual([
+      { kind: "tile", tone: "down", message: "Home Assistant is in recovery mode: its configuration didn't load" },
+    ]);
+    const result = { id: "ha", service: "homeassistant", label: "Home Assistant", actionsAllowed: false, error: null } as const;
+    expect(detailLevel({ ...result, data: held("starting") } as never, NOW)).toBeNull();
+  });
+
+  it("says a notification is one, and counts in thousands", () => {
+    expect(GLANCES.homeassistant(snap({ notifications: [notice("Water leak in hall")], notificationCount: 1 }), NOW).lines[0]).toBe("Notification: Water leak in hall");
+    expect(GLANCES.homeassistant(snap({ notifications: [notice("A very long notification title that won't fit")], notificationCount: 1 }), NOW).lines[0]).toBe("1 notification");
+    expect(GLANCES.homeassistant(snap({ entities: { total: 1952, unavailable: 0, unknown: 0 } }), NOW).center).toBe("1,952");
+    expect(GLANCES.homeassistant(snap({ entities: { total: 23456, unavailable: 0, unknown: 0 } }), NOW).center).toBe("23.5k");
   });
 
   it("doesn't call repairs none when they couldn't be read", () => {
@@ -92,7 +118,10 @@ describe("Home Assistant's card", () => {
     expect(g.lines[0]).toBe("Repairs and more unread");
   });
 
-  it("shows a visitor counts alone, nothing named and nothing of what's on", () => {
+  // #651's try-out: "1 repair" beside a green dot. What's worth a look
+  // stays the admin's, as the maintainer decided for every public tile
+  // (#935): a visitor's counts are of what needs fixing, as Unraid's are.
+  it("shows a visitor counts alone, of what needs fixing, nothing named and nothing of what's on", () => {
     const d = snap({
       repairs: [repair("error", "Automation Morning blinds failed to set up")],
       repairCounts: { red: 1, amber: 0 },
@@ -101,12 +130,15 @@ describe("Home Assistant's card", () => {
       integrations: { total: 30, failed: 1, retrying: 0, unloadFailed: 0, troubled: [entry("August lock", "failed")] },
     });
     expect(PUBLIC_GLANCES.homeassistant(d, NOW)).toEqual({
-      center: "1234",
+      center: "1,234",
       caption: "entities",
       alert: true,
       calm: true,
-      lines: ["1 integration failed", "1 repair", "1 notification"],
+      lines: ["1 integration didn't set up", "1 repair to fix", "14 automations"],
     });
+    // A warning repair and a notification aren't counted for a visitor.
+    const amber = snap({ repairs: [repair("warning", "X")], repairCounts: { red: 0, amber: 1 }, notifications: [notice("Y")], notificationCount: 1 });
+    expect(PUBLIC_GLANCES.homeassistant(amber, NOW).lines).toEqual(["14 automations"]);
     expect(PUBLIC_GLANCES.homeassistant(snap(), NOW).lines).toEqual(["14 automations"]);
   });
 });
@@ -170,11 +202,11 @@ describe("Home Assistant on the deck", () => {
 
   it("is worth a look, never red, for an integration that couldn't be unloaded", () => {
     const d = snap({ integrations: { total: 3, failed: 0, retrying: 0, unloadFailed: 1, troubled: [entry("Sun", "unloadFailed")] } });
-    expect(GLANCES.homeassistant(d, NOW)).toMatchObject({ alert: false, lines: ["Couldn't unload: Sun", "All entities available", "12 of 14 automations on"] });
+    expect(GLANCES.homeassistant(d, NOW)).toMatchObject({ alert: false, lines: ["Sun couldn't unload", "All entities available", "12 of 14 automations on"] });
     expect(integrationTrouble(ha(d), NOW)).toEqual([
       { kind: "health", tone: "warn", message: "Sun couldn't be unloaded, and is still running: restart Home Assistant to reload it" },
     ]);
-    expect(PUBLIC_GLANCES.homeassistant(d, NOW).lines).not.toContain("1 integration failed");
+    expect(PUBLIC_GLANCES.homeassistant(d, NOW).lines).toEqual(["14 automations"]);
   });
 
   it("gives its page the card's verdict", () => {

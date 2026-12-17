@@ -9,7 +9,10 @@ import {
   NO_API,
   SOCKET_BLOCKED,
   forgetHaRefusals,
+  HELD_WHY,
   getHomeAssistantSnapshot,
+  heldOf,
+  mapHomeAssistant,
   mapHaConfig,
   mapHaEntries,
   mapHaNotifications,
@@ -64,6 +67,52 @@ describe("reading what Home Assistant says", () => {
     expect(s.automations).toEqual({ total: 3, on: 1, unavailable: 1 });
   });
 
+  it("names the automations off, the unavailable first", () => {
+    const s = mapHaStates([
+      state("automation.porch", "on"),
+      state("automation.away", "off", { friendly_name: "Away mode" }),
+      state("automation.blinds", "unavailable", { friendly_name: "Morning blinds" }),
+      state("automation.vacation", "off", { friendly_name: "Vacation mode" }),
+    ]);
+    expect(s.automationsOff.map((a) => [a.name, a.state])).toEqual([
+      ["Morning blinds", "unavailable"],
+      ["Away mode", "off"],
+      ["Vacation mode", "off"],
+    ]);
+  });
+
+  // #651's try-out: in recovery mode the page said "All 11 integrations set
+  // up", the chart dropped to nothing, and the alerts sent clears nobody
+  // made. Starting, stopping, recovering or in safe mode, nothing it says
+  // is taken as it stands.
+  it("holds everything while Home Assistant starts, stops, recovers or runs in safe mode", () => {
+    expect(heldOf({ state: "RUNNING", recoveryMode: false, safeMode: false })).toBeUndefined();
+    expect(heldOf({ state: "NOT_RUNNING", recoveryMode: false, safeMode: false })).toBe("starting");
+    expect(heldOf({ state: "STARTING", recoveryMode: false, safeMode: false })).toBe("starting");
+    expect(heldOf({ state: "STOPPING", recoveryMode: false, safeMode: false })).toBe("stopping");
+    expect(heldOf({ state: "FINAL_WRITE", recoveryMode: false, safeMode: false })).toBe("stopping");
+    expect(heldOf({ state: "RUNNING", recoveryMode: true, safeMode: false })).toBe("recovery");
+    expect(heldOf({ state: "RUNNING", recoveryMode: false, safeMode: true })).toBe("safe");
+    const replies = {
+      config: { version: "2026.12.2", location_name: "Home", state: "RUNNING", recovery_mode: true },
+      states: [state("light.kitchen", "on"), state("sensor.garage", "unavailable")],
+      repairs: { issues: [] },
+      notifications: [{ notification_id: "a", title: "Leak", message: "" }],
+      entries: [{ entry_id: "1", domain: "adguard", title: "AdGuard", state: "not_loaded", disabled_by: null }],
+    };
+    const s = mapHomeAssistant(replies);
+    expect(s.held).toBe("recovery");
+    expect(s.unread).toEqual(["repairs", "notifications", "integrations", "entities"]);
+    expect(s.unreadWhy?.integrations).toBe(HELD_WHY.recovery);
+    expect([s.entities.total, s.unavailable.length, s.notificationCount, s.integrations.total, s.updateCount]).toEqual([0, 0, 0, 0, 0]);
+    expect(probeSummary(s)).toBe(`Home Assistant 2026.12.2 at Home. ${HELD_WHY.recovery}`);
+    const starting = mapHomeAssistant({ ...replies, config: { ...replies.config, recovery_mode: false, state: "NOT_RUNNING" } });
+    expect(starting.held).toBe("starting");
+    // Red for recovery mode alone; starting is how it should be.
+    expect(haProblemList(s).map((p) => p.tone)).toEqual(["down"]);
+    expect(haProblemList(starting)).toEqual([]);
+  });
+
   it("lists the updates waiting and the batteries that are low", () => {
     const s = mapHaStates([
       state("update.core", "on", { friendly_name: "Home Assistant Core Update", installed_version: "2026.12.2", latest_version: "2026.12.3", in_progress: false }),
@@ -91,10 +140,10 @@ describe("reading what Home Assistant says", () => {
   });
 
   it("caps the lists of a big home, and counts every one", () => {
-    const many = Array.from({ length: 250 }, (_, i) => state(`sensor.s${i}`, "unavailable", { friendly_name: `Sensor ${i}` }));
+    const many = Array.from({ length: 400 }, (_, i) => state(`sensor.s${i}`, "unavailable", { friendly_name: `Sensor ${i}` }));
     const s = mapHaStates(many);
-    expect(s.entities.unavailable).toBe(250);
-    expect(s.unavailable).toHaveLength(100);
+    expect(s.entities.unavailable).toBe(400);
+    expect(s.unavailable).toHaveLength(250);
     // In the order a person counts.
     expect(s.unavailable.slice(0, 3).map((e) => e.name)).toEqual(["Sensor 0", "Sensor 1", "Sensor 2"]);
   });
@@ -192,6 +241,7 @@ const snapshot = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnaps
   unavailable: [],
   unknown: [],
   automations: { total: 0, on: 0, unavailable: 0 },
+  automationsOff: [],
   updates: [],
   updateCount: 0,
   batteries: [],
@@ -205,32 +255,42 @@ const snapshot = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnaps
 });
 
 describe("what needs a look", () => {
-  const failed = { id: "1", domain: "hue", name: "Philips Hue", state: "failed" as const, reason: "" };
-  const retrying = { id: "2", domain: "sonos", name: "Sonos: Living room", state: "retrying" as const, reason: "Unable to connect" };
+  const failed = { id: "1", domain: "hue", integration: "Philips Hue", name: "Philips Hue", state: "failed" as const, reason: "" };
+  const retrying = { id: "2", domain: "sonos", integration: "Sonos", name: "Sonos: Living room", state: "retrying" as const, reason: "Unable to connect" };
 
   it("is red for recovery mode and an integration that failed, amber for one retrying and safe mode", () => {
     const d = snapshot({ recoveryMode: true, safeMode: true, integrations: { total: 3, failed: 1, retrying: 1, unloadFailed: 0, troubled: [failed, retrying] } });
     expect(haProblemList(d).map((p) => [p.tone, p.line])).toEqual([
       ["down", "Recovery mode: config didn't load"],
-      ["down", "Failed to set up: Philips Hue"],
-      ["warn", "Retrying setup: Sonos: Living room"],
+      ["down", "Philips Hue didn't set up"],
+      ["warn", "Sonos is retrying setup"],
       ["warn", "Safe mode: no custom integrations"],
     ]);
     expect(haTrouble(d)).toBe("Home Assistant is in recovery mode: its configuration didn't load, and Philips Hue failed to set up");
     for (const p of haProblemList(d)) expect(p.line.length).toBeLessThanOrEqual(34);
   });
 
+  // Each card line fits, never cut: a long name gives way to fewer words
+  // (#651's try-out: "Failed to set up: AdGuard Home: A…").
+  it("words a card's line to fit, and never cuts it", () => {
+    const long = { ...failed, integration: "Meteorologisk institutt (Met.no)", name: "Meteorologisk institutt (Met.no): Home" };
+    expect(haProblemList(snapshot({ integrations: { total: 3, failed: 1, retrying: 0, unloadFailed: 0, troubled: [long] } }))[0].line).toBe("An integration didn't set up");
+    expect(haProblemList(snapshot({ integrations: { total: 3, failed: 1, retrying: 0, unloadFailed: 0, troubled: [{ ...failed, integration: "AdGuard Home" }] } }))[0]).toMatchObject({
+      line: "AdGuard Home didn't set up",
+    });
+  });
+
   it("counts several integrations past the one it names", () => {
     const d = snapshot({ integrations: { total: 9, failed: 3, retrying: 0, unloadFailed: 0, troubled: [failed, { ...failed, id: "x", name: "ESPHome" }, { ...failed, id: "y", name: "MQTT" }] } });
-    expect(haProblemList(d)).toEqual([{ says: "Philips Hue failed to set up, and 2 more integrations did too", line: "3 integrations failed to set up", tone: "down" }]);
+    expect(haProblemList(d)).toEqual([{ says: "Philips Hue failed to set up, and 2 more integrations did too", line: "3 integrations didn't set up", tone: "down" }]);
     expect(haTrouble(snapshot())).toBeUndefined();
   });
 
   it("is amber, never red, for one that couldn't be unloaded", () => {
-    const stuck = { id: "3", domain: "sun", name: "Sun", state: "unloadFailed" as const, reason: "" };
+    const stuck = { id: "3", domain: "sun", integration: "Sun", name: "Sun", state: "unloadFailed" as const, reason: "" };
     const d = snapshot({ integrations: { total: 3, failed: 0, retrying: 0, unloadFailed: 1, troubled: [stuck] } });
     expect(haProblemList(d)).toEqual([
-      { says: "Sun couldn't be unloaded, and is still running: restart Home Assistant to reload it", line: "Couldn't unload: Sun", tone: "warn" },
+      { says: "Sun couldn't be unloaded, and is still running: restart Home Assistant to reload it", line: "Sun couldn't unload", tone: "warn" },
     ]);
     expect(haTrouble(d)).toBeUndefined();
   });

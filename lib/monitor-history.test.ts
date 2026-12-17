@@ -58,6 +58,10 @@ describe("metricsOf", () => {
     expect(metricsOf("proxmox", { ...pve, unread: ["guests"] })).toEqual({ cpu: 0.2, mem: 0.5 });
     // Home Assistant's entities, and the ones unavailable (#651).
     expect(metricsOf("homeassistant", { entities: { total: 155, unavailable: 4, unknown: 2 } })).toEqual({ entities: 155, unavailable: 4 });
+    // Nothing while it starts, stops or recovers: none counted isn't none
+    // unavailable (#651's try-out: the chart dropped to 0 in recovery mode).
+    expect(metricsOf("homeassistant", { held: "recovery", entities: { total: 0, unavailable: 0, unknown: 0 } })).toBeNull();
+    expect(metricsOf("homeassistant", { unread: ["entities"], entities: { total: 0, unavailable: 0, unknown: 0 } })).toBeNull();
     // A Docker host's containers chart as Portainer's do (#650).
     expect(metricsOf("docker", { totals: { running: 9, stopped: 2, unhealthy: 1, total: 12 }, containers: [] })).toEqual({
       running: 9,

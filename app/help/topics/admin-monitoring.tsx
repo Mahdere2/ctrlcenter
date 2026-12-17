@@ -554,8 +554,15 @@ export function Integrations() {
           updates waiting are shown and counted but don&apos;t colour the
           card, since most homes have a few of each all the time; the
           alerts can tell you of an entity that stays unavailable. Visitors
-          see counts alone, and nothing of what&apos;s on, which would say
-          whether anyone&apos;s home.
+          see counts alone, of what needs fixing, and nothing of what&apos;s
+          on, which would say whether anyone&apos;s home.
+        </P>
+        <P>
+          While Home Assistant starts or stops, or runs in recovery mode
+          (its configuration didn&apos;t load) or safe mode, its page and
+          card say so, and CtrlCenter takes nothing it says as it stands:
+          its alerts wait, none of them clears, and its history pauses
+          until it&apos;s running as itself again.
         </P>
       </Part>
       <Part title="Who can see it">
@@ -947,10 +954,15 @@ export function Alerts() {
             <strong>Home Assistant:</strong> it raises a repair, shows a
             notification, an integration fails to set up or keeps retrying,
             or an entity stays unavailable. Repairs and notifications
-            already there when you turn the switch on are sent too, and each
-            is over once it&apos;s fixed, ignored or dismissed. An
-            integration and an entity alert once they&apos;ve lasted the
-            time you set (15 and 30 minutes to begin with).
+            already there when you turn the switch on are sent too, each at
+            the first reading that sees it, and each is over once it&apos;s
+            fixed, ignored or dismissed. Home Assistant keeps no
+            notification across a restart, so one gone is said to be no
+            longer shown, dismissed or dropped by a restart. An integration
+            and an entity alert once they&apos;ve lasted the time you set
+            (15 and 30 minutes to begin with). Nothing is sent or cleared
+            while Home Assistant starts, stops or runs in recovery or safe
+            mode.
           </li>
           <li>
             <strong>Sonarr and Radarr:</strong> one of their health checks

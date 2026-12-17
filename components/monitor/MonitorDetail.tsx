@@ -233,7 +233,7 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
         </div>
       </div>
       {result.data === null ? (
-        <OfflineState label={result.label} error={result.error} settingsHref={settingsHref} />
+        <OfflineState label={result.label} error={result.error} settingsHref={settingsHref} service={result.service} />
       ) : (
         <>
           {result.error && (
