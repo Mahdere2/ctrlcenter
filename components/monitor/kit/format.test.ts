@@ -52,3 +52,29 @@ describe("the AdGuard tile's query count", () => {
     expect(tileContent(entry, 0, "admin").lines[0]).toBe("1.0M queries");
   });
 });
+
+// A service that turned down the key answered: its tile says so to the
+// admin, not "offline" (#1099). A visitor's says only that it can't be
+// reached.
+describe("a tile whose key was refused", () => {
+  const entry = (error: string) =>
+    ({
+      id: "radarr",
+      type: "radarr",
+      label: "Radarr",
+      configured: true,
+      enabled: true,
+      urlSet: true,
+      actionsAllowed: false,
+      error,
+      at: 0,
+      data: null,
+    }) as unknown as Parameters<typeof import("../glances").tileContent>[0];
+
+  it("reads refused for the admin, and offline otherwise", async () => {
+    const { tileContent } = await import("../glances");
+    expect(tileContent(entry("Invalid API key"), 0, "admin")).toMatchObject({ state: "unreachable", caption: "refused" });
+    expect(tileContent(entry("Invalid API key"), 0, "public")).toMatchObject({ caption: "offline", lines: ["Can’t reach"] });
+    expect(tileContent(entry("Couldn't connect"), 0, "admin").caption).toBe("offline");
+  });
+});

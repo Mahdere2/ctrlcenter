@@ -105,6 +105,15 @@ here.
 
 ### Fixed
 
+- **A refused key no longer holds back the rest of an integration's
+  changes**: a rename or a new address typed alongside it is saved, with
+  the key from before still in use, while the editor says the new key was
+  turned down (#1099).
+- **A tile whose key was turned down reads "refused"**, not "offline", for
+  the admin: the service answered. Visitors still see only that it can't
+  be reached (#1099).
+- **Connect a service is headed by the name you type**, as its messages
+  are, instead of "New Radarr" (#1099).
 - **Site look's Light preview is labelled legibly**: its label was pale
   text on a faint chip over the light background, and is now white on a
   darker chip, as on the Dark one.

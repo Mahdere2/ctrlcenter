@@ -16,6 +16,7 @@ import type { MonitorEntry } from "@/lib/monitor";
 import { serviceState, type ServiceState } from "@/lib/monitor-state";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { guardVerdict } from "@/lib/vpn-guard";
+import { serviceTrouble } from "@/lib/service-errors";
 import { daysBetween, localZone } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
 import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
@@ -924,7 +925,9 @@ export function tileContent(entry: MonitorEntry, now: number | null, audience: "
     return {
       state,
       center: "!",
-      caption: "offline",
+      // A service that answered and turned down the key isn't offline
+      // (#1099); a visitor's tile doesn't say why.
+      caption: audience === "admin" && entry.error !== null && serviceTrouble(entry.error) === "refused" ? "refused" : "offline",
       alert: true,
       lines: [audience === "admin" ? (entry.error ?? "Can’t reach") : "Can’t reach"],
     };

@@ -424,7 +424,9 @@ describe("Integrations: configuring (#586)", () => {
       await user.type(within(editor).getByLabelText("Name"), " 2");
       await within(editor).findByText("Couldn't save: It refused the new key.", {}, { timeout: 2000 });
       expect(checks).toHaveLength(1);
-      expect(saves).toEqual([]);
+      // The rename isn't held back by the key: it's saved with the key
+      // before (#1099).
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ id: "nas", name: "NAS 2", apiKey: SECRET_PLACEHOLDER }));
       // Asked about another service, it's asked again.
       const url = within(editor).getByLabelText("URL");
       await user.clear(url);
@@ -436,8 +438,8 @@ describe("Integrations: configuring (#586)", () => {
       // Back to another page: the rename and address are kept, the key
       // before stays, and the service isn't asked again.
       view.unmount();
-      await waitFor(() => expect(saves).toHaveLength(1));
-      expect(saves[0].upsert![0]).toMatchObject({ id: "nas", name: "NAS 2", url: "https://nas2.lan", apiKey: SECRET_PLACEHOLDER });
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ id: "nas", name: "NAS 2", url: "https://nas2.lan", apiKey: SECRET_PLACEHOLDER }));
+      expect(saves.every((s) => s.upsert![0].apiKey === SECRET_PLACEHOLDER)).toBe(true);
       expect(checks).toHaveLength(2);
     });
 
@@ -957,6 +959,18 @@ describe("Integrations: a key typed into a new one by hand", () => {
     expect(checks).toHaveLength(1);
     expect(saves).toEqual([{ upsert: [expect.objectContaining({ id: "portainer", apiKey: "typo" })] }]);
     expect(screen.queryByRole("region", { name: "Connect a service" })).toBeNull();
+  });
+
+  // Its heading said "New Portainer" while its messages used the name typed.
+  it("is headed by the name typed, once there is one (#1099)", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "+ Portainer" }));
+    const editor = editorOf("Connect a service");
+    expect(within(editor).getByText("New Portainer")).toBeTruthy();
+    await user.type(within(editor).getByLabelText("Name"), "Docker host");
+    expect(within(editor).getByText("Docker host", { selector: ":not(input)" })).toBeTruthy();
+    expect(within(editor).queryByText("New Portainer")).toBeNull();
   });
 
   it("doesn't ask again about a key turned down for the same service", async () => {

@@ -324,11 +324,18 @@ export default function IntegrationsManager({
         // about yet is saved as typed.
         const error = knownRefusal(id, field, next) ?? (opts?.keepalive ? null : refusalOf(await askSignIn(next)));
         if (error) {
+          // The key before stays in use, and the rest is saved, a rename
+          // not lost with it (#1099).
+          const before = integrations.find((i) => i.id === id);
+          const rest = { ...next, [field]: before?.[field] ?? "" };
           if (opts?.leaving || !present.current) {
-            // The editor is gone and can't say so: the key before stays in
-            // use, and the rest is saved, a rename not lost with it.
-            next = { ...next, [field]: integrations.find((i) => i.id === id)?.[field] ?? "" };
+            // The editor is gone and can't say so.
+            next = rest;
           } else {
+            if (!before || JSON.stringify(integrationPayload(before)) !== JSON.stringify(rest)) {
+              await saveIntegrations({ upsert: [rest] });
+              adoptIntegrations((list) => keepNumberedNames(list, list.map((i) => (i.id === id ? asStored(rest) : i))));
+            }
             setRefused({ id, field, value: next[field], error, asked: askedOf(next) });
             throw new Error(refusedLine(d.type, field, false));
           }
@@ -1066,7 +1073,8 @@ export default function IntegrationsManager({
       <InPlaceEditor
         label={isNew ? "Connect a service" : `Configure ${label}`}
         icon={<Icon icon={meta.icon} name={meta.label} size={24} />}
-        title={isNew ? `New ${meta.label}` : label}
+        // What it will be called once typed, as its messages say (#1099).
+        title={isNew ? draft.name.trim() || `New ${meta.label}` : label}
         statusLine={
           isNew ? (
             "It gets a card once connected."
