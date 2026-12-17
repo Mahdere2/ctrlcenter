@@ -5,7 +5,7 @@ import { calendarSpot } from "./widgets";
 // Where a calendar added from the calendar page goes (#839): the board the
 // admin chose, or the one the page offered first, and on it a Calendar card
 // waiting for an address, whose events only that board's audience sees.
-const cal = (id: string, url = "") => ({ ...newInstance("calendar", id), url }) as WidgetInstance;
+const cal = (id: string, url = "", over: { username?: string; password?: string } = {}) => ({ ...newInstance("calendar", id), url, ...over }) as WidgetInstance;
 const rows = (...ids: (string | [string, "hidden"])[]) => ({
   sections: ids.map((r) => (typeof r === "string" ? { widget: r } : { widget: r[0], hidden: true })),
 });
@@ -42,6 +42,16 @@ describe("where a calendar added from the calendar page goes (#839)", () => {
     expect(calendarSpot(config, "hall")).toMatchObject({ board: { id: "hall" } });
     expect(calendarSpot(config, "hall")?.waiting).toBeUndefined();
     expect(calendarSpot(config, "attic")).toBeNull();
+  });
+
+  it("never takes a card with a sign-in of its own, or 2.x's, whose password the environment gives", () => {
+    const config = site(
+      [{ id: "home", layout: rows("calendar", "signed", "keyed", "plain") }],
+      [cal("calendar"), cal("signed", "", { username: "alice" }), cal("keyed", "", { password: "hunter2" }), cal("plain")]
+    );
+    expect(calendarSpot(config)).toMatchObject({ board: { id: "home" }, waiting: { id: "plain" } });
+    const none = site([{ id: "home", layout: rows("calendar", "signed") }], [cal("calendar"), cal("signed", "", { username: "alice" })]);
+    expect(calendarSpot(none, "home")?.waiting).toBeUndefined();
   });
 
   it("never takes a card that's hidden, or that's on another board too, so who sees it is who can open the one named", () => {

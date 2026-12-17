@@ -65,17 +65,23 @@ describe("POST /api/calendar (#839)", () => {
     expect((await calendars()).every((c) => c.type === "calendar" && c.url === "")).toBe(true);
   });
 
-  it("gives the address to the Calendar card waiting on the home board", async () => {
+  it("puts it on a new card on the home board, never the stock card, which is 2.x's", async () => {
     answering(ICS);
+    // The stock card has 2.x's id, whose password can come from the
+    // environment, and here a username of its own too.
+    const stock = (await config.readConfigInternal()).widgets.find((w) => w.id === "calendar")!;
+    await config.saveWidget({ ...stock, username: "alice" } as typeof stock);
     const before = await config.readConfigInternal();
     const res = await post({ url: `  ${FEED}  ` });
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ board: "Home", who: { level: "everyone", named: 0 }, upcoming: 1 });
     const after = await config.readConfigInternal();
-    // The stock card took it: no card was added, and no board changed.
-    expect(after.widgets).toHaveLength(before.widgets.length);
-    expect(after.widgets.find((w) => w.id === "calendar")).toMatchObject({ type: "calendar", url: FEED });
-    expect(after.boards).toEqual(before.boards);
+    expect(after.widgets.find((w) => w.id === "calendar")).toMatchObject({ type: "calendar", url: "", username: "alice" });
+    const added = after.widgets.at(-1)!;
+    expect(added).toMatchObject({ type: "calendar", url: FEED, username: "", password: "" });
+    expect(added.id).not.toBe("calendar");
+    expect(after.widgets).toHaveLength(before.widgets.length + 1);
+    expect(after.boards[0].layout.sections.at(-1)).toEqual({ widget: added.id, span: 24 });
   });
 
   it("won't add the same calendar twice", async () => {
