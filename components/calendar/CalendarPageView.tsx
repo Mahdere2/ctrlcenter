@@ -39,7 +39,8 @@ const VIEWS_ID = "calendar-views";
 const CALENDAR_SETTINGS_CARD = "Calendar page";
 // A source that hadn't answered when the page was drawn is still being read
 // on the server: the page is drawn again a few seconds on to show it, a few
-// times at most (a calendar that hangs is given up on after twelve).
+// times at most for the same ones late (a calendar that hangs is given up on
+// after twelve). Others late later, such as one just added, get as many.
 const LATE_REDRAW_MS = 3_000;
 const LATE_REDRAWS = 4;
 
@@ -62,12 +63,16 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     return () => clearInterval(timer);
   }, []);
   const today = clampDay(dayKeyAt(now, timezone), data.from, data.to);
-  const late = data.sources.some((s) => s.late);
-  const redraws = useRef(0);
+  const late = data.sources
+    .filter((s) => s.late)
+    .map((s) => s.id)
+    .join(" ");
+  const redraws = useRef({ late: "", count: 0 });
   useEffect(() => {
-    if (!late || redraws.current >= LATE_REDRAWS) return;
+    if (redraws.current.late !== late) redraws.current = { late, count: 0 };
+    if (!late || redraws.current.count >= LATE_REDRAWS) return;
     const timer = setTimeout(() => {
-      redraws.current += 1;
+      redraws.current.count += 1;
       router.refresh();
     }, LATE_REDRAW_MS);
     return () => clearTimeout(timer);

@@ -399,6 +399,15 @@ describe("the sources' chips (#839)", () => {
         rerender(<CalendarPageView data={{ ...late, now: late.now + i }} admin={false} />);
       }
       expect(router.refresh).toHaveBeenCalledTimes(4);
+      // Once they're in, one late later, such as a calendar just added, is
+      // drawn again for too.
+      rerender(<CalendarPageView data={page({ now: late.now + 10 })} admin={false} />);
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(router.refresh).toHaveBeenCalledTimes(4);
+      const added = page({ now: late.now + 11, sources: [...SOURCES, { id: "feed:new", kind: "feed", label: "Work", color: 6, late: true }] });
+      rerender(<CalendarPageView data={added} admin={false} />);
+      act(() => vi.advanceTimersByTime(3_000));
+      expect(router.refresh).toHaveBeenCalledTimes(5);
       cleanup();
       router.refresh.mockClear();
       render(<CalendarPageView data={page({ sources: [{ ...SOURCES[1], late: true }], entries: [] })} admin={false} />);
