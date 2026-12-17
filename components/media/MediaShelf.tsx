@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import type { MediaCard, MediaTrouble } from "@/lib/media";
 import { useViewerZone } from "@/components/PrefsProvider";
@@ -40,6 +40,13 @@ export default function MediaShelf({
   const heading = useId();
   // One clock for the row, for its "tomorrow" and "yesterday".
   const now = useNow(60_000);
+  const [row, overflows] = useOverflows<HTMLDivElement>(cards.length);
+  // Home and End go to the row's ends, as in a list.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.key !== "Home" && e.key !== "End") || e.target !== e.currentTarget) return;
+    e.preventDefault();
+    e.currentTarget.scrollTo({ left: e.key === "Home" ? 0 : e.currentTarget.scrollWidth });
+  };
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-3">
       <h2 id={heading} className="text-xl font-semibold">
@@ -73,16 +80,22 @@ export default function MediaShelf({
         // A source that's slow or can't be read: its line says it all.
         notes.length > 0 ? null : <p className="text-ink-60">{empty}</p>
       ) : (
-        // A Tab stop, so the row can be scrolled from the keyboard when it
-        // runs past the screen.
+        // A Tab stop when it runs past the screen, so it can be scrolled
+        // from the keyboard; one that doesn't, as the wider screens' grid
+        // never does, is none (#840's try-out). On a phone it runs to the
+        // screen's edges, its list as wide as its cards with the page's
+        // margin at both ends: the scroller's own end padding was left out,
+        // and the last card sat against the edge.
         <div
-          tabIndex={0}
+          ref={row}
+          tabIndex={overflows ? 0 : undefined}
+          onKeyDown={overflows ? onKeyDown : undefined}
           role="group"
           aria-labelledby={heading}
           data-media-row={kind}
-          className="-mx-6 overflow-x-auto overscroll-x-contain px-6 pb-2 [scrollbar-width:thin] focus-visible:outline-2 focus-visible:outline-offset-2 sm:mx-0 sm:overflow-visible sm:px-0"
+          className="-mx-6 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 sm:mx-0 sm:overflow-visible sm:focus-visible:outline-offset-2"
         >
-          <ul className="flex snap-x snap-mandatory scroll-px-6 gap-4 sm:grid sm:snap-none sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-x-5 sm:gap-y-6">
+          <ul className="flex w-max snap-x snap-mandatory scroll-px-6 gap-4 px-6 sm:grid sm:w-auto sm:snap-none sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-x-5 sm:gap-y-6 sm:px-0">
             {cards.map((c) => (
               <li key={c.key} className="w-32 shrink-0 snap-start sm:w-auto">
                 <Card card={c} kind={kind} now={now} />
@@ -94,6 +107,25 @@ export default function MediaShelf({
       {more && <p className="text-sm text-ink-60">{more}</p>}
     </section>
   );
+}
+
+// Whether the element's content runs past it sideways, as it's laid out
+// now: measured once the page is up, and again as it or its list resizes.
+// `count`: what it holds, which may bring it or take it away.
+function useOverflows<T extends HTMLElement>(count: number) {
+  const ref = useRef<T>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    // A ResizeObserver reports each element once on observing it, so this
+    // measures at once too.
+    const observer = new ResizeObserver(() => setOverflows(el.scrollWidth > el.clientWidth + 1));
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [count]);
+  return [ref, overflows] as const;
 }
 
 function Card({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: number }) {

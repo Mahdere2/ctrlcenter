@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import MediaShelf from "./MediaShelf";
 import type { MediaCard } from "@/lib/media";
 
@@ -83,5 +83,51 @@ describe("a long name", () => {
     expect(heading.closest("article")!.getAttribute("title")).toBe(`${long} · 2026`);
     expect(heading.className).toMatch(/line-clamp-2/);
     expect(heading.className).toContain("[overflow-wrap:anywhere]");
+  });
+});
+
+describe("a row from the keyboard", () => {
+  // Each element observed, with the callback to report it laid out.
+  let report: (() => void) | null = null;
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private cb: () => void) {}
+        observe() {
+          report = () => act(() => this.cb());
+        }
+        disconnect() {}
+      }
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    report = null;
+  });
+  const laidOut = (scroll: number, client: number) => {
+    const row = document.querySelector<HTMLElement>("[data-media-row]")!;
+    Object.defineProperty(row, "scrollWidth", { value: scroll, configurable: true });
+    Object.defineProperty(row, "clientWidth", { value: client, configurable: true });
+    report!();
+    return row;
+  };
+  const cards = Array.from({ length: 8 }, (_, i) => card({ name: `Film ${i}`, key: `k${i}` }));
+
+  it("is no Tab stop while nothing in it runs past the screen", () => {
+    render(<MediaShelf title="Coming soon" kind="out" empty="" cards={cards} />);
+    const row = laidOut(900, 900);
+    expect(row.hasAttribute("tabindex")).toBe(false);
+  });
+  it("is one when it does, and Home and End go to its ends", () => {
+    render(<MediaShelf title="Coming soon" kind="out" empty="" cards={cards} />);
+    const row = laidOut(1200, 390);
+    expect(row.tabIndex).toBe(0);
+    const scrollTo = vi.fn();
+    row.scrollTo = scrollTo as unknown as typeof row.scrollTo;
+    fireEvent.keyDown(row, { key: "End" });
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 1200 });
+    fireEvent.keyDown(row, { key: "Home" });
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 0 });
   });
 });
