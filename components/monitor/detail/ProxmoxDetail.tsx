@@ -149,7 +149,8 @@ function GuestRow({ guest: g }: { guest: ProxmoxGuest }) {
         <>
           {g.name}
           {/* A space, not only a margin: a screen reader ran the two together. */}{" "}
-          <span className="ml-1 font-mono text-[12px] text-ink-50">{guestId(g)}</span>
+          {/* "CT 205" on one line: it broke between its two parts. */}
+          <span className="ml-1 font-mono text-[12px] text-ink-50">{guestId(g).replace(" ", NBSP)}</span>
         </>
       }
       title={`${g.name} (${guestId(g)})`}

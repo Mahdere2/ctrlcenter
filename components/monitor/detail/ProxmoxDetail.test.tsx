@@ -188,6 +188,7 @@ describe("ProxmoxDetail (#651)", () => {
     expect(dns.firstElementChild!.className).toContain("items-start");
     // A long name in full, its id with it.
     for (const p of dns.querySelectorAll("p")) expect(p.className).not.toMatch(/truncate|line-clamp/);
+    expect(within(dns).getByText("CT\u00a0200", { normalizer: (t) => t })).toBeTruthy();
     expect(within(dns).getByText("Running").parentElement).toBe(within(dns).getByText("HA").parentElement);
   });
 
