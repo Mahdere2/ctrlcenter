@@ -164,14 +164,11 @@ export function dayBounds(iso: string, timeZone: string): [number, number] {
 
 // ---- Entries on their days --------------------------------------------------
 
-// How many days one entry is put on at most: a term that runs all year
-// doesn't fill every cell of it.
-export const MAX_ENTRY_DAYS = 62;
-
-// The dates an entry is on, for a reader in `timeZone`. An all-day entry
-// keeps its own dates wherever it's read; a timed one is on each day it
-// touches there, so one that runs past midnight is on both.
-export function entryDays(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string): string[] {
+// An entry's first and last dates, for a reader in `timeZone`, however far
+// apart. An all-day entry keeps its own dates wherever it's read; a timed
+// one is on each day it touches there, so one that runs past midnight is on
+// both.
+export function entrySpan(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string): [first: string, last: string] {
   const first = e.allDay ? isoOf(e.start) : dayKeyAt(e.start, timeZone);
   let last = first;
   if (e.end !== undefined && e.end > e.start) {
@@ -180,22 +177,38 @@ export function entryDays(e: Pick<CalendarEntry, "start" | "end" | "allDay">, ti
     last = e.allDay ? isoOf(e.end - DAY_MS) : dayKeyAt(e.end - 1, timeZone);
     if (last < first) last = first;
   }
-  const span = Math.min(daysApart(first, last), MAX_ENTRY_DAYS - 1);
-  return Array.from({ length: span + 1 }, (_, i) => addDays(first, i));
+  return [first, last];
 }
 
-// Every entry by the dates it's on. A day's entries are in the order they're
-// read in: what lasts all day first, then by the clock, and among equals by
-// their source's place in `sources` (holidays before a feed's, say). What
-// Sonarr and Radarr have coming follows the rest, all day or not: where a
-// day's cell names only its first few, the household's own come first.
+// The dates an entry is on that the page covers, `from` to `to`: a term
+// that began before them, or runs on past them, is on each of their days.
+export function entryDays(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string, from: string, to: string): string[] {
+  const [first, last] = entrySpan(e, timeZone);
+  const a = first < from ? from : first;
+  const b = last > to ? to : last;
+  if (a > b) return [];
+  return Array.from({ length: daysApart(a, b) + 1 }, (_, i) => addDays(a, i));
+}
+
+// Every entry by the dates it's on, of those the page covers. A day's
+// entries are in the order they're read in: what lasts all day first, then
+// by the clock, and among equals by their source's place in `sources`
+// (holidays before a feed's, say). What Sonarr and Radarr have coming
+// follows the rest, all day or not: where a day's cell names only its first
+// few, the household's own come first.
 const LAST: ReadonlySet<CalendarSourceKind> = new Set(["episodes", "movies"]);
-export function entriesByDay(entries: readonly CalendarEntry[], sources: readonly CalendarSource[], timeZone: string): Map<string, CalendarEntry[]> {
+export function entriesByDay(
+  entries: readonly CalendarEntry[],
+  sources: readonly CalendarSource[],
+  timeZone: string,
+  from: string,
+  to: string
+): Map<string, CalendarEntry[]> {
   const rank = new Map(sources.map((s, i) => [s.id, i]));
   const last = new Set(sources.filter((s) => LAST.has(s.kind)).map((s) => s.id));
   const days = new Map<string, CalendarEntry[]>();
   for (const e of entries) {
-    for (const day of entryDays(e, timeZone)) {
+    for (const day of entryDays(e, timeZone, from, to)) {
       const list = days.get(day);
       if (list) list.push(e);
       else days.set(day, [e]);
@@ -221,8 +234,7 @@ export function entriesByDay(entries: readonly CalendarEntry[], sources: readonl
 // at its end (or its start), an all-day one when its last day ends there.
 export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay">, now: number, timeZone: string): boolean {
   if (!e.allDay) return (e.end ?? e.start) <= now;
-  const days = entryDays(e, timeZone);
-  return dayBounds(days[days.length - 1], timeZone)[1] <= now;
+  return dayBounds(entrySpan(e, timeZone)[1], timeZone)[1] <= now;
 }
 
 // A time of day in a zone: "3:00 PM".
@@ -244,9 +256,7 @@ export function entryTimeOn(e: Pick<CalendarEntry, "start" | "end" | "allDay">, 
 // 3:45 PM", "Friday, December 18", "December 21 – January 4".
 export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string): string {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
-  const days = entryDays(e, zone);
-  const first = days[0];
-  const last = days[days.length - 1];
+  const [first, last] = entrySpan(e, zone);
   const sameYear = first.slice(0, 4) === last.slice(0, 4);
   if (e.allDay) {
     if (first === last) return formatDay(first, { weekday: "long", month: "long", day: "numeric", year: "numeric" });

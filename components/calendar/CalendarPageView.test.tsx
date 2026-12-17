@@ -88,6 +88,16 @@ describe("today's header (#839)", () => {
     expect(header.textContent).toContain("Next: Dentist, tomorrow");
   });
 
+  it("lists a long event that began months ago, and gives its own dates in its details", async () => {
+    const user = userEvent.setup();
+    const leave: CalendarEntry = { id: "f0-9", source: "feed:family", title: "Parental leave", start: at("2026-09-01"), end: at("2027-02-01"), allDay: true };
+    render(<CalendarPageView data={page({ entries: [leave] })} admin={false} />);
+    const header = screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!;
+    await user.click(within(header).getByRole("button", { name: /Parental leave/ }));
+    const dialog = screen.getByRole("dialog", { name: "Parental leave" });
+    expect(dialog.textContent).toContain("September 1, 2026 – January 31, 2027");
+  });
+
   it("goes without the weather where it's off, and still has the sun and the moon", () => {
     render(<CalendarPageView data={page({ weather: null })} admin={false} />);
     const header = screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!;

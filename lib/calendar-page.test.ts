@@ -19,13 +19,14 @@ import {
   relativeDay,
   viewLabel,
   weekOf,
-  MAX_ENTRY_DAYS,
   type CalendarEntry,
   type CalendarSource,
 } from "./calendar-page";
 
 const at = (iso: string) => Date.parse(iso);
 const entry = (over: Partial<CalendarEntry>): CalendarEntry => ({ id: "x", source: "feed:a", title: "Event", start: 0, allDay: false, ...over });
+// What a page made on December 17, 2026 covers.
+const [FROM, TO] = ["2026-10-08", "2027-04-26"];
 
 describe("the calendar page's dates (#839)", () => {
   it("steps and measures dates across a month, a year and a leap day", () => {
@@ -85,31 +86,48 @@ describe("the calendar page's dates (#839)", () => {
 describe("an entry's days (#839)", () => {
   it("puts an all-day entry on its own date in any zone", () => {
     const binDay = entry({ start: at("2026-12-17T00:00Z"), allDay: true });
-    expect(entryDays(binDay, "America/Los_Angeles")).toEqual(["2026-12-17"]);
-    expect(entryDays(binDay, "Pacific/Auckland")).toEqual(["2026-12-17"]);
+    expect(entryDays(binDay, "America/Los_Angeles", FROM, TO)).toEqual(["2026-12-17"]);
+    expect(entryDays(binDay, "Pacific/Auckland", FROM, TO)).toEqual(["2026-12-17"]);
   });
 
   it("puts one that lasts several days on each, its end being the midnight after", () => {
     const visit = entry({ start: at("2026-12-22T00:00Z"), end: at("2026-12-25T00:00Z"), allDay: true });
-    expect(entryDays(visit, "UTC")).toEqual(["2026-12-22", "2026-12-23", "2026-12-24"]);
+    expect(entryDays(visit, "UTC", FROM, TO)).toEqual(["2026-12-22", "2026-12-23", "2026-12-24"]);
   });
 
   it("puts a timed entry on the reader's day, and on both when it runs past midnight", () => {
     const late = entry({ start: at("2026-12-18T04:30Z"), end: at("2026-12-18T07:00Z") });
-    expect(entryDays(late, "UTC")).toEqual(["2026-12-18"]);
+    expect(entryDays(late, "UTC", FROM, TO)).toEqual(["2026-12-18"]);
     // 10:30 PM to 1 AM in Chicago.
-    expect(entryDays(late, "America/Chicago")).toEqual(["2026-12-17", "2026-12-18"]);
+    expect(entryDays(late, "America/Chicago", FROM, TO)).toEqual(["2026-12-17", "2026-12-18"]);
     // One that ends on the stroke of midnight doesn't reach the next day.
-    expect(entryDays(entry({ start: at("2026-12-17T22:00Z"), end: at("2026-12-18T00:00Z") }), "UTC")).toEqual(["2026-12-17"]);
+    expect(entryDays(entry({ start: at("2026-12-17T22:00Z"), end: at("2026-12-18T00:00Z") }), "UTC", FROM, TO)).toEqual(["2026-12-17"]);
   });
 
-  it("holds a term that runs all year to a couple of months of cells", () => {
-    const term = entry({ start: at("2026-01-01T00:00Z"), end: at("2027-01-01T00:00Z"), allDay: true });
-    expect(entryDays(term, "UTC")).toHaveLength(MAX_ENTRY_DAYS);
+  it("puts a long one on every day the page covers, and none it doesn't", () => {
+    // January 11 to April 30: past the page's end, April 26.
+    const semester = entry({ start: at("2027-01-11T00:00Z"), end: at("2027-05-01T00:00Z"), allDay: true });
+    const days = entryDays(semester, "UTC", FROM, TO);
+    expect(days[0]).toBe("2027-01-11");
+    expect(days.at(-1)).toBe(TO);
+    expect(days).toHaveLength(106);
+    expect(days).toContain("2027-03-13");
+    expect(days).toContain("2027-03-14");
+    // Begun before the page's first day, and still on.
+    const leave = entry({ start: at("2026-09-01T00:00Z"), end: at("2027-02-01T00:00Z"), allDay: true });
+    expect(entryDays(leave, "UTC", FROM, TO)[0]).toBe(FROM);
+    expect(entryDays(leave, "UTC", FROM, TO)).toContain("2026-12-17");
+    expect(entryDays(leave, "UTC", FROM, TO).at(-1)).toBe("2027-01-31");
+    // A timed one that runs for weeks, the same.
+    const shift = entry({ start: at("2026-09-01T09:00Z"), end: at("2026-12-20T17:00Z") });
+    expect(entryDays(shift, "UTC", FROM, TO)).toHaveLength(74);
+    // Wholly outside, it's on none.
+    expect(entryDays(entry({ start: at("2026-08-01T00:00Z"), end: at("2026-08-10T00:00Z"), allDay: true }), "UTC", FROM, TO)).toEqual([]);
+    expect(entryDays(entry({ start: at("2027-05-02T10:00Z") }), "UTC", FROM, TO)).toEqual([]);
   });
 
   it("reads a backwards end as no end", () => {
-    expect(entryDays(entry({ start: at("2026-12-17T10:00Z"), end: at("2026-12-16T10:00Z") }), "UTC")).toEqual(["2026-12-17"]);
+    expect(entryDays(entry({ start: at("2026-12-17T10:00Z"), end: at("2026-12-16T10:00Z") }), "UTC", FROM, TO)).toEqual(["2026-12-17"]);
   });
 });
 
@@ -127,7 +145,7 @@ describe("a day's entries (#839)", () => {
   ];
 
   it("lists what lasts all day first, the holiday leading, then by the clock", () => {
-    const days = entriesByDay(entries, sources, "UTC");
+    const days = entriesByDay(entries, sources, "UTC", FROM, TO);
     expect(days.get("2026-12-25")?.map((e) => e.id)).toEqual(["xmas", "bins", "party", "walk", "dentist"]);
     expect(days.get("2026-12-24")?.map((e) => e.id)).toEqual(["party"]);
   });
@@ -139,7 +157,7 @@ describe("a day's entries (#839)", () => {
       entry({ id: "early", source: "episodes", title: "Severance", start: at("2026-12-25T02:00Z") }),
       ...entries,
     ];
-    expect(entriesByDay(day, withReleases, "UTC").get("2026-12-25")?.map((e) => e.id)).toEqual(["xmas", "bins", "party", "walk", "dentist", "film", "early"]);
+    expect(entriesByDay(day, withReleases, "UTC", FROM, TO).get("2026-12-25")?.map((e) => e.id)).toEqual(["xmas", "bins", "party", "walk", "dentist", "film", "early"]);
   });
 
   it("says each one's time on the day it's listed", () => {
@@ -160,6 +178,24 @@ describe("a day's entries (#839)", () => {
     expect(entryWhen(entries[1], "America/Chicago")).toBe("Friday, December 25, 2026");
     expect(entryWhen(entry({ start: at("2026-12-21T00:00Z"), end: at("2027-01-05T00:00Z"), allDay: true }), "UTC")).toBe("December 21, 2026 – January 4, 2027");
     expect(entryWhen(entry({ start: at("2026-12-21T00:00Z"), end: at("2026-12-24T00:00Z"), allDay: true }), "UTC")).toBe("December 21 – December 23, 2026");
+  });
+
+  it("lists one that began months ago on today, and says its own dates, however long", () => {
+    const leave = entry({ id: "leave", title: "Parental leave", start: at("2026-09-01T00:00Z"), end: at("2027-02-01T00:00Z"), allDay: true });
+    const semester = entry({ id: "term", title: "Spring semester", start: at("2027-01-11T00:00Z"), end: at("2027-05-01T00:00Z"), allDay: true });
+    const days = entriesByDay([leave, semester], sources, "UTC", FROM, TO);
+    expect(days.get("2026-12-17")?.map((e) => e.id)).toEqual(["leave"]);
+    expect(days.get("2027-01-31")?.map((e) => e.id)).toEqual(["leave", "term"]);
+    expect(days.get("2027-02-01")?.map((e) => e.id)).toEqual(["term"]);
+    expect(days.get("2027-04-20")?.map((e) => e.id)).toEqual(["term"]);
+    expect(entryWhen(leave, "UTC")).toBe("September 1, 2026 – January 31, 2027");
+    expect(entryWhen(semester, "America/Chicago")).toBe("January 11 – April 30, 2027");
+    expect(entryWhen(entry({ start: at("2026-09-01T09:00Z"), end: at("2026-12-20T17:00Z") }), "UTC")).toBe("Tue, Sep 1, 9:00 AM – Sun, Dec 20, 5:00 PM");
+    // Under way until its last day is over.
+    expect(entryOver(leave, at("2026-12-17T12:00Z"), "UTC")).toBe(false);
+    expect(entryOver(semester, at("2027-03-20T12:00Z"), "UTC")).toBe(false);
+    expect(entryOver(semester, at("2027-04-30T23:00Z"), "UTC")).toBe(false);
+    expect(entryOver(semester, at("2027-05-01T00:00Z"), "UTC")).toBe(true);
   });
 
   it("knows when one is over where it's read", () => {

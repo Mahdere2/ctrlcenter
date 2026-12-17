@@ -68,8 +68,8 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   const hidden = useMemo(() => new Set(memory.hidden), [memory.hidden]);
   const sources = useMemo(() => new Map(data.sources.map((s) => [s.id, s])), [data.sources]);
   const byDay = useMemo(
-    () => entriesByDay(data.entries.filter((e) => !hidden.has(e.source)), data.sources, timezone),
-    [data.entries, data.sources, hidden, timezone]
+    () => entriesByDay(data.entries.filter((e) => !hidden.has(e.source)), data.sources, timezone, data.from, data.to),
+    [data.entries, data.sources, data.from, data.to, hidden, timezone]
   );
   // What had the focus when an entry's details opened, to give it back to:
   // the dialog's own trap can't, as its Close button takes the focus before
