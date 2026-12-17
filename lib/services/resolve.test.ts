@@ -39,6 +39,17 @@ describe("resolveIntegration", () => {
     expect(qb).toMatchObject({ password: "qb-legacy", apiKey: "a" });
   });
 
+  // #651's try-out: a token brought in from Homepage as a variable that
+  // wasn't set yet read as a field left blank.
+  it("names the variables its credentials read that aren't set, but not inside withoutEnvSecrets", async () => {
+    vi.stubEnv("S_KEY", "k-env");
+    const r = resolveIntegration(sonarr({ apiKey: "${S_KEY}", username: "${HOMEPAGE_VAR_USER}", password: "${ADMIN_PASSWORD}" }));
+    expect(r.unset).toEqual(["HOMEPAGE_VAR_USER"]);
+    expect(resolveIntegration(sonarr({ apiKey: "${S_KEY}" })).unset).toBeUndefined();
+    const probe = await withoutEnvSecrets(async () => resolveIntegration(sonarr({ username: "${HOMEPAGE_VAR_USER}" })));
+    expect(probe.unset).toBeUndefined();
+  });
+
   it("expands nothing from the environment inside withoutEnvSecrets", async () => {
     vi.stubEnv("S_KEY", "k-env");
     vi.stubEnv("CTRLCENTER_SONARR_KEY", "legacy");

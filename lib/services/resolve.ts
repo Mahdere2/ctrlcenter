@@ -4,7 +4,7 @@
 // still beating the stored secret. Server-only; the result never leaves the
 // server.
 import type { Integration } from "../schema";
-import { expandEnvRefs, resolveSecret } from "../secrets";
+import { expandEnvRefs, resolveSecret, unsetEnvRefs } from "../secrets";
 import { SERVICE_META } from "./ids";
 
 export type ResolvedIntegration = {
@@ -16,6 +16,9 @@ export type ResolvedIntegration = {
   password: string;
   apiKey: string;
   allowInsecureTls: boolean;
+  // The variables its username, password or key name that aren't set, so
+  // a client can say so rather than that the field is empty.
+  unset?: string[];
 };
 
 export function resolveIntegration(
@@ -26,7 +29,9 @@ export function resolveIntegration(
     i.id === i.type && meta.legacyEnv && (meta.credentials === "apiKey") === (field === "apiKey")
       ? resolveSecret(meta.legacyEnv, stored)
       : stored;
+  const unset = [...new Set([i.username, i.password, i.apiKey].flatMap(unsetEnvRefs))];
   return {
+    ...(unset.length > 0 ? { unset } : {}),
     id: i.id,
     url: expandEnvRefs(i.url),
     username: expandEnvRefs(i.username),

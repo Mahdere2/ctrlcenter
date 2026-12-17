@@ -145,7 +145,7 @@ services:
         url: "https://pve.lan:8006",
         username: "root@pam!homer",
         apiKey: "1b2c3d4e-0000-4000-8000-000000000000",
-        note: "Homer's card showed one node; CtrlCenter shows every node.",
+        note: "Homer's card showed one node; CtrlCenter shows every node. It comes in with Allow self-signed certificate off: turn that on in its settings if Proxmox VE uses the certificate it made itself.",
       }),
     ]);
   });

@@ -196,7 +196,8 @@ describe("Homepage's files (#544)", () => {
         url: "https://pve.lan:8006",
         username: "api@pam!homepage",
         apiKey: "${HOMEPAGE_VAR_PVE_SECRET}",
-        note: "Set HOMEPAGE_VAR_PVE_SECRET for CtrlCenter too: it's read the same way. Homepage showed one node; CtrlCenter shows every node.",
+        // Its certificate's switch comes in off, and says so (#651's try-out).
+        note: "Set HOMEPAGE_VAR_PVE_SECRET for CtrlCenter too: it's read the same way. Homepage showed one node; CtrlCenter shows every node. It comes in with Allow self-signed certificate off: turn that on in its settings if Proxmox VE uses the certificate it made itself.",
       }),
     ]);
     const bare = text.replace(/ {10}username: .*\n/, "");

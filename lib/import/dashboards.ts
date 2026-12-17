@@ -3,7 +3,7 @@
 // service CtrlCenter connects to integrations.
 import { SERVICE_META, type ServiceId } from "../services/ids";
 import { proxmoxToken } from "../services/proxmox";
-import { HTTP_CHECK, UNCHECKED, cutText, groupName, iconFor, isObject, text, webAddress, withRedirects, type ReadContext } from "./common";
+import { HTTP_CHECK, UNCHECKED, cutText, groupName, iconFor, isObject, text, webAddress, withRedirects, type ReadContext, PROXMOX_TLS_NOTE } from "./common";
 import { emptyItems, type ImportCheck, type ImportItems } from "./types";
 
 type Read = { as: string; items: ImportItems };
@@ -150,9 +150,12 @@ function homerCard(service: string, card: string, item: Record<string, unknown>,
         ? "Add its token ID."
         : !byKey
           ? "Add its sign-in: Homer's card had none."
-          : token && item.node !== undefined
-            ? "Homer's card showed one node; CtrlCenter shows every node."
-            : "";
+          : [
+              token && item.node !== undefined ? "Homer's card showed one node; CtrlCenter shows every node." : "",
+              token && /^https:/i.test(url) ? PROXMOX_TLS_NOTE : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
   out.integrations.push({
     ref: "",
     type: known.type,

@@ -102,8 +102,11 @@ export type ServiceMeta = {
   // What the service must allow for them, said beside the switch that
   // turns them on (Unraid's key, #1133).
   actionsHint?: string;
-  // Offers "allow self-signed certificate" (HTTPS-only controllers).
+  // Offers "allow self-signed certificate" (HTTPS-only controllers), and
+  // that switch's hint where it isn't the shared one: Proxmox VE makes its
+  // own certificate, so it's usually on (#651's try-out).
   insecureTls?: boolean;
+  insecureTlsHint?: string;
   // Takes the address its host's published ports are reached at, for
   // discovery (the integration's `portsHost`): its field's hint. Docker
   // (#650), whose proxy has no address of the host to give.
@@ -482,6 +485,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
     httpWarning:
       "Proxmox VE answers on https, at port 8006: use its https:// address, with Allow self-signed certificate on if it uses the certificate it made itself.",
     insecureTls: true,
+    insecureTlsHint: "Proxmox VE makes its own certificate when it's installed: turn this on unless you gave it one CtrlCenter trusts.",
     group: "Storage & Containers",
     tagline: "Virtualization",
     icon: "proxmox",

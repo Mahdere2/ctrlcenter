@@ -132,7 +132,12 @@ function integrationPage(id) {
   } else {
     out.push(`${step++}. **No key or password.** ${m.signInHint ?? `${m.label} answers without one.`}`);
   }
-  if (m.insecureTls) out.push(`${step++}. If its https certificate is self-signed, turn on **Allow self-signed certificate**.`);
+  if (m.insecureTls)
+    out.push(
+      m.insecureTlsHint
+        ? `${step++}. **Allow self-signed certificate:** ${m.insecureTlsHint}`
+        : `${step++}. If its https certificate is self-signed, turn on **Allow self-signed certificate**.`
+    );
   out.push(`${step++}. Press **Test connection**, then **Connect**.`, "");
   if (m.httpWarning) out.push(`:::caution\n${m.httpWarning}\n:::`, "");
 

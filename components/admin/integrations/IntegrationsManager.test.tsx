@@ -633,6 +633,8 @@ describe("Integrations: configuring (#586)", () => {
     expect(before(id, within(lab).getByLabelText(/^Token secret/))).toBe(true);
     await user.type(id, "root@pam!ctrlcenter");
     await waitFor(() => expect(saves.at(-1)?.upsert?.[0].username).toBe("root@pam!ctrlcenter"), { timeout: 2000 });
+    // Its own certificate's hint, as the Help says it (#651's try-out).
+    expect(within(lab).getByText(/Proxmox VE makes its own certificate when it's installed: turn this on unless/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Configure NAS" }));
     const truenas = editorOf("Configure NAS");
     expect(before(within(truenas).getByLabelText(/^API key/), within(truenas).getByRole("textbox", { name: /^Key's user/ }))).toBe(true);

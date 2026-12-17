@@ -143,3 +143,8 @@ export const hostOf = (u: string): string => {
     return "";
   }
 };
+
+// What a Proxmox VE brought in says of its certificate: it comes in with
+// Allow self-signed certificate off, as a choice to make (#651's try-out).
+export const PROXMOX_TLS_NOTE =
+  "It comes in with Allow self-signed certificate off: turn that on in its settings if Proxmox VE uses the certificate it made itself.";

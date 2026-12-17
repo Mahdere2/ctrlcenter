@@ -785,7 +785,10 @@ export default function IntegrationsManager({
             {meta.insecureTls && (
               <ToggleRow
                 label="Allow self-signed certificate"
-                hint="Skip checking its HTTPS certificate. Leave off unless the service uses a certificate of its own making (self-signed)."
+                hint={
+                  meta.insecureTlsHint ??
+                  "Skip checking its HTTPS certificate. Leave off unless the service uses a certificate of its own making (self-signed)."
+                }
                 checked={draft.allowInsecureTls}
                 onChange={(allowInsecureTls) => set({ ...draft, allowInsecureTls })}
               />
