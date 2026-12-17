@@ -5,6 +5,7 @@ import { canSeeMedia, fetchPoster, forgetMedia, mediaFeeds, mediaForViewer, post
 import { forgetPlexReadings, mapPlexShelf } from "./services/plex";
 import { mapJellyfinShelf } from "./services/jellyfin";
 import { coverId, mapRadarrComing, mapSonarrComing } from "./services/arr";
+import { keepMediaFeeds } from "./config/integrations";
 
 // The household's Media page (#840): who sees it, what it shows, and which
 // posters a token can stand for.
@@ -48,6 +49,21 @@ describe("what feeds it", () => {
       integration({ id: "unchosen", type: "sonarr" }),
     ];
     expect(mediaFeeds(media({ integrations: ["radarr", "plex", "off", "bare", "qb", "gone"] }), list).map((i) => i.id)).toEqual(["plex", "radarr"]);
+  });
+});
+
+describe("a removed integration", () => {
+  // A new Plex is given the id `plex` again once the first is removed: it
+  // mustn't inherit the first one's place on a page others see.
+  it("leaves the page's feeds at once, so a new one with its id doesn't feed it unchosen", () => {
+    const config = {
+      settings: settingsSchema.parse({ media: { enabled: true, who: "everyone", integrations: ["plex", "sonarr"] } }),
+      integrations: [integration({ id: "sonarr", type: "sonarr" })],
+    };
+    keepMediaFeeds(config);
+    expect(config.settings.media.integrations).toEqual(["sonarr"]);
+    config.integrations.push(integration({ id: "plex", type: "plex" }));
+    expect(mediaFeeds(config.settings.media, config.integrations).map((i) => i.id)).toEqual(["sonarr"]);
   });
 });
 
