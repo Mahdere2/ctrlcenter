@@ -20,6 +20,7 @@ import {
   getProxmoxSnapshot,
   PROXMOX_BACKUP_CAP,
   PROXMOX_BACKUP_SHOWN,
+  cutIntoDay,
   mapProxmoxBackups,
   mapProxmoxCluster,
   mapProxmoxGuests,
@@ -227,6 +228,31 @@ describe("reading the cluster", () => {
       0
     );
     expect(many.cut).toEqual(["pve2"]);
+  });
+
+  // #651's review: a busy node's answer of 500 reached back past the day,
+  // holding all of it, yet was said not to be read whole, amber for good.
+  it("says a node's answer cut into the day only when its oldest task could leave a gap in it", () => {
+    const H = 3_600_000;
+    const now = 100 * H;
+    const from = now - 24 * H;
+    // Eleven hourly jobs: the newest 500 reach back some 45 hours.
+    const spread = (hours: number, n = PROXMOX_BACKUP_LIMIT) =>
+      Array.from({ length: n }, (_, i) => {
+        const start = (now - (i * hours * H) / (n - 1)) / 1000;
+        return { ...task("vzdump", "", start + 300, "OK"), starttime: start };
+      });
+    expect(cutIntoDay(spread(45), from)).toBe(false);
+    // All within the day: there may be more of it.
+    expect(cutIntoDay(spread(20), from)).toBe(true);
+    // The oldest ended before the day, but near enough that one begun
+    // earlier could have run on into it.
+    expect(cutIntoDay(spread(30), from)).toBe(true);
+    // Short of the most asked, the answer is whole.
+    expect(cutIntoDay(spread(20, PROXMOX_BACKUP_LIMIT - 1), from)).toBe(false);
+    // With no end, its start is taken.
+    const unended = spread(45).map((t) => ({ ...t, endtime: undefined }));
+    expect(cutIntoDay(unended, from)).toBe(false);
   });
 
   // #651's review: backups are listed apart, so the day's are left out
@@ -483,6 +509,20 @@ describe("a Proxmox VE that answers otherwise", () => {
     expect(asked[0].searchParams.get("typefilter")).toBe("vzdump");
     expect(s.backupsCut).toEqual(["pve1"]);
     expect(s.backups.filter((b) => b.node === "pve1" && b.outcome === "failed").map((b) => b.vmid)).toEqual([150]);
+  });
+
+  it("reads a busy node whole when its answer reaches back past the day", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    // 500 backups across the last 45 hours, one failing an hour ago.
+    const busy = Array.from({ length: PROXMOX_BACKUP_LIMIT }, (_, i) => {
+      const start = now - Math.round((i * 45 * 3600) / (PROXMOX_BACKUP_LIMIT - 1));
+      return { ...task("vzdump", String(100 + (i % 11)), start + 120, i === 11 ? "job errors" : "OK"), starttime: start };
+    });
+    answer({ "/nodes/pve1/tasks": { status: 200, body: { data: busy } } });
+    const s = await getProxmoxSnapshot(cfg);
+    expect(s.backupsCut).toBeUndefined();
+    expect(proxmoxBackupsUnsure(s)).toBeNull();
+    expect(s.backups.filter((b) => b.node === "pve1" && b.outcome === "failed")).toHaveLength(1);
   });
 
   it("names a refused token, an address with no API, a page that isn't it, and a redirect elsewhere", async () => {

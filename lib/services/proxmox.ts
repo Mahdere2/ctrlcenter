@@ -618,6 +618,30 @@ export function mapProxmoxBackups(
   };
 }
 
+// How much longer than a later one a backup may have run: one that began
+// before the oldest task a node listed may still have ended this long
+// after it did.
+export const PROXMOX_BACKUP_SLACK_MS = 12 * 3_600_000;
+
+// Exported for the unit tests: whether a node's answer may have cut into
+// the day shown. Only an answer that reached the most asked can have, and
+// it leaves out the earliest of the two days asked (Proxmox VE lists a
+// node's tasks newest first, as its own task list pages them): only when
+// the oldest it holds ended in the day, or near enough before it that one
+// left out could have run on into it. A busy node's answer that reaches
+// back past that holds the whole day: eleven hourly jobs make 528 tasks in
+// two days, and the newest 500 hold all 264 of the last.
+export function cutIntoDay(tasks: unknown, from: number): boolean {
+  const list = listOf(tasks);
+  if (list.length < PROXMOX_BACKUP_LIMIT) return false;
+  const oldest = list.reduce<Record<string, unknown> | null>(
+    (top, t) => (timeOf(t.starttime) !== null && (top === null || timeOf(t.starttime)! < timeOf(top.starttime)!) ? t : top),
+    null
+  );
+  const edge = oldest ? (timeOf(oldest.endtime) ?? timeOf(oldest.starttime)) : null;
+  return edge === null || edge >= from - PROXMOX_BACKUP_SLACK_MS;
+}
+
 // Exported for the unit tests: the tasks that ended in an error, newest
 // first, but the backups that ended since `from`: those are listed apart,
 // so they're left out before the cap. A backup that failed before then is
@@ -678,7 +702,7 @@ async function readAll(cfg: ProxmoxConfig): Promise<Read> {
   );
   const read = asked.flatMap((node, i) => (backupsR[i].status === "fulfilled" ? [{ node, tasks: backupsR[i].value }] : []));
   const { backups, cut } = mapProxmoxBackups(read, names, backupsFrom);
-  const backupsCut = [...new Set([...read.filter((r) => Array.isArray(r.tasks) && r.tasks.length >= PROXMOX_BACKUP_LIMIT).map((r) => r.node), ...cut])];
+  const backupsCut = [...new Set([...read.filter((r) => cutIntoDay(r.tasks, backupsFrom)).map((r) => r.node), ...cut])];
 
   const unread: string[] = [];
   const refused: Partial<Record<ProxmoxPart, string>> = {};
