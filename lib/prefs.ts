@@ -149,10 +149,6 @@ export function loadFavorites(): string[] {
 
 export function saveFavorites(ids: string[]): void {
   if (typeof window === "undefined") return;
-  // What the page was marked with when it loaded (PINS_SCRIPT, below) goes
-  // on being so as apps are pinned and unpinned: whether or not they could
-  // be kept, they're what this page shows.
-  if (typeof document !== "undefined") document.documentElement.setAttribute(PINS_MARK, ids.length > 0 ? "some" : "none");
   try {
     window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(ids));
   } catch {
@@ -160,19 +156,30 @@ export function saveFavorites(ids: string[]): void {
   }
 }
 
-// Whether this browser has anything pinned, marked on <html> (data-pins:
-// "some" or "none") by a line of script ahead of the page, as the theme is:
-// the server can't know, and the page's own script reads the favorites only
-// after the first the screen shows. A kiosk's ambient view draws the room
-// for its favorites, or for the line that says how to have some, by it
-// (#904: the room came with them, and moved the panels over it). "some"
-// only for a list with something in it, as loadFavorites reads it: anything
-// else kept there, or storage that's refused, is nothing pinned. Plain
-// script, for an old tablet too, and it leaves no name behind it.
-export const PINS_MARK = "data-pins";
-export const PINS_SCRIPT =
-  `(function(){var p;try{p=JSON.parse(localStorage.getItem(${JSON.stringify(FAVORITES_KEY)})||"[]")}catch(e){}` +
-  `document.documentElement.setAttribute(${JSON.stringify(PINS_MARK)},Array.isArray(p)&&p.some(function(x){return typeof x==="string"})?"some":"none")})()`;
+// Whether this browser has pinned any of the apps a board's ambient view
+// offers, marked on the view (data-ambient-pins: "some" or "none") by a
+// line of script at its start, as the theme is marked: the server can't
+// know, and the page's own script reads the favorites only after the first
+// the screen shows. The view draws the room for its favorites by it (#904:
+// the room came with them, and moved the panels over it), and a bare
+// board's clock gives that room back by it; by this board's pins, not any
+// (the review of #819: on a tablet with other boards' apps pinned and none
+// of this one's, the clock kept their room, over an empty band). "some"
+// only for a list with one of them in it, as loadFavorites reads it:
+// anything else kept there, or storage that's refused, is nothing pinned.
+// Plain script, for an old tablet too, and it leaves no name behind it.
+// It runs only from the server's page: React doesn't run a script it
+// renders, and the view marks itself once it has read the favorites.
+export const PINS_MARK = "data-ambient-pins";
+export function pinsScript(offered: readonly string[]): string {
+  // Ids from the config, kept from ending the script early.
+  const ids = JSON.stringify(offered).replace(/</g, "\\u003c");
+  return (
+    `(function(){var s=document.currentScript,e=s&&s.parentElement,o=${ids},p;` +
+    `try{p=JSON.parse(localStorage.getItem(${JSON.stringify(FAVORITES_KEY)})||"[]")}catch(x){}` +
+    `if(e)e.setAttribute(${JSON.stringify(PINS_MARK)},Array.isArray(p)&&p.some(function(i){return typeof i==="string"&&o.indexOf(i)>=0})?"some":"none")})()`
+  );
+}
 
 // --- Your dashboard (#643) ---
 // A signed-in member's own changes to the dashboard, which only they see:

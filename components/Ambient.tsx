@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { useLocalePrefs, useMyDashboard } from "./PrefsProvider";
+import { useFavorites, useLocalePrefs, useMyDashboard } from "./PrefsProvider";
+import { pinsScript } from "@/lib/prefs";
 import { useActiveIncidents, useStatuses } from "./StatusProvider";
 import { useLiveForecast } from "./useLiveWeather";
 import Foot, { offeredApps } from "./ambient/Favorites";
@@ -127,7 +128,8 @@ function read(data: AmbientData, forecast: AmbientForecast | null, now: number, 
   return { days, daily, busy, reading, hasWeek, quiet, coming, filled, leaving, staying, stage, bare, layout };
 }
 
-export default function Ambient(props: { data: AmbientData; apps: AppItem[] }) {
+// `nonce`: the page's script nonce, for the line that marks what's pinned.
+export default function Ambient(props: { data: AmbientData; apps: AppItem[]; nonce?: string }) {
   // One clock for everything on the view that takes turns, and one hold for
   // all of it. The view reads it too: how it's laid out changes at a turn.
   return (
@@ -137,10 +139,11 @@ export default function Ambient(props: { data: AmbientData; apps: AppItem[] }) {
   );
 }
 
-function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
+function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[]; nonce?: string }) {
   const { timezone } = useLocalePrefs();
   // What this person hid is no favorite to offer, and takes no room (#1056).
   const { hiddenApps } = useMyDashboard();
+  const { favorites, loaded } = useFavorites();
   const minute = useMinute(latest.now);
   const { time, period } = clockParts(minute, timezone);
   const date = formatInZone(new Date(minute), timezone, { weekday: "long", month: "long", day: "numeric" });
@@ -240,10 +243,17 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
   // can't be read (which is set by the clock's size there, #905: it was
   // small print under a clock a third of the screen tall).
   // The favorites' share (--amb-pins-rest) is the stylesheet's to give
-  // back where the page is marked as having nothing pinned: the foot then
-  // draws nothing of them (#819: it used to say how to pin some), and the
-  // mark is there before the clock is first drawn, so it never resizes.
-  const offers = offeredApps(apps, data.favorites, data.favoriteIds, hiddenApps).length > 0;
+  // back where the view is marked as having none of this board's pinned:
+  // the foot then draws nothing of them (#819: it used to say how to pin
+  // some), and the mark is there before the clock is first drawn, so it
+  // never resizes. The line of script at the view's start marks it on a
+  // page that was loaded; once the favorites are read, the view does.
+  const offered = offeredApps(apps, data.favorites, data.favoriteIds, hiddenApps);
+  const offers = offered.length > 0;
+  const pinned = offered.some((a) => favorites.includes(a.id));
+  // What the line marks by: before what this person hid is read, as the
+  // server drew it.
+  const marking = pinsScript(offeredApps(apps, data.favorites, data.favoriteIds).map((a) => a.id));
   const sizing = bare
     ? ({
         "--amb-beside": parts.length,
@@ -260,9 +270,14 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
       // Measured, with its fonts in: the stage and the foot are shown from
       // now (the stylesheet keeps them out of sight until then).
       data-ambient-ready={ready ? "" : undefined}
+      // The script below sets it before the page is drawn; the view keeps
+      // it once it knows.
+      data-ambient-pins={loaded ? (pinned ? "some" : "none") : undefined}
+      suppressHydrationWarning
       style={sizing}
       className="ambient flex min-h-dvh flex-col gap-[var(--amb-gap)] p-[4vmin] wall:h-dvh wall:min-h-0 wall:p-[3vmin]"
     >
+      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: marking }} />
       <header className={`flex flex-col gap-y-[1.5vmin] ${stage ? "" : "flex-1 justify-center"}`}>
         <div className={`flex flex-wrap items-center gap-x-[calc(4*var(--amb-u))] gap-y-[2.5vmin] ${rows.all}`}>
           <div className={rows.first}>

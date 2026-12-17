@@ -6,13 +6,13 @@ import { StatusProvider } from "@/components/StatusProvider";
 import { EditModeProvider } from "@/components/EditMode";
 import { resolveLayout, smallScreenTopGap } from "@/lib/layout";
 import { readConfigAs, readPublicConfig, type PublicConfig } from "@/lib/api-auth";
-import { emptyNote } from "@/lib/visibility";
+import { emptyNote, visibleTo } from "@/lib/visibility";
 import { homeBoard, navPages, pickBoard } from "@/lib/nav";
 import { dashboardOf } from "@/lib/account-prefs";
 import { MY_BOARD_HREF, MY_BOARD_ID, MY_BOARD_NAME, myBoardChoices, myBoardSections } from "@/lib/my-board";
 import { boardLayoutSchema, boardName, monitoredApps, type Board } from "@/lib/schema";
 import { loadHomeData } from "@/lib/widgets/load";
-import { loadAmbient } from "@/lib/widgets/ambient-load";
+import { ambientOffered, loadAmbient } from "@/lib/widgets/ambient-load";
 import { rowsFor } from "@/lib/board-rows";
 import { boardDefaultTheme } from "@/lib/board-theme";
 import { packKey, resolveThemeGallery } from "@/lib/theme";
@@ -146,7 +146,7 @@ export default async function BoardPage({
           <main id="main-content" tabIndex={-1}>
             <h1 className="sr-only">{boardName(board)}</h1>
             <BoardTheme theme={boardTheme} />
-            <Ambient data={ambient} apps={apps} />
+            <Ambient data={ambient} apps={apps} nonce={nonce} />
           </main>
         </Kiosk>
       </StatusProvider>
@@ -183,7 +183,14 @@ export default async function BoardPage({
       )}
       {/* The way back, on a browser that showed this board as its wall
           screen (#819). */}
-      {!kiosk && !viewing && !mine && <WallScreen here={here} signedOut={!viewer && !isAdmin} pins={board.kiosk === "ambient" && widgets.some((w) => !w.hidden && (w.type === "favorites" || w.type === "apps"))} />}
+      {!kiosk && !viewing && !mine && (
+        <WallScreen
+          here={here}
+          signedOut={!viewer && !isAdmin}
+          // What the wall screen offers to pin, as a visitor sees it there.
+          offered={board.kiosk === "ambient" ? ambientOffered(widgets, config.widgets, visibleTo(apps, null)) : []}
+        />
+      )}
       {/* On the admin's home page until its Got it (#761); not while a
           setup is waiting again, where it said the dashboard was ready
           over a line saying setup wasn't finished (#910). */}

@@ -1600,9 +1600,10 @@ html[data-kiosk] .skip-link:focus {
   --amb-dot: clamp(9px, 1.3vmin, 14px);
   --amb-dot-gap: clamp(6px, 0.9vmin, 10px);
 }
-/* What's pinned is the tablet's own to know: a line of script ahead of the
-   page marks it (PINS_SCRIPT, lib/prefs.ts). */
-html[data-pins="none"] .ambient {
+/* What's pinned is the tablet's own to know: a line of script at the
+   view's start marks it, of the apps this board offers (pinsScript,
+   lib/prefs.ts). */
+.ambient[data-ambient-pins="none"] {
   --amb-foot-room: var(--amb-hold);
   /* On a board that's the clock alone, what --amb-rest kept for the
      favorites is the clock's again (components/Ambient.tsx). */

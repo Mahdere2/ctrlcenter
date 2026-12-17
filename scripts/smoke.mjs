@@ -2611,7 +2611,10 @@ async function ambientPhase(run) {
             if (!drawn.reading) throw new Error("the page waited for its slow calendar");
           }
           const ctx = await browser.newContext({ viewport: { width, height }, timezoneId: DAY_ZONE });
-          if (pinned) await ctx.addInitScript((ids) => localStorage.setItem("ctrlcenter:favorites", JSON.stringify(ids)), pins);
+          // Unpinned, it has an app pinned that this board doesn't offer,
+          // as another board's would be (the review of #819: by any pin,
+          // the view kept the favorites' room over an empty band).
+          await ctx.addInitScript((ids) => localStorage.setItem("ctrlcenter:favorites", JSON.stringify(ids)), pinned ? pins : ["an-app-of-another-board"]);
           const page = await ctx.newPage();
           try {
             await page.goto(`${base}/b/hall-late?kiosk`);
@@ -2628,8 +2631,8 @@ async function ambientPhase(run) {
             if (!pinned) {
               // The foot has the Hold button's room, not a row of
               // favorites' (#819: nor a line on how to pin some).
-              const marked = await page.evaluate(() => document.documentElement.getAttribute("data-pins"));
-              if (marked !== "none") failures.push(`${where}: a tablet with nothing pinned is marked "${marked}" before the page is drawn`);
+              const marked = await page.evaluate(() => document.querySelector(".ambient")?.getAttribute("data-ambient-pins"));
+              if (marked !== "none") failures.push(`${where}: a tablet with none of this board's apps pinned is marked "${marked}"`);
               if (read.foot[1] > 0.08 * height) failures.push(`${where}: the foot keeps ${read.foot[1]}px with nothing pinned`);
             }
             // On its side the most a week could take was over half the

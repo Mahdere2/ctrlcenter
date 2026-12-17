@@ -32,6 +32,7 @@ import {
   tileNumber,
   type AmbientCountdown,
   type AmbientData,
+  type AmbientParts,
   type AmbientNumber,
   type AmbientPanel,
 } from "../ambient";
@@ -116,6 +117,29 @@ function calendarReading(pending: number, of: number): string | null {
   if (pending === 0) return null;
   if (pending === of) return of === 1 ? "the calendar" : "the calendars";
   return pending === 1 ? "one of the calendars" : `${pending} of the calendars`;
+}
+
+// The apps the favorites may be where they stand in for the board's apps
+// cards: those cards' apps. Null where the board has the favorites row, or
+// neither.
+function standInIds(parts: AmbientParts, instances: readonly WidgetInstance[], apps: readonly AppItem[]): string[] | null {
+  if (!parts.favorites || !parts.standIn) return null;
+  const cards = instances.filter((w): w is InstanceOf<"apps"> => w.type === "apps" && parts.standIn!.includes(w.id));
+  return apps.filter((a) => cards.some((w) => appMatches(a, w.filter))).map((a) => a.id);
+}
+
+// The apps a board's ambient view offers to pin, before any this person
+// hid (components/ambient/Favorites.tsx, offeredApps): the board's own
+// with its favorites row, those of its apps cards where the favorites
+// stand in for them, none with neither. For the board to say how to pin
+// one, on a tablet with none of them pinned (WallScreen, #819).
+export function ambientOffered(rows: Parameters<typeof ambientParts>[0], instances: readonly WidgetInstance[], apps: readonly AppItem[]): string[] {
+  const parts = ambientParts(rows);
+  if (!parts.favorites) return [];
+  const among = standInIds(parts, instances, apps);
+  return boardApps([...apps])
+    .filter((a) => among === null || among.includes(a.id))
+    .map((a) => a.id);
 }
 
 export async function loadAmbient({
@@ -282,8 +306,7 @@ export async function loadAmbient({
 
   // Where favorites stand in for the board's apps cards, only the apps
   // those cards show are offered.
-  const standIn = parts.favorites && parts.standIn ? of("apps", parts.standIn) : null;
-  const favoriteIds = standIn ? apps.filter((a) => standIn.some((w) => appMatches(a, w.filter))).map((a) => a.id) : null;
+  const favoriteIds = standInIds(parts, instances, apps);
   // A favorite can say it's down only where one of the apps it could be is
   // checked: else the page would poll status for nothing it can show (#903).
   const markable =

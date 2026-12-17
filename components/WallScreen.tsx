@@ -5,7 +5,7 @@ import { buttonClasses } from "@/lib/buttons";
 import { RETURN_MS, WALL_KEY } from "@/lib/kiosk";
 import { useCustomize } from "./Customize";
 import { useEditMode } from "./EditMode";
-import { useFavorites } from "./PrefsProvider";
+import { useFavorites, useMyDashboard } from "./PrefsProvider";
 
 // The way back to the wall screen (#819), on the board a browser last showed
 // as one (Kiosk remembers it): someone who left it by holding a corner, by
@@ -18,13 +18,17 @@ import { useFavorites } from "./PrefsProvider";
 // the board is being edited or customized, which a jump away would undo;
 // and not where the page is out of sight, a tab behind others.
 //
-// `pins`: the wall screen shows the favorites pinned on this browser. With
-// none pinned, how to have some is said here, where it can be done, rather
-// than on the wall to the household every day (it said "Pin apps as
-// favorites on this tablet to open them from here", #892).
-export default function WallScreen({ here, pins, signedOut }: { here: string; pins: boolean; signedOut: boolean }) {
+// `offered`: the apps the wall screen offers to pin, whose favorites it
+// shows. With none of them pinned, how to have some is said here, where it
+// can be done, rather than on the wall to the household every day (it said
+// "Pin apps as favorites on this tablet to open them from here", #892):
+// on a tablet with other boards' pinned too (the review of #819).
+export default function WallScreen({ here, offered, signedOut }: { here: string; offered: readonly string[]; signedOut: boolean }) {
   const [wall, setWall] = useState(false);
   const { favorites, loaded } = useFavorites();
+  const { hiddenApps } = useMyDashboard();
+  const offers = offered.filter((id) => !hiddenApps.has(id));
+  const pinned = favorites.some((id) => offers.includes(id));
   const { editing } = useEditMode();
   const { on: customizing } = useCustomize();
   const href = `${here}?kiosk`;
@@ -81,7 +85,7 @@ export default function WallScreen({ here, pins, signedOut }: { here: string; pi
         <p className="text-sm font-semibold text-ink-90">This screen is a wall screen.</p>
         <p className="mt-0.5 text-sm text-ink-60">
           {signedOut && <>It goes back to the wall screen after {minutes} minutes untouched.</>}
-          {pins && loaded && favorites.length === 0 && (
+          {offers.length > 0 && loaded && !pinned && (
             <>
               {" "}
               To open apps from there, pin them on this screen: on a board with apps, Menu, then Customize, then each app&apos;s star.

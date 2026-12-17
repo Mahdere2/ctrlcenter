@@ -25,7 +25,7 @@ vi.mock("./Icon", () => ({ default: () => null }));
 const { default: Ambient } = await import("./Ambient");
 const { TICK_MS, HOLD_MS, READY_MS, FONTS_MOST_MS, pageAt, weekCrowded } = await import("./ambient/turns");
 const { SETTLE_MS, SETTLE_MOST_MS } = await import("./ambient/Favorites");
-const { FAVORITES_KEY, PINS_SCRIPT, saveFavorites } = await import("@/lib/prefs");
+const { FAVORITES_KEY, pinsScript } = await import("@/lib/prefs");
 
 // Saturday, December 5, 2026, 10:00 AM in Chicago.
 const NOW = Date.parse("2026-12-05T16:00:00Z");
@@ -1653,11 +1653,17 @@ describe("Ambient: nothing moves when what's slow arrives (#904)", () => {
   });
 
   // The server can't know what a tablet has pinned, and the page's script
-  // reads it after the first the screen shows: a line of script ahead of
-  // the page says which room the foot starts with.
-  it("marks the page with whether anything is pinned, before it's drawn", () => {
-    const run = () => new Function(PINS_SCRIPT)();
-    const marked = () => document.documentElement.getAttribute("data-pins");
+  // reads it after the first the screen shows: a line of script at the
+  // view's start says which room the foot starts with, by this board's
+  // apps (the review of #819: by any pin, a tablet with another board's
+  // pinned kept the favorites' room on this one, over an empty band).
+  it("marks the view with whether any of this board's apps is pinned, before it's drawn", () => {
+    const view = document.createElement("div");
+    const line = document.createElement("script");
+    view.append(line);
+    Object.defineProperty(document, "currentScript", { value: line, configurable: true });
+    const run = () => new Function(pinsScript(["plex", "nas", "a</script><b>"]))();
+    const marked = () => view.getAttribute("data-ambient-pins");
     try {
       localStorage.removeItem(FAVORITES_KEY);
       run();
@@ -1668,39 +1674,53 @@ describe("Ambient: nothing moves when what's slow arrives (#904)", () => {
       localStorage.setItem(FAVORITES_KEY, '["plex"]');
       run();
       expect(marked()).toBe("some");
+      // Another board's apps pinned, and none of this one's.
+      localStorage.setItem(FAVORITES_KEY, '["grafana"]');
+      run();
+      expect(marked()).toBe("none");
+      localStorage.setItem(FAVORITES_KEY, '["grafana","a</script><b>"]');
+      run();
+      expect(marked()).toBe("some");
       // The review of #904: anything with a length counted as pinned. What
       // isn't a list of ids is nothing pinned, as the page itself reads it,
       // and breaks nothing.
       for (const junk of ["{not json", '"plex"', '{"length":2}', "7", "[5,null]", "null"]) {
-        document.documentElement.removeAttribute("data-pins");
+        view.removeAttribute("data-ambient-pins");
         localStorage.setItem(FAVORITES_KEY, junk);
         run();
         expect([junk, marked()]).toEqual([junk, "none"]);
       }
-      // It leaves no name behind it.
+      // It leaves no name behind it, and can't end the page's script early.
       expect("p" in globalThis).toBe(false);
+      expect(pinsScript(["a</script><b>"])).not.toContain("</script>");
     } finally {
       localStorage.removeItem(FAVORITES_KEY);
-      document.documentElement.removeAttribute("data-pins");
+      Object.defineProperty(document, "currentScript", { value: null, configurable: true });
     }
   });
 
   // The review of #904: the mark was made when the page loaded and never
   // again, so the ambient view come to from another page, after pinning or
-  // unpinning there, kept the wrong room.
-  it("keeps the mark as apps are pinned and unpinned", () => {
-    const marked = () => document.documentElement.getAttribute("data-pins");
-    try {
-      saveFavorites(["plex"]);
-      expect(marked()).toBe("some");
-      saveFavorites([]);
-      expect(marked()).toBe("none");
-      saveFavorites(["plex", "nas"]);
-      expect(marked()).toBe("some");
-    } finally {
-      localStorage.removeItem(FAVORITES_KEY);
-      document.documentElement.removeAttribute("data-pins");
-    }
+  // unpinning there, kept the wrong room. The view marks itself once it
+  // has read the favorites, by this board's.
+  it("keeps the mark as this board's apps are pinned and unpinned", () => {
+    const marked = () => document.querySelector(".ambient")!.getAttribute("data-ambient-pins");
+    prefs.favorites = ["plex"];
+    const { rerender } = render(<Ambient data={data()} apps={APPS} />);
+    expect(marked()).toBe("some");
+    prefs.favorites = ["grafana"];
+    rerender(<Ambient data={data()} apps={APPS} />);
+    expect(marked()).toBe("none");
+    prefs.favorites = [];
+    rerender(<Ambient data={data()} apps={APPS} />);
+    expect(marked()).toBe("none");
+    // Not before it has read them: the line of script's mark stands.
+    prefs.loaded = false;
+    cleanup();
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(marked()).toBeNull();
+    prefs.loaded = true;
+    prefs.favorites = ["plex", "gone", "nas"];
   });
 
   it("draws the foot as it will stay where what's pinned is known from the start", async () => {
