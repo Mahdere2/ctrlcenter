@@ -238,8 +238,16 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
   // can't be read (which is set by the clock's size there, #905: it was
   // small print under a clock a third of the screen tall).
   const offers = offeredApps(apps, data.favorites, data.favoriteIds, hiddenApps).length > 0;
+  // The favorites' share (--amb-pins-rest) is the stylesheet's to give
+  // back where the page is marked as having nothing pinned: the foot then
+  // draws nothing of them (#819: it used to say how to pin some), and the
+  // mark is there before the clock is first drawn, so it never resizes.
   const sizing = bare
-    ? ({ "--amb-beside": parts.length, "--amb-rest": (parts.length > 0 ? 22 : 0) + (offers ? 19 : 0) + 8 * data.troubles.length } as CSSProperties)
+    ? ({
+        "--amb-beside": parts.length,
+        "--amb-rest": (parts.length > 0 ? 22 : 0) + (offers ? 19 : 0) + 8 * data.troubles.length,
+        "--amb-pins-rest": offers ? 19 : 0,
+      } as CSSProperties)
     : undefined;
 
   return (
@@ -332,7 +340,6 @@ function View({ data: latest, apps }: { data: AmbientData; apps: AppItem[] }) {
         apps={apps}
         favorites={data.favorites}
         among={data.favoriteIds}
-        leftOut={data.leftOut}
         marks={data.appStatus}
         // Panels mostly take turns, and what's still being read may yet: a
         // calendar or a feed that has never answered, whose place says so.

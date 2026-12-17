@@ -20,6 +20,7 @@ import BoardTheme from "@/components/BoardTheme";
 import SiteBar from "@/components/site-bar/SiteBar";
 import { CustomizeProvider } from "@/components/Customize";
 import Kiosk from "@/components/Kiosk";
+import WallScreen from "@/components/WallScreen";
 import Ambient from "@/components/Ambient";
 import SetupDone from "@/components/SetupDone";
 import Link from "next/link";
@@ -175,6 +176,9 @@ export default async function BoardPage({
       className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-12 px-6 pt-[var(--top-gap)] pb-24 sm:px-10 lg:pt-[var(--top-gap-lg)]"
     >
       {!hasGreeting && <h1 className="sr-only">{boardName(board)}</h1>}
+      {/* The way back, on a browser that showed this board as its wall
+          screen (#819). */}
+      {!kiosk && !viewing && !mine && <WallScreen here={here} signedOut={!viewer && !isAdmin} pins={board.kiosk === "ambient" && widgets.some((w) => !w.hidden && (w.type === "favorites" || w.type === "apps"))} />}
       {/* On the admin's home page until its Got it (#761); not while a
           setup is waiting again, where it said the dashboard was ready
           over a line saying setup wasn't finished (#910). */}

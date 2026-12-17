@@ -106,6 +106,17 @@ here.
 
 ### Fixed
 
+- **Holding the wall screen's Hold button no longer leaves it.** The button
+  stood in the corner that a three-second hold leaves the kiosk by, so
+  holding it left the wall screen. It, and the favorites beside it, now
+  keep clear of every corner. A screen reader hears one way out, "Leave
+  the wall screen: hold for three seconds", where it heard four. (#819)
+- **A way back to the wall screen.** Once someone has left a tablet's wall
+  screen by holding a corner, its board says so and offers **Back to the
+  wall screen**. With nobody signed in on the tablet, it goes back by itself
+  after ten minutes untouched. **Forget the wall screen** stops it. The line
+  on how to pin favorites has moved there too, from the foot of the wall
+  screen, where the family read it every day and couldn't act on it. (#819)
 - **An app's status page shows the household what it is, not its
   address**: a member or visitor read "Backups · 127.0.0.1:9" under an
   app's name, which meant nothing to them. They now see its description

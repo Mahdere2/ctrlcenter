@@ -1525,12 +1525,11 @@ html[data-kiosk] .skip-link:focus {
    lines, the most the foot may need (#904: with a line of name each, a
    longer one pushed the panels up when the favorites came). The foot's
    room from the first the screen shows (--amb-foot-room) is that row, or
-   on a tablet with nothing pinned the room of the line that says how to
-   have some: two lines of it, or the Hold button beside it (--amb-hold is
-   that button's height). Then how much of the stage a week with something
+   on a tablet with nothing pinned the Hold button's (--amb-hold is that
+   button's height): the line that said how to pin some is the board's to
+   say now, where the pinning is done (#819). Then how much of the stage a week with something
    on has at the least where it shares it, on a tablet on its side
-   (--amb-week-share); a favorite's name and the line about pinning, at a
-   size to read from a step away (#905: 13px on a small tablet); and a dot
+   (--amb-week-share); a favorite's name, at a size to read from a step away (#905: 13px on a small tablet); and a dot
    of the rows that say which page is on, with the gap between two. */
 .ambient {
   --amb-gap: 2.5vmin;
@@ -1552,8 +1551,6 @@ html[data-kiosk] .skip-link:focus {
   --amb-fav-name: clamp(0.95rem, 2.1vmin, 1.3rem);
   --amb-fav-row: calc(0.5rem + var(--amb-fav-icon) + 0.8vmin + 2.5 * var(--amb-fav-name));
   --amb-hold: clamp(3rem, 7vmin, 4.5rem);
-  --amb-hint: clamp(1.05rem, 2.5vmin, 1.6rem);
-  --amb-hint-row: max(var(--amb-hold), 2.75 * var(--amb-hint));
   --amb-foot-room: var(--amb-fav-row);
   --amb-dot: clamp(9px, 1.3vmin, 14px);
   --amb-dot-gap: clamp(6px, 0.9vmin, 10px);
@@ -1561,7 +1558,10 @@ html[data-kiosk] .skip-link:focus {
 /* What's pinned is the tablet's own to know: a line of script ahead of the
    page marks it (PINS_SCRIPT, lib/prefs.ts). */
 html[data-pins="none"] .ambient {
-  --amb-foot-room: var(--amb-hint-row);
+  --amb-foot-room: var(--amb-hold);
+  /* On a board that's the clock alone, what --amb-rest kept for the
+     favorites is the clock's again (components/Ambient.tsx). */
+  --amb-unpinned: var(--amb-pins-rest, 0);
 }
 @media (min-aspect-ratio: 5/4) {
   .ambient {
@@ -1606,7 +1606,7 @@ html[data-pins="none"] .ambient {
   --amb-cu: max(var(--amb-u), min(calc(var(--amb-clock-room) / 46), var(--amb-clock-most)));
 }
 .ambient[data-ambient-bare="clock"] {
-  --amb-clock-most: min(3vmin, calc((100vh - 8vmin - var(--amb-rest, 0) * 1vmin) / 24.5));
+  --amb-clock-most: min(3vmin, calc((100vh - 8vmin - (var(--amb-rest, 0) - var(--amb-unpinned, 0)) * 1vmin) / 24.5));
 }
 @media (min-width: 768px) and (min-height: 480px) {
   .ambient[data-ambient-bare] {

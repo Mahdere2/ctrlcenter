@@ -39,21 +39,10 @@ export function offeredApps(apps: AppItem[], shown: boolean, among?: string[], h
   return boardApps(apps).filter((a) => (allowed === null || allowed.has(a.id)) && !hidden.has(a.id));
 }
 
-// What the view says on a tablet with nothing pinned (#892: a fresh one
-// dropped the board's apps and bookmarks with nothing on screen saying
-// why): what it leaves out, and how to have the apps.
-function hint(leftOut: readonly ("apps" | "bookmarks")[], own: boolean): string {
-  const apps = leftOut.includes("apps");
-  const bookmarks = leftOut.includes("bookmarks");
-  const what = apps && bookmarks ? "Apps and bookmarks aren't" : apps ? "Apps aren't" : bookmarks ? "Bookmarks aren't" : null;
-  return `${what ? `${what} drawn on this view. ` : ""}Pin ${own ? "this board's apps" : "apps"} as favorites on this tablet to open them from here.`;
-}
-
 export default function Foot({
   apps,
   favorites: shown,
   among,
-  leftOut = [],
   marks = false,
   mayTurn = false,
   reading = false,
@@ -64,7 +53,6 @@ export default function Foot({
   // Where they stand in for the board's apps cards, the apps those cards
   // show: no other is offered.
   among?: string[];
-  leftOut?: readonly ("apps" | "bookmarks")[];
   // Status checks are on: one that's down says so.
   marks?: boolean;
   // The board has what mostly takes turns (panels), so there'll likely be
@@ -144,7 +132,9 @@ export default function Foot({
       // its width.
       const gaps = el.querySelector("[data-ambient-balance]") ? 2 : 1;
       const taken = beside.current && beside.current.offsetWidth > 0 ? beside.current.offsetWidth + gaps * gap : 0;
-      setMost(least > 0 ? Math.max(1, Math.floor((el.clientWidth - taken + gap) / (least + gap))) : 0);
+      const style = getComputedStyle(el);
+      const width = el.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      setMost(least > 0 ? Math.max(1, Math.floor((width - taken + gap) / (least + gap))) : 0);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -216,25 +206,22 @@ export default function Foot({
   const [known] = useState(loaded);
   const settled = known || ticked || still;
   // On a page that was loaded, what's pinned is read from this browser
-  // after the first render. Until then it isn't known that nothing is, so
-  // nothing is said of it (the hint was drawn on every kiosk, then swapped
-  // for its favorites). Where there are apps to pin, the foot starts with
-  // the room of what will stand in it (--amb-foot-room, which the page is
-  // marked for before it's drawn): a row of favorites whose names take two
-  // lines, the most they may need, or, on a tablet with nothing pinned, the
-  // hint's own. They stand at the foot of it, so they're where they'll stay
+  // after the first render. Until then the foot starts with the room of
+  // what will stand in it (--amb-foot-room, which the page is marked for
+  // before it's drawn): a row of favorites whose names take two lines, the
+  // most they may need, or on a tablet with nothing pinned, the Hold
+  // button's. They stand at the foot of it, so they're where they'll stay
   // when it closes up to them once settled: the room over them goes to the
-  // stage. The hint keeps its two lines' room, whether it runs to them or
-  // not.
-  const say = loaded && !some && offers ? hint(leftOut, among !== undefined) : null;
-  // The mark can't tell whose the favorites are. On a tablet with other
-  // boards' pinned and none of this one's, the page was drawn with a row's
-  // room and has the hint to stand in it: in the middle of it, and there it
-  // stays, so nothing moves for the mark having been wrong. It's where this
-  // board's favorites will stand once one is pinned.
-  const others = say !== null && !known && favorites.length > 0;
-  const room = !settled || others ? "wall:min-h-[var(--amb-foot-room)]" : say ? "wall:min-h-[var(--amb-hint-row)]" : "";
-  if (!offers && !holdRoom) return null;
+  // stage.
+  // With none of this board's pinned, the foot is the Hold button alone,
+  // as on a board with no apps to pin. It used to say "Pin apps as
+  // favorites on this tablet to open them from here" (#892), which the
+  // household read every day and couldn't act on there (#819): the board
+  // itself says it, where the pinning is done (WallScreen).
+  const none = loaded && !some;
+  const row = offers && !none;
+  const room = settled ? "" : "wall:min-h-[var(--amb-foot-room)]";
+  if (!row && !holdRoom) return null;
   return (
     <div
       ref={foot}
@@ -242,11 +229,18 @@ export default function Foot({
       // Alone, the Hold button sits in the page's own margin, clear of the
       // stage and of the screen's edge (#892: it touched the panels, four
       // pixels from the edge), and only on a wall, where things turn.
-      className={`mt-auto flex-col ${others ? "justify-center" : "justify-end"} ${offers ? `flex ${room}` : "hidden wall:-mb-[1vmin] wall:flex wall:min-h-[var(--amb-hold)] wall:justify-center"}`}
+      // Beside the favorites it stands clear of the kiosk's corners, as
+      // they do (--kiosk-clear, components/Kiosk.tsx): a hold on it there
+      // was a hold in the corner, and left the wall screen (#819).
+      // With apps to pin and none pinned, it keeps to the room it started
+      // with (the Hold button's, where the page was marked as having none).
+      className={`mt-auto flex-col justify-end wall:px-[max(0px,calc(var(--kiosk-clear,0px)-3vmin))] ${
+        row ? `flex ${room}` : `hidden wall:flex wall:min-h-[var(--amb-hold)] wall:justify-center ${offers ? "" : "wall:-mb-[1vmin]"}`
+      }`}
     >
       <div className={`relative flex justify-center gap-x-[var(--amb-fav-gap)] ${some ? "items-start" : "items-center"}`}>
         <span ref={ruler} aria-hidden className="pointer-events-none invisible absolute ml-[var(--amb-fav-gap)] hidden h-0 w-[var(--amb-fav-least)] wall:block" />
-        {offers && holdRoom && (
+        {row && holdRoom && (
           // As much room as the Hold button, at the other end while there's
           // room for it: the row stays in the middle of the screen.
           <div aria-hidden data-ambient-balance className="invisible hidden min-w-0 shrink-[999] overflow-hidden wall:block">
@@ -317,9 +311,6 @@ export default function Foot({
             </span>
           </nav>
         )}
-        {/* On one line wherever the screen is wide enough for it (#905: it
-            wrapped on a screen with room to spare). */}
-        {say && <p className="min-w-0 text-center text-[length:var(--amb-hint)] leading-snug text-balance text-ink-70">{say}</p>}
         {holdRoom && (
           // Level with the icons, not with their names. Its place is kept,
           // unseen, until something turns.

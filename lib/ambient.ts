@@ -279,8 +279,6 @@ export type AmbientData = {
   favoriteIds?: string[];
   // Status checks are on, so a favorite that's down can say so (#892).
   appStatus?: boolean;
-  // The cards for pressing the board has and the view leaves out.
-  leftOut?: ("apps" | "bookmarks")[];
 };
 
 // Days between two ISO dates, by the calendar (no zone, no daylight saving).

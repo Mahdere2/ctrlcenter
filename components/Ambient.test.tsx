@@ -1000,20 +1000,14 @@ describe("Ambient: favorites", () => {
     expect(links.map((a) => a.textContent)).toEqual(["Old NAS"]);
   });
 
-  // #892: a fresh tablet dropped the board's apps and bookmarks with
-  // nothing on screen saying why.
-  it("says how to have them when none are pinned, and what the view leaves out", () => {
+  // #892 said how to have them on a fresh tablet; #819: the household
+  // read that every day, and couldn't act on it there. The board says it,
+  // where the pinning is done (WallScreen).
+  it("says nothing of pinning on the wall when none are pinned", () => {
     prefs.favorites = [];
     try {
-      const { unmount } = render(<Ambient data={data()} apps={APPS} />);
+      render(<Ambient data={data({ favoriteIds: ["nas", "ha"] })} apps={APPS} />);
       expect(screen.queryByRole("navigation", { name: "Favorites" })).toBeNull();
-      expect(screen.getByText("Pin apps as favorites on this tablet to open them from here.")).toBeTruthy();
-      unmount();
-      const stoodIn = render(<Ambient data={data({ favoriteIds: ["nas", "ha"], leftOut: ["apps", "bookmarks"] })} apps={APPS} />);
-      expect(screen.getByText("Apps and bookmarks aren't drawn on this view. Pin this board's apps as favorites on this tablet to open them from here.")).toBeTruthy();
-      stoodIn.unmount();
-      // A board with no favorites to show says nothing of them.
-      render(<Ambient data={data({ favorites: false })} apps={APPS} />);
       expect(screen.queryByText(/Pin /)).toBeNull();
     } finally {
       prefs.favorites = ["plex", "gone", "nas"];
@@ -1530,27 +1524,26 @@ describe("Ambient: nothing moves when what's slow arrives (#904)", () => {
     prefs.favorites = ["plex", "gone", "nas"];
     prefs.loaded = true;
   });
+  const PINNED = ["plex", "nas"];
 
-  it("stands the hint in the room the foot starts with, and keeps the hint's own once the page is set", async () => {
+  it("stands the Hold button alone where nothing is pinned, in the room the page was marked for", async () => {
+    // #819: no line about pinning on the wall. Once what's pinned is read,
+    // the foot is the Hold button's room, which a page marked as having
+    // nothing pinned started with (--amb-foot-room is --amb-hold there).
     const { unmount } = load(four(), []);
-    expect(screen.getByText(/^Pin apps as favorites/)).toBeTruthy();
-    expect(foot()!.className).toContain("wall:min-h-[var(--amb-foot-room)]");
-    // A moment after the page is set, before the stage and the foot are
-    // first shown (#905: at the first turn, ten seconds in, where the
-    // panels were seen to grow). Two lines' room, or the Hold button's,
-    // whether it runs to them or not: where the page was marked as having
-    // nothing pinned, the same room it started with.
+    expect(screen.queryByText(/Pin /)).toBeNull();
+    expect(foot()!.className).toContain("wall:min-h-[var(--amb-hold)]");
+    expect(screen.getByRole("button", { name: "Hold what's on show" })).toBeTruthy();
+    await settle();
+    expect(foot()!.className).toContain("wall:min-h-[var(--amb-hold)]");
+    unmount();
+    // With nothing taking turns, nothing is left a moment after the page is
+    // set, before the stage and the foot are first shown.
+    load(three(), []);
+    expect(foot()!.className).toContain("wall:min-h-[var(--amb-hold)]");
     await settle();
     expect(view().hasAttribute("data-ambient-ready")).toBe(false);
-    expect(foot()!.className).not.toContain("--amb-foot-room");
-    expect(foot()!.className).toContain("wall:min-h-[var(--amb-hint-row)]");
-    unmount();
-    // With nothing taking turns, the same.
-    load(three(), []);
-    expect(foot()!.className).toContain("wall:min-h-[var(--amb-foot-room)]");
-    await settle();
-    expect(foot()!.className).not.toContain("--amb-foot-room");
-    expect(foot()!.className).toContain("wall:min-h-[var(--amb-hint-row)]");
+    expect(foot()).toBeNull();
   });
 
   // The review of #904: `late` is so at every refresh while a source keeps
@@ -1559,15 +1552,14 @@ describe("Ambient: nothing moves when what's slow arrives (#904)", () => {
   it("doesn't keep the foot's room for what's only slow, nor for ever for what's still being read", async () => {
     // Slow, and everything has answered before: a moment after the page is
     // set, as on any other.
-    const slow = load(three({ late: true }), []);
+    const slow = load(three({ late: true }), PINNED);
     expect(foot()!.className).toContain("wall:min-h-[var(--amb-foot-room)]");
     await settle();
     expect(foot()!.className).not.toContain("--amb-foot-room");
-    expect(foot()!.className).toContain("wall:min-h-[var(--amb-hint-row)]");
     slow.unmount();
     // A calendar that has never answered may bring something that turns:
     // that's waited for.
-    const pending = load(three(stillRead), []);
+    const pending = load(three(stillRead), PINNED);
     await settle();
     expect(foot()!.className).toContain("wall:min-h-[var(--amb-foot-room)]");
     // Its answer is the end of the wait.
@@ -1577,14 +1569,13 @@ describe("Ambient: nothing moves when what's slow arrives (#904)", () => {
     pending.unmount();
     // So is a feed that hasn't. And one that never answers isn't waited on
     // for good.
-    load(three({ late: true, panels: [{ ...news, items: [], pending: true }, comingUp, note] }), []);
+    load(three({ late: true, panels: [{ ...news, items: [], pending: true }, comingUp, note] }), PINNED);
     await settle();
     expect(foot()!.className).toContain("wall:min-h-[var(--amb-foot-room)]");
     tick(SETTLE_MOST_MS - SETTLE_MS - 1);
     expect(foot()!.className).toContain("wall:min-h-[var(--amb-foot-room)]");
     tick(1);
     expect(foot()!.className).not.toContain("--amb-foot-room");
-    expect(foot()!.className).toContain("wall:min-h-[var(--amb-hint-row)]");
   });
 
   // The server can't know what a tablet has pinned, and the page's script
@@ -1650,38 +1641,26 @@ describe("Ambient: nothing moves when what's slow arrives (#904)", () => {
     pinned.unmount();
     prefs.favorites = [];
     render(<Ambient data={four()} apps={APPS} />);
-    expect(screen.getByText(/^Pin apps as favorites/)).toBeTruthy();
-    expect(foot()!.className).toContain("wall:min-h-[var(--amb-hint-row)]");
+    expect(screen.queryByText(/Pin /)).toBeNull();
+    expect(foot()!.className).toContain("wall:min-h-[var(--amb-hold)]");
     expect(foot()!.className).not.toContain("--amb-foot-room");
     tick(TICK_MS);
-    expect(foot()!.className).toContain("wall:min-h-[var(--amb-hint-row)]");
+    expect(foot()!.className).toContain("wall:min-h-[var(--amb-hold)]");
   });
 
   // The mark can't say whose the favorites are: a tablet with another
   // board's pinned is drawn with a row's room, and has the hint to show.
-  it("stands the hint in the middle of a row's room where what's pinned is another board's, and leaves it there", async () => {
+  it("lets a row's room go once it's read that what's pinned is another board's", async () => {
     for (const given of [four({ favoriteIds: ["ha"] }), three({ favoriteIds: ["ha"] })]) {
       const { unmount } = load(given, ["plex", "nas"]);
-      const hint = screen.getByText(/^Pin this board's apps as favorites/);
       expect(screen.queryByRole("navigation", { name: "Favorites" })).toBeNull();
-      const drawn = foot()!.className;
-      expect(drawn).toContain("wall:min-h-[var(--amb-foot-room)]");
-      expect(drawn).toContain("justify-center");
-      expect(foot()!.contains(hint)).toBe(true);
-      // Whether the pages turn or nothing does: nothing moves for the mark
-      // having been wrong.
-      await settle();
-      expect(foot()!.className).toBe(drawn);
-      tick(2 * TICK_MS);
-      expect(foot()!.className).toBe(drawn);
+      expect(screen.queryByText(/Pin /)).toBeNull();
+      // Read as the page's script starts, before the view is first shown.
+      expect(foot()?.className ?? "").not.toContain("--amb-foot-room");
+      expect(view().hasAttribute("data-ambient-ready")).toBe(false);
       unmount();
     }
-    // With nothing pinned at all the page was marked so, and the room is
-    // the hint's own; with one of this board's, the favorites stand at the
-    // foot of theirs.
-    const none = load(four({ favoriteIds: ["ha"] }), []);
-    expect(foot()!.className).toContain("justify-end");
-    none.unmount();
+    // With one of this board's, the favorites stand at the foot of theirs.
     load(four({ favoriteIds: ["ha"] }), ["plex", "ha"]);
     expect(screen.getByRole("navigation", { name: "Favorites" })).toBeTruthy();
     expect(foot()!.className).toContain("justify-end");
@@ -1733,29 +1712,21 @@ describe("Ambient: nothing moves when what's slow arrives (#904)", () => {
 
   // #905: the Hold button came a moment after the line about pinning, and
   // pushed it aside.
-  it("keeps the Hold button's place beside the line about pinning from the start, with as much at its other end", async () => {
+  it("keeps the Hold button's place where nothing is pinned, alone, until it's plain nothing turns", async () => {
+    // Something turns: the button, with nothing to balance at the other end.
     const { unmount } = load(four(), []);
-    const line = screen.getByText(/^Pin apps as favorites/);
-    const row = line.parentElement!;
-    const ends = () => [row.querySelector("[data-ambient-balance]"), row.lastElementChild] as const;
-    // Something turns: the button is in its place, and its like, unseen,
-    // at the other end.
-    expect(ends()[0]!.className.split(" ")).toContain("invisible");
-    expect(within(ends()[1] as HTMLElement).getByRole("button", { name: "Hold what's on show" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hold what's on show" })).toBeTruthy();
+    expect(foot()!.querySelector("[data-ambient-balance]")).toBeNull();
     unmount();
-    // Nothing turns: its place is kept, unseen and unsaid, on both sides,
-    // until it's plain that nothing will; the line is in the middle either
-    // way.
+    // Nothing turns: its place is kept, unseen and unsaid, until it's plain
+    // that nothing will.
     load(three(), []);
-    const kept = screen.getByText(/^Pin apps as favorites/).parentElement!;
     expect(screen.queryByRole("button", { name: "Hold what's on show" })).toBeNull();
-    expect(kept.querySelector("[data-ambient-balance]")).not.toBeNull();
-    expect(kept.lastElementChild!.className.split(" ")).toContain("invisible");
-    expect(kept.lastElementChild!.getAttribute("aria-hidden")).toBe("true");
-    expect(kept.lastElementChild!.textContent).toBe("Hold");
+    const kept = foot()!.querySelector('div[aria-hidden="true"]')!;
+    expect(kept.className.split(" ")).toContain("invisible");
+    expect(kept.textContent).toBe("Hold");
     await settle();
-    expect(kept.querySelector("[data-ambient-balance]")).toBeNull();
-    expect(kept.lastElementChild).toBe(screen.getByText(/^Pin apps as favorites/));
+    expect(foot()).toBeNull();
   });
 
   it("keeps the Hold button's room on a board with panels and no apps to pin, until it's plain nothing turns", async () => {

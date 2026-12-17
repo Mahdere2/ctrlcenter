@@ -331,19 +331,17 @@ describe("loadAmbient", () => {
     expect(withRow.favoriteIds).toBeUndefined();
   });
 
-  // #892: a favorite of an app that's down showed no sign of it, and a
-  // tablet with nothing pinned dropped the board's apps without a word.
-  it("says whether its favorites can be marked as down, and which cards for pressing it leaves out", async () => {
+  // #892: a favorite of an app that's down showed no sign of it.
+  it("says whether its favorites can be marked as down", async () => {
     stubSources();
     const board = [row("media", "apps"), row("links", "bookmarks"), row("f", "favorites")];
-    expect(await load(board)).toMatchObject({ appStatus: true, leftOut: ["apps", "bookmarks"] });
+    expect(await load(board)).toMatchObject({ appStatus: true });
     const unchecked = await load(board, { statusEnabled: false });
     expect(unchecked.appStatus).toBeUndefined();
-    // With no favorites to show, there's nothing to mark, and nothing to say.
+    // With no favorites to show, there's nothing to mark.
     const none = await load([row("links", "bookmarks"), row("notes", "notes")]);
     expect(none.favorites).toBe(false);
     expect(none.appStatus).toBeUndefined();
-    expect(none.leftOut).toBeUndefined();
   });
 
   // The review of #892 (#903): a kiosk with a favorites row polled status

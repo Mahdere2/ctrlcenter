@@ -326,10 +326,9 @@ async function publicPages(scheme, run) {
       // A board set to ambient opens as its ambient view on a kiosk (#649).
       const hall = await (await fetch(`${base}/b/hall?kiosk`)).text();
       if (!hall.includes("Coming up") || !hall.includes("Certificate renewal")) failures.push("/b/hall?kiosk: the ambient view's coming up is missing");
-      // What's pinned is the tablet's to say, after the page: the server
-      // can't know that nothing is (#892: every kiosk was sent "Pin apps as
-      // favorites…", swapped for its favorites once it had loaded).
-      else if (/Pin (this board(&#x27;|')s )?apps as favorites/.test(hall)) failures.push("/b/hall?kiosk: the page says to pin favorites before it knows what's pinned");
+      // How to pin favorites is the board's to say, not the wall's (#819;
+      // #892: every kiosk was sent "Pin apps as favorites…").
+      else if (/Pin (this board(&#x27;|')s )?apps as favorites/.test(hall)) failures.push("/b/hall?kiosk: the wall screen says to pin favorites");
       else console.log("ok    /b/hall?kiosk opens as its ambient view");
       const res = await fetch(`${base}/b/infra`);
       if (res.status !== 404) failures.push(`/b/infra: signed-out visitor got HTTP ${res.status}, not 404`);
@@ -1768,6 +1767,18 @@ async function ambientPhase(run) {
         if (doc.scrollHeight > innerHeight + 1) wrong.push(`it runs ${doc.scrollHeight - innerHeight}px past the screen`);
         if (doc.scrollWidth > innerWidth) wrong.push(`it runs ${doc.scrollWidth - innerWidth}px sideways`);
         const shown = (el) => !el.closest('[data-ambient-page="off"]');
+        // Nothing to press lies in a corner a hold leaves by, the drift
+        // included (#819: a hold on the Hold button, in the bottom right
+        // corner, left the wall screen). The corners are Kiosk.tsx's.
+        const corner = 80 + 6;
+        for (const el of document.querySelectorAll("a, button, [role=button], input, select, textarea")) {
+          if (el.hasAttribute("data-kiosk-exit") || el.classList.contains("skip-link") || !shown(el) || el.closest('[data-ambient-row="off"]')) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === "hidden") continue;
+          const across = r.left < corner || r.right > innerWidth - corner;
+          const down = r.top < corner || r.bottom > innerHeight - corner;
+          if (across && down) wrong.push(`"${(el.getAttribute("aria-label") || el.textContent || el.tagName).trim().slice(0, 40)}" lies in a corner a hold leaves the wall screen by`);
+        }
         for (const card of document.querySelectorAll(".ambient .glass-card")) {
           if (shown(card) && card.innerText.trim() === "") wrong.push("a card is empty");
         }
@@ -2386,7 +2397,7 @@ async function ambientPhase(run) {
           try {
             await page.goto(`${base}/b/hall-late?kiosk`);
             await page.evaluate(() => document.fonts.ready);
-            await (pinned ? page.getByRole("navigation", { name: "Favorites" }) : page.getByText(/^Pin apps as favorites/)).waitFor({ timeout: 10_000 });
+            await (pinned ? page.getByRole("navigation", { name: "Favorites" }) : page.locator(".ambient[data-ambient-ready]")).waitFor({ timeout: 10_000 });
             await page.waitForTimeout(800);
             // Measured by now, and on show.
             const seen = await eventually(page, () => page.evaluate(() => ["[data-ambient-stage]", "[data-ambient-foot]"].map((part) => getComputedStyle(document.querySelector(part)).opacity).join(" ")), (shown) => shown === "1 1", 5_000);
@@ -2396,11 +2407,11 @@ async function ambientPhase(run) {
             if (!read.reading) throw new Error("the calendar had answered before its week was looked at");
             if (!read.week || read.panels.length === 0 || !read.foot) throw new Error(`a part of the board is missing while its calendar is read (the week ${at(read.week)}, ${read.panels.length} panels, the foot ${at(read.foot)})`);
             if (!pinned) {
-              // The line at the foot has the room of two lines of it, not of
-              // a row of favorites.
+              // The foot has the Hold button's room, not a row of
+              // favorites' (#819: nor a line on how to pin some).
               const marked = await page.evaluate(() => document.documentElement.getAttribute("data-pins"));
               if (marked !== "none") failures.push(`${where}: a tablet with nothing pinned is marked "${marked}" before the page is drawn`);
-              if (read.foot[1] > 0.08 * height) failures.push(`${where}: the foot keeps ${read.foot[1]}px for the line that says how to pin favorites`);
+              if (read.foot[1] > 0.08 * height) failures.push(`${where}: the foot keeps ${read.foot[1]}px with nothing pinned`);
             }
             // On its side the most a week could take was over half the
             // stage. (Upright, seven rows are that with nothing on them.)

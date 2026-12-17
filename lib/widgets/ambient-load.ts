@@ -311,7 +311,6 @@ export async function loadAmbient({
     panels,
     favorites: parts.favorites,
     ...(markable ? { appStatus: true } : {}),
-    ...(parts.favorites && parts.leftOut.length > 0 ? { leftOut: parts.leftOut } : {}),
     ...(favoriteIds ? { favoriteIds } : {}),
   };
 }

@@ -10,6 +10,13 @@ vi.mock("next/navigation", async (original) => ({
   useRouter: () => router,
 }));
 const { default: Kiosk, LATE_MS } = await import("./Kiosk");
+const { WALL_KEY } = await import("@/lib/kiosk");
+
+// The one way out a screen reader is given (#819).
+const NAME = "Leave the wall screen: hold for three seconds";
+
+// Every corner, the three a screen reader isn't given too.
+const corners = () => [...document.querySelectorAll<HTMLElement>("[data-kiosk-exit]")];
 
 let assigned: string[];
 beforeEach(() => {
@@ -22,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  localStorage.removeItem(WALL_KEY);
 });
 
 describe("the kiosk (#548)", () => {
@@ -53,7 +61,7 @@ describe("the kiosk (#548)", () => {
         <p>board</p>
       </Kiosk>
     );
-    for (const corner of screen.getAllByRole("button", { name: "Hold for three seconds to leave the kiosk" })) {
+    for (const corner of corners()) {
       expect(corner.className).toContain("pointer-events-none");
     }
     // A transform would make the wrapper the box a fixed overlay is placed in.
@@ -69,11 +77,15 @@ describe("the kiosk (#548)", () => {
     expect(cornerAt(500, 5, 1000, 800)).toBeNull();
   });
 
-  it("has a corner in each of the four, and leaves by the keyboard too", () => {
+  // #819: a screen reader read four buttons of the same name, each "to
+  // leave the kiosk".
+  it("has a corner in each of the four, and one of them for the keyboard and a screen reader, which leaves too", () => {
     render(<Kiosk exit="/">board</Kiosk>);
-    const corners = screen.getAllByRole("button", { name: "Hold for three seconds to leave the kiosk" });
-    expect(corners).toHaveLength(4);
-    fireEvent.keyDown(corners[3], { key: "Enter" });
+    expect(corners()).toHaveLength(4);
+    const named = screen.getAllByRole("button", { name: NAME });
+    expect(named).toHaveLength(1);
+    expect(corners().filter((c) => c.getAttribute("aria-hidden") === "true")).toHaveLength(3);
+    fireEvent.keyDown(named[0], { key: "Enter" });
     act(() => void vi.advanceTimersByTime(3000));
     expect(assigned).toEqual(["/"]);
   });
@@ -82,7 +94,7 @@ describe("the kiosk (#548)", () => {
   // the first digit of the ambient view's clock.
   it("draws a corner's ring in the corner itself for the keyboard, and in its middle under a finger", () => {
     render(<Kiosk exit="/">board</Kiosk>);
-    const [topLeft, , , bottomRight] = screen.getAllByRole("button", { name: "Hold for three seconds to leave the kiosk" });
+    const [topLeft, , , bottomRight] = corners();
     expect(topLeft.className.split(" ")).toEqual(expect.arrayContaining(["items-start", "justify-start"]));
     expect(bottomRight.className.split(" ")).toEqual(expect.arrayContaining(["items-end", "justify-end"]));
     expect(topLeft.querySelector("svg")?.getAttribute("class")).toContain("size-9");
@@ -115,6 +127,21 @@ describe("the kiosk (#548)", () => {
     expect("idle" in html.dataset).toBe(false);
     unmount();
     expect("kiosk" in html.dataset).toBe(false);
+  });
+
+  // #819: once out, nothing brought the wall screen back.
+  it("remembers the board it showed once left, for the board to offer the way back", () => {
+    try {
+      render(<Kiosk exit="/b/kitchen">board</Kiosk>);
+      // Opened, to try it, it isn't this browser's wall screen yet.
+      expect(localStorage.getItem(WALL_KEY)).toBeNull();
+      fireEvent.pointerDown(window, { clientX: 10, clientY: 10, pointerId: 1 });
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(assigned).toEqual(["/b/kitchen"]);
+      expect(localStorage.getItem(WALL_KEY)).toBe("/b/kitchen");
+    } finally {
+      localStorage.removeItem(WALL_KEY);
+    }
   });
 });
 

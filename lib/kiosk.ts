@@ -19,9 +19,26 @@ export const DRIFT = [
   [0, -6],
   [6, -6],
 ] as const;
+// How far the drift moves the page at the most, in any direction.
+export const DRIFT_MOST = 6;
 export const driftAt = (step: number): readonly [number, number] => DRIFT[((step % DRIFT.length) + DRIFT.length) % DRIFT.length];
 
 // How long a corner is held to leave, and how long the pointer rests before
 // it hides.
 export const HOLD_MS = 3000;
 export const IDLE_MS = 3000;
+
+// Each corner a hold there leaves by reaches this far in from its edges.
+// What can be pressed on a kiosk's own view stands clear of them by the
+// drift and a little more (--kiosk-clear): a hold on the Hold button, in
+// a corner, left the wall screen (#819).
+export const CORNER_PX = 80;
+export const CORNER_CLEAR_PX = CORNER_PX + DRIFT_MOST + 8;
+
+// The board this browser last showed as a wall screen (#819): its address,
+// without ?kiosk. On that board, the way back to it is offered, and taken
+// by itself after RETURN_MS untouched. Only a family member who left the
+// wall screen by holding a corner, by chance or to look at the board, is
+// to find it as it was without retyping the address.
+export const WALL_KEY = "ctrlcenter:wall-screen";
+export const RETURN_MS = 10 * 60_000;

@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { HOLD_MS, IDLE_MS, driftAt, isNight } from "@/lib/kiosk";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { CORNER_CLEAR_PX, CORNER_PX, HOLD_MS, IDLE_MS, WALL_KEY, driftAt, isNight } from "@/lib/kiosk";
 
 // How often the server-rendered parts (a calendar, a feed) are drawn again,
 // and how often the server is asked whether it was restarted. Live parts
@@ -24,6 +24,8 @@ export const LATE_MS = 3_000;
 // so a tap on what's there still reaches it (#656). `waiting` is when the
 // server drew a page that went without something slow (the ambient view's
 // sources have a deadline, #883), and undefined when it had everything.
+// Left by a corner, the browser remembers the board it showed this way,
+// for the board to offer the way back (WallScreen, #819).
 export default function Kiosk({ exit, waiting, children }: { exit: string; waiting?: number; children: ReactNode }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
@@ -131,7 +133,7 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
       const place = cornerAt(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
       if (!place || hold.current) return;
       setHeld(place);
-      hold.current = { id: e.pointerId, timer: setTimeout(() => window.location.assign(exit), HOLD_MS) };
+      hold.current = { id: e.pointerId, timer: setTimeout(() => leave(exit), HOLD_MS) };
     };
     const move = (e: PointerEvent) => {
       if (hold.current?.id === e.pointerId && !cornerAt(e.clientX, e.clientY, window.innerWidth, window.innerHeight)) stop();
@@ -156,23 +158,44 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
     <>
       {/* Moved by its offset, not a transform: a transform would make this
           the box a fixed overlay inside the board is placed in (#656). */}
-      <div style={{ position: "relative", left: dx, top: dy, transition: "left 60s linear, top 60s linear" }}>{children}</div>
+      {/* --kiosk-clear: how far in from the screen's sides what can be
+          pressed stands, clear of the corners (#819). */}
+      <div
+        style={
+          { position: "relative", left: dx, top: dy, transition: "left 60s linear, top 60s linear", "--kiosk-clear": `${CORNER_CLEAR_PX}px` } as CSSProperties
+        }
+      >
+        {children}
+      </div>
       <div
         aria-hidden
         className="pointer-events-none fixed inset-0 z-40 bg-black transition-opacity duration-[600s]"
         style={{ opacity: night ? 0.45 : 0 }}
       />
-      {PLACES.map((corner) => (
-        <Corner key={corner} place={corner} exit={exit} pointerHeld={held === corner} />
+      {/* One way out for a keyboard and a screen reader, the first corner;
+          every corner for a finger and a mouse (#819: four buttons of the
+          same name were read out, each "to leave the kiosk"). */}
+      {PLACES.map((corner, i) => (
+        <Corner key={corner} place={corner} exit={exit} pointerHeld={held === corner} only={i > 0} />
       ))}
     </>
   );
 }
 
+// Out of the kiosk, to the board, which then offers the way back (#819).
+// Only on leaving: a kiosk opened to try it, its tab closed, isn't this
+// browser's wall screen.
+function leave(exit: string) {
+  try {
+    window.localStorage.setItem(WALL_KEY, exit);
+  } catch {
+    // Storage refused: the board offers nothing.
+  }
+  window.location.assign(exit);
+}
+
 const PLACES = ["top-0 left-0", "top-0 right-0", "bottom-0 left-0", "bottom-0 right-0"] as const;
 type Place = (typeof PLACES)[number];
-// How far in from its edges a corner reaches.
-const CORNER_PX = 80;
 
 // The corner a point is in, or null.
 export function cornerAt(x: number, y: number, width: number, height: number): Place | null {
@@ -199,15 +222,16 @@ const TUCKED: Record<Place, string> = {
 
 // One corner to leave by, a ring filling as it's held: by a finger or a
 // mouse anywhere in it (the page listens, `pointerHeld`), or by Enter or
-// Space on the button, which lets every pointer through.
-function Corner({ place, exit, pointerHeld }: { place: Place; exit: string; pointerHeld: boolean }) {
+// Space on the button, which lets every pointer through. `only`: a corner
+// for the pointer alone, out of the keyboard's way and a screen reader's.
+function Corner({ place, exit, pointerHeld, only = false }: { place: Place; exit: string; pointerHeld: boolean; only?: boolean }) {
   const [keyHeld, setKeyHeld] = useState(false);
   const holding = keyHeld || pointerHeld;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const start = () => {
     if (timer.current) return;
     setKeyHeld(true);
-    timer.current = setTimeout(() => window.location.assign(exit), HOLD_MS);
+    timer.current = setTimeout(() => leave(exit), HOLD_MS);
   };
   const stop = () => {
     clearTimeout(timer.current);
@@ -218,7 +242,10 @@ function Corner({ place, exit, pointerHeld }: { place: Place; exit: string; poin
   return (
     <button
       type="button"
-      aria-label="Hold for three seconds to leave the kiosk"
+      aria-label="Leave the wall screen: hold for three seconds"
+      aria-hidden={only || undefined}
+      tabIndex={only ? -1 : undefined}
+      data-kiosk-exit=""
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
