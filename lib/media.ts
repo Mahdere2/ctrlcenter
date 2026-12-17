@@ -250,8 +250,10 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
   const servers = of(["plex", "jellyfin"]);
   const recent: MediaCard[] = [];
   const seen = new Map<string, { card: MediaCard; episodes: Set<string> }>();
+  // A date added in the future (a server's clock, or a file's own date)
+  // is now: it was added by the time it's read.
   const added = servers
-    .flatMap((f) => itemsOf(f).map((item) => ({ f, item: item as ShelfItem })))
+    .flatMap((f) => itemsOf(f).map((i) => ({ f, item: { ...(i as ShelfItem), at: i.at === null ? null : Math.min(i.at, now) } })))
     .sort((a, b) => (b.item.at ?? 0) - (a.item.at ?? 0));
   for (const { f, item } of added) {
     const show = item.kind === "episode" || item.kind === "season" || item.kind === "show";

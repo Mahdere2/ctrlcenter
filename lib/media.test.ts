@@ -263,6 +263,18 @@ describe("what a row says of a source it couldn't read", () => {
   });
 });
 
+describe("when something was added", () => {
+  it("takes a date in the future as now, so it doesn't stay first for days", () => {
+    const NOW = Date.parse("2026-12-17T12:00:00Z");
+    const item = (name: string, at: number) => ({ id: name, kind: "movie", name, year: 2024, detail: "", at, image: null });
+    const rows = mediaRows([integration({ id: "plex", type: "plex" })] as Parameters<typeof mediaRows>[0], answered({ plex: [item("Ahead", NOW + 3 * 86_400_000), item("Earlier", NOW - 60_000)] }), NOW);
+    expect(rows.recent.cards.map((c) => [c.name, c.at])).toEqual([
+      ["Ahead", NOW],
+      ["Earlier", NOW - 60_000],
+    ]);
+  });
+});
+
 // A week of television (#840's try-out): 150 episodes stopped at 24, today's
 // and tomorrow's, with nothing to say there were more.
 describe("this week on TV", () => {

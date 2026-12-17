@@ -138,10 +138,11 @@ function When({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: numb
   const { timezone, zoneTag } = useViewerZone();
   const mounted = useMounted();
   const release = card.release?.length ? releaseWords(card.release) : "";
-  if (card.at === null || !mounted) {
-    return <p className="text-xs text-ink-60">{release || "\u00a0"}</p>;
-  }
-  const at = card.at;
+  // No date yet, as an episode not given an air date: no line for it.
+  if (card.at === null) return release ? <p className="text-xs text-ink-60">{release}</p> : null;
+  if (!mounted) return <p className="text-xs text-ink-60">{release || "\u00a0"}</p>;
+  // Added in the future, by the server's clock against this one's: today.
+  const at = kind === "added" ? Math.min(card.at, now) : card.at;
   // A date is shown in UTC, where it's kept as that day's midnight.
   const zone = card.allDay ? "UTC" : timezone;
   const days = card.allDay ? daysToDate(now, at, timezone) : daysFrom(at, now, timezone);
@@ -150,7 +151,10 @@ function When({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: numb
     if (days === -1) return "yesterday";
     if (days === 1) return "tomorrow";
     if ((past && days > -7 && days < 0) || (!past && days > 1 && days < 7)) return formatInZone(new Date(at), zone, { weekday: "long" });
-    return formatInZone(new Date(at), zone, { month: "short", day: "numeric" });
+    // A year that isn't this one, said: "Added Nov 12, 2025".
+    const year = (ms: number, z: string) => formatInZone(new Date(ms), z, { year: "numeric" });
+    const otherYear = past && year(at, zone) !== year(now, timezone);
+    return formatInZone(new Date(at), zone, { month: "short", day: "numeric", ...(otherYear ? { year: "numeric" } : {}) });
   };
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   let text: string;
