@@ -122,6 +122,27 @@ describe("getArrReleases (#839)", () => {
     expect(await getArrReleases("radarr", { url: "not a url", apiKey: "k" }, NOW)).toBeNull();
   });
 
+  it("doesn't ask a service that failed again for a minute", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    try {
+      const cfg = { url: "http://sonarr-off.releases.test:8989", apiKey: "k" };
+      const down = vi.fn(async () => Promise.reject(new TypeError("fetch failed")));
+      vi.stubGlobal("fetch", down);
+      expect(await getArrReleases("sonarr", cfg, NOW)).toBeNull();
+      const asked = down.mock.calls.length;
+      expect(asked).toBeGreaterThan(0);
+      vi.setSystemTime(NOW + 59_000);
+      expect(await getArrReleases("sonarr", cfg, NOW + 59_000)).toBeNull();
+      expect(down).toHaveBeenCalledTimes(asked);
+      // A minute on, it's asked again, and read once it answers.
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([episode()]))));
+      vi.setSystemTime(NOW + 61_000);
+      expect(await getArrReleases("sonarr", cfg, NOW + 61_000)).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the last answer while the service is down", async () => {
     const cfg = { url: "http://radarr-down.releases.test:7878", apiKey: "k" };
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([{ title: "Past Lives", digitalRelease: "2027-03-20T00:00:00Z" }]))));

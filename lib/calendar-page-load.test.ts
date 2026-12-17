@@ -477,6 +477,20 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
     expect(data.entries).toEqual([]);
   });
 
+  it("says one that failed slowly can't be read, the next time, without asking it again", async () => {
+    // A host that's off: the connection fails after the page's wait.
+    setSite({ widgets: [], sections: {}, integrations: [integration("off", "sonarr", `${SONARR}/off`)], settings: media("everyone", ["off"]) });
+    const fetchMock = vi.fn(() => new Promise<Response>((_, reject) => setTimeout(() => reject(new TypeError("fetch failed")), 80)));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.useRealTimers();
+    expect((await loadCalendarPage({ viewer: null }, NOW, { waitMs: 20 })).sources).toEqual([{ id: "episodes", kind: "episodes", label: "Episodes", color: 7, late: true }]);
+    await new Promise((r) => setTimeout(r, 150));
+    const asked = fetchMock.mock.calls.length;
+    // Drawn again: not still loading, for good, but can't be read.
+    expect((await loadCalendarPage({ viewer: null }, NOW, { waitMs: 20 })).sources).toEqual([{ id: "episodes", kind: "episodes", label: "Episodes", color: 7, unread: true }]);
+    expect(fetchMock).toHaveBeenCalledTimes(asked);
+  });
+
   it("marks one that can't be read, and keeps what the others answered", async () => {
     // Addresses of their own: a read is kept a while (lib/swr-cache.ts).
     const own = [integration("sonarr", "sonarr", SONARR), integration("broken", "sonarr", `${SONARR}/broken`), integration("quiet", "radarr", `${RADARR}/quiet`)];
