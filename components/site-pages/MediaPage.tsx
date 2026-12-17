@@ -21,14 +21,18 @@ export default function MediaPage({ rows, isAdmin, chosen = false, bar }: { rows
         { row: rows.movies, title: "Coming soon", kind: "out", empty: "No films on the way.", more: (n) => `And ${n} more film${s(n)} to come.` },
       ]
     : [];
-  const fed = shelves.filter((s) => s.row.fed);
+  // The rows something feeds, and on an admin's page one nothing feeds that
+  // has something to tell them, as the only Sonarr switched off (#840's
+  // second try-out: its row was gone without a word).
+  const fed = shelves.filter((s) => s.row.fed || (s.row.trouble?.length ?? 0) > 0);
+  const anyFed = shelves.some((s) => s.row.fed);
   return (
     <>
       {bar}
       <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-10 px-6 pt-12 pb-24 sm:px-10 md:pt-7">
         <div>
           <h1 className="mt-3 text-3xl font-bold">Media</h1>
-          {rows && fed.length > 0 && <p className="mt-1 text-ink-60">What&apos;s new to watch, and what&apos;s coming.</p>}
+          {rows && anyFed && <p className="mt-1 text-ink-60">What&apos;s new to watch, and what&apos;s coming.</p>}
         </div>
 
         {!rows ? (
@@ -40,7 +44,7 @@ export default function MediaPage({ rows, isAdmin, chosen = false, bar }: { rows
             </Link>
             .
           </p>
-        ) : fed.length === 0 ? (
+        ) : !anyFed ? (
           <p className="text-ink-60">
             Nothing feeds this page yet.
             {isAdmin &&
@@ -72,7 +76,7 @@ export default function MediaPage({ rows, isAdmin, chosen = false, bar }: { rows
               title={s.title}
               kind={s.kind}
               cards={s.row.cards}
-              empty={s.row.unread ? "Can't be read just now. Try again later." : s.empty}
+              empty={!s.row.fed ? "Nothing feeds this row." : s.row.unread ? "Can't be read just now. Try again later." : s.empty}
               more={s.row.more > 0 ? s.more(s.row.more) : null}
               notes={s.row.notes}
               trouble={s.row.trouble ?? []}

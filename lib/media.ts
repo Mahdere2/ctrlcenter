@@ -19,6 +19,7 @@ import { log, errorReason } from "./log";
 import { dayKeyAt } from "./calendar";
 import { resolveIntegration } from "./services/resolve";
 import { integrationLabels, SERVICE_META } from "./services/ids";
+import { isMediaSource } from "./schema/media";
 import { ServiceError } from "./services/http";
 import { getPlexShelf, plexImage, ARTWORK_PATH } from "./services/plex";
 import { getJellyfinShelf, jellyfinImage } from "./services/jellyfin";
@@ -229,11 +230,23 @@ const WHOLE_NOTE: Record<Trouble, string> = {
 // What an admin is told of a late one.
 const LATE_LINE = `Slow to answer: no reply within ${MEDIA_WAIT_MS / 1000} seconds, so the page was drawn without it`;
 
+// What an admin is told of one chosen for the page that feeds nothing.
+const idleLine = (i: Pick<Integration, "enabled">) =>
+  !i.enabled ? "Switched off, so it feeds nothing here" : "Not set up (it has no address), so it feeds nothing here";
+
 // The page's rows from what the feeds said. `zone` is the site's: a
-// show's episodes on one of its days are one card. `labels`, the
-// integrations' names as Admin → Integrations has them, is for an admin's
-// page alone: with it, each row says which integration failed, and why.
-export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.now(), zone = "UTC", labels?: Record<string, string>): MediaPage {
+// show's episodes on one of its days are one card. `admin` is for an
+// admin's page alone: `labels`, the integrations' names as Admin →
+// Integrations has them, with which each row says which integration
+// failed, and why; and `idle`, the ones chosen for it that feed nothing
+// (switched off, or with no address), which its row names too.
+export function mediaRows(
+  feeds: readonly MediaFeed[],
+  r: Reading,
+  now = Date.now(),
+  zone = "UTC",
+  admin?: { labels: Record<string, string>; idle?: readonly Integration[] }
+): MediaPage {
   const poster = (f: MediaFeed, image: string | null) => (image === null ? null : posterHref(posterToken(f, image)));
   const of = (types: MediaSource[]) => feeds.filter((f) => types.includes(f.type));
   const itemsOf = (f: MediaFeed) => {
@@ -384,17 +397,22 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
       fed: fs.length > 0,
       unread,
       notes: [...new Set(notes)],
-      ...(labels
+      ...(admin
         ? {
-            trouble: troubled.map(({ f, t }) => {
-              const read = r[f.id];
-              const error = read === "late" || read === undefined ? null : read.error;
-              return {
-                name: labels[f.id] ?? label(f.type),
-                line: t === "late" ? LATE_LINE : `${troubleLine(error)}${t === "kept" ? ". The page shows what it said before" : ""}`,
-                href: `/admin/integrations?edit=${encodeURIComponent(f.id)}`,
-              };
-            }),
+            trouble: [
+              ...troubled.map(({ f, t }) => {
+                const read = r[f.id];
+                const error = read === "late" || read === undefined ? null : read.error;
+                return {
+                  name: admin.labels[f.id] ?? label(f.type),
+                  line: t === "late" ? LATE_LINE : `${troubleLine(error)}${t === "kept" ? ". The page shows what it said before" : ""}`,
+                  href: `/admin/integrations?edit=${encodeURIComponent(f.id)}`,
+                };
+              }),
+              ...(admin.idle ?? [])
+                .filter((i) => (types as readonly string[]).includes(i.type))
+                .map((i) => ({ name: admin.labels[i.id] ?? i.id, line: idleLine(i), href: `/admin/integrations?edit=${encodeURIComponent(i.id)}` })),
+            ],
           }
         : {}),
     };
@@ -433,7 +451,11 @@ export async function readMediaPage(
 ): Promise<MediaPage> {
   const feeds = mediaFeeds(media, integrations);
   const read = await reading(feeds, opts.waitMs ?? MEDIA_WAIT_MS);
-  return mediaRows(feeds, read, Date.now(), opts.zone, opts.admin ? integrationLabels(integrations) : undefined);
+  // Chosen, of a kind that can feed it, but switched off or not set up
+  // (#840's second try-out: the only Sonarr, switched off, took the TV row
+  // away without a word, the admin's page too).
+  const idle = integrations.filter((i) => media.integrations.includes(i.id) && isMediaSource(i.type) && !feeds.includes(i as MediaFeed));
+  return mediaRows(feeds, read, Date.now(), opts.zone, opts.admin ? { labels: integrationLabels(integrations), idle } : undefined);
 }
 
 // --- Posters ---

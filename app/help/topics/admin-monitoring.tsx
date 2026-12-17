@@ -641,7 +641,9 @@ export function Integrations() {
           a couple of seconds isn&apos;t waited for: the page is drawn
           without it, saying it&apos;s slow, and has it on the next visit.
           On your own page, each row also says which integration it was and
-          why, with a link to it in Integrations.
+          why, with a link to it in Integrations, and names one chosen for
+          it that&apos;s switched off or has no address, which feeds
+          nothing; the card on General says so beside it too.
         </P>
       </Part>
       <Part title="A Docker host without Portainer">

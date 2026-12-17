@@ -30,6 +30,10 @@ export default function MediaSettings({ d }: { d: SettingsDraft }) {
     const word = new RegExp(`(^|[^\\p{L}\\p{N}])${kind}($|[^\\p{L}\\p{N}])`, "iu");
     return word.test(labels[i.id]) ? labels[i.id] : `${labels[i.id]} (${kind})`;
   };
+  // Why one would feed nothing, chosen or not: as the page's own rule
+  // (lib/media-access.ts's feedsMedia) has it.
+  const idle = (i: (typeof sources)[number]) =>
+    !i.enabled ? "It's switched off, so it feeds nothing." : i.url.trim() === "" ? "It isn't set up (it has no address), so it feeds nothing." : "";
   const set = (patch: Partial<typeof media>) => setSettings((s) => ({ ...s, media: { ...s.media, ...patch } }));
   return (
     <Card
@@ -63,7 +67,25 @@ export default function MediaSettings({ d }: { d: SettingsDraft }) {
                 <ToggleRow
                   key={i.id}
                   label={named(i)}
-                  hint={i.type === "sonarr" ? "This week's episodes" : i.type === "radarr" ? "The films coming out" : "What was added lately"}
+                  hint={
+                    <>
+                      {i.type === "sonarr" ? "This week's episodes" : i.type === "radarr" ? "The films coming out" : "What was added lately"}
+                      {/* One switched off, or with no address, feeds nothing
+                          though it's ticked (#840's second try-out): said,
+                          with the way to it. */}
+                      {idle(i) && (
+                        <>
+                          . {idle(i)}{" "}
+                          <Link
+                            href={`/admin/integrations?edit=${encodeURIComponent(i.id)}`}
+                            className="underline underline-offset-2 hover:text-ink-80 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+                          >
+                            Open it in Integrations
+                          </Link>
+                        </>
+                      )}
+                    </>
+                  }
                   checked={media.integrations.includes(i.id)}
                   onChange={(on) =>
                     set({ integrations: on ? [...media.integrations.filter((id) => id !== i.id), i.id] : media.integrations.filter((id) => id !== i.id) })

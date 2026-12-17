@@ -257,7 +257,8 @@ describe("what a row says of a source it couldn't read", () => {
   const episode = { id: "2", name: "Silo", year: 2023, detail: "S02E04", at: Date.parse("2026-12-18T02:00:00Z"), image: null, same: "silo-2-4", series: "silo" };
   const NOW = Date.parse("2026-12-17T12:00:00Z");
   const failed = (items: unknown[], error = "Invalid API key") => ({ ok: false, items, cut: 0, readAt: items.length ? 1 : null, error, posters: new Map() });
-  const page = (r: Record<string, unknown>, labels?: Record<string, string>) => mediaRows(feeds, { ...answered({}), ...r } as Parameters<typeof mediaRows>[1], NOW, "UTC", labels);
+  const page = (r: Record<string, unknown>, labels?: Record<string, string>) =>
+    mediaRows(feeds, { ...answered({}), ...r } as Parameters<typeof mediaRows>[1], NOW, "UTC", labels ? { labels } : undefined);
   const names = ["Living room box", "Basement server", "Sonarr HD", "Sonarr 4K"];
 
   it("says which kind of server can't be read, while the other's cards show", () => {
@@ -280,6 +281,13 @@ describe("what a row says of a source it couldn't read", () => {
   });
   it("says only that it can't be read when no source can, with nothing from before", () => {
     expect(page({ sonarr: failed([]), "sonarr-4k": failed([], "Couldn't connect") }).episodes).toMatchObject({ cards: [], unread: true, notes: [] });
+  });
+  it("tells an admin of one chosen that feeds nothing, in its row, and nobody else", () => {
+    const off = { ...integration({ id: "radarr-off", type: "radarr", name: "Radarr 4K" }), enabled: false };
+    const rows = mediaRows(feeds, answered({ sonarr: [episode] }), NOW, "UTC", { labels: { "radarr-off": "Radarr 4K" }, idle: [off] });
+    expect(rows.movies).toMatchObject({ fed: false, trouble: [{ name: "Radarr 4K", line: "Switched off, so it feeds nothing here", href: "/admin/integrations?edit=radarr-off" }] });
+    expect(rows.episodes.trouble).toEqual([]);
+    expect(mediaRows(feeds, answered({ sonarr: [episode] }), NOW, "UTC").movies.trouble).toBeUndefined();
   });
   it("tells an admin alone which integration failed and why, with a link to it", () => {
     const r = { ...answered({ plex: [film] }), jellyfin: failed([]), sonarr: failed([episode], "Timed out"), "sonarr-4k": "late" };
@@ -541,6 +549,14 @@ describe("against the sample services", () => {
     const admin = await readMediaPage(all, wrong, { admin: true });
     expect(admin.recent.trouble).toEqual([{ name: "Basement server", line: "Refused the sign-in: Invalid API key", href: "/admin/integrations?edit=jellyfin" }]);
     expect(admin.episodes.trouble).toEqual([]);
+  });
+
+  it("names a chosen source that's switched off on an admin's page, and on nobody else's", async () => {
+    const off = [...integrations, integration({ id: "sonarr-4k", type: "sonarr", name: "Sonarr 4K", url: `${server.base}/sonarr`, apiKey: FAKE_KEY, enabled: false })];
+    const chosen = media({ ...all, integrations: [...all.integrations, "sonarr-4k"] });
+    const admin = await readMediaPage(chosen, off, { admin: true });
+    expect(admin.episodes.trouble).toEqual([{ name: "Sonarr 4K", line: "Switched off, so it feeds nothing here", href: "/admin/integrations?edit=sonarr-4k" }]);
+    expect((await readMediaPage(chosen, off)).episodes.trouble).toBeUndefined();
   });
 
   describe("a source that stops answering, or is slow", () => {

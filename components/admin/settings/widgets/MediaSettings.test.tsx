@@ -12,6 +12,19 @@ afterEach(cleanup);
 const integration = (id: string, type: string, name = "") => integrationSchema.parse({ id, type, name, url: "http://media.lan", apiKey: "k" }) as Integration;
 
 describe("what feeds the Media page", () => {
+  // #840's second try-out: Sonarr 4K, switched off as an integration, was
+  // offered and ticked with nothing to say it fed nothing.
+  it("says beside one switched off, or with no address, that it feeds nothing, with the way to it", () => {
+    const integrations = [integration("sonarr", "sonarr"), { ...integration("sonarr-4k", "sonarr", "Sonarr 4K"), enabled: false }, { ...integration("radarr", "radarr"), url: "" }];
+    const d = { settings: settingsSchema.parse({ media: { enabled: true, integrations: ["sonarr", "sonarr-4k", "radarr"] } }), setSettings: () => {}, integrations } as unknown as SettingsDraft;
+    render(<MediaSettings d={d} />);
+    const row = (label: string) => screen.getByRole("switch", { name: label }).closest("label")!;
+    expect(row("Sonarr").textContent).toBe("SonarrThis week's episodes");
+    expect(row("Sonarr 4K").textContent).toContain("It's switched off, so it feeds nothing.");
+    expect(row("Radarr").textContent).toContain("It isn't set up (it has no address), so it feeds nothing.");
+    const links = screen.getAllByRole("link", { name: "Open it in Integrations" }).map((l) => l.getAttribute("href"));
+    expect(links).toEqual(["/admin/integrations?edit=sonarr-4k", "/admin/integrations?edit=radarr"]);
+  });
   it("names each one's kind beside a name that doesn't say it, the kinds together", () => {
     const integrations = [
       integration("radarr", "radarr"),
