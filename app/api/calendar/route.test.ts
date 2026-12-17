@@ -82,7 +82,7 @@ describe("POST /api/calendar (#839)", () => {
     answering(ICS);
     const res = await post({ url: `${FEED}/` });
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toBe("That calendar is already on a board");
+    expect((await res.json()).error).toBe("That calendar is already on Home");
   });
 
   it("adds a card to the first board when none is waiting", async () => {
@@ -128,6 +128,24 @@ describe("POST /api/calendar (#839)", () => {
     expect((await post({ url: "https://cal.example.test/new.ics", board: 7 })).status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
     expect((await calendars()).some((c) => c.type === "calendar" && c.url.includes("new.ics"))).toBe(false);
+  });
+
+  it("says where a calendar that's already there is: hidden there, or on no board", async () => {
+    answering(ICS);
+    const hidden = "https://cal.example.test/tucked.ics";
+    expect((await post({ url: hidden, board: "infra" })).status).toBe(201);
+    const id = (await calendars()).find((c) => c.type === "calendar" && c.url === hidden)!.id;
+    const { boards } = await config.readConfigInternal();
+    await config.replaceBoards(
+      boards.map((b) => ({ id: b.id, name: b.name, visibility: b.visibility, layout: { sections: b.layout.sections.map((r) => (r.widget === id ? { ...r, hidden: true } : r)) } }))
+    );
+    const res = await post({ url: hidden });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("That calendar is already on Infra, hidden there. Show its card in Boards & widgets to put it on this page.");
+    await config.replaceBoards(
+      boards.map((b) => ({ id: b.id, name: b.name, visibility: b.visibility, layout: { sections: b.layout.sections.filter((r) => r.widget !== id) } }))
+    );
+    expect((await (await post({ url: hidden })).json()).error).toBe("That calendar is already a Calendar card, on no board. Place it on one in Boards & widgets.");
   });
 
   it("never sends the environment's calendar password to the address it's given", async () => {

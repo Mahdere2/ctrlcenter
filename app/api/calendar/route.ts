@@ -3,7 +3,7 @@ import { isAdminRequest } from "@/lib/api-auth";
 import { probeCalendar } from "@/lib/calendar-fetch";
 import { InvalidWidgetsError, addCalendarFeed, readConfigInternal } from "@/lib/config";
 import { requireRecentAuth } from "@/lib/reauth";
-import { boardName } from "@/lib/schema";
+import { boardName, type Board } from "@/lib/schema";
 import { isSavedUrl, withoutEnvSecrets } from "@/lib/secrets";
 import { boardOpeners } from "@/lib/visibility";
 
@@ -24,6 +24,22 @@ import { boardOpeners } from "@/lib/visibility";
 const ADDRESS = /^(https?|webcal):\/\//i;
 const MAX_ADDRESS = 2000;
 
+const names = (list: string[]) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
+
+// Why a calendar that's already a card isn't added again, and where it is:
+// on show on a board, or only on rows hidden there, which is why the page
+// didn't show it, or on no board at all.
+function alreadyThere(id: string, boards: Board[]): string {
+  const rows = (b: Board) => b.layout.sections.filter((r) => r.widget === id);
+  const shown = boards.filter((b) => rows(b).some((r) => !r.hidden)).map(boardName);
+  if (shown.length > 0) return `That calendar is already on ${names(shown)}`;
+  const hidden = boards.filter((b) => rows(b).length > 0).map(boardName);
+  if (hidden.length > 0) {
+    return `That calendar is already on ${names(hidden)}, hidden there. Show its card in Boards & widgets to put it on this page.`;
+  }
+  return "That calendar is already a Calendar card, on no board. Place it on one in Boards & widgets.";
+}
+
 export async function POST(request: NextRequest) {
   if (!(await isAdminRequest(request))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -42,9 +58,8 @@ export async function POST(request: NextRequest) {
   if (boardId !== undefined && !boards.some((b) => b.id === boardId)) {
     return NextResponse.json({ error: "That board isn't there any more. Reload the page to choose another." }, { status: 400 });
   }
-  if (widgets.some((w) => w.type === "calendar" && isSavedUrl(url, w.url))) {
-    return NextResponse.json({ error: "That calendar is already on a board" }, { status: 409 });
-  }
+  const there = widgets.find((w) => w.type === "calendar" && isSavedUrl(url, w.url));
+  if (there) return NextResponse.json({ error: alreadyThere(there.id, boards) }, { status: 409 });
   const recent = await requireRecentAuth(request, auth);
   if (!recent.ok) return recent.response;
 
