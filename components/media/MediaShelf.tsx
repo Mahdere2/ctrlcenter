@@ -100,11 +100,14 @@ function Card({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: numb
   // A film's year; an episode is told by its code, not its show's year.
   const sub = [card.year && kind !== "airs" ? String(card.year) : "", card.detail].filter(Boolean).join(" · ");
   return (
-    <article className="flex flex-col gap-2" data-media-card>
+    // Its name and what's under it in full on hover, as two lines may cut
+    // them short (a card can't be pressed, so there's nothing else to hover
+    // for). A word too long for the card breaks, and the "…" ends it.
+    <article className="flex flex-col gap-2" data-media-card title={[card.name, sub].filter(Boolean).join(" · ")}>
       <Poster src={card.poster} name={card.name} />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <h3 className="line-clamp-2 text-sm leading-snug font-semibold">{card.name}</h3>
-        {sub && <p className="line-clamp-2 text-xs text-ink-70">{sub}</p>}
+        <h3 className="line-clamp-2 text-sm leading-snug font-semibold [overflow-wrap:anywhere]">{card.name}</h3>
+        {sub && <p className="line-clamp-2 text-xs text-ink-70 [overflow-wrap:anywhere]">{sub}</p>}
         <When card={card} kind={kind} now={now} />
         {/* Where to watch it. */}
         {card.on?.length ? <p className="text-xs text-ink-60">On {card.on.join(" and ")}</p> : null}

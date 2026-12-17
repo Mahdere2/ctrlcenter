@@ -74,3 +74,14 @@ describe("a poster that can't be had", () => {
     }
   });
 });
+
+describe("a long name", () => {
+  const long = "Supercalifragilisticexpialidociousandthensomemoreofthesame";
+  it("is whole for a screen reader and on hover, and breaks rather than running off the card", () => {
+    render(<MediaShelf title="Recently added" kind="added" empty="" cards={[card({ name: long, year: 2026 })]} />);
+    const heading = screen.getByRole("heading", { name: long });
+    expect(heading.closest("article")!.getAttribute("title")).toBe(`${long} · 2026`);
+    expect(heading.className).toMatch(/line-clamp-2/);
+    expect(heading.className).toContain("[overflow-wrap:anywhere]");
+  });
+});
