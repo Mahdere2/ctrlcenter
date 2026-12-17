@@ -56,7 +56,8 @@ describe("the app editor's check, on retries and confirmations", () => {
         onAdvancedOpen={() => {}}
       />
     );
-    expect(screen.getByText(/quick re-tries.*inside one check/)).toBeTruthy();
+    // With the sum worked out, as Confirmations' hint has it (#966's try-out).
+    expect(screen.getByText(/one try plus its Retries.*Retries 2 with Confirmations 2 is six failed tries/)).toBeTruthy();
   });
 });
 
@@ -165,5 +166,37 @@ describe("the app editor's ping check, when it fails", () => {
     expect(screen.getByRole("link", { name: "The documentation" }).getAttribute("href")).toBe(
       "https://boostctrl.github.io/ctrlcenter/start/troubleshooting/#a-ping-check-is-down"
     );
+  });
+});
+
+// #974's try-out: "Port not allowed for web requests" said nothing of the
+// check method that can watch such a port.
+describe("the app editor's web check, on a port it won't ask", () => {
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn(async () => Response.json({}))));
+  afterEach(() => vi.unstubAllGlobals());
+  const web = (reason: string) =>
+    render(
+      <AppMonitoring
+        d={{ ...BLANK_APP, name: "Old NAS", url: "http://127.0.0.1:9", monitor: true, checkType: "http" }}
+        set={() => {}}
+        id="old-nas"
+        status={{ up: false, status: null, ms: 5, reason }}
+        statusLoaded
+        pushToken=""
+        checksOn
+        defaultInterval={5}
+        advancedOpen={false}
+        onAdvancedOpen={() => {}}
+      />
+    );
+
+  it("says to pick TCP port", () => {
+    web("Port not allowed for web requests");
+    screen.getByText(/doesn't make web requests to this port\. Pick/);
+  });
+
+  it("says nothing of it for another reason", () => {
+    web("Couldn't connect");
+    expect(screen.queryByText(/doesn't make web requests to this port/)).toBeNull();
   });
 });

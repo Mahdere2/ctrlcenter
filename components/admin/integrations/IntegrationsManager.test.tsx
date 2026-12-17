@@ -759,7 +759,7 @@ describe("Integrations: connecting (#586)", () => {
 
     // It follows the picker: another service, another page.
     await user.selectOptions(select, "sonarr");
-    expect(within(editor).getByRole("link", { name: "How to connect Sonarr" }).getAttribute("href")).toBe(
+    expect(within(editor).getByRole("link", { name: /^How to connect Sonarr\s*\(opens in a new tab\)$/ }).getAttribute("href")).toBe(
       "https://boostctrl.github.io/ctrlcenter/integrations/sonarr/"
     );
   });

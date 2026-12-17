@@ -696,6 +696,7 @@ export default function IntegrationsManager({
                 className="underline underline-offset-2 hover:text-ink-80"
               >
                 How to connect {meta.label}
+                <span className="sr-only"> (opens in a new tab)</span>
               </Link>{" "}
               says where to find its {meta.credentials === "apiKey" ? `address and ${credentialWord(draft.type)}` : meta.credentials === "userPass" ? "address and sign-in" : "address"}.
             </Hint>

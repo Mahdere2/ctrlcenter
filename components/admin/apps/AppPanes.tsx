@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import { CHECK_MAX_MINUTES, PUSH_MAX_MINUTES, type Group } from "@/lib/schema";
 import { CHECK_TYPES, DNS_PROBE_NAME, dnsNameProblem, isDnsName, passingOnGateway, type AppStatus, type BarPoint, type CheckType } from "@/lib/status";
 import { DOCS_PLACES } from "@/lib/docs-site";
-import { DNS_REASONS, PING_REASONS } from "@/lib/check-failure";
+import { DNS_REASONS, PING_REASONS, PORT_REFUSED } from "@/lib/check-failure";
 import { ChipGroup } from "@/components/ChipGroup";
 import { StateDot, StatusTimeline } from "@/components/StatusTimeline";
 import { useLocalePrefs } from "@/components/PrefsProvider";
@@ -227,6 +227,14 @@ function Uptime({ id, status, loaded, checkType }: { id: string; status: AppStat
             The documentation
           </a>{" "}
           says more.
+        </p>
+      )}
+      {/* A port the server won't make web requests to: the check method
+          that can, beside the reason (#974's try-out). */}
+      {status && !status.up && status.reason === PORT_REFUSED && (
+        <p className="text-xs text-ink-60">
+          CtrlCenter doesn&apos;t make web requests to this port. Pick <strong>TCP port</strong> as the check method to see
+          that it answers, or move the app to another port.
         </p>
       )}
       {history && history.points.length > 0 ? (
@@ -461,7 +469,7 @@ export function AppMonitoring({
             <Hint>
               {d.checkType === "push"
                 ? "How often your job runs, in minutes, up to a week (1440 for once a day): a run missed by more than a minute counts as down. Leave blank to use the site's interval."
-                : "How often this app is checked, how long a check may take, and how many quick re-tries a failed check gets. Re-tries happen inside one check, so they multiply with Confirmations before down, under Admin → Alerts, which counts whole checks. Leave blank to use the defaults."}
+                : "How often this app is checked, how long a check may take, and how many quick retries a failed check gets. A check makes one try plus its Retries, and Confirmations before down, under Admin → Alerts, counts whole checks, so they multiply: Retries 2 with Confirmations 2 is six failed tries before the alert. Leave blank to use the defaults."}
             </Hint>
             {watchesCert(d.checkType) && isHttps(d.url) && (
               <div className="mt-3">

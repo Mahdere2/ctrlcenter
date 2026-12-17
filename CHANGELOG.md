@@ -77,8 +77,8 @@ here.
   against Home Assistant 2026.12 itself, and is again each week. (#651)
 - **Connect a service links to how to connect it.** Once a service is
   picked, the Connection section links "How to connect Sonarr" to that
-  service's page in the documentation, which says where to find its address
-  and its key or sign-in. (#860) Thanks, @Beehtrix.
+  service's page in the documentation, in a new tab, which says where to
+  find its address and its key or sign-in. (#860) Thanks, @Beehtrix.
 
 ### Changed
 
@@ -87,8 +87,9 @@ here.
 - **A blocked port says what it means, and what to change where you can**: the
   reason "Port not allowed for HTTP" is now "Port not allowed for web
   requests". An alert channel whose address uses such a port also says
-  "change the port in the address" in its delivery detail, and the Help and
-  the troubleshooting page say to use a TCP check for an app. (#974) Thanks, @Beehtrix.
+  "change the port in the address" in its delivery detail, and an app's
+  editor, the Help and the troubleshooting page say to use a TCP check for
+  it. (#974) Thanks, @Beehtrix.
 - **Retries and Confirmations say what they count.** The app's Retries are
   quick tries inside one check; the site's Confirmations count whole checks, so
   they multiply: Retries 2 with Confirmations 2 is three tries in each of two
