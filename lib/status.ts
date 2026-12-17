@@ -2,7 +2,7 @@
 // pings each app URL and returns a StatusResponse; the dashboard dots, the
 // dashboard health pill, and the /status page all consume it.
 
-import { formatInZone, formatRangeInZone, withZone } from "./datetime";
+import { daysBetween, formatInZone, formatRangeInZone, isValidTimeZone, withZone } from "./datetime";
 import type { AppItem } from "./schema";
 
 // One app's reachability: `up` is false only on a network error or timeout (a
@@ -484,39 +484,109 @@ export function listNames(names: string[]): string {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
-// Since when what's down has been, for a summary to say (#819): the one
-// down longest, as the poller marked it, and whether it's the only one
-// down, where the words over it already name it. With several down it's
-// named, so a time is never said of an app it isn't for (the review of
-// #819: "The first down since" was chosen by counting every app down, its
-// time taken only from those marked). Null where none is marked.
-export function downLongest(down: readonly { name: string; downSince?: number }[]): { name: string; since: number; alone: boolean } | null {
-  let first: { name: string; since: number } | null = null;
-  for (const d of down) if (typeof d.downSince === "number" && (first === null || d.downSince < first.since)) first = { name: d.name, since: d.downSince };
-  return first && { ...first, alone: down.length === 1 };
+// --- What a status summary says (#917, #767, #819) ---
+// The wall screen's ring, a board's status line and the Status page say it
+// alike, from here (the second try-out of #819: they named a different
+// first app, and only the wall named a warning or said everything was
+// down). What's down comes first, then an incident in force, then
+// maintenance, then a warning, else all's well.
+
+// The words: who (`names`) and what happened to them (`verb`, kept on one
+// line). Each way of saying it is kept to those that fit two lines of the
+// wall's ring (`most` characters): the list, its first name and how many
+// more ("Grafana and 3 more are down"), and how many ("3 apps are down"),
+// which is always there. Every summary shows the first; the ring the next
+// where the first still runs past its two lines in the font on show. One
+// name too long for them stands cut short on a line of its own, with what
+// happened to it whole under it (`cut`): in two lines under the ring, a
+// long list was cut where the lines ended ("Grafana, Mealie and … are
+// down"), a long name mid-word, and "are down" with them (#819's try-out
+// and its review). `one` and `many` say what happened, for one name and
+// for more, and `every` what's said where it happened to every app there
+// is, two or more ("Everything is down": seventeen down read "Plex,
+// Jellyfin and 15 more").
+export type StatusWords = { names: string; verb: string; cut?: boolean };
+// Two lines of the ring's words in the default font hold some 40
+// characters; less, for a wider one and a name that breaks badly.
+export const STATUS_WORDS_MOST = 30;
+export const wordsText = (w: StatusWords): string => `${w.names} ${w.verb}`.trim();
+export function namedWords(
+  names: readonly string[],
+  total: number,
+  { one, many, every }: { one: string; many: string; every?: string },
+  most = STATUS_WORDS_MOST
+): StatusWords[] {
+  if (names.length === 0) return [];
+  if (names.length === 1) {
+    const whole = { names: names[0], verb: one };
+    return wordsText(whole).length <= most ? [whole, { ...whole, cut: true }] : [{ ...whole, cut: true }];
+  }
+  if (every && names.length === total) return [{ names: every, verb: "" }];
+  // "2 more" and "3 apps" are kept on one line, as the verb is.
+  const forms = [listNames([...names]), `${names[0]} and ${names.length - 1}\u00a0more`, `${names.length}\u00a0apps`].map((n) => ({ names: n, verb: many }));
+  return forms.filter((w, i) => wordsText(w).length <= most || i === forms.length - 1);
 }
 
-// The summary line for the status banner / dashboard pill. Names what's
-// down, the first few of several (#917: "Multiple services down" named
-// none), and what's under maintenance the same way. An incident
-// announcement in force (#767) is the headline while nothing shown is
-// down: it told of an outage under "All systems operational".
-export function statusMessage(
-  downNames: string[],
-  total: number,
-  maintenanceNames: string[] = [],
-  incidents: string[] = []
-): string {
-  if (total === 0) return "Checking services…";
-  if (downNames.length === 0) {
-    if (incidents.length === 1) return incidents[0] || "Incident in progress";
-    if (incidents.length > 1) return "Incidents in progress";
-    if (maintenanceNames.length === 1) return `${maintenanceNames[0]} is under maintenance`;
-    if (maintenanceNames.length > 1) return `${listNames(maintenanceNames)} are under maintenance`;
-    return "All systems operational";
-  }
-  if (downNames.length === 1) return `${downNames[0]} is down`;
-  return `${listNames(downNames)} are down`;
+// The summary's tone, which its mark takes (a dot, the ring's count), and
+// its words. "checking" before anything is known.
+export type StatusTone = "checking" | "down" | "incident" | "maintenance" | "warning" | "up";
+export function statusSummary(
+  apps: readonly { name: string; status: AppStatus }[],
+  incidents: readonly string[] = [],
+  most = STATUS_WORDS_MOST
+): { tone: StatusTone; forms: StatusWords[] } {
+  const total = apps.length;
+  const said = (text: string): StatusWords[] => [{ names: text, verb: "" }];
+  if (total === 0) return { tone: "checking", forms: said("Checking services…") };
+  const named = (pick: (s: AppStatus) => boolean) => apps.filter((a) => pick(a.status)).map((a) => a.name);
+  const down = named(isOutage);
+  if (down.length > 0) return { tone: "down", forms: namedWords(down, total, { one: "is down", many: "are down", every: "Everything is down" }, most) };
+  if (incidents.length > 0) return { tone: "incident", forms: said(incidents.length === 1 ? incidents[0] || "Incident in progress" : "Incidents in progress") };
+  // What isn't down is said smaller on the wall (0.8em), so more of it fits.
+  const smaller = Math.floor(most / 0.8);
+  const maintenance = named((s) => Boolean(s.maintenance));
+  if (maintenance.length > 0) return { tone: "maintenance", forms: namedWords(maintenance, total, { one: "is under maintenance", many: "are under maintenance" }, smaller) };
+  // Up with a warning (a proxy's 502 passed on, a certificate near its
+  // end): amber on a tile, so not "All systems operational" (#819's
+  // review). A check's warning reaches a visitor's tiles and the Status
+  // page: #935 kept an integration's health off public tiles, not this.
+  const warned = named((s) => s.up && Boolean(s.warning));
+  if (warned.length > 0) return { tone: "warning", forms: namedWords(warned, total, { one: "needs a look", many: "need a look" }, smaller) };
+  return { tone: "up", forms: said("All systems operational") };
+}
+
+// Since when what's down has been, from the poller's marks (#819), said of
+// one app, or of several that went in the same check, never of several
+// that didn't (the review of #819: "The first down since" was given to
+// all). `all`: every app down went then, so a time alone says it. `name`:
+// the one down longest of several, named; null where several share the
+// first check, or it's the only one down, which the words over it name.
+// Null where none is marked.
+export const SAME_CHECK_MS = 60_000;
+export function downSince(down: readonly { name: string; downSince?: number }[]): { since: number; name: string | null; all: boolean } | null {
+  const marked = down.filter((d): d is { name: string; downSince: number } => typeof d.downSince === "number");
+  if (marked.length === 0) return null;
+  const since = Math.min(...marked.map((d) => d.downSince));
+  const first = marked.filter((d) => d.downSince - since < SAME_CHECK_MS);
+  const all = first.length === down.length;
+  return { since, name: !all && first.length === 1 ? first[0].name : null, all };
+}
+
+// When, for "since": the time alone on the day it went (#819's second
+// try-out: "Dec 17, 12:40 PM" for today), the day and the time within the
+// week, else the date. A time and its AM or PM are kept on one line.
+export function sinceWhen(from: number, now: number, zone: string): string {
+  const timeZone = isValidTimeZone(zone) ? zone : "UTC";
+  const time = formatInZone(new Date(from), timeZone, { hour: "numeric", minute: "2-digit" }).replace(/\s/g, "\u00a0");
+  const days = -daysBetween(now, from, timeZone);
+  if (days === 0) return time;
+  if (now - from < 6 * 86_400_000) return `${formatInZone(new Date(from), timeZone, { weekday: "long" })} ${time}`;
+  return formatInZone(new Date(from), timeZone, { month: "short", day: "numeric" }).replace(/\s/g, "\u00a0");
+}
+
+// The wall's line under the ring's words (#819): "since 6:17 AM".
+export function downSinceWords(from: number, now: number, timeZone: string): string {
+  return `since ${sinceWhen(from, now, timeZone)}`;
 }
 
 // The one name for an app with no reading yet (#873, #917): a push app

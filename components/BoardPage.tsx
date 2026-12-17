@@ -5,9 +5,9 @@ import BoardKeys from "@/components/BoardKeys";
 import { StatusProvider } from "@/components/StatusProvider";
 import { EditModeProvider } from "@/components/EditMode";
 import { resolveLayout, smallScreenTopGap } from "@/lib/layout";
-import { readConfigAs, readPublicConfig, type PublicConfig } from "@/lib/api-auth";
+import { readConfigAs, readPublicConfig, viewerIsAdmin, type PublicConfig } from "@/lib/api-auth";
 import { emptyNote, visibleTo } from "@/lib/visibility";
-import { homeBoard, navPages, pickBoard } from "@/lib/nav";
+import { homeBoard, navPages, pickBoard, visibleBoards } from "@/lib/nav";
 import { dashboardOf } from "@/lib/account-prefs";
 import { MY_BOARD_HREF, MY_BOARD_ID, MY_BOARD_NAME, myBoardChoices, myBoardSections } from "@/lib/my-board";
 import { boardLayoutSchema, boardName, monitoredApps, type Board } from "@/lib/schema";
@@ -135,6 +135,12 @@ export default async function BoardPage({
   // board's parts, which reads only what it shows. A kiosk is read as a
   // visitor, so these are a visitor's rows, widgets and apps (#847).
   const now = new Date();
+  // What a kiosk left by a corner remembers as this browser's wall screen
+  // (#819): this board, but not on the admin's own computer, where a kiosk
+  // is opened to try it out (the second try-out of #819: their board said
+  // it was a wall screen until they forgot it). A family tablet is set up
+  // signed out, as the Help asks.
+  const wall = kiosk && !mine && !(await viewerIsAdmin()) ? board.id : undefined;
   if (kiosk && !mine && board.kiosk === "ambient") {
     const ambient = await loadAmbient({ settings, widgets, instances: config.widgets.filter((w) => onShow.has(w.id)), apps, statusEnabled, now });
     return (
@@ -142,7 +148,7 @@ export default async function BoardPage({
       // (#892): a board with neither asks for none.
       <StatusProvider enabled={ambient.status || ambient.appStatus === true} incidents={incidents}>
         {/* What hadn't answered by its deadline is asked for again soon (#883). */}
-        <Kiosk exit={here} waiting={ambient.late ? ambient.now : undefined}>
+        <Kiosk exit={here} wall={wall} waiting={ambient.late ? ambient.now : undefined}>
           <main id="main-content" tabIndex={-1}>
             <h1 className="sr-only">{boardName(board)}</h1>
             <BoardTheme theme={boardTheme} />
@@ -152,6 +158,22 @@ export default async function BoardPage({
       </StatusProvider>
     );
   }
+
+  // The boards a browser may have as its wall screen, for the way back on
+  // every board (#819): those a visitor opens, as a kiosk shows them, each
+  // with the apps its ambient view offers to pin, as a visitor sees them.
+  const visitorApps = visibleTo(apps, null);
+  const wallBoards =
+    kiosk || viewing || mine
+      ? null
+      : visibleBoards(config.boards, null).map((b) => ({
+          id: b.id,
+          name: boardName(b),
+          offered:
+            b.kiosk === "ambient"
+              ? ambientOffered(rowsFor(resolveLayout(b.layout.sections, config.widgets), config.widgets, visitorApps, false), config.widgets, visitorApps)
+              : [],
+        }));
 
   const data = await loadHomeData({
     settings,
@@ -175,21 +197,16 @@ export default async function BoardPage({
       }
       className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-12 px-6 pt-[var(--top-gap)] pb-24 sm:px-10 lg:pt-[var(--top-gap-lg)]"
     >
+      {/* The way back, on every board of a browser that showed one as its
+          wall screen (#819), first on each, above the heading or the
+          greeting (the second try-out: under "Kitchen" on Kitchen, above
+          "Good afternoon!" on Home). */}
+      {wallBoards && <WallScreen boards={wallBoards} signedOut={!viewer && !isAdmin} />}
       {/* A board other than the first shows its name where the greeting
           would (#819: on a phone, Kitchen looked like Home without its
           greeting); the first, and a kiosk, name it to a screen reader. */}
       {!hasGreeting && (
         <h1 className={(!mine && board.id === config.boards[0].id) || kiosk ? "sr-only" : "text-4xl font-bold tracking-tight sm:text-5xl"}>{boardName(board)}</h1>
-      )}
-      {/* The way back, on a browser that showed this board as its wall
-          screen (#819). */}
-      {!kiosk && !viewing && !mine && (
-        <WallScreen
-          here={here}
-          signedOut={!viewer && !isAdmin}
-          // What the wall screen offers to pin, as a visitor sees it there.
-          offered={board.kiosk === "ambient" ? ambientOffered(widgets, config.widgets, visibleTo(apps, null)) : []}
-        />
       )}
       {/* On the admin's home page until its Got it (#761); not while a
           setup is waiting again, where it said the dashboard was ready
@@ -255,7 +272,9 @@ export default async function BoardPage({
         <CustomizeProvider locked={Boolean(viewing)}>
           {kiosk ? (
             // No site bar or bottom bar, no editing (#548).
-            <Kiosk exit={here}>{main}</Kiosk>
+            <Kiosk exit={here} wall={wall}>
+              {main}
+            </Kiosk>
           ) : viewing ? (
             // In place of their site bar, whose search, bell and account
             // menu would be the admin's own (#786).

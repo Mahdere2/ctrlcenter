@@ -362,11 +362,13 @@ export function Boards() {
             it.
           </li>
           <li>
-            To leave, hold any corner for three seconds. The board then
-            offers <strong>Back to the wall screen</strong> on that tablet,
-            and, with nobody signed in there, goes back by itself after ten
-            minutes untouched. <strong>Forget the wall screen</strong> stops
-            it.
+            To leave, hold any corner for three seconds. Every board on
+            that tablet then says which is its wall screen, and offers{" "}
+            <strong>Back to the wall screen</strong>; with nobody signed in
+            there, it goes back by itself after ten minutes untouched.{" "}
+            <strong>Forget the wall screen</strong> stops it. A kiosk opened
+            while you&apos;re signed in as the admin, to try it out, isn&apos;t
+            remembered, so set up the wall tablet signed out.
           </li>
         </ol>
         <P>
@@ -394,10 +396,14 @@ export function Boards() {
             it has a weather card or the header card, and status as a ring,
             where it has a status card or the header card. When something
             is down, the ring counts what&apos;s down in red, and names it
-            in red under it, with since when where one app is down; a long
+            in red under it, with since when where one app is down, or
+            several went down together; a long
             list is its first name and how many more, or how many, and a
             name too long for its two lines is cut short on a line of its
-            own. At night its red is made stronger, as the paler text is,
+            own. Until the first answer the ring says it&apos;s checking,
+            where it can&apos;t check it says so, and once what it shows is
+            more than a couple of minutes old it says when it was last
+            checked. At night its red is made stronger, as the paler text is,
             so it still reads. An app with a
             warning is amber on the ring, and named as needing a look. On a tablet on
             its side they share the clock&apos;s row, a long place name cut
@@ -451,8 +457,8 @@ export function Boards() {
             maintenance a broken blue one. Applications and bookmarks cards
             are for pressing, so they aren&apos;t drawn: the favorites
             stand in for the apps. A tablet with none of the board&apos;s
-            apps pinned shows none, and the board, once you&apos;ve left the
-            kiosk, says how to pin some. On a board with apps cards and no
+            apps pinned shows none, and its boards, once you&apos;ve left the
+            kiosk, say how to pin some. On a board with apps cards and no
             favorites row, the favorites shown are the pinned apps those
             cards hold.
           </li>

@@ -17,8 +17,14 @@ vi.mock("./PrefsProvider", () => ({
   useFavorites: () => ({ favorites: prefs.favorites, loaded: prefs.loaded }),
   useMyDashboard: () => ({ hiddenApps: prefs.hidden }),
 }));
-const statuses = vi.hoisted(() => ({ map: new Map<string, AppStatus>(), incidents: [] as string[] }));
-vi.mock("./StatusProvider", () => ({ useStatuses: () => statuses.map, useActiveIncidents: () => statuses.incidents }));
+const statuses = vi.hoisted(() => ({ map: new Map<string, AppStatus>(), incidents: [] as string[], health: { at: null as number | null, failing: false } }));
+vi.mock("./StatusProvider", () => ({
+  POLL_MS: 60_000,
+  useStatuses: () => statuses.map,
+  useActiveIncidents: () => statuses.incidents,
+  // Answered a moment ago, unless a test says otherwise.
+  useStatusHealth: () => ({ ...statuses.health, at: statuses.health.at ?? Date.now() }),
+}));
 vi.mock("./usePolling", () => ({ usePolling: () => {} }));
 vi.mock("./Icon", () => ({ default: () => null }));
 
@@ -163,6 +169,34 @@ describe("Ambient", () => {
     expect(screen.queryByText("All systems operational")).toBeNull();
     expect(document.querySelector("[data-ambient-ring] > p:last-child")!.textContent).toBe("Old NAS needs a look");
     expect(screen.getByRole("img", { name: "2 of 2 apps up" })).toBeTruthy();
+  });
+
+  // #819's second try-out: with /api/status refused, the ring was an empty
+  // grey circle; once it had answered and then didn't, it kept saying what
+  // it last heard, as if it were now.
+  it("says it's checking, that it can't, and when what it shows was last checked", () => {
+    const words = () => [...document.querySelectorAll("[data-ambient-ring] > p:last-child")].at(-1)!.textContent;
+    try {
+      statuses.map = new Map();
+      render(<Ambient data={data()} apps={APPS} />);
+      expect(words()).toBe("Checking the apps…");
+      cleanup();
+      statuses.health = { at: null, failing: true };
+      render(<Ambient data={data()} apps={APPS} />);
+      expect(words()).toBe("Can't check the apps right now");
+      cleanup();
+      // Known, and last answered three minutes ago: what it shows is
+      // said with when it was checked, in place of since when.
+      statuses.map = new Map([
+        ["plex", up],
+        ["nas", { ...down, downSince: NOW - 3_600_000 }],
+      ]);
+      statuses.health = { at: NOW - 3 * 60_000, failing: true };
+      render(<Ambient data={data()} apps={APPS} />);
+      expect(words()).toMatch(/^Old NAS is downNot checked since 9:57\sAM$/);
+    } finally {
+      statuses.health = { at: null, failing: false };
+    }
   });
 
   // #767: an incident in force is the ring's headline while nothing is down.
@@ -690,7 +724,9 @@ describe("Ambient: the rest of the board (#847)", () => {
     ];
     render(<Ambient data={bare({ clocks })} apps={APPS} />);
     const rows = within(screen.getByRole("list", { name: "World clocks" })).getAllByRole("listitem");
-    expect(rows.map((li) => li.textContent?.replace(/\s+/g, " "))).toEqual(["London4:00 PM", "Tokyo1:00 AMSun"]);
+    // The time and its day apart, to a screen reader too (#819's second
+    // try-out: "3:44 AMFri").
+    expect(rows.map((li) => li.textContent?.replace(/\s+/g, " "))).toEqual(["London4:00 PM", "Tokyo1:00 AM Sun"]);
   });
 
   // #883: six, in two columns, took the clock's row and sent the weather

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFavorites, useLocalePrefs, useMyDashboard } from "./PrefsProvider";
 import { pinsScript } from "@/lib/prefs";
-import { useActiveIncidents, useStatuses } from "./StatusProvider";
+import { POLL_MS, useActiveIncidents, useStatuses, useStatusHealth } from "./StatusProvider";
 import { useLiveForecast } from "./useLiveWeather";
 import Foot, { offeredApps } from "./ambient/Favorites";
 import Week from "./ambient/Week";
@@ -13,13 +13,9 @@ import {
   WEEK_NAME,
   ambientComingUp,
   ambientWeek,
-  downSinceWords,
   panelName,
   ringArcs,
   ringCounts,
-  ringWords,
-  RING_WORDS_MOST,
-  type RingWords,
   uniqueNames,
   type AmbientData,
   type AmbientForecast,
@@ -28,7 +24,7 @@ import {
 } from "@/lib/ambient";
 import { dayKeyAt } from "@/lib/calendar";
 import { formatInZone, isValidTimeZone } from "@/lib/datetime";
-import { downLongest, isOutage, statusMessage } from "@/lib/status";
+import { downSince, downSinceWords, isOutage, sinceWhen, statusSummary, type StatusWords } from "@/lib/status";
 import { placeName, unitSymbol, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import type { AppItem } from "@/lib/schema";
 
@@ -407,7 +403,14 @@ function WorldClocks({ clocks, now, home }: { clocks: AmbientData["clocks"]; now
             <span className="max-w-[9em] min-w-0 truncate text-ink-70">{clock.label}</span>
             <span className="shrink-0 font-semibold tabular-nums">
               {time} <span className="text-[0.8em] font-medium text-ink-60">{period}</span>
-              {elsewhere && <span className="ml-[0.5em] text-[0.8em] font-medium text-ink-60">{formatInZone(new Date(now), clock.timeZone, { weekday: "short" })}</span>}
+              {/* A space before the day, which its margin drew and a screen
+                  reader didn't have (#819's second try-out: "3:44 AMFri"). */}
+              {elsewhere && (
+                <>
+                  {" "}
+                  <span className="ml-[0.25em] text-[0.8em] font-medium text-ink-60">{formatInZone(new Date(now), clock.timeZone, { weekday: "short" })}</span>
+                </>
+              )}
             </span>
           </li>
         );
@@ -456,8 +459,8 @@ const ARC_CLASS = {
   down: "stroke-status-down",
 } as const;
 
-// The ring's words at their smaller size (0.8em) hold more.
-const SMALL_WORDS_MOST = Math.floor(RING_WORDS_MOST / 0.8);
+// What the ring shows is old news past a couple of asks of /api/status.
+const STALE_MS = 2.5 * POLL_MS;
 
 // The first of the ring's ways of saying it that fits its two lines in the
 // font on show (the review of #819: one that fitted the count of
@@ -465,7 +468,7 @@ const SMALL_WORDS_MOST = Math.floor(RING_WORDS_MOST / 0.8);
 // is tried before the screen shows it, the fullest first, once the fonts
 // are in and again when the box changes size; the last is taken whatever
 // it does. A new set of them starts from the first again.
-function useFitted(forms: RingWords[], ref: RefObject<HTMLElement | null>): RingWords {
+function useFitted(forms: StatusWords[], ref: RefObject<HTMLElement | null>): StatusWords {
   const key = JSON.stringify(forms);
   const [tried, setTried] = useState({ key, at: 0 });
   const at = tried.key === key ? tried.at : 0;
@@ -507,36 +510,31 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
   const counts = ringCounts(monitored.map((a) => statuses!.get(a.id)!));
   const downApps = monitored.filter((a) => isOutage(statuses!.get(a.id)!));
   const down = downApps.map((a) => a.name);
-  // Since when, where the poller marked it, and only of one app down alone,
-  // which the words name: with several, a time would be said of them all
-  // that was one's alone (the review of #819: "Mealie and Old NAS are
-  // down", "since 11:23 AM", Old NAS's). The Status page names the one
-  // down longest.
-  const longest = downLongest(downApps.map((a) => ({ name: a.name, downSince: statuses!.get(a.id)!.downSince })));
-  const since = longest?.alone ? downSinceWords(longest.since, now, timezone) : null;
-  const maintenance = monitored.filter((a) => statuses!.get(a.id)!.maintenance).map((a) => a.name);
-  // Up with a warning (a proxy's 502 passed on, a certificate near its
-  // end): amber on the ring, as on a tile, so not "All systems
-  // operational" in the words beside it (the review of #819). A warning
-  // reaches a visitor's tiles and the Status page as it does the wall:
-  // #935 kept an integration's health off public tiles, not a check's.
-  const warned = monitored.filter((a) => statuses!.get(a.id)!.up && statuses!.get(a.id)!.warning).map((a) => a.name);
-  const message = known ? statusMessage(down, monitored.length, maintenance, incidents) : "";
-  // The words: what's down first, then an incident, then maintenance, then
-  // a warning, each named whole (ringWords: the ways of saying it that fit,
-  // the fullest first), else the status line's own. Those other than
-  // what's down are set smaller, so more of them fits.
-  const forms: RingWords[] = !known
-    ? []
-    : down.length > 0
-      ? ringWords(down, monitored.length, { one: "is down", many: "are down", every: "Everything is down" })
-      : incidents.length > 0
-        ? [{ names: message, verb: "" }]
-        : maintenance.length > 0
-          ? ringWords(maintenance, monitored.length, { one: "is under maintenance", many: "are under maintenance" }, SMALL_WORDS_MOST)
-          : warned.length > 0
-            ? ringWords(warned, monitored.length, { one: "needs a look", many: "need a look" }, SMALL_WORDS_MOST)
-            : [{ names: message, verb: "" }];
+  // What's said, as a board's status line and the Status page say it
+  // (statusSummary): what's down, an incident, maintenance, a warning, or
+  // all's well, each named whole, the ways of saying it that fit, the
+  // fullest first.
+  const summary = statusSummary(
+    monitored.map((a) => ({ name: a.name, status: statuses!.get(a.id)! })),
+    incidents
+  );
+  // Since when, where the poller marked it: of one app down alone, which
+  // the words name, or of several that went in the same check (the review
+  // of #819: "Mealie and Old NAS are down", "since 11:23 AM", Old NAS's).
+  const went = downSince(downApps.map((a) => ({ name: a.name, downSince: statuses!.get(a.id)!.downSince })));
+  // What isn't known (#819's second try-out: the ring was an empty grey
+  // circle while /api/status couldn't be read, and repeated what it last
+  // heard for minutes once it couldn't): before the first answer, that
+  // it's checking, or that it can't; once an answer is older than a
+  // couple of asks, when it was, in place of since when.
+  const health = useStatusHealth();
+  const stale = known && health.at !== null && now - health.at > STALE_MS;
+  const since = stale
+    ? `Not checked since ${sinceWhen(health.at!, now, timezone)}`
+    : down.length > 0 && went?.all
+      ? downSinceWords(went.since, now, timezone)
+      : null;
+  const forms: StatusWords[] = known ? summary.forms : [{ names: health.failing ? "Can't check the apps right now" : "Checking the apps…", verb: "" }];
   const wordsBox = useRef<HTMLSpanElement>(null);
   const words = useFitted(forms, wordsBox);
   const shown = counts.down > 0 ? counts.down : counts.up + counts.warning;
@@ -619,7 +617,7 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
             </>
           )}
         </span>
-        {down.length > 0 && since && (
+        {since && (
           <span data-ambient-since className="block text-[0.8em] font-medium whitespace-nowrap text-ink-80">
             {since}
           </span>

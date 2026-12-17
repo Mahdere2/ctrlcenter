@@ -46,7 +46,8 @@ export function GettingAround() {
           The status glance in the dashboard&apos;s header card — the pulse
           dot with <em>Uptime &amp; outages</em> beside it — is the quick
           way into the <A href="/status">status page</A>. When something is
-          down it names it, and says since when, as the status page does.
+          down it names it, and says since when, as the status page and
+          the wall screen do, in the same words.
         </P>
       </Part>
     </>
@@ -457,7 +458,8 @@ export function Pages() {
             range you pick, with a 90-day timeline for each monitored
             service. Its summary at the top says what&apos;s down and since
             when, for how long: with several down, of the one down longest,
-            by name. Click anywhere on a service&apos;s card to open its
+            by name. An app with a warning is named there, by an amber dot,
+            as needing a look. Click anywhere on a service&apos;s card to open its
             detail view: a larger, finer-grained uptime graph,
             response-time analytics, every range&apos;s uptime at once, the
             outage log — exact start and end times, with any note the admin

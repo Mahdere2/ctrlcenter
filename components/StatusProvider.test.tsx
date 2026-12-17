@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { StatusDot, StatusProvider, StatusSummary } from "./StatusProvider";
+import { StatusDot, StatusProvider, StatusSummary, useStatusHealth } from "./StatusProvider";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -98,20 +98,23 @@ describe("a board's status line", () => {
       </StatusProvider>
     );
     const line = await screen.findByRole("link");
-    expect(line.textContent).toMatch(/^Old NAS is down · Down since .+, for 2h 3m/);
+    // "down" once (#819's second try-out: "Old NAS is down · Down since"),
+    // and a duration on one line.
+    expect(line.textContent).toMatch(/^Old NAS is down · since .+, for\u00a02h\u00a03m/);
   });
 
   it("names the one down longest when several are, and says nothing of since when unmarked", async () => {
     answer([
       { id: "plex", up: false, status: 502, ms: 5, downSince: Date.now() - 10 * 60_000 },
       { id: "nas", up: false, status: null, ms: 3, downSince: Date.now() - 65 * 60_000 },
+      { id: "wiki", up: true, status: 200, ms: 3 },
     ]);
     const { unmount } = render(
       <StatusProvider>
-        <StatusSummary apps={APPS} />
+        <StatusSummary apps={[...APPS, { id: "wiki", name: "Wiki" }]} />
       </StatusProvider>
     );
-    expect((await screen.findByRole("link")).textContent).toMatch(/^Plex and Old NAS are down · Old NAS has been down longest: since .+, for 1h 5m/);
+    expect((await screen.findByRole("link")).textContent).toMatch(/^Plex and Old NAS are down · Old NAS the longest, since .+, for\u00a01h\u00a05m/);
     unmount();
     answer([{ id: "nas", up: false, status: null, ms: 3 }]);
     render(
@@ -120,5 +123,50 @@ describe("a board's status line", () => {
       </StatusProvider>
     );
     expect((await screen.findByRole("link")).textContent).toMatch(/^Old NAS is down(Uptime|$)/);
+  });
+
+  // #819's second try-out: with only a warning, the line said "All systems
+  // operational" by a green dot, while the wall named it and its tile was
+  // amber.
+  it("names a warning, by an amber dot that doesn't pulse", async () => {
+    answer([
+      { id: "plex", up: true, status: 200, ms: 5, warning: "Its proxy answered HTTP 502: the app behind it isn't responding" },
+      { id: "nas", up: true, status: 200, ms: 3 },
+    ]);
+    render(
+      <StatusProvider>
+        <StatusSummary apps={APPS} />
+      </StatusProvider>
+    );
+    const line = await screen.findByRole("link");
+    expect(line.textContent).toMatch(/^Plex needs a look/);
+    expect(line.querySelector(".bg-status-warning-mark")).toBeTruthy();
+    expect(line.querySelector(".animate-ping, [class*='animate-ping']")).toBeNull();
+  });
+});
+
+// #819's second try-out: the wall's ring couldn't tell a slow first answer
+// from none, nor an old answer from a new one.
+describe("how the asking goes", () => {
+  function Health() {
+    const { at, failing } = useStatusHealth();
+    return <p>{`${at === null ? "never" : "answered"} ${failing ? "failing" : "fine"}`}</p>;
+  }
+  it("says when it last had an answer, and whether the last ask failed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    const { unmount } = render(
+      <StatusProvider>
+        <Health />
+      </StatusProvider>
+    );
+    expect(await screen.findByText("never failing")).toBeTruthy();
+    unmount();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ checkedAt: Date.now(), results: [] })));
+    render(
+      <StatusProvider>
+        <Health />
+      </StatusProvider>
+    );
+    expect(await screen.findByText("answered fine")).toBeTruthy();
   });
 });

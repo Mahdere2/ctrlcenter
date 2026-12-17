@@ -35,10 +35,27 @@ export const IDLE_MS = 3000;
 export const CORNER_PX = 80;
 export const CORNER_CLEAR_PX = CORNER_PX + DRIFT_MOST + 8;
 
-// The board this browser last showed as a wall screen (#819): its address,
-// without ?kiosk. On that board, the way back to it is offered, and taken
-// by itself after RETURN_MS untouched. Only a family member who left the
-// wall screen by holding a corner, by chance or to look at the board, is
-// to find it as it was without retyping the address.
+// The board this browser last showed as a wall screen (#819): its id. On
+// every board, the way back to it is offered, and taken by itself after
+// RETURN_MS untouched. Only a family member who left the wall screen by
+// holding a corner, by chance or to look at the board, is to find it as it
+// was without retyping the address. LEFT_WALL_KEY, for this tab alone:
+// it was just left, so the board's notice takes the keyboard.
 export const WALL_KEY = "ctrlcenter:wall-screen";
+export const LEFT_WALL_KEY = "ctrlcenter:left-wall-screen";
 export const RETURN_MS = 10 * 60_000;
+
+// The board id kept under WALL_KEY, or null. Before the way back was on
+// every board, it kept the board's address, `/b/<id>`; the home board's,
+// `/`, names no board, and is let go.
+export function wallBoardId(kept: string | null): string | null {
+  if (!kept || kept === "/") return null;
+  if (!kept.startsWith("/")) return kept;
+  const m = /^\/b\/([^/?#]+)$/.exec(kept);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return null;
+  }
+}

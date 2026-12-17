@@ -1,11 +1,18 @@
 import { describe, it, expect } from "vitest";
 import {
-  downLongest,
+  downSince,
+  downSinceWords,
+  namedWords,
+  sinceWhen,
+  statusSummary,
+  wordsText,
+  STATUS_WORDS_MOST,
+  type AppStatus,
+  type StatusWords,
   summarize,
   matchesStatus,
   passingOnGateway,
   gatewayWarning,
-  statusMessage,
   formatBarLabel,
   timelineSummary,
   formatSince,
@@ -80,51 +87,130 @@ describe("matchesStatus", () => {
   });
 });
 
-// #819 and its review: since when is said of one app, never of several.
-describe("downLongest", () => {
-  it("is the one down longest of those marked, and whether it's down alone", () => {
-    expect(downLongest([])).toBeNull();
-    expect(downLongest([{ name: "Plex" }])).toBeNull();
-    expect(downLongest([{ name: "Plex", downSince: 5 }])).toEqual({ name: "Plex", since: 5, alone: true });
-    // One marked of two down is still named: the other is down too.
-    expect(downLongest([{ name: "Plex" }, { name: "NAS", downSince: 9 }])).toEqual({ name: "NAS", since: 9, alone: false });
-    expect(downLongest([{ name: "Plex", downSince: 7 }, { name: "NAS", downSince: 3 }, { name: "Wiki", downSince: 4 }])).toEqual({
-      name: "NAS",
-      since: 3,
-      alone: false,
+// What a status summary says (#917, #767, #819): the wall's ring, a board's
+// status line and the Status page alike.
+const upApp = (name: string, extra: Partial<AppStatus> = {}) => ({ name, status: { up: true, status: 200, ms: 5, ...extra } as AppStatus });
+const downApp = (name: string, extra: Partial<AppStatus> = {}) => ({ name, status: { up: false, status: null, ms: 0, ...extra } as AppStatus });
+const said = (forms: StatusWords[]) => forms.map((f) => (f.cut ? `${f.names} | ${f.verb}` : wordsText(f)).replace(/\u00a0/g, " "));
+
+describe("statusSummary", () => {
+  const first = (apps: ReturnType<typeof upApp>[], incidents: string[] = []) => {
+    const s = statusSummary(apps, incidents);
+    return [s.tone, said(s.forms)[0]];
+  };
+  it("says what's down first, then an incident, maintenance, a warning, else all's well", () => {
+    expect(first([])).toEqual(["checking", "Checking services…"]);
+    expect(first([upApp("Plex"), downApp("NAS")], ["Router swap"])).toEqual(["down", "NAS is down"]);
+    // #767: "All systems operational" above an incident the admin posted.
+    expect(first([upApp("Plex"), upApp("NAS")], ["Router swap"])).toEqual(["incident", "Router swap"]);
+    expect(first([upApp("Plex"), downApp("NAS", { maintenance: true })], ["Router swap"])).toEqual(["incident", "Router swap"]);
+    expect(first([upApp("Plex")], ["One", "Two"])).toEqual(["incident", "Incidents in progress"]);
+    expect(first([upApp("Plex")], [""])).toEqual(["incident", "Incident in progress"]);
+    // #293: maintenance where nothing is down.
+    expect(first([upApp("Plex"), downApp("NAS", { maintenance: true })])).toEqual(["maintenance", "NAS is under maintenance"]);
+    expect(first([upApp("Plex"), downApp("NAS", { maintenance: true }), downApp("Wiki", { maintenance: true })])).toEqual([
+      "maintenance",
+      "NAS and Wiki are under maintenance",
+    ]);
+    // #819's second try-out: the wall named Grafana's warning, and the
+    // board's line and the Status page said "All systems operational".
+    expect(first([upApp("Plex"), upApp("Grafana", { warning: "Its proxy answered HTTP 502" })])).toEqual(["warning", "Grafana needs a look"]);
+    expect(first([upApp("Plex"), upApp("NAS")])).toEqual(["up", "All systems operational"]);
+  });
+  // #917: "Multiple services down" named none. #819's second try-out: the
+  // wall and the rest named a different first app, and only the wall said
+  // everything was down.
+  it("names what's down as the wall does, and says when everything is", () => {
+    const apps = ["Plex", "Grafana", "NAS", "Wiki", "Mealie"];
+    expect(first([downApp("Plex"), downApp("Grafana"), ...apps.slice(2).map((n) => upApp(n))])).toEqual(["down", "Plex and Grafana are down"]);
+    expect(first([downApp("Plex"), downApp("Grafana"), downApp("NAS"), upApp("Wiki")])).toEqual(["down", "Plex, Grafana and NAS are down"]);
+    expect(first([...apps.slice(0, 4).map((n) => downApp(n)), upApp("Mealie")])).toEqual(["down", "Plex and 3 more are down"]);
+    expect(first(apps.map((n) => downApp(n)))).toEqual(["down", "Everything is down"]);
+  });
+});
+
+// The review of #819: in two lines under the ring, a long list was cut where
+// the lines ended, "2 more" with it, and nothing on the wall said who "…"
+// was. Then its own review: the limit skipped two names, the shorter forms
+// and a single one, and "are down" was cut from each of these.
+describe("namedWords", () => {
+  const DOWN = { one: "is down", many: "are down", every: "Everything is down" };
+  const MAINTENANCE = { one: "is under maintenance", many: "are under maintenance" };
+  it("names one, two, and a short list whole, with shorter ways after for a wider font", () => {
+    expect(said(namedWords(["Old NAS"], 17, DOWN))).toEqual(["Old NAS is down", "Old NAS | is down"]);
+    expect(said(namedWords(["Plex", "Seerr"], 17, DOWN))).toEqual(["Plex and Seerr are down", "Plex and 1 more are down", "2 apps are down"]);
+    expect(said(namedWords(["Plex", "Seerr", "NAS"], 17, DOWN))).toEqual(["Plex, Seerr and NAS are down", "Plex and 2 more are down", "3 apps are down"]);
+  });
+  it("keeps to what fits two lines, every way it's said", () => {
+    for (const names of [
+      ["Immich", "Paperless-ngx"],
+      ["Paperless-ngx", "Home Assistant"],
+      ["Nginx Proxy Manager", "Old NAS"],
+      ["UniFi Network Application", "Grafana", "Mealie"],
+      ["Grafana", "Mealie", "Home Assistant", "Old NAS"],
+      ["Plex", "Jellyfin", ...Array.from({ length: 10 }, (_, i) => `App ${i}`)],
+      // #819's second try-out: "Living room Plex Media Server and 6…".
+      ["Living room Plex Media Server", "Jellyfin", "Seerr", "Sonarr", "Radarr", "Prowlarr", "Bazarr"],
+    ]) {
+      const forms = said(namedWords(names, 17, DOWN));
+      expect(forms.every((f) => f.length <= STATUS_WORDS_MOST)).toBe(true);
+      expect(forms.at(-1)).toBe(`${names.length} apps are down`);
+    }
+    expect(said(namedWords(["Immich", "Paperless-ngx"], 17, DOWN))).toEqual(["Immich and 1 more are down", "2 apps are down"]);
+    expect(said(namedWords(["UniFi Network Application", "Grafana", "Mealie"], 17, DOWN))).toEqual(["3 apps are down"]);
+    expect(said(namedWords(["Home Assistant", "Old NAS"], 17, MAINTENANCE))).toEqual(["2 apps are under maintenance"]);
+    // Said smaller on the wall, more of it fits.
+    expect(said(namedWords(["Home Assistant", "Old NAS"], 17, MAINTENANCE, 37))).toEqual(["2 apps are under maintenance"]);
+    expect(said(statusSummary([downApp("NAS", { maintenance: true }), downApp("Wiki", { maintenance: true }), upApp("Plex")]).forms)[0]).toBe(
+      "NAS and Wiki are under maintenance"
+    );
+  });
+  it("cuts one name too long short on a line of its own, and never what happened to it", () => {
+    expect(said(namedWords(["Home Assistant (Raspberry Pi)"], 17, DOWN))).toEqual(["Home Assistant (Raspberry Pi) | is down"]);
+    // #819's second try-out: "Backup NAS in the garage (the old…".
+    expect(said(namedWords(["Backup NAS in the garage (the old one)"], 17, DOWN))).toEqual(["Backup NAS in the garage (the old one) | is down"]);
+    expect(said(namedWords(["Grafana"], 17, MAINTENANCE))).toEqual(["Grafana is under maintenance", "Grafana | is under maintenance"]);
+  });
+  it("says when everything is down, and not of one app alone", () => {
+    expect(said(namedWords(Array.from({ length: 17 }, (_, i) => `App ${i}`), 17, DOWN))).toEqual(["Everything is down"]);
+    expect(said(namedWords(["Old NAS"], 1, DOWN))[0]).toBe("Old NAS is down");
+    expect(said(namedWords(["Plex", "Old NAS"], 2, { one: "needs a look", many: "need a look" }))[0]).toBe("Plex and Old NAS need a look");
+    expect(namedWords([], 17, DOWN)).toEqual([]);
+  });
+});
+
+// #819 and its reviews: since when is said of one app, or of several that
+// went in the same check, never of several that didn't.
+describe("downSince", () => {
+  it("is the first mark, said of all where they went together, else of the one down longest", () => {
+    expect(downSince([])).toBeNull();
+    expect(downSince([{ name: "Plex" }])).toBeNull();
+    expect(downSince([{ name: "Plex", downSince: 5 }])).toEqual({ since: 5, name: null, all: true });
+    // One marked of two down: the other may have gone first, unmarked.
+    expect(downSince([{ name: "Plex" }, { name: "NAS", downSince: 9 }])).toEqual({ since: 9, name: "NAS", all: false });
+    const at = 1_000_000;
+    expect(downSince([{ name: "Plex", downSince: at + 600_000 }, { name: "NAS", downSince: at }])).toEqual({ since: at, name: "NAS", all: false });
+    // #819's second try-out: several went in the same check, and one was
+    // named at random.
+    expect(downSince([{ name: "Plex", downSince: at + 2_000 }, { name: "NAS", downSince: at }])).toEqual({ since: at, name: null, all: true });
+    expect(downSince([{ name: "Plex", downSince: at + 2_000 }, { name: "NAS", downSince: at }, { name: "Wiki", downSince: at + 600_000 }])).toEqual({
+      since: at,
+      name: null,
+      all: false,
     });
   });
 });
 
-describe("statusMessage", () => {
-  it("names maintenance when nothing is actually down (#293)", () => {
-    expect(statusMessage([], 3, ["NAS"])).toBe("NAS is under maintenance");
-    expect(statusMessage([], 3, ["NAS", "Plex"])).toBe("NAS and Plex are under maintenance");
-    expect(statusMessage(["Plex"], 3, ["NAS"])).toBe("Plex is down");
-  });
-  it("reports nothing to check yet", () => {
-    expect(statusMessage([], 0)).toBe("Checking services…");
-  });
-  // #767: "All systems operational" above an incident the admin posted.
-  it("takes an incident in force as the headline while nothing shown is down", () => {
-    expect(statusMessage([], 3, [], ["Old NAS is offline"])).toBe("Old NAS is offline");
-    expect(statusMessage([], 3, ["Plex"], ["Old NAS is offline"])).toBe("Old NAS is offline");
-    expect(statusMessage([], 3, [], ["One", "Two"])).toBe("Incidents in progress");
-    expect(statusMessage([], 3, [], [""])).toBe("Incident in progress");
-    // What's down, seen, still leads.
-    expect(statusMessage(["Plex"], 3, [], ["Old NAS is offline"])).toBe("Plex is down");
-  });
-  it("reports all up", () => {
-    expect(statusMessage([], 4)).toBe("All systems operational");
-  });
-  it("names the single down service", () => {
-    expect(statusMessage(["Plex"], 4)).toBe("Plex is down");
-  });
-  // #917: "Multiple services down" named none.
-  it("names several down, the first two of more than three", () => {
-    expect(statusMessage(["Plex", "Grafana"], 5)).toBe("Plex and Grafana are down");
-    expect(statusMessage(["Plex", "Grafana", "NAS"], 5)).toBe("Plex, Grafana and NAS are down");
-    expect(statusMessage(["Plex", "Grafana", "NAS", "Wiki"], 5)).toBe("Plex, Grafana and 2 more are down");
+describe("since when", () => {
+  const now = Date.parse("2026-12-17T18:00:00Z"); // noon in Chicago, a Thursday
+  const tz = "America/Chicago";
+  it("says the time on the day, the day within the week, and else the date, a time on one line", () => {
+    expect(downSinceWords(Date.parse("2026-12-17T12:17:00Z"), now, tz)).toBe("since 6:17\u00a0AM");
+    expect(downSinceWords(Date.parse("2026-12-15T12:17:00Z"), now, tz)).toBe("since Tuesday 6:17\u00a0AM");
+    expect(downSinceWords(Date.parse("2026-12-01T12:17:00Z"), now, tz)).toBe("since Dec\u00a01");
+    // Late last night is yesterday, on the wall's own clock.
+    expect(downSinceWords(Date.parse("2026-12-17T05:30:00Z"), now, tz)).toBe("since Wednesday 11:30\u00a0PM");
+    expect(sinceWhen(Date.parse("2026-12-17T12:17:00Z"), now, "Not/AZone")).toBe("12:17\u00a0PM");
   });
 });
 

@@ -121,11 +121,14 @@ here.
   elsewhere in your network, so a visitor's browser never contacts the
   places a feed names. (#841)
 - **A way back to the wall screen.** Once someone has left a tablet's wall
-  screen by holding a corner, its board says so and offers **Back to the
-  wall screen**. With nobody signed in on the tablet, it goes back by itself
-  after ten minutes untouched. **Forget the wall screen** stops it. The line
-  on how to pin favorites has moved there too, from the foot of the wall
-  screen, where the family read it every day and couldn't act on it. (#819)
+  screen by holding a corner, every board on that tablet says which is its
+  wall screen ("This tablet's wall screen is Kitchen") and offers **Back
+  to the wall screen**. With nobody signed in on the tablet, it goes back
+  by itself after ten minutes untouched. **Forget the wall screen** stops
+  it. A kiosk opened while signed in as the admin, to try it out, isn't
+  remembered. The line on how to pin favorites has moved there too, from
+  the foot of the wall screen, where the family read it every day and
+  couldn't act on it. (#819)
 - **`/api/status` says since when an app is down**: an app that's down
   has `downSince`, when its outage began, in milliseconds, once the
   background check has seen it go down. (#819)
@@ -140,17 +143,27 @@ here.
   first name and how many more ("Grafana and 3 more are down"), or how
   many ("3 apps are down"), and one name too long for them is cut short
   on its own line, with "is down" under it. With everything down it says
-  so. Where one app is down it says since when:
+  so. Where one app is down, or several went down together, it says
+  since when:
   "Old NAS is down", then "since 6:17 AM", or the day for an outage that
-  began on an earlier one. At night its red is lifted as the paler text
-  is, so it still reads. An app with a warning, amber on the ring, is
+  began on an earlier one. While it waits for the first answer it says
+  so, where it can't check the apps it says that, and what it shows from
+  an answer more than a couple of minutes old says when it was last
+  checked. At night its red is lifted as the paler text is, so it still
+  reads. An app with a warning, amber on the ring, is
   named ("Grafana needs a look") rather than "All systems operational",
   and a screen reader hears how many of how many ("1 of 17 apps down").
   (#819)
 - **The Status page's summary and a board's status line say since when**
-  something is down, "Down since Dec 17, 6:17 AM, for 2h 3m", where only
-  the app's own page said it. With several down, they name the one down
-  longest: "Old NAS has been down longest: since …". (#819)
+  something is down, where only the app's own page said it: "Old NAS is
+  down · since 6:17 AM, for 2h 3m", the day or the date for an outage
+  that began before today. With several down, they name the one down
+  longest ("Old NAS the longest, since …"), or say it of them all where
+  they went down together. They say what's down as the wall screen does,
+  in the same words: an app with a warning by an amber dot ("Grafana
+  needs a look", where they said "All systems operational"), everything
+  down as "Everything is down", and a long list as its first name and
+  how many more. (#819)
 - **Deluge's errored torrents are amber**, worth a look, as qBittorrent's
   are, rather than red. (#1131)
 - **A blocked port says what it means, and what to change where you can**: the
@@ -199,6 +212,9 @@ here.
   Dimmed from 22:00 to 07:00, its paler text (the weather's words, the
   date, the cities) went grey on grey. It's now lifted to read at night,
   and "Dimmed for the night" shows quietly at the top. (#819)
+- **A screen reader reads a wall screen's world clock with its day
+  apart**: on the ambient view, a clock on another day read "3:44 AMFri";
+  it now reads "3:44 AM Fri". (#819)
 - **Holding the wall screen's Hold button no longer leaves it.** The button
   stood in the corner that a three-second hold leaves the kiosk by, so
   holding it left the wall screen. It, and the favorites beside it, now

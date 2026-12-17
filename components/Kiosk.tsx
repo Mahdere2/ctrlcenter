@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { CORNER_CLEAR_PX, CORNER_PX, HOLD_MS, IDLE_MS, WALL_KEY, driftAt, isNight } from "@/lib/kiosk";
+import { CORNER_CLEAR_PX, CORNER_PX, HOLD_MS, IDLE_MS, LEFT_WALL_KEY, WALL_KEY, driftAt, isNight } from "@/lib/kiosk";
 
 // How often the server-rendered parts (a calendar, a feed) are drawn again,
 // and how often the server is asked whether it was restarted. Live parts
@@ -27,8 +27,12 @@ export const LATE_MS = 3_000;
 // server drew a page that went without something slow (the ambient view's
 // sources have a deadline, #883), and undefined when it had everything.
 // Left by a corner, the browser remembers the board it showed this way,
-// for the board to offer the way back (WallScreen, #819).
-export default function Kiosk({ exit, waiting, children }: { exit: string; waiting?: number; children: ReactNode }) {
+// `wall`, for every board to offer the way back (WallScreen, #819). With
+// none, it remembers nothing: My board, and a kiosk the admin opened to try
+// it out on their own computer (the second try-out of #819: their board
+// then said it was a wall screen until they forgot it). A family tablet is
+// set up signed out, as the Help asks, and is remembered.
+export default function Kiosk({ exit, wall, waiting, children }: { exit: string; wall?: string; waiting?: number; children: ReactNode }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [night, setNight] = useState(false);
@@ -170,7 +174,7 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
       const place = cornerAt(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
       if (!place || hold.current) return;
       setHeld(place);
-      hold.current = { id: e.pointerId, timer: setTimeout(() => leave(exit), HOLD_MS) };
+      hold.current = { id: e.pointerId, timer: setTimeout(() => leave(exit, wall), HOLD_MS) };
     };
     const move = (e: PointerEvent) => {
       if (hold.current?.id === e.pointerId && !cornerAt(e.clientX, e.clientY, window.innerWidth, window.innerHeight)) stop();
@@ -189,7 +193,7 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
     };
-  }, [exit]);
+  }, [exit, wall]);
 
   return (
     <>
@@ -229,7 +233,7 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
           every corner for a finger and a mouse (#819: four buttons of the
           same name were read out, each "to leave the kiosk"). */}
       {PLACES.map((corner, i) => (
-        <Corner key={corner} place={corner} exit={exit} pointerHeld={held === corner} only={i > 0} />
+        <Corner key={corner} place={corner} exit={exit} wall={wall} pointerHeld={held === corner} only={i > 0} />
       ))}
     </>
   );
@@ -238,11 +242,14 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
 // Out of the kiosk, to the board, which then offers the way back (#819).
 // Only on leaving: a kiosk opened to try it, its tab closed, isn't this
 // browser's wall screen.
-function leave(exit: string) {
-  try {
-    window.localStorage.setItem(WALL_KEY, exit);
-  } catch {
-    // Storage refused: the board offers nothing.
+function leave(exit: string, wall: string | undefined) {
+  if (wall) {
+    try {
+      window.localStorage.setItem(WALL_KEY, wall);
+      window.sessionStorage.setItem(LEFT_WALL_KEY, "1");
+    } catch {
+      // Storage refused: the board offers nothing.
+    }
   }
   window.location.assign(exit);
 }
@@ -277,14 +284,14 @@ const TUCKED: Record<Place, string> = {
 // mouse anywhere in it (the page listens, `pointerHeld`), or by Enter or
 // Space on the button, which lets every pointer through. `only`: a corner
 // for the pointer alone, out of the keyboard's way and a screen reader's.
-function Corner({ place, exit, pointerHeld, only = false }: { place: Place; exit: string; pointerHeld: boolean; only?: boolean }) {
+function Corner({ place, exit, wall, pointerHeld, only = false }: { place: Place; exit: string; wall?: string; pointerHeld: boolean; only?: boolean }) {
   const [keyHeld, setKeyHeld] = useState(false);
   const holding = keyHeld || pointerHeld;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const start = () => {
     if (timer.current) return;
     setKeyHeld(true);
-    timer.current = setTimeout(() => leave(exit), HOLD_MS);
+    timer.current = setTimeout(() => leave(exit, wall), HOLD_MS);
   };
   const stop = () => {
     clearTimeout(timer.current);

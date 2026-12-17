@@ -3,12 +3,14 @@
 import { memo, useState, type KeyboardEvent } from "react";
 import {
   formatBarLabel,
+  sinceWhen,
   timelineSummary,
   STATUS_RANGE_MS,
   type StatusRangeKey,
   type AppStatus,
   type BarPoint,
   type CheckType,
+  type StatusTone,
 } from "@/lib/status";
 import { formatInZone, withZone } from "@/lib/datetime";
 import { addressPort, checkPort } from "@/lib/check-port";
@@ -99,20 +101,35 @@ export function instantLabel(from: number, timeZone: string, tag = ""): string {
   );
 }
 
-// Since when what's down has been, under a status summary (#819): the
-// Status page's and a board's status line say it alike. "Down since Dec
-// 17, 6:17 AM, for 2h 3m" when one app is down, which the summary names;
-// with several, of the one down longest, by name.
+// Since when what's down has been, after a status summary's words (#819):
+// the Status page's and a board's status line say it alike, from the
+// poller's marks (downSince). "since 12:40 PM, for 12m" of one app down,
+// or of several that went in the same check; "Old NAS the longest,
+// since …" of the one down longest of several; "the first since …" where
+// several went first, together (#819's second try-out: one of them was
+// named, at random). The time alone for today, as the wall says it, and
+// a time and a duration each kept on one line.
 export function downSinceLine(
-  longest: { name: string; since: number; alone: boolean } | null,
+  went: { since: number; name: string | null; all: boolean } | null,
   now: number,
   timeZone: string,
   tag = ""
 ): string | null {
-  if (!longest) return null;
-  const when = `since ${instantLabel(longest.since, timeZone, tag)}, for ${downDuration(longest.since, now)}`;
-  return longest.alone ? `Down ${when}` : `${longest.name} has been down longest: ${when}`;
+  if (!went) return null;
+  const when = `since ${withZone(sinceWhen(went.since, now, timeZone), tag)}, for\u00a0${downDuration(went.since, now).replace(/ /g, "\u00a0")}`;
+  return went.all ? when : went.name ? `${went.name} the longest, ${when}` : `the first ${when}`;
 }
+
+// A status summary's dot, by its tone (statusSummary): a warning amber, as
+// on a tile (#819's second try-out: green beside an amber tile).
+export const TONE_DOT: Record<StatusTone, string> = {
+  checking: "bg-fg/25",
+  down: "bg-status-down",
+  incident: "bg-status-warning-mark",
+  maintenance: "bg-status-info",
+  warning: "bg-status-warning-mark",
+  up: "bg-status-up",
+};
 
 // A maintenance bar (#293) is neutral: the downtime was planned.
 const MAINT_BAR = "bg-status-info/60";
