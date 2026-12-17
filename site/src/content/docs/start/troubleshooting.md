@@ -149,7 +149,7 @@ CtrlCenter's server makes the connection, not your browser. So:
 
 ### TrueNAS worked once, then stopped
 
-TrueNAS cancels a key that arrives over plain http. Make a new key, and use the `https://` address.
+TrueNAS 25.04 and later cancel a key that signs in to their WebSocket API over plain http: through a proxy that talks plain http to TrueNAS, or from another tool given the same key. Make a new key, and use the `https://` address, all the way to TrueNAS.
 
 ### The action buttons aren't there
 

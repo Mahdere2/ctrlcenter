@@ -251,8 +251,11 @@ export function mapTruenasApps(raw: unknown): TruenasApp[] {
 // TrueNAS 25.04 and later revoke an API key the first time it arrives over
 // plain http (#560), and then answer like any wrong key: over http, a
 // refused key says it may be that.
+// Over plain http CtrlCenter reads the REST API, whose key sign-in TrueNAS
+// doesn't revoke (25.04 and 25.10's api_key.authenticate); only a WebSocket
+// sign-in over http does (auth.login_ex), as another tool's may have (#1091).
 export const REVOKED_OVER_HTTP =
-  "Invalid API key. TrueNAS 25.04 and later revoke a key sent over plain http: reset it in TrueNAS and use the https address.";
+  "Invalid API key. If it worked before, TrueNAS may have revoked it: 25.04 and later revoke a key that signs in to their WebSocket API over plain http, as another tool may have. Reset it in TrueNAS and use the https address.";
 
 // --- Reading TrueNAS, over either API ---
 

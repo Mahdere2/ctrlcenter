@@ -409,7 +409,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
     keyUserHint:
       "The TrueNAS user the key belongs to: the one signed in when it was added, such as truenas_admin. TrueNAS 25.04 and later sign a key in with its user, and TrueNAS 28 will need it. Test connection names it.",
     httpWarning:
-      "Plain http: TrueNAS 25.04 and later revoke an API key the first time it arrives over http, and it stays unusable until you reset it in TrueNAS. Use the https address.",
+      "Plain http: TrueNAS 25.04 and later revoke an API key that signs in to their WebSocket API over http, until you reset it. CtrlCenter reads the older REST API there instead, which later versions of TrueNAS remove. Use the https address.",
     legacyEnv: "CTRLCENTER_TRUENAS_KEY",
     group: "Storage & Containers",
     tagline: "Storage",

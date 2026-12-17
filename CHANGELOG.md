@@ -105,6 +105,12 @@ here.
 
 ### Fixed
 
+- **TrueNAS's warnings about plain http say what TrueNAS does**: it
+  revokes a key that signs in to its WebSocket API over http, which
+  CtrlCenter doesn't do there, as it reads the older REST API. The form's
+  warning, the refused key's message and the documentation now say so,
+  and that a proxy talking plain http to TrueNAS, or another tool, can
+  cost the key (#1091).
 - **The advice for a ping check that isn't allowed is now one that
   works**: adding `NET_RAW` to `cap_add` never helped, since CtrlCenter
   runs as an ordinary user. Docker lets the container ping by default; where
