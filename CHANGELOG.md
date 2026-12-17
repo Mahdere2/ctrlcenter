@@ -110,6 +110,9 @@ here.
 
 ### Fixed
 
+- **Larger tap targets on a phone**: Upcoming's View calendar, each of a
+  feed's headlines and each bookmark are a finger's 44px, where they were
+  16, 20 and 32. A larger screen is unchanged. (#819)
 - **A board with no apps no longer offers to pin one.** On a phone,
   Favorites with nothing pinned asked to "Press Customize, then the star
   on an app" on a board with none; it's left off such a board now.

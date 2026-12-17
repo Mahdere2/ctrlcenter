@@ -50,13 +50,16 @@ export default function FeedWidget({
                 </>
               );
               return (
-                <li key={`${item.url}-${i}`} className="py-2 first:pt-0 last:pb-0">
+                // On a phone the link is the whole row, a finger's 44px at
+                // the least (#819: 20px, the title's line).
+                <li key={`${item.url}-${i}`} className="py-2 first:pt-0 last:pb-0 max-md:py-0">
                   {item.url ? (
                     <a
+                      data-feed-item
                       href={item.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex items-baseline gap-3 transition-colors hover:text-fg"
+                      className="flex items-baseline gap-3 transition-colors hover:text-fg max-md:min-h-11 max-md:items-center max-md:py-1"
                     >
                       {row}
                     </a>

@@ -3510,6 +3510,16 @@ async function phonePhase(run) {
           const tiny = await small(page, 'button[aria-label^="Pin "], button[aria-label^="Unpin "]');
           if (tiny.length) failures.push(`Customize at 390px (${who}): pins under 44px: ${tiny.join(", ")}`);
         });
+        // A board's links a household taps (#819): the calendar's View
+        // calendar, a feed's headlines and the bookmarks.
+        for (const [address, name] of [["/b/hall", "hall"], ["/b/media", "media"]]) {
+          await run(ctx, address, `phone-targets-${name}-${who}-${scheme}`, async (page) => {
+            const links = 'a:text-is("View calendar"), a[data-feed-item], a[data-bookmark]';
+            if ((await page.locator(links).count()) === 0) failures.push(`${address} at 390px (${who}): no calendar, feed or bookmark links to measure`);
+            const tiny = await small(page, links);
+            if (tiny.length) failures.push(`${address} at 390px (${who}): tap targets under 44px: ${tiny.join(", ")}`);
+          });
+        }
         // My account's choices and its way back to the list, and the status
         // page's ranges and Refresh (#979, #1042).
         for (const [address, name] of [["/account?section=preferences", "account"], ["/status", "status"]]) {
@@ -3524,7 +3534,7 @@ async function phonePhase(run) {
         await ctx.close();
       }
     }
-    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets in the bottom bar, its sheet, the pins, My account's choices and the status page's");
+    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets in the bottom bar, its sheet, the pins, a board's links, My account's choices and the status page's");
   } catch (e) {
     failures.push(`phone: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
