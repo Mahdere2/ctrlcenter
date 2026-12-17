@@ -49,8 +49,9 @@ export type WidgetRenderContext = {
   data: HomeData;
   editing: boolean;
   favoriteApps: AppItem[];
-  // Whether there are any apps on the boards to pin: without them, Favorites
-  // has nothing to offer (#726).
+  // Whether there are apps on this board to pin: without them, Favorites
+  // with none pinned has nothing to offer (#726), not even how to pin
+  // (#819: on a board with none, it said to press Customize and a star).
   hasApps: boolean;
   // A board other than the first: its name, shown where the greeting goes
   // (#640); null on the first board.
@@ -227,7 +228,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
   // On a larger screen the pinned apps as cards; on a phone four across as
   // icons, first, with Customize to pin more (#642), even before any are.
   favorites: (widget, { favoriteApps, hasApps, viewAs }) => {
-    // With no apps on the boards there's nothing to pin yet (#726).
+    // With no apps on the board there's nothing to pin here (#726, #819).
     if (favoriteApps.length === 0 && !hasApps) return null;
     // View as (#786): the card keeps its place, and says whose pins aren't
     // shown, rather than show none as if they had none.

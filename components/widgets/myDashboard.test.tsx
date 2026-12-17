@@ -11,6 +11,7 @@ import {
   CustomizeBanner,
   CustomizeProvider,
   HiddenLine,
+  appsOn,
   cardHideable,
   hiddenAppsOn,
   hiddenCardsOn,
@@ -131,6 +132,13 @@ describe("hiding from your dashboard (#643)", () => {
     expect(hiddenAppsOn([widget("media", "apps")], data.instances, apps, hidden)).toBe(1);
     expect(hiddenAppsOn([widget("favorites", "favorites")], data.instances, apps, hidden)).toBe(0);
     expect(hiddenAppsOn([{ ...widget("media", "apps"), hidden: true }], data.instances, apps, hidden)).toBe(0);
+  });
+
+  // #819: a board with no apps offered pinning all the same.
+  it("knows the apps a board has to pin", () => {
+    expect(appsOn([widget("media", "apps")], data.instances, apps).length).toBeGreaterThan(0);
+    expect(appsOn([widget("favorites", "favorites")], data.instances, apps)).toEqual([]);
+    expect(appsOn([{ ...widget("media", "apps"), hidden: true }], data.instances, apps)).toEqual([]);
   });
 
   it("hides an app, shows it faded while customizing, and brings it back from the line under the page", async () => {

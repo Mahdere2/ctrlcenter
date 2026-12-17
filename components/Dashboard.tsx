@@ -20,7 +20,7 @@ import {
 } from "@/lib/layout";
 import { useEditMode } from "./EditMode";
 import { focusSiteMenu, handFocus } from "./handFocus";
-import { CardHide, CustomizeBanner, HiddenLine, cardHideable, hiddenAppsOn, hiddenCardsOn, hiddenGroupsOn, useCustomize } from "./Customize";
+import { CardHide, CustomizeBanner, HiddenLine, appsOn, cardHideable, hiddenAppsOn, hiddenCardsOn, hiddenGroupsOn, useCustomize } from "./Customize";
 import { ConfirmProvider } from "./admin/Confirm";
 import { reorder } from "./admin/useReorder";
 import { WidgetFrame, EditToolbar } from "./LayoutEditor";
@@ -236,7 +236,9 @@ export default function Dashboard({
     data,
     editing,
     favoriteApps,
-    hasApps: boardApps(apps).length > 0,
+    // Pinning is offered where there's an app to pin: on this board (#819:
+    // a board with none said "Press Customize, then the star on an app").
+    hasApps: appsOn(layout.sections, data.instances, boardApps(apps)).length > 0,
     boardTitle: isHome ? null : boardName || null,
     firstAppsId,
     customizing: customizing && !editing,

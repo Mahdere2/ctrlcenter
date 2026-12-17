@@ -175,7 +175,12 @@ export default async function BoardPage({
       }
       className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-12 px-6 pt-[var(--top-gap)] pb-24 sm:px-10 lg:pt-[var(--top-gap-lg)]"
     >
-      {!hasGreeting && <h1 className="sr-only">{boardName(board)}</h1>}
+      {/* A board other than the first shows its name where the greeting
+          would (#819: on a phone, Kitchen looked like Home without its
+          greeting); the first, and a kiosk, name it to a screen reader. */}
+      {!hasGreeting && (
+        <h1 className={(!mine && board.id === config.boards[0].id) || kiosk ? "sr-only" : "text-4xl font-bold tracking-tight sm:text-5xl"}>{boardName(board)}</h1>
+      )}
       {/* The way back, on a browser that showed this board as its wall
           screen (#819). */}
       {!kiosk && !viewing && !mine && <WallScreen here={here} signedOut={!viewer && !isAdmin} pins={board.kiosk === "ambient" && widgets.some((w) => !w.hidden && (w.type === "favorites" || w.type === "apps"))} />}

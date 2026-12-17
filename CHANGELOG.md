@@ -110,6 +110,12 @@ here.
 
 ### Fixed
 
+- **A board with no apps no longer offers to pin one.** On a phone,
+  Favorites with nothing pinned asked to "Press Customize, then the star
+  on an app" on a board with none; it's left off such a board now.
+  Customize pressed low on a page brings its banner into view, and a board
+  other than the first shows its name where it has no greeting, so on a
+  phone Kitchen doesn't look like Home. (#819)
 - **On a phone, each app's tile says what it's for**, under its name and
   smaller ("Photos", "Movies and shows"), as on a larger screen: someone
   looking for the photos found Immich only by searching. (#819)

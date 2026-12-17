@@ -45,7 +45,18 @@ export function CustomizeBanner({ cards = false }: { cards?: boolean }) {
     // closes.
     const fromMenu = focusLost() || !!document.activeElement?.closest("[data-site-menu]");
     if (on && fromMenu) handFocus(ref.current);
-    else if (!on && focusLost()) focusSiteMenu();
+    else if (on) {
+      // Turned on from further down the page, it's brought into view
+      // (#819: Favorites' Customize, at the foot of a phone's board, put
+      // this at the top, off the screen, and nothing near the thumb
+      // changed).
+      const el = ref.current;
+      const at = el?.getBoundingClientRect();
+      if (el && at && (at.top < 0 || at.bottom > window.innerHeight)) {
+        const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        el.scrollIntoView?.({ block: "nearest", behavior: still ? "auto" : "smooth" });
+      }
+    } else if (!on && focusLost()) focusSiteMenu();
   }, [on]);
   if (!on) return null;
   return (
@@ -53,7 +64,7 @@ export function CustomizeBanner({ cards = false }: { cards?: boolean }) {
       ref={ref}
       tabIndex={-1}
       role="status"
-      className="flex items-center justify-between gap-3 rounded-2xl border outline-offset-2 focus-visible:outline-2 focus-visible:outline-[color:var(--scene-from)] border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)] bg-[color-mix(in_srgb,var(--accent-from)_12%,transparent)] py-2 pr-2 pl-4 text-sm"
+      className="flex scroll-mt-20 items-center justify-between gap-3 rounded-2xl border outline-offset-2 focus-visible:outline-2 focus-visible:outline-[color:var(--scene-from)] border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)] bg-[color-mix(in_srgb,var(--accent-from)_12%,transparent)] py-2 pr-2 pl-4 text-sm"
     >
       <span>
         <strong>Customizing.</strong>{" "}
@@ -160,12 +171,23 @@ export function hiddenAppsOn(
   apps: readonly AppItem[],
   hidden: ReadonlySet<string>
 ): number {
+  return appsOn(sections, instances, apps).filter((a) => hidden.has(a.id)).length;
+}
+
+// The apps a board's groups of apps show, whatever this member hid: what
+// there is on it to pin (#819: a board with none offered pinning all the
+// same).
+export function appsOn(
+  sections: readonly { id: string; type: string; hidden: boolean }[],
+  instances: Readonly<Record<string, { type: string } | undefined>>,
+  apps: readonly AppItem[]
+): AppItem[] {
   const filters = sections
     .filter((w) => w.type === "apps" && !w.hidden)
     .map((w) => instances[w.id])
     .filter((i): i is InstanceOf<"apps"> => i?.type === "apps")
     .map((i) => i.filter);
-  return apps.filter((a) => hidden.has(a.id) && filters.some((f) => appMatches(a, f))).length;
+  return apps.filter((a) => filters.some((f) => appMatches(a, f)));
 }
 
 // Any card but a group of apps, which hides from beside its title, can be

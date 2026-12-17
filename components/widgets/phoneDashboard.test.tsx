@@ -105,6 +105,35 @@ describe("the dashboard on a phone (#642)", () => {
     expect(screen.queryByText("Customizing.")).toBeNull();
   });
 
+  // #819: pressed at the foot of a phone's board, Customize put its banner
+  // at the top, off the screen.
+  it("brings the banner into view when Customize is turned on from below it", async () => {
+    const user = userEvent.setup();
+    const scrolled: Element[] = [];
+    const was = Element.prototype.getBoundingClientRect;
+    const scroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this);
+    };
+    // The banner above the screen's top.
+    Element.prototype.getBoundingClientRect = function () {
+      return this.getAttribute("role") === "status" ? ({ top: -400, bottom: -360 } as DOMRect) : was.call(this);
+    };
+    try {
+      render(
+        <CustomizeProvider>
+          <CustomizeBanner />
+          {WIDGET_RENDERERS.favorites(widget("favorites", "favorites"), ctx())}
+        </CustomizeProvider>
+      );
+      await user.click(screen.getAllByRole("button", { name: "Customize" })[0]);
+      expect(scrolled).toEqual([screen.getByRole("status")]);
+    } finally {
+      Element.prototype.getBoundingClientRect = was;
+      Element.prototype.scrollIntoView = scroll;
+    }
+  });
+
   // #726: with no apps to pin, it doesn't ask for one.
   it("leaves Favorites out while there are no apps to pin", () => {
     expect(WIDGET_RENDERERS.favorites(widget("favorites", "favorites"), ctx({ hasApps: false }))).toBeNull();
