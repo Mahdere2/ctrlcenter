@@ -71,6 +71,8 @@ describe("today's header (#839)", () => {
     const today = screen.getByRole("heading", { level: 2, name: "Thursday, December 17, 2026" });
     const header = today.closest("section")!;
     expect(header.querySelector("time")?.getAttribute("datetime")).toBe(TODAY);
+    // Drawn as the rest of the page writes a date: the month, then the day.
+    expect(today.textContent).toBe("ThursdayDecember172026");
     expect(rowsIn(header)).toEqual(["All day, All dayBin day, Family", "8:00 PM, 8:00 PMSeverance, S02E03 · Who Is Alive?, Episodes"]);
     expect(header.textContent).toContain("54°F");
     expect(header.textContent).toContain("Overcast, high 58° / low 41°");

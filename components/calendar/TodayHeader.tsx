@@ -46,23 +46,24 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
           style={{ background: "radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--accent-from) 18%, transparent), transparent 62%)" }}
         />
         <div className="relative flex flex-col gap-6 md:flex-row md:gap-10">
-          {/* Said as a date; drawn as a weekday over a numeral beside its
-              month. */}
+          {/* Said as a date; drawn as a weekday over its month and a large
+              numeral, "December 17" as the rest of the page writes a date,
+              and the year under them. */}
           <h2 id={headingId} className="shrink-0" aria-label={formatDay(today, { weekday: "long", month: "long", day: "numeric", year: "numeric" })} suppressHydrationWarning>
             <time dateTime={today} className="flex flex-col" suppressHydrationWarning>
               <span className="text-lg font-medium text-ink-70" suppressHydrationWarning>
                 {formatDay(today, { weekday: "long" })}
               </span>
               <span className="flex items-baseline gap-3">
+                <span className="text-2xl leading-tight font-semibold" suppressHydrationWarning>
+                  {formatDay(today, { month: "long" })}
+                </span>
                 <span className="text-7xl leading-none font-bold tracking-tight tabular-nums sm:text-8xl" suppressHydrationWarning>
                   {Number(today.slice(8))}
                 </span>
-                <span className="flex flex-col text-2xl leading-tight font-semibold">
-                  <span suppressHydrationWarning>{formatDay(today, { month: "long" })}</span>
-                  <span className="text-base font-normal text-ink-55" suppressHydrationWarning>
-                    {today.slice(0, 4)}
-                  </span>
-                </span>
+              </span>
+              <span className="text-base text-ink-55" suppressHydrationWarning>
+                {today.slice(0, 4)}
               </span>
             </time>
           </h2>
