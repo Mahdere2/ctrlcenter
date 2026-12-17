@@ -13,14 +13,14 @@
 //    integrations' media (#840's terms, and its one setting,
 //    `settings.media`): nobody until it's turned on, then signed-in people
 //    or everyone (lib/media-access.ts), from the Sonarrs and Radarrs picked
-//    there, as a title and a date and no more
-//    (lib/services/arr-releases.ts).
+//    there, as a title, a time, and an episode's number and name or how
+//    a film comes out, and no more (lib/services/arr-releases.ts).
 //
 // What a source is read with (a calendar's address and sign-in, an
 // integration's address and key) stays here.
 import type { PublicConfig } from "./api-auth";
-import { getSiteConfig, type SiteConfig } from "./config";
-import { asCalendar, readCalendarDetails } from "./calendar-fetch";
+import { calendarSpot, getSiteConfig, type SiteConfig } from "./config";
+import { ENV_CALENDAR_ID, asCalendar, readCalendarDetails } from "./calendar-fetch";
 import { DAY_MS, dayKeyAt } from "./calendar";
 import { isCalendarDate, isValidTimeZone } from "./datetime";
 import { holidaysBetween } from "./holidays";
@@ -29,6 +29,7 @@ import { canSeeMedia } from "./media-access";
 import { mediaFeeds } from "./media";
 import { moonOn, nextMoonPhase } from "./moon";
 import { activeCalendars, activeCountdowns } from "./nav";
+import { boardName } from "./schema";
 import { weatherPlace } from "./schema/widgets";
 import { getArrReleases, type ArrRelease } from "./services/arr-releases";
 import { resolveIntegration } from "./services/resolve";
@@ -36,6 +37,7 @@ import { sunTimes } from "./solar";
 import { announcementState, STATUS_ANNOUNCEMENT_KIND_META } from "./status-announcements";
 import { fetchForecast } from "./weather";
 import { log, errorReason } from "./log";
+import { boardOpeners } from "./visibility";
 import {
   FEED_COLORS,
   SOURCE_COLORS,
@@ -58,11 +60,14 @@ export const PAGE_AHEAD_DAYS = 130;
 // events, and a pasted agenda in each one's notes.
 export const MAX_PAGE_ENTRIES = 2000;
 const MAX_NOTE = 1000;
-const NOTES_BUDGET = 150_000;
-// How long the page waits for Sonarr and Radarr (#883's lesson: a slow
-// service held the whole page). Late, the page goes without them this once;
-// the read carries on, and is there for the next.
-export const RELEASES_WAIT_MS = 1_500;
+// The calendars' notes, all told: handed out nearest today first, once the
+// page is cut down to what it carries.
+export const NOTES_BUDGET = 150_000;
+// How long the page waits for each calendar, Sonarr and Radarr (#883's
+// lesson, and #955's on the boards: one slow source held the whole page).
+// Late, the page goes without it this once and its chip says so; the read
+// carries on, and the page is drawn again to show it (CalendarPageView).
+export const READ_WAIT_MS = 1_500;
 
 const utc = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
@@ -89,15 +94,22 @@ function unique(labels: string[]): string[] {
   });
 }
 
+// One kind's releases, and whether any of its integrations couldn't be
+// read (it failed), or hadn't answered in time.
+type Releases = { rows: ArrRelease[]; unread: boolean; late: boolean };
+
 // The releases of the integrations picked, each kind's together: two
-// Sonarrs' episodes are one list, and one both have is listed once.
-async function readReleases(site: SiteConfig, now: number, waitMs: number): Promise<{ episodes: ArrRelease[] | null; movies: ArrRelease[] | null }> {
+// Sonarrs' episodes are one list, and one both have is listed once. A kind
+// with none picked is null.
+async function readReleases(site: SiteConfig, now: number, waitMs: number): Promise<{ episodes: Releases | null; movies: Releases | null }> {
   // The ones the admin chose for the household's media that are still
   // there, switched on and set up (lib/media.ts); of those, the *arrs.
   const feeding = mediaFeeds(site.settings.media, site.integrations).filter((i) => i.type === "sonarr" || i.type === "radarr");
   const read = await Promise.all(
     feeding.map(async (i) => {
       const cfg = resolveIntegration(i);
+      // Null when it couldn't be read, undefined when it was late: either
+      // way not an answer of nothing coming.
       const rows = await within(
         getArrReleases(i.type as "sonarr" | "radarr", { url: cfg.url, apiKey: cfg.apiKey }, now).catch((e: unknown) => {
           log.warn(`the calendar couldn't read an integration's releases: ${errorReason(e)}`);
@@ -105,15 +117,15 @@ async function readReleases(site: SiteConfig, now: number, waitMs: number): Prom
         }),
         waitMs
       );
-      return { type: i.type, rows: rows ?? [] };
+      return { type: i.type, rows };
     })
   );
-  const of = (type: string): ArrRelease[] | null => {
-    if (!feeding.some((i) => i.type === type)) return null;
+  const of = (type: string): Releases | null => {
+    const mine = read.filter((r) => r.type === type);
+    if (mine.length === 0) return null;
     const seen = new Set<string>();
-    return read
-      .filter((r) => r.type === type)
-      .flatMap((r) => r.rows)
+    const rows = mine
+      .flatMap((r) => r.rows ?? [])
       .filter((r) => {
         const key = `${r.title}|${r.detail}|${r.at}`;
         if (seen.has(key)) return false;
@@ -121,6 +133,7 @@ async function readReleases(site: SiteConfig, now: number, waitMs: number): Prom
         return true;
       })
       .sort((a, b) => a.at - b.at);
+    return { rows, unread: mine.some((r) => r.rows === null), late: mine.some((r) => r.rows === undefined) };
   };
   return { episodes: of("sonarr"), movies: of("radarr") };
 }
@@ -128,7 +141,7 @@ async function readReleases(site: SiteConfig, now: number, waitMs: number): Prom
 export async function loadCalendarPage(
   pub: Pick<PublicConfig, "viewer">,
   now: number,
-  opts: { releasesWaitMs?: number } = {}
+  opts: { waitMs?: number } = {}
 ): Promise<CalendarPageData> {
   const { viewer } = pub;
   // The full config: each calendar's credentials go into its fetch, and the
@@ -158,12 +171,18 @@ export async function loadCalendarPage(
 
   const [reads, releases, forecast] = await Promise.all([
     Promise.all(
-      feeds.map(([c]) =>
-        asCalendar(c.id, () => readCalendarDetails(c.url, fromMs, toMs, { username: c.username, password: c.password })).catch(() => null)
-      )
+      feeds.map((group) => {
+        // Read as the calendar 2.x had when it's one of them: only its read
+        // is given the environment's password (CTRLCENTER_CALDAV_PASS), and
+        // the others share its address and sign-in.
+        const c = group.find((w) => w.id === ENV_CALENDAR_ID) ?? group[0];
+        // Null when it can't be read, undefined when it's late.
+        const read = asCalendar(c.id, () => readCalendarDetails(c.url, fromMs, toMs, { username: c.username, password: c.password })).catch(() => null);
+        return within(read, opts.waitMs ?? READ_WAIT_MS);
+      })
     ),
     // Off, or not this viewer's to see: nothing is asked of the services.
-    canSeeMedia(settings.media, viewer) ? readReleases(site, now, opts.releasesWaitMs ?? RELEASES_WAIT_MS) : { episodes: null, movies: null },
+    canSeeMedia(settings.media, viewer) ? readReleases(site, now, opts.waitMs ?? READ_WAIT_MS) : { episodes: null, movies: null },
     // The same forecast the weather page reads, so the two share its cache.
     weather.enabled ? fetchForecast(weather.latitude, weather.longitude, weather.units) : null,
   ]);
@@ -197,24 +216,23 @@ export async function loadCalendarPage(
       return named || (own && !own.includes("@") ? own : "") || "Calendar";
     })
   );
-  let notesLeft = NOTES_BUDGET;
+  // Each event's notes, by its entry's id, for later: see NOTES_BUDGET.
+  const feedNotes = new Map<string, string>();
   feeds.forEach(([c], i) => {
     const id = `feed:${c.id}`;
     const read = reads[i];
-    sources.push({ id, kind: "feed", label: feedLabels[i], color: FEED_COLORS[i % FEED_COLORS.length], ...(read ? {} : { unread: true }) });
+    sources.push({ id, kind: "feed", label: feedLabels[i], color: FEED_COLORS[i % FEED_COLORS.length], ...(read === null ? { unread: true } : read === undefined ? { late: true } : {}) });
     add(
       id,
       `f${i}-`,
-      (read?.events ?? []).map((e) => {
-        const notes = e.description && notesLeft > 0 ? cut(e.description, MAX_NOTE) : undefined;
-        notesLeft -= notes?.length ?? 0;
+      (read?.events ?? []).map((e, n) => {
+        if (e.description) feedNotes.set(`f${i}-${n}`, e.description);
         return {
           title: e.summary,
           start: e.start,
           ...(e.end === undefined ? {} : { end: e.end }),
           allDay: e.allDay,
           ...(e.location ? { where: e.location } : {}),
-          ...(notes ? { notes } : {}),
         };
       })
     );
@@ -222,7 +240,10 @@ export async function loadCalendarPage(
 
   // Announcements and maintenance, by their windows. One with no start that's
   // up now is on today, as it's on every page's banner or the status page
-  // until it's taken down.
+  // until it's taken down. One with a start and no end (or an end before
+  // it) is on from its start until it's taken down, as the status page has
+  // it, unless that page counts it over: a maintenance window holding apps
+  // whose end is broken (lib/status-announcements.ts).
   const notices: Omit<CalendarEntry, "id" | "source">[] = [];
   for (const a of settings.statusAnnouncements) {
     const start = Date.parse(a.startsAt);
@@ -231,7 +252,8 @@ export async function loadCalendarPage(
     const text = { title: a.title.trim() || kind, detail: kind, ...(a.body.trim() ? { notes: cut(a.body.trim(), MAX_NOTE), markdown: true } : {}) };
     if (Number.isFinite(start)) {
       const end = Number.isFinite(parsedEnd) && parsedEnd > start ? parsedEnd : undefined;
-      if (inRange(start, end)) notices.push({ ...text, start, ...(end === undefined ? {} : { end }), allDay: false });
+      const untilRemoved = end === undefined && announcementState(a, now) !== "expired";
+      if (inRange(start, end)) notices.push({ ...text, start, ...(end === undefined ? {} : { end }), allDay: false, ...(untilRemoved ? { untilRemoved } : {}) });
     } else if (announcementState(a, now) === "active") {
       notices.push({ ...text, start: utc(today), allDay: true });
     }
@@ -260,16 +282,25 @@ export async function loadCalendarPage(
 
   // What Sonarr and Radarr have coming.
   const release = (r: ArrRelease) => ({ title: r.title, start: r.at, allDay: r.allDay, ...(r.detail ? { detail: r.detail } : {}) });
+  // One that couldn't be read, or hadn't answered, is marked so, as a
+  // calendar is.
+  const unread = (r: Releases) => (r.unread ? { unread: true } : r.late ? { late: true } : {});
   if (releases.episodes) {
-    sources.push({ id: "episodes", kind: "episodes", label: "Episodes", color: SOURCE_COLORS.episodes });
-    add("episodes", "e", releases.episodes.filter((r) => inRange(r.at)).map(release));
+    sources.push({ id: "episodes", kind: "episodes", label: "Episodes", color: SOURCE_COLORS.episodes, ...unread(releases.episodes) });
+    add("episodes", "e", releases.episodes.rows.filter((r) => inRange(r.at)).map(release));
   }
   if (releases.movies) {
-    sources.push({ id: "movies", kind: "movies", label: "Movies", color: SOURCE_COLORS.movies });
-    add("movies", "m", releases.movies.filter((r) => inRange(r.at)).map(release));
+    sources.push({ id: "movies", kind: "movies", label: "Movies", color: SOURCE_COLORS.movies, ...unread(releases.movies) });
+    add("movies", "m", releases.movies.rows.filter((r) => inRange(r.at)).map(release));
   }
 
-  // The sun and the moon on each date, at the site's place.
+  // A new install's place is Washington and its zone UTC: the sun there
+  // rises at seven by the place's clock, not at noon by the site's.
+  const placeZone = forecast?.timeZone && isValidTimeZone(forecast.timeZone) ? forecast.timeZone : siteZone;
+
+  // The sun and the moon on each date, at the site's place. A moon's
+  // quarter is on the date it falls on by the place's clock, the one the
+  // header names its day by.
   const sun: Record<string, DaySun> = {};
   const moon: Record<string, DayMoon> = {};
   for (let i = 0, days = daysApart(from, to); i <= days; i++) {
@@ -277,7 +308,7 @@ export async function loadCalendarPage(
     const [y, m, d] = day.split("-").map(Number);
     const times = sunTimes(y, m, d, weather.latitude, weather.longitude);
     sun[day] = times.kind === "normal" ? [times.sunrise, times.sunset] : times.day ? "up" : "down";
-    const { phase, lit } = moonOn(...dayBounds(day, siteZone));
+    const { phase, lit } = moonOn(...dayBounds(day, placeZone));
     moon[day] = [phase, lit];
   }
 
@@ -286,20 +317,27 @@ export async function loadCalendarPage(
     if (/^\d{4}-\d{2}-\d{2}$/.test(d.date)) days[d.date] = { code: d.code, max: d.max, min: d.min, precip: d.precipProbabilityMax };
   }
 
-  // Nearest today first when there are more than the page carries, so what's
-  // cut is the far end of either side.
-  const kept =
-    entries.length > MAX_PAGE_ENTRIES
-      ? [...entries].sort((a, b) => Math.abs(a.start - now) - Math.abs(b.start - now)).slice(0, MAX_PAGE_ENTRIES)
-      : entries;
+  // Nearest now first, one under way counting as now: when there are more
+  // than the page carries, what's cut is the far end of either side, and
+  // the calendars' notes go first to what's on today and soon, not to the
+  // weeks behind.
+  const away = (e: CalendarEntry) => (e.start > now ? e.start - now : Math.max(0, now - (e.end ?? e.start)));
+  const kept = [...entries].sort((a, b) => away(a) - away(b)).slice(0, MAX_PAGE_ENTRIES);
+  let notesLeft = NOTES_BUDGET;
+  for (const e of kept) {
+    const said = feedNotes.get(e.id);
+    if (!said) continue;
+    const notes = cut(said, MAX_NOTE);
+    if (notes.length > notesLeft) continue;
+    e.notes = notes;
+    notesLeft -= notes.length;
+  }
 
   return {
     now,
     from,
     to,
-    // A new install's place is Washington and its zone UTC: the sun there
-    // rises at seven by the place's clock, not at noon by the site's.
-    placeZone: forecast?.timeZone && isValidTimeZone(forecast.timeZone) ? forecast.timeZone : siteZone,
+    placeZone,
     place: weatherPlace(weather),
     southern: weather.latitude < 0,
     sources,
@@ -316,5 +354,15 @@ export async function loadCalendarPage(
       : null,
     holidaysFor: holidays.length > 0 ? holidayCountryName(country) : "",
     hasFeed: feeds.length > 0,
+    // An admin with no calendar adds one here, onto a board they choose:
+    // each board, with who can open it, and the one it would go on unasked.
+    ...(viewer?.isAdmin && feeds.length === 0
+      ? {
+          addTo: {
+            boards: site.boards.map((b) => ({ id: b.id, name: boardName(b), who: boardOpeners(b) })),
+            chosen: calendarSpot(site)?.board.id ?? "",
+          },
+        }
+      : {}),
   };
 }

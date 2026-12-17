@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CALENDAR_MEMORY_KEY, addDays, type CalendarEntry, type CalendarPageData, type CalendarSource } from "@/lib/calendar-page";
 
 // The calendar page (#839): today's header, the three views, the sources'
 // chips, an entry's details, and what an admin with no calendar is offered.
 vi.mock("@/components/PrefsProvider", () => ({ useLocalePrefs: () => ({ timezone: "UTC", units: "imperial", zoneTag: "" }) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const { default: CalendarPageView } = await import("./CalendarPageView");
 
 const TODAY = "2026-12-17";
@@ -70,6 +71,8 @@ describe("today's header (#839)", () => {
     const today = screen.getByRole("heading", { level: 2, name: "Thursday, December 17, 2026" });
     const header = today.closest("section")!;
     expect(header.querySelector("time")?.getAttribute("datetime")).toBe(TODAY);
+    // Drawn as the rest of the page writes a date: the month, then the day.
+    expect(today.textContent).toBe("ThursdayDecember172026");
     expect(rowsIn(header)).toEqual(["All day, All dayBin day, Family", "8:00 PM, 8:00 PMSeverance, S02E03 · Who Is Alive?, Episodes"]);
     expect(header.textContent).toContain("54°F");
     expect(header.textContent).toContain("Overcast, high 58° / low 41°");
@@ -86,6 +89,16 @@ describe("today's header (#839)", () => {
     const header = screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!;
     expect(header.textContent).toContain("Nothing on today.");
     expect(header.textContent).toContain("Next: Dentist, tomorrow");
+  });
+
+  it("lists a long event that began months ago, and gives its own dates in its details", async () => {
+    const user = userEvent.setup();
+    const leave: CalendarEntry = { id: "f0-9", source: "feed:family", title: "Parental leave", start: at("2026-09-01"), end: at("2027-02-01"), allDay: true };
+    render(<CalendarPageView data={page({ entries: [leave] })} admin={false} />);
+    const header = screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!;
+    await user.click(within(header).getByRole("button", { name: /Parental leave/ }));
+    const dialog = screen.getByRole("dialog", { name: "Parental leave" });
+    expect(dialog.textContent).toContain("September 1, 2026 – January 31, 2027");
   });
 
   it("goes without the weather where it's off, and still has the sun and the moon", () => {
@@ -109,9 +122,9 @@ describe("the views (#839)", () => {
     expect(today.getAttribute("aria-current")).toBe("date");
     const day = () => views().getByRole("heading", { level: 3 }).closest("section")!;
     expect(views().getByRole("heading", { level: 3 }).textContent).toBe("Today, Thursday, December 17");
-    // The household's own first, then what Sonarr has coming.
+    // All day first, then by the clock, whatever the source.
     expect(rowsIn(day())).toEqual(["All day, All dayBin day, Family", "8:00 PM, 8:00 PMSeverance, S02E03 · Who Is Alive?, Episodes"]);
-    expect(day().textContent).toContain("1:13 PM – 10:21 PM");
+    expect(day().textContent).toContain("Sunrise, sunset1:13 PM – 10:21 PM");
     expect(day().textContent).toContain("Waxing gibbous, 55%");
 
     await user.click(within(month).getByRole("button", { name: "Friday, December 25, 1 event" }));
@@ -148,10 +161,14 @@ describe("the views (#839)", () => {
     await user.click(todayButton);
     expect(screen.getByRole("heading", { level: 2, name: "December 2026" })).toBeTruthy();
     expect(views().getByRole("heading", { level: 3 }).textContent).toBe("Today, Thursday, December 17");
-    // As far back as the page was sent, and no further.
-    for (let i = 0; i < 2; i++) await user.click(screen.getByRole("button", { name: "Previous month" }));
-    expect(screen.getByRole("heading", { level: 2, name: "October 2026" })).toBeTruthy();
+    // As far as the page was sent whole, and no further: it starts on
+    // October 8 and ends on April 26, so not into October or April.
+    await user.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(screen.getByRole("heading", { level: 2, name: "November 2026" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Previous month" }).hasAttribute("disabled")).toBe(true);
+    for (let i = 0; i < 4; i++) await user.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByRole("heading", { level: 2, name: "March 2027" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next month" }).hasAttribute("disabled")).toBe(true);
   });
 
   it("lists the week's seven days, each with what's on it", async () => {
@@ -164,7 +181,11 @@ describe("the views (#839)", () => {
     const friday = views().getByRole("heading", { level: 3, name: /Fri/ }).closest("li")!;
     expect(friday.textContent).toContain("Dentist");
     expect(friday.textContent).toContain("High Street");
-    expect(views().getByRole("heading", { level: 3, name: /Sun/ }).closest("li")!.textContent).toContain("Nothing on.");
+    const sunday = views().getByRole("heading", { level: 3, name: /Sun/ }).closest("li")!;
+    expect(sunday.textContent).toContain("Nothing on.");
+    // The sun's times said in full, so they can't be read as a weekday.
+    expect(friday.textContent).toContain("Sunrise 1:13 PM, Sunset 10:21 PM");
+    expect(friday.textContent).not.toMatch(/Sun \d/);
     await user.click(screen.getByRole("button", { name: "Next week" }));
     expect(screen.getByRole("heading", { level: 2, name: "Dec 20 – 26, 2026" })).toBeTruthy();
     expect(views().getByRole("heading", { level: 3, name: /Fri/ }).closest("li")!.textContent).toContain("Christmas Day");
@@ -217,6 +238,104 @@ describe("the views (#839)", () => {
   });
 });
 
+describe("where the focus goes (#839)", () => {
+  const focused = () => document.activeElement as HTMLElement;
+  const busy = (day: string, n: number): CalendarEntry[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `b${day}${i}`, source: "feed:family", title: `Thing ${i + 1}`, start: at(day, `${String(9 + i).padStart(2, "0")}:00`), allDay: false }));
+
+  it("goes to what the view shows after Today, and to the button back once paging goes no further", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    expect(focused().getAttribute("aria-label")).toBe("Next month");
+    await user.click(screen.getByRole("button", { name: "Today" }));
+    expect(focused().tagName).toBe("H2");
+    expect(focused().textContent).toBe("December 2026");
+    // To March, the last month the page has whole: the button disables
+    // itself, and the focus goes to Previous.
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByRole("button", { name: "Next month" }).hasAttribute("disabled")).toBe(true);
+    expect(focused().getAttribute("aria-label")).toBe("Previous month");
+  });
+
+  it("goes to the day in full from a day's +more, and to today's from the header's And more today", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page({ entries: [...busy("2026-12-22", 5), ...busy(TODAY, 6)] })} admin={false} />);
+    const month = screen.getByRole("group", { name: "December 2026" });
+    await user.click(within(month).getByRole("button", { name: "+2 more" }));
+    expect(focused().textContent).toBe("Tuesday, December 22");
+    await user.click(screen.getByRole("button", { name: "And 2 more today" }));
+    expect(focused().textContent).toBe("Today, Thursday, December 17");
+    expect(focused().closest("#calendar-views")).toBeTruthy();
+  });
+
+  it("goes to the first day Show more adds", async () => {
+    const user = userEvent.setup();
+    const days = Array.from({ length: 20 }, (_, i) => addDays(TODAY, i + 1));
+    render(<CalendarPageView data={page({ entries: days.flatMap((d) => busy(d, 1)) })} admin={false} />);
+    await user.click(within(view()).getByRole("button", { name: "Agenda" }));
+    await user.click(screen.getByRole("button", { name: "Show more" }));
+    // Today and the thirteen days after it were listed; the fifteenth is new.
+    expect(focused().textContent).toBe("Thursday, December 31");
+  });
+
+  it("goes to what adding a calendar answered, and stays on the button while it's adding", async () => {
+    const user = userEvent.setup();
+    let answer: (r: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))));
+    render(<CalendarPageView data={page({ sources: [], entries: [], hasFeed: false, addTo: { boards: [{ id: "home", name: "Home", who: { level: "everyone", named: 0 } }], chosen: "home" } })} admin />);
+    await user.type(screen.getByRole("textbox", { name: "Calendar address" }), "https://cal.example.test/nope.ics");
+    await user.click(screen.getByRole("button", { name: "Add calendar" }));
+    expect(focused().textContent).toBe("Adding…");
+    await act(async () => answer(new Response(JSON.stringify({ error: "That address didn't answer with a calendar: HTTP 404." }), { status: 422 })));
+    expect(focused().getAttribute("role")).toBe("alert");
+    expect(focused().textContent).toContain("HTTP 404");
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("a day picked in the month, on a phone (#839)", () => {
+  // The grid ends at 400px; the day in full is under it, past a phone's
+  // 844px less its bottom bar.
+  const laidOut = (panelTop: number) => {
+    const rect = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 390, width: 390, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const month = screen.getByRole("group", { name: "December 2026" }).parentElement!;
+    const panel = views().getByRole("heading", { level: 3 }).closest("section")!.parentElement!;
+    month.getBoundingClientRect = () => rect(0, 400);
+    panel.getBoundingClientRect = () => rect(panelTop, 300);
+    const scrolled = vi.fn();
+    panel.scrollIntoView = scrolled;
+    return scrolled;
+  };
+  beforeEach(() => {
+    window.innerHeight = 844;
+    delete document.documentElement.dataset.motion;
+  });
+
+  it("is brought into view when it's out of sight, smoothly unless motion is off", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    let scrolled = laidOut(700);
+    await user.click(screen.getByRole("button", { name: "Friday, December 25, 1 event" }));
+    expect(scrolled).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
+    document.documentElement.dataset.motion = "off";
+    scrolled = laidOut(700);
+    await user.click(screen.getByRole("button", { name: "Monday, December 14" }));
+    expect(scrolled).toHaveBeenCalledWith({ block: "nearest", behavior: "auto" });
+  });
+
+  it("stays put when it's in sight already, or beside the month", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    let scrolled = laidOut(420);
+    await user.click(screen.getByRole("button", { name: "Friday, December 25, 1 event" }));
+    expect(scrolled).not.toHaveBeenCalled();
+    scrolled = laidOut(0);
+    await user.click(screen.getByRole("button", { name: "Monday, December 14" }));
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+});
+
 describe("the sources' chips (#839)", () => {
   it("hides a source's entries everywhere, and remembers it on the device", async () => {
     const user = userEvent.setup();
@@ -237,6 +356,21 @@ describe("the sources' chips (#839)", () => {
     expect(screen.getAllByText("Severance").length).toBeGreaterThan(0);
   });
 
+  it("says a day's nothing is among the calendars shown, once a chip hides some", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    const chips = screen.getByRole("group", { name: "Show on the calendar" });
+    for (const name of ["Holidays", "Family", "Episodes"]) await user.click(within(chips).getByRole("button", { name }));
+    const header = screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!;
+    expect(header.textContent).toContain("Nothing on today among the calendars shown.");
+    expect(views().getByRole("heading", { level: 3 }).closest("section")!.textContent).toContain("Nothing on this day among the calendars shown.");
+    await user.click(within(view()).getByRole("button", { name: "Week" }));
+    expect(views().getAllByRole("heading", { level: 3 })[0].closest("li")!.textContent).toContain("Nothing on among the calendars shown.");
+    // All shown again, a day with nothing on says just that.
+    for (const name of ["Holidays", "Family", "Episodes"]) await user.click(within(chips).getByRole("button", { name }));
+    expect(views().getAllByRole("heading", { level: 3 })[0].closest("li")!.textContent).toContain("Nothing on.");
+  });
+
   it("keeps one hidden that isn't on the page just now", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(CALENDAR_MEMORY_KEY, JSON.stringify({ hidden: ["movies"] }));
@@ -249,6 +383,34 @@ describe("the sources' chips (#839)", () => {
     render(<CalendarPageView data={page({ sources: [{ ...SOURCES[1], unread: true }], entries: [] })} admin={false} />);
     expect(screen.queryByRole("group", { name: "Show on the calendar" })).toBeNull();
     expect(screen.getByRole("status").textContent).toBe("Family couldn't be read just now.");
+  });
+
+  it("says one that's still loading, and draws the page again to show it, a few times at most", () => {
+    vi.useFakeTimers();
+    try {
+      router.refresh.mockClear();
+      const late = page({ sources: [SOURCES[0], { ...SOURCES[1], late: true }] });
+      const { rerender } = render(<CalendarPageView data={late} admin={false} />);
+      expect(within(screen.getByRole("group", { name: "Show on the calendar" })).getByRole("button", { name: /Family/ }).textContent).toContain("loading…");
+      expect(router.refresh).not.toHaveBeenCalled();
+      for (let i = 1; i <= 6; i++) {
+        act(() => vi.advanceTimersByTime(3_000));
+        // Each draw is the server's new page, still late.
+        rerender(<CalendarPageView data={{ ...late, now: late.now + i }} admin={false} />);
+      }
+      expect(router.refresh).toHaveBeenCalledTimes(4);
+      cleanup();
+      router.refresh.mockClear();
+      render(<CalendarPageView data={page({ sources: [{ ...SOURCES[1], late: true }], entries: [] })} admin={false} />);
+      expect(screen.getByRole("status").textContent).toBe("Family is still loading.");
+      cleanup();
+      router.refresh.mockClear();
+      render(<CalendarPageView data={page()} admin={false} />);
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(router.refresh).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -298,7 +460,11 @@ describe("an entry's details (#839)", () => {
 });
 
 describe("with no calendar and no events (#839)", () => {
-  const bare = () => page({ sources: [], entries: [], hasFeed: false, holidaysFor: "", weather: null });
+  const HOME = { id: "home", name: "Home", who: { level: "everyone", named: 0 } } as const;
+  const INFRA = { id: "infra", name: "Infra", who: { level: "admins", named: 0 } } as const;
+  const FAMILY = { id: "family", name: "Family", who: { level: "some", named: 2 } } as const;
+  const bare = (addTo: CalendarPageData["addTo"] = { boards: [HOME], chosen: "home" }) =>
+    page({ sources: [], entries: [], hasFeed: false, holidaysFor: "", weather: null, addTo });
 
   it("is still a page: today, the sun and the moon, and a month to look through", () => {
     render(<CalendarPageView data={bare()} admin={false} />);
@@ -315,17 +481,45 @@ describe("with no calendar and no events (#839)", () => {
     expect(screen.queryByRole("link", { name: /Admin/ })).toBeNull();
   });
 
-  it("offers an admin a field to paste a calendar's address into, and says where it went", async () => {
+  it("offers an admin a field to paste a calendar's address into, says who will see it, and where it went", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ board: "Home", everyone: true, upcoming: 3 }), { status: 201 }));
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ board: "Home", who: { level: "everyone", named: 0 }, upcoming: 3 }), { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
     render(<CalendarPageView data={bare()} admin />);
-    expect(screen.getByRole("heading", { name: "Add a calendar" })).toBeTruthy();
-    await user.type(screen.getByRole("textbox", { name: "Calendar address" }), "https://cal.example.test/family.ics");
+    const card = screen.getByRole("heading", { name: "Add a calendar" }).closest("section")!;
+    // One board: nothing to choose, but it's named before anything's added.
+    expect(within(card).queryByRole("combobox")).toBeNull();
+    const field = screen.getByRole("textbox", { name: "Calendar address" });
+    expect(card.textContent).toContain("It goes on Home, which everyone can open, signed in or not: anyone will see this calendar's events and their notes.");
+    expect(field.getAttribute("aria-describedby")?.split(" ")).toHaveLength(2);
+    await user.type(field, "https://cal.example.test/family.ics");
     await user.click(screen.getByRole("button", { name: "Add calendar" }));
-    expect(fetchMock).toHaveBeenCalledWith("/api/calendar", expect.objectContaining({ method: "POST", body: JSON.stringify({ url: "https://cal.example.test/family.ics" }) }));
-    expect((await screen.findByRole("status")).textContent).toContain("Added, as a Calendar card on Home. Everyone who can open that board sees its events.");
+    expect(fetchMock).toHaveBeenCalledWith("/api/calendar", expect.objectContaining({ method: "POST", body: JSON.stringify({ url: "https://cal.example.test/family.ics", board: "home" }) }));
+    expect((await screen.findByRole("status")).textContent).toContain("Added, as a Calendar card on Home, which everyone can open, signed in or not.");
     expect(screen.getByRole("link", { name: "Admin → General" }).getAttribute("href")).toBe("/admin/general#settings-card-calendar-page");
+    vi.unstubAllGlobals();
+  });
+
+  it("lets the admin choose another board, saying who can open each, and adds it there", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ board: "Infra", who: INFRA.who, upcoming: 0 }), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CalendarPageView data={bare({ boards: [HOME, INFRA, FAMILY], chosen: "home" })} admin />);
+    const card = screen.getByRole("heading", { name: "Add a calendar" }).closest("section")!;
+    const board = within(card).getByRole("combobox", { name: "Board" }) as HTMLSelectElement;
+    // The one it would go on unasked is chosen to start with.
+    expect(board.value).toBe("home");
+    expect([...board.options].map((o) => o.textContent)).toEqual(["Home — Everyone", "Infra — Admins only", "Family — Admins and 2 more"]);
+    expect(card.textContent).toContain("anyone will see this calendar's events and their notes");
+    await user.selectOptions(board, "family");
+    expect(card.textContent).toContain("It goes on Family, which admins and 2 more can open: they'll see this calendar's events and their notes.");
+    await user.selectOptions(board, "infra");
+    expect(card.textContent).toContain("It goes on Infra, which only admins can open: only they will see this calendar's events.");
+    expect(document.getElementById(board.getAttribute("aria-describedby")!)?.textContent).toContain("only admins");
+    await user.type(screen.getByRole("textbox", { name: "Calendar address" }), "https://cal.example.test/ops.ics");
+    await user.click(screen.getByRole("button", { name: "Add calendar" }));
+    expect(fetchMock).toHaveBeenCalledWith("/api/calendar", expect.objectContaining({ body: JSON.stringify({ url: "https://cal.example.test/ops.ics", board: "infra" }) }));
+    expect((await screen.findByRole("status")).textContent).toContain("Added, as a Calendar card on Infra, which only admins can open. It has no upcoming events yet.");
     vi.unstubAllGlobals();
   });
 
@@ -339,7 +533,10 @@ describe("with no calendar and no events (#839)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("doesn't offer it to an admin who has a calendar", () => {
+  it("doesn't offer it to an admin who has a calendar, or to anyone else", () => {
+    render(<CalendarPageView data={bare()} admin={false} />);
+    expect(screen.queryByRole("heading", { name: "Add a calendar" })).toBeNull();
+    cleanup();
     render(<CalendarPageView data={page()} admin />);
     expect(screen.queryByRole("heading", { name: "Add a calendar" })).toBeNull();
     expect(screen.getByRole("link", { name: "Admin → General" })).toBeTruthy();

@@ -65,7 +65,8 @@ export default function MediaSettings({ d }: { d: SettingsDraft }) {
             <Link href="/calendar" className="underline underline-offset-2 hover:text-ink-80">
               calendar page
             </Link>
-            , on their dates, as a title and a date.
+            , on their dates: each its title and its time, with an episode&apos;s number and name or how a film comes out,
+            and no poster.
           </Hint>
           <Hint>
             Open it at{" "}

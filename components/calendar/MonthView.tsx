@@ -1,11 +1,28 @@
 "use client";
 
+import { useRef } from "react";
+import { flushSync } from "react-dom";
 import { formatDay, monthWeeks, type CalendarEntry } from "@/lib/calendar-page";
 import { useRovingFocus } from "@/components/useRovingFocus";
 import DayPanel from "./DayPanel";
 import { DayForecast, MoonMark, SourceDot, useCalendar } from "./parts";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// Under the grid (a phone's, a narrow window's), the day picked can be out
+// of sight, or under a phone's bottom bar: it's brought into view, smoothly
+// unless motion is off, on the device or in the site's look. Beside the
+// grid it's in view already.
+function bringIntoView(panel: HTMLElement | null, grid: HTMLElement | null) {
+  if (!panel || !grid) return;
+  const box = panel.getBoundingClientRect();
+  if (box.top < grid.getBoundingClientRect().bottom - 1) return;
+  const bar = document.querySelector("[data-bottom-bar]")?.getBoundingClientRect().height ?? 0;
+  if (box.top >= 0 && box.bottom <= window.innerHeight - bar) return;
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
+  panel.style.scrollMarginBottom = `${bar + 12}px`;
+  panel.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+}
 // How many entries a day's cell names before it counts the rest.
 const CELL_LISTED = 3;
 
@@ -13,8 +30,8 @@ const CELL_LISTED = 3;
 // forecast where it reaches and the moon at its quarters, and one day in
 // full beside it. The grid is one Tab stop: the arrow keys move between its
 // days and Enter picks one, whose entries are then the buttons that follow.
-// On a phone a cell is the day and a dot an entry, and the day picked is
-// listed under the grid.
+// On a phone a cell is the day and a dot for each of its first few entries,
+// and the day picked is listed under the grid.
 export default function MonthView({ month, picked, onPick }: { month: string; picked: string | null; onPick: (day: string) => void }) {
   const { byDay, today, sources, open } = useCalendar();
   const rove = useRovingFocus<HTMLDivElement>({ grid: true, hint: "Arrow keys move between the days." });
@@ -23,6 +40,8 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
   // The day in full: the one picked, else today when it's in this month,
   // else the month's first.
   const selected = picked && inMonth(picked) ? picked : inMonth(today) ? today : month;
+  const panel = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
 
   const count = (n: number) => (n === 0 ? "" : n === 1 ? ", 1 event" : `, ${n} events`);
   const chip = (e: CalendarEntry) => (
@@ -44,7 +63,7 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="glass-card p-2 sm:p-4">
+      <div ref={grid} className="glass-card p-2 sm:p-4">
         <div role="group" aria-label={formatDay(month, { month: "long", year: "numeric" })} {...rove.props} className="grid grid-cols-7 sm:gap-1">
           {rove.hint}
           {WEEKDAYS.map((d) => (
@@ -74,7 +93,10 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
                     aria-pressed={isSelected}
                     aria-current={isToday ? "date" : undefined}
                     aria-label={`${formatDay(day)}${count(entries.length)}`}
-                    onClick={() => onPick(day)}
+                    onClick={() => {
+                      flushSync(() => onPick(day));
+                      bringIntoView(panel.current, grid.current);
+                    }}
                     suppressHydrationWarning
                     className="flex flex-col items-center justify-center gap-1 rounded-lg -outline-offset-2 disabled:cursor-default max-sm:h-full max-sm:w-full sm:h-7 sm:w-7 sm:rounded-full"
                   >
@@ -112,7 +134,11 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
                         <button
                           type="button"
                           tabIndex={-1}
-                          onClick={() => onPick(day)}
+                          onClick={() => {
+                            // To the day in full, where the rest are.
+                            flushSync(() => onPick(day));
+                            panel.current?.querySelector<HTMLElement>("[data-day-heading]")?.focus();
+                          }}
                           className="rounded px-1.5 py-0.5 text-xs text-ink-60 hover:bg-fg/10 hover:text-ink-90"
                         >
                           +{entries.length - CELL_LISTED} more
@@ -127,7 +153,7 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
         </div>
       </div>
 
-      <div className="glass-card p-5 lg:self-start">
+      <div ref={panel} className="glass-card p-5 lg:self-start">
         <DayPanel day={selected} />
       </div>
     </div>

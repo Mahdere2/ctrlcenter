@@ -443,6 +443,50 @@ describe("expandRecurring", () => {
     ).toBe("Weekly (moved)");
     expect(out).toHaveLength(5);
   });
+
+  it("leaves out a cancelled event, a cancelled series, and a cancelled occurrence (#839)", () => {
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "BEGIN:VEVENT",
+      "UID:lunch@x",
+      "SUMMARY:Cancelled lunch",
+      "STATUS:CANCELLED",
+      "DTSTART:20260602T120000Z",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:club@x",
+      "SUMMARY:Book club",
+      "STATUS:cancelled",
+      "DTSTART:20260603T180000Z",
+      "RRULE:FREQ=WEEKLY;COUNT=4",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:s@x",
+      "SUMMARY:Weekly",
+      "STATUS:CONFIRMED",
+      "DTSTART:20260601T150000Z",
+      "RRULE:FREQ=WEEKLY;COUNT=3",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:s@x",
+      "RECURRENCE-ID:20260608T150000Z",
+      "SUMMARY:Weekly",
+      "STATUS:CANCELLED",
+      "DTSTART:20260608T150000Z",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:dentist@x",
+      "SUMMARY:Dentist",
+      "STATUS:TENTATIVE",
+      "DTSTART:20260604T090000Z",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    const now = Date.parse("2026-05-31T00:00:00Z");
+    const out = expandRecurring(parseICS(ics), now, now + 60 * DAY).sort((a, b) => a.start - b.start);
+    expect(out.map((e) => `${e.summary} ${new Date(e.start).toISOString().slice(5, 10)}`)).toEqual(["Weekly 06-01", "Dentist 06-04", "Weekly 06-15"]);
+    expect(out.some((e) => "cancelled" in e)).toBe(false);
+  });
 });
 
 // A feed is third-party input: one event used to hang the server, break every

@@ -281,6 +281,9 @@ here.
   comments gone, so restoring the config's own export grew it by half. It
   now changes only what the backup changes, as a save in the admin does.
   (#1085)
+- **A calendar's cancelled events are left out**: a Calendar card showed
+  an event its calendar had cancelled as if it were on, and a cancelled
+  meeting of a series too. (#839)
 
 ## [3.7.1] - 2026-12-15
 

@@ -16,7 +16,9 @@ vi.mock("./config", async (importOriginal) => ({
 const fetchForecast = vi.hoisted(() => vi.fn());
 vi.mock("./weather", async (importOriginal) => ({ ...(await importOriginal<typeof import("./weather")>()), fetchForecast }));
 
-import { loadCalendarPage, MAX_PAGE_ENTRIES } from "./calendar-page-load";
+import { loadCalendarPage, MAX_PAGE_ENTRIES, NOTES_BUDGET } from "./calendar-page-load";
+import { dayKeyAt } from "./calendar";
+import { nextMoonPhase } from "./moon";
 
 const FAMILY = "https://cal.example.test/family-token-1f2e.ics";
 const PRIVATE = "https://cal.example.test/private-token-77aa.ics";
@@ -135,6 +137,25 @@ describe("the calendar page with no feed (#839)", () => {
     expect((await loadCalendarPage({ viewer: null }, NOW)).placeZone).toBe("America/Chicago");
   });
 
+  it("puts a moon's quarter on its date by the place's clock, as the header names it", async () => {
+    // A new install's zone is UTC, and its place's New York: a quarter
+    // early in the morning, UTC, is on the day before there.
+    setSite({ widgets: [], sections: {}, settings: { timezone: "UTC", weather: { enabled: true } } });
+    stubFetch();
+    fetchForecast.mockResolvedValue({ current: { temperature: 40, code: 0, isDay: true }, daily: [], timeZone: "America/New_York" });
+    const data = await loadCalendarPage({ viewer: null }, NOW);
+    const quarters: { at: number; phase: number }[] = [];
+    for (const quarter of [0, 1, 2, 3] as const) {
+      for (let t = nextMoonPhase(Date.parse(`${data.from}T12:00:00Z`), quarter); t < Date.parse(`${data.to}T00:00:00Z`); t = nextMoonPhase(t + DAY, quarter)) {
+        quarters.push({ at: t, phase: quarter * 2 });
+      }
+    }
+    const early = quarters.filter((q) => dayKeyAt(q.at, "UTC") !== dayKeyAt(q.at, "America/New_York"));
+    expect(early.length).toBeGreaterThan(0);
+    for (const q of quarters) expect(data.moon[dayKeyAt(q.at, "America/New_York")][0]).toBe(q.phase);
+    for (const q of early) expect(data.moon[dayKeyAt(q.at, "UTC")][0]).not.toBe(q.phase);
+  });
+
   it("says the forecast couldn't be read as no weather", async () => {
     setSite({ widgets: [], sections: {}, settings: { weather: { enabled: true } } });
     stubFetch();
@@ -163,6 +184,9 @@ describe("the calendar page with no feed (#839)", () => {
           { id: "b", title: "", body: "", kind: "info", startsAt: "", endsAt: "", apps: [] },
           { id: "c", title: "Long over", body: "", kind: "incident", startsAt: "", endsAt: "2026-12-01T00:00:00Z", apps: [] },
           { id: "d", title: "Backwards", body: "", kind: "info", startsAt: "2026-12-21T10:00:00Z", endsAt: "2026-12-21T09:00:00Z", apps: [] },
+          { id: "e", title: "Water off", body: "", kind: "info", startsAt: "2026-12-16T08:00:00Z", endsAt: "", apps: [] },
+          // A window that holds apps is over once its end is broken.
+          { id: "f", title: "Disk swap", body: "", kind: "maintenance", startsAt: "2026-12-15T08:00:00Z", endsAt: "2026-12-15T07:00:00Z", apps: ["plex"] },
         ],
       },
     });
@@ -170,10 +194,13 @@ describe("the calendar page with no feed (#839)", () => {
     const data = await loadCalendarPage({ viewer: null }, NOW);
     expect(data.sources).toEqual([{ id: "notices", kind: "notices", label: "Announcements", color: 3 }]);
     expect(data.entries).toEqual([
+      { id: "n4", source: "notices", title: "Disk swap", detail: "Maintenance", start: Date.parse("2026-12-15T08:00:00Z"), allDay: false },
+      // From its start until it's taken down, as on the status page.
+      { id: "n3", source: "notices", title: "Water off", detail: "Notice", start: Date.parse("2026-12-16T08:00:00Z"), allDay: false, untilRemoved: true },
       // Today in Chicago, as a date.
       { id: "n1", source: "notices", title: "Notice", detail: "Notice", start: Date.parse("2026-12-17T00:00:00Z"), allDay: true },
       { id: "n0", source: "notices", title: "Router swap", detail: "Maintenance", notes: "Wi-Fi is **down** for an hour", markdown: true, start: Date.parse("2026-12-20T03:00:00Z"), end: Date.parse("2026-12-20T04:00:00Z"), allDay: false },
-      { id: "n2", source: "notices", title: "Backwards", detail: "Notice", start: Date.parse("2026-12-21T10:00:00Z"), allDay: false },
+      { id: "n2", source: "notices", title: "Backwards", detail: "Notice", start: Date.parse("2026-12-21T10:00:00Z"), allDay: false, untilRemoved: true },
     ]);
   });
 });
@@ -236,6 +263,54 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
     expect(fetchMock.mock.calls.filter(([u]) => String(u) === `${FAMILY}?a`)).toHaveLength(1);
   });
 
+  it("reads a calendar on two cards with the environment's password when one is 2.x's", async () => {
+    // The calendar 2.x had (id "calendar") takes its password from the
+    // environment; a second card for it, listed first, has none stored.
+    const feed = "https://cal.example.test/env-token-5c.ics";
+    vi.stubEnv("CTRLCENTER_CALDAV_PASS", "env-secret");
+    setSite({
+      widgets: [cal("family-copy", feed, { username: "alice" } as Partial<WidgetInstance>), cal("calendar", feed, { username: "alice" } as Partial<WidgetInstance>)],
+      sections: { home: ["family-copy", "calendar"] },
+    });
+    const fetchMock = vi.fn<typeof fetch>(async (_input, init) =>
+      new Headers(init?.headers).get("authorization") === `Basic ${Buffer.from("alice:env-secret").toString("base64")}` ? new Response(FAMILY_ICS) : new Response("no", { status: 401 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const data = await loadCalendarPage({ viewer: null }, NOW);
+      expect(data.sources).toEqual([{ id: "feed:family-copy", kind: "feed", label: "Family", color: 1 }]);
+      expect(titles(data)).toContain("Dentist");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("doesn't wait for a slow calendar: the page goes without it this once, and says it's loading", async () => {
+    setSite({ widgets: [cal("family", FAMILY), cal("slow", "https://cal.example.test/slow-token-9.ics")], sections: { home: ["family", "slow"] } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => (String(input).includes("slow-token") ? new Promise<Response>(() => {}) : new Response(FAMILY_ICS)))
+    );
+    vi.useRealTimers();
+    const started = Date.now();
+    const data = await loadCalendarPage({ viewer: null }, NOW, { waitMs: 50 });
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(data.sources).toEqual([
+      { id: "feed:family", kind: "feed", label: "Family", color: 1 },
+      { id: "feed:slow", kind: "feed", label: "Calendar", color: 2, late: true },
+    ]);
+    expect(titles(data)).toContain("Dentist");
+  });
+
+  it("leaves out an event its calendar has cancelled", async () => {
+    const feed = "https://cal.example.test/cancelled-token-3.ics";
+    setSite({ widgets: [cal("family", feed)], sections: { home: ["family"] } });
+    const withCancelled = ics("Family", vevent("UID:1", "SUMMARY:Lunch", "STATUS:CANCELLED", "DTSTART:20261218T120000Z"), vevent("UID:2", "SUMMARY:Dentist", "DTSTART:20261218T150000Z"));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(withCancelled)));
+    expect(titles(await loadCalendarPage({ viewer: null }, NOW))).toEqual(["Dentist"]);
+  });
+
   it("marks a calendar that can't be read, and keeps the rest", async () => {
     setSite({ widgets: [cal("family", FAMILY), cal("gone", "https://cal.example.test/gone-token-1.ics")], sections: { home: ["family", "gone"] } });
     stubFetch();
@@ -245,6 +320,24 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
       { id: "feed:gone", kind: "feed", label: "Calendar", color: 2, unread: true },
     ]);
     expect(titles(data)).toContain("Dentist");
+  });
+
+  it("gives an admin with no calendar the boards to add one to, with who can open each, and nobody else", async () => {
+    setSite({ widgets: [cal("stock", ""), cal("ops", "")], sections: { home: ["stock"], infra: ["ops"] } });
+    stubFetch();
+    const data = await loadCalendarPage({ viewer: admin }, NOW);
+    expect(data.addTo).toEqual({
+      boards: [
+        { id: "home", name: "Home", who: { level: "everyone", named: 0 } },
+        { id: "infra", name: "Infra", who: { level: "admins", named: 0 } },
+      ],
+      // Where the stock card waits.
+      chosen: "home",
+    });
+    for (const viewer of [null, member]) expect((await loadCalendarPage({ viewer }, NOW)).addTo).toBeUndefined();
+    // Nor once there's a calendar.
+    setSite();
+    expect((await loadCalendarPage({ viewer: admin }, NOW)).addTo).toBeUndefined();
   });
 
   it("leaves a hidden card's calendar and countdown off the page", async () => {
@@ -281,6 +374,32 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
     expect(data.entries.every((e, i, all) => i === 0 || all[i - 1].start <= e.start)).toBe(true);
     expect(data.entries.some((e) => Math.abs(e.start - NOW) < 3_600_000)).toBe(true);
   });
+
+  it("gives the notes to what's on now and soon first, not the weeks behind", async () => {
+    // Every twelve hours from 70 days back, each with a page of notes: more
+    // than the page carries of them.
+    const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, "");
+    const note = (i: number) => `Agenda ${i}: ${"x".repeat(990)}`.slice(0, 1000);
+    const at = (i: number) => NOW - 70 * DAY + i * DAY / 2;
+    const many = ics("Club", ...Array.from({ length: 300 }, (_, i) => vevent(`UID:n${i}`, `SUMMARY:Meeting ${i}`, `DTSTART:${stamp(at(i))}`, `DESCRIPTION:${note(i)}`)));
+    // And one that began months ago and runs on past today.
+    const term = vevent("UID:term", "SUMMARY:Term", "DTSTART;VALUE=DATE:20260901", "DTEND;VALUE=DATE:20270201", `DESCRIPTION:${note(999)}`);
+    setSite({ widgets: [cal("club", "https://cal.example.test/club.ics")], sections: { home: ["club"] } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(many.replace("END:VCALENDAR", [...term, "END:VCALENDAR"].join("\r\n")))));
+    const data = await loadCalendarPage({ viewer: null }, NOW);
+    expect(300 * 1000).toBeGreaterThan(NOTES_BUDGET);
+    const told = data.entries.filter((e) => e.notes);
+    expect(told.reduce((n, e) => n + e.notes!.length, 0)).toBeLessThanOrEqual(NOTES_BUDGET);
+    const away = (e: { start: number; end?: number }) => (e.start > NOW ? e.start - NOW : Math.max(0, NOW - (e.end ?? e.start)));
+    const farthestTold = Math.max(...told.map(away));
+    expect(data.entries.filter((e) => !e.notes).every((e) => away(e) >= farthestTold)).toBe(true);
+    // Today's and the next days' have theirs; the oldest go without.
+    const byTitle = (t: string) => data.entries.find((e) => e.title === t)!;
+    expect(byTitle("Term").notes).toContain("Agenda 999");
+    expect(byTitle("Meeting 140").notes).toContain("Agenda 140");
+    expect(byTitle("Meeting 160").notes).toContain("Agenda 160");
+    expect(byTitle("Meeting 0").notes).toBeUndefined();
+  });
 });
 
 describe("what Sonarr and Radarr have coming, on #840's terms and its one setting (#839)", () => {
@@ -310,7 +429,7 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
     for (const viewer of [member, admin]) expect(titles(await loadCalendarPage({ viewer }, NOW))).toEqual(["Severance", "Dune: Part Two"]);
   });
 
-  it("shows everyone a title and a date and no more, when it's for everyone", async () => {
+  it("shows everyone a title, a time and what it is, and no more, when it's for everyone", async () => {
     setSite({ widgets: [], sections: {}, integrations, settings: media("everyone", ["sonarr", "radarr"]) });
     stubFetch();
     const data = await loadCalendarPage({ viewer: null }, NOW);
@@ -348,11 +467,35 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
   it("doesn't wait for a slow service: the page goes without it this once", async () => {
     setSite({ widgets: [], sections: {}, integrations: [integration("slow", "sonarr", `${SONARR}/slow`)], settings: media("everyone", ["slow"]) });
     stubFetch({ sonarr: () => new Promise(() => {}) });
-    const started = Date.now();
+    // Timed by the real clock: the fake one stands still at NOW.
     vi.useRealTimers();
-    const data = await loadCalendarPage({ viewer: null }, NOW, { releasesWaitMs: 30 });
+    const started = Date.now();
+    const data = await loadCalendarPage({ viewer: null }, NOW, { waitMs: 30 });
     expect(Date.now() - started).toBeLessThan(2_000);
-    expect(data.sources.map((s) => s.id)).toEqual(["episodes"]);
+    // Said: not an empty list, and not one that can't be read.
+    expect(data.sources).toEqual([{ id: "episodes", kind: "episodes", label: "Episodes", color: 7, late: true }]);
     expect(data.entries).toEqual([]);
+  });
+
+  it("marks one that can't be read, and keeps what the others answered", async () => {
+    // Addresses of their own: a read is kept a while (lib/swr-cache.ts).
+    const own = [integration("sonarr", "sonarr", SONARR), integration("broken", "sonarr", `${SONARR}/broken`), integration("quiet", "radarr", `${RADARR}/quiet`)];
+    setSite({ widgets: [], sections: {}, integrations: own, settings: media("everyone", ["sonarr", "broken", "quiet"]) });
+    // One Sonarr fails; the other has the episode.
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.startsWith(`${SONARR}/broken`)) return new Response("down", { status: 500 });
+      if (url.startsWith(SONARR)) return new Response(JSON.stringify([episode]));
+      if (url.startsWith(`${RADARR}/quiet`)) return new Response(JSON.stringify([]));
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const data = await loadCalendarPage({ viewer: null }, NOW);
+    expect(data.sources).toEqual([
+      { id: "episodes", kind: "episodes", label: "Episodes", color: 7, unread: true },
+      // One that answered with nothing coming has nothing to say.
+      { id: "movies", kind: "movies", label: "Movies", color: 8 },
+    ]);
+    expect(titles(data)).toEqual(["Severance"]);
   });
 });

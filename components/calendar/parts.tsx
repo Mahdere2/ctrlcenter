@@ -18,6 +18,9 @@ export type CalendarShared = {
   now: number;
   units: Units;
   open: (entry: CalendarEntry) => void;
+  // Whether any source's chip is off: a day with nothing on says it's
+  // nothing among those shown (`shownOnly`).
+  hiding: boolean;
 };
 
 const Shared = createContext<CalendarShared | null>(null);
@@ -28,7 +31,18 @@ export function useCalendar(): CalendarShared {
   return value;
 }
 
+// " among the calendars shown", where a chip hides some.
+export const shownOnly = (hiding: boolean) => (hiding ? " among the calendars shown" : "");
+
 export const sourceColor = (source: CalendarSource | undefined) => `var(--cal-${source?.color ?? 1})`;
+
+// Give the focus to the first element matching `selector` that's on screen
+// (until the page knows its screen it lays out a phone's views and a wider
+// screen's), else the first at all.
+export function focusFirst(selector: string, within: ParentNode = document): void {
+  const all = [...within.querySelectorAll<HTMLElement>(selector)];
+  (all.find((el) => el.getClientRects().length > 0) ?? all[0])?.focus();
+}
 
 // A source's colour as a mark: a dot beside a title, a swatch on its chip.
 export function SourceDot({ source, className = "h-2 w-2" }: { source: CalendarSource | undefined; className?: string }) {

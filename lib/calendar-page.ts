@@ -9,6 +9,7 @@
 import { DAY_MS, dayKeyAt, zonedToUtc } from "./calendar";
 import { isValidTimeZone, normalizeIntlSpaces } from "./datetime";
 import type { Units } from "./weather";
+import type { Openers } from "./visibility";
 
 // Where an entry comes from. Each source has a colour, and a chip to show or
 // hide it.
@@ -23,14 +24,20 @@ export type CalendarSource = {
   // Which of the page's colours it wears, 1 to CALENDAR_COLORS
   // (--cal-1 … in app/globals.css).
   color: number;
-  // A calendar that couldn't be read just now: its chip says so.
+  // A calendar, or a Sonarr or Radarr, that couldn't be read just now: its
+  // chip says so.
   unread?: boolean;
+  // One that hadn't answered when the page was drawn: its chip says it's
+  // still loading, and the page is drawn again once it has.
+  late?: boolean;
 };
 
-export const CALENDAR_COLORS = 8;
+export const CALENDAR_COLORS = 13;
 
 // The colour each built-in source keeps on every install, and the ones the
-// calendars take in turn: a second calendar never looks like the holidays.
+// calendars take in turn, none of them a built-in kind's: no calendar looks
+// like the holidays or the episodes. Past eight calendars they repeat, among
+// the calendars only.
 export const SOURCE_COLORS: Record<Exclude<CalendarSourceKind, "feed">, number> = {
   holidays: 4,
   notices: 3,
@@ -38,7 +45,7 @@ export const SOURCE_COLORS: Record<Exclude<CalendarSourceKind, "feed">, number> 
   episodes: 7,
   movies: 8,
 };
-export const FEED_COLORS = [1, 2, 6, 5, 4, 3, 7, 8];
+export const FEED_COLORS = [1, 2, 6, 9, 10, 11, 12, 13];
 
 export type CalendarEntry = {
   id: string;
@@ -57,6 +64,9 @@ export type CalendarEntry = {
   notes?: string;
   // The notes are an announcement's, in its inline markdown.
   markdown?: boolean;
+  // An announcement with a start and no end: on until it's taken down, as
+  // the status page has it, so never over.
+  untilRemoved?: boolean;
 };
 
 // A day of the forecast, on its date at the site's place.
@@ -75,8 +85,9 @@ export type CalendarPageData = {
   // The dates it covers, both included: what the views can page through.
   from: string;
   to: string;
-  // The zone the sun's times are told in: the place's own, as the forecast
-  // names it, else the site's. And the place's name ("" when it has none).
+  // The zone the sun's times are told in, and the moon's quarters fall on
+  // their dates in: the place's own, as the forecast names it, else the
+  // site's. And the place's name ("" when it has none).
   placeZone: string;
   place: string;
   // South of the equator the moon is lit from the other side.
@@ -99,7 +110,13 @@ export type CalendarPageData = {
   // Whether any calendar feeds the page: without one an admin is offered to
   // add one there.
   hasFeed: boolean;
+  // For that admin alone: the boards a calendar can go on, with who can
+  // open each, and the one offered first (lib/config/widgets.ts,
+  // calendarSpot).
+  addTo?: { boards: CalendarBoard[]; chosen: string };
 };
+
+export type CalendarBoard = { id: string; name: string; who: Openers };
 
 // ---- Dates, as `YYYY-MM-DD` -------------------------------------------------
 
@@ -164,14 +181,11 @@ export function dayBounds(iso: string, timeZone: string): [number, number] {
 
 // ---- Entries on their days --------------------------------------------------
 
-// How many days one entry is put on at most: a term that runs all year
-// doesn't fill every cell of it.
-export const MAX_ENTRY_DAYS = 62;
-
-// The dates an entry is on, for a reader in `timeZone`. An all-day entry
-// keeps its own dates wherever it's read; a timed one is on each day it
-// touches there, so one that runs past midnight is on both.
-export function entryDays(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string): string[] {
+// An entry's first and last dates, for a reader in `timeZone`, however far
+// apart. An all-day entry keeps its own dates wherever it's read; a timed
+// one is on each day it touches there, so one that runs past midnight is on
+// both.
+export function entrySpan(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string): [first: string, last: string] {
   const first = e.allDay ? isoOf(e.start) : dayKeyAt(e.start, timeZone);
   let last = first;
   if (e.end !== undefined && e.end > e.start) {
@@ -180,22 +194,34 @@ export function entryDays(e: Pick<CalendarEntry, "start" | "end" | "allDay">, ti
     last = e.allDay ? isoOf(e.end - DAY_MS) : dayKeyAt(e.end - 1, timeZone);
     if (last < first) last = first;
   }
-  const span = Math.min(daysApart(first, last), MAX_ENTRY_DAYS - 1);
-  return Array.from({ length: span + 1 }, (_, i) => addDays(first, i));
+  return [first, last];
 }
 
-// Every entry by the dates it's on. A day's entries are in the order they're
-// read in: what lasts all day first, then by the clock, and among equals by
-// their source's place in `sources` (holidays before a feed's, say). What
-// Sonarr and Radarr have coming follows the rest, all day or not: where a
-// day's cell names only its first few, the household's own come first.
-const LAST: ReadonlySet<CalendarSourceKind> = new Set(["episodes", "movies"]);
-export function entriesByDay(entries: readonly CalendarEntry[], sources: readonly CalendarSource[], timeZone: string): Map<string, CalendarEntry[]> {
+// The dates an entry is on that the page covers, `from` to `to`: a term
+// that began before them, or runs on past them, is on each of their days.
+export function entryDays(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string, from: string, to: string): string[] {
+  const [first, last] = entrySpan(e, timeZone);
+  const a = first < from ? from : first;
+  const b = last > to ? to : last;
+  if (a > b) return [];
+  return Array.from({ length: daysApart(a, b) + 1 }, (_, i) => addDays(a, i));
+}
+
+// Every entry by the dates it's on, of those the page covers. A day's
+// entries are in the order they're read in, whatever their source: what
+// lasts all day first, then by the reader's clock, and among equals by
+// their source's place in `sources` (holidays before a feed's, say).
+export function entriesByDay(
+  entries: readonly CalendarEntry[],
+  sources: readonly CalendarSource[],
+  timeZone: string,
+  from: string,
+  to: string
+): Map<string, CalendarEntry[]> {
   const rank = new Map(sources.map((s, i) => [s.id, i]));
-  const last = new Set(sources.filter((s) => LAST.has(s.kind)).map((s) => s.id));
   const days = new Map<string, CalendarEntry[]>();
   for (const e of entries) {
-    for (const day of entryDays(e, timeZone)) {
+    for (const day of entryDays(e, timeZone, from, to)) {
       const list = days.get(day);
       if (list) list.push(e);
       else days.set(day, [e]);
@@ -207,7 +233,6 @@ export function entriesByDay(entries: readonly CalendarEntry[], sources: readonl
     const whole = (e: CalendarEntry) => e.allDay || e.start < start;
     list.sort(
       (a, b) =>
-        Number(last.has(a.source)) - Number(last.has(b.source)) ||
         Number(whole(b)) - Number(whole(a)) ||
         (whole(a) ? 0 : a.start - b.start) ||
         (rank.get(a.source) ?? 99) - (rank.get(b.source) ?? 99) ||
@@ -218,11 +243,12 @@ export function entriesByDay(entries: readonly CalendarEntry[], sources: readonl
 }
 
 // Whether an entry is over at `now`, for a reader in `timeZone`: a timed one
-// at its end (or its start), an all-day one when its last day ends there.
-export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay">, now: number, timeZone: string): boolean {
+// at its end (or its start), an all-day one when its last day ends there,
+// and an announcement that's on until it's taken down never.
+export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">, now: number, timeZone: string): boolean {
+  if (e.untilRemoved) return false;
   if (!e.allDay) return (e.end ?? e.start) <= now;
-  const days = entryDays(e, timeZone);
-  return dayBounds(days[days.length - 1], timeZone)[1] <= now;
+  return dayBounds(entrySpan(e, timeZone)[1], timeZone)[1] <= now;
 }
 
 // A time of day in a zone: "3:00 PM".
@@ -241,19 +267,19 @@ export function entryTimeOn(e: Pick<CalendarEntry, "start" | "end" | "allDay">, 
 }
 
 // An entry's time in full, for its details: "Thursday, December 17, 3:00 –
-// 3:45 PM", "Friday, December 18", "December 21 – January 4".
-export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay">, timeZone: string): string {
+// 3:45 PM", "Friday, December 18", "December 21 – January 4", or, for an
+// announcement on until it's taken down, "From Thursday, December 17,
+// 3:00 PM".
+export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">, timeZone: string): string {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
-  const days = entryDays(e, zone);
-  const first = days[0];
-  const last = days[days.length - 1];
+  const [first, last] = entrySpan(e, zone);
   const sameYear = first.slice(0, 4) === last.slice(0, 4);
   if (e.allDay) {
     if (first === last) return formatDay(first, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
     return `${formatDay(first, { month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })} – ${formatDay(last, { month: "long", day: "numeric", year: "numeric" })}`;
   }
   const date = { weekday: "long", month: "long", day: "numeric" } as const;
-  if (e.end === undefined || e.end <= e.start) return `${formatDay(first, date)}, ${clock(e.start, zone)}`;
+  if (e.end === undefined || e.end <= e.start) return `${e.untilRemoved ? "From " : ""}${formatDay(first, date)}, ${clock(e.start, zone)}`;
   if (first === last) {
     const range = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).formatRange(new Date(e.start), new Date(e.end));
     return `${formatDay(first, date)}, ${normalizeIntlSpaces(range)}`;
@@ -285,24 +311,33 @@ export function dayLength(sun: DaySun): string {
 export type CalendarViewId = "month" | "week" | "agenda";
 export const CALENDAR_VIEWS: readonly CalendarViewId[] = ["month", "week", "agenda"];
 
-// Where a view lands when it's paged from `day`: a month, a week, or a week
-// of the agenda on. Held inside what the page was sent.
-export function pageDay(view: CalendarViewId, day: string, step: -1 | 1, from: string, to: string): string {
-  const next = view === "month" ? monthStart(day, step) : addDays(day, 7 * step);
-  if (view === "month") {
-    // A month can be opened while any of it is covered.
-    const first = monthStart(from);
-    const last = monthStart(to);
-    return next < first ? first : next > last ? last : next;
-  }
-  return clampDay(next, from, to);
+// The first and last months the page covers whole, by their first days, and
+// the first and last weeks, by their Sundays. The month and the week page
+// no further, so neither shows a day that wasn't read as one with nothing
+// on it.
+function wholeMonths(from: string, to: string): [first: string, last: string] {
+  return [from.endsWith("-01") ? from : monthStart(from, 1), addDays(to, 1).endsWith("-01") ? monthStart(to) : monthStart(to, -1)];
+}
+function wholeWeeks(from: string, to: string): [first: string, last: string] {
+  return [weekdayOf(from) === 0 ? from : addDays(weekOf(from)[0], 7), weekdayOf(to) === 6 ? weekOf(to)[0] : addDays(weekOf(to)[0], -7)];
 }
 
-// Whether a view can be paged that way from `day`.
+// Whether a view can be paged that way from `day`: the month and the week
+// to one the page covers whole, the agenda while there's a day further on.
 export function canPage(view: CalendarViewId, day: string, step: -1 | 1, from: string, to: string): boolean {
-  if (view === "month") return step < 0 ? monthStart(day) > monthStart(from) : monthStart(day) < monthStart(to);
-  if (view === "week") return step < 0 ? weekOf(day)[0] > from : weekOf(day)[6] < to;
-  return step < 0 ? day > from : day < to;
+  if (view === "agenda") return step < 0 ? day > from : day < to;
+  const [first, last] = view === "month" ? wholeMonths(from, to) : wholeWeeks(from, to);
+  const next = view === "month" ? monthStart(day, step) : addDays(weekOf(day)[0], 7 * step);
+  return next >= first && next <= last;
+}
+
+// Where a view lands when it's paged from `day`: a month, a week, or a week
+// of the agenda on. Held inside what the page was sent: where it can't go
+// that way, it stays.
+export function pageDay(view: CalendarViewId, day: string, step: -1 | 1, from: string, to: string): string {
+  if (view === "agenda") return clampDay(addDays(day, 7 * step), from, to);
+  if (!canPage(view, day, step, from, to)) return day;
+  return view === "month" ? monthStart(day, step) : addDays(day, 7 * step);
 }
 
 // What a view is showing, as its heading says it: "December 2026",

@@ -727,11 +727,15 @@ export function CalendarFeeds() {
         </P>
         <P>
           With no calendar yet, the page offers you (and only an admin) a
-          field to paste one&apos;s iCal address into. It checks the address
-          answers with a calendar, then puts it on the first Calendar card
-          that has none (a new install&apos;s home board has one waiting),
-          or adds a card to the first board, and says which board that was:
-          who can open that board sees its events. It asks you to confirm
+          field to paste one&apos;s iCal address into. A calendar is a
+          Calendar card on a board, and everyone who can open that board
+          sees its events and their notes, so before you add it the page
+          names the board it will go on and who can open it: the first board
+          with an empty Calendar card (a new install&apos;s home board has
+          one waiting), else the first board. With more than one board, you
+          can choose another there. It checks the address answers with a
+          calendar, then puts it on that board&apos;s empty Calendar card,
+          or adds one at the board&apos;s end. It asks you to confirm
           it&apos;s you, as changing a calendar&apos;s address always does.
         </P>
         <P>
@@ -741,8 +745,10 @@ export function CalendarFeeds() {
           the United States. They&apos;re a country&apos;s national days off,
           worked out on your server from rules, with no request to anyone.
           The sun&apos;s times and the moon are worked out the same way, for
-          the site&apos;s weather location and time zone; the forecast is the
-          one the weather page already reads.
+          the site&apos;s weather location, and told by that place&apos;s own
+          clock: its time zone as the forecast names it, or the site&apos;s
+          when there&apos;s no forecast. The forecast is the one the weather
+          page already reads.
         </P>
         <P>
           <strong>Upcoming episodes and movies</strong> from Sonarr and
@@ -750,8 +756,10 @@ export function CalendarFeeds() {
           <A href="/help/integrations#the-media-page">Media page&apos;s</A>{" "}
           setting, on the same page of the admin: nobody sees them until
           it&apos;s on, then members or everyone as you chose, from the
-          Sonarrs and Radarrs you picked there. On the calendar each is a
-          title and a date, with no poster, nothing to press, and nothing
+          Sonarrs and Radarrs you picked there. On the calendar each is its
+          title and its time, with an episode&apos;s number and name, or how
+          a film comes out (&ldquo;Digital release&rdquo;); pressed, its
+          details say no more than that. There&apos;s no poster, and nothing
           that names a server.
         </P>
       </Part>

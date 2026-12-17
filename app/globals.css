@@ -147,10 +147,14 @@
   --group-emerald: #5ee9b5;
   --group-amber: #ffd236;
   --group-rose: #ffa2ae;
-  /* The calendar page's sources (#839): eight hues for the mark beside an
-     entry (a dot, a bar, a chip's swatch), never for its words, which stay
-     in ink and name the calendar too. Each holds 3:1 against the page, a
-     card and a pressed chip on this surface; .theme-light deepens them. */
+  /* The calendar page's sources (#839): thirteen colours for the mark
+     beside an entry (a dot, a bar, a chip's swatch), never for its words,
+     which stay in ink and name the calendar too. 3, 4, 5, 7 and 8 are the
+     built-in kinds'; the calendars take the other eight in turn
+     (lib/calendar-page.ts), so none looks like the holidays. 9 to 13 tell
+     themselves apart from their neighbours by lightness as much as by hue.
+     Each holds 3:1 against the page, a card and a pressed chip on this
+     surface; .theme-light deepens them. */
   --cal-1: #5aa9ff;
   --cal-2: #4fd39a;
   --cal-3: #f5b83d;
@@ -159,6 +163,11 @@
   --cal-6: #ff9d5c;
   --cal-7: #3fd2d6;
   --cal-8: #f08ae6;
+  --cal-9: #a7ac41;
+  --cal-10: #f0c2d8;
+  --cal-11: #a4d8fe;
+  --cal-12: #ade1ac;
+  --cal-13: #a7a694;
   /* The moon on that page: its lit part and the part in shadow. */
   --moon-lit: #f6edcf;
   --moon-dark: color-mix(in srgb, var(--fg) 14%, transparent);
@@ -601,6 +610,11 @@
   --cal-6: #b54808;
   --cal-7: #0a7783;
   --cal-8: #b02ea6;
+  --cal-9: #606301;
+  --cal-10: #884d6c;
+  --cal-11: #00537c;
+  --cal-12: #04510e;
+  --cal-13: #4a4939;
   --moon-lit: #fffbe8;
   --moon-dark: color-mix(in srgb, var(--fg) 30%, transparent);
   --moon-edge: color-mix(in srgb, var(--fg) 60%, transparent);

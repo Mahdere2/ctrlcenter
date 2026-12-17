@@ -1211,6 +1211,10 @@ async function newInstallCalendar(run, ctx) {
   });
   await run(ctx, "/calendar", "calendar-new-admin-added", async (page) => {
     try {
+      // Before it's added: the board it goes on, and who can open that.
+      const card = page.locator("section", { has: page.getByRole("heading", { name: "Add a calendar" }) });
+      const offered = await card.innerText();
+      if (!offered.includes("It goes on Home, which everyone can open")) failures.push(`/calendar: the add card doesn't say the board a calendar goes on, and who can open it ("${offered.replace(/\s+/g, " ").slice(0, 200)}")`);
       await page.getByRole("textbox", { name: "Calendar address" }).fill(feed);
       await page.getByRole("button", { name: "Add calendar", exact: true }).click();
       await page.getByText("Added, as a Calendar card on").waitFor({ timeout: 15_000 });
@@ -3850,8 +3854,8 @@ async function calendarPhase(run) {
   const settled = async (page) => {
     await page.waitForFunction(() => document.querySelectorAll('[role="group"][aria-label="Calendar view"]').length === 1, null, { timeout: 10_000 });
   };
-  const small = (page) =>
-    page.locator("main button, main a").evaluateAll((els) =>
+  const small = (page, root = "main") =>
+    page.locator(`${root} button, ${root} a`).evaluateAll((els) =>
       els
         .filter((el) => el.getClientRects().length > 0)
         .map((el) => ({ name: el.getAttribute("aria-label") || el.textContent.trim().slice(0, 40), box: el.getBoundingClientRect() }))
@@ -3937,7 +3941,8 @@ async function calendarPhase(run) {
       await ctx.close();
 
       // A phone opens on the agenda; nothing to press is under 44px, and
-      // the page never scrolls sideways, in any view.
+      // the page never scrolls sideways, in any view, nor in an entry's
+      // details, opened from the agenda.
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
       for (const view of ["Agenda", "Month", "Week"]) {
         await run(phone, "/calendar", `phone-calendar-${view.toLowerCase()}-${scheme}`, async (page) => {
@@ -3948,6 +3953,11 @@ async function calendarPhase(run) {
           if (spill > 0) failures.push(`${where} at 390px, ${view}: the page scrolls ${spill}px sideways`);
           const tiny = await small(page);
           if (tiny.length) failures.push(`${where} at 390px, ${view}: tap targets under 44px: ${tiny.slice(0, 6).join(", ")}`);
+          if (view !== "Agenda") return;
+          await page.locator("#calendar-views").getByRole("button", { name: /Bin day/ }).first().click();
+          await page.getByRole("dialog", { name: "Bin day" }).waitFor({ timeout: 5_000 });
+          const tinyThere = await small(page, '[role="dialog"]');
+          if (tinyThere.length) failures.push(`${where} at 390px, an entry's details: tap targets under 44px: ${tinyThere.join(", ")}`);
         });
       }
       await phone.close();
@@ -3955,14 +3965,14 @@ async function calendarPhase(run) {
     console.log("ok    /calendar with the household's calendars: today's header, the month, the week, the agenda and an entry's details; the month's keyboard; a hidden source remembered; and a phone on the agenda with 44px targets and no sideways scroll");
 
     // What an admin turns on. The releases wait a moment for a service the
-    // first time (the page goes without them rather than wait), so the page
-    // is read until they're on it.
+    // first time (the page goes without them rather than wait, and says
+    // they couldn't be read), so the page is read until they're on it.
     const soon = new Date(Date.now() + 2 * 3_600_000);
     const notice = { id: "smoke-calendar", title: "Router swap", body: "The Wi-Fi is **down** for an hour.", kind: "maintenance", startsAt: soon.toISOString(), endsAt: new Date(soon.getTime() + 3_600_000).toISOString(), apps: [] };
     await set({ calendarPage: { holidays: "us" }, statusAnnouncements: [...(before.statusAnnouncements ?? []), notice], media: { enabled: true, who: "everyone", integrations: ["sonarr", "radarr"] } });
     const read = async () => (await fetch(`${base}/calendar`)).text();
     let open = await read();
-    for (let i = 0; i < 20 && !(open.includes("Episodes") && open.includes("Movies")); i++) {
+    for (let i = 0; i < 20 && !(open.includes("Severance") && open.includes("Dune: Part Two")); i++) {
       await new Promise((r) => setTimeout(r, 500));
       open = await read();
     }
