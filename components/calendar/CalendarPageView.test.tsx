@@ -121,7 +121,7 @@ describe("the views (#839)", () => {
     expect(views().getByRole("heading", { level: 3 }).textContent).toBe("Today, Thursday, December 17");
     // All day first, then by the clock, whatever the source.
     expect(rowsIn(day())).toEqual(["All day, All dayBin day, Family", "8:00 PM, 8:00 PMSeverance, S02E03 · Who Is Alive?, Episodes"]);
-    expect(day().textContent).toContain("1:13 PM – 10:21 PM");
+    expect(day().textContent).toContain("Sunrise, sunset1:13 PM – 10:21 PM");
     expect(day().textContent).toContain("Waxing gibbous, 55%");
 
     await user.click(within(month).getByRole("button", { name: "Friday, December 25, 1 event" }));
@@ -178,7 +178,11 @@ describe("the views (#839)", () => {
     const friday = views().getByRole("heading", { level: 3, name: /Fri/ }).closest("li")!;
     expect(friday.textContent).toContain("Dentist");
     expect(friday.textContent).toContain("High Street");
-    expect(views().getByRole("heading", { level: 3, name: /Sun/ }).closest("li")!.textContent).toContain("Nothing on.");
+    const sunday = views().getByRole("heading", { level: 3, name: /Sun/ }).closest("li")!;
+    expect(sunday.textContent).toContain("Nothing on.");
+    // The sun's times said in full, so they can't be read as a weekday.
+    expect(friday.textContent).toContain("Sunrise 1:13 PM, Sunset 10:21 PM");
+    expect(friday.textContent).not.toMatch(/Sun \d/);
     await user.click(screen.getByRole("button", { name: "Next week" }));
     expect(screen.getByRole("heading", { level: 2, name: "Dec 20 – 26, 2026" })).toBeTruthy();
     expect(views().getByRole("heading", { level: 3, name: /Fri/ }).closest("li")!.textContent).toContain("Christmas Day");

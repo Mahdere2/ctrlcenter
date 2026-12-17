@@ -47,7 +47,8 @@ export default function DayPanel({ day }: { day: string }) {
       <dl className="flex flex-col gap-1.5 border-t border-fg/10 pt-3 text-xs text-ink-60">
         {sun && (
           <div className="flex items-baseline justify-between gap-3">
-            <dt>Sun</dt>
+            {/* Not "Sun", which reads as Sunday. */}
+            <dt>{times ? "Sunrise, sunset" : "Sun"}</dt>
             <dd className="text-right tabular-nums text-ink-80">{times ? `${times.rise} – ${times.set}` : dayLength(sun)}</dd>
           </div>
         )}

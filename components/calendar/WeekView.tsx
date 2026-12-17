@@ -51,11 +51,13 @@ export default function WeekView({ day }: { day: string }) {
             ) : (
               <p className="flex-1 px-2 text-sm text-ink-55">Nothing on.</p>
             )}
+            {/* Said in full: "Sun 7:10 AM" under a day reads as Sunday. */}
             {times && (
-              <p className="px-2 text-xs tabular-nums text-ink-55">
-                <span className="sr-only">Sunrise and sunset: </span>
-                <span aria-hidden>Sun </span>
-                {times.rise} – {times.set}
+              <p className="flex flex-wrap gap-x-2 px-2 text-xs tabular-nums text-ink-55">
+                <span className="whitespace-nowrap">Sunrise {times.rise}</span>
+                <span className="whitespace-nowrap">
+                  <span className="sr-only">, </span>Sunset {times.set}
+                </span>
               </p>
             )}
           </li>
