@@ -5,7 +5,7 @@ import BoardKeys from "@/components/BoardKeys";
 import { StatusProvider } from "@/components/StatusProvider";
 import { EditModeProvider } from "@/components/EditMode";
 import { resolveLayout, smallScreenTopGap } from "@/lib/layout";
-import { readConfigAs, readPublicConfig, viewerIsAdmin, type PublicConfig } from "@/lib/api-auth";
+import { anyoneSignedIn, readConfigAs, readPublicConfig, type PublicConfig } from "@/lib/api-auth";
 import { emptyNote, visibleTo } from "@/lib/visibility";
 import { homeBoard, navPages, pickBoard, visibleBoards } from "@/lib/nav";
 import { dashboardOf } from "@/lib/account-prefs";
@@ -136,11 +136,12 @@ export default async function BoardPage({
   // visitor, so these are a visitor's rows, widgets and apps (#847).
   const now = new Date();
   // What a kiosk left by a corner remembers as this browser's wall screen
-  // (#819): this board, but not on the admin's own computer, where a kiosk
-  // is opened to try it out (the second try-out of #819: their board said
-  // it was a wall screen until they forgot it). A family tablet is set up
-  // signed out, as the Help asks.
-  const wall = kiosk && !mine && !(await viewerIsAdmin()) ? board.id : undefined;
+  // (#819): this board, where nobody is signed in, as on the family tablet
+  // the Help asks for. Not where someone is, who opened it to try it out
+  // on their own computer (the second try-out of #819: the admin's board
+  // then said it was a wall screen until they forgot it; its review: so
+  // did a member's).
+  const wall = kiosk && !mine && !(await anyoneSignedIn()) ? board.id : undefined;
   if (kiosk && !mine && board.kiosk === "ambient") {
     const ambient = await loadAmbient({ settings, widgets, instances: config.widgets.filter((w) => onShow.has(w.id)), apps, statusEnabled, now });
     return (

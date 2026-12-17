@@ -211,6 +211,14 @@ export async function viewerIsAdmin(): Promise<boolean> {
   return isAdminSession((await readConfigInternal()).auth);
 }
 
+// Whether anyone is signed in on this browser, an account held for its
+// second factor too, for a page read as a visitor's whoever is (a kiosk,
+// #548): a wall left by a corner is remembered only where nobody is
+// (#819).
+export async function anyoneSignedIn(): Promise<boolean> {
+  return (await viewerFromCookies((await readConfigInternal()).auth, { held: true })) !== null;
+}
+
 // `visitor` reads it as a signed-out visitor would, whoever is signed in:
 // for a kiosk (#548), which shows a board as a visitor sees it.
 export async function readPublicConfig(request?: NextRequest, opts: { held?: boolean; visitor?: boolean } = {}): Promise<{

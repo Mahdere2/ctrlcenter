@@ -28,10 +28,10 @@ export const LATE_MS = 3_000;
 // sources have a deadline, #883), and undefined when it had everything.
 // Left by a corner, the browser remembers the board it showed this way,
 // `wall`, for every board to offer the way back (WallScreen, #819). With
-// none, it remembers nothing: My board, and a kiosk the admin opened to try
-// it out on their own computer (the second try-out of #819: their board
-// then said it was a wall screen until they forgot it). A family tablet is
-// set up signed out, as the Help asks, and is remembered.
+// none, it remembers nothing: My board, and a kiosk opened by someone
+// signed in, to try it out on their own computer (the second try-out of
+// #819 and its review). A family tablet is set up signed out, as the Help
+// asks, and is remembered.
 export default function Kiosk({ exit, wall, waiting, children }: { exit: string; wall?: string; waiting?: number; children: ReactNode }) {
   const router = useRouter();
   const [step, setStep] = useState(0);

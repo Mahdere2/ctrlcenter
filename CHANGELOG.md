@@ -125,7 +125,7 @@ here.
   wall screen ("This tablet's wall screen is Kitchen") and offers **Back
   to the wall screen**. With nobody signed in on the tablet, it goes back
   by itself after ten minutes untouched. **Forget the wall screen** stops
-  it. A kiosk opened while signed in as the admin, to try it out, isn't
+  it. A kiosk opened while someone is signed in, to try it out, isn't
   remembered. The line on how to pin favorites has moved there too, from
   the foot of the wall screen, where the family read it every day and
   couldn't act on it. (#819)
