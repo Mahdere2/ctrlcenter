@@ -348,6 +348,19 @@ describe("securityChecklist: signed-out visitors (#785)", () => {
     expect(securityChecklist(GREEN).find((r) => r.id === "everyone")).toBeUndefined();
   });
 
+  // #840: the Media page open to everyone shows signed-out visitors what
+  // the media servers hold.
+  it("names the Media page when it's for everyone", () => {
+    const only = row({ everyone: { apps: 0, bookmarks: 0, boards: [], media: true } }, "everyone");
+    expect(only.detail).toMatch(/^The Media page is for everyone: anyone who reaches the site sees it, and the status page lists the apps it checks\. The Media page shows them the titles and posters/);
+    expect(only.detail).toContain("for the Media page, set Who sees it to Members on General.");
+    expect(only.href).toBe("/admin/general#settings-card-media-page");
+    const all = row({ everyone: { apps: 2, bookmarks: 0, boards: ["Home"], media: true } }, "everyone");
+    expect(all.detail).toMatch(/^2 apps, the Home board and the Media page are for everyone: anyone who reaches the site sees them/);
+    expect(all.href).toBe("/admin/apps");
+    expect(row({ everyone: { apps: 2, bookmarks: 0, boards: [], media: false } }, "everyone").detail).not.toContain("Media page");
+  });
+
   it("says when nothing is for everyone", () => {
     expect(row({ everyone: { apps: 0, bookmarks: 0, boards: [] } }, "everyone")).toMatchObject({ level: "ok", detail: expect.stringContaining("everything is for members") });
   });

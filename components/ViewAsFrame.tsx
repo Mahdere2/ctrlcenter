@@ -25,6 +25,7 @@ export default function ViewAsFrame({ pub, current, children }: { pub: PublicCon
     ...(nav.status ? [{ id: "status" as const, name: "Status", path: "/status" }] : []),
     ...(nav.weather ? [{ id: "weather" as const, name: "Weather", path: "/weather" }] : []),
     ...(nav.calendar ? [{ id: "calendar" as const, name: "Calendar", path: "/calendar" }] : []),
+    ...(nav.media ? [{ id: "media" as const, name: "Media", path: "/media" }] : []),
   ];
   const places = [...boardPlaces, ...pagePlaces];
   // A status page for one app is under Status.

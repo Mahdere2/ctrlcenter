@@ -10,6 +10,7 @@ import {
   type WidgetInstance,
 } from "../schema";
 import { mutate, readConfigInternal } from "./store";
+import { keepMediaFeeds } from "./media-feeds";
 
 export async function getSettings(): Promise<Settings> {
   return (await readConfigInternal()).settings;
@@ -52,6 +53,9 @@ export async function updateSettings(
 ): Promise<Settings> {
   return mutate((config) => {
     config.settings = mergeSettings(config.settings, partial);
+    // A tab opened before an integration was removed still names it among
+    // the Media page's feeds (#840): it's dropped, not stored.
+    keepMediaFeeds(config);
     // The setup's progress means nothing once it's over (#681).
     if (config.settings.setupComplete) delete config.settings.setupStep;
     return config.settings;

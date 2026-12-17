@@ -1521,6 +1521,13 @@ describe("readConfigInternal stays off public surfaces", () => {
     // the route sets its password.
     "app/api/invites/[token]/route.ts",
     "app/invite/[token]/page.tsx",
+    // The Media page's posters (#840): public as the admin chose, gated by
+    // canSeeMedia before anything is read. It reads the media settings and
+    // the chosen integrations' addresses and keys to fetch with, and
+    // answers with image bytes only (lib/media.ts), never the config. The
+    // page itself reads through components/site-pages/MediaPage.tsx, so
+    // View as can show it as a member.
+    "app/api/media/poster/[token]/route.ts",
   ];
 
   it("only allowlisted files under app/ use the unfiltered read", async () => {
@@ -1715,5 +1722,34 @@ describe("an item's audience (#423)", () => {
     expect("audience" in bookmark).toBe(false);
     expect((await config.updateBookmark(bookmark.id, { audience: { users: ["kim"] } })).audience).toEqual({ users: ["kim"] });
     expect((await config.updateBookmark(bookmark.id, { audience: null })).audience).toBeUndefined();
+  });
+});
+
+// The Media page's feeds (#840) name integrations by id, and a new
+// integration can be given a removed one's: an id that names nothing is
+// never stored, whether a settings save, a restore or the file sends it.
+describe("the Media page's feeds", () => {
+  const plex = { id: "plex", type: "plex", url: "http://plex.lan", apiKey: "k" };
+  const sonarr = { id: "sonarr", type: "sonarr", url: "http://sonarr.lan", apiKey: "k" };
+  const feeds = async () => (await config.readConfigInternal()).settings.media.integrations;
+
+  it("drops a removed integration a settings save sends back", async () => {
+    await fs.writeFile(configPath, YAML.dump({ integrations: [sonarr] }), "utf8");
+    await config.updateSettings(settingsInput({ media: { enabled: true, who: "everyone", integrations: ["plex", "sonarr"] } }));
+    expect(await feeds()).toEqual(["sonarr"]);
+    expect(await fs.readFile(configPath, "utf8")).not.toMatch(/- plex/);
+  });
+
+  it("drops one that names nothing when the file is read, or a backup restored", async () => {
+    await fs.writeFile(configPath, YAML.dump({ integrations: [sonarr], settings: { media: { enabled: true, integrations: ["plex", "sonarr"] } } }), "utf8");
+    expect(await feeds()).toEqual(["sonarr"]);
+    await config.replaceConfig({ integrations: [sonarr], settings: { media: { enabled: true, integrations: ["sonarr", "gone"] } } });
+    expect(await feeds()).toEqual(["sonarr"]);
+  });
+
+  it("keeps the ones that are there", async () => {
+    await fs.writeFile(configPath, YAML.dump({ integrations: [plex, sonarr] }), "utf8");
+    await config.updateSettings(settingsInput({ media: { integrations: ["plex", "sonarr"] } }));
+    expect(await feeds()).toEqual(["plex", "sonarr"]);
   });
 });

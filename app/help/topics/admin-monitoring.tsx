@@ -580,17 +580,55 @@ export function Integrations() {
         </ol>
         <P>
           Admins only: the page, the data it polls and the stored
-          credentials all sit behind your sign-in. The one exception is
-          yours to make. A tile you put on a board is for admins too, unless
+          credentials all sit behind your sign-in. The exceptions are yours
+          to make. A tile you put on a board is for admins too, unless
           you set its <strong>Who sees it</strong> to{" "}
           <strong>Everyone</strong>, and then it shows visitors counts and
-          states, with no names, titles, hosts or errors.
+          states, with no names, titles, hosts or errors. The{" "}
+          <strong>Media page</strong>, below, shows titles and posters to
+          the people you choose.
         </P>
         <P>
           Any field can name an environment variable instead of holding the
           secret: write <Code>{"${JELLYFIN_KEY}"}</Code> and set that
           variable for the container. It&apos;s read on the server and never
           shown in the admin.
+        </P>
+      </Part>
+      <Part title="The Media page">
+        <P>
+          A page for the household at <A href="/media">/media</A>: what was
+          added lately on Plex and Jellyfin, with its poster, title and
+          year and which of them has it; this week&apos;s episodes from
+          Sonarr; and the films coming from Radarr, with how each comes out.
+          On a phone each row scrolls sideways, as a streaming app&apos;s
+          do.
+        </P>
+        <ol className={STEPS_CLASS}>
+          <li>
+            On <strong>Admin → General</strong>, turn on the{" "}
+            <strong>Media page</strong> card.
+          </li>
+          <li>
+            Choose <strong>Who sees it</strong>: <strong>Members</strong>,
+            everyone signed in, or <strong>Everyone</strong>, visitors too.
+            Admins always do.
+          </li>
+          <li>
+            Under <strong>What feeds it</strong>, switch on each Plex,
+            Jellyfin, Sonarr and Radarr it should show. Turned on with none
+            chosen, it takes them all.
+          </li>
+        </ol>
+        <P>
+          It only reads: there&apos;s nothing on it to press, and it shows
+          no file paths, users, or server&apos;s name or address. Its
+          posters come through CtrlCenter, which fetches each from the
+          integration that listed it with that integration&apos;s key, so
+          the browser never reaches your media server. It reads them again
+          at most every two minutes, however many people open it. The menu
+          and a phone&apos;s bottom bar list it for whoever may open it;
+          for anyone else, it isn&apos;t there.
         </P>
       </Part>
       <Part title="A Docker host without Portainer">

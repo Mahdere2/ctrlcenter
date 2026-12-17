@@ -110,7 +110,7 @@ describe("boards for a member (#423)", () => {
     expect(pickBoard(boards, "family", sam)).toEqual({ kind: "home" });
     expect(pickBoard(boards, "ops", sam)).toEqual({ kind: "notFound" });
     expect(navBoards(boards, sam).map((b) => b.href)).toEqual(["/"]);
-    const source = { settings: { weather: { enabled: false }, statusChecks: false }, boards, widgets: [] };
+    const source = { settings: { weather: { enabled: false }, statusChecks: false, media: { enabled: false, who: "members", integrations: [] } }, boards, widgets: [] };
     expect(navPages(source as never, sam).member).toBe(true);
     expect(navPages(source as never, null).member).toBe(false);
     expect(navPages(source as never, ADMIN_VIEW).member).toBe(false);
@@ -122,5 +122,25 @@ describe("boards for a member (#423)", () => {
     expect(navPages(source as never, ADMIN_VIEW).admin).toBe(true);
     expect(navPages(source as never, sam).admin).toBe(false);
     expect(navPages(source as never, null).admin).toBe(false);
+  });
+});
+
+// The Media page in the menu (#840): off for everyone until an admin turns
+// it on, then for the audience the admin chose, and always for an admin.
+describe("the Media page in the navigation", () => {
+  const member = { account: { id: "sam", groups: [] }, isAdmin: false };
+  const site = (media: object) => ({ settings: settingsSchema.parse({ media }), boards, widgets: [] });
+  it("is off for everyone until it's turned on", () => {
+    const off = site({ who: "everyone", integrations: ["plex"] });
+    for (const viewer of [null, member, ADMIN_VIEW]) expect(navPages(off, viewer).media).toBe(false);
+  });
+  it("is for members and admins when it's for members, never a visitor", () => {
+    const on = site({ enabled: true, who: "members" });
+    expect(navPages(on, null).media).toBe(false);
+    expect(navPages(on, member).media).toBe(true);
+    expect(navPages(on, ADMIN_VIEW).media).toBe(true);
+  });
+  it("is for a visitor too when it's for everyone", () => {
+    expect(navPages(site({ enabled: true, who: "everyone" }), null).media).toBe(true);
   });
 });

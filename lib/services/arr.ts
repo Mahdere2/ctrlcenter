@@ -8,8 +8,11 @@
 // the most recent grabs and imports from history, and any health warnings.
 
 import { swrCache } from "../swr-cache";
+import { readCappedBytes } from "../fetch-body";
 import {
+  ServiceError,
   serviceBase,
+  serviceFetch,
   serviceRequest,
   parseJson,
   throwForStatus,
@@ -660,6 +663,135 @@ export async function getArrDetail(kind: ArrKind, cfg: ArrConfig): Promise<ArrDe
     library,
     links: { home: base, queue: `${base}/activity/queue`, missing: `${base}/wanted/missing` },
   };
+}
+
+// --- What's coming, for the household's Media page (#840) ---
+//
+// The calendar the card reads, over the household's horizon: this week's
+// episodes, and the films of the next three months. Each row by its own
+// name and year, and its poster by the *arr's own copy of it, named by the
+// series' or film's id the *arr gave, so the page fetches it through
+// CtrlCenter and never from elsewhere.
+
+export type ArrComingItem = {
+  id: string;
+  name: string;
+  year: number | null;
+  // "S02E03 · The Hollow" for an episode; nothing for a film.
+  detail: string;
+  at: number | null;
+  // How a film comes out on that date.
+  release?: "Digital" | "Physical" | "Cinemas";
+  // The series' or film's id in the *arr, for its poster.
+  image: string | null;
+};
+
+export const ARR_COMING_CAP = 24;
+export const SONARR_COMING_DAYS = 7;
+export const RADARR_COMING_DAYS = 90;
+// An episode that aired in the last day is still this week's news.
+const COMING_BACK_MS = 86_400_000;
+
+// The id the *arr's poster is fetched by (/api/v3/mediacover/<id>/…): the
+// series' or film's own id, when the record lists a poster. The calendar's
+// images carry only the artwork's address elsewhere (TheTVDB, TMDB), never
+// the *arr's own copy, as a real Sonarr 4 and Radarr 6 answer it; that
+// copy is named by the id alone.
+export function posterId(id: unknown, images: unknown): string | null {
+  if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > 999_999_999) return null;
+  const listed = Array.isArray(images) && (images as { coverType?: unknown }[]).some((i) => i?.coverType === "poster");
+  return listed ? String(id) : null;
+}
+const yearOf = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 1800 && v < 3000 ? v : null);
+const text = (v: unknown, max = 120) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+export function mapSonarrComing(raw: unknown): ArrComingItem[] {
+  const list = Array.isArray(raw) ? (raw as (RawCalendarEpisode & { id?: unknown; seriesId?: unknown; series?: RawSeries & { id?: unknown; year?: unknown; images?: unknown } })[]) : [];
+  return list
+    .flatMap((e): ArrComingItem[] => {
+      if (!e || typeof e !== "object") return [];
+      const code = seasonEp(e.seasonNumber, e.episodeNumber);
+      const id = typeof e.id === "number" ? String(e.id) : `${text(e.series?.title, 60)}-${code}`;
+      return [
+        {
+          id,
+          name: text(e.series?.title) || "(unknown series)",
+          year: yearOf(e.series?.year),
+          detail: [code, text(e.title)].filter(Boolean).join(" · "),
+          at: toMs(e.airDateUtc),
+          image: posterId(e.seriesId ?? e.series?.id, e.series?.images),
+        },
+      ];
+    })
+    .sort(byAtAsc)
+    .slice(0, ARR_COMING_CAP);
+}
+
+export function mapRadarrComing(raw: unknown, now = Date.now()): ArrComingItem[] {
+  const list = Array.isArray(raw) ? (raw as (RawCalendarMovie & { id?: unknown })[]) : [];
+  return list
+    .flatMap((m): ArrComingItem[] => {
+      if (!m || typeof m !== "object") return [];
+      // The soonest of its dates still ahead: one already past is no news.
+      const ahead = (
+        [
+          ["Digital", toMs(m.digitalRelease)],
+          ["Physical", toMs(m.physicalRelease)],
+          ["Cinemas", toMs(m.inCinemas)],
+        ] as const
+      )
+        .filter((d): d is readonly [ArrComingItem["release"] & string, number] => d[1] !== null && d[1] >= now - COMING_BACK_MS)
+        .sort((a, b) => a[1] - b[1]);
+      const pick = ahead[0];
+      if (!pick) return [];
+      return [
+        {
+          id: typeof m.id === "number" ? String(m.id) : `${text(m.title, 60)}-${m.year ?? ""}`,
+          name: text(m.title) || "(unknown movie)",
+          year: yearOf(m.year),
+          detail: "",
+          at: pick[1],
+          release: pick[0],
+          image: posterId(m.id, m.images),
+        },
+      ];
+    })
+    .sort(byAtAsc)
+    .slice(0, ARR_COMING_CAP);
+}
+
+export async function getArrComing(kind: ArrKind, cfg: ArrConfig, now = Date.now()): Promise<ArrComingItem[]> {
+  const start = encodeURIComponent(new Date(now - COMING_BACK_MS).toISOString());
+  const days = kind === "sonarr" ? SONARR_COMING_DAYS : RADARR_COMING_DAYS;
+  const end = encodeURIComponent(new Date(now + days * 86_400_000).toISOString());
+  const raw = await arrJson<unknown>(kind, cfg, `/api/v3/calendar?start=${start}&end=${end}${kind === "sonarr" ? "&includeSeries=true" : ""}`);
+  return kind === "sonarr" ? mapSonarrComing(raw) : mapRadarrComing(raw, now);
+}
+
+// A series' or film's poster from the *arr's own copy (#840), by its id
+// alone, with the key, so the browser never needs it; the smaller copy the
+// *arr keeps, read capped as it arrives, and only a raster image passed on.
+export const ARR_POSTER_MAX_BYTES = 2 * 1024 * 1024;
+const POSTER_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+export async function arrPoster(kind: ArrKind, cfg: ArrConfig, id: string): Promise<{ type: string; body: Uint8Array<ArrayBuffer> }> {
+  if (!/^\d{1,9}$/.test(id)) throw new ServiceError("Not a poster");
+  const res = await serviceFetch(`${serviceBase(cfg.url)}/api/v3/mediacover/${id}/poster-250.jpg`, {
+    headers: { "X-Api-Key": cfg.apiKey },
+  });
+  const refuse = async (e: unknown): Promise<never> => {
+    await res.body?.cancel().catch(() => undefined);
+    throw e;
+  };
+  const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  try {
+    throwForStatus(res, { 401: "Invalid API key" });
+    if (!POSTER_TYPES.has(type)) throw new ServiceError("Not an image");
+  } catch (e) {
+    return refuse(e);
+  }
+  const bytes = await readCappedBytes(res, ARR_POSTER_MAX_BYTES);
+  if (bytes === null) return refuse(new ServiceError("Response too large"));
+  return { type, body: new Uint8Array(bytes) };
 }
 
 // Fresh reachability check for the admin's "Test connection" button. The

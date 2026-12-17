@@ -7,6 +7,7 @@
 // No network probes and no guess at "is this exposed to the internet": the
 // rows state what the app can see and let the admin judge.
 
+import { canSeeMedia } from "./media-access";
 import { accountsOf, foundingAccount, passwordConfigured } from "./accounts";
 import type { Config } from "./schema";
 import { integrationLabels } from "./services/ids";
@@ -98,7 +99,8 @@ export type SecurityFacts = {
   truenas: { enabled: boolean; http: string[] };
   // What a signed-out visitor sees (#785): how many apps and bookmarks are
   // for everyone, and the boards that are. Left out at boot.
-  everyone?: { apps: number; bookmarks: number; boards: string[] };
+  // `media`: the Media page (#840) is on and open to everyone.
+  everyone?: { apps: number; bookmarks: number; boards: string[]; media?: boolean };
 };
 
 // A loopback or private-range address — one a plain-HTTP sign-in from is a
@@ -419,16 +421,25 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
   // A session signed in from outside the private ranges says the site is
   // reached from the internet, so the row says that too.
   if (f.everyone) {
-    const { apps, bookmarks, boards } = f.everyone;
+    const { apps, bookmarks, boards, media = false } = f.everyone;
     const parts = [
       apps > 0 && (apps === 1 ? "1 app" : `${apps} apps`),
       bookmarks > 0 && (bookmarks === 1 ? "1 bookmark" : `${bookmarks} bookmarks`),
       boards.length > 0 && `the ${list(boards)} ${boards.length === 1 ? "board" : "boards"}`,
+      media && "the Media page",
     ].filter((p): p is string => Boolean(p));
+    const many = apps + bookmarks + boards.length + (media ? 1 : 0);
     const outside = f.sessions.some((s) => !isPrivateIp(s.ip));
     // Its title leads to what it counts, the first kind there is (#915): it
     // was the checklist's one title that led nowhere.
-    const href = apps === 0 && bookmarks > 0 ? "/admin/bookmarks" : apps === 0 && boards.length > 0 ? "/admin/boards" : "/admin/apps";
+    const href =
+      apps === 0 && bookmarks > 0
+        ? "/admin/bookmarks"
+        : apps === 0 && boards.length > 0
+          ? "/admin/boards"
+          : apps === 0 && media
+            ? "/admin/general#settings-card-media-page"
+            : "/admin/apps";
     rows.push(
       parts.length === 0
         ? { id: "everyone", level: "ok", title: "Signed-out visitors", href, detail: "See no apps, bookmarks or boards: everything is for members." }
@@ -438,12 +449,16 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
             title: "Signed-out visitors",
             href,
             detail: `${capitalize(parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`)} ${
-              apps + bookmarks + boards.length === 1 ? "is" : "are"
-            } for everyone: anyone who reaches the site sees ${apps + bookmarks + boards.length === 1 ? "it" : "them"}${
+              many === 1 ? "is" : "are"
+            } for everyone: anyone who reaches the site sees ${many === 1 ? "it" : "them"}${
               boards.length > 0 ? `, with every widget on ${boards.length === 1 ? "that board" : "those boards"} (a calendar, server stats, an integration's numbers)` : ""
             }, and the status page lists the apps it checks.${
+              media ? " The Media page shows them the titles and posters of what your media servers have, and what's coming to them." : ""
+            }${
               outside ? " Someone has signed in from outside your network, so that may include the internet." : ""
-            } To keep some for members, choose Select on Apps or Bookmarks, tick them, and set Who sees them to Members; for a board, set Who can open it to Members under Board settings on Boards & widgets.`,
+            } To keep some for members, choose Select on Apps or Bookmarks, tick them, and set Who sees them to Members; for a board, set Who can open it to Members under Board settings on Boards & widgets${
+              media ? "; for the Media page, set Who sees it to Members on General" : ""
+            }.`,
           }
     );
   }
@@ -621,6 +636,7 @@ export async function collectSecurityFacts(
             apps: visibleTo(config.apps, null).length,
             bookmarks: visibleTo(config.bookmarks, null).length,
             boards: visibleTo(config.boards, null).map((b) => b.name || b.id),
+            media: canSeeMedia(config.settings.media, null),
           }
         : undefined,
   };

@@ -174,9 +174,21 @@ export function useSettingsDraft(
   // Take in a change the Integrations page already stored itself (its editor
   // saves one integration at a time, #586): the list here and the copy the
   // next save is diffed against move together, so it isn't sent again.
+  // The Media page's feeds (#840) lose a removed integration here as the
+  // server's do (keepMediaFeeds), in the draft and in the copy it's diffed
+  // against alike, so a later save of the page's settings can't send its
+  // id back for a new integration that's taken it.
+  const keepFeeds = (list: Integration[]) => {
+    const there = new Set(list.map((i) => i.id));
+    const prune = (s: Settings): Settings =>
+      s.media.integrations.every((id) => there.has(id)) ? s : { ...s, media: { ...s.media, integrations: s.media.integrations.filter((id) => there.has(id)) } };
+    saved.current = prune(saved.current);
+    setSettings(prune);
+  };
   const adoptIntegrations = (change: (list: Integration[]) => Integration[]) => {
     savedIntegrations.current = change(savedIntegrations.current);
     setIntegrations(change);
+    keepFeeds(savedIntegrations.current);
   };
   const removeIntegration = async (id: string, label: string) => {
     const ok = await confirm({
@@ -190,6 +202,7 @@ export function useSettingsDraft(
     });
     if (!ok) return;
     setIntegrations((list) => list.filter((i) => i.id !== id));
+    keepFeeds(integrations.filter((i) => i.id !== id));
   };
 
   // Inbound webhooks (#204). Turning one on mints a token if it has none (an

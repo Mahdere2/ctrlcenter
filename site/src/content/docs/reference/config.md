@@ -320,6 +320,20 @@ settings:
 
 For a `custom` engine, set `customUrl` with `%s` where the search goes. `field: false` hides the search field.
 
+### The Media page
+
+```yaml title="config.yaml"
+settings:
+  media:
+    enabled: true
+    who: members         # or everyone, visitors who aren't signed in too
+    integrations: [plex, jellyfin, sonarr, radarr]
+```
+
+The page at `/media` shows the household what was added lately on Plex and Jellyfin, this week's episodes from Sonarr and the films coming from Radarr, with their posters. It's off until `enabled` is `true`. `who` is who else sees it: `members` (everyone signed in, the default) or `everyone`; an admin always does. `integrations` lists the [integrations](#integrations) that feed it, by `id`: only a Plex, Jellyfin, Sonarr or Radarr counts.
+
+It only reads: there's nothing to press, and it shows no file paths and no server's name or address. Its posters come through CtrlCenter, which fetches each one from the integration that listed it, so the browser never reaches the media server. While it's off, or for members and nobody's signed in, the page and its posters answer as if they weren't there.
+
 ### Alerts
 
 ```yaml title="config.yaml"

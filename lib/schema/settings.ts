@@ -20,6 +20,7 @@ import {
 } from "./announcements";
 import { layoutSchema, layoutUpdateSchema } from "./layout";
 import { signInSchema } from "./sign-in";
+import { mediaSchema, mediaUpdateSchema } from "./media";
 
 // The read-only MCP endpoint (#547): off until an admin turns it on. Whether
 // it's on is nobody else's business, so a visitor's copy says off.
@@ -72,6 +73,10 @@ export const settingsSchema = z.object({
   integrationOrder: lenientArray(z.string()).default([]),
   mcp: mcpSchema.default(mcpSchema.parse({})).register(secretFields, { redact: "all" }),
   weather: weatherSchema.default(weatherSchema.parse({})),
+  // What's new to watch and what's coming, for the household (#840): off
+  // until an admin turns it on. A visitor's copy says only whether it's
+  // theirs to open (lib/api-auth.ts), never which integrations feed it.
+  media: mediaSchema.default(mediaSchema.parse({})),
   alerts: alertsSchema.default(alertsSchema.parse({})),
   announcement: announcementSchema.default(announcementSchema.parse({})),
   // Maintenance/upcoming-change notices for the /status page. Lenient like a
@@ -138,6 +143,7 @@ export const settingsInputSchema = z.object({
   integrationOrder: z.array(z.string().min(1).max(64)).max(MAX_INTEGRATIONS).optional(),
   mcp: patchOf(mcpSchema).optional(),
   weather: weatherUpdateSchema.optional(),
+  media: mediaUpdateSchema.optional(),
   alerts: alertsUpdateSchema.optional(),
   announcement: announcementUpdateSchema.optional(),
   // The admin sends the whole list (each entry carries a client-minted id), so
