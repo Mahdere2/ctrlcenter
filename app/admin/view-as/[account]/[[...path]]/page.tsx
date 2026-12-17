@@ -5,6 +5,7 @@ import BoardPage from "@/components/BoardPage";
 import ViewAsFrame, { NotTheirs } from "@/components/ViewAsFrame";
 import CalendarPage from "@/components/site-pages/CalendarPage";
 import { MediaRoutePage } from "@/components/site-pages/MediaPage";
+import { canSeeMedia } from "@/lib/media-access";
 import ReadingPage from "@/components/site-pages/ReadingPage";
 import StatusDetailPage from "@/components/site-pages/StatusDetailPage";
 import StatusRoutePage from "@/components/site-pages/StatusRoutePage";
@@ -28,9 +29,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // View as (#786): a member's pages as they see them, for the admin alone and
 // read-only, at the site's own addresses under /admin/view-as/<account>
 // (#948): their home board, /b/<board>, and the calendar, media (#840),
-// reading (#841),
-// weather and status pages. Under /admin, so the proxy keeps everyone else out; the page checks
-// again, and readConfigAs reads the config as them only for an admin.
+// reading (#841), weather and status pages. Under /admin, so the proxy
+// keeps everyone else out; the page checks again, and readConfigAs reads
+// the config as them only for an admin.
 export default async function ViewAs({ params }: Props) {
   const { account, path = [] } = await params;
   const sitePath = `/${path.join("/")}`;
@@ -50,7 +51,9 @@ export default async function ViewAs({ params }: Props) {
   if (rest.length > 0) return <NotTheirs pub={pub} current={sitePath} />;
   if (id === undefined) {
     if (page === "calendar") return frame(<CalendarPage pub={pub} bar={null} />);
-    if (page === "media") return frame(<MediaRoutePage pub={pub} bar={null} />);
+    // Not theirs to open (it's off, or for everyone but them): said in
+    // View as's frame, as any other page of theirs that isn't there.
+    if (page === "media") return canSeeMedia(pub.config.settings.media, pub.viewer) ? frame(<MediaRoutePage pub={pub} bar={null} />) : <NotTheirs pub={pub} current={sitePath} />;
     if (page === "reading") return frame(<ReadingPage pub={pub} bar={null} />);
     if (page === "weather") return frame(<WeatherPage pub={pub} bar={null} />);
     if (page === "status") return frame(<StatusRoutePage pub={pub} bar={null} />);

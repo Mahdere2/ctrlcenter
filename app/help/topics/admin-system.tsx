@@ -89,7 +89,7 @@ export function Accounts() {
           <strong>What they see</strong> or in its row&apos;s menu, opens
           their home board as they see it, with a bar across the top naming
           them, their other boards and pages, and <strong>Done</strong> to
-          come back. Their status, weather and calendar pages, and the links
+          come back. Their status, weather, calendar, media and reading pages, and the links
           to them on a board, stay in View as too. On a phone their bottom
           bar is there, with Home, Menu, Search and Status, and its search
           finds what theirs would: their apps, bookmarks, boards and pages.

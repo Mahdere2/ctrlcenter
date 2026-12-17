@@ -359,6 +359,14 @@ describe("securityChecklist: signed-out visitors (#785)", () => {
     expect(all.detail).toMatch(/^2 apps, the Home board and the Media page are for everyone: anyone who reaches the site sees them/);
     expect(all.href).toBe("/admin/apps");
     expect(row({ everyone: { apps: 2, bookmarks: 0, boards: [], media: false } }, "everyone").detail).not.toContain("Media page");
+    expect(only.detail).not.toContain("calendar page");
+  });
+
+  // #839: with a Sonarr or Radarr among its feeds, the calendar page lists
+  // their releases for visitors too.
+  it("says the calendar lists the releases when an *arr feeds the page", () => {
+    const arrs = row({ everyone: { apps: 0, bookmarks: 0, boards: [], media: true, releases: true } }, "everyone");
+    expect(arrs.detail).toContain("The calendar page lists the episodes and films coming, too.");
   });
 
   it("says when nothing is for everyone", () => {

@@ -99,8 +99,10 @@ export type SecurityFacts = {
   truenas: { enabled: boolean; http: string[] };
   // What a signed-out visitor sees (#785): how many apps and bookmarks are
   // for everyone, and the boards that are. Left out at boot.
-  // `media`: the Media page (#840) is on and open to everyone.
-  everyone?: { apps: number; bookmarks: number; boards: string[]; media?: boolean };
+  // `media`: the Media page (#840) is on, open to everyone and fed by an
+  // integration; `releases`: and one of those is a Sonarr or Radarr, whose
+  // episodes and films the calendar page (#839) lists for them too.
+  everyone?: { apps: number; bookmarks: number; boards: string[]; media?: boolean; releases?: boolean };
 };
 
 // A loopback or private-range address — one a plain-HTTP sign-in from is a
@@ -421,7 +423,7 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
   // A session signed in from outside the private ranges says the site is
   // reached from the internet, so the row says that too.
   if (f.everyone) {
-    const { apps, bookmarks, boards, media = false } = f.everyone;
+    const { apps, bookmarks, boards, media = false, releases = false } = f.everyone;
     const parts = [
       apps > 0 && (apps === 1 ? "1 app" : `${apps} apps`),
       bookmarks > 0 && (bookmarks === 1 ? "1 bookmark" : `${bookmarks} bookmarks`),
@@ -454,6 +456,8 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
               boards.length > 0 ? `, with every widget on ${boards.length === 1 ? "that board" : "those boards"} (a calendar, server stats, an integration's numbers)` : ""
             }, and the status page lists the apps it checks.${
               media ? " The Media page shows them the titles and posters of what your media servers have, and what's coming to them." : ""
+            }${
+              media && releases ? " The calendar page lists the episodes and films coming, too." : ""
             }${
               outside ? " Someone has signed in from outside your network, so that may include the internet." : ""
             } To keep some for members, choose Select on Apps or Bookmarks, tick them, and set Who sees them to Members; for a board, set Who can open it to Members under Board settings on Boards & widgets${
@@ -591,6 +595,15 @@ export function truenasFacts(integrations: Config["integrations"]): SecurityFact
 
 // Gather the facts from the config, the environment and (unless `sessions`
 // is false, as at boot) the live session list.
+// Whether the Media page shows signed-out visitors anything: it's theirs
+// to open and an integration the admin chose for it is still there; and
+// whether one of those is an *arr, whose releases the calendar lists too.
+function publicMedia(config: { settings: Config["settings"]; integrations: Config["integrations"] }): { media: boolean; releases: boolean } {
+  if (!canSeeMedia(config.settings.media, null)) return { media: false, releases: false };
+  const chosen = config.integrations.filter((i) => config.settings.media.integrations.includes(i.id));
+  return { media: chosen.length > 0, releases: chosen.some((i) => i.type === "sonarr" || i.type === "radarr") };
+}
+
 export async function collectSecurityFacts(
   config: Pick<Config, "auth" | "integrations" | "settings"> & Partial<Pick<Config, "apps" | "bookmarks" | "boards">>,
   opts: { sessions?: boolean } = {}
@@ -636,7 +649,7 @@ export async function collectSecurityFacts(
             apps: visibleTo(config.apps, null).length,
             bookmarks: visibleTo(config.bookmarks, null).length,
             boards: visibleTo(config.boards, null).map((b) => b.name || b.id),
-            media: canSeeMedia(config.settings.media, null),
+            ...publicMedia(config),
           }
         : undefined,
   };

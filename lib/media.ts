@@ -9,7 +9,7 @@
 // route (app/api/media/poster) fetches only what a token stands for, from
 // the integration it came from, with that integration's key: the browser
 // never names a path, a server or an address.
-import { createHash } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { Integration, MediaSettings, MediaSource } from "./schema";
 import { isMediaSource } from "./schema";
 import { swrCache } from "./swr-cache";
@@ -79,6 +79,13 @@ type Reading = { feeds: Record<string, FeedReading>; posters: Map<string, Poster
 
 const readings = swrCache<Reading>("media", READING_MS);
 
+// A secret of this process's own, that a poster's token and a card's key
+// are sealed with: what the page hands a visitor says nothing of an
+// integration's id, address or key, and offers no way to check a guess at
+// one against it. A restart makes new ones, as it empties what they name.
+const PAGE_SECRET = globalSingleton("__ctrlcenterMediaPageSecret", () => randomBytes(32));
+const sealed = (text: string, length: number) => createHmac("sha256", PAGE_SECRET).update(text).digest("hex").slice(0, length);
+
 // A poster's token, and the key its bytes are held by: the image as the
 // integration named it, and which server that integration reaches, by its
 // address and key as resolved. An integration pointed at another server
@@ -87,7 +94,7 @@ const readings = swrCache<Reading>("media", READING_MS);
 // each box is a different film).
 export function posterToken(feed: Pick<Integration, "id" | "type" | "url" | "username" | "password" | "apiKey" | "allowInsecureTls">, ref: string): string {
   const { url, username, apiKey } = resolveIntegration(feed);
-  return createHash("sha256").update(`${feed.id}\n${feed.type}\n${url}\n${username}\n${apiKey}\n${ref}`).digest("hex").slice(0, 32);
+  return sealed(`${feed.id}\n${feed.type}\n${url}\n${username}\n${apiKey}\n${ref}`, 32);
 }
 export const POSTER_TOKEN = /^[0-9a-f]{32}$/;
 export const posterHref = (token: string) => `/api/media/poster/${token}`;
@@ -171,7 +178,7 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
       continue;
     }
     const card: MediaCard = {
-      key: `${f.id}:${item.id}`,
+      key: sealed(`${f.id}\n${item.id}`, 16),
       kind: show ? "show" : item.kind,
       name: item.name,
       year: item.year,
@@ -190,7 +197,7 @@ export function mediaRows(feeds: readonly MediaFeed[], r: Reading, now = Date.no
         (r.feeds[f.id]?.items ?? []).map((i): MediaCard => {
           const item = i as ArrComingItem;
           return {
-            key: `${f.id}:${item.id}`,
+            key: sealed(`${f.id}\n${item.id}`, 16),
             kind: f.type === "sonarr" ? "episode" : "movie",
             name: item.name,
             year: item.year,

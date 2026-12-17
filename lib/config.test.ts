@@ -1524,10 +1524,13 @@ describe("readConfigInternal stays off public surfaces", () => {
     // The Media page's posters (#840): public as the admin chose, gated by
     // canSeeMedia before anything is read. It reads the media settings and
     // the chosen integrations' addresses and keys to fetch with, and
-    // answers with image bytes only (lib/media.ts), never the config. The
-    // page itself reads through components/site-pages/MediaPage.tsx, so
-    // View as can show it as a member.
+    // answers with image bytes only (lib/media.ts), never the config.
     "app/api/media/poster/[token]/route.ts",
+    // The Media page itself (#840), for whoever is looking or a member
+    // under View as: gated by canSeeMedia before anything is read, it reads
+    // the same settings and integrations, and hands the page only the
+    // cards readMediaPage makes (titles, years, dates, poster tokens).
+    "components/site-pages/MediaPage.tsx",
     // Admin-only: adds a calendar by its address from the calendar page
     // (#839). Reads the stored widgets to refuse one already there, and
     // `auth` for the recent confirmation saving a calendar's address takes
@@ -1535,8 +1538,11 @@ describe("readConfigInternal stays off public surfaces", () => {
     "app/api/calendar/route.ts",
   ];
 
-  it("only allowlisted files under app/ use the unfiltered read", async () => {
+  it("only allowlisted files under app/ and the site's pages use the unfiltered read", async () => {
     const appDir = path.join(__dirname, "..", "app");
+    // The site's pages (components/site-pages), which app/ and View as both
+    // render for whoever is looking.
+    const pagesDir = path.join(__dirname, "..", "components", "site-pages");
     const found: string[] = [];
     async function walk(dir: string) {
       for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
@@ -1552,6 +1558,7 @@ describe("readConfigInternal stays off public surfaces", () => {
       }
     }
     await walk(appDir);
+    await walk(pagesDir);
     expect(
       found.sort(),
       "A public surface must read config through readPublicConfig " +
