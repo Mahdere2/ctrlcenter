@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
 import { startFakeServices, FAKE_KEY } from "../scripts/fake-services.mjs";
 import { integrationSchema, mediaSchema, settingsSchema, type Integration } from "./schema";
-import { canSeeMedia, fetchPoster, forgetMedia, MEDIA_ROW_CAP, mediaFeeds, mediaForViewer, mediaRows, posterRef, readMediaPage } from "./media";
+import { canSeeMedia, fetchPoster, forgetMedia, MEDIA_ROW_CAP, mediaFeeds, mediaForViewer, mediaOpenTo, mediaRows, posterRef, readMediaPage } from "./media";
 import { forgetPlexReadings, mapPlexShelf } from "./services/plex";
 import { mapJellyfinShelf } from "./services/jellyfin";
 import { mapRadarrComing, mapSonarrComing, posterId } from "./services/arr";
@@ -28,11 +28,24 @@ describe("who sees the Media page", () => {
   it("reads as off from a stored value that isn't one", () => {
     expect(settingsSchema.parse({ media: { enabled: "yes", who: "anyone", integrations: "plex" } }).media).toEqual({ enabled: false, who: "members", integrations: [] });
   });
+  const plex = { id: "plex", type: "plex" as const, enabled: true, url: "http://media.lan" };
   it("never tells a viewer what feeds it, or who else may see it", () => {
     const on = media({ enabled: true, who: "members", integrations: ["plex", "sonarr"] });
-    expect(mediaForViewer(on, member)).toEqual({ enabled: true, who: "members", integrations: [] });
-    expect(mediaForViewer(on, null)).toEqual({ enabled: false, who: "members", integrations: [] });
-    expect(mediaForViewer(media({ who: "everyone", integrations: ["plex"] }), admin)).toEqual({ enabled: false, who: "members", integrations: [] });
+    expect(mediaForViewer(on, member, [plex])).toEqual({ enabled: true, who: "members", integrations: [] });
+    expect(mediaForViewer(on, null, [plex])).toEqual({ enabled: false, who: "members", integrations: [] });
+    expect(mediaForViewer(media({ who: "everyone", integrations: ["plex"] }), admin, [plex])).toEqual({ enabled: false, who: "members", integrations: [] });
+  });
+  // With every feed off, the menu offered Media to visitors, and it opened
+  // on "Nothing feeds this page yet." (#840's try-out).
+  it("isn't theirs while nothing feeds it, an admin's menu included", () => {
+    const on = media({ enabled: true, who: "everyone", integrations: ["plex", "gone"] });
+    for (const off of [[], [{ ...plex, enabled: false }], [{ ...plex, url: " " }], [{ ...plex, id: "other" }], [{ ...plex, type: "qbittorrent" as never }]]) {
+      for (const viewer of [null, member, admin]) {
+        expect(mediaOpenTo(on, viewer, off)).toBe(false);
+        expect(mediaForViewer(on, viewer, off).enabled).toBe(false);
+      }
+    }
+    for (const viewer of [null, member, admin]) expect(mediaForViewer(on, viewer, [plex]).enabled).toBe(true);
   });
 });
 

@@ -11,14 +11,12 @@
 // never names a path, a server or an address.
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { Integration, MediaSettings, MediaSource } from "./schema";
-import { isMediaSource } from "./schema";
 import { swrCache, type SwrLoader } from "./swr-cache";
 import { within } from "./within";
 import { troubleLine } from "./service-errors";
 import { globalSingleton } from "./singleton";
 import { log, errorReason } from "./log";
 import { dayKeyAt } from "./calendar";
-import { isServiceConfigured } from "./services/registry";
 import { resolveIntegration } from "./services/resolve";
 import { integrationLabels, SERVICE_META } from "./services/ids";
 import { getPlexShelf, plexImage, ARTWORK_PATH } from "./services/plex";
@@ -26,15 +24,15 @@ import { getJellyfinShelf, jellyfinImage } from "./services/jellyfin";
 import { arrPoster, getArrComing, RELEASE_KINDS, type ArrComingItem, type ArrRelease, type ArrReleaseKind } from "./services/arr";
 import type { MediaShelfKind, ShelfItem } from "./services/shelf";
 
-export { canSeeMedia, mediaForViewer } from "./media-access";
+import { feedsMedia } from "./media-access";
+export { canSeeMedia, mediaForViewer, mediaOpenTo } from "./media-access";
 
 // The integrations feeding the page: the ones the admin chose that are
 // still there, switched on, set up, and of a kind that can feed it, in
-// the admin's order.
+// the config's order.
 export type MediaFeed = Integration & { type: MediaSource };
 export function mediaFeeds(media: Pick<MediaSettings, "integrations">, integrations: readonly Integration[]): MediaFeed[] {
-  const chosen = new Set(media.integrations);
-  return integrations.filter((i): i is MediaFeed => chosen.has(i.id) && isMediaSource(i.type) && isServiceConfigured(i));
+  return integrations.filter((i): i is MediaFeed => feedsMedia(media, i));
 }
 
 // --- What the page shows ---
