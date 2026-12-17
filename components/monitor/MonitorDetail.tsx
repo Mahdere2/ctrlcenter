@@ -123,7 +123,7 @@ function renderBody(result: DetailResult, refresh: () => void): ReactNode {
     case "unraid":
       return result.data && <UnraidDetail data={result.data} actionsAllowed={result.actionsAllowed} onActed={refresh} />;
     case "homeassistant":
-      return result.data && <HomeAssistantDetail data={result.data} />;
+      return result.data && <HomeAssistantDetail data={result.data} stale={result.error !== null} />;
     case "unifi":
       return result.data && <UnifiDetail data={result.data} />;
     case "gluetun":

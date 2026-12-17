@@ -492,6 +492,12 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
     liveMs: 30_000,
     alertConditions: [
       {
+        id: "running",
+        label: "Home Assistant isn't running normally, or can't be read",
+        hint: "It's in recovery mode (its configuration didn't load) or safe mode, or it turns CtrlCenter's token down or answers in a way CtrlCenter can't read, for longer than the time below: while it is, nothing in the home is watched. The alert says which. Cleared when it's running and read normally again. One that can't be reached at all is for an uptime check on its app to say.",
+        after: { label: "For (minutes)", minutes: 5, min: 1, max: 1440 },
+      },
+      {
         id: "repair",
         label: "Home Assistant raises a repair",
         hint: "Each issue on its Repairs page, such as an integration that needs signing in again or an automation that failed to set up, those already there when you turn this on included. Cleared when it's fixed or ignored in Home Assistant.",

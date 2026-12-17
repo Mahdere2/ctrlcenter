@@ -19,7 +19,7 @@ import { guardVerdict } from "@/lib/vpn-guard";
 import { daysBetween, localZone } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
 import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
-import { HELD_CARD, counted, fits, grouped, haProblemList, haTrouble } from "@/lib/services/homeassistant-health";
+import { HELD_CARD, counted, grouped, haLead, haTrouble } from "@/lib/services/homeassistant-health";
 
 // A service's tile visual — chosen so it always means something:
 //   spark    — a line sparkline over a per-unit series (AdGuard query volume)
@@ -499,43 +499,27 @@ function unraidGlance(d: ServiceSnapshotMap["unraid"]): Glance {
 // headline is never the trouble, so it's `calm` when red: a wall's view
 // doesn't show "1,234 entities" in red.
 function homeAssistantGlance(d: ServiceSnapshotMap["homeassistant"]): Glance {
-  // Starting, stopping, recovery or safe mode: nothing it says now is
-  // taken as it stands, and the card says which.
-  if (d.held) {
+  // Starting, stopping, recovery or safe mode, with no last reading to
+  // stand by: nothing it says now is taken as it stands, and the card says
+  // which.
+  if (d.held && d.carriedFrom === undefined) {
     const held = HELD_CARD[d.held];
     return { center: "–", caption: held.caption, alert: d.held === "recovery", trouble: haTrouble(d), lines: [...held.lines] };
   }
-  const problems = haProblemList(d);
-  const red = problems.filter((p) => p.tone === "down").map((p) => p.line);
-  const amber = problems.filter((p) => p.tone === "warn").map((p) => p.line);
-  const redRepairs = d.repairs.filter((r) => r.severity !== "warning");
-  const repairsRed = d.repairCounts.red;
-  const repairsAmber = d.repairCounts.amber;
-  // Each line worded to fit the card, never cut (#651's try-out).
-  const lead = [
-    ...red,
-    repairsRed === 1 && redRepairs[0] ? fits(redRepairs[0].title, "A repair needs fixing") : repairsRed > 1 ? `${grouped(repairsRed)} repairs need fixing` : null,
-  ];
-  const worth = [
-    repairsAmber > 0 ? `${counted(repairsAmber, "repair")} to look at` : null,
-    // Said as a notification, which its bare title didn't.
-    d.notificationCount === 1 && d.notifications[0]
-      ? fits(`Notification: ${d.notifications[0].title}`, "1 notification")
-      : d.notificationCount > 1
-        ? counted(d.notificationCount, "notification")
-        : null,
-    // An integration retrying or that couldn't unload, safe mode, and a
-    // part that couldn't be read.
-    ...amber,
-  ];
+  // What's wrong, the worst first, each line worded to fit the card, never
+  // cut (#651's try-out).
+  const lead = haLead(d);
   const a = d.automations;
   const info = [
     d.entities.unavailable > 0 ? `${counted(d.entities.unavailable, "entity", "entities")} unavailable` : "All entities available",
     a.total > 0 ? `${grouped(a.on)} of ${counted(a.total, "automation")} on` : null,
     d.updateCount > 0 ? `${counted(d.updateCount, "update")} ready` : d.lowBatteries > 0 ? `${counted(d.lowBatteries, "battery", "batteries")} low` : `Home Assistant ${d.version}`,
   ];
-  const lines = [...lead, ...worth, ...info].filter((x): x is string => Boolean(x)).map(line).slice(0, 3);
-  const alert = red.length > 0 || repairsRed > 0;
+  // Starting or stopping, its last reading stands, said as that, and keeps
+  // its colour: the card didn't turn green for a restart.
+  const now = d.held ? [`${HELD_CARD[d.held].lines[0]}: its last reading`] : [];
+  const lines = [...now, ...lead.map((l) => l.line), ...info].filter((x): x is string => Boolean(x)).map(line).slice(0, 3);
+  const alert = lead.some((l) => l.tone === "down");
   return {
     center: entitiesCenter(d.entities.total),
     caption: d.entities.total === 1 ? "entity" : "entities",
@@ -833,10 +817,12 @@ export const PUBLIC_GLANCES: {
   // of what's on, which would say whether anyone's home.
   homeassistant: (d) => {
     const g = homeAssistantGlance(d);
-    if (d.held) return { center: g.center, caption: g.caption, alert: g.alert, lines: [HELD_CARD[d.held].lines[0]] };
+    if (d.held && d.carriedFrom === undefined) return { center: g.center, caption: g.caption, alert: g.alert, lines: [HELD_CARD[d.held].lines[0]] };
     // Only what turns its card red is counted, as Unraid's alerts are: what's
     // worth a look stays the admin's (#935).
     const lines = [
+      // Restarting, its last counts stand, said as that.
+      d.held ? HELD_CARD[d.held].lines[0] : null,
       d.integrations.failed > 0 ? `${counted(d.integrations.failed, "integration")} didn't set up` : null,
       d.repairCounts.red > 0 ? `${counted(d.repairCounts.red, "repair")} to fix` : null,
       d.updateCount > 0 ? `${counted(d.updateCount, "update")} ready` : null,

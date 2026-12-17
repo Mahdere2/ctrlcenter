@@ -134,7 +134,7 @@ const SNAPSHOTS: Record<ServiceId, unknown> = {
     recoveryMode: false,
     safeMode: false,
     entities: { total: 120, unavailable: 1, unknown: 1 },
-    domains: [{ domain: "light", count: 10 }],
+    domains: [{ domain: "light", name: "", count: 10 }],
     unavailable: [{ id: L("entity-id"), name: L("entity"), state: "unavailable", since: NOW }],
     unknown: [{ id: L("unknown-id"), name: L("unknown"), state: "unknown", since: NOW }],
     automations: { total: 8, on: 7, unavailable: 1 },
@@ -148,8 +148,8 @@ const SNAPSHOTS: Record<ServiceId, unknown> = {
     notifications: [{ id: L("notice-id"), title: L("notice"), message: L("message"), at: NOW }],
     notificationCount: 1,
     integrations: { total: 20, failed: 1, retrying: 1, unloadFailed: 0, troubled: [
-      { id: L("entry-id"), domain: L("domain"), integration: L("failed"), name: L("failed"), state: "failed", reason: L("reason") },
-      { id: L("entry-2"), domain: L("domain"), integration: L("retrying"), name: L("retrying"), state: "retrying", reason: L("reason") },
+      { id: L("entry-id"), domain: L("domain"), integration: L("failed"), entry: "", name: L("failed"), state: "failed", reason: L("reason") },
+      { id: L("entry-2"), domain: L("domain"), integration: L("retrying"), entry: "", name: L("retrying"), state: "retrying", reason: L("reason") },
     ] },
   },
   unifi: {
