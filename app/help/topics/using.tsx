@@ -16,8 +16,10 @@ export function GettingAround() {
           left end takes you home, to your start board, in one click; the
           button with three lines and your initials opens the menu. The
           menu has two columns: on the left the{" "}
-          <strong>Boards</strong> and the <strong>Pages</strong> (status,
-          weather and media, when the admin has them on, the calendar, and Help); on
+          <strong>Boards</strong> and the <strong>Pages</strong>: status
+          and weather, when the admin has them on; the calendar; Media,
+          when the admin shows it to you; Reading, once a board you can
+          open has a feed card; and Help. On
           the right what is yours: <strong>My account</strong>,{" "}
           <strong>Customize</strong> on a board,{" "}
           <strong>Edit this dashboard</strong> for an admin, the admin
