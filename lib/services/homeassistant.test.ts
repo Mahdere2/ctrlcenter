@@ -657,6 +657,26 @@ describe("talking to it", () => {
     await s.close();
   });
 
+  // #651's review: a restart between two readings, its server down for one
+  // of them, is a start, though no reading saw it starting.
+  it("starts its run afresh after a reading its server dropped, and not after one that answered an error", async () => {
+    forgetHaReadings();
+    let down = false;
+    const s = await server((req, res) => {
+      if (down) return void req.socket.destroy();
+      if (req.url === "/api/config") return json(res, 200, { version: "2026.12.2", location_name: "Home", state: "RUNNING" });
+      return json(res, 200, []);
+    });
+    const cfg = { url: s.url, apiKey: "k", id: "ha" };
+    const MIN = 60_000;
+    expect((await getHomeAssistantSnapshot(cfg, { now: 0 })).runningSince).toBe(0);
+    down = true;
+    await expect(getHomeAssistantSnapshot(cfg, { now: MIN })).rejects.toThrow();
+    down = false;
+    expect((await getHomeAssistantSnapshot(cfg, { now: 2 * MIN })).runningSince).toBe(2 * MIN);
+    await s.close();
+  });
+
   // #651's review: a component that failed to load isn't among the loaded
   // ones whose titles Home Assistant gives unasked, and read "Zwave js".
   it("asks by name for the titles of the integrations it hadn't loaded", async () => {

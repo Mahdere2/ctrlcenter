@@ -885,10 +885,10 @@ export function Alerts() {
             with). Each is over once it has stayed gone five minutes, or
             fifteen just after Home Assistant has started, when its
             integrations raise their repairs again as they set up. A
-            reading that fails now and then changes nothing, but more than
-            five minutes without one is taken as a start, since Home
-            Assistant may have restarted unseen: the time then counts from
-            when it&apos;s read again. The clear says only what it can know
+            reading that fails now and then (slow, or an error page)
+            changes nothing, but one its server refused or dropped, as while
+            it restarts, or more than five minutes without one, is taken as
+            a start: the time then counts from when it&apos;s read again. The clear says only what it can know
             (&ldquo;no longer on Home Assistant&apos;s Repairs page&rdquo;,
             an entity &ldquo;no longer in Home Assistant&rdquo;,
             &ldquo;available again&rdquo; or, with no value yet, &ldquo;no

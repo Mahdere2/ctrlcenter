@@ -27,6 +27,7 @@ import {
 import { HaCommandError, HaSocketUnavailable, HaTokenRefused, openHaSession, type HaSession } from "./homeassistant-ws";
 import { HA_BATTERY_LOW } from "./homeassistant-health";
 import { log, hostOf, errorReason } from "../log";
+import { serviceTrouble } from "../service-errors";
 import { globalSingleton } from "../singleton";
 import { isPlainHttp } from "../urls";
 
@@ -735,9 +736,26 @@ const CARRIED_MS = 30 * 60_000;
 // Home Assistant may have restarted unseen (#651's review).
 export const HA_GONE_AFTER_MS = 5 * 60_000;
 
+// A reading refused or dropped outright, its server not there (as while it
+// restarts), as opposed to one that was slow or answered with an error.
+const wasDown = (e: unknown) => e instanceof ServiceError && serviceTrouble(e.message) === "unreachable" && !/^Timed out/i.test(e.message);
+
 export async function getHomeAssistantSnapshot(cfg: HomeAssistantConfig, o: { ask?: boolean; now?: number } = {}): Promise<HomeAssistantSnapshot> {
   const now = o.now ?? Date.now();
-  const replies = await readHomeAssistantReplies(cfg, o);
+  let replies: HaReplies;
+  try {
+    replies = await readHomeAssistantReplies(cfg, o);
+  } catch (e) {
+    // Down, not merely slow: it restarted, whether or not a reading saw it
+    // start, so its run starts afresh at the next one (#651's review). A
+    // timeout or an error page leaves the run as it was.
+    const k = cfg.id ? keptFor(cfg) : undefined;
+    if (k && wasDown(e)) {
+      k.runningSince = null;
+      keep(cfg.id!, k);
+    }
+    throw e;
+  }
   const snapshot = mapHomeAssistant(replies);
   if (!cfg.id) return snapshot;
   const k: Kept = keptFor(cfg) ?? { target: refusalOf(cfg), runningSince: null, last: null, entities: null, entries: null };
