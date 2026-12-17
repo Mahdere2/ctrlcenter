@@ -179,4 +179,20 @@ describe("the status page's summary", () => {
     expect(await screen.findByText("NAS and Misc are down")).toBeTruthy();
     expect((await screen.findByText(/the longest/)).textContent).toMatch(/^NAS the longest, since .+, for\u00a05h\u00a01m · Updated/);
   });
+
+  // The review of #819's second round: held to the wall's two lines, it
+  // said "2 apps are down" of two ordinary names (#917).
+  it("names what's down, as many as there's room for", async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      const res = await answer(url as string);
+      if (String(url).startsWith("/api/status/history")) return res;
+      const body = await res.json();
+      body.results[3] = { id: "misc", up: false, status: 502, ms: 5 };
+      return Response.json(body);
+    });
+    const named = [app("wiki", "Wiki", "Tools"), app("plex", "Plex", "Media"), app("nas", "Home Assistant", "Media"), app("misc", "Nextcloud", "Other")];
+    render(<StatusPage apps={named} defaultRange="d1" announcements={[]} />);
+    expect(await screen.findByText("Home Assistant and Nextcloud are down")).toBeTruthy();
+  });
 });

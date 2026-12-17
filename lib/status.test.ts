@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   downSince,
   downSinceWords,
+  lastCheckedWords,
   namedWords,
   sinceWhen,
   statusSummary,
@@ -124,8 +125,20 @@ describe("statusSummary", () => {
     const apps = ["Plex", "Grafana", "NAS", "Wiki", "Mealie"];
     expect(first([downApp("Plex"), downApp("Grafana"), ...apps.slice(2).map((n) => upApp(n))])).toEqual(["down", "Plex and Grafana are down"]);
     expect(first([downApp("Plex"), downApp("Grafana"), downApp("NAS"), upApp("Wiki")])).toEqual(["down", "Plex, Grafana and NAS are down"]);
-    expect(first([...apps.slice(0, 4).map((n) => downApp(n)), upApp("Mealie")])).toEqual(["down", "Plex and 3 more are down"]);
+    expect(first([...apps.slice(0, 4).map((n) => downApp(n)), upApp("Mealie")])).toEqual(["down", "Plex, Grafana and 2 more are down"]);
     expect(first(apps.map((n) => downApp(n)))).toEqual(["down", "Everything is down"]);
+  });
+  // The review of #819's second round: held to the wall's two lines, the
+  // board's line and the Status page said "2 apps are down" of two
+  // ordinary names. They name them; the wall says what fits, the same app
+  // first.
+  it("names them all where there's room, and as much as fits under the ring", () => {
+    const apps = [downApp("Home Assistant"), downApp("Nextcloud"), upApp("Plex")];
+    expect(said(statusSummary(apps).forms)[0]).toBe("Home Assistant and Nextcloud are down");
+    expect(said(statusSummary(apps, [], STATUS_WORDS_MOST).forms)).toEqual(["2 apps are down"]);
+    expect(said(statusSummary([downApp("Plex"), downApp("Nextcloud"), upApp("NAS")], [], STATUS_WORDS_MOST).forms)[0]).toBe("Plex and Nextcloud are down");
+    const seven = ["Living room Plex Media Server", "Jellyfin", "Seerr", "Sonarr", "Radarr", "Prowlarr", "Bazarr"];
+    expect(said(statusSummary([...seven.map((n) => downApp(n)), upApp("NAS")]).forms)[0]).toBe("Living room Plex Media Server, Jellyfin and 5 more are down");
   });
 });
 
@@ -137,9 +150,9 @@ describe("namedWords", () => {
   const DOWN = { one: "is down", many: "are down", every: "Everything is down" };
   const MAINTENANCE = { one: "is under maintenance", many: "are under maintenance" };
   it("names one, two, and a short list whole, with shorter ways after for a wider font", () => {
-    expect(said(namedWords(["Old NAS"], 17, DOWN))).toEqual(["Old NAS is down", "Old NAS | is down"]);
-    expect(said(namedWords(["Plex", "Seerr"], 17, DOWN))).toEqual(["Plex and Seerr are down", "Plex and 1 more are down", "2 apps are down"]);
-    expect(said(namedWords(["Plex", "Seerr", "NAS"], 17, DOWN))).toEqual(["Plex, Seerr and NAS are down", "Plex and 2 more are down", "3 apps are down"]);
+    expect(said(namedWords(["Old NAS"], 17, DOWN, STATUS_WORDS_MOST))).toEqual(["Old NAS is down", "Old NAS | is down"]);
+    expect(said(namedWords(["Plex", "Seerr"], 17, DOWN, STATUS_WORDS_MOST))).toEqual(["Plex and Seerr are down", "Plex and 1 more are down", "2 apps are down"]);
+    expect(said(namedWords(["Plex", "Seerr", "NAS"], 17, DOWN, STATUS_WORDS_MOST))).toEqual(["Plex, Seerr and NAS are down", "Plex and 2 more are down", "3 apps are down"]);
   });
   it("keeps to what fits two lines, every way it's said", () => {
     for (const names of [
@@ -152,13 +165,13 @@ describe("namedWords", () => {
       // #819's second try-out: "Living room Plex Media Server and 6…".
       ["Living room Plex Media Server", "Jellyfin", "Seerr", "Sonarr", "Radarr", "Prowlarr", "Bazarr"],
     ]) {
-      const forms = said(namedWords(names, 17, DOWN));
+      const forms = said(namedWords(names, 17, DOWN, STATUS_WORDS_MOST));
       expect(forms.every((f) => f.length <= STATUS_WORDS_MOST)).toBe(true);
       expect(forms.at(-1)).toBe(`${names.length} apps are down`);
     }
-    expect(said(namedWords(["Immich", "Paperless-ngx"], 17, DOWN))).toEqual(["Immich and 1 more are down", "2 apps are down"]);
-    expect(said(namedWords(["UniFi Network Application", "Grafana", "Mealie"], 17, DOWN))).toEqual(["3 apps are down"]);
-    expect(said(namedWords(["Home Assistant", "Old NAS"], 17, MAINTENANCE))).toEqual(["2 apps are under maintenance"]);
+    expect(said(namedWords(["Immich", "Paperless-ngx"], 17, DOWN, STATUS_WORDS_MOST))).toEqual(["Immich and 1 more are down", "2 apps are down"]);
+    expect(said(namedWords(["UniFi Network Application", "Grafana", "Mealie"], 17, DOWN, STATUS_WORDS_MOST))).toEqual(["3 apps are down"]);
+    expect(said(namedWords(["Home Assistant", "Old NAS"], 17, MAINTENANCE, STATUS_WORDS_MOST))).toEqual(["2 apps are under maintenance"]);
     // Said smaller on the wall, more of it fits.
     expect(said(namedWords(["Home Assistant", "Old NAS"], 17, MAINTENANCE, 37))).toEqual(["2 apps are under maintenance"]);
     expect(said(statusSummary([downApp("NAS", { maintenance: true }), downApp("Wiki", { maintenance: true }), upApp("Plex")]).forms)[0]).toBe(
@@ -166,16 +179,18 @@ describe("namedWords", () => {
     );
   });
   it("cuts one name too long short on a line of its own, and never what happened to it", () => {
-    expect(said(namedWords(["Home Assistant (Raspberry Pi)"], 17, DOWN))).toEqual(["Home Assistant (Raspberry Pi) | is down"]);
+    expect(said(namedWords(["Home Assistant (Raspberry Pi)"], 17, DOWN, STATUS_WORDS_MOST))).toEqual(["Home Assistant (Raspberry Pi) | is down"]);
     // #819's second try-out: "Backup NAS in the garage (the old…".
-    expect(said(namedWords(["Backup NAS in the garage (the old one)"], 17, DOWN))).toEqual(["Backup NAS in the garage (the old one) | is down"]);
-    expect(said(namedWords(["Grafana"], 17, MAINTENANCE))).toEqual(["Grafana is under maintenance", "Grafana | is under maintenance"]);
+    expect(said(namedWords(["Backup NAS in the garage (the old one)"], 17, DOWN, STATUS_WORDS_MOST))).toEqual(["Backup NAS in the garage (the old one) | is down"]);
+    expect(said(namedWords(["Grafana"], 17, MAINTENANCE, STATUS_WORDS_MOST))).toEqual(["Grafana is under maintenance", "Grafana | is under maintenance"]);
   });
   it("says when everything is down, and not of one app alone", () => {
-    expect(said(namedWords(Array.from({ length: 17 }, (_, i) => `App ${i}`), 17, DOWN))).toEqual(["Everything is down"]);
-    expect(said(namedWords(["Old NAS"], 1, DOWN))[0]).toBe("Old NAS is down");
-    expect(said(namedWords(["Plex", "Old NAS"], 2, { one: "needs a look", many: "need a look" }))[0]).toBe("Plex and Old NAS need a look");
-    expect(namedWords([], 17, DOWN)).toEqual([]);
+    expect(said(namedWords(Array.from({ length: 17 }, (_, i) => `App ${i}`), 17, DOWN, STATUS_WORDS_MOST))).toEqual(["Everything is down"]);
+    expect(said(namedWords(["Old NAS"], 1, DOWN, STATUS_WORDS_MOST))[0]).toBe("Old NAS is down");
+    expect(said(namedWords(["Plex", "Old NAS"], 2, { one: "needs a look", many: "need a look" }, STATUS_WORDS_MOST))[0]).toBe("Plex and Old NAS need a look");
+    expect(namedWords([], 17, DOWN, STATUS_WORDS_MOST)).toEqual([]);
+    // With no limit, the whole list, and one name whole too.
+    expect(said(namedWords(["Home Assistant (Raspberry Pi)"], 17, DOWN))).toEqual(["Home Assistant (Raspberry Pi) is down", "Home Assistant (Raspberry Pi) | is down"]);
   });
 });
 
@@ -205,12 +220,26 @@ describe("since when", () => {
   const now = Date.parse("2026-12-17T18:00:00Z"); // noon in Chicago, a Thursday
   const tz = "America/Chicago";
   it("says the time on the day, the day within the week, and else the date, a time on one line", () => {
-    expect(downSinceWords(Date.parse("2026-12-17T12:17:00Z"), now, tz)).toBe("since 6:17\u00a0AM");
-    expect(downSinceWords(Date.parse("2026-12-15T12:17:00Z"), now, tz)).toBe("since Tuesday 6:17\u00a0AM");
-    expect(downSinceWords(Date.parse("2026-12-01T12:17:00Z"), now, tz)).toBe("since Dec\u00a01");
+    expect(sinceWhen(Date.parse("2026-12-17T12:17:00Z"), now, tz)).toBe("6:17\u00a0AM");
+    expect(sinceWhen(Date.parse("2026-12-15T12:17:00Z"), now, tz)).toBe("Tuesday 6:17\u00a0AM");
+    expect(sinceWhen(Date.parse("2026-12-01T12:17:00Z"), now, tz)).toBe("Dec\u00a01");
     // Late last night is yesterday, on the wall's own clock.
-    expect(downSinceWords(Date.parse("2026-12-17T05:30:00Z"), now, tz)).toBe("since Wednesday 11:30\u00a0PM");
+    expect(sinceWhen(Date.parse("2026-12-17T05:30:00Z"), now, tz)).toBe("Wednesday 11:30\u00a0PM");
     expect(sinceWhen(Date.parse("2026-12-17T12:17:00Z"), now, "Not/AZone")).toBe("12:17\u00a0PM");
+    // The review of #819: the week is the calendar's, not 144 hours: six
+    // days back is still its weekday, seven is a date.
+    expect(sinceWhen(Date.parse("2026-12-11T23:00:00Z"), now, tz)).toBe("Friday 5:00\u00a0PM");
+    expect(sinceWhen(Date.parse("2026-12-10T23:00:00Z"), now, tz)).toBe("Dec\u00a010");
+  });
+  // The review of #819: "since Wednesday 11:59 PM" only just held the
+  // ring's line, and "Not checked since Wednesday 11:59 PM" was cut there.
+  it("says it in the wall's short line", () => {
+    expect(downSinceWords(Date.parse("2026-12-17T12:17:00Z"), now, tz)).toBe("since 6:17\u00a0AM");
+    expect(downSinceWords(Date.parse("2026-12-17T05:59:00Z"), now, tz)).toBe("since Wed 11:59\u00a0PM");
+    expect(downSinceWords(Date.parse("2026-12-01T12:17:00Z"), now, tz)).toBe("since Dec\u00a01");
+    expect(lastCheckedWords(Date.parse("2026-12-17T18:40:00Z") - 3_600_000, now, tz)).toBe("Last checked 11:40\u00a0AM");
+    expect(lastCheckedWords(Date.parse("2026-12-17T05:59:00Z"), now, tz)).toBe("Last checked Wed");
+    expect(lastCheckedWords(Date.parse("2026-12-01T12:17:00Z"), now, tz)).toBe("Last checked Dec\u00a01");
   });
 });
 

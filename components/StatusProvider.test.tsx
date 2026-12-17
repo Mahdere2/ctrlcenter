@@ -128,6 +128,22 @@ describe("a board's status line", () => {
   // #819's second try-out: with only a warning, the line said "All systems
   // operational" by a green dot, while the wall named it and its tile was
   // amber.
+  // The review of #819's second round: held to the wall's two lines, it
+  // said "2 apps are down" of two ordinary names (#917).
+  it("names what's down, as many as there's room for", async () => {
+    answer([
+      { id: "ha", up: false, status: null, ms: 3 },
+      { id: "cloud", up: false, status: 502, ms: 5 },
+      { id: "plex", up: true, status: 200, ms: 5 },
+    ]);
+    render(
+      <StatusProvider>
+        <StatusSummary apps={[{ id: "ha", name: "Home Assistant" }, { id: "cloud", name: "Nextcloud" }, { id: "plex", name: "Plex" }]} />
+      </StatusProvider>
+    );
+    expect((await screen.findByRole("link")).textContent).toMatch(/^Home Assistant and Nextcloud are down/);
+  });
+
   it("names a warning, by an amber dot that doesn't pulse", async () => {
     answer([
       { id: "plex", up: true, status: 200, ms: 5, warning: "Its proxy answered HTTP 502: the app behind it isn't responding" },

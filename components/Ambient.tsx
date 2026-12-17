@@ -24,7 +24,7 @@ import {
 } from "@/lib/ambient";
 import { dayKeyAt } from "@/lib/calendar";
 import { formatInZone, isValidTimeZone } from "@/lib/datetime";
-import { downSince, downSinceWords, isOutage, sinceWhen, statusSummary, type StatusWords } from "@/lib/status";
+import { STATUS_WORDS_MOST, downSince, downSinceWords, isOutage, lastCheckedWords, statusSummary, type StatusWords } from "@/lib/status";
 import { placeName, unitSymbol, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import type { AppItem } from "@/lib/schema";
 
@@ -516,7 +516,10 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
   // fullest first.
   const summary = statusSummary(
     monitored.map((a) => ({ name: a.name, status: statuses!.get(a.id)! })),
-    incidents
+    incidents,
+    // What two lines under the ring hold; a board's line and the Status
+    // page have the room for the whole list.
+    STATUS_WORDS_MOST
   );
   // Since when, where the poller marked it: of one app down alone, which
   // the words name, or of several that went in the same check (the review
@@ -526,11 +529,11 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
   // circle while /api/status couldn't be read, and repeated what it last
   // heard for minutes once it couldn't): before the first answer, that
   // it's checking, or that it can't; once an answer is older than a
-  // couple of asks, when it was, in place of since when.
+  // couple of asks, when it was last checked, in place of since when.
   const health = useStatusHealth();
   const stale = known && health.at !== null && now - health.at > STALE_MS;
   const since = stale
-    ? `Not checked since ${sinceWhen(health.at!, now, timezone)}`
+    ? lastCheckedWords(health.at!, now, timezone)
     : down.length > 0 && went?.all
       ? downSinceWords(went.since, now, timezone)
       : null;
@@ -591,9 +594,11 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
           since when under them, whether they're there or not. */}
       <p className="max-w-[10.5em] text-[length:clamp(1.15rem,calc(3*var(--amb-u)),1.6rem)] leading-tight wall:h-[3.5em] wall:w-[10.5em] wall:overflow-hidden wall:text-center">
         {/* The words name what's down (#917), whole, in two lines at most
-            (ringWords), wrapping between words, or one name too long for
-            them cut short on its line, with what happened to it under it;
-            and since when, under them, of one app down alone. */}
+            (namedWords, in lib/status.ts), wrapping between words, or one
+            name too long for them cut short on its line, with what
+            happened to it under it; and under them since when, of one app
+            down alone or of several that went down in the same check
+            (downSince), or when it was last checked. */}
         <span
           ref={wordsBox}
           data-ambient-down={down.length > 0 ? "" : undefined}
@@ -617,8 +622,11 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
             </>
           )}
         </span>
+        {/* One line, cut short at its end rather than mid-letter where a
+            wide font runs it past the box (its words are kept to what fits:
+            "since Wed 11:59 PM", "Last checked 12:40 PM"). */}
         {since && (
-          <span data-ambient-since className="block text-[0.8em] font-medium whitespace-nowrap text-ink-80">
+          <span data-ambient-since className="block truncate text-[0.8em] font-medium text-ink-80">
             {since}
           </span>
         )}

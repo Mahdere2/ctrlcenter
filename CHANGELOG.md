@@ -158,12 +158,12 @@ here.
   something is down, where only the app's own page said it: "Old NAS is
   down · since 6:17 AM, for 2h 3m", the day or the date for an outage
   that began before today. With several down, they name the one down
-  longest ("Old NAS the longest, since …"), or say it of them all where
-  they went down together. They say what's down as the wall screen does,
+  longest ("Old NAS the longest, since …"), say it of them all where
+  they went down together, or "the first since …" where several went
+  first, together. They say what's down as the wall screen does,
   in the same words: an app with a warning by an amber dot ("Grafana
   needs a look", where they said "All systems operational"), everything
-  down as "Everything is down", and a long list as its first name and
-  how many more. (#819)
+  down as "Everything is down", and the same app first in a list. (#819)
 - **Deluge's errored torrents are amber**, worth a look, as qBittorrent's
   are, rather than red. (#1131)
 - **A blocked port says what it means, and what to change where you can**: the

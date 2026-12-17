@@ -193,7 +193,7 @@ describe("Ambient", () => {
       ]);
       statuses.health = { at: NOW - 3 * 60_000, failing: true };
       render(<Ambient data={data()} apps={APPS} />);
-      expect(words()).toMatch(/^Old NAS is downNot checked since 9:57\sAM$/);
+      expect(words()).toMatch(/^Old NAS is downLast checked 9:57\sAM$/);
     } finally {
       statuses.health = { at: null, failing: false };
     }

@@ -492,11 +492,15 @@ export function listNames(names: string[]): string {
 // maintenance, then a warning, else all's well.
 
 // The words: who (`names`) and what happened to them (`verb`, kept on one
-// line). Each way of saying it is kept to those that fit two lines of the
-// wall's ring (`most` characters): the list, its first name and how many
-// more ("Grafana and 3 more are down"), and how many ("3 apps are down"),
-// which is always there. Every summary shows the first; the ring the next
-// where the first still runs past its two lines in the font on show. One
+// line). Each way of saying it is kept to those that fit in `most`
+// characters: the list, its first name and how many more ("Grafana and 3
+// more are down"), and how many ("3 apps are down"), which is always there.
+// Every summary shows the first that fits. The wall's ring holds two lines
+// (STATUS_WORDS_MOST), and takes the next where the first still runs past
+// them in the font on show; a board's status line and the Status page have
+// the room for the list itself, as they had (#917: the review of #819's
+// second round found them saying "2 apps are down" of two ordinary names),
+// so they name the same app first and still agree with the wall. One
 // name too long for them stands cut short on a line of its own, with what
 // happened to it whole under it (`cut`): in two lines under the ring, a
 // long list was cut where the lines ended ("Grafana, Mealie and … are
@@ -514,7 +518,7 @@ export function namedWords(
   names: readonly string[],
   total: number,
   { one, many, every }: { one: string; many: string; every?: string },
-  most = STATUS_WORDS_MOST
+  most = Infinity
 ): StatusWords[] {
   if (names.length === 0) return [];
   if (names.length === 1) {
@@ -533,7 +537,7 @@ export type StatusTone = "checking" | "down" | "incident" | "maintenance" | "war
 export function statusSummary(
   apps: readonly { name: string; status: AppStatus }[],
   incidents: readonly string[] = [],
-  most = STATUS_WORDS_MOST
+  most = Infinity
 ): { tone: StatusTone; forms: StatusWords[] } {
   const total = apps.length;
   const said = (text: string): StatusWords[] => [{ names: text, verb: "" }];
@@ -574,19 +578,35 @@ export function downSince(down: readonly { name: string; downSince?: number }[])
 
 // When, for "since": the time alone on the day it went (#819's second
 // try-out: "Dec 17, 12:40 PM" for today), the day and the time within the
-// week, else the date. A time and its AM or PM are kept on one line.
-export function sinceWhen(from: number, now: number, zone: string): string {
+// week, by the calendar's days (the review of #819: by the hours gone, a
+// clock put back made "Thursday" a week ago), else the date. A time and
+// its AM or PM are kept on one line. `short`: the day as "Wed", for the
+// wall's ring, whose line holds "since Wednesday 11:59 PM" only just.
+export function sinceWhen(from: number, now: number, zone: string, { short = false }: { short?: boolean } = {}): string {
   const timeZone = isValidTimeZone(zone) ? zone : "UTC";
   const time = formatInZone(new Date(from), timeZone, { hour: "numeric", minute: "2-digit" }).replace(/\s/g, "\u00a0");
   const days = -daysBetween(now, from, timeZone);
   if (days === 0) return time;
-  if (now - from < 6 * 86_400_000) return `${formatInZone(new Date(from), timeZone, { weekday: "long" })} ${time}`;
+  if (days > 0 && days < 7) return `${formatInZone(new Date(from), timeZone, { weekday: short ? "short" : "long" })} ${time}`;
   return formatInZone(new Date(from), timeZone, { month: "short", day: "numeric" }).replace(/\s/g, "\u00a0");
 }
 
-// The wall's line under the ring's words (#819): "since 6:17 AM".
+// The wall's line under the ring's words (#819): "since 6:17 AM", "since
+// Wed 11:59 PM".
 export function downSinceWords(from: number, now: number, timeZone: string): string {
-  return `since ${sinceWhen(from, now, timeZone)}`;
+  return `since ${sinceWhen(from, now, timeZone, { short: true })}`;
+}
+
+// The wall's line in place of since when, once what the ring shows is old
+// news (#819's second try-out): when it was last checked, the time alone
+// that day, else the day alone, in the line's room (the review of #819:
+// "Not checked since Wednesday 11:59 PM" was cut mid-word).
+export function lastCheckedWords(at: number, now: number, zone: string): string {
+  const timeZone = isValidTimeZone(zone) ? zone : "UTC";
+  const days = -daysBetween(now, at, timeZone);
+  if (days === 0) return `Last checked ${sinceWhen(at, now, timeZone)}`;
+  if (days > 0 && days < 7) return `Last checked ${formatInZone(new Date(at), timeZone, { weekday: "short" })}`;
+  return `Last checked ${sinceWhen(at, now, timeZone)}`;
 }
 
 // The one name for an app with no reading yet (#873, #917): a push app

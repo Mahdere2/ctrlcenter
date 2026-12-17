@@ -457,9 +457,10 @@ export function Pages() {
             <A href="/status">Status</A> reports per-service uptime over a
             range you pick, with a 90-day timeline for each monitored
             service. Its summary at the top says what&apos;s down and since
-            when, for how long: with several down, of the one down longest,
-            by name. An app with a warning is named there, by an amber dot,
-            as needing a look. Click anywhere on a service&apos;s card to open its
+            when, for how long: of all of them where several went down
+            together, else of the one down longest, by name, or of the
+            first to go where several went first together. An app with a
+            warning is named there, by an amber dot, as needing a look. Click anywhere on a service&apos;s card to open its
             detail view: a larger, finer-grained uptime graph,
             response-time analytics, every range&apos;s uptime at once, the
             outage log — exact start and end times, with any note the admin
