@@ -106,6 +106,10 @@ here.
 
 ### Fixed
 
+- **A held wall screen says so.** A tap on a headline, a day or a card
+  holds what's on show, and only the Hold button, in its corner, used to
+  change. The screen now says "Held for two minutes · tap to let go" under
+  the panels while it lasts. (#819)
 - **The wall screen at night stays readable, and says why it's dim.**
   Dimmed from 22:00 to 07:00, its paler text (the weather's words, the
   date, the cities) went grey on grey. It's now lifted to read at night,

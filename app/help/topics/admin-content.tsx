@@ -464,7 +464,9 @@ export function Boards() {
           <strong>Tap anywhere on them to hold</strong> what&apos;s on show,
           or press <strong>Hold</strong>, the large button at the foot of
           the screen, and tap again to let it move on; a hold lets go by
-          itself after two minutes. While it&apos;s held the screen stays
+          itself after two minutes, and says so under the panels while it
+          lasts. The Hold button keeps clear of the corners, so holding it
+          never leaves the kiosk. While it&apos;s held the screen stays
           as it is, but for the clocks and the status ring: what a calendar
           or a feed brings meanwhile joins it when the hold is let go. With
           reduced motion, or a theme set to Still, they swap without

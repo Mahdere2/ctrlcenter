@@ -939,11 +939,16 @@ describe("Ambient: more panels than fit take turns (#847)", () => {
     // Filled while it holds, so it's seen to from where it's read.
     expect(within(button).getByText("Held")).toBeTruthy();
     expect(button.className.split(" ")).toContain("btn-accent");
+    // And said where it was tapped, with how to let go (#819: only the
+    // button, in its corner, changed).
+    expect(document.querySelector("[data-ambient-held]")!.textContent).toBe("Held for two minutes · tap to let go");
+    expect(document.querySelector('[data-ambient-dots="stage"]')).toBeNull();
     tick(6 * TICK_MS);
     expect(pages().map(([on]) => on)).toEqual(["on", "off"]);
     // A second tap lets it go.
     fireEvent.click(screen.getByText("Riverside park reopens"));
     expect(stage.hasAttribute("data-held")).toBe(false);
+    expect(document.querySelector("[data-ambient-held]")).toBeNull();
     tick(2 * TICK_MS);
     expect(pages().map(([on]) => on)).toEqual(["off", "on"]);
     // From the keyboard, the button does the same; a hold nobody ends,

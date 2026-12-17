@@ -41,6 +41,7 @@ import { AMBIENT_DAY_LISTED, inPages, nextTurn, panelColumns, type Turn } from "
 export const TICK_MS = 10_000;
 const PAGE_TICKS = 2;
 export const HOLD_MS = 2 * 60_000;
+const HOLD_WORDS = "two minutes";
 // How long the fonts are waited for before the view is measured for good
 // and shown, and how long after that it's given to come to rest: long
 // enough for what a measure sets off to be drawn and measured again.
@@ -940,9 +941,22 @@ export function Stage({
       {/* Which page of the stage is on, under it, in the gap before the
           foot: where what they count is (#905: beside the Hold button, over
           the favorites' own, they read as two rows of the same dots). */}
-      <span className="absolute top-full left-1/2 mt-[calc((var(--amb-gap)-var(--amb-dot))/2)] hidden -translate-x-1/2 wall:flex">
-        <Dots count={pages.length} at={on} of="stage" />
-      </span>
+      {/* Held, it says so there, in words, and how to let go (#819: a tap
+          on a headline or a day held the screen with nothing but the Hold
+          button, far off in its corner, filled to say it). In the middle
+          of the gap, where the dots were, so nothing moves for it. */}
+      {clock.held ? (
+        <p
+          data-ambient-held
+          className="absolute top-full left-1/2 mt-[calc(var(--amb-gap)/2)] hidden -translate-x-1/2 -translate-y-1/2 text-[length:clamp(0.85rem,1.9vmin,1.1rem)] leading-none font-medium whitespace-nowrap text-ink-80 wall:block"
+        >
+          Held for {HOLD_WORDS} · tap to let go
+        </p>
+      ) : (
+        <span className="absolute top-full left-1/2 mt-[calc((var(--amb-gap)-var(--amb-dot))/2)] hidden -translate-x-1/2 wall:flex">
+          <Dots count={pages.length} at={on} of="stage" />
+        </span>
+      )}
     </div>
   );
 }
