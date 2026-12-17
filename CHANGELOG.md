@@ -110,6 +110,10 @@ here.
 
 ### Fixed
 
+- **"Working, at its own sign-in page"**, where the household read
+  "Working, behind a sign-in" as CtrlCenter asking them to sign in. One
+  whose check counts a sign-in page as down says "Asks for its own
+  sign-in". (#819)
 - **The Status page's summary says since when** something is down, "Down
   since Dec 17, 6:17 AM, for 2h 3m", where only the app's own page said
   it. (#819)

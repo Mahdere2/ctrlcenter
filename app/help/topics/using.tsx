@@ -460,8 +460,9 @@ export function Pages() {
             is configured. On a phone it lists each service on a row, grouped as
             the dashboard is, with its last answer and its uptime; a tap
             opens the detail view. Each service&apos;s answer reads in plain
-            words: &ldquo;Working&rdquo;, &ldquo;Working, behind a
-            sign-in&rdquo;, &ldquo;Not responding&rdquo;,
+            words: &ldquo;Working&rdquo;, &ldquo;Working, at its own
+            sign-in page&rdquo; (the app&apos;s own, not CtrlCenter&apos;s),
+            &ldquo;Not responding&rdquo;,
             &ldquo;Unreachable&rdquo; or &ldquo;Not working&rdquo;. An admin
             sees the check&apos;s own answer instead (&ldquo;Up · HTTP
             401&rdquo;, &ldquo;Down for 5m · HTTP 503&rdquo;, &ldquo;Down ·

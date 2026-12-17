@@ -29,8 +29,8 @@ describe("an app tile's status dot", () => {
         ))}
       </StatusProvider>
     );
-    const plex = await screen.findByRole("img", { name: "Working, behind a sign-in" });
-    expect(plex.getAttribute("title")).toBe("Working, behind a sign-in · HTTP 401 · 20ms");
+    const plex = await screen.findByRole("img", { name: "Working, at its own sign-in page" });
+    expect(plex.getAttribute("title")).toBe("Working, at its own sign-in page · HTTP 401 · 20ms");
     expect(screen.getByRole("img", { name: "Not responding" }).getAttribute("title")).toBe("Not responding · Timed out after 5s");
     expect(screen.getByRole("img", { name: "Unreachable" }).getAttribute("title")).toBe("Unreachable · Connection refused");
     expect(screen.getByRole("img", { name: "Working, Certificate expires in 5 days" })).toBeTruthy();

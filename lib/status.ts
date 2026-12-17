@@ -518,14 +518,14 @@ const SIGN_IN_CODES: ReadonlySet<number> = new Set([401, 403]);
 // The last answer in the household's words (#803): what a member or a visitor
 // reads, where an admin reads the code and the reason that are the clue to
 // fixing it. The words never contradict the dot: a sign-in page reads
-// "Working, behind a sign-in" only when the check counts it as up, and "Asks
+// "Working, at its own sign-in page" only when the check counts it as up, and "Asks
 // for a sign-in" in red when the check was set to count it as down.
 export function inPlainWords(s: AppStatus | undefined): string {
   if (!s) return "Checking";
   if (s.pending) return WAITING_WORDS;
   if (s.maintenance) return "Under maintenance";
-  if (s.up) return s.status != null && SIGN_IN_CODES.has(s.status) ? "Working, behind a sign-in" : "Working";
-  if (s.status != null) return SIGN_IN_CODES.has(s.status) ? "Asks for a sign-in" : "Not working";
+  if (s.up) return s.status != null && SIGN_IN_CODES.has(s.status) ? "Working, at its own sign-in page" : "Working";
+  if (s.status != null) return SIGN_IN_CODES.has(s.status) ? "Asks for its own sign-in" : "Not working";
   return reasonInPlainWords(s.reason);
 }
 

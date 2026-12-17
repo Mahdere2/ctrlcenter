@@ -80,16 +80,16 @@ describe("the status page on a phone (#645)", () => {
 describe("the status page for the household (#803)", () => {
   it("says each answer in plain words, on a phone and from sm up", async () => {
     render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} />);
-    await screen.findAllByText("Working, behind a sign-in");
+    await screen.findAllByText("Working, at its own sign-in page");
     const phone = screen.getAllByRole("region").filter((r) => r.closest(".sm\\:hidden"));
     const media = within(phone[0]).getAllByRole("link");
-    expect(media[0].textContent).toBe("PlexWorking, behind a sign-in99.5%");
+    expect(media[0].textContent).toBe("PlexWorking, at its own sign-in page99.5%");
     expect(media[1].textContent).toBe("NASNot working87.3%");
     expect(within(phone[1]).getByRole("link").textContent).toBe("WikiUnder maintenance—");
     expect(within(phone[2]).getByRole("link").textContent).toBe("MiscWorking100.0%");
     // From sm up, a working row says so too, and none shows a code.
     const cards = screen.getAllByRole("region").filter((r) => r.closest(".max-sm\\:hidden"));
-    expect(within(cards[0]).getAllByText("Working, behind a sign-in").length).toBeGreaterThan(0);
+    expect(within(cards[0]).getAllByText("Working, at its own sign-in page").length).toBeGreaterThan(0);
     expect(within(cards[0]).getAllByText("Not working").length).toBeGreaterThan(0);
     expect(screen.queryByText(/401|503/)).toBeNull();
   });
@@ -98,7 +98,7 @@ describe("the status page for the household (#803)", () => {
     render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} isAdmin />);
     const cards = (await screen.findAllByRole("region")).filter((r) => r.closest(".max-sm\\:hidden"));
     expect((await within(cards[0]).findAllByText("Down · HTTP 503")).length).toBeGreaterThan(0);
-    expect(within(cards[0]).queryByText("Working, behind a sign-in")).toBeNull();
+    expect(within(cards[0]).queryByText("Working, at its own sign-in page")).toBeNull();
     // #917: an up row says what its check got too, as on a phone, where it
     // said nothing.
     expect(within(cards[0]).getAllByText("Up · HTTP 401").length).toBeGreaterThan(0);

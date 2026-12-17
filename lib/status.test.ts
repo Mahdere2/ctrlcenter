@@ -344,9 +344,9 @@ describe("inPlainWords (#803)", () => {
     expect(inPlainWords(undefined)).toBe("Checking");
     expect(inPlainWords({ up: true, status: 200, ms: 1 })).toBe("Working");
     expect(inPlainWords({ up: true, status: null, ms: 1 })).toBe("Working");
-    expect(inPlainWords({ up: true, status: 401, ms: 1 })).toBe("Working, behind a sign-in");
-    expect(inPlainWords({ up: true, status: 403, ms: 1 })).toBe("Working, behind a sign-in");
-    expect(inPlainWords({ up: false, status: 401, ms: 1 })).toBe("Asks for a sign-in");
+    expect(inPlainWords({ up: true, status: 401, ms: 1 })).toBe("Working, at its own sign-in page");
+    expect(inPlainWords({ up: true, status: 403, ms: 1 })).toBe("Working, at its own sign-in page");
+    expect(inPlainWords({ up: false, status: 401, ms: 1 })).toBe("Asks for its own sign-in");
     expect(inPlainWords({ up: false, status: 500, ms: 1 })).toBe("Not working");
     expect(inPlainWords({ up: false, status: null, ms: 1, reason: "Timed out after 5s" })).toBe("Not responding");
     expect(inPlainWords({ up: false, status: null, ms: 1, reason: "Connection refused" })).toBe("Unreachable");
