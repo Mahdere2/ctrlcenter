@@ -286,6 +286,23 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
     }
   });
 
+  it("doesn't wait for a slow calendar: the page goes without it this once, and says it's loading", async () => {
+    setSite({ widgets: [cal("family", FAMILY), cal("slow", "https://cal.example.test/slow-token-9.ics")], sections: { home: ["family", "slow"] } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => (String(input).includes("slow-token") ? new Promise<Response>(() => {}) : new Response(FAMILY_ICS)))
+    );
+    vi.useRealTimers();
+    const started = Date.now();
+    const data = await loadCalendarPage({ viewer: null }, NOW, { waitMs: 50 });
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(data.sources).toEqual([
+      { id: "feed:family", kind: "feed", label: "Family", color: 1 },
+      { id: "feed:slow", kind: "feed", label: "Calendar", color: 2, late: true },
+    ]);
+    expect(titles(data)).toContain("Dentist");
+  });
+
   it("marks a calendar that can't be read, and keeps the rest", async () => {
     setSite({ widgets: [cal("family", FAMILY), cal("gone", "https://cal.example.test/gone-token-1.ics")], sections: { home: ["family", "gone"] } });
     stubFetch();
@@ -445,10 +462,10 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
     // Timed by the real clock: the fake one stands still at NOW.
     vi.useRealTimers();
     const started = Date.now();
-    const data = await loadCalendarPage({ viewer: null }, NOW, { releasesWaitMs: 30 });
+    const data = await loadCalendarPage({ viewer: null }, NOW, { waitMs: 30 });
     expect(Date.now() - started).toBeLessThan(2_000);
-    // Said, as a calendar that can't be read is: not an empty list.
-    expect(data.sources).toEqual([{ id: "episodes", kind: "episodes", label: "Episodes", color: 7, unread: true }]);
+    // Said: not an empty list, and not one that can't be read.
+    expect(data.sources).toEqual([{ id: "episodes", kind: "episodes", label: "Episodes", color: 7, late: true }]);
     expect(data.entries).toEqual([]);
   });
 

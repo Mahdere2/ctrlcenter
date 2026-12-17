@@ -24,9 +24,12 @@ export type CalendarSource = {
   // Which of the page's colours it wears, 1 to CALENDAR_COLORS
   // (--cal-1 … in app/globals.css).
   color: number;
-  // A calendar, or a Sonarr or Radarr, that couldn't be read just now (it
-  // failed, or answered too late): its chip says so.
+  // A calendar, or a Sonarr or Radarr, that couldn't be read just now: its
+  // chip says so.
   unread?: boolean;
+  // One that hadn't answered when the page was drawn: its chip says it's
+  // still loading, and the page is drawn again once it has.
+  late?: boolean;
 };
 
 export const CALENDAR_COLORS = 8;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { dayKeyAt } from "@/lib/calendar";
 import {
   CALENDAR_VIEWS,
@@ -35,6 +36,11 @@ const VIEWS_ID = "calendar-views";
 // The admin's card for this page's settings, on Admin → General
 // (components/admin/settings/CalendarPageSettings.tsx names it the same).
 const CALENDAR_SETTINGS_CARD = "Calendar page";
+// A source that hadn't answered when the page was drawn is still being read
+// on the server: the page is drawn again a few seconds on to show it, a few
+// times at most (a calendar that hangs is given up on after twelve).
+const LATE_REDRAW_MS = 3_000;
+const LATE_REDRAWS = 4;
 
 // The calendar page (#839), under its heading: today's header, then the
 // month, the week or the agenda of everything the page was sent, with a
@@ -44,6 +50,7 @@ const CALENDAR_SETTINGS_CARD = "Calendar page";
 // are laid out and the stylesheet shows one.
 export default function CalendarPageView({ data, admin }: { data: CalendarPageData; admin: boolean }) {
   const { timezone, units } = useLocalePrefs();
+  const router = useRouter();
   const [memory, remember] = useCalendarMemory();
   const phone = usePhone();
   // The page's clock: the server's to start with, so the first draw matches
@@ -54,6 +61,16 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     return () => clearInterval(timer);
   }, []);
   const today = clampDay(dayKeyAt(now, timezone), data.from, data.to);
+  const late = data.sources.some((s) => s.late);
+  const redraws = useRef(0);
+  useEffect(() => {
+    if (!late || redraws.current >= LATE_REDRAWS) return;
+    const timer = setTimeout(() => {
+      redraws.current += 1;
+      router.refresh();
+    }, LATE_REDRAW_MS);
+    return () => clearTimeout(timer);
+  }, [late, data.now, router]);
 
   // The day the views are turned to (today until they're paged), the day
   // picked in the month, and the entry whose details are open.
@@ -107,6 +124,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
         <SourceDot source={s} className="h-2.5 w-2.5" />
         {s.label}
         {s.unread && <span className="font-normal text-ink-60">can&apos;t be read</span>}
+        {s.late && <span className="font-normal text-ink-60">loading…</span>}
       </>
     ),
   }));
@@ -184,9 +202,9 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
             />
           </div>
         )}
-        {data.sources.length === 1 && data.sources[0].unread && (
+        {data.sources.length === 1 && (data.sources[0].unread || data.sources[0].late) && (
           <p role="status" className="text-sm text-ink-60">
-            {data.sources[0].label} couldn&apos;t be read just now.
+            {data.sources[0].label} {data.sources[0].unread ? "couldn't be read just now." : "is still loading."}
           </p>
         )}
 

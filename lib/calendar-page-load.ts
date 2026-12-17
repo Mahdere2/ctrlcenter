@@ -63,10 +63,11 @@ const MAX_NOTE = 1000;
 // The calendars' notes, all told: handed out nearest today first, once the
 // page is cut down to what it carries.
 export const NOTES_BUDGET = 150_000;
-// How long the page waits for Sonarr and Radarr (#883's lesson: a slow
-// service held the whole page). Late, the page goes without them this once,
-// and their chip says so; the read carries on, and is there for the next.
-export const RELEASES_WAIT_MS = 1_500;
+// How long the page waits for each calendar, Sonarr and Radarr (#883's
+// lesson, and #955's on the boards: one slow source held the whole page).
+// Late, the page goes without it this once and its chip says so; the read
+// carries on, and the page is drawn again to show it (CalendarPageView).
+export const READ_WAIT_MS = 1_500;
 
 const utc = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
@@ -94,8 +95,8 @@ function unique(labels: string[]): string[] {
 }
 
 // One kind's releases, and whether any of its integrations couldn't be
-// read just now: one that failed, or didn't answer in time.
-type Releases = { rows: ArrRelease[]; unread: boolean };
+// read (it failed), or hadn't answered in time.
+type Releases = { rows: ArrRelease[]; unread: boolean; late: boolean };
 
 // The releases of the integrations picked, each kind's together: two
 // Sonarrs' episodes are one list, and one both have is listed once. A kind
@@ -116,7 +117,7 @@ async function readReleases(site: SiteConfig, now: number, waitMs: number): Prom
         }),
         waitMs
       );
-      return { type: i.type, rows: rows ?? null };
+      return { type: i.type, rows };
     })
   );
   const of = (type: string): Releases | null => {
@@ -132,7 +133,7 @@ async function readReleases(site: SiteConfig, now: number, waitMs: number): Prom
         return true;
       })
       .sort((a, b) => a.at - b.at);
-    return { rows, unread: mine.some((r) => r.rows === null) };
+    return { rows, unread: mine.some((r) => r.rows === null), late: mine.some((r) => r.rows === undefined) };
   };
   return { episodes: of("sonarr"), movies: of("radarr") };
 }
@@ -140,7 +141,7 @@ async function readReleases(site: SiteConfig, now: number, waitMs: number): Prom
 export async function loadCalendarPage(
   pub: Pick<PublicConfig, "viewer">,
   now: number,
-  opts: { releasesWaitMs?: number } = {}
+  opts: { waitMs?: number } = {}
 ): Promise<CalendarPageData> {
   const { viewer } = pub;
   // The full config: each calendar's credentials go into its fetch, and the
@@ -175,11 +176,13 @@ export async function loadCalendarPage(
         // is given the environment's password (CTRLCENTER_CALDAV_PASS), and
         // the others share its address and sign-in.
         const c = group.find((w) => w.id === ENV_CALENDAR_ID) ?? group[0];
-        return asCalendar(c.id, () => readCalendarDetails(c.url, fromMs, toMs, { username: c.username, password: c.password })).catch(() => null);
+        // Null when it can't be read, undefined when it's late.
+        const read = asCalendar(c.id, () => readCalendarDetails(c.url, fromMs, toMs, { username: c.username, password: c.password })).catch(() => null);
+        return within(read, opts.waitMs ?? READ_WAIT_MS);
       })
     ),
     // Off, or not this viewer's to see: nothing is asked of the services.
-    canSeeMedia(settings.media, viewer) ? readReleases(site, now, opts.releasesWaitMs ?? RELEASES_WAIT_MS) : { episodes: null, movies: null },
+    canSeeMedia(settings.media, viewer) ? readReleases(site, now, opts.waitMs ?? READ_WAIT_MS) : { episodes: null, movies: null },
     // The same forecast the weather page reads, so the two share its cache.
     weather.enabled ? fetchForecast(weather.latitude, weather.longitude, weather.units) : null,
   ]);
@@ -218,7 +221,7 @@ export async function loadCalendarPage(
   feeds.forEach(([c], i) => {
     const id = `feed:${c.id}`;
     const read = reads[i];
-    sources.push({ id, kind: "feed", label: feedLabels[i], color: FEED_COLORS[i % FEED_COLORS.length], ...(read ? {} : { unread: true }) });
+    sources.push({ id, kind: "feed", label: feedLabels[i], color: FEED_COLORS[i % FEED_COLORS.length], ...(read === null ? { unread: true } : read === undefined ? { late: true } : {}) });
     add(
       id,
       `f${i}-`,
@@ -279,8 +282,9 @@ export async function loadCalendarPage(
 
   // What Sonarr and Radarr have coming.
   const release = (r: ArrRelease) => ({ title: r.title, start: r.at, allDay: r.allDay, ...(r.detail ? { detail: r.detail } : {}) });
-  // One that couldn't be read just now is marked so, as a calendar is.
-  const unread = (r: Releases) => (r.unread ? { unread: true } : {});
+  // One that couldn't be read, or hadn't answered, is marked so, as a
+  // calendar is.
+  const unread = (r: Releases) => (r.unread ? { unread: true } : r.late ? { late: true } : {});
   if (releases.episodes) {
     sources.push({ id: "episodes", kind: "episodes", label: "Episodes", color: SOURCE_COLORS.episodes, ...unread(releases.episodes) });
     add("episodes", "e", releases.episodes.rows.filter((r) => inRange(r.at)).map(release));

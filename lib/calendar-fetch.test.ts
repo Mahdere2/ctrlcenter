@@ -115,3 +115,30 @@ describe("readCalendarDetails (#839)", () => {
     expect(await readCalendarDetails("https://cal.test/gone.ics", FROM, TO)).toBeNull();
   });
 });
+
+// A calendar that's down, or hangs, was asked again on every page view,
+// twelve seconds each when it hung (#839, as a feed's #393).
+describe("a calendar that can't be read", () => {
+  it("isn't asked again for a minute", async () => {
+    vi.useFakeTimers({ now: FROM, toFake: ["Date"] });
+    try {
+      const down = vi.fn(async () => new Response("Not found", { status: 404 }));
+      vi.stubGlobal("fetch", down);
+      const url = "https://cal.test/down-for-a-while.ics";
+      expect(await readCalendarDetails(url, FROM, TO)).toBeNull();
+      const asked = down.mock.calls.length;
+      expect(asked).toBeGreaterThan(0);
+      vi.setSystemTime(FROM + 59_000);
+      expect(await readCalendarDetails(url, FROM, TO)).toBeNull();
+      expect(down.mock.calls.length).toBe(asked);
+      // A minute on, it's tried again, and read once it answers.
+      const up = vi.fn(async () => new Response(ICS, { status: 200 }));
+      vi.stubGlobal("fetch", up);
+      vi.setSystemTime(FROM + 61_000);
+      expect((await readCalendarDetails(url, FROM, TO))?.events.map((e) => e.summary)).toEqual(["Private meeting"]);
+      expect(up).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

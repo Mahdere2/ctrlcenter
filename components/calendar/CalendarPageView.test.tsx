@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CALENDAR_MEMORY_KEY, addDays, type CalendarEntry, type CalendarPageData, type CalendarSource } from "@/lib/calendar-page";
 
 // The calendar page (#839): today's header, the three views, the sources'
 // chips, an entry's details, and what an admin with no calendar is offered.
 vi.mock("@/components/PrefsProvider", () => ({ useLocalePrefs: () => ({ timezone: "UTC", units: "imperial", zoneTag: "" }) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const { default: CalendarPageView } = await import("./CalendarPageView");
 
 const TODAY = "2026-12-17";
@@ -267,6 +268,34 @@ describe("the sources' chips (#839)", () => {
     render(<CalendarPageView data={page({ sources: [{ ...SOURCES[1], unread: true }], entries: [] })} admin={false} />);
     expect(screen.queryByRole("group", { name: "Show on the calendar" })).toBeNull();
     expect(screen.getByRole("status").textContent).toBe("Family couldn't be read just now.");
+  });
+
+  it("says one that's still loading, and draws the page again to show it, a few times at most", () => {
+    vi.useFakeTimers();
+    try {
+      router.refresh.mockClear();
+      const late = page({ sources: [SOURCES[0], { ...SOURCES[1], late: true }] });
+      const { rerender } = render(<CalendarPageView data={late} admin={false} />);
+      expect(within(screen.getByRole("group", { name: "Show on the calendar" })).getByRole("button", { name: /Family/ }).textContent).toContain("loading…");
+      expect(router.refresh).not.toHaveBeenCalled();
+      for (let i = 1; i <= 6; i++) {
+        act(() => vi.advanceTimersByTime(3_000));
+        // Each draw is the server's new page, still late.
+        rerender(<CalendarPageView data={{ ...late, now: late.now + i }} admin={false} />);
+      }
+      expect(router.refresh).toHaveBeenCalledTimes(4);
+      cleanup();
+      router.refresh.mockClear();
+      render(<CalendarPageView data={page({ sources: [{ ...SOURCES[1], late: true }], entries: [] })} admin={false} />);
+      expect(screen.getByRole("status").textContent).toBe("Family is still loading.");
+      cleanup();
+      router.refresh.mockClear();
+      render(<CalendarPageView data={page()} admin={false} />);
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(router.refresh).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

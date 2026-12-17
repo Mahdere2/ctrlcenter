@@ -15,6 +15,7 @@ import {
 import { readCapped, fetchWithTimeout } from "./fetch-body";
 import { log, hostOf, errorReason } from "./log";
 import { resolveSecret, withoutEnvSecrets } from "./secrets";
+import { globalSingleton } from "./singleton";
 import { swrCache } from "./swr-cache";
 
 const CAL_TIMEOUT_MS = 6000;
@@ -31,6 +32,14 @@ const CAL_MAX_BYTES = 5 * 1024 * 1024;
 // With what the feed calls itself, for the calendar page (#839).
 type ParsedCalendar = { events: CalendarEvent[]; name: string };
 const calendars = swrCache<ParsedCalendar>("calendar", CAL_CACHE_TTL_MS);
+// When a calendar's cold read fails, the next one doesn't fetch it again
+// for a minute, as a feed's (lib/feed.ts, #393): one that's down, or that
+// hangs until both its attempts time out, twelve seconds, costs one try a
+// minute instead of one per page view (#839). Only the cold path looks
+// here; one with a read cached refreshes behind it anyway. Keyed as the
+// cache is, so a calendar with other credentials is its own.
+const CAL_FAILURE_TTL_MS = 60_000;
+const calendarFailures = globalSingleton("__ctrlcenterCalendarFailures", () => new Map<string, number>());
 
 export type CalendarAuth = { username?: string; password?: string };
 
@@ -124,9 +133,19 @@ async function readParsed(
   // Only a successful ICS parse replaces the entry; a failure (undefined)
   // keeps serving the last good one.
   const headers = calendarHeaders(auth);
-  const parsed = await calendars.get(cacheKey(target, headers), async () => {
+  const key = cacheKey(target, headers);
+  if (!calendars.peek(key)) {
+    const failedAt = calendarFailures.get(key);
+    if (failedAt !== undefined && Date.now() - failedAt < CAL_FAILURE_TTL_MS) return null;
+  }
+  const parsed = await calendars.get(key, async () => {
     const { text } = await requestIcs(target, headers);
-    return text ? { events: parseICS(text), name: calendarName(text) } : undefined;
+    if (!text) {
+      calendarFailures.set(key, Date.now());
+      return undefined;
+    }
+    calendarFailures.delete(key);
+    return { events: parseICS(text), name: calendarName(text) };
   });
   return parsed ?? null;
 }
