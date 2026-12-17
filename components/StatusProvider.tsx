@@ -8,12 +8,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { downLongest, inPlainWords, isOutage, statusMessage, type AppStatus, type StatusResponse } from "@/lib/status";
+import { downSince, inPlainWords, isOutage, statusSummary, wordsText, type AppStatus, type StatusResponse } from "@/lib/status";
 import { activeIncidents } from "@/lib/status-announcements";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { useNow } from "./useNow";
 import { useViewerZone } from "./PrefsProvider";
-import { downSinceLine } from "./StatusTimeline";
+import { TONE_DOT, downSinceLine } from "./StatusTimeline";
 import { usePolling } from "./usePolling";
 
 const StatusContext = createContext<Map<string, AppStatus> | null>(null);
@@ -171,23 +171,21 @@ export function StatusSummary({
   const monitored = apps.filter((a) => statuses.has(a.id));
   if (monitored.length === 0) return null;
   const downApps = monitored.filter((a) => isOutage(statuses.get(a.id)!));
-  const downNames = downApps.map((a) => a.name);
   // Since when, in the Status page's words (#819): "Old NAS is down" said
   // nothing of it here, though the same poll brings it.
   const since = downSinceLine(
-    downLongest(downApps.map((a) => ({ name: a.name, downSince: statuses.get(a.id)!.downSince }))),
+    downSince(downApps.map((a) => ({ name: a.name, downSince: statuses.get(a.id)!.downSince }))),
     now,
     timezone,
     zoneTag
   );
-  const maintenanceNames = monitored
-    .filter((a) => statuses.get(a.id)!.maintenance)
-    .map((a) => a.name);
-  const allUp = downNames.length === 0;
-  const message = statusMessage(downNames, monitored.length, maintenanceNames, incidents);
-  // An incident in force is no "all clear" (#767): amber, and no pulse.
-  const incident = allUp && incidents.length > 0;
-
+  // What it says, as the wall's ring and the Status page say it
+  // (statusSummary): a warning as one, and everything down as that.
+  const summary = statusSummary(
+    monitored.map((a) => ({ name: a.name, status: statuses.get(a.id)! })),
+    incidents
+  );
+  const message = wordsText(summary.forms[0]);
   return (
     <SiteLink
       href="/status"
@@ -202,14 +200,12 @@ export function StatusSummary({
         className={`relative flex h-2.5 w-2.5 ${variant === "row" ? "@max-[16rem]:mr-2 @max-[16rem]:inline-flex @max-[16rem]:align-[0.05em]" : ""}`}
         aria-hidden
       >
-        {allUp && !incident && !maintenanceNames.length && (
+        {/* Only all's well pulses: an incident in force is no "all
+            clear" (#767), nor is a warning. */}
+        {summary.tone === "up" && (
           <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-status-up/60" />
         )}
-        <span
-          className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
-            !allUp ? "bg-status-down" : incident ? "bg-status-warning-mark" : maintenanceNames.length ? "bg-status-info" : "bg-status-up"
-          }`}
-        />
+        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${TONE_DOT[summary.tone]}`} />
       </span>
       {/* The words, with since when after them, wrap as one line of text. */}
       <span className="min-w-0">
@@ -221,7 +217,9 @@ export function StatusSummary({
           readout. Hidden on the narrowest widths — the combo card is the
           app's most fragile responsive surface (#78/#105/#154), and there
           the whole row already serves as the tap target. */}
-      <span className="ml-auto hidden text-xs text-ink-40 transition-colors group-hover:text-ink-75 group-focus-visible:text-ink-75 sm:inline">
+      {/* On one line, not a word a line beside long words (#819's second
+          try-out: "Uptime / & / outages" on a narrow header card). */}
+      <span className="ml-auto hidden text-xs whitespace-nowrap text-ink-40 transition-colors group-hover:text-ink-75 group-focus-visible:text-ink-75 sm:inline">
         Uptime & outages
       </span>
     </SiteLink>

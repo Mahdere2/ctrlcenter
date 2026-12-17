@@ -17,8 +17,14 @@ vi.mock("./PrefsProvider", () => ({
   useFavorites: () => ({ favorites: prefs.favorites, loaded: prefs.loaded }),
   useMyDashboard: () => ({ hiddenApps: prefs.hidden }),
 }));
-const statuses = vi.hoisted(() => ({ map: new Map<string, AppStatus>(), incidents: [] as string[] }));
-vi.mock("./StatusProvider", () => ({ useStatuses: () => statuses.map, useActiveIncidents: () => statuses.incidents }));
+const statuses = vi.hoisted(() => ({ map: new Map<string, AppStatus>(), incidents: [] as string[], health: { at: null as number | null, failing: false } }));
+vi.mock("./StatusProvider", () => ({
+  POLL_MS: 60_000,
+  useStatuses: () => statuses.map,
+  useActiveIncidents: () => statuses.incidents,
+  // Answered a moment ago, unless a test says otherwise.
+  useStatusHealth: () => ({ ...statuses.health, at: statuses.health.at ?? Date.now() }),
+}));
 vi.mock("./usePolling", () => ({ usePolling: () => {} }));
 vi.mock("./Icon", () => ({ default: () => null }));
 

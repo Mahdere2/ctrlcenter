@@ -148,9 +148,15 @@ here.
   and a screen reader hears how many of how many ("1 of 17 apps down").
   (#819)
 - **The Status page's summary and a board's status line say since when**
-  something is down, "Down since Dec 17, 6:17 AM, for 2h 3m", where only
-  the app's own page said it. With several down, they name the one down
-  longest: "Old NAS has been down longest: since …". (#819)
+  something is down, where only the app's own page said it: "Old NAS is
+  down · since 6:17 AM, for 2h 3m", the day or the date for an outage
+  that began before today. With several down, they name the one down
+  longest ("Old NAS the longest, since …"), or say it of them all where
+  they went down together. They say what's down as the wall screen does,
+  in the same words: an app with a warning by an amber dot ("Grafana
+  needs a look", where they said "All systems operational"), everything
+  down as "Everything is down", and a long list as its first name and
+  how many more. (#819)
 - **Deluge's errored torrents are amber**, worth a look, as qBittorrent's
   are, rather than red. (#1131)
 - **A blocked port says what it means, and what to change where you can**: the

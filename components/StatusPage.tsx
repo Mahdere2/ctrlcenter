@@ -16,11 +16,13 @@ import {
   downDuration,
   downSinceLine,
   instantLabel,
+  TONE_DOT,
 } from "./StatusTimeline";
 import {
-  downLongest,
+  downSince,
   isOutage,  summarize,
-  statusMessage,
+  statusSummary,
+  wordsText,
   formatSince,
   STATUS_RANGES,
   STATUS_RANGE_MS,
@@ -110,7 +112,7 @@ export default function StatusPage({
   // Ticks the "checked Xs ago" read between polls; never behind the last check.
   const now = Math.max(useNow(10_000), checkedAt ?? 0);
 
-  const { total, allUp } = summarize(
+  const { total } = summarize(
     apps.flatMap((a) => {
       const s = statuses.get(a.id);
       return s ? [s] : [];
@@ -120,13 +122,10 @@ export default function StatusPage({
     const s = statuses.get(a.id);
     return s && isOutage(s);
   });
-  const downNames = downApps.map((a) => a.name);
-  const maintenanceNames = apps.filter((a) => statuses.get(a.id)?.maintenance).map((a) => a.name);
   // Since when, in the summary itself (#819: "Old NAS is down" said since
-  // when only on its own page, a tap further), as the poller marked it:
-  // with several down, of the one down longest, by name.
+  // when only on its own page, a tap further), as the poller marked it.
   const since = downSinceLine(
-    downLongest(downApps.map((a) => ({ name: a.name, downSince: statuses.get(a.id)?.downSince }))),
+    downSince(downApps.map((a) => ({ name: a.name, downSince: statuses.get(a.id)?.downSince }))),
     now,
     timezone,
     zoneTag
@@ -134,6 +133,15 @@ export default function StatusPage({
   // An incident in force is the headline while nothing shown is down (#767).
   const incidents = activeIncidents(announcements, now);
   const polled = checkedAt !== null && total > 0;
+  // What the summary says, as the wall's ring and a board's status line do
+  // (statusSummary): the first way of saying it that fits.
+  const summary = statusSummary(
+    apps.flatMap((a) => {
+      const s = statuses.get(a.id);
+      return s ? [{ name: a.name, status: s }] : [];
+    }),
+    incidents
+  );
   const fmtPct = (u: number | null) => (u == null ? "—" : `${u.toFixed(1)}%`);
   const rangeLabel = STATUS_RANGES.find((r) => r.key === range)!.label;
   // The selected range's window length, used to judge whether an app's history
@@ -148,32 +156,21 @@ export default function StatusPage({
         <div className="flex items-center gap-3">
           <span
             // Round however the message wraps on a narrow phone (#645).
-            className={`h-3 w-3 shrink-0 rounded-full ${
-              !polled
-                ? "bg-fg/25"
-                : !allUp
-                  ? "bg-status-down"
-                  : incidents.length
-                    ? "bg-status-warning-mark"
-                    : maintenanceNames.length
-                    ? "bg-status-info"
-                    : "bg-status-up"
-            }`}
+            className={`h-3 w-3 shrink-0 rounded-full ${TONE_DOT[polled ? summary.tone : "checking"]}`}
             aria-hidden
           />
           <div>
-            <p className="font-semibold text-ink-90">
-              {statusMessage(downNames, total, maintenanceNames, incidents)}
-            </p>
+            <p className="font-semibold text-ink-90">{wordsText(summary.forms[0])}</p>
             {checkedAt !== null && (
               <p className="text-xs text-ink-60">
                 {since && (
                   <>
-                    {since}
+                    {since.charAt(0).toUpperCase() + since.slice(1)}
                     {" · "}
                   </>
                 )}
-                Updated {relativeTime(checkedAt, now)}
+                {/* On one line, its "ago" with it. */}
+                <span className="whitespace-nowrap">Updated {relativeTime(checkedAt, now)}</span>
               </p>
             )}
           </div>

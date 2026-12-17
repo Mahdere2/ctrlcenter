@@ -156,7 +156,7 @@ describe("the status page's summary", () => {
       return Response.json(body);
     });
     render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} />);
-    expect((await screen.findByText(/^Down since/)).textContent).toMatch(/^Down since .+, for 2h 3m · Updated/);
+    expect((await screen.findByText(/^Since/)).textContent).toMatch(/^Since .+, for\u00a02h\u00a03m · Updated/);
   });
 
   // The review of #819: "The first down since" was chosen by counting every
@@ -177,6 +177,6 @@ describe("the status page's summary", () => {
     });
     render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} />);
     expect(await screen.findByText("NAS and Misc are down")).toBeTruthy();
-    expect((await screen.findByText(/has been down longest/)).textContent).toMatch(/^NAS has been down longest: since .+, for 5h 1m · Updated/);
+    expect((await screen.findByText(/the longest/)).textContent).toMatch(/^NAS the longest, since .+, for\u00a05h\u00a01m · Updated/);
   });
 });
