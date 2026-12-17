@@ -176,8 +176,9 @@ export type ProxmoxSnapshot = {
   storageCount: number;
   // The backup tasks that ended in the last PROXMOX_BACKUP_HOURS: every
   // one that failed (the first PROXMOX_BACKUP_CAP), then the newest of the
-  // rest.
+  // rest; and how many there were in all.
   backups: ProxmoxBackup[];
+  backupCount: number;
   // When that window began, as it was read.
   backupsFrom: number;
   // The nodes not read whole: their answer reached the most asked of one
@@ -197,6 +198,10 @@ export type ProxmoxDetail = ProxmoxSnapshot & {
   // The tasks other than backups that failed in the last
   // PROXMOX_TASK_DAYS days, newest first, from the nodes that answered.
   failedTasks: ProxmoxTask[];
+  // How many there were in all, the first PROXMOX_TASK_CAP listed; at
+  // least that where a node listed as many as it was asked for.
+  failedTaskCount: number;
+  failedTasksCut?: true;
   // Each node's Proxmox VE version, where it answered.
   versions: Record<string, string>;
 };
@@ -583,7 +588,7 @@ export function mapProxmoxBackups(
   byNode: readonly { node: string; tasks: unknown }[],
   names: ReadonlyMap<number, string>,
   from: number
-): { backups: ProxmoxBackup[]; cut: string[] } {
+): { backups: ProxmoxBackup[]; cut: string[]; total: number } {
   const all: ProxmoxBackup[] = [];
   for (const { node, tasks } of byNode) {
     for (const t of listOf(tasks)) {
@@ -613,6 +618,7 @@ export function mapProxmoxBackups(
   return {
     backups: [...failed.slice(0, PROXMOX_BACKUP_CAP), ...rest.slice(0, PROXMOX_BACKUP_SHOWN)],
     cut: [...new Set(failed.slice(PROXMOX_BACKUP_CAP).map((b) => b.node))],
+    total: all.length,
   };
 }
 
@@ -644,7 +650,12 @@ export function cutIntoDay(tasks: unknown, from: number): boolean {
 // first, but the backups that ended since `from`: those are listed apart,
 // so they're left out before the cap. A backup that failed before then is
 // here, for information. One that ended with warnings alone isn't one.
-export function mapProxmoxTasks(byNode: readonly { node: string; tasks: unknown }[], names: ReadonlyMap<number, string>, from: number): ProxmoxTask[] {
+export function mapProxmoxTasks(
+  byNode: readonly { node: string; tasks: unknown }[],
+  names: ReadonlyMap<number, string>,
+  from: number,
+  cap = PROXMOX_TASK_CAP
+): ProxmoxTask[] {
   const out: ProxmoxTask[] = [];
   for (const { node, tasks } of byNode) {
     for (const t of listOf(tasks)) {
@@ -664,7 +675,7 @@ export function mapProxmoxTasks(byNode: readonly { node: string; tasks: unknown 
       });
     }
   }
-  return out.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, PROXMOX_TASK_CAP);
+  return out.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, cap);
 }
 
 // --- The reads ---
@@ -701,7 +712,7 @@ async function readAll(cfg: ProxmoxConfig): Promise<Read> {
     asked.map((node) => settle(get(cfg, "backups", { node, query: { typefilter: "vzdump", since, limit: PROXMOX_BACKUP_LIMIT } })))
   );
   const read = asked.flatMap((node, i) => (backupsR[i].status === "fulfilled" ? [{ node, tasks: backupsR[i].value }] : []));
-  const { backups, cut } = mapProxmoxBackups(read, names, backupsFrom);
+  const { backups, cut, total: backupCount } = mapProxmoxBackups(read, names, backupsFrom);
   const backupsCut = [...new Set([...read.filter((r) => cutIntoDay(r.tasks, backupsFrom)).map((r) => r.node), ...cut])];
 
   const unread: string[] = [];
@@ -744,6 +755,7 @@ async function readAll(cfg: ProxmoxConfig): Promise<Read> {
     storages,
     storageCount: count,
     backups,
+    backupCount,
     backupsFrom,
     ...(backupsCut.length > 0 ? { backupsCut } : {}),
     ...(unread.length > 0 ? { unread } : {}),
@@ -772,7 +784,16 @@ export async function getProxmoxDetail(cfg: ProxmoxConfig): Promise<ProxmoxDetai
     const v = r.status === "fulfilled" && r.value && typeof r.value === "object" ? text((r.value as Record<string, unknown>).version, 40) : "";
     if (v) versions[node] = v;
   }
-  return { ...snapshot, guestList: sortGuests(guests), failedTasks: mapProxmoxTasks(failed, names, backupsFrom), versions };
+  const allFailed = mapProxmoxTasks(failed, names, backupsFrom, Infinity);
+  return {
+    ...snapshot,
+    guestList: sortGuests(guests),
+    failedTasks: allFailed.slice(0, PROXMOX_TASK_CAP),
+    failedTaskCount: allFailed.length,
+    // A node that listed as many as it was asked for may have more.
+    ...(failed.some((f) => Array.isArray(f.tasks) && f.tasks.length >= PROXMOX_TASK_LIMIT) ? { failedTasksCut: true } : {}),
+    versions,
+  };
 }
 
 // "3 of 3 nodes online": how many of the nodes are, as the card and Test

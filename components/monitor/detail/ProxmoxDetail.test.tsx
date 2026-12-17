@@ -43,6 +43,7 @@ const data = (over: Partial<ProxmoxDetailData> = {}): ProxmoxDetailData => ({
   ],
   storageCount: 3,
   backupsFrom: 0,
+  backupCount: 3,
   backups: [
     { key: "pve2/UPID:a", node: "pve2", vmid: null, guest: null, startedAt: null, at: null, outcome: "failed", status: "job errors" },
     { key: "pve1/UPID:b", node: "pve1", vmid: 100, guest: "home-assistant", startedAt: null, at: null, outcome: "ok", status: "OK" },
@@ -52,6 +53,7 @@ const data = (over: Partial<ProxmoxDetailData> = {}): ProxmoxDetailData => ({
   failedTasks: [
     { upid: "u2", node: "pve1", type: "qmstart", id: "102", guest: "windows-11", status: "start failed: QEMU exited with code 1", user: "root@pam", at: null },
   ],
+  failedTaskCount: 1,
   versions: { pve1: "9.1.4", pve2: "9.0.11" },
   ...over,
 });
@@ -125,6 +127,47 @@ describe("ProxmoxDetail (#651)", () => {
     expect(guests.getAllByRole("listitem")).toHaveLength(25);
     await userEvent.click(guests.getByRole("button", { name: "Show all 40" }));
     expect(guests.getAllByRole("listitem")).toHaveLength(40);
+  });
+
+  // #651's try-out: "Backups 50 / Show all 50" with 60, "Failed tasks 50"
+  // with 70, and "The first 200 of 320" whose button said "Show all 200".
+  it("says what's listed out of how many, and names the button for what it shows", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const backup = (i: number) => ({ key: `pve1/${i}/UPID:${i}`, node: "pve1", vmid: null, guest: null, startedAt: null, at: null, outcome: "ok" as const, status: "OK" });
+    const failedTask = (i: number) => ({ upid: `u${i}`, node: "pve1", type: "qmstart", id: "101", guest: "web", status: "start failed", user: "root@pam", at: null });
+    const many = Array.from({ length: 200 }, (_, i) => guest(100 + i, `vm-${i}`));
+    mount(
+      data({
+        backups: Array.from({ length: 50 }, (_, i) => backup(i)),
+        backupCount: 60,
+        failedTasks: Array.from({ length: 50 }, (_, i) => failedTask(i)),
+        failedTaskCount: 70,
+        guestList: many,
+        guests: { running: 320, total: 320, vms: 320, vmsRunning: 320, containers: 0, containersRunning: 0, templates: 0 },
+      })
+    );
+    const backups = within(section("Backups"));
+    expect(backups.getByText("60")).toBeTruthy();
+    expect(backups.getByText(/50 of 60 are listed: every one that failed, and the newest of the rest\./)).toBeTruthy();
+    expect(backups.getByRole("button", { name: "Show 50 of 60" })).toBeTruthy();
+    const tasks = within(section("Failed tasks"));
+    expect(tasks.getByText("70")).toBeTruthy();
+    expect(tasks.getByText(/The newest 50 of 70 are listed\./)).toBeTruthy();
+    expect(tasks.getByRole("button", { name: "Show 50 of 70" })).toBeTruthy();
+    const guests = within(section("VMs and containers"));
+    expect(guests.getByText(/The first 200 of 320 are listed/)).toBeTruthy();
+    await userEvent.click(guests.getByRole("button", { name: "Show 200 of 320" }));
+    expect(guests.getAllByRole("listitem")).toHaveLength(200);
+  });
+
+  // #651's try-out: an old backup among the failed tasks read just "Backup".
+  it("names an older failed backup's guest or node, as the day's are", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const old = (id: string, guestName: string | null) => ({ upid: `u${id}`, node: "pve2", type: "vzdump", id, guest: guestName, status: "job errors", user: "root@pam", at: null });
+    mount(data({ failedTasks: [old("", null), old("104", "windows-11")], failedTaskCount: 2 }));
+    const tasks = within(section("Failed tasks"));
+    expect(tasks.getByText("Backup on pve2")).toBeTruthy();
+    expect(tasks.getByText("Backup of windows-11 (104) on pve2")).toBeTruthy();
   });
 
   it("says what the token can't read, rather than none", () => {

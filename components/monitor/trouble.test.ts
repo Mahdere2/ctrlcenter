@@ -120,6 +120,7 @@ describe("Proxmox VE's backups not all read", () => {
         storageCount: 0,
         backups: [],
         backupsFrom: 0,
+        backupCount: 0,
         ...over,
       },
     }) as MonitorEntry;

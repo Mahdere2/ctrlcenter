@@ -187,24 +187,28 @@ function BackupRow({ backup: b, now }: { backup: ProxmoxBackup; now: number | nu
 function TaskRow({ task: t, now }: { task: ProxmoxTask; now: number | null }) {
   const what = TASK_WORDS[t.type] ?? t.type;
   const of = t.guest ? `${t.guest} (${t.id})` : t.id;
+  // A backup named as the day's are: of its guest, or on its node.
+  const vmid = /^\d+$/.test(t.id) ? Number(t.id) : null;
+  const name = t.type === "vzdump" ? `Backup ${backupOf({ vmid, guest: t.guest, node: t.node })}` : of ? `${what}: ${of}` : what;
   return (
     <Row
       // For information: it colours nothing, as what failed may have been
       // done since.
       leading={<GlyphBubble name="error" tone="muted" />}
-      primary={of ? `${what}: ${of}` : what}
+      primary={name}
       secondary={facts([t.node, t.at !== null && now !== null && since(t.at, now), t.user, t.status])}
     />
   );
 }
 
-// A list's first rows, and "Show all" for the rest.
-function Shown<T>({ items, first, render }: { items: readonly T[]; first: number; render: (item: T) => React.ReactNode }) {
+// A list's first rows, and the rest of those listed on asking. `of`: how
+// many there are, where fewer are listed, for the button to say.
+function Shown<T>({ items, first, of, render }: { items: readonly T[]; first: number; of?: number; render: (item: T) => React.ReactNode }) {
   const [all, setAll] = useState(false);
   return (
     <>
       <List>{(all ? items : items.slice(0, first)).map(render)}</List>
-      {items.length > first && <MoreButton expanded={all} total={items.length} onToggle={() => setAll((v) => !v)} />}
+      {items.length > first && <MoreButton expanded={all} total={items.length} of={of} onToggle={() => setAll((v) => !v)} />}
     </>
   );
 }
@@ -377,13 +381,17 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Section
           title="Backups"
-          count={tasksRefused ? undefined : data.backups.length}
+          count={tasksRefused ? undefined : data.backupCount}
           description={
             tasksRefused
               ? undefined
               : `Each backup task of the last day, the failed first. A failure counts for a day: one that succeeds later doesn't clear it, as Proxmox VE doesn't say it was the same job.${
                   cut.length > 0
                     ? ` Not all of ${cut.join(", ")}'s could be read: CtrlCenter reads up to ${PROXMOX_BACKUP_LIMIT} of a node's in two days${failedBackups.length > 0 ? ", so at least these failed" : ""}.`
+                    : ""
+                }${
+                  data.backups.length < data.backupCount
+                    ? ` ${data.backups.length} of ${data.backupCount.toLocaleString("en-US")} are listed: every one that failed, and the newest of the rest.`
                     : ""
                 }${notRead ? ` ${notRead}` : ""}`
           }
@@ -392,7 +400,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
           {tasksRefused ? (
             <EmptyRow>{tasksRefused}.</EmptyRow>
           ) : data.backups.length > 0 ? (
-            <Shown items={data.backups} first={FIRST.backups} render={(b) => <BackupRow key={b.key} backup={b} now={now} />} />
+            <Shown items={data.backups} first={FIRST.backups} of={data.backupCount} render={(b) => <BackupRow key={b.key} backup={b} now={now} />} />
           ) : (
             <EmptyRow>No backups in the last day{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
           )}
@@ -400,18 +408,22 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
 
         <Section
           title="Failed tasks"
-          count={tasksRefused ? undefined : tasks.length}
+          count={tasksRefused ? undefined : data.failedTaskCount}
           description={
             tasksRefused
               ? undefined
-              : `Tasks that ended in an error in the last ${PROXMOX_TASK_DAYS} days, newest first, backups older than a day among them, for information: what failed may have been done since. The last day's backups are under Backups.`
+              : `Tasks that ended in an error in the last ${PROXMOX_TASK_DAYS} days, newest first, backups older than a day among them, for information: what failed may have been done since. The last day's backups are under Backups.${
+                  tasks.length < data.failedTaskCount || data.failedTasksCut
+                    ? ` The newest ${tasks.length} of ${data.failedTasksCut ? "at least " : ""}${data.failedTaskCount.toLocaleString("en-US")} are listed.`
+                    : ""
+                }`
           }
           flush
         >
           {tasksRefused ? (
             <EmptyRow>{tasksRefused}.</EmptyRow>
           ) : tasks.length > 0 ? (
-            <Shown items={tasks} first={FIRST.tasks} render={(t) => <TaskRow key={t.upid || `${t.node}:${t.at}:${t.type}`} task={t} now={now} />} />
+            <Shown items={tasks} first={FIRST.tasks} of={data.failedTaskCount} render={(t) => <TaskRow key={t.upid || `${t.node}:${t.at}:${t.type}`} task={t} now={now} />} />
           ) : (
             <EmptyRow>None{unreadBackups.length > 0 ? " on the nodes that answered" : ""}.</EmptyRow>
           )}
@@ -467,7 +479,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
           guestsUnread || g.total === 0
             ? undefined
             : `${[`${plural(g.vms, "VM")}, ${plural(g.containers, "container")}`, g.templates > 0 ? `${plural(g.templates, "template")} not counted` : null].filter(Boolean).join("; ")}. ${
-                g.total > guests.length ? `The first ${guests.length} of ${g.total}: ${order}` : capital(order)
+                g.total > guests.length ? `The first ${guests.length} of ${g.total.toLocaleString("en-US")} are listed: ${order}` : capital(order)
               }.`
         }
         flush
@@ -477,7 +489,7 @@ export default function ProxmoxDetail({ data }: { data: ProxmoxDetailData }) {
         ) : guestsUnread ? (
           <EmptyRow>Proxmox VE didn&apos;t list its guests this time.</EmptyRow>
         ) : guests.length > 0 ? (
-          <Shown items={guests} first={FIRST.guests} render={(x) => <GuestRow key={x.id} guest={x} />} />
+          <Shown items={guests} first={FIRST.guests} of={g.total} render={(x) => <GuestRow key={x.id} guest={x} />} />
         ) : (
           <EmptyRow>{g.templates > 0 ? `No VMs or containers yet, only ${plural(g.templates, "template")}.` : "No VMs or containers yet."}</EmptyRow>
         )}

@@ -228,6 +228,7 @@ describe("reading the cluster", () => {
     expect(few.cut).toEqual([]);
     expect(few.backups.filter((b) => b.outcome === "failed")).toHaveLength(1);
     expect(few.backups).toHaveLength(1 + PROXMOX_BACKUP_SHOWN);
+    expect(few.total).toBe(301);
     const many = mapProxmoxBackups(
       [
         { node: "pve1", tasks: Array.from({ length: PROXMOX_BACKUP_CAP }, (_, i) => task("vzdump", "", 2000 + i, "job errors")) },
@@ -311,6 +312,7 @@ const snap = (over: Partial<ProxmoxSnapshot> = {}): ProxmoxSnapshot => ({
   storageCount: 0,
   backups: [],
   backupsFrom: 0,
+  backupCount: 0,
   ...over,
 });
 
@@ -442,6 +444,10 @@ describe("the sample Proxmox VE", () => {
     expect(d.versions).toEqual({ pve1: "9.1.4", pve2: "9.1.4", pve3: "9.0.11" });
     // The night before's failed backup is among them, for information.
     expect(d.failedTasks.map((t) => t.type)).toEqual(["vzdump", "qmstart", "vzmigrate"]);
+    // How many in all, beside those listed.
+    expect(d.backupCount).toBe(4);
+    expect(d.failedTaskCount).toBe(3);
+    expect(d.failedTasksCut).toBeUndefined();
     expect(d.unread).toBeUndefined();
   });
 

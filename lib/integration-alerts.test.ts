@@ -1173,6 +1173,7 @@ describe("checkIntegrationAlerts, the other types", () => {
         backups: [backup(JOB, "ok", "OK")],
         // The day read began before every task here ended.
         backupsFrom: (ENDED - 3600) * 1000,
+        backupCount: 0,
         ...over,
       });
     const bad: Partial<ProxmoxSnapshot> = {

@@ -412,6 +412,7 @@ describe("Proxmox VE's glance", () => {
       storageCount: 1,
       backups: [],
       backupsFrom: 0,
+      backupCount: 0,
       ...over,
     }) as Parameters<typeof GLANCES.proxmox>[0];
 
