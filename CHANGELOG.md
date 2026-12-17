@@ -14,6 +14,16 @@ here.
 
 ### Added
 
+- **A Media page for the household**, at `/media`: what was added lately
+  on Plex and Jellyfin, with its poster, title and year and where to
+  watch it; this week's episodes from Sonarr; and the films coming from
+  Radarr, with how and when each comes out. On a phone each row scrolls
+  sideways, as a streaming app's do. It's off until you turn it on, on
+  Admin → General, where you choose who sees it (members, or everyone,
+  visitors too) and which integrations feed it. It only reads: there's
+  nothing to press, and it shows no file paths and no server's name or
+  address. Its posters come through CtrlCenter, so nobody's browser
+  reaches your media servers. (#840)
 - **Nine more services, each as a card with its numbers, and alerts for
   the problems it reports**: SABnzbd and NZBGet (the download speed, the
   free space, what's left and the queue, and whether downloads are

@@ -17,7 +17,7 @@ export function GettingAround() {
           button with three lines and your initials opens the menu. The
           menu has two columns: on the left the{" "}
           <strong>Boards</strong> and the <strong>Pages</strong> (status,
-          weather and calendar, when the admin has them on, and Help); on
+          weather, calendar and media, when the admin has them on, and Help); on
           the right what is yours: <strong>My account</strong>,{" "}
           <strong>Customize</strong> on a board,{" "}
           <strong>Edit this dashboard</strong> for an admin, the admin
@@ -472,6 +472,13 @@ export function Pages() {
             in your own time zone. The home &ldquo;Upcoming&rdquo; card links
             here. On a phone the month shows a dot an event in each day, and
             the day you press lists its events under it.
+          </li>
+          <li>
+            <A href="/media">Media</A> shows what&apos;s new to watch and
+            what&apos;s coming: what was added lately on the media servers,
+            with where to watch it, this week&apos;s episodes, and the films
+            on the way. On a phone, swipe a row sideways for more. The admin
+            chooses who sees it.
           </li>
         </ul>
       </Part>

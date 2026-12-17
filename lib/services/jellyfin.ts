@@ -13,6 +13,7 @@ import { globalSingleton } from "../singleton";
 import { log, errorReason } from "../log";
 import { readCappedBytes } from "../fetch-body";
 import { jellyfinStreamMethod, type StreamMethod, type StreamReason } from "../stream-method";
+import type { MediaShelfKind, ShelfItem } from "./shelf";
 
 export type JellyfinConfig = { url: string; apiKey: string };
 
@@ -169,6 +170,41 @@ export function mapJellyfinRecent(raw: unknown): JellyfinRecent[] {
     const series = itemId(i.SeriesId);
     const image = series && str(i.SeriesPrimaryImageTag) ? series : str(i.ImageTags?.Primary) ? id : null;
     return [{ id, title: itemTitle(i), kind: str(i.Type, 20), at: time(i.DateCreated), image }];
+  });
+}
+
+// What was added, for the household's Media page (#840).
+export const JELLYFIN_SHELF_CAP = 24;
+const SHELF_KINDS: Record<string, MediaShelfKind> = { Movie: "movie", Series: "show", Episode: "episode", Season: "season", MusicAlbum: "album" };
+
+export function mapJellyfinShelf(raw: unknown): ShelfItem[] {
+  const list = Array.isArray((raw as { Items?: unknown })?.Items) ? (raw as { Items: RawItem[] }).Items : [];
+  return list.slice(0, JELLYFIN_SHELF_CAP).flatMap((i): ShelfItem[] => {
+    const id = itemId(i?.Id);
+    const kind = SHELF_KINDS[str(i?.Type, 20)];
+    if (!id || !kind) return [];
+    const name = str(i.Name) || "(untitled)";
+    const at = time(i.DateCreated);
+    if (kind === "episode" || kind === "season") {
+      const series = itemId(i.SeriesId);
+      const s = num(i.ParentIndexNumber);
+      const e = num(i.IndexNumber);
+      const code = kind === "episode" && s !== null && e !== null ? `S${pad(s)}E${pad(e)}` : "";
+      const image = series && str(i.SeriesPrimaryImageTag) ? series : str(i.ImageTags?.Primary) ? id : null;
+      return [{ id, kind, name: str(i.SeriesName) || name, year: null, detail: [code, name].filter(Boolean).join(" · "), at, image }];
+    }
+    const year = num(i.ProductionYear);
+    return [
+      {
+        id,
+        kind,
+        name,
+        year: year && year > 1800 ? year : null,
+        detail: kind === "album" ? str(i.AlbumArtist) : "",
+        at,
+        image: str(i.ImageTags?.Primary) ? id : null,
+      },
+    ];
   });
 }
 
@@ -338,15 +374,42 @@ export async function getJellyfinDetail(cfg: JellyfinConfig): Promise<JellyfinDe
   };
 }
 
+// What was added lately, for the Media page (#840): the list the page
+// reads, a longer page of it with the albums too, read once every SLOW_MS
+// a server as the page's is.
+const shelfState = globalSingleton<Map<string, { at: number; value: Promise<unknown> }>>("__ctrlcenterJellyfinShelf", () => new Map());
+export async function getJellyfinShelf(cfg: JellyfinConfig): Promise<ShelfItem[]> {
+  const key = createHash("sha256").update(`${serviceBase(cfg.url)}\n${cfg.apiKey}`).digest("hex");
+  const hit = shelfState.get(key);
+  if (hit && Date.now() - hit.at < SLOW_MS) return mapJellyfinShelf(await hit.value);
+  const value = jellyfinJson<unknown>(
+    cfg,
+    `/Items?SortBy=DateCreated&SortOrder=Descending&Recursive=true&IncludeItemTypes=Movie,Episode,MusicAlbum&Limit=${JELLYFIN_SHELF_CAP}&Fields=DateCreated,ProductionYear&EnableImageTypes=Primary&ImageTypeLimit=1`
+  );
+  const entry = { at: Date.now(), value };
+  shelfState.set(key, entry);
+  value.catch(() => {
+    if (shelfState.get(key) === entry) shelfState.delete(key);
+  });
+  for (const [k, e] of shelfState) if (Date.now() - e.at >= SLOW_MS) shelfState.delete(k);
+  return mapJellyfinShelf(await value);
+}
+
 // An item's poster, for the page's artwork (#545): fetched with the key, so
 // the browser never needs it, and only a raster image is passed on.
 export const JELLYFIN_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 // Read capped as it arrives, and a body not taken is cancelled (#659),
 // rather than read whole before its size was known, or left open.
-export async function jellyfinImage(cfg: JellyfinConfig, item: string): Promise<{ type: string; body: Uint8Array<ArrayBuffer> }> {
+// `size` is the poster's, in pixels: the Monitor page's small one, or the
+// Media page's (#840).
+export async function jellyfinImage(
+  cfg: JellyfinConfig,
+  item: string,
+  size: { width: number; height: number } = { width: 104, height: 156 }
+): Promise<{ type: string; body: Uint8Array<ArrayBuffer> }> {
   if (!ITEM_ID.test(item)) throw new ServiceError("Not an item");
-  const res = await serviceFetch(`${serviceBase(cfg.url)}/Items/${item}/Images/Primary?fillHeight=156&fillWidth=104&quality=85`, {
+  const res = await serviceFetch(`${serviceBase(cfg.url)}/Items/${item}/Images/Primary?fillHeight=${Math.round(size.height)}&fillWidth=${Math.round(size.width)}&quality=85`, {
     headers: headers(cfg),
   });
   const refuse = async (e: unknown): Promise<never> => {

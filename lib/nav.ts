@@ -3,6 +3,7 @@ import { boardName } from "./schema";
 import { resolveLayout } from "./layout";
 import { isMember, visibleTo, type Viewing } from "./visibility";
 import { MY_BOARD_HREF, MY_BOARD_ID, MY_BOARD_NAME } from "./my-board-ids";
+import { canSeeMedia } from "./media-access";
 
 // What navigation is derived from (a SiteConfig, or the public config).
 type NavSource = { settings: Settings; boards: readonly Board[]; widgets: readonly WidgetInstance[] };
@@ -112,6 +113,8 @@ export type NavPages = {
   weather: boolean;
   status: boolean;
   calendar: boolean;
+  // The Media page (#840), for the audience the admin chose.
+  media: boolean;
   // A signed-in member (#423), who gets a Sign out in the menu: an admin
   // signs out from the portal.
   member: boolean;
@@ -133,6 +136,7 @@ export function navPages(source: NavSource, viewer: Viewing | null, start: strin
     // Always there (#839): with no calendar on any board the page still has
     // each date's sun, moon and weather, and the site's own dates.
     calendar: true,
+    media: canSeeMedia(source.settings.media, viewer),
     member: isMember(viewer),
     visitor: viewer === null,
     admin: viewer?.isAdmin === true,

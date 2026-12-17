@@ -322,24 +322,31 @@ For a `custom` engine, set `customUrl` with `%s` where the search goes. `field: 
 
 ### The calendar page
 
-The [calendar page](/guide/pages/) shows the calendars on your boards, your countdowns and your announcements. These add to it.
+The [calendar page](/guide/pages/) shows the calendars on your boards, your countdowns and your announcements, with each date's weather, sun and moon. This adds public holidays to it.
 
 ```yaml title="config.yaml"
 settings:
   calendarPage:
-    holidays: us           # public holidays: au, ca, ie, nz, uk, us or za
-    releases:
-      show: members        # or everyone; off until you set it
-      integrations: [sonarr, radarr]
+    holidays: us           # or au, ca, ie, nz, uk, za
 ```
 
-| Setting | What it does |
-| --- | --- |
-| `holidays` | The country whose public holidays are on the page: `au` (Australia), `ca` (Canada), `ie` (Ireland), `nz` (New Zealand), `uk` (United Kingdom), `us` (United States) or `za` (South Africa). Leave it out for none. They're worked out on your server, with no request. |
-| `releases.show` | Who sees what Sonarr and Radarr have coming: `off`, `members` (anyone signed in) or `everyone` |
-| `releases.integrations` | The `id` of each Sonarr or Radarr [integration](#integrations) that feeds it. One left out is never read for the page. |
+`holidays` is the country whose public holidays are on the page: `au` (Australia), `ca` (Canada), `ie` (Ireland), `nz` (New Zealand), `uk` (United Kingdom), `us` (United States) or `za` (South Africa). Leave it out for none. They're a country's national days off, worked out on your server with no request.
 
-A release is shown as a title and a date. The page never shows a service's name or address, a file's path, or a link into the service.
+What Sonarr and Radarr have coming is on the calendar too, once [the Media page](#the-media-page) is on: for the people `media.who` names, from the Sonarrs and Radarrs in `media.integrations`. There it's a title and a date, with no poster, and nothing that names a server.
+
+### The Media page
+
+```yaml title="config.yaml"
+settings:
+  media:
+    enabled: true
+    who: members         # or everyone, visitors who aren't signed in too
+    integrations: [plex, jellyfin, sonarr, radarr]
+```
+
+The page at `/media` shows the household what was added lately on Plex and Jellyfin, this week's episodes from Sonarr and the films coming from Radarr, with their posters. It's off until `enabled` is `true`. `who` is who else sees it: `members` (everyone signed in, the default) or `everyone`; an admin always does. `integrations` lists the [integrations](#integrations) that feed it, by `id`: only a Plex, Jellyfin, Sonarr or Radarr counts.
+
+It only reads: there's nothing to press, and it shows no file paths and no server's name or address. Its posters come through CtrlCenter, which fetches each one from the integration that listed it, so the browser never reaches the media server. While it's off, or for members and nobody's signed in, the page and its posters answer as if they weren't there.
 
 ### Alerts
 

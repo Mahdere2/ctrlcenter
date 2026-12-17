@@ -11,6 +11,7 @@ import { notifySecurityEvent } from "./security-alerts";
 import type { SessionRecord } from "./sessions";
 import { allowedBeforeTwoFactor } from "./two-factor-gate";
 import { visibleTo } from "./visibility";
+import { mediaForViewer } from "./media-access";
 import { boardApps } from "./schema/apps-bookmarks";
 import { watchSessionAddress } from "./session-watch";
 import { readConfigInternal, stripAuth, stripSecrets } from "./config";
@@ -267,6 +268,9 @@ function publicConfigFor(config: Config, viewer: Viewer | null) {
   return {
     config: {
       ...safe,
+      // The Media page (#840): whether it's this viewer's to open, and
+      // never what feeds it.
+      settings: { ...safe.settings, media: mediaForViewer(safe.settings.media, viewer) },
       apps,
       bookmarks,
       groups: isAdmin ? safe.groups : safe.groups.filter((g) => used.has(g.id)),

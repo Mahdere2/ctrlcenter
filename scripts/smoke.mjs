@@ -102,6 +102,8 @@ const UNIT_SECONDS = {
   phone: 47,
   accounts: 34,
   ambient: 100,
+  // An estimate until a CI run times it.
+  media: 30,
   "public-light": 15,
   "public-dark": 15,
   "setup-upgrade": 7,
@@ -277,6 +279,7 @@ function chromiumUnits(run) {
     ["accounts", () => accountsPhase(run)],
     ["phone", () => phonePhase(run)],
     ["ambient", () => ambientPhase(run)],
+    ["media", () => mediaPhase(run)],
     ["status", () => statusPhase(run)],
     ["setup-upgrade", async () => {
       await setupPhase(run);
@@ -3518,6 +3521,102 @@ async function phonePhase(run) {
     failures.push(`phone: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
     for (const id of [MEMBER.id, "smoke-phone-invited"]) await api("delete", `/api/accounts/${id}`).catch(() => {});
+    await admin.close();
+  }
+}
+
+// The household's Media page (#840). Off, it isn't there for anyone but an
+// admin, and nor is any poster; set to members, a visitor gets neither
+// while a member gets both; set to everyone, a visitor gets the page, with
+// no server's address, name or path in it. Each page is audited, on a
+// phone too, where its rows scroll sideways and the page doesn't. The
+// setting and the member are put back as they were.
+async function mediaPhase(run) {
+  const MEMBER = { id: "smoke-media", name: "Smoke Media", password: "smoke-media-password" };
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await signIn(admin);
+  const api = (method, pathname, data) => admin.request[method](`${base}${pathname}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
+  const say = (what) => {
+    throw new Error(what);
+  };
+  const set = async (media) => {
+    const res = await api("put", "/api/settings", { media });
+    if (!res.ok()) say(`setting the Media page failed: HTTP ${res.status()}`);
+  };
+  const status = async (pathname, ctx) => (ctx ? (await ctx.request.get(`${base}${pathname}`, { maxRedirects: 0 })).status() : (await fetch(`${base}${pathname}`, { redirect: "manual" })).status);
+  const posters = (html) => [...new Set([...html.matchAll(/\/api\/media\/poster\/[0-9a-f]{32}/g)].map((m) => m[0]))];
+  const feeds = ["plex", "jellyfin", "sonarr", "radarr"];
+  try {
+    // Off, as a fresh install has it.
+    if ((await status("/media")) !== 404) say("/media is there for a visitor while it's off");
+    await run(admin, "/media", "media-off-admin", async (page) => {
+      await page.getByText("The Media page is off").waitFor({ timeout: 10_000 });
+    });
+
+    // For members: a member sees it, posters and all; a visitor neither.
+    await set({ enabled: true, who: "members", integrations: feeds });
+    const made = await api("post", "/api/accounts", { ...MEMBER, mustChangePassword: false });
+    if (!made.ok()) say(`adding the member failed: HTTP ${made.status()}`);
+    const member = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await signInAs(member, MEMBER.id, MEMBER.password, welcomeOrHome(MEMBER.id));
+    const html = await (await member.request.get(`${base}/media`)).text();
+    const found = posters(html);
+    if (found.length < 5) say(`the member's page has ${found.length} posters`);
+    if ((await status("/media")) !== 404) say("/media is there for a visitor while it's for members");
+    if ((await status(found[0])) !== 404) say("a poster is there for a visitor while the page is for members");
+    if ((await status(found[0], member)) !== 200) say("a poster isn't there for a member");
+    await member.close();
+    for (const scheme of ["light", "dark"]) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      await signInAs(ctx, MEMBER.id, MEMBER.password, welcomeOrHome(MEMBER.id));
+      await run(ctx, "/media", `media-member-${scheme}`, async (page) => {
+        await page.locator("[data-media-card]").first().waitFor({ timeout: 10_000 });
+        // Every poster on show came: none fell back to its letter.
+        await page.waitForFunction(() => [...document.querySelectorAll("[data-media-card] img")].every((i) => i.complete), null, { timeout: 15_000 });
+        const broken = await page.locator("[data-media-card] img").evaluateAll((els) => els.filter((i) => i.naturalWidth === 0).length);
+        const shown = await page.locator("[data-media-card] img").count();
+        if (shown < 5 || broken > 0) failures.push(`/media (${scheme}): ${shown} posters, ${broken} of them broken`);
+        // And the menu offers it.
+        await page.locator("[data-site-menu]:visible").first().click();
+        // By its address: the smoke's boards have a Media board too.
+        await page.getByRole("navigation", { name: "Site menu" }).locator('a[href="/media"]').waitFor({ timeout: 5_000 });
+        await page.keyboard.press("Escape");
+      });
+      await ctx.close();
+    }
+
+    // For everyone: a visitor sees it too, on a phone as well, with nothing
+    // of the servers' in it.
+    await set({ enabled: true, who: "everyone", integrations: feeds });
+    const open = await (await fetch(`${base}/media`)).text();
+    const leaks = [fakeServices?.base, fakeServices?.base.replace("http://", ""), "plex-box", "media-box", "/library/metadata", "MediaCover", "/Items/", "X-Plex-Token", "fake-api-key"].filter((l) => l && open.includes(l));
+    if (leaks.length) say(`the visitor's page carries ${leaks.join(", ")}`);
+    if ((await status(posters(open)[0])) !== 200) say("a poster isn't there for a visitor while the page is for everyone");
+    for (const scheme of ["light", "dark"]) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      await run(ctx, "/media", `media-visitor-${scheme}`);
+      await ctx.close();
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+      await run(phone, "/media", `phone-media-visitor-${scheme}`, async (page) => {
+        const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (spill > 0) failures.push(`/media at 390px: the page scrolls ${spill}px sideways`);
+        const row = await page.locator('[data-media-row="added"]').evaluate((el) => ({ scroll: el.scrollWidth - el.clientWidth, tab: el.tabIndex }));
+        if (row.scroll <= 0) failures.push("/media at 390px: the row of what was added doesn't scroll sideways");
+        if (row.tab !== 0) failures.push("/media at 390px: a row that scrolls can't be reached from the keyboard");
+      });
+      await phone.close();
+    }
+
+    // Off again: gone for everyone but the admin, posters too.
+    await set({ enabled: false });
+    if ((await status("/media")) !== 404) say("/media is still there for a visitor once it's off");
+    if ((await status(posters(open)[0])) !== 404) say("a poster is still there for a visitor once the page is off");
+    console.log("ok    /media: off, it's not there, posters neither; for members, a member's and not a visitor's; for everyone, a visitor's too, with no server's address, name or path, and rows that scroll sideways on a phone");
+  } catch (e) {
+    failures.push(`media: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  } finally {
+    await api("put", "/api/settings", { media: { enabled: false, who: "members", integrations: [] } }).catch(() => {});
+    await api("delete", `/api/accounts/${MEMBER.id}`).catch(() => {});
     await admin.close();
   }
 }
