@@ -4,7 +4,7 @@ import { integrationSchema, mediaSchema, settingsSchema, type Integration } from
 import { canSeeMedia, fetchPoster, forgetMedia, mediaFeeds, mediaForViewer, posterRef, readMediaPage } from "./media";
 import { forgetPlexReadings, mapPlexShelf } from "./services/plex";
 import { mapJellyfinShelf } from "./services/jellyfin";
-import { coverId, mapRadarrComing, mapSonarrComing } from "./services/arr";
+import { mapRadarrComing, mapSonarrComing, posterId } from "./services/arr";
 import { keepMediaFeeds } from "./config/integrations";
 
 // The household's Media page (#840): who sees it, what it shows, and which
@@ -101,15 +101,22 @@ describe("what the services say, as the page shows it", () => {
       ["Shogun", null, "S01E03 · Chapter 3", series],
     ]);
   });
-  it("finds an *arr's own poster by the id in its address, and nothing else", () => {
-    expect(coverId([{ coverType: "banner", url: "/MediaCover/3/banner.jpg" }, { coverType: "poster", url: "/sonarr/MediaCover/12/poster.jpg?lastWrite=1" }])).toBe("12");
-    expect(coverId([{ coverType: "poster", url: "https://image.tmdb.org/t/p/original/x.jpg", remoteUrl: "https://image.tmdb.org/x.jpg" }])).toBeNull();
-    expect(coverId([{ coverType: "poster", url: "/MediaCover/../../x/poster.jpg" }])).toBeNull();
-    expect(coverId("nope")).toBeNull();
+  // As a real Sonarr 4.0.20 and Radarr 6 answer their calendars: images
+  // with only the artwork's address elsewhere, and the *arr's own copy at
+  // /api/v3/mediacover/<the series' or film's id>/poster-250.jpg.
+  it("names an *arr's poster by the series' or film's id, when it lists one", () => {
+    const tvdb = [{ coverType: "banner", remoteUrl: "https://artworks.thetvdb.com/b.jpg" }, { coverType: "poster", remoteUrl: "https://artworks.thetvdb.com/p.jpg" }];
+    expect(posterId(12, tvdb)).toBe("12");
+    expect(posterId(12, [{ coverType: "fanart" }])).toBeNull();
+    expect(posterId("12", tvdb)).toBeNull();
+    expect(posterId(1.5, tvdb)).toBeNull();
+    expect(posterId(-1, tvdb)).toBeNull();
+    expect(posterId(12, "nope")).toBeNull();
   });
   it("lists this week's episodes soonest first, by their series", () => {
     const rows = mapSonarrComing([
-      { id: 2, airDateUtc: "2026-12-20T02:00:00Z", seasonNumber: 1, episodeNumber: 4, title: "Later", series: { title: "Silo", year: 2023, images: [{ coverType: "poster", url: "/MediaCover/9/poster.jpg" }] } },
+      // The shape a real Sonarr 4 answers: the series' id on the episode.
+      { id: 2, seriesId: 9, airDateUtc: "2026-12-20T02:00:00Z", seasonNumber: 1, episodeNumber: 4, title: "Later", series: { id: 9, title: "Silo", year: 2023, images: [{ coverType: "poster", remoteUrl: "https://artworks.thetvdb.com/p.jpg" }] } },
       { id: 1, airDateUtc: "2026-12-18T02:00:00Z", seasonNumber: 2, episodeNumber: 3, title: "Sooner", series: { title: "Andor" } },
     ]);
     expect(rows.map((r) => [r.name, r.detail, r.year, r.image])).toEqual([

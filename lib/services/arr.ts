@@ -692,24 +692,21 @@ export const RADARR_COMING_DAYS = 90;
 // An episode that aired in the last day is still this week's news.
 const COMING_BACK_MS = 86_400_000;
 
-type RawCoverImage = { coverType?: unknown; url?: unknown };
-// The id in the *arr's own address for a poster ("/MediaCover/12/poster.jpg",
-// behind any URL base it has), or null.
-const MEDIA_COVER = /\/MediaCover\/(\d{1,9})\/poster(?:-\d+)?\.(?:jpe?g|png)(?:\?|$)/i;
-export function coverId(images: unknown): string | null {
-  if (!Array.isArray(images)) return null;
-  for (const i of images as RawCoverImage[]) {
-    if (i?.coverType !== "poster" || typeof i.url !== "string") continue;
-    const m = MEDIA_COVER.exec(i.url);
-    if (m) return m[1];
-  }
-  return null;
+// The id the *arr's poster is fetched by (/api/v3/mediacover/<id>/…): the
+// series' or film's own id, when the record lists a poster. The calendar's
+// images carry only the artwork's address elsewhere (TheTVDB, TMDB), never
+// the *arr's own copy, as a real Sonarr 4 and Radarr 6 answer it; that
+// copy is named by the id alone.
+export function posterId(id: unknown, images: unknown): string | null {
+  if (typeof id !== "number" || !Number.isInteger(id) || id < 1 || id > 999_999_999) return null;
+  const listed = Array.isArray(images) && (images as { coverType?: unknown }[]).some((i) => i?.coverType === "poster");
+  return listed ? String(id) : null;
 }
 const yearOf = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 1800 && v < 3000 ? v : null);
 const text = (v: unknown, max = 120) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 export function mapSonarrComing(raw: unknown): ArrComingItem[] {
-  const list = Array.isArray(raw) ? (raw as (RawCalendarEpisode & { id?: unknown; seriesId?: unknown; series?: RawSeries & { year?: unknown; images?: unknown } })[]) : [];
+  const list = Array.isArray(raw) ? (raw as (RawCalendarEpisode & { id?: unknown; seriesId?: unknown; series?: RawSeries & { id?: unknown; year?: unknown; images?: unknown } })[]) : [];
   return list
     .flatMap((e): ArrComingItem[] => {
       if (!e || typeof e !== "object") return [];
@@ -722,7 +719,7 @@ export function mapSonarrComing(raw: unknown): ArrComingItem[] {
           year: yearOf(e.series?.year),
           detail: [code, text(e.title)].filter(Boolean).join(" · "),
           at: toMs(e.airDateUtc),
-          image: coverId(e.series?.images),
+          image: posterId(e.seriesId ?? e.series?.id, e.series?.images),
         },
       ];
     })
@@ -755,7 +752,7 @@ export function mapRadarrComing(raw: unknown, now = Date.now()): ArrComingItem[]
           detail: "",
           at: pick[1],
           release: pick[0],
-          image: coverId(m.images),
+          image: posterId(m.id, m.images),
         },
       ];
     })

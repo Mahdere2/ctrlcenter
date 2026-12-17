@@ -89,9 +89,11 @@ function since(path, records) {
   return records.filter((r) => !(Date.parse(r.date) < from));
 }
 
-// A poster as an *arr lists it: its own copy, by the series' or film's id,
-// which the household's Media page fetches through CtrlCenter (#840).
-const cover = (id) => [{ coverType: "poster", url: `/MediaCover/${id}/poster.jpg?lastWrite=638700000000000000` }];
+// A poster as an *arr's calendar lists it (#840): listed, with no copy of
+// its own named there (a real one names only the artwork's address on
+// TheTVDB or TMDB, left out here so nothing reaches past this machine).
+// The Media page fetches the *arr's own copy by the series' or film's id.
+const cover = () => [{ coverType: "poster" }];
 const SERIES_YEARS = [2022, 2021, 2022, 2024, 2022, 2025, 2023, 2023];
 
 function sonarr(path, now) {
@@ -105,7 +107,7 @@ function sonarr(path, now) {
       seasonNumber: 1 + (i % 3),
       episodeNumber: 2 + i,
       title: `Episode ${2 + i}`,
-      series: { title, titleSlug: slug(title), year: SERIES_YEARS[i], images: cover(10 + i) },
+      series: { id: 10 + i, title, titleSlug: slug(title), year: SERIES_YEARS[i], images: cover() },
     })).filter((e) => !(Date.parse(e.airDateUtc) > end));
   }
   if (path.startsWith("/api/v3/history")) {
@@ -186,7 +188,7 @@ function radarr(path, now) {
       title,
       year,
       tmdbId,
-      images: cover(30 + i),
+      images: cover(),
       inCinemas: iso(now - 90 * DAY + i * DAY),
       digitalRelease: iso(now + (i * 2 + 1) * DAY),
       physicalRelease: iso(now + (i * 3 + 20) * DAY),
