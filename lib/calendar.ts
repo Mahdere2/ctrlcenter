@@ -1,8 +1,9 @@
 // Minimal iCalendar (RFC 5545) reader for the agenda widget. Hand-rolled (no
 // dependency) and deliberately small: it pulls upcoming VEVENTs (summary, start,
-// end, location) from a published .ics feed, and expands a practical subset of
-// recurring events (RRULE: FREQ/INTERVAL/COUNT/UNTIL + weekly BYDAY, honoring
-// EXDATE cancellations and RECURRENCE-ID overrides) over a bounded window so
+// end, location) from a published .ics feed, leaving out cancelled ones, and
+// expands a practical subset of recurring events (RRULE: FREQ/INTERVAL/COUNT/
+// UNTIL + weekly BYDAY, honoring EXDATE cancellations and RECURRENCE-ID
+// overrides, a cancelled one included) over a bounded window so
 // weekly/monthly meetings actually surface. Not yet handled: monthly/yearly
 // BYDAY ordinals (e.g. "2nd Tuesday"), BYMONTHDAY/BYSETPOS, and other rarer
 // RFC 5545 recurrence parts.
@@ -23,6 +24,9 @@ export type CalendarEvent = {
   tzid?: string; // zone the wall-clock time is anchored in, for re-anchoring
   uid?: string;
   recurrenceId?: number; // original start this event overrides, for its `uid`
+  // STATUS:CANCELLED: left out once events are expanded, and, as an
+  // override, takes the occurrence it overrides with it.
+  cancelled?: boolean;
 };
 
 export const DAY_MS = 86_400_000;
@@ -478,6 +482,9 @@ export function expandRecurring(
   const out: CalendarEvent[] = [];
   const budget = { left: EXPAND_BUDGET };
   for (const e of events) {
+    // A cancelled event, or a cancelled series, isn't on; a cancelled
+    // override has already taken its occurrence out, above.
+    if (e.cancelled) continue;
     if (e.rrule) {
       // A series that still fails to expand is dropped on its own: one bad
       // event in a feed used to throw out of every page showing it (#381).
@@ -519,6 +526,7 @@ export function parseICS(text: string): CalendarEvent[] {
           location: cur.location,
         };
         if (cur.description) ev.description = cur.description;
+        if (cur.cancelled) ev.cancelled = true;
         if (cur.rrule) {
           ev.rrule = cur.rrule;
           if (cur.tzid) ev.tzid = cur.tzid;
@@ -541,6 +549,7 @@ export function parseICS(text: string): CalendarEvent[] {
     else if (p.name === "LOCATION") cur.location = unescapeText(p.value) || undefined;
     else if (p.name === "DESCRIPTION") cur.description = descriptionText(p.value) || undefined;
     else if (p.name === "UID") cur.uid = p.value.trim();
+    else if (p.name === "STATUS") cur.cancelled = p.value.trim().toUpperCase() === "CANCELLED";
     else if (p.name === "RRULE") {
       const r = parseRRule(p.value);
       if (r) cur.rrule = r;

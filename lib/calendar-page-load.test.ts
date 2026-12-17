@@ -303,6 +303,14 @@ describe("the calendar page's feeds and who sees them (#839)", () => {
     expect(titles(data)).toContain("Dentist");
   });
 
+  it("leaves out an event its calendar has cancelled", async () => {
+    const feed = "https://cal.example.test/cancelled-token-3.ics";
+    setSite({ widgets: [cal("family", feed)], sections: { home: ["family"] } });
+    const withCancelled = ics("Family", vevent("UID:1", "SUMMARY:Lunch", "STATUS:CANCELLED", "DTSTART:20261218T120000Z"), vevent("UID:2", "SUMMARY:Dentist", "DTSTART:20261218T150000Z"));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(withCancelled)));
+    expect(titles(await loadCalendarPage({ viewer: null }, NOW))).toEqual(["Dentist"]);
+  });
+
   it("marks a calendar that can't be read, and keeps the rest", async () => {
     setSite({ widgets: [cal("family", FAMILY), cal("gone", "https://cal.example.test/gone-token-1.ics")], sections: { home: ["family", "gone"] } });
     stubFetch();
