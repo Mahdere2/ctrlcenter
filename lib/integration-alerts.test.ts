@@ -1162,6 +1162,8 @@ describe("checkIntegrationAlerts, the other types", () => {
     const JOB = "UPID:pve2:1";
     const snap = (at: number, over: Partial<ProxmoxSnapshot> = {}): MonitorEntry =>
       entry<ProxmoxSnapshot>("pve", "proxmox", at, {
+        version: "9.1.4",
+        release: "9.1",
         cluster: { name: "homelab", quorate: true, standalone: false, local: "pve1" },
         nodes: [node("pve1", true), node("pve2", true)],
         guests: { running: 2, total: 3, vms: 2, vmsRunning: 1, containers: 1, containersRunning: 1, templates: 0 },

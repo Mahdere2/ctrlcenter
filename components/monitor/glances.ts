@@ -505,30 +505,30 @@ function proxmoxNodesLine(d: ServiceSnapshotMap["proxmox"]): string {
 }
 
 // A Proxmox VE cluster (#651): the guests running, its lines led by what's
-// wrong when anything is (a red card says why), then the nodes, the CPU and
-// memory in use and the fullest storage. The headline is a count, never the
-// trouble, so a red card's is `calm`: a wall's view doesn't show "14
-// running" in red. Nothing is said of the guests while the token can't
-// read them.
+// wrong when anything is (a red card says why), then what's worth a look,
+// then the nodes, the CPU and memory in use, and how many guests in all
+// with the version, which says it's Proxmox VE whatever it's named. What's
+// wrong that doesn't fit is counted ("and 3 more"). The headline is a
+// count, never the trouble, so a red card's is `calm`: a wall's view
+// doesn't show "14 running" in red. Nothing is said of the guests while
+// the token can't read them.
 function proxmoxGlance(d: ServiceSnapshotMap["proxmox"]): Glance {
   const problems = proxmoxProblemList(d);
   const g = d.guests;
   const unread = d.unread?.includes("guests") === true;
   const use = clusterUse(d.nodes);
-  const fullest = d.storages.find((s) => s.usedRatio !== null);
-  // Amber, after what's red: backups not all read, none seen failed.
-  const unsure = proxmoxBackupsUnsure(d) ? "Not all backups read" : null;
-  const lines = [
+  const lead = [
     ...problems.map((p) => p.line),
-    unsure,
+    // Amber, after what's red: backups not all read, none seen failed.
+    proxmoxBackupsUnsure(d) ? "Not all backups read" : null,
+  ].filter((x): x is string => Boolean(x));
+  const version = d.version ? `Proxmox VE ${d.version}` : "Proxmox VE";
+  const info = [
     proxmoxNodesLine(d),
     use.cpu !== null && use.mem !== null ? `CPU ${Math.round(use.cpu * 100)}% · memory ${Math.round(use.mem * 100)}%` : null,
-    unread ? (d.refused?.guests ? "The token can't read the guests" : "Guests not read") : `${g.running} of ${plural(g.total, "guest")} running`,
-    fullest ? `Fullest storage ${Math.round((fullest.usedRatio ?? 0) * 100)}%` : null,
-  ]
-    .filter((x): x is string => Boolean(x))
-    .map(line)
-    .slice(0, 3);
+    unread ? version : `${plural(g.total, "guest")} · ${version}`,
+  ].filter((x): x is string => Boolean(x));
+  const lines = (lead.length > 3 ? [...lead.slice(0, 2), `and ${lead.length - 2} more`] : [...lead, ...info].slice(0, 3)).map(line);
   return {
     center: unread ? "–" : String(g.running),
     caption: "guests running",
@@ -862,7 +862,7 @@ export const PUBLIC_GLANCES: {
       lines: [
         ...(problems > 0 ? [plural(problems, "problem")] : []),
         proxmoxNodesLine(d),
-        ...(unread ? [] : [`${d.guests.running} of ${plural(d.guests.total, "guest")} running`]),
+        ...(unread ? [] : [`${plural(d.guests.total, "guest")} in all`]),
       ].slice(0, 3),
     };
   },

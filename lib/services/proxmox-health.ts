@@ -85,23 +85,27 @@ export function proxmoxBackupsUnsure(d: Pick<Health, "backups" | "backupsCut" | 
   return `Not all of ${whose(notRead)} backups in the last day could be read`;
 }
 
-export type ProxmoxProblem = { says: string; line: string };
+// What a problem is about: the cluster's own (quorum, a node, a guest under
+// HA), a storage's or a backup's, which each have a tile of their own on
+// the page.
+export type ProxmoxProblem = { says: string; line: string; about: "cluster" | "storage" | "backup" };
 
 // Everything on the card's red list, each as a sentence and as a card's
 // line, the most far-reaching first.
 export function proxmoxProblemList(d: Health): ProxmoxProblem[] {
   const out: ProxmoxProblem[] = [];
-  if (d.cluster.quorate === false) out.push({ says: "The cluster has lost quorum", line: "The cluster has lost quorum" });
+  if (d.cluster.quorate === false) out.push({ says: "The cluster has lost quorum", line: "The cluster has lost quorum", about: "cluster" });
   const offline = d.nodes.filter((n) => n.online === false);
-  if (offline.length === 1) out.push({ says: `Node ${offline[0].name} is offline`, line: cut(`${offline[0].name} is offline`) });
+  if (offline.length === 1) out.push({ says: `Node ${offline[0].name} is offline`, line: cut(`${offline[0].name} is offline`), about: "cluster" });
   else if (offline.length > 1)
     out.push({
       says: `${offline[0].name} and ${plural(offline.length - 1, "more node")} are offline`,
       line: `${offline.length} nodes are offline`,
+      about: "cluster",
     });
   const ha = d.haErrors;
-  if (ha.length === 1) out.push({ says: `${guestName(ha[0])} is in HA's error state`, line: cut(`${ha[0].name}: HA error`) });
-  else if (ha.length > 1) out.push({ says: `${ha.length} guests are in HA's error state`, line: `${ha.length} guests in HA error` });
+  if (ha.length === 1) out.push({ says: `${guestName(ha[0])} is in HA's error state`, line: cut(`${ha[0].name}: HA error`), about: "cluster" });
+  else if (ha.length > 1) out.push({ says: `${ha.length} guests are in HA's error state`, line: `${ha.length} guests in HA error`, about: "cluster" });
   const failed = d.backups.filter((b) => b.outcome === "failed");
   // A node whose backups weren't all read may have more: "at least".
   const more = backupsNotRead(d).length > 0;
@@ -110,13 +114,14 @@ export function proxmoxProblemList(d: Health): ProxmoxProblem[] {
     out.push({
       says: `A backup ${backupOf(b)} failed in the last day`,
       line: cut(b.vmid === null ? `Backup on ${b.node} failed` : `Backup of ${b.guest ?? b.vmid} failed`),
+      about: "backup",
     });
   } else if (failed.length > 0) {
     const n = `${failed.length} backup${failed.length === 1 ? "" : "s"}`;
     out.push(
       more
-        ? { says: `At least ${n} failed in the last day`, line: `${failed.length}+ backup${failed.length === 1 ? "" : "s"} failed` }
-        : { says: `${n} failed in the last day`, line: `${n} failed` }
+        ? { says: `At least ${n} failed in the last day`, line: `${failed.length}+ backup${failed.length === 1 ? "" : "s"} failed`, about: "backup" }
+        : { says: `${n} failed in the last day`, line: `${n} failed`, about: "backup" }
     );
   }
   const full = d.storages.filter(storageFull);
@@ -126,6 +131,7 @@ export function proxmoxProblemList(d: Health): ProxmoxProblem[] {
     out.push({
       says: `Storage ${storageName(s)} is ${pct}% full${full.length > 1 ? `, and ${plural(full.length - 1, "more storage")} over ${PROXMOX_FULL * 100}%` : ""}`,
       line: full.length > 1 ? `${full.length} storages are nearly full` : cut(`${s.name} is ${pct}% full`),
+      about: "storage",
     });
   }
   return out;

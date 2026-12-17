@@ -126,6 +126,8 @@ const SNAPSHOTS: Record<ServiceId, unknown> = {
     },
   },
   proxmox: {
+    version: L("version"),
+    release: "9.1",
     cluster: { name: L("cluster"), quorate: false, standalone: false, local: L("local") },
     nodes: [
       { name: L("node"), online: true, cpu: 0.2, cpus: 8, mem: 1e9, maxmem: 4e9, uptime: 3600 },

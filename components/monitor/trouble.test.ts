@@ -110,6 +110,8 @@ describe("Proxmox VE's backups not all read", () => {
       error: null,
       at: 0,
       data: {
+        version: "9.1.4",
+        release: "9.1",
         cluster: { name: "homelab", quorate: true, standalone: false, local: "pve1" },
         nodes: [{ name: "pve1", online: true, cpu: 0.1, cpus: 4, mem: 1, maxmem: 4, uptime: 60 }],
         guests: { running: 1, total: 1, vms: 1, vmsRunning: 1, containers: 0, containersRunning: 0, templates: 0 },

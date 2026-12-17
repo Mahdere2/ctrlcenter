@@ -157,6 +157,10 @@ export type ProxmoxTask = {
 export type ProxmoxPart = "cluster" | "nodes" | "guests" | "storages";
 
 export type ProxmoxSnapshot = {
+  // The version of the node that answered ("9.1.4"), and its release
+  // ("9.1"); null where it didn't say.
+  version: string | null;
+  release: string | null;
   cluster: ProxmoxCluster;
   nodes: ProxmoxNode[];
   guests: ProxmoxGuestTotals;
@@ -674,13 +678,15 @@ export function mapProxmoxTasks(byNode: readonly { node: string; tasks: unknown 
 type Read = { snapshot: ProxmoxSnapshot; guests: ProxmoxGuest[]; names: Map<number, string>; asked: string[]; backupsFrom: number };
 
 async function readAll(cfg: ProxmoxConfig): Promise<Read> {
-  const [statusR, nodesR, resourcesR] = await Promise.all([
+  const [statusR, nodesR, resourcesR, versionR] = await Promise.all([
     settle(get(cfg, "clusterStatus")),
     // The nodes must answer: anyone may list them, so a refusal here is
     // the token itself.
     get(cfg, "nodes"),
     settle(get(cfg, "resources", { maxBytes: PROXMOX_RESOURCES_MAX_BYTES })),
+    settle(get(cfg, "version")),
   ]);
+  const said = versionR.status === "fulfilled" && versionR.value && typeof versionR.value === "object" ? (versionR.value as Record<string, unknown>) : {};
   const cluster = mapProxmoxCluster(statusR.status === "fulfilled" ? statusR.value : null);
   const nodes = mapProxmoxNodes(nodesR, statusR.status === "fulfilled" ? statusR.value : null);
   if (nodes.length === 0) throw new ServiceError(NOT_API);
@@ -731,6 +737,8 @@ async function readAll(cfg: ProxmoxConfig): Promise<Read> {
     unread.push(part);
   }
   const snapshot: ProxmoxSnapshot = {
+    version: text(said.version, 40) || null,
+    release: text(said.release, 20) || null,
     cluster,
     nodes,
     guests: guestTotals(guests, templates),
@@ -787,8 +795,8 @@ const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${name
 // what the token can't read.
 export async function probeProxmox(cfg: ProxmoxConfig): Promise<ProbeResult> {
   return runProbe("proxmox", async () => {
-    const [versionR, s] = await Promise.all([settle(get(cfg, "version")), getProxmoxSnapshot(cfg)]);
-    const v = versionR.status === "fulfilled" && versionR.value && typeof versionR.value === "object" ? text((versionR.value as Record<string, unknown>).version, 40) : "";
+    const s = await getProxmoxSnapshot(cfg);
+    const v = s.version ?? "";
     const { online, total } = nodesOnline(s.nodes);
     const c = s.cluster;
     const nodes =

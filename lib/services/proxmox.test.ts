@@ -292,6 +292,8 @@ describe("reading the cluster", () => {
 });
 
 const snap = (over: Partial<ProxmoxSnapshot> = {}): ProxmoxSnapshot => ({
+  version: "9.1.4",
+  release: "9.1",
   cluster: { name: "homelab", quorate: true, standalone: false, local: "pve1" },
   nodes: mapProxmoxNodes([node("pve1"), node("pve2")], null),
   guests: { running: 3, total: 4, vms: 2, vmsRunning: 2, containers: 2, containersRunning: 1, templates: 0 },

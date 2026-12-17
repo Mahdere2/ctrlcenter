@@ -27,6 +27,8 @@ const guest = (vmid: number, name: string, over: Partial<ProxmoxGuest> = {}): Pr
 });
 
 const data = (over: Partial<ProxmoxDetailData> = {}): ProxmoxDetailData => ({
+  version: "9.1.4",
+  release: "9.1",
   cluster: { name: "homelab", quorate: true, standalone: false, local: "pve1" },
   nodes: [
     { name: "pve1", online: true, cpu: 0.2, cpus: 16, mem: 64 * GB, maxmem: 128 * GB, uptime: 41 * 86_400 },
