@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { StatusDot, StatusProvider, StatusSummary, useStatusHealth } from "./StatusProvider";
+import { act, render, screen } from "@testing-library/react";
+import { ANSWER_MS, StatusDot, StatusProvider, StatusSummary, useStatusHealth } from "./StatusProvider";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -184,5 +184,32 @@ describe("how the asking goes", () => {
       </StatusProvider>
     );
     expect(await screen.findByText("answered fine")).toBeTruthy();
+  });
+
+  // The review of #819: a request that hung was only ever let go by the
+  // next ask, which isn't a failure, so the wall said "Checking the apps…"
+  // for good.
+  it("takes an answer that doesn't come as none", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: string, init: RequestInit) =>
+            new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))))
+        )
+      );
+      render(
+        <StatusProvider>
+          <Health />
+        </StatusProvider>
+      );
+      await act(async () => void (await vi.advanceTimersByTimeAsync(ANSWER_MS - 1)));
+      expect(screen.getByText("never fine")).toBeTruthy();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
+      expect(screen.getByText("never failing")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

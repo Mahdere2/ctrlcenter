@@ -31,6 +31,7 @@ export function useActiveIncidents(): string[] {
 }
 
 export const POLL_MS = 60_000;
+export const ANSWER_MS = 20_000;
 
 // How the asking goes (#819's second try-out: the wall's ring said nothing
 // while /api/status couldn't be read, and kept saying what it last heard
@@ -60,19 +61,31 @@ export function StatusProvider({
   const [health, setHealth] = useState<StatusHealth>({ at: null, failing: false });
 
   const load = useCallback(async (signal: AbortSignal) => {
+    // An answer that doesn't come in ANSWER_MS is no answer (the review of
+    // #819: a stalled request was only ever let go by the next ask, which
+    // isn't a failure, so before the first answer the wall said it was
+    // checking for good). Let go by the next ask, or the page going, it
+    // says nothing.
+    const own = new AbortController();
+    const stop = () => own.abort();
+    signal.addEventListener("abort", stop);
+    const timer = setTimeout(stop, ANSWER_MS);
     const failed = () => {
       if (!signal.aborted) setHealth((h) => (h.failing ? h : { ...h, failing: true }));
     };
     try {
-      const res = await fetch("/api/status", { cache: "no-store", signal });
+      const res = await fetch("/api/status", { cache: "no-store", signal: own.signal });
       if (!res.ok) return failed();
       const data: StatusResponse = await res.json();
-      if (signal.aborted) return;
+      if (own.signal.aborted) return failed();
       setStatuses(new Map(data.results.map((d) => [d.id, d])));
       setHealth({ at: Date.now(), failing: false });
     } catch {
       // Network hiccups leave the previous statuses in place, and say so.
       failed();
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
     }
   }, []);
   usePolling(load, POLL_MS, { enabled });
