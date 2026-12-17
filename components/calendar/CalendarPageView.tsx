@@ -214,7 +214,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
                 });
                 inBar(e, "[data-view-heading]");
               }}
-              className={`${buttonClasses("ghost")} max-md:min-h-11`}
+              className={buttonClasses("ghost", "md", { tall: true })}
             >
               Today
             </button>

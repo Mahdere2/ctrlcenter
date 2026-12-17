@@ -88,7 +88,7 @@ export default function EntryDetails({ entry, onClose }: { entry: CalendarEntry;
             </div>
           </dl>
           <div className="flex justify-end">
-            <button type="button" autoFocus onClick={onClose} className={`${buttonClasses("ghost")} max-md:min-h-11`}>
+            <button type="button" autoFocus onClick={onClose} className={buttonClasses("ghost", "md", { tall: true })}>
               Close
             </button>
           </div>
