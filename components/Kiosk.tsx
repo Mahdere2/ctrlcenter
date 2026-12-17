@@ -117,6 +117,17 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
     };
   }, []);
   const [dx, dy] = driftAt(step);
+  // At night the stylesheet lifts the secondary text, so what the dimming
+  // leaves of it still reads (#819: "Overcast", the date and a city's name
+  // went grey on grey).
+  useEffect(() => {
+    const html = document.documentElement;
+    if (night) html.dataset.night = "";
+    else delete html.dataset.night;
+    return () => {
+      delete html.dataset.night;
+    };
+  }, [night]);
 
   // A hold in a corner, wherever on the page it starts: the corners aren't
   // laid over the board, so a tap on a tile there still opens it (#656).
@@ -166,11 +177,20 @@ export default function Kiosk({ exit, waiting, children }: { exit: string; waiti
         }
       >
         {children}
+        {/* Why the screen is dimmer: said once, quietly, at the top, in the
+            margin every board keeps, drifting with the rest (#819). */}
+        {night && (
+          <p data-kiosk-night className="pointer-events-none absolute top-[0.4vmin] left-1/2 -translate-x-1/2 text-xs whitespace-nowrap text-ink-70">
+            Dimmed for the night
+          </p>
+        )}
       </div>
+      {/* Less than it was (0.45), with the secondary text lifted at night
+          in the stylesheet: together they keep it at 4.5:1 (#819). */}
       <div
         aria-hidden
         className="pointer-events-none fixed inset-0 z-40 bg-black transition-opacity duration-[600s]"
-        style={{ opacity: night ? 0.45 : 0 }}
+        style={{ opacity: night ? 0.35 : 0 }}
       />
       {/* One way out for a keyboard and a screen reader, the first corner;
           every corner for a finger and a mouse (#819: four buttons of the

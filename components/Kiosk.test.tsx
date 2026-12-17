@@ -143,6 +143,21 @@ describe("the kiosk (#548)", () => {
       localStorage.removeItem(WALL_KEY);
     }
   });
+
+  // #819: dimmed at night, the secondary text went grey on grey, and
+  // nothing said why the screen was dim.
+  it("marks the night for the stylesheet, and says why the screen is dim", () => {
+    vi.setSystemTime(new Date(2026, 11, 17, 23, 0));
+    const { unmount } = render(<Kiosk exit="/">board</Kiosk>);
+    expect("night" in document.documentElement.dataset).toBe(true);
+    expect(screen.getByText("Dimmed for the night")).toBeTruthy();
+    unmount();
+    expect("night" in document.documentElement.dataset).toBe(false);
+    vi.setSystemTime(new Date(2026, 11, 17, 12, 0));
+    render(<Kiosk exit="/">board</Kiosk>);
+    expect("night" in document.documentElement.dataset).toBe(false);
+    expect(screen.queryByText("Dimmed for the night")).toBeNull();
+  });
 });
 
 // #883: the ambient view's sources have a deadline, and the page is drawn

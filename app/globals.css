@@ -669,7 +669,8 @@
    more in light mode, because a translucent dark ink on the pale surfaces can't
    reach 4.5:1 at the low opacities the dark theme reads fine at (e.g. /50 is
    ~3.2:1 on light glass, ~5:1 lifted). One knob instead of per-class tuning;
-   use `text-ink-*` for any text whose opacity is below 100. */
+   use `text-ink-*` for any text whose opacity is below 100. --ink-floor is
+   the least it's lifted where something asks for more (a kiosk at night). */
 :root {
   /* A small lift in dark mode too: white at /40–/45 lands just under 4.5:1 on
      the near-black surfaces (3.8–4.49 measured). These are the per-mode FLOORS,
@@ -684,7 +685,7 @@
 @utility text-ink-* {
   color: color-mix(
     in oklab,
-    var(--fg) calc(100% - (100% - --value(integer) * 1%) * (1 - var(--ink-lift))),
+    var(--fg) calc(100% - (100% - --value(integer) * 1%) * (1 - max(var(--ink-lift), var(--ink-floor, 0)))),
     transparent
   );
 }
@@ -1471,6 +1472,15 @@ select optgroup {
 html[data-kiosk][data-idle],
 html[data-kiosk][data-idle] * {
   cursor: none !important;
+}
+
+/* At night a kiosk dims (components/Kiosk.tsx), which took its secondary
+   text under 4.5:1: "Overcast", a city's name and the date went grey on
+   grey (#819). Its ink is lifted at least most of the way to the text's
+   own (--ink-floor, under text-ink-*), or as far as the look lifts it, so
+   what the dimming leaves still reads. */
+html[data-kiosk][data-night] {
+  --ink-floor: 0.85;
 }
 
 /* On a kiosk the page starts at the screen's very corner, with no site bar

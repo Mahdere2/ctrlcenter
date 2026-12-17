@@ -377,7 +377,9 @@ export function Boards() {
           what the server drew (a calendar, a feed) is drawn again every ten
           minutes, and the page reloads itself after CtrlCenter is upgraded
           or restarted. Against burn-in, the layout drifts a few pixels now
-          and then, and the screen dims from 22:00 to 07:00.
+          and then, and the screen dims from 22:00 to 07:00, saying{" "}
+          <em>Dimmed for the night</em> at the top, with its paler text
+          made stronger so it still reads.
         </P>
         <P>
           <strong>As laid out</strong> is the board as you arranged it.{" "}
