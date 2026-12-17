@@ -25,7 +25,8 @@ here.
   Kingdom or the United States), worked out on your server like the sun
   and the moon, with no request to anyone. Where the Media page is on,
   Sonarr's episodes and Radarr's releases are on the calendar for the
-  same people, as a title and a date. Look at it by month, week or
+  same people, each as its title and its time, with an episode's number
+  and name or how a film comes out. Look at it by month, week or
   agenda, with a Today button; a phone opens on the agenda. Each calendar
   and each kind of date has a colour and a chip to show or hide it, and
   your view and what you hid are remembered on that device. Press an
