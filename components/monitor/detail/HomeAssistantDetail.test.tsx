@@ -46,7 +46,7 @@ const data = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
   repairCounts: { red: 1, amber: 1 },
   notifications: [{ id: "leak", title: "Water leak in the laundry room", message: "Check under the washing machine.", at: null }],
   notificationCount: 1,
-  integrations: { total: 16, failed: 0, retrying: 1, troubled: [{ id: "s", domain: "sonos", name: "Sonos: Living room", state: "retrying", reason: "Unable to connect to 192.168.1.40" }] },
+  integrations: { total: 16, failed: 0, retrying: 1, unloadFailed: 0, troubled: [{ id: "s", domain: "sonos", name: "Sonos: Living room", state: "retrying", reason: "Unable to connect to 192.168.1.40" }] },
   ...over,
 });
 
@@ -99,6 +99,15 @@ describe("HomeAssistantDetail (#651)", () => {
     expect(quiet.getByText("The first 30 of 140: the rest are in Home Assistant.")).toBeTruthy();
   });
 
+  it("lists an integration that couldn't be unloaded as still running, not failed", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    mount(data({ integrations: { total: 16, failed: 0, retrying: 0, unloadFailed: 1, troubled: [{ id: "u", domain: "sun", name: "Sun", state: "unloadFailed", reason: "" }] } }));
+    const integrations = within(section("Integrations"));
+    expect(integrations.getByText("Couldn't unload")).toBeTruthy();
+    expect(integrations.getByText("Still running: restart Home Assistant to reload it")).toBeTruthy();
+    expect(integrations.queryByText("Failed")).toBeNull();
+  });
+
   it("says when there's nothing, and what it couldn't read, without calling it none", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(
@@ -107,6 +116,7 @@ describe("HomeAssistantDetail (#651)", () => {
         repairCounts: { red: 0, amber: 0 },
         notifications: [],
         notificationCount: 0,
+        integrations: { total: 0, failed: 0, retrying: 0, unloadFailed: 0, troubled: [] },
         unread: ["repairs", "notifications", "integrations"],
         unreadWhy: { repairs: "Its WebSocket API didn't answer", notifications: "Its WebSocket API didn't answer", integrations: "Its WebSocket API didn't answer" },
         unavailable: [],
@@ -121,6 +131,8 @@ describe("HomeAssistantDetail (#651)", () => {
     expect(within(section("Repairs")).getByText("Its WebSocket API didn't answer.")).toBeTruthy();
     expect(within(section("Repairs")).queryByText("No repairs.")).toBeNull();
     expect(screen.getAllByText("Couldn't be read")).toHaveLength(2);
+    // The top tile says it, worth a look, as the deck does.
+    expect(screen.getByText("Repairs and more unread").className).toContain("text-status-warning");
     expect(within(section("Unavailable or unknown")).getByText("Every entity is reporting.")).toBeTruthy();
     expect(within(section("Updates")).getByText("No updates waiting.")).toBeTruthy();
     expect(within(section("Low batteries")).getByText("No battery is low.")).toBeTruthy();

@@ -54,10 +54,13 @@ export type HaRepair = { id: string; domain: string; integration: string; severi
 // or its own ("Login attempt failed"). `message` is its text without the
 // Markdown.
 export type HaNotification = { id: string; title: string; message: string; at: number | null };
-// An integration that didn't set up: `failed` (Home Assistant gave up on
-// it) or `retrying` (it keeps trying, such as for a device that's off).
-// `name` is the integration's and its entry's ("Met.no: Home").
-export type HaEntry = { id: string; domain: string; name: string; state: "failed" | "retrying"; reason: string };
+// An integration that isn't as it should be: `failed` to set up (Home
+// Assistant gave up on it), `retrying` (it keeps trying, such as for a
+// device that's off), or `unloadFailed`: it couldn't be unloaded, for a
+// reload or a change of its options, and is still loaded and running
+// until Home Assistant restarts. `name` is the integration's and its
+// entry's ("Met.no: Home").
+export type HaEntry = { id: string; domain: string; name: string; state: "failed" | "retrying" | "unloadFailed"; reason: string };
 
 // The parts read over the WebSocket API, each of which can go unread.
 export type HaPart = "repairs" | "notifications" | "integrations";
@@ -93,8 +96,9 @@ export type HomeAssistantSnapshot = {
   notifications: HaNotification[];
   notificationCount: number;
   // The integrations set up (config entries), not counting those turned
-  // off, and those that failed or keep retrying.
-  integrations: { total: number; failed: number; retrying: number; troubled: HaEntry[] };
+  // off; those that failed to set up, keep retrying or couldn't be
+  // unloaded; and those, named, in that order.
+  integrations: { total: number; failed: number; retrying: number; unloadFailed: number; troubled: HaEntry[] };
   // What couldn't be read this time and came back empty, so an empty list
   // there isn't news, and why, in words that say what to change.
   unread?: HaPart[];
@@ -372,15 +376,19 @@ export function mapHaNotifications(raw: unknown): Pick<HomeAssistantSnapshot, "n
   return { notifications: notifications.slice(0, HA_LIST_CAP), notificationCount: notifications.length };
 }
 
-// What each of Home Assistant's own states for an integration means here.
-const FAILED = new Set(["setup_error", "migration_error", "failed_unload"]);
+// What each of Home Assistant's own states for an integration means here:
+// it didn't set up (an error, or a migration of its settings that
+// failed), it keeps retrying, or it couldn't be unloaded. The last is
+// still loaded and running: it didn't fail to set up.
+const STATES: Record<string, HaEntry["state"]> = { setup_error: "failed", migration_error: "failed", setup_retry: "retrying", failed_unload: "unloadFailed" };
+const ORDER: Record<HaEntry["state"], number> = { failed: 0, retrying: 1, unloadFailed: 2 };
 
 // Exported for the unit tests: its integrations (config_entries/get), and
 // those that didn't set up, named.
 export function mapHaEntries(raw: unknown, titles: HaTexts = {}): HomeAssistantSnapshot["integrations"] {
   const list = (Array.isArray(raw) ? raw : []).map(obj).filter((e) => rawText(e.domain) && e.disabled_by == null);
   const troubled = list
-    .filter((e) => FAILED.has(rawText(e.state, 40)) || e.state === "setup_retry")
+    .filter((e) => STATES[rawText(e.state, 40)] !== undefined)
     .map((e): HaEntry => {
       const domain = rawText(e.domain, 80);
       const integration = domainName(domain, titles);
@@ -389,13 +397,13 @@ export function mapHaEntries(raw: unknown, titles: HaTexts = {}): HomeAssistantS
         id: rawText(e.entry_id) || domain,
         domain,
         name: title && title.toLowerCase() !== integration.toLowerCase() ? `${integration}: ${title}` : integration,
-        state: e.state === "setup_retry" ? "retrying" : "failed",
+        state: STATES[rawText(e.state, 40)],
         reason: text(e.reason, 200),
       };
     })
-    .sort((x, y) => Number(x.state === "retrying") - Number(y.state === "retrying") || byName(x, y));
-  const failed = troubled.filter((e) => e.state === "failed").length;
-  return { total: list.length, failed, retrying: troubled.length - failed, troubled: troubled.slice(0, HA_LIST_CAP) };
+    .sort((x, y) => ORDER[x.state] - ORDER[y.state] || byName(x, y));
+  const of = (state: HaEntry["state"]) => troubled.filter((e) => e.state === state).length;
+  return { total: list.length, failed: of("failed"), retrying: of("retrying"), unloadFailed: of("unloadFailed"), troubled: troubled.slice(0, HA_LIST_CAP) };
 }
 
 // --- The reads ---
@@ -475,7 +483,7 @@ async function readSocket(cfg: HomeAssistantConfig, at: string): Promise<Omit<Ha
     const issues = Array.isArray(obj(value("repairs")).issues) ? (obj(value("repairs")).issues as unknown[]).map(obj) : [];
     const entries = (Array.isArray(value("integrations")) ? (value("integrations") as unknown[]) : []).map(obj);
     const repairDomains = [...new Set(issues.map((i) => rawText(i.domain, 80)).filter(Boolean))].slice(0, HA_LIST_CAP);
-    const entryDomains = entries.filter((e) => FAILED.has(rawText(e.state, 40)) || e.state === "setup_retry").map((e) => rawText(e.domain, 80));
+    const entryDomains = entries.filter((e) => STATES[rawText(e.state, 40)] !== undefined).map((e) => rawText(e.domain, 80));
     const named = [...new Set([...repairDomains, ...entryDomains].filter(Boolean))].slice(0, HA_LIST_CAP);
     const [issueTexts, titles] = await Promise.all([texts(session, "issues", repairDomains), texts(session, "title", named)]);
     return {

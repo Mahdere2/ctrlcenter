@@ -160,16 +160,21 @@ describe("reading what Home Assistant says", () => {
         { entry_id: "3", domain: "hue", title: "Bridge", state: "setup_error", reason: null, disabled_by: null },
         { entry_id: "4", domain: "plex", title: "Plex", state: "setup_error", disabled_by: "user" },
         { entry_id: "5", domain: "radio_browser", title: "Radio Browser", state: "setup_in_progress", disabled_by: null },
+        // Couldn't be unloaded: still loaded and running, not failed.
+        { entry_id: "6", domain: "sun", title: "Sun", state: "failed_unload", reason: null, disabled_by: null },
       ],
       { "component.met.title": "Met.no", "component.hue.title": "Philips Hue", "component.sun.title": "Sun" }
     );
-    expect(e.total).toBe(4);
+    expect(e.total).toBe(5);
     expect(e.failed).toBe(1);
     expect(e.retrying).toBe(1);
+    expect(e.unloadFailed).toBe(1);
     expect(e.troubled.map((x) => [x.name, x.state])).toEqual([
       ["Philips Hue: Bridge", "failed"],
       ["Met.no: Home", "retrying"],
+      ["Sun", "unloadFailed"],
     ]);
+    expect(entryIssue(e.troubled[2])).toBe("Sun couldn't be unloaded, and is still running: restart Home Assistant to reload it");
     expect(entryIssue(e.troubled[1])).toBe("Met.no: Home can't set up, and Home Assistant keeps retrying: Update of data from the web site failed");
   });
 });
@@ -193,7 +198,7 @@ const snapshot = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnaps
   repairCounts: { red: 0, amber: 0 },
   notifications: [],
   notificationCount: 0,
-  integrations: { total: 0, failed: 0, retrying: 0, troubled: [] },
+  integrations: { total: 0, failed: 0, retrying: 0, unloadFailed: 0, troubled: [] },
   ...over,
 });
 
@@ -202,7 +207,7 @@ describe("what needs a look", () => {
   const retrying = { id: "2", domain: "sonos", name: "Sonos: Living room", state: "retrying" as const, reason: "Unable to connect" };
 
   it("is red for recovery mode and an integration that failed, amber for one retrying and safe mode", () => {
-    const d = snapshot({ recoveryMode: true, safeMode: true, integrations: { total: 3, failed: 1, retrying: 1, troubled: [failed, retrying] } });
+    const d = snapshot({ recoveryMode: true, safeMode: true, integrations: { total: 3, failed: 1, retrying: 1, unloadFailed: 0, troubled: [failed, retrying] } });
     expect(haProblemList(d).map((p) => [p.tone, p.line])).toEqual([
       ["down", "Recovery mode: config didn't load"],
       ["down", "Failed to set up: Philips Hue"],
@@ -214,9 +219,31 @@ describe("what needs a look", () => {
   });
 
   it("counts several integrations past the one it names", () => {
-    const d = snapshot({ integrations: { total: 9, failed: 3, retrying: 0, troubled: [failed, { ...failed, id: "x", name: "ESPHome" }, { ...failed, id: "y", name: "MQTT" }] } });
+    const d = snapshot({ integrations: { total: 9, failed: 3, retrying: 0, unloadFailed: 0, troubled: [failed, { ...failed, id: "x", name: "ESPHome" }, { ...failed, id: "y", name: "MQTT" }] } });
     expect(haProblemList(d)).toEqual([{ says: "Philips Hue failed to set up, and 2 more integrations did too", line: "3 integrations failed to set up", tone: "down" }]);
     expect(haTrouble(snapshot())).toBeUndefined();
+  });
+
+  it("is amber, never red, for one that couldn't be unloaded", () => {
+    const stuck = { id: "3", domain: "sun", name: "Sun", state: "unloadFailed" as const, reason: "" };
+    const d = snapshot({ integrations: { total: 3, failed: 0, retrying: 0, unloadFailed: 1, troubled: [stuck] } });
+    expect(haProblemList(d)).toEqual([
+      { says: "Sun couldn't be unloaded, and is still running: restart Home Assistant to reload it", line: "Couldn't unload: Sun", tone: "warn" },
+    ]);
+    expect(haTrouble(d)).toBeUndefined();
+  });
+
+  it("is worth a look when a part couldn't be read, saying what to change", () => {
+    const d = snapshot({
+      unread: ["repairs", "notifications", "integrations"],
+      unreadWhy: { repairs: SOCKET_BLOCKED, notifications: SOCKET_BLOCKED, integrations: SOCKET_BLOCKED },
+    });
+    expect(haProblemList(d)).toEqual([
+      { says: `Home Assistant's repairs, notifications and integrations couldn't be read. ${SOCKET_BLOCKED}`, line: "Repairs and more unread", tone: "warn" },
+    ]);
+    // Parts unread for different reasons are each said.
+    const two = snapshot({ unread: ["repairs", "integrations"], unreadWhy: { repairs: "A", integrations: "B" } });
+    expect(haProblemList(two)[0].says).toBe("Home Assistant's repairs couldn't be read. A. Home Assistant's integrations couldn't be read. B");
   });
 
   it("says which part couldn't be read", () => {

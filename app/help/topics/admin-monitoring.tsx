@@ -475,8 +475,10 @@ export function Integrations() {
           Assistant raises a repair at error or critical, an integration
           fails to set up, or Home Assistant starts in recovery mode. A
           repair at warning, a notification it shows (such as one your
-          automations raise), an integration that keeps retrying and safe
-          mode are worth a look. Entities unavailable, low batteries and
+          automations raise), an integration that keeps retrying or
+          couldn&apos;t be unloaded (it&apos;s still running until Home
+          Assistant restarts), safe mode, and repairs, notifications or
+          integrations it couldn&apos;t read are worth a look. Entities unavailable, low batteries and
           updates waiting are shown and counted but don&apos;t colour the
           card, since most homes have a few of each all the time; the
           alerts can tell you of an entity that stays unavailable. Visitors

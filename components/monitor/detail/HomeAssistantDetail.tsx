@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import type { HaEntity, HaPart, HaRepair, HomeAssistantSnapshot } from "@/lib/services/homeassistant";
+import type { HaEntity, HaEntry, HaPart, HaRepair, HomeAssistantSnapshot } from "@/lib/services/homeassistant";
 import { HA_BATTERY_LOW, counted, entryIssue, grouped, haProblemList } from "@/lib/services/homeassistant-health";
 import { useNow } from "@/components/useNow";
 import { Donut, Dot, EmptyRow, GlyphBubble, List, MoreButton, Notices, Pill, Row, Section, Stat, StatGrid, ago, useMounted, type ChartColor, type Tone } from "../kit";
@@ -30,6 +30,15 @@ const SEVERITY: Record<HaRepair["severity"], { tone: Tone; label: string }> = {
 // The repairs and notifications listed: the rest are counted, and read in
 // Home Assistant.
 const SHOWN = 10;
+// An integration that isn't as it should be: its chip, and what's said
+// when Home Assistant gives no reason. One that couldn't be unloaded is
+// still running, and not red.
+const ENTRY: Record<HaEntry["state"], { tone: Tone; pill: string; otherwise: string }> = {
+  failed: { tone: "down", pill: "Failed", otherwise: "Home Assistant gave up setting it up" },
+  retrying: { tone: "warn", pill: "Retrying", otherwise: "Home Assistant keeps trying" },
+  unloadFailed: { tone: "warn", pill: "Couldn't unload", otherwise: "Still running: restart Home Assistant to reload it" },
+};
+
 // A list's rows before "Show all": the entities not reporting, the
 // integrations that didn't set up, the updates, the batteries.
 const LIST_SHOWN = 12;
@@ -270,7 +279,7 @@ export default function HomeAssistantDetail({ data: d }: { data: HomeAssistantSn
             count={unread("integrations") ? undefined : d.integrations.total}
             description={
               d.integrations.troubled.length > 0
-                ? "The ones that didn't set up, from Home Assistant's Devices & services page. One meant to be off can be disabled there."
+                ? "The ones that didn't set up, or couldn't be unloaded, from Home Assistant's Devices & services page. One meant to be off can be disabled there."
                 : undefined
             }
             flush
@@ -278,15 +287,15 @@ export default function HomeAssistantDetail({ data: d }: { data: HomeAssistantSn
             {unread("integrations") ? (
               <EmptyRow>{why("integrations")}.</EmptyRow>
             ) : d.integrations.troubled.length > 0 ? (
-              <Shown items={d.integrations.troubled} first={LIST_SHOWN} total={d.integrations.failed + d.integrations.retrying}>
+              <Shown items={d.integrations.troubled} first={LIST_SHOWN} total={d.integrations.failed + d.integrations.retrying + d.integrations.unloadFailed}>
                 {(x) => (
                   <Row
                     key={x.id}
-                    leading={<GlyphBubble name="box" tone={x.state === "failed" ? "down" : "warn"} />}
+                    leading={<GlyphBubble name="box" tone={ENTRY[x.state].tone} />}
                     primary={x.name}
                     title={entryIssue(x)}
-                    secondary={x.reason || (x.state === "failed" ? "Home Assistant gave up setting it up" : "Home Assistant keeps trying")}
-                    trailing={<Pill tone={x.state === "failed" ? "down" : "warn"}>{x.state === "failed" ? "Failed" : "Retrying"}</Pill>}
+                    secondary={x.reason || ENTRY[x.state].otherwise}
+                    trailing={<Pill tone={ENTRY[x.state].tone}>{ENTRY[x.state].pill}</Pill>}
                   />
                 )}
               </Shown>

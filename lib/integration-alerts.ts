@@ -273,20 +273,21 @@ const HA_READERS: Record<string, Reader<ServiceSnapshotMap["homeassistant"]>> = 
           ...(d.notifications.length < d.notificationCount ? { unread: () => true } : {}),
         },
   // Each integration that failed to set up or keeps retrying, once it has
-  // for the time set. One set up, or removed, is over.
+  // for the time set. One set up, or removed, is over. One that couldn't be
+  // unloaded is still running: not this.
   integration: (d, ctx) =>
     d.unread?.includes("integrations")
       ? null
       : {
           items: new Map(
-            d.integrations.troubled.map((e): [string, ItemReading] => [
+            d.integrations.troubled.filter((e) => e.state !== "unloadFailed").map((e): [string, ItemReading] => [
               e.id,
               { bad: true, text: entryIssue(e), fact: { label: e.name, value: e.state === "failed" ? "Failed to set up" : "Retrying setup" } },
             ])
           ),
           gone: (warned) => `resolved: ${warned}`,
           holdMs: (ctx ? alertAfterMinutes(ctx.integration, "integration") : 0) * 60_000,
-          ...(d.integrations.troubled.length < d.integrations.failed + d.integrations.retrying ? { unread: () => true } : {}),
+          ...(d.integrations.troubled.filter((e) => e.state !== "unloadFailed").length < d.integrations.failed + d.integrations.retrying ? { unread: () => true } : {}),
         },
   // Each entity unavailable, by its id, once it has been for the time set.
   // One that reports again, or is removed, is over.

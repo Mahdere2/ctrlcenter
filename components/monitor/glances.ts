@@ -19,7 +19,7 @@ import { guardVerdict } from "@/lib/vpn-guard";
 import { daysBetween, localZone } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
 import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
-import { counted, cutLine, grouped, haProblemList, haTrouble, unreadLine } from "@/lib/services/homeassistant-health";
+import { counted, cutLine, grouped, haProblemList, haTrouble } from "@/lib/services/homeassistant-health";
 
 // A service's tile visual — chosen so it always means something:
 //   spark    — a line sparkline over a per-unit series (AdGuard query volume)
@@ -512,8 +512,9 @@ function homeAssistantGlance(d: ServiceSnapshotMap["homeassistant"]): Glance {
   const worth = [
     repairsAmber > 0 ? `${counted(repairsAmber, "repair")} to look at` : null,
     d.notificationCount === 1 && d.notifications[0] ? cutLine(d.notifications[0].title) : d.notificationCount > 1 ? counted(d.notificationCount, "notification") : null,
+    // An integration retrying or that couldn't unload, safe mode, and a
+    // part that couldn't be read.
     ...amber,
-    unreadLine(d),
   ];
   const a = d.automations;
   const info = [

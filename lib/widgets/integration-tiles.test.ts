@@ -146,7 +146,7 @@ const SNAPSHOTS: Record<ServiceId, unknown> = {
     repairCounts: { red: 1, amber: 0 },
     notifications: [{ id: L("notice-id"), title: L("notice"), message: L("message"), at: NOW }],
     notificationCount: 1,
-    integrations: { total: 20, failed: 1, retrying: 1, troubled: [
+    integrations: { total: 20, failed: 1, retrying: 1, unloadFailed: 0, troubled: [
       { id: L("entry-id"), domain: L("domain"), name: L("failed"), state: "failed", reason: L("reason") },
       { id: L("entry-2"), domain: L("domain"), name: L("retrying"), state: "retrying", reason: L("reason") },
     ] },

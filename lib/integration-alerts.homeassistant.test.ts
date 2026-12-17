@@ -36,7 +36,7 @@ const snap = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
   repairCounts: { red: 0, amber: 0 },
   notifications: [],
   notificationCount: 0,
-  integrations: { total: 10, failed: 0, retrying: 0, troubled: [] },
+  integrations: { total: 10, failed: 0, retrying: 0, unloadFailed: 0, troubled: [] },
   ...over,
 });
 const repair = (id: string, title: string, severity: HaRepair["severity"] = "error"): HaRepair => ({ id, domain: "x", integration: "X", severity, title, at: null, breaksIn: null });
@@ -68,7 +68,7 @@ describe("Home Assistant's conditions", () => {
 
   it("reads an integration that can't set up, and an entity unavailable, once each has lasted the time set", () => {
     const s = snap({
-      integrations: { total: 10, failed: 1, retrying: 0, troubled: [entry("e1", "Philips Hue", "failed")] },
+      integrations: { total: 10, failed: 1, retrying: 0, unloadFailed: 0, troubled: [entry("e1", "Philips Hue", "failed")] },
       unavailable: [gone("sensor.garage", "Garage door")],
       entities: { total: 100, unavailable: 1, unknown: 0 },
     });
@@ -79,6 +79,13 @@ describe("Home Assistant's conditions", () => {
     expect(r.holdMs).toBe(30 * 60_000);
     expect(items(r)).toEqual({ "sensor.garage": { bad: true, text: "Garage door is unavailable", fact: { label: "Garage door", value: "Unavailable" } } });
     expect(r.gone!("Garage door is unavailable")).toBe("Garage door is no longer unavailable");
+  });
+
+  it("says nothing of an integration that couldn't be unloaded: it's still running", () => {
+    const s = snap({ integrations: { total: 10, failed: 0, retrying: 0, unloadFailed: 1, troubled: [entry("e2", "Sun", "unloadFailed")] } });
+    const r = read("integration", s, ctx())!;
+    expect(items(r)).toEqual({});
+    expect(r.unread).toBeUndefined();
   });
 
   it("doesn't take one crowded out of a capped list for one that's gone", () => {

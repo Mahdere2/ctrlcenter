@@ -28,7 +28,7 @@ const snap = (over: Partial<HomeAssistantSnapshot> = {}): HomeAssistantSnapshot 
   repairCounts: { red: 0, amber: 0 },
   notifications: [],
   notificationCount: 0,
-  integrations: { total: 30, failed: 0, retrying: 0, troubled: [] },
+  integrations: { total: 30, failed: 0, retrying: 0, unloadFailed: 0, troubled: [] },
   ...over,
 });
 const repair = (severity: HaRepair["severity"], title: string): HaRepair => ({ id: `x/${title}`, domain: "x", integration: "X", severity, title, at: null, breaksIn: null });
@@ -54,7 +54,7 @@ describe("Home Assistant's card", () => {
       snap({
         repairs: [repair("error", "Automation Morning blinds failed to set up"), repair("warning", "The country has not been configured")],
         repairCounts: { red: 1, amber: 1 },
-        integrations: { total: 30, failed: 1, retrying: 0, troubled: [entry("Philips Hue: Bridge", "failed")] },
+        integrations: { total: 30, failed: 1, retrying: 0, unloadFailed: 0, troubled: [entry("Philips Hue: Bridge", "failed")] },
         notifications: [notice("Water leak in the laundry room")],
         notificationCount: 1,
         entities: { total: 1234, unavailable: 3, unknown: 0 },
@@ -73,7 +73,7 @@ describe("Home Assistant's card", () => {
         repairCounts: { red: 0, amber: 1 },
         notifications: [notice("A"), notice("B")],
         notificationCount: 2,
-        integrations: { total: 30, failed: 0, retrying: 1, troubled: [entry("Sonos: Living room", "retrying")] },
+        integrations: { total: 30, failed: 0, retrying: 1, unloadFailed: 0, troubled: [entry("Sonos: Living room", "retrying")] },
         entities: { total: 1234, unavailable: 4, unknown: 2 },
         updateCount: 3,
         lowBatteries: 2,
@@ -98,7 +98,7 @@ describe("Home Assistant's card", () => {
       repairCounts: { red: 1, amber: 0 },
       notifications: [notice("Front door unlocked")],
       notificationCount: 1,
-      integrations: { total: 30, failed: 1, retrying: 0, troubled: [entry("August lock", "failed")] },
+      integrations: { total: 30, failed: 1, retrying: 0, unloadFailed: 0, troubled: [entry("August lock", "failed")] },
     });
     expect(PUBLIC_GLANCES.homeassistant(d, NOW)).toEqual({
       center: "1234",
@@ -140,11 +140,41 @@ describe("Home Assistant on the deck", () => {
 
   it("is worth a look for a notification, a warning repair or an integration retrying, and red for one that failed", () => {
     expect(worthALook(ha(snap({ notifications: [notice("A")], notificationCount: 1 })), NOW)).toBe(true);
-    expect(worthALook(ha(snap({ integrations: { total: 3, failed: 0, retrying: 1, troubled: [entry("Sonos", "retrying")] } })), NOW)).toBe(true);
+    expect(worthALook(ha(snap({ integrations: { total: 3, failed: 0, retrying: 1, unloadFailed: 0, troubled: [entry("Sonos", "retrying")] } })), NOW)).toBe(true);
     expect(worthALook(ha(snap({ entities: { total: 10, unavailable: 5, unknown: 1 }, updateCount: 4, lowBatteries: 3 })), NOW)).toBe(false);
-    const failed = deckTrouble([ha(snap({ integrations: { total: 3, failed: 1, retrying: 0, troubled: [entry("Philips Hue", "failed")] } }))], NOW);
+    const failed = deckTrouble([ha(snap({ integrations: { total: 3, failed: 1, retrying: 0, unloadFailed: 0, troubled: [entry("Philips Hue", "failed")] } }))], NOW);
     expect(failed.fixing).toEqual(["Home Assistant"]);
     expect(failed.problems).toEqual([expect.objectContaining({ tone: "down", message: "Philips Hue failed to set up", source: "Home Assistant" })]);
+  });
+
+  // A proxy that doesn't pass /api/websocket on leaves the repairs, the
+  // notifications and the integrations unread: an error-level repair or a
+  // failed integration would go unseen. That's worth a look, with what to
+  // change, on the deck, the card and the page alike.
+  it("is worth a look when its WebSocket API couldn't be read, and says what to change", () => {
+    const why = "Its WebSocket API didn't answer: if a reverse proxy is in front of Home Assistant, let it pass WebSocket connections on to /api/websocket";
+    const d = snap({ unread: ["repairs", "notifications", "integrations"], unreadWhy: { repairs: why, notifications: why, integrations: why } });
+    expect(integrationTrouble(ha(d), NOW)).toEqual([
+      { kind: "health", tone: "warn", message: `Home Assistant's repairs, notifications and integrations couldn't be read. ${why}` },
+    ]);
+    expect(worthALook(ha(d), NOW)).toBe(true);
+    const t = deckTrouble([ha(d)], NOW);
+    expect(t.degraded).toBe(true);
+    expect(t.problems).toEqual([expect.objectContaining({ tone: "warn", source: "Home Assistant" })]);
+    const card = GLANCES.homeassistant(d, NOW);
+    expect(card.alert).toBe(false);
+    expect(card.lines[0]).toBe("Repairs and more unread");
+    const result = { id: "ha", service: "homeassistant", label: "Home Assistant", actionsAllowed: false, error: null } as const;
+    expect(detailLevel({ ...result, data: d } as never, NOW)).toBe("warn");
+  });
+
+  it("is worth a look, never red, for an integration that couldn't be unloaded", () => {
+    const d = snap({ integrations: { total: 3, failed: 0, retrying: 0, unloadFailed: 1, troubled: [entry("Sun", "unloadFailed")] } });
+    expect(GLANCES.homeassistant(d, NOW)).toMatchObject({ alert: false, lines: ["Couldn't unload: Sun", "All entities available", "12 of 14 automations on"] });
+    expect(integrationTrouble(ha(d), NOW)).toEqual([
+      { kind: "health", tone: "warn", message: "Sun couldn't be unloaded, and is still running: restart Home Assistant to reload it" },
+    ]);
+    expect(PUBLIC_GLANCES.homeassistant(d, NOW).lines).not.toContain("1 integration failed");
   });
 
   it("gives its page the card's verdict", () => {

@@ -10,12 +10,12 @@ Use the address you open Home Assistant at, without a page's path after it: `htt
 
 - **Repairs**: the issues on Home Assistant's Repairs page, in its own words, the most severe first. One you've ignored there is left out.
 - **Notifications** it shows, newest first: the ones your automations raise, and its own, such as a failed sign-in.
-- **Integrations** that failed to set up, or keep retrying, with why where Home Assistant says.
+- **Integrations** that failed to set up, or keep retrying, with why where Home Assistant says, and any that couldn't be unloaded: those are still running until Home Assistant restarts.
 - **Entities**: how many, by domain, and the ones unavailable or unknown, by name. A button, a scene or an event reads unknown until it's used, so those aren't listed.
 - **Automations**: how many are on, off and unavailable. One whose configuration has an error is unavailable, and raises a repair.
 - **Updates** waiting, from Home Assistant itself to a sensor's firmware, and **batteries** below 20%.
 
-Its card turns red, and says why, when Home Assistant raises a repair at error or critical, an integration fails to set up, or it's started in recovery mode because its configuration didn't load. A repair at warning, a notification, an integration that keeps retrying and safe mode are worth a look. Entities unavailable, batteries low and updates waiting are shown and counted, but don't colour the card: most homes have a few of each all the time. Turn on the alert for an entity that stays unavailable to hear of one.
+Its card turns red, and says why, when Home Assistant raises a repair at error or critical, an integration fails to set up, or it's started in recovery mode because its configuration didn't load. A repair at warning, a notification, an integration that keeps retrying or couldn't be unloaded, safe mode, and repairs, notifications or integrations it couldn't read are worth a look. Entities unavailable, batteries low and updates waiting are shown and counted, but don't colour the card: most homes have a few of each all the time. Turn on the alert for an entity that stays unavailable to hear of one.
 
 A visitor's tile counts the entities and what's waiting, and names nothing. It doesn't say what's on, which would say whether anyone's home.
 
@@ -27,7 +27,7 @@ A visitor's tile counts the entities and what's waiting, and names nothing. It d
 - **"Home Assistant refused the request (400)."** CtrlCenter reaches it through a reverse proxy Home Assistant doesn't trust. Add the proxy's address to `trusted_proxies`, with `use_x_forwarded_for: true`, under `http:` in Home Assistant's `configuration.yaml`, and restart it.
 - **"Home Assistant turned CtrlCenter away (403)."** It may have banned CtrlCenter's address after failed sign-ins: take that address out of `ip_bans.yaml` in its config folder, and restart it.
 - **"TLS handshake failed."** Home Assistant serves plain http unless it's been given a certificate: try its `http://` address.
-- **"Its WebSocket API didn't answer."** A reverse proxy in front of Home Assistant isn't passing WebSocket connections on. Home Assistant's own pages need them too, so its proxy guide shows how; the repairs, notifications and integrations are read there. The rest of the page still shows.
+- **"Its WebSocket API didn't answer."** A reverse proxy in front of Home Assistant isn't passing WebSocket connections on. Home Assistant's own pages need them too, so its proxy guide shows how; the repairs, notifications and integrations are read there. The rest of the page still shows, and the card is worth a look until they're read.
 
 ## How it was checked
 

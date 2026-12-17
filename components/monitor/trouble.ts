@@ -89,6 +89,9 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
     for (const n of d.notifications) out.push({ kind: "alert", tone: "warn", message: n.title, word: "notification" });
     const notices = d.notificationCount - d.notifications.length;
     if (notices > 0) out.push({ kind: "alert", tone: "warn", message: `${notices} more notification${notices === 1 ? "" : "s"} in Home Assistant`, count: notices, word: "notification" });
+    // Its amber problems, a part the WebSocket API didn't give among them:
+    // unread, a repair at error or an integration that failed would go
+    // unseen, so that's worth a look, with what to change.
     for (const p of haProblemList(d)) if (p.tone === "warn") out.push({ kind: "health", tone: "warn", message: p.says });
   }
   // A client's errored torrents (#722): amber, the tile isn't red for them.
