@@ -14,9 +14,16 @@ export type ButtonVariant = "primary" | "ghost" | "danger" | "plain";
 // #905), its height and print following the screen.
 export type ButtonSize = "md" | "sm" | "icon" | "wall";
 
+// `tall`: a standalone ("md") button 44px tall on a phone too, by its
+// padding as "sm" is, and as it is from md up: for one a finger presses
+// there (the wall screen's way back, the calendar page's), where call
+// sites each added a min-height of their own (the review of #819).
+export type ButtonOptions = { tall?: boolean };
+
 export function buttonClasses(
   variant: ButtonVariant = "primary",
-  size: ButtonSize = "md"
+  size: ButtonSize = "md",
+  { tall = false }: ButtonOptions = {}
 ): string {
   // Rounding comes from the active design's --control-radius token (see
   // app/globals.css) so button corners follow the design's personality —
@@ -31,7 +38,9 @@ export function buttonClasses(
         ? "inline-flex h-11 w-11 shrink-0 items-center justify-center"
         : size === "wall"
           ? "inline-flex min-h-[clamp(3rem,7vmin,4.5rem)] shrink-0 items-center justify-center px-[clamp(1.1rem,2.6vmin,1.9rem)] text-[length:clamp(1.05rem,2.4vmin,1.6rem)] leading-none font-semibold"
-          : "px-4 py-2 text-sm font-medium";
+          : tall
+            ? "px-4 py-3 text-sm font-medium md:py-2"
+            : "px-4 py-2 text-sm font-medium";
   const base = `rounded-[var(--control-radius)] ${geometry} transition-colors disabled:opacity-50 disabled:cursor-not-allowed`;
   const variants: Record<ButtonVariant, string> = {
     primary: "btn-accent",

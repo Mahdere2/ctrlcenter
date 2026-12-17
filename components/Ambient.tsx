@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFavorites, useLocalePrefs, useMyDashboard } from "./PrefsProvider";
 import { pinsScript } from "@/lib/prefs";
 import { useActiveIncidents, useStatuses } from "./StatusProvider";
 import { useLiveForecast } from "./useLiveWeather";
 import Foot, { offeredApps } from "./ambient/Favorites";
 import Week from "./ambient/Week";
-import { Stage, Turning, useAtTurn, useHeldAs, useReady, type StagePanel } from "./ambient/turns";
+import { Stage, Turning, useAtTurn, useHeldAs, useReady, whenFontsIn, type StagePanel } from "./ambient/turns";
 import { ComingUpPanel, NewsPanel, NotePanel, NumbersPanel } from "./ambient/panels";
 import {
   WEEK_NAME,
@@ -18,6 +18,8 @@ import {
   ringArcs,
   ringCounts,
   ringWords,
+  RING_WORDS_MOST,
+  type RingWords,
   uniqueNames,
   type AmbientData,
   type AmbientForecast,
@@ -454,6 +456,39 @@ const ARC_CLASS = {
   down: "stroke-status-down",
 } as const;
 
+// The ring's words at their smaller size (0.8em) hold more.
+const SMALL_WORDS_MOST = Math.floor(RING_WORDS_MOST / 0.8);
+
+// The first of the ring's ways of saying it that fits its two lines in the
+// font on show (the review of #819: one that fitted the count of
+// characters ran to three in a wider font, and "are down" was cut). Each
+// is tried before the screen shows it, the fullest first, once the fonts
+// are in and again when the box changes size; the last is taken whatever
+// it does. A new set of them starts from the first again.
+function useFitted(forms: RingWords[], ref: RefObject<HTMLElement | null>): RingWords {
+  const key = JSON.stringify(forms);
+  const [tried, setTried] = useState({ key, at: 0 });
+  const at = tried.key === key ? tried.at : 0;
+  const [checks, recheck] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    const undo = whenFontsIn(() => recheck((n) => n + 1));
+    const observer = el && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => recheck((n) => n + 1)) : null;
+    if (el) observer?.observe(el);
+    return () => {
+      undo();
+      observer?.disconnect();
+    };
+  }, [ref]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || at >= forms.length - 1) return;
+    // Measured before the screen shows it: what's drawn is what fits.
+    if (el.scrollHeight > el.clientHeight + 1) setTried({ key, at: at + 1 });
+  }, [ref, key, at, forms.length, checks]);
+  return forms[Math.min(at, forms.length - 1)] ?? { names: "", verb: "" };
+}
+
 // Status as a ring, in place of the status line: each state its share of
 // the ring, the apps up counted in the middle, and the line's own words
 // under it. Its place is there from the first render, the ring empty until
@@ -488,18 +523,22 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
   const warned = monitored.filter((a) => statuses!.get(a.id)!.up && statuses!.get(a.id)!.warning).map((a) => a.name);
   const message = known ? statusMessage(down, monitored.length, maintenance, incidents) : "";
   // The words: what's down first, then an incident, then maintenance, then
-  // a warning, each named whole (ringWords), else the status line's own.
-  const words = !known
-    ? ""
+  // a warning, each named whole (ringWords: the ways of saying it that fit,
+  // the fullest first), else the status line's own. Those other than
+  // what's down are set smaller, so more of them fits.
+  const forms: RingWords[] = !known
+    ? []
     : down.length > 0
       ? ringWords(down, monitored.length, { one: "is down", many: "are down", every: "Everything is down" })
       : incidents.length > 0
-        ? message
+        ? [{ names: message, verb: "" }]
         : maintenance.length > 0
-          ? ringWords(maintenance, monitored.length, { one: "is under maintenance", many: "are under maintenance" })
+          ? ringWords(maintenance, monitored.length, { one: "is under maintenance", many: "are under maintenance" }, SMALL_WORDS_MOST)
           : warned.length > 0
-            ? ringWords(warned, monitored.length, { one: "needs a look", many: "need a look" })
-            : message;
+            ? ringWords(warned, monitored.length, { one: "needs a look", many: "need a look" }, SMALL_WORDS_MOST)
+            : [{ names: message, verb: "" }];
+  const wordsBox = useRef<HTMLSpanElement>(null);
+  const words = useFitted(forms, wordsBox);
   const shown = counts.down > 0 ? counts.down : counts.up + counts.warning;
   return (
     // On a phone the words stand beside the ring, so its row is the two of
@@ -554,13 +593,31 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
           since when under them, whether they're there or not. */}
       <p className="max-w-[10.5em] text-[length:clamp(1.15rem,calc(3*var(--amb-u)),1.6rem)] leading-tight wall:h-[3.5em] wall:w-[10.5em] wall:overflow-hidden wall:text-center">
         {/* The words name what's down (#917), whole, in two lines at most
-            (ringWords), wrapping between words; and since when, under
-            them, of one app down alone. */}
+            (ringWords), wrapping between words, or one name too long for
+            them cut short on its line, with what happened to it under it;
+            and since when, under them, of one app down alone. */}
         <span
+          ref={wordsBox}
           data-ambient-down={down.length > 0 ? "" : undefined}
-          className={`line-clamp-2 break-words ${down.length > 0 ? "font-semibold text-status-down" : "text-[0.8em] font-medium"}`}
+          className={`${words.cut ? "block" : "line-clamp-2 break-words"} ${down.length > 0 ? "font-semibold text-status-down" : "text-[0.8em] font-medium"}`}
         >
-          {words}
+          {/* What happened is kept on one line: "Paperless-ngx is" over
+              "down" read as two things. */}
+          {words.cut ? (
+            <>
+              <span className="block truncate">{words.names}</span> <span className="block whitespace-nowrap">{words.verb}</span>
+            </>
+          ) : (
+            <>
+              {words.names}
+              {words.verb && (
+                <>
+                  {" "}
+                  <span className="whitespace-nowrap">{words.verb}</span>
+                </>
+              )}
+            </>
+          )}
         </span>
         {down.length > 0 && since && (
           <span data-ambient-since className="block text-[0.8em] font-medium whitespace-nowrap text-ink-80">

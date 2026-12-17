@@ -763,23 +763,45 @@ export function ringArcs(c: RingCounts, circumference: number, gap = 0): RingArc
 // two lines under the ring, a long list was cut where the lines ended
 // ("Grafana, Mealie and … are down", "Plex, Jellyfin and 10 … are down",
 // a long name mid-word), and what was cut had nowhere else to be read.
-// The names wrap now, and a list too long for the two lines is its first
-// name and how many more ("Grafana and 3 more are down"). `one` and
-// `many` say what happened, for one name and for more, and `every` what's
-// said where it happened to every app there is, two or more ("Everything
-// is down": seventeen down read "Plex, Jellyfin and 15 more").
-export const RING_WORDS_MOST = 32;
-export function ringWords(names: readonly string[], total: number, { one, many, every }: { one: string; many: string; every?: string }): string {
-  if (names.length === 1) return `${names[0]} ${one}`;
-  if (every && names.length === total) return every;
-  const all = `${listNames([...names])} ${many}`;
-  return names.length === 2 || all.length <= RING_WORDS_MOST ? all : `${names[0]} and ${names.length - 1} more ${many}`;
+// Each way of saying it, longest first, kept to those that fit the two
+// lines (`most` characters, at the words' size): the list, its first name
+// and how many more ("Grafana and 3 more are down"), and how many ("3 apps
+// are down"), which is always there. The ring shows the first, and the
+// next where the first still runs past its two lines in the font on show.
+// One name too long for them stands cut short on a line of its own, with
+// what happened to it whole under it (`cut`): the review of
+// #819 found "are down" cut where the limit skipped two names, the shorter
+// forms and a single one. `one` and `many` say what happened, for one name
+// and for more, and `every` what's said where it happened to every app
+// there is, two or more ("Everything is down": seventeen down read "Plex,
+// Jellyfin and 15 more").
+export type RingWords = { names: string; verb: string; cut?: boolean };
+// Two lines of the words at their size in the default font hold some 40
+// characters; less, for a wider one and a name that breaks badly.
+export const RING_WORDS_MOST = 30;
+const said = (w: RingWords) => `${w.names} ${w.verb}`.trim();
+export function ringWords(
+  names: readonly string[],
+  total: number,
+  { one, many, every }: { one: string; many: string; every?: string },
+  most = RING_WORDS_MOST
+): RingWords[] {
+  if (names.length === 0) return [];
+  if (names.length === 1) {
+    const whole = { names: names[0], verb: one };
+    return said(whole).length <= most ? [whole, { ...whole, cut: true }] : [{ ...whole, cut: true }];
+  }
+  if (every && names.length === total) return [{ names: every, verb: "" }];
+  // "2 more" and "3 apps" are kept on one line, as the verb is.
+  const forms = [listNames([...names]), `${names[0]} and ${names.length - 1}\u00a0more`, `${names.length}\u00a0apps`].map((n) => ({ names: n, verb: many }));
+  return forms.filter((w, i) => said(w).length <= most || i === forms.length - 1);
 }
 
 // Since when what's down has been, for the wall to say under it (#819:
 // "Old NAS is down" didn't say since when): the time on the day it went,
-// the day and the time within the week, else the date. `from` is when the
-// first of them went.
+// the day and the time within the week, else the date. `from` is when it
+// went: said of one app down alone (the review of #819: given of several,
+// the first one's time was said of them all).
 export function downSinceWords(from: number, now: number, timeZone: string): string {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
   const time = formatInZone(new Date(from), zone, { hour: "numeric", minute: "2-digit" });

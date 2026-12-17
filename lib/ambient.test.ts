@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   downSinceWords,
   ringWords,
+  RING_WORDS_MOST,
   AMBIENT_COMING_UP,
   AMBIENT_DAY_EVENTS,
   AMBIENT_FORMS,
@@ -785,23 +786,45 @@ describe("since when what's down has been", () => {
 
 // The review of #819: in two lines under the ring, a long list was cut where
 // the lines ended, "2 more" with it, and nothing on the wall said who "…"
-// was.
+// was. Then its own review: the limit skipped two names, the shorter forms
+// and a single one, and "are down" was cut from each of these.
 describe("the ring's words", () => {
   const DOWN = { one: "is down", many: "are down", every: "Everything is down" };
-  it("names one, two, and a short list whole", () => {
-    expect(ringWords(["Old NAS"], 17, DOWN)).toBe("Old NAS is down");
-    expect(ringWords(["Home Assistant", "Old NAS"], 17, DOWN)).toBe("Home Assistant and Old NAS are down");
-    expect(ringWords(["Plex", "Seerr", "Mealie"], 17, DOWN)).toBe("Plex, Seerr and Mealie are down");
+  const MAINTENANCE = { one: "is under maintenance", many: "are under maintenance" };
+  const said = (forms: ReturnType<typeof ringWords>) =>
+    forms.map((f) => (f.cut ? `${f.names} | ${f.verb}` : `${f.names} ${f.verb}`.trim()).replace(/\u00a0/g, " "));
+  it("names one, two, and a short list whole, with shorter ways after for a wider font", () => {
+    expect(said(ringWords(["Old NAS"], 17, DOWN))).toEqual(["Old NAS is down", "Old NAS | is down"]);
+    expect(said(ringWords(["Plex", "Seerr"], 17, DOWN))).toEqual(["Plex and Seerr are down", "Plex and 1 more are down", "2 apps are down"]);
+    expect(said(ringWords(["Plex", "Seerr", "NAS"], 17, DOWN))).toEqual(["Plex, Seerr and NAS are down", "Plex and 2 more are down", "3 apps are down"]);
   });
-  it("gives a list too long for its lines as its first name and how many more", () => {
-    expect(ringWords(["Grafana", "Mealie", "Home Assistant", "Old NAS"], 17, DOWN)).toBe("Grafana and 3 more are down");
-    const twelve = ["Plex", "Jellyfin", ...Array.from({ length: 10 }, (_, i) => `App ${i}`)];
-    expect(ringWords(twelve, 17, DOWN)).toBe("Plex and 11 more are down");
+  it("keeps to what fits two lines, every way it's said", () => {
+    for (const names of [
+      ["Immich", "Paperless-ngx"],
+      ["Paperless-ngx", "Home Assistant"],
+      ["Nginx Proxy Manager", "Old NAS"],
+      ["UniFi Network Application", "Grafana", "Mealie"],
+      ["Grafana", "Mealie", "Home Assistant", "Old NAS"],
+      ["Plex", "Jellyfin", ...Array.from({ length: 10 }, (_, i) => `App ${i}`)],
+    ]) {
+      const forms = said(ringWords(names, 17, DOWN));
+      expect(forms.every((f) => f.length <= RING_WORDS_MOST)).toBe(true);
+      expect(forms.at(-1)).toBe(`${names.length} apps are down`);
+    }
+    expect(said(ringWords(["Immich", "Paperless-ngx"], 17, DOWN))).toEqual(["Immich and 1 more are down", "2 apps are down"]);
+    expect(said(ringWords(["UniFi Network Application", "Grafana", "Mealie"], 17, DOWN))).toEqual(["3 apps are down"]);
+    // At the smaller size, more fits.
+    expect(said(ringWords(["Home Assistant", "Old NAS"], 17, MAINTENANCE, 37))).toEqual(["2 apps are under maintenance"]);
+  });
+  it("cuts one name too long short on a line of its own, and never what happened to it", () => {
+    expect(said(ringWords(["Home Assistant (Raspberry Pi)"], 17, DOWN))).toEqual(["Home Assistant (Raspberry Pi) | is down"]);
+    expect(said(ringWords(["Home Assistant"], 17, MAINTENANCE, 37))).toEqual(["Home Assistant is under maintenance", "Home Assistant | is under maintenance"]);
   });
   it("says when everything is down, and not of one app alone", () => {
-    expect(ringWords(Array.from({ length: 17 }, (_, i) => `App ${i}`), 17, DOWN)).toBe("Everything is down");
-    expect(ringWords(["Old NAS"], 1, DOWN)).toBe("Old NAS is down");
+    expect(said(ringWords(Array.from({ length: 17 }, (_, i) => `App ${i}`), 17, DOWN))).toEqual(["Everything is down"]);
+    expect(said(ringWords(["Old NAS"], 1, DOWN))[0]).toBe("Old NAS is down");
     // Without words for it, every app is named as any list is.
-    expect(ringWords(["Plex", "Old NAS"], 2, { one: "needs a look", many: "need a look" })).toBe("Plex and Old NAS need a look");
+    expect(said(ringWords(["Plex", "Old NAS"], 2, { one: "needs a look", many: "need a look" }))[0]).toBe("Plex and Old NAS need a look");
+    expect(ringWords([], 17, DOWN)).toEqual([]);
   });
 });

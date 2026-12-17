@@ -154,14 +154,14 @@ export default function ReadingList({ feeds, items }: { feeds: ReadingFeed[]; it
           <span />
         )}
         {!viewingAs && before !== null ? (
-          <button type="button" className={`${buttonClasses("ghost", "sm")} max-md:min-h-11`} onClick={undo}>
+          <button type="button" className={buttonClasses("ghost", "sm")} onClick={undo}>
             Undo
           </button>
         ) : (
           shown.length > 0 &&
           !viewingAs &&
           !allRead && (
-            <button type="button" className={`${buttonClasses("ghost", "sm")} max-md:min-h-11`} onClick={markAll}>
+            <button type="button" className={buttonClasses("ghost", "sm")} onClick={markAll}>
               Mark all as read
             </button>
           )

@@ -110,7 +110,7 @@ export default function AddCalendar({ boards, chosen }: { boards: readonly Calen
   const button = (
     // Not disabled while it's adding, which would drop the focus to the page:
     // a second press is ignored.
-    <button type="submit" aria-disabled={busy} className={`${buttonClasses("primary")} max-sm:min-h-11 aria-disabled:cursor-wait aria-disabled:opacity-70`}>
+    <button type="submit" aria-disabled={busy} className={`${buttonClasses("primary", "md", { tall: true })} aria-disabled:cursor-wait aria-disabled:opacity-70`}>
       {busy ? "Adding…" : "Add calendar"}
     </button>
   );

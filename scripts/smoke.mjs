@@ -2619,6 +2619,28 @@ async function ambientPhase(run) {
           // as another board's would be (the review of #819: by any pin,
           // the view kept the favorites' room over an empty band).
           await ctx.addInitScript((ids) => localStorage.setItem("ctrlcenter:favorites", JSON.stringify(ids)), pinned ? pins : ["an-app-of-another-board"]);
+          // The view's mark, as the line of script at its start set it,
+          // before the page's own script had the view (the review of #819:
+          // read after the page settled, it was the view's own, set from
+          // the favorites once read, and said nothing of whether that line
+          // ran). A view React has taken over carries its fiber. And what
+          // the page's Content-Security-Policy turned down, but for zod's
+          // look at whether it may compile its checks, a `Function("")`
+          // it catches, refused as "eval" on every page that has zod.
+          await ctx.addInitScript(() => {
+            const seen = (window.__ambientPins = { value: null, before: null });
+            const csp = (window.__cspRefused = []);
+            document.addEventListener("securitypolicyviolation", (e) => {
+              if (e.blockedURI !== "eval") csp.push(`${e.violatedDirective} ${e.blockedURI || "inline"}${e.sourceFile ? ` (${e.sourceFile}:${e.lineNumber})` : ""}`);
+            });
+            new MutationObserver((records, observer) => {
+              const view = document.querySelector(".ambient");
+              if (!view || !view.hasAttribute("data-ambient-pins")) return;
+              seen.value = view.getAttribute("data-ambient-pins");
+              seen.before = !Object.keys(view).some((k) => k.startsWith("__reactFiber"));
+              observer.disconnect();
+            }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-ambient-pins"] });
+          });
           const page = await ctx.newPage();
           try {
             await page.goto(`${base}/b/hall-late?kiosk`);
@@ -2632,11 +2654,17 @@ async function ambientPhase(run) {
             await page.screenshot({ path: path.join(OUT, `ambient-late-${width}x${height}-reading.png`) });
             if (!read.reading) throw new Error("the calendar had answered before its week was looked at");
             if (!read.week || read.panels.length === 0 || !read.foot) throw new Error(`a part of the board is missing while its calendar is read (the week ${at(read.week)}, ${read.panels.length} panels, the foot ${at(read.foot)})`);
+            // Marked by the line of script, before the page's own script
+            // ran: "some" with this board's apps pinned, "none" with only
+            // another's. Nothing refused by the policy.
+            const mark = await page.evaluate(() => ({ ...window.__ambientPins, refused: window.__cspRefused }));
+            const want = pinned ? "some" : "none";
+            if (mark.value !== want || mark.before !== true)
+              failures.push(`${where}: before the page's script ran, the view was marked ${mark.value === null ? "with nothing" : `"${mark.value}"`}${mark.before === false ? " (only once React had it)" : ""}, not "${want}"`);
+            if (mark.refused.length) failures.push(`${where}: the page's Content-Security-Policy refused ${mark.refused.join(", ")}`);
             if (!pinned) {
               // The foot has the Hold button's room, not a row of
               // favorites' (#819: nor a line on how to pin some).
-              const marked = await page.evaluate(() => document.querySelector(".ambient")?.getAttribute("data-ambient-pins"));
-              if (marked !== "none") failures.push(`${where}: a tablet with none of this board's apps pinned is marked "${marked}"`);
               if (read.foot[1] > 0.08 * height) failures.push(`${where}: the foot keeps ${read.foot[1]}px with nothing pinned`);
             }
             // On its side the most a week could take was over half the
