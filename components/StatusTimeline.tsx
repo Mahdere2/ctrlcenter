@@ -99,6 +99,21 @@ export function instantLabel(from: number, timeZone: string, tag = ""): string {
   );
 }
 
+// Since when what's down has been, under a status summary (#819): the
+// Status page's and a board's status line say it alike. "Down since Dec
+// 17, 6:17 AM, for 2h 3m" when one app is down, which the summary names;
+// with several, of the one down longest, by name.
+export function downSinceLine(
+  longest: { name: string; since: number; alone: boolean } | null,
+  now: number,
+  timeZone: string,
+  tag = ""
+): string | null {
+  if (!longest) return null;
+  const when = `since ${instantLabel(longest.since, timeZone, tag)}, for ${downDuration(longest.since, now)}`;
+  return longest.alone ? `Down ${when}` : `${longest.name} has been down longest: ${when}`;
+}
+
 // A maintenance bar (#293) is neutral: the downtime was planned.
 const MAINT_BAR = "bg-status-info/60";
 

@@ -8,10 +8,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { inPlainWords, isOutage, statusMessage, type AppStatus, type StatusResponse } from "@/lib/status";
+import { downLongest, inPlainWords, isOutage, statusMessage, type AppStatus, type StatusResponse } from "@/lib/status";
 import { activeIncidents } from "@/lib/status-announcements";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { useNow } from "./useNow";
+import { useViewerZone } from "./PrefsProvider";
+import { downSinceLine } from "./StatusTimeline";
 import { usePolling } from "./usePolling";
 
 const StatusContext = createContext<Map<string, AppStatus> | null>(null);
@@ -155,6 +157,8 @@ export function StatusSummary({
 }) {
   const statuses = useContext(StatusContext);
   const incidents = useActiveIncidents();
+  const { timezone, zoneTag } = useViewerZone();
+  const now = useNow(60_000);
   // Until the first poll, its room, with nothing said in it: the card is its
   // full height from the first paint, so the board's layout doesn't move
   // when the words come (#957).
@@ -166,9 +170,16 @@ export function StatusSummary({
     ) : null;
   const monitored = apps.filter((a) => statuses.has(a.id));
   if (monitored.length === 0) return null;
-  const downNames = monitored
-    .filter((a) => isOutage(statuses.get(a.id)!))
-    .map((a) => a.name);
+  const downApps = monitored.filter((a) => isOutage(statuses.get(a.id)!));
+  const downNames = downApps.map((a) => a.name);
+  // Since when, in the Status page's words (#819): "Old NAS is down" said
+  // nothing of it here, though the same poll brings it.
+  const since = downSinceLine(
+    downLongest(downApps.map((a) => ({ name: a.name, downSince: statuses.get(a.id)!.downSince }))),
+    now,
+    timezone,
+    zoneTag
+  );
   const maintenanceNames = monitored
     .filter((a) => statuses.get(a.id)!.maintenance)
     .map((a) => a.name);
@@ -200,7 +211,11 @@ export function StatusSummary({
           }`}
         />
       </span>
-      <span className="font-medium">{message}</span>
+      {/* The words, with since when after them, wrap as one line of text. */}
+      <span className="min-w-0">
+        <span className="font-medium">{message}</span>
+        {since && <span className="text-ink-60"> · {since}</span>}
+      </span>
       {/* The glance is the home page's door to /status (#177): name the
           destination at rest so the row reads as a link, not just a status
           readout. Hidden on the narrowest widths — the combo card is the

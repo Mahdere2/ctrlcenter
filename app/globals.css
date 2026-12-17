@@ -1523,6 +1523,14 @@ html[data-kiosk][data-idle] * {
 html[data-kiosk][data-night] {
   --ink-floor: 0.85;
 }
+/* So is the red of what's down on the ambient view's ring, its count and
+   its words (data-ambient-down): at night they fell to 3.4:1 in dark and
+   4.05:1 in light (the try-out of #819). Taken nearly half way to the
+   text's own colour, they keep 4.5:1 under the dimming: 5.1:1 and 5.2:1
+   on the default surfaces. */
+html[data-kiosk][data-night] [data-ambient-down] {
+  color: color-mix(in oklab, var(--status-down) 55%, var(--fg));
+}
 
 /* On a kiosk the page starts at the screen's very corner, with no site bar
    over it, so Skip to content, shown where it is on other pages, lay over
@@ -1606,9 +1614,10 @@ html[data-kiosk] .skip-link:focus {
   --amb-dot: clamp(9px, 1.3vmin, 14px);
   --amb-dot-gap: clamp(6px, 0.9vmin, 10px);
 }
-/* What's pinned is the tablet's own to know: a line of script ahead of the
-   page marks it (PINS_SCRIPT, lib/prefs.ts). */
-html[data-pins="none"] .ambient {
+/* What's pinned is the tablet's own to know: a line of script at the
+   view's start marks it, of the apps this board offers (pinsScript,
+   lib/prefs.ts). */
+.ambient[data-ambient-pins="none"] {
   --amb-foot-room: var(--amb-hold);
   /* On a board that's the clock alone, what --amb-rest kept for the
      favorites is the clock's again (components/Ambient.tsx). */

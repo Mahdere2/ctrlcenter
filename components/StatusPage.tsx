@@ -14,9 +14,11 @@ import {
   host,
   relativeTime,
   downDuration,
+  downSinceLine,
   instantLabel,
 } from "./StatusTimeline";
 import {
+  downLongest,
   isOutage,  summarize,
   statusMessage,
   formatSince,
@@ -114,22 +116,21 @@ export default function StatusPage({
       return s ? [s] : [];
     })
   );
-  const downNames = apps
-    .filter((a) => {
-      const s = statuses.get(a.id);
-      return s && isOutage(s);
-    })
-    .map((a) => a.name);
+  const downApps = apps.filter((a) => {
+    const s = statuses.get(a.id);
+    return s && isOutage(s);
+  });
+  const downNames = downApps.map((a) => a.name);
   const maintenanceNames = apps.filter((a) => statuses.get(a.id)?.maintenance).map((a) => a.name);
   // Since when, in the summary itself (#819: "Old NAS is down" said since
-  // when only on its own page, a tap further): from when the first of what's
-  // down went, as the poller marked it. Several down say it of the first.
-  const went = apps
-    .map((a) => statuses.get(a.id))
-    .filter((s): s is AppStatus => s !== undefined && isOutage(s))
-    .map((s) => s.downSince)
-    .filter((t): t is number => typeof t === "number");
-  const firstDown = went.length > 0 ? Math.min(...went) : null;
+  // when only on its own page, a tap further), as the poller marked it:
+  // with several down, of the one down longest, by name.
+  const since = downSinceLine(
+    downLongest(downApps.map((a) => ({ name: a.name, downSince: statuses.get(a.id)?.downSince }))),
+    now,
+    timezone,
+    zoneTag
+  );
   // An incident in force is the headline while nothing shown is down (#767).
   const incidents = activeIncidents(announcements, now);
   const polled = checkedAt !== null && total > 0;
@@ -166,9 +167,9 @@ export default function StatusPage({
             </p>
             {checkedAt !== null && (
               <p className="text-xs text-ink-60">
-                {firstDown !== null && (
+                {since && (
                   <>
-                    {downNames.length > 1 ? "The first down since" : "Down since"} {instantLabel(firstDown, timezone, zoneTag)}, for {downDuration(firstDown, now)}
+                    {since}
                     {" · "}
                   </>
                 )}

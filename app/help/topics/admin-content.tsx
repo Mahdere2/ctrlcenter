@@ -379,7 +379,8 @@ export function Boards() {
           or restarted. Against burn-in, the layout drifts a few pixels now
           and then, and the screen dims from 22:00 to 07:00, saying{" "}
           <em>Dimmed for the night</em> at the top, with its paler text
-          made stronger so it still reads.
+          and the red of what&apos;s down made stronger so they still
+          read.
         </P>
         <P>
           <strong>As laid out</strong> is the board as you arranged it.{" "}
@@ -394,7 +395,9 @@ export function Boards() {
             it has a weather card or the header card, and status as a ring,
             where it has a status card or the header card. When something
             is down, the ring counts what&apos;s down in red, and names it
-            in red under it, with since when. On a tablet on
+            in red under it, with since when where one app is down; a long
+            list is its first name and how many more. An app with a
+            warning is amber on the ring, and named as needing a look. On a tablet on
             its side they share the clock&apos;s row, a long place name cut
             short to keep it one row; upright, the ring sits across from the
             clock, with the weather and the world clocks under them. With
@@ -445,9 +448,9 @@ export function Boards() {
             whose app is down has a red ring round its tile, and one under
             maintenance a broken blue one. Applications and bookmarks cards
             are for pressing, so they aren&apos;t drawn: the favorites
-            stand in for the apps. A tablet with none pinned shows none,
-            and its board, once you&apos;ve left the kiosk, says how to pin
-            some. On a board with apps cards and no
+            stand in for the apps. A tablet with none of the board&apos;s
+            apps pinned shows none, and the board, once you&apos;ve left the
+            kiosk, says how to pin some. On a board with apps cards and no
             favorites row, the favorites shown are the pinned apps those
             cards hold.
           </li>
@@ -502,8 +505,8 @@ export function Boards() {
           its clock larger, at that turn too. Where nothing takes turns
           there&apos;s no turn to wait for, and all of this happens as the
           answer arrives. The foot of the screen has its room from the start
-          too: for the favorites, or on a tablet with none pinned for the
-          line that says how to have some. While
+          too: for the favorites, or on a tablet with none of the
+          board&apos;s apps pinned, for the Hold button. While
           a calendar or a feed is still being read, the favorites&apos;
           room is a row whose names take two lines; where theirs take one,
           it closes up to them when the pages next turn.

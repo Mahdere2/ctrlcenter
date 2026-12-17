@@ -115,3 +115,29 @@ describe("sized widget renderers", () => {
     ).toBe(true);
   });
 });
+
+// #819: on a phone a headline's link is the whole row, its padding in it,
+// and the row's own padding goes. The review of #819: an entry with no link
+// lost its padding too, and sat tight against the next.
+describe("a feed's entries on a phone", () => {
+  it("keeps the padding of an entry with no link", () => {
+    const { container } = render(
+      <FeedWidget
+        feed={{
+          title: "News",
+          items: [
+            { title: "Linked", url: "https://example.com/a", publishedAt: null },
+            { title: "Not linked", url: "", publishedAt: null },
+          ],
+        }}
+        titleOverride=""
+      />
+    );
+    const [linked, plain] = [...container.querySelectorAll("li")];
+    expect(linked.className).toContain("max-md:py-0");
+    expect(linked.querySelector("a")!.className).toContain("max-md:py-1");
+    expect(plain.querySelector("a")).toBeNull();
+    expect(plain.className).not.toContain("max-md:py-0");
+    expect(plain.className).toContain("py-2");
+  });
+});

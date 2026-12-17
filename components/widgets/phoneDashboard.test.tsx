@@ -134,6 +134,36 @@ describe("the dashboard on a phone (#642)", () => {
     }
   });
 
+  // The review of #819: the scroll was smooth under CtrlCenter's own
+  // Reduce motion, which only the browser's setting stilled.
+  it("brings it into view at once under CtrlCenter's Reduce motion", async () => {
+    const user = userEvent.setup();
+    const asked: (ScrollIntoViewOptions | boolean | undefined)[] = [];
+    const was = Element.prototype.getBoundingClientRect;
+    const scroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (how?: ScrollIntoViewOptions | boolean) {
+      asked.push(how);
+    };
+    Element.prototype.getBoundingClientRect = function () {
+      return this.getAttribute("role") === "status" ? ({ top: -400, bottom: -360 } as DOMRect) : was.call(this);
+    };
+    document.documentElement.dataset.motion = "off";
+    try {
+      render(
+        <CustomizeProvider>
+          <CustomizeBanner />
+          {WIDGET_RENDERERS.favorites(widget("favorites", "favorites"), ctx())}
+        </CustomizeProvider>
+      );
+      await user.click(screen.getAllByRole("button", { name: "Customize" })[0]);
+      expect(asked).toEqual([{ block: "nearest", behavior: "auto" }]);
+    } finally {
+      delete document.documentElement.dataset.motion;
+      Element.prototype.getBoundingClientRect = was;
+      Element.prototype.scrollIntoView = scroll;
+    }
+  });
+
   // #726: with no apps to pin, it doesn't ask for one.
   it("leaves Favorites out while there are no apps to pin", () => {
     expect(WIDGET_RENDERERS.favorites(widget("favorites", "favorites"), ctx({ hasApps: false }))).toBeNull();

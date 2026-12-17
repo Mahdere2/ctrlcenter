@@ -7,6 +7,7 @@ import type { LayoutWidget } from "@/lib/layout";
 // the board shows are read, as a visitor reads them, and what they're
 // fetched with stays on the server.
 let loadAmbient: typeof import("./ambient-load").loadAmbient;
+let ambientOffered: typeof import("./ambient-load").ambientOffered;
 
 const fetchForecast = vi.hoisted(() =>
   vi.fn(async () => ({
@@ -97,7 +98,7 @@ beforeAll(async () => {
   await config.replaceIntegrations([integrationSchema.parse({ id: "sonarr", type: "sonarr", url: "http://sonarr.lan", apiKey: "k" })]);
   settings = (await config.readConfigInternal()).settings;
   settings = { ...settings, timezone: "UTC", weather: { ...settings.weather, enabled: true } };
-  ({ loadAmbient } = await import("./ambient-load"));
+  ({ loadAmbient, ambientOffered } = await import("./ambient-load"));
 });
 
 afterEach(() => {
@@ -329,6 +330,14 @@ describe("loadAmbient", () => {
     const withRow = await load([row("media", "apps"), row("f", "favorites")]);
     expect(withRow.favorites).toBe(true);
     expect(withRow.favoriteIds).toBeUndefined();
+  });
+
+  // The review of #819: the board said how to pin one only on a tablet
+  // with nothing pinned anywhere, whatever its wall screen offered.
+  it("names the apps its wall screen offers to pin, for the board", () => {
+    expect(ambientOffered([row("media", "apps")], instances, APPS)).toEqual(["plex"]);
+    expect(ambientOffered([row("media", "apps"), row("f", "favorites")], instances, APPS)).toEqual(["plex", "nas"]);
+    expect(ambientOffered([row("f", "favorites", true), row("notes", "notes")], instances, APPS)).toEqual([]);
   });
 
   // #892: a favorite of an app that's down showed no sign of it.

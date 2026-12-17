@@ -51,8 +51,9 @@ export default function FeedWidget({
               );
               return (
                 // On a phone the link is the whole row, a finger's 44px at
-                // the least (#819: 20px, the title's line).
-                <li key={`${item.url}-${i}`} className="py-2 first:pt-0 last:pb-0 max-md:py-0">
+                // the least (#819: 20px, the title's line), with the row's
+                // padding in it. An entry with no link keeps the padding.
+                <li key={`${item.url}-${i}`} className={`py-2 first:pt-0 last:pb-0 ${item.url ? "max-md:py-0" : ""}`}>
                   {item.url ? (
                     <a
                       data-feed-item

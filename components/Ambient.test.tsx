@@ -25,7 +25,7 @@ vi.mock("./Icon", () => ({ default: () => null }));
 const { default: Ambient } = await import("./Ambient");
 const { TICK_MS, HOLD_MS, READY_MS, FONTS_MOST_MS, pageAt, weekCrowded } = await import("./ambient/turns");
 const { SETTLE_MS, SETTLE_MOST_MS } = await import("./ambient/Favorites");
-const { FAVORITES_KEY, PINS_SCRIPT, saveFavorites } = await import("@/lib/prefs");
+const { FAVORITES_KEY, pinsScript } = await import("@/lib/prefs");
 
 // Saturday, December 5, 2026, 10:00 AM in Chicago.
 const NOW = Date.parse("2026-12-05T16:00:00Z");
@@ -107,11 +107,62 @@ describe("Ambient", () => {
   // #819: "Old NAS is down" didn't say since when.
   it("says since when what's down has been", () => {
     statuses.map.set("nas", { ...down, downSince: NOW - 2 * 3_600_000 });
-    statuses.map.set("plex", { ...down, downSince: NOW - 30 * 60_000 });
     render(<Ambient data={data()} apps={APPS} />);
     const since = document.querySelector("[data-ambient-since]")!;
-    // From the first of them to go, on the wall's clock (Chicago's).
+    // On the wall's clock (Chicago's).
     expect(since.textContent).toMatch(/^since 8:00\s?AM$/);
+  });
+
+  // The review of #819: with several down, the first one's time was said
+  // of them all ("Mealie and Old NAS are down", "since 11:23 AM").
+  it("says since when only of one app down alone", () => {
+    statuses.map.set("nas", { ...down, downSince: NOW - 2 * 3_600_000 });
+    statuses.map.set("plex", { ...down, downSince: NOW - 30 * 60_000 });
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(document.querySelector("[data-ambient-since]")).toBeNull();
+  });
+
+  // The review of #819: the words were cut where two lines ended, "2 more"
+  // with them, and seventeen down never said everything was.
+  it("names what's down whole, and says when everything is", () => {
+    const words = () => [...document.querySelectorAll("[data-ambient-ring] > p:last-child")].at(-1)!.textContent;
+    statuses.map = new Map([
+      ["plex", down],
+      ["nas", down],
+      ["ha", down],
+      ["pihole", up],
+    ]);
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(words()).toBe("Plex and 2 more are down");
+    cleanup();
+    statuses.map.set("pihole", down);
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(words()).toBe("Everything is down");
+  });
+
+  // The review of #819: a screen reader heard "1 down", the figure and the
+  // word under it, and not of how many.
+  it("is read out as how many of how many", () => {
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(screen.getByRole("img", { name: "1 of 4 apps down" })).toBeTruthy();
+    cleanup();
+    statuses.map = new Map([["plex", up]]);
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(screen.getByRole("img", { name: "1 of 1 app up" })).toBeTruthy();
+  });
+
+  // The review of #819: a warning's amber arc stood beside "All systems
+  // operational". It's named, as a visitor's tiles and the Status page show
+  // it (#935 kept an integration's health off public tiles, not a check's).
+  it("doesn't call a warning all clear", () => {
+    statuses.map = new Map<string, AppStatus>([
+      ["plex", up],
+      ["nas", { ...up, status: 502, warning: "Its proxy answered HTTP 502: the app behind it isn't responding" }],
+    ]);
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(screen.queryByText("All systems operational")).toBeNull();
+    expect(screen.getByText("Old NAS needs a look")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "2 of 2 apps up" })).toBeTruthy();
   });
 
   // #767: an incident in force is the ring's headline while nothing is down.
@@ -145,13 +196,14 @@ describe("Ambient", () => {
     statuses.map.set("plex", down);
     statuses.map.set("ha", down);
     render(<Ambient data={data()} apps={APPS} />);
-    // The names in the words (#917), cut short on a line of their own if
-    // they must, never what happened to them.
-    const names = screen.getByText("Plex, Old NAS and Home Assistant");
-    expect(names.className).toContain("truncate");
-    expect(names.nextElementSibling?.textContent).toBe("are down");
-    expect(names.nextElementSibling?.className).not.toContain("truncate");
-    expect(names.parentElement!.textContent).toBe("Plex, Old NAS and Home Assistant are down");
+    // The names in the words (#917), whole (the review of #819: cut short
+    // where the line ended, a name mid-word and "2 more" with them): a
+    // list longer than two lines hold is its first name and how many
+    // more, and the words wrap between words, not cut on a line.
+    const words = screen.getByText("Plex and 2 more are down");
+    expect(words.className).not.toContain("truncate");
+    expect(words.className).toContain("line-clamp-2");
+    expect(words.className).toContain("break-words");
   });
 
   it("keeps the weather's place while the reading is on its way, unseen and unsaid", () => {
@@ -1601,11 +1653,17 @@ describe("Ambient: nothing moves when what's slow arrives (#904)", () => {
   });
 
   // The server can't know what a tablet has pinned, and the page's script
-  // reads it after the first the screen shows: a line of script ahead of
-  // the page says which room the foot starts with.
-  it("marks the page with whether anything is pinned, before it's drawn", () => {
-    const run = () => new Function(PINS_SCRIPT)();
-    const marked = () => document.documentElement.getAttribute("data-pins");
+  // reads it after the first the screen shows: a line of script at the
+  // view's start says which room the foot starts with, by this board's
+  // apps (the review of #819: by any pin, a tablet with another board's
+  // pinned kept the favorites' room on this one, over an empty band).
+  it("marks the view with whether any of this board's apps is pinned, before it's drawn", () => {
+    const view = document.createElement("div");
+    const line = document.createElement("script");
+    view.append(line);
+    Object.defineProperty(document, "currentScript", { value: line, configurable: true });
+    const run = () => new Function(pinsScript(["plex", "nas", "a</script><b>"]))();
+    const marked = () => view.getAttribute("data-ambient-pins");
     try {
       localStorage.removeItem(FAVORITES_KEY);
       run();
@@ -1616,39 +1674,53 @@ describe("Ambient: nothing moves when what's slow arrives (#904)", () => {
       localStorage.setItem(FAVORITES_KEY, '["plex"]');
       run();
       expect(marked()).toBe("some");
+      // Another board's apps pinned, and none of this one's.
+      localStorage.setItem(FAVORITES_KEY, '["grafana"]');
+      run();
+      expect(marked()).toBe("none");
+      localStorage.setItem(FAVORITES_KEY, '["grafana","a</script><b>"]');
+      run();
+      expect(marked()).toBe("some");
       // The review of #904: anything with a length counted as pinned. What
       // isn't a list of ids is nothing pinned, as the page itself reads it,
       // and breaks nothing.
       for (const junk of ["{not json", '"plex"', '{"length":2}', "7", "[5,null]", "null"]) {
-        document.documentElement.removeAttribute("data-pins");
+        view.removeAttribute("data-ambient-pins");
         localStorage.setItem(FAVORITES_KEY, junk);
         run();
         expect([junk, marked()]).toEqual([junk, "none"]);
       }
-      // It leaves no name behind it.
+      // It leaves no name behind it, and can't end the page's script early.
       expect("p" in globalThis).toBe(false);
+      expect(pinsScript(["a</script><b>"])).not.toContain("</script>");
     } finally {
       localStorage.removeItem(FAVORITES_KEY);
-      document.documentElement.removeAttribute("data-pins");
+      Object.defineProperty(document, "currentScript", { value: null, configurable: true });
     }
   });
 
   // The review of #904: the mark was made when the page loaded and never
   // again, so the ambient view come to from another page, after pinning or
-  // unpinning there, kept the wrong room.
-  it("keeps the mark as apps are pinned and unpinned", () => {
-    const marked = () => document.documentElement.getAttribute("data-pins");
-    try {
-      saveFavorites(["plex"]);
-      expect(marked()).toBe("some");
-      saveFavorites([]);
-      expect(marked()).toBe("none");
-      saveFavorites(["plex", "nas"]);
-      expect(marked()).toBe("some");
-    } finally {
-      localStorage.removeItem(FAVORITES_KEY);
-      document.documentElement.removeAttribute("data-pins");
-    }
+  // unpinning there, kept the wrong room. The view marks itself once it
+  // has read the favorites, by this board's.
+  it("keeps the mark as this board's apps are pinned and unpinned", () => {
+    const marked = () => document.querySelector(".ambient")!.getAttribute("data-ambient-pins");
+    prefs.favorites = ["plex"];
+    const { rerender } = render(<Ambient data={data()} apps={APPS} />);
+    expect(marked()).toBe("some");
+    prefs.favorites = ["grafana"];
+    rerender(<Ambient data={data()} apps={APPS} />);
+    expect(marked()).toBe("none");
+    prefs.favorites = [];
+    rerender(<Ambient data={data()} apps={APPS} />);
+    expect(marked()).toBe("none");
+    // Not before it has read them: the line of script's mark stands.
+    prefs.loaded = false;
+    cleanup();
+    render(<Ambient data={data()} apps={APPS} />);
+    expect(marked()).toBeNull();
+    prefs.loaded = true;
+    prefs.favorites = ["plex", "gone", "nas"];
   });
 
   it("draws the foot as it will stay where what's pinned is known from the start", async () => {
