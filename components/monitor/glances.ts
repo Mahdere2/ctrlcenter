@@ -525,10 +525,12 @@ function proxmoxGlance(d: ServiceSnapshotMap["proxmox"]): Glance {
     proxmoxBackupsUnsure(d) ? "Not all backups read" : null,
   ].filter((x): x is string => Boolean(x));
   const version = d.version ? `Proxmox VE ${d.version}` : "Proxmox VE";
+  // What it is ahead of what it's using, so a card with a problem on it
+  // still says it's Proxmox VE whatever it's named.
   const info = [
     proxmoxNodesLine(d),
-    use.cpu !== null && use.mem !== null ? `CPU ${Math.round(use.cpu * 100)}% · memory ${Math.round(use.mem * 100)}%` : null,
     unread ? version : `${plural(g.total, "guest")} · ${version}`,
+    use.cpu !== null && use.mem !== null ? `CPU ${Math.round(use.cpu * 100)}% · memory ${Math.round(use.mem * 100)}%` : null,
   ].filter((x): x is string => Boolean(x));
   const lines = (lead.length > 3 ? [...lead.slice(0, 2), `and ${lead.length - 2} more`] : [...lead, ...info].slice(0, 3)).map(line);
   return {

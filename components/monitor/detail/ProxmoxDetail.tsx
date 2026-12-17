@@ -140,8 +140,10 @@ function GuestRow({ guest: g }: { guest: ProxmoxGuest }) {
   const memRatio = g.mem !== null && g.maxmem ? g.mem / g.maxmem : null;
   return (
     <Row
-      // The dot beside the name, not the middle of a phone's three lines.
+      // The dot beside the name, not the middle of a phone's three lines,
+      // and a long name in full: clamped, it lost its id ("CT…").
       top
+      wrap
       leading={<Dot tone={tone} />}
       primary={
         <>

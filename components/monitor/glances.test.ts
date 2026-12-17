@@ -422,7 +422,7 @@ describe("Proxmox VE's glance", () => {
       caption: "guests running",
       alert: false,
       trouble: undefined,
-      lines: ["2 nodes online", "CPU 30% · memory 25%", "20 guests · Proxmox VE 9.1.4"],
+      lines: ["2 nodes online", "20 guests · Proxmox VE 9.1.4", "CPU 30% · memory 25%"],
     });
   });
 

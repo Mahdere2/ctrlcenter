@@ -186,6 +186,8 @@ describe("ProxmoxDetail (#651)", () => {
     expect(section("Backups").parentElement).not.toBe(section("Failed tasks").parentElement);
     const dns = within(section("VMs and containers")).getByText("dns").closest("li")!;
     expect(dns.firstElementChild!.className).toContain("items-start");
+    // A long name in full, its id with it.
+    for (const p of dns.querySelectorAll("p")) expect(p.className).not.toMatch(/truncate|line-clamp/);
     expect(within(dns).getByText("Running").parentElement).toBe(within(dns).getByText("HA").parentElement);
   });
 
