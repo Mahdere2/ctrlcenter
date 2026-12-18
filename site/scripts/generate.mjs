@@ -184,7 +184,16 @@ function integrationPage(id) {
   return page(
     {
       title: m.label,
-      description: `Connect ${m.label} to CtrlCenter: where its address and sign-in go, what it shows, and the alerts it can send.`,
+      // What the page has: no sign-in or alerts for a service without them
+      // (Mealie's try-out, #1116: "the alerts it can send" of one with none).
+      description: `Connect ${m.label} to CtrlCenter: ${[
+        m.credentials === "none" ? "where its address goes" : "where its address and sign-in go",
+        "what it shows",
+        ...(m.alertConditions?.length ? ["the alerts it can send"] : []),
+      ]
+        .join(", ")
+        .replace(/, ([^,]*)$/, ", and $1")
+        .replace(/^([^,]*), and /, "$1 and ")}.`,
       editUrl: `https://github.com/boostctrl/ctrlcenter/tree/develop/site/src/notes/integrations`,
     },
     out.join("\n")
