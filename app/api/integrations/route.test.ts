@@ -25,7 +25,7 @@ describe("PUT /api/integrations", () => {
 
   it("rejects a repeated id, an unknown type or a bad id", async () => {
     expect((await put([sonarr("a"), sonarr("a")])).status).toBe(400);
-    expect((await put([{ ...sonarr("a"), type: "emby" }])).status).toBe(400);
+    expect((await put([{ ...sonarr("a"), type: "not-a-service" }])).status).toBe(400);
     expect((await put([{ ...sonarr("a"), id: "a b" }])).status).toBe(400);
     // One past the limit says so in words (#1136).
     const over = await put(Array.from({ length: 51 }, (_, i) => sonarr(`s${i}`)));

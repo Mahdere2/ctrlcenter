@@ -1,0 +1,158 @@
+{
+  "service": "prometheus",
+  "version": "3.17.0",
+  "image": "quay.io/prometheus/prometheus:latest",
+  "on": "container",
+  "date": "2026-12-18",
+  "untried": [],
+  "replies": {
+    "build": {
+      "status": "success",
+      "data": {
+        "version": "3.17.0",
+        "revision": "09044a3c117f4690a75518ae0ef591a9c7181939",
+        "branch": "HEAD",
+        "buildUser": "root@3af7b7cf674a",
+        "buildDate": "20261211-08:25:24",
+        "goVersion": "go1.27.4"
+      }
+    },
+    "targets": {
+      "status": "success",
+      "data": {
+        "activeTargets": [
+          {
+            "discoveredLabels": {
+              "__address__": "127.0.0.1:9999",
+              "__always_scrape_classic_histograms__": "false",
+              "__convert_classic_histograms_to_nhcb__": "false",
+              "__metrics_path__": "/metrics",
+              "__scheme__": "http",
+              "__scrape_interval__": "5s",
+              "__scrape_native_histograms__": "false",
+              "__scrape_timeout__": "5s",
+              "job": "garage-pi"
+            },
+            "labels": {
+              "instance": "127.0.0.1:9999",
+              "job": "garage-pi"
+            },
+            "scrapePool": "garage-pi",
+            "scrapeUrl": "http://127.0.0.1:9999/metrics",
+            "globalUrl": "http://0bf85abc7583:9999/metrics",
+            "lastError": "Get \"http://127.0.0.1:9999/metrics\": dial tcp 127.0.0.1:9999: connect: connection refused",
+            "lastScrape": "2026-12-18T13:20:10.437588182Z",
+            "lastScrapeDuration": 0.001115849,
+            "health": "down",
+            "scrapeInterval": "5s",
+            "scrapeTimeout": "5s"
+          },
+          {
+            "discoveredLabels": {
+              "__address__": "localhost:9090",
+              "__always_scrape_classic_histograms__": "false",
+              "__convert_classic_histograms_to_nhcb__": "false",
+              "__metrics_path__": "/metrics",
+              "__scheme__": "http",
+              "__scrape_interval__": "5s",
+              "__scrape_native_histograms__": "false",
+              "__scrape_timeout__": "5s",
+              "job": "prometheus"
+            },
+            "labels": {
+              "instance": "localhost:9090",
+              "job": "prometheus"
+            },
+            "scrapePool": "prometheus",
+            "scrapeUrl": "http://localhost:9090/metrics",
+            "globalUrl": "http://0bf85abc7583:9090/metrics",
+            "lastError": "",
+            "lastScrape": "2026-12-18T13:20:06.981344028Z",
+            "lastScrapeDuration": 0.011419469,
+            "health": "up",
+            "scrapeInterval": "5s",
+            "scrapeTimeout": "5s"
+          }
+        ],
+        "droppedTargets": [],
+        "droppedTargetCounts": null
+      }
+    },
+    "alerts": {
+      "status": "success",
+      "data": {
+        "alerts": [
+          {
+            "labels": {
+              "alertname": "HostDown",
+              "instance": "127.0.0.1:9999",
+              "job": "garage-pi",
+              "severity": "critical"
+            },
+            "annotations": {},
+            "state": "firing",
+            "activeAt": "2026-12-18T13:20:05.956352683Z",
+            "value": "0e+00"
+          },
+          {
+            "labels": {
+              "alertname": "ManySeries",
+              "instance": "localhost:9090",
+              "job": "prometheus",
+              "severity": "warning"
+            },
+            "annotations": {},
+            "state": "firing",
+            "activeAt": "2026-12-18T13:20:10.956352683Z",
+            "value": "5e+00"
+          },
+          {
+            "labels": {
+              "alertname": "NotYet"
+            },
+            "annotations": {},
+            "state": "pending",
+            "activeAt": "2026-12-18T13:20:00.956352683Z",
+            "value": "1e+00"
+          }
+        ]
+      }
+    },
+    "tsdb": {
+      "status": "success",
+      "data": {
+        "headStats": {
+          "numSeries": 748,
+          "numLabelPairs": 558,
+          "chunkCount": 748,
+          "minTime": 1797600005437,
+          "maxTime": 1797600010956
+        },
+        "seriesCountByMetricName": [
+          {
+            "name": "prometheus_http_requests_total",
+            "value": 64
+          }
+        ],
+        "labelValueCountByLabelName": [
+          {
+            "name": "__name__",
+            "value": 341
+          }
+        ],
+        "memoryInBytesByLabelName": [
+          {
+            "name": "__name__",
+            "value": 38195
+          }
+        ],
+        "seriesCountByLabelValuePair": [
+          {
+            "name": "job=prometheus",
+            "value": 739
+          }
+        ]
+      }
+    }
+  }
+}

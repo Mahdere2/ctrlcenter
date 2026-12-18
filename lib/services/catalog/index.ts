@@ -34,6 +34,14 @@ import { changedetection } from "./changedetection";
 import { traefik } from "./traefik";
 import { caddy } from "./caddy";
 import { nodeexporter } from "./nodeexporter";
+import { nextcloud } from "./nextcloud";
+import { emby } from "./emby";
+import { prometheus } from "./prometheus";
+import { grafana } from "./grafana";
+import { healthchecks } from "./healthchecks";
+import { gatus } from "./gatus";
+import { kavita } from "./kavita";
+import { autobrr } from "./autobrr";
 
 export const LITE_IDS = [
   "pihole",
@@ -60,6 +68,14 @@ export const LITE_IDS = [
   "traefik",
   "caddy",
   "nodeexporter",
+  "nextcloud",
+  "emby",
+  "prometheus",
+  "grafana",
+  "healthchecks",
+  "gatus",
+  "kavita",
+  "autobrr",
 ] as const;
 export type LiteServiceId = (typeof LITE_IDS)[number];
 
@@ -88,6 +104,14 @@ const WRITTEN = {
   traefik,
   caddy,
   nodeexporter,
+  nextcloud,
+  emby,
+  prometheus,
+  grafana,
+  healthchecks,
+  gatus,
+  kavita,
+  autobrr,
 } satisfies Record<LiteServiceId, { id: LiteServiceId }>;
 
 export const LITE_CATALOG: Record<LiteServiceId, LiteDefinition> = Object.fromEntries(

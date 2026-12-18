@@ -1,0 +1,73 @@
+{
+  "service": "gatus",
+  "version": "5.38.0",
+  "image": "ghcr.io/twin/gatus:stable",
+  "on": "container",
+  "date": "2026-12-18",
+  "untried": [],
+  "replies": {
+    "statuses": [
+      {
+        "name": "Router",
+        "key": "_router",
+        "results": [
+          {
+            "status": 200,
+            "hostname": "127.0.0.1",
+            "duration": 384713,
+            "conditionResults": [
+              {
+                "condition": "[STATUS] == 200",
+                "success": true
+              }
+            ],
+            "success": true,
+            "timestamp": "2026-12-18T13:39:01.68008776Z"
+          }
+        ]
+      },
+      {
+        "name": "Gatus itself",
+        "group": "Lab",
+        "key": "lab_gatus-itself",
+        "results": [
+          {
+            "status": 200,
+            "hostname": "127.0.0.1",
+            "duration": 506135,
+            "conditionResults": [
+              {
+                "condition": "[STATUS] == 200",
+                "success": true
+              }
+            ],
+            "success": true,
+            "timestamp": "2026-12-18T13:39:01.237202993Z"
+          }
+        ]
+      },
+      {
+        "name": "NAS",
+        "group": "Lab",
+        "key": "lab_nas",
+        "results": [
+          {
+            "hostname": "127.0.0.1",
+            "duration": 377020,
+            "errors": [
+              "Get \"http://127.0.0.1:9/\": dial tcp 127.0.0.1:9: connect: connection refused"
+            ],
+            "conditionResults": [
+              {
+                "condition": "[CONNECTED] (false) == true",
+                "success": false
+              }
+            ],
+            "success": false,
+            "timestamp": "2026-12-18T13:39:01.458160122Z"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "service": "grafana",
+  "version": "13.4.0",
+  "image": "grafana/grafana:latest",
+  "on": "container",
+  "date": "2026-12-18",
+  "untried": [],
+  "replies": {
+    "org": {
+      "id": 1,
+      "name": "Main Org.",
+      "address": {
+        "address1": "",
+        "address2": "",
+        "city": "",
+        "zipCode": "",
+        "state": "",
+        "country": ""
+      }
+    },
+    "dashboards": [
+      {
+        "id": 3713336685326336,
+        "uid": "a9wg7b",
+        "orgId": 1,
+        "title": "Network",
+        "uri": "db/network",
+        "url": "/d/a9wg7b/network",
+        "slug": "",
+        "type": "dash-db",
+        "tags": [],
+        "isStarred": false,
+        "folderId": 3713336521388032,
+        "folderUid": "home",
+        "folderTitle": "Home lab",
+        "folderUrl": "/dashboards/f/home/home-lab",
+        "sortMeta": 0,
+        "isDeleted": false
+      },
+      {
+        "id": 3713336626606080,
+        "uid": "anx7nz",
+        "orgId": 1,
+        "title": "Servers",
+        "uri": "db/servers",
+        "url": "/d/anx7nz/servers",
+        "slug": "",
+        "type": "dash-db",
+        "tags": [],
+        "isStarred": false,
+        "folderId": 3713336521388032,
+        "folderUid": "home",
+        "folderTitle": "Home lab",
+        "folderUrl": "/dashboards/f/home/home-lab",
+        "sortMeta": 0,
+        "isDeleted": false
+      }
+    ],
+    "datasources": [
+      {
+        "id": 1,
+        "uid": "dg7ne2qsis2yoa",
+        "orgId": 1,
+        "name": "TestData",
+        "type": "grafana-testdata-datasource",
+        "typeName": "TestData",
+        "typeLogoUrl": "public/plugins/grafana-testdata-datasource/img/testdata.svg",
+        "access": "proxy",
+        "url": "",
+        "user": "",
+        "database": "",
+        "basicAuth": false,
+        "isDefault": true,
+        "jsonData": {},
+        "readOnly": false
+      }
+    ],
+    "alerts": [
+      {
+        "annotations": {
+          "__alert_rule_namespace_uid__": "home",
+          "__orgId__": "1",
+          "__value_string__": "[ var='A' labels={} type='math' value=1 ]",
+          "__values__": "{\"A\":1}"
+        },
+        "endsAt": "2026-12-18T13:25:10.000Z",
+        "fingerprint": "669182e8bdefe717",
+        "receivers": [
+          {
+            "name": "empty"
+          }
+        ],
+        "startsAt": "2026-12-18T13:23:10.000Z",
+        "status": {
+          "inhibitedBy": [],
+          "silencedBy": [],
+          "state": "active"
+        },
+        "updatedAt": "2026-12-18T13:23:10.026Z",
+        "generatorURL": "http://localhost:3300/alerting/grafana/ag7ne2qyu0uf4c/view",
+        "labels": {
+          "__alert_rule_uid__": "ag7ne2qyu0uf4c",
+          "alertname": "Running warm",
+          "grafana_folder": "Home lab",
+          "severity": "warning"
+        }
+      },
+      {
+        "annotations": {
+          "__alert_rule_namespace_uid__": "home",
+          "__orgId__": "1",
+          "__value_string__": "[ var='A' labels={} type='math' value=1 ]",
+          "__values__": "{\"A\":1}"
+        },
+        "endsAt": "2026-12-18T13:25:10.000Z",
+        "fingerprint": "9b5bc0d95e8a4d15",
+        "receivers": [
+          {
+            "name": "empty"
+          }
+        ],
+        "startsAt": "2026-12-18T13:23:10.000Z",
+        "status": {
+          "inhibitedBy": [],
+          "silencedBy": [],
+          "state": "active"
+        },
+        "updatedAt": "2026-12-18T13:23:16.693Z",
+        "generatorURL": "http://localhost:3300/alerting/grafana/eg7ne2qyriy2oa/view",
+        "labels": {
+          "__alert_rule_uid__": "eg7ne2qyriy2oa",
+          "alertname": "Disk full",
+          "grafana_folder": "Home lab",
+          "severity": "critical"
+        }
+      }
+    ]
+  }
+}

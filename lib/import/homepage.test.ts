@@ -305,6 +305,53 @@ describe("Homepage's files (#544)", () => {
     ]);
   });
 
+  it("brings in #1116's services, asking for the sign-in CtrlCenter takes where Homepage's was another", () => {
+    const text = `
+- Lab:
+    - Cloud:
+        widget: { type: nextcloud, url: "http://cloud:8080", username: admin, password: apppw }
+    - Cloud by token:
+        widget: { type: nextcloud, url: "http://cloud2:8080", key: nctoken }
+    - Films:
+        widget: { type: emby, url: "http://emby:8096", key: embykey }
+    - Metrics:
+        widget: { type: prometheus, url: "http://prom:9090" }
+    - Graphs:
+        widget: { type: grafana, url: "http://grafana:3000", username: admin, password: grafanapw }
+    - Cron:
+        widget: { type: healthchecks, url: "http://hc:8000", key: hckey, uuid: 0a1b2c3d }
+    - Uptime:
+        widget: { type: gatus, url: "http://gatus:8080" }
+    - Books:
+        widget: { type: kavita, url: "http://kavita:5000", username: admin, password: kavitapw }
+    - Comics:
+        widget: { type: kavita, url: "http://comics:5000", key: kavitakey }
+    - Releases:
+        widget: { type: autobrr, url: "http://autobrr:7474", key: brrkey }
+`;
+    const { integrations } = read([{ name: "services.yaml", text }]);
+    expect(integrations).toEqual([
+      expect.objectContaining({ type: "nextcloud", username: "admin", password: "apppw", apiKey: "" }),
+      // Homepage's token is serverinfo's own; CtrlCenter signs in as an admin.
+      expect.objectContaining({ type: "nextcloud", username: "", apiKey: "", note: "Add its sign-in: an admin's username and an app password." }),
+      expect.objectContaining({ type: "emby", apiKey: "embykey" }),
+      expect.objectContaining({ type: "prometheus", url: "http://prom:9090" }),
+      // Homepage's Grafana widget signs in as an admin; CtrlCenter takes a service account's token.
+      expect.objectContaining({ type: "grafana", username: "", password: "", apiKey: "", note: "Add its key." }),
+      expect.objectContaining({ type: "healthchecks", apiKey: "hckey", note: "Homepage showed one check; CtrlCenter shows every check in its project." }),
+      expect.objectContaining({ type: "gatus", url: "http://gatus:8080" }),
+      // Homepage's Kavita widget may sign in with a password; CtrlCenter takes an Auth Key.
+      expect.objectContaining({ type: "kavita", username: "", password: "", apiKey: "", note: "Add its key." }),
+      expect.objectContaining({ type: "kavita", apiKey: "kavitakey" }),
+      expect.objectContaining({
+        type: "autobrr",
+        apiKey: "brrkey",
+        note: "Its key needs Read-only access to Application config, Releases, Filters and IRC: autobrr → Settings → API keys → Edit key.",
+      }),
+    ]);
+    expect(integrations[0]).not.toHaveProperty("note");
+  });
+
   it("skips an Uptime Kuma widget that names no status page, or names it by a variable", () => {
     const text = `
 - Lab:

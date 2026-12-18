@@ -1,0 +1,34 @@
+// Healthchecks (self-hosted healthchecks.io): its v3 API, with a project's
+// API key in a header; its read-only key is enough. One project's checks,
+// by their state: a check that's late is in its grace time (amber, as it
+// often pings in the end), and one that's down has run out of it.
+import { defineLite } from "./schema";
+
+export const healthchecks = defineLite({
+  id: "healthchecks",
+  label: "Healthchecks",
+  tagline: "Cron job checks",
+  icon: "healthchecks",
+  group: "Network",
+  intro: "How many of a project's checks are up, and the ones that are late or down.",
+  placeholder: "http://192.168.1.10:8000",
+  credentials: "apiKey",
+  keyHint: "Healthchecks → the project → Settings → API Access → API key (read-only) → Create. Each key reads one project's checks.",
+  images: ["healthchecks"],
+  webPorts: [8000],
+  liveMs: 60_000,
+  auth: { type: "header", name: "X-Api-Key" },
+  requests: {
+    checks: { path: "/api/v3/checks/" },
+  },
+  probe: { from: "checks", expect: "$.checks" },
+  fields: [
+    { label: "Up", from: "checks", path: "$.checks[*].status", reduce: "count", where: '== "up"' },
+    { label: "Checks", from: "checks", path: "$.checks[*]", reduce: "count" },
+    { label: "Paused", from: "checks", path: "$.checks[*].status", reduce: "count", where: '== "paused"' },
+  ],
+  health: [
+    { from: "checks", path: "$.checks[*].status", reduce: "count", where: '== "down"', test: "> 0", says: "{n} {check is|checks are} down" },
+    { from: "checks", path: "$.checks[*].status", reduce: "count", where: '== "grace"', test: "> 0", says: "{n} {check is|checks are} late", warn: true },
+  ],
+});

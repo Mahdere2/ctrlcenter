@@ -346,6 +346,455 @@ Object.assign(RECIPES, {
   },
 });
 
+// A request that must succeed, for a recipe's setup: its JSON, or its text.
+async function call(url, init = {}) {
+  const res = await fetch(url, init);
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${init.method ?? "GET"} ${url}: HTTP ${res.status} ${text.slice(0, 200)}`);
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+// Nextcloud signed in as its admin, then given what a household's has: an
+// app password for CtrlCenter (what its sign-in hint asks for), a second
+// person who has used it, a few files and a shared link. Its file count is
+// kept by a background job, run here as its cron would.
+async function nextcloudSetup(name, url) {
+  const admin = { ...basic("admin", PASS), "OCS-APIRequest": "true" };
+  const made = await call(`${url}/ocs/v2.php/core/getapppassword?format=json`, { headers: admin });
+  const form = (fields) => ({ method: "POST", headers: { ...admin, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) });
+  await call(`${url}/ocs/v2.php/cloud/users?format=json`, form({ userid: "household", password: PASS }));
+  for (const [who, file] of [["admin", "notes.txt"], ["admin", "shopping.txt"], ["household", "recipes.md"]]) {
+    await call(`${url}/remote.php/dav/files/${who}/${file}`, { method: "PUT", headers: basic(who, PASS), body: `${file}\n` });
+  }
+  await call(`${url}/ocs/v2.php/apps/files_sharing/api/v1/shares?format=json`, form({ path: "/notes.txt", shareType: "3" }));
+  const cron = spawnSync("docker", ["exec", "-u", "www-data", name, "php", "-f", "/var/www/html/cron.php"], { encoding: "utf8" });
+  if (cron.status !== 0) throw new Error(`Nextcloud's cron.php: ${cron.stderr.trim()}`);
+  return { user: "admin", pass: made.ocs.data.apppassword };
+}
+
+// Emby through its first-run wizard, as its first page would, then an API
+// key made as its Api Keys page makes one. Its libraries are given a few
+// files each, with nothing in them (Emby lists a film by its folder and
+// name), and someone is watching one of the films.
+async function embySetup(name, url) {
+  const api = `${url}/emby`;
+  const json = (body, headers = {}) => ({ method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+  await call(`${api}/Startup/Configuration`, json({ UICulture: "en-US", MetadataCountryCode: "US", PreferredMetadataLanguage: "en" }));
+  await call(`${api}/Startup/User`, json({ Name: "admin", Password: PASS }));
+  await call(`${api}/Startup/RemoteAccess`, json({ EnableRemoteAccess: false, EnableAutomaticPortMapping: false }));
+  await call(`${api}/Startup/Complete`, { method: "POST" });
+  const device = { "X-Emby-Authorization": 'Emby Client="CtrlCenter recipe", Device="recipe", DeviceId="ctrlcenter-recipe", Version="1.0"' };
+  const { AccessToken: token, User: user } = await call(`${api}/Users/AuthenticateByName`, json({ Username: "admin", Pw: PASS }, device));
+  const signedIn = { "X-Emby-Token": token };
+  await call(`${api}/Auth/Keys?App=CtrlCenter`, { method: "POST", headers: signedIn });
+  const key = (await call(`${api}/Auth/Keys`, { headers: signedIn })).Items.find((k) => k.AppName === "CtrlCenter").AccessToken;
+  const files = [
+    "movies/Sintel (2010)/Sintel (2010).mkv",
+    "movies/Night of the Living Dead (1968)/Night of the Living Dead (1968).mkv",
+    ...[1, 2, 3].map((n) => `tv/Example Show/Season 01/Example Show - S01E0${n}.mkv`),
+    ...[1, 2, 3].map((n) => `music/The Example Band/First Album/0${n} - Song ${n}.mp3`),
+  ];
+  const made = spawnSync("docker", ["exec", name, "sh", "-c", `${files.map((f) => `mkdir -p "/data/${path.dirname(f)}" && head -c 4096 /dev/zero > "/data/${f}"`).join(" && ")} && chown -R abc:abc /data`], { encoding: "utf8" });
+  if (made.status !== 0) throw new Error(`Emby's media folders: ${made.stderr.trim()}`);
+  for (const [library, type, folder] of [["Movies", "movies", "/data/movies"], ["Shows", "tvshows", "/data/tv"], ["Music", "music", "/data/music"]]) {
+    await call(`${api}/Library/VirtualFolders?name=${library}&collectionType=${type}&refreshLibrary=true`, json({ LibraryOptions: { PathInfos: [{ Path: folder }] } }, signedIn));
+  }
+  let movie;
+  for (let i = 0; i < 60 && !movie; i++) {
+    if (i > 0) await sleep(1000);
+    movie = (await call(`${api}/Items?IncludeItemTypes=Movie&Recursive=true&Limit=1`, { headers: signedIn })).Items?.[0];
+  }
+  if (!movie) throw new Error("Emby's library scan found no films");
+  const playback = await call(`${api}/Items/${movie.Id}/PlaybackInfo?UserId=${user.Id}`, { headers: signedIn });
+  await call(`${api}/Sessions/Playing`, json({ ItemId: movie.Id, MediaSourceId: playback.MediaSources[0].Id, PlaySessionId: "ctrlcenter", PlayMethod: "DirectPlay", PositionTicks: 0 }, signedIn));
+  // Its scan finishes the shows and the music a little after the films.
+  for (let i = 0; i < 30; i++) {
+    const counts = await call(`${api}/Items/Counts`, { headers: { "X-Emby-Token": key } });
+    if (counts.SeriesCount > 0 && counts.SongCount > 0) break;
+    await sleep(1000);
+  }
+  return { key };
+}
+
+// Prometheus scraping itself and a host that isn't there, with rules that
+// raise a critical alert for it, a warning, and one that stays pending.
+const PROMETHEUS_CONFIG = `global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+rule_files:
+  - rules.yml
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+  - job_name: garage-pi
+    static_configs:
+      - targets: ["127.0.0.1:9999"]
+`;
+const PROMETHEUS_RULES = `groups:
+  - name: home
+    rules:
+      - alert: HostDown
+        expr: up == 0
+        labels:
+          severity: critical
+      - alert: ManySeries
+        expr: prometheus_tsdb_head_series > 1
+        labels:
+          severity: warning
+      - alert: NotYet
+        expr: vector(1)
+        for: 1h
+`;
+
+// Wait until its first scrapes and rules have run: a target down, and two
+// alerts firing.
+async function prometheusSetup(_, url) {
+  for (let i = 0; i < 60; i++) {
+    const alerts = await call(`${url}/api/v1/alerts`);
+    if (alerts.data.alerts.filter((a) => a.state === "firing").length >= 2) return {};
+    await sleep(1000);
+  }
+  throw new Error("Prometheus's alerts never fired");
+}
+
+// Grafana signed in as its admin, given a data source, two dashboards and
+// three alert rules (one critical and one warning that fire, one that
+// doesn't), then a Viewer service account's token, as its hint asks for.
+async function grafanaSetup(_, url) {
+  const admin = { ...basic("admin", PASS), "Content-Type": "application/json" };
+  const send = (path, body, method = "POST") => call(`${url}${path}`, { method, headers: admin, body: JSON.stringify(body) });
+  await send("/api/datasources", { name: "TestData", type: "grafana-testdata-datasource", access: "proxy" });
+  await send("/api/folders", { uid: "home", title: "Home lab" });
+  for (const title of ["Servers", "Network"]) await send("/api/dashboards/db", { dashboard: { title, panels: [] }, folderUid: "home" });
+  const rule = (title, severity, expression) => ({
+    title,
+    condition: "A",
+    for: "0s",
+    noDataState: "OK",
+    execErrState: "Error",
+    labels: { severity },
+    data: [{ refId: "A", datasourceUid: "__expr__", relativeTimeRange: { from: 600, to: 0 }, model: { type: "math", expression, refId: "A" } }],
+  });
+  await send(
+    "/api/v1/provisioning/folder/home/rule-groups/home",
+    { title: "home", interval: 10, rules: [rule("Disk full", "critical", "1 > 0"), rule("Running warm", "warning", "1 > 0"), rule("All quiet", "critical", "0 > 1")] },
+    "PUT"
+  );
+  const account = await send("/api/serviceaccounts", { name: "CtrlCenter", role: "Viewer" });
+  const { key } = await send(`/api/serviceaccounts/${account.id}/tokens`, { name: "CtrlCenter" });
+  for (let i = 0; i < 90; i++) {
+    const firing = await call(`${url}/api/alertmanager/grafana/api/v2/alerts?active=true`, { headers: admin });
+    if (firing.length >= 2) return { key, version: (await call(`${url}/api/health`)).version };
+    await sleep(1000);
+  }
+  throw new Error("Grafana's alerts never fired");
+}
+
+// Healthchecks' first project, as its superuser's (made from the
+// environment), given a read-only API key as its API Access settings make
+// one, and checks in every state: two up, one late (in its grace time),
+// one down, a new one and a paused one. A check's state is worked out from
+// when it last pinged, so the pings are set in the past.
+const HEALTHCHECKS_SEED = `
+from datetime import timedelta
+from django.contrib.auth.models import User
+from django.utils.timezone import now
+from hc.accounts.models import Project
+from hc.api.models import Check
+user = User.objects.get(email="ctrlcenter@example.com")
+project = Project.objects.filter(owner=user).first() or Project.objects.create(owner=user, name="Home lab")
+key = project.set_api_key_readonly()
+project.save()
+day, hour, t = timedelta(days=1), timedelta(hours=1), now()
+for name, status, ago in [("Nightly backup", "up", 5 * timedelta(minutes=1)), ("Photo sync", "up", hour), ("Certificate renewal", "up", day + hour / 2),
+                          ("Offsite copy", "up", 3 * day), ("New job", "new", None), ("Old cron", "paused", None)]:
+    Check.objects.create(project=project, name=name, status=status, timeout=day, grace=hour, last_ping=t - ago if ago else None)
+print("KEY=" + key)
+`;
+
+async function healthchecksSetup(name) {
+  for (let i = 0; i < 30; i++) {
+    const out = spawnSync("docker", ["exec", "-w", "/app/healthchecks", name, "python3", "manage.py", "shell", "-c", HEALTHCHECKS_SEED], { encoding: "utf8" });
+    const key = /KEY=(\S+)/.exec(out.stdout)?.[1];
+    if (key) return { key };
+    // Its superuser is made as it starts, a little after its page answers.
+    await sleep(1000);
+  }
+  throw new Error("Healthchecks' project couldn't be set up");
+}
+
+// Gatus checking itself twice and a NAS that isn't there, behind its basic
+// sign-in (the recipe's password, bcrypt-hashed and base64'd as its
+// configuration takes it), on a port of its own.
+const GATUS_CONFIG = `web:
+  port: 8800
+security:
+  basic:
+    username: ctrlcenter
+    password-bcrypt-base64: "JDJiJDEwJDJiMGFvL2Z1WWVJZzhSU2ZIemEySE85RlIucnNLaFBxU3l0SXhRcnFLY3IybU1vUDRGRFR1"
+endpoints:
+  - name: Gatus itself
+    group: Lab
+    url: "http://127.0.0.1:8800/health"
+    interval: 5s
+    conditions:
+      - "[STATUS] == 200"
+  - name: NAS
+    group: Lab
+    url: "http://127.0.0.1:9/"
+    interval: 5s
+    conditions:
+      - "[CONNECTED] == true"
+  - name: Router
+    url: "http://127.0.0.1:8800/health"
+    interval: 5s
+    conditions:
+      - "[STATUS] == 200"
+`;
+
+// Wait until each endpoint has been checked once.
+async function gatusSetup(_, url) {
+  const signIn = { user: "ctrlcenter", pass: PASS };
+  for (let i = 0; i < 60; i++) {
+    const statuses = await call(`${url}/api/v1/endpoints/statuses`, { headers: basic(signIn.user, signIn.pass) });
+    if (statuses.length === 3 && statuses.every((e) => e.results.length > 0)) return signIn;
+    await sleep(1000);
+  }
+  throw new Error("Gatus never checked its endpoints");
+}
+
+// A one-page PDF, the smallest book Kavita reads.
+const PDF = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >> endobj
+trailer << /Root 1 0 R >>
+%%EOF
+`;
+
+// Kavita's first user, its admin, signed in to make an Auth Key as its
+// settings do, and a library of two series of PDFs, scanned.
+async function kavitaSetup(name, url) {
+  const json = (body, headers = {}) => ({ method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+  await call(`${url}/api/Account/register`, json({ username: "admin", password: PASS, email: "ctrlcenter@example.com" }));
+  const { token } = await call(`${url}/api/Account/login`, json({ username: "admin", password: PASS }));
+  const signedIn = { Authorization: `Bearer ${token}` };
+  const { key } = await call(`${url}/api/account/create-auth-key`, json({ name: "CtrlCenter", keyLength: 32 }, signedIn));
+  const books = ["The Example Saga/The Example Saga Vol. 1.pdf", "The Example Saga/The Example Saga Vol. 2.pdf", "Another Story/Another Story Vol. 1.pdf"];
+  const script = `${books.map((b) => `mkdir -p "/books/${path.dirname(b)}" && printf '%s' "$0" > "/books/${b}"`).join(" && ")} && chown -R abc:abc /books`;
+  const made = spawnSync("docker", ["exec", name, "sh", "-c", script, PDF], { encoding: "utf8" });
+  if (made.status !== 0) throw new Error(`Kavita's books: ${made.stderr.trim()}`);
+  // A comics library (type 1), its metadata left alone (its form requires a
+  // provider all the same: 4 is Comic Book Roundup).
+  await call(
+    `${url}/api/Library/create`,
+    json(
+      {
+        id: 0,
+        name: "Books",
+        type: 1,
+        folders: ["/books"],
+        folderWatching: false,
+        includeInDashboard: true,
+        includeInSearch: true,
+        manageCollections: false,
+        manageReadingLists: false,
+        allowScrobbling: false,
+        allowMetadataMatching: false,
+        enableMetadata: false,
+        metadataProvider: 4,
+        fileGroupTypes: [1, 2, 3, 4],
+        excludePatterns: [],
+      },
+      signedIn
+    )
+  );
+  for (let i = 0; i < 90; i++) {
+    const stats = await call(`${url}/api/Stats/server/stats`, { headers: { "x-api-key": key } });
+    if (stats.seriesCount >= 2) return { key };
+    await sleep(1000);
+  }
+  throw new Error("Kavita's scan found no series");
+}
+
+// The least of IRC servers, run by BusyBox's nc in autobrr's own container:
+// it welcomes the bot, lets it join, and answers its pings.
+const IRCD = String.raw`#!/bin/sh
+set -f
+nick=bot
+while IFS= read -r line; do
+  set -- $(printf '%s' "$line" | tr -d '\r')
+  case "$1" in
+    CAP) [ "$2" = LS ] && printf ':fake CAP * LS :\r\n' ;;
+    NICK) nick=$2 ;;
+    USER) printf ':fake 001 %s :Welcome\r\n:fake 376 %s :End of MOTD\r\n' "$nick" "$nick" ;;
+    PING) printf ':fake PONG fake %s\r\n' "$2" ;;
+    JOIN) printf ':%s!bot@fake JOIN %s\r\n:fake 366 %s %s :End of NAMES\r\n' "$nick" "$2" "$nick" "$2" ;;
+  esac
+done
+`;
+
+// autobrr's first user, signed in to make an API key as its settings do,
+// read-only to what the card reads. Then what it watches: Nyaa's announce
+// channel on an IRC network that's up (the server above, which Nyaa's
+// hosts name inside the container, so nothing reaches the real ones), and
+// a network that's down; two filters on and one off. Then two announces,
+// put through as its IRC page's "reprocess" does: one its test action
+// approves, and one whose webhook can't be reached.
+async function autobrrSetup(name, url) {
+  const send = (method, body, cookie) => ({
+    method,
+    headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  await call(`${url}/api/auth/onboard`, send("POST", { username: "admin", password: PASS }));
+  const login = await fetch(`${url}/api/auth/login`, send("POST", { username: "admin", password: PASS }));
+  if (!login.ok) throw new Error(`autobrr's sign-in: HTTP ${login.status}`);
+  const cookie = login.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+  const as = (method, body) => send(method, body, cookie);
+  const { key } = await call(`${url}/api/keys`, as("POST", { name: "CtrlCenter", scopes: ["config:read", "releases:read", "filters:read", "irc:read"] }));
+  const hosts = spawnSync("docker", ["exec", name, "sh", "-c", `printf '127.0.0.1 irc.rizon.net\\n127.0.0.1 nyaa.si\\n' >> /etc/hosts && printf '%s' "$0" > /ircd.sh && chmod +x /ircd.sh`, IRCD], { encoding: "utf8" });
+  if (hosts.status !== 0) throw new Error(`autobrr's IRC server: ${hosts.stderr.trim()}`);
+  spawnSync("docker", ["exec", "-d", name, "nc", "-lk", "-p", "6667", "-e", "/ircd.sh"]);
+
+  const nyaa = (await call(`${url}/api/indexer/schema`, as("GET"))).find((d) => d.identifier === "nyaa");
+  await call(`${url}/api/indexer`, as("POST", { ...nyaa, name: "Nyaa", enabled: true, settings: {} }));
+  const network = (title, server, port) => ({
+    name: title,
+    enabled: true,
+    server,
+    port,
+    tls: false,
+    pass: "",
+    nick: "ctrlcenter_bot",
+    auth: { mechanism: "NONE", account: "", password: "" },
+    invite_command: "",
+    use_bouncer: false,
+    bouncer_addr: "",
+    bot_mode: false,
+    channels: [{ name: "#nyaannounce", password: "", enabled: true }],
+  });
+  await call(`${url}/api/irc`, as("POST", network("Rizon", "irc.rizon.net", 6667)));
+  await call(`${url}/api/irc`, as("POST", network("Offline network", "127.0.0.1", 6668)));
+
+  // A filter is made off, as its Add form does, then saved with the rest.
+  const blank = { enabled: false, resolutions: [], codecs: [], sources: [], containers: [], origins: [] };
+  const filter = async (title, match, action) => {
+    const { id } = await call(`${url}/api/filters`, as("POST", { ...blank, name: title }));
+    if (!match) return;
+    await call(
+      `${url}/api/filters/${id}`,
+      as("PUT", {
+        ...blank,
+        id,
+        name: title,
+        enabled: true,
+        announce_types: ["NEW"],
+        match_releases: match,
+        indexers: [{ id: 1, name: "Nyaa", identifier: "nyaa" }],
+        actions: [{ enabled: true, ...action }],
+      })
+    );
+  };
+  await filter("Anime in 1080p", "*1080p*", { name: "Test", type: "TEST" });
+  await filter("Anime in 720p", "*720p*", { name: "Webhook", type: "WEBHOOK", webhook_host: "http://127.0.0.1:1/", webhook_method: "POST", webhook_type: "JSON", webhook_data: "{}" });
+  await filter("Old shows");
+
+  const withKey = { headers: { "X-API-Token": key } };
+  for (let i = 0; ; i++) {
+    const networks = await call(`${url}/api/irc`, withKey);
+    if (networks.some((n) => n.name === "Rizon" && n.healthy)) break;
+    if (i === 60) throw new Error("autobrr didn't join the IRC server's channel");
+    await sleep(1000);
+  }
+  const rizon = (await call(`${url}/api/irc`, withKey)).find((n) => n.name === "Rizon");
+  for (const msg of [
+    "[Anime - English-translated] - [GROUP] Woah [1080p BD AV1] - (3.60GiB) - https://nyaa.si/view/000001/torrent",
+    "[Anime - English-translated] - [GROUP] Something Else [720p] - (1.20GiB) - https://nyaa.si/view/000002/torrent",
+  ])
+    await call(`${url}/api/irc/network/${rizon.id}/channel/${encodeURIComponent("#nyaannounce")}/announce/process`, as("POST", { msg }));
+  for (let i = 0; i < 60; i++) {
+    const { daily } = await call(`${url}/api/release/stats/activity?days=7`, withKey);
+    const total = (k) => daily.reduce((n, d) => n + d[k], 0);
+    if (total("push_approved_count") >= 1 && total("push_error_count") >= 1) return { key };
+    await sleep(1000);
+  }
+  throw new Error("autobrr's announces weren't pushed");
+}
+
+// The next services on the engine, from what home labs run most (#1116).
+Object.assign(RECIPES, {
+  nextcloud: {
+    // Its official image (Docker Hub's), which installs itself from these,
+    // with SQLite, before its web server starts; linuxserver's waits for
+    // its web installer.
+    image: "nextcloud:latest",
+    port: 80,
+    ready: "/status.php",
+    env: { SQLITE_DATABASE: "nextcloud", NEXTCLOUD_ADMIN_USER: "admin", NEXTCLOUD_ADMIN_PASSWORD: PASS, NEXTCLOUD_TRUSTED_DOMAINS: "127.0.0.1" },
+    setup: nextcloudSetup,
+  },
+  emby: {
+    image: "ghcr.io/linuxserver/emby:latest",
+    port: 8096,
+    ready: "/emby/System/Info/Public",
+    setup: embySetup,
+  },
+  prometheus: {
+    // Prometheus publishes its image on Quay and Docker Hub only.
+    image: "quay.io/prometheus/prometheus:latest",
+    port: 9090,
+    ready: "/-/ready",
+    files: { to: "/etc/prometheus", contents: { "prometheus.yml": PROMETHEUS_CONFIG, "rules.yml": PROMETHEUS_RULES } },
+    setup: prometheusSetup,
+  },
+  grafana: {
+    // Grafana publishes its image on Docker Hub only. Its port moved from
+    // 3000, which this machine's own services may hold.
+    image: "grafana/grafana:latest",
+    port: 3300,
+    ready: "/api/health",
+    env: { GF_SERVER_HTTP_PORT: "3300", GF_SECURITY_ADMIN_PASSWORD: PASS },
+    setup: grafanaSetup,
+  },
+  healthchecks: {
+    image: "ghcr.io/linuxserver/healthchecks:latest",
+    port: 8000,
+    ready: "/",
+    env: { SITE_ROOT: "http://127.0.0.1:8000", SUPERUSER_EMAIL: "ctrlcenter@example.com", SUPERUSER_PASSWORD: PASS },
+    setup: healthchecksSetup,
+  },
+  gatus: {
+    // Its releases: `latest` is built from its main branch.
+    image: "ghcr.io/twin/gatus:stable",
+    port: 8800,
+    ready: "/health",
+    files: { to: "/config", contents: { "config.yaml": GATUS_CONFIG } },
+    setup: gatusSetup,
+  },
+  kavita: {
+    image: "ghcr.io/linuxserver/kavita:latest",
+    port: 5000,
+    ready: "/api/health",
+    setup: kavitaSetup,
+  },
+  autobrr: {
+    image: "ghcr.io/autobrr/autobrr:latest",
+    port: 7474,
+    ready: "/api/healthz/liveness",
+    env: { AUTOBRR__HOST: "0.0.0.0" },
+    setup: autobrrSetup,
+  },
+});
+
 // --- Home Assistant (#651), a full integration ---
 
 // Its configuration, before its first start: the demo integration's

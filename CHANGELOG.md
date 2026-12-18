@@ -63,6 +63,25 @@ here.
   speeds in its Downloads. Connect them on Admin → Integrations, or bring
   them across from Homepage. Each was checked against the service itself,
   and its page in the documentation says which version. (#1131)
+- **And more again, the same way**: Nextcloud (how many people used it
+  today, its files, shares and free space, and a disk with under 1 GB
+  free), Emby (what's playing and how much of it is transcoding, and its
+  films and shows), Prometheus (how many of its targets are up, the series
+  it holds, a target that's down, and its firing alerts), Grafana (its
+  dashboards and data sources, and the alerts it's firing), Healthchecks
+  (a project's checks that are up, late or down, and the ones paused),
+  Gatus (its endpoints that are up, and the ones failing), Kavita (the
+  series, volumes and files in its libraries, and the space they take) and
+  autobrr (the releases it sent on this week, its filters and IRC
+  networks, an IRC network that's down, and pushes that errored). A firing
+  alert labelled critical is red, and any other amber, as is a late check,
+  but not one that fires by design, as a Watchdog does.
+  Nextcloud signs in as an admin with an app password, Grafana with a
+  Viewer service account's token, Kavita, 0.9 or later, with an admin's
+  Auth Key, and autobrr, 1.84 or later, with a read-only API key. Connect
+  them on Admin → Integrations, or bring them across from Homepage. Each
+  was checked against the service itself, and its page in the
+  documentation says which version. (#1116)
 - **Traefik, Caddy and Prometheus's node exporter, read from their
   metrics**: CtrlCenter now reads a service's Prometheus `/metrics` page,
   the way many proxies and exporters report themselves. Traefik's card

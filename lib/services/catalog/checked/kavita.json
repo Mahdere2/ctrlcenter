@@ -1,0 +1,28 @@
+{
+  "service": "kavita",
+  "version": "0.9.1.4",
+  "image": "ghcr.io/linuxserver/kavita:latest",
+  "on": "container",
+  "date": "2026-12-18",
+  "untried": [],
+  "replies": {
+    "info": {
+      "installId": "6c111fea",
+      "isDocker": true,
+      "kavitaVersion": "0.9.1.4",
+      "firstInstallDate": "2026-12-18T13:44:28",
+      "firstInstallVersion": "0.9.1.4"
+    },
+    "stats": {
+      "chapterCount": 3,
+      "volumeCount": 3,
+      "seriesCount": 2,
+      "totalFiles": 3,
+      "totalSize": 654,
+      "totalGenres": 0,
+      "totalTags": 0,
+      "totalPeople": 0,
+      "totalReadingTime": 0
+    }
+  }
+}

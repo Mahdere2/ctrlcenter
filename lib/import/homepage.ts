@@ -71,6 +71,18 @@ const WIDGETS: Record<string, ServiceId> = {
   // Prometheus metrics instead of their APIs.
   traefik: "traefik",
   caddy: "caddy",
+  // #1116. Homepage's Grafana widget signs in with a password where
+  // CtrlCenter takes a service account's token, and its Nextcloud widget
+  // may read with serverinfo's token where CtrlCenter signs in as an admin.
+  nextcloud: "nextcloud",
+  emby: "emby",
+  prometheus: "prometheus",
+  grafana: "grafana",
+  healthchecks: "healthchecks",
+  gatus: "gatus",
+  // Homepage's Kavita widget signs in with a password, or a key.
+  kavita: "kavita",
+  autobrr: "autobrr",
 };
 
 // Why an information widget (widgets.yaml) isn't brought in.
@@ -278,9 +290,14 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
     ...(byKey && !key.value && !key.file && signs ? [type === "proxmox" ? "Add its token's secret." : "Add its key."] : []),
     ...(keyUser && !keyUser.value && !keyUser.file && !keyUser.env ? ["Add its token ID."] : []),
     ...(!byKey && !user.value && !user.file && signs ? ["Add its sign-in."] : []),
+    // Its sign-in may be left blank, as Basic auth's may, but not here.
+    ...(type === "nextcloud" && !user.value && !user.file ? ["Add its sign-in: an admin's username and an app password."] : []),
     ...(type === "portainer" && w.env !== undefined ? ["Homepage read one environment; CtrlCenter reads them all."] : []),
     ...(type === "unraid" && [w.pool1, w.pool2, w.pool3, w.pool4].some((p) => p !== undefined) ? ["Homepage showed the pools it named; CtrlCenter shows every disk and pool."] : []),
     ...(type === "proxmox" && w.node !== undefined ? ["Homepage showed one node; CtrlCenter shows every node."] : []),
+    ...(type === "healthchecks" && w.uuid !== undefined ? ["Homepage showed one check; CtrlCenter shows every check in its project."] : []),
+    // A key made for Homepage may have only the permissions its widget read.
+    ...(type === "autobrr" && (key.value || key.file) ? ["Its key needs Read-only access to Application config, Releases, Filters and IRC: autobrr → Settings → API keys → Edit key."] : []),
     ...(type === "proxmox" && /^https:/i.test(url) ? [PROXMOX_TLS_NOTE] : []),
     ...(type === "traefik" ? ["CtrlCenter reads Traefik's metrics at this address, where Homepage read its dashboard's API: turn them on with metrics.prometheus if they aren't."] : []),
     ...(type === "caddy" ? ["CtrlCenter reads Caddy's metrics (/metrics) at this address, where Homepage read its upstreams. If that's its admin endpoint, best kept off the network, serve the metrics on a site of their own, such as :9180 { metrics }, and change the address to it."] : []),

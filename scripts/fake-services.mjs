@@ -1437,6 +1437,190 @@ function liteBody(service, bare, json, now, query = new URLSearchParams()) {
       }
       return watches;
     }
+    case "nextcloud":
+      if (bare === "/ocs/v2.php/apps/serverinfo/api/v1/info")
+        return {
+          ocs: {
+            meta: { status: "ok", statuscode: 200, message: "OK" },
+            data: {
+              nextcloud: {
+                system: { version: "35.0.4.3", freespace: 812 * GB, cpuload: [0.42, 0.38, 0.35], cpunum: 8, mem_total: 16_318_464, mem_free: 6_201_344 },
+                storage: { num_users: 5, num_disabled_users: 0, num_files: 48_211, num_storages: 7, num_storages_local: 1, num_storages_home: 5, num_storages_other: 1 },
+                shares: { num_shares: 37, num_shares_user: 21, num_shares_groups: 4, num_shares_link: 12, num_shares_mail: 0, num_shares_room: 0 },
+              },
+              server: { webserver: "Apache/2.4.72 (Debian)", php: { version: "8.5.14" }, database: { type: "mysql", version: "11.4.5" } },
+              activeUsers: { last5minutes: 1, last1hour: 2, last24hours: 4, last7days: 5, last1month: 5, total: 5 },
+            },
+          },
+        };
+      return undefined;
+    case "emby":
+      if (bare === "/emby/System/Info") return { Version: "4.10.3.0", ServerName: "media-box", HasPendingRestart: false, HasUpdateAvailable: false, Id: "b0c1e5a7" };
+      if (bare === "/emby/Sessions")
+        return [
+          { Client: "Emby Theater", DeviceName: "Living Room TV", UserName: "sam", NowPlayingItem: { Name: "The Long Way Home", Type: "Episode" }, PlayState: { PlayMethod: "DirectPlay", IsPaused: false } },
+          { Client: "Emby for Android", DeviceName: "Pixel 9", UserName: "alex", NowPlayingItem: { Name: "Night of the Living Dead", Type: "Movie" }, PlayState: { PlayMethod: "Transcode", IsPaused: false } },
+          { Client: "Emby Web", DeviceName: "Firefox", UserName: "sam", PlayState: { IsPaused: false } },
+        ];
+      if (bare === "/emby/Items/Counts")
+        return { MovieCount: 812, SeriesCount: 143, EpisodeCount: 6_318, GameCount: 0, ArtistCount: 0, ProgramCount: 0, TrailerCount: 0, SongCount: 4_210, AlbumCount: 0, MusicVideoCount: 0, BoxSetCount: 12, BookCount: 0, ItemCount: 0 };
+      return undefined;
+    case "prometheus": {
+      // pi-garage is down, as it is on Beszel's card, and its alert fires.
+      const targets = ["prometheus", "node-nas", "node-proxmox-1", "node-proxmox-2", "node-pi-garage", "cadvisor", "traefik", "blackbox"];
+      if (bare === "/api/v1/status/buildinfo") return { status: "success", data: { version: "3.17.0", revision: "09044a3c117f4690a75518ae0ef591a9c7181939", branch: "HEAD" } };
+      if (bare === "/api/v1/targets")
+        return {
+          status: "success",
+          data: {
+            activeTargets: targets.map((job) => ({
+              labels: { job, instance: `${job}:9100` },
+              scrapeUrl: `http://${job}:9100/metrics`,
+              health: job === "node-pi-garage" ? "down" : "up",
+              lastError: job === "node-pi-garage" ? "context deadline exceeded" : "",
+            })),
+            droppedTargets: [],
+          },
+        };
+      if (bare === "/api/v1/alerts")
+        return {
+          status: "success",
+          data: {
+            alerts: [
+              { labels: { alertname: "HostDown", severity: "critical", instance: "node-pi-garage:9100" }, state: "firing", activeAt: iso(now - 20 * MIN), value: "0e+00" },
+              { labels: { alertname: "HostHighCpuLoad", severity: "warning", instance: "node-proxmox-1:9100" }, state: "pending", activeAt: iso(now - 2 * MIN), value: "8.2e-01" },
+            ],
+          },
+        };
+      if (bare === "/api/v1/status/tsdb") return { status: "success", data: { headStats: { numSeries: 48_906, numLabelPairs: 3_211, chunkCount: 52_118 } } };
+      return undefined;
+    }
+    case "grafana":
+      if (bare === "/api/org") return { id: 1, name: "Main Org.", address: { address1: "", address2: "", city: "", zipCode: "", state: "", country: "" } };
+      if (bare === "/api/search")
+        return ["Servers", "Network", "Docker", "Power", "Home Assistant", "Plex", "UPS", "Internet speed", "DNS", "Backups", "Disks", "Weather"].map((title, i) => ({
+          id: i + 1,
+          uid: `dash${i + 1}`,
+          title,
+          type: "dash-db",
+          tags: [],
+        }));
+      if (bare === "/api/datasources")
+        return [
+          { id: 1, name: "Prometheus", type: "prometheus", isDefault: true },
+          { id: 2, name: "Loki", type: "loki", isDefault: false },
+          { id: 3, name: "InfluxDB", type: "influxdb", isDefault: false },
+        ];
+      if (bare === "/api/alertmanager/grafana/api/v2/alerts")
+        return [
+          {
+            labels: { alertname: "UPS on battery", severity: "warning", grafana_folder: "Power" },
+            status: { state: "active", silencedBy: [], inhibitedBy: [] },
+            startsAt: iso(now - 6 * MIN),
+          },
+        ];
+      return undefined;
+    case "healthchecks": {
+      // The certificate renewal is late, in its grace time.
+      const checks = [
+        ["Nightly backup", "up"],
+        ["Photo sync", "up"],
+        ["Certificate renewal", "grace"],
+        ["Offsite copy", "up"],
+        ["Database dump", "up"],
+        ["Docker image prune", "up"],
+        ["Media library scan", "up"],
+        ["Old cron", "paused"],
+      ];
+      if (bare === "/api/v3/checks/")
+        return {
+          checks: checks.map(([name, status], i) => ({
+            name,
+            slug: name.toLowerCase().replaceAll(" ", "-"),
+            tags: "",
+            grace: 3600,
+            n_pings: 120 + i,
+            status,
+            started: false,
+            last_ping: status === "paused" ? null : iso(now - (status === "grace" ? 25 * HOUR : (i + 1) * 7 * MIN)),
+            timeout: 86400,
+            unique_key: `fake${i}`,
+          })),
+        };
+      return undefined;
+    }
+    case "gatus": {
+      // The mail relay fails its check; Uptime Kuma's card says it's up.
+      const endpoints = [
+        ["Home", "Router"],
+        ["Home", "Home Assistant"],
+        ["Home", "NAS web UI"],
+        ["Media", "Plex"],
+        ["Media", "Jellyfin"],
+        ["Services", "Mail relay"],
+        ["Services", "Nextcloud"],
+      ];
+      if (bare === "/api/v1/endpoints/statuses")
+        return endpoints.map(([group, name]) => {
+          const success = name !== "Mail relay";
+          return {
+            name,
+            group,
+            key: `${group}_${name}`.toLowerCase().replaceAll(" ", "-"),
+            results: [{ status: success ? 200 : 0, hostname: `${name.toLowerCase().replaceAll(" ", "-")}.lan`, duration: 41_000_000, success, timestamp: iso(now - MIN) }],
+          };
+        });
+      return undefined;
+    }
+    case "autobrr": {
+      // Three IRC networks in their channels; most days it sent something on.
+      if (bare === "/api/config") return { version: "v1.93.0", commit: "3ee8a2f", date: "2026-12-16", auth_mode: "builtin" };
+      if (bare === "/api/release/stats/activity") {
+        const days = Number(query.get("days") ?? 7);
+        const approved = [4, 2, 0, 5, 3, 6, 3];
+        return {
+          days,
+          daily: Array.from({ length: days }, (_, i) => ({
+            date: iso(now - (days - 1 - i) * DAY).slice(0, 10),
+            matched_count: (approved[i % 7] ?? 0) + 1,
+            push_approved_count: approved[i % 7] ?? 0,
+            push_rejected_count: i % 3 === 0 ? 1 : 0,
+            push_error_count: 0,
+          })),
+        };
+      }
+      if (bare === "/api/filters")
+        return ["TV in 1080p", "TV in 2160p", "Films, remuxes", "Films in 1080p", "Anime", "Music, FLAC", "Audiobooks", "Old shows", "Documentaries"].map((name, i) => ({
+          id: i + 1,
+          name,
+          enabled: i !== 7 && i !== 8,
+          priority: 0,
+          actions_count: 1,
+          actions_enabled_count: 1,
+        }));
+      if (bare === "/api/irc")
+        return [
+          ["Rizon", "irc.rizon.net"],
+          ["TorrentLeech", "irc.torrentleech.org"],
+          ["PassThePopcorn", "irc.passthepopcorn.me"],
+        ].map(([name, server], i) => ({
+          id: i + 1,
+          name,
+          enabled: true,
+          server,
+          port: 6697,
+          tls: true,
+          connected: true,
+          healthy: true,
+          channels: [{ id: i + 1, enabled: true, name: "#announce", state: "Monitoring", monitoring: true }],
+        }));
+      return undefined;
+    }
+    case "kavita":
+      if (bare === "/api/Server/server-info-slim") return { installId: "8f3a21c0", isDocker: true, kavitaVersion: "0.9.1.4" };
+      if (bare === "/api/Stats/server/stats")
+        return { chapterCount: 5204, volumeCount: 1386, seriesCount: 214, totalFiles: 5311, totalSize: 196_312_448_000, totalGenres: 38, totalTags: 112, totalPeople: 905, totalReadingTime: 0 };
+      return undefined;
     case "prowlarr":
       if (bare === "/api/v1/system/status") return { version: "1.30.2.4939" };
       if (bare === "/api/v1/indexer") return Array.from({ length: 9 }, (_, i) => ({ id: i + 1, enable: i !== 8 }));
@@ -1591,6 +1775,14 @@ function liteService(service, req, res, bare, now) {
       traefik: true,
       caddy: true,
       nodeexporter: true,
+      nextcloud: basicOk(h),
+      emby: h["x-emby-token"] === FAKE_KEY,
+      prometheus: true,
+      grafana: h.authorization === `Bearer ${FAKE_KEY}`,
+      healthchecks: h["x-api-key"] === FAKE_KEY,
+      gatus: true,
+      kavita: h["x-api-key"] === FAKE_KEY,
+      autobrr: h["x-api-token"] === FAKE_KEY,
     }[service];
     if (!ok) return send(res, 401, { error: "Unauthorized" });
     const body = liteBody(service, bare, json, now, query);
@@ -1623,6 +1815,14 @@ const LITE_SERVICES = new Set([
   "traefik",
   "caddy",
   "nodeexporter",
+  "nextcloud",
+  "emby",
+  "prometheus",
+  "grafana",
+  "healthchecks",
+  "gatus",
+  "kavita",
+  "autobrr",
 ]);
 
 // --- The server ---
@@ -2636,6 +2836,14 @@ export function fakeIntegrations(base) {
     row("traefik", "traefik", ""),
     row("caddy", "caddy", ""),
     row("nodeexporter", "nodeexporter", ""),
+    row("nextcloud", "nextcloud", "", login),
+    row("emby", "emby", "", key),
+    row("prometheus", "prometheus", ""),
+    row("grafana", "grafana", "", key),
+    row("healthchecks", "healthchecks", "", key),
+    row("gatus", "gatus", ""),
+    row("kavita", "kavita", "", key),
+    row("autobrr", "autobrr", "", key),
   ];
 }
 
