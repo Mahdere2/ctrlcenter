@@ -27,7 +27,9 @@ export function needsSetup(config: Pick<Config, "settings" | "apps" | "bookmarks
 
 // Ports too common to name an app by: a web server's, a dev server's, any
 // proxy's.
-const GENERIC_PORTS = new Set([80, 443, 3000, 5000, 8000, 8080, 8081, 8443, 8888]);
+// 9000 and 9090 too: Portainer, Mealie and MinIO share the one, Prometheus
+// and Cockpit the other.
+const GENERIC_PORTS = new Set([80, 443, 3000, 5000, 8000, 8080, 8081, 8443, 8888, 9000, 9090]);
 // Some well-known apps' own ports, beside the integrations' (#685).
 const KNOWN_PORTS: Record<number, string> = {
   2283: "Immich",

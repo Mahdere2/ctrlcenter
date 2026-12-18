@@ -230,6 +230,9 @@ here.
 
 ### Fixed
 
+- **An app at port 9000 or 9090 keeps its address as its name**, where
+  one at 9000 was named "Portainer": Mealie and MinIO use it too, and
+  Cockpit 9090, which Prometheus also does. (#1116)
 - **An integration past the limit says why it can't be added**:
   "CtrlCenter keeps 64 integrations, and has them: remove one to connect
   another", where Connect said "Too big: expected array to have <=50

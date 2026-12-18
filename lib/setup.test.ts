@@ -104,6 +104,9 @@ describe("pasted apps", () => {
     // Too common to say, or not known: the address it is.
     expect(appNameFromUrl("http://192.168.1.10:8080")).toBe("192.168.1.10");
     expect(appNameFromUrl("http://192.168.1.10:12345")).toBe("192.168.1.10");
+    // Shared: Cockpit's 9090 isn't Prometheus, nor Mealie's 9000 Portainer.
+    expect(appNameFromUrl("https://192.168.1.10:9090")).toBe("192.168.1.10");
+    expect(appNameFromUrl("http://192.168.1.10:9000")).toBe("192.168.1.10");
     // A host names itself, whatever its port.
     expect(appNameFromUrl("http://media.lan:8096")).toBe("Media");
     expect(appOfPort(3000)).toBeNull();
