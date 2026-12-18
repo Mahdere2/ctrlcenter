@@ -207,4 +207,17 @@ describe("the in-place editor's rules (#585)", () => {
     // Opening another starts afresh.
     expect(saveLine(run([...tried, leave(open(item("a"))), { type: "discard" }, leave(open(NEW))]).state).text).toBe("");
   });
+
+  // #1164: a draft waiting for Save now or Close says so, not "Saving…".
+  it("says why a held draft waits, until it's saved or changed back", () => {
+    const at = (events: EditorEvent[]) => saveLine(run([leave(open(item("a"))), ...events]).state);
+    const held: EditorEvent = { type: "edited", dirty: true, invalid: null, held: "Saves when you press Save now." };
+    expect(at([held])).toEqual({ text: "Saves when you press Save now.", tone: "warn" });
+    expect(at([held, { type: "saveStarted" }]).text).toBe("Saving…");
+    expect(at([held, { type: "saveStarted" }, { type: "saveSucceeded", dirty: false }]).text).toBe("Saved");
+    expect(at([held, { type: "edited", dirty: false, invalid: null }]).text).toBe("Changes save as you make them");
+    expect(at([held, edited()]).text).toBe("Saving…");
+    // Close saves it first, as any pending draft.
+    expect(run([leave(open(item("a"))), held, leave({ to: "close" })]).effects.at(-1)).toEqual({ type: "flush" });
+  });
 });

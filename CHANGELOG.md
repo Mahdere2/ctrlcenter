@@ -241,6 +241,12 @@ here.
 
 ### Fixed
 
+- **Confirm it's you no longer interrupts typing an integration's new
+  address**: an address or username changed on a saved integration was
+  saved on a pause, and the question about it took the keyboard before
+  the address was finished. Now it waits for Save now (or Ctrl/⌘+S) or
+  Close, as the editor's footer says, and closing the tab before then
+  asks first. Test connection asks on its own, as before. (#1164)
 - **A lighter integration's tile says where it leads when edited on its
   board**: in a board's edit mode, its settings said a tile of Immich, say,
   opens the integration's page, which it hasn't; it opens the service

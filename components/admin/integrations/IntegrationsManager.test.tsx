@@ -492,10 +492,13 @@ describe("Integrations: configuring (#586)", () => {
       // The rename isn't held back by the key: it's saved with the key
       // before (#1099).
       await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ id: "nas", name: "NAS 2", apiKey: SECRET_PLACEHOLDER }));
-      // Asked about another service, it's asked again.
+      // Asked about another service, it's asked again, once the new address
+      // is saved (#1164).
       const url = within(editor).getByLabelText("URL");
       await user.clear(url);
       await user.type(url, "https://nas2.lan");
+      expect(within(editor).getByText("With a new address, this saves when you press Save now or Close.")).toBeTruthy();
+      await user.click(within(editor).getByRole("button", { name: "Save now" }));
       await waitFor(() => expect(checks).toHaveLength(2), { timeout: 2000 });
       expect(checks[1]).toMatchObject({ url: "https://nas2.lan", apiKey: "typo-key" });
       expect(within(editor).getByRole("button", { name: "Save it anyway" })).toBeTruthy();
@@ -676,6 +679,29 @@ describe("Integrations: configuring (#586)", () => {
     expect(behind.value).toBe("");
   });
 
+  // #1164: saved on a pause, a new address asked "Confirm it's you" before
+  // it was finished, and the keyboard went to the password.
+  it("saves a new address when it's done, not on a pause, and a rename as ever", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Configure Sonarr 4K" }));
+    const editor = editorOf("Configure Sonarr 4K");
+    const url = within(editor).getByLabelText("URL");
+    await user.clear(url);
+    await user.type(url, "http://sonarr.home:8989");
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(saves).toHaveLength(0);
+    expect(document.activeElement).toBe(url);
+    expect(within(editor).getByText("With a new address, this saves when you press Save now or Close.").getAttribute("role")).toBe("status");
+    // Ctrl+S saves it, the key left as it was.
+    await user.keyboard("{Control>}s{/Control}");
+    await waitFor(() => expect(saves.at(-1)?.upsert?.[0]).toMatchObject({ id: "sonarr-4k", url: "http://sonarr.home:8989", apiKey: SECRET_PLACEHOLDER }));
+    // Once it's saved, a rename saves on a pause again.
+    await user.type(within(editor).getByLabelText("Name"), " B");
+    await waitFor(() => expect(saves.at(-1)?.upsert?.[0].name).toBe("Sonarr 4K B"), { timeout: 2000 });
+    expect(saves).toHaveLength(2);
+  });
+
   it("asks a TrueNAS for the user its key belongs to, saved with it (#230)", async () => {
     const user = userEvent.setup();
     mount();
@@ -684,6 +710,9 @@ describe("Integrations: configuring (#586)", () => {
     // The field's hint is part of its label.
     const field = within(editor).getByRole("textbox", { name: /^Key's user/ });
     await user.type(field, "truenas_admin");
+    // Saved when it's done (#1164).
+    expect(within(editor).getByText("With a new key's user, this saves when you press Save now or Close.")).toBeTruthy();
+    await user.click(within(editor).getByRole("button", { name: "Save now" }));
     await waitFor(() => expect(saves.at(-1)?.upsert?.[0].username).toBe("truenas_admin"), { timeout: 2000 });
   });
 
@@ -699,6 +728,8 @@ describe("Integrations: configuring (#586)", () => {
     const id = within(lab).getByRole("textbox", { name: /^Token ID/ });
     expect(before(id, within(lab).getByLabelText(/^Token secret/))).toBe(true);
     await user.type(id, "root@pam!ctrlcenter");
+    expect(within(lab).getByText("With a new token ID, this saves when you press Save now or Close.")).toBeTruthy();
+    await user.click(within(lab).getByRole("button", { name: "Save now" }));
     await waitFor(() => expect(saves.at(-1)?.upsert?.[0].username).toBe("root@pam!ctrlcenter"), { timeout: 2000 });
     // Its own certificate's hint, as the Help says it (#651's try-out).
     expect(within(lab).getByText(/Proxmox VE makes its own certificate when it's installed: turn this on unless/)).toBeTruthy();

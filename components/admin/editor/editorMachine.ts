@@ -31,17 +31,23 @@ export type EditorState = {
   // A new item's Add was pressed: from then on, what it still needs is
   // said, and not before, while it's being filled in (#969).
   tried: boolean;
+  // Why the draft waits for Save now, Close or Ctrl/⌘+S instead of saving
+  // after a pause, said in the footer (#1164), or null.
+  held: string | null;
 };
 
 export type EditorEvent =
   | { type: "leave"; leave: Leave }
-  // The draft changed (or was checked again).
-  | { type: "edited"; dirty: boolean; invalid: string | null }
+  // The draft changed (or was checked again). `held`: it waits for an
+  // explicit save, and why.
+  | { type: "edited"; dirty: boolean; invalid: string | null; held?: string | null }
   // A new item's Add, refused for what it still needs.
   | { type: "addRefused"; invalid: string }
   | { type: "saveStarted" }
-  // `dirty` is whether the draft moved on while the save was out.
-  | { type: "saveSucceeded"; dirty: boolean }
+  // `dirty` is whether the draft moved on while the save was out, and
+  // `held` whether that waits for an explicit save, measured against what
+  // was just stored.
+  | { type: "saveSucceeded"; dirty: boolean; held?: string | null }
   // `dirty` as for saveSucceeded: a failure of a draft since changed.
   | { type: "saveFailed"; message: string; dirty?: boolean }
   // A new item was added and its editor is done.
@@ -66,6 +72,7 @@ export const CLOSED: EditorState = {
   pending: null,
   asking: null,
   tried: false,
+  held: null,
 };
 
 const opened = (target: Target): EditorState => ({ ...CLOSED, open: target });
@@ -113,6 +120,7 @@ export function reduce(state: EditorState, event: EditorEvent): [EditorState, Ed
           ...state,
           dirty: event.dirty,
           invalid: event.invalid,
+          held: event.held ?? null,
           // A changed draft is a fresh attempt: the last failure no longer
           // describes it.
           save: state.save === "error" || state.save === "saved" ? "idle" : state.save,
@@ -130,7 +138,7 @@ export function reduce(state: EditorState, event: EditorEvent): [EditorState, Ed
       return state.open ? [{ ...state, save: "saving", error: null }, []] : [state, []];
     case "saveSucceeded": {
       if (!state.open) return [state, []];
-      const next: EditorState = { ...state, save: "saved", error: null, dirty: event.dirty, changed: true };
+      const next: EditorState = { ...state, save: "saved", error: null, dirty: event.dirty, held: event.held ?? null, changed: true };
       // Saved while a question about leaving was up (#975's Save it
       // anyway): what it asked about is stored, so it goes. The editor
       // stays, as the admin answered by saving, not by leaving; its Discard
@@ -179,6 +187,7 @@ export function saveLine(state: EditorState): { text: string; tone: "quiet" | "o
   if (state.save === "saving") return { text: "Saving…", tone: "quiet" };
   if (state.dirty && state.invalid) return { text: `Not saved: ${state.invalid}`, tone: "warn" };
   if (state.save === "error") return { text: `Couldn't save: ${state.error ?? "try again"}`, tone: "down" };
+  if (state.dirty && state.held) return { text: state.held, tone: "warn" };
   if (state.dirty) return { text: "Saving…", tone: "quiet" };
   if (state.save === "saved") return { text: "Saved", tone: "ok" };
   return { text: "Changes save as you make them", tone: "quiet" };

@@ -19,6 +19,7 @@ import {
   type ServiceMeta,
 } from "@/lib/services/ids";
 import { MAX_OFFLINE_ALLOWED } from "@/lib/services/unifi-devices";
+import { lowerFirst } from "@/lib/services/catalog/schema";
 import { serviceTrouble } from "@/lib/service-errors";
 import { integrationPath } from "@/lib/admin-nav";
 import { moveIntegration, orderIntegrations } from "@/lib/integration-order";
@@ -338,6 +339,21 @@ export default function IntegrationsManager({
     delay: (d) => {
       const next = integrationPayload(d);
       return SECRET_KEYS.some((k) => typedIn(next[k]) && next[k] !== sent.current[d.id]?.[k]) ? SECRET_SAVE_DELAY_MS : undefined;
+    },
+    // A new address or username is saved only once it's finished: Close,
+    // Save now or Ctrl/⌘+S. Its save asks "Confirm it's you" (#366), and on
+    // a pause the question took the keyboard mid-address (#1164). Test
+    // connection asks on its own before it sends a saved key there (#1158).
+    hold: (d, saved) => {
+      const next = integrationPayload(d);
+      const before = integrationPayload(saved);
+      const meta = SERVICE_META[d.type];
+      // The user's field by its label on the form.
+      const user = meta.credentials === "userPass" ? (meta.usernameLabel ?? "Username") : (meta.keyUserLabel ?? "Key's user");
+      const changed = [next.url !== before.url ? "address" : null, next.username !== before.username ? lowerFirst(user) : null].filter(
+        (w) => w !== null
+      );
+      return changed.length === 0 ? null : `With a new ${changed.join(" and ")}, this saves when you press Save now or Close.`;
     },
     save: async (id, d, opts) => {
       let next = integrationPayload(d);

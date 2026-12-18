@@ -48,6 +48,13 @@ export type ItemEditorOptions<D> = {
   // it's saved, when not SAVE_DELAY_MS: a changed key is tried against its
   // service, so a pause mid-typing mustn't try half of it (#1099).
   delay?: (draft: D) => number | undefined;
+  // Why an existing item's draft waits for an explicit save (Save now,
+  // Close, Ctrl/⌘+S, or a leave) instead of a pause, or null: a change
+  // whose save asks "Confirm it's you" took the keyboard mid-typing
+  // (#1164). `saved`: the draft as last stored (or as opened), which it
+  // differs from. Said in the footer. Closing the tab asks first, as the
+  // save can't ask then.
+  hold?: (draft: D, saved: D) => string | null;
   // Store an existing item's draft. Rejects with a message to show.
   // `leaving`: the editor is gone (the page left), so nothing can be said
   // to the admin and what can be stored is; `keepalive`: and the request
@@ -81,8 +88,11 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   const [draft, setDraft] = useState<D | null>(null);
   const draftRef = useRef<D | null>(null);
   const [section, setSection] = useState("");
-  // The stored form of the draft as last saved (or as opened).
+  // The stored form of the draft as last saved (or as opened), and that
+  // draft, for what's held (#1164).
   const savedKey = useRef("");
+  const savedDraft = useRef<D | null>(null);
+  const heldOf = (d: D): string | null => (savedDraft.current === null ? null : (opts.current.hold?.(d, savedDraft.current) ?? null));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
   // An existing item's save while it's out, for leaving the page to wait on
@@ -170,6 +180,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
           draftRef.current = d;
           setDraft(d);
           savedKey.current = keyOf(d);
+          savedDraft.current = d;
           setSection(from?.section ?? "");
           opener.current = leave.target.kind === "new" && from?.anchor instanceof HTMLElement ? from.anchor : null;
           after.current = {
@@ -217,13 +228,17 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     out.then(
       () => {
         savedKey.current = key;
+        savedDraft.current = d;
         const now = draftRef.current;
         const dirty = now !== null && keyOf(now) !== key;
         const waiting = stateRef.current.pending !== null;
-        settle({ type: "saveSucceeded", dirty });
+        // Held or not as it differs from what was just stored: a rename
+        // typed while a new address was saved goes on a pause (#1164).
+        const held = dirty && now ? heldOf(now) : null;
+        settle({ type: "saveSucceeded", dirty, held });
         // Typed on while the save was out: that goes after its own pause,
         // unless a leave is waiting (the machine asks for it at once).
-        if (dirty && !waiting && mounted.current && sameTarget(stateRef.current.open, target)) {
+        if (dirty && !waiting && !held && mounted.current && sameTarget(stateRef.current.open, target)) {
           timer.current = setTimeout(() => saveNowRef.current(), (now && opts.current.delay?.(now)) ?? SAVE_DELAY_MS);
         }
       },
@@ -235,7 +250,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
         const dirty = now !== null && keyOf(now) !== key;
         const waiting = stateRef.current.pending !== null;
         settle({ type: "saveFailed", message: e instanceof Error ? e.message : "try again", dirty });
-        if (dirty && !waiting && mounted.current && sameTarget(stateRef.current.open, target)) {
+        if (dirty && !waiting && !(now && heldOf(now)) && mounted.current && sameTarget(stateRef.current.open, target)) {
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => saveNowRef.current(), (now && opts.current.delay?.(now)) ?? SAVE_DELAY_MS);
         }
@@ -263,9 +278,10 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       setDraft(next);
       const dirty = keyOf(next) !== savedKey.current && !(st.open.kind === "new" && opts.current.untouched?.(next));
       const invalid = opts.current.validate(next, st.open);
-      dispatch({ type: "edited", dirty, invalid });
+      const held = st.open.kind === "item" && dirty && !invalid ? heldOf(next) : null;
+      dispatch({ type: "edited", dirty, invalid, held });
       if (timer.current) clearTimeout(timer.current);
-      if (st.open.kind === "item" && dirty && !invalid) {
+      if (st.open.kind === "item" && dirty && !invalid && !held) {
         timer.current = setTimeout(() => saveNowRef.current(), opts.current.delay?.(next) ?? SAVE_DELAY_MS);
       }
     },
@@ -338,6 +354,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       draftRef.current = d;
       setDraft(d);
       savedKey.current = keyOf(d);
+      savedDraft.current = d;
       dispatch({ type: "edited", dirty: false, invalid: null });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -406,14 +423,17 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   }, [wantsAdd, dispatch]);
 
   // The page going away. A draft that can be stored is stored on the way
-  // out; one that can't makes the browser ask.
+  // out; one that can't makes the browser ask. A held one (#1164) can't be
+  // as the tab closes, with nothing there to confirm it's you: the browser
+  // asks then too.
   useEffect(() => {
     mounted.current = true;
-    const storable = () => {
+    const storable = (orHeld = false) => {
       const st = stateRef.current;
       const d = draftRef.current;
       if (st.open?.kind !== "item" || d === null || !st.dirty) return null;
       if (opts.current.validate(d, st.open) || keyOf(d) === savedKey.current) return null;
+      if (!orHeld && heldOf(d)) return null;
       return { id: st.open.id, draft: d };
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -436,8 +456,12 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       // page): what can be stored still is. With a save still out, once it's
       // back, so what was typed after it started isn't lost (#1093), and
       // nothing is sent twice.
+      // A held one too (#1164): an admin page that's next can still ask to
+      // confirm it, where dropping it would lose the address every time.
+      // Where none can, the server refuses it, and nothing is sent with
+      // the saved key.
       const leave = () => {
-        const s = storable();
+        const s = storable(true);
         if (s) void opts.current.save(s.id, s.draft, { leaving: true }).catch(() => undefined);
       };
       const out = inFlight.current ? flight.current : null;

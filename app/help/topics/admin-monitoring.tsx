@@ -212,7 +212,11 @@ export function Integrations() {
           once with <strong>Save now</strong> or <strong>Close</strong>. One
           the service turns down isn&apos;t saved: the one before stays in use, and the form
           says so, with <strong>Put back the key before</strong> and{" "}
-          <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
+          <strong>Save it anyway</strong>. A new address or username waits
+          until you press <strong>Save now</strong> (or Ctrl/⌘+S) or{" "}
+          <strong>Close</strong>, as saving it can ask you to confirm
+          it&apos;s you, and the question shouldn&apos;t come mid-typing;
+          closing the tab before then asks first. <strong>Problems</strong>{" "}
           narrows the cards to the red and amber ones. The cards start
           out by kind (network, then storage and containers, then the smart
           home, then media, then downloads, then the household);
