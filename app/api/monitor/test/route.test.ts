@@ -81,6 +81,17 @@ describe("POST /api/monitor/test", () => {
       expect(seen).toEqual(["http://elsewhere.example stored-radarr-key"]);
     });
 
+    it("asks at its own address too, sent as another user or with the certificate unchecked", async () => {
+      const stale = await adminSession();
+      await staleSession(stale);
+      const keys = stubFetch();
+      const at = (extra: Record<string, unknown>) =>
+        route.POST(request("/api/monitor/test", { method: "POST", body: { service: "radarr", integration: "radarr", url: "http://saved.lan:7878", apiKey: SECRET_PLACEHOLDER, ...extra }, session: stale }));
+      expect((await at({ allowInsecureTls: true })).status).toBe(403);
+      expect((await at({ username: "someone" })).status).toBe(403);
+      expect(keys).toEqual([]);
+    });
+
     it("doesn't ask for its own saved address, or for a key typed in the form", async () => {
       const stale = await adminSession();
       await staleSession(stale);

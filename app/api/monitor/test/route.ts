@@ -47,14 +47,19 @@ export async function POST(request: NextRequest) {
     (i) => i.id === integration && i.type === service
   );
   const atSaved = saved !== undefined && isSavedUrl(fields.url, saved.url);
-  // A placeholder in the form stands for the stored credential (#382).
-  // Sent anywhere but where it's saved, it's a stored key re-pointed, as a
-  // save changing the address is (#366): that asks for a recent
-  // confirmation first, or a session alone could have the key sent to an
-  // address of its choosing. A key typed in the form, or the saved
-  // address, needs none.
+  // Where a saved secret goes, as a save judges it (TARGET_FIELDS in
+  // app/api/integrations/route.ts): its address, the username it's sent
+  // as, and whether the certificate is checked.
+  const sameTarget =
+    atSaved && fields.username === (saved.username ?? "") && fields.allowInsecureTls === (saved.allowInsecureTls ?? false);
+  // A placeholder in the form stands for the stored credential (#382), and
+  // at the saved address an environment's does too. Sent to another
+  // target, it's a stored secret re-pointed, as a save changing it is
+  // (#366): that asks for a recent confirmation first, or a session alone
+  // could have it sent where it chose, or over a certificate it won't
+  // check. A key typed in the form, or the saved target, needs none.
   const storedSent = saved !== undefined && (fields.password === SECRET_PLACEHOLDER || fields.apiKey === SECRET_PLACEHOLDER);
-  if (storedSent && !atSaved) {
+  if (saved !== undefined && !sameTarget && (storedSent || atSaved)) {
     const recent = await requireRecentAuth(request);
     if (!recent.ok) return recent.response;
   }

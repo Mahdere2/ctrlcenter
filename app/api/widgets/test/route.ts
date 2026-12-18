@@ -46,12 +46,15 @@ export async function POST(request: NextRequest) {
   // as a save changing the address is (#378): it asks for a recent
   // confirmation first, or a session alone could have it sent where it
   // chose. Typed values, or the saved address, need none.
+  const own = saved?.type === "api" && isSavedRequest(w, saved);
+  // The saved request (address, method, headers and body) is its own, as
+  // the save and the environment's references judge it (#378): a stored
+  // value sent in any other is re-pointed, and asks first.
   const storedSent = saved?.type === "api" && JSON.stringify(parsed.data.widget).includes(SECRET_PLACEHOLDER);
-  if (storedSent && !isSavedUrl(w.url, saved.url)) {
+  if (storedSent && !own) {
     const recent = await requireRecentAuth(request);
     if (!recent.ok) return recent.response;
   }
-  const own = saved?.type === "api" && isSavedRequest(w, saved);
   try {
     const data = await (own ? fetchApiJson(w) : withoutEnvSecrets(() => fetchApiJson(w)));
     const pretty = JSON.stringify(data, null, 2);

@@ -121,6 +121,15 @@ describe("POST /api/widgets/test", () => {
       expect(sent).toEqual(["Bearer stored-secret"]);
     });
 
+    it("asks at its own address too, in another request than the saved one", async () => {
+      const stale = await adminSession();
+      await staleSession(stale);
+      const sent = stubFetch();
+      const res = await as({ ...asForm("http://saved.lan/other"), method: "POST", body: "{}" }, stale);
+      expect(res.status).toBe(403);
+      expect(sent).toEqual([]);
+    });
+
     it("doesn't ask for a header typed in the form", async () => {
       const stale = await adminSession();
       await staleSession(stale);

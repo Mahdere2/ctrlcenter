@@ -190,13 +190,6 @@ here.
 
 ### Fixed
 
-- **A saved key is tested at a new address only once you've confirmed
-  it's you**, as saving one there already asked. Testing an integration's
-  connection, or an API card's request, with the key, password or header
-  left as saved (shown as dots) at an address other than its own sent the
-  saved secret there on a signed-in session alone; it now asks **Confirm
-  it's you** first. A key you type in yourself, or the address it's saved
-  for, is tested without asking. (#1158)
 - **Larger tap targets on a phone**: Upcoming's View calendar, each of a
   feed's headlines and each bookmark are a finger's 44px, where they were
   16, 20 and 32. A larger screen is unchanged. (#819)
@@ -327,6 +320,17 @@ here.
   calendar that couldn't be read is asked again once a minute, and
   meanwhile its card, and a kiosk's ambient view, say so straight away.
   (#839)
+
+### Security
+
+- **A saved key is tested somewhere new only once you've confirmed it's
+  you**, as saving it there already asked. Testing an integration's
+  connection, or an API card's request, with the key, password or header
+  left as saved (shown as dots) at another address, as another user,
+  with its certificate unchecked, or in another request sent the saved
+  secret on a signed-in session alone; it now asks **Confirm it's you**
+  first. A key you type in yourself, or the test of what's saved as it
+  is, doesn't ask. (#1158)
 
 ## [3.7.1] - 2026-12-15
 

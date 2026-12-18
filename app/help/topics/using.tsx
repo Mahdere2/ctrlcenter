@@ -566,7 +566,7 @@ export function YourAccount() {
           code when the second factor is on: changing the password, turning
           two-factor authentication on or off, editing an integration&apos;s
           address or credentials or turning its actions on, testing a saved
-          key, password or header at an address other than its own,
+          key, password or header anywhere but where it&apos;s saved,
           exporting with
           secrets, restoring a backup, and the destructive dashboard
           actions. Signing in counts for ten minutes; after that a{" "}
