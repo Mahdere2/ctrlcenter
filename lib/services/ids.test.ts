@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SERVICE_IDS, SERVICE_META, alertAfterMinutes, guardedBy, keepNumberedNames, type ServiceId } from "./ids";
+import { SERVICE_IDS, SERVICE_META, alertAfterMinutes, guardedBy, keepNumberedNames, tileChoices, type ServiceId } from "./ids";
 
 // The catalog's own rules (#205, #540).
 const of = (id: string, type: ServiceId) => ({ id, type });
@@ -65,5 +65,19 @@ describe("keepNumberedNames", () => {
     // A removal numbers as ever.
     expect(keepNumberedNames(before, [abs("b")]).map((i) => i.name)).toEqual([""]);
     expect(keepNumberedNames(before, before)).toEqual(before);
+  });
+});
+
+// The integrations as a tile's editor lists them, in Admin → Boards &
+// widgets and a board's edit mode alike: a board's edit mode said a
+// lighter one's tile opens its page, which it hasn't (#916).
+describe("tileChoices", () => {
+  it("says which is a lighter one", () => {
+    const named = (id: string, type: ServiceId, name = "") => ({ id, type, name });
+    expect(tileChoices([named("plex", "plex"), named("photos", "immich", "Photos"), named("s", "sonarr")])).toEqual([
+      { id: "plex", label: "Plex", lite: undefined },
+      { id: "photos", label: "Photos", lite: true },
+      { id: "s", label: "Sonarr", lite: undefined },
+    ]);
   });
 });

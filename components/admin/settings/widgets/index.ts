@@ -11,6 +11,7 @@ import type { ComponentType } from "react";
 import type { WidgetType } from "@/lib/layout";
 import type { Group, InstanceOf } from "@/lib/schema";
 import type { FeedHealth } from "@/lib/feed";
+import type { TileChoice } from "@/lib/services/ids";
 import type { InstancePatch } from "../instancePatch";
 import CalendarSettings from "./CalendarSettings";
 import FeedSettings from "./FeedSettings";
@@ -35,7 +36,7 @@ export type InstanceEditorProps<T extends WidgetType> = {
   tags: string[];
   // The integrations, for the integration tiles (#301).
   // `lite`: a lighter integration, with no page of its own (#755).
-  integrations: { id: string; label: string; lite?: boolean }[];
+  integrations: TileChoice[];
 };
 
 export type InstanceGroup = {

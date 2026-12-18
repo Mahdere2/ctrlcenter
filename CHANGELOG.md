@@ -232,6 +232,10 @@ here.
 
 ### Fixed
 
+- **A lighter integration's tile says where it leads when edited on its
+  board**: in a board's edit mode, its settings said a tile of Immich, say,
+  opens the integration's page, which it hasn't; it opens the service
+  itself, as Admin → Boards & widgets already said. (#916)
 - **Plainer words on the lighter integrations**: a sign-in or key left
   blank says the service asks for one, where it said "Sign-in refused —
   check the username and password"; a card with two problems says both

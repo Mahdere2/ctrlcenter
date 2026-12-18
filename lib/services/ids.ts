@@ -753,6 +753,16 @@ export function integrationLabels(
   return out;
 }
 
+// The integrations as an integration tile's editor offers them, by name,
+// and whether each is a lighter one, whose tile opens the service itself
+// (#916). Admin → Boards & widgets and a board's own edit mode both list
+// them so.
+export type TileChoice = { id: string; label: string; lite?: boolean };
+export function tileChoices(integrations: readonly { id: string; type: ServiceId; name: string }[]): TileChoice[] {
+  const labels = integrationLabels(integrations);
+  return integrations.map((i) => ({ id: i.id, label: labels[i.id], lite: SERVICE_META[i.type].lite }));
+}
+
 // The list after a change (`after`), with each integration named for its
 // type that a rename in it would renumber given the name it had (#916):
 // renaming the first of two unnamed Audiobookshelfs made the second

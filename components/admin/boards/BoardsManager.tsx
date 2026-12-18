@@ -7,7 +7,7 @@ import { ambientPlan } from "@/lib/ambient";
 import { defaultSpanFor, type LayoutWidget, type WidgetType } from "@/lib/layout";
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
 import { instanceLabels } from "@/lib/widgets/labels";
-import { SERVICE_META, integrationLabels } from "@/lib/services/ids";
+import { integrationLabels, tileChoices } from "@/lib/services/ids";
 import { allTags } from "@/lib/groups";
 import { packByRef, packKey } from "@/lib/theme";
 import { buttonClasses } from "@/lib/buttons";
@@ -71,7 +71,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   // rows out of it. Polls while any feed card exists.
   const feedHealth = useFeedHealth(widgets.some((w) => w.type === "feed"));
   const labels = integrationLabels(d.integrations);
-  const integrationOptions = d.integrations.map((i) => ({ id: i.id, label: labels[i.id], lite: SERVICE_META[i.type].lite }));
+  const integrationOptions = tileChoices(d.integrations);
 
   const editor = useItemEditor<WidgetInstance>({
     basePath: "/admin/boards",

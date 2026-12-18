@@ -15,7 +15,7 @@ import {
 import { ENV_CALENDAR_ID } from "../calendar-fetch";
 import { defaultSpanFor, type WidgetType } from "../layout";
 import { allTags } from "../groups";
-import { integrationLabels } from "../services/ids";
+import { tileChoices, type TileChoice } from "../services/ids";
 import { mutate, readConfigInternal } from "./store";
 
 // Replace every widget instance. Layout rows naming an instance that's gone
@@ -45,7 +45,7 @@ export type WidgetEditContext = {
   widget: WidgetInstance;
   groups: Group[];
   tags: string[];
-  integrations: { id: string; label: string }[];
+  integrations: TileChoice[];
   // The boards showing it (a row that isn't hidden), by name, for the
   // Remove step's confirmation (#318).
   boards: string[];
@@ -54,12 +54,11 @@ export async function widgetForEditing(id: string): Promise<WidgetEditContext | 
   const config = await readConfigInternal();
   const widget = config.widgets.find((w) => w.id === id);
   if (!widget) return null;
-  const labels = integrationLabels(config.integrations);
   return {
     widget,
     groups: config.groups,
     tags: allTags(config.apps),
-    integrations: config.integrations.map((i) => ({ id: i.id, label: labels[i.id] })),
+    integrations: tileChoices(config.integrations),
     boards: config.boards
       .filter((b) => b.layout.sections.some((r) => r.widget === id && !r.hidden))
       .map(boardName),
