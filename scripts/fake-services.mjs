@@ -2262,14 +2262,18 @@ const FAMILY_WEEK = [
   [12, 17, "Car service"],
   [24, null, "School holidays"],
 ];
-// The day it is in Chicago, the sample site's zone (near enough: an hour out
-// in summer). In the evening it's already tomorrow in UTC.
-const icsDay = (ms) => iso(ms - 6 * HOUR).slice(0, 10).replaceAll("-", "");
-function householdCalendar(state, now) {
+// The day it is in the site's zone, as the page reading the calendar counts
+// days: Chicago's for the sample home, UTC's for the smoke test's site
+// (startFakeServices' `zone`). Chicago's days in a UTC site put "today"'s
+// events on yesterday from midnight UTC to six, and the smoke's calendar
+// checks failed at those hours.
+const icsDay = (ms, zone) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms)).replaceAll("-", "");
+function householdCalendar(state, now, zone) {
   const overfull = Array.from({ length: 70 }, (_, i) => [Math.floor(i / 10), 13 + (i % 10), i % 5 === 0 ? LONG_TITLE : `Appointment ${i + 1}`]);
   const events = state === "empty" ? [] : state === "overfull" ? overfull : FAMILY_WEEK;
   const rows = events.flatMap(([days, hour, what], i) => {
-    const day = icsDay(now + days * DAY);
+    const day = icsDay(now + days * DAY, zone);
     const at = (minutes) => `${day}T${hour}${minutes}00Z`;
     return [
       "BEGIN:VEVENT",
@@ -2330,7 +2334,7 @@ function householdReleases(now) {
 // A story's picture: a calm colour each.
 const PICTURE_COLOURS = ["5b8def", "e3a857", "6cbf84", "c46fa0", "4fb3bf", "d9735b"];
 
-function household(req, res, bare, now) {
+function household(req, res, bare, now, zone) {
   if (bare === "/power.json") return send(res, 200, { watts: 412, today: { kwh: 8.6 } });
   const picture = /^\/pictures\/(\d)\.png$/.exec(bare);
   if (picture && PICTURE_COLOURS[picture[1]]) {
@@ -2348,7 +2352,7 @@ function household(req, res, bare, now) {
   const calendar = match[1] === "calendar";
   const answer = () => {
     res.writeHead(200, { "content-type": calendar ? "text/calendar; charset=utf-8" : "application/rss+xml; charset=utf-8" });
-    res.end(calendar ? householdCalendar(state, now) : householdNews(state, now, `http://${req.headers.host}/household`));
+    res.end(calendar ? householdCalendar(state, now, zone) : householdNews(state, now, `http://${req.headers.host}/household`));
   };
   if (state === "slow") setTimeout(answer, SLOW_SOURCE_MS);
   else answer();
@@ -2395,7 +2399,7 @@ function handle(req, res, actions) {
   // and the page's JSON is read from its root, /uptimekuma/api/….
   if (url.pathname === "/uptimekuma/api/status-page/heartbeat/home") return send(res, 200, uptimeKuma(now));
   if (LITE_SERVICES.has(service)) return liteService(service, req, res, bare, now);
-  if (service === "household") return household(req, res, bare, now);
+  if (service === "household") return household(req, res, bare, now, actions.zone);
   // Unraid's GraphQL API (#1133) answers a wrong key itself.
   if (service === "unraid") return unraid(req, res, bare, actions);
   // And Proxmox VE's (#651) a wrong token.
@@ -2560,8 +2564,10 @@ export function fakeIntegrations(base) {
 
 // Start the server on `port` (0 for any free one). Resolves to its base URL
 // and a close function.
-export function startFakeServices(port = 0, host = "127.0.0.1") {
-  const actions = actionState();
+// `zone`: the site's time zone, whose days the household's calendar is
+// written in (Chicago, the sample home's, unless told otherwise).
+export function startFakeServices(port = 0, host = "127.0.0.1", { zone = "America/Chicago" } = {}) {
+  const actions = { ...actionState(), zone };
   const server = http.createServer((req, res) => handle(req, res, actions));
   // TrueNAS's JSON-RPC API (#230) and Home Assistant's WebSocket API
   // (#651); anything else asking to upgrade is refused.

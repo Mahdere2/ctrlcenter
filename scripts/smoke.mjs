@@ -58,12 +58,14 @@ const ADMIN_PAGES = [
 ];
 const ADMIN_HOME = "/admin";
 // A kiosk dims from 22:00 to 07:00 by the tablet's own clock, and says so
-// at night (#819), so what the run saw of a wall screen hung on the hour it
-// ran at: the daily run's gate, at 06:00 UTC, is night. Its pages are
-// opened in a zone where it's day for hours yet, on UTC's date, which the
-// stand-in weather's days are (DAY_ZONE); and once, on purpose, in one
-// where it's night (NIGHT_ZONE). Only the tablet's hour moves: the instant
-// is the server's, as page.clock would not keep it.
+// at night (#819), for the eye alone, so a wall screen passes as well by
+// night as by day. The wall pages are opened in the runner's own zone, UTC,
+// whose days the stand-in calendar's and weather's are: a zone hours away
+// moved an evening's events into the next day, and an ordinary week turned
+// pages at some hours and not others. One pair is opened on purpose by day
+// (DAY_ZONE) and by night (NIGHT_ZONE), wherever the run's hour falls. Only
+// the tablet's hour moves: the instant is the server's, as page.clock
+// would not keep it.
 const zoneAt = (shift) => (shift === 0 ? "UTC" : `Etc/GMT${shift > 0 ? "-" : "+"}${Math.abs(shift)}`);
 const utcHour = new Date().getUTCHours();
 const DAY_ZONE = zoneAt(utcHour < 9 ? 9 - utcHour : utcHour > 19 ? 19 - utcHour : 0);
@@ -1698,7 +1700,9 @@ async function addBoards() {
   // Monitor and each integration's page render populated; and a second
   // Sonarr (#300) pointed at a closed local port, for an offline tile and
   // page, without reaching anything real.
-  fakeServices = await startFakeServices();
+  // Its household calendar written in this site's days: UTC's, the
+  // default time zone the smoke's site keeps.
+  fakeServices = await startFakeServices(0, "127.0.0.1", { zone: "UTC" });
   const dead = `http://127.0.0.1:${await freePort()}`;
   integrationUrl = dead;
   const ints = await ctx.request.put(`${base}/api/integrations`, {
@@ -2190,9 +2194,9 @@ async function ambientPhase(run) {
 
     for (const scheme of ["light", "dark"]) {
       for (const [width, height] of SIZES) {
-        // The stand-in weather's days are UTC's, so the tablet's are too,
-        // by day whatever the hour (DAY_ZONE).
-        const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, timezoneId: DAY_ZONE });
+        // The stand-in weather's and calendar's days are UTC's, so the
+        // tablet's are too.
+        const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, timezoneId: "UTC" });
         await ctx.addInitScript((ids) => localStorage.setItem("ctrlcenter:favorites", JSON.stringify(ids)), pins);
         for (const [board, look] of Object.entries(boards)) {
           // The hallway at every size in both schemes; the three other
@@ -2238,7 +2242,7 @@ async function ambientPhase(run) {
         [1080, 810],
         [810, 1080],
       ]) {
-        const ctx = await browser.newContext({ viewport: { width, height }, timezoneId: DAY_ZONE });
+        const ctx = await browser.newContext({ viewport: { width, height }, timezoneId: "UTC" });
         await ctx.addInitScript((ids) => localStorage.setItem("ctrlcenter:favorites", JSON.stringify(ids)), many);
         const where = `/b/hall?kiosk at ${width}x${height} with ${many.length} favorites`;
         await run(ctx, "/b/hall?kiosk", `ambient-favorites-${width}x${height}-light`, async (page) => {
@@ -2320,7 +2324,7 @@ async function ambientPhase(run) {
           [1080, 810],
           [810, 1080],
         ]) {
-          const ctx = await browser.newContext({ viewport: { width, height }, timezoneId: DAY_ZONE });
+          const ctx = await browser.newContext({ viewport: { width, height }, timezoneId: "UTC" });
           await ctx.addInitScript((ids) => localStorage.setItem("ctrlcenter:favorites", JSON.stringify(ids)), pins);
           const where = `/b/hall?kiosk at ${width}x${height} with an overfull week`;
           await run(ctx, "/b/hall?kiosk", `ambient-overfull-${width}x${height}-light`, async (page) => {
@@ -2402,7 +2406,7 @@ async function ambientPhase(run) {
     // and another lets it go. Upright, the hallway's four panels are two
     // pages of two.
     {
-      const ctx = await browser.newContext({ viewport: { width: 800, height: 1280 }, timezoneId: DAY_ZONE });
+      const ctx = await browser.newContext({ viewport: { width: 800, height: 1280 }, timezoneId: "UTC" });
       await ctx.addInitScript((ids) => localStorage.setItem("ctrlcenter:favorites", JSON.stringify(ids)), pins);
       const page = await ctx.newPage();
       try {
@@ -2475,7 +2479,7 @@ async function ambientPhase(run) {
 
     // With reduced motion they swap without moving.
     {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce", timezoneId: DAY_ZONE });
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce", timezoneId: "UTC" });
       const page = await ctx.newPage();
       try {
         await page.goto(`${base}/b/hall?kiosk`);
@@ -2496,7 +2500,7 @@ async function ambientPhase(run) {
     // moves nothing is the status phase's to see, which has status checks
     // on: ambientRing.)
     {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: DAY_ZONE });
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: "UTC" });
       const page = await ctx.newPage();
       try {
         // By an address nothing has read: a feed read once is kept, and an
@@ -2586,7 +2590,7 @@ async function ambientPhase(run) {
           let drawn = null;
           if (width > height) {
             // What the server drew, before any of the page's script has run.
-            const still = await browser.newContext({ viewport: { width, height }, timezoneId: DAY_ZONE, javaScriptEnabled: false });
+            const still = await browser.newContext({ viewport: { width, height }, timezoneId: "UTC", javaScriptEnabled: false });
             try {
               const page = await still.newPage();
               await page.goto(`${base}/b/hall-late?kiosk`);
@@ -2614,7 +2618,7 @@ async function ambientPhase(run) {
             }
             if (!drawn.reading) throw new Error("the page waited for its slow calendar");
           }
-          const ctx = await browser.newContext({ viewport: { width, height }, timezoneId: DAY_ZONE });
+          const ctx = await browser.newContext({ viewport: { width, height }, timezoneId: "UTC" });
           // Unpinned, it has an app pinned that this board doesn't offer,
           // as another board's would be (the review of #819: by any pin,
           // the view kept the favorites' room over an empty band).
@@ -2733,7 +2737,7 @@ async function ambientPhase(run) {
       [1024, 600],
       [800, 1280],
     ]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, timezoneId: DAY_ZONE });
+      const ctx = await browser.newContext({ viewport: { width, height }, timezoneId: "UTC" });
       await ctx.addInitScript((ids) => localStorage.setItem("ctrlcenter:favorites", JSON.stringify(ids)), pins);
       const page = await ctx.newPage();
       const where = `/b/hall?kiosk at ${width}x${height}`;
@@ -2808,7 +2812,7 @@ async function ambientPhase(run) {
 // answers: here, seconds late. Run by the status phase, where status checks
 // are on and the hallway's header card has a ring to show.
 async function ambientRing() {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: DAY_ZONE });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: "UTC" });
   await ctx.route("**/api/status", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 4_000));
     await route.continue().catch(() => {});
