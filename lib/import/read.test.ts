@@ -224,6 +224,43 @@ describe("readImport: a file that can't be read as it stands", () => {
   });
 });
 
+// Mealie's try-out (#1116): Homepage fills its placeholders in before it
+// reads the YAML, so one left unquoted works there, and was refused here:
+// "line 1 can't be read: object-based map does not support complex keys".
+describe("readImport: Homepage's placeholders unquoted", () => {
+  const services = [
+    "- Kitchen:",
+    "    - Mealie:",
+    "        href: http://mealie.lan:9925",
+    "        widget:",
+    "          type: mealie",
+    "          url: http://mealie.lan:9925",
+    "          key: {{HOMEPAGE_VAR_MEALIE_KEY}}   # its token",
+    "    - Sonarr:",
+    "        href: http://sonarr.lan:8989",
+    "        widget:",
+    "          type: sonarr",
+    "          url: http://sonarr.lan:8989",
+    "          key: {{ HOMEPAGE_FILE_SONARR_KEY }}",
+  ].join("\n");
+
+  it("reads them as Homepage does", () => {
+    const p = readImport([{ name: "services.yaml", text: services }], { icons: null }, nothing);
+    expect(p.files[0].error).toBeUndefined();
+    expect(p.integrations.map((i) => [i.type, i.apiKey])).toEqual([
+      ["mealie", "${HOMEPAGE_VAR_MEALIE_KEY}"],
+      ["sonarr", ""],
+    ]);
+  });
+
+  it("leaves quoted ones, and anything else, as they are", async () => {
+    const { quotePlaceholders } = await import("./read");
+    const same = ['key: "{{HOMEPAGE_VAR_A}}"', "key: '{{HOMEPAGE_VAR_A}}'", "url: http://{{HOMEPAGE_VAR_HOST}}:8080", "x: {{OTHER}}", "x: {a: 1}"];
+    for (const line of same) expect(quotePlaceholders(line)).toBe(line);
+    expect(quotePlaceholders("- {{HOMEPAGE_VAR_A}}\nkey: {{HOMEPAGE_VAR_B}}/api\r\n")).toBe('- "{{HOMEPAGE_VAR_A}}"\nkey: "{{HOMEPAGE_VAR_B}}/api"\r\n');
+  });
+});
+
 // #874: an empty backup said nothing but "Nothing picked".
 describe("readImport: a file with nothing in it to bring in", () => {
   it("says so under the file", () => {

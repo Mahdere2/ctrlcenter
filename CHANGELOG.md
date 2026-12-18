@@ -251,6 +251,10 @@ here.
   integration's Open, led to the app for the same service, dropped it, so
   Traefik's dashboard at `/dashboard/` opened as a "404 page not found".
   (#1159)
+- **A Homepage file with a placeholder left unquoted is read**, as
+  Homepage reads it: `key: {{HOMEPAGE_VAR_MEALIE_KEY}}` was refused with
+  "line 1 can't be read: object-based map does not support complex
+  keys". (#1116)
 - **Make my board on My account hands the keyboard on**: the button goes
   once pressed, and the focus now moves to the widget to add, where it
   was left on nothing. With every favorite unpinned, the list says "No

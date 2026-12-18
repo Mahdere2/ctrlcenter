@@ -70,11 +70,22 @@ function parse(name: string, text: string): unknown {
     json = e;
   }
   try {
-    return YAML.load(src) ?? EMPTY;
+    return YAML.load(quotePlaceholders(src)) ?? EMPTY;
   } catch (e) {
     return new Unreadable(unreadable(name, src, json, e));
   }
 }
+
+// Homepage fills in {{HOMEPAGE_VAR_…}} and {{HOMEPAGE_FILE_…}} before it
+// reads its YAML, so a value left unquoted (`key: {{HOMEPAGE_VAR_KEY}}`)
+// works there; YAML reads its `{` as a mapping, and the file was refused
+// (Mealie's try-out, #1116). Quoted where it stands, on its own line, so a
+// line is still counted as the file counts it.
+export const quotePlaceholders = (text: string) =>
+  text.replace(
+    /(:[ \t]+|^[ \t]*-[ \t]+)(\{\{[ \t]*HOMEPAGE_(?:VAR|FILE)_[A-Za-z0-9_]+[ \t]*\}\}[^\s#"']*)(?=[ \t]*(?:#.*)?\r?$)/gm,
+    (_, lead: string, value: string) => `${lead}"${value}"`
+  );
 
 const lineAt = (text: string, at: number) => text.slice(0, at).split("\n").length;
 const sentence = (s: string) => `${s.charAt(0).toLowerCase()}${s.slice(1).replace(/[.\s]+$/, "")}`;
