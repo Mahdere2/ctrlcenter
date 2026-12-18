@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterAll, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
@@ -56,7 +56,21 @@ type Options = Partial<AccountView> & {
 };
 let sent: { url: string; method: string; body: unknown }[];
 
+// The browser's zone, which is the process's: UTC, the site's here, as on
+// CI's machines, wherever the tests run (a browser elsewhere is offered its
+// own zone), unless a test sets another. Node takes a change to TZ at once,
+// and each test file runs in a process of its own.
+const machineZone = process.env.TZ;
+const inZone = (zone: string) => {
+  process.env.TZ = zone;
+};
+afterAll(() => {
+  if (machineZone === undefined) delete process.env.TZ;
+  else process.env.TZ = machineZone;
+});
+
 beforeEach(() => {
+  inZone("UTC");
   localStorage.clear();
   window.history.replaceState(null, "", "/account");
   // jsdom has no matchMedia; the look asks it for the device's mode.
@@ -260,10 +274,7 @@ describe("My account: one page for your own settings (#638)", () => {
   it("keeps only a chosen time zone in the field", async () => {
     const user = userEvent.setup();
     // A browser in another zone than the site's (UTC).
-    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
-    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) {
-      return { ...real.call(this), timeZone: "Europe/Berlin" };
-    });
+    inZone("Europe/Berlin");
     mount({ section: "preferences" });
     const field = within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }) as HTMLInputElement;
     expect(field.value).toBe("");
@@ -276,7 +287,6 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(field.value).toBe("Asia/Tokyo");
     expect(JSON.parse(localStorage.getItem("ctrlcenter:prefs")!).timezone).toBe("Asia/Tokyo");
     expect(within(panel("Preferences")).queryByRole("button", { name: own })).toBeNull();
-    zone.mockRestore();
   });
 
   // #1038: "Berlin", typed and not picked, showed in the summary as chosen.
