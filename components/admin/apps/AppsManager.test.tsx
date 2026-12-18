@@ -472,7 +472,8 @@ describe("Apps: adding (#585)", () => {
     expect(sent).toHaveLength(0);
     // Left with something in it, it asks; untouched, it would just close.
     await user.click(within(editor).getByRole("button", { name: "Cancel" }));
-    screen.getByRole("group", { name: "Changes that can't be saved" });
+    // A new one isn't added yet, and says why it can't be.
+    expect(screen.getByRole("group", { name: "Not added yet" }).textContent).toContain("can't be added yet. It needs a URL.");
     await user.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(screen.queryByRole("region", { name: "New app" })).toBeNull();
   });

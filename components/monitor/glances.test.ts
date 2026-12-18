@@ -190,6 +190,13 @@ describe("a lighter integration's tile", () => {
     const g = liteGlance({ fields, share: null, trouble: [paused, { rule: 1, text: "1 monitor is down" }] });
     expect(g).toMatchObject({ alert: true, trouble: "1 monitor is down", lines: ["Downloads are paused", "1 monitor is down", "Down 1"] });
   });
+  // #1116's try-out: "1 target is down (and 1 more)" hid a critical alert.
+  it("says two red problems in full, and counts the rest", () => {
+    const red = (...texts: string[]) => liteGlance({ fields, share: null, trouble: texts.map((text, rule) => ({ rule, text })) }).trouble;
+    expect(red("1 target is down", "1 critical alert is firing")).toBe("1 target is down; 1 critical alert is firing");
+    expect(red("Its last config reload failed", "1 upstream is down")).toBe("Its last config reload failed; 1 upstream is down");
+    expect(red("A", "B", "C")).toBe("A, and 2 more problems");
+  });
   // #818's try-out: "8.7k/s" didn't fit its badge ("8.8k…").
   it("puts a rate's a second under its figure", () => {
     const rated = (value: string) => liteGlance({ fields: [{ label: "Requests", value, number: 1 }], share: null, trouble: [] });

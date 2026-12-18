@@ -209,6 +209,11 @@ describe("auth styles", () => {
   it("says a refused key in plain words", async () => {
     answer = () => new Response("", { status: 401 });
     await expect(run(def({ auth: { type: "header", name: "X-Api-Key" } }))).rejects.toThrow("Sign-in refused — check the API key");
+    // Left blank, it asks for one rather than to check it (#1116's try-out).
+    await expect(run(def({ auth: { type: "header", name: "X-Api-Key" } }), { ...cfg, apiKey: "" })).rejects.toThrow("It asks for an API key: add one");
+    const basic = def({ credentials: "userPass", auth: { type: "basic" } });
+    await expect(run(basic)).rejects.toThrow("Sign-in refused — check the username and password");
+    await expect(run(basic, { ...cfg, username: "", password: "" })).rejects.toThrow("It asks for a sign-in: add its username and password");
   });
 
   // Technitium answers a wrong token with 200 and "invalid-token" (#1131).

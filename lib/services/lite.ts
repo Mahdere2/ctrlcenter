@@ -484,8 +484,14 @@ export function setLiteSignOutGrace(ms: number) {
   signOutGraceMs = ms;
 }
 
-const signInRefused = (def: LiteDefinition) =>
-  def.credentials === "apiKey" ? `Sign-in refused — check the ${lowerFirst(def.keyLabel ?? "API key")}` : "Sign-in refused — check the username and password";
+// With nothing given, it asks for what's missing: "check the username and
+// password" of a form left blank (#1116's try-out, a Prometheus at a
+// Grafana's address).
+const signInRefused = (def: LiteDefinition, cfg: LiteConfig) => {
+  const key = lowerFirst(def.keyLabel ?? "API key");
+  if (def.credentials === "apiKey") return cfg.apiKey ? `Sign-in refused — check the ${key}` : `It asks for ${/^[aeiou]/i.test(key) ? "an" : "a"} ${key}: add one`;
+  return cfg.username || cfg.password ? "Sign-in refused — check the username and password" : "It asks for a sign-in: add its username and password";
+};
 
 const cookiePairs = (setCookie: string[]) =>
   setCookie
@@ -505,13 +511,13 @@ async function signIn(def: LiteDefinition, cfg: LiteConfig): Promise<SignedIn> {
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(fillBody(login.body, cfg)),
   });
-  if (login.refused.includes(reply.status)) throw new ServiceError(signInRefused(def));
+  if (login.refused.includes(reply.status)) throw new ServiceError(signInRefused(def, cfg));
   if (!reply.ok) throw new ServiceError(`Sign-in failed: HTTP ${reply.status}`);
   const data = reply.text.trim() === "" ? null : parseJson<unknown>(reply.text);
   if (login.ok) {
     const value = readMeasure({ from: "login", path: login.ok.path }, { login: data });
     const test = parseTest(login.ok.test);
-    if ("error" in test || !passes(test, value)) throw new ServiceError(signInRefused(def));
+    if ("error" in test || !passes(test, value)) throw new ServiceError(signInRefused(def, cfg));
   }
   const headers: Record<string, string> = {};
   if (login.token) {
@@ -709,7 +715,7 @@ async function fetchRequest(def: LiteDefinition, cfg: LiteConfig, name: string, 
       continue;
     }
     if (refusedStatus(reply.status) || expired || (reply.ok && saysRefused(def, reply.text))) {
-      throw new ServiceError(def.credentials === "none" ? `HTTP ${reply.status}` : signInRefused(def));
+      throw new ServiceError(def.credentials === "none" ? `HTTP ${reply.status}` : signInRefused(def, cfg));
     }
     // An older version's API, where the definition knows one.
     if (reply.status === 404 && pathAt < paths.length - 1) {
@@ -820,7 +826,8 @@ export async function probeLite(type: LiteServiceId, cfg: LiteConfig): Promise<P
         throw new ServiceError(notTheService(def));
       }
       const version = probeVersion(def, data);
-      return typeof version === "string" && version !== "" ? `${def.label} ${version.slice(0, 32)}` : def.label;
+      // Without a tag's "v", as the others read: "autobrr 1.93.0".
+      return typeof version === "string" && version !== "" ? `${def.label} ${version.replace(/^v(?=\d)/, "").slice(0, 32)}` : def.label;
     });
   } finally {
     // Its own session, which nothing else uses: ended at once.

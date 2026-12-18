@@ -2,7 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
-import { saveLine, type EditorState } from "./editorMachine";
+import { NOT_ADDED, saveLine, type EditorState } from "./editorMachine";
 
 // The editor a row opens into, in place (#585): a header (what is open and
 // how it stands), its sections down the left with a line each on what they
@@ -234,11 +234,19 @@ export default function InPlaceEditor({
         <div
           ref={bar}
           role="group"
-          aria-label="Changes that can't be saved"
+          aria-label={isNew ? "Not added yet" : "Changes that can't be saved"}
           className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-b-[var(--surface-radius)] border-t border-status-warning/40 bg-status-warning/10 px-4 py-3 sm:px-5"
         >
+          {/* A new one has nothing saved to change: it isn't added yet, or
+              can't be, and says why (#1116's try-out: "has changes that
+              can't be saved" of a form Add would have taken). */}
           <p role="alert" className="min-w-0 flex-1 basis-60 text-sm text-ink-90">
-            <strong className="font-semibold">{title}</strong> has changes that can&apos;t be saved. {state.asking.reason}
+            <strong className="font-semibold">{title}</strong>{" "}
+            {isNew
+              ? state.asking.reason === NOT_ADDED
+                ? "hasn't been added yet."
+                : `can't be added yet. ${state.asking.reason}`
+              : `has changes that can't be saved. ${state.asking.reason}`}
           </p>
           <button type="button" onClick={onKeepEditing} className={buttonClasses("primary", "sm")}>
             Keep editing

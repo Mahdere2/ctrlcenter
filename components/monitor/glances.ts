@@ -423,7 +423,14 @@ export const GLANCES: {
 export function liteGlance(d: LiteSnapshot): Glance {
   const [head, ...rest] = d.fields;
   const red = d.trouble.filter((t) => !t.warn).map((t) => t.text);
-  const trouble = red.length === 0 ? undefined : red.length === 1 ? red[0] : `${red[0]} (and ${red.length - 1} more)`;
+  // Two said in full: "1 target is down (and 1 more)" read as a second
+  // target, and hid the critical alert it was (#1116's try-out).
+  const trouble =
+    red.length === 0
+      ? undefined
+      : red.length <= 2
+        ? red.map((t, i) => (i === 0 ? t : lowerFirst(t))).join("; ")
+        : `${red[0]}, and ${red.length - 1} more problems`;
   const lines = [
     ...d.trouble.map((t) => line(t.text)),
     ...rest.filter((f) => f.value !== null).map((f) => line(`${f.label} ${f.value}`)),
