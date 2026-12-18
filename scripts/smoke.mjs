@@ -3640,12 +3640,19 @@ async function accountsPhase(run) {
       const m = await browser.newContext(opts);
       // A new account's first sign-in opens its welcome (#644).
       const member = scheme === "light" ? MEMBER : MEMBER_DARK;
+      // A welcome left part-way sets itself aside (#1047), so the sign-in's
+      // page, closed on it once hydrated, could do so before /welcome was
+      // opened again, which then went home (#1161). Held back until it's
+      // been audited.
+      const setAside = "**/api/account/welcome";
+      await m.route(setAside, (route) => route.abort());
       await signInAs(m, member.id, member.password, welcomeOrHome(member.id));
       await run(m, "/welcome", `welcome-${scheme}`, async (page) => {
         // As long as the sign-in's own wait: a busy runner took more than
         // 10 seconds here once (#1107).
         await page.getByRole("heading", { name: "Pick a look" }).waitFor({ timeout: 30_000 });
       });
+      await m.unroute(setAside);
       await run(m, "/account", `account-member-${scheme}`);
       // The old addresses still lead there (#698): /you to the section it
       // named, or to Sign-in for a link about signing in; /settings to the
