@@ -108,6 +108,7 @@ describe("combinedStreams", () => {
                   { label: "Streams", value: String(streams), number: streams },
                   { label: "Transcoding", value: String(transcoding), number: transcoding },
                   { label: "Movies", value: "40", number: 40 },
+                  { label: "Paused", value: "1", number: 1 },
                 ],
                 share: null,
                 trouble: [],
@@ -115,7 +116,7 @@ describe("combinedStreams", () => {
         error: streams === null ? "Couldn't connect" : null,
       }) as unknown as MonitorEntry;
     const view = combinedStreams([plex("p", "abc", [session("Ana")]), emby("a", 3, 1), emby("b", null)]);
-    expect(view).toMatchObject({ total: 4, transcoding: 1, unread: ["Emby b"], counted: [{ id: "a", label: "Emby a", streams: 3 }], any: true });
+    expect(view).toMatchObject({ total: 4, transcoding: 1, unread: ["Emby b"], counted: [{ id: "a", label: "Emby a", streams: 3, transcoding: 1, paused: 1 }], any: true });
     expect(view.streams).toHaveLength(1);
     expect(combinedStreams([emby("a", 0)])).toMatchObject({ total: 0, any: true, counted: [{ id: "a", streams: 0 }] });
   });

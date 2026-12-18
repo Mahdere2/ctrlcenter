@@ -16,6 +16,7 @@ export const COUNTED_STREAM_SERVICES = ["emby"] as const;
 export const liteStreams = (d: LiteSnapshot) => ({
   streams: d.fields.find((f) => f.label === "Streams")?.number ?? null,
   transcoding: d.fields.find((f) => f.label === "Transcoding")?.number ?? 0,
+  paused: d.fields.find((f) => f.label === "Paused")?.number ?? 0,
 });
 
 export type CombinedStream = {
@@ -67,8 +68,9 @@ export type StreamsView = {
   transcoding: number;
   // The sources that couldn't be read, by label.
   unread: string[];
-  // Those counted but not listed (Emby's), each with how many it plays.
-  counted: { id: string; label: string; streams: number }[];
+  // Those counted but not listed (Emby's), each with how many it plays,
+  // transcodes and has paused.
+  counted: { id: string; label: string; streams: number; transcoding: number; paused: number }[];
   // Whether any stream source is connected at all.
   any: boolean;
 };
@@ -89,7 +91,7 @@ export function combinedStreams(snapshot: MonitorSnapshot): StreamsView {
     }
     total += n.streams;
     transcoding += n.transcoding;
-    counted.push({ id: e.id, label: e.label, streams: n.streams });
+    counted.push({ id: e.id, label: e.label, streams: n.streams, transcoding: n.transcoding, paused: n.paused });
   }
   for (const e of sources) {
     if (!e.data) {

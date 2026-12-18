@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import type { MonitorSnapshot } from "@/lib/monitor";
-import { INTEGRATIONS_PATH } from "@/lib/admin-nav";
+import { INTEGRATIONS_PATH, integrationPath } from "@/lib/admin-nav";
 import { buttonClasses } from "@/lib/buttons";
 import { SERVICE_META } from "@/lib/services/ids";
 import { combinedStreams, COUNTED_STREAM_SERVICES, STREAM_SERVICES, type StreamsView } from "@/lib/streams";
@@ -36,15 +36,13 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
   usePolling(load, LIVE_MS, { immediate: false });
 
   const { streams, total, transcoding, unread, counted, any } = view;
-  const paused = streams.filter((s) => s.paused).length;
+  // Emby's paused among them, as its count says (#1116's try-out: "All
+  // playing" with three of Emby's paused).
   const playing = counted.filter((c) => c.streams > 0);
+  const paused = streams.filter((s) => s.paused).length + playing.reduce((n, c) => n + c.paused, 0);
   const servers = new Set([...streams.map((s) => s.source.id), ...playing.map((c) => c.id)]).size;
   // Each listing service lists its first few; Emby none (#1116).
   const unlisted = total - playing.reduce((n, c) => n + c.streams, 0) - streams.length;
-  const countedLine =
-    playing.length > 0
-      ? `${and(playing.map((c) => `${c.streams} on ${c.label}`))} ${playing.length === 1 && playing[0].streams === 1 ? "is" : "are"} counted here, not listed.`
-      : null;
   return (
     <>
       <div className="flex flex-col gap-5">
@@ -63,7 +61,7 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
           </span>
           <div className="min-w-0">
             <h1 className="truncate text-3xl font-bold tracking-tight">Streams</h1>
-            <p className="text-sm text-ink-50">Everything playing now on Plex, Tautulli, Jellyfin and Emby</p>
+            <p className="text-sm text-ink-50">What&apos;s playing now on your media servers</p>
           </div>
         </div>
       </div>
@@ -98,7 +96,8 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
             <Stat
               label="Streaming now"
               value={total}
-              hint={total === 0 ? "Nobody is watching" : paused ? `${paused} paused` : "All playing"}
+              // Not "nobody" of a server it couldn't read (#1116's try-out).
+              hint={total === 0 ? (unread.length > 0 ? "None that could be read" : "Nobody is watching") : paused ? `${paused} paused` : "All playing"}
             />
             <Stat
               label="Transcoding"
@@ -121,11 +120,43 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
           <Section
             title="Now playing"
             count={total}
-            description="Direct Play sends the file as it is. Direct Stream copies its video and audio into a container the player takes. Transcode converts it, for the reasons each stream gives."
+            // Said of the streams listed, and only with some (#1116's try-out).
+            description={
+              streams.length > 0
+                ? "Direct Play sends the file as it is. Direct Stream copies its video and audio into a container the player takes. Transcode converts it, for the reasons each stream gives."
+                : undefined
+            }
             flush
           >
             {total > 0 ? (
               <>
+                {/* Emby's, first, as the figures above count them (#1116's
+                    try-out: a grey line under the rows): each Emby,
+                    opening it, with what it plays. */}
+                {playing.length > 0 && (
+                  <p className="border-b border-fg/10 px-5 py-3 text-sm text-ink-70">
+                    Counted, not listed, as Emby says how many play and not what:{" "}
+                    {playing.map((c, i) => (
+                      <span key={c.id} className="whitespace-nowrap">
+                        <a
+                          href={integrationPath(c.id)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-ink-90 underline decoration-fg/30 underline-offset-2 hover:decoration-fg/60"
+                        >
+                          {c.label}
+                          <span className="sr-only"> (opens in a new tab)</span>
+                        </a>{" "}
+                        {c.streams}
+                        {[c.transcoding > 0 ? `${c.transcoding} transcoding` : null, c.paused > 0 ? `${c.paused} paused` : null]
+                          .filter(Boolean)
+                          .map((x) => `, ${x}`)
+                          .join("")}
+                        {i < playing.length - 1 ? " · " : "."}
+                      </span>
+                    ))}
+                  </p>
+                )}
                 {streams.length > 0 && (
                   <List>
                     {streams.map((s, i) => (
@@ -135,10 +166,9 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
                 )}
                 {/* Each service lists its first few; the count is every stream. */}
                 {unlisted > 0 && <p className="px-5 py-3 text-sm text-ink-55">{unlisted} more not listed.</p>}
-                {countedLine && <p className="px-5 py-3 text-sm text-ink-55">{countedLine}</p>}
               </>
             ) : (
-              <EmptyRow>Nobody is watching right now.</EmptyRow>
+              <EmptyRow>{unread.length > 0 ? "Nothing playing on the servers that could be read." : "Nobody is watching right now."}</EmptyRow>
             )}
           </Section>
         </div>

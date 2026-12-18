@@ -256,7 +256,7 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
   const jf = ofType("jellyfin");
   const emby = ofType("emby")
     .map((e) => liteStreams(e.data!))
-    .filter((n): n is { streams: number; transcoding: number } => n.streams !== null);
+    .filter((n): n is ReturnType<typeof liteStreams> & { streams: number } => n.streams !== null);
   if (px.length || tt.length || jf.length || emby.length) {
     const media = [...px, ...tt, ...jf];
     const streams = sum(media.map((e) => e.data!.streamCount)) + sum(emby.map((n) => n.streams));

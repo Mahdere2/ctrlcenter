@@ -251,8 +251,10 @@ export const liteDefinitionSchema = z
       expect: z.union([jsonPath, z.array(jsonPath).min(1).max(3), metricSelector]),
       version: z.union([jsonPath, z.object({ metric: metricSelector, label: z.string().min(1) })]).optional(),
     }),
-    // Up to four, the first the tile's headline.
-    fields: z.array(field).min(1).max(4),
+    // Up to five, the first the tile's headline: its card shows that and
+    // three lines, and a fifth is read beside it (Emby's paused streams,
+    // for the Streams page, #1116).
+    fields: z.array(field).min(1).max(5),
     health: z.array(health).max(4).default([]),
   })
   .superRefine((d, ctx) => {
