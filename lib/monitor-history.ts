@@ -11,6 +11,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { ServiceId } from "./services/ids";
+import type { LiteSnapshot } from "./services/lite";
+import { liteStreams } from "./streams";
 import { clusterUse } from "./services/proxmox-health";
 import { globalSingleton } from "./singleton";
 import { MAX_INTEGRATIONS } from "./schema/integrations";
@@ -63,6 +65,11 @@ export function metricsOf(type: ServiceId, data: unknown): Record<string, number
     case "jellyfin":
     case "plex":
       return pick({ streams: d.streamCount, transcodes: d.transcodeCount });
+    // A lighter one's, for the deck's Streams trend, which adds it (#1116).
+    case "emby": {
+      const n = liteStreams(data as LiteSnapshot);
+      return n.streams === null ? null : pick({ streams: n.streams, transcodes: n.transcoding });
+    }
     case "unifi": {
       const clients = d.clients as Record<string, unknown> | undefined;
       const internet = d.internet as Record<string, unknown> | undefined;

@@ -88,7 +88,35 @@ describe("combinedStreams", () => {
   it("names a server it couldn't read, and leaves out the other integrations", () => {
     const down: MonitorEntry = { ...(plex("p", "abc", []) as Extract<MonitorEntry, { type: "plex" }>), data: null, error: "ECONNREFUSED" };
     const qbit = { id: "q", type: "qbittorrent", label: "q", ...status, data: null } as MonitorEntry;
-    expect(combinedStreams([down, qbit])).toEqual({ streams: [], total: 0, transcoding: 0, unread: ["Plex p"], any: true });
+    expect(combinedStreams([down, qbit])).toEqual({ streams: [], total: 0, transcoding: 0, unread: ["Plex p"], counted: [], any: true });
     expect(combinedStreams([qbit]).any).toBe(false);
+  });
+
+  // #1116: Emby, a lighter integration, says how many and not what.
+  it("counts Emby's streams without listing them, and names one it couldn't read", () => {
+    const emby = (id: string, streams: number | null, transcoding = 0): MonitorEntry =>
+      ({
+        id,
+        type: "emby",
+        label: `Emby ${id}`,
+        ...status,
+        data:
+          streams === null
+            ? null
+            : {
+                fields: [
+                  { label: "Streams", value: String(streams), number: streams },
+                  { label: "Transcoding", value: String(transcoding), number: transcoding },
+                  { label: "Movies", value: "40", number: 40 },
+                ],
+                share: null,
+                trouble: [],
+              },
+        error: streams === null ? "Couldn't connect" : null,
+      }) as unknown as MonitorEntry;
+    const view = combinedStreams([plex("p", "abc", [session("Ana")]), emby("a", 3, 1), emby("b", null)]);
+    expect(view).toMatchObject({ total: 4, transcoding: 1, unread: ["Emby b"], counted: [{ id: "a", label: "Emby a", streams: 3 }], any: true });
+    expect(view.streams).toHaveLength(1);
+    expect(combinedStreams([emby("a", 0)])).toMatchObject({ total: 0, any: true, counted: [{ id: "a", streams: 0 }] });
   });
 });

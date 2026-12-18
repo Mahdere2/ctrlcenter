@@ -6,17 +6,17 @@ import type { MonitorSnapshot } from "@/lib/monitor";
 import { INTEGRATIONS_PATH } from "@/lib/admin-nav";
 import { buttonClasses } from "@/lib/buttons";
 import { SERVICE_META } from "@/lib/services/ids";
-import { combinedStreams, STREAM_SERVICES, type StreamsView } from "@/lib/streams";
+import { combinedStreams, COUNTED_STREAM_SERVICES, STREAM_SERVICES, type StreamsView } from "@/lib/streams";
 import { usePolling } from "@/components/usePolling";
 import { EmptyRow, Glyph, List, Section, Stat, StatGrid } from "./kit";
 import StreamRow from "./detail/StreamRow";
 
 // The Streams page (#721): every stream playing now across Plex, Tautulli
 // and Jellyfin in one list, each saying where it plays from and whether it
-// plays Direct, is Direct Streamed or is Transcoded, and why. Seeded with
-// the server's read, then kept fresh from /api/monitor at the quickest of
-// the three services' live rates.
-const LIVE_MS = Math.min(...STREAM_SERVICES.map((t) => SERVICE_META[t].liveMs));
+// plays Direct, is Direct Streamed or is Transcoded, and why; Emby's
+// counted, and said to be (#1116). Seeded with the server's read, then kept
+// fresh from /api/monitor at the quickest of the services' live rates.
+const LIVE_MS = Math.min(...[...STREAM_SERVICES, ...COUNTED_STREAM_SERVICES].map((t) => SERVICE_META[t].liveMs));
 
 const and = (names: string[]) =>
   names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -35,9 +35,16 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
   }, []);
   usePolling(load, LIVE_MS, { immediate: false });
 
-  const { streams, total, transcoding, unread, any } = view;
+  const { streams, total, transcoding, unread, counted, any } = view;
   const paused = streams.filter((s) => s.paused).length;
-  const servers = new Set(streams.map((s) => s.source.id)).size;
+  const playing = counted.filter((c) => c.streams > 0);
+  const servers = new Set([...streams.map((s) => s.source.id), ...playing.map((c) => c.id)]).size;
+  // Each listing service lists its first few; Emby none (#1116).
+  const unlisted = total - playing.reduce((n, c) => n + c.streams, 0) - streams.length;
+  const countedLine =
+    playing.length > 0
+      ? `${and(playing.map((c) => `${c.streams} on ${c.label}`))} ${playing.length === 1 && playing[0].streams === 1 ? "is" : "are"} counted here, not listed.`
+      : null;
   return (
     <>
       <div className="flex flex-col gap-5">
@@ -56,7 +63,7 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
           </span>
           <div className="min-w-0">
             <h1 className="truncate text-3xl font-bold tracking-tight">Streams</h1>
-            <p className="text-sm text-ink-50">Everything playing now on Plex, Tautulli and Jellyfin</p>
+            <p className="text-sm text-ink-50">Everything playing now on Plex, Tautulli, Jellyfin and Emby</p>
           </div>
         </div>
       </div>
@@ -65,7 +72,7 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
         <section className="glass-card flex flex-col items-center gap-4 px-6 py-16 text-center [--surface-lift:0px]">
           <h2 className="text-lg font-semibold text-ink-90">Nothing to read streams from</h2>
           <p className="max-w-md text-sm text-ink-55">
-            Connect Plex, Tautulli or Jellyfin on the Integrations page, and what they play shows here.
+            Connect Plex, Tautulli, Jellyfin or Emby on the Integrations page, and what they play shows here.
           </p>
           <Link href={INTEGRATIONS_PATH} className={buttonClasses("ghost", "sm")}>
             Go to Integrations
@@ -117,17 +124,18 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
             description="Direct Play sends the file as it is. Direct Stream copies its video and audio into a container the player takes. Transcode converts it, for the reasons each stream gives."
             flush
           >
-            {streams.length > 0 ? (
+            {total > 0 ? (
               <>
-                <List>
-                  {streams.map((s, i) => (
-                    <StreamRow key={`${s.source.id}-${s.user}-${s.title}-${i}`} s={{ ...s, source: s.source.label }} />
-                  ))}
-                </List>
-                {/* Each service lists its first few; the count is every stream. */}
-                {total > streams.length && (
-                  <p className="px-5 py-3 text-sm text-ink-55">{total - streams.length} more not listed.</p>
+                {streams.length > 0 && (
+                  <List>
+                    {streams.map((s, i) => (
+                      <StreamRow key={`${s.source.id}-${s.user}-${s.title}-${i}`} s={{ ...s, source: s.source.label }} />
+                    ))}
+                  </List>
                 )}
+                {/* Each service lists its first few; the count is every stream. */}
+                {unlisted > 0 && <p className="px-5 py-3 text-sm text-ink-55">{unlisted} more not listed.</p>}
+                {countedLine && <p className="px-5 py-3 text-sm text-ink-55">{countedLine}</p>}
               </>
             ) : (
               <EmptyRow>Nobody is watching right now.</EmptyRow>

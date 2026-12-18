@@ -1,12 +1,22 @@
 // Every stream playing now, across Plex, Tautulli and Jellyfin (#721): the
 // Streams page lists them, and the Integrations deck's Streams tile counts
 // them and opens it. A server Plex and a Tautulli both watch counts once,
-// by Plex (#664).
+// by Plex (#664). Emby's, a lighter integration's, are counted too, but not
+// listed: its card reads how many, not what (#1116).
 import type { MonitorEntry, MonitorSnapshot } from "./monitor";
+import type { LiteSnapshot } from "./services/lite";
 import type { StreamMethod, StreamReason } from "./stream-method";
 
 export const STREAM_SERVICES = ["plex", "tautulli", "jellyfin"] as const;
 type StreamService = (typeof STREAM_SERVICES)[number];
+
+// The lighter integrations whose streams are counted, by their fields'
+// labels.
+export const COUNTED_STREAM_SERVICES = ["emby"] as const;
+export const liteStreams = (d: LiteSnapshot) => ({
+  streams: d.fields.find((f) => f.label === "Streams")?.number ?? null,
+  transcoding: d.fields.find((f) => f.label === "Transcoding")?.number ?? 0,
+});
 
 export type CombinedStream = {
   // The integration it comes from.
@@ -57,6 +67,8 @@ export type StreamsView = {
   transcoding: number;
   // The sources that couldn't be read, by label.
   unread: string[];
+  // Those counted but not listed (Emby's), each with how many it plays.
+  counted: { id: string; label: string; streams: number }[];
   // Whether any stream source is connected at all.
   any: boolean;
 };
@@ -67,6 +79,18 @@ export function combinedStreams(snapshot: MonitorSnapshot): StreamsView {
   let total = 0;
   let transcoding = 0;
   const unread: string[] = [];
+  const counted: StreamsView["counted"] = [];
+  const lighter = snapshot.filter((e) => (COUNTED_STREAM_SERVICES as readonly string[]).includes(e.type));
+  for (const e of lighter) {
+    const n = e.data ? liteStreams(e.data as LiteSnapshot) : null;
+    if (n === null || n.streams === null) {
+      if (e.error) unread.push(e.label);
+      continue;
+    }
+    total += n.streams;
+    transcoding += n.transcoding;
+    counted.push({ id: e.id, label: e.label, streams: n.streams });
+  }
   for (const e of sources) {
     if (!e.data) {
       if (e.error) unread.push(e.label);
@@ -82,5 +106,5 @@ export function combinedStreams(snapshot: MonitorSnapshot): StreamsView {
       for (const s of e.data.sessions) streams.push({ ...s, source });
     }
   }
-  return { streams, total, transcoding, unread, any: sources.length > 0 };
+  return { streams, total, transcoding, unread, counted, any: sources.length + lighter.length > 0 };
 }

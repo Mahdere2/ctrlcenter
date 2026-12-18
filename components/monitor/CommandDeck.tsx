@@ -9,7 +9,7 @@ import type { MonitorEntry, MonitorSnapshot } from "@/lib/monitor";
 import type { LiteSnapshot } from "@/lib/services/registry";
 import { formatBytes, formatSpeed } from "@/lib/format";
 import { INTEGRATIONS_PATH, integrationPath, STREAMS_PATH } from "@/lib/admin-nav";
-import { shadowedTautullis } from "@/lib/streams";
+import { liteStreams, shadowedTautullis } from "@/lib/streams";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { isLiteType, SERVICE_LABELS } from "@/lib/services/ids";
 import { arraySetUp } from "@/lib/services/unraid-health";
@@ -154,6 +154,7 @@ const TREND: Partial<Record<MonitorEntry["type"], { key: string; combine: "sum" 
   tautulli: { key: "streams", combine: "sum" },
   jellyfin: { key: "streams", combine: "sum", as: "tautulli" },
   plex: { key: "streams", combine: "sum", as: "tautulli" },
+  emby: { key: "streams", combine: "sum", as: "tautulli" },
   unifi: { key: "clients", combine: "sum" },
   truenas: { key: "used", combine: "max" },
   unraid: { key: "used", combine: "max", as: "truenas" },
@@ -247,16 +248,19 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
   const out: Vital[] = [];
 
   // Plex's streams, read directly (#664) or through Tautulli, and
-  // Jellyfin's (#545), as one total; a server Plex and a Tautulli both
-  // watch counts once, by Plex.
+  // Jellyfin's (#545) and Emby's (#1116), as one total; a server Plex and a
+  // Tautulli both watch counts once, by Plex.
   const shadowed = shadowedTautullis(snapshot);
   const px = ofType("plex");
   const tt = ofType("tautulli").filter((e) => !shadowed.has(e.id));
   const jf = ofType("jellyfin");
-  if (px.length || tt.length || jf.length) {
+  const emby = ofType("emby")
+    .map((e) => liteStreams(e.data!))
+    .filter((n): n is { streams: number; transcoding: number } => n.streams !== null);
+  if (px.length || tt.length || jf.length || emby.length) {
     const media = [...px, ...tt, ...jf];
-    const streams = sum(media.map((e) => e.data!.streamCount));
-    const transcodes = sum(media.map((e) => e.data!.transcodeCount));
+    const streams = sum(media.map((e) => e.data!.streamCount)) + sum(emby.map((n) => n.streams));
+    const transcodes = sum(media.map((e) => e.data!.transcodeCount)) + sum(emby.map((n) => n.transcoding));
     out.push({
       label: "Streams",
       value: String(streams),

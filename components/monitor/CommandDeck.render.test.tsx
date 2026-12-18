@@ -185,6 +185,38 @@ describe("a total of several", () => {
     expect(total.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
+  // #1116: Emby's streams, a lighter integration's, are in the one total.
+  it("adds Emby's streams to Streams", () => {
+    const emby = {
+      ...offline(1),
+      id: "emby",
+      type: "emby",
+      label: "Emby",
+      error: null,
+      data: {
+        fields: [
+          { label: "Streams", value: "3", number: 3 },
+          { label: "Transcoding", value: "1", number: 1 },
+        ],
+        share: null,
+        trouble: [],
+      },
+    } as unknown as MonitorEntry;
+    const jellyfin = {
+      ...offline(2),
+      id: "jellyfin",
+      type: "jellyfin",
+      label: "Jellyfin",
+      error: null,
+      data: { version: "", streamCount: 2, transcodeCount: 0, sessions: [] },
+    } as unknown as MonitorEntry;
+    render(<CommandDeck snapshot={[emby, jellyfin]} now={0} onShowSums={() => {}} />);
+    const total = screen.getByRole("link", { name: /^Streams/ });
+    expect(total.textContent).toContain("5");
+    expect(total.textContent).toContain("1 transcoding");
+    expect(total.getAttribute("href")).toBe("/admin/integrations/streams");
+  });
+
   // #1103: its row in the list of problems still opened in this tab.
   it("opens a lighter service's problem in a new tab, and says so", () => {
     const pihole = {

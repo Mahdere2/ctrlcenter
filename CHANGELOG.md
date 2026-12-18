@@ -77,9 +77,11 @@ here.
   Mealie (a household's recipes, the categories and tags they're sorted
   by, and its users). A firing alert labelled critical is red, and any
   other amber, as is a late check, but not one that fires by design, as a
-  Watchdog does. Mealie is the first of a new group, Household, for what a
-  home runs for its own life, which comes after Downloads wherever the
-  groups are listed.
+  Watchdog does. Emby's streams count in the Integrations page's Streams,
+  whose page says how many it plays, as Emby's card reads how many and not
+  what. Mealie is the first of a new group, Household, for what a home
+  runs for its own life, which comes after Downloads wherever the groups
+  are listed.
   Nextcloud signs in as an admin with an app password, Grafana with a
   Viewer service account's token, Kavita, 0.9 or later, with an admin's
   Auth Key, autobrr, 1.84 or later, with a read-only API key, and Mealie,

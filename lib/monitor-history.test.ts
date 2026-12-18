@@ -39,6 +39,18 @@ describe("metricsOf", () => {
     // space to chart.
     const unraid = (started: boolean) => ({ array: { started, usedRatio: started ? 0.72 : null }, containerTotals: { running: 8 } });
     expect(metricsOf("unraid", unraid(true))).toEqual({ used: 0.72, containers: 8 });
+    // Emby's streams, a lighter integration's, for the deck's Streams
+    // trend (#1116); none recorded when it didn't say.
+    const emby = (streams: number | null) => ({
+      fields: [
+        { label: "Streams", value: String(streams), number: streams },
+        { label: "Transcoding", value: "1", number: 1 },
+      ],
+      share: null,
+      trouble: [],
+    });
+    expect(metricsOf("emby", emby(3))).toEqual({ streams: 3, transcodes: 1 });
+    expect(metricsOf("emby", emby(null))).toBeNull();
     // Stopped, there's no reading of either: nothing is recorded.
     expect(metricsOf("unraid", unraid(false))).toBeNull();
     // Docker not answering isn't every container down.
