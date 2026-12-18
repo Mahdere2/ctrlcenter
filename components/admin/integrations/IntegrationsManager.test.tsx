@@ -1027,8 +1027,12 @@ describe("Integrations: a key typed into a new one by hand", () => {
       integrationSchema.parse({ id: `sonarr-${i}`, type: "sonarr", name: `Sonarr ${i}`, url: `http://sonarr${i}.lan`, apiKey: SECRET_PLACEHOLDER })
     );
     mount(fifty);
+    // Said as the form opens (Mealie's try-out, #1116), not once it's filled in.
+    await user.click(screen.getByRole("button", { name: "+ Portainer" }));
+    within(editorOf("Connect a service")).getByText(INTEGRATIONS_FULL);
+    await user.click(within(editorOf("Connect a service")).getByRole("button", { name: "Cancel" }));
     const editor = await fillIn(user, "key");
-    await within(editor).findByText(INTEGRATIONS_FULL);
+    expect(await within(editor).findAllByText(INTEGRATIONS_FULL)).toHaveLength(2);
     expect(saves).toEqual([]);
   });
 

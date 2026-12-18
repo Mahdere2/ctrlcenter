@@ -676,6 +676,13 @@ export default function IntegrationsManager({
         dot: content?.state === "unreachable" ? "bg-status-down" : content?.state === "stale" ? "bg-status-warning-mark" : undefined,
         content: (
           <>
+            {isNew && integrations.length >= MAX_INTEGRATIONS && (
+              // Said as the form opens, not once it's filled in (Mealie's
+              // try-out, #1116).
+              <p role="status" className="rounded-lg border border-status-warning/30 bg-status-warning/10 px-3 py-2.5 text-sm text-ink-90">
+                {INTEGRATIONS_FULL}
+              </p>
+            )}
             {isNew && (
               <SelectField
                 label="Service"

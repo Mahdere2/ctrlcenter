@@ -241,9 +241,10 @@ here.
   one at 9000 was named "Portainer": Mealie and MinIO use it too, and
   Cockpit 9090, which Prometheus also does. (#1116)
 - **An integration past the limit says why it can't be added**:
-  "CtrlCenter keeps 64 integrations, and has them: remove one to connect
-  another", where Connect said "Too big: expected array to have <=50
-  items". (#1136)
+  "CtrlCenter keeps 64 integrations, and has them: disconnect one to
+  connect another", as Connect a service opens, where Connect said "Too
+  big: expected array to have <=50 items" once the form was filled in.
+  (#1136)
 - **Open keeps the slash an app's address ends in**: a lighter
   integration's Open, led to the app for the same service, dropped it, so
   Traefik's dashboard at `/dashboard/` opened as a "404 page not found".

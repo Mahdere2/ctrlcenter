@@ -137,7 +137,7 @@ export const MAX_INTEGRATIONS = 64;
 
 // What adding one past the limit says, here and in the form (#1136: "Too
 // big: expected array to have <=50 items").
-export const INTEGRATIONS_FULL = `CtrlCenter keeps ${MAX_INTEGRATIONS} integrations, and has them: remove one to connect another.`;
+export const INTEGRATIONS_FULL = `CtrlCenter keeps ${MAX_INTEGRATIONS} integrations, and has them: disconnect one to connect another.`;
 
 // Stored leniently: an entry that won't parse is dropped, a repeated id keeps
 // its first entry. The whole list is secret: stripSecrets empties it.
