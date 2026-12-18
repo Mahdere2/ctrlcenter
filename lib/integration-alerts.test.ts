@@ -91,6 +91,27 @@ describe("a lite integration's health", () => {
     expect(read(snap({ unread: [0, 1] }), ctx)).toBeNull();
   });
 
+  // #1163: Healthchecks' late check went down. "1 check is down" grew to 2,
+  // which went unsaid, and the late rule's clearing came alone, in green.
+  it("says a count that grows, and what's still wrong when a rule clears", () => {
+    let state = new Map<string, HealthState>();
+    const step = (trouble: LiteSnapshot["trouble"]) => {
+      const { next, events } = evaluateHealth(state, [{ integration: "hc", condition: "health", reading: read(snap({ trouble }), ctx)! }], 2);
+      state = next;
+      return events.map((e) => `${e.type} ${e.detail}`);
+    };
+    const down = (n: number) => ({ rule: 0, text: `${n} ${n === 1 ? "check is" : "checks are"} down`, level: n });
+    const late = { rule: 1, text: "1 check is late", level: 1, warn: true as const };
+    expect(step([down(1), late])).toEqual([]);
+    expect(step([down(1), late])).toEqual(["warning 1 check is down", "warning 1 check is late"]);
+    expect(step([down(2)])).toEqual(["warning 2 checks are down", "cleared resolved: 1 check is late, though 2 checks are down"]);
+    // Down again to one, and back up to two: nothing new to say.
+    expect(step([down(1)])).toEqual([]);
+    expect(step([down(2)])).toEqual([]);
+    expect(step([down(3)])).toEqual(["warning 3 checks are down"]);
+    expect(step([])).toEqual(["cleared resolved: 3 checks are down"]);
+  });
+
   it("keeps a warning on through a poll its rule couldn't read, and clears it after", () => {
     const step = (prev: Map<string, HealthState>, d: LiteSnapshot) => {
       const reading = read(d, ctx);

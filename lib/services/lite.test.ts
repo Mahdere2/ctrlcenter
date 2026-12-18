@@ -332,7 +332,12 @@ describe("reading values", () => {
       ],
     });
     const snap = mapLiteSnapshot(d, { main: { ...data, p: 25, blocking: "enabled" } });
-    expect(snap.trouble).toEqual([{ rule: 0, text: "1 system is down" }]);
+    // A counting rule says how many, so an alert can say when it grows (#1163).
+    expect(snap.trouble).toEqual([{ rule: 0, text: "1 system is down", level: 1 }]);
+    expect(mapLiteSnapshot(d, { main: { ...data, p: 25, blocking: "disabled" } }).trouble).toEqual([
+      { rule: 0, text: "1 system is down", level: 1 },
+      { rule: 1, text: "Blocking is off" },
+    ]);
     expect(snap.share).toBe(0.25);
   });
 });

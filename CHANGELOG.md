@@ -253,6 +253,12 @@ here.
   integration's Open, led to the app for the same service, dropped it, so
   Traefik's dashboard at `/dashboard/` opened as a "404 page not found".
   (#1159)
+- **A lighter integration's alert says when things get worse**: a
+  Healthchecks whose late check went down sent only "🟢 resolved: 1 check
+  is late", where two were now down. A count past what its alert said is
+  sent again ("2 checks are down"), and a rule that clears beside another
+  still tripped says so ("resolved: 1 check is late, though 2 checks are
+  down"). (#1163)
 - **A Homepage file with a placeholder left unquoted is read**, as
   Homepage reads it: `key: {{HOMEPAGE_VAR_MEALIE_KEY}}` was refused with
   "line 1 can't be read: object-based map does not support complex

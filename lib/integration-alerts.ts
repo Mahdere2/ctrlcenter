@@ -49,8 +49,11 @@ import { log, errorReason } from "./log";
 // what it is, and how it stands. A problem that is all message (a health
 // check's, an alert's) has none.
 // `rank` orders the items of one message, the worst first (a critical repair
-// before a warning, #651's try-out); none ranks as 0.
-export type ItemReading = { bad: boolean; text: string; fact?: ReportFact; rank?: number } | "hold";
+// before a warning, #651's try-out); none ranks as 0. `level`: how many it
+// counts, where that can grow (a lighter integration's "2 checks are
+// down"): one warned about that grows past what was said is said again
+// (#1163).
+export type ItemReading = { bad: boolean; text: string; fact?: ReportFact; rank?: number; level?: number } | "hold";
 
 // What one condition reads in one snapshot: each item it can see, by a key
 // that stays the same while the item does (a pool's name, a TrueNAS alert's
@@ -152,8 +155,11 @@ export const liteHealth: Reader<LiteSnapshot> = (d, ctx) => {
   const unread = new Set((d.unread ?? []).map((r) => `rule-${r}`));
   if (unread.size > 0 && unread.size >= ruleCount) return null;
   return {
-    items: new Map(d.trouble.map((t): [string, ItemReading] => [`rule-${t.rule}`, { bad: true, text: t.text }])),
-    gone: (warned) => `resolved: ${warned}`,
+    items: new Map(d.trouble.map((t): [string, ItemReading] => [`rule-${t.rule}`, { bad: true, text: t.text, ...(t.level !== undefined ? { level: t.level } : {}) }])),
+    // A rule that clears beside one still tripped says so: "resolved: 1
+    // check is late" alone read as all clear, of a check that had gone down
+    // (#1163).
+    gone: (warned) => (d.trouble.length > 0 ? `resolved: ${warned}, though ${d.trouble.map((t) => lowerFirst(t.text)).join("; ")}` : `resolved: ${warned}`),
     ...(unread.size > 0 ? { unread: (item: string) => unread.has(item) } : {}),
   };
 };
@@ -748,8 +754,9 @@ function readCondition(e: MonitorEntry, condition: string, ctx: ReaderContext): 
 // goes away. `since` is when this run of readings began, kept for a
 // condition about time.
 // `goneSince` is when an item warned about was first read gone, for a
-// condition that waits before it clears (`goneAfterMs`).
-export type HealthState = { warned: boolean; streak: number; text: string; since?: number; goneSince?: number };
+// condition that waits before it clears (`goneAfterMs`). `peak` is the
+// highest level said of an item warned about (#1163).
+export type HealthState = { warned: boolean; streak: number; text: string; since?: number; goneSince?: number; peak?: number };
 // `facts` are the report's rows (#534): the item's own, or, for one message
 // about several, each of theirs. `headline` is set on a merged one alone.
 export type HealthEvent = {
@@ -796,9 +803,14 @@ export function evaluateHealth(
         const streak = Math.min(need, (cur?.streak ?? 0) + 1);
         const since = cur?.since ?? now;
         const warned = cur?.warned === true || (streak >= need && now - since >= holdMs);
-        if (warned && !cur?.warned)
+        // Grown past what its warning said: said again (#1163), once for
+        // each new high, so a count that goes up and down isn't news each
+        // time it's back up.
+        const grew = cur?.warned === true && r.level !== undefined && cur.peak !== undefined && r.level > cur.peak;
+        if ((warned && !cur?.warned) || grew)
           events.push({ key, integration, condition, type: "warning", detail: r.text, ...(r.fact ? { facts: [r.fact] } : {}), ...(r.rank !== undefined ? { rank: r.rank } : {}) });
-        next.set(key, { warned, streak, text: r.text.slice(0, TEXT_MAX), ...(holdMs > 0 ? { since } : {}) });
+        const peak = warned && r.level !== undefined ? Math.max(r.level, cur?.peak ?? r.level) : undefined;
+        next.set(key, { warned, streak, text: r.text.slice(0, TEXT_MAX), ...(holdMs > 0 ? { since } : {}), ...(peak !== undefined ? { peak } : {}) });
       } else if (cur) {
         if (cur.warned)
           events.push({ key, integration, condition, type: "cleared", detail: r.text, ...(r.fact ? { facts: [r.fact] } : {}) });
@@ -886,7 +898,8 @@ function isHealthState(v: unknown): v is HealthState {
     h.streak >= 0 &&
     typeof h.text === "string" &&
     (h.since === undefined || (typeof h.since === "number" && Number.isFinite(h.since))) &&
-    (h.goneSince === undefined || (typeof h.goneSince === "number" && Number.isFinite(h.goneSince)))
+    (h.goneSince === undefined || (typeof h.goneSince === "number" && Number.isFinite(h.goneSince))) &&
+    (h.peak === undefined || (typeof h.peak === "number" && Number.isFinite(h.peak)))
   );
 }
 
