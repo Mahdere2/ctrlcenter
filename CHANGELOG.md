@@ -190,6 +190,11 @@ here.
 
 ### Fixed
 
+- **The Security checklist's Signed-out visitors row says only what
+  applies.** It no longer says the status page lists the apps it checks
+  when no app is for everyone, and its advice names only what is: a
+  board's setting alone when only a board is open, not Select on Apps or
+  Bookmarks. It's shorter on a phone too. (#1101)
 - **Larger tap targets on a phone**: Upcoming's View calendar, each of a
   feed's headlines and each bookmark are a finger's 44px, where they were
   16, 20 and 32. A larger screen is unchanged. (#819)

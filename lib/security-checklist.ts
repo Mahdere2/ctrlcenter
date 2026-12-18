@@ -442,6 +442,20 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
           : apps === 0 && media
             ? "/admin/general#settings-card-media-page"
             : "/admin/apps";
+    // The advice names only the kinds there are (#1101): "choose Select on
+    // Apps or Bookmarks" read oddly when only a board was open, and the
+    // status page lists apps only, so it's named only when there are some.
+    const lists = [apps > 0 && "Apps", bookmarks > 0 && "Bookmarks"].filter((p): p is string => Boolean(p));
+    // Each step as [what it's for, what to do]: the first part is said only
+    // when there's more than one kind to tell apart.
+    const kinds: [string, string][] = [];
+    if (lists.length > 0) {
+      const them = apps + bookmarks === 1 ? "it" : "them";
+      kinds.push(["", `choose Select on ${lists.join(" or ")}, tick ${them}, and set Who sees ${them} to Members`]);
+    }
+    if (boards.length > 0) kinds.push(["for a board, ", "set Who can open it to Members under Board settings on Boards & widgets"]);
+    if (media) kinds.push(["for the Media page, ", "set Who sees it to Members on General"]);
+    const steps = kinds.map(([what, how]) => (kinds.length > 1 ? what + how : how));
     rows.push(
       parts.length === 0
         ? { id: "everyone", level: "ok", title: "Signed-out visitors", href, detail: "See no apps, bookmarks or boards: everything is for members." }
@@ -453,16 +467,14 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
             detail: `${capitalize(parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`)} ${
               many === 1 ? "is" : "are"
             } for everyone: anyone who reaches the site sees ${many === 1 ? "it" : "them"}${
-              boards.length > 0 ? `, with every widget on ${boards.length === 1 ? "that board" : "those boards"} (a calendar, server stats, an integration's numbers)` : ""
-            }, and the status page lists the apps it checks.${
+              boards.length > 0 ? `, with every widget on ${boards.length === 1 ? "that board" : "those boards"}` : ""
+            }${apps > 0 ? ", and the status page lists the apps it checks" : ""}.${
               media ? " The Media page shows them the titles and posters of what your media servers have, and what's coming to them." : ""
             }${
               media && releases ? " The calendar page lists the episodes and films coming, too." : ""
             }${
               outside ? " Someone has signed in from outside your network, so that may include the internet." : ""
-            } To keep some for members, choose Select on Apps or Bookmarks, tick them, and set Who sees them to Members; for a board, set Who can open it to Members under Board settings on Boards & widgets${
-              media ? "; for the Media page, set Who sees it to Members on General" : ""
-            }.`,
+            } To keep ${many === 1 ? "it" : "some"} for members, ${steps.join("; ")}.`,
           }
     );
   }

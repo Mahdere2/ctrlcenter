@@ -352,12 +352,13 @@ describe("securityChecklist: signed-out visitors (#785)", () => {
   // the media servers hold.
   it("names the Media page when it's for everyone", () => {
     const only = row({ everyone: { apps: 0, bookmarks: 0, boards: [], media: true } }, "everyone");
-    expect(only.detail).toMatch(/^The Media page is for everyone: anyone who reaches the site sees it, and the status page lists the apps it checks\. The Media page shows them the titles and posters/);
-    expect(only.detail).toContain("for the Media page, set Who sees it to Members on General.");
+    expect(only.detail).toMatch(/^The Media page is for everyone: anyone who reaches the site sees it\. The Media page shows them the titles and posters/);
+    expect(only.detail).toMatch(/To keep it for members, set Who sees it to Members on General\.$/);
     expect(only.href).toBe("/admin/general#settings-card-media-page");
     const all = row({ everyone: { apps: 2, bookmarks: 0, boards: ["Home"], media: true } }, "everyone");
     expect(all.detail).toMatch(/^2 apps, the Home board and the Media page are for everyone: anyone who reaches the site sees them/);
     expect(all.href).toBe("/admin/apps");
+    expect(all.detail).toContain("for the Media page, set Who sees it to Members on General.");
     expect(row({ everyone: { apps: 2, bookmarks: 0, boards: [], media: false } }, "everyone").detail).not.toContain("Media page");
     expect(only.detail).not.toContain("calendar page");
   });
@@ -409,11 +410,30 @@ describe("securityChecklist: signed-out visitors (#785)", () => {
     expect(row({ everyone: { apps: 0, bookmarks: 0, boards: ["Home"] } }, "everyone").href).toBe("/admin/boards");
     expect(row({ everyone: { apps: 0, bookmarks: 0, boards: [] } }, "everyone").href).toBe("/admin/apps");
     expect(row({ everyone: { apps: 3, bookmarks: 0, boards: ["Home"] } }, "everyone").detail).toMatch(
-      /To keep some for members, choose Select on Apps or Bookmarks, tick them, and set Who sees them to Members; for a board, set Who can open it to Members under Board settings on Boards & widgets\.$/
+      /To keep some for members, choose Select on Apps, tick them, and set Who sees them to Members; for a board, set Who can open it to Members under Board settings on Boards & widgets\.$/
+    );
+    expect(row({ everyone: { apps: 2, bookmarks: 1, boards: [] } }, "everyone").detail).toMatch(
+      /To keep some for members, choose Select on Apps or Bookmarks, tick them, and set Who sees them to Members\.$/
+    );
+  });
+
+  // #1101: the advice names only the kinds there are, and the status page
+  // is named only when an app is for everyone.
+  it("says only what applies to what's for everyone", () => {
+    const inside = [{ ip: "192.168.1.5", https: true, forwarded: false }];
+    const board = row({ everyone: { apps: 0, bookmarks: 0, boards: ["Home"] }, sessions: inside }, "everyone").detail;
+    expect(board).toBe(
+      "The Home board is for everyone: anyone who reaches the site sees it, with every widget on that board. To keep it for members, set Who can open it to Members under Board settings on Boards & widgets."
+    );
+    expect(board).not.toContain("status page");
+    expect(board).not.toContain("Select");
+    const one = row({ everyone: { apps: 1, bookmarks: 0, boards: [] }, sessions: inside }, "everyone").detail;
+    expect(one).toBe(
+      "1 app is for everyone: anyone who reaches the site sees it, and the status page lists the apps it checks. To keep it for members, choose Select on Apps, tick it, and set Who sees it to Members."
     );
   });
 
   it("starts with a capital and says \"it\" for one thing", () => {
-    expect(row({ everyone: { apps: 0, bookmarks: 0, boards: ["Home"] } }, "everyone").detail).toMatch(/^The Home board is for everyone: anyone who reaches the site sees it, with every widget on that board \(/);
+    expect(row({ everyone: { apps: 0, bookmarks: 0, boards: ["Home"] } }, "everyone").detail).toMatch(/^The Home board is for everyone: anyone who reaches the site sees it, with every widget on that board\./);
   });
 });
