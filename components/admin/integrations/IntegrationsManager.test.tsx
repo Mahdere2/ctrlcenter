@@ -1036,6 +1036,16 @@ describe("Integrations: a key typed into a new one by hand", () => {
     expect(saves).toEqual([]);
   });
 
+  // Mealie's try-out (#1116): "Mealie refused the token: Sign-in refused — check the API token."
+  it("doesn't say a lighter integration's refusal twice", async () => {
+    const user = userEvent.setup();
+    answering(() => ({ ok: false, error: "Sign-in refused — check the API key" }));
+    mount();
+    const editor = await fillIn(user, "typo");
+    const alert = await within(editor).findByRole("alert");
+    expect(alert.textContent).toBe("Portainer refused the key. It hasn't been added yet.Add it anyway");
+  });
+
   it("isn't added when the service turns it down, says so under the field, and adds it when asked to anyway", async () => {
     const user = userEvent.setup();
     answering((b) => (b.apiKey === "typo" ? { ok: false, error: "Invalid API key" } : { ok: true }));

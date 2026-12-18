@@ -236,7 +236,9 @@ here.
   ("1 target is down; 1 critical alert is firing"), where the second read
   "(and 1 more)"; a version reads "1.93.0", without its tag's "v"; and a
   new one left part-way says it "hasn't been added yet", not that it "has
-  changes that can't be saved", as any new app or bookmark does. (#1116)
+  changes that can't be saved", as any new app or bookmark does; and
+  Connect says a refused token once, not "Mealie refused the token:
+  Sign-in refused — check the API token". (#1116)
 - **An app at port 9000 or 9090 keeps its address as its name**, where
   one at 9000 was named "Portainer": Mealie and MinIO use it too, and
   Cockpit 9090, which Prometheus also does. (#1116)

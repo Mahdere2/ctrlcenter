@@ -860,7 +860,10 @@ export default function IntegrationsManager({
                     {label} refused the {isNew ? "" : "new "}
                     {secretWord(draft.type, turnedDown.field)}
                   </strong>
-                  : {turnedDown.error.replace(/\.$/, "")}.{" "}
+                  {/* The lighter integrations' own "Sign-in refused — check
+                      the API token" says the heading again (Mealie's
+                      try-out, #1116): said once. */}
+                  {/^Sign-in refused\b/.test(turnedDown.error) ? "." : `: ${turnedDown.error.replace(/\.$/, "")}.`}{" "}
                   {isNew ? (
                     NOT_ADDED
                   ) : (
