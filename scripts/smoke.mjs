@@ -3544,8 +3544,11 @@ function welcomeOrHome(id) {
   return (p) => p === "/welcome" || (seen && p === "/");
 }
 
-async function signInAs(ctx, username, password, lands) {
+// `keep`: the page it lands on is handed back open, for the caller to
+// close, rather than closed here.
+async function signInAs(ctx, username, password, lands, { keep = false } = {}) {
   const login = await ctx.newPage();
+  let kept = false;
   try {
     await login.goto(`${base}/login`);
     await login.waitForFunction(
@@ -3575,11 +3578,13 @@ async function signInAs(ctx, username, password, lands) {
     await login.fill('input[type="password"]', password);
     await login.keyboard.press("Enter");
     await login.waitForURL((u) => lands(u.pathname), { timeout: 30_000 });
+    kept = keep;
+    return kept ? login : undefined;
   } catch (e) {
     await login.screenshot({ path: path.join(OUT, "signin-as-failed.png"), fullPage: true }).catch(() => {});
     throw new Error(`sign-in as ${username} failed at ${login.url()}: ${String(e?.message ?? e).split("\n")[0]}`);
   } finally {
-    await login.close();
+    if (!kept) await login.close();
   }
 }
 
@@ -3643,15 +3648,18 @@ async function accountsPhase(run) {
       // A welcome left part-way sets itself aside (#1047), so the sign-in's
       // page, closed on it once hydrated, could do so before /welcome was
       // opened again, which then went home (#1161). Held back until it's
-      // been audited.
+      // been audited: the sign-in's page stays open on it, as the request
+      // it sends as it closes, kept alive past the page, got by the route
+      // that aborts it once more (#1161 again).
       const setAside = "**/api/account/welcome";
       await m.route(setAside, (route) => route.abort());
-      await signInAs(m, member.id, member.password, welcomeOrHome(member.id));
+      const landed = await signInAs(m, member.id, member.password, welcomeOrHome(member.id), { keep: true });
       await run(m, "/welcome", `welcome-${scheme}`, async (page) => {
         // As long as the sign-in's own wait: a busy runner took more than
         // 10 seconds here once (#1107).
         await page.getByRole("heading", { name: "Pick a look" }).waitFor({ timeout: 30_000 });
       });
+      await landed.close();
       await m.unroute(setAside);
       await run(m, "/account", `account-member-${scheme}`);
       // The old addresses still lead there (#698): /you to the section it
