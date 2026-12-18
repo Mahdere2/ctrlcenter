@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type Ref } from "re
 import { integrationDoc } from "@/lib/docs-site";
 import type { MonitorSnapshot } from "@/lib/monitor";
 import { SECRET_PLACEHOLDER, type Integration } from "@/lib/schema";
+import { INTEGRATIONS_FULL, MAX_INTEGRATIONS } from "@/lib/schema/integrations";
 import {
   GUARDS_NOTHING,
   SERVICE_META,
@@ -326,7 +327,10 @@ export default function IntegrationsManager({
     stored: integrationPayload,
     // Another service chosen, with nothing typed: still a blank form.
     untouched: (d) => JSON.stringify(integrationPayload(d)) === JSON.stringify(integrationPayload(blankIntegration(d.type))),
-    validate: (d, target) => validateIntegration(d, target.kind === "new"),
+    // Past the limit, a new one says so when it's added, as the server's
+    // refusal said only "Too big" (#1136).
+    validate: (d, target) =>
+      target.kind === "new" && integrations.length >= MAX_INTEGRATIONS ? INTEGRATIONS_FULL : validateIntegration(d, target.kind === "new"),
     // A key or password typed is tried against the service when it's saved,
     // so it waits for a longer pause than the rest: a breath mid-typing
     // tried half a key, and the refusal flashed and was read out (#1099).

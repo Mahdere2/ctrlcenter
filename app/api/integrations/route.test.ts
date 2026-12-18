@@ -27,6 +27,10 @@ describe("PUT /api/integrations", () => {
     expect((await put([sonarr("a"), sonarr("a")])).status).toBe(400);
     expect((await put([{ ...sonarr("a"), type: "emby" }])).status).toBe(400);
     expect((await put([{ ...sonarr("a"), id: "a b" }])).status).toBe(400);
+    // One past the limit says so in words (#1136).
+    const over = await put(Array.from({ length: 51 }, (_, i) => sonarr(`s${i}`)));
+    expect(over.status).toBe(400);
+    expect(JSON.stringify(await over.json())).toContain("CtrlCenter keeps 50 integrations, and has them");
   });
 
   it("saves two of a type and never echoes the credentials", async () => {

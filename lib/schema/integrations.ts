@@ -131,6 +131,10 @@ export type ApiKeyIntegration = Pick<
 
 export const MAX_INTEGRATIONS = 50;
 
+// What adding one past the limit says, here and in the form (#1136: "Too
+// big: expected array to have <=50 items").
+export const INTEGRATIONS_FULL = `CtrlCenter keeps ${MAX_INTEGRATIONS} integrations, and has them: remove one to connect another.`;
+
 // Stored leniently: an entry that won't parse is dropped, a repeated id keeps
 // its first entry. The whole list is secret: stripSecrets empties it.
 export const integrationsSchema = z
@@ -157,7 +161,7 @@ export const integrationsSchema = z
 // Test button — so a bad value stays inert.
 export const integrationsUpdateSchema = z
   .array(wholeOf(integrationSchema))
-  .max(MAX_INTEGRATIONS)
+  .max(MAX_INTEGRATIONS, { message: INTEGRATIONS_FULL })
   .superRefine((list, ctx) => {
     const ids = new Set<string>();
     list.forEach((i, idx) => {

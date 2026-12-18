@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SECRET_PLACEHOLDER, configSchema, integrationSchema, type Integration } from "@/lib/schema";
+import { INTEGRATIONS_FULL, MAX_INTEGRATIONS } from "@/lib/schema/integrations";
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
@@ -1016,6 +1017,19 @@ describe("Integrations: a key typed into a new one by hand", () => {
     await user.click(within(editor).getByRole("button", { name: "Connect" }));
     return editor;
   };
+
+  // #1136: the 51st said "Couldn't add: Too big: expected array to have <=50 items".
+  it("says CtrlCenter keeps 50, when it has them", async () => {
+    const user = userEvent.setup();
+    answering(() => ({ ok: true }));
+    const fifty = Array.from({ length: MAX_INTEGRATIONS }, (_, i) =>
+      integrationSchema.parse({ id: `sonarr-${i}`, type: "sonarr", name: `Sonarr ${i}`, url: `http://sonarr${i}.lan`, apiKey: SECRET_PLACEHOLDER })
+    );
+    mount(fifty);
+    const editor = await fillIn(user, "key");
+    await within(editor).findByText(INTEGRATIONS_FULL);
+    expect(saves).toEqual([]);
+  });
 
   it("isn't added when the service turns it down, says so under the field, and adds it when asked to anyway", async () => {
     const user = userEvent.setup();
