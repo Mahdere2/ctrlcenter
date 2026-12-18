@@ -15,6 +15,9 @@ export const nextcloud = defineLite({
   placeholder: "http://192.168.1.10:8080",
   credentials: "userPass",
   usernameLabel: "Admin username",
+  // Its admin's sign-in is needed, though a basic one may otherwise be
+  // left blank.
+  keyOptional: false,
   signInHint:
     "An admin's username, and an app password made for CtrlCenter: in Nextcloud, your avatar → Personal settings → Security → Devices & sessions → Create new app password. Only an admin can read these numbers.",
   images: ["nextcloud"],

@@ -207,6 +207,8 @@ export const liteDefinitionSchema = z
     credentials: z.enum(["userPass", "apiKey", "none"]),
     keyLabel: z.string().optional(),
     keyHint: z.string().optional(),
+    // The key may be left blank. A basic sign-in may be unless this says
+    // false (Nextcloud reads nothing without its admin).
     keyOptional: z.boolean().optional(),
     usernameLabel: z.string().optional(),
     signInHint: z.string().optional(),

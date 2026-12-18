@@ -67,6 +67,16 @@ describe("the catalogue of lite integrations", () => {
   });
 });
 
+// A basic sign-in may be left blank, unless the service reads nothing
+// without it: "How to connect" said "any sign-in" of Nextcloud's admin.
+describe("a lighter integration's sign-in", () => {
+  it("is optional on basic auth, unless the definition needs it", () => {
+    expect(SERVICE_META.prometheus.keyOptional).toBe(true);
+    expect(SERVICE_META.traefik.keyOptional).toBe(true);
+    expect(SERVICE_META.nextcloud.keyOptional).toBeFalsy();
+  });
+});
+
 describe("a health rule's sentence", () => {
   it("picks the word by the number, and has a general form", () => {
     expect(sayRule("{n} {drive is|drives are} failing", "1")).toBe("1 drive is failing");

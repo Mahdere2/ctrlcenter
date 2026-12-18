@@ -661,8 +661,9 @@ function liteMeta(id: LiteServiceId): ServiceMeta {
     keyLabel: d.keyLabel,
     usernameLabel: d.usernameLabel,
     signInHint: d.signInHint,
-    // Basic auth is sent only with a username, so a sign-in may be left blank.
-    keyOptional: d.keyOptional || d.auth.type === "basic" || undefined,
+    // Basic auth is sent only with a username, so a sign-in may be left
+    // blank, unless the definition says it's needed (Nextcloud's admin).
+    keyOptional: d.keyOptional ?? (d.auth.type === "basic" || undefined),
     insecureTls: d.selfSignedTls,
     group: d.group,
     tagline: d.tagline,

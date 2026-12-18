@@ -13,6 +13,7 @@ import path from "node:path";
 import type { ServiceId } from "./services/ids";
 import { clusterUse } from "./services/proxmox-health";
 import { globalSingleton } from "./singleton";
+import { MAX_INTEGRATIONS } from "./schema/integrations";
 import { log, errorReason } from "./log";
 
 const MINUTE = 60_000;
@@ -23,7 +24,6 @@ const SPOOL_EVERY_MS = 5 * MINUTE;
 // The metrics a reading may hold, and the integrations kept: a config of
 // hundreds can't grow the spool without bound.
 const MAX_METRICS = 8;
-const MAX_INTEGRATIONS = 64;
 
 export type Reading = { at: number; values: Record<string, number> };
 type Series = { type: ServiceId; readings: Reading[] };

@@ -11,7 +11,7 @@ import { defineLite } from "./schema";
 export const mealie = defineLite({
   id: "mealie",
   label: "Mealie",
-  tagline: "Recipes and meal plans",
+  tagline: "Recipes",
   icon: "mealie",
   group: "Household",
   intro: "The recipes in a household, the categories and tags they're sorted by, and its users.",
