@@ -112,6 +112,22 @@ describe("Integrations: the cards (#586)", () => {
     expect(within(rest).getAllByRole("button").map((b) => b.textContent)).toContain("+ Portainer");
   });
 
+  // #818's try-out: Open on Caddy's metrics site showed a blank page.
+  it("offers no Open on a lighter one with no page of its own", () => {
+    const pihole = integrationSchema.parse({ id: "dns", type: "pihole", name: "Pi-hole", url: "http://pi.hole", apiKey: SECRET_PLACEHOLDER });
+    const caddy = integrationSchema.parse({ id: "proxy", type: "caddy", name: "Caddy", url: "http://caddy:9180" });
+    const lite = { ...base, data: { fields: [], share: null, trouble: [] } };
+    const snapshot = [
+      { ...lite, id: "dns", type: "pihole", label: "Pi-hole" },
+      { ...lite, id: "proxy", type: "caddy", label: "Caddy" },
+    ] as MonitorEntry[] as MonitorSnapshot;
+    mount([pihole, caddy], <IntegrationsPage snapshot={snapshot} />);
+    expect(cards()).toEqual(["Pi-hole", "Caddy"]);
+    expect(screen.getByRole("link", { name: "Open Pi-hole (opens in a new tab)" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Open Caddy/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Configure Caddy" })).toBeTruthy();
+  });
+
   it("opens a card's settings straight after it, and the button closes them again", async () => {
     const user = userEvent.setup();
     mount();

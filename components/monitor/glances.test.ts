@@ -190,6 +190,12 @@ describe("a lighter integration's tile", () => {
     const g = liteGlance({ fields, share: null, trouble: [paused, { rule: 1, text: "1 monitor is down" }] });
     expect(g).toMatchObject({ alert: true, trouble: "1 monitor is down", lines: ["Downloads are paused", "1 monitor is down", "Down 1"] });
   });
+  // #818's try-out: "8.7k/s" didn't fit its badge ("8.8k…").
+  it("puts a rate's a second under its figure", () => {
+    const rated = (value: string) => liteGlance({ fields: [{ label: "Requests", value, number: 1 }], share: null, trouble: [] });
+    expect(rated("8.7k/s")).toMatchObject({ center: "8.7k", caption: "requests a second" });
+    expect(rated("4.2 MB/s")).toMatchObject({ center: "4.2", caption: "MB/s requests" });
+  });
 });
 
 // #986: the transcode count was put beside the top stream's viewer, so

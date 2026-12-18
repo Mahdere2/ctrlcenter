@@ -669,6 +669,7 @@ function liteMeta(id: LiteServiceId): ServiceMeta {
     icon: d.icon,
     images: d.images,
     webPorts: d.webPorts,
+    noWebUi: d.noWebUi,
     liveMs: d.liveMs,
   };
   if (d.health.length > 0) {

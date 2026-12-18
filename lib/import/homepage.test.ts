@@ -290,6 +290,21 @@ describe("Homepage's files (#544)", () => {
     ]);
   });
 
+  it("brings in Traefik and Caddy, saying it reads their metrics where Homepage read their APIs", () => {
+    const text = `
+- Lab:
+    - Proxy:
+        widget: { type: traefik, url: "http://traefik:8080", username: admin, password: tpw }
+    - Web:
+        widget: { type: caddy, url: "http://caddy:2019" }
+`;
+    const { integrations } = read([{ name: "services.yaml", text }]);
+    expect(integrations).toEqual([
+      expect.objectContaining({ type: "traefik", url: "http://traefik:8080", username: "admin", password: "tpw", note: expect.stringMatching(/metrics\.prometheus/) }),
+      expect.objectContaining({ type: "caddy", url: "http://caddy:2019", username: "", note: expect.stringMatching(/admin endpoint, best kept off the network/) }),
+    ]);
+  });
+
   it("skips an Uptime Kuma widget that names no status page, or names it by a variable", () => {
     const text = `
 - Lab:

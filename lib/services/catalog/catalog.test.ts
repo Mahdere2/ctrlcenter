@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { LITE_CATALOG, LITE_IDS } from ".";
 import { liteDefinitionSchema, sayRule } from "./schema";
 import { parseLitePath, parseTest } from "../lite-path";
+import { parseSelector } from "../prometheus";
 import { SERVICE_IDS, SERVICE_META, serviceOfImage, FULL_SERVICE_IDS } from "../ids";
 
 // The integration definitions (#755): every entry in the catalogue is a
@@ -13,8 +14,10 @@ describe("the catalogue of lite integrations", () => {
     const def = LITE_CATALOG[id];
     expect(def.id).toBe(id);
     expect(liteDefinitionSchema.safeParse(def).success).toBe(true);
-    for (const m of [...def.fields, ...def.health, { path: def.probe.expect }]) {
-      for (const path of [m.path].flat()) expect(parseLitePath(path), path).toBeInstanceOf(Array);
+    const probe = typeof def.probe.expect === "string" && !def.probe.expect.startsWith("$") ? { metric: def.probe.expect } : { path: def.probe.expect };
+    for (const m of [...def.fields, ...def.health, ...[...def.fields, ...def.health].flatMap((x) => (x.per ? [x.per] : [])), probe]) {
+      for (const path of m.path === undefined ? [] : [m.path].flat()) expect(parseLitePath(path), path).toBeInstanceOf(Array);
+      for (const metric of m.metric === undefined ? [] : [m.metric].flat()) expect(parseSelector(metric), metric).not.toHaveProperty("error");
     }
     for (const m of [...def.fields, ...def.health]) for (const w of m.where === undefined ? [] : [m.where].flat()) expect(parseTest(w)).not.toHaveProperty("error");
     for (const h of def.health) expect(parseTest(h.test)).not.toHaveProperty("error");

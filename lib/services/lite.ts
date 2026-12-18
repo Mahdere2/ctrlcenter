@@ -26,6 +26,7 @@ import {
   type ProbeResult,
 } from "./http";
 import { asNumber, hasWildcard, parseLitePath, parseTest, passes, readPath, reduceValues, type PathStep, type Test } from "./lite-path";
+import { parsePrometheus, parseSelector, selectSeries } from "./prometheus";
 import type { ResolvedIntegration } from "./resolve";
 
 // A lite integration's snapshot: its fields, formatted, and what needs a
@@ -63,6 +64,15 @@ function compact(n: number): string {
   return grouped.format(Math.round(n));
 }
 
+// A rate a second, short enough for a card: "4.2", "130", "8.7k", "87k".
+// Thousands get a decimal before 10k, as compact's "8,660" is too wide.
+function perSecond(n: number, decimals?: number): string {
+  const abs = Math.abs(n);
+  if (abs < 10) return fixed(n, decimals ?? 1);
+  if (abs < 999.5 || abs >= 10_000) return compact(n);
+  return abs < 9_950 ? `${(n / 1e3).toFixed(1)}k` : `${Math.round(n / 1e3)}k`;
+}
+
 function bits(n: number): string {
   const units = ["bps", "Kbps", "Mbps", "Gbps"];
   let v = n;
@@ -98,22 +108,57 @@ export function formatLiteValue(value: unknown, format: LiteFormat, decimals?: n
       return `${fixed(n, d)} ms`;
     case "celsius":
       return `${fixed(n, d)} °C`;
+    case "perSecond":
+      return `${perSecond(n, decimals)}/s`;
     default:
       return fixed(n, d);
   }
 }
 
 
-type Measure = { from: string; path: string | string[]; reduce?: "count" | "sum" | "max" | "min" | "first"; where?: string | string[] };
+type Source = {
+  path?: string | string[];
+  metric?: string | string[];
+  reduce?: "count" | "sum" | "max" | "min" | "first";
+  where?: string | string[];
+  rate?: boolean;
+};
+type Measure = Source & { from: string; per?: Source & { from?: string }; complement?: boolean };
 
 // Whether a measure's request answered this time: a rule whose request
 // didn't is unread, neither tripped nor clear.
 const answered = (m: { from: string }, replies: Record<string, unknown>) => Object.hasOwn(replies, m.from) && replies[m.from] !== undefined;
 
+// Each counter a measure reads as a `rate` (#818): its increase a second
+// since an earlier reading of the same integration. A book is made for one
+// reading, so a counter read twice in it (a field and a rule) gives one rate.
+export type RateBook = { rate(key: string, value: number): number | null };
+
 // The value a field or a rule reads; undefined when its request has no reply
 // or the path reaches nothing (a count of nothing is 0). Of several paths,
-// the first that reaches anything is read.
-export function readMeasure(m: Measure, replies: Record<string, unknown>): unknown {
+// the first that reaches anything is read. Then its rate, its share of
+// `per` and its complement, where it asks for them; a rate needs a book
+// (`rates`), and without one reads nothing.
+export function readMeasure(m: Measure, replies: Record<string, unknown>, rates?: RateBook): unknown {
+  const raw = readSource(m, replies);
+  if (!m.rate && !m.per && !m.complement) return raw;
+  let n = asNumber(raw);
+  if (n !== null && m.rate) n = rates?.rate(rateKey(m), n) ?? null;
+  if (m.per) {
+    // Read even when the value is nothing yet, so a divisor read as a rate
+    // has its first reading taken with the value's.
+    const { per } = m;
+    const divisor = asNumber(readMeasure({ ...per, from: per.from ?? m.from }, replies, rates));
+    // Nothing of nothing is none: no request failed when none came.
+    n = n === null || divisor === null ? null : divisor === 0 ? (n === 0 ? 0 : null) : n / divisor;
+  }
+  if (n !== null && m.complement) n = 1 - n;
+  return n ?? undefined;
+}
+
+const rateKey = (m: Source & { from: string }) => JSON.stringify([m.from, m.metric ?? m.path, m.where ?? null, m.reduce ?? null]);
+
+function readSource(m: Source & { from: string }, replies: Record<string, unknown>): unknown {
   if (!answered(m, replies)) return undefined;
   const where: Test[] = [];
   for (const source of m.where === undefined ? [] : Array.isArray(m.where) ? m.where : [m.where]) {
@@ -121,7 +166,8 @@ export function readMeasure(m: Measure, replies: Record<string, unknown>): unkno
     if ("error" in test) return undefined;
     where.push(test);
   }
-  const paths = Array.isArray(m.path) ? m.path : [m.path];
+  if (m.metric !== undefined) return readMetric(m.metric, m.reduce ?? "sum", where, replies[m.from]);
+  const paths = m.path === undefined ? [] : Array.isArray(m.path) ? m.path : [m.path];
   let steps: PathStep[] = [];
   let values: unknown[] = [];
   for (const path of paths) {
@@ -135,11 +181,30 @@ export function readMeasure(m: Measure, replies: Record<string, unknown>): unkno
   return reduceValues(values, reduce, where);
 }
 
+// A metric's series' values, of the first selector whose metric has any
+// that match. A metric reported with none that match adds up to 0, and
+// counts 0 (no request has failed yet: nothing to add). One not reported
+// at all is nothing to say, even as a count: Caddy reports no upstreams
+// until it proxies, and "Upstreams down 0" would say it watches some.
+function readMetric(metric: string | string[], reduce: NonNullable<Source["reduce"]>, where: Test[], reply: unknown): unknown {
+  let reported = false;
+  for (const source of [metric].flat()) {
+    const selector = parseSelector(source);
+    if ("error" in selector) return undefined;
+    const series = selectSeries(reply, selector);
+    if (series === undefined) continue;
+    reported = true;
+    if (series.length > 0) return reduceValues(series.map((s) => s.value), reduce, where);
+  }
+  return reported && (reduce === "sum" || reduce === "count") ? 0 : undefined;
+}
+
 // Fold the replies (by request name; undefined for an optional one that
-// failed) into the snapshot. Exported for the unit tests.
-export function mapLiteSnapshot(def: LiteDefinition, replies: Record<string, unknown>): LiteSnapshot {
+// failed) into the snapshot. Exported for the unit tests. A field or rule
+// read as a rate reads nothing without a book of earlier readings.
+export function mapLiteSnapshot(def: LiteDefinition, replies: Record<string, unknown>, rates?: RateBook): LiteSnapshot {
   const fields = def.fields.map((f) => {
-    const value = readMeasure(f, replies);
+    const value = readMeasure(f, replies, rates);
     const number = asNumber(value);
     return {
       label: f.label,
@@ -154,7 +219,7 @@ export function mapLiteSnapshot(def: LiteDefinition, replies: Record<string, unk
     // reads (Deluge's `result: null` beside an error). Neither tripped nor
     // clear, so a warning on it isn't called resolved. A count of nothing
     // is 0, which is a reading.
-    const value = answered(rule, replies) ? readMeasure(rule, replies) : undefined;
+    const value = answered(rule, replies) && (!rule.per || answered({ from: rule.per.from ?? rule.from }, replies)) ? readMeasure(rule, replies, rates) : undefined;
     if (value === undefined) {
       unread.push(index);
       continue;
@@ -171,6 +236,84 @@ export function mapLiteSnapshot(def: LiteDefinition, replies: Record<string, unk
       ? null
       : Math.min(1, Math.max(0, head.format === "percent" ? headNumber / 100 : headNumber));
   return { fields, share, trouble, ...(unread.length > 0 ? { unread } : {}) };
+}
+
+// --- Counters read as rates (#818) -----------------------------------------
+
+// The last two readings of each counter, by integration and measure, kept
+// between snapshots on globalThis as the sessions are (lib/singleton.ts).
+// A rate is taken over at least a second, so two reads moments apart don't
+// divide by almost nothing, and over at most RATE_MAX_GAP_MS: across a
+// longer gap it's an old average, and the next reading starts afresh.
+// Bounded, the least recently read first out.
+type CounterReading = { value: number; at: number };
+const COUNTERS = globalSingleton("__ctrlcenterLiteCounters", () => new Map<string, { last: CounterReading; prev?: CounterReading }>());
+const MAX_COUNTERS = 2_000;
+let rateMinGapMs = 1_000;
+const RATE_MAX_GAP_MS = 15 * 60_000;
+
+function keepCounter(key: string, entry: { last: CounterReading; prev?: CounterReading }) {
+  COUNTERS.delete(key);
+  COUNTERS.set(key, entry);
+  while (COUNTERS.size > MAX_COUNTERS) COUNTERS.delete(COUNTERS.keys().next().value as string);
+}
+
+// The counter's increase a second since a reading at least the minimum gap
+// before `now`. A counter here is a measure's sum over its series, so one
+// series going (a Traefik service removed) reads as a restart, and gives no
+// rate that time: the last one, or when the last is too recent, the one
+// before it (the last is then kept, so readings close together don't wear
+// the gap away). Null on its first reading, across too long a gap, and when
+// it went down (the service restarted, and its counters with it).
+function counterRate(key: string, value: number, now: number): number | null {
+  const known = COUNTERS.get(key);
+  const current = { value, at: now };
+  if (!known) {
+    keepCounter(key, { last: current });
+    return null;
+  }
+  let base: CounterReading | undefined;
+  if (now - known.last.at >= rateMinGapMs) {
+    base = known.last;
+    keepCounter(key, { last: current, prev: known.last });
+  } else {
+    base = known.prev;
+  }
+  if (!base || now - base.at > RATE_MAX_GAP_MS || value < base.value) return null;
+  return (value - base.value) / ((now - base.at) / 1000);
+}
+
+// A book for one reading of one integration (`scope`), at `now`. `short`
+// says a counter had no rate to give this time.
+export function liteRateBook(scope: string, now = Date.now()): RateBook & { short: boolean } {
+  const memo = new Map<string, number | null>();
+  const book = {
+    short: false,
+    rate(key: string, value: number) {
+      const k = `${scope}\0${key}`;
+      if (!memo.has(k)) memo.set(k, counterRate(k, value, now));
+      const rate = memo.get(k) ?? null;
+      if (rate === null) book.short = true;
+      return rate;
+    },
+  };
+  return book;
+}
+
+// How long after a reading that left a rate empty (the first since the app
+// started, or since the integration was added) a second is taken, so the
+// tile shows its rates at once rather than a refresh later.
+let rateWarmupMs = 1_500;
+
+// Exported for the tests.
+export function forgetLiteCounters() {
+  COUNTERS.clear();
+}
+export function setLiteRateMinGap(ms: number) {
+  rateMinGapMs = ms;
+}
+export function setLiteRateWarmup(ms: number) {
+  rateWarmupMs = ms;
 }
 
 // --- Talking to the service ---------------------------------------------
@@ -219,6 +362,20 @@ export function requestUrl(saved: string, path: string, fromOrigin: boolean, def
   }
   const root = at > 0 ? `${parsed.origin}/${parts.slice(0, at).join("/")}` : parsed.origin;
   return `${fromOrigin ? root : base}${filled}`;
+}
+
+// A /metrics address pasted whole (…:9100/metrics) is the service's address
+// with the request's path on it: the path comes off, to go back on once.
+function withoutOwnPath(saved: string, path: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(serviceBase(saved));
+  } catch {
+    return saved;
+  }
+  if (parsed.search || path === "/" || !parsed.pathname.endsWith(path)) return saved;
+  parsed.pathname = parsed.pathname.slice(0, -path.length) || "/";
+  return parsed.href;
 }
 
 // Fill "{username}", "{password}" and "{apiKey}" into a login body, in one
@@ -528,8 +685,10 @@ async function fetchRequest(def: LiteDefinition, cfg: LiteConfig, name: string, 
   let pathAt = Math.max(0, paths.indexOf(session.alternates?.[name] ?? req.path));
   let csrfTried = false;
   for (;;) {
-    const url = withQueryKey(def, cfg, requestUrl(cfg.url, paths[pathAt], req.fromOrigin, def));
-    const headers: Record<string, string> = { Accept: "application/json", ...authHeaders(def, cfg), ...session.headers };
+    const saved = req.format === "prometheus" ? withoutOwnPath(cfg.url, paths[pathAt]) : cfg.url;
+    const url = withQueryKey(def, cfg, requestUrl(saved, paths[pathAt], req.fromOrigin, def));
+    const accept = req.format === "prometheus" ? "text/plain;version=0.0.4;q=0.9, */*;q=0.1" : "application/json";
+    const headers: Record<string, string> = { Accept: accept, ...authHeaders(def, cfg), ...session.headers };
     if (def.csrfHeader && session.csrf) headers[def.csrfHeader] = session.csrf;
     const sent = session.older && req.olderBody !== undefined ? req.olderBody : req.body;
     const body = req.method === "POST" ? JSON.stringify(sent ?? {}) : undefined;
@@ -557,12 +716,35 @@ async function fetchRequest(def: LiteDefinition, cfg: LiteConfig, name: string, 
       pathAt++;
       continue;
     }
+    // Metrics are off by default (Traefik, Caddy), and a 404 alone doesn't
+    // say so.
+    if (reply.status === 404 && req.format === "prometheus") {
+      throw new ServiceError(`No metrics at ${paths[pathAt]} (HTTP 404): are they turned on, at this address?`);
+    }
     if (!reply.ok) throw new ServiceError(`HTTP ${reply.status}`);
     if (paths[pathAt] !== (session.alternates?.[name] ?? req.path)) {
       session = holder.amend(session, { alternates: { [name]: paths[pathAt] } });
     }
-    return parseJson<unknown>(reply.text);
+    return req.format === "prometheus" ? parsePrometheus(reply.text) : parseJson<unknown>(reply.text);
   }
+}
+
+// What Test connection reads to tell the service is there: a path in its
+// JSON, or a metric it reports.
+function probeMeasure(def: LiteDefinition, from: string): Measure {
+  const { expect } = def.probe;
+  return typeof expect === "string" && !expect.trimStart().startsWith("$") ? { from, metric: expect, reduce: "first" } : { from, path: expect };
+}
+
+// The version Test connection names: at a path, or in a label of a metric.
+function probeVersion(def: LiteDefinition, data: unknown): unknown {
+  const { version } = def.probe;
+  if (version === undefined) return undefined;
+  if (typeof version === "string") return readMeasure({ from: "p", path: version }, { p: data });
+  const selector = parseSelector(version.metric);
+  if ("error" in selector) return undefined;
+  const [first] = selectSeries(data, selector) ?? [];
+  return first && Object.hasOwn(first.labels, version.label) ? first.labels[version.label] : undefined;
 }
 
 // What Test connection says of an address whose answer isn't the
@@ -576,7 +758,8 @@ const notTheService = (def: LiteDefinition) => `Is the URL ${/^[AEIOU]/.test(def
 // address (another app, a proxy's error) read as connected, its fields
 // empty or made up (#1131's try-out).
 async function readAll(type: LiteServiceId, def: LiteDefinition, cfg: LiteConfig): Promise<Record<string, unknown>> {
-  const used = new Set([def.probe.from, ...def.fields.map((f) => f.from), ...def.health.map((h) => h.from)]);
+  const measures = [...def.fields, ...def.health];
+  const used = new Set([def.probe.from, ...measures.map((m) => m.from), ...measures.flatMap((m) => (m.per?.from ? [m.per.from] : []))]);
   const names = Object.keys(def.requests).filter((n) => used.has(n));
   const holder = sharedHolder(type, def, cfg);
   // A session is opened before the requests fan out, so they share it.
@@ -593,7 +776,7 @@ async function readAll(type: LiteServiceId, def: LiteDefinition, cfg: LiteConfig
     })
   );
   const replies = Object.fromEntries(results);
-  if (readMeasure({ from: def.probe.from, path: def.probe.expect }, replies) === undefined) throw new ServiceError(notTheService(def));
+  if (readMeasure(probeMeasure(def, def.probe.from), replies) === undefined) throw new ServiceError(notTheService(def));
   return replies;
 }
 
@@ -605,7 +788,23 @@ export async function readLiteReplies(type: LiteServiceId, cfg: LiteConfig): Pro
 
 export async function getLiteSnapshot(type: LiteServiceId, cfg: LiteConfig): Promise<LiteSnapshot> {
   const def = LITE_CATALOG[type];
-  return mapLiteSnapshot(def, await readAll(type, def, cfg));
+  // Its counters' rates, apart from every other integration's, and afresh
+  // when its address changes.
+  // Each reading is timed when its replies are in, not when it set out.
+  const scope = `${type}\0${cfg.id ?? ""}\0${cfg.url.trim()}`;
+  const replies = await readAll(type, def, cfg);
+  const book = liteRateBook(scope);
+  const snapshot = mapLiteSnapshot(def, replies, book);
+  if (!book.short || rateWarmupMs <= 0) return snapshot;
+  await new Promise((r) => setTimeout(r, rateWarmupMs));
+  try {
+    const again = await readAll(type, def, cfg);
+    return mapLiteSnapshot(def, again, liteRateBook(scope));
+  } catch (e) {
+    // The first reading stands: it was good, only without its rates.
+    log.debug("lite integration second reading failed", { type, host: hostOf(cfg.url), reason: errorReason(e) });
+    return snapshot;
+  }
 }
 
 // Test connection: a sign-in of its own, as the form's values may not be
@@ -617,10 +816,10 @@ export async function probeLite(type: LiteServiceId, cfg: LiteConfig): Promise<P
   try {
     return await runProbe(type, async () => {
       const data = await fetchRequest(def, cfg, def.probe.from, holder);
-      if (readMeasure({ from: "p", path: def.probe.expect }, { p: data }) === undefined) {
+      if (readMeasure(probeMeasure(def, "p"), { p: data }) === undefined) {
         throw new ServiceError(notTheService(def));
       }
-      const version = def.probe.version ? readMeasure({ from: "p", path: def.probe.version }, { p: data }) : undefined;
+      const version = probeVersion(def, data);
       return typeof version === "string" && version !== "" ? `${def.label} ${version.slice(0, 32)}` : def.label;
     });
   } finally {

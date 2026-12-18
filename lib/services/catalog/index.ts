@@ -31,6 +31,9 @@ import { syncthing } from "./syncthing";
 import { netdata } from "./netdata";
 import { technitium } from "./technitium";
 import { changedetection } from "./changedetection";
+import { traefik } from "./traefik";
+import { caddy } from "./caddy";
+import { nodeexporter } from "./nodeexporter";
 
 export const LITE_IDS = [
   "pihole",
@@ -54,6 +57,9 @@ export const LITE_IDS = [
   "netdata",
   "technitium",
   "changedetection",
+  "traefik",
+  "caddy",
+  "nodeexporter",
 ] as const;
 export type LiteServiceId = (typeof LITE_IDS)[number];
 
@@ -79,6 +85,9 @@ const WRITTEN = {
   netdata,
   technitium,
   changedetection,
+  traefik,
+  caddy,
+  nodeexporter,
 } satisfies Record<LiteServiceId, { id: LiteServiceId }>;
 
 export const LITE_CATALOG: Record<LiteServiceId, LiteDefinition> = Object.fromEntries(

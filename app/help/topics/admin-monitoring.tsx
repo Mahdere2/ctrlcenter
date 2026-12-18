@@ -243,9 +243,20 @@ export function Integrations() {
           own: <strong>Open</strong> takes you to the service itself, in a
           new tab, at your app&apos;s address for it when there&apos;s one
           (the app at the same host and port, or named for it), since the address
-          CtrlCenter reads may be one a browser can&apos;t open. The
+          CtrlCenter reads may be one a browser can&apos;t open. Caddy and
+          the node exporter have no page to open. The
           full integrations are the ones people live in, with a page, the
           detail and, for some, actions.
+        </P>
+        <P>
+          Traefik, Caddy and the node exporter are read from their
+          Prometheus metrics. Traefik and Caddy keep theirs off until you
+          turn them on (Traefik&apos;s <Code>metrics.prometheus</Code>,
+          Caddy&apos;s <Code>metrics</Code> option); each one&apos;s page in
+          the documentation says how. Give the address the metrics are
+          served at, with or without <Code>/metrics</Code>. A rate, such as
+          requests a second, shows once CtrlCenter has read them twice, a
+          moment apart.
         </P>
         <P>
           Missing a service you run? Ask for it on{" "}

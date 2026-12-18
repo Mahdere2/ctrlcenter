@@ -67,6 +67,10 @@ const WIDGETS: Record<string, ServiceId> = {
   netdata: "netdata",
   technitium: "technitium",
   changedetectionio: "changedetection",
+  // #818: at the address Homepage's widget reads, CtrlCenter reads their
+  // Prometheus metrics instead of their APIs.
+  traefik: "traefik",
+  caddy: "caddy",
 };
 
 // Why an information widget (widgets.yaml) isn't brought in.
@@ -278,6 +282,8 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
     ...(type === "unraid" && [w.pool1, w.pool2, w.pool3, w.pool4].some((p) => p !== undefined) ? ["Homepage showed the pools it named; CtrlCenter shows every disk and pool."] : []),
     ...(type === "proxmox" && w.node !== undefined ? ["Homepage showed one node; CtrlCenter shows every node."] : []),
     ...(type === "proxmox" && /^https:/i.test(url) ? [PROXMOX_TLS_NOTE] : []),
+    ...(type === "traefik" ? ["CtrlCenter reads Traefik's metrics at this address, where Homepage read its dashboard's API: turn them on with metrics.prometheus if they aren't."] : []),
+    ...(type === "caddy" ? ["CtrlCenter reads Caddy's metrics (/metrics) at this address, where Homepage read its upstreams. If that's its admin endpoint, best kept off the network, serve the metrics on a site of their own, such as :9180 { metrics }, and change the address to it."] : []),
     ...(type === "homeassistant" && (w.custom !== undefined || w.fields !== undefined)
       ? ["Homepage showed the states it was told to; CtrlCenter shows Home Assistant's repairs, notifications and entities."]
       : []),

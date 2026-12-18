@@ -63,6 +63,19 @@ here.
   speeds in its Downloads. Connect them on Admin → Integrations, or bring
   them across from Homepage. Each was checked against the service itself,
   and its page in the documentation says which version. (#1131)
+- **Traefik, Caddy and Prometheus's node exporter, read from their
+  metrics**: CtrlCenter now reads a service's Prometheus `/metrics` page,
+  the way many proxies and exporters report themselves. Traefik's card
+  shows its requests a second, the share that failed on its side, its
+  open connections and the servers behind it that are down; Caddy's, its
+  requests a second, the share that failed, its memory and the upstreams
+  that are down; and the node exporter's, a Linux host's CPU, memory,
+  load and how full its root disk is. A server or upstream down, a Caddy
+  config that failed to load and a root disk over 95% full are problems
+  it can alert you about. Each one's page in the documentation says how
+  to turn its metrics on. Homepage's Traefik and Caddy widgets come
+  across, at the same address. Each was checked against the service
+  itself (Traefik 2.11 and 3, Caddy 2.11, node exporter 1.13). (#818)
 - **Unraid as a full integration**: connect Unraid 7.2 or later (7.0 and
   7.1 with the Unraid Connect plugin) with an API key. Its card shows how
   full the array is, and its page the array's state and space, each disk's

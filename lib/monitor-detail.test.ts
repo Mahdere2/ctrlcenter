@@ -95,4 +95,10 @@ describe("a lite integration", () => {
     const two = [...byName, { name: "pihole", url: "https://dns2.home.lan" }];
     expect(liteIntegrationTarget("dns", [{ ...pihole, url: "http://pihole:80" }], two)).toBe("http://pihole");
   });
+  // #818's try-out: Caddy's Open showed a blank page, its metrics site's.
+  it("leads one with no page of its own to its settings, or to its app", () => {
+    const caddy = integrationSchema.parse({ id: "proxy", type: "caddy", url: "http://caddy:9180" });
+    expect(liteIntegrationTarget("proxy", [caddy])).toBe("/admin/integrations?edit=proxy");
+    expect(liteIntegrationTarget("proxy", [caddy], [{ name: "Caddy", url: "https://caddy.home.lan" }])).toBe("https://caddy.home.lan");
+  });
 });

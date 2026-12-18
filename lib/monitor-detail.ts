@@ -66,7 +66,9 @@ export function liteIntegrationTarget(
   if (!integration || !SERVICE_META[integration.type].lite) return undefined;
   const url = resolveIntegration(integration).url;
   const app = appFor(url, [integration.name, SERVICE_META[integration.type].label], apps);
-  return (app && openUrlOf(app.url)) ?? openUrlOf(url) ?? `${INTEGRATIONS_PATH}?edit=${encodeURIComponent(id)}`;
+  // One with no page of its own (a node exporter) isn't sent to its metrics.
+  const own = SERVICE_META[integration.type].noWebUi ? null : openUrlOf(url);
+  return (app && openUrlOf(app.url)) ?? own ?? `${INTEGRATIONS_PATH}?edit=${encodeURIComponent(id)}`;
 }
 
 // Host and port: services often share a host on different ports.

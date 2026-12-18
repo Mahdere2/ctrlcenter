@@ -1280,10 +1280,77 @@ function servarrLite(bare, version, queue, missing, health) {
   return undefined;
 }
 
+// The /metrics readers (#818): Prometheus's text format, as each serves it
+// (what the real ones answered is in lib/services/catalog/checked/). Their
+// counters climb with the clock, smoothly (a whole request at a time would
+// make a rate across a second and a half jump about), so a rate is steady: Traefik at about 14 requests a second, one in two hundred
+// failing, a server down behind it; Caddy calmer, all its upstreams up; a
+// host about a quarter busy, its root disk 72% full.
+const prom = (lines) => `${lines.join("\n")}\n`;
+function traefikMetrics(now) {
+  const t = now / 1000;
+  const codes = { 200: 13.2, 304: 0.6, 404: 0.33, 502: 0.07 };
+  return prom([
+    "# HELP traefik_config_reloads_total Config reloads.",
+    "# TYPE traefik_config_reloads_total counter",
+    "traefik_config_reloads_total 3",
+    "# TYPE traefik_entrypoint_requests_total counter",
+    ...Object.entries(codes).map(([code, perSecond]) => `traefik_entrypoint_requests_total{code="${code}",entrypoint="websecure",method="GET",protocol="http"} ${(t * perSecond).toFixed(3)}`),
+    "# TYPE traefik_open_connections gauge",
+    'traefik_open_connections{entrypoint="websecure",protocol="TCP"} 37',
+    'traefik_open_connections{entrypoint="traefik",protocol="TCP"} 1',
+    "# TYPE traefik_service_server_up gauge",
+    ...["sonarr", "radarr", "jellyfin", "immich", "nextcloud", "homeassistant", "grafana", "paperless", "vaultwarden", "mealie", "audiobookshelf", "printer"].map(
+      (name, i) => `traefik_service_server_up{service="${name}@docker",url="http://172.18.0.${i + 10}:80"} ${name === "printer" ? 0 : 1}`
+    ),
+  ]);
+}
+function caddyMetrics(now) {
+  const t = now / 1000;
+  return prom([
+    "# TYPE caddy_config_last_reload_successful gauge",
+    "caddy_config_last_reload_successful 1",
+    "# TYPE caddy_http_requests_total counter",
+    ...["srv0", "srv1"].map((server, i) => `caddy_http_requests_total{handler="subroute",server="${server}"} ${(t * (i === 0 ? 4.8 : 1.3)).toFixed(3)}`),
+    "# TYPE caddy_http_request_duration_seconds histogram",
+    `caddy_http_request_duration_seconds_count{code="200",handler="subroute",method="GET",server="srv0"} ${(t * 5.9).toFixed(3)}`,
+    `caddy_http_request_duration_seconds_count{code="502",handler="subroute",method="GET",server="srv0"} ${(t * 0.012).toFixed(3)}`,
+    "# TYPE process_resident_memory_bytes gauge",
+    "process_resident_memory_bytes 6.4126976e+07",
+    "# TYPE caddy_reverse_proxy_upstreams_healthy gauge",
+    ...["10.0.0.20:8989", "10.0.0.20:7878", "10.0.0.21:8096", "10.0.0.22:2283", "10.0.0.23:8123"].map((u) => `caddy_reverse_proxy_upstreams_healthy{upstream="${u}"} 1`),
+  ]);
+}
+function nodeExporterMetrics(now) {
+  const t = now / 1000;
+  const modes = { idle: 0.74, iowait: 0.03, user: 0.15, system: 0.06, softirq: 0.01, steal: 0.01 };
+  return prom([
+    "# TYPE node_exporter_build_info gauge",
+    'node_exporter_build_info{branch="HEAD",goversion="go1.25.3",revision="unknown",tags="unknown",version="1.10.2"} 1',
+    "# TYPE node_cpu_seconds_total counter",
+    ...Array.from({ length: 8 }, (_, cpu) => Object.entries(modes).map(([mode, share]) => `node_cpu_seconds_total{cpu="${cpu}",mode="${mode}"} ${(t * share).toFixed(2)}`)).flat(),
+    "# TYPE node_memory_MemTotal_bytes gauge",
+    "node_memory_MemTotal_bytes 3.3554432e+10",
+    "node_memory_MemAvailable_bytes 1.4092861e+10",
+    "node_load5 1.37",
+    "# TYPE node_filesystem_size_bytes gauge",
+    'node_filesystem_size_bytes{device="/dev/nvme0n1p2",fstype="ext4",mountpoint="/"} 5.12e+11',
+    'node_filesystem_avail_bytes{device="/dev/nvme0n1p2",fstype="ext4",mountpoint="/"} 1.4336e+11',
+    'node_filesystem_size_bytes{device="/dev/nvme0n1p1",fstype="vfat",mountpoint="/boot/efi"} 5.36e+08',
+    'node_filesystem_avail_bytes{device="/dev/nvme0n1p1",fstype="vfat",mountpoint="/boot/efi"} 5.27e+08',
+  ]);
+}
+
 // The body of a lite service's request, or undefined when it has none
 // there. `json` is a POST's parsed body.
 function liteBody(service, bare, json, now, query = new URLSearchParams()) {
   switch (service) {
+    case "traefik":
+      return bare === "/metrics" ? traefikMetrics(now) : undefined;
+    case "caddy":
+      return bare === "/metrics" ? caddyMetrics(now) : undefined;
+    case "nodeexporter":
+      return bare === "/metrics" ? nodeExporterMetrics(now) : undefined;
     case "pihole":
       if (bare === "/api/stats/summary")
         return {
@@ -1521,6 +1588,9 @@ function liteService(service, req, res, bare, now) {
       netdata: true,
       technitium: true,
       changedetection: h["x-api-key"] === FAKE_KEY,
+      traefik: true,
+      caddy: true,
+      nodeexporter: true,
     }[service];
     if (!ok) return send(res, 401, { error: "Unauthorized" });
     const body = liteBody(service, bare, json, now, query);
@@ -1550,6 +1620,9 @@ const LITE_SERVICES = new Set([
   "netdata",
   "technitium",
   "changedetection",
+  "traefik",
+  "caddy",
+  "nodeexporter",
 ]);
 
 // --- The server ---
@@ -2559,6 +2632,10 @@ export function fakeIntegrations(base) {
     row("netdata", "netdata", ""),
     row("technitium", "technitium", "", key),
     row("changedetection", "changedetection", "", key),
+    // The /metrics readers (#818).
+    row("traefik", "traefik", ""),
+    row("caddy", "caddy", ""),
+    row("nodeexporter", "nodeexporter", ""),
   ];
 }
 

@@ -1,0 +1,1188 @@
+{
+  "service": "nodeexporter",
+  "version": "1.13.1",
+  "image": "quay.io/prometheus/node-exporter:latest",
+  "on": "container",
+  "date": "2026-12-18",
+  "untried": [],
+  "replies": {
+    "metrics": {
+      "node_cpu_seconds_total": [
+        {
+          "labels": {
+            "cpu": "0",
+            "mode": "idle"
+          },
+          "value": 882887.59
+        },
+        {
+          "labels": {
+            "cpu": "0",
+            "mode": "iowait"
+          },
+          "value": 200.95
+        },
+        {
+          "labels": {
+            "cpu": "0",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "0",
+            "mode": "nice"
+          },
+          "value": 0.45
+        },
+        {
+          "labels": {
+            "cpu": "0",
+            "mode": "softirq"
+          },
+          "value": 394.98
+        },
+        {
+          "labels": {
+            "cpu": "0",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "0",
+            "mode": "system"
+          },
+          "value": 4227.76
+        },
+        {
+          "labels": {
+            "cpu": "0",
+            "mode": "user"
+          },
+          "value": 6073.84
+        },
+        {
+          "labels": {
+            "cpu": "1",
+            "mode": "idle"
+          },
+          "value": 899249.4
+        },
+        {
+          "labels": {
+            "cpu": "1",
+            "mode": "iowait"
+          },
+          "value": 25.26
+        },
+        {
+          "labels": {
+            "cpu": "1",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "1",
+            "mode": "nice"
+          },
+          "value": 0.08
+        },
+        {
+          "labels": {
+            "cpu": "1",
+            "mode": "softirq"
+          },
+          "value": 49.04
+        },
+        {
+          "labels": {
+            "cpu": "1",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "1",
+            "mode": "system"
+          },
+          "value": 1043.38
+        },
+        {
+          "labels": {
+            "cpu": "1",
+            "mode": "user"
+          },
+          "value": 2121.59
+        },
+        {
+          "labels": {
+            "cpu": "10",
+            "mode": "idle"
+          },
+          "value": 879889.81
+        },
+        {
+          "labels": {
+            "cpu": "10",
+            "mode": "iowait"
+          },
+          "value": 453.52
+        },
+        {
+          "labels": {
+            "cpu": "10",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "10",
+            "mode": "nice"
+          },
+          "value": 1.28
+        },
+        {
+          "labels": {
+            "cpu": "10",
+            "mode": "softirq"
+          },
+          "value": 40.63
+        },
+        {
+          "labels": {
+            "cpu": "10",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "10",
+            "mode": "system"
+          },
+          "value": 4848.84
+        },
+        {
+          "labels": {
+            "cpu": "10",
+            "mode": "user"
+          },
+          "value": 12640.23
+        },
+        {
+          "labels": {
+            "cpu": "11",
+            "mode": "idle"
+          },
+          "value": 900375.17
+        },
+        {
+          "labels": {
+            "cpu": "11",
+            "mode": "iowait"
+          },
+          "value": 29.22
+        },
+        {
+          "labels": {
+            "cpu": "11",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "11",
+            "mode": "nice"
+          },
+          "value": 0.01
+        },
+        {
+          "labels": {
+            "cpu": "11",
+            "mode": "softirq"
+          },
+          "value": 23.38
+        },
+        {
+          "labels": {
+            "cpu": "11",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "11",
+            "mode": "system"
+          },
+          "value": 1068.54
+        },
+        {
+          "labels": {
+            "cpu": "11",
+            "mode": "user"
+          },
+          "value": 2027.87
+        },
+        {
+          "labels": {
+            "cpu": "12",
+            "mode": "idle"
+          },
+          "value": 886451.76
+        },
+        {
+          "labels": {
+            "cpu": "12",
+            "mode": "iowait"
+          },
+          "value": 276.77
+        },
+        {
+          "labels": {
+            "cpu": "12",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "12",
+            "mode": "nice"
+          },
+          "value": 0.58
+        },
+        {
+          "labels": {
+            "cpu": "12",
+            "mode": "softirq"
+          },
+          "value": 23.16
+        },
+        {
+          "labels": {
+            "cpu": "12",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "12",
+            "mode": "system"
+          },
+          "value": 4677.87
+        },
+        {
+          "labels": {
+            "cpu": "12",
+            "mode": "user"
+          },
+          "value": 9104.51
+        },
+        {
+          "labels": {
+            "cpu": "13",
+            "mode": "idle"
+          },
+          "value": 888632.02
+        },
+        {
+          "labels": {
+            "cpu": "13",
+            "mode": "iowait"
+          },
+          "value": 221.67
+        },
+        {
+          "labels": {
+            "cpu": "13",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "13",
+            "mode": "nice"
+          },
+          "value": 0.37
+        },
+        {
+          "labels": {
+            "cpu": "13",
+            "mode": "softirq"
+          },
+          "value": 40.85
+        },
+        {
+          "labels": {
+            "cpu": "13",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "13",
+            "mode": "system"
+          },
+          "value": 4085.83
+        },
+        {
+          "labels": {
+            "cpu": "13",
+            "mode": "user"
+          },
+          "value": 8139.93
+        },
+        {
+          "labels": {
+            "cpu": "14",
+            "mode": "idle"
+          },
+          "value": 886208.19
+        },
+        {
+          "labels": {
+            "cpu": "14",
+            "mode": "iowait"
+          },
+          "value": 174.51
+        },
+        {
+          "labels": {
+            "cpu": "14",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "14",
+            "mode": "nice"
+          },
+          "value": 0.51
+        },
+        {
+          "labels": {
+            "cpu": "14",
+            "mode": "softirq"
+          },
+          "value": 2.14
+        },
+        {
+          "labels": {
+            "cpu": "14",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "14",
+            "mode": "system"
+          },
+          "value": 4557.2
+        },
+        {
+          "labels": {
+            "cpu": "14",
+            "mode": "user"
+          },
+          "value": 7996.41
+        },
+        {
+          "labels": {
+            "cpu": "15",
+            "mode": "idle"
+          },
+          "value": 889913.58
+        },
+        {
+          "labels": {
+            "cpu": "15",
+            "mode": "iowait"
+          },
+          "value": 143.9
+        },
+        {
+          "labels": {
+            "cpu": "15",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "15",
+            "mode": "nice"
+          },
+          "value": 0.34
+        },
+        {
+          "labels": {
+            "cpu": "15",
+            "mode": "softirq"
+          },
+          "value": 1.98
+        },
+        {
+          "labels": {
+            "cpu": "15",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "15",
+            "mode": "system"
+          },
+          "value": 4142.07
+        },
+        {
+          "labels": {
+            "cpu": "15",
+            "mode": "user"
+          },
+          "value": 7533.42
+        },
+        {
+          "labels": {
+            "cpu": "16",
+            "mode": "idle"
+          },
+          "value": 894480.2
+        },
+        {
+          "labels": {
+            "cpu": "16",
+            "mode": "iowait"
+          },
+          "value": 111.55
+        },
+        {
+          "labels": {
+            "cpu": "16",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "16",
+            "mode": "nice"
+          },
+          "value": 0.55
+        },
+        {
+          "labels": {
+            "cpu": "16",
+            "mode": "softirq"
+          },
+          "value": 1.68
+        },
+        {
+          "labels": {
+            "cpu": "16",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "16",
+            "mode": "system"
+          },
+          "value": 3089.09
+        },
+        {
+          "labels": {
+            "cpu": "16",
+            "mode": "user"
+          },
+          "value": 4759.46
+        },
+        {
+          "labels": {
+            "cpu": "17",
+            "mode": "idle"
+          },
+          "value": 894896.78
+        },
+        {
+          "labels": {
+            "cpu": "17",
+            "mode": "iowait"
+          },
+          "value": 104.2
+        },
+        {
+          "labels": {
+            "cpu": "17",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "17",
+            "mode": "nice"
+          },
+          "value": 0.24
+        },
+        {
+          "labels": {
+            "cpu": "17",
+            "mode": "softirq"
+          },
+          "value": 2.87
+        },
+        {
+          "labels": {
+            "cpu": "17",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "17",
+            "mode": "system"
+          },
+          "value": 2945.35
+        },
+        {
+          "labels": {
+            "cpu": "17",
+            "mode": "user"
+          },
+          "value": 4613.06
+        },
+        {
+          "labels": {
+            "cpu": "18",
+            "mode": "idle"
+          },
+          "value": 895180.52
+        },
+        {
+          "labels": {
+            "cpu": "18",
+            "mode": "iowait"
+          },
+          "value": 98.37
+        },
+        {
+          "labels": {
+            "cpu": "18",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "18",
+            "mode": "nice"
+          },
+          "value": 0.4
+        },
+        {
+          "labels": {
+            "cpu": "18",
+            "mode": "softirq"
+          },
+          "value": 1.58
+        },
+        {
+          "labels": {
+            "cpu": "18",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "18",
+            "mode": "system"
+          },
+          "value": 2824.24
+        },
+        {
+          "labels": {
+            "cpu": "18",
+            "mode": "user"
+          },
+          "value": 4562.91
+        },
+        {
+          "labels": {
+            "cpu": "19",
+            "mode": "idle"
+          },
+          "value": 895169.85
+        },
+        {
+          "labels": {
+            "cpu": "19",
+            "mode": "iowait"
+          },
+          "value": 85.79
+        },
+        {
+          "labels": {
+            "cpu": "19",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "19",
+            "mode": "nice"
+          },
+          "value": 0.48
+        },
+        {
+          "labels": {
+            "cpu": "19",
+            "mode": "softirq"
+          },
+          "value": 1.69
+        },
+        {
+          "labels": {
+            "cpu": "19",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "19",
+            "mode": "system"
+          },
+          "value": 2817.09
+        },
+        {
+          "labels": {
+            "cpu": "19",
+            "mode": "user"
+          },
+          "value": 4640.06
+        },
+        {
+          "labels": {
+            "cpu": "2",
+            "mode": "idle"
+          },
+          "value": 881894.43
+        },
+        {
+          "labels": {
+            "cpu": "2",
+            "mode": "iowait"
+          },
+          "value": 413.56
+        },
+        {
+          "labels": {
+            "cpu": "2",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "2",
+            "mode": "nice"
+          },
+          "value": 1.58
+        },
+        {
+          "labels": {
+            "cpu": "2",
+            "mode": "softirq"
+          },
+          "value": 24.57
+        },
+        {
+          "labels": {
+            "cpu": "2",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "2",
+            "mode": "system"
+          },
+          "value": 4796.53
+        },
+        {
+          "labels": {
+            "cpu": "2",
+            "mode": "user"
+          },
+          "value": 11508.95
+        },
+        {
+          "labels": {
+            "cpu": "3",
+            "mode": "idle"
+          },
+          "value": 900418.27
+        },
+        {
+          "labels": {
+            "cpu": "3",
+            "mode": "iowait"
+          },
+          "value": 44.11
+        },
+        {
+          "labels": {
+            "cpu": "3",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "3",
+            "mode": "nice"
+          },
+          "value": 0.47
+        },
+        {
+          "labels": {
+            "cpu": "3",
+            "mode": "softirq"
+          },
+          "value": 21.72
+        },
+        {
+          "labels": {
+            "cpu": "3",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "3",
+            "mode": "system"
+          },
+          "value": 868.46
+        },
+        {
+          "labels": {
+            "cpu": "3",
+            "mode": "user"
+          },
+          "value": 2051.67
+        },
+        {
+          "labels": {
+            "cpu": "4",
+            "mode": "idle"
+          },
+          "value": 852598.16
+        },
+        {
+          "labels": {
+            "cpu": "4",
+            "mode": "iowait"
+          },
+          "value": 653.91
+        },
+        {
+          "labels": {
+            "cpu": "4",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "4",
+            "mode": "nice"
+          },
+          "value": 185.44
+        },
+        {
+          "labels": {
+            "cpu": "4",
+            "mode": "softirq"
+          },
+          "value": 21.75
+        },
+        {
+          "labels": {
+            "cpu": "4",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "4",
+            "mode": "system"
+          },
+          "value": 9858.91
+        },
+        {
+          "labels": {
+            "cpu": "4",
+            "mode": "user"
+          },
+          "value": 32277.63
+        },
+        {
+          "labels": {
+            "cpu": "5",
+            "mode": "idle"
+          },
+          "value": 895306.12
+        },
+        {
+          "labels": {
+            "cpu": "5",
+            "mode": "iowait"
+          },
+          "value": 139.8
+        },
+        {
+          "labels": {
+            "cpu": "5",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "5",
+            "mode": "nice"
+          },
+          "value": 46.26
+        },
+        {
+          "labels": {
+            "cpu": "5",
+            "mode": "softirq"
+          },
+          "value": 46.79
+        },
+        {
+          "labels": {
+            "cpu": "5",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "5",
+            "mode": "system"
+          },
+          "value": 1480.71
+        },
+        {
+          "labels": {
+            "cpu": "5",
+            "mode": "user"
+          },
+          "value": 5462.4
+        },
+        {
+          "labels": {
+            "cpu": "6",
+            "mode": "idle"
+          },
+          "value": 853806.53
+        },
+        {
+          "labels": {
+            "cpu": "6",
+            "mode": "iowait"
+          },
+          "value": 665.57
+        },
+        {
+          "labels": {
+            "cpu": "6",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "6",
+            "mode": "nice"
+          },
+          "value": 129.06
+        },
+        {
+          "labels": {
+            "cpu": "6",
+            "mode": "softirq"
+          },
+          "value": 57.57
+        },
+        {
+          "labels": {
+            "cpu": "6",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "6",
+            "mode": "system"
+          },
+          "value": 9429.92
+        },
+        {
+          "labels": {
+            "cpu": "6",
+            "mode": "user"
+          },
+          "value": 31337.79
+        },
+        {
+          "labels": {
+            "cpu": "7",
+            "mode": "idle"
+          },
+          "value": 894816.68
+        },
+        {
+          "labels": {
+            "cpu": "7",
+            "mode": "iowait"
+          },
+          "value": 157.01
+        },
+        {
+          "labels": {
+            "cpu": "7",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "7",
+            "mode": "nice"
+          },
+          "value": 35.74
+        },
+        {
+          "labels": {
+            "cpu": "7",
+            "mode": "softirq"
+          },
+          "value": 19.28
+        },
+        {
+          "labels": {
+            "cpu": "7",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "7",
+            "mode": "system"
+          },
+          "value": 1945.49
+        },
+        {
+          "labels": {
+            "cpu": "7",
+            "mode": "user"
+          },
+          "value": 5590.03
+        },
+        {
+          "labels": {
+            "cpu": "8",
+            "mode": "idle"
+          },
+          "value": 873365.2
+        },
+        {
+          "labels": {
+            "cpu": "8",
+            "mode": "iowait"
+          },
+          "value": 527.89
+        },
+        {
+          "labels": {
+            "cpu": "8",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "8",
+            "mode": "nice"
+          },
+          "value": 2.04
+        },
+        {
+          "labels": {
+            "cpu": "8",
+            "mode": "softirq"
+          },
+          "value": 59.92
+        },
+        {
+          "labels": {
+            "cpu": "8",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "8",
+            "mode": "system"
+          },
+          "value": 5533.22
+        },
+        {
+          "labels": {
+            "cpu": "8",
+            "mode": "user"
+          },
+          "value": 15195.66
+        },
+        {
+          "labels": {
+            "cpu": "9",
+            "mode": "idle"
+          },
+          "value": 900579.93
+        },
+        {
+          "labels": {
+            "cpu": "9",
+            "mode": "iowait"
+          },
+          "value": 35.91
+        },
+        {
+          "labels": {
+            "cpu": "9",
+            "mode": "irq"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "9",
+            "mode": "nice"
+          },
+          "value": 0.3
+        },
+        {
+          "labels": {
+            "cpu": "9",
+            "mode": "softirq"
+          },
+          "value": 20.84
+        },
+        {
+          "labels": {
+            "cpu": "9",
+            "mode": "steal"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "cpu": "9",
+            "mode": "system"
+          },
+          "value": 898.91
+        },
+        {
+          "labels": {
+            "cpu": "9",
+            "mode": "user"
+          },
+          "value": 1953.3
+        }
+      ],
+      "node_exporter_build_info": [
+        {
+          "labels": {
+            "branch": "HEAD",
+            "goarch": "amd64",
+            "goos": "linux",
+            "goversion": "go1.27.4",
+            "revision": "0192dd896337e6eeb5935024cd5d8aec431caf3a",
+            "tags": "unknown",
+            "version": "1.13.1"
+          },
+          "value": 1
+        }
+      ],
+      "node_filesystem_avail_bytes": [
+        {
+          "labels": {
+            "device": "tmpfs",
+            "device_error": "",
+            "fstype": "tmpfs",
+            "mountpoint": "/"
+          },
+          "value": 67108864
+        }
+      ],
+      "node_filesystem_size_bytes": [
+        {
+          "labels": {
+            "device": "tmpfs",
+            "device_error": "",
+            "fstype": "tmpfs",
+            "mountpoint": "/"
+          },
+          "value": 67108864
+        }
+      ],
+      "node_load5": [
+        {
+          "labels": {},
+          "value": 1.57
+        }
+      ],
+      "node_memory_MemAvailable_bytes": [
+        {
+          "labels": {},
+          "value": 10910593024
+        }
+      ],
+      "node_memory_MemTotal_bytes": [
+        {
+          "labels": {},
+          "value": 33237336064
+        }
+      ]
+    }
+  }
+}

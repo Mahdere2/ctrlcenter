@@ -1,5 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type LiteConfig, fillBody, forgetLiteSessions, formatLiteValue, getLiteSnapshot, isOlder, mapLiteSnapshot, probeLite, requestUrl, setLiteSignOutGrace } from "./lite";
+import {
+  type LiteConfig,
+  fillBody,
+  forgetLiteCounters,
+  forgetLiteSessions,
+  formatLiteValue,
+  getLiteSnapshot,
+  isOlder,
+  liteRateBook,
+  mapLiteSnapshot,
+  probeLite,
+  readMeasure,
+  requestUrl,
+  setLiteRateMinGap,
+  setLiteRateWarmup,
+  setLiteSignOutGrace,
+} from "./lite";
+import { parsePrometheus } from "./prometheus";
 import { insecureHttpsRequest } from "./http";
 import { LITE_CATALOG } from "./catalog";
 import { liteDefinitionSchema, type LiteDefinition, type LiteDefinitionInput } from "./catalog/schema";
@@ -606,5 +623,195 @@ describe("tests on values", () => {
     const snap = mapLiteSnapshot(d, { main: { n: 1 }, extra: undefined });
     expect(snap.trouble).toEqual([{ rule: 0, text: "Main" }]);
     expect(snap.unread).toEqual([1]);
+  });
+});
+
+// A Prometheus /metrics endpoint as a source (#818): metrics picked by
+// selectors, counters read as rates, shares of another value.
+describe("a /metrics endpoint", () => {
+  const metrics = (text: string) => new Response(text, { headers: { "Content-Type": "text/plain; version=0.0.4" } });
+  const prom = (over: Partial<LiteDefinitionInput> = {}) =>
+    def({
+      credentials: "none",
+      requests: { m: { path: "/metrics", format: "prometheus" } },
+      probe: { from: "m", expect: "app_build_info", version: { metric: "app_build_info", label: "version" } },
+      fields: [{ label: "Up", from: "m", metric: "app_up" }],
+      ...over,
+    });
+  const PAGE = `# TYPE app_requests_total counter
+app_requests_total{code="200"} 100
+app_requests_total{code="500"} 4
+app_up{target="a"} 1
+app_up{target="b"} 0
+app_up{target="c"} 1
+app_build_info{version="1.8.2"} 1
+`;
+
+  beforeEach(() => {
+    forgetLiteCounters();
+    setLiteRateMinGap(5_000);
+    setLiteRateWarmup(0);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    setLiteRateMinGap(1_000);
+    setLiteRateWarmup(1_500);
+  });
+
+  it("asks for the text format, reads its metrics, and names the version from a label", async () => {
+    answer = () => metrics(PAGE);
+    const snap = await run(prom({ fields: [{ label: "Up", from: "m", metric: "app_up" }, { label: "Down", from: "m", metric: "app_up", where: "== 0", reduce: "count" }] }));
+    expect(calls[0].headers.accept).toMatch(/^text\/plain/);
+    expect(snap.fields.map((f) => f.value)).toEqual(["2", "1"]);
+    const saved = LITE_CATALOG.immich;
+    LITE_CATALOG.immich = prom();
+    try {
+      expect(await probeLite("immich", cfg)).toMatchObject({ ok: true, detail: "Test 1.8.2" });
+      answer = () => new Response("<html>a login page</html>", { headers: { "Content-Type": "text/html" } });
+      expect(await probeLite("immich", cfg)).toMatchObject({ ok: false, error: "Is the URL a Test?" });
+    } finally {
+      LITE_CATALOG.immich = saved;
+    }
+  });
+
+  it("adds a reported metric's unmatched series up to 0, and says nothing of one not reported", () => {
+    const replies = { m: parsePrometheus(PAGE) };
+    expect(readMeasure({ from: "m", metric: 'app_requests_total{code="503"}' }, replies)).toBe(0);
+    expect(readMeasure({ from: "m", metric: 'app_requests_total{code="503"}', reduce: "count" }, replies)).toBe(0);
+    expect(readMeasure({ from: "m", metric: "app_missing_total" }, replies)).toBeUndefined();
+    // Not even as a count: a Caddy that proxies nothing reports no
+    // upstreams, and "Upstreams down 0" would say it watches some.
+    expect(readMeasure({ from: "m", metric: "app_missing_total", reduce: "count" }, replies)).toBeUndefined();
+    expect(readMeasure({ from: "m", metric: "app_up", reduce: "max" }, replies)).toBe(1);
+    // The first selector whose metric has matching series, as a path list.
+    expect(readMeasure({ from: "m", metric: ["app_old_name", "app_up"] }, replies)).toBe(2);
+  });
+
+  it("reads a counter's increase a second, from the second reading on", () => {
+    const rated = { from: "m", metric: "app_requests_total", rate: true };
+    const at = (t: number, total: number) => readMeasure(rated, { m: parsePrometheus(`app_requests_total ${total}`) }, liteRateBook("svc", t));
+    expect(at(0, 100)).toBeUndefined();
+    expect(at(10_000, 150)).toBe(5);
+    // Too soon after the last: measured from the one before it.
+    expect(at(11_000, 152)).toBeCloseTo(52 / 11);
+    expect(at(20_000, 170)).toBe(2);
+    // The service restarted, and its counters with it.
+    expect(at(30_000, 3)).toBeUndefined();
+    expect(at(40_000, 23)).toBe(2);
+    // Across a gap too long to say what's happening now.
+    expect(at(40_000 + 16 * 60_000, 500)).toBeUndefined();
+    // Another integration's counters are its own.
+    expect(readMeasure(rated, { m: parsePrometheus("app_requests_total 1") }, liteRateBook("other", 0))).toBeUndefined();
+  });
+
+  it("divides by another value for a share, and takes its complement", () => {
+    const share = { from: "m", metric: 'app_requests_total{code=~"5.."}', rate: true, per: { metric: "app_requests_total", rate: true } };
+    const page = (ok: number, failed: number) => ({ m: parsePrometheus(`app_requests_total{code="200"} ${ok}\napp_requests_total{code="500"} ${failed}`) });
+    // The first reading takes the divisor's too, so the second has both.
+    expect(readMeasure(share, page(100, 0), liteRateBook("s", 0))).toBeUndefined();
+    expect(readMeasure(share, page(190, 10), liteRateBook("s", 10_000))).toBe(0.1);
+    // Nothing went through: none of it failed.
+    expect(readMeasure(share, page(190, 10), liteRateBook("s", 20_000))).toBe(0);
+    // Something of nothing has no share.
+    const of = { from: "m", metric: "part", per: { metric: "whole" } };
+    expect(readMeasure(of, { m: parsePrometheus("part 1\nwhole 0") })).toBeUndefined();
+    expect(readMeasure(of, { m: parsePrometheus("part 0\nwhole 0") })).toBe(0);
+    const used = { from: "m", metric: "mem_available_bytes", per: { metric: "mem_total_bytes" }, complement: true };
+    expect(readMeasure(used, { m: parsePrometheus("mem_available_bytes 25\nmem_total_bytes 100") })).toBe(0.75);
+    expect(readMeasure(used, { m: parsePrometheus("mem_available_bytes 25") })).toBeUndefined();
+  });
+
+  it("keeps each integration's rates between snapshots, and shows them", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const d = prom({ fields: [{ label: "Requests", from: "m", metric: "app_requests_total", rate: true, format: "perSecond" }] });
+    let total = 100;
+    answer = () => metrics(`app_build_info{version="1"} 1\napp_requests_total ${total}`);
+    vi.setSystemTime(0);
+    expect((await run(d)).fields[0].value).toBeNull();
+    total = 400;
+    vi.setSystemTime(60_000);
+    expect((await run(d)).fields[0].value).toBe("5.0/s");
+    // Another address is another service: it starts afresh.
+    vi.setSystemTime(120_000);
+    expect((await run(d, { ...cfg, url: "http://other.lan:9100" })).fields[0].value).toBeNull();
+  });
+
+  it("reads again moments after a first reading, so a new tile shows its rates at once", async () => {
+    setLiteRateMinGap(50);
+    setLiteRateWarmup(60);
+    const d = prom({ fields: [{ label: "Requests", from: "m", metric: "app_requests_total", rate: true, format: "perSecond" }, { label: "Up", from: "m", metric: "app_up" }] });
+    let total = 0;
+    answer = () => metrics(`app_build_info{version="1"} 1\napp_up 1\napp_requests_total ${(total += 1000)}`);
+    const first = await run(d);
+    expect(calls).toHaveLength(2);
+    expect(first.fields[0].number).toBeGreaterThan(0);
+    // Once it has a rate, one reading a refresh.
+    calls = [];
+    await new Promise((r) => setTimeout(r, 60));
+    expect((await run(d)).fields[0].number).toBeGreaterThan(0);
+    expect(calls).toHaveLength(1);
+    // A definition without rates never reads twice.
+    calls = [];
+    await run(prom());
+    expect(calls).toHaveLength(1);
+  });
+
+  it("keeps the first reading when the second, moments later, fails", async () => {
+    setLiteRateMinGap(50);
+    setLiteRateWarmup(60);
+    const d = prom({ fields: [{ label: "Requests", from: "m", metric: "app_requests_total", rate: true, format: "perSecond" }, { label: "Up", from: "m", metric: "app_up" }] });
+    let n = 0;
+    answer = () => (++n === 1 ? metrics(`app_build_info{version="1"} 1\napp_up 3\napp_requests_total 10`) : new Response("down", { status: 503 }));
+    const snap = await run(d);
+    expect(calls).toHaveLength(2);
+    expect(snap.fields.map((f) => f.value)).toEqual([null, "3"]);
+  });
+
+  it("reads a value's divisor from the request it names", async () => {
+    answer = (call) => (call.url.endsWith("/totals") ? metrics("app_total 8") : metrics(`app_build_info{version="1"} 1\napp_part 2`));
+    const d = prom({
+      requests: { m: { path: "/metrics", format: "prometheus" }, totals: { path: "/totals", format: "prometheus" } },
+      fields: [{ label: "Share", from: "m", metric: "app_part", per: { from: "totals", metric: "app_total" }, format: "ratio" }],
+    });
+    expect((await run(d)).fields[0].value).toBe("25%");
+  });
+
+  it("takes a /metrics address pasted whole as the service's, and only for metrics", async () => {
+    answer = () => metrics(PAGE);
+    await run(prom(), { ...cfg, url: "http://node.lan:9100/metrics/" });
+    await run(prom(), { ...cfg, url: "https://proxy.lan/traefik" });
+    expect(calls.map((c) => c.url)).toEqual(["http://node.lan:9100/metrics", "https://proxy.lan/traefik/metrics"]);
+    calls = [];
+    answer = () => ok({ n: 1 });
+    await run(def({ credentials: "none" }), { ...cfg, url: "http://svc.lan/api/stats" });
+    expect(calls[0].url).toBe("http://svc.lan/api/stats/api/stats");
+  });
+
+  it("formats a rate a second", () => {
+    expect(formatLiteValue(0.04, "perSecond")).toBe("0.0/s");
+    expect(formatLiteValue(4.26, "perSecond")).toBe("4.3/s");
+    expect(formatLiteValue(42.6, "perSecond")).toBe("43/s");
+    expect(formatLiteValue(999.4, "perSecond")).toBe("999/s");
+    // Thousands with a decimal, short enough for a card ("8,660/s" wasn't).
+    expect(formatLiteValue(999.6, "perSecond")).toBe("1.0k/s");
+    expect(formatLiteValue(8_660, "perSecond")).toBe("8.7k/s");
+    expect(formatLiteValue(9_960, "perSecond")).toBe("10k/s");
+    expect(formatLiteValue(48_211, "perSecond")).toBe("48k/s");
+    expect(formatLiteValue(2_400_000, "perSecond")).toBe("2.4M/s");
+  });
+
+  it("says a metrics page that isn't there may be turned off", async () => {
+    answer = () => new Response("404 page not found", { status: 404 });
+    await expect(run(prom({}))).rejects.toThrow("No metrics at /metrics (HTTP 404): are they turned on, at this address?");
+  });
+
+  it("refuses a definition that reads a metric from JSON, or a path from metrics", () => {
+    const parse = (over: Partial<LiteDefinitionInput>) => () => prom(over);
+    expect(parse({ fields: [{ label: "X", from: "m", path: "$.x" }] })).toThrow(/a path can't read .{1,3}m.{1,3}, which answers in prometheus/);
+    expect(parse({ requests: { m: { path: "/metrics", format: "prometheus" }, j: { path: "/api" } }, fields: [{ label: "X", from: "j", metric: "x" }] })).toThrow(/a metric can't read .{1,3}j.{1,3}, which answers in json/);
+    expect(parse({ fields: [{ label: "X", from: "m", metric: "x", path: "$.x" }] })).toThrow(/one of the two/);
+    expect(parse({ fields: [{ label: "X", from: "m", metric: 'x{code=~"("}' }] })).toThrow(/regular expression/);
+    expect(parse({ probe: { from: "m", expect: "$.version" } })).toThrow(/expect doesn't fit/);
+    expect(parse({ fields: [{ label: "X", from: "m", metric: "x", per: { from: "nowhere", metric: "y" } }] })).toThrow(/no request named .{1,3}nowhere/);
   });
 });

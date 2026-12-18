@@ -15,6 +15,7 @@ import {
   keepNumberedNames,
   servicesByGroup,
   type ServiceId,
+  type ServiceMeta,
 } from "@/lib/services/ids";
 import { MAX_OFFLINE_ALLOWED } from "@/lib/services/unifi-devices";
 import { serviceTrouble } from "@/lib/service-errors";
@@ -128,6 +129,15 @@ const typedIn = (v: string) => v !== "" && v !== SECRET_PLACEHOLDER && !isEnvRef
 // What the form calls a credential: a key, a token or a password, as its
 // field's label does (Home Assistant's access token, Plex's token, #651).
 const secretWord = (type: ServiceId, field: SecretKey) => (field === "apiKey" ? credentialWord(type) : "password");
+
+// What "How to connect" says it covers besides the address: "address and
+// token", or "address, and any sign-in" where the form may be left blank
+// (metrics behind no sign-in, #818's try-out).
+function connectWhat(meta: ServiceMeta, word: string): string {
+  if (meta.credentials === "none") return "address";
+  const what = meta.credentials === "apiKey" ? word : "sign-in";
+  return meta.keyOptional ? `address, and any ${what}` : `address and ${what}`;
+}
 
 // What the service said of the sign-in a save would store (#975): it took
 // it, it turned it down (in its words, "Invalid API key"), or it couldn't
@@ -710,7 +720,7 @@ export default function IntegrationsManager({
                 How to connect {meta.label}
                 <span className="sr-only"> (opens in a new tab)</span>
               </Link>{" "}
-              says where to find its {meta.credentials === "apiKey" ? `address and ${credentialWord(draft.type)}` : meta.credentials === "userPass" ? "address and sign-in" : "address"}.
+              says where to find its {connectWhat(meta, credentialWord(draft.type))}.
             </Hint>
             <div className="grid gap-4 @[520px]:grid-cols-2">
               <TextField
@@ -1284,7 +1294,9 @@ export default function IntegrationsManager({
                       </span>
                     )}
                     <span className="flex-1" />
-                    {entry?.configured && (
+                    {/* Not for a lighter one with no page of its own (Caddy's
+                        metrics, a node exporter): there's nothing to open. */}
+                    {entry?.configured && !(SERVICE_META[i.type].lite && SERVICE_META[i.type].noWebUi) && (
                       <Link
                         href={integrationPath(i.id)}
                         aria-label={SERVICE_META[i.type].lite ? `Open ${label} (opens in a new tab)` : `Open ${label}`}

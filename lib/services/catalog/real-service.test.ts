@@ -2,8 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LITE_CATALOG, type LiteServiceId } from ".";
-import { mapLiteSnapshot, probeLite, readLiteReplies } from "../lite";
-import { owed, readPaths } from "./__tests__/fixed-paths";
+import { liteRateBook, mapLiteSnapshot, probeLite, readLiteReplies, setLiteRateMinGap } from "../lite";
+import { forRecording, owed, readPaths } from "./__tests__/fixed-paths";
 
 // A catalogue service run for real (scripts/real-service.mjs starts it and
 // sets these): the definition's probe and every request against it, through
@@ -22,8 +22,17 @@ describe.skipIf(!id)("a catalogue service, run for real", () => {
       allowInsecureTls: false,
     };
     const probe = await probeLite(id!, cfg);
-    const replies = await readLiteReplies(id!, cfg);
-    const snapshot = mapLiteSnapshot(def, replies);
+    // A counter read as a rate (#818) needs two readings: the second is the
+    // one checked and recorded.
+    const rated = [...def.fields, ...def.health].some((m) => m.rate || m.per?.rate);
+    let replies = await readLiteReplies(id!, cfg);
+    if (rated) {
+      setLiteRateMinGap(1_000);
+      mapLiteSnapshot(def, replies, liteRateBook("real"));
+      await new Promise((r) => setTimeout(r, 2_000));
+      replies = await readLiteReplies(id!, cfg);
+    }
+    const snapshot = mapLiteSnapshot(def, replies, liteRateBook("real"));
     console.log(`REAL ${JSON.stringify({ probe, snapshot })}`);
     expect(probe.ok, JSON.stringify(probe)).toBe(true);
     for (const [name, reply] of Object.entries(replies)) expect(reply, `${name} answered nothing`).not.toBeUndefined();
@@ -55,7 +64,7 @@ describe.skipIf(!id)("a catalogue service, run for real", () => {
       writeFileSync(
         out,
         `${JSON.stringify(
-          { service: id, version, image: process.env.REAL_IMAGE ?? "", on: process.env.REAL_ON ?? "container", date: new Date().toISOString().slice(0, 10), untried, replies },
+          { service: id, version, image: process.env.REAL_IMAGE ?? "", on: process.env.REAL_ON ?? "container", date: new Date().toISOString().slice(0, 10), untried, replies: forRecording(def, replies) },
           null,
           2
         )}\n`

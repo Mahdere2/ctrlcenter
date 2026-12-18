@@ -1,0 +1,83 @@
+{
+  "service": "caddy",
+  "version": "2.11.9",
+  "image": "caddy:latest",
+  "on": "container",
+  "date": "2026-12-18",
+  "untried": [],
+  "replies": {
+    "metrics": {
+      "caddy_config_last_reload_successful": [
+        {
+          "labels": {},
+          "value": 1
+        }
+      ],
+      "caddy_http_request_duration_seconds_count": [
+        {
+          "labels": {
+            "code": "200",
+            "handler": "static_response",
+            "method": "GET",
+            "server": "srv1"
+          },
+          "value": 5
+        },
+        {
+          "labels": {
+            "code": "200",
+            "handler": "subroute",
+            "method": "GET",
+            "server": "srv0"
+          },
+          "value": 14
+        },
+        {
+          "labels": {
+            "code": "503",
+            "handler": "subroute",
+            "method": "GET",
+            "server": "srv0"
+          },
+          "value": 5
+        }
+      ],
+      "caddy_http_requests_total": [
+        {
+          "labels": {
+            "handler": "static_response",
+            "server": "srv1"
+          },
+          "value": 5
+        },
+        {
+          "labels": {
+            "handler": "subroute",
+            "server": "srv0"
+          },
+          "value": 19
+        }
+      ],
+      "caddy_reverse_proxy_upstreams_healthy": [
+        {
+          "labels": {
+            "upstream": "127.0.0.1:9"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "upstream": "127.0.0.1:9181"
+          },
+          "value": 1
+        }
+      ],
+      "process_resident_memory_bytes": [
+        {
+          "labels": {},
+          "value": 52969472
+        }
+      ]
+    }
+  }
+}

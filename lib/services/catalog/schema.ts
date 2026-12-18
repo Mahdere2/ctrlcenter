@@ -10,6 +10,7 @@
 // Definitions ship with the app only; nobody supplies their own.
 
 import { z } from "zod";
+import { parseSelector } from "../prometheus";
 
 // A path into a JSON reply, a small JSONPath subset (lib/services/lite-path.ts):
 // `$.queries.total`, `$.items[0].name`, `$[-1]` (the last), and `*` for every
@@ -28,10 +29,11 @@ const jsonPath = z.string().regex(/^\$/, "a path starts with $");
 //   bits     — bits a second (940 Mbps)
 //   ms       — milliseconds (12 ms)
 //   celsius  — a temperature (38 °C)
+//   perSecond — how often a second (12.3/s), for a counter read as a `rate`
 // Numbers only, on purpose: a tile set to "Everyone" shows its fields, and
 // a count can't carry a name, a title or an address from the service
 // (lib/widgets/integration-tiles.test.ts).
-export const LITE_FORMATS = ["number", "compact", "percent", "ratio", "bytes", "rate", "bits", "ms", "celsius"] as const;
+export const LITE_FORMATS = ["number", "compact", "percent", "ratio", "bytes", "rate", "bits", "ms", "celsius", "perSecond"] as const;
 
 // How a path that reads several values becomes one:
 //   count — how many there are (with `where`, how many pass it)
@@ -55,6 +57,16 @@ const whereTest = z
   .refine((s) => TEST.test(s.replace(/^\s*\.[A-Za-z0-9_$.-]+/, "")), "a test, optionally after a .path, e.g. .status == \"up\"");
 const where = z.union([whereTest, z.array(whereTest).min(1).max(3)]);
 
+// A metric in a Prometheus reply (#818), picked as PromQL picks one: its
+// name, and optionally labels to match exactly (`=`, `!=`) or against a
+// regular expression (`=~`, `!~`):
+// `traefik_entrypoint_requests_total{code=~"5.."}`.
+const metricSelector = z.string().superRefine((s, ctx) => {
+  const parsed = parseSelector(s);
+  if ("error" in parsed) ctx.addIssue({ code: "custom", message: parsed.error });
+});
+const isMetricSource = (s: string) => !s.trimStart().startsWith("$");
+
 // One request to the service. `path` is joined to the address the admin
 // saved (or to its origin, with `fromOrigin`), and may hold `{slug}`: the
 // part of the saved address after `/<slugAfter>/` (an Uptime Kuma status
@@ -74,16 +86,38 @@ const request = z.object({
   // Read only when a field or rule needs it, and a failure of an optional
   // request leaves its fields empty instead of failing the tile.
   optional: z.boolean().default(false),
+  // What the reply is: JSON, read with paths, or Prometheus's text format
+  // (a /metrics endpoint, #818), read with metric selectors.
+  format: z.enum(["json", "prometheus"]).default("json"),
 });
 
 // What reads a value from a reply: the request it comes from, the path (or
 // paths, the first that reaches anything: a reply whose shape changed
-// between versions), and how several values become one.
-const measure = {
-  from: z.string().min(1),
-  path: z.union([jsonPath, z.array(jsonPath).min(1).max(3)]),
+// between versions), and how several values become one. From a Prometheus
+// reply, a `metric` (or several, the first the reply reports) in place of
+// the path: its series' values, added up unless `reduce` says otherwise. A
+// metric the service reports with no series that match adds up to 0.
+//
+// Then, in order:
+//   rate       — a counter's increase a second, since the reading before
+//                (the Monitor reads each service at least once a minute);
+//                nothing on the first reading, or after the counter restarts
+//   per        — divided by another value read the same way (from the same
+//                request unless it says), for a share: busy CPU time over
+//                all CPU time; nothing when that is 0
+//   complement — 1 minus the share, for the part used from the part free
+const source = {
+  path: z.union([jsonPath, z.array(jsonPath).min(1).max(3)]).optional(),
+  metric: z.union([metricSelector, z.array(metricSelector).min(1).max(3)]).optional(),
   reduce: reduce.optional(),
   where: where.optional(),
+  rate: z.boolean().optional(),
+};
+const measure = {
+  from: z.string().min(1),
+  ...source,
+  per: z.object({ from: z.string().min(1).optional(), ...source }).optional(),
+  complement: z.boolean().optional(),
 };
 
 const field = z.object({
@@ -188,6 +222,10 @@ export const liteDefinitionSchema = z
     // The images it runs from and the ports its page is on (#543).
     images: z.array(z.string().min(1)).min(1),
     webPorts: z.array(z.number().int().min(1).max(65535)).optional(),
+    // Its address serves only an API or metrics, no page of its own (Caddy's
+    // admin endpoint, node exporter): no "Open" link, and discovery doesn't
+    // list its container as an app.
+    noWebUi: z.boolean().optional(),
     // How often its tile refreshes while a page is open.
     liveMs: z.number().int().min(5_000).max(300_000),
     auth: auth.default({ type: "none" }),
@@ -202,8 +240,14 @@ export const liteDefinitionSchema = z
     // an older version, means older.
     newerFrom: z.object({ header: z.string().min(1), major: z.number().int().min(1) }).optional(),
     requests: z.record(z.string(), request),
-    // What Test connection reads, and where in it the version is.
-    probe: z.object({ from: z.string(), expect: z.union([jsonPath, z.array(jsonPath).min(1).max(3)]), version: jsonPath.optional() }),
+    // What Test connection reads, and where in it the version is. From a
+    // Prometheus reply, `expect` is a metric it must report, and `version`
+    // a label of one (node_exporter_build_info's `version`).
+    probe: z.object({
+      from: z.string(),
+      expect: z.union([jsonPath, z.array(jsonPath).min(1).max(3), metricSelector]),
+      version: z.union([jsonPath, z.object({ metric: metricSelector, label: z.string().min(1) })]).optional(),
+    }),
     // Up to four, the first the tile's headline.
     fields: z.array(field).min(1).max(4),
     health: z.array(health).max(4).default([]),
@@ -216,6 +260,31 @@ export const liteDefinitionSchema = z
     check(d.probe.from, ["probe", "from"]);
     d.fields.forEach((f, i) => check(f.from, ["fields", i, "from"]));
     d.health.forEach((h, i) => check(h.from, ["health", i, "from"]));
+    // A path reads JSON and a metric reads Prometheus's format: each from a
+    // request that answers in it.
+    const formatOf = (from: string) => d.requests[from]?.format;
+    const readsRight = (m: { from: string; path?: unknown; metric?: unknown }, path: (string | number)[]) => {
+      if ((m.path === undefined) === (m.metric === undefined)) {
+        ctx.addIssue({ code: "custom", message: "read a path or a metric, one of the two", path });
+      } else if (formatOf(m.from) && (m.metric !== undefined) !== (formatOf(m.from) === "prometheus")) {
+        ctx.addIssue({ code: "custom", message: `${m.metric !== undefined ? "a metric" : "a path"} can't read "${m.from}", which answers in ${formatOf(m.from)}`, path });
+      }
+    };
+    [...d.fields.map((f, i) => ["fields", i, f] as const), ...d.health.map((h, i) => ["health", i, h] as const)].forEach(([kind, i, m]) => {
+      readsRight(m, [kind, i]);
+      if (m.per) {
+        const from = m.per.from ?? m.from;
+        check(from, [kind, i, "per", "from"]);
+        readsRight({ ...m.per, from }, [kind, i, "per"]);
+      }
+    });
+    const probeIsMetric = typeof d.probe.expect === "string" && isMetricSource(d.probe.expect);
+    if (formatOf(d.probe.from) && probeIsMetric !== (formatOf(d.probe.from) === "prometheus")) {
+      ctx.addIssue({ code: "custom", message: `the probe's expect doesn't fit "${d.probe.from}", which answers in ${formatOf(d.probe.from)}`, path: ["probe", "expect"] });
+    }
+    if (d.probe.version !== undefined && (typeof d.probe.version === "object") !== probeIsMetric) {
+      ctx.addIssue({ code: "custom", message: "the probe's version is read the way its expect is", path: ["probe", "version"] });
+    }
     if (d.requests[d.probe.from]?.optional) {
       ctx.addIssue({ code: "custom", message: "the probe's request can't be optional", path: ["probe", "from"] });
     }

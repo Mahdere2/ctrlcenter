@@ -429,9 +429,13 @@ export function liteGlance(d: LiteSnapshot): Glance {
     ...rest.filter((f) => f.value !== null).map((f) => line(`${f.label} ${f.value}`)),
   ].slice(0, 3);
   // The headline's unit goes to its caption, so the number fits its badge:
-  // "912 Mbps" reads 912 over "Mbps download".
-  const [figure, ...unit] = (head?.value ?? "–").split(" ");
-  const caption = lowerFirst(head?.label ?? "");
+  // "912 Mbps" reads 912 over "Mbps download", and "8.7k/s" 8.7k over
+  // "requests a second" (#818's try-out: "8.8k…").
+  const [shown, ...unit] = (head?.value ?? "–").split(" ");
+  const perSecond = unit.length === 0 && shown.endsWith("/s");
+  const figure = perSecond ? shown.slice(0, -2) : shown;
+  const named = lowerFirst(head?.label ?? "");
+  const caption = perSecond ? `${named} a second` : named;
   return {
     center: figure,
     caption: unit.length > 0 ? `${unit.join(" ")} ${caption}` : caption,

@@ -1,0 +1,72 @@
+{
+  "service": "traefik",
+  "version": "3.8.3",
+  "image": "traefik:latest",
+  "on": "container",
+  "date": "2026-12-18",
+  "untried": [],
+  "replies": {
+    "metrics": {
+      "traefik_config_reloads_total": [
+        {
+          "labels": {},
+          "value": 1
+        }
+      ],
+      "traefik_entrypoint_requests_total": [
+        {
+          "labels": {
+            "code": "200",
+            "entrypoint": "web",
+            "method": "GET",
+            "protocol": "http"
+          },
+          "value": 5
+        },
+        {
+          "labels": {
+            "code": "404",
+            "entrypoint": "web",
+            "method": "GET",
+            "protocol": "http"
+          },
+          "value": 5
+        },
+        {
+          "labels": {
+            "code": "502",
+            "entrypoint": "web",
+            "method": "GET",
+            "protocol": "http"
+          },
+          "value": 5
+        }
+      ],
+      "traefik_open_connections": [
+        {
+          "labels": {
+            "entrypoint": "web",
+            "protocol": "TCP"
+          },
+          "value": 2
+        }
+      ],
+      "traefik_service_server_up": [
+        {
+          "labels": {
+            "service": "down@file",
+            "url": "http://127.0.0.1:9"
+          },
+          "value": 0
+        },
+        {
+          "labels": {
+            "service": "up@file",
+            "url": "http://127.0.0.1:8081"
+          },
+          "value": 1
+        }
+      ]
+    }
+  }
+}

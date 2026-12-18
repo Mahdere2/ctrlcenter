@@ -61,8 +61,9 @@ const servarr = (image, port) => ({
 
 // Each service CtrlCenter's catalogue knows that can be started and set up
 // here: its image, the port it answers on, a path that answers once it's
-// up, what its container needs, and how to get the key or sign-in the
-// definition asks for.
+// up, what its container needs (`env`, `files` copied in before it starts,
+// `flags` for docker run, `args` for the image), and how to get the key or
+// sign-in the definition asks for.
 export const RECIPES = {
   prowlarr: servarr("ghcr.io/linuxserver/prowlarr:latest", 9696),
   lidarr: servarr("ghcr.io/linuxserver/lidarr:latest", 8686),
@@ -233,6 +234,118 @@ Object.assign(RECIPES, {
   },
 });
 
+// --- The /metrics readers (#818) ---
+
+// Traefik with its metrics on its one entrypoint, a service whose server
+// answers (Traefik's own ping) and one whose server doesn't, each with a
+// health check, so a server down has something to count.
+const TRAEFIK_STATIC = `entryPoints:
+  web:
+    address: ":8081"
+ping:
+  entryPoint: web
+metrics:
+  prometheus:
+    entryPoint: web
+    addServicesLabels: true
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yml
+`;
+const TRAEFIK_DYNAMIC = `http:
+  middlewares:
+    to-ping:
+      replacePath: { path: /ping }
+  routers:
+    up:
+      rule: "PathPrefix(\`/up\`)"
+      service: up
+      middlewares: [to-ping]
+    down:
+      rule: "PathPrefix(\`/down\`)"
+      service: down
+  services:
+    up:
+      loadBalancer:
+        healthCheck: { path: /ping, interval: 2s, timeout: 1s }
+        servers: [{ url: "http://127.0.0.1:8081" }]
+    down:
+      loadBalancer:
+        healthCheck: { path: /, interval: 2s, timeout: 1s }
+        servers: [{ url: "http://127.0.0.1:9" }]
+`;
+
+// Caddy with its metrics on a site of their own, as the definition's hint
+// says, an upstream that answers and one that doesn't.
+const CADDYFILE = `{
+	metrics
+}
+:9180 {
+	handle /metrics {
+		metrics
+	}
+	handle /up/* {
+		reverse_proxy 127.0.0.1:9181
+	}
+	handle /down/* {
+		reverse_proxy 127.0.0.1:9 {
+			health_uri /
+			health_interval 2s
+		}
+	}
+}
+:9181 {
+	respond "up" 200
+}
+`;
+
+// Requests through it, some answered, some failing, then a wait for its
+// health checks to find the server that's down.
+async function someTraffic(url, paths) {
+  for (let i = 0; i < 5; i++) for (const p of paths) await fetch(`${url}${p}`).catch(() => {});
+  await sleep(5000);
+}
+
+Object.assign(RECIPES, {
+  traefik: {
+    image: "traefik:latest",
+    port: 8081,
+    ready: "/ping",
+    files: { to: "/etc/traefik", contents: { "traefik.yml": TRAEFIK_STATIC, "dynamic.yml": TRAEFIK_DYNAMIC } },
+    setup: async (_, url) => {
+      await someTraffic(url, ["/up", "/down", "/nowhere"]);
+      return {};
+    },
+  },
+  caddy: {
+    image: "caddy:latest",
+    port: 9180,
+    ready: "/metrics",
+    files: { to: "/etc/caddy", contents: { Caddyfile: CADDYFILE } },
+    // Caddy brings its upstreams' health into its metrics every few
+    // seconds, later than its health checks find them.
+    setup: async (_, url) => {
+      await someTraffic(url, ["/up/x", "/down/x", "/nowhere"]);
+      for (let i = 0; i < 30; i++) {
+        const metrics = await fetch(`${url}/metrics`).then((r) => r.text());
+        if (/caddy_reverse_proxy_upstreams_healthy\{upstream="127\.0\.0\.1:9"\} 0/.test(metrics)) return {};
+        await sleep(1000);
+      }
+      throw new Error("Caddy's metrics never said its down upstream was down");
+    },
+  },
+  // Its host's root as node-exporter's documented run mounts it, here a
+  // small tmpfs of its own rather than this machine's disk.
+  nodeexporter: {
+    image: "quay.io/prometheus/node-exporter:latest",
+    port: 9100,
+    ready: "/metrics",
+    flags: ["--tmpfs", "/host:size=64m"],
+    args: ["--path.rootfs=/host"],
+    setup: () => ({}),
+  },
+});
+
 // --- Home Assistant (#651), a full integration ---
 
 // Its configuration, before its first start: the demo integration's
@@ -390,8 +503,8 @@ async function main(args) {
     // A service whose files go in before it first starts is made, given
     // them, then started.
     const started = recipe.files
-      ? spawnSync("docker", ["create", "--platform", platform, "--name", name, "-p", port, ...env, recipe.image], { encoding: "utf8" })
-      : spawnSync("docker", ["run", "-d", "--platform", platform, "--name", name, "-p", port, ...env, recipe.image], { encoding: "utf8" });
+      ? spawnSync("docker", ["create", "--platform", platform, "--name", name, "-p", port, ...env, ...(recipe.flags ?? []), recipe.image, ...(recipe.args ?? [])], { encoding: "utf8" })
+      : spawnSync("docker", ["run", "-d", "--platform", platform, "--name", name, "-p", port, ...env, ...(recipe.flags ?? []), recipe.image, ...(recipe.args ?? [])], { encoding: "utf8" });
     if (started.status === 0 && recipe.files) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
       for (const [file, contents] of Object.entries(recipe.files.contents)) fs.writeFileSync(path.join(dir, file), contents);
