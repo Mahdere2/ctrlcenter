@@ -932,16 +932,20 @@ export function tileContent(entry: MonitorEntry, now: number | null, audience: "
   const state = serviceState(entry);
   if (state === "disabled") return { state, center: "Off", caption: "", lines: ["Turned off"] };
   if (state === "unconfigured") return { state, center: "+", caption: "set up", lines: ["Not connected"] };
-  if (state === "unreachable")
+  if (state === "unreachable") {
+    // A service that answered and turned down the key isn't offline
+    // (#1099), nor one that answered with an error or a page it couldn't
+    // read (Mealie's try-out, #1116: "HTTP 500 · offline"); a visitor's
+    // tile doesn't say why.
+    const trouble = audience === "admin" && entry.error !== null ? serviceTrouble(entry.error) : "unreachable";
     return {
       state,
       center: "!",
-      // A service that answered and turned down the key isn't offline
-      // (#1099); a visitor's tile doesn't say why.
-      caption: audience === "admin" && entry.error !== null && serviceTrouble(entry.error) === "refused" ? "refused" : "offline",
+      caption: trouble === "refused" ? "refused" : trouble === "other" ? "not working" : "offline",
       alert: true,
       lines: [audience === "admin" ? (entry.error ?? "Can’t reach") : "Can’t reach"],
     };
+  }
   const table = (audience === "admin" ? GLANCES : PUBLIC_GLANCES)[entry.type] as (
     data: unknown,
     now: number | null,
