@@ -1478,6 +1478,11 @@ select optgroup {
   outline: 2px solid var(--scene-from);
   outline-offset: 2px;
 }
+/* An open in-place editor has its own Save now, and Ctrl/⌘+S with it, so
+   the page's steps aside at any width (#1099). */
+main:has([data-inplace-editor]) [data-page-save-now] {
+  display: none;
+}
 /* On a phone the open editor is the page: the heading, the filter and the
    other rows step aside until it closes, and its back button returns to
    them. The page's heading stays for a screen reader, which still needs to

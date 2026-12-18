@@ -190,6 +190,11 @@ here.
 
 ### Fixed
 
+- **A key typed into an integration's editor is tried once you've stopped
+  typing**: it waits three seconds, where a pause of about two tried half
+  of it, and its refusal flashed up and was read out. Save now and Close
+  still try it at once. And while an editor is open, the page's own Save
+  now steps aside, so there's one, not a second that's greyed out. (#1099)
 - **The Security checklist's Signed-out visitors row says only what
   applies.** It no longer says the status page lists the apps it checks
   when no app is for everyone, and its advice names only what is: a

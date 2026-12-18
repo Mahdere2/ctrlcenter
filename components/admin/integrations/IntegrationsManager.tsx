@@ -47,6 +47,7 @@ import { Hint, NumberRow, SelectField, TextField, ToggleRow, fieldLabelClasses }
 import { reorder } from "../useReorder";
 import InPlaceEditor, { type EditorSection } from "../editor/InPlaceEditor";
 import { useItemEditor } from "../editor/useItemEditor";
+import { SECRET_SAVE_DELAY_MS } from "./delays";
 import { NOT_ADDED, type Target } from "../editor/editorMachine";
 import {
   asStored,
@@ -316,6 +317,14 @@ export default function IntegrationsManager({
     // Another service chosen, with nothing typed: still a blank form.
     untouched: (d) => JSON.stringify(integrationPayload(d)) === JSON.stringify(integrationPayload(blankIntegration(d.type))),
     validate: (d, target) => validateIntegration(d, target.kind === "new"),
+    // A key or password typed is tried against the service when it's saved,
+    // so it waits for a longer pause than the rest: a breath mid-typing
+    // tried half a key, and the refusal flashed and was read out (#1099).
+    // Close, Save now and Ctrl/⌘+S still save it at once.
+    delay: (d) => {
+      const next = integrationPayload(d);
+      return SECRET_KEYS.some((k) => typedIn(next[k]) && next[k] !== sent.current[d.id]?.[k]) ? SECRET_SAVE_DELAY_MS : undefined;
+    },
     save: async (id, d, opts) => {
       let next = integrationPayload(d);
       const field = SECRET_KEYS.find((k) => typedIn(next[k]) && next[k] !== sent.current[id]?.[k]);

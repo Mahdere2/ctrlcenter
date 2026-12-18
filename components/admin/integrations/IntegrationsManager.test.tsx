@@ -12,6 +12,14 @@ vi.mock("@/components/PrefsProvider", async (original) => ({
 }));
 // The logo decodes its image after mount, which jsdom can't.
 vi.mock("@/components/Icon", () => ({ default: () => null }));
+// A typed key waits 3 s in the app (#1099); here, as long as the rest, but
+// for the test that it waits longer.
+let secretDelay = 600;
+vi.mock("./delays", () => ({
+  get SECRET_SAVE_DELAY_MS() {
+    return secretDelay;
+  },
+}));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -311,6 +319,29 @@ describe("Integrations: configuring (#586)", () => {
     await user.clear(key);
     await waitFor(() => expect(saves).toHaveLength(2), { timeout: 2000 });
     expect(saves[1].upsert![0].apiKey).toBe(SECRET_PLACEHOLDER);
+  });
+
+  // #1099: a breath mid-typing tried half a key, and its refusal flashed
+  // and was read out. A typed key waits for a longer pause than the rest.
+  it("waits longer before trying a typed key than before saving the rest", async () => {
+    secretDelay = 1_500;
+    try {
+      const user = userEvent.setup();
+      mount();
+      await user.click(screen.getByRole("button", { name: "Configure NAS" }));
+      const editor = editorOf("Configure NAS");
+      await user.type(within(editor).getByLabelText<HTMLInputElement>(/^API key/), "new-key");
+      await new Promise((r) => setTimeout(r, 900));
+      expect(saves).toEqual([]);
+      await waitFor(() => expect(saves).toHaveLength(1), { timeout: 2000 });
+      expect(saves[0].upsert![0]).toMatchObject({ id: "nas", apiKey: "new-key" });
+      // Once it's saved, a rename waits only the usual pause.
+      const name = within(editor).getByLabelText<HTMLInputElement>(/^Name/);
+      await user.type(name, "!");
+      await waitFor(() => expect(saves).toHaveLength(2), { timeout: 1200 });
+    } finally {
+      secretDelay = 600;
+    }
   });
 
   // #975: a new key saved at once beside "✗ Invalid API key", so a typo took

@@ -205,8 +205,10 @@ export function Integrations() {
           its row: its connection, the alerts it can send, and whether
           actions are allowed. Changes there save as you make them, and a
           stored key or password is never shown again: leave the field blank
-          to keep it, or type to replace it. A new one the service turns
-          down isn&apos;t saved: the one before stays in use, and the form
+          to keep it, or type to replace it. A new one is tried against the
+          service once you&apos;ve stopped typing for a few seconds, or at
+          once with <strong>Save now</strong> or <strong>Close</strong>. One
+          the service turns down isn&apos;t saved: the one before stays in use, and the form
           says so, with <strong>Put back the key before</strong> and{" "}
           <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
           narrows the cards to the red and amber ones. The cards start

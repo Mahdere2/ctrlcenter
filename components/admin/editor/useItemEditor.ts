@@ -44,6 +44,10 @@ export type ItemEditorOptions<D> = {
   untouched?: (draft: D) => boolean;
   // Why a draft can't be stored, or null.
   validate: (draft: D, target: Target) => string | null;
+  // How long an existing item's draft waits after the last change before
+  // it's saved, when not SAVE_DELAY_MS: a changed key is tried against its
+  // service, so a pause mid-typing mustn't try half of it (#1099).
+  delay?: (draft: D) => number | undefined;
   // Store an existing item's draft. Rejects with a message to show.
   // `leaving`: the editor is gone (the page left), so nothing can be said
   // to the admin and what can be stored is; `keepalive`: and the request
@@ -220,7 +224,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
         // Typed on while the save was out: that goes after its own pause,
         // unless a leave is waiting (the machine asks for it at once).
         if (dirty && !waiting && mounted.current && sameTarget(stateRef.current.open, target)) {
-          timer.current = setTimeout(() => saveNowRef.current(), SAVE_DELAY_MS);
+          timer.current = setTimeout(() => saveNowRef.current(), (now && opts.current.delay?.(now)) ?? SAVE_DELAY_MS);
         }
       },
       (e: unknown) => {
@@ -233,7 +237,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
         settle({ type: "saveFailed", message: e instanceof Error ? e.message : "try again", dirty });
         if (dirty && !waiting && mounted.current && sameTarget(stateRef.current.open, target)) {
           if (timer.current) clearTimeout(timer.current);
-          timer.current = setTimeout(() => saveNowRef.current(), SAVE_DELAY_MS);
+          timer.current = setTimeout(() => saveNowRef.current(), (now && opts.current.delay?.(now)) ?? SAVE_DELAY_MS);
         }
       }
     );
@@ -262,7 +266,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       dispatch({ type: "edited", dirty, invalid });
       if (timer.current) clearTimeout(timer.current);
       if (st.open.kind === "item" && dirty && !invalid) {
-        timer.current = setTimeout(() => saveNowRef.current(), SAVE_DELAY_MS);
+        timer.current = setTimeout(() => saveNowRef.current(), opts.current.delay?.(next) ?? SAVE_DELAY_MS);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

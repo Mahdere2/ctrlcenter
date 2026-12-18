@@ -65,8 +65,11 @@ export default function AdminPageFrame({
         {save && (
           <div className="flex items-center gap-3">
             <SaveStatus status={save.status} error={save.error} />
+            {/* Steps aside while an in-place editor is open, which has its
+                own (globals.css): two Save nows, one disabled, read as a
+                fault (#1099). */}
             {saveNow && (
-              <button type="button" onClick={saveNow} disabled={!save.canSaveNow} className={buttonClasses("ghost", "sm")}>
+              <button type="button" data-page-save-now onClick={saveNow} disabled={!save.canSaveNow} className={buttonClasses("ghost", "sm")}>
                 Save now
               </button>
             )}
