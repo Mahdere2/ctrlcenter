@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchWithReauth, registerReauthPrompt, requestReauth } from "./reauth";
+import { fetchConfirming, fetchWithReauth, registerReauthPrompt, requestReauth } from "./reauth";
 
 // fetchWithReauth: a 403 asking for a confirmation, and a 401 from a session
 // that ended (#399), both go through the dialog and retry once.
@@ -90,5 +90,39 @@ describe("two dialogs on a page (#546)", () => {
     dropSecond();
     await requestReauth();
     expect(first).toHaveBeenCalledTimes(1);
+  });
+});
+
+// fetchConfirming: a check (Test connection, Connect a service, an API
+// widget's Test) confirms it's them where it would send a stored secret
+// somewhere new, and says an ended session in its own words.
+describe("fetchConfirming", () => {
+  afterEach(() => {
+    registerReauthPrompt(null);
+    vi.unstubAllGlobals();
+  });
+
+  it("confirms on a 403 asking for it, and sends the request again", async () => {
+    const prompt = vi.fn(async () => true);
+    registerReauthPrompt(prompt);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ reauthRequired: true }, { status: 403 }))
+      .mockResolvedValueOnce(Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    const init = { method: "POST", body: "{}" };
+    expect((await fetchConfirming("/api/monitor/test", init)).status).toBe(200);
+    expect(prompt).toHaveBeenCalledWith(false, "confirm", {});
+    expect(fetchMock.mock.calls[1]).toEqual(["/api/monitor/test", init]);
+  });
+
+  it("hands back a 401 as it came, with no dialog", async () => {
+    const prompt = vi.fn(async () => true);
+    registerReauthPrompt(prompt);
+    const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({ error: "Unauthorized" }, { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect((await fetchConfirming("/api/monitor/test")).status).toBe(401);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

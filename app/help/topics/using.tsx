@@ -565,7 +565,9 @@ export function YourAccount() {
           Some changes ask for your password again, and the authenticator
           code when the second factor is on: changing the password, turning
           two-factor authentication on or off, editing an integration&apos;s
-          address or credentials or turning its actions on, exporting with
+          address or credentials or turning its actions on, testing a saved
+          key, password or header at an address other than its own,
+          exporting with
           secrets, restoring a backup, and the destructive dashboard
           actions. Signing in counts for ten minutes; after that a{" "}
           <strong>Confirm it&apos;s you</strong> dialog asks once. If your

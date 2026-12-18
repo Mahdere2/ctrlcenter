@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
+import { fetchConfirming } from "@/components/admin/reauth";
 
 // The shared "test/probe" button behind the admin's connection checks (#213):
 // CalendarTest, FeedTest, AlertTest, and IntegrationTest all POST a probe
@@ -54,7 +55,7 @@ export default function TestConnectionButton<T>({
     setResult(null);
     setError(null);
     try {
-      const res = await fetch(endpoint, {
+      const res = await fetchConfirming(endpoint, {
         method: "POST",
         ...(body === undefined
           ? {}

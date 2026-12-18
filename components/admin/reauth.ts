@@ -67,6 +67,14 @@ export async function fetchWithReauth(input: RequestInfo | URL, init?: RequestIn
     if (!ok) return res;
     return fetch(input, init);
   }
+  return confirmIfAsked(res, input, init);
+}
+
+// A request's answer, or, where it asked for a recent confirmation (403
+// reauthRequired), the answer once the admin has confirmed it's them and
+// it's been sent again. An ended session (401) is left to the caller: a
+// check says so in its own words, where a save offers to sign in again.
+export async function confirmIfAsked(res: Response, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (res.status !== 403) return res;
   const body = (await res
     .clone()
@@ -80,4 +88,10 @@ export async function fetchWithReauth(input: RequestInfo | URL, init?: RequestIn
   });
   if (!ok) return res;
   return fetch(input, init);
+}
+
+// fetch, confirming it's them where the answer asks (confirmIfAsked), and
+// leaving an ended session to the caller: for a check that says so itself.
+export async function fetchConfirming(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return confirmIfAsked(await fetch(input, init), input, init);
 }

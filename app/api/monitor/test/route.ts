@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { SECRET_PLACEHOLDER } from "@/lib/schema";
 import { z } from "zod";
 import { isAdminRequest } from "@/lib/api-auth";
+import { requireRecentAuth } from "@/lib/reauth";
 import { SERVICE_IDS, SERVICES } from "@/lib/services/registry";
 import { getSiteConfig } from "@/lib/config";
 import { resolveIntegration } from "@/lib/services/resolve";
@@ -45,7 +46,18 @@ export async function POST(request: NextRequest) {
   const saved = (await getSiteConfig()).integrations.find(
     (i) => i.id === integration && i.type === service
   );
+  const atSaved = saved !== undefined && isSavedUrl(fields.url, saved.url);
   // A placeholder in the form stands for the stored credential (#382).
+  // Sent anywhere but where it's saved, it's a stored key re-pointed, as a
+  // save changing the address is (#366): that asks for a recent
+  // confirmation first, or a session alone could have the key sent to an
+  // address of its choosing. A key typed in the form, or the saved
+  // address, needs none.
+  const storedSent = saved !== undefined && (fields.password === SECRET_PLACEHOLDER || fields.apiKey === SECRET_PLACEHOLDER);
+  if (storedSent && !atSaved) {
+    const recent = await requireRecentAuth(request);
+    if (!recent.ok) return recent.response;
+  }
   const creds = {
     password: fields.password === SECRET_PLACEHOLDER ? (saved?.password ?? "") : fields.password,
     apiKey: fields.apiKey === SECRET_PLACEHOLDER ? (saved?.apiKey ?? "") : fields.apiKey,
@@ -54,9 +66,6 @@ export async function POST(request: NextRequest) {
     SERVICES[service].probe(
       resolveIntegration({ ...fields, ...creds, id: integration, type: service })
     );
-  const result =
-    saved && isSavedUrl(fields.url, saved.url)
-      ? await run()
-      : await withoutEnvSecrets(run);
+  const result = atSaved ? await run() : await withoutEnvSecrets(run);
   return NextResponse.json(result);
 }

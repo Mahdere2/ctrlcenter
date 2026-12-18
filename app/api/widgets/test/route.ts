@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { restoreWidgets } from "@/lib/config";
 import { z } from "zod";
 import { isAdminRequest } from "@/lib/api-auth";
+import { requireRecentAuth } from "@/lib/reauth";
 import { getSiteConfig } from "@/lib/config";
 import { buildApiView, fetchApiJson } from "@/lib/api-widget";
 import { ServiceError } from "@/lib/services/http";
 import { isSavedUrl, withoutEnvSecrets } from "@/lib/secrets";
-import { widgetInstanceSchema, type InstanceOf } from "@/lib/schema";
+import { SECRET_PLACEHOLDER, widgetInstanceSchema, type InstanceOf } from "@/lib/schema";
 
 // Admin-only "Test" for an API widget (#302): fetch the endpoint with the
 // values in the form (before saving) and answer with the raw response
@@ -41,6 +42,15 @@ export async function POST(request: NextRequest) {
   // A placeholder in the form stands for the stored header value (#382).
   const w = saved ? restoreWidgets([parsed.data.widget], [saved])[0] : parsed.data.widget;
   if (w.type !== "api") return NextResponse.json({ error: "Bad request" }, { status: 400 });
+  // A stored value sent to another address is a stored secret re-pointed,
+  // as a save changing the address is (#378): it asks for a recent
+  // confirmation first, or a session alone could have it sent where it
+  // chose. Typed values, or the saved address, need none.
+  const storedSent = saved?.type === "api" && JSON.stringify(parsed.data.widget).includes(SECRET_PLACEHOLDER);
+  if (storedSent && !isSavedUrl(w.url, saved.url)) {
+    const recent = await requireRecentAuth(request);
+    if (!recent.ok) return recent.response;
+  }
   const own = saved?.type === "api" && isSavedRequest(w, saved);
   try {
     const data = await (own ? fetchApiJson(w) : withoutEnvSecrets(() => fetchApiJson(w)));

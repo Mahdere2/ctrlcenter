@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
-import { useScratchConfig, request, adminSession } from "@/lib/testing/routes";
-import { newInstance } from "@/lib/schema";
+import { useScratchConfig, request, adminSession, staleSession } from "@/lib/testing/routes";
+import { newInstance, SECRET_PLACEHOLDER } from "@/lib/schema";
 
 // An API widget's "Test" (#302): header references only reach the widget's
 // own saved URL, and the answer carries the raw response beside the view.
@@ -14,13 +14,22 @@ const saved = {
   fields: [{ label: "Users", path: "$.users", unit: "" }],
 };
 
+// One whose header holds its secret itself, which the admin's form shows
+// as a placeholder.
+const stored = {
+  ...newInstance("api", "api-2"),
+  url: "http://saved.lan/other",
+  headers: [{ name: "Authorization", value: "Bearer stored-secret" }],
+  fields: [{ label: "Users", path: "$.users", unit: "" }],
+};
+
 beforeAll(async () => {
   await useScratchConfig();
   vi.stubEnv("ADMIN_PASSWORD", "pw");
   route = await import("./route");
   session = await adminSession();
   const { replaceWidgets } = await import("@/lib/config");
-  await replaceWidgets([saved]);
+  await replaceWidgets([saved, stored]);
 });
 
 const test = (widget: unknown, auth = true) =>
@@ -82,5 +91,42 @@ describe("POST /api/widgets/test", () => {
     expect(out.ok).toBe(false);
     expect(out.raw).toContain("other");
     expect(out.error).toBeTruthy();
+  });
+
+  // A stored header value sent to another address is a secret re-pointed:
+  // a session alone can't have it sent there without confirming who it is
+  // (#378), as a save can't.
+  describe("a stored header sent somewhere new", () => {
+    const asForm = (url: string) => ({ ...stored, url, headers: [{ name: "Authorization", value: SECRET_PLACEHOLDER }] });
+    const as = (widget: unknown, who: string) => route.POST(request("/api/widgets/test", { method: "POST", body: { widget }, session: who }));
+
+    it("asks a session that hasn't confirmed lately, and sends nothing", async () => {
+      const stale = await adminSession();
+      await staleSession(stale);
+      const sent = stubFetch();
+      const res = await as(asForm("http://elsewhere.example/x"), stale);
+      expect(res.status).toBe(403);
+      expect((await res.json()).reauthRequired).toBe(true);
+      expect(sent).toEqual([]);
+    });
+
+    it("sends it once the session has confirmed, and to its own address without asking", async () => {
+      let sent = stubFetch();
+      expect((await as(asForm("http://elsewhere.example/x"), session)).status).toBe(200);
+      expect(sent).toEqual(["Bearer stored-secret"]);
+      const stale = await adminSession();
+      await staleSession(stale);
+      sent = stubFetch();
+      expect((await as(asForm("http://saved.lan/other"), stale)).status).toBe(200);
+      expect(sent).toEqual(["Bearer stored-secret"]);
+    });
+
+    it("doesn't ask for a header typed in the form", async () => {
+      const stale = await adminSession();
+      await staleSession(stale);
+      const sent = stubFetch();
+      expect((await as({ ...stored, url: "http://elsewhere.example/x", headers: [{ name: "Authorization", value: "Bearer typed" }] }, stale)).status).toBe(200);
+      expect(sent).toEqual(["Bearer typed"]);
+    });
   });
 });

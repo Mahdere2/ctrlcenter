@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
-import { useScratchConfig, request, adminSession } from "@/lib/testing/routes";
-import { integrationSchema } from "@/lib/schema";
+import { useScratchConfig, request, adminSession, staleSession } from "@/lib/testing/routes";
+import { integrationSchema, SECRET_PLACEHOLDER } from "@/lib/schema";
 
 // "Test connection" (#300): env references and the legacy variable only reach
 // the saved URL of the integration being edited.
@@ -15,6 +15,7 @@ beforeAll(async () => {
   const { replaceIntegrations } = await import("@/lib/config");
   await replaceIntegrations([
     integrationSchema.parse({ id: "sonarr", type: "sonarr", url: "http://saved.lan:8989", apiKey: "${S_KEY}" }),
+    integrationSchema.parse({ id: "radarr", type: "radarr", url: "http://saved.lan:7878", apiKey: "stored-radarr-key" }),
   ]);
 });
 
@@ -51,5 +52,41 @@ describe("POST /api/monitor/test", () => {
     keys = stubFetch();
     await probe({ integration: "new-one", url: "http://saved.lan:8989", apiKey: "${S_KEY}" });
     expect(keys[0]).toBe("");
+  });
+
+  // A stored key, the form's placeholder, sent to an address it isn't
+  // saved for is a key re-pointed: a session alone can't have it sent
+  // there without confirming who it is (#366), as a save can't.
+  describe("a stored key sent somewhere new", () => {
+    const radarr = (url: string, apiKey: string, as = session) =>
+      route.POST(request("/api/monitor/test", { method: "POST", body: { service: "radarr", integration: "radarr", url, apiKey }, session: as }));
+
+    it("asks a session that hasn't confirmed lately, and sends nothing", async () => {
+      const stale = await adminSession();
+      await staleSession(stale);
+      const keys = stubFetch();
+      const res = await radarr("http://elsewhere.example", SECRET_PLACEHOLDER, stale);
+      expect(res.status).toBe(403);
+      expect((await res.json()).reauthRequired).toBe(true);
+      expect(keys).toEqual([]);
+    });
+
+    it("sends it once the session has confirmed", async () => {
+      const seen: string[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (u: RequestInfo | URL, init?: RequestInit) => {
+        seen.push(`${String(u).split("/api")[0]} ${new Headers(init?.headers).get("X-Api-Key")}`);
+        return Response.json({ version: "5.0" });
+      }));
+      expect((await radarr("http://elsewhere.example", SECRET_PLACEHOLDER)).status).toBe(200);
+      expect(seen).toEqual(["http://elsewhere.example stored-radarr-key"]);
+    });
+
+    it("doesn't ask for its own saved address, or for a key typed in the form", async () => {
+      const stale = await adminSession();
+      await staleSession(stale);
+      stubFetch();
+      expect((await radarr("http://saved.lan:7878/", SECRET_PLACEHOLDER, stale)).status).toBe(200);
+      expect((await radarr("http://elsewhere.example", "typed-key", stale)).status).toBe(200);
+    });
   });
 });

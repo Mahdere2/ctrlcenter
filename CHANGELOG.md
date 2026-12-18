@@ -190,6 +190,13 @@ here.
 
 ### Fixed
 
+- **A saved key is tested at a new address only once you've confirmed
+  it's you**, as saving one there already asked. Testing an integration's
+  connection, or an API card's request, with the key, password or header
+  left as saved (shown as dots) at an address other than its own sent the
+  saved secret there on a signed-in session alone; it now asks **Confirm
+  it's you** first. A key you type in yourself, or the address it's saved
+  for, is tested without asking. (#1158)
 - **Larger tap targets on a phone**: Upcoming's View calendar, each of a
   feed's headlines and each bookmark are a finger's 44px, where they were
   16, 20 and 32. A larger screen is unchanged. (#819)

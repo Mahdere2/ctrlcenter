@@ -25,6 +25,7 @@ import {
   controlClasses,
 } from "../../ui";
 import type { InstanceEditorProps } from "./index";
+import { fetchConfirming } from "@/components/admin/reauth";
 
 type Api = InstanceOf<"api">;
 type Field = Api["fields"][number];
@@ -297,7 +298,7 @@ function ApiTest({ widget }: { widget: Api }) {
   const run = async () => {
     setBusy(true);
     try {
-      const res = await fetch("/api/widgets/test", {
+      const res = await fetchConfirming("/api/widgets/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ widget }),

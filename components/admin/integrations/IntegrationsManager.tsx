@@ -65,6 +65,7 @@ import {
   validateIntegration,
   type IntegrationDraft,
 } from "./integrationDraft";
+import { fetchConfirming } from "@/components/admin/reauth";
 
 // The Integrations page (#586): every connected service live, as a grid of
 // cards, and how each is connected, in the editor a card opens under its own
@@ -135,7 +136,7 @@ const secretWord = (type: ServiceId, field: SecretKey) => (field === "apiKey" ? 
 type SignIn = { answer: "taken" } | { answer: "refused"; error: string } | { answer: "unreachable" } | null;
 async function askSignIn(i: Integration): Promise<SignIn> {
   try {
-    const res = await fetch("/api/monitor/test", {
+    const res = await fetchConfirming("/api/monitor/test", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -181,7 +182,7 @@ export type FoundConnection = { type: ServiceId; url: string; name: string };
 async function connectionProblem(d: IntegrationDraft): Promise<string | null> {
   let res: Response;
   try {
-    res = await fetch("/api/monitor/test", {
+    res = await fetchConfirming("/api/monitor/test", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
