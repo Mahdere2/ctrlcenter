@@ -96,6 +96,10 @@ jobs:
         working-directory: site
       - run: npm run build
         working-directory: site
+      # As in the smoke job: Microsoft's package source isn't needed here.
+      - run: sudo find /etc/apt/sources.list.d -iname '*microsoft*' -print -delete
+      - run: npx playwright-core install --with-deps chromium
+      - run: node site/scripts/smoke.mjs
 
   # The workflows themselves, checked by zizmor: actions pinned to a commit,
   # each token given no more than it needs, no untrusted input expanded in a

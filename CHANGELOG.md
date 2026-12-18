@@ -204,6 +204,9 @@ here.
   when no app is for everyone, and its advice names only what is: a
   board's setting alone when only a board is open, not Select on Apps or
   Bookmarks. It's shorter on a phone too. (#1101)
+- **The documentation search button has a consistent accessible name.**
+  Its keyboard shortcut stays visible on desktop without becoming part
+  of the button label. (#887) Thanks, @suirindo.
 - **Larger tap targets on a phone**: Upcoming's View calendar, each of a
   feed's headlines and each bookmark are a finger's 44px, where they were
   16, 20 and 32. A larger screen is unchanged. (#819)
