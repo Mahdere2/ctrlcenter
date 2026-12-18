@@ -6,7 +6,8 @@ import type { InstanceEditorProps } from "./index";
 
 // An integration tile's fields in its editor (Admin → Boards & widgets) (#301): which
 // integration, and who sees it. The tile is the one the Monitor shows; a
-// tile for everyone shows only counts and states.
+// tile for everyone shows only counts and states, and one for members the
+// same, but what a media server plays (#1165).
 export default function IntegrationTileSettings({ w, onChange, integrations }: InstanceEditorProps<"integration">) {
   const tile: InstanceOf<"integration"> = w;
   const chosen = integrations.find((i) => i.id === tile.integration);
@@ -30,19 +31,24 @@ export default function IntegrationTileSettings({ w, onChange, integrations }: I
         <SelectField
           label="Who sees it"
           value={tile.visibility}
-          onChange={(e) => onChange({ visibility: e.target.value === "public" ? "public" : "admin" })}
+          onChange={(e) => onChange({ visibility: e.target.value === "public" || e.target.value === "members" ? e.target.value : "admin" })}
         >
-          <option value="admin">Only me</option>
+          <option value="admin">Admins only</option>
+          <option value="members">Members</option>
           <option value="public">Everyone</option>
         </SelectField>
       </div>
       <Hint>
         {tile.visibility === "public"
           ? "Everyone sees a reduced tile: counts and states only — no names, titles, hosts or errors."
-          : // A lighter one has no page: its tile leads to the service (#916).
-            chosen?.lite
-            ? `Only you, signed in, see this tile; it opens ${chosen.label} itself.`
-            : "Only you, signed in, see this tile; it opens the integration's page."}
+          : tile.visibility === "members"
+            ? chosen?.plays
+              ? "Anyone signed in sees what's playing and how many streams, but not who's watching, the server's name or errors."
+              : "Anyone signed in sees a reduced tile: counts and states only — no names, titles, hosts or errors."
+            : // A lighter one has no page: its tile leads to the service (#916).
+              chosen?.lite
+              ? `Only admins, signed in, see this tile; it opens ${chosen.label} itself.`
+              : "Only admins, signed in, see this tile; it opens the integration's page."}
         {integrations.length === 0 && " Set up an integration under Admin → Integrations first."}
       </Hint>
     </>

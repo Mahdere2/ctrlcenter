@@ -1080,7 +1080,7 @@ export default function IntegrationsManager({
                   />
                 ))}
                 <Hint>
-                  The same live tile as its card here, at the end of the board. Only you see it unless its tile is set to everyone; that, and its
+                  The same live tile as its card here, at the end of the board. Only admins see it unless its tile is set to members or everyone; that, and its
                   width and place, are on{" "}
                   <Link href="/admin/boards" className="underline underline-offset-2 hover:text-ink-80">
                     Boards &amp; widgets

@@ -538,7 +538,8 @@ export function Boards() {
         </P>
         <P>
           A kiosk is signed out, so an integration tile or an API card set
-          to <strong>Only me</strong> isn&apos;t on it. With{" "}
+          to <strong>Admins only</strong>, or a tile set to{" "}
+          <strong>Members</strong>, isn&apos;t on it. With{" "}
           <strong>Ambient</strong> chosen, the board&apos;s settings list
           what it shows of this board and what it leaves out, each with why,
           and <strong>See the ambient view</strong> opens it.

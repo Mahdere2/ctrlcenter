@@ -8,9 +8,10 @@ const { getMonitorSnapshot } = vi.hoisted(() => ({ getMonitorSnapshot: vi.fn() }
 vi.mock("../monitor", () => ({ getMonitorSnapshot }));
 
 import { PUBLIC_GLANCES, GLANCES, tileContent } from "@/components/monitor/glances";
-import { integrationTiles, shownToGuests } from "./integration-tiles";
+import { integrationTiles, shownToGuests, tileShownTo } from "./integration-tiles";
 import { integrationSchema, newInstance, type InstanceOf } from "../schema";
 import { LITE_IDS, SERVICE_IDS, type ServiceId } from "../services/ids";
+import type { MonitorEntry } from "../monitor";
 
 const NOW = Date.UTC(2026, 9, 10, 12);
 const L = (what: string) => `LEAK-${what}`;
@@ -232,10 +233,56 @@ describe("public views", () => {
   });
 });
 
+// #1165: a tile for anyone signed in shows what a media server plays and how
+// many streams, but not who watches, the server's name or an error.
+describe("members' views", () => {
+  const entry = (type: ServiceId, data: unknown, error: string | null = null) => ({
+    id: type,
+    type,
+    label: "x",
+    configured: true,
+    enabled: true,
+    urlSet: true,
+    actionsAllowed: false,
+    data,
+    error,
+    at: error ? null : NOW,
+  }) as MonitorEntry;
+
+  it.each(["plex", "jellyfin", "tautulli"] as const)("%s shows the titles playing, and no one watching them", (type) => {
+    const view = JSON.stringify(tileContent(entry(type, SNAPSHOTS[type]), NOW, "member"));
+    expect(view).toContain("LEAK-title");
+    expect(view.replaceAll("LEAK-title", "")).not.toContain("LEAK");
+  });
+
+  it.each(SERVICE_IDS.filter((t) => !["plex", "jellyfin", "tautulli"].includes(t)))("%s shows what the public sees", (type) => {
+    expect(tileContent(entry(type, SNAPSHOTS[type]), NOW, "member")).toEqual(tileContent(entry(type, SNAPSHOTS[type]), NOW, "public"));
+  });
+
+  it("counts the streams, and says how many more than the titles it shows", () => {
+    const sessions = ["A", "B", "C"].map((title) => ({ title, user: L("user"), playback: "direct", paused: false, progress: 1, player: "p", remote: false }));
+    const view = tileContent(entry("plex", { ...(SNAPSHOTS.plex as object), streamCount: 3, transcodeCount: 0, sessions }), NOW, "member");
+    expect(view).toMatchObject({ center: "3", caption: "streams", lines: ["A", "B", "and 1 more"] });
+    expect(tileContent(entry("plex", { ...(SNAPSHOTS.plex as object), streamCount: 0, transcodeCount: 0, sessions: [] }), NOW, "member").lines).toEqual([
+      "Nothing playing",
+    ]);
+  });
+
+  // The review of #1165: Tautulli counts streams it can list none of.
+  it("says how many are active when it has no title to show, not \"and 2 more\" alone", () => {
+    const view = tileContent(entry("tautulli", { streamCount: 2, transcodeCount: 0, totalBandwidthKbps: 0, sessions: [] }), NOW, "member");
+    expect(view.lines).toEqual(["2 streams active"]);
+  });
+
+  it("an offline tile tells members nothing about why", () => {
+    expect(JSON.stringify(tileContent(entry("plex", null, L("http://10.0.0.5 refused")), NOW, "member"))).not.toContain("LEAK");
+  });
+});
+
 describe("integrationTiles", () => {
   const sonarr = integrationSchema.parse({ id: "sonarr", type: "sonarr", url: "http://s", apiKey: "k" });
   const qbit = integrationSchema.parse({ id: "qb", type: "qbittorrent", url: "http://q" });
-  const tile = (id: string, integration: string, visibility: "admin" | "public"): InstanceOf<"integration"> => ({
+  const tile = (id: string, integration: string, visibility: "admin" | "members" | "public"): InstanceOf<"integration"> => ({
     ...newInstance("integration", id),
     integration,
     visibility,
@@ -258,7 +305,7 @@ describe("integrationTiles", () => {
     const out = await integrationTiles(
       [tile("pub", "sonarr", "public"), tile("priv", "qb", "admin")],
       [sonarr, qbit],
-      { isAdmin: false, now: NOW }
+      { who: "visitor", now: NOW }
     );
     expect(Object.keys(out)).toEqual(["pub"]);
     expect(out.pub.href).toBeUndefined();
@@ -272,7 +319,7 @@ describe("integrationTiles", () => {
     const out = await integrationTiles(
       [tile("pub", "sonarr", "public"), tile("priv", "qb", "admin")],
       [sonarr, qbit],
-      { isAdmin: true, now: NOW }
+      { who: "admin", now: NOW }
     );
     expect(out.priv).toMatchObject({ label: "qBittorrent", href: "/admin/integrations/qb", state: "live" });
     expect(JSON.stringify(out.priv)).toContain("LEAK");
@@ -284,20 +331,20 @@ describe("integrationTiles", () => {
   it("marks a signed-in tile whose trouble is all amber, and leaves a public one as it was", async () => {
     const warning = { upcoming: [], recent: [], health: [{ type: "warning", message: L("Indexer Nyaa is unavailable") }] };
     getMonitorSnapshot.mockImplementation(async (list: (typeof sonarr)[]) => list.map((i) => ({ ...entry(i), data: warning })));
-    const out = await integrationTiles([tile("pub", "sonarr", "public"), tile("priv", "sonarr", "admin")], [sonarr], { isAdmin: true, now: NOW });
+    const out = await integrationTiles([tile("pub", "sonarr", "public"), tile("priv", "sonarr", "admin")], [sonarr], { who: "admin", now: NOW });
     expect(out.pub.warn).toBeUndefined();
     expect(out.pub.lines).not.toContain("1 warning");
     expect(JSON.stringify(out.pub)).not.toContain("LEAK");
     expect(out.priv.warn).toBe(true);
     // The fixtures' Sonarr has a health error: red, not amber.
     getMonitorSnapshot.mockImplementation(async (list: (typeof sonarr)[]) => list.map(entry));
-    const red = await integrationTiles([tile("pub", "sonarr", "public")], [sonarr], { isAdmin: false, now: NOW });
+    const red = await integrationTiles([tile("pub", "sonarr", "public")], [sonarr], { who: "visitor", now: NOW });
     expect(red.pub.warn).toBeUndefined();
   });
 
   it("skips a tile with no integration picked, or a gone one, without polling", async () => {
     const out = await integrationTiles([tile("a", "", "public"), tile("b", "gone", "public")], [sonarr], {
-      isAdmin: true,
+      who: "admin",
       now: NOW,
     });
     expect(out).toEqual({});
@@ -306,6 +353,40 @@ describe("integrationTiles", () => {
 
   it("knows which tiles a guest may receive", () => {
     expect(shownToGuests(tile("a", "s", "public"))).toBe(true);
+    expect(shownToGuests(tile("a", "s", "members"))).toBe(false);
     expect(shownToGuests(tile("a", "s", "admin"))).toBe(false);
+  });
+
+  // #1165
+  it("knows which tiles each viewer may receive", () => {
+    const seen = (who: "admin" | "member" | "visitor") =>
+      (["admin", "members", "public"] as const).filter((v) => tileShownTo(tile("a", "s", v), who));
+    expect(seen("visitor")).toEqual(["public"]);
+    expect(seen("member")).toEqual(["members", "public"]);
+    expect(seen("admin")).toEqual(["admin", "members", "public"]);
+  });
+
+  it("gives a member the members' tile without a link or an amber mark, and never polls an admin's", async () => {
+    const plex = integrationSchema.parse({ id: "plex", type: "plex", url: "http://p", token: "t" });
+    const warning = { upcoming: [], recent: [], health: [{ type: "warning", message: L("Indexer Nyaa is unavailable") }] };
+    getMonitorSnapshot.mockImplementation(async (list: (typeof sonarr)[]) =>
+      list.map((i) => ({ ...entry(i), data: i.type === "sonarr" ? warning : SNAPSHOTS[i.type] }))
+    );
+    const widgets = [tile("media", "plex", "members"), tile("arr", "sonarr", "members"), tile("priv", "qb", "admin")];
+    const out = await integrationTiles(widgets, [plex, sonarr, qbit], { who: "member", now: NOW });
+    expect(Object.keys(out)).toEqual(["media", "arr"]);
+    // The fixture's two streams with one title read.
+    expect(out.media).toMatchObject({ center: "2", caption: "streams", lines: ["LEAK-title", "and 1 more"] });
+    expect(out.media.href).toBeUndefined();
+    expect(out.arr.warn).toBeUndefined();
+    expect(JSON.stringify(out).replaceAll("LEAK-title", "")).not.toContain("LEAK");
+    expect(getMonitorSnapshot.mock.calls[0][0].map((i: { id: string }) => i.id)).toEqual(["plex", "sonarr"]);
+    // A visitor gets neither; the admin sees the members' view, with its link.
+    getMonitorSnapshot.mockClear();
+    expect(await integrationTiles(widgets.slice(0, 2), [plex, sonarr], { who: "visitor", now: NOW })).toEqual({});
+    expect(getMonitorSnapshot).not.toHaveBeenCalled();
+    const admin = await integrationTiles(widgets, [plex, sonarr, qbit], { who: "admin", now: NOW });
+    expect(admin.media).toMatchObject({ lines: ["LEAK-title", "and 1 more"], href: "/admin/integrations/plex" });
+    expect(admin.arr.warn).toBeUndefined();
   });
 });

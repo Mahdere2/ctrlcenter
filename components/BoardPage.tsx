@@ -71,11 +71,13 @@ export default async function BoardPage({
   // A member's own dashboard (#643): their start board opens at `/` in
   // place of the first, and My board is theirs alone.
   const dashboard = viewing ? null : await dashboardOf(viewer);
+  // Who's looking, for what's set for members (#1165).
+  const who = isAdmin ? "admin" : viewer ? "member" : "visitor";
   const start = dashboard?.start ?? null;
   let board: Board;
   if (mine) {
     if (!dashboard?.mine) notFound();
-    const choices = myBoardChoices(config, viewer, apps, isAdmin);
+    const choices = myBoardChoices(config, viewer, apps, who);
     board = {
       id: MY_BOARD_ID,
       name: MY_BOARD_NAME,
@@ -107,7 +109,7 @@ export default async function BoardPage({
   // gets the "Private Applications" widget when an app is shared with them
   // (#451), a guest never does. My board is never edited, so it has only
   // its rows on show, even for an admin.
-  const rows = rowsFor(resolved, config.widgets, apps, isAdmin);
+  const rows = rowsFor(resolved, config.widgets, apps, who);
   const widgets = mine ? rows.filter((w) => !w.hidden) : rows;
   const onShow = new Set(widgets.map((w) => w.id));
   const editable = isAdmin && !mine && !kiosk;
@@ -172,7 +174,7 @@ export default async function BoardPage({
           name: boardName(b),
           offered:
             b.kiosk === "ambient"
-              ? ambientOffered(rowsFor(resolveLayout(b.layout.sections, config.widgets), config.widgets, visitorApps, false), config.widgets, visitorApps)
+              ? ambientOffered(rowsFor(resolveLayout(b.layout.sections, config.widgets), config.widgets, visitorApps, "visitor"), config.widgets, visitorApps)
               : [],
         }));
 
@@ -184,6 +186,7 @@ export default async function BoardPage({
     groups: config.groups,
     widgets,
     isAdmin,
+    who,
     now,
   });
 

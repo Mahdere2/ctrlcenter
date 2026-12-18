@@ -97,13 +97,18 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           → <strong>Integration</strong> and pick the service.
         </P>
         <P>
-          A tile is yours alone by default: signed-out visitors don&apos;t get
-          it at all, and for you it opens the integration&apos;s own page, or
-          the service itself for a lighter one, which has no page.
+          A tile is for admins by default (<strong>Who sees it</strong>:{" "}
+          <strong>Admins only</strong>): nobody else gets it at all, and for
+          an admin it opens the integration&apos;s own page, or the service
+          itself for a lighter one, which has no page.
           Set it to <strong>Everyone</strong> and visitors see a reduced tile
           made only of counts and states — torrents downloading, streams
           playing, queries blocked — never a name, title, host, user or error
-          message.
+          message. Set it to <strong>Members</strong> and anyone signed in
+          sees that, but a Plex, Jellyfin or Tautulli tile also says
+          what&apos;s playing, without who&apos;s watching or the
+          server&apos;s name; signed-out visitors and a wall screen don&apos;t
+          get it. Only an admin&apos;s tile leads anywhere.
         </P>
       </>
     ),
@@ -134,9 +139,10 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           alert through your channels.
         </P>
         <P>
-          A widget is yours alone by default. Set it to{" "}
-          <strong>Everyone</strong> and visitors see the values you picked out
-          — never the URL, the headers, or the rest of the response.
+          A widget is for admins by default (<strong>Admins only</strong>).
+          Set it to <strong>Everyone</strong> and visitors see the values you
+          picked out — never the URL, the headers, or the rest of the
+          response.
         </P>
       </>
     ),

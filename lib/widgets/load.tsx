@@ -20,7 +20,7 @@ import { fetchWeather } from "../weather";
 import { collectSystemStats, type SystemStats } from "../system-stats";
 import { greetingFor, hourIn, shortDate } from "../datetime";
 import { getCalendarAuth, getSiteConfig } from "../config";
-import { integrationTiles, type IntegrationTile } from "./integration-tiles";
+import { integrationTiles, type IntegrationTile, type Who } from "./integration-tiles";
 import { getApiView, type ApiResult } from "../api-widget";
 import {
   feedUrls,
@@ -54,6 +54,9 @@ type LoadContext = {
   widgets: LayoutWidget[];
   // The admin previews every widget in the editor, hidden ones included.
   isAdmin: boolean;
+  // Who's looking, for an integration tile set to signed-in people
+  // (#1165); without it, the admin or a visitor.
+  who?: Who;
   now: Date;
 };
 
@@ -224,7 +227,7 @@ const LOADERS: Loader[] = [
 // These three are also what a kiosk's ambient view reads its numbers with
 // (lib/widgets/ambient-load.ts, #847), so it carries exactly what the board
 // would: one rule for who sees what, in one place.
-type NumbersContext = Pick<LoadContext, "settings" | "instances" | "widgets" | "isAdmin" | "now">;
+type NumbersContext = Pick<LoadContext, "settings" | "instances" | "widgets" | "isAdmin" | "who" | "now">;
 
 // Gated on the widget actually being shown (or the admin, who previews every
 // widget in the editor), so a hidden card costs no reads on a guest render.
@@ -257,7 +260,8 @@ export async function loadApiViews(ctx: NumbersContext): Promise<{ apiViews?: Re
   return { apiViews };
 }
 
-// Integration tiles (#301): admin-only ones only for the admin. The
+// Integration tiles (#301): admin-only ones only for the admin, members'
+// ones for anyone signed in (#1165). The
 // integrations' credentials come from the server-side config; the public
 // config the page renders from carries none.
 export async function loadIntegrationTiles(ctx: NumbersContext): Promise<{ integrationTiles?: Record<string, IntegrationTile> }> {
@@ -266,7 +270,7 @@ export async function loadIntegrationTiles(ctx: NumbersContext): Promise<{ integ
   const { integrations } = await getSiteConfig();
   return {
     integrationTiles: await integrationTiles(widgets, integrations, {
-      isAdmin: ctx.isAdmin,
+      who: ctx.who ?? (ctx.isAdmin ? "admin" : "visitor"),
       now: ctx.now.getTime(),
       // Built on the server, so an *arr's week is the site's (#752).
       timeZone: ctx.settings.timezone || "UTC",

@@ -272,7 +272,7 @@ export default function ApiSettings({ w, onChange }: InstanceEditorProps<"api">)
           value={api.visibility}
           onChange={(e) => onChange({ visibility: e.target.value === "public" ? "public" : "admin" })}
         >
-          <option value="admin">Only me</option>
+          <option value="admin">Admins only</option>
           <option value="public">Everyone</option>
         </SelectField>
       </div>

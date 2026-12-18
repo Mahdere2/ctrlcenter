@@ -149,7 +149,7 @@ describe("what the board's settings say it shows (#847)", () => {
     expect(out.unset).toBe("It has no calendar address yet.");
     expect(out.blank).toBe("The note is empty.");
     // A kiosk is signed out.
-    expect(out.mine).toMatch(/^Only you see it/);
+    expect(out.mine).toMatch(/^Only admins see it/);
     expect(out.apps).toMatch(/favorites pinned on the tablet stand in/);
     expect(out.status).toBe("Status checks are off, or no app is checked.");
     // Every row is in one list or the other.
@@ -164,6 +164,13 @@ describe("what the board's settings say it shows (#847)", () => {
     expect(plan.shows.map((s) => s.label)).toContain("Sonarr 4K");
     expect(plan.shows.map((s) => s.label)).not.toContain("Integration");
     expect(plan.leavesOut.find((o) => o.id === "mine")?.label).toBe("Radarr");
+  });
+
+  // #1165: a tile for members isn't on a kiosk either, and says so.
+  it("leaves out a members' tile, saying who sees it", () => {
+    const media: WidgetInstance[] = [{ ...newInstance("integration", "media"), integration: "plex", visibility: "members" as const }];
+    const plan = ambientPlan([{ id: "media", type: "integration", hidden: false }], media, instanceLabels(media), { weather: true, status: false });
+    expect(plan.leavesOut[0].why).toBe("Only members see it, and a kiosk is signed out. Set it to Everyone to show it there.");
   });
 
   // The review of #892: two tiles of one integration both read "Sonarr 4K."

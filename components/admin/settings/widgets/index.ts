@@ -35,7 +35,6 @@ export type InstanceEditorProps<T extends WidgetType> = {
   groups: Group[];
   tags: string[];
   // The integrations, for the integration tiles (#301).
-  // `lite`: a lighter integration, with no page of its own (#755).
   integrations: TileChoice[];
 };
 
@@ -83,7 +82,7 @@ export const INSTANCE_GROUPS: InstanceGroup[] = [
     type: "integration",
     title: "Integration tiles",
     intro:
-      "A service from Admin → Integrations as a tile on a board — the same one that page shows. Only you see it unless you set it to everyone, who get counts and states only.",
+      "A service from Admin → Integrations as a tile on a board — the same one that page shows. Only admins see it unless you set it to members or everyone, who get counts and states (and members what a media server plays).",
     Editor: IntegrationTileSettings,
   }),
   group({

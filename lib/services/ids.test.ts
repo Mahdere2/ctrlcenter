@@ -69,15 +69,15 @@ describe("keepNumberedNames", () => {
 });
 
 // The integrations as a tile's editor lists them, in Admin → Boards &
-// widgets and a board's edit mode alike: a board's edit mode said a
-// lighter one's tile opens its page, which it hasn't (#916).
+// widgets and a board's edit mode alike (#916, #1165).
 describe("tileChoices", () => {
-  it("says which is a lighter one", () => {
+  it("says which is a lighter one, and which tells members what's playing", () => {
     const named = (id: string, type: ServiceId, name = "") => ({ id, type, name });
-    expect(tileChoices([named("plex", "plex"), named("photos", "immich", "Photos"), named("s", "sonarr")])).toEqual([
-      { id: "plex", label: "Plex", lite: undefined },
-      { id: "photos", label: "Photos", lite: true },
-      { id: "s", label: "Sonarr", lite: undefined },
+    expect(tileChoices([named("plex", "plex"), named("tv", "tautulli", "TV"), named("photos", "immich"), named("s", "sonarr")])).toEqual([
+      { id: "plex", label: "Plex", lite: undefined, plays: true },
+      { id: "tv", label: "TV", lite: undefined, plays: true },
+      { id: "photos", label: "Immich", lite: true, plays: false },
+      { id: "s", label: "Sonarr", lite: undefined, plays: false },
     ]);
   });
 });

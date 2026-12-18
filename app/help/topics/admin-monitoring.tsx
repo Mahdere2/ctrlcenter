@@ -594,7 +594,8 @@ export function Integrations() {
           <li>
             In its settings, pick the service under{" "}
             <strong>Integration</strong>, and set <strong>Who sees it</strong>{" "}
-            to <strong>Everyone</strong> for visitors to see it too.
+            to <strong>Members</strong> for anyone signed in to see it, or{" "}
+            <strong>Everyone</strong> for visitors to see it too.
           </li>
         </ol>
         <P>
@@ -602,8 +603,13 @@ export function Integrations() {
           credentials all sit behind your sign-in. The exceptions are yours
           to make. A tile you put on a board is for admins too, unless
           you set its <strong>Who sees it</strong> to{" "}
-          <strong>Everyone</strong>, and then it shows visitors counts and
-          states, with no names, titles, hosts or errors. The{" "}
+          <strong>Members</strong> or <strong>Everyone</strong>. Set to
+          Everyone, it shows visitors counts and states, with no names,
+          titles, hosts or errors. Set to Members, it shows anyone signed in
+          the same, but a Plex, Jellyfin or Tautulli tile also says
+          what&apos;s playing, without who&apos;s watching or the
+          server&apos;s name. For anyone but an admin, neither leads
+          anywhere. The{" "}
           <strong>Media page</strong>, below, shows titles and posters to
           the people you choose.
         </P>

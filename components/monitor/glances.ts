@@ -8,7 +8,7 @@
 
 import { formatCount } from "./kit/format";
 import { devicesDown } from "@/lib/services/unifi-devices";
-import type { ServiceId } from "@/lib/services/ids";
+import { PLAYING_IDS, type ServiceId } from "@/lib/services/ids";
 import type { LiteSnapshot, ServiceSnapshotMap } from "@/lib/services/registry";
 import { LITE_IDS, type LiteServiceId } from "@/lib/services/catalog";
 import { lowerFirst } from "@/lib/services/catalog/schema";
@@ -671,7 +671,9 @@ function arrGlance(d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone
 // view here, built only from counts, ratios and states: never a hostname, a
 // file or torrent name, a title, a user or requester name, a domain, an ISP or
 // an error message. The admin glances above stay admin-only (the Monitor, and
-// board tiles left at "Only me"). lib/widgets/integration-tiles.test.ts holds
+// board tiles left at "Admins only"); a tile set to "Members" shows this
+// view too, but a media server's titles (MEMBER_GLANCES, #1165).
+// lib/widgets/integration-tiles.test.ts holds
 // every type to this with snapshots full of identifying strings.
 
 // The week of grabs and imports, over the viewer's last seven days, oldest
@@ -919,6 +921,25 @@ export const PUBLIC_GLANCES: {
   ...liteGlances(),
 };
 
+// A media server's tile for anyone signed in (#1165): what's playing and
+// how many streams, but not who watches, the server's name or version, or
+// an error.
+function memberStreams(d: { streamCount: number; transcodeCount: number; sessions: { title: string }[] }): Glance {
+  if (d.streamCount === 0) return { center: "0", caption: "streams", lines: ["Nothing playing"] };
+  const titles = d.sessions.slice(0, 2).map((s) => line(s.title));
+  const more = d.streamCount - titles.length;
+  return {
+    center: String(d.streamCount),
+    caption: "streams",
+    ring: d.transcodeCount / d.streamCount,
+    // Tautulli can count streams it lists none of: no "and 2 more" alone.
+    lines: titles.length === 0 ? [`${plural(d.streamCount, "stream")} active`] : [...titles, ...(more > 0 ? [`and ${more} more`] : [])],
+  };
+}
+
+// The members' view: the public one, but for a media server's titles.
+const MEMBER_GLANCES: typeof PUBLIC_GLANCES = { ...PUBLIC_GLANCES, ...Object.fromEntries(PLAYING_IDS.map((id) => [id, memberStreams])) };
+
 // A tile's whole content: its state and glance, ready to render. Built on
 // the server for board tiles (#301), so a board never ships the snapshot.
 // `warn`: its trouble is all amber, worth a look (#804); set by whoever
@@ -927,8 +948,9 @@ export type TileContent = Glance & { state: ServiceState; warn?: boolean };
 
 // One integration's tile for an audience: "admin" gets the Monitor's glance
 // (and an error message when it can't connect), "public" the type's public
-// view and nothing that came from the service itself when it fails.
-export function tileContent(entry: MonitorEntry, now: number | null, audience: "admin" | "public", timeZone?: string): TileContent {
+// view and nothing that came from the service itself when it fails, and
+// "member" the same but what a media server plays (#1165).
+export function tileContent(entry: MonitorEntry, now: number | null, audience: "admin" | "member" | "public", timeZone?: string): TileContent {
   const state = serviceState(entry);
   if (state === "disabled") return { state, center: "Off", caption: "", lines: ["Turned off"] };
   if (state === "unconfigured") return { state, center: "+", caption: "set up", lines: ["Not connected"] };
@@ -946,7 +968,7 @@ export function tileContent(entry: MonitorEntry, now: number | null, audience: "
       lines: [audience === "admin" ? (entry.error ?? "Can’t reach") : "Can’t reach"],
     };
   }
-  const table = (audience === "admin" ? GLANCES : PUBLIC_GLANCES)[entry.type] as (
+  const table = (audience === "admin" ? GLANCES : audience === "member" ? MEMBER_GLANCES : PUBLIC_GLANCES)[entry.type] as (
     data: unknown,
     now: number | null,
     timeZone?: string

@@ -57,13 +57,16 @@ const bookmarksContent = {
 
 // An integration tile (#301): which integration (an id from the top-level
 // `integrations`), the view (the glance tile; type-specific views can join
-// the enum later), and who sees it. Admin-only unless set to public, and a
-// public tile shows only the type's public view (counts and states).
-export const INTEGRATION_WIDGET_VISIBILITIES = ["admin", "public"] as const;
+// the enum later), and who sees it. Admin-only unless set to members or
+// public: a public tile shows only the type's public view (counts and
+// states), and a members' one (#1165) the same to anyone signed in, and
+// what a media server plays. A version that doesn't know `members` reads
+// it as admin-only.
+export const TILE_VISIBILITIES = ["admin", "members", "public"] as const;
 const integrationContent = {
   integration: z.string().max(64).catch("").default(""),
   view: z.enum(["glance"]).catch("glance").default("glance"),
-  visibility: z.enum(INTEGRATION_WIDGET_VISIBILITIES).catch("admin").default("admin"),
+  visibility: z.enum(TILE_VISIBILITIES).catch("admin").default("admin"),
 };
 
 // The generic API widget (#302): fetch a JSON endpoint on the server, map
@@ -82,6 +85,8 @@ const apiField = z.object({
   path: z.string().max(200).catch("").default(""),
   unit: z.string().max(12).catch("").default(""),
 });
+// Who sees an API widget: admins, or everyone.
+export const API_WIDGET_VISIBILITIES = ["admin", "public"] as const;
 const apiContent = {
   title: z.string().max(60).catch("").default(""),
   url: z.string().max(2000).catch("").default(""),
@@ -121,7 +126,7 @@ const apiContent = {
     .default({ path: "", label: "", value: "" }),
   // Seconds between fetches (the shared cache's TTL for this widget).
   refresh: z.number().int().min(MIN_API_REFRESH).max(MAX_API_REFRESH).catch(60).default(60),
-  visibility: z.enum(INTEGRATION_WIDGET_VISIBILITIES).catch("admin").default("admin"),
+  visibility: z.enum(API_WIDGET_VISIBILITIES).catch("admin").default("admin"),
   // Tint the headline number (stat, gauge) amber past `warn`, red past
   // `critical`, counting up ("above") or down ("below").
   thresholds: z

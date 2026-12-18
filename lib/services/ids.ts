@@ -42,6 +42,10 @@ export const SERVICE_IDS = [...FULL_SERVICE_IDS, ...LITE_IDS] as const;
 export type ServiceId = FullServiceId | LiteServiceId;
 export { LITE_IDS, type LiteServiceId };
 
+// The media servers whose board tile, set to Members, names what's playing
+// (#1165); any other type's members see its public view.
+export const PLAYING_IDS = ["plex", "jellyfin", "tautulli"] as const satisfies readonly ServiceId[];
+
 // A health condition an integration can send alerts about (#540): its id in
 // the integration's `alertOn` list, and the switch's words. `after` makes it
 // a condition about time: it alerts once it has lasted that many minutes,
@@ -753,14 +757,19 @@ export function integrationLabels(
   return out;
 }
 
-// The integrations as an integration tile's editor offers them, by name,
-// and whether each is a lighter one, whose tile opens the service itself
-// (#916). Admin → Boards & widgets and a board's own edit mode both list
-// them so.
-export type TileChoice = { id: string; label: string; lite?: boolean };
+// The integrations as an integration tile's editor offers them, by name:
+// whether it's a lighter one, whose tile opens the service itself (#916),
+// and whether its tile tells members what's playing (#1165). Admin →
+// Boards & widgets and a board's own edit mode both list them so.
+export type TileChoice = { id: string; label: string; lite?: boolean; plays?: boolean };
 export function tileChoices(integrations: readonly { id: string; type: ServiceId; name: string }[]): TileChoice[] {
   const labels = integrationLabels(integrations);
-  return integrations.map((i) => ({ id: i.id, label: labels[i.id], lite: SERVICE_META[i.type].lite }));
+  return integrations.map((i) => ({
+    id: i.id,
+    label: labels[i.id],
+    lite: SERVICE_META[i.type].lite,
+    plays: (PLAYING_IDS as readonly ServiceId[]).includes(i.type),
+  }));
 }
 
 // The list after a change (`after`), with each integration named for its

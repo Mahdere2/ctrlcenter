@@ -169,7 +169,7 @@ export function ambientPlan(
     const form = AMBIENT_FORMS[r.type];
     const empty = emptyReason(w);
     if ((w.type === "integration" || w.type === "api") && w.visibility !== "public")
-      out("Only you see it, and a kiosk is signed out. Set it to Everyone to show it there.");
+      out(`Only ${w.visibility === "members" ? "members" : "admins"} see it, and a kiosk is signed out. Set it to Everyone to show it there.`);
     else if (w.type === "apps" && w.filter.private === "only") out("Private apps aren't shown on a kiosk, which is signed out.");
     else if (empty) out(empty);
     else if (w.type === "weather" && !site.weather) out("The weather is off for the site.");

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { readPublicConfig } from "@/lib/api-auth";
 import { resolveThemePacks } from "@/lib/theme";
 import { providerName } from "@/lib/oidc";
-import { usesEnvPassword } from "@/lib/accounts";
+import { sessionNeedsTwoFactor, usesEnvPassword } from "@/lib/accounts";
 import { listTokens } from "@/lib/api-tokens";
 import AccountPage, { type AccountView } from "@/components/account/AccountPage";
 import SiteBar from "@/components/site-bar/SiteBar";
@@ -114,7 +114,14 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           }))}
           groups={[...groups].map(([id, name]) => ({ id, name }))}
           notifications={notifications}
-          widgets={account ? myBoardChoices(config, viewer, config.apps, isAdmin).map((w) => ({ id: w.id, name: labels[w.id] ?? w.id })) : []}
+          widgets={
+            account
+              ? // Held for two-factor, the boards show them what they'd show a visitor.
+                myBoardChoices(config, viewer, config.apps, isAdmin ? "admin" : viewer && !sessionNeedsTwoFactor(viewer.account, viewer.session) ? "member" : "visitor").map(
+                  (w) => ({ id: w.id, name: labels[w.id] ?? w.id })
+                )
+              : []
+          }
           theme={{
             packs: resolveThemePacks(config.themes),
             // What this visitor may change (#335); an admin, everything.

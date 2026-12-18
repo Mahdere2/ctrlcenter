@@ -23,11 +23,11 @@ const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
 
 describe("rowsFor", () => {
   it("keeps the private-only apps widget off a visitor's page, who has no private app", () => {
-    expect(ids(rowsFor(resolved, instances, [{ private: false }], false))).toEqual(["greeting", "apps"]);
+    expect(ids(rowsFor(resolved, instances, [{ private: false }], "visitor"))).toEqual(["greeting", "apps"]);
   });
 
   it("shows it to a member with a private app shared with them (#451)", () => {
-    expect(ids(rowsFor(resolved, instances, [{ private: false }, { private: true }], false))).toEqual([
+    expect(ids(rowsFor(resolved, instances, [{ private: false }, { private: true }], "member"))).toEqual([
       "greeting",
       "apps",
       "apps-private",
@@ -35,11 +35,24 @@ describe("rowsFor", () => {
   });
 
   it("still withholds it from a member with no private app shared", () => {
-    expect(ids(rowsFor(resolved, instances, [{ private: false }], false))).not.toContain("apps-private");
+    expect(ids(rowsFor(resolved, instances, [{ private: false }], "member"))).not.toContain("apps-private");
+  });
+
+  // #1165: an integration tile set to "Members".
+  it("shows a members' integration tile to anyone signed in, and not to a visitor", () => {
+    const tiles: Config["widgets"] = [
+      widgetInstanceSchema.parse({ id: "media", type: "integration", integration: "plex", visibility: "members" }),
+      widgetInstanceSchema.parse({ id: "arr", type: "integration", integration: "sonarr", visibility: "admin" }),
+      widgetInstanceSchema.parse({ id: "dns", type: "integration", integration: "adguard", visibility: "public" }),
+    ];
+    const rows = resolveLayout(tiles.map((w) => ({ widget: w.id, span: 8 })), tiles);
+    expect(ids(rowsFor(rows, tiles, [], "visitor"))).toEqual(["dns"]);
+    expect(ids(rowsFor(rows, tiles, [], "member"))).toEqual(["media", "dns"]);
+    expect(ids(rowsFor(rows, tiles, [], "admin"))).toEqual(["media", "arr", "dns"]);
   });
 
   it("drops hidden rows and admin-only widgets for everyone but an admin, who gets every row", () => {
-    expect(ids(rowsFor(resolved, instances, [{ private: true }], false))).not.toContain("health");
-    expect(ids(rowsFor(resolved, instances, [], true))).toEqual(["greeting", "apps", "apps-private", "health"]);
+    expect(ids(rowsFor(resolved, instances, [{ private: true }], "member"))).not.toContain("health");
+    expect(ids(rowsFor(resolved, instances, [], "admin"))).toEqual(["greeting", "apps", "apps-private", "health"]);
   });
 });

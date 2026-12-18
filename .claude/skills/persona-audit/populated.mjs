@@ -94,6 +94,8 @@ export function populatedConfig(base) {
     { id: "news", type: "feed", title: "Local news", urls: [sources.news.ordinary] },
     { id: "server", type: "systemStats", title: "This server" },
     { id: "sonarr-tile", type: "integration", integration: "sonarr", visibility: "public" },
+    // What's playing, for anyone signed in (#1165).
+    { id: "plex-tile", type: "integration", integration: "plex", visibility: "members" },
     {
       id: "power",
       type: "api",

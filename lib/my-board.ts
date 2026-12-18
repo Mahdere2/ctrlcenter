@@ -5,6 +5,7 @@
 // DashboardPrefs.mine), never in config.yaml. Pure.
 import { resolveLayout, toSections, type LayoutSectionRow, type LayoutWidget } from "./layout";
 import { rowsFor } from "./board-rows";
+import type { Who } from "./widgets/integration-tiles";
 import type { Board, Config } from "./schema";
 import { visibleTo, type Viewing } from "./visibility";
 
@@ -17,16 +18,17 @@ const LEADS = new Set<LayoutWidget["type"]>(["greeting", "favorites"]);
 
 // The widgets My board may hold: each one on show, for this person, on a
 // board they can open, as it is placed on the first of them (its width and
-// the rest), in the site's order.
+// the rest), in the site's order. `who`: what the boards would show them
+// (#1165); an account still held for two-factor is a visitor there.
 export function myBoardChoices(
   source: { boards: readonly Board[]; widgets: Config["widgets"] },
   viewer: Viewing | null,
   apps: readonly { private: boolean }[],
-  isAdmin: boolean
+  who: Who
 ): LayoutWidget[] {
   const seen = new Map<string, LayoutWidget>();
   for (const board of visibleTo(source.boards, viewer)) {
-    for (const w of rowsFor(resolveLayout(board.layout.sections, source.widgets), source.widgets, apps, isAdmin)) {
+    for (const w of rowsFor(resolveLayout(board.layout.sections, source.widgets), source.widgets, apps, who)) {
       if (!w.hidden && !LEADS.has(w.type) && !seen.has(w.id)) seen.set(w.id, w);
     }
   }

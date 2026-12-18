@@ -2792,7 +2792,7 @@ async function ambientPhase(run) {
       for (const words of ["Header card.", "Its events on the week's seven days", "Its headlines, large", "Dates. Its dates, under Coming up", "House rules. Its words, large, in a panel of their own", "Elsewhere. Its first six clocks", "Sonarr 4K. Its headline as a large number", "App health.", "Favorites."]) {
         if (!shows.includes(words)) failures.push(`/admin/boards: Ambient shows doesn't list "${words}"`);
       }
-      for (const words of ["Only you see it", "Apps are for pressing"]) {
+      for (const words of ["Only admins see it", "Apps are for pressing"]) {
         if (!out.includes(words)) failures.push(`/admin/boards: what Ambient leaves out doesn't say "${words}"`);
       }
       const href = await page.getByRole("link", { name: "See the ambient view" }).getAttribute("href");
@@ -3820,8 +3820,9 @@ async function phonePhase(run) {
 // admin, and nor is any poster; set to members, a visitor gets neither
 // while a member gets both; set to everyone, a visitor gets the page, with
 // no server's address, name or path in it. Each page is audited, on a
-// phone too, where its rows scroll sideways and the page doesn't. The
-// setting and the member are put back as they were.
+// phone too, where its rows scroll sideways and the page doesn't. A Plex
+// tile set to Members (#1165) is the member's and not a visitor's. The
+// setting, the tile and the member are put back as they were.
 async function mediaPhase(run) {
   const MEMBER = { id: "smoke-media", name: "Smoke Media", password: "smoke-media-password" };
   const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -3859,6 +3860,21 @@ async function mediaPhase(run) {
     if (![303, 307, 308].includes(away.status) || !/\/login\?next=%2Fmedia$/.test(away.headers.get("location") ?? "")) say(`a visitor isn't asked to sign in to /media while it's for members (HTTP ${away.status})`);
     if ((await status(found[0])) !== 404) say("a poster is there for a visitor while the page is for members");
     if ((await status(found[0], member)) !== 200) say("a poster isn't there for a member");
+    // A Plex tile for members (#1165), on the public Media board: the member
+    // gets what's playing, with nobody watching it and no server's name; a
+    // visitor, nothing of it.
+    const tile = { id: "smoke-members-tile", type: "integration", integration: "plex", view: "glance", visibility: "members" };
+    const added = await api("put", `/api/widgets/${tile.id}`, tile);
+    if (!added.ok()) say(`adding the members' tile failed: HTTP ${added.status()}`);
+    const sections = (await (await api("get", "/api/config")).json()).boards.find((b) => b.id === "media").layout.sections;
+    const placed = await api("put", "/api/boards/media/layout", { sections: [...sections, { widget: tile.id, span: 8 }] });
+    if (!placed.ok()) say(`placing the members' tile failed: HTTP ${placed.status()}`);
+    const theirs = await (await member.request.get(`${base}/b/media`)).text();
+    if (!theirs.includes("Dune: Part Two")) say("the members' Plex tile doesn't say what's playing to a member");
+    const told = ["Priya", "Jordan Lee", "plex-box", "Pixel 9"].filter((w) => theirs.includes(w));
+    if (told.length) say(`the members' Plex tile tells a member ${told.join(", ")}`);
+    const visitors = await (await fetch(`${base}/b/media`)).text();
+    if (visitors.includes(tile.id) || visitors.includes("Dune: Part Two")) say("the members' Plex tile reached a visitor");
     await member.close();
     for (const scheme of ["light", "dark"]) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
@@ -3905,11 +3921,13 @@ async function mediaPhase(run) {
     await set({ enabled: false });
     if ((await status("/media")) !== 404) say("/media is still there for a visitor once it's off");
     if ((await status(posters(open)[0])) !== 404) say("a poster is still there for a visitor once the page is off");
-    console.log("ok    /media: off, it's not there, posters neither; for members, a member's, and a visitor is asked to sign in, posters not theirs; for everyone, a visitor's too, with no server's address, name or path, and rows that scroll sideways on a phone");
+    console.log("ok    /media: off, it's not there, posters neither; for members, a member's, and a visitor is asked to sign in, posters not theirs; a members' Plex tile says what's playing to a member, without who or the server, and isn't a visitor's; for everyone, a visitor's too, with no server's address, name or path, and rows that scroll sideways on a phone");
   } catch (e) {
     failures.push(`media: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
     await api("put", "/api/settings", { media: { enabled: false, who: "members", integrations: [] } }).catch(() => {});
+    // Its rows go with it (#318).
+    await api("delete", "/api/widgets/smoke-members-tile").catch(() => {});
     await api("delete", `/api/accounts/${MEMBER.id}`).catch(() => {});
     await admin.close();
   }

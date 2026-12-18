@@ -3,11 +3,15 @@ import { render, screen } from "@testing-library/react";
 import { newInstance, type InstanceOf } from "@/lib/schema";
 import IntegrationTileSettings from "./IntegrationTileSettings";
 
-const tile = (integration: string): InstanceOf<"integration"> => ({ ...newInstance("integration", "tile-1"), integration, visibility: "admin" });
-const show = (integration: string) =>
+const tile = (integration: string, visibility: InstanceOf<"integration">["visibility"]): InstanceOf<"integration"> => ({
+  ...newInstance("integration", "tile-1"),
+  integration,
+  visibility,
+});
+const show = (integration: string, visibility: InstanceOf<"integration">["visibility"] = "admin") =>
   render(
     <IntegrationTileSettings
-      w={tile(integration)}
+      w={tile(integration, visibility)}
       label="Tile"
       onChange={() => {}}
       groups={[]}
@@ -15,6 +19,7 @@ const show = (integration: string) =>
       integrations={[
         { id: "sonarr", label: "Sonarr" },
         { id: "immich", label: "Immich", lite: true },
+        { id: "plex", label: "Plex", plays: true },
       ]}
     />
   );
@@ -24,10 +29,23 @@ const show = (integration: string) =>
 describe("an integration tile's editor", () => {
   it("says a lighter one's tile opens the service itself", () => {
     show("immich");
-    expect(screen.getByText("Only you, signed in, see this tile; it opens Immich itself.")).toBeTruthy();
+    expect(screen.getByText("Only admins, signed in, see this tile; it opens Immich itself.")).toBeTruthy();
   });
   it("says a full one's opens its page", () => {
     show("sonarr");
-    expect(screen.getByText("Only you, signed in, see this tile; it opens the integration's page.")).toBeTruthy();
+    expect(screen.getByText("Only admins, signed in, see this tile; it opens the integration's page.")).toBeTruthy();
+  });
+
+  // #1165: "Only me" read as the admin alone, though every admin sees it.
+  it("offers admins, members or everyone, and says what members see", () => {
+    show("plex", "members");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(expect.arrayContaining(["Admins only", "Members", "Everyone"]));
+    expect(
+      screen.getByText("Anyone signed in sees what's playing and how many streams, but not who's watching, the server's name or errors.")
+    ).toBeTruthy();
+  });
+  it("tells members of another kind only counts and states", () => {
+    show("sonarr", "members");
+    expect(screen.getByText("Anyone signed in sees a reduced tile: counts and states only — no names, titles, hosts or errors.")).toBeTruthy();
   });
 });

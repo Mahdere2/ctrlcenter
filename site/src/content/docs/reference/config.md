@@ -226,7 +226,7 @@ widgets:
 | `countdown` | `title`, `items` with a `label` and a `date` |
 | `worldClocks` | `title`, `items` with a `label` and a `timeZone` |
 | `systemStats` | `title`, `disks` with a `label` and a `path` |
-| `integration` | `integration` (its `id`), `visibility` (`admin` or `public`) |
+| `integration` | `integration` (its `id`), `visibility` (`admin`, `members` or `public`) |
 | `api` | `title`, `url`, `method`, `headers`, `body`, `display` (`stat`, `gauge`, `kv` or `list`), `fields`, `list`, `max`, `refresh`, `thresholds`, `alerts`, `visibility` |
 
 ## Integrations
