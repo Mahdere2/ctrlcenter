@@ -71,17 +71,25 @@ here.
   dashboards and data sources, and the alerts it's firing), Healthchecks
   (a project's checks that are up, late or down, and the ones paused),
   Gatus (its endpoints that are up, and the ones failing), Kavita (the
-  series, volumes and files in its libraries, and the space they take) and
+  series, volumes and files in its libraries, and the space they take),
   autobrr (the releases it sent on this week, its filters and IRC
-  networks, an IRC network that's down, and pushes that errored). A firing
-  alert labelled critical is red, and any other amber, as is a late check,
-  but not one that fires by design, as a Watchdog does.
+  networks, an IRC network that's down, and pushes that errored) and
+  Mealie (a household's recipes, the categories and tags they're sorted
+  by, and its users). A firing alert labelled critical is red, and any
+  other amber, as is a late check, but not one that fires by design, as a
+  Watchdog does. Mealie is the first of a new group, Household, for what a
+  home runs for its own life, which comes after Downloads wherever the
+  groups are listed.
   Nextcloud signs in as an admin with an app password, Grafana with a
   Viewer service account's token, Kavita, 0.9 or later, with an admin's
-  Auth Key, and autobrr, 1.84 or later, with a read-only API key. Connect
+  Auth Key, autobrr, 1.84 or later, with a read-only API key, and Mealie,
+  2 or later, with an API token anyone in the household can make. Connect
   them on Admin → Integrations, or bring them across from Homepage. Each
   was checked against the service itself, and its page in the
-  documentation says which version. (#1116)
+  documentation says which version. CtrlCenter now keeps up to 64
+  integrations, from 50, so one of each still leaves room for a second of
+  some, and one import may bring in as many. An older version given more
+  keeps the first 50. (#1116)
 - **Traefik, Caddy and Prometheus's node exporter, read from their
   metrics**: CtrlCenter now reads a service's Prometheus `/metrics` page,
   the way many proxies and exporters report themselves. Traefik's card
@@ -222,9 +230,10 @@ here.
 
 ### Fixed
 
-- **A 51st integration says why it can't be added**: "CtrlCenter keeps 50
-  integrations, and has them: remove one to connect another", where Connect
-  said "Too big: expected array to have <=50 items". (#1136)
+- **An integration past the limit says why it can't be added**:
+  "CtrlCenter keeps 64 integrations, and has them: remove one to connect
+  another", where Connect said "Too big: expected array to have <=50
+  items". (#1136)
 - **Open keeps the slash an app's address ends in**: a lighter
   integration's Open, led to the app for the same service, dropped it, so
   Traefik's dashboard at `/dashboard/` opened as a "404 page not found".

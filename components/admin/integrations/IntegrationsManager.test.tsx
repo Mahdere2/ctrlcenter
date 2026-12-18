@@ -867,7 +867,7 @@ describe("Integrations: connecting (#586)", () => {
     expect(within(editor).getByRole("tabpanel").className).not.toMatch(/min-h-/);
   });
 
-  it("lists services by kind, downloads last, and opens on the first not connected (#876)", async () => {
+  it("lists services by kind, the household last, and opens on the first not connected (#876)", async () => {
     const user = userEvent.setup();
     mount([integrationSchema.parse({ id: "adguard", type: "adguard", url: "http://adguard.lan" })], <IntegrationsPage snapshot={[]} />);
     const rest = within(screen.getByRole("region", { name: "Not connected yet" })).getAllByRole("button");
@@ -876,11 +876,12 @@ describe("Integrations: connecting (#586)", () => {
     const select = within(editorOf("Connect a service")).getByLabelText<HTMLSelectElement>(/^Service/);
     expect(select.value).toBe("npm");
     const groups = [...select.querySelectorAll("optgroup")];
-    expect(groups.map((g) => g.label)).toEqual(["Network", "Storage & Containers", "Smart home", "Media", "Downloads"]);
+    expect(groups.map((g) => g.label)).toEqual(["Network", "Storage & Containers", "Smart home", "Media", "Downloads", "Household"]);
     expect([...groups[2].querySelectorAll("option")].map((o) => o.value)).toEqual(["homeassistant"]);
     expect([...groups[4].querySelectorAll("option")].map((o) => o.value)).toEqual(
       expect.arrayContaining(["sonarr", "radarr", "qbittorrent", "gluetun", "prowlarr", "transmission", "deluge"])
     );
+    expect([...groups[5].querySelectorAll("option")].map((o) => o.value)).toEqual(["mealie"]);
     // The row of the rest is in the same order.
     const listed = [...select.querySelectorAll("option")].map((o) => `+ ${o.textContent}`);
     expect(rest.map((b) => b.textContent)).toEqual(listed.filter((l) => !l.includes("connected)")));
@@ -1018,8 +1019,8 @@ describe("Integrations: a key typed into a new one by hand", () => {
     return editor;
   };
 
-  // #1136: the 51st said "Couldn't add: Too big: expected array to have <=50 items".
-  it("says CtrlCenter keeps 50, when it has them", async () => {
+  // #1136: one past the limit said "Couldn't add: Too big: expected array to have <=50 items".
+  it("says how many CtrlCenter keeps, when it has them", async () => {
     const user = userEvent.setup();
     answering(() => ({ ok: true }));
     const fifty = Array.from({ length: MAX_INTEGRATIONS }, (_, i) =>

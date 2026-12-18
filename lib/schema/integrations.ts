@@ -129,7 +129,11 @@ export type ApiKeyIntegration = Pick<
   "enabled" | "url" | "apiKey" | "allowInsecureTls" | "allowActions"
 >;
 
-export const MAX_INTEGRATIONS = 50;
+// How many integrations CtrlCenter keeps: more than the services it
+// connects to (50 with Mealie, #1116), so one of each still leaves room for
+// a second of some, and as many as the Monitor's history keeps
+// (lib/monitor-history.ts).
+export const MAX_INTEGRATIONS = 64;
 
 // What adding one past the limit says, here and in the form (#1136: "Too
 // big: expected array to have <=50 items").

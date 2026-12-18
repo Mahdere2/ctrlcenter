@@ -1,0 +1,17 @@
+{
+  "service": "mealie",
+  "version": "3.33.0",
+  "image": "ghcr.io/mealie-recipes/mealie:latest",
+  "on": "container",
+  "date": "2026-12-18",
+  "untried": [],
+  "replies": {
+    "stats": {
+      "totalRecipes": 3,
+      "totalUsers": 2,
+      "totalCategories": 3,
+      "totalTags": 2,
+      "totalTools": 0
+    }
+  }
+}

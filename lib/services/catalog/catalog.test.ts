@@ -6,6 +6,8 @@ import { liteDefinitionSchema, sayRule } from "./schema";
 import { parseLitePath, parseTest } from "../lite-path";
 import { parseSelector } from "../prometheus";
 import { SERVICE_IDS, SERVICE_META, serviceOfImage, FULL_SERVICE_IDS } from "../ids";
+import { MAX_INTEGRATIONS } from "../../schema/integrations";
+import { MAX_IMPORT_INTEGRATIONS } from "../../import/types";
 
 // The integration definitions (#755): every entry in the catalogue is a
 // valid definition whose paths and tests parse, named under its own id.
@@ -26,6 +28,12 @@ describe("the catalogue of lite integrations", () => {
   it("names no type twice, and none a full integration's", () => {
     expect(new Set(SERVICE_IDS).size).toBe(SERVICE_IDS.length);
     for (const id of LITE_IDS) expect(FULL_SERVICE_IDS as readonly string[]).not.toContain(id);
+  });
+
+  it("leaves room to connect one of each, and a second of one, as the smoke does", () => {
+    expect(MAX_INTEGRATIONS).toBeGreaterThan(SERVICE_IDS.length);
+    // And one import may bring in as many as fit.
+    expect(MAX_IMPORT_INTEGRATIONS).toBe(MAX_INTEGRATIONS);
   });
 
   it("claims no image another type does", () => {

@@ -18,6 +18,8 @@ const added = list([
 describe("the Integrations page's order", () => {
   it("goes by the type's group, then the order added, until the admin moves a card", () => {
     expect(ids(orderIntegrations(added, []))).toEqual(["adguard", "npm", "truenas", "plex", "sonarr"]);
+    // The household's, added first, comes after the downloads (#1116).
+    expect(ids(orderIntegrations([...list([["mealie", "mealie"]]), ...added], []))).toEqual(["adguard", "npm", "truenas", "plex", "sonarr", "mealie"]);
   });
 
   it("follows the admin's order once there is one, whatever the groups", () => {

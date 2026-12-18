@@ -1621,6 +1621,10 @@ function liteBody(service, bare, json, now, query = new URLSearchParams()) {
       if (bare === "/api/Stats/server/stats")
         return { chapterCount: 5204, volumeCount: 1386, seriesCount: 214, totalFiles: 5311, totalSize: 196_312_448_000, totalGenres: 38, totalTags: 112, totalPeople: 905, totalReadingTime: 0 };
       return undefined;
+    case "mealie":
+      // The household's recipes, and its group's categories and tags.
+      if (bare === "/api/households/statistics") return { totalRecipes: 186, totalUsers: 4, totalCategories: 14, totalTags: 52, totalTools: 9 };
+      return undefined;
     case "prowlarr":
       if (bare === "/api/v1/system/status") return { version: "1.30.2.4939" };
       if (bare === "/api/v1/indexer") return Array.from({ length: 9 }, (_, i) => ({ id: i + 1, enable: i !== 8 }));
@@ -1783,6 +1787,7 @@ function liteService(service, req, res, bare, now) {
       gatus: true,
       kavita: h["x-api-key"] === FAKE_KEY,
       autobrr: h["x-api-token"] === FAKE_KEY,
+      mealie: h.authorization === `Bearer ${FAKE_KEY}`,
     }[service];
     if (!ok) return send(res, 401, { error: "Unauthorized" });
     const body = liteBody(service, bare, json, now, query);
@@ -1823,6 +1828,7 @@ const LITE_SERVICES = new Set([
   "gatus",
   "kavita",
   "autobrr",
+  "mealie",
 ]);
 
 // --- The server ---
@@ -2844,6 +2850,7 @@ export function fakeIntegrations(base) {
     row("gatus", "gatus", ""),
     row("kavita", "kavita", "", key),
     row("autobrr", "autobrr", "", key),
+    row("mealie", "mealie", "", key),
   ];
 }
 

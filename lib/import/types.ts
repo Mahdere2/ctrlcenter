@@ -118,10 +118,10 @@ export const IMPORTED_ICON = "imported:";
 
 // The most one import brings in of each (#657): the preview lists no more,
 // and the server takes no more. Integrations are capped by the config's own
-// MAX_INTEGRATIONS too.
+// MAX_INTEGRATIONS too, which one import may fill.
 export const MAX_IMPORT_APPS = 1000;
 export const MAX_IMPORT_BOOKMARKS = 2000;
-export const MAX_IMPORT_INTEGRATIONS = 50;
+export const MAX_IMPORT_INTEGRATIONS = 64;
 export const MAX_IMPORT_CHANNELS = 50;
 
 // The codes an imported app is up on when its source named none: a success

@@ -213,7 +213,7 @@ export function Integrations() {
           <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
           narrows the cards to the red and amber ones. The cards start
           out by kind (network, then storage and containers, then the smart
-          home, then media, then downloads);
+          home, then media, then downloads, then the household);
           drag one by the grip at the bottom left of its card to put it
           anywhere, or use <strong>Move earlier</strong> and{" "}
           <strong>Move later</strong> in its settings&apos;{" "}

@@ -83,6 +83,9 @@ const WIDGETS: Record<string, ServiceId> = {
   // Homepage's Kavita widget signs in with a password, or a key.
   kavita: "kavita",
   autobrr: "autobrr",
+  // Homepage's Mealie widget reads Mealie 1 unless it's given a version
+  // other than 1 (2, for Mealie 2 or later).
+  mealie: "mealie",
 };
 
 // Why an information widget (widgets.yaml) isn't brought in.
@@ -298,6 +301,7 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
     ...(type === "healthchecks" && w.uuid !== undefined ? ["Homepage showed one check; CtrlCenter shows every check in its project."] : []),
     // A key made for Homepage may have only the permissions its widget read.
     ...(type === "autobrr" && (key.value || key.file) ? ["Its key needs Read-only access to Application config, Releases, Filters and IRC: autobrr → Settings → API keys → Edit key."] : []),
+    ...(type === "mealie" && (w.version ?? 1) === 1 ? ["Homepage's widget read Mealie 1; CtrlCenter reads Mealie 2 or later."] : []),
     ...(type === "proxmox" && /^https:/i.test(url) ? [PROXMOX_TLS_NOTE] : []),
     ...(type === "traefik" ? ["CtrlCenter reads Traefik's metrics at this address, where Homepage read its dashboard's API: turn them on with metrics.prometheus if they aren't."] : []),
     ...(type === "caddy" ? ["CtrlCenter reads Caddy's metrics (/metrics) at this address, where Homepage read its upstreams. If that's its admin endpoint, best kept off the network, serve the metrics on a site of their own, such as :9180 { metrics }, and change the address to it."] : []),

@@ -730,6 +730,36 @@ async function autobrrSetup(name, url) {
   throw new Error("autobrr's announces weren't pushed");
 }
 
+// Mealie's admin, made as it first starts with its documented default
+// sign-in, adds a second person to its household, who makes the API token
+// as their profile's API Tokens page does: the hint says anyone in the
+// household can. The admin then adds three recipes, sorted into
+// categories and tags.
+async function mealieSetup(_, url) {
+  const signIn = async (username, password) => (await call(`${url}/api/auth/token`, { method: "POST", body: new URLSearchParams({ username, password }) })).access_token;
+  const send = (method, body, token) => ({ method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  const admin = await signIn("changeme@example.com", "MyPassword");
+  await call(`${url}/api/admin/users`, send("POST", { username: "sam", fullName: "Sam", email: "sam@example.com", password: PASS, group: "Home", household: "Family" }, admin));
+  const { token: key } = await call(`${url}/api/users/api-tokens`, send("POST", { name: "CtrlCenter" }, await signIn("sam", PASS)));
+  const organizer = async (kind, name) => {
+    const { id, slug } = await call(`${url}/api/organizers/${kind}`, send("POST", { name }, admin));
+    return { id, name, slug };
+  };
+  const [dinner, breakfast, baking] = [await organizer("categories", "Dinner"), await organizer("categories", "Breakfast"), await organizer("categories", "Baking")];
+  const [quick, vegetarian] = [await organizer("tags", "Quick"), await organizer("tags", "Vegetarian")];
+  for (const [name, category, tags] of [
+    ["Tomato soup", dinner, [quick, vegetarian]],
+    ["Pancakes", breakfast, [quick]],
+    ["Lemon cake", baking, []],
+  ]) {
+    const slug = await call(`${url}/api/recipes`, send("POST", { name }, admin));
+    await call(`${url}/api/recipes/${slug}`, send("PATCH", { recipeCategory: [category], tags }, admin));
+  }
+  // Its version ("v3.33.0") is on a page open to anyone; the statistics
+  // don't say it.
+  return { key, version: (await call(`${url}/api/app/about`)).version.replace(/^v(?=\d)/, "") };
+}
+
 // The next services on the engine, from what home labs run most (#1116).
 Object.assign(RECIPES, {
   nextcloud: {
@@ -792,6 +822,16 @@ Object.assign(RECIPES, {
     ready: "/api/healthz/liveness",
     env: { AUTOBRR__HOST: "0.0.0.0" },
     setup: autobrrSetup,
+  },
+  mealie: {
+    // Its official image, with SQLite. Its port moved from 9000, which
+    // this machine's own services may hold, to the one its documented
+    // compose file publishes.
+    image: "ghcr.io/mealie-recipes/mealie:latest",
+    port: 9925,
+    ready: "/api/app/about",
+    env: { API_PORT: "9925" },
+    setup: mealieSetup,
   },
 });
 

@@ -352,6 +352,27 @@ describe("Homepage's files (#544)", () => {
     expect(integrations[0]).not.toHaveProperty("note");
   });
 
+  it("brings in Mealie, saying when Homepage's widget read Mealie 1, which CtrlCenter doesn't (#1116)", () => {
+    const text = `
+- Kitchen:
+    - Recipes:
+        widget: { type: mealie, url: "http://mealie:9925", key: mealietoken, version: 2 }
+    - Old recipes:
+        widget: { type: mealie, url: "http://old-mealie:9925", key: oldtoken }
+    - Older recipes:
+        widget: { type: mealie, url: "http://older-mealie:9925", version: 1 }
+`;
+    const { integrations } = read([{ name: "services.yaml", text }]);
+    const mealie1 = "Homepage's widget read Mealie 1; CtrlCenter reads Mealie 2 or later.";
+    expect(integrations).toEqual([
+      expect.objectContaining({ type: "mealie", name: "Recipes", url: "http://mealie:9925", apiKey: "mealietoken" }),
+      // Homepage's widget reads Mealie 1 when it's given no version.
+      expect.objectContaining({ type: "mealie", url: "http://old-mealie:9925", apiKey: "oldtoken", note: mealie1 }),
+      expect.objectContaining({ type: "mealie", url: "http://older-mealie:9925", apiKey: "", note: `Add its key. ${mealie1}` }),
+    ]);
+    expect(integrations[0]).not.toHaveProperty("note");
+  });
+
   it("skips an Uptime Kuma widget that names no status page, or names it by a variable", () => {
     const text = `
 - Lab:

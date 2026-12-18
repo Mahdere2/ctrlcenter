@@ -27,7 +27,7 @@ what's up, and find out what needs you.
   Transmission, Deluge, SABnzbd, NZBGet, Bazarr, Komga, Tdarr, Syncthing,
   Netdata, Technitium DNS, Changedetection.io, Traefik, Caddy, Node
   exporter, Nextcloud, Emby, Prometheus, Grafana, Healthchecks, Gatus,
-  Kavita and autobrr**<!-- /lite-integrations -->.
+  Kavita, autobrr and Mealie**<!-- /lite-integrations -->.
 - **Fits your household.** Accounts with two-factor and passkeys, several
   boards, a kiosk for the tablet on the wall, and your own sign-in provider if
   you have one.

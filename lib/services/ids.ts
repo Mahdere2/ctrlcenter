@@ -159,10 +159,10 @@ export function serviceOfImage(image: string): ServiceId | null {
 }
 
 // The Monitor face's clusters, in order: the infrastructure leads, the
-// home it runs (#651) and media follow, and what fetches it comes last
-// (#876). The documentation lists the
-// integrations by them too.
-export const MONITOR_GROUPS = ["Network", "Storage & Containers", "Smart home", "Media", "Downloads"] as const;
+// home it runs (#651) and media follow, then what fetches it (#876), and
+// last what a home runs for its own life, its recipes (#1116). The
+// documentation lists the integrations by them too.
+export const MONITOR_GROUPS = ["Network", "Storage & Containers", "Smart home", "Media", "Downloads", "Household"] as const;
 
 // The types of each group, as Connect a service lists them (#876): its full
 // integrations, then its lite ones.

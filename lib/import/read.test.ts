@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as YAML from "js-yaml";
 import { MAX_GROUPS } from "../schema/groups";
+import { MAX_INTEGRATIONS } from "../schema/integrations";
 import { readImport, type Existing } from "./read";
 import { MAX_IMPORT_BOOKMARKS, MAX_IMPORT_CHANNELS, MAX_IMPORT_INTEGRATIONS } from "./types";
 
@@ -53,7 +54,7 @@ describe("readImport (#657)", () => {
   });
 
   it("says how many more integrations the config has room for", () => {
-    const have = Array.from({ length: 48 }, (_, i) => ({ type: "sonarr", url: `http://s${i}` }));
+    const have = Array.from({ length: MAX_INTEGRATIONS - 2 }, (_, i) => ({ type: "sonarr", url: `http://s${i}` }));
     expect(readImport([{ name: "x.json", text: kuma([]) }], { icons: null }, { ...nothing, integrations: have }).integrationRoom).toBe(2);
   });
 

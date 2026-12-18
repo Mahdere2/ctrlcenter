@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import * as YAML from "js-yaml";
 import { useScratchConfig, request, adminSession, memberSession, staleSession } from "@/lib/testing/routes";
 import type { ImportPreview } from "@/lib/import/types";
+import { MAX_INTEGRATIONS } from "@/lib/schema/integrations";
 
 // Bringing another dashboard's setup in (#544): read and shown first, then
 // what's picked merged into the config, nothing replaced.
@@ -172,13 +173,13 @@ describe("POST /api/config/import", () => {
   it("refuses more integrations than fit, rather than adding some", async () => {
     const { readConfigInternal } = await import("@/lib/config");
     const before = (await readConfigInternal()).integrations.length;
-    const room = 50 - before;
+    const room = MAX_INTEGRATIONS - before;
     const p = (await (await read(admin)).json()) as ImportPreview;
     expect(p.integrationRoom).toBe(room);
     const picks = Array.from({ length: room + 1 }, (_, i) => ({ ...p.integrations[0], url: `http://sonarr${i}:8989` }));
     const res = await add({ integrations: picks }, await adminSession());
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe(`Only ${room} more integrations fit: CtrlCenter keeps 50. Unpick 1.`);
+    expect((await res.json()).error).toBe(`Only ${room} more integrations fit: CtrlCenter keeps ${MAX_INTEGRATIONS}. Unpick 1.`);
     expect((await readConfigInternal()).integrations).toHaveLength(before);
   });
 

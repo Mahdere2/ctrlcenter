@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "./Toast";
 import type { ImportPreview } from "@/lib/import/types";
+import { MAX_INTEGRATIONS } from "@/lib/schema/integrations";
 
 vi.mock("@/components/Icon", () => ({ default: () => null }));
 const { default: ImportFrom } = await import("./ImportFrom");
@@ -195,10 +196,10 @@ describe("Bring in from another dashboard (#544)", () => {
     // No more start picked than fit (#914): all of them were, past the room.
     const integrations = await screen.findByRole("group", { name: /Integrations/ });
     expect(within(integrations).getAllByRole("checkbox").slice(1).map((c) => (c as HTMLInputElement).checked)).toEqual([true, false]);
-    expect(screen.getByText("Only 1 more integration fits, as CtrlCenter keeps 50: the first starts picked.")).toBeTruthy();
+    expect(screen.getByText(`Only 1 more integration fits, as CtrlCenter keeps ${MAX_INTEGRATIONS}: the first starts picked.`)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add 2 items" })).toHaveProperty("disabled", false);
     await user.click(within(integrations).getByRole("checkbox", { name: /sonarr2/ }));
-    expect(screen.getByText("Only 1 more integration fits: CtrlCenter keeps 50. Unpick 1.")).toBeTruthy();
+    expect(screen.getByText(`Only 1 more integration fits: CtrlCenter keeps ${MAX_INTEGRATIONS}. Unpick 1.`)).toBeTruthy();
     // Held, it says what to do rather than offering to add (#914).
     expect(screen.getByRole("button", { name: "Unpick 1 integration" })).toHaveProperty("disabled", true);
     await user.click(within(integrations).getByRole("checkbox", { name: /sonarr2/ }));

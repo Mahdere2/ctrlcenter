@@ -199,7 +199,8 @@ export const liteDefinitionSchema = z
     tagline: z.string().min(1).max(40),
     // Its logo in the icon set (dashboard-icons slug).
     icon: z.string().min(1),
-    group: z.enum(["Network", "Storage & Containers", "Smart home", "Media", "Downloads"]),
+    // Where it's listed, as MONITOR_GROUPS (../ids.ts) orders them.
+    group: z.enum(["Network", "Storage & Containers", "Smart home", "Media", "Downloads", "Household"]),
     // The admin form's copy.
     intro: z.string().min(1),
     placeholder: z.string().min(1),
