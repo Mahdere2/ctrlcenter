@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAccountSyncStatus, useMyDashboard } from "@/components/PrefsProvider";
@@ -189,6 +189,17 @@ function MyBoardRow({ widgets }: { widgets: AccountWidget[] }) {
     void keep(next);
   };
   const hint = "A board only you see: your favorites first, then the widgets you choose from the site's boards. It is listed with the boards, marked Only you.";
+  // Make my board goes once it's pressed, which left the keyboard on
+  // nothing (#1102): it goes to what takes its place, the widget to add.
+  const made = useRef(false);
+  const picker = useRef<HTMLSelectElement>(null);
+  const empty = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (mine && made.current) {
+      made.current = false;
+      (picker.current ?? empty.current)?.focus();
+    }
+  }, [mine]);
 
   if (!mine) {
     return (
@@ -197,7 +208,9 @@ function MyBoardRow({ widgets }: { widgets: AccountWidget[] }) {
           type="button"
           onClick={async () => {
             // The menus list it once the account has it.
+            made.current = true;
             if (await track(setMine([]))) router.refresh();
+            else made.current = false;
           }}
           className={buttonClasses("ghost", "sm")}
         >
@@ -211,7 +224,9 @@ function MyBoardRow({ widgets }: { widgets: AccountWidget[] }) {
     <Row label="My board" hint={hint} stacked>
       <div className="flex flex-col gap-3">
         {chosen.length === 0 ? (
-          <p className="text-sm text-ink-60">Your favorites, so far. Add a widget below.</p>
+          <p ref={empty} tabIndex={-1} className="text-sm text-ink-60 outline-none">
+            Your favorites, so far. Add a widget below.
+          </p>
         ) : (
           <ol className="flex flex-col gap-2" aria-label="On My board, after your favorites">
             {chosen.map((id, i) => {
@@ -244,6 +259,7 @@ function MyBoardRow({ widgets }: { widgets: AccountWidget[] }) {
             }}
           >
             <select
+              ref={picker}
               aria-label="Widget to add to My board"
               value={adding}
               onChange={(e) => setAdding(e.target.value)}

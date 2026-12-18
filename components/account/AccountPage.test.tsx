@@ -743,6 +743,9 @@ describe("My account: one page for your own settings (#638)", () => {
     const stored = () => JSON.parse(localStorage.getItem("ctrlcenter:dashboard") ?? "{}").mine;
     await user.click(dash.getByRole("button", { name: "Make my board" }));
     expect(stored()).toEqual([]);
+    // The button goes once pressed; the keyboard goes to what takes its
+    // place (#1102).
+    expect(document.activeElement).toBe(dash.getByRole("combobox", { name: "Widget to add to My board" }));
     const add = async (name: string) => {
       await user.selectOptions(dash.getByRole("combobox", { name: "Widget to add to My board" }), name);
       await user.click(dash.getAllByRole("button", { name: "Add" }).at(-1)!);

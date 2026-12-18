@@ -190,6 +190,10 @@ here.
 
 ### Fixed
 
+- **Make my board on My account hands the keyboard on**: the button goes
+  once pressed, and the focus now moves to the widget to add, where it
+  was left on nothing. With every favorite unpinned, the list says "No
+  favorites pinned." rather than "Nothing pinned yet." (#1102)
 - **A key typed into an integration's editor is tried once you've stopped
   typing**: it waits three seconds, where a pause of about two tried half
   of it, and its refusal flashed up and was read out. Save now and Close

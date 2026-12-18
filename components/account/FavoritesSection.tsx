@@ -48,7 +48,7 @@ export default function FavoritesSection({ apps, label = "Favorites" }: { apps: 
     <>
       <Row label={label} hint="Shown in this order in each board's Favorites card. Pin one from its card on your dashboard, or add it here." stacked>
         {pinned.length === 0 ? (
-          <p className="text-sm text-ink-60">Nothing pinned yet.</p>
+          <p className="text-sm text-ink-60">No favorites pinned.</p>
         ) : (
           <ol className="flex flex-col gap-2" aria-label="Your favorites">
             {pinned.map((id, i) => {
