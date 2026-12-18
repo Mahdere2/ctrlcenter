@@ -97,7 +97,10 @@ function openUrlOf(url: string): string | null {
     if (u.protocol !== "http:" && u.protocol !== "https:") return null;
     u.username = "";
     u.password = "";
-    return u.toString().replace(/\/+$/, "");
+    // Only a bare address's slash goes: a page's stays, as some need it
+    // (Traefik's /dashboard/ is a 404 without, #818's try-out).
+    const shown = u.toString();
+    return u.pathname === "/" && !u.search && !u.hash ? shown.slice(0, -1) : shown;
   } catch {
     return null;
   }

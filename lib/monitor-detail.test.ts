@@ -86,7 +86,7 @@ describe("a lite integration", () => {
     // The app people open, for the same service, over the address the
     // server reads: by host, else by name, and only when it's the one.
     const byHost = [{ name: "DNS", url: "http://pi.hole/admin/" }, { name: "Router", url: "http://192.168.1.1" }];
-    expect(liteIntegrationTarget("dns", [pihole], byHost)).toBe("http://pi.hole/admin");
+    expect(liteIntegrationTarget("dns", [pihole], byHost)).toBe("http://pi.hole/admin/");
     const byName = [{ name: "Pi-hole", url: "https://dns.home.lan/admin" }];
     expect(liteIntegrationTarget("dns", [{ ...pihole, url: "http://pihole:80" }], byName)).toBe("https://dns.home.lan/admin");
     // Another service on the same host, at another port, isn't it.
@@ -94,6 +94,12 @@ describe("a lite integration", () => {
     expect(liteIntegrationTarget("dns", [pihole], neighbour)).toBe("http://pi.hole");
     const two = [...byName, { name: "pihole", url: "https://dns2.home.lan" }];
     expect(liteIntegrationTarget("dns", [{ ...pihole, url: "http://pihole:80" }], two)).toBe("http://pihole");
+  });
+  // #818's try-out: Traefik's dashboard is a 404 without its slash.
+  it("keeps the slash a page's address ends in", () => {
+    const traefik = integrationSchema.parse({ id: "edge", type: "traefik", url: "http://traefik:8080/" });
+    expect(liteIntegrationTarget("edge", [traefik])).toBe("http://traefik:8080");
+    expect(liteIntegrationTarget("edge", [traefik], [{ name: "Traefik", url: "http://traefik:8080/dashboard/" }])).toBe("http://traefik:8080/dashboard/");
   });
   // #818's try-out: Caddy's Open showed a blank page, its metrics site's.
   it("leads one with no page of its own to its settings, or to its app", () => {

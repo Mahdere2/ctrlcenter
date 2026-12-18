@@ -203,6 +203,10 @@ here.
 
 ### Fixed
 
+- **Open keeps the slash an app's address ends in**: a lighter
+  integration's Open, led to the app for the same service, dropped it, so
+  Traefik's dashboard at `/dashboard/` opened as a "404 page not found".
+  (#1159)
 - **Make my board on My account hands the keyboard on**: the button goes
   once pressed, and the focus now moves to the widget to add, where it
   was left on nothing. With every favorite unpinned, the list says "No
