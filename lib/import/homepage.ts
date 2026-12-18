@@ -292,9 +292,12 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
     ...(files.length > 0 ? [`Homepage read ${files.length === 1 ? "a secret" : "its secrets"} from the file ${files.join(" and ")} names: paste ${files.length === 1 ? "it" : "them"} in here.`] : []),
     ...(byKey && !key.value && !key.file && signs ? [type === "proxmox" ? "Add its token's secret." : "Add its key."] : []),
     ...(keyUser && !keyUser.value && !keyUser.file && !keyUser.env ? ["Add its token ID."] : []),
-    ...(!byKey && !user.value && !user.file && signs ? ["Add its sign-in."] : []),
-    // Its sign-in may be left blank, as Basic auth's may, but not here.
-    ...(type === "nextcloud" && !user.value && !user.file ? ["Add its sign-in: an admin's username and an app password."] : []),
+    // Nextcloud's says which: an admin's, as its widget may read with a
+    // token of serverinfo's own.
+    ...(!byKey && !user.value && !user.file && signs ? [type === "nextcloud" ? "Add its sign-in: an admin's username and an app password." : "Add its sign-in."] : []),
+    // Homepage's Gatus widget sends none, so one behind a sign-in came
+    // across refused without a word (#1116's try-out).
+    ...(type === "gatus" ? ["Homepage's widget sent no sign-in: add one if this Gatus asks for it."] : []),
     ...(type === "portainer" && w.env !== undefined ? ["Homepage read one environment; CtrlCenter reads them all."] : []),
     ...(type === "unraid" && [w.pool1, w.pool2, w.pool3, w.pool4].some((p) => p !== undefined) ? ["Homepage showed the pools it named; CtrlCenter shows every disk and pool."] : []),
     ...(type === "proxmox" && w.node !== undefined ? ["Homepage showed one node; CtrlCenter shows every node."] : []),

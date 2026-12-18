@@ -10,7 +10,7 @@ export const healthchecks = defineLite({
   tagline: "Cron job checks",
   icon: "healthchecks",
   group: "Network",
-  intro: "How many of a project's checks are up, and the ones that are late or down.",
+  intro: "How many of a project's checks are up, the ones that are late or down, and those paused or not yet pinged.",
   placeholder: "http://192.168.1.10:8000",
   credentials: "apiKey",
   keyHint: "Healthchecks → the project → Settings → API Access → API key (read-only) → Create. Each key reads one project's checks.",
@@ -26,6 +26,8 @@ export const healthchecks = defineLite({
     { label: "Up", from: "checks", path: "$.checks[*].status", reduce: "count", where: '== "up"' },
     { label: "Checks", from: "checks", path: "$.checks[*]", reduce: "count" },
     { label: "Paused", from: "checks", path: "$.checks[*].status", reduce: "count", where: '== "paused"' },
+    // Never pinged: "Up 2, Checks 7" left two unaccounted for.
+    { label: "New", from: "checks", path: "$.checks[*].status", reduce: "count", where: '== "new"' },
   ],
   health: [
     { from: "checks", path: "$.checks[*].status", reduce: "count", where: '== "down"', test: "> 0", says: "{n} {check is|checks are} down" },

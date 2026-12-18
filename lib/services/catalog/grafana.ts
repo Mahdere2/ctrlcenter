@@ -39,12 +39,13 @@ export const grafana = defineLite({
   ],
   health: [
     { from: "alerts", path: "$[*]", reduce: "count", where: '.labels.severity == "critical"', test: "> 0", says: "{n} critical {alert is|alerts are} firing" },
-    // Not those that fire by design (severity none, as a Watchdog is).
+    // Not those that fire by design or only inform (severity none, as a
+    // Watchdog is, or info).
     {
       from: "alerts",
       path: "$[*]",
       reduce: "count",
-      where: ['.labels.severity != "critical"', '.labels.severity != "none"'],
+      where: ['.labels.severity != "critical"', '.labels.severity != "none"', '.labels.severity != "info"'],
       test: "> 0",
       says: "{n} {warning is|warnings are} firing",
       warn: true,

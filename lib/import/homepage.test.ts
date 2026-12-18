@@ -339,7 +339,7 @@ describe("Homepage's files (#544)", () => {
       // Homepage's Grafana widget signs in as an admin; CtrlCenter takes a service account's token.
       expect.objectContaining({ type: "grafana", username: "", password: "", apiKey: "", note: "Add its key." }),
       expect.objectContaining({ type: "healthchecks", apiKey: "hckey", note: "Homepage showed one check; CtrlCenter shows every check in its project." }),
-      expect.objectContaining({ type: "gatus", url: "http://gatus:8080" }),
+      expect.objectContaining({ type: "gatus", url: "http://gatus:8080", note: "Homepage's widget sent no sign-in: add one if this Gatus asks for it." }),
       // Homepage's Kavita widget may sign in with a password; CtrlCenter takes an Auth Key.
       expect.objectContaining({ type: "kavita", username: "", password: "", apiKey: "", note: "Add its key." }),
       expect.objectContaining({ type: "kavita", apiKey: "kavitakey" }),

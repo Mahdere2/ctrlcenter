@@ -46,9 +46,9 @@ export const prometheus = defineLite({
       from: "alerts",
       path: "$.data.alerts[*]",
       reduce: "count",
-      // Not those that fire by design: kube-prometheus's Watchdog and
-      // InfoInhibitor (severity none) always do.
-      where: ['.state == "firing"', '.labels.severity != "critical"', '.labels.severity != "none"'],
+      // Not those that fire by design or only inform: kube-prometheus's
+      // Watchdog and InfoInhibitor (severity none) always fire.
+      where: ['.state == "firing"', '.labels.severity != "critical"', '.labels.severity != "none"', '.labels.severity != "info"'],
       test: "> 0",
       says: "{n} {warning is|warnings are} firing",
       warn: true,

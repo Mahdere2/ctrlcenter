@@ -5,6 +5,7 @@ import { A, Code, Kbd, LIST_CLASS, P, Part, STEPS_CLASS } from "../ui";
 import { ISSUES } from "../HelpChrome";
 import { DOCS_PLACES } from "@/lib/docs-site";
 import { LITE_CATALOG, LITE_IDS } from "@/lib/services/catalog";
+import { MAX_INTEGRATIONS } from "@/lib/schema/integrations";
 
 // "A, B and C".
 const listOf = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
@@ -185,7 +186,8 @@ export function Integrations() {
           private{" "}
           <A href="/admin/integrations">Integrations</A> page (
           <strong>Admin → Integrations</strong>) — as many of each as you
-          run, each with its own name — and the same page shows them at a
+          run, up to {MAX_INTEGRATIONS} in all, each with its own name — and
+          the same page shows them at a
           glance. A command
           deck at the top reads the whole system at once: a ring
           with one arc per service, green when it&apos;s fine, amber when
@@ -224,9 +226,11 @@ export function Integrations() {
         <P>
           Everything updates live while the tab is open: every few
           seconds for the busiest services (Plex, Jellyfin, Tautulli,
-          qBittorrent), every half a minute for the slower ones (TrueNAS,
-          Unraid, Proxmox VE, Home Assistant, Sonarr, Radarr), and every five minutes for what changes slowly
-          (Scrutiny, Immich, Komga, Changedetection.io, Speedtest Tracker).
+          qBittorrent), every half a minute to a minute for the slower ones
+          (TrueNAS, Unraid, Proxmox VE, Home Assistant, Sonarr, Radarr,
+          Prometheus, Healthchecks), and every five minutes for what changes
+          slowly (Scrutiny, Immich, Komga, Nextcloud, Kavita, Mealie,
+          Changedetection.io, Speedtest Tracker).
         </P>
       </Part>
       <Part title="Lighter integrations">

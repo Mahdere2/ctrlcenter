@@ -55,7 +55,7 @@ const test = z.string().regex(TEST, "a test is an operator and a value, e.g. > 0
 const whereTest = z
   .string()
   .refine((s) => TEST.test(s.replace(/^\s*\.[A-Za-z0-9_$.-]+/, "")), "a test, optionally after a .path, e.g. .status == \"up\"");
-const where = z.union([whereTest, z.array(whereTest).min(1).max(3)]);
+const where = z.union([whereTest, z.array(whereTest).min(1).max(4)]);
 
 // A metric in a Prometheus reply (#818), picked as PromQL picks one: its
 // name, and optionally labels to match exactly (`=`, `!=`) or against a

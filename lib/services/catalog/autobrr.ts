@@ -14,7 +14,7 @@ export const autobrr = defineLite({
   tagline: "Release automation",
   icon: "autobrr",
   group: "Downloads",
-  intro: "The releases it sent on this week, its filters and IRC networks, and a network that's down.",
+  intro: "The releases it sent on this week, its filters and IRC networks, a network that's down, and pushes that errored.",
   placeholder: "http://192.168.1.10:7474",
   credentials: "apiKey",
   keyHint: "autobrr → Settings → API keys → Add new (autobrr 1.84 or later), with Read-only access to Application config, Releases, Filters and IRC.",
