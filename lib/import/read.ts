@@ -10,7 +10,7 @@ import { readUptimeKuma } from "./uptime-kuma";
 import { FLAME_APPS, openFlame, readFlame } from "./flame";
 import { MAX_GROUPS, MAX_GROUP_NAME } from "../schema/groups";
 import { MAX_INTEGRATIONS } from "../schema/integrations";
-import { hostOf, sameAddress, type ReadContext } from "./common";
+import { sameAddress, type ReadContext } from "./common";
 import { SERVICE_META } from "../services/ids";
 import { CHECK_TYPES } from "../status";
 import {
@@ -86,6 +86,18 @@ export const quotePlaceholders = (text: string) =>
     /(:[ \t]+|^[ \t]*-[ \t]+)(\{\{[ \t]*HOMEPAGE_(?:VAR|FILE)_[A-Za-z0-9_]+[ \t]*\}\}[^\s#"']*)(?=[ \t]*(?:#.*)?\r?$)/gm,
     (_, lead: string, value: string) => `${lead}"${value}"`
   );
+
+// Where an app here is, with its port and path, which tell two at one host
+// apart (Mealie's try-out, #1116: "here is at 127.0.0.1" of one at
+// 127.0.0.1:9925, beside a Mealie at 127.0.0.1 too).
+const placeOf = (u: string): string => {
+  try {
+    const x = new URL(u);
+    return `${x.host.toLowerCase()}${x.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return "";
+  }
+};
 
 const lineAt = (text: string, at: number) => text.slice(0, at).split("\n").length;
 const sentence = (s: string) => `${s.charAt(0).toLowerCase()}${s.slice(1).replace(/[.\s]+$/, "")}`;
@@ -437,7 +449,7 @@ function mark(items: ImportItems, have: Existing): ImportItems {
       const lost = a.check.monitor && !same ? `It's here as ${here.name}, so its ${checkLabel(a.check)} isn't brought in: set it on that app's Monitoring section.` : undefined;
       // The same name at another address (#756): it may be another app.
       const elsewhere = !sameAddress(here.url, a.url) && !sameAddress(here.url, checkedAddress(a))
-        ? `${here.name} here is at ${hostOf(here.url) || "another address"}: tick it to add this one as well.`
+        ? `${here.name} here is at ${placeOf(here.url) || "another address"}: tick it to add this one as well.`
         : undefined;
       const note = [lost, elsewhere].filter(Boolean).join(" ") || undefined;
       return { ...a, note, ref: `app:${i}`, exists: true as const };

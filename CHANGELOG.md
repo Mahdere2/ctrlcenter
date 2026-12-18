@@ -255,6 +255,9 @@ here.
   Homepage reads it: `key: {{HOMEPAGE_VAR_MEALIE_KEY}}` was refused with
   "line 1 can't be read: object-based map does not support complex
   keys". (#1116)
+- **An app brought in beside one at another port says which**: "Mealie
+  here is at 127.0.0.1:9925", where the port was left out and both read
+  "127.0.0.1". (#1116)
 - **Make my board on My account hands the keyboard on**: the button goes
   once pressed, and the focus now moves to the widget to add, where it
   was left on nothing. With every favorite unpinned, the list says "No

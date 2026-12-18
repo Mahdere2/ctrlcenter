@@ -78,6 +78,9 @@ describe("Flame's database (#756)", () => {
       exists: true,
       note: "Sonarr here is at sonarr.example.com: tick it to add this one as well.",
     });
+    // At the same host, its port tells them apart (Mealie's try-out, #1116).
+    const porter = preview("db.sqlite", sample(), { ...nothing, apps: [{ name: "Sonarr", url: "http://sonarr.lan:8990/sonarr/" }] });
+    expect(porter.apps.find((a) => a.name === "Sonarr")?.note).toBe("Sonarr here is at sonarr.lan:8990/sonarr: tick it to add this one as well.");
   });
 
   it("says when a Flame has nothing in it", () => {
