@@ -399,6 +399,9 @@ here.
 - **A Sonarr or Radarr with an error isn't red to the number**: "13 this
   week" in red read as 13 errors. The week's count keeps its colour, and
   the red dot and "Needs fixing" say there's a problem. (#1169)
+- **The deck's Seerr total is "Media requests"**: named "Requests", it
+  read as the same thing as Traefik's and Caddy's requests a second on
+  their cards. (#1159)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat

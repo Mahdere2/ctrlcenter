@@ -407,7 +407,8 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
   if (sr.length) {
     const pending = sum(sr.map((e) => e.data!.pending));
     out.push({
-      label: "Requests",
+      // Seerr's, named apart from the proxies' requests a second (#1159).
+      label: "Media requests",
       value: `${pending} waiting`,
       sub: `${sum(sr.map((e) => e.data!.processing))} processing`,
       ...opens(sr),

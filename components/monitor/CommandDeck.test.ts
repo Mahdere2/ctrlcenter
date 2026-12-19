@@ -558,3 +558,12 @@ describe("a right-now total, with a service that isn't answering", () => {
     expect(streams([plex("p", "abc", 3), stale(tautulli("t", "abc", 2))])).toMatchObject({ value: "3", sub: "1 transcoding" });
   });
 });
+
+// #1159: "Requests" meant Seerr's waiting requests on the deck, and the
+// proxies' requests a second on their cards.
+describe("Seerr's total", () => {
+  it("is named for what it counts", () => {
+    const seerr = { id: "seerr", type: "seerr", label: "Seerr", ...status, data: { pending: 3, processing: 2 } } as unknown as MonitorEntry;
+    expect(vitalsOf([seerr], 0).find((v) => v.value === "3 waiting")).toMatchObject({ label: "Media requests", sub: "2 processing" });
+  });
+});
