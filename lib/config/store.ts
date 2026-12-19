@@ -9,7 +9,7 @@ import * as YAML from "js-yaml";
 import { migrateConfig } from "../config-migrate";
 import { updateYamlText } from "../config-yaml";
 import { log, errorReason } from "../log";
-import { keepMediaFeeds } from "./media-feeds";
+import { keepIntegrationRefs } from "./media-feeds";
 import { recordUpgrade } from "./upgrade";
 import { writeFileAtomic } from "./files";
 import { noteKeptBefore, type KeptBefore } from "./kept-before";
@@ -168,7 +168,7 @@ function readText(raw: string): { config: Config; changed: boolean; unread: Unre
   const config = configReadSchema.parse(settled);
   unread.push(...unreadRows(settled, config));
   // A Media page feed that names no integration is none (#840).
-  keepMediaFeeds(config);
+  keepIntegrationRefs(config);
   return { config, changed, unread };
 }
 
@@ -412,7 +412,7 @@ export async function rotateConfigKey(): Promise<void> {
 // backup exported before 2.0.0 imports cleanly.
 export async function replaceConfig(input: unknown): Promise<Config> {
   const validated = configSchema.parse(migrateConfig(input).value);
-  keepMediaFeeds(validated);
+  keepIntegrationRefs(validated);
   const result = writes.queue.then(async () => {
     // Preserve the admin credential across an import. A backup file must not be
     // able to change or wipe the password: an older or hand-made config carries

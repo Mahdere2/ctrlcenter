@@ -3,7 +3,7 @@
 // new), and integrations and alert channels join theirs. Nothing there is
 // replaced. The items come validated as the admin's own forms' would be.
 import { randomUUID } from "node:crypto";
-import { keepMediaFeeds } from "./integrations";
+import { keepIntegrationRefs } from "./integrations";
 import {
   MAX_BOARD_ROWS,
   MAX_GROUPS,
@@ -83,7 +83,7 @@ export async function mergeImport(picks: ImportMerge): Promise<ImportCounts> {
       config.bookmarks.push({ ...rest, group: resolveGroupName(config, groupName), id: randomUUID() } as BookmarkItem);
     }
     // One gone from the Media page's feeds (#840) can't be taken over.
-    keepMediaFeeds(config);
+    keepIntegrationRefs(config);
     const taken = new Set(config.integrations.map((i) => i.id));
     for (const i of picks.integrations) {
       const id = integrationId(i.type, taken);

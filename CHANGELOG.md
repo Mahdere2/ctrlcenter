@@ -255,6 +255,11 @@ here.
 
 ### Fixed
 
+- **Disconnecting an integration takes it out of the cards' order**: its
+  id stayed under `integrationOrder` in config.yaml, and a service later
+  connected with the same id took its old place on Admin → Integrations
+  rather than joining at the end. It's now dropped when the integration
+  goes, and from a config that still has one when it's read. (#1138)
 - **An integration's tile says who sees it, beside each board's switch**:
   Admin → Integrations' Page and tile (Tile, for a lighter one) offered
   "Show on the Kitchen board" without saying the tile was for members,

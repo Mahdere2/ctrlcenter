@@ -5,7 +5,7 @@ import { canSeeMedia, fetchPoster, forgetMedia, MEDIA_ROW_CAP, mediaFeeds, media
 import { forgetPlexReadings, mapPlexShelf } from "./services/plex";
 import { mapJellyfinShelf } from "./services/jellyfin";
 import { capComing, mapRadarrComing, mapSonarrComing, posterId, RADARR_COMING_CAP, SONARR_COMING_CAP } from "./services/arr";
-import { keepMediaFeeds } from "./config/integrations";
+import { keepIntegrationRefs } from "./config/integrations";
 
 // The household's Media page (#840): who sees it, what it shows, and which
 // posters a token can stand for.
@@ -76,10 +76,20 @@ describe("a removed integration", () => {
       settings: settingsSchema.parse({ media: { enabled: true, who: "everyone", integrations: ["plex", "sonarr"] } }),
       integrations: [integration({ id: "sonarr", type: "sonarr" })],
     };
-    keepMediaFeeds(config);
+    keepIntegrationRefs(config);
     expect(config.settings.media.integrations).toEqual(["sonarr"]);
     config.integrations.push(integration({ id: "plex", type: "plex" }));
     expect(mediaFeeds(config.settings.media, config.integrations).map((i) => i.id)).toEqual(["sonarr"]);
+  });
+
+  // #1138: a disconnected one's id stayed in integrationOrder.
+  it("leaves the cards' order too, keeping the rest as they were", () => {
+    const config = {
+      settings: settingsSchema.parse({ integrationOrder: ["radarr", "plex", "sonarr"] }),
+      integrations: [integration({ id: "sonarr", type: "sonarr" }), integration({ id: "radarr", type: "radarr" })],
+    };
+    keepIntegrationRefs(config);
+    expect(config.settings.integrationOrder).toEqual(["radarr", "sonarr"]);
   });
 });
 
