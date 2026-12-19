@@ -285,6 +285,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                   groups={groupsState.groups}
                   tags={allTags(items.apps)}
                   integrations={integrationOptions}
+                  boards={shownElsewhere(w.id, boards, "")}
                 />
               </>
             ) : w.type === "headerCard" ? (

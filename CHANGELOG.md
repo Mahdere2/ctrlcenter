@@ -304,6 +304,12 @@ here.
   board, anyone seeing Home Assistant's tile read "1 repair to fix", and
   SABnzbd's "1 warning to read", on a tile that leads nowhere for them.
   They now read "1 repair needed" and "1 warning". (#1169)
+- **Who sees it says which boards it changes on**: a tile's or an API
+  card's Who sees it belongs to the widget, not the board, so setting an
+  integration's tile to Members from the Kitchen board quietly took it
+  from visitors on Everything too. Where the widget is on more than one
+  board, its editor now names them: "It's on Kitchen and Everything: who
+  sees it changes on both." (#1181)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
