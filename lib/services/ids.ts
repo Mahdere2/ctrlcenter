@@ -770,11 +770,12 @@ export function integrationLabels(
 // whether its tile tells members what's playing (#1165), and whether it
 // counts its health problems for them (Sonarr's and Radarr's). Admin →
 // Boards & widgets and a board's own edit mode both list them so.
-export type TileChoice = { id: string; label: string; lite?: boolean; plays?: boolean; health?: boolean };
+export type TileChoice = { id: string; type: ServiceId; label: string; lite?: boolean; plays?: boolean; health?: boolean };
 export function tileChoices(integrations: readonly { id: string; type: ServiceId; name: string }[]): TileChoice[] {
   const labels = integrationLabels(integrations);
   return integrations.map((i) => ({
     id: i.id,
+    type: i.type,
     label: labels[i.id],
     lite: SERVICE_META[i.type].lite,
     plays: (PLAYING_IDS as readonly ServiceId[]).includes(i.type),

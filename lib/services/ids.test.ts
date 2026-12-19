@@ -74,10 +74,10 @@ describe("tileChoices", () => {
   it("says which is a lighter one, which tells members what's playing, and which counts its health", () => {
     const named = (id: string, type: ServiceId, name = "") => ({ id, type, name });
     expect(tileChoices([named("plex", "plex"), named("tv", "tautulli", "TV"), named("photos", "immich"), named("s", "sonarr")])).toEqual([
-      { id: "plex", label: "Plex", lite: undefined, plays: true, health: false },
-      { id: "tv", label: "TV", lite: undefined, plays: true, health: false },
-      { id: "photos", label: "Immich", lite: true, plays: false, health: false },
-      { id: "s", label: "Sonarr", lite: undefined, plays: false, health: true },
+      { id: "plex", type: "plex", label: "Plex", lite: undefined, plays: true, health: false },
+      { id: "tv", type: "tautulli", label: "TV", lite: undefined, plays: true, health: false },
+      { id: "photos", type: "immich", label: "Immich", lite: true, plays: false, health: false },
+      { id: "s", type: "sonarr", label: "Sonarr", lite: undefined, plays: false, health: true },
     ]);
   });
 });

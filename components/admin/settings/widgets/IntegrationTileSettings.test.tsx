@@ -18,9 +18,11 @@ const show = (integration: string, visibility: InstanceOf<"integration">["visibi
       groups={[]}
       tags={[]}
       integrations={[
-        { id: "sonarr", label: "Sonarr", health: true },
-        { id: "immich", label: "Immich", lite: true },
-        { id: "plex", label: "Plex", plays: true },
+        { id: "sonarr", type: "sonarr", label: "Sonarr", health: true },
+        { id: "immich", type: "immich", label: "Immich", lite: true },
+        { id: "plex", type: "plex", label: "Plex", plays: true },
+        { id: "recipes", type: "mealie", label: "Family recipes" },
+        { id: "sonarr-2", type: "sonarr", label: "Sonarr 4K", health: true },
       ]}
     />
   );
@@ -39,6 +41,18 @@ describe("an integration tile's editor", () => {
     three.unmount();
     const one = show("sonarr", "public", ["Kitchen"]);
     expect(one.container.textContent).not.toContain("It's on");
+  });
+  // #1159: 53 names in the order they were connected, and "Family recipes"
+  // didn't say it's a Mealie.
+  it("lists them grouped as Connect a service does, a renamed one with its service", () => {
+    const { container } = show("sonarr");
+    const picker = screen.getByLabelText("Integration");
+    expect([...picker.querySelectorAll("optgroup")].map((g) => [g.label, [...g.querySelectorAll("option")].map((o) => o.textContent)])).toEqual([
+      ["Media", ["Plex", "Immich"]],
+      ["Downloads", ["Sonarr", "Sonarr 4K"]],
+      ["Household", ["Family recipes (Mealie)"]],
+    ]);
+    expect(container.querySelector("select")).toBe(picker);
   });
   it("says a lighter one's tile opens the service itself", () => {
     show("immich");
