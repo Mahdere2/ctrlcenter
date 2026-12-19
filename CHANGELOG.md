@@ -314,6 +314,10 @@ here.
   offered Everyone, Members, Private, where a tile's Who sees it offers
   Admins only, Members, Everyone. A board's now lists Private first too,
   from the fewest people to the most. (#1173)
+- **A slow integration's page shows at once**: Open on an integration
+  that's slow to answer showed nothing for 3 to 6 seconds. Its page now
+  opens with its name and icon straight away, saying it's asking the
+  service, and fills in as it answers. (#1138)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
