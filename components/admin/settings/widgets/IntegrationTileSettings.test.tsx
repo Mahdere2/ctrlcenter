@@ -48,13 +48,11 @@ describe("an integration tile's editor", () => {
     show("sonarr", "members");
     expect(screen.getByText("Anyone signed in, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors.")).toBeTruthy();
   });
-  // Its try-out: Everyone read as less than Members for one who's signed in.
-  it("says a media server's tile for everyone shows anyone signed in what's playing", () => {
+  // Its try-out: Everyone read as more than Members, which it isn't (#1178).
+  it("says a media server's tile for everyone doesn't say what's playing, and which does", () => {
     show("plex", "public");
     expect(
-      screen.getByText(
-        "Everyone, admins too, sees a reduced tile: how many streams, and for anyone signed in what's playing — never who's watching, the server's name or errors."
-      )
+      screen.getByText("Everyone, admins too, sees a reduced tile: how many streams, not what's playing (Members shows that) — no names, titles, hosts or errors.")
     ).toBeTruthy();
   });
 });

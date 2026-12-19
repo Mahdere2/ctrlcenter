@@ -6,9 +6,8 @@ import type { InstanceEditorProps } from "./index";
 
 // An integration tile's fields in its editor (Admin → Boards & widgets) (#301): which
 // integration, and who sees it. An admin's tile is the one the Monitor
-// shows; a tile for members or everyone shows visitors only counts and
-// states, and anyone signed in the same with what a media server plays
-// (#1165).
+// shows; a tile for everyone shows only counts and states, and one for
+// members the same with what a media server plays (#1165).
 export default function IntegrationTileSettings({ w, onChange, integrations }: InstanceEditorProps<"integration">) {
   const tile: InstanceOf<"integration"> = w;
   const chosen = integrations.find((i) => i.id === tile.integration);
@@ -42,7 +41,7 @@ export default function IntegrationTileSettings({ w, onChange, integrations }: I
       <Hint>
         {tile.visibility === "public"
           ? chosen?.plays
-            ? "Everyone, admins too, sees a reduced tile: how many streams, and for anyone signed in what's playing — never who's watching, the server's name or errors."
+            ? "Everyone, admins too, sees a reduced tile: how many streams, not what's playing (Members shows that) — no names, titles, hosts or errors."
             : "Everyone, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors."
           : tile.visibility === "members"
             ? chosen?.plays

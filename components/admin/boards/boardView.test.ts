@@ -91,7 +91,9 @@ describe("the words for a row", () => {
   it("says who an integration or API tile is for, and nothing of it for other kinds", () => {
     const tile = { ...row("rules"), type: "integration" as const, hidden: false };
     expect(rowLine(tile, "Plex 2", [], "members")).toBe("Integration · for members · a third width");
-    expect(rowLine({ ...tile, hidden: true }, "Plex 2", ["Media"], "admin")).toBe("Integration · for admins only · on Media");
+    expect(rowLine({ ...tile, hidden: true }, "Plex 2", ["Media"], "public")).toBe("Integration · for everyone · on Media");
+    // Admins only, the default, goes unsaid.
+    expect(rowLine(tile, "Plex 3", [], "admin")).toBe("Integration · a third width");
     expect(visibilityOf({ ...newInstance("integration", "p"), visibility: "public" })).toBe("public");
     expect(visibilityOf({ ...newInstance("api", "a"), visibility: "admin" })).toBe("admin");
     expect(visibilityOf(newInstance("notes", "n"))).toBeUndefined();

@@ -67,15 +67,17 @@ export function shownElsewhere(id: string, boards: readonly Board[], except: str
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// Who an integration or API tile is for, as its Who sees it says (#1165's
-// try-out: "Plex 2" and "Plex 3" read the same until each was opened).
-const FOR = { admin: "for admins only", members: "for members", public: "for everyone" } as const;
+// Who an integration or API tile is for, when that's more than admins, as
+// its Who sees it says (#1165's try-out: "Plex 2" and "Plex 3" read the
+// same until each was opened). Admins only, the default, goes unsaid.
+const FOR = { admin: null, members: "for members", public: "for everyone" } as const;
 export const visibilityOf = (w: WidgetInstance | undefined): keyof typeof FOR | undefined =>
   w?.type === "integration" || w?.type === "api" ? w.visibility : undefined;
 
 // One line for a widget's row: what kind it is (when its name doesn't already
-// say), who it's for when that's chosen, and how it sits on the board. One
-// the board doesn't show says where it is shown instead, or what it is.
+// say), who it's for when that's more than admins, and how it sits on the
+// board. One the board doesn't show says where it is shown instead, or what
+// it is.
 export function rowLine(w: LayoutWidget, label: string, elsewhere: readonly string[] = [], visibility?: keyof typeof FOR): string {
   const kind = label === typeLabel(w.type) ? null : typeLabel(w.type);
   const who = visibility ? FOR[visibility] : null;
