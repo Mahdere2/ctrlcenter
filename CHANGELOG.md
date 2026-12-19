@@ -258,7 +258,7 @@ here.
 
 - **Account removal confirms the name people recognise**: the toast now uses
   the account's display name when present, matching the confirmation dialog.
-  (#1095)
+  (#1095) Thanks, @vashisht-k.
 - Changing who sees the Media page from an admin tab opened before an
   integration was removed sent back its old list of feeds, so a new
   integration given the removed one's name went on the page without being
