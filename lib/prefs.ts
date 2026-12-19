@@ -605,7 +605,9 @@ export function sanitizeCustomTheme(input: unknown): CustomTheme | null {
   const densityLight = isDensity(t.densityLight) && t.densityLight !== "comfortable" ? t.densityLight : undefined;
   return {
     id: typeof t.id === "string" ? t.id : newThemeId(),
-    name: keptThemeName(t.name),
+    // A code or file can bring a name that's empty or only spaces; a card
+    // with no name can't be told from the rest.
+    name: keptThemeName(t.name) || "Untitled theme",
     design,
     scene,
     font,

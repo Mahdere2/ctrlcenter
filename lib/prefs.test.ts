@@ -272,6 +272,14 @@ describe("a saved theme's name among the site's themes (#1094)", () => {
   });
 });
 
+describe("a saved theme with no name", () => {
+  it("comes in as Untitled theme, from a code or a file", () => {
+    for (const name of ["", "   "]) {
+      expect(sanitizeCustomTheme({ name, dark: valid, light: valid })?.name).toBe("Untitled theme");
+    }
+  });
+});
+
 describe("sanitizeCustomTheme tune (#326)", () => {
   const base = {
     name: "Tuned",

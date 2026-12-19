@@ -264,6 +264,8 @@ here.
 
 ### Fixed
 
+- A theme brought in by a code or a file with an empty name got a card
+  with no name at all. It's called "Untitled theme" now, to rename.
 - An old copy of the config with no note of what it was kept before
   said "an import or an upgrade", though 3.7.0 also kept one, rarely,
   before a save. It now says any of the three (#1094).
