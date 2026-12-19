@@ -60,8 +60,8 @@ npm run dev          # http://localhost:3000
 In development the app reads and writes `config/config.yaml` (set
 `CONFIG_PATH` to use another file). To see the integrations with data without
 running the services, start `node scripts/fake-services.mjs`, which prints the
-integrations to add. [README.md](README.md#development) has more, including how
-the code fits together.
+integrations to add. [How the code fits together](#how-the-code-fits-together)
+is below.
 
 ## Making the change
 
@@ -108,9 +108,53 @@ can't run it, CI will. For a change people can see, add screenshots to the
 pull request: light and dark, and at a phone's width if the page is one a
 phone user would open.
 
+`npm run smoke:webkit` repeats the sized-card keyboard checks in WebKit,
+Safari's engine (`npx playwright-core install webkit` once); CI runs it too.
+
+To see the pages you changed as people meet them, run `npm run look --
+/admin/apps /status` after `npm run build`. It serves the build with sample
+data and screenshots each page into `look/`, at a phone's and a desktop's
+width, in light and dark, signed in as the admin (`--as member` or `--as
+visitor` for the others). Open the pictures: a page can pass every check with
+its CSS missing.
+
+`npm run screenshots` (after `npm run build`) retakes the README's and the
+documentation's pictures into `docs/screenshots/`, or only those named (`npm
+run screenshots -- dashboard status`). It needs the internet: the sample apps
+point at the projects' own sites, and the weather comes from Open-Meteo.
+
 The UI conventions (secondary text colours, buttons, no decorative arrows)
 are in [CLAUDE.md](CLAUDE.md#ui-conventions), which is also the full guide to
 how work flows here.
+
+## How the code fits together
+
+- [`lib/config/`](lib/config/) reads and writes `config.yaml`, validated by
+  [`lib/schema.ts`](lib/schema.ts) (zod).
+- [`lib/auth.ts`](lib/auth.ts) and [`proxy.ts`](proxy.ts), Next.js 16's
+  Proxy (what was middleware), gate the admin and the API with a
+  signed-cookie session and set a per-request CSP nonce.
+- [`lib/services/`](lib/services/) holds the integrations:
+  [`ids.ts`](lib/services/ids.ts) describes each full one, beside its reader,
+  and each lighter one is a definition in
+  [`lib/services/catalog/`](lib/services/catalog/). Their pages on the site
+  are made from these.
+- [`lib/widgets/defs.ts`](lib/widgets/defs.ts) lists the kinds of card a board
+  can hold; [`lib/admin-nav.ts`](lib/admin-nav.ts) lists the admin's pages,
+  each a route under `app/admin/(portal)/`.
+- [`instrumentation.ts`](instrumentation.ts) starts the uptime poller
+  ([`lib/status-poller.ts`](lib/status-poller.ts), into
+  [`lib/status-history/`](lib/status-history/)), which also sends the down and
+  recovery [alerts](lib/alerts.ts).
+- [`lib/calendar-fetch.ts`](lib/calendar-fetch.ts) reads the iCal and CalDAV
+  feeds on the server, and [`lib/calendar.ts`](lib/calendar.ts) parses them,
+  repeats included.
+- `components/scenes/` are the animated backdrops, and
+  [`lib/theme-paint.ts`](lib/theme-paint.ts) is the one theme resolver: the
+  root layout's no-flash script is its source, run in the browser.
+- [`app/help/`](app/help/) is the Help, and the documentation site's Guide is
+  made from it. The rest of the site is in [`site/`](site/README.md), which
+  says where each page comes from.
 
 ## Pull requests
 

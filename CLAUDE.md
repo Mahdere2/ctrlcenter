@@ -2,7 +2,7 @@
 
 CtrlCenter is a self-hosted homepage/dashboard (Next.js). This file is the
 process contract for anyone — human or AI — working on the repo. Setup and
-architecture live in [README.md](README.md#development); this file covers how
+architecture live in [CONTRIBUTING.md](CONTRIBUTING.md); this file covers how
 work flows from idea to release. The documentation people read is
 [its own site](https://boostctrl.github.io/ctrlcenter/), built from
 [site/](site/README.md).
