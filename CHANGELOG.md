@@ -382,6 +382,11 @@ here.
   each line under "Cleared" saying it again. It now reads "resolved: Its
   last config reload failed; 1 upstream is down", and what's still wrong
   is said once at the end. (#1159)
+- **A second integration of a kind says what it's called**: a second
+  Mealie's Name field was blank under "Mealie", though its card read
+  "Mealie 2", and naming it "Mealie" saved with the card unchanged. The
+  field now shows "Mealie 2" until it's named, and says when a name
+  another integration has is why it's numbered. (#1159)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat

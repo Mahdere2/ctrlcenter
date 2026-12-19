@@ -620,6 +620,23 @@ describe("Integrations: configuring (#586)", () => {
     expect(hint()).toBe("60 characters, the most a name takes: anything past them was left off.");
   });
 
+  // #1159: a second Mealie's Name field was blank under "Mealie", and
+  // typing "Mealie" saved with the card still reading "Mealie 2".
+  it("says what a second one is called, and why a name it shares is numbered", async () => {
+    const user = userEvent.setup();
+    const abs = (id: string) => integrationSchema.parse({ id, type: "audiobookshelf", url: `http://${id}.lan`, apiKey: SECRET_PLACEHOLDER });
+    mount([abs("abs-a"), abs("abs-b")], <IntegrationsPage snapshot={[]} />);
+    await user.click(screen.getByRole("button", { name: "Configure Audiobookshelf 2" }));
+    const name = within(editorOf("Configure Audiobookshelf 2")).getByLabelText("Name") as HTMLInputElement;
+    expect(name.placeholder).toBe("Audiobookshelf 2");
+    const hint = () => document.getElementById(name.getAttribute("aria-describedby")!.split(" ")[0])!.textContent;
+    await user.type(name, "Audiobookshelf");
+    expect(hint()).toBe("Another integration is called Audiobookshelf, so this one shows as Audiobookshelf 2.");
+    await user.clear(name);
+    await user.type(name, "Books");
+    expect(hint()).toMatch(/^Up to 60 characters\./);
+  });
+
   it("saves a change by itself, and doesn't send an address that isn't one", async () => {
     const user = userEvent.setup();
     mount();

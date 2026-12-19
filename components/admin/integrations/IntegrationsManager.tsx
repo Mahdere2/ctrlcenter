@@ -671,6 +671,15 @@ export default function IntegrationsManager({
     const isNew = target.kind === "new";
     const meta = SERVICE_META[draft.type];
     const label = isNew ? draft.name.trim() || meta.label : (labels[draft.id] ?? meta.label);
+    // What it's called with a name, as its card numbers it: a second
+    // "Mealie" is "Mealie 2", which the Name field says (#1159).
+    const calledWith = (name: string) => {
+      const id = isNew ? "\u0000new" : draft.id;
+      const list = isNew ? [...integrations, { id, type: draft.type, name }] : integrations.map((i) => (i.id === id ? { ...i, name } : i));
+      return integrationLabels(list)[id] ?? (name.trim() || meta.label);
+    };
+    const typedName = draft.name.trim();
+    const numbered = typedName && calledWith(draft.name) !== typedName ? calledWith(draft.name) : null;
     const entry = openId ? byId.get(openId) : undefined;
     const content = entry ? tileContent(entry, now, "admin", timezone) : null;
     const onBoards = isNew ? [] : boardsShowing(draft.id, settings.widgets, settings.boards);
@@ -778,7 +787,7 @@ export default function IntegrationsManager({
             <div className="grid gap-4 @[520px]:grid-cols-2">
               <TextField
                 label="Name"
-                placeholder={meta.label}
+                placeholder={calledWith("")}
                 value={draft.name}
                 maxLength={MAX_INTEGRATION_NAME}
                 // The limit said up front, not only once a pasted name is
@@ -787,7 +796,9 @@ export default function IntegrationsManager({
                 hint={
                   draft.name.length >= MAX_INTEGRATION_NAME
                     ? `${MAX_INTEGRATION_NAME} characters, the most a name takes: anything past them was left off.`
-                    : `Up to ${MAX_INTEGRATION_NAME} characters. Its tiles show it to everyone who gets them.`
+                    : numbered
+                      ? `Another integration is called ${typedName}, so this one shows as ${numbered}.`
+                      : `Up to ${MAX_INTEGRATION_NAME} characters. Its tiles show it to everyone who gets them.`
                 }
                 onChange={(e) => set({ ...draft, name: e.target.value })}
               />
