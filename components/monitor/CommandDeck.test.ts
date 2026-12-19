@@ -386,6 +386,20 @@ describe("where a total leads", () => {
     const off = { ...arr("sonarr-old", "sonarr"), data: null, enabled: false } as MonitorEntry;
     expect(library([arr("sonarr", "sonarr"), off, arr("radarr", "radarr")])!.sums).toEqual(["sonarr", "radarr"]);
   });
+
+  // #1100: with three Radarrs down, Library counted the rest without a word.
+  it("says how many it couldn't count, and that none answered when none did", () => {
+    const down = (id: string) => ({ ...arr(id, "radarr"), data: null, error: "Couldn't connect" }) as MonitorEntry;
+    expect(library([arr("sonarr", "sonarr"), down("radarr"), down("radarr-4k")])).toMatchObject({
+      sub: "grabbed or imported this week · 2 not answering",
+      href: "/admin/integrations/sonarr",
+    });
+    expect(library([down("radarr")])).toMatchObject({ value: "–", sub: "Not answering", href: "/admin/integrations/radarr" });
+    // Turned off, it isn't counted or missed.
+    const off = { ...down("radarr-old"), configured: false, enabled: false, error: null } as MonitorEntry;
+    expect(library([arr("sonarr", "sonarr"), off])!.sub).toBe("grabbed or imported this week");
+    expect(library([off])).toBeUndefined();
+  });
 });
 
 // #1133: Unraid's free space joins TrueNAS's in the Storage total, and its

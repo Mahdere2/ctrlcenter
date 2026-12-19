@@ -391,6 +391,9 @@ here.
   in the order they were connected, and a renamed one ("Family recipes")
   didn't say what it was. It's now grouped as Connect a service is, and
   says "Family recipes (Mealie)". (#1159)
+- **Library says how many it couldn't count**: with three Radarrs down,
+  it counted the rest without a word. It now says "· 3 not answering", or
+  "Not answering" when none has been read. (#1100)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat

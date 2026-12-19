@@ -415,13 +415,16 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
     });
   }
   const arrs = [...ofType("sonarr"), ...ofType("radarr")];
-  if (arrs.length) {
+  // The week's count keeps one's last reading, but one with none isn't in
+  // it, and is said not to be (#1100: three Radarrs down, without a word).
+  const unreadArrs = snapshot.filter((e) => (e.type === "sonarr" || e.type === "radarr") && e.configured && e.data === null);
+  if (arrs.length || unreadArrs.length) {
     out.push({
       label: "Library",
       // Empty until mounted: the week is counted in the viewer's zone.
-      value: now === null ? "–" : String(sum(arrs.map((e) => arrWeek(e.data!, now, timeZone).thisWeek))),
-      sub: "grabbed or imported this week",
-      ...opens(arrs),
+      value: arrs.length === 0 || now === null ? "–" : String(sum(arrs.map((e) => arrWeek(e.data!, now, timeZone).thisWeek))),
+      sub: arrs.length === 0 ? "Not answering" : `grabbed or imported this week${unanswered(unreadArrs.length)}`,
+      ...opens(arrs.length ? arrs : unreadArrs),
     });
   }
   // Last, as downloads are among the cards (#876). qBittorrent's,
