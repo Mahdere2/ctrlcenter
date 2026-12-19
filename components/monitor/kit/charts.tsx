@@ -91,11 +91,15 @@ export function SegmentKey({
   const shown = parts.filter((p) => p.value > 0);
   if (shown.length === 0) return null;
   return (
-    <ul aria-label={label} className={`flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] leading-4 text-ink-45 ${className}`}>
+    // No aria-label: on an admin's tile, a link, it would stand in for the
+    // counts in the link's name. The list's own text says what it is.
+    <ul data-key={label} className={`flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] leading-4 text-ink-45 ${className}`}>
       {shown.map((p) => (
         <li key={p.tone} className="flex items-center gap-1 whitespace-nowrap">
           <span aria-hidden className={`h-2 w-2 shrink-0 rounded-[2px] ${SEGMENT_BG[p.tone]}`} />
-          {p.value.toLocaleString()} {SEGMENT_WORD[p.tone]}
+          {/* One locale, the server's and the browser's alike (a hydration
+              mismatch otherwise). */}
+          {p.value.toLocaleString("en-US")} {SEGMENT_WORD[p.tone]}
         </li>
       ))}
     </ul>

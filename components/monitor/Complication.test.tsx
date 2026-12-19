@@ -99,8 +99,12 @@ describe("Complication", () => {
       { value: 12, tone: "available" as const },
     ];
     render(<Complication label="Seerr" state="live" center="3" caption="waiting" lines={["Dune"]} visual={{ kind: "segments", parts }} />);
-    const key = screen.getByRole("list", { name: "Requests" });
+    const key = screen.getByRole("list");
     expect([...key.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["3 waiting", "12 available"]);
+    // Its counts stay in a link's name: an admin's tile is one (the review).
+    render(<Complication label="Seerr" href="/admin/integrations/seerr" state="live" center="3" caption="waiting" lines={["Dune"]} visual={{ kind: "segments", parts }} />);
+    expect(screen.getByRole("link").textContent).toContain("12 available");
+    expect(screen.getByRole("link").querySelector("[aria-label]")).toBeNull();
   });
 
   // #878: on the Integrations page a shorter card's Open and Configure sat
