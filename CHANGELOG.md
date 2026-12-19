@@ -256,6 +256,11 @@ here.
 
 ### Fixed
 
+- Changing who sees the Media page from an admin tab opened before an
+  integration was removed sent back its old list of feeds, so a new
+  integration given the removed one's name went on the page without being
+  ticked. A change to the page's settings now sends only what changed
+  (#1148).
 - Duplicating a site theme with a long name, or adding one whose name
   was taken, cut the name mid-word to make room for its number ("…big
   windo 2"). It's cut between words now.
