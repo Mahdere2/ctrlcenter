@@ -264,6 +264,11 @@ here.
 
 ### Fixed
 
+- **A `config.yaml` CtrlCenter can't read shows a page that says so**:
+  every address answered a bare "Internal Server Error". Every page now
+  says CtrlCenter couldn't load because `config.yaml` couldn't be read,
+  and that the log says where; nothing else opens until it's fixed, the
+  admin's pages included, and the API answers 503 (#264).
 - A theme brought in by a code or a file with an empty name got a card
   with no name at all. It's called "Untitled theme" now, to rename.
 - An old copy of the config with no note of what it was kept before
