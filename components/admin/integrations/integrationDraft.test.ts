@@ -6,6 +6,7 @@ import {
   boardsShowing,
   envVariableExample,
   tileBoards,
+  tileReach,
   tilesOf,
   integrationPayload,
   integrationSummaries,
@@ -120,10 +121,28 @@ describe("an integration's draft", () => {
     });
     expect(tilesOf("nas", config.widgets).map((w) => w.id)).toEqual(["tile"]);
     expect(tileBoards("nas", config.widgets, config.boards)).toEqual([
-      { id: "home", name: "Home", shown: true },
-      { id: "infra", name: "Infra", shown: false },
+      { id: "home", name: "Home", shown: true, who: "admin", wall: false },
+      { id: "infra", name: "Infra", shown: false, who: "admin", wall: false },
     ]);
     expect(boardsShowing("nas", config.widgets, config.boards)).toEqual(["Home"]);
+  });
+
+  // #1181: a Members tile switched on for a wall screen, which showed nothing.
+  it("says who gets the tile on each board, and when a wall screen won't show it", () => {
+    const config = configSchema.parse({
+      widgets: [{ id: "tile", type: "integration", integration: "plex", visibility: "members" }],
+      boards: [
+        { id: "home", name: "Home", layout: { sections: [{ widget: "tile" }] } },
+        { id: "kitchen", name: "Kitchen", kiosk: "ambient", layout: { sections: [] } },
+      ],
+    });
+    const [home, kitchen] = tileBoards("plex", config.widgets, config.boards);
+    expect(home).toMatchObject({ shown: true, who: "members", wall: false });
+    expect(kitchen).toMatchObject({ shown: false, who: "members", wall: true });
+    expect(tileReach(home.who, home.wall)).toBe("Members and admins see it.");
+    expect(tileReach(kitchen.who, kitchen.wall)).toMatch(/wall screen is signed out, so it won't show there unless Who sees it is Everyone/);
+    expect(tileReach("public", true)).toBe("Everyone sees it.");
+    expect(tileReach("admin", false)).toBe("Only admins see it.");
   });
 
   it("gives each section a line on what it holds", () => {

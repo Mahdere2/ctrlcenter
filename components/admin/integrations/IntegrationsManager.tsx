@@ -63,6 +63,7 @@ import {
   newIntegrationId,
   shownSecret,
   tileBoards,
+  tileReach,
   tilesOf,
   typedSecret,
   validateIntegration,
@@ -1109,6 +1110,7 @@ export default function IntegrationsManager({
                   <ToggleRow
                     key={b.id}
                     label={`Show on the ${b.name} board`}
+                    hint={tileReach(b.who, b.wall)}
                     checked={b.shown}
                     onChange={(on) => void setTile(draft.id, b.id, on)}
                   />

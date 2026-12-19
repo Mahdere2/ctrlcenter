@@ -130,18 +130,36 @@ export const tilesOf = (id: string, widgets: readonly WidgetInstance[]): WidgetI
   widgets.filter((w) => w.type === "integration" && w.integration === id);
 
 // Every board, and whether it shows this integration as a tile. A tile a
-// board has placed but hidden doesn't count.
+// board has placed but hidden doesn't count. With who gets the tile there
+// (#1181: a tile switched on for a wall screen was set to Members, and
+// nothing said why the wall showed nothing): the one it shows, or the one
+// switching it on would place, a new one being for admins only. `wall`, a
+// board whose kiosk is ambient, read signed out.
+export type TileWho = "admin" | "members" | "public";
 export function tileBoards(
   id: string,
   widgets: readonly WidgetInstance[],
   boards: readonly Board[]
-): { id: string; name: string; shown: boolean }[] {
-  const tiles = new Set(tilesOf(id, widgets).map((w) => w.id));
-  return boards.map((b) => ({
-    id: b.id,
-    name: boardName(b),
-    shown: b.layout.sections.some((s) => tiles.has(s.widget) && !s.hidden),
-  }));
+): { id: string; name: string; shown: boolean; who: TileWho; wall: boolean }[] {
+  const mine = tilesOf(id, widgets);
+  const whoOf = (w: WidgetInstance | undefined): TileWho => (w?.type === "integration" ? w.visibility : "admin");
+  return boards.map((b) => {
+    const placed = mine.find((w) => b.layout.sections.some((s) => s.widget === w.id && !s.hidden));
+    return {
+      id: b.id,
+      name: boardName(b),
+      shown: placed !== undefined,
+      who: whoOf(placed ?? mine[0]),
+      wall: b.kiosk === "ambient",
+    };
+  });
+}
+
+// Who a tile reaches, as its switch says it, and why a wall screen won't
+// show one that isn't for everyone.
+export function tileReach(who: TileWho, wall: boolean): string {
+  const reach = who === "public" ? "Everyone sees it." : who === "members" ? "Members and admins see it." : "Only admins see it.";
+  return wall && who !== "public" ? `${reach} Its wall screen is signed out, so it won't show there unless Who sees it is Everyone.` : reach;
 }
 
 // The boards that show this integration as a tile, by name.

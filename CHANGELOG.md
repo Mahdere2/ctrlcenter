@@ -255,6 +255,13 @@ here.
 
 ### Fixed
 
+- **An integration's tile says who sees it, beside each board's switch**:
+  Admin → Integrations' Page and tile (Tile, for a lighter one) offered
+  "Show on the Kitchen board" without saying the tile was for members,
+  so switched on for a wall screen, which is signed out, it showed
+  nothing there and nothing said why. Each switch now says who sees the
+  tile, and on a board whose wall screen is ambient, that it won't show
+  there unless its Who sees it is Everyone. (#1181)
 - **A board's integration tiles stay current while it's open**: speeds,
   counts and what's playing stayed as they were when the page was opened,
   on a phone left open or a wall screen alike, until it was reloaded.
