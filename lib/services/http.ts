@@ -143,6 +143,21 @@ export async function serviceRequest(
 // How long a request that timed out asks again for its host's address.
 const NAME_RECHECK_MS = 1500;
 
+// The lookups asked again, one per host while it's unanswered: a lookup
+// can't be called off, and a few that hang hold every thread Node looks
+// names up on, so many requests timing out at a name that hangs would hold
+// up every other integration's (#1159's review).
+const rechecks = new Map<string, Promise<unknown>>();
+function lookupOnce(host: string): Promise<unknown> {
+  let asked = rechecks.get(host);
+  if (!asked) {
+    asked = lookup(host).finally(() => rechecks.delete(host));
+    asked.catch(() => {});
+    rechecks.set(host, asked);
+  }
+  return asked;
+}
+
 // Why a request timed out before anything answered, where its host's name
 // is to blame (#1159). A name that doesn't exist can take longer to say so
 // than a request waits (fifteen seconds on some home networks), and "Timed
@@ -159,7 +174,7 @@ export async function whyTimedOut(hostname: string, recheckMs = NAME_RECHECK_MS)
     timer.unref?.();
   });
   try {
-    const found = await Promise.race([lookup(host).then(() => "found" as const), late]);
+    const found = await Promise.race([lookupOnce(host).then(() => "found" as const), late]);
     return found === "late" ? "DNS server didn't answer" : TIMED_OUT;
   } catch (e) {
     const reason = failureReason(e);

@@ -21,7 +21,22 @@ describe("why a request timed out", () => {
     lookup.mockRejectedValue(coded("EAI_AGAIN"));
     expect(await whyTimedOut("nas.lan")).toBe("DNS server didn't answer");
     lookup.mockReturnValue(new Promise(() => {}));
-    expect(await whyTimedOut("nas.lan", 10)).toBe("DNS server didn't answer");
+    expect(await whyTimedOut("hangs.lan", 10)).toBe("DNS server didn't answer");
+  });
+
+  // The review: a lookup can't be called off, and a few hung ones hold
+  // every thread Node looks names up on.
+  it("asks once for a host while that's unanswered", async () => {
+    let answer: (v: unknown) => void = () => {};
+    lookup.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    expect(await Promise.all([whyTimedOut("slow.lan", 10), whyTimedOut("slow.lan", 10)])).toEqual(["DNS server didn't answer", "DNS server didn't answer"]);
+    expect(await whyTimedOut("slow.lan", 10)).toBe("DNS server didn't answer");
+    expect(lookup).toHaveBeenCalledTimes(1);
+    answer({ address: "192.168.1.10", family: 4 });
+    await new Promise((r) => setTimeout(r, 0));
+    lookup.mockResolvedValue({ address: "192.168.1.10", family: 4 });
+    expect(await whyTimedOut("slow.lan")).toBe("Timed out");
+    expect(lookup).toHaveBeenCalledTimes(2);
   });
 
   it("leaves it the service's when the name resolves, fails some other way, or is an address", async () => {
