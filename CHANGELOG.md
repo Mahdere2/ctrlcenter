@@ -255,6 +255,14 @@ here.
 
 ### Fixed
 
+- **What's playing reads in full, and the same from Plex and Tautulli**:
+  on a media server's tile for members, a long title was cut short before
+  the tile was laid out, with room to spare, and on a phone its "…" sat
+  alone on a line. A title is now cut only by the tile's width, and the
+  whole of it shows on hover. A paused stream says "paused", after the
+  ones playing, where it was listed as playing. And Tautulli words a
+  stream as Plex does: "Severance · S02E10 · Cold Harbor" and "Dune: Part
+  Two (2024)", not "Severance - Cold Harbor" and no year. (#1170)
 - **A board whose cards are all for someone else says so**: a board open
   to everyone whose tiles are all set to Members or Admins only said
   "Nothing on Household yet." to a visitor, as if it were new and empty.

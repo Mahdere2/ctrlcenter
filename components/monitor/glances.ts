@@ -932,9 +932,20 @@ export const PUBLIC_GLANCES: {
 // an error. The last line says how they play, as the admin's does, so the
 // ring's arc is explained (its try-out): "1 of 3 transcoding", which "and 1
 // more · 1 transcode" didn't, reading as the one more (its third).
-function memberStreams(d: { streamCount: number; transcodeCount: number; sessions: { title: string }[] }): Glance {
+//
+// A title is cut by the tile's width alone, never here (#1170: Jellyfin's
+// "A Series With A Rather Long Name …" arrived cut with a tablet's row to
+// spare, and its "…" sat alone on a phone's second line); the tile's
+// tooltip has the whole of it. A paused stream says so, after those
+// playing (#1170: a paused film was listed among what's playing).
+type Playing = { title: string; paused?: boolean; state?: string };
+const isPaused = (s: Playing): boolean => s.paused === true || s.state === "paused";
+function memberStreams(d: { streamCount: number; transcodeCount: number; sessions: Playing[] }): Glance {
   if (d.streamCount === 0) return { center: "0", caption: "streams", lines: ["Nothing playing"] };
-  const titles = d.sessions.slice(0, 2).map((s) => line(s.title));
+  const titles = [...d.sessions]
+    .sort((a, b) => Number(isPaused(a)) - Number(isPaused(b)))
+    .slice(0, 2)
+    .map((s) => (isPaused(s) ? `${s.title} · paused` : s.title));
   const more = d.streamCount - titles.length;
   const how =
     d.transcodeCount === 0

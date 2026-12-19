@@ -279,6 +279,24 @@ describe("members' views", () => {
     ]);
   });
 
+  // #1170: a paused film was listed among what's playing, and a long title
+  // arrived cut, with the tile's room to spare.
+  it("lists a paused stream after those playing, saying so, and leaves a long title whole", () => {
+    const long = "A Series With A Rather Long Name · S02E07 · The Long Night";
+    const sessions = [
+      { title: "Arrival (2016)", user: L("user"), playback: "direct", paused: true, progress: 1, player: "p", remote: false },
+      { title: long, user: L("user"), playback: "direct", paused: false, progress: 1, player: "p", remote: false },
+    ];
+    const view = tileContent(entry("jellyfin", { ...(SNAPSHOTS.jellyfin as object), streamCount: 2, transcodeCount: 0, sessions }), NOW, "member");
+    expect(view.lines).toEqual([long, "Arrival (2016) · paused", "Direct play"]);
+    const tautulli = tileContent(
+      entry("tautulli", { streamCount: 1, transcodeCount: 0, totalBandwidthKbps: 0, sessions: [{ title: "Dune: Part Two (2024)", state: "paused" }] }),
+      NOW,
+      "member"
+    );
+    expect(tautulli.lines[0]).toBe("Dune: Part Two (2024) · paused");
+  });
+
   // The review of #1165: Tautulli counts streams it can list none of.
   it("says how many are active when it has no title to show, not \"and 2 more\" alone", () => {
     const view = tileContent(entry("tautulli", { streamCount: 2, transcodeCount: 0, totalBandwidthKbps: 0, sessions: [] }), NOW, "member");

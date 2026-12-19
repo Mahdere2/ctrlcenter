@@ -101,6 +101,13 @@ type RawSession = {
   friendly_name?: string;
   user?: string;
   full_title?: string;
+  // What full_title is made from, to word it as Plex does (#1170).
+  media_type?: string;
+  title?: string;
+  grandparent_title?: string;
+  parent_media_index?: unknown;
+  media_index?: unknown;
+  year?: unknown;
   state?: string;
   transcode_decision?: string;
   video_decision?: string;
@@ -129,6 +136,30 @@ const num = (v: unknown): number | null => {
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 };
 
+// What's playing, worded as Plex words it (#1170: Plex said "Severance ·
+// S02E10 · Cold Harbor" where Tautulli's full_title says "Severance - Cold
+// Harbor", and "Dune: Part Two (2024)" without the year): an episode by its
+// series and number, a film by its year, a song by its artist. Anything
+// else, or a session without the parts, keeps Tautulli's full title.
+export function sessionTitle(s: Pick<RawSession, "full_title" | "media_type" | "title" | "grandparent_title" | "parent_media_index" | "media_index" | "year">): string {
+  const full = s.full_title?.trim() || "(unknown)";
+  const name = s.title?.trim();
+  if (!name) return full;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (s.media_type === "episode") {
+    const season = num(s.parent_media_index);
+    const episode = num(s.media_index);
+    const code = season !== null && episode !== null ? `S${pad(season)}E${pad(episode)}` : "";
+    return [s.grandparent_title?.trim(), code, name].filter(Boolean).join(" · ");
+  }
+  if (s.media_type === "movie") {
+    const year = num(s.year);
+    return year ? `${name} (${year})` : name;
+  }
+  if (s.media_type === "track") return [s.grandparent_title?.trim(), name].filter(Boolean).join(" · ");
+  return full;
+}
+
 // Exported for the unit tests: fold get_activity's data into the snapshot.
 // An item's page in Tautulli, from its Plex rating key.
 const infoLink = (base: string | undefined, key: unknown): { href?: string } => {
@@ -142,7 +173,7 @@ export function mapTautulliActivity(raw: unknown, base?: string): TautulliSnapsh
   const sessions = rows.slice(0, TAUTULLI_SESSION_CAP).map(
     (s): TautulliSession => ({
       user: s.friendly_name?.trim() || s.user?.trim() || "(unknown)",
-      title: s.full_title?.trim() || "(unknown)",
+      title: sessionTitle(s),
       state:
         s.state === "paused"
           ? "paused"

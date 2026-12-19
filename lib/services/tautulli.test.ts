@@ -6,6 +6,7 @@ import {
   mapTautulliActivity,
   mapTautulliStats,
   mapTautulliHistory,
+  sessionTitle,
   TAUTULLI_SESSION_CAP,
   TAUTULLI_HISTORY_CAP,
 } from "./tautulli";
@@ -256,5 +257,23 @@ describe("Tautulli links (#522)", () => {
       "http://tautulli.lan/info?rating_key=77",
       undefined,
     ]);
+  });
+});
+
+// #1170: Plex said "Severance · S02E10 · Cold Harbor" of the stream Tautulli
+// called "Severance - Cold Harbor".
+describe("sessionTitle", () => {
+  it("words an episode, a film and a song as Plex does", () => {
+    expect(
+      sessionTitle({ full_title: "Severance - Cold Harbor", media_type: "episode", grandparent_title: "Severance", parent_media_index: "2", media_index: "10", title: "Cold Harbor" })
+    ).toBe("Severance · S02E10 · Cold Harbor");
+    expect(sessionTitle({ full_title: "Dune: Part Two", media_type: "movie", title: "Dune: Part Two", year: "2024" })).toBe("Dune: Part Two (2024)");
+    expect(sessionTitle({ full_title: "Track - Artist", media_type: "track", grandparent_title: "Artist", title: "Track" })).toBe("Artist · Track");
+  });
+
+  it("keeps Tautulli's full title without the parts, or for anything else", () => {
+    expect(sessionTitle({ full_title: "Severance - Cold Harbor" })).toBe("Severance - Cold Harbor");
+    expect(sessionTitle({ full_title: "A clip", media_type: "clip", title: "Clip" })).toBe("A clip");
+    expect(sessionTitle({})).toBe("(unknown)");
   });
 });

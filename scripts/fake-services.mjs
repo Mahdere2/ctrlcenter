@@ -352,8 +352,8 @@ function tautulli(cmd, now) {
       stream_count: "3",
       total_bandwidth: Math.round(31200 * drift(2)),
       sessions: [
-        { friendly_name: "Alex", full_title: "Severance - Cold Harbor", state: "playing", transcode_decision: "direct play", progress_percent: String(Math.floor(Date.now() / 6_000) % 100), quality_profile: "Original", player: "Living Room", platform: "Apple TV", location: "lan" },
-        { friendly_name: "Priya", full_title: "Dune: Part Two", state: "playing", transcode_decision: "transcode", video_decision: "transcode", audio_decision: "copy", subtitle_decision: "", progress_percent: "22", quality_profile: "8 Mbps 1080p", player: "Pixel 9", platform: "Android", location: "wan" },
+        { friendly_name: "Alex", full_title: "Severance - Cold Harbor", media_type: "episode", grandparent_title: "Severance", parent_media_index: "2", media_index: "10", title: "Cold Harbor", year: "2025", state: "playing", transcode_decision: "direct play", progress_percent: String(Math.floor(Date.now() / 6_000) % 100), quality_profile: "Original", player: "Living Room", platform: "Apple TV", location: "lan" },
+        { friendly_name: "Priya", full_title: "Dune: Part Two", media_type: "movie", title: "Dune: Part Two", year: "2024", state: "playing", transcode_decision: "transcode", video_decision: "transcode", audio_decision: "copy", subtitle_decision: "", progress_percent: "22", quality_profile: "8 Mbps 1080p", player: "Pixel 9", platform: "Android", location: "wan" },
         { friendly_name: "Jordan Lee", full_title: "The Long and Winding Chronicles of the Northern Lighthouse Keepers - The Keeper's Daughter", state: "paused", transcode_decision: "copy", progress_percent: "91", quality_profile: "Original" },
       ],
     });
