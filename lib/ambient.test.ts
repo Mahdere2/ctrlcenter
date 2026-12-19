@@ -170,7 +170,8 @@ describe("what the board's settings say it shows (#847)", () => {
   it("leaves out a members' tile, saying who sees it", () => {
     const media: WidgetInstance[] = [{ ...newInstance("integration", "media"), integration: "plex", visibility: "members" as const }];
     const plan = ambientPlan([{ id: "media", type: "integration", hidden: false }], media, instanceLabels(media), { weather: true, status: false });
-    expect(plan.leavesOut[0].why).toBe("Only members see it, and a kiosk is signed out. Set it to Everyone to show it there.");
+    // Its try-out: admins see it too, and Everyone shows a kiosk less.
+    expect(plan.leavesOut[0].why).toBe("Only those signed in see it, and a kiosk is signed out. Set it to Everyone to show its counts there.");
   });
 
   // The review of #892: two tiles of one integration both read "Sonarr 4K."

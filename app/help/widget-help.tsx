@@ -89,7 +89,7 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
       <>
         <P>
           Put any service from <strong>Admin → Integrations</strong> on a
-          board as a tile — the same one that page shows. The quickest way is
+          board as a tile, like its card on that page. The quickest way is
           the integration&apos;s own editor there: under{" "}
           <strong>Page and tile</strong> (<strong>Tile</strong> for a lighter
           one), switch it on for each board. Or, on{" "}
@@ -104,11 +104,15 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           Set it to <strong>Everyone</strong> and visitors see a reduced tile
           made only of counts and states — torrents downloading, streams
           playing, queries blocked — never a name, title, host, user or error
-          message. Set it to <strong>Members</strong> and anyone signed in
-          sees that, but a Plex, Jellyfin or Tautulli tile also says
+          message. Anyone signed in, admins too, sees the same tile with a
+          little more: a Plex, Jellyfin or Tautulli tile also says
           what&apos;s playing, without who&apos;s watching or the
-          server&apos;s name; signed-out visitors and a wall screen don&apos;t
-          get it. Only an admin&apos;s tile leads anywhere.
+          server&apos;s name, and a Sonarr or Radarr tile how many health
+          problems it has. Set it to <strong>Members</strong> for that tile
+          without visitors: signed-out visitors and a wall screen don&apos;t
+          get it. For anyone signed in it turns amber when something is
+          worth a look. It carries the name you gave the integration, and
+          only an admin&apos;s tile leads anywhere.
         </P>
       </>
     ),

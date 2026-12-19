@@ -41,11 +41,20 @@ describe("an integration tile's editor", () => {
     show("plex", "members");
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(expect.arrayContaining(["Admins only", "Members", "Everyone"]));
     expect(
-      screen.getByText("Anyone signed in sees what's playing and how many streams, but not who's watching, the server's name or errors.")
+      screen.getByText("Anyone signed in, admins too, sees what's playing and how many streams, but not who's watching, the server's name or errors.")
     ).toBeTruthy();
   });
   it("tells members of another kind only counts and states", () => {
     show("sonarr", "members");
-    expect(screen.getByText("Anyone signed in sees a reduced tile: counts and states only — no names, titles, hosts or errors.")).toBeTruthy();
+    expect(screen.getByText("Anyone signed in, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors.")).toBeTruthy();
+  });
+  // Its try-out: Everyone read as less than Members for one who's signed in.
+  it("says a media server's tile for everyone shows anyone signed in what's playing", () => {
+    show("plex", "public");
+    expect(
+      screen.getByText(
+        "Everyone, admins too, sees a reduced tile: how many streams, and for anyone signed in what's playing — never who's watching, the server's name or errors."
+      )
+    ).toBeTruthy();
   });
 });

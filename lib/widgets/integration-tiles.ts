@@ -1,9 +1,10 @@
 // Board tiles for integrations (#301): the same tile the Monitor shows,
 // built on the server so a board page never receives a service's snapshot,
-// only the finished tile. A tile set to "Everyone" is built from the type's
-// public view (counts and states, components/monitor/glances.ts); one set to
-// "Members" (#1165) from the members' view, and never reaches a
-// signed-out visitor; one left at "Admins only" reaches neither.
+// only the finished tile. A tile set to "Everyone" reaches a visitor as the
+// type's public view (counts and states, components/monitor/glances.ts);
+// one set to "Members" (#1165) never reaches a visitor, and either reaches
+// anyone signed in as the members' view; one left at "Admins only" reaches
+// only an admin.
 import { integrationPath } from "@/lib/admin-nav";
 import type { InstanceOf, Integration } from "../schema";
 import { getMonitorSnapshot } from "../monitor";
@@ -21,6 +22,14 @@ export type IntegrationTile = TileContent & {
 // Who's looking: an admin, someone else signed in, or a signed-out
 // visitor (a kiosk is one).
 export type Who = "admin" | "member" | "visitor";
+
+// Which view a viewer gets of a tile they may receive (#1165). Nested, so
+// signing in never shows less: an admin's tile is the Monitor's, and a
+// tile for members or for everyone is the members' view for anyone signed
+// in (the admin too) and the public one for a visitor. A members' tile
+// names no one, no server and no error.
+export const viewOf = (w: InstanceOf<"integration">, who: Who): "admin" | "member" | "public" =>
+  w.visibility === "admin" ? "admin" : who === "visitor" ? "public" : "member";
 
 // Whether a signed-out visitor may receive this widget at all.
 export const shownToGuests = (w: InstanceOf<"integration">): boolean => w.visibility === "public";
@@ -49,14 +58,14 @@ export async function integrationTiles(
   for (const w of visible) {
     const entry = entries.find((e) => e.id === w.integration);
     if (!entry) continue;
-    // Built for whom it's set to, the admin seeing what they see: a
-    // members' tile names no one, no server and no error (#1165).
+    const view = viewOf(w, who);
     out[w.id] = {
-      ...tileContent(entry, now, w.visibility === "public" ? "public" : w.visibility === "members" ? "member" : "admin", timeZone),
-      // Amber as the admin's card is (#804). Only on an admin's tile: what
-      // anyone else learns of a service's health is the maintainer's call
-      // (asked on #804).
-      ...(w.visibility === "admin" && worthALook(entry, now) ? { warn: true } : {}),
+      ...tileContent(entry, now, view, timeZone),
+      // Amber as the admin's card is (#804), for anyone signed in, so a
+      // line that something's wrong never sits beside a green dot (#1165's
+      // try-out). Not for a visitor: what the public learns of a service's
+      // health is the maintainer's call (#935).
+      ...(view !== "public" && worthALook(entry, now) ? { warn: true } : {}),
       label: labels[entry.id],
       ...(isAdmin ? { href: integrationPath(entry.id) } : {}),
     };

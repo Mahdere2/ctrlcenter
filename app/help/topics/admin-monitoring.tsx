@@ -608,11 +608,11 @@ export function Integrations() {
           you set its <strong>Who sees it</strong> to{" "}
           <strong>Members</strong> or <strong>Everyone</strong>. Set to
           Everyone, it shows visitors counts and states, with no names,
-          titles, hosts or errors. Set to Members, it shows anyone signed in
-          the same, but a Plex, Jellyfin or Tautulli tile also says
+          titles, hosts or errors. Set to either, it shows anyone signed in,
+          you too, the same, but a Plex, Jellyfin or Tautulli tile also says
           what&apos;s playing, without who&apos;s watching or the
-          server&apos;s name. For anyone but an admin, neither leads
-          anywhere. The{" "}
+          server&apos;s name; Members leaves visitors out. For anyone but an
+          admin, neither leads anywhere. The{" "}
           <strong>Media page</strong>, below, shows titles and posters to
           the people you choose.
         </P>

@@ -672,7 +672,8 @@ function arrGlance(d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone
 // file or torrent name, a title, a user or requester name, a domain, an ISP or
 // an error message. The admin glances above stay admin-only (the Monitor, and
 // board tiles left at "Admins only"); a tile set to "Members" shows this
-// view too, but a media server's titles (MEMBER_GLANCES, #1165).
+// view too, with a media server's titles and the *arr apps' health counts
+// (MEMBER_GLANCES, #1165).
 // lib/widgets/integration-tiles.test.ts holds
 // every type to this with snapshots full of identifying strings.
 
@@ -923,22 +924,41 @@ export const PUBLIC_GLANCES: {
 
 // A media server's tile for anyone signed in (#1165): what's playing and
 // how many streams, but not who watches, the server's name or version, or
-// an error.
+// an error. The last line says how they play, as the public view's does,
+// so the ring's arc is explained (its try-out).
 function memberStreams(d: { streamCount: number; transcodeCount: number; sessions: { title: string }[] }): Glance {
   if (d.streamCount === 0) return { center: "0", caption: "streams", lines: ["Nothing playing"] };
   const titles = d.sessions.slice(0, 2).map((s) => line(s.title));
   const more = d.streamCount - titles.length;
+  const how = d.transcodeCount > 0 ? plural(d.transcodeCount, "transcode") : "Direct play";
   return {
     center: String(d.streamCount),
     caption: "streams",
     ring: d.transcodeCount / d.streamCount,
     // Tautulli can count streams it lists none of: no "and 2 more" alone.
-    lines: titles.length === 0 ? [`${plural(d.streamCount, "stream")} active`] : [...titles, ...(more > 0 ? [`and ${more} more`] : [])],
+    lines:
+      titles.length === 0
+        ? [`${plural(d.streamCount, "stream")} active`, how]
+        : [...titles, [more > 0 ? `and ${more} more` : null, how].filter((x) => x !== null).join(" · ")],
   };
 }
 
-// The members' view: the public one, but for a media server's titles.
-const MEMBER_GLANCES: typeof PUBLIC_GLANCES = { ...PUBLIC_GLANCES, ...Object.fromEntries(PLAYING_IDS.map((id) => [id, memberStreams])) };
+// Sonarr's or Radarr's for anyone signed in: the public view, and how many
+// health problems it has, so a red or amber tile says why (its try-out), but
+// not what they are.
+const arrMember = (d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone?: string): Glance => {
+  const g = arrPublic(d, now, timeZone);
+  return { ...g, lines: [...g.lines, ...arrHealthLine(d)] };
+};
+
+// The members' view: the public one, but for a media server's titles and
+// the *arr apps' health.
+const MEMBER_GLANCES: typeof PUBLIC_GLANCES = {
+  ...PUBLIC_GLANCES,
+  ...Object.fromEntries(PLAYING_IDS.map((id) => [id, memberStreams])),
+  sonarr: arrMember,
+  radarr: arrMember,
+};
 
 // A tile's whole content: its state and glance, ready to render. Built on
 // the server for board tiles (#301), so a board never ships the snapshot.
@@ -957,9 +977,13 @@ export function tileContent(entry: MonitorEntry, now: number | null, audience: "
   if (state === "unreachable") {
     // A service that answered and turned down the key isn't offline
     // (#1099), nor one that answered with an error or a page it couldn't
-    // read (Mealie's try-out, #1116: "HTTP 500 · offline"); a visitor's
-    // tile doesn't say why.
-    const trouble = audience === "admin" && entry.error !== null ? serviceTrouble(entry.error) : "unreachable";
+    // read (Mealie's try-out, #1116: "HTTP 500 · offline"). A member's tile
+    // says only that it isn't working, never why (#1165's try-out: a 404
+    // read "offline"); a visitor's says neither.
+    const trouble = audience !== "public" && entry.error !== null ? serviceTrouble(entry.error) : "unreachable";
+    if (audience === "member" && trouble !== "unreachable") {
+      return { state, center: "!", caption: "not working", alert: true, lines: ["It answers, but not as it should"] };
+    }
     return {
       state,
       center: "!",

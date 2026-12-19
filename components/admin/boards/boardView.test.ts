@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { configSchema, newInstance, type Board } from "@/lib/schema";
-import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, widthLabel, withPlace, withShown, withSpan } from "./boardView";
+import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, widthLabel, withPlace, withShown, withSpan } from "./boardView";
 
 // A board as the Boards & widgets page lists it (#588).
 const config = configSchema.parse({});
@@ -85,6 +85,17 @@ describe("the words for a row", () => {
   it("says how a shown widget sits, and where else it is", () => {
     expect(rowLine(row("greeting"), "Greeting")).toBe("Two thirds width");
     expect(rowLine(row("apps"), "Applications", shownElsewhere("apps", [home, media], "home"))).toBe("Full width · also on Media");
+  });
+
+  // #1165's try-out: "Plex 2" and "Plex 3" read the same until opened.
+  it("says who an integration or API tile is for, and nothing of it for other kinds", () => {
+    const tile = { ...row("rules"), type: "integration" as const, hidden: false };
+    expect(rowLine(tile, "Plex 2", [], "members")).toBe("Integration · for members · a third width");
+    expect(rowLine({ ...tile, hidden: true }, "Plex 2", ["Media"], "admin")).toBe("Integration · for admins only · on Media");
+    expect(visibilityOf({ ...newInstance("integration", "p"), visibility: "public" })).toBe("public");
+    expect(visibilityOf({ ...newInstance("api", "a"), visibility: "admin" })).toBe("admin");
+    expect(visibilityOf(newInstance("notes", "n"))).toBeUndefined();
+    expect(visibilityOf(undefined)).toBeUndefined();
   });
 
   it("says what kind a renamed widget is", () => {

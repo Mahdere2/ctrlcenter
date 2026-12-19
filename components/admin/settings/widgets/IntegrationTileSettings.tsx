@@ -5,9 +5,10 @@ import { Hint, SelectField } from "../../ui";
 import type { InstanceEditorProps } from "./index";
 
 // An integration tile's fields in its editor (Admin → Boards & widgets) (#301): which
-// integration, and who sees it. The tile is the one the Monitor shows; a
-// tile for everyone shows only counts and states, and one for members the
-// same, but what a media server plays (#1165).
+// integration, and who sees it. An admin's tile is the one the Monitor
+// shows; a tile for members or everyone shows visitors only counts and
+// states, and anyone signed in the same with what a media server plays
+// (#1165).
 export default function IntegrationTileSettings({ w, onChange, integrations }: InstanceEditorProps<"integration">) {
   const tile: InstanceOf<"integration"> = w;
   const chosen = integrations.find((i) => i.id === tile.integration);
@@ -40,11 +41,13 @@ export default function IntegrationTileSettings({ w, onChange, integrations }: I
       </div>
       <Hint>
         {tile.visibility === "public"
-          ? "Everyone sees a reduced tile: counts and states only — no names, titles, hosts or errors."
+          ? chosen?.plays
+            ? "Everyone, admins too, sees a reduced tile: how many streams, and for anyone signed in what's playing — never who's watching, the server's name or errors."
+            : "Everyone, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors."
           : tile.visibility === "members"
             ? chosen?.plays
-              ? "Anyone signed in sees what's playing and how many streams, but not who's watching, the server's name or errors."
-              : "Anyone signed in sees a reduced tile: counts and states only — no names, titles, hosts or errors."
+              ? "Anyone signed in, admins too, sees what's playing and how many streams, but not who's watching, the server's name or errors."
+              : "Anyone signed in, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors."
             : // A lighter one has no page: its tile leads to the service (#916).
               chosen?.lite
               ? `Only admins, signed in, see this tile; it opens ${chosen.label} itself.`

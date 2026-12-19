@@ -8,7 +8,7 @@ const { getMonitorSnapshot } = vi.hoisted(() => ({ getMonitorSnapshot: vi.fn() }
 vi.mock("../monitor", () => ({ getMonitorSnapshot }));
 
 import { PUBLIC_GLANCES, GLANCES, tileContent } from "@/components/monitor/glances";
-import { integrationTiles, shownToGuests, tileShownTo } from "./integration-tiles";
+import { integrationTiles, shownToGuests, tileShownTo, viewOf } from "./integration-tiles";
 import { integrationSchema, newInstance, type InstanceOf } from "../schema";
 import { LITE_IDS, SERVICE_IDS, type ServiceId } from "../services/ids";
 import type { MonitorEntry } from "../monitor";
@@ -255,14 +255,25 @@ describe("members' views", () => {
     expect(view.replaceAll("LEAK-title", "")).not.toContain("LEAK");
   });
 
-  it.each(SERVICE_IDS.filter((t) => !["plex", "jellyfin", "tautulli"].includes(t)))("%s shows what the public sees", (type) => {
+  it.each(SERVICE_IDS.filter((t) => !["plex", "jellyfin", "tautulli", "sonarr", "radarr"].includes(t)))("%s shows what the public sees", (type) => {
     expect(tileContent(entry(type, SNAPSHOTS[type]), NOW, "member")).toEqual(tileContent(entry(type, SNAPSHOTS[type]), NOW, "public"));
   });
 
-  it("counts the streams, and says how many more than the titles it shows", () => {
+  // Its try-out: Radarr's tile was red with nothing saying why.
+  it.each(["sonarr", "radarr"] as const)("%s shows what the public sees, and how many health problems, never what they are", (type) => {
+    const member = tileContent(entry(type, SNAPSHOTS[type]), NOW, "member");
+    const pub = tileContent(entry(type, SNAPSHOTS[type]), NOW, "public");
+    expect(member).toEqual({ ...pub, lines: [...pub.lines, type === "sonarr" ? "1 error" : "1 warning"] });
+    expect(JSON.stringify(member)).not.toContain("LEAK");
+  });
+
+  it("counts the streams, and says how many more than the titles it shows, and how they play", () => {
     const sessions = ["A", "B", "C"].map((title) => ({ title, user: L("user"), playback: "direct", paused: false, progress: 1, player: "p", remote: false }));
     const view = tileContent(entry("plex", { ...(SNAPSHOTS.plex as object), streamCount: 3, transcodeCount: 0, sessions }), NOW, "member");
-    expect(view).toMatchObject({ center: "3", caption: "streams", lines: ["A", "B", "and 1 more"] });
+    expect(view).toMatchObject({ center: "3", caption: "streams", lines: ["A", "B", "and 1 more · Direct play"] });
+    // Its try-out: the public tile's "1 transcode" was missing, leaving the ring's arc unexplained.
+    const one = tileContent(entry("plex", { ...(SNAPSHOTS.plex as object), streamCount: 1, transcodeCount: 1, sessions: sessions.slice(0, 1) }), NOW, "member");
+    expect(one.lines).toEqual(["A", "1 transcode"]);
     expect(tileContent(entry("plex", { ...(SNAPSHOTS.plex as object), streamCount: 0, transcodeCount: 0, sessions: [] }), NOW, "member").lines).toEqual([
       "Nothing playing",
     ]);
@@ -271,11 +282,21 @@ describe("members' views", () => {
   // The review of #1165: Tautulli counts streams it can list none of.
   it("says how many are active when it has no title to show, not \"and 2 more\" alone", () => {
     const view = tileContent(entry("tautulli", { streamCount: 2, transcodeCount: 0, totalBandwidthKbps: 0, sessions: [] }), NOW, "member");
-    expect(view.lines).toEqual(["2 streams active"]);
+    expect(view.lines).toEqual(["2 streams active", "Direct play"]);
   });
 
   it("an offline tile tells members nothing about why", () => {
     expect(JSON.stringify(tileContent(entry("plex", null, L("http://10.0.0.5 refused")), NOW, "member"))).not.toContain("LEAK");
+  });
+
+  // Its try-out: a service answering 404 read "offline" to Sam.
+  it("says a service that answers wrongly isn't working, not that it's offline, and never why", () => {
+    for (const error of ["HTTP 404", "Sign-in refused — check the API key"]) {
+      const view = tileContent(entry("plex", null, error), NOW, "member");
+      expect(view).toMatchObject({ center: "!", caption: "not working", alert: true, lines: ["It answers, but not as it should"] });
+      expect(tileContent(entry("plex", null, error), NOW, "public").caption).toBe("offline");
+    }
+    expect(tileContent(entry("plex", null, "Couldn't connect"), NOW, "member")).toMatchObject({ caption: "offline", lines: ["Can’t reach"] });
   });
 });
 
@@ -323,22 +344,33 @@ describe("integrationTiles", () => {
     );
     expect(out.priv).toMatchObject({ label: "qBittorrent", href: "/admin/integrations/qb", state: "live" });
     expect(JSON.stringify(out.priv)).toContain("LEAK");
-    // A public tile reads the same for the admin as for visitors.
+    // A public tile reads for the admin as for anyone signed in (#1165):
+    // the members' view, nothing identifying.
+    expect(out.pub.lines).toContain("1 error");
     expect(JSON.stringify(out.pub)).not.toContain("LEAK");
   });
 
-  // #804: the board's Sonarr tile showed a green dot with an indexer down.
-  it("marks a signed-in tile whose trouble is all amber, and leaves a public one as it was", async () => {
+  // #804: the board's Sonarr tile showed a green dot with an indexer down;
+  // #1165's try-out: a members' tile said "1 torrent has errored" beside one.
+  it("marks a tile whose trouble is all amber for anyone signed in, and leaves a visitor's as it was", async () => {
     const warning = { upcoming: [], recent: [], health: [{ type: "warning", message: L("Indexer Nyaa is unavailable") }] };
     getMonitorSnapshot.mockImplementation(async (list: (typeof sonarr)[]) => list.map((i) => ({ ...entry(i), data: warning })));
-    const out = await integrationTiles([tile("pub", "sonarr", "public"), tile("priv", "sonarr", "admin")], [sonarr], { who: "admin", now: NOW });
-    expect(out.pub.warn).toBeUndefined();
-    expect(out.pub.lines).not.toContain("1 warning");
-    expect(JSON.stringify(out.pub)).not.toContain("LEAK");
-    expect(out.priv.warn).toBe(true);
+    const widgets = [tile("pub", "sonarr", "public"), tile("mem", "sonarr", "members"), tile("priv", "sonarr", "admin")];
+    const admin = await integrationTiles(widgets, [sonarr], { who: "admin", now: NOW });
+    expect([admin.pub.warn, admin.mem.warn, admin.priv.warn]).toEqual([true, true, true]);
+    const member = await integrationTiles(widgets, [sonarr], { who: "member", now: NOW });
+    expect([member.pub.warn, member.mem.warn]).toEqual([true, true]);
+    expect(member.pub.lines).toContain("1 warning");
+    expect(JSON.stringify(member).replaceAll("LEAK-title", "")).not.toContain("LEAK");
+    // Not what a visitor learns of a service's health (#935).
+    const visitor = await integrationTiles(widgets, [sonarr], { who: "visitor", now: NOW });
+    expect(visitor.pub.warn).toBeUndefined();
+    expect(visitor.pub.lines).not.toContain("1 warning");
+    expect(JSON.stringify(visitor.pub)).not.toContain("LEAK");
     // The fixtures' Sonarr has a health error: red, not amber.
     getMonitorSnapshot.mockImplementation(async (list: (typeof sonarr)[]) => list.map(entry));
-    const red = await integrationTiles([tile("pub", "sonarr", "public")], [sonarr], { who: "visitor", now: NOW });
+    const red = await integrationTiles([tile("pub", "sonarr", "public")], [sonarr], { who: "member", now: NOW });
+    expect(red.pub).toMatchObject({ alert: true });
     expect(red.pub.warn).toBeUndefined();
   });
 
@@ -366,19 +398,31 @@ describe("integrationTiles", () => {
     expect(seen("admin")).toEqual(["admin", "members", "public"]);
   });
 
-  it("gives a member the members' tile without a link or an amber mark, and never polls an admin's", async () => {
+  // Its try-out: Tautulli set to Everyone gave Sam less than set to Members.
+  it("never shows less to someone signed in than to a visitor", () => {
+    // Of the tiles each may receive.
+    const view = (who: "admin" | "member" | "visitor") =>
+      (["admin", "members", "public"] as const).map((v) => tile("a", "s", v)).filter((w) => tileShownTo(w, who)).map((w) => viewOf(w, who));
+    expect(view("admin")).toEqual(["admin", "member", "member"]);
+    expect(view("member")).toEqual(["member", "member"]);
+    expect(view("visitor")).toEqual(["public"]);
+  });
+
+  it("gives a member the members' tile without a link, amber when it's worth a look, and never polls an admin's", async () => {
     const plex = integrationSchema.parse({ id: "plex", type: "plex", url: "http://p", token: "t" });
     const warning = { upcoming: [], recent: [], health: [{ type: "warning", message: L("Indexer Nyaa is unavailable") }] };
     getMonitorSnapshot.mockImplementation(async (list: (typeof sonarr)[]) =>
       list.map((i) => ({ ...entry(i), data: i.type === "sonarr" ? warning : SNAPSHOTS[i.type] }))
     );
-    const widgets = [tile("media", "plex", "members"), tile("arr", "sonarr", "members"), tile("priv", "qb", "admin")];
+    const widgets = [tile("media", "plex", "members"), tile("arr", "sonarr", "members"), tile("priv", "qb", "admin"), tile("all", "plex", "public")];
     const out = await integrationTiles(widgets, [plex, sonarr, qbit], { who: "member", now: NOW });
-    expect(Object.keys(out)).toEqual(["media", "arr"]);
-    // The fixture's two streams with one title read.
-    expect(out.media).toMatchObject({ center: "2", caption: "streams", lines: ["LEAK-title", "and 1 more"] });
+    expect(Object.keys(out)).toEqual(["media", "arr", "all"]);
+    // The fixture's two streams with one title read, one transcoding.
+    expect(out.media).toMatchObject({ center: "2", caption: "streams", lines: ["LEAK-title", "and 1 more · 1 transcode"] });
     expect(out.media.href).toBeUndefined();
-    expect(out.arr.warn).toBeUndefined();
+    expect(out.arr.warn).toBe(true);
+    // A tile for everyone shows them the same.
+    expect(out.all).toEqual(out.media);
     expect(JSON.stringify(out).replaceAll("LEAK-title", "")).not.toContain("LEAK");
     expect(getMonitorSnapshot.mock.calls[0][0].map((i: { id: string }) => i.id)).toEqual(["plex", "sonarr"]);
     // A visitor gets neither; the admin sees the members' view, with its link.
@@ -386,7 +430,7 @@ describe("integrationTiles", () => {
     expect(await integrationTiles(widgets.slice(0, 2), [plex, sonarr], { who: "visitor", now: NOW })).toEqual({});
     expect(getMonitorSnapshot).not.toHaveBeenCalled();
     const admin = await integrationTiles(widgets, [plex, sonarr, qbit], { who: "admin", now: NOW });
-    expect(admin.media).toMatchObject({ lines: ["LEAK-title", "and 1 more"], href: "/admin/integrations/plex" });
-    expect(admin.arr.warn).toBeUndefined();
+    expect(admin.media).toMatchObject({ lines: ["LEAK-title", "and 1 more · 1 transcode"], href: "/admin/integrations/plex" });
+    expect(admin.arr.warn).toBe(true);
   });
 });

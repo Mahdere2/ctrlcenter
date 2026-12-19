@@ -178,13 +178,16 @@ here.
   background check has seen it go down. (#819)
 - **An integration tile for the household**: a board's integration tile
   has a third choice under Who sees it, **Members**, for anyone signed in;
-  a signed-out visitor or a kiosk doesn't get it. A Plex, Jellyfin or
-  Tautulli tile tells them what's playing and how many streams there
-  are, but not who's watching, the server's name or an error. Any other
-  service shows them what it shows everyone: its counts and states. It
-  doesn't lead anywhere for them, and isn't amber when something wants a
-  look, as an admin's tile is. **Only me**, which every admin sees, is
-  now called **Admins only**, on an API card too. (#1165)
+  a signed-out visitor or a kiosk doesn't get it. Anyone signed in, an
+  admin too, sees a tile set to Members or to Everyone the same way, so
+  signing in never shows less: a Plex, Jellyfin or Tautulli tile tells
+  them what's playing, how many streams there are and whether they're
+  transcoding, but not who's watching, the server's name or an error; a
+  Sonarr or Radarr tile how many health problems it has; any other
+  service the counts and states visitors see. It turns amber when
+  something wants a look, as an admin's tile does, and doesn't lead
+  anywhere for them. **Only me**, which every admin sees, is now called
+  **Admins only**, on an API card too. (#1165)
 
 ### Changed
 

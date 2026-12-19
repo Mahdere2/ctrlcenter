@@ -82,7 +82,7 @@ export const INSTANCE_GROUPS: InstanceGroup[] = [
     type: "integration",
     title: "Integration tiles",
     intro:
-      "A service from Admin → Integrations as a tile on a board — the same one that page shows. Only admins see it unless you set it to members or everyone, who get counts and states (and members what a media server plays).",
+      "A service from Admin → Integrations as a tile on a board. Only admins see it, as that page shows it, unless you set it to Members or Everyone, who get counts and states (and anyone signed in what a media server plays).",
     Editor: IntegrationTileSettings,
   }),
   group({

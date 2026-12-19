@@ -27,7 +27,7 @@ import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
-import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, widthLabel, withPlace, withShown, withSpan } from "./boardView";
+import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, widthLabel, withPlace, withShown, withSpan } from "./boardView";
 
 // The Boards & widgets page (#588): a board at a time, as a small picture of
 // its layout over its widgets in page order. A widget's row opens into the
@@ -202,7 +202,13 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
     setBoardId(id);
   }
 
-  const lineOf = (w: LayoutWidget) => rowLine(w, widgetLabels[w.id] ?? typeLabel(w.type), shownElsewhere(w.id, boards, board.id));
+  const lineOf = (w: LayoutWidget) =>
+    rowLine(
+      w,
+      widgetLabels[w.id] ?? typeLabel(w.type),
+      shownElsewhere(w.id, boards, board.id),
+      visibilityOf(editedWidgets.find((i) => i.id === w.id))
+    );
   // What the board's ambient view makes of each widget it shows (#847), for
   // its settings to say: a widget dropped without a word looks like a bug.
   const ambient =
