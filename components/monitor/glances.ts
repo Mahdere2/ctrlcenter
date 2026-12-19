@@ -237,7 +237,9 @@ export const GLANCES: {
       alert: d.transcodeCount > 0 && d.transcodeCount === d.streamCount,
       trouble: d.transcodeCount > 0 && d.transcodeCount === d.streamCount ? allTranscoding(d.streamCount) : undefined,
       lines: [
-        top ? line(top.title) : `${plural(d.streamCount, "stream")} active`,
+        // Cut by the tile's width alone, with the whole in its tooltip
+        // (#1170, #1178's try-out: "A Series With A Rather Long Name …").
+        top ? top.title : `${plural(d.streamCount, "stream")} active`,
         // Three lines at most: the bandwidth joins the count when there is one.
         ...withLast(streamLines(d, top), bandwidth),
       ].filter(Boolean),
@@ -277,7 +279,9 @@ export const GLANCES: {
       alert: d.transcodeCount > 0 && d.transcodeCount === d.streamCount,
       trouble: d.transcodeCount > 0 && d.transcodeCount === d.streamCount ? allTranscoding(d.streamCount) : undefined,
       lines: [
-        top ? line(top.title) : `${plural(d.streamCount, "stream")} active`,
+        // Cut by the tile's width alone, with the whole in its tooltip
+        // (#1170, #1178's try-out: "A Series With A Rather Long Name …").
+        top ? top.title : `${plural(d.streamCount, "stream")} active`,
         ...streamLines(d, top),
       ].filter(Boolean),
     };
@@ -294,7 +298,9 @@ export const GLANCES: {
       alert: d.transcodeCount > 0 && d.transcodeCount === d.streamCount,
       trouble: d.transcodeCount > 0 && d.transcodeCount === d.streamCount ? allTranscoding(d.streamCount) : undefined,
       lines: [
-        top ? line(top.title) : `${plural(d.streamCount, "stream")} active`,
+        // Cut by the tile's width alone, with the whole in its tooltip
+        // (#1170, #1178's try-out: "A Series With A Rather Long Name …").
+        top ? top.title : `${plural(d.streamCount, "stream")} active`,
         ...streamLines(d, top),
       ].filter(Boolean),
     };

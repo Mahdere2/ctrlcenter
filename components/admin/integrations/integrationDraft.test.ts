@@ -121,8 +121,8 @@ describe("an integration's draft", () => {
     });
     expect(tilesOf("nas", config.widgets).map((w) => w.id)).toEqual(["tile"]);
     expect(tileBoards("nas", config.widgets, config.boards)).toEqual([
-      { id: "home", name: "Home", shown: true, who: "admin", wall: false },
-      { id: "infra", name: "Infra", shown: false, who: "admin", wall: false },
+      { id: "home", name: "Home", shown: true, who: "admin", wall: false, shared: false },
+      { id: "infra", name: "Infra", shown: false, who: "admin", wall: false, shared: false },
     ]);
     expect(boardsShowing("nas", config.widgets, config.boards)).toEqual(["Home"]);
   });
@@ -143,6 +143,9 @@ describe("an integration's draft", () => {
     expect(tileReach(kitchen.who, kitchen.wall)).toMatch(/wall screen is signed out, so it won't show there unless Who sees it is Everyone/);
     expect(tileReach("public", true)).toBe("Everyone sees it.");
     expect(tileReach("admin", false)).toBe("Only admins see it.");
+    // #1178's try-out: "Everyone sees it." on a private board.
+    expect(tileReach("public", false, true)).toBe("Those this board is shared with see it.");
+    expect(tileReach("admin", false, true)).toBe("Only admins see it.");
   });
 
   it("gives each section a line on what it holds", () => {

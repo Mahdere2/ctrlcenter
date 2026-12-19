@@ -199,9 +199,10 @@ here.
   board's integration tile at their own level, so a tile already set to
   Everyone shows anyone signed in what Plex, Jellyfin or Tautulli is
   playing (never who's watching), how many problems Sonarr or Radarr has,
-  and amber when something wants a look, and shows an admin all of it. A
-  visitor sees what they did. To see a board as a member does, use View
-  as; as a visitor does, Open as a kiosk. (#1178)
+  and amber when something wants a look, and shows an admin the tile the
+  Integrations page has, which leads to all of it. A visitor sees what
+  they did. To see a board as a member does, use View as; as a visitor
+  does, Open as a kiosk. (#1178)
 - **Something down is the first thing the ambient wall screen says.** On a
   board shown on a wall as Ambient, with one app of seventeen down, the
   status ring was nearly all green and its words plain and small. Now the
@@ -278,8 +279,9 @@ here.
   "Show on the Kitchen board" without saying the tile was for members,
   so switched on for a wall screen, which is signed out, it showed
   nothing there and nothing said why. Each switch now says who sees the
-  tile, and on a board whose wall screen is ambient, that it won't show
-  there unless its Who sees it is Everyone. (#1181)
+  tile (on a private board, those it's shared with), and on a board
+  whose wall screen is ambient, that it won't show there unless its Who
+  sees it is Everyone. (#1181)
 - **A board's integration tiles stay current while it's open**: speeds,
   counts and what's playing stayed as they were when the page was opened,
   on a phone left open or a wall screen alike, until it was reloaded.

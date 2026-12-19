@@ -1113,16 +1113,16 @@ export default function IntegrationsManager({
                   <ToggleRow
                     key={b.id}
                     label={`Show on the ${b.name} board`}
-                    hint={tileReach(b.who, b.wall)}
+                    hint={tileReach(b.who, b.wall, b.shared)}
                     checked={b.shown}
                     onChange={(on) => void setTile(draft.id, b.id, on)}
                   />
                 ))}
                 <Hint>
                   {/* Its name too, to whoever gets it (#1165's try-outs: "Grandma's Plex on the old Dell" reached a visitor). */}
-                  A tile at the end of the board, as its card here, named as above. Set to Members or Everyone, others get it too, name and all, with less
-                  in it; that, and its
-                  width and place, are on{" "}
+                  A tile at the end of the board, as its card here, named as above. Set to Members or Everyone, others get it too, name and all, each
+                  at their level: a visitor counts and states, anyone signed in a few safe details besides (what&apos;s playing, how many problems).
+                  Who sees it, and its width and place, are on{" "}
                   <Link href="/admin/boards" className="underline underline-offset-2 hover:text-ink-80">
                     Boards &amp; widgets
                   </Link>
