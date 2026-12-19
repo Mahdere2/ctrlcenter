@@ -41,6 +41,9 @@ export type EditorEvent =
   // The draft changed (or was checked again). `held`: it waits for an
   // explicit save, and why.
   | { type: "edited"; dirty: boolean; invalid: string | null; held?: string | null }
+  // What's held changed with no edit (a key a test found turned down):
+  // only that, the footer's last word left as it was.
+  | { type: "rechecked"; held: string | null }
   // A new item's Add, refused for what it still needs.
   | { type: "addRefused"; invalid: string }
   | { type: "saveStarted" }
@@ -133,6 +136,8 @@ export function reduce(state: EditorState, event: EditorEvent): [EditorState, Ed
         [],
       ];
     }
+    case "rechecked":
+      return state.open ? [{ ...state, held: event.held }, []] : [state, []];
     case "addRefused":
       return state.open ? [{ ...state, dirty: true, invalid: event.invalid, tried: true }, []] : [state, []];
     case "saveStarted":

@@ -206,7 +206,9 @@ export function Integrations() {
           <strong>Configure</strong>, which opens its settings right under
           its row: its connection, the alerts it can send, and whether
           actions are allowed. Changes there save as you make them, but for
-          a new address, username, key or password: saving one can ask you
+          a new address, username, key or password, or a change to{" "}
+          <strong>Allow self-signed certificate</strong> or actions turned
+          on: saving one can ask you
           to confirm it&apos;s you, and the question shouldn&apos;t come
           mid-typing, so it waits until you press <strong>Save now</strong>{" "}
           (or Ctrl/⌘+S) or <strong>Close</strong>, and closing the tab

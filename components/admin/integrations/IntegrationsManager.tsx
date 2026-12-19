@@ -331,8 +331,9 @@ export default function IntegrationsManager({
     // refusal said only "Too big" (#1136).
     validate: (d, target) =>
       target.kind === "new" && integrations.length >= MAX_INTEGRATIONS ? INTEGRATIONS_FULL : validateIntegration(d, target.kind === "new"),
-    // A new address, username, key or password is saved only once it's
-    // finished: Close, Save now or Ctrl/⌘+S. Its save asks "Confirm it's
+    // A new address, username, key or password, or a switch that changes
+    // what they reach, is saved only once it's finished: Close, Save now or
+    // Ctrl/⌘+S. Its save asks "Confirm it's
     // you" (#366), and on a pause the question took the keyboard
     // mid-address (#1164) or mid-key (#1167); a key is tried against the
     // service then too, where a pause tried half of it (#1099). One the
@@ -343,11 +344,17 @@ export default function IntegrationsManager({
       const next = integrationPayload(d);
       const before = integrationPayload(saved);
       const meta = SERVICE_META[d.type];
-      // The user's field by its label on the form.
-      const user = meta.credentials === "userPass" ? (meta.usernameLabel ?? "Username") : (meta.keyUserLabel ?? "Key's user");
+      // The user's field by its label on the form ("a new key's user" read
+      // as a possessive, so plain "user" without one).
+      const user = meta.credentials === "userPass" ? (meta.usernameLabel ?? "Username") : (meta.keyUserLabel ?? "User");
       const changed = [
         next.url !== before.url ? "address" : null,
         next.username !== before.username ? lowerFirst(user) : null,
+        // The switches the server asks about too (changesTarget in
+        // app/api/integrations): the certificate's either way, actions only
+        // turned on (#1164's review).
+        next.allowInsecureTls !== before.allowInsecureTls ? "certificate setting" : null,
+        next.allowActions && !before.allowActions ? "actions setting" : null,
         // An environment variable's name too, as the save asks all the
         // same; not a field emptied to keep the stored one.
         ...SECRET_KEYS.map((k) =>
@@ -945,7 +952,7 @@ export default function IntegrationsManager({
                 // What it said can start or end a key's hold, as a key
                 // turned down isn't sent again (#1167's review).
                 const recheck = () => {
-                  if (!isNew) editor.update((d) => d);
+                  if (!isNew) editor.recheck();
                 };
                 if (error === null) {
                   setRefused((r) => (r?.id === draft.id ? null : r));

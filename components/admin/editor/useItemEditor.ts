@@ -304,6 +304,24 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     [dispatch]
   );
 
+  // What's held can change with no edit: a key Test connection found turned
+  // down isn't sent again, so isn't held (#1167). Said, and the pause's save
+  // started or stopped, leaving the footer's last word as it was: a no-op
+  // edit cleared "Couldn't save" (#1164's review).
+  const recheck = useCallback(() => {
+    const st = stateRef.current;
+    const d = draftRef.current;
+    if (st.open?.kind !== "item" || d === null) return;
+    const dirty = keyOf(d) !== savedKey.current;
+    const invalid = opts.current.validate(d, st.open);
+    const held = dirty && !invalid ? heldOf(d) : null;
+    if (held === st.held) return;
+    dispatch({ type: "rechecked", held });
+    if (timer.current) clearTimeout(timer.current);
+    if (dirty && !invalid && !held) timer.current = setTimeout(() => saveNowRef.current(), SAVE_DELAY_MS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch]);
+
   const requestOpen = useCallback(
     (target: Target, how: OpenOptions<D> = {}) => {
       seed.current = how;
@@ -538,6 +556,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     target: state.open,
     draft,
     update,
+    recheck,
     section,
     setSection,
     requestOpen,

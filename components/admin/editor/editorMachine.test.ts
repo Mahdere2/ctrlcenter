@@ -220,4 +220,14 @@ describe("the in-place editor's rules (#585)", () => {
     // Close saves it first, as any pending draft.
     expect(run([leave(open(item("a"))), held, leave({ to: "close" })]).effects.at(-1)).toEqual({ type: "flush" });
   });
+
+  // #1164's review: a test's answer that ends a hold cleared "Couldn't save".
+  it("changes only what's held when it's checked again, the last failure still said", () => {
+    const failed: EditorEvent = { type: "saveFailed", message: "Sonarr refused the API key" };
+    const before = run([leave(open(item("a"))), edited(), { type: "saveStarted" }, failed]).state;
+    const out = run([{ type: "rechecked", held: "Saves when you press Save now." }], before);
+    expect(out.state).toMatchObject({ save: "error", error: "Sonarr refused the API key", held: "Saves when you press Save now." });
+    expect(out.effects).toEqual([]);
+    expect(run([{ type: "rechecked", held: "x" }]).state.held).toBeNull();
+  });
 });

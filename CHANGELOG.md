@@ -253,8 +253,10 @@ here.
   integration was saved on a pause, and the question about it took the
   keyboard before it was finished. Now each waits for Save now (or
   Ctrl/⌘+S) or Close, as the editor's footer says, and a key or password
-  is tried against the service then. Closing the tab before then asks
-  first. Test connection asks on its own, as before. (#1164, #1167)
+  is tried against the service then, as does a change to Allow
+  self-signed certificate or actions turned on, which ask the same.
+  Closing the tab before then asks first. Test connection asks on its
+  own, as before. (#1164, #1167)
 - **A lighter integration's tile says where it leads when edited on its
   board**: in a board's edit mode, its settings said a tile of Immich, say,
   opens the integration's page, which it hasn't; it opens the service

@@ -742,6 +742,23 @@ describe("Integrations: configuring (#586)", () => {
     expect(saves).toHaveLength(2);
   });
 
+  // #1164's review: the server asks to confirm the certificate switch too,
+  // so on a pause it took the keyboard from a rename typed after it.
+  it("holds a changed certificate switch until it's saved, and a rename typed after it", async () => {
+    const user = userEvent.setup();
+    const pve = integrationSchema.parse({ id: "pve", type: "proxmox", name: "Lab", url: "https://pve.lan:8006", apiKey: SECRET_PLACEHOLDER });
+    mount([pve]);
+    await user.click(screen.getByRole("button", { name: "Configure Lab" }));
+    const lab = editorOf("Configure Lab");
+    await user.click(within(lab).getByRole("switch", { name: /^Allow self-signed certificate/ }));
+    await user.type(within(lab).getByLabelText("Name"), " B");
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(saves).toHaveLength(0);
+    expect(within(lab).getByText("With a new certificate setting, this saves when you press Save now or Close.")).toBeTruthy();
+    await user.click(within(lab).getByRole("button", { name: "Save now" }));
+    await waitFor(() => expect(saves.at(-1)?.upsert?.[0]).toMatchObject({ allowInsecureTls: true, name: "Lab B" }), { timeout: 2000 });
+  });
+
   it("asks a TrueNAS for the user its key belongs to, saved with it (#230)", async () => {
     const user = userEvent.setup();
     mount();
@@ -751,7 +768,8 @@ describe("Integrations: configuring (#586)", () => {
     const field = within(editor).getByRole("textbox", { name: /^Key's user/ });
     await user.type(field, "truenas_admin");
     // Saved when it's done (#1164).
-    expect(within(editor).getByText("With a new key's user, this saves when you press Save now or Close.")).toBeTruthy();
+    // Not "a new key's user", a possessive (#1164's review).
+    expect(within(editor).getByText("With a new user, this saves when you press Save now or Close.")).toBeTruthy();
     await user.click(within(editor).getByRole("button", { name: "Save now" }));
     await waitFor(() => expect(saves.at(-1)?.upsert?.[0].username).toBe("truenas_admin"), { timeout: 2000 });
   });
