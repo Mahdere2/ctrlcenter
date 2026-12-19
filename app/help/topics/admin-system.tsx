@@ -85,6 +85,16 @@ export function Accounts() {
           <strong>My account</strong> (in the menus).
         </P>
         <P>
+          From an account&apos;s menu, or the foot of its editor,{" "}
+          <strong>Disable</strong> signs it out everywhere and keeps it from
+          signing in until you <strong>Enable</strong> it again; what it
+          sees is kept. <strong>Remove account</strong> deletes it, with its
+          sessions and API tokens, after asking, and asks you to confirm
+          it&apos;s you if you haven&apos;t lately. Boards, apps and
+          bookmarks shared with it stay as they are. Neither is offered for
+          your own account, and the founding admin can&apos;t be removed.
+        </P>
+        <P>
           <strong>View as</strong>, under a member&apos;s{" "}
           <strong>What they see</strong> or in its row&apos;s menu, opens
           their home board as they see it, with a bar across the top naming
@@ -204,8 +214,11 @@ export function Security() {
           HTTPS and through the proxy you configured, whether sign-ins
           come with an address, the session secret,
           the stored credentials, dashboard actions, the idle timeout, a
-          sign-in provider or TrueNAS reached over plain http, and whether
-          an admin could still sign in with the provider or the proxy down —
+          sign-in provider or TrueNAS reached over plain http, whether
+          an admin could still sign in with the provider or the proxy down,
+          and what signed-out visitors can see (the apps, bookmarks, boards
+          and Media page that are for everyone), with how to keep them for
+          members —
           each green, amber or red with the fix. Clear the red rows before
           putting the portal on a public port; they are also logged when the
           server starts.

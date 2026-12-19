@@ -92,7 +92,9 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           board as a tile, like its card on that page. The quickest way is
           the integration&apos;s own editor there: under{" "}
           <strong>Page and tile</strong> (<strong>Tile</strong> for a lighter
-          one), switch it on for each board. Or, on{" "}
+          one), switch it on for each board. Each switch says who will see
+          the tile there, and, on a board whose wall screen is Ambient, that
+          it won&apos;t show there unless its Who sees it is Everyone. Or, on{" "}
           <strong>Admin → Boards &amp; widgets</strong>, <strong>Add widget</strong>{" "}
           → <strong>Integration</strong> and pick the service.
         </P>
@@ -105,8 +107,8 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           it to <strong>Everyone</strong> and visitors do as well. It&apos;s
           the tile&apos;s setting, not the board&apos;s: on a tile that&apos;s
           on several boards, it changes who sees it on each, and its editor
-          names them. While its integration is turned off, only an admin
-          gets the tile.
+          names them. While its integration is turned off, or has no address
+          yet, only an admin gets the tile.
         </P>
         <P>
           Each sees a tile at their own level, whatever it&apos;s set to. A

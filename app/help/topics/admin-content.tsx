@@ -265,10 +265,11 @@ export function Apps() {
             container&apos;s name.
           </li>
           <li>
-            <strong>Integrations</strong>: a service running AdGuard
-            Home, Nginx Proxy Manager, UniFi, Portainer, Plex, Jellyfin,
-            Tautulli, Seerr (or Overseerr or Jellyseerr), Sonarr, Radarr or
-            qBittorrent, whoever publishes the image,
+            <strong>Integrations</strong>: a service CtrlCenter has an
+            integration for, found by its image (Home Assistant, Plex,
+            Sonarr, qBittorrent, Nginx Proxy Manager, Seerr or Overseerr or
+            Jellyseerr, or a lighter one such as Pi-hole, Immich or Mealie),
+            whoever publishes the image,
             is offered <strong>Connect</strong>, even once it&apos;s an app.
             That opens a new integration on{" "}
             <strong>Admin → Integrations</strong> with its address filled

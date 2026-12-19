@@ -26,9 +26,9 @@ export function GettingAround() {
           portal, and <strong>Sign out</strong> (a visitor gets Settings,
           Customize and <strong>Sign in</strong>). The page you are on is
           marked. <Kbd>Esc</Kbd> or a click outside it closes it. A board other
-          than the first shows its name in its greeting; one laid out without
-          a greeting card shows no heading, and names itself only to a screen
-          reader.
+          than the first shows its name in its greeting, or at its top when
+          it has no greeting card. Without one, the first board, and a
+          kiosk, name themselves only to a screen reader.
         </P>
         <P>
           On a phone, the <strong>bottom bar</strong> does the same work
@@ -444,8 +444,11 @@ export function Pages() {
     <>
       <Part title="The pages">
         <P>
-          When the admin enables them, each gets a card or widget on the home
-          page and a full page of its own.
+          Each has a page of its own: weather and status when the admin
+          has them on, the calendar always, Media when the admin shows it
+          to you, and Reading once a board you can open has a feed card.
+          Weather, status and the calendar have cards a board can show
+          too.
         </P>
         <ul className={LIST_CLASS}>
           <li>
@@ -470,7 +473,8 @@ export function Pages() {
             opens the detail view. Each service&apos;s answer reads in plain
             words: &ldquo;Working&rdquo;, &ldquo;Working, at its own
             sign-in page&rdquo; (the app&apos;s own, not CtrlCenter&apos;s),
-            &ldquo;Not responding&rdquo;,
+            &ldquo;Asks for its own sign-in&rdquo; (the same page, where
+            its check counts that as down), &ldquo;Not responding&rdquo;,
             &ldquo;Unreachable&rdquo; or &ldquo;Not working&rdquo;. An admin
             sees the check&apos;s own answer instead (&ldquo;Up · HTTP
             401&rdquo;, &ldquo;Down for 5m · HTTP 503&rdquo;, &ldquo;Down ·
@@ -565,7 +569,8 @@ export function YourAccount() {
           Some changes ask for your password again, and the authenticator
           code when the second factor is on: changing the password, turning
           two-factor authentication on or off, editing an integration&apos;s
-          address or credentials or turning its actions on, testing a saved
+          address, credentials or self-signed certificate setting or
+          turning its actions on, testing a saved
           key, password or header anywhere but where it&apos;s saved,
           exporting with
           secrets, restoring a backup, and the destructive dashboard
