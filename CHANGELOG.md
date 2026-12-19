@@ -292,6 +292,14 @@ here.
   several seconds the first time it was opened. The board is now drawn
   at once, with that tile's name in its place saying it's loading until
   the service answers, as a slow calendar or feed does. (#1171)
+- **A turned-off integration's tile is the admin's alone**: on a board,
+  a member or a visitor got a dashed "Off · Turned off" tile they could do
+  nothing with. It's now left off for them, and for an integration with
+  no address yet, until it's on again. (#1169)
+- **An admin's tile of a lighter integration opens it in a new tab**: a
+  Deluge tile on a board took the admin away from the board to Deluge
+  itself, where Open on the Integrations page opens a tab of its own. It
+  now does the same. (#1169)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat

@@ -9,7 +9,7 @@
 import { integrationPath } from "@/lib/admin-nav";
 import type { InstanceOf, Integration } from "../schema";
 import { getMonitorSnapshot } from "../monitor";
-import { integrationLabels } from "../services/ids";
+import { integrationLabels, SERVICE_META } from "../services/ids";
 import { tileContent, type TileContent } from "@/components/monitor/glances";
 import { amberCounts, worthALook } from "@/components/monitor/trouble";
 
@@ -18,6 +18,10 @@ export type IntegrationTile = TileContent & {
   label: string;
   // Its Monitor detail page, for the admin only.
   href?: string;
+  // Where href leads is the service itself, in a tab of its own: a
+  // lighter integration's, which has no page here (#755), as its card's
+  // Open does (#1169).
+  newTab?: true;
 };
 
 // Who's looking, and whether they may receive a tile: lib/visibility's, so
@@ -58,6 +62,10 @@ export async function integrationTiles(
     if (!entry) continue;
     const view = viewOf(who);
     const content = tileContent(entry, now, view, timeZone);
+    // Turned off, or with no address yet, it's the admin's to see: anyone
+    // else got a dashed "Off · Turned off" tile they could do nothing
+    // with (#1169).
+    if (view !== "admin" && (content.state === "disabled" || content.state === "unconfigured")) continue;
     // Amber as the admin's card is (#804), for anyone signed in, so a line
     // that something's wrong doesn't sit beside a green dot (#1165's
     // try-out). Not for a visitor, whose view says nothing worth a look
@@ -72,6 +80,7 @@ export async function integrationTiles(
       ...(warn ? { warn: true } : {}),
       label: labels[entry.id],
       ...(isAdmin ? { href: integrationPath(entry.id) } : {}),
+      ...(isAdmin && SERVICE_META[entry.type].lite && !SERVICE_META[entry.type].noWebUi ? { newTab: true as const } : {}),
     };
   }
   return out;

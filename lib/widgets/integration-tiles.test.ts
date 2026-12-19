@@ -374,6 +374,42 @@ describe("integrationTiles", () => {
     // An admin gets everything, a tile for everyone too.
     expect(out.pub).toMatchObject({ href: "/admin/integrations/sonarr" });
     expect(JSON.stringify(out.pub)).toContain("LEAK");
+    expect(out.pub.newTab).toBeUndefined();
+  });
+
+  // #1169: a member or a visitor got a dashed "Off · Turned off" tile they
+  // could do nothing with.
+  it("leaves a turned-off or unset integration's tile to the admin", async () => {
+    const off = integrationSchema.parse({ id: "off", type: "sonarr", url: "http://s", apiKey: "k", enabled: false });
+    const unset = integrationSchema.parse({ id: "unset", type: "qbittorrent", url: "" });
+    getMonitorSnapshot.mockImplementation(async (list: (typeof off)[]) =>
+      list.map((i) => ({ ...entry(i), configured: false, enabled: i.enabled, urlSet: i.url !== "", data: null }))
+    );
+    const tiles = [tile("o", "off", "public"), tile("u", "unset", "members")];
+    for (const who of ["visitor", "member"] as const) {
+      expect(await integrationTiles(tiles, [off, unset], { who, now: NOW })).toEqual({});
+    }
+    const admin = await integrationTiles(tiles, [off, unset], { who: "admin", now: NOW });
+    expect(admin.o).toMatchObject({ state: "disabled", lines: ["Turned off"] });
+    expect(admin.u).toMatchObject({ state: "unconfigured" });
+  });
+
+  // #1169: an admin's Deluge tile left the board for Deluge, in the same
+  // tab, where its card's Open opens a tab of its own.
+  it("sends the admin to a lighter integration in a tab of its own", async () => {
+    const deluge = integrationSchema.parse({ id: "deluge", type: "deluge", url: "http://d", password: "p" });
+    const exporter = integrationSchema.parse({ id: "node", type: "nodeexporter", url: "http://n" });
+    getMonitorSnapshot.mockImplementation(async (list: (typeof deluge)[]) =>
+      list.map((i) => ({ ...entry(i), data: null, error: "Couldn't connect" }))
+    );
+    const tiles = [tile("d", "deluge", "public"), tile("n", "node", "public")];
+    const admin = await integrationTiles(tiles, [deluge, exporter], { who: "admin", now: NOW });
+    expect(admin.d).toMatchObject({ href: "/admin/integrations/deluge", newTab: true });
+    // One with no page of its own goes to its settings, here.
+    expect(admin.n.newTab).toBeUndefined();
+    const guest = await integrationTiles(tiles, [deluge, exporter], { who: "visitor", now: NOW });
+    expect(guest.d.href).toBeUndefined();
+    expect(guest.d.newTab).toBeUndefined();
   });
 
   // #804: the board's Sonarr tile showed a green dot with an indexer down;
