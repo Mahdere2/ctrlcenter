@@ -262,6 +262,9 @@ here.
 
 ### Fixed
 
+- An old copy of the config with no note of what it was kept before
+  said "an import or an upgrade", though 3.7.0 also kept one, rarely,
+  before a save. It now says any of the three (#1094).
 - **An integration opened from the admin's search starts on a field**:
   its settings opened with the keyboard on the Turned on switch, where a
   stray Space turned it off. They now open on its first field to type
