@@ -609,8 +609,15 @@ describe("Integrations: configuring (#586)", () => {
     expect(saves[0].upsert).toEqual([expect.objectContaining({ id: "abs-a", name: "Books" })]);
     // Its limit is said before a long name is cut at it (#1173).
     const name = within(editorOf("Configure Books")).getByLabelText("Name");
-    expect(document.getElementById(name.getAttribute("aria-describedby")!.split(" ")[0])!.textContent).toMatch(/^Up to 60 characters\./);
+    const hint = () => document.getElementById(name.getAttribute("aria-describedby")!.split(" ")[0])!.textContent;
+    expect(hint()).toMatch(/^Up to 60 characters\./);
     expect(cards()).toEqual(["Books", "Audiobookshelf 2"]);
+    // And that a pasted one was cut at it (#1159).
+    await user.clear(name);
+    await user.click(name);
+    await user.paste("The audiobooks on the Raspberry Pi, the one in the hall cupboard");
+    expect((name as HTMLInputElement).value).toBe("The audiobooks on the Raspberry Pi, the one in the hall cupb");
+    expect(hint()).toBe("60 characters, the most a name takes: anything past them was left off.");
   });
 
   it("saves a change by itself, and doesn't send an address that isn't one", async () => {

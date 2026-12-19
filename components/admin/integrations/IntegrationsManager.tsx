@@ -782,8 +782,13 @@ export default function IntegrationsManager({
                 value={draft.name}
                 maxLength={MAX_INTEGRATION_NAME}
                 // The limit said up front, not only once a pasted name is
-                // cut (#1173: "…4K Librar").
-                hint={`Up to ${MAX_INTEGRATION_NAME} characters. Its tiles show it to everyone who gets them.`}
+                // cut (#1173: "…4K Librar"), and that it was, at the limit
+                // (#1159: "…Raspberry Pi, t").
+                hint={
+                  draft.name.length >= MAX_INTEGRATION_NAME
+                    ? `${MAX_INTEGRATION_NAME} characters, the most a name takes: anything past them was left off.`
+                    : `Up to ${MAX_INTEGRATION_NAME} characters. Its tiles show it to everyone who gets them.`
+                }
                 onChange={(e) => set({ ...draft, name: e.target.value })}
               />
               <TextField
