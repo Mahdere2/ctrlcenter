@@ -211,6 +211,22 @@ describe("a lighter integration's tile", () => {
     expect(streams(2)).toMatchObject({ center: "2", caption: "streams" });
     expect(streams(0)).toMatchObject({ center: "0", caption: "streams" });
   });
+  // #1159: Emby's "Transcoding 1", where Plex's card says "1 of 3 transcoding".
+  it("says a part of another field as a part of it", () => {
+    const emby = (streams: number, transcoding: number) =>
+      liteGlance({
+        fields: [
+          { label: "Streams", value: String(streams), number: streams },
+          { label: "Transcoding", of: "Streams", value: String(transcoding), number: transcoding },
+          { label: "Movies", value: "40", number: 40 },
+        ],
+        share: null,
+        trouble: [],
+      }).lines;
+    expect(emby(3, 1)).toEqual(["1 of 3 transcoding", "Movies 40"]);
+    expect(emby(3, 0)).toEqual(["None transcoding", "Movies 40"]);
+    expect(emby(0, 0)).toEqual(["Movies 40"]);
+  });
 });
 
 // #986: the transcode count was put beside the top stream's viewer, so

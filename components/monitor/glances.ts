@@ -231,7 +231,7 @@ export const GLANCES: {
         : null;
     return {
       center: String(d.streamCount),
-      caption: "streams",
+      caption: d.streamCount === 1 ? "stream" : "streams",
       // The share of streams that are transcoding — the CPU-cost read.
       ring: d.transcodeCount / d.streamCount,
       alert: d.transcodeCount > 0 && d.transcodeCount === d.streamCount,
@@ -273,7 +273,7 @@ export const GLANCES: {
     const top = d.sessions[0];
     return {
       center: String(d.streamCount),
-      caption: "streams",
+      caption: d.streamCount === 1 ? "stream" : "streams",
       // The share of streams that are transcoding: the CPU-cost read.
       ring: d.transcodeCount / d.streamCount,
       alert: d.transcodeCount > 0 && d.transcodeCount === d.streamCount,
@@ -292,7 +292,7 @@ export const GLANCES: {
     const top = d.sessions[0];
     return {
       center: String(d.streamCount),
-      caption: "streams",
+      caption: d.streamCount === 1 ? "stream" : "streams",
       // The share of streams that are transcoding: the CPU-cost read.
       ring: d.transcodeCount / d.streamCount,
       alert: d.transcodeCount > 0 && d.transcodeCount === d.streamCount,
@@ -441,7 +441,15 @@ export function liteGlance(d: LiteSnapshot, amber = true): Glance {
         : `${red[0]}, and ${red.length - 1} more problems`;
   const lines = [
     ...d.trouble.filter((t) => amber || !t.warn).map((t) => line(t.text)),
-    ...rest.filter((f) => f.value !== null).map((f) => line(`${f.label} ${f.value}`)),
+    ...rest.flatMap((f) => {
+      if (f.value === null) return [];
+      if (!f.of) return [line(`${f.label} ${f.value}`)];
+      // A part of another field: "1 of 3 transcoding" (#1159), or nothing
+      // when there's nothing it could be a part of.
+      const whole = d.fields.find((w) => w.label === f.of);
+      if (!whole?.value || whole.number === 0) return [];
+      return [line(f.number === 0 ? `None ${lowerFirst(f.label)}` : `${f.value} of ${whole.value} ${lowerFirst(f.label)}`)];
+    }),
   ].slice(0, 3);
   // The headline's unit goes to its caption, so the number fits its badge:
   // "912 Mbps" reads 912 over "Mbps download", and "8.7k/s" 8.7k over
@@ -771,7 +779,7 @@ export const PUBLIC_GLANCES: {
       ? { center: "0", caption: "streams", lines: ["Nothing playing"] }
       : {
           center: String(d.streamCount),
-          caption: "streams",
+          caption: d.streamCount === 1 ? "stream" : "streams",
           ring: d.transcodeCount / d.streamCount,
           lines: [
             `${plural(d.streamCount, "stream")} active`,
@@ -792,7 +800,7 @@ export const PUBLIC_GLANCES: {
       ? { center: "0", caption: "streams", lines: ["Nothing playing"] }
       : {
           center: String(d.streamCount),
-          caption: "streams",
+          caption: d.streamCount === 1 ? "stream" : "streams",
           ring: d.transcodeCount / d.streamCount,
           lines: [
             `${plural(d.streamCount, "stream")} active`,
@@ -804,7 +812,7 @@ export const PUBLIC_GLANCES: {
       ? { center: "0", caption: "streams", lines: ["Nothing playing"] }
       : {
           center: String(d.streamCount),
-          caption: "streams",
+          caption: d.streamCount === 1 ? "stream" : "streams",
           ring: d.transcodeCount / d.streamCount,
           lines: [
             `${plural(d.streamCount, "stream")} active`,
@@ -962,7 +970,7 @@ function memberStreams(d: { streamCount: number; transcodeCount: number; session
         : `${d.transcodeCount} of ${d.streamCount} transcoding`;
   return {
     center: String(d.streamCount),
-    caption: "streams",
+    caption: d.streamCount === 1 ? "stream" : "streams",
     ring: d.transcodeCount / d.streamCount,
     // Tautulli can count streams it lists none of: no "and 2 more" alone.
     lines:

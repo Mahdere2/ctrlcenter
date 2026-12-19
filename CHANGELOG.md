@@ -356,10 +356,14 @@ here.
   since the list was made sat at the end of their group, after the rest
   (Healthchecks and Gatus after Caddy, autobrr last). Each group's full
   integrations, then its lighter ones, are now listed by name. (#1159)
-- **A lighter card says "1 stream"**, not "1 streams": a headline of one
-  is named in the singular, for Emby's streams, Immich's photos, Komga's
-  books, Mealie's recipes, Grafana's dashboards, Prowlarr's indexers,
-  Bazarr's episodes and Technitium's queries. (#1159)
+- **A card says "1 stream"**, not "1 streams": a headline of one is named
+  in the singular, on the media servers' cards and the lighter ones (Emby's
+  streams, Immich's photos, Komga's books, Mealie's recipes, Grafana's
+  dashboards, Prowlarr's indexers, Bazarr's episodes and Technitium's
+  queries). (#1159)
+- **Emby's card says "1 of 3 transcoding"**, as the Plex and Jellyfin cards
+  beside it do, where it said "Transcoding 1", and leaves it out when
+  nothing is playing. (#1159)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
