@@ -34,6 +34,13 @@ describe("Complication", () => {
     expect(container.querySelector(".bg-status-warning-mark")).toBeNull();
   });
 
+  // #1168: the ring read as an unlabelled image.
+  it("hides the ring's drawing, and keeps its number and caption", () => {
+    const { container } = render(<Complication label="Plex" state="live" center="2" caption="streams" ring={0.5} lines={["Direct play"]} />);
+    expect(container.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(container.textContent).toContain("2streams");
+  });
+
   // #870, #878, #936: "DOWNLOADIN" clipped in the ring, "MBPS DOWNLOAD"
   // run past its badge to the card's edge.
   it("sets a ring's caption under the ring, where it has the column's width", () => {

@@ -196,7 +196,8 @@ function Gauge({
   return (
     <span className="flex w-16 shrink-0 flex-col items-center">
       <span className="relative inline-flex h-16 w-16 items-center justify-center">
-        <svg viewBox="0 0 36 36" className="absolute inset-0 h-full w-full -rotate-90">
+        {/* Drawn only: its number and caption are read out (#1168). */}
+        <svg aria-hidden viewBox="0 0 36 36" className="absolute inset-0 h-full w-full -rotate-90">
           <circle
             cx="18"
             cy="18"

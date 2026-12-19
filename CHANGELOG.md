@@ -244,6 +244,10 @@ here.
 
 ### Fixed
 
+- **A tile's ring isn't read out as an unlabelled image**: a screen
+  reader came to the circle around an integration tile's number, on a
+  board, the Monitor or Integrations, and had nothing to say of it. Its
+  number and caption are still read. (#1168)
 - **Confirm it's you no longer interrupts typing into an integration's
   editor**: a new address, username, key or password on a saved
   integration was saved on a pause, and the question about it took the
