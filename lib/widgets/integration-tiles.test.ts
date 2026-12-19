@@ -406,6 +406,17 @@ describe("integrationTiles", () => {
     expect(admin.priv.lines).not.toContain("2 errored torrents");
   });
 
+  // #1176: a visitor's Deluge tile said "1 torrent has errored" beside a
+  // green dot. What's worth a look is for those signed in.
+  it("leaves a lighter one's amber lines out of a visitor's tile, and keeps its red ones", () => {
+    const deluge = (warn: boolean) =>
+      ({ id: "d", type: "deluge", label: "x", configured: true, enabled: true, urlSet: true, actionsAllowed: false, error: null, at: NOW,
+        data: { fields: [{ label: "Downloading", value: "2", number: 2 }], share: null, trouble: [{ rule: 0, text: "1 torrent has errored", warn }] } }) as unknown as MonitorEntry;
+    expect(tileContent(deluge(true), NOW, "public").lines).toEqual(["Connected"]);
+    expect(tileContent(deluge(true), NOW, "member").lines).toEqual(["1 torrent has errored"]);
+    expect(tileContent(deluge(false), NOW, "public")).toMatchObject({ alert: true, lines: ["1 torrent has errored"] });
+  });
+
   it("skips a tile with no integration picked, or a gone one, without polling", async () => {
     const out = await integrationTiles([tile("a", "", "public"), tile("b", "gone", "public")], [sonarr], {
       who: "admin",

@@ -414,13 +414,15 @@ export const GLANCES: {
 
 // A lite integration's tile (#755): its first field as the headline, with a
 // ring when that's a percentage, the rest as lines, and what its health
-// rules found ahead of them. The same for every audience: the fields are
-// what the definition chose to show. A red rule's trouble is an `alert`,
+// rules found ahead of them. The fields are what the definition chose to
+// show, for every audience; an amber rule's line isn't a visitor's
+// (`amber` false), as what's worth a look is for those signed in, the
+// maintainer's call on #1176 (#935). A red rule's trouble is an `alert`,
 // which puts it on the deck's list, its ring and the Overview, but `calm`:
 // the headline is often the good number ("7 up" beside "1 monitor is
 // down"), and drawn red it read as an alarm across a room. An amber rule's
 // (`warn`) is a line here, and worth a look there (trouble.ts).
-export function liteGlance(d: LiteSnapshot): Glance {
+export function liteGlance(d: LiteSnapshot, amber = true): Glance {
   const [head, ...rest] = d.fields;
   const red = d.trouble.filter((t) => !t.warn).map((t) => t.text);
   // Two said in full: "1 target is down (and 1 more)" read as a second
@@ -432,7 +434,7 @@ export function liteGlance(d: LiteSnapshot): Glance {
         ? red.map((t, i) => (i === 0 ? t : lowerFirst(t))).join("; ")
         : `${red[0]}, and ${red.length - 1} more problems`;
   const lines = [
-    ...d.trouble.map((t) => line(t.text)),
+    ...d.trouble.filter((t) => amber || !t.warn).map((t) => line(t.text)),
     ...rest.filter((f) => f.value !== null).map((f) => line(`${f.label} ${f.value}`)),
   ].slice(0, 3);
   // The headline's unit goes to its caption, so the number fits its badge:
@@ -452,8 +454,10 @@ export function liteGlance(d: LiteSnapshot): Glance {
   };
 }
 
-function liteGlances(): { [K in LiteServiceId]: (d: LiteSnapshot) => Glance } {
-  return Object.fromEntries(LITE_IDS.map((id) => [id, liteGlance])) as { [K in LiteServiceId]: (d: LiteSnapshot) => Glance };
+function liteGlances(amber = true): { [K in LiteServiceId]: (d: LiteSnapshot) => Glance } {
+  return Object.fromEntries(LITE_IDS.map((id) => [id, (d: LiteSnapshot) => liteGlance(d, amber)])) as {
+    [K in LiteServiceId]: (d: LiteSnapshot) => Glance;
+  };
 }
 
 // An Unraid (#1133): how full the array is, its lines led by what's wrong
@@ -919,7 +923,7 @@ export const PUBLIC_GLANCES: {
       lines: lines.length > 0 ? lines.slice(0, 3) : ["Connected"],
     };
   },
-  ...liteGlances(),
+  ...liteGlances(false),
 };
 
 // A media server's tile for anyone signed in (#1165): what's playing and
@@ -951,10 +955,11 @@ const arrMember = (d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone
   return { ...g, lines: [...g.lines, ...arrHealthLine(d)] };
 };
 
-// The members' view: the public one, but for a media server's titles and
-// the *arr apps' health.
+// The members' view: the public one, with a media server's titles, the
+// *arr apps' health, and a lighter one's amber lines.
 const MEMBER_GLANCES: typeof PUBLIC_GLANCES = {
   ...PUBLIC_GLANCES,
+  ...liteGlances(),
   ...Object.fromEntries(PLAYING_IDS.map((id) => [id, memberStreams])),
   sonarr: arrMember,
   radarr: arrMember,

@@ -246,6 +246,13 @@ here.
 
 ### Fixed
 
+- **A visitor's tile no longer says something's wrong beside a green
+  dot**: a lighter integration's tile set to Everyone, Deluge's or
+  Healthchecks', said "1 torrent has errored" or "1 check is late" to a
+  visitor, where it isn't amber for them. What's worth a look is for
+  those signed in, who see it amber, as the maintainer decided; a
+  visitor's tile leaves it out. What turns a tile red still shows.
+  (#1176)
 - **A tile for everyone no longer says a service is offline when it
   answered**: a service that answered with an error read "offline ·
   Can't reach" on a board tile set to Everyone. It now reads
