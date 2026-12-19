@@ -268,13 +268,14 @@ here.
   the Docker image with `TRUSTED_PROXY_HOPS=0`, read "Signed in (new
   address)" in Recent activity and sent a Security channel a warning of a
   sign-in from a new address it couldn't name. It's no longer called new.
-  Instead, the Security checklist says the last sign-in came with no
-  address, so no such warning can go out, and how to fix that (#1069).
+  Instead, the Security checklist says when sign-ins come with no address,
+  so no such warning can go out, and how to fix that; one with no address
+  among others that had one stays there for 30 days (#1069).
 - **A `config.yaml` CtrlCenter can't read shows a page that says so**:
-  every address answered a bare "Internal Server Error". Every page now
-  says CtrlCenter couldn't load because `config.yaml` couldn't be read,
-  and that the log says where; nothing else opens until it's fixed, the
-  admin's pages included, and the API answers 503 (#264).
+  every address answered a bare "Internal Server Error". A page now says
+  CtrlCenter couldn't load because `config.yaml` couldn't be read, and
+  that the log says where; the admin's pages don't open until it's fixed,
+  and the admin's API answers 503 (#264).
 - A theme brought in by a code or a file with an empty name got a card
   with no name at all. It's called "Untitled theme" now, to rename.
 - An old copy of the config with no note of what it was kept before

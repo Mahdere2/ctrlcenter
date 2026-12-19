@@ -93,11 +93,12 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   const isApi = pathname.startsWith("/api/");
-  // Anything that fails below (in practice a config.yaml it can't parse,
-  // which every read of the config throws on) is answered here, and lets
-  // nothing through (#264): a page that says what's wrong, or an API's
-  // JSON, never the route. Without it the request failed as a bare
-  // "Internal Server Error" on every address.
+  // A read of the config that fails below (a config.yaml it can't parse,
+  // in practice) is answered here, and lets nothing through (#264): a page
+  // that says what's wrong, or an API's JSON, never the route. Without it
+  // the request failed as a bare "Internal Server Error" on every address.
+  // A request the proxy passes without reading the config (a public API,
+  // or a page's POST with no session) meets the route's own failure.
   try {
     const token = sessionTokenFrom(request.cookies);
     // An account an admin requires two-factor of, and that has none yet, is
@@ -123,7 +124,7 @@ export async function proxy(request: NextRequest) {
     // /api/auth/forward first. Only with forward-auth on and the request from
     // the proxy's own address (lib/forward-auth.ts).
     if (request.method === "GET" && !isApi) {
-      const config = await readConfigInternal();
+      const config = await readConfig();
       const identity = forwardIdentity(request.headers, config.settings.signIn.forwardAuth);
       if (identity) {
         const live = token ? await verifySession(token, config.auth) : null;
@@ -146,14 +147,14 @@ export async function proxy(request: NextRequest) {
 
     if (!needsAuth(pathname)) {
       if (!token || isApi || allowedBeforeTwoFactor(pathname)) return pass();
-      const { auth } = await readConfigInternal();
+      const { auth } = await readConfig();
       return (await held(auth)).held ? toSetup() : pass();
     }
 
     // Verify against the accounts' current password hashes so a password
     // change revokes that account's sessions (the proxy runs in the Node
     // runtime, so it can read config).
-    const { auth } = await readConfigInternal();
+    const { auth } = await readConfig();
     const check = await held(auth);
     if (check.held) return toSetup();
     if (check.live) return pass();
@@ -171,8 +172,22 @@ export async function proxy(request: NextRequest) {
     loginUrl.searchParams.set("next", pathname);
     return withCsp(NextResponse.redirect(loginUrl));
   } catch (e) {
-    noteUnreadable(e);
+    // Anything else is no config problem, and isn't said to be one: it's
+    // thrown on, and still nothing gets through.
+    if (!(e instanceof UnreadableConfig)) throw e;
+    noteUnreadable(e.cause);
     return withCsp(unreadable(isApi, nonce));
+  }
+}
+
+// A read of the config that failed (#264), told apart from anything else
+// the proxy's work throws, which the page about config.yaml would misname.
+class UnreadableConfig extends Error {}
+async function readConfig() {
+  try {
+    return await readConfigInternal();
+  } catch (e) {
+    throw new UnreadableConfig("config.yaml couldn't be read", { cause: e });
   }
 }
 

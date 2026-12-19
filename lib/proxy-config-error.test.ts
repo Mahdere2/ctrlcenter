@@ -6,6 +6,20 @@ import { log } from "@/lib/log";
 // A config.yaml the proxy can't read (#264): every request is answered by the
 // proxy itself, 503, and none goes on to a route or a page, the admin's
 // least of all. It was a bare "Internal Server Error" on every address.
+// Something other than the config failing in the proxy, for the review's
+// case: it isn't called a config problem.
+const broken = vi.hoisted(() => ({ on: false }));
+vi.mock("@/lib/forward-auth", async (real) => {
+  const mod = await real<typeof import("@/lib/forward-auth")>();
+  return {
+    ...mod,
+    forwardIdentity: (...args: Parameters<typeof mod.forwardIdentity>) => {
+      if (broken.on) throw new Error("not the config");
+      return mod.forwardIdentity(...args);
+    },
+  };
+});
+
 let proxy: typeof import("@/proxy").proxy;
 let configPath: string;
 let admin: string;
@@ -62,6 +76,16 @@ describe("a config the proxy can't read (#264)", () => {
       expect(error.mock.calls[0][0]).toMatch(/couldn't read its configuration.*config\.yaml isn't valid YAML: duplicated mapping key, at line 3/);
     } finally {
       error.mockRestore();
+    }
+  });
+
+  it("throws on what isn't the config, never saying it is, and lets nothing through", async () => {
+    await fs.writeFile(configPath, "settings:\n  title: Fine\n", "utf8");
+    broken.on = true;
+    try {
+      await expect(proxy(request("/", {}))).rejects.toThrow("not the config");
+    } finally {
+      broken.on = false;
     }
   });
 

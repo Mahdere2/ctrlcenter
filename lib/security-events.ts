@@ -319,18 +319,28 @@ export async function listSecurityEvents(limit = 50, now = Date.now()): Promise<
     .reverse();
 }
 
-// Whether the latest sign-in came with an address (#1069): false when
-// CtrlCenter couldn't tell where it came from, so it can't warn of a new
-// one; null with no sign-in kept to go by.
-export async function lastSignInAddressKnown(now = Date.now()): Promise<boolean | null> {
+// What the sign-ins say of their addresses (#1069), for the Security
+// checklist: whether the latest came with one (null with none kept to go
+// by), and when the latest that didn't was, within the 30 days a new
+// address is judged over. One with none can't be called new, so no warning
+// goes out for it; one among others that had an address may have come past
+// the proxy, and the checklist keeps it in view for those 30 days.
+export type SignInAddresses = { lastKnown: boolean | null; lastUnknownAt: number | null };
+export async function signInAddresses(now = Date.now()): Promise<SignInAddresses> {
   const store = await ready();
-  const cutoff = now - KEEP_MS;
+  let lastKnown: boolean | null = null;
+  let lastUnknownAt: number | null = null;
   for (let i = store.events.length - 1; i >= 0; i--) {
     const e = store.events[i];
-    if (e.at < cutoff) break;
-    if (e.kind === "signin.ok") return e.ip !== null;
+    if (e.at < now - NEW_ADDRESS_MS) break;
+    if (e.kind !== "signin.ok") continue;
+    if (lastKnown === null) lastKnown = e.ip !== null;
+    if (e.ip === null) {
+      lastUnknownAt = e.at;
+      break;
+    }
   }
-  return null;
+  return { lastKnown, lastUnknownAt };
 }
 
 // Whether the volume is holding the log (false after a failed write).
