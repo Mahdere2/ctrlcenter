@@ -368,6 +368,11 @@ here.
   said "Couldn't read Den Emby just now" of a key the server refused, which
   won't come right by itself. It now says the server couldn't be reached
   just now, refused the sign-in, or didn't answer as it should. (#1159)
+- **An integration on a host that doesn't exist says so**: where looking
+  up a name takes longer to fail than an integration waits, as on some home
+  networks, it said "Timed out", which pointed at the service. When nothing
+  answered in time, the name is now asked for again, and it says "Name not
+  found" or "DNS server didn't answer" when that was why. (#1159)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
