@@ -318,6 +318,9 @@ here.
   that's slow to answer showed nothing for 3 to 6 seconds. Its page now
   opens with its name and icon straight away, saying it's asking the
   service, and fills in as it answers. (#1138)
+- **Search tells two of the same service apart**: with two SABnzbds,
+  the admin's search listed "SABnzbd · Integration" twice. It now names
+  them as their cards do, "SABnzbd" and "SABnzbd 2". (#1136)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
