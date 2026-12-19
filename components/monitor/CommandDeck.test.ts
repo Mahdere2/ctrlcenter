@@ -525,8 +525,21 @@ describe("a right-now total, with a service that isn't answering", () => {
     expect(streams([down(plex("p", "abc", 3))])).toMatchObject({ value: "–", sub: "Not answering" });
   });
 
+  // The review: a server counted by the other wasn't missed.
+  it("doesn't miss a server another one counts", () => {
+    // A Tautulli down with nothing read, beside a Plex that answers.
+    expect(streams([plex("p", "abc", 3), down(tautulli("t", "abc", 2))])).toMatchObject({ value: "3", sub: "1 transcoding" });
+    // A stale Plex whose Tautulli answered for its server.
+    expect(streams([stale(plex("p", "abc", 3)), tautulli("t", "abc", 2)])).toMatchObject({ value: "2", sub: "All direct" });
+  });
+
+  it("doesn't say Downloads isn't answering when one answered without a speed", () => {
+    const noSpeed = { id: "sab", type: "sabnzbd", label: "SABnzbd", ...status, data: { fields: [], share: null, trouble: [] } } as unknown as MonitorEntry;
+    expect(downloads([noSpeed, stale(qbit("a", 1_000_000))])).toBeUndefined();
+  });
+
   it("lets a Tautulli count a server whose Plex isn't answering", () => {
-    expect(streams([stale(plex("p", "abc", 3)), tautulli("t", "abc", 2)])).toMatchObject({ value: "2", sub: "All direct · 1 not answering" });
+    expect(streams([stale(plex("p", "abc", 3)), tautulli("t", "abc", 2), down(jellyfin("j", 1))])).toMatchObject({ value: "2", sub: "All direct · 1 not answering" });
     // Answering, the Plex counts it, and the Tautulli isn't missed.
     expect(streams([plex("p", "abc", 3), stale(tautulli("t", "abc", 2))])).toMatchObject({ value: "3", sub: "1 transcoding" });
   });

@@ -77,6 +77,7 @@ function StatusCore({
                 [
                   [entries.filter((e) => e.state === "live" && e.alert).length, "need fixing"],
                   [entries.filter((e) => e.state === "live" && e.warn && !e.alert).length, "worth a look"],
+                  [entries.filter((e) => e.state === "stale").length, "stale"],
                   [entries.filter((e) => e.state === "unreachable").length, "offline"],
                 ] as const
               ).map(([count, what]) => count > 0 && `${count} ${what}`),
@@ -266,8 +267,18 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
   const emby = answered(ofType("emby"))
     .map((e) => liteStreams(e.data!))
     .filter((n): n is ReturnType<typeof liteStreams> & { streams: number } => n.streams !== null);
-  // A Tautulli watching a Plex that answers isn't missed.
-  const quietStreams = quiet(["plex", "jellyfin", "emby", "tautulli"]).filter((e) => !shadowed.has(e.id)).length;
+  // Missed only where no other counts its streams: a Tautulli watching a
+  // Plex that answers isn't (one with nothing read is taken to, while a
+  // Plex answers, as one usually watches it), nor a Plex whose Tautulli
+  // answered for its server.
+  const watched = new Set(tt.flatMap((e) => (e.data!.server ? [e.data!.server] : [])));
+  const quietStreams = quiet(["plex", "jellyfin", "emby", "tautulli"]).filter((e) =>
+    e.type === "tautulli"
+      ? !shadowed.has(e.id) && !(e.data === null && px.length > 0)
+      : e.type === "plex"
+        ? !(e.data?.server && watched.has(e.data.server))
+        : true
+  ).length;
   if (px.length || tt.length || jf.length || emby.length || quietStreams) {
     const media = [...px, ...tt, ...jf];
     const streams = sum(media.map((e) => e.data!.streamCount)) + sum(emby.map((n) => n.streams));
@@ -420,8 +431,12 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
   const tr = answered(ofType("transmission")).filter((e) => liteNumber(e.data!, "Down") !== null);
   const dl = answered(ofType("deluge")).filter((e) => liteNumber(e.data!, "Down") !== null);
   const usenet = answered([...ofType("sabnzbd"), ...ofType("nzbget")]).filter((e) => liteNumber(e.data!, "Down") !== null);
-  const quietDownloads = quiet(["qbittorrent", "transmission", "deluge", "sabnzbd", "nzbget"]);
-  if (qb.length || tr.length || dl.length || usenet.length || quietDownloads.length) {
+  const clients = ["qbittorrent", "transmission", "deluge", "sabnzbd", "nzbget"] as const;
+  const quietDownloads = quiet(clients);
+  // "Not answering" only when none did: one that answered with no speed
+  // to give isn't quiet (#1136's review).
+  const noneAnswered = !snapshot.some((e) => (clients as readonly string[]).includes(e.type) && e.data !== null && e.error === null);
+  if (qb.length || tr.length || dl.length || usenet.length || (quietDownloads.length && noneAnswered)) {
     const lite = [...tr, ...dl, ...usenet];
     const rate = (label: string) => sum(lite.map((e) => liteNumber(e.data!, label) ?? 0));
     // "downloading", not "active", which Gluetun's page says of seeding

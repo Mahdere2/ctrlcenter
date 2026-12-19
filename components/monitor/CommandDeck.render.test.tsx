@@ -52,7 +52,7 @@ describe("the deck's ring", () => {
     const live = { ...offline(1), id: "sonarr", label: "Sonarr", error: null, data: { upcoming: [], recent: [], health: [] } } as unknown as MonitorEntry;
     const stale = { ...live, id: "sonarr2", label: "Sonarr 2", error: "Timed out" } as MonitorEntry;
     render(<CommandDeck snapshot={[live, stale]} now={0} />);
-    expect(screen.getByRole("img", { name: /^1 of 2 services answering/ })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "1 of 2 services answering, 1 stale" })).toBeTruthy();
   });
 });
 
