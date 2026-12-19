@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
 import { DEFAULT_THEME_NAME, packDesign, packKey, packScene, type ThemePack, type VisitorTheming } from "@/lib/theme";
-import type { CustomTheme } from "@/lib/prefs";
+import { shownThemeNames, type CustomTheme } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
 import { DESIGN_NAMES } from "./theme-builder/constants";
 import { useThemeDraft, type ThemeDraft } from "./theme-builder/useThemeDraft";
@@ -305,6 +305,8 @@ function YourThemes({
     galleryStatus,
   } = d;
   const statuses = [codeStatus, importStatus, promoteStatus, galleryStatus].filter(Boolean);
+  // Cut to fit, and told apart where they'd cut alike (#1094).
+  const shown = shownThemeNames(customThemes.map((t: CustomTheme) => t.name));
   return (
     <div className="flex flex-col gap-2">
       <span id={labelId} className="text-[10px] font-semibold tracking-[0.15em] text-ink-50 uppercase">
@@ -317,7 +319,7 @@ function YourThemes({
       ) : (
         <OptionGrid labelledBy={labelId}>
         <ul className={grid}>
-          {customThemes.map((t: CustomTheme) => {
+          {customThemes.map((t: CustomTheme, i: number) => {
             const o: Open = { kind: "saved", id: t.id };
             return (
               <Fragment key={t.id}>
@@ -325,7 +327,8 @@ function YourThemes({
                   <OptionCard
                     onClick={() => press(o, () => applyNamedTheme(t.id))}
                     selected={savedActive(t)}
-                    name={t.name}
+                    // Cut between words to fit, and whole on hover (#1094).
+                    name={shown[i]}
                     title={`${t.name} · ${DESIGN_NAMES[t.design]}`}
                   >
                     <ThemeTile

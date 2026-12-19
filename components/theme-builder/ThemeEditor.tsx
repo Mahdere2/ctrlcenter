@@ -5,7 +5,7 @@ import { ChipGroup } from "../ChipGroup";
 import { RenameField } from "../InlineRename";
 import { buttonClasses } from "@/lib/buttons";
 import type { ThemePack } from "@/lib/theme";
-import { themeName, type CustomTheme } from "@/lib/prefs";
+import { keptThemeName, type CustomTheme } from "@/lib/prefs";
 import type { Mode } from "../prefs/themeApply";
 import { TABS } from "./constants";
 import type { ThemeDraft } from "./useThemeDraft";
@@ -92,8 +92,8 @@ export default function ThemeEditor({
   // (#760), to be saved as a theme.
   const own = !pack && !theme;
   const [tab, setTab] = useState<EditTab>("colors");
-  // Cut as a saved theme's name is, between words (#1032).
-  const [saveName, setSaveName] = useState(() => (pack ? themeName(`My ${pack.name}`) : own ? "My look" : ""));
+  // Kept whole, as a saved theme's name is (#1094).
+  const [saveName, setSaveName] = useState(() => (pack ? keptThemeName(`My ${pack.name}`) : own ? "My look" : ""));
   const [renaming, setRenaming] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const name = theme?.name ?? pack?.name ?? "your own look";
@@ -106,9 +106,9 @@ export default function ThemeEditor({
   }
 
   async function saveAsMine() {
-    // The name as it's kept: one too long is cut between words here, not
-    // mid-word as it's typed (#1032).
-    const n = themeName(saveName);
+    // The name as it's kept: whole, up to THEME_NAME_KEPT, and cut between
+    // words only where it's shown (#1032, #1094).
+    const n = keptThemeName(saveName);
     if (!n) return;
     // A name you already use updates that theme, once confirmed, rather
     // than adding a second under the same name.
@@ -169,7 +169,8 @@ export default function ThemeEditor({
               className="accent-focus w-full rounded-md border border-fg/15 bg-fg/5 px-2 py-1 text-base font-bold text-fg outline-none"
             />
           ) : (
-            <h3 className="truncate text-base font-bold">Editing {name}</h3>
+            // The whole name, which a card shows cut (#1094).
+            <h3 className="text-base font-bold [overflow-wrap:anywhere]">Editing {name}</h3>
           )}
           <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-60" role="status">
             {own ? "Not saved as a theme yet" : same ? (theme ? "As you saved it" : "As the site has it") : theme ? "Changed, not saved yet" : "Changed"}
