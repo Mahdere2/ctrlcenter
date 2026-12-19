@@ -256,6 +256,10 @@ describe("members' views", () => {
     expect(stale.state).toBe("stale");
     expect(stale.lines).toEqual(["Can’t reach · last reading", ...fresh.lines].slice(0, 3));
     expect(tileContent(entry("sonarr", SNAPSHOTS.sonarr, "HTTP 401"), NOW, "admin").lines[0]).toBe("Key refused · last reading");
+    // And how old it is, once mounted (#1136: STALE never said since when).
+    const read = { ...entry("sonarr", SNAPSHOTS.sonarr, "Couldn't connect"), readAt: NOW - 12 * 60_000 } as MonitorEntry;
+    expect(tileContent(read, NOW, "admin").lines[0]).toBe("Can’t reach · last reading 12m ago");
+    expect(tileContent(read, null, "admin").lines[0]).toBe("Can’t reach · last reading");
     // Not for anyone else: no error, nor its kind, reaches them.
     for (const view of ["member", "public"] as const) {
       expect(tileContent(entry("sonarr", SNAPSHOTS.sonarr, "Couldn't connect"), NOW, view).lines[0]).not.toMatch(/last reading/);

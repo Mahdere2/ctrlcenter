@@ -319,7 +319,8 @@ export function Integrations() {
           qBittorrent.
           If a service stops
           answering, its page keeps showing the last data it had and says
-          how old it is.
+          how old it is, and its card says why and when it was read
+          (&ldquo;Can&rsquo;t reach · last reading 12m ago&rdquo;).
         </P>
       </Part>
       <Part title="Streams">

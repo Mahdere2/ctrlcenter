@@ -14,6 +14,7 @@ import { LITE_IDS, type LiteServiceId } from "@/lib/services/catalog";
 import { lowerFirst } from "@/lib/services/catalog/schema";
 import type { MonitorEntry } from "@/lib/monitor";
 import { serviceState, type ServiceState } from "@/lib/monitor-state";
+import { sinceLabel } from "./state";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { serviceTrouble } from "@/lib/service-errors";
@@ -1044,7 +1045,9 @@ export function tileContent(entry: MonitorEntry, now: number | null, audience: "
   if (state === "stale" && audience === "admin" && entry.error !== null) {
     const trouble = serviceTrouble(entry.error);
     const why = trouble === "unreachable" ? "Can’t reach" : trouble === "refused" ? "Key refused" : "Not working";
-    return { state, ...glance, lines: [`${why} · last reading`, ...glance.lines].slice(0, 3) };
+    // And how old it is (#1136: STALE never said since when), once mounted.
+    const age = entry.readAt != null && now !== null ? ` ${sinceLabel(now - entry.readAt)}` : "";
+    return { state, ...glance, lines: [`${why} · last reading${age}`, ...glance.lines].slice(0, 3) };
   }
   return { state, ...glance };
 }

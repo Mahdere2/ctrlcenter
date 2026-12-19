@@ -394,6 +394,8 @@ here.
 - **Library says how many it couldn't count**: with three Radarrs down,
   it counted the rest without a word. It now says "· 3 not answering", or
   "Not answering" when none has been read. (#1100)
+- **A stale card says how old its figures are**: "Can't reach · last
+  reading 12m ago", where STALE never said since when. (#1136)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
