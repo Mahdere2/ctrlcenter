@@ -30,7 +30,7 @@ export default function McpCard({ d }: { d: SettingsDraft }) {
           <Hint>
             Make a token under{" "}
             <Link href="/account?section=tokens" className="underline underline-offset-2 hover:text-ink-80">
-              You
+              My account
             </Link>{" "}
             (read access is all it needs), then add the server to your assistant over HTTP, with the token in an{" "}
             <code className="font-mono text-[0.92em]">Authorization: Bearer</code> header, in place of cct_… below.

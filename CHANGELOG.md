@@ -281,6 +281,9 @@ here.
   and the admin's API answers 503 (#264).
 - A theme brought in by a code or a file with an empty name got a card
   with no name at all. It's called "Untitled theme" now, to rename.
+- Admin → API tokens, the MCP card and your own account's Sign-in in
+  Accounts & groups sent you to "You" for your tokens and sign-in. That
+  page has been called My account since 3.5.0, and they say so now.
 - An old copy of the config with no note of what it was kept before
   said "an import or an upgrade", though 3.7.0 also kept one, rarely,
   before a save. It now says any of the three (#1094).

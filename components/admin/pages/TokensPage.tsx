@@ -18,7 +18,7 @@ export default function TokensPage() {
           <>
             Admins make their own under{" "}
             <Link href="/account?section=tokens" className="underline underline-offset-2 hover:text-ink-80">
-              You
+              My account
             </Link>
             . A member&apos;s, made before tokens were an admin&apos;s, still work; revoke any here.
           </>

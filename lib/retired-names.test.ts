@@ -83,6 +83,19 @@ describe("retired page names", () => {
     expect(found).toEqual([]);
   });
 
+  // A link to My account whose whole text is the old name, which the
+  // line-by-line patterns can't see: the Tokens page, the MCP card and an
+  // account's Sign-in said "under You" over three lines of JSX.
+  const LINK_NAMED_YOU = /<Link href=["'`{][^>]*\/account[^>]*>\s*You\s*<\/Link>/;
+
+  it("never names a link to My account You", () => {
+    const found: string[] = [];
+    for (const file of files) {
+      if (LINK_NAMED_YOU.test(withoutComments(fs.readFileSync(file, "utf8")))) found.push(path.relative(ROOT, file));
+    }
+    expect(found).toEqual([]);
+  });
+
   it("catches the strings it was written for", () => {
     const hits = (text: string) => RETIRED.some((r) => r.patterns.some((p) => p.test(text)));
     expect(hits("You can do this later under You.")).toBe(true);
@@ -98,6 +111,8 @@ describe("retired page names", () => {
     expect(OLD_ADDRESS.test('href="/login?next=/you"')).toBe(true);
     expect(OLD_ADDRESS.test("<Code>/you#theme=&lt;code&gt;</Code>")).toBe(true);
     expect(OLD_ADDRESS.test('"/youtube"')).toBe(false);
+    expect(LINK_NAMED_YOU.test('<Link href="/account?section=tokens" className="underline">\n              You\n            </Link>')).toBe(true);
+    expect(LINK_NAMED_YOU.test('<Link href="/account">\n  My account\n</Link>')).toBe(false);
     // Ordinary sentences that happen to start with "You" are not page names.
     expect(hits("If it's turned on You can sign in")).toBe(false);
     expect(hits("You can't remove your own account")).toBe(false);
