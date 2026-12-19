@@ -321,7 +321,10 @@ async function loadBoardIntegrationTiles(ctx: NumbersContext): Promise<Partial<H
   const labels: Record<string, string> = {};
   await Promise.all(
     widgets.map(async (w) => {
-      const read = integrationTiles([w], integrations, opts).then((t) => t[w.id] ?? null);
+      // A read that throws loses its tile, not the board, as a feed's does.
+      const read = integrationTiles([w], integrations, opts)
+        .then((t) => t[w.id] ?? null)
+        .catch(() => null);
       const answer = await within(read, BOARD_WAIT_MS);
       if (!answer.late) {
         if (answer.value) {

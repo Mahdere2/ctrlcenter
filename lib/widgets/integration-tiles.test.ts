@@ -390,6 +390,20 @@ describe("integrationTiles", () => {
     expect(out.pub.newTab).toBeUndefined();
   });
 
+  // #1171's review: each of a board's tiles is read alone, and a Gluetun's
+  // read lost the client it guards, which its admin tile says.
+  it("reads what an admin's Gluetun guards with it, and not for anyone else", async () => {
+    const vpn = integrationSchema.parse({ id: "vpn", type: "gluetun", url: "http://g" });
+    getMonitorSnapshot.mockImplementation(async (list: (typeof qbit)[]) => list.map((i) => ({ ...entry(i), data: null, error: "Couldn't connect" })));
+    const tiles = [tile("g", "vpn", "public")];
+    await integrationTiles(tiles, [vpn, qbit], { who: "admin", now: NOW });
+    expect(getMonitorSnapshot.mock.lastCall![0].map((i: { id: string }) => i.id)).toEqual(["vpn", "qb"]);
+    const admin = await integrationTiles(tiles, [vpn, qbit], { who: "admin", now: NOW });
+    expect(Object.keys(admin)).toEqual(["g"]);
+    await integrationTiles(tiles, [vpn, qbit], { who: "visitor", now: NOW });
+    expect(getMonitorSnapshot.mock.lastCall![0].map((i: { id: string }) => i.id)).toEqual(["vpn"]);
+  });
+
   // #1169: a member or a visitor got a dashed "Off · Turned off" tile they
   // could do nothing with.
   it("leaves a turned-off or unset integration's tile to the admin", async () => {
@@ -423,6 +437,9 @@ describe("integrationTiles", () => {
     const guest = await integrationTiles(tiles, [deluge, exporter], { who: "visitor", now: NOW });
     expect(guest.d.href).toBeUndefined();
     expect(guest.d.newTab).toBeUndefined();
+    // One with no address yet goes to its settings too.
+    getMonitorSnapshot.mockImplementation(async (list: (typeof deluge)[]) => list.map((i) => ({ ...entry(i), configured: false, urlSet: false, data: null })));
+    expect((await integrationTiles(tiles, [deluge, exporter], { who: "admin", now: NOW })).d.newTab).toBeUndefined();
   });
 
   // #804: the board's Sonarr tile showed a green dot with an indexer down;
