@@ -294,6 +294,10 @@ export default function IntegrationsManager({
   // render (the page going away).
   type Refusal = { id: string; field: SecretKey; value: string; error: string; asked: string };
   const [refused, setRefusedState] = useState<Refusal | null>(null);
+  // The draft whose name a paste didn't fit, cut at the limit (#1159), and
+  // whether the change under way is that paste's: the next edit forgets it.
+  const [nameCut, setNameCut] = useState<string | null>(null);
+  const pasting = useRef(false);
   const refusedRef = useRef<Refusal | null>(null);
   const setRefused = (next: Refusal | null | ((r: Refusal | null) => Refusal | null)) => {
     refusedRef.current = typeof next === "function" ? next(refusedRef.current) : next;
@@ -794,13 +798,23 @@ export default function IntegrationsManager({
                 // cut (#1173: "…4K Librar"), and that it was, at the limit
                 // (#1159: "…Raspberry Pi, t").
                 hint={
-                  draft.name.length >= MAX_INTEGRATION_NAME
+                  nameCut === draft.id && draft.name.length >= MAX_INTEGRATION_NAME
                     ? `${MAX_INTEGRATION_NAME} characters, the most a name takes: anything past them was left off.`
                     : numbered
                       ? `Another integration is called ${typedName}, so this one shows as ${numbered}.`
                       : `Up to ${MAX_INTEGRATION_NAME} characters. Its tiles show it to everyone who gets them.`
                 }
-                onChange={(e) => set({ ...draft, name: e.target.value })}
+                onPaste={(e) => {
+                  const input = e.currentTarget;
+                  const kept = input.value.length - ((input.selectionEnd ?? 0) - (input.selectionStart ?? 0));
+                  pasting.current = true;
+                  setNameCut(kept + e.clipboardData.getData("text").length > MAX_INTEGRATION_NAME ? draft.id : null);
+                }}
+                onChange={(e) => {
+                  if (!pasting.current) setNameCut(null);
+                  pasting.current = false;
+                  set({ ...draft, name: e.target.value });
+                }}
               />
               <TextField
                 label={meta.urlLabel}

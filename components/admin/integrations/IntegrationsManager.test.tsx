@@ -618,6 +618,10 @@ describe("Integrations: configuring (#586)", () => {
     await user.paste("The audiobooks on the Raspberry Pi, the one in the hall cupboard");
     expect((name as HTMLInputElement).value).toBe("The audiobooks on the Raspberry Pi, the one in the hall cupb");
     expect(hint()).toBe("60 characters, the most a name takes: anything past them was left off.");
+    // Only of one that was: sixty typed are all there (the review).
+    await user.clear(name);
+    await user.type(name, "x".repeat(60));
+    expect(hint()).toMatch(/^Up to 60 characters\./);
   });
 
   // #1159: a second Mealie's Name field was blank under "Mealie", and

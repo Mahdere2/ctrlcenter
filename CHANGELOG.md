@@ -666,8 +666,8 @@ here.
   stopped at 60 characters, cutting a pasted name mid-word ("…4K
   Librar") before saying why. It now says the limit under the field from
   the start, and that its tiles show the name to everyone who gets them,
-  and once a name reaches it, that anything past it was left off. (#1159,
-  #1173)
+  and when a pasted name is cut at it, that anything past it was left
+  off. (#1159, #1173)
 
 ### Security
 
