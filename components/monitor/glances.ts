@@ -979,8 +979,10 @@ export function tileContent(entry: MonitorEntry, now: number | null, audience: "
     // (#1099), nor one that answered with an error or a page it couldn't
     // read (Mealie's try-out, #1116: "HTTP 500 · offline"). A member's tile
     // says only that it isn't working, never why (#1165's try-out: a 404
-    // read "offline"); a visitor's says neither.
-    const trouble = audience !== "public" && entry.error !== null ? serviceTrouble(entry.error) : "unreachable";
+    // read "offline"). A tile for everyone says neither, in words true of
+    // any failure (#1180: "Can't reach" of one that answered).
+    if (audience === "public") return { state, center: "!", caption: "unavailable", alert: true, lines: ["Not available right now"] };
+    const trouble = entry.error !== null ? serviceTrouble(entry.error) : "unreachable";
     if (audience === "member" && trouble !== "unreachable") {
       return { state, center: "!", caption: "not working", alert: true, lines: ["It answers, but not as it should"] };
     }

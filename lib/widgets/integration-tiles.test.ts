@@ -294,7 +294,16 @@ describe("members' views", () => {
     for (const error of ["HTTP 404", "Sign-in refused — check the API key"]) {
       const view = tileContent(entry("plex", null, error), NOW, "member");
       expect(view).toMatchObject({ center: "!", caption: "not working", alert: true, lines: ["It answers, but not as it should"] });
-      expect(tileContent(entry("plex", null, error), NOW, "public").caption).toBe("offline");
+    }
+    // #1180: a tile for everyone said "Can't reach" of one that answered.
+    // It says neither, in words true of any failure.
+    for (const error of ["HTTP 404", "Couldn't connect", L("http://10.0.0.5 refused")]) {
+      expect(tileContent(entry("plex", null, error), NOW, "public")).toMatchObject({
+        center: "!",
+        caption: "unavailable",
+        alert: true,
+        lines: ["Not available right now"],
+      });
     }
     expect(tileContent(entry("plex", null, "Couldn't connect"), NOW, "member")).toMatchObject({ caption: "offline", lines: ["Can’t reach"] });
   });

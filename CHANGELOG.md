@@ -246,6 +246,11 @@ here.
 
 ### Fixed
 
+- **A tile for everyone no longer says a service is offline when it
+  answered**: a service that answered with an error read "offline ·
+  Can't reach" on a board tile set to Everyone. It now reads
+  "unavailable", true whatever went wrong, and still doesn't say what.
+  (#1180)
 - **A tile's ring isn't read out as an unlabelled image**: a screen
   reader came to the circle around an integration tile's number, on a
   board, the Monitor or Integrations, and had nothing to say of it. Its

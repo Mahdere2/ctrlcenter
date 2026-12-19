@@ -71,10 +71,11 @@ describe("a tile whose key was refused", () => {
       data: null,
     }) as unknown as Parameters<typeof import("../glances").tileContent>[0];
 
-  it("reads refused for the admin, and offline otherwise", async () => {
+  // A tile for everyone says neither, in words true of any failure (#1180).
+  it("reads refused for the admin, and unavailable for everyone", async () => {
     const { tileContent } = await import("../glances");
     expect(tileContent(entry("Invalid API key"), 0, "admin")).toMatchObject({ state: "unreachable", caption: "refused" });
-    expect(tileContent(entry("Invalid API key"), 0, "public")).toMatchObject({ caption: "offline", lines: ["Can’t reach"] });
+    expect(tileContent(entry("Invalid API key"), 0, "public")).toMatchObject({ caption: "unavailable", lines: ["Not available right now"] });
     expect(tileContent(entry("Couldn't connect"), 0, "admin").caption).toBe("offline");
   });
 
@@ -83,7 +84,7 @@ describe("a tile whose key was refused", () => {
     const { tileContent } = await import("../glances");
     for (const error of ["HTTP 500", "Not a JSON response", "Is the URL a Mealie?"]) {
       expect(tileContent(entry(error), 0, "admin")).toMatchObject({ caption: "not working", lines: [error] });
-      expect(tileContent(entry(error), 0, "public")).toMatchObject({ caption: "offline", lines: ["Can’t reach"] });
+      expect(tileContent(entry(error), 0, "public")).toMatchObject({ caption: "unavailable", lines: ["Not available right now"] });
     }
     expect(tileContent(entry("Timed out"), 0, "admin").caption).toBe("offline");
   });
