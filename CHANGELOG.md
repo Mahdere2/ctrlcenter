@@ -255,6 +255,11 @@ here.
 
 ### Fixed
 
+- **Escape closes an admin editor from the button that opened it**: with
+  the keyboard still on Configure or Connect a service, Escape closed
+  nothing; only Escape from inside the panel did. It now closes it from
+  anywhere on the page, leaving a field, a menu or a dialog their own
+  Escape. (#1159)
 - **A turned-off integration's page says it's off**: its address answered
   "Page not found", as if it had been removed, from a bookmark or an
   alert's link alike. It now shows its name and says it's turned off (or

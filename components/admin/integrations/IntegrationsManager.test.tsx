@@ -885,6 +885,19 @@ describe("Integrations: connecting (#586)", () => {
     expect(screen.queryByRole("region", { name: "Connect a service" })).toBeNull();
   });
 
+  // #1159: Escape closed the panel only from inside it, not from the
+  // button that opened it, where the keyboard stays.
+  it("closes Connect a service on Escape from the button that opened it", async () => {
+    const user = userEvent.setup();
+    mount();
+    const button = screen.getByRole("button", { name: "Connect a service" });
+    await user.click(button);
+    editorOf("Connect a service");
+    button.focus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Connect a service" })).toBeNull();
+  });
+
   it("links to the service's documentation page once a service is picked (#860)", async () => {
     const user = userEvent.setup();
     mount();
