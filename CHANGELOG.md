@@ -339,6 +339,10 @@ here.
   "pve2". A name that leaves out the service is now led by the
   service's name as it's written: `${NODE_EXPORTER_PVE2_PASSWORD}`.
   (#1159)
+- **Search's "Press again to confirm" says on which server**: with two
+  Unraids, stopping a container from search asked "Stop sonarr?", the
+  server's name gone from its line. It now asks "Stop sonarr on Tower?".
+  (#1138)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
