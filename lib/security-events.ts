@@ -286,14 +286,22 @@ export async function recordSecurityEvent(
     // says nothing about this one's (#423).
     // The same place counts as the same address: an IPv6 /64, and any of
     // Cloudflare's servers (#675).
-    const place = meta.ip === null ? null : addressPlace(meta.ip);
-    event.newAddress = !store.events.some(
-      (e) =>
-        e.kind === "signin.ok" &&
-        (e.ip === meta.ip || (place !== null && e.ip !== null && addressPlace(e.ip) === place)) &&
-        eventAccount(e) === eventAccount(event) &&
-        now - e.at < NEW_ADDRESS_MS
-    );
+    // A sign-in with no address is never new (#1069): there's no place to
+    // name, and the first of them read "(new address)" and sent an alert.
+    // The Security checklist says instead that addresses aren't known.
+    const ip = meta.ip;
+    if (ip === null) event.newAddress = false;
+    else {
+      const place = addressPlace(ip);
+      event.newAddress = !store.events.some(
+        (e) =>
+          e.kind === "signin.ok" &&
+          e.ip !== null &&
+          (e.ip === ip || addressPlace(e.ip) === place) &&
+          eventAccount(e) === eventAccount(event) &&
+          now - e.at < NEW_ADDRESS_MS
+      );
+    }
   }
   store.events.push(event);
   trim(store, now);
@@ -309,6 +317,20 @@ export async function listSecurityEvents(limit = 50, now = Date.now()): Promise<
     .filter((e) => e.at >= cutoff)
     .slice(-limit)
     .reverse();
+}
+
+// Whether the latest sign-in came with an address (#1069): false when
+// CtrlCenter couldn't tell where it came from, so it can't warn of a new
+// one; null with no sign-in kept to go by.
+export async function lastSignInAddressKnown(now = Date.now()): Promise<boolean | null> {
+  const store = await ready();
+  const cutoff = now - KEEP_MS;
+  for (let i = store.events.length - 1; i >= 0; i--) {
+    const e = store.events[i];
+    if (e.at < cutoff) break;
+    if (e.kind === "signin.ok") return e.ip !== null;
+  }
+  return null;
 }
 
 // Whether the volume is holding the log (false after a failed write).

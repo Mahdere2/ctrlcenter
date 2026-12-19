@@ -264,6 +264,12 @@ here.
 
 ### Fixed
 
+- A sign-in whose address CtrlCenter can't tell, as when it runs outside
+  the Docker image with `TRUSTED_PROXY_HOPS=0`, read "Signed in (new
+  address)" in Recent activity and sent a Security channel a warning of a
+  sign-in from a new address it couldn't name. It's no longer called new.
+  Instead, the Security checklist says the last sign-in came with no
+  address, so no such warning can go out, and how to fix that (#1069).
 - **A `config.yaml` CtrlCenter can't read shows a page that says so**:
   every address answered a bare "Internal Server Error". Every page now
   says CtrlCenter couldn't load because `config.yaml` couldn't be read,

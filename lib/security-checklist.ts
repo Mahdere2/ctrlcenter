@@ -22,6 +22,7 @@ import { readConfigOnDisk } from "./config";
 import { expandEnvRefs } from "./secrets";
 import { isPlainHttp } from "./urls";
 import { visibleTo } from "./visibility";
+import { lastSignInAddressKnown } from "./security-events";
 
 // A row's sentence starts with a capital: "The Home board is for everyone".
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -73,6 +74,10 @@ export type SecurityFacts = {
   // The live sessions' sign-in facts; empty at boot, when the rows that
   // need them are left out.
   sessions: SessionFact[];
+  // Whether the latest sign-in in the security log came with an address
+  // (#1069): false when CtrlCenter couldn't tell where it came from. Left
+  // out (or null) with none to go by.
+  lastSignInAddress?: boolean | null;
   // The labels of the integrations with "Allow actions from the dashboard" on.
   actionsOn: string[];
   idleHours: number;
@@ -238,6 +243,20 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
             : `Behind ${f.trustedProxyHops === 1 ? "a reverse proxy" : `${f.trustedProxyHops} proxies`}${f.trustedProxies.cloudflare ? " with Cloudflare in front" : ""}, and the login throttle counts each client by the address it reports.`,
       });
     }
+  }
+
+  // A sign-in with no address (#1069) can't be called new, so no warning
+  // of a sign-in from a new address can go out: said here instead of once
+  // per sign-in. Gone with the next sign-in that has one.
+  if (f.lastSignInAddress === false) {
+    rows.push({
+      id: "addresses",
+      level: "warn",
+      title: "Sign-in addresses",
+      detail: f.productionEntry
+        ? `The last sign-in came with no address, so CtrlCenter can't warn of a sign-in from a new one: TRUSTED_PROXY_HOPS (now ${f.trustedProxyHops}) counts more proxies than it came through. Set it to the number of proxies in front.`
+        : `The last sign-in came with no address, so CtrlCenter can't warn of a sign-in from a new one. Run it from the Docker image, which can always tell; outside it, behind a proxy, set TRUSTED_PROXY_HOPS (now ${f.trustedProxyHops}) to the number of proxies in front.`,
+    });
   }
 
   if (f.trustedProxies.bad.length > 0) {
@@ -644,6 +663,7 @@ export async function collectSecurityFacts(
       opts.sessions === false
         ? []
         : (await listSessions()).map((s) => ({ ip: s.ip, https: s.https, forwarded: s.forwarded })),
+    lastSignInAddress: opts.sessions === false ? undefined : await lastSignInAddressKnown(),
     actionsOn: config.integrations.filter((i) => i.allowActions).map((i) => labels[i.id]),
     idleHours: await getIdleHours(),
     credentials: await credentialStatus(await readConfigOnDisk()),

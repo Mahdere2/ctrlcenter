@@ -175,6 +175,22 @@ describe("securityChecklist (#367)", () => {
     });
   });
 
+  // #1069: a sign-in with no address can't be called new, so the warning
+  // of one from a new address can't go out; the checklist says so.
+  it("says when the last sign-in came with no address, and how to fix it", () => {
+    for (const lastSignInAddress of [undefined, null, true]) {
+      expect(securityChecklist({ ...GREEN, lastSignInAddress }).some((r) => r.id === "addresses")).toBe(false);
+    }
+    expect(row({ lastSignInAddress: false, productionEntry: false, trustedProxyHops: 0 }, "addresses")).toMatchObject({
+      level: "warn",
+      title: "Sign-in addresses",
+      detail: expect.stringMatching(/^The last sign-in came with no address, so CtrlCenter can't warn of a sign-in from a new one\. Run it from the Docker image.*TRUSTED_PROXY_HOPS \(now 0\)/),
+    });
+    expect(row({ lastSignInAddress: false, productionEntry: true, trustedProxyHops: 3 }, "addresses").detail).toContain(
+      "TRUSTED_PROXY_HOPS (now 3) counts more proxies than it came through"
+    );
+  });
+
   it("flags a session secret derived from the password", () => {
     expect(row({ sessionSecret: "env" }, "secret").level).toBe("ok");
     expect(row({ sessionSecret: "password" }, "secret")).toMatchObject({
