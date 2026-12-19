@@ -333,6 +333,12 @@ here.
   its last figures, never that it couldn't be reached. Its first line
   now says so ("Can't reach · last reading", or that its key was refused,
   or it isn't working), above the figures from before. (#1138)
+- **An integration's suggested variable reads the same everywhere**: a
+  node exporter's key field suggested `${NODE_EXPORTER_PASSWORD}` when
+  connecting it, and `${NODEEXPORTER_PVE2_PASSWORD}` once it was named
+  "pve2". A name that leaves out the service is now led by the
+  service's name as it's written: `${NODE_EXPORTER_PVE2_PASSWORD}`.
+  (#1159)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat

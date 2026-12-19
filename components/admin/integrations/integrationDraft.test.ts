@@ -176,9 +176,12 @@ describe("the example variable a credential's hint gives", () => {
     expect(envVariableExample("Living-room Plex", "plex", "apiKey")).toBe("LIVING_ROOM_PLEX_KEY");
     expect(envVariableExample("Café NAS", "truenas", "apiKey")).toBe("TRUENAS_CAFE_NAS_KEY");
     expect(envVariableExample("📺", "jellyfin", "apiKey")).toBe("JELLYFIN_KEY");
+    // #1159: one integration's read alike connecting and configuring.
+    expect(envVariableExample("Node exporter", "nodeexporter", "userPass")).toBe("NODE_EXPORTER_PASSWORD");
+    expect(envVariableExample("pve2", "nodeexporter", "userPass")).toBe("NODE_EXPORTER_PVE2_PASSWORD");
   });
 
   it("never names one of the app's own, which a field can't read", () => {
-    expect(envVariableExample("Admin", "adguard", "userPass")).toBe("ADGUARD_ADMIN_PASSWORD");
+    expect(envVariableExample("Admin", "adguard", "userPass")).toBe("ADGUARD_HOME_ADMIN_PASSWORD");
   });
 });
