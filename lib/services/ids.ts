@@ -169,9 +169,17 @@ export function serviceOfImage(image: string): ServiceId | null {
 export const MONITOR_GROUPS = ["Network", "Storage & Containers", "Smart home", "Media", "Downloads", "Household"] as const;
 
 // The types of each group, as Connect a service lists them (#876): its full
-// integrations, then its lite ones.
+// integrations, then its lite ones, each by name (#1159), so one added
+// later doesn't land at the end.
 export function servicesByGroup(): { group: (typeof MONITOR_GROUPS)[number]; types: ServiceId[] }[] {
-  return MONITOR_GROUPS.map((group) => ({ group, types: SERVICE_IDS.filter((t) => SERVICE_META[t].group === group) }));
+  const byName = (a: ServiceId, b: ServiceId) =>
+    SERVICE_META[a].label.localeCompare(SERVICE_META[b].label, "en", { sensitivity: "base" });
+  return MONITOR_GROUPS.map((group) => {
+    const types = SERVICE_IDS.filter((t) => SERVICE_META[t].group === group);
+    const full = types.filter((t) => !SERVICE_META[t].lite).sort(byName);
+    const lite = types.filter((t) => SERVICE_META[t].lite).sort(byName);
+    return { group, types: [...full, ...lite] };
+  });
 }
 
 // The id an integration's `guards` holds for "nothing", where leaving it

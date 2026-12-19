@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SERVICE_IDS, SERVICE_META, alertAfterMinutes, guardedBy, keepNumberedNames, tileChoices, type ServiceId } from "./ids";
+import { SERVICE_IDS, SERVICE_META, alertAfterMinutes, guardedBy, keepNumberedNames, servicesByGroup, tileChoices, type ServiceId } from "./ids";
 
 // The catalog's own rules (#205, #540).
 const of = (id: string, type: ServiceId) => ({ id, type });
@@ -79,5 +79,24 @@ describe("tileChoices", () => {
       { id: "photos", label: "Immich", lite: true, plays: false, health: false },
       { id: "s", label: "Sonarr", lite: undefined, plays: false, health: true },
     ]);
+  });
+});
+
+describe("servicesByGroup (#876, #1159)", () => {
+  it("lists every type once, each group's full integrations first, then its lighter ones, each by name", () => {
+    const groups = servicesByGroup();
+    expect(groups.flatMap((g) => g.types).sort()).toEqual([...SERVICE_IDS].sort());
+    const named = (types: ServiceId[]) => types.map((t) => SERVICE_META[t].label);
+    const byName = (labels: string[]) =>
+      [...labels].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+    for (const { types } of groups) {
+      const full = types.filter((t) => !SERVICE_META[t].lite);
+      const lite = types.filter((t) => SERVICE_META[t].lite);
+      expect(types).toEqual([...full, ...lite]);
+      expect(named(full)).toEqual(byName(named(full)));
+      expect(named(lite)).toEqual(byName(named(lite)));
+    }
+    const downloads = groups.find((g) => g.group === "Downloads")!.types;
+    expect(downloads.indexOf("autobrr")).toBeLessThan(downloads.indexOf("bazarr"));
   });
 });

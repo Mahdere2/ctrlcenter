@@ -352,6 +352,10 @@ here.
   answering with an error (a 502 from a proxy, say) was added with just
   "… added", where one that timed out said it couldn't be reached yet.
   It now says "… added; it answers, but not as it should yet". (#1138)
+- **Connect a service lists each group in order**: the services added
+  since the list was made sat at the end of their group, after the rest
+  (Healthchecks and Gatus after Caddy, autobrr last). Each group's full
+  integrations, then its lighter ones, are now listed by name. (#1159)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
