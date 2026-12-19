@@ -513,7 +513,8 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
   }
 
   // Only with a TrueNAS integration: whether its key goes over https (#560).
-  // TrueNAS 25.04 and later revoke a key the first time it arrives over http.
+  // TrueNAS 25.04 and later revoke a key that signs in to their WebSocket API
+  // over http; CtrlCenter reads REST there, which doesn't (#1091).
   if (f.truenas.enabled) {
     rows.push(
       f.truenas.http.length > 0
@@ -521,7 +522,7 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
             id: "truenas",
             level: "warn",
             title: "TrueNAS",
-            detail: `${list(f.truenas.http)} ${f.truenas.http.length === 1 ? "is" : "are"} reached over plain http, so the API key crosses the network readable, and TrueNAS 25.04 and later revoke it on arrival. Use the https address.`,
+            detail: `${list(f.truenas.http)} ${f.truenas.http.length === 1 ? "is" : "are"} reached over plain http, so the API key crosses the network readable. TrueNAS 25.04 and later revoke a key that signs in to their WebSocket API over http, as another tool may; CtrlCenter reads the older REST API there instead, which later versions of TrueNAS remove. Use the https address.`,
           }
         : { id: "truenas", level: "ok", title: "TrueNAS", detail: "Reached over https." }
     );

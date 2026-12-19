@@ -218,12 +218,12 @@ describe("securityChecklist (#367)", () => {
     });
   });
 
-  it("warns about a TrueNAS reached over plain http, only when one is set up (#560)", () => {
+  it("warns about a TrueNAS reached over plain http, only when one is set up (#560, #1091)", () => {
     expect(securityChecklist(GREEN).some((r) => r.id === "truenas")).toBe(false);
     expect(row({ truenas: { enabled: true, http: [] } }, "truenas")).toMatchObject({ level: "ok" });
     expect(row({ truenas: { enabled: true, http: ["TrueNAS"] } }, "truenas")).toMatchObject({
       level: "warn",
-      detail: expect.stringMatching(/^TrueNAS is reached over plain http.*revoke/),
+      detail: expect.stringMatching(/^TrueNAS is reached over plain http.*WebSocket API over http.*REST API/),
     });
     expect(row({ truenas: { enabled: true, http: ["TrueNAS", "Backup"] } }, "truenas").detail).toMatch(
       /^TrueNAS, Backup are reached/

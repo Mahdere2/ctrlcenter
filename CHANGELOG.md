@@ -284,6 +284,10 @@ here.
 - Admin → API tokens, the MCP card and your own account's Sign-in in
   Accounts & groups sent you to "You" for your tokens and sign-in. That
   page has been called My account since 3.5.0, and they say so now.
+- The Security checklist's TrueNAS row still said TrueNAS revokes a key
+  the moment it reaches it over plain http. Only a sign-in to its
+  WebSocket API does that, and CtrlCenter reads the REST API there, as
+  the integration's settings already said. The row says so now (#1091).
 - An old copy of the config with no note of what it was kept before
   said "an import or an upgrade", though 3.7.0 also kept one, rarely,
   before a save. It now says any of the three (#1094).
