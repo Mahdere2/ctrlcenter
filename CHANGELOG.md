@@ -326,8 +326,9 @@ here.
   Ctrl/⌘+S) or Close, as the editor's footer says, and a key or password
   is tried against the service then, as does a change to Allow
   self-signed certificate or actions turned on, which ask the same.
-  Closing the tab before then asks first. Test connection asks on its
-  own, as before. (#1164, #1167)
+  Closing the tab before then asks first, and Back closes the editor
+  first, saving it there, even when it was opened from a link. Test
+  connection asks on its own, as before. (#1164, #1167, #1179)
 - **A lighter integration's tile says where it leads when edited on its
   board**: in a board's edit mode, its settings said a tile of Immich, say,
   opens the integration's page, which it hasn't; it opens the service

@@ -444,6 +444,25 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // While a change is held, Back closes the editor here first, as it does
+  // one opened from the list: Close saves it where "Confirm it's you" can
+  // say what for, and a cancel leaves it in the editor. Opened straight
+  // from an address, Back left the page, and the held change went from the
+  // next one, asked about without a word of what it was, or lost where
+  // nothing there could ask (#1179). With nothing held, Back still leaves
+  // at once (#958).
+  useEffect(() => {
+    if (!state.held || pushed.current || typeof window === "undefined") return;
+    const open = stateRef.current.open;
+    const base = opts.current.basePath;
+    if (open?.kind !== "item" || window.location.pathname !== base) return;
+    if (new URLSearchParams(window.location.search).get("edit") !== open.id) return;
+    const here = window.location.pathname + window.location.search + window.location.hash;
+    window.history.replaceState(null, "", base);
+    window.history.pushState(null, "", here);
+    pushed.current = true;
+  }, [state.held]);
+
   // A new item, when the address asks for one: on load, and when a link on
   // this page asks (a Jump to a setting result, #735). Opening it tidies
   // the address back to the list's, so Back doesn't open it again.

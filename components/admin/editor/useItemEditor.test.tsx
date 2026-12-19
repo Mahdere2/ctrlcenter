@@ -116,6 +116,30 @@ describe("useItemEditor, a held draft", () => {
     expect(calls).toEqual([{ draft: { name: "Plex 2" }, keepalive: true, leaving: true }]);
     hook.unmount();
   });
+
+  // #1179: opened straight from an address, Back left the page, and the held
+  // change went from the next one, or was lost.
+  it("makes Back close the editor here first, where it's saved, when opened from an address", async () => {
+    window.history.replaceState(null, "", "/admin/view-as/sam");
+    window.history.pushState(null, "", "/admin/apps?edit=plex");
+    const before = window.history.length;
+    const { hook, calls } = setup();
+    act(() => hook.result.current.update({ name: "Plex 2" }));
+    // Nothing held: Back still leaves at once (#958).
+    expect(window.history.length).toBe(before);
+    act(() => hook.result.current.update({ name: "New Plex" }));
+    expect(window.history.length).toBe(before + 1);
+    expect(window.location.search).toBe("?edit=plex");
+    await act(async () => {
+      window.history.back();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(window.location.pathname).toBe("/admin/apps");
+    expect(window.location.search).toBe("");
+    expect(hook.result.current.state.open).toBeNull();
+    expect(calls).toEqual([{ draft: { name: "New Plex" } }]);
+    hook.unmount();
+  });
 });
 
 // The review of #1164: a rename typed while a new address was being saved
