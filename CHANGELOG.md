@@ -321,6 +321,13 @@ here.
 - **Search tells two of the same service apart**: with two SABnzbds,
   the admin's search listed "SABnzbd · Integration" twice. It now names
   them as their cards do, "SABnzbd" and "SABnzbd 2". (#1136)
+- **The Integrations page's totals don't count a service that stopped
+  answering**: a SABnzbd that stopped answering kept adding its last
+  speed to Downloads, an Emby that was down was left out of Streams
+  without a word, and the ring said "49 of 49 services answering" beside
+  "7 stale". Streams and Downloads now count only the services that
+  answered, and say how many didn't ("· 1 not answering"), and the ring
+  counts a stale service as not answering. (#1136)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat

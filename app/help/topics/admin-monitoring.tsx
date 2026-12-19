@@ -196,7 +196,11 @@ export function Integrations() {
           totals across your services and a list of what needs attention,
           each linking to the page that explains it. A total that adds up
           more than one service (Library, with two Sonarrs and a Radarr)
-          shows just their cards. A card&apos;s dot goes
+          shows just their cards. <strong>Streams</strong> and{" "}
+          <strong>Downloads</strong>, which say what&apos;s happening now,
+          count only the services that answered this time, and say how
+          many didn&apos;t; the ring counts a stale service as not
+          answering. A card&apos;s dot goes
           amber or red the same way, and says <em>Worth a look</em> or{" "}
           <em>Needs fixing</em>.
         </P>

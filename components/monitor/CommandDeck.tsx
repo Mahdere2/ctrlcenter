@@ -246,25 +246,39 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       ? { href: INTEGRATIONS_PATH, sums: entries.map((e) => e.id) }
       : { href: page(entries[0].id), ...(isLiteType(entries[0].type) ? { newTab: true as const } : {}) };
   const out: Vital[] = [];
+  // A right-now total (streams, speeds) counts only what answered this
+  // time, and says how many didn't (#1136): a SABnzbd that stopped
+  // answering kept adding its last "15 MB/s" to Downloads, and an Emby
+  // that was down was left out of Streams without a word.
+  const answered = <E extends MonitorEntry>(entries: E[]) => entries.filter((e) => e.error === null);
+  const quiet = (types: readonly MonitorEntry["type"][]) =>
+    snapshot.filter((e) => types.includes(e.type) && e.configured && (e.data === null || e.error !== null));
+  const unanswered = (n: number) => (n > 0 ? ` · ${n} not answering` : "");
 
   // Plex's streams, read directly (#664) or through Tautulli, and
   // Jellyfin's (#545) and Emby's (#1116), as one total; a server Plex and a
   // Tautulli both watch counts once, by Plex.
-  const shadowed = shadowedTautullis(snapshot);
-  const px = ofType("plex");
-  const tt = ofType("tautulli").filter((e) => !shadowed.has(e.id));
-  const jf = ofType("jellyfin");
-  const emby = ofType("emby")
+  // Only a Plex that answered stands in for a Tautulli watching its server.
+  const shadowed = shadowedTautullis(snapshot.filter((e) => e.type !== "plex" || e.error === null));
+  const px = answered(ofType("plex"));
+  const tt = answered(ofType("tautulli")).filter((e) => !shadowed.has(e.id));
+  const jf = answered(ofType("jellyfin"));
+  const emby = answered(ofType("emby"))
     .map((e) => liteStreams(e.data!))
     .filter((n): n is ReturnType<typeof liteStreams> & { streams: number } => n.streams !== null);
-  if (px.length || tt.length || jf.length || emby.length) {
+  // A Tautulli watching a Plex that answers isn't missed.
+  const quietStreams = quiet(["plex", "jellyfin", "emby", "tautulli"]).filter((e) => !shadowed.has(e.id)).length;
+  if (px.length || tt.length || jf.length || emby.length || quietStreams) {
     const media = [...px, ...tt, ...jf];
     const streams = sum(media.map((e) => e.data!.streamCount)) + sum(emby.map((n) => n.streams));
     const transcodes = sum(media.map((e) => e.data!.transcodeCount)) + sum(emby.map((n) => n.transcoding));
+    const counted = media.length + emby.length > 0;
     out.push({
       label: "Streams",
-      value: String(streams),
-      sub: streams === 0 ? "Nothing playing" : transcodes > 0 ? `${transcodes} transcoding` : "All direct",
+      value: counted ? String(streams) : "–",
+      sub: !counted
+        ? "Not answering"
+        : (streams === 0 ? "Nothing playing" : transcodes > 0 ? `${transcodes} transcoding` : "All direct") + unanswered(quietStreams),
       // Every one of them together (#721).
       href: STREAMS_PATH,
       trend: trends.tautulli,
@@ -402,11 +416,12 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
   // Last, as downloads are among the cards (#876). qBittorrent's,
   // Transmission's and Deluge's together (#916), and SABnzbd's and NZBGet's
   // (#1131), which have only a download speed: Usenet uploads nothing.
-  const qb = ofType("qbittorrent");
-  const tr = ofType("transmission").filter((e) => liteNumber(e.data!, "Down") !== null);
-  const dl = ofType("deluge").filter((e) => liteNumber(e.data!, "Down") !== null);
-  const usenet = [...ofType("sabnzbd"), ...ofType("nzbget")].filter((e) => liteNumber(e.data!, "Down") !== null);
-  if (qb.length || tr.length || dl.length || usenet.length) {
+  const qb = answered(ofType("qbittorrent"));
+  const tr = answered(ofType("transmission")).filter((e) => liteNumber(e.data!, "Down") !== null);
+  const dl = answered(ofType("deluge")).filter((e) => liteNumber(e.data!, "Down") !== null);
+  const usenet = answered([...ofType("sabnzbd"), ...ofType("nzbget")]).filter((e) => liteNumber(e.data!, "Down") !== null);
+  const quietDownloads = quiet(["qbittorrent", "transmission", "deluge", "sabnzbd", "nzbget"]);
+  if (qb.length || tr.length || dl.length || usenet.length || quietDownloads.length) {
     const lite = [...tr, ...dl, ...usenet];
     const rate = (label: string) => sum(lite.map((e) => liteNumber(e.data!, label) ?? 0));
     // "downloading", not "active", which Gluetun's page says of seeding
@@ -419,13 +434,16 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
     // With Usenet alone, its queue, as an upload speed would always be 0.
     const torrents = qb.length + tr.length + dl.length > 0;
     const queued = sum(usenet.map((e) => liteNumber(e.data!, "In the queue") ?? 0));
+    const counted = qb.length + lite.length > 0;
     out.push({
       label: "Downloads",
-      value: `↓ ${formatSpeed(sum(qb.map((e) => e.data!.downSpeed)) + rate("Down"))}`,
-      sub: torrents
-        ? `↑ ${formatSpeed(sum(qb.map((e) => e.data!.upSpeed)) + rate("Up"))}${downloading === null ? "" : ` · ${downloading} downloading`}`
-        : `${queued} in the queue`,
-      ...opens([...qb, ...lite]),
+      value: counted ? `↓ ${formatSpeed(sum(qb.map((e) => e.data!.downSpeed)) + rate("Down"))}` : "–",
+      sub: !counted
+        ? "Not answering"
+        : (torrents
+            ? `↑ ${formatSpeed(sum(qb.map((e) => e.data!.upSpeed)) + rate("Up"))}${downloading === null ? "" : ` · ${downloading} downloading`}`
+            : `${queued} in the queue`) + unanswered(quietDownloads.length),
+      ...opens(counted ? [...qb, ...lite] : quietDownloads),
       // The trend is qBittorrent's history alone: with another client in
       // the total, it would end somewhere else.
       trend: lite.length ? undefined : trends.qbittorrent,
@@ -622,7 +640,9 @@ export default function CommandDeck({
       {/* On a phone a smaller ring sits beside the verdict, so the numbers
           start on the first screen (#772). */}
       <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-5 gap-y-5 p-5 sm:grid-cols-1 sm:items-stretch sm:gap-x-10 sm:gap-y-6 sm:p-6 lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-center lg:p-8">
-        <StatusCore entries={entries} online={live + stale} tone={tone} />
+        {/* A stale one's refresh is failing: it isn't answering (#1136:
+            "49 of 49 services answering" beside "7 stale"). */}
+        <StatusCore entries={entries} online={live} tone={tone} />
 
         <div className="contents sm:flex sm:min-w-0 sm:flex-col sm:gap-6">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">

@@ -488,3 +488,46 @@ describe("Unraid on the deck", () => {
     expect(t.problems).toEqual([{ tone: "down", message: "The array is stopped", source: "Tower", href: "/admin/integrations/unraid" }]);
   });
 });
+
+// #1136: a service that stopped answering kept adding its last speed, and
+// one that was down was left out of Streams without a word.
+describe("a right-now total, with a service that isn't answering", () => {
+  const stale = <E extends MonitorEntry>(e: E): E => ({ ...e, error: "Timed out" });
+  const down = <E extends MonitorEntry>(e: E): E => ({ ...e, data: null, error: "Timed out" }) as E;
+  const qbit = (id: string, down: number): MonitorEntry => ({
+    id,
+    type: "qbittorrent",
+    label: id,
+    ...status,
+    data: {
+      downSpeed: down,
+      upSpeed: 0,
+      counts: { total: 1, downloading: 1, seeding: 0, paused: 0, errored: 0, stalled: 0 },
+      torrents: [],
+      stalled: [],
+      errored: [],
+      external: null,
+    },
+  });
+  const downloads = (snapshot: MonitorSnapshot) => vitalsOf(snapshot, 0).find((v) => v.label === "Downloads");
+
+  it("counts only what answered this time, and says how many didn't", () => {
+    const both = downloads([qbit("a", 1_000_000), qbit("b", 2_000_000)])!;
+    const one = downloads([qbit("a", 1_000_000), stale(qbit("b", 2_000_000))])!;
+    expect(one.value).toBe(downloads([qbit("a", 1_000_000)])!.value);
+    expect(one.value).not.toBe(both.value);
+    expect(one.sub).toMatch(/ · 1 not answering$/);
+    expect(streams([plex("p", "abc", 3), down(jellyfin("j", 2))])).toMatchObject({ value: "3", sub: "1 transcoding · 1 not answering" });
+  });
+
+  it("says when none of them is answering, rather than going", () => {
+    expect(downloads([stale(qbit("a", 1_000_000))])).toMatchObject({ value: "–", sub: "Not answering", href: "/admin/integrations/a" });
+    expect(streams([down(plex("p", "abc", 3))])).toMatchObject({ value: "–", sub: "Not answering" });
+  });
+
+  it("lets a Tautulli count a server whose Plex isn't answering", () => {
+    expect(streams([stale(plex("p", "abc", 3)), tautulli("t", "abc", 2)])).toMatchObject({ value: "2", sub: "All direct · 1 not answering" });
+    // Answering, the Plex counts it, and the Tautulli isn't missed.
+    expect(streams([plex("p", "abc", 3), stale(tautulli("t", "abc", 2))])).toMatchObject({ value: "3", sub: "1 transcoding" });
+  });
+});
