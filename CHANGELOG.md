@@ -373,6 +373,9 @@ here.
   networks, it said "Timed out", which pointed at the service. When nothing
   answered in time, the name is now asked for again, and it says "Name not
   found" or "DNS server didn't answer" when that was why. (#1159)
+- **Removing a widget on no board doesn't say to switch off Shown**: it
+  said "It isn't on any board right now", then to switch off Shown to take
+  it off this board only. That's now said only of one on a board. (#1159)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
