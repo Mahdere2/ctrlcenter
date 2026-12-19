@@ -364,6 +364,10 @@ here.
 - **Emby's card says "1 of 3 transcoding"**, as the Plex and Jellyfin cards
   beside it do, where it said "Transcoding 1", and leaves it out when
   nothing is playing. (#1159)
+- **The Streams page says why a server's streams aren't counted**: it
+  said "Couldn't read Den Emby just now" of a key the server refused, which
+  won't come right by itself. It now says the server couldn't be reached
+  just now, refused the sign-in, or didn't answer as it should. (#1159)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
