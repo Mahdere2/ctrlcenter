@@ -343,6 +343,11 @@ here.
   Unraids, stopping a container from search asked "Stop sonarr?", the
   server's name gone from its line. It now asks "Stop sonarr on Tower?".
   (#1138)
+- **Search says when there are more actions than it lists**: it shows
+  the first six, and said nothing of the rest, so a container past them
+  (`immich_server`, searching "immich") couldn't be reached or known to
+  be there. Like the other groups, it now says how many more there are,
+  and to type more to narrow it down. (#1138)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
