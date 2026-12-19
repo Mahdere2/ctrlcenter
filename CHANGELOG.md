@@ -287,6 +287,11 @@ here.
   on a phone left open or a wall screen alike, until it was reloaded.
   They're now brought up to date every 30 seconds while the board is on
   screen, and at once when you come back to its tab. (#1171)
+- **A slow integration no longer holds up its board**: a service that
+  didn't answer kept a board with its tile from drawing at all for
+  several seconds the first time it was opened. The board is now drawn
+  at once, with that tile's name in its place saying it's loading until
+  the service answers, as a slow calendar or feed does. (#1171)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
