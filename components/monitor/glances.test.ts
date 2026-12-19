@@ -203,6 +203,14 @@ describe("a lighter integration's tile", () => {
     expect(rated("8.7k/s")).toMatchObject({ center: "8.7k", caption: "requests a second" });
     expect(rated("4.2 MB/s")).toMatchObject({ center: "4.2", caption: "MB/s requests" });
   });
+  // #1159: "1 STREAMS" on an Emby playing one.
+  it("names one of its headline in the singular", () => {
+    const streams = (n: number) =>
+      liteGlance({ fields: [{ label: "Streams", one: "Stream", value: String(n), number: n }], share: null, trouble: [] });
+    expect(streams(1)).toMatchObject({ center: "1", caption: "stream" });
+    expect(streams(2)).toMatchObject({ center: "2", caption: "streams" });
+    expect(streams(0)).toMatchObject({ center: "0", caption: "streams" });
+  });
 });
 
 // #986: the transcode count was put beside the top stream's viewer, so

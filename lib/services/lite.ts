@@ -34,7 +34,8 @@ import type { ResolvedIntegration } from "./resolve";
 // that failed, a field it doesn't report). `share` is the headline field's
 // proportion, 0 to 1, when it is a percentage: the tile's ring.
 export type LiteSnapshot = {
-  fields: { label: string; value: string | null; number: number | null }[];
+  // `one`: the label for one of it, where that differs (the definition's).
+  fields: { label: string; one?: string; value: string | null; number: number | null }[];
   share: number | null;
   // `warn`: an amber rule's (the definition's `warn`), worth a look.
   // `level`: how many a counting rule found, so an alert can say when it
@@ -210,6 +211,7 @@ export function mapLiteSnapshot(def: LiteDefinition, replies: Record<string, unk
     const number = asNumber(value);
     return {
       label: f.label,
+      ...(f.one ? { one: f.one } : {}),
       value: formatLiteValue(value, f.format, f.decimals, f.scale),
       number: number === null ? null : number * (f.scale ?? 1),
     };

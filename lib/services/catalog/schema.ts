@@ -122,6 +122,9 @@ const measure = {
 
 const field = z.object({
   label: z.string().min(1).max(24),
+  // The label for one of it, where that differs: a headline of 1 reads
+  // "1 stream" under it, not "1 streams" (#1159).
+  one: z.string().min(1).max(24).optional(),
   ...measure,
   format: z.enum(LITE_FORMATS).default("number"),
   // Multiplied in before formatting (a kilobyte figure to bytes: 1024).

@@ -449,7 +449,8 @@ export function liteGlance(d: LiteSnapshot, amber = true): Glance {
   const [shown, ...unit] = (head?.value ?? "–").split(" ");
   const perSecond = unit.length === 0 && shown.endsWith("/s");
   const figure = perSecond ? shown.slice(0, -2) : shown;
-  const named = lowerFirst(head?.label ?? "");
+  // "1 stream", not "1 streams" (#1159).
+  const named = lowerFirst((head?.number === 1 && head.one) || (head?.label ?? ""));
   const caption = perSecond ? `${named} a second` : named;
   return {
     center: figure,
