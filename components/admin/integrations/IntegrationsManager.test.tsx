@@ -1393,6 +1393,25 @@ describe("Integrations: a key typed into a new one by hand", () => {
     expect(saves).toHaveLength(1);
   });
 
+  // #1138: one answering 502 was added with no word of it.
+  it("adds one that answers but not as it should, and says so", async () => {
+    const user = userEvent.setup();
+    answering(() => ({ ok: false, error: "HTTP 502" }));
+    mount();
+    await fillIn(user, "ptr_123");
+    await screen.findByText("Portainer added; it answers, but not as it should yet");
+    expect(saves).toHaveLength(1);
+  });
+
+  // The review: a check that couldn't be made isn't the service's answer.
+  it("says only that it's added when the check itself couldn't run", async () => {
+    const user = userEvent.setup();
+    answering(() => ({ ok: false, error: "Probe failed" }));
+    mount();
+    await fillIn(user, "ptr_123");
+    await screen.findByText("Portainer added");
+  });
+
   // The try-out of #1083: "connected" was said of a service that hadn't
   // answered, or had turned the key down.
   it("says connected only of a service that answered, by the name it's given", async () => {
@@ -1407,14 +1426,15 @@ describe("Integrations: a key typed into a new one by hand", () => {
     await user.click(within(editor).getByRole("button", { name: "Connect" }));
     await screen.findByText("Portainer Lab connected");
 
-    // An answer that says neither way isn't called connected.
+    // An answer that says neither way isn't called connected, and is said
+    // (#1138).
     await user.click(screen.getByRole("button", { name: "Connect a service" }));
     editor = editorOf("Connect a service");
     await user.selectOptions(within(editor).getByLabelText(/^Service/), "portainer");
     await user.type(within(editor).getByLabelText("URL"), "https://odd.lan:9443");
     await user.type(within(editor).getByLabelText(/^API key/), "odd");
     await user.click(within(editor).getByRole("button", { name: "Connect" }));
-    await screen.findByText("Portainer added");
+    await screen.findByText("Portainer added; it answers, but not as it should yet");
     expect(saves).toHaveLength(2);
   });
 

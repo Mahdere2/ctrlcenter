@@ -20,7 +20,7 @@ import {
 } from "@/lib/services/ids";
 import { MAX_OFFLINE_ALLOWED } from "@/lib/services/unifi-devices";
 import { lowerFirst } from "@/lib/services/catalog/schema";
-import { serviceTrouble } from "@/lib/service-errors";
+import { answeredWrong, serviceTrouble } from "@/lib/service-errors";
 import { integrationPath } from "@/lib/admin-nav";
 import { moveIntegration, orderIntegrations } from "@/lib/integration-order";
 import { settingsCardId } from "@/lib/nav";
@@ -143,10 +143,12 @@ function connectWhat(meta: ServiceMeta, word: string): string {
 
 // What the service said of the sign-in a save would store (#975): it took
 // it, it turned it down (in its words, "Invalid API key"), or it couldn't
-// be reached. Null when the check couldn't run, or the service's trouble
-// was another: none of which says the key is wrong. Only a refusal stops a
-// save; the rest is for what Connect says once it's added (#1083).
-type SignIn = { answer: "taken" } | { answer: "refused"; error: string } | { answer: "unreachable" } | null;
+// be reached, or it answered but not as it should (a 502, a page it
+// couldn't read). Null when the check couldn't run: none of which says the
+// key is wrong. Only a refusal stops a save; the rest is for what Connect
+// says once it's added (#1083; #1138: a 502 was added with no word of it,
+// where a timeout said it couldn't be reached).
+type SignIn = { answer: "taken" } | { answer: "refused"; error: string } | { answer: "unreachable" } | { answer: "other" } | null;
 async function askSignIn(i: Integration): Promise<SignIn> {
   try {
     const res = await fetchConfirming("/api/monitor/test", {
@@ -167,7 +169,13 @@ async function askSignIn(i: Integration): Promise<SignIn> {
     if (body?.ok === true) return { answer: "taken" };
     if (body?.ok !== false || typeof body.error !== "string") return null;
     const trouble = serviceTrouble(body.error);
-    return trouble === "refused" ? { answer: "refused", error: body.error } : trouble === "unreachable" ? { answer: "unreachable" } : null;
+    return trouble === "refused"
+      ? { answer: "refused", error: body.error }
+      : trouble === "unreachable"
+        ? { answer: "unreachable" }
+        : answeredWrong(body.error)
+          ? { answer: "other" }
+          : null;
   } catch {
     return null;
   }
@@ -445,7 +453,13 @@ export default function IntegrationsManager({
             throw new Error(refusedLine(d.type, field, true));
           }
           said =
-            heard?.answer === "taken" ? `${name} connected` : heard?.answer === "unreachable" ? `${name} added; it can't be reached yet` : null;
+            heard?.answer === "taken"
+              ? `${name} connected`
+              : heard?.answer === "unreachable"
+                ? `${name} added; it can't be reached yet`
+                : heard?.answer === "other"
+                  ? `${name} added; it answers, but not as it should yet`
+                  : null;
         }
       }
       const next = { ...typed, id };
