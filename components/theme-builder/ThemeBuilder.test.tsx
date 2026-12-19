@@ -121,9 +121,12 @@ describe("ThemeBuilder (#639)", () => {
     await user.click(within(editor).getByRole("button", { name: "Save as my theme" }));
     editor = screen.getByRole("region", { name: `Editing ${typed}` });
     expect(JSON.parse(localStorage.getItem(THEMES_KEY)!).map((t: { name: string }) => t.name)).toEqual([typed]);
-    // Its card: cut between words, whole on hover.
-    const card = within(screen.getByRole("group", { name: "Your themes" })).getByRole("button", { name: /^Harbour lights for the kitchen wall…/ });
+    // Its card: cut between words, whole on hover and to a screen reader;
+    // and the Edit button cut too, so it fits a phone.
+    const card = within(screen.getByRole("group", { name: "Your themes" })).getByRole("button", { name: typed });
+    within(card).getByText("Harbour lights for the kitchen wall…");
     expect(card.getAttribute("title")).toMatch(new RegExp(`^${typed} · `));
+    screen.getByRole("button", { name: "Edit Harbour lights for the kitchen wall…" });
     // Renamed, the same.
     await user.click(within(editor).getByRole("button", { name: "Rename" }));
     const field = within(editor).getByRole("textbox", { name: /^Rename / });

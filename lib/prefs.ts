@@ -381,21 +381,44 @@ export function themeName(name: string, max = 40): string {
 // The names a list of saved themes shows (#1094): each cut to fit, as
 // themeName cuts it. Hundreds imported can come out alike ("Kitchen ember
 // variant nu…"), so where two do, each keeps its end after the ellipsis
-// instead ("Kitchen ember variant… number 12"), and any still alike gets a
-// number after it.
+// instead ("Kitchen ember variant… number 12"). Different names still alike
+// get a number after them, one no other theme shows. The same name twice is
+// left alike: the builder says so under the cards, to rename one.
 export function shownThemeNames(names: readonly string[]): string[] {
-  const tally = (xs: readonly string[]) => xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>());
   const cut = names.map((n) => themeName(n));
-  const alike = tally(cut);
+  const alike = cut.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>());
   const shown = names.map((n, i) => (alike.get(cut[i])! > 1 && n.trim().length > 40 ? endKept(n.trim()) : cut[i]));
-  const still = tally(shown);
-  const seen = new Map<string, number>();
-  return shown.map((s) => {
-    if (still.get(s)! < 2) return s;
-    const k = (seen.get(s) ?? 0) + 1;
-    seen.set(s, k);
-    return k === 1 ? s : `${s} (${k})`;
+  const taken = new Set(shown);
+  // Each shown name's first whole name, and the label each whole name got.
+  const first = new Map<string, string>();
+  const label = new Map<string, string>();
+  return shown.map((s, i) => {
+    const whole = names[i].trim().toLowerCase();
+    const key = `${s}\u0000${whole}`;
+    const had = label.get(key);
+    if (had !== undefined) return had;
+    let out = s;
+    if (!first.has(s)) first.set(s, whole);
+    else if (first.get(s) !== whole) {
+      let k = 2;
+      while (taken.has(`${s} (${k})`)) k++;
+      out = `${s} (${k})`;
+      taken.add(out);
+    }
+    label.set(key, out);
+    return out;
   });
+}
+
+// The name a saved theme takes among the site's themes (#1094), which hold
+// 40 characters: cut between words, as its card shows it, and with a number
+// after it where a site theme already has that name.
+export function galleryThemeName(name: string, taken: Iterable<string>): string {
+  const names = new Set([...taken].map((n) => n.trim().toLowerCase()));
+  const root = name.trim() || "Theme";
+  let out = themeName(root);
+  for (let i = 2; names.has(out.toLowerCase()); i++) out = `${themeName(root, 40 - ` ${i}`.length)} ${i}`;
+  return out;
 }
 
 // A long name cut in the middle, its last words kept: "Kitchen ember

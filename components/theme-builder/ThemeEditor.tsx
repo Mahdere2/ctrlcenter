@@ -5,7 +5,7 @@ import { ChipGroup } from "../ChipGroup";
 import { RenameField } from "../InlineRename";
 import { buttonClasses } from "@/lib/buttons";
 import type { ThemePack } from "@/lib/theme";
-import { keptThemeName, type CustomTheme } from "@/lib/prefs";
+import { keptThemeName, THEME_NAME_KEPT, type CustomTheme } from "@/lib/prefs";
 import type { Mode } from "../prefs/themeApply";
 import { TABS } from "./constants";
 import type { ThemeDraft } from "./useThemeDraft";
@@ -161,6 +161,7 @@ export default function ThemeEditor({
             <RenameField
               initialValue={theme.name}
               label={`Rename ${theme.name}`}
+              maxLength={THEME_NAME_KEPT}
               onCommit={(v) => {
                 if (v) setSaveFailed(!d.renameNamedTheme(theme.id, v));
                 setRenaming(false);
@@ -249,6 +250,7 @@ export default function ThemeEditor({
                 if (e.key === "Enter") void saveAsMine();
               }}
               aria-label="Name for your theme"
+              maxLength={THEME_NAME_KEPT}
               className="accent-focus min-w-0 flex-1 basis-48 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-fg outline-none transition-colors"
             />
             <button type="button" onClick={() => void saveAsMine()} disabled={!saveName.trim()} className={buttonClasses("primary", "sm")}>
