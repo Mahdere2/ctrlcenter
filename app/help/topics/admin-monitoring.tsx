@@ -617,7 +617,9 @@ export function Integrations() {
           how many things are worth a look, naming none; you, all of it.
           For anyone but an admin, it doesn&apos;t lead anywhere. A board
           whose cards are all for someone else isn&apos;t in that
-          person&apos;s board menu, and says so if they open it. The{" "}
+          person&apos;s board menu, and says so if they open it. While a
+          board is open, its tiles are brought up to date every 30 seconds,
+          and at once when you come back to its tab. The{" "}
           <strong>Media page</strong>, below, shows titles and posters to
           the people you choose.
         </P>

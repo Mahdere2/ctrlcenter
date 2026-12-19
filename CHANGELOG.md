@@ -255,6 +255,11 @@ here.
 
 ### Fixed
 
+- **A board's integration tiles stay current while it's open**: speeds,
+  counts and what's playing stayed as they were when the page was opened,
+  on a phone left open or a wall screen alike, until it was reloaded.
+  They're now brought up to date every 30 seconds while the board is on
+  screen, and at once when you come back to its tab. (#1171)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat

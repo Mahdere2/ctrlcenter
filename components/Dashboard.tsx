@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -19,6 +19,7 @@ import {
   type WidgetType,
 } from "@/lib/layout";
 import { useEditMode } from "./EditMode";
+import { useLiveTiles } from "./useLiveTiles";
 import { focusSiteMenu, handFocus } from "./handFocus";
 import { CardHide, CustomizeBanner, HiddenLine, appsOn, cardHideable, hiddenAppsOn, hiddenCardsOn, hiddenGroupsOn, useCustomize } from "./Customize";
 import { ConfirmProvider } from "./admin/Confirm";
@@ -376,6 +377,10 @@ export default function Dashboard({
   // The widget settings panel (#303): which widget's content is open beside
   // the page. A save refreshes the page's data so the card shows it.
   const router = useRouter();
+  // Its integration tiles drawn again while it's open (#1171), but not
+  // under the admin's editor or while someone is customizing it.
+  const redraw = useCallback(() => router.refresh(), [router]);
+  useLiveTiles(!editing && !customizing && layout.sections.some((w) => w.type === "integration" && !w.hidden), redraw);
   const [panelId, setPanelId] = useState<string | null>(null);
   const configure = (id: string) => {
     setPanelId(id);
