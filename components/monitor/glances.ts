@@ -661,6 +661,9 @@ function arrGlance(d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone
       center: String(thisWeek),
       caption: "this week",
       alert: errors > 0,
+      // The week's count isn't the trouble: in red, "12 this week" read as
+      // twelve errors (#1169). The dot and "Needs fixing" say it.
+      calm: true,
       trouble: arrTrouble(d),
       lines: [
         line(latest.title),
@@ -676,6 +679,7 @@ function arrGlance(d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone
     center: "0",
     caption: "this week",
     alert: errors > 0,
+    calm: true,
     trouble: arrTrouble(d),
     lines: [
       d.upcoming.length > 0 ? `${d.upcoming.length} upcoming` : "No recent activity",
@@ -737,6 +741,7 @@ const arrPublic = (d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone
     center: String(thisWeek),
     caption: "this week",
     alert: d.health.some((h) => h.type === "error"),
+    calm: true,
     lines: [
       `${thisWeek} ${counts}`,
       d.upcoming.length > 0 ? `${d.upcoming.length} upcoming` : "Nothing upcoming",

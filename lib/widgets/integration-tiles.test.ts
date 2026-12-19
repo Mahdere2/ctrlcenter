@@ -266,6 +266,13 @@ describe("members' views", () => {
     }
   });
 
+  // #1169: "13 THIS WEEK" in red read as 13 errors, for anyone.
+  it("leaves an *arr's week count its own colour when it has an error, for anyone", () => {
+    for (const view of ["admin", "member", "public"] as const) {
+      expect(tileContent(entry("sonarr", SNAPSHOTS.sonarr), NOW, view)).toMatchObject({ alert: true, calm: true });
+    }
+  });
+
   it.each(["plex", "jellyfin", "tautulli"] as const)("%s shows the titles playing, and no one watching them", (type) => {
     const view = JSON.stringify(tileContent(entry(type, SNAPSHOTS[type]), NOW, "member"));
     expect(view).toContain("LEAK-title");
