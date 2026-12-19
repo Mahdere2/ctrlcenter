@@ -264,6 +264,9 @@ here.
 
 ### Fixed
 
+- Duplicating a site theme with a long name, or adding one whose name
+  was taken, cut the name mid-word to make room for its number ("…big
+  windo 2"). It's cut between words now.
 - A sign-in whose address CtrlCenter can't tell, as when it runs outside
   the Docker image with `TRUSTED_PROXY_HOPS=0`, read "Signed in (new
   address)" in Recent activity and sent a Security channel a warning of a
