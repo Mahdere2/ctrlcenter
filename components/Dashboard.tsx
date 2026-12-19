@@ -42,7 +42,7 @@ import type { HomeData } from "@/lib/widgets/data";
 import { WIDGET_RENDERERS, cardsFor, type WidgetRenderContext } from "./widgets/registry";
 import { cellBleed, cellSizing } from "./widgets/sizing";
 import SizedCell from "./widgets/SizedCell";
-import type { EmptyNote } from "@/lib/visibility";
+import type { EmptyNote, ForOthers } from "@/lib/visibility";
 
 
 
@@ -95,6 +95,7 @@ export default function Dashboard({
   topGap = DEFAULT_TOP_GAP,
   data,
   empty = "add",
+  forOthers = null,
   here = "/",
   nonce,
 }: {
@@ -128,6 +129,9 @@ export default function Dashboard({
   // What to say when there's nothing to show (#758), lib/visibility's
   // emptyNote.
   empty?: EmptyNote;
+  // Whether its cards are all for someone else (#1172), lib/visibility's
+  // forOthers: then it says so, not that the board is empty.
+  forOthers?: ForOthers;
   // This board's address, where Sign in comes back to.
   here?: string;
 }) {
@@ -639,10 +643,27 @@ export default function Dashboard({
       {/* A board with nothing on it was a blank page, with no title and no
           word, for anyone, the admin under View as among them (#958). It
           says so, by name, and offers the admin the editor. */}
-      {!editing && hasAnyContent && liveCells.length === 0 && hiddenAppCount + hiddenGroupCount + hiddenCardCount === 0 && (
+      {!editing && (hasAnyContent || forOthers) && liveCells.length === 0 && hiddenAppCount + hiddenGroupCount + hiddenCardCount === 0 && (
         <p data-empty-board className="text-ink-60">
-          Nothing on {boardName || "this board"} yet.
-          {canEdit && (
+          {forOthers === "signIn" ? (
+            <>
+              None of the cards on {boardName || "this board"} are shown to visitors.{" "}
+              <Link href={`/login?next=${encodeURIComponent(here)}`} className="underline underline-offset-2 hover:text-ink-80">
+                Sign in
+              </Link>{" "}
+              to see its cards.
+            </>
+          ) : forOthers === "kiosk" ? (
+            <>
+              None of the cards on {boardName || "this board"} are shown to visitors, so a wall screen shows none of them. An
+              admin can set a card&apos;s Who sees it to Everyone.
+            </>
+          ) : forOthers === "others" ? (
+            <>None of the cards on {boardName || "this board"} are shown to you.</>
+          ) : (
+            <>Nothing on {boardName || "this board"} yet.</>
+          )}
+          {canEdit && !forOthers && (
             <>
               {" "}
               <button type="button" onClick={() => setEditing(true)} className="underline underline-offset-2 hover:text-ink-80">
@@ -750,7 +771,7 @@ export default function Dashboard({
         <DragGhost drag={cardDrag} label={labelFor(draggedCell.widget)} node={draggedCell.node} />
       )}
 
-      {!editing && !hasAnyContent && (
+      {!editing && !hasAnyContent && !forOthers && (
         <p className="text-ink-40">
           {empty === "signIn" ? (
             <>

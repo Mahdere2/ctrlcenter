@@ -20,9 +20,10 @@ export type IntegrationTile = TileContent & {
   href?: string;
 };
 
-// Who's looking: an admin, someone else signed in, or a signed-out
-// visitor (a kiosk is one).
-export type Who = "admin" | "member" | "visitor";
+// Who's looking, and whether they may receive a tile: lib/visibility's, so
+// the navigation can ask it without loading the Monitor.
+import { tileShownTo, type Who } from "../visibility";
+export { tileShownTo, type Who };
 
 // The view a viewer gets of any tile they may receive: theirs, whatever
 // the tile is set to (#1178). Everyone, Members and Admins nest, each
@@ -34,10 +35,6 @@ export const viewOf = (who: Who): "admin" | "member" | "public" => (who === "adm
 
 // Whether a signed-out visitor may receive this widget at all.
 export const shownToGuests = (w: InstanceOf<"integration">): boolean => w.visibility === "public";
-
-// Whether this viewer may receive it.
-export const tileShownTo = (w: InstanceOf<"integration">, who: Who): boolean =>
-  who === "admin" || w.visibility === "public" || (who === "member" && w.visibility === "members");
 
 export async function integrationTiles(
   widgets: InstanceOf<"integration">[],

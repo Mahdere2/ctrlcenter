@@ -1,6 +1,6 @@
 import type { LayoutWidget } from "./layout";
 import type { Config } from "./schema";
-import { tileShownTo, type Who } from "./widgets/integration-tiles";
+import { tileShownTo, type Who } from "./visibility";
 
 // The rows of a board this viewer gets. An admin sees every row, the hidden
 // ones included (the editor shows them dimmed). Anyone else sees the rows on
@@ -21,13 +21,34 @@ export function rowsFor(
   const anyPrivate = apps.some((a) => a.private);
   const withheld = new Set(
     instances
-      .filter(
-        (w) =>
-          (w.type === "apps" && w.filter.private === "only" && !anyPrivate) ||
-          (w.type === "integration" && !tileShownTo(w, who)) ||
-          (w.type === "api" && w.visibility !== "public")
-      )
+      .filter((w) => (w.type === "apps" && w.filter.private === "only" && !anyPrivate) || setForOthers(w, who))
       .map((w) => w.id)
   );
   return resolved.filter((w) => !w.hidden && !withheld.has(w.id));
+}
+
+// A card set for someone other than this viewer, whatever else they see:
+// an integration tile not set for them, an API widget that isn't public.
+function setForOthers(w: Config["widgets"][number], who: Who): boolean {
+  if (who === "admin") return false;
+  return (w.type === "integration" && !tileShownTo(w, who)) || (w.type === "api" && w.visibility !== "public");
+}
+
+// Whether a board has cards on show and every one is for someone else
+// (#1172): the navigation leaves it out of this viewer's menu, where it
+// would open on nothing for them.
+export function onlyForOthers(
+  resolved: readonly LayoutWidget[],
+  instances: readonly Config["widgets"][number][],
+  who: Who
+): boolean {
+  const shown = resolved.filter((w) => !w.hidden);
+  const byId = new Map(instances.map((w) => [w.id, w]));
+  return (
+    shown.length > 0 &&
+    shown.every((w) => {
+      const instance = byId.get(w.id);
+      return instance !== undefined && setForOthers(instance, who);
+    })
+  );
 }

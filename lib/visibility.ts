@@ -1,6 +1,7 @@
 // Who can see what (#423): one rule for boards (`visibility`), apps and
 // bookmarks (`private`), with the audience a private item names.
 import { type Audience } from "./schema/audience";
+import type { InstanceOf } from "./schema";
 
 // A viewer as the rule needs one: the account and whether it is an admin.
 // lib/api-auth's Viewer satisfies it; null is a signed-out visitor.
@@ -64,7 +65,31 @@ export function isMember(viewer: Viewing | null): boolean {
 // neither of whom can add any (#911). The admin signs in to add them.
 export type EmptyNote = "add" | "signIn" | "members" | "plain";
 
+// A board that isn't empty, only empty for this viewer (#1172): every card on
+// show is for someone else. `signIn`, a visitor who'd see some of it signed
+// in; `kiosk`, a wall screen, which shows a visitor's view whoever is there;
+// `others`, nothing on it is for them at all. Null when nothing was withheld.
+export type ForOthers = "signIn" | "kiosk" | "others" | null;
+
+export function forOthers(withheld: number, kiosk: boolean, membersSee: boolean): ForOthers {
+  if (withheld === 0) return null;
+  if (kiosk) return "kiosk";
+  return membersSee ? "signIn" : "others";
+}
+
 export function emptyNote(viewer: Viewing | null, hidden: number, kiosk = false): EmptyNote {
   if (!viewer) return hidden > 0 ? (kiosk ? "members" : "signIn") : "plain";
   return viewer.isAdmin ? "add" : "plain";
 }
+
+// Who's looking: an admin, someone else signed in, or a signed-out
+// visitor (a kiosk is one).
+export type Who = "admin" | "member" | "visitor";
+
+export const whoOf = (viewer: Viewing | null): Who => (!viewer ? "visitor" : viewer.isAdmin ? "admin" : "member");
+
+// Whether this viewer may receive an integration tile: "Admins only"
+// reaches an admin, "Members" (#1165) anyone signed in, "Everyone" a
+// visitor too.
+export const tileShownTo = (w: Pick<InstanceOf<"integration">, "visibility">, who: Who): boolean =>
+  who === "admin" || w.visibility === "public" || (who === "member" && w.visibility === "members");

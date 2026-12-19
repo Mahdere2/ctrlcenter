@@ -6,7 +6,7 @@ import { StatusProvider } from "@/components/StatusProvider";
 import { EditModeProvider } from "@/components/EditMode";
 import { resolveLayout, smallScreenTopGap } from "@/lib/layout";
 import { anyoneSignedIn, readConfigAs, readPublicConfig, type PublicConfig } from "@/lib/api-auth";
-import { emptyNote, visibleTo } from "@/lib/visibility";
+import { emptyNote, forOthers, visibleTo } from "@/lib/visibility";
 import { homeBoard, navPages, pickBoard, visibleBoards } from "@/lib/nav";
 import { dashboardOf } from "@/lib/account-prefs";
 import { MY_BOARD_HREF, MY_BOARD_ID, MY_BOARD_NAME, myBoardChoices, myBoardSections } from "@/lib/my-board";
@@ -111,6 +111,14 @@ export default async function BoardPage({
   // its rows on show, even for an admin.
   const rows = rowsFor(resolved, config.widgets, apps, who);
   const widgets = mine ? rows.filter((w) => !w.hidden) : rows;
+  // The cards on show that are someone else's (#1172), so a board whose
+  // cards are all for members or admins says so, not that it's empty.
+  const withheld = mine ? 0 : resolved.filter((w) => !w.hidden).length - rows.length;
+  const othersOnly = forOthers(
+    withheld,
+    kiosk,
+    who === "visitor" && rowsFor(resolved, config.widgets, apps, "member").length > 0
+  );
   const onShow = new Set(widgets.map((w) => w.id));
   const editable = isAdmin && !mine && !kiosk;
   const waiting = isAdmin ? setupWaiting(config) : null;
@@ -249,6 +257,7 @@ export default async function BoardPage({
         // What an empty board says (#758): a visitor kept from apps that
         // exist is asked to sign in; only an admin can add any.
         empty={emptyNote(viewer, pub.hidden, kiosk)}
+        forOthers={othersOnly}
         here={here}
         boardId={board.id}
         isHome={!mine && board.id === config.boards[0].id}

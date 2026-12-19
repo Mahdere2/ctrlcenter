@@ -615,7 +615,9 @@ export function Integrations() {
           without who&apos;s watching or the server&apos;s name, a Sonarr
           or Radarr tile how many health problems it has, and an amber one
           how many things are worth a look, naming none; you, all of it.
-          For anyone but an admin, it doesn&apos;t lead anywhere. The{" "}
+          For anyone but an admin, it doesn&apos;t lead anywhere. A board
+          whose cards are all for someone else isn&apos;t in that
+          person&apos;s board menu, and says so if they open it. The{" "}
           <strong>Media page</strong>, below, shows titles and posters to
           the people you choose.
         </P>

@@ -255,6 +255,14 @@ here.
 
 ### Fixed
 
+- **A board whose cards are all for someone else says so**: a board open
+  to everyone whose tiles are all set to Members or Admins only said
+  "Nothing on Household yet." to a visitor, as if it were new and empty.
+  It now says none of its cards are shown to visitors, with a Sign in
+  when signing in would show some; a wall screen's says an admin can set
+  a card's Who sees it to Everyone; and a member's says none are shown to
+  them. Such a board is also left out of that person's board menu, unless
+  it's the one their home page opens. (#1172)
 - **A visitor's tile no longer says something's wrong beside a green
   dot**: a lighter integration's tile set to Everyone, Deluge's or
   Healthchecks', said "1 torrent has errored" or "1 check is late" to a

@@ -188,3 +188,29 @@ describe("the Media page in the navigation", () => {
     expect(navPages(site({ enabled: true, who: "everyone" }), null).media).toBe(true);
   });
 });
+
+describe("a board whose cards are all for someone else (#1172)", () => {
+  const boards = boardsSchema.parse([
+    { id: "home", name: "Home", layout: { sections: [{ widget: "pihole" }] } },
+    { id: "household", name: "Household", layout: { sections: [{ widget: "plex" }] } },
+    { id: "quiet", name: "Quiet", layout: { sections: [{ widget: "nas" }] } },
+  ]);
+  const widgets = [
+    { ...newInstance("integration", "pihole"), integration: "pihole", visibility: "public" as const },
+    { ...newInstance("integration", "plex"), integration: "plex", visibility: "members" as const },
+    { ...newInstance("integration", "nas"), integration: "nas", visibility: "admin" as const },
+  ];
+  const source = { settings: settingsSchema.parse({}), boards, widgets };
+  const sam = { account: { id: "sam", groups: [] }, isAdmin: false };
+  const menu = (viewer: Parameters<typeof navPages>[1]) => navPages(source, viewer).boards.map((b) => b.id);
+
+  it("is left out of the menu of whoever would see nothing on it", () => {
+    expect(menu(null)).toEqual(["home"]);
+    expect(menu(sam)).toEqual(["home", "household"]);
+    expect(menu(ADMIN_VIEW)).toEqual(["home", "household", "quiet"]);
+  });
+
+  it("stays when it's their home, which / opens", () => {
+    expect(navPages(source, null, "quiet").boards.map((b) => b.id)).toEqual(["home", "quiet"]);
+  });
+});

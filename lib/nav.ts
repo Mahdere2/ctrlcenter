@@ -1,7 +1,8 @@
 import type { Board, InstanceOf, Settings, WidgetInstance } from "./schema";
 import { boardName, feedUrls } from "./schema";
 import { resolveLayout } from "./layout";
-import { isMember, visibleTo, type Viewing } from "./visibility";
+import { isMember, visibleTo, whoOf, type Viewing } from "./visibility";
+import { onlyForOthers } from "./board-rows";
 import { MY_BOARD_HREF, MY_BOARD_ID, MY_BOARD_NAME } from "./my-board-ids";
 import { canSeeMedia } from "./media-access";
 
@@ -139,7 +140,17 @@ export type NavPages = {
 export function navPages(source: NavSource, viewer: Viewing | null, start: string | null = null, mine = false): NavPages {
   return {
     boards: [
-      ...navBoards(source.boards, viewer, start),
+      // Less a board whose every card is for someone else (#1172), which
+      // would open on nothing for them; never their home, which `/` opens.
+      ...navBoards(source.boards, viewer, start).filter(
+        (n) =>
+          n.href === "/" ||
+          !onlyForOthers(
+            resolveLayout(source.boards.find((b) => b.id === n.id)?.layout.sections ?? [], source.widgets),
+            source.widgets,
+            whoOf(viewer)
+          )
+      ),
       ...(mine ? [{ id: MY_BOARD_ID, name: MY_BOARD_NAME, href: MY_BOARD_HREF, icon: "", only: true }] : []),
     ],
     weather: source.settings.weather.enabled,

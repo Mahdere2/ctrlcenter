@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rowsFor } from "./board-rows";
+import { onlyForOthers, rowsFor } from "./board-rows";
 import { resolveLayout } from "./layout";
 import { widgetInstanceSchema, type Config } from "./schema";
 
@@ -54,5 +54,30 @@ describe("rowsFor", () => {
   it("drops hidden rows and admin-only widgets for everyone but an admin, who gets every row", () => {
     expect(ids(rowsFor(resolved, instances, [{ private: true }], "member"))).not.toContain("health");
     expect(ids(rowsFor(resolved, instances, [], "admin"))).toEqual(["greeting", "apps", "apps-private", "health"]);
+  });
+});
+
+// A board whose cards are all for someone else (#1172): left out of that
+// viewer's menu, where it would open on nothing for them.
+describe("onlyForOthers", () => {
+  const tiles: Config["widgets"] = [
+    widgetInstanceSchema.parse({ id: "plex", type: "integration", integration: "plex", visibility: "members" }),
+    widgetInstanceSchema.parse({ id: "nas", type: "integration", integration: "nas", visibility: "admin" }),
+    widgetInstanceSchema.parse({ id: "pihole", type: "integration", integration: "pihole", visibility: "public" }),
+    widgetInstanceSchema.parse({ id: "greeting", type: "greeting" }),
+  ];
+  const board = (...ids: string[]) => resolveLayout(ids.map((widget) => ({ widget })), tiles);
+
+  it("is true for a visitor when every card is for members or admins", () => {
+    expect(onlyForOthers(board("plex", "nas"), tiles, "visitor")).toBe(true);
+    expect(onlyForOthers(board("plex", "nas"), tiles, "member")).toBe(false);
+    expect(onlyForOthers(board("nas"), tiles, "member")).toBe(true);
+  });
+
+  it("is false when anything on it is theirs, for an admin, and for an empty board", () => {
+    expect(onlyForOthers(board("plex", "pihole"), tiles, "visitor")).toBe(false);
+    expect(onlyForOthers(board("nas", "greeting"), tiles, "visitor")).toBe(false);
+    expect(onlyForOthers(board("nas"), tiles, "admin")).toBe(false);
+    expect(onlyForOthers(board(), tiles, "visitor")).toBe(false);
   });
 });
