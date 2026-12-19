@@ -402,6 +402,10 @@ here.
 - **The deck's Seerr total is "Media requests"**: named "Requests", it
   read as the same thing as Traefik's and Caddy's requests a second on
   their cards. (#1159)
+- **Test connection says what it found instead of metrics**: for Traefik,
+  Caddy or the node exporter, "Is the URL a Traefik?" now goes on to say
+  "It reports a Node exporter's metrics", "It reports metrics, but not a
+  Traefik's", or "Nothing there reads as metrics". (#1159)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat

@@ -766,7 +766,20 @@ function probeVersion(def: LiteDefinition, data: unknown): unknown {
 
 // What Test connection says of an address whose answer isn't the
 // service's: "Is the URL a SABnzbd?".
-const notTheService = (def: LiteDefinition) => `Is the URL ${/^[AEIOU]/.test(def.label) ? "an" : "a"} ${def.label}?`;
+const aOrAn = (label: string) => `${/^[AEIOU]/.test(label) ? "an" : "a"} ${label}`;
+const notTheService = (def: LiteDefinition) => `Is the URL ${aOrAn(def.label)}?`;
+
+// And what answered instead, where metrics can say (#1159): another
+// lighter integration's, someone else's, or none at all.
+function foundInstead(type: LiteServiceId, def: LiteDefinition, data: unknown): string {
+  if (def.requests[def.probe.from]?.format !== "prometheus" || !data || typeof data !== "object") return "";
+  if (Object.keys(data).length === 0) return " Nothing there reads as metrics.";
+  const other = (Object.keys(LITE_CATALOG) as LiteServiceId[]).find((t) => {
+    const d = LITE_CATALOG[t];
+    return t !== type && d.requests[d.probe.from]?.format === "prometheus" && readMeasure(probeMeasure(d, "p"), { p: data }) !== undefined;
+  });
+  return other ? ` It reports ${aOrAn(LITE_CATALOG[other].label)}'s metrics.` : ` It reports metrics, but not ${aOrAn(def.label)}'s.`;
+}
 
 // The requests the fields and rules read, and the one Test connection
 // reads, all at once. A required one that fails fails the tile; an optional
@@ -834,7 +847,7 @@ export async function probeLite(type: LiteServiceId, cfg: LiteConfig): Promise<P
     return await runProbe(type, async () => {
       const data = await fetchRequest(def, cfg, def.probe.from, holder);
       if (readMeasure(probeMeasure(def, "p"), { p: data }) === undefined) {
-        throw new ServiceError(notTheService(def));
+        throw new ServiceError(notTheService(def) + foundInstead(type, def, data));
       }
       const version = probeVersion(def, data);
       // Without a tag's "v", as the others read: "autobrr 1.93.0".
