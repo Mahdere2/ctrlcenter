@@ -929,13 +929,19 @@ export const PUBLIC_GLANCES: {
 
 // A media server's tile for anyone signed in (#1165): what's playing and
 // how many streams, but not who watches, the server's name or version, or
-// an error. The last line says how they play, as the public view's does,
-// so the ring's arc is explained (its try-out).
+// an error. The last line says how they play, as the admin's does, so the
+// ring's arc is explained (its try-out): "1 of 3 transcoding", which "and 1
+// more · 1 transcode" didn't, reading as the one more (its third).
 function memberStreams(d: { streamCount: number; transcodeCount: number; sessions: { title: string }[] }): Glance {
   if (d.streamCount === 0) return { center: "0", caption: "streams", lines: ["Nothing playing"] };
   const titles = d.sessions.slice(0, 2).map((s) => line(s.title));
   const more = d.streamCount - titles.length;
-  const how = d.transcodeCount > 0 ? plural(d.transcodeCount, "transcode") : "Direct play";
+  const how =
+    d.transcodeCount === 0
+      ? "Direct play"
+      : d.streamCount === 1
+        ? "Transcoding"
+        : `${d.transcodeCount} of ${d.streamCount} transcoding`;
   return {
     center: String(d.streamCount),
     caption: "streams",

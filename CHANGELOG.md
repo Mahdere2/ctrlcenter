@@ -180,14 +180,16 @@ here.
   has a third choice under Who sees it, **Members**, for anyone signed in;
   a signed-out visitor or a kiosk doesn't get it. Who sees it now says
   who gets a tile, and each sees it at their own level, whatever it's set
-  to, so signing in never shows less. A visitor sees counts and states,
-  as before. Anyone signed in sees that with a few safe details besides:
+  to, so one set to Everyone gives a member what one set to Members does.
+  A visitor sees counts and states, as before. Anyone signed in sees a
+  few safe details besides:
   a Plex, Jellyfin or Tautulli tile tells them what's playing, how many
   streams there are and whether they're transcoding, but not who's
   watching, the server's name or an error; a Sonarr or Radarr tile how
   many health problems it has; and it turns amber when something wants a
   look, counting what without naming it ("2 errored torrents"). An admin
-  sees every tile in full, as on the Monitor, a tile for everyone too.
+  sees every tile in full, as on the Integrations page, a tile for
+  everyone too.
   Only an admin's leads anywhere. **Only me**, which every admin sees, is
   now called **Admins only**, on an API card too. (#1165, #1178)
 

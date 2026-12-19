@@ -273,7 +273,7 @@ describe("members' views", () => {
     expect(view).toMatchObject({ center: "3", caption: "streams", lines: ["A", "B", "and 1 more · Direct play"] });
     // Its try-out: the public tile's "1 transcode" was missing, leaving the ring's arc unexplained.
     const one = tileContent(entry("plex", { ...(SNAPSHOTS.plex as object), streamCount: 1, transcodeCount: 1, sessions: sessions.slice(0, 1) }), NOW, "member");
-    expect(one.lines).toEqual(["A", "1 transcode"]);
+    expect(one.lines).toEqual(["A", "Transcoding"]);
     expect(tileContent(entry("plex", { ...(SNAPSHOTS.plex as object), streamCount: 0, transcodeCount: 0, sessions: [] }), NOW, "member").lines).toEqual([
       "Nothing playing",
     ]);
@@ -461,7 +461,8 @@ describe("integrationTiles", () => {
     const out = await integrationTiles(widgets, [plex, sonarr, qbit], { who: "member", now: NOW });
     expect(Object.keys(out)).toEqual(["media", "arr", "all"]);
     // The fixture's two streams with one title read, one transcoding.
-    expect(out.media).toMatchObject({ center: "2", caption: "streams", lines: ["LEAK-title", "and 1 more · 1 transcode"] });
+    // Its third try-out: "and 1 more · 1 transcode" read as the one more.
+    expect(out.media).toMatchObject({ center: "2", caption: "streams", lines: ["LEAK-title", "and 1 more · 1 of 2 transcoding"] });
     expect(out.media.href).toBeUndefined();
     expect(out.arr.warn).toBe(true);
     // A tile for everyone shows them the same (#1178); a visitor gets
