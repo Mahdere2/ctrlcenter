@@ -199,10 +199,10 @@ here.
   kept, where everything past 40 used to be left off. A theme's card shows
   40 at most, over two lines, cut between words, and its whole name on
   hover and at the top of its editor. Two names that would cut alike show
-  their ends instead, so they can be told apart. A site theme's name,
-  which holds 40, now shows over two lines in Admin → Themes too, and a
-  long saved name added to the site's themes is cut between words, as the
-  question before it says (#1094).
+  their ends instead, so they can be told apart, and the line above your
+  themes names them so too. A site theme's name, which holds 40, now shows
+  whole in Admin → Themes, and a long saved name added to the site's
+  themes is cut between words, as the question before it says (#1094).
 - **A tile set to Everyone shows those signed in more**: each now sees a
   board's integration tile at their own level, so a tile already set to
   Everyone shows anyone signed in what Plex, Jellyfin or Tautulli is
