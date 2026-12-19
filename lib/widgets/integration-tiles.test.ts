@@ -374,6 +374,29 @@ describe("integrationTiles", () => {
     expect(red.mem.warn).toBeUndefined();
   });
 
+  // Its second try-out: qBittorrent's members' tile went amber over
+  // "5 seeding · 1 paused", with nothing saying why.
+  it("says why a members' tile is amber by count, naming nothing", async () => {
+    const errored = {
+      ...(SNAPSHOTS.qbittorrent as object),
+      counts: { total: 7, downloading: 0, seeding: 5, paused: 1, errored: 2 },
+      errored: [{ hash: "h1", name: L("torrent-a") }, { hash: "h2", name: L("torrent-b") }],
+      stalled: [],
+    };
+    getMonitorSnapshot.mockImplementation(async (list: (typeof qbit)[]) => list.map((i) => ({ ...entry(i), data: errored })));
+    const widgets = [tile("mem", "qb", "members"), tile("pub", "qb", "public"), tile("priv", "qb", "admin")];
+    const member = await integrationTiles(widgets, [qbit], { who: "member", now: NOW });
+    expect(member.mem).toMatchObject({ warn: true });
+    expect(member.mem.lines[0]).toBe("2 errored torrents");
+    expect(member.mem.lines.length).toBeLessThanOrEqual(3);
+    expect(JSON.stringify(member)).not.toContain("LEAK");
+    // Not on a tile for everyone, which isn't amber (#935), nor the
+    // admin's, which names them.
+    expect(member.pub.lines).not.toContain("2 errored torrents");
+    const admin = await integrationTiles(widgets, [qbit], { who: "admin", now: NOW });
+    expect(admin.priv.lines).not.toContain("2 errored torrents");
+  });
+
   it("skips a tile with no integration picked, or a gone one, without polling", async () => {
     const out = await integrationTiles([tile("a", "", "public"), tile("b", "gone", "public")], [sonarr], {
       who: "admin",

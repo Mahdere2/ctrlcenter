@@ -17,7 +17,7 @@ const show = (integration: string, visibility: InstanceOf<"integration">["visibi
       groups={[]}
       tags={[]}
       integrations={[
-        { id: "sonarr", label: "Sonarr" },
+        { id: "sonarr", label: "Sonarr", health: true },
         { id: "immich", label: "Immich", lite: true },
         { id: "plex", label: "Plex", plays: true },
       ]}
@@ -41,12 +41,21 @@ describe("an integration tile's editor", () => {
     show("plex", "members");
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(expect.arrayContaining(["Admins only", "Members", "Everyone"]));
     expect(
-      screen.getByText("Anyone signed in, admins too, sees what's playing and how many streams, but not who's watching, the server's name or errors.")
+      screen.getByText(
+        "Anyone signed in, admins too, sees what's playing, how many streams and whether they're transcoding, but not who's watching, the server's name or errors."
+      )
     ).toBeTruthy();
   });
   it("tells members of another kind only counts and states", () => {
-    show("sonarr", "members");
+    show("immich", "members");
     expect(screen.getByText("Anyone signed in, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors.")).toBeTruthy();
+  });
+  // Its second try-out: Sonarr's hint read as Everyone's.
+  it("tells members of Sonarr or Radarr how many health problems too", () => {
+    show("sonarr", "members");
+    expect(
+      screen.getByText("Anyone signed in, admins too, sees a reduced tile: counts and states, and how many health problems — no names, titles, hosts or what the problems are.")
+    ).toBeTruthy();
   });
   // Its try-out: Everyone read as more than Members, which it isn't (#1178).
   it("says a media server's tile for everyone doesn't say what's playing, and which does", () => {

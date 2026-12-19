@@ -164,3 +164,22 @@ export function worthALook(e: MonitorEntry, now: number | null): boolean {
   const trouble = integrationTrouble(e, now);
   return trouble.length > 0 && trouble.every((t) => t.tone === "warn");
 }
+
+// What makes it worth a look, counted and never named, for a members' tile
+// (#1165's try-out: qBittorrent's turned amber over "5 seeding · 1 paused"):
+// "2 errored torrents", "1 repair · 2 notifications". Null where the tile's
+// own lines say it already, a lighter one's and Sonarr's or Radarr's.
+export function amberCounts(e: MonitorEntry, now: number | null): string | null {
+  if (isLite(e) || e.type === "sonarr" || e.type === "radarr") return null;
+  const counts = new Map<string, number>();
+  for (const t of integrationTrouble(e, now)) {
+    if (t.tone !== "warn") continue;
+    const [noun, n] =
+      t.kind === "errored" && e.type === "qbittorrent" && e.data
+        ? ["errored torrent", e.data.counts.errored]
+        : [t.word ?? (t.kind === "alert" ? "alert" : "problem"), t.count ?? 1];
+    counts.set(noun, (counts.get(noun) ?? 0) + n);
+  }
+  if (counts.size === 0) return null;
+  return [...counts].map(([noun, n]) => `${n} ${noun}${n === 1 ? "" : "s"}`).join(" · ");
+}

@@ -9,7 +9,7 @@ import type { InstanceOf, Integration } from "../schema";
 import { getMonitorSnapshot } from "../monitor";
 import { integrationLabels } from "../services/ids";
 import { tileContent, type TileContent } from "@/components/monitor/glances";
-import { worthALook } from "@/components/monitor/trouble";
+import { amberCounts, worthALook } from "@/components/monitor/trouble";
 
 export type IntegrationTile = TileContent & {
   // The integration's name, as the Monitor and admin call it.
@@ -57,13 +57,19 @@ export async function integrationTiles(
     const entry = entries.find((e) => e.id === w.integration);
     if (!entry) continue;
     const view = viewOf(w);
+    const content = tileContent(entry, now, view, timeZone);
+    // Amber as the admin's card is (#804), on a members' tile too, so a
+    // line that something's wrong doesn't sit beside a green dot there
+    // (#1165's try-out). Not on a tile for everyone: what the public
+    // learns of a service's health is the maintainer's call (#935, #1176).
+    const warn = view !== "public" && worthALook(entry, now);
+    // On a members' tile, with why by count first: its lines are the
+    // public's, which don't say (its second try-out).
+    const why = warn && view === "member" ? amberCounts(entry, now) : null;
     out[w.id] = {
-      ...tileContent(entry, now, view, timeZone),
-      // Amber as the admin's card is (#804), on a members' tile too, so a
-      // line that something's wrong doesn't sit beside a green dot there
-      // (#1165's try-out). Not on a tile for everyone: what the public
-      // learns of a service's health is the maintainer's call (#935, #1176).
-      ...(view !== "public" && worthALook(entry, now) ? { warn: true } : {}),
+      ...content,
+      ...(why ? { lines: [why, ...content.lines].slice(0, 3) } : {}),
+      ...(warn ? { warn: true } : {}),
       label: labels[entry.id],
       ...(isAdmin ? { href: integrationPath(entry.id) } : {}),
     };

@@ -109,9 +109,10 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           Tautulli tile also says what&apos;s playing, without who&apos;s
           watching or the server&apos;s name, and a Sonarr or Radarr tile
           how many health problems it has. It turns amber when something
-          is worth a look, and signed-out visitors and a wall screen
-          don&apos;t get it. Either carries the name you gave the
-          integration, and only an admin&apos;s tile leads anywhere.
+          is worth a look, and says how many things (&ldquo;2 errored
+          torrents&rdquo;) without naming them. Signed-out visitors and a
+          wall screen don&apos;t get it. Either carries the name you gave
+          the integration, and only an admin&apos;s tile leads anywhere.
         </P>
       </>
     ),

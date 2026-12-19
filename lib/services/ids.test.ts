@@ -71,13 +71,13 @@ describe("keepNumberedNames", () => {
 // The integrations as a tile's editor lists them, in Admin → Boards &
 // widgets and a board's edit mode alike (#916, #1165).
 describe("tileChoices", () => {
-  it("says which is a lighter one, and which tells members what's playing", () => {
+  it("says which is a lighter one, which tells members what's playing, and which counts its health", () => {
     const named = (id: string, type: ServiceId, name = "") => ({ id, type, name });
     expect(tileChoices([named("plex", "plex"), named("tv", "tautulli", "TV"), named("photos", "immich"), named("s", "sonarr")])).toEqual([
-      { id: "plex", label: "Plex", lite: undefined, plays: true },
-      { id: "tv", label: "TV", lite: undefined, plays: true },
-      { id: "photos", label: "Immich", lite: true, plays: false },
-      { id: "s", label: "Sonarr", lite: undefined, plays: false },
+      { id: "plex", label: "Plex", lite: undefined, plays: true, health: false },
+      { id: "tv", label: "TV", lite: undefined, plays: true, health: false },
+      { id: "photos", label: "Immich", lite: true, plays: false, health: false },
+      { id: "s", label: "Sonarr", lite: undefined, plays: false, health: true },
     ]);
   });
 });

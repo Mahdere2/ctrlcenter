@@ -184,8 +184,9 @@ here.
   transcoding, but not who's watching, the server's name or an error; a
   Sonarr or Radarr tile how many health problems it has; any other
   service the counts and states a tile set to Everyone shows. It turns
-  amber when something wants a look, as an admin's tile does, and
-  doesn't lead anywhere for anyone but an admin. A tile set to Everyone
+  amber when something wants a look, as an admin's tile does, counting
+  what without naming it ("2 errored torrents"), and doesn't lead
+  anywhere for anyone but an admin. A tile set to Everyone
   shows counts and states to everyone, as before. **Only me**, which
   every admin sees, is now called **Admins only**, on an API card too.
   (#1165)

@@ -759,9 +759,10 @@ export function integrationLabels(
 
 // The integrations as an integration tile's editor offers them, by name:
 // whether it's a lighter one, whose tile opens the service itself (#916),
-// and whether its tile tells members what's playing (#1165). Admin →
+// whether its tile tells members what's playing (#1165), and whether it
+// counts its health problems for them (Sonarr's and Radarr's). Admin →
 // Boards & widgets and a board's own edit mode both list them so.
-export type TileChoice = { id: string; label: string; lite?: boolean; plays?: boolean };
+export type TileChoice = { id: string; label: string; lite?: boolean; plays?: boolean; health?: boolean };
 export function tileChoices(integrations: readonly { id: string; type: ServiceId; name: string }[]): TileChoice[] {
   const labels = integrationLabels(integrations);
   return integrations.map((i) => ({
@@ -769,6 +770,7 @@ export function tileChoices(integrations: readonly { id: string; type: ServiceId
     label: labels[i.id],
     lite: SERVICE_META[i.type].lite,
     plays: (PLAYING_IDS as readonly ServiceId[]).includes(i.type),
+    health: i.type === "sonarr" || i.type === "radarr",
   }));
 }
 

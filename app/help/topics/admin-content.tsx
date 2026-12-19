@@ -573,8 +573,8 @@ export function Boards() {
         </P>
         <ul className={LIST_CLASS}>
           <li>
-            <strong>Select a card.</strong> The editor shows the page just
-            as visitors see it, each card outlined with its name. Click a
+            <strong>Select a card.</strong> The editor shows the page as
+            you see it, every card on it, each outlined with its name. Click a
             card (or Tab to it and press <Kbd>Enter</Kbd>) and its
             controls appear in a small toolbar above it — on a phone, in
             the bar at the bottom. <Kbd>Esc</Kbd> deselects it.

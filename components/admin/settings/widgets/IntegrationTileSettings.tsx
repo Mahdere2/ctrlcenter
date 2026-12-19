@@ -45,8 +45,10 @@ export default function IntegrationTileSettings({ w, onChange, integrations }: I
             : "Everyone, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors."
           : tile.visibility === "members"
             ? chosen?.plays
-              ? "Anyone signed in, admins too, sees what's playing and how many streams, but not who's watching, the server's name or errors."
-              : "Anyone signed in, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors."
+              ? "Anyone signed in, admins too, sees what's playing, how many streams and whether they're transcoding, but not who's watching, the server's name or errors."
+              : chosen?.health
+                ? "Anyone signed in, admins too, sees a reduced tile: counts and states, and how many health problems — no names, titles, hosts or what the problems are."
+                : "Anyone signed in, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors."
             : // A lighter one has no page: its tile leads to the service (#916).
               chosen?.lite
               ? `Only admins, signed in, see this tile; it opens ${chosen.label} itself.`
