@@ -47,7 +47,11 @@ If you run TrueNAS, Portainer, Docker or Nginx Proxy Manager, connect it first. 
 
 Open the home page, then choose **Edit this dashboard** from the menu. Drag cards to move them, and drag their edges to resize them. [More about boards](/guide/boards/).
 
-### 6. Invite your household
+### 6. Give the household its pages
+
+The weather and the calendar are in the menu from the start, and Reading joins them once a board has a feed card. On **Admin → General**, set the **Weather** card's place, and turn on the **Media page** card to show what's new on Plex and Jellyfin and what's coming from Sonarr and Radarr. [More about the pages](/guide/pages/).
+
+### 7. Invite your household
 
 People don't need an account to open the dashboard, only to see what's shared with them. To add someone, open **Admin → Accounts & groups**, press **New account**, fill it in, press **Add account**, and send them the link. To check what they get, open their account and press **View as**. [More about accounts](/guide/accounts/).
 

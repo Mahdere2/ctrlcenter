@@ -163,7 +163,7 @@ They're off until you turn on **Allow actions from the dashboard** in the integr
 2. Open the channel and press **Send test**.
 3. Look under **Recent deliveries**. It lists what was sent, what wasn't, and why.
 
-An alert goes out after two failed checks in a row, so a short blip doesn't send one.
+An alert goes out after two failed checks in a row, so a short blip doesn't send one. **Confirmations before down**, in **Admin → Alerts**, sets how many.
 
 ### Alerts about sign-ins from strange addresses
 
