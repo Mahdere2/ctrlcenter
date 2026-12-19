@@ -7,6 +7,8 @@ import { integrationPath } from "@/lib/admin-nav";
 import { getServiceDetail, liteIntegrationTarget } from "@/lib/monitor-detail";
 import { integrationLabels } from "@/lib/services/ids";
 import MonitorDetail from "@/components/monitor/MonitorDetail";
+import IntegrationOff from "@/components/monitor/IntegrationOff";
+import { isServiceConfigured } from "@/lib/services/registry";
 
 // One integration's own page (#208, by id since #300): the full lists, extra
 // fields, and actions its tile sheds. Gated as the Integrations page is, and
@@ -28,7 +30,12 @@ export default async function Page({ params }: Params) {
   // service.
   const lite = liteIntegrationTarget(id, site.integrations, (await readConfigInternal()).apps);
   if (lite) redirect(lite);
-  // An unknown id 404s the same way an unconfigured integration does.
+  // One turned off, or without an address, says so (#1138), where it
+  // answered "Page not found"; an unknown id still does.
+  const integration = site.integrations.find((i) => i.id === id);
+  if (integration && !isServiceConfigured(integration)) {
+    return <IntegrationOff id={id} label={integrationLabels(site.integrations)[id]} service={integration.type} off={!integration.enabled} />;
+  }
   const result = await getServiceDetail(id, site.integrations, mayRunActions(viewer.account, viewer.session));
   if (!result) notFound();
   return <MonitorDetail initial={result} />;

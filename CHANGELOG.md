@@ -255,6 +255,10 @@ here.
 
 ### Fixed
 
+- **A turned-off integration's page says it's off**: its address answered
+  "Page not found", as if it had been removed, from a bookmark or an
+  alert's link alike. It now shows its name and says it's turned off (or
+  has no address yet), with a button to its settings. (#1138)
 - **Disconnecting an integration takes it out of the cards' order**: its
   id stayed under `integrationOrder` in config.yaml, and a service later
   connected with the same id took its old place on Admin → Integrations
