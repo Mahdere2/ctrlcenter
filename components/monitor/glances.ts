@@ -918,7 +918,7 @@ export const PUBLIC_GLANCES: {
       // Restarting, its last counts stand, said as that.
       d.held ? HELD_CARD[d.held].lines[0] : null,
       d.integrations.failed > 0 ? `${counted(d.integrations.failed, "integration")} didn't set up` : null,
-      d.repairCounts.red > 0 ? `${counted(d.repairCounts.red, "repair")} to fix` : null,
+      d.repairCounts.red > 0 ? `${counted(d.repairCounts.red, "repair")} needed` : null,
       d.updateCount > 0 ? `${counted(d.updateCount, "update")} ready` : null,
       d.automations.total > 0 ? `${counted(d.automations.total, "automation")}` : null,
     ].filter((x): x is string => x !== null);

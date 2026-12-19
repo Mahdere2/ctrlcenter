@@ -300,6 +300,10 @@ here.
   Deluge tile on a board took the admin away from the board to Deluge
   itself, where Open on the Integrations page opens a tab of its own. It
   now does the same. (#1169)
+- **Integration tiles describe, rather than tell you what to do**: on a
+  board, anyone seeing Home Assistant's tile read "1 repair to fix", and
+  SABnzbd's "1 warning to read", on a tile that leads nowhere for them.
+  They now read "1 repair needed" and "1 warning". (#1169)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
