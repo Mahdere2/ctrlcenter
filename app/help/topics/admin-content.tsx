@@ -820,10 +820,18 @@ export function Themes() {
           default follows edits to the theme it was taken from. In your own
           theme builder, a saved theme
           can be added to the gallery from its card. <em>Visitors can
-          change</em> in Admin → Site look decides how much of this
+          change</em>, on Admin → Site look&apos;s <em>Theme</em> card,
+          decides how much of this
           visitors get: the whole builder, the gallery and the light/dark
           mode only, or nothing at all (for kiosks and shared screens);
-          signed-in admins are never limited. Its <em>Day and
+          signed-in admins are never limited. The same card sets what a
+          visitor sees before choosing: the <em>Default theme</em>, a{" "}
+          <em>Light mode look</em> of its own or the same as the default,
+          the <em>Default mode</em> (system, light or dark) and the{" "}
+          <em>Density</em>. Site look&apos;s <em>Fonts</em> card sets the{" "}
+          <em>Default font</em>, one for light mode, and a{" "}
+          <em>Heading font</em> for titles and section headings, or the
+          body&apos;s; each shows in the list in its own face. Its <em>Day and
           night</em> card switches the site between two gallery themes
           by time of day: at sunrise and sunset, worked out for the weather
           location with no network, or at fixed times in the site&apos;s
