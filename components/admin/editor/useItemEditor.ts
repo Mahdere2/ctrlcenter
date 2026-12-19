@@ -544,7 +544,16 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       }
     }
     if (todo.focusEditor) {
+      // A saved one's first field to type in, where there's one: an
+      // integration's name rather than the Turned on switch above it
+      // (#875: opened from the admin's search, the switch took the
+      // keyboard). A new one starts at its first, Connect's Service.
       const first =
+        (stateRef.current.open?.kind === "item"
+          ? editor.querySelector<HTMLElement>(
+              '[data-editor-pane] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled), [data-editor-pane] textarea:not(:disabled)'
+            )
+          : null) ??
         editor.querySelector<HTMLElement>("[data-editor-pane] input, [data-editor-pane] select, [data-editor-pane] textarea") ??
         editor;
       first.focus({ preventScroll: true });

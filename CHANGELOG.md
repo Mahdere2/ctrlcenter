@@ -255,6 +255,10 @@ here.
 
 ### Fixed
 
+- **An integration opened from the admin's search starts on a field**:
+  its settings opened with the keyboard on the Turned on switch, where a
+  stray Space turned it off. They now open on its first field to type
+  in, as an app's do. (#875)
 - **Escape closes an admin editor from the button that opened it**: with
   the keyboard still on Configure or Connect a service, Escape closed
   nothing; only Escape from inside the panel did. It now closes it from
