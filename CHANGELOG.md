@@ -376,6 +376,12 @@ here.
 - **Removing a widget on no board doesn't say to switch off Shown**: it
   said "It isn't on any board right now", then to switch off Shown to take
   it off this board only. That's now said only of one on a board. (#1159)
+- **Problems that clear together say "resolved" once**: a lighter
+  integration's, Sonarr's, Radarr's or TrueNAS's alert read
+  "resolved: Its last config reload failed; resolved: 1 upstream is down",
+  each line under "Cleared" saying it again. It now reads "resolved: Its
+  last config reload failed; 1 upstream is down", and what's still wrong
+  is said once at the end. (#1159)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
