@@ -89,10 +89,12 @@ connections hold credentials and reach into your internal network, so a few
 practices matter. Integration data and the routes that fetch it are admin-only,
 with exceptions an admin has to choose. An integration's tile on a board set to
 **Everyone** shows visitors counts and states, with no names, titles, hosts or
-errors. One set to **Members** shows anyone signed in the same, except that a
-Plex, Jellyfin or Tautulli tile also names what's playing, though never who's
-watching or the server, and a Sonarr or Radarr tile counts its health problems
-without saying what they are. The **Media page**, once turned on, shows the titles and
+errors. One set to **Members** reaches anyone signed in, but not a visitor.
+Anyone signed in sees a tile set to either the same, except that a Plex,
+Jellyfin or Tautulli tile also names what's playing, though never who's
+watching or the server, and other tiles count what's wrong, or say it in the
+integration's own fixed words, without naming anything; an admin sees every
+tile in full. The **Media page**, once turned on, shows the titles and
 posters of what Plex, Jellyfin, Sonarr and Radarr have to members or to
 everyone, and the calendar page their releases to the same people. These steps
 keep the surrounding deployment safe.

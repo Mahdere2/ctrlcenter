@@ -178,21 +178,28 @@ here.
   background check has seen it go down. (#819)
 - **An integration tile for the household**: a board's integration tile
   has a third choice under Who sees it, **Members**, for anyone signed in;
-  a signed-out visitor or a kiosk doesn't get it. Everyone who sees it,
-  an admin too, sees the same: a Plex, Jellyfin or Tautulli tile tells
-  them what's playing, how many streams there are and whether they're
-  transcoding, but not who's watching, the server's name or an error; a
-  Sonarr or Radarr tile how many health problems it has; any other
-  service the counts and states a tile set to Everyone shows. It turns
-  amber when something wants a look, as an admin's tile does, counting
-  what without naming it ("2 errored torrents"), and doesn't lead
-  anywhere for anyone but an admin. A tile set to Everyone
-  shows counts and states to everyone, as before. **Only me**, which
-  every admin sees, is now called **Admins only**, on an API card too.
-  (#1165)
+  a signed-out visitor or a kiosk doesn't get it. Who sees it now says
+  who gets a tile, and each sees it at their own level, whatever it's set
+  to, so signing in never shows less. A visitor sees counts and states,
+  as before. Anyone signed in sees that with a few safe details besides:
+  a Plex, Jellyfin or Tautulli tile tells them what's playing, how many
+  streams there are and whether they're transcoding, but not who's
+  watching, the server's name or an error; a Sonarr or Radarr tile how
+  many health problems it has; and it turns amber when something wants a
+  look, counting what without naming it ("2 errored torrents"). An admin
+  sees every tile in full, as on the Monitor, a tile for everyone too.
+  Only an admin's leads anywhere. **Only me**, which every admin sees, is
+  now called **Admins only**, on an API card too. (#1165, #1178)
 
 ### Changed
 
+- **A tile set to Everyone shows those signed in more**: each now sees a
+  board's integration tile at their own level, so a tile already set to
+  Everyone shows anyone signed in what Plex, Jellyfin or Tautulli is
+  playing (never who's watching), how many problems Sonarr or Radarr has,
+  and amber when something wants a look, and shows an admin all of it. A
+  visitor sees what they did. To see a board as a member does, use View
+  as; as a visitor does, Open as a kiosk. (#1178)
 - **Something down is the first thing the ambient wall screen says.** On a
   board shown on a wall as Ambient, with one app of seventeen down, the
   status ring was nearly all green and its words plain and small. Now the

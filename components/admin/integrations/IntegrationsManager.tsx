@@ -1114,8 +1114,8 @@ export default function IntegrationsManager({
                   />
                 ))}
                 <Hint>
-                  A live tile at the end of the board, as its card here while only admins see it. Set to Members or Everyone, it&apos;s reduced, for admins
-                  too; that, and its width and place, are on{" "}
+                  A live tile at the end of the board, as its card here. Set to Members or Everyone, others get it too, with less in it; that, and its
+                  width and place, are on{" "}
                   <Link href="/admin/boards" className="underline underline-offset-2 hover:text-ink-80">
                     Boards &amp; widgets
                   </Link>

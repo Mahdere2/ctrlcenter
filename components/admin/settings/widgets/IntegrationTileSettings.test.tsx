@@ -42,26 +42,31 @@ describe("an integration tile's editor", () => {
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(expect.arrayContaining(["Admins only", "Members", "Everyone"]));
     expect(
       screen.getByText(
-        "Anyone signed in, admins too, sees what's playing, how many streams and whether they're transcoding, but not who's watching, the server's name or errors."
+        "Anyone signed in gets this tile: what's playing, how many streams and whether they're transcoding, never who's watching or the server's name. An admin sees all of it; a visitor doesn't get it."
       )
     ).toBeTruthy();
   });
   it("tells members of another kind only counts and states", () => {
     show("immich", "members");
-    expect(screen.getByText("Anyone signed in, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors.")).toBeTruthy();
-  });
-  // Its second try-out: Sonarr's hint read as Everyone's.
-  it("tells members of Sonarr or Radarr how many health problems too", () => {
-    show("sonarr", "members");
     expect(
-      screen.getByText("Anyone signed in, admins too, sees a reduced tile: counts and states, and how many health problems — no names, titles, hosts or what the problems are.")
+      screen.getByText(
+        "Anyone signed in gets this tile: counts and states, and how many things are worth a look, naming none. An admin sees all of it; a visitor doesn't get it."
+      )
     ).toBeTruthy();
   });
-  // Its try-out: Everyone read as more than Members, which it isn't (#1178).
-  it("says a media server's tile for everyone doesn't say what's playing, and which does", () => {
+  // #1165's second try-out: Sonarr's hint read as Everyone's.
+  it("tells members of Sonarr or Radarr how many health problems too", () => {
+    show("sonarr", "members");
+    expect(screen.getByText(/^Anyone signed in gets this tile: counts and states, and how many health problems, never what they are\./)).toBeTruthy();
+  });
+  // The maintainer's ladder (#1178): each sees a tile for everyone at
+  // their level, so it gives a member no less than Members does.
+  it("says each sees a tile for everyone at their level", () => {
     show("plex", "public");
     expect(
-      screen.getByText("Everyone, admins too, sees a reduced tile: how many streams, not what's playing (Members shows that) — no names, titles, hosts or errors.")
+      screen.getByText(
+        "Everyone gets this tile, each at their level: a visitor counts and states only — no names, titles, hosts or errors; anyone signed in what's playing, how many streams and whether they're transcoding, never who's watching or the server's name; an admin all of it."
+      )
     ).toBeTruthy();
   });
 });

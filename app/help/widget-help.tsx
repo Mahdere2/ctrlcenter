@@ -100,19 +100,25 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           A tile is for admins by default (<strong>Who sees it</strong>:{" "}
           <strong>Admins only</strong>): nobody else gets it at all, and for
           an admin it opens the integration&apos;s own page, or the service
-          itself for a lighter one, which has no page.
-          Set it to <strong>Everyone</strong> and visitors see a reduced tile
-          made only of counts and states — torrents downloading, streams
-          playing, queries blocked — never a name, title, host, user or error
-          message. Set it to <strong>Members</strong> and anyone signed in,
-          admins too, sees that with a little more: a Plex, Jellyfin or
-          Tautulli tile also says what&apos;s playing, without who&apos;s
-          watching or the server&apos;s name, and a Sonarr or Radarr tile
-          how many health problems it has. It turns amber when something
-          is worth a look, and says how many things (&ldquo;2 errored
-          torrents&rdquo;) without naming them. Signed-out visitors and a
-          wall screen don&apos;t get it. Either carries the name you gave
-          the integration, and only an admin&apos;s tile leads anywhere.
+          itself for a lighter one, which has no page. Set it to{" "}
+          <strong>Members</strong> and anyone signed in gets it too; set it
+          to <strong>Everyone</strong> and visitors do as well.
+        </P>
+        <P>
+          Each sees a tile at their own level, whatever it&apos;s set to. A
+          visitor, and a wall screen, which is signed out, see a reduced
+          tile made only of counts and states — torrents downloading,
+          streams playing, queries blocked — never a name, title, host, user
+          or error message. Anyone signed in sees that with a few safe
+          details besides: a Plex, Jellyfin or Tautulli tile says what&apos;s
+          playing, without who&apos;s watching or the server&apos;s name; a
+          Sonarr or Radarr tile how many health problems it has; and it
+          turns amber when something is worth a look, saying how many things
+          (&ldquo;2 errored torrents&rdquo;) without naming them. An admin
+          sees all of it, as on the Monitor. Every tile carries the name you
+          gave the integration, and only an admin&apos;s leads anywhere. To
+          see a board as a member does, use <strong>View as</strong> under
+          their account; as a visitor does, <strong>Open as a kiosk</strong>.
         </P>
       </>
     ),

@@ -5,13 +5,19 @@ import { Hint, SelectField } from "../../ui";
 import type { InstanceEditorProps } from "./index";
 
 // An integration tile's fields in its editor (Admin → Boards & widgets) (#301): which
-// integration, and who sees it. An admin's tile is the one the Monitor
-// shows; a tile for everyone shows only counts and states, and one for
-// members the same with what a media server plays (#1165).
+// integration, and who gets it. Each sees it at their level, whatever it's
+// set to (#1178): an admin the Monitor's tile, anyone signed in counts and
+// states with a few safe details (#1165), a visitor counts and states.
 export default function IntegrationTileSettings({ w, onChange, integrations }: InstanceEditorProps<"integration">) {
   const tile: InstanceOf<"integration"> = w;
   const chosen = integrations.find((i) => i.id === tile.integration);
   const known = chosen !== undefined;
+  // What anyone signed in sees besides a visitor's counts (#1165, #1178).
+  const signedIn = chosen?.plays
+    ? "what's playing, how many streams and whether they're transcoding, never who's watching or the server's name"
+    : chosen?.health
+      ? "counts and states, and how many health problems, never what they are"
+      : "counts and states, and how many things are worth a look, naming none";
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -40,15 +46,9 @@ export default function IntegrationTileSettings({ w, onChange, integrations }: I
       </div>
       <Hint>
         {tile.visibility === "public"
-          ? chosen?.plays
-            ? "Everyone, admins too, sees a reduced tile: how many streams, not what's playing (Members shows that) — no names, titles, hosts or errors."
-            : "Everyone, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors."
+          ? `Everyone gets this tile, each at their level: a visitor counts and states only — no names, titles, hosts or errors; anyone signed in ${signedIn}; an admin all of it.`
           : tile.visibility === "members"
-            ? chosen?.plays
-              ? "Anyone signed in, admins too, sees what's playing, how many streams and whether they're transcoding, but not who's watching, the server's name or errors."
-              : chosen?.health
-                ? "Anyone signed in, admins too, sees a reduced tile: counts and states, and how many health problems — no names, titles, hosts or what the problems are."
-                : "Anyone signed in, admins too, sees a reduced tile: counts and states only — no names, titles, hosts or errors."
+            ? `Anyone signed in gets this tile: ${signedIn}. An admin sees all of it; a visitor doesn't get it.`
             : // A lighter one has no page: its tile leads to the service (#916).
               chosen?.lite
               ? `Only admins, signed in, see this tile; it opens ${chosen.label} itself.`

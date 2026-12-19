@@ -78,6 +78,17 @@ describe("a lighter integration's sign-in", () => {
 });
 
 describe("a health rule's sentence", () => {
+  // Anyone signed in sees an amber rule's sentence on a board tile, and a
+  // visitor a red one's (#1165, #1178): what it quotes is a number it
+  // compared, never a string the service sent (a name, a host, a message).
+  it("quotes only a number it compared", () => {
+    const quoting = LITE_IDS.flatMap((id) =>
+      LITE_CATALOG[id].health.filter((r) => r.says.includes("{n}")).map((r) => ({ id, says: r.says, test: r.test }))
+    );
+    expect(quoting.length).toBeGreaterThan(0);
+    for (const r of quoting) expect(r, `${r.id}: "${r.says}"`).toMatchObject({ test: expect.stringMatching(/^[^"']*[<>]=?\s*-?[\d.]+$|^[^"']*[=!]=\s*-?[\d.]+$/) });
+  });
+
   it("picks the word by the number, and has a general form", () => {
     expect(sayRule("{n} {drive is|drives are} failing", "1")).toBe("1 drive is failing");
     expect(sayRule("{n} {drive is|drives are} failing", "3")).toBe("3 drives are failing");

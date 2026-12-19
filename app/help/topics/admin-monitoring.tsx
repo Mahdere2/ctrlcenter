@@ -606,15 +606,16 @@ export function Integrations() {
         <P>
           Admins only: the page, the data it polls and the stored
           credentials all sit behind your sign-in. The exceptions are yours
-          to make. A tile you put on a board is for admins too, unless
+          to make. A tile you put on a board is for admins only, unless
           you set its <strong>Who sees it</strong> to{" "}
-          <strong>Members</strong> or <strong>Everyone</strong>. Set to
-          Everyone, it shows visitors counts and states, with no names,
-          titles, hosts or errors. Set to Members, it shows anyone signed in,
-          you too, the same, but a Plex, Jellyfin or Tautulli tile also says
-          what&apos;s playing, without who&apos;s watching or the
-          server&apos;s name. For anyone but an admin, neither leads
-          anywhere. The{" "}
+          <strong>Members</strong> or <strong>Everyone</strong>. Each who
+          gets it sees it at their level: a visitor counts and states, with
+          no names, titles, hosts or errors; anyone signed in the same, but
+          a Plex, Jellyfin or Tautulli tile also says what&apos;s playing,
+          without who&apos;s watching or the server&apos;s name, a Sonarr
+          or Radarr tile how many health problems it has, and an amber one
+          how many things are worth a look, naming none; you, all of it.
+          For anyone but an admin, it doesn&apos;t lead anywhere. The{" "}
           <strong>Media page</strong>, below, shows titles and posters to
           the people you choose.
         </P>

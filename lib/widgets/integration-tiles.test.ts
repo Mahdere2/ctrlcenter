@@ -344,7 +344,7 @@ describe("integrationTiles", () => {
     expect(getMonitorSnapshot.mock.calls[0][0].map((i: { id: string }) => i.id)).toEqual(["sonarr"]);
   });
 
-  it("gives the admin both, the private one in full with its Monitor link", async () => {
+  it("gives the admin every tile in full, with its Monitor link (#1178)", async () => {
     getMonitorSnapshot.mockImplementation(async (list: (typeof sonarr)[]) => list.map(entry));
     const out = await integrationTiles(
       [tile("pub", "sonarr", "public"), tile("priv", "qb", "admin")],
@@ -353,29 +353,28 @@ describe("integrationTiles", () => {
     );
     expect(out.priv).toMatchObject({ label: "qBittorrent", href: "/admin/integrations/qb", state: "live" });
     expect(JSON.stringify(out.priv)).toContain("LEAK");
-    // A public tile reads the same for the admin as for visitors.
-    expect(out.pub.lines).not.toContain("1 error");
-    expect(JSON.stringify(out.pub)).not.toContain("LEAK");
+    // An admin gets everything, a tile for everyone too.
+    expect(out.pub).toMatchObject({ href: "/admin/integrations/sonarr" });
+    expect(JSON.stringify(out.pub)).toContain("LEAK");
   });
 
   // #804: the board's Sonarr tile showed a green dot with an indexer down;
   // #1165's try-out: a members' tile said "1 torrent has errored" beside one.
-  it("marks an admin's or members' tile whose trouble is all amber, and leaves a public one as it was", async () => {
+  it("marks a tile whose trouble is all amber for anyone signed in, and leaves a visitor's as it was", async () => {
     const warning = { upcoming: [], recent: [], health: [{ type: "warning", message: L("Indexer Nyaa is unavailable") }] };
     getMonitorSnapshot.mockImplementation(async (list: (typeof sonarr)[]) => list.map((i) => ({ ...entry(i), data: warning })));
     const widgets = [tile("pub", "sonarr", "public"), tile("mem", "sonarr", "members"), tile("priv", "sonarr", "admin")];
     const admin = await integrationTiles(widgets, [sonarr], { who: "admin", now: NOW });
-    expect([admin.pub.warn, admin.mem.warn, admin.priv.warn]).toEqual([undefined, true, true]);
+    expect([admin.pub.warn, admin.mem.warn, admin.priv.warn]).toEqual([true, true, true]);
     const member = await integrationTiles(widgets, [sonarr], { who: "member", now: NOW });
-    expect([member.pub.warn, member.mem.warn]).toEqual([undefined, true]);
-    expect(member.mem.lines).toContain("1 warning");
+    expect([member.pub.warn, member.mem.warn]).toEqual([true, true]);
+    expect(member.pub.lines).toContain("1 warning");
     expect(JSON.stringify(member)).not.toContain("LEAK");
-    // Not what the public learns of a service's health (#935), signed in
-    // or not.
-    for (const pub of [admin.pub, member.pub]) {
-      expect(pub.lines).not.toContain("1 warning");
-      expect(JSON.stringify(pub)).not.toContain("LEAK");
-    }
+    // Not what a visitor learns of a service's health (#935, #1176).
+    const visitor = await integrationTiles(widgets, [sonarr], { who: "visitor", now: NOW });
+    expect(visitor.pub.warn).toBeUndefined();
+    expect(visitor.pub.lines).not.toContain("1 warning");
+    expect(JSON.stringify(visitor)).not.toContain("LEAK");
     // The fixtures' Sonarr has a health error: red, not amber.
     getMonitorSnapshot.mockImplementation(async (list: (typeof sonarr)[]) => list.map(entry));
     const red = await integrationTiles([tile("mem", "sonarr", "members")], [sonarr], { who: "member", now: NOW });
@@ -398,10 +397,14 @@ describe("integrationTiles", () => {
     expect(member.mem).toMatchObject({ warn: true });
     expect(member.mem.lines[0]).toBe("2 errored torrents");
     expect(member.mem.lines.length).toBeLessThanOrEqual(3);
+    // A tile for everyone the same, for a member (#1178).
+    expect(member.pub).toEqual(member.mem);
     expect(JSON.stringify(member)).not.toContain("LEAK");
-    // Not on a tile for everyone, which isn't amber (#935), nor the
-    // admin's, which names them.
-    expect(member.pub.lines).not.toContain("2 errored torrents");
+    // Not a visitor's, which isn't amber (#935, #1176), nor the admin's,
+    // whose lines name them.
+    const visitor = await integrationTiles(widgets, [qbit], { who: "visitor", now: NOW });
+    expect(visitor.pub.warn).toBeUndefined();
+    expect(visitor.pub.lines).not.toContain("2 errored torrents");
     const admin = await integrationTiles(widgets, [qbit], { who: "admin", now: NOW });
     expect(admin.priv.lines).not.toContain("2 errored torrents");
   });
@@ -441,10 +444,11 @@ describe("integrationTiles", () => {
     expect(seen("admin")).toEqual(["admin", "members", "public"]);
   });
 
-  // Its review: Everyone showing those signed in more than it did is the
-  // maintainer's call (#1178), so a tile for everyone stays as it was.
-  it("builds a tile from whom it's set for, whoever looks", () => {
-    expect((["admin", "members", "public"] as const).map((v) => viewOf(tile("a", "s", v)))).toEqual(["admin", "member", "public"]);
+  // #1165's try-out: Tautulli set to Everyone gave a member less than set
+  // to Members. The maintainer's ladder (#1178): Everyone, Members and
+  // Admins nest, and each viewer sees any tile at their own level.
+  it("builds a tile at the viewer's level, whatever it's set to", () => {
+    expect((["visitor", "member", "admin"] as const).map(viewOf)).toEqual(["public", "member", "admin"]);
   });
 
   it("gives a member the members' tile without a link, amber when it's worth a look, and never polls an admin's", async () => {
@@ -460,16 +464,20 @@ describe("integrationTiles", () => {
     expect(out.media).toMatchObject({ center: "2", caption: "streams", lines: ["LEAK-title", "and 1 more · 1 transcode"] });
     expect(out.media.href).toBeUndefined();
     expect(out.arr.warn).toBe(true);
-    // A tile for everyone shows them what it shows a visitor (#1178).
-    expect(out.all.lines).toEqual(["2 streams active", "1 transcode"]);
+    // A tile for everyone shows them the same (#1178); a visitor gets
+    // only its counts.
+    expect(out.all).toEqual(out.media);
+    expect((await integrationTiles(widgets, [plex, sonarr, qbit], { who: "visitor", now: NOW })).all.lines).toEqual(["2 streams active", "1 transcode"]);
     expect(JSON.stringify(out).replaceAll("LEAK-title", "")).not.toContain("LEAK");
     expect(getMonitorSnapshot.mock.calls[0][0].map((i: { id: string }) => i.id)).toEqual(["plex", "sonarr"]);
-    // A visitor gets neither; the admin sees the members' view, with its link.
+    // A visitor gets neither.
     getMonitorSnapshot.mockClear();
     expect(await integrationTiles(widgets.slice(0, 2), [plex, sonarr], { who: "visitor", now: NOW })).toEqual({});
     expect(getMonitorSnapshot).not.toHaveBeenCalled();
     const admin = await integrationTiles(widgets, [plex, sonarr, qbit], { who: "admin", now: NOW });
-    expect(admin.media).toMatchObject({ lines: ["LEAK-title", "and 1 more · 1 transcode"], href: "/admin/integrations/plex" });
+    // The admin gets the Monitor's own tile, everything in it (#1178).
+    const plexEntry = { ...entry(plex as unknown as typeof sonarr), data: SNAPSHOTS.plex } as MonitorEntry;
+    expect(admin.media).toMatchObject({ ...tileContent(plexEntry, NOW, "admin"), href: "/admin/integrations/plex" });
     expect(admin.arr.warn).toBe(true);
   });
 });

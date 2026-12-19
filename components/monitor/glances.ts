@@ -671,13 +671,14 @@ function arrGlance(d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone
 
 // --- Public views (#301) -----------------------------------------------------
 //
-// What a board tile set to "Everyone" shows. Each type spells out its public
-// view here, built only from counts, ratios and states: never a hostname, a
-// file or torrent name, a title, a user or requester name, a domain, an ISP or
-// an error message. The admin glances above stay admin-only (the Monitor, and
-// board tiles left at "Admins only"); a tile set to "Members" shows this
-// view too, with a media server's titles and the *arr apps' health counts
-// (MEMBER_GLANCES, #1165).
+// What a signed-out visitor sees of a board tile set to "Everyone". Each
+// type spells out its public view here, built only from counts, ratios and
+// states: never a hostname, a file or torrent name, a title, a user or
+// requester name, a domain, an ISP or an error message. The admin glances
+// above are an admin's alone (the Monitor, and any board tile they see);
+// anyone else signed in sees this view with a little more, a media
+// server's titles and the *arr apps' health counts (MEMBER_GLANCES, #1165,
+// #1178).
 // lib/widgets/integration-tiles.test.ts holds
 // every type to this with snapshots full of identifying strings.
 
