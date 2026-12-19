@@ -19,6 +19,19 @@ import {
 // stored; everything about when lives here, so Apps, Bookmarks and the pages
 // after them behave alike.
 
+// A save that stored part of the draft (`stored`) and refused the rest,
+// saying why: a key the service turned down, the rest saved beside the key
+// before (#1099). What's next is measured from `stored`, so what it stored
+// isn't held as new (#1167's review).
+export class PartlySaved<D> extends Error {
+  constructor(
+    message: string,
+    readonly stored: D
+  ) {
+    super(message);
+  }
+}
+
 // How long after the last change an existing item saves, as the settings
 // pages do (useAutosave).
 export const SAVE_DELAY_MS = 600;
@@ -44,10 +57,6 @@ export type ItemEditorOptions<D> = {
   untouched?: (draft: D) => boolean;
   // Why a draft can't be stored, or null.
   validate: (draft: D, target: Target) => string | null;
-  // How long an existing item's draft waits after the last change before
-  // it's saved, when not SAVE_DELAY_MS: a changed key is tried against its
-  // service, so a pause mid-typing mustn't try half of it (#1099).
-  delay?: (draft: D) => number | undefined;
   // Why an existing item's draft waits for an explicit save (Save now,
   // Close, Ctrl/⌘+S, or a leave) instead of a pause, or null: a change
   // whose save asks "Confirm it's you" took the keyboard mid-typing
@@ -239,20 +248,26 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
         // Typed on while the save was out: that goes after its own pause,
         // unless a leave is waiting (the machine asks for it at once).
         if (dirty && !waiting && !held && mounted.current && sameTarget(stateRef.current.open, target)) {
-          timer.current = setTimeout(() => saveNowRef.current(), (now && opts.current.delay?.(now)) ?? SAVE_DELAY_MS);
+          timer.current = setTimeout(() => saveNowRef.current(), SAVE_DELAY_MS);
         }
       },
       (e: unknown) => {
+        if (e instanceof PartlySaved) {
+          savedKey.current = keyOf(e.stored as D);
+          savedDraft.current = e.stored as D;
+        }
         // Typed on while the save was out: that's saved after its own
         // pause, as after a success, unless a leave is waiting (the
         // machine asks for it at once). The failure was the draft before's.
         const now = draftRef.current;
         const dirty = now !== null && keyOf(now) !== key;
         const waiting = stateRef.current.pending !== null;
-        settle({ type: "saveFailed", message: e instanceof Error ? e.message : "try again", dirty });
-        if (dirty && !waiting && !(now && heldOf(now)) && mounted.current && sameTarget(stateRef.current.open, target)) {
+        // A refusal can end a hold (a key turned down isn't sent again).
+        const held = now ? heldOf(now) : null;
+        settle({ type: "saveFailed", message: e instanceof Error ? e.message : "try again", dirty, held });
+        if (dirty && !waiting && !held && mounted.current && sameTarget(stateRef.current.open, target)) {
           if (timer.current) clearTimeout(timer.current);
-          timer.current = setTimeout(() => saveNowRef.current(), (now && opts.current.delay?.(now)) ?? SAVE_DELAY_MS);
+          timer.current = setTimeout(() => saveNowRef.current(), SAVE_DELAY_MS);
         }
       }
     );
@@ -282,7 +297,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       dispatch({ type: "edited", dirty, invalid, held });
       if (timer.current) clearTimeout(timer.current);
       if (st.open.kind === "item" && dirty && !invalid && !held) {
-        timer.current = setTimeout(() => saveNowRef.current(), opts.current.delay?.(next) ?? SAVE_DELAY_MS);
+        timer.current = setTimeout(() => saveNowRef.current(), SAVE_DELAY_MS);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

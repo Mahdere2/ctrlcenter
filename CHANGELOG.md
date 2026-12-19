@@ -241,12 +241,13 @@ here.
 
 ### Fixed
 
-- **Confirm it's you no longer interrupts typing an integration's new
-  address**: an address or username changed on a saved integration was
-  saved on a pause, and the question about it took the keyboard before
-  the address was finished. Now it waits for Save now (or Ctrl/⌘+S) or
-  Close, as the editor's footer says, and closing the tab before then
-  asks first. Test connection asks on its own, as before. (#1164)
+- **Confirm it's you no longer interrupts typing into an integration's
+  editor**: a new address, username, key or password on a saved
+  integration was saved on a pause, and the question about it took the
+  keyboard before it was finished. Now each waits for Save now (or
+  Ctrl/⌘+S) or Close, as the editor's footer says, and a key or password
+  is tried against the service then. Closing the tab before then asks
+  first. Test connection asks on its own, as before. (#1164, #1167)
 - **A lighter integration's tile says where it leads when edited on its
   board**: in a board's edit mode, its settings said a tile of Immich, say,
   opens the integration's page, which it hasn't; it opens the service
@@ -289,11 +290,11 @@ here.
   once pressed, and the focus now moves to the widget to add, where it
   was left on nothing. With every favorite unpinned, the list says "No
   favorites pinned." rather than "Nothing pinned yet." (#1102)
-- **A key typed into an integration's editor is tried once you've stopped
-  typing**: it waits three seconds, where a pause of about two tried half
-  of it, and its refusal flashed up and was read out. Save now and Close
-  still try it at once. And while an editor is open, the page's own Save
-  now steps aside, so there's one, not a second that's greyed out. (#1099)
+- **A key typed into an integration's editor is tried once it's whole**:
+  a pause of about two seconds tried half of it, and its refusal flashed
+  up and was read out. Now it's tried when you press Save now or Close.
+  And while an editor is open, the page's own Save now steps aside, so
+  there's one, not a second that's greyed out. (#1099)
 - **The Security checklist's Signed-out visitors row says only what
   applies.** It no longer says the status page lists the apps it checks
   when no app is for everyone, and its advice names only what is: a

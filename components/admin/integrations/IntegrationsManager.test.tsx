@@ -13,14 +13,6 @@ vi.mock("@/components/PrefsProvider", async (original) => ({
 }));
 // The logo decodes its image after mount, which jsdom can't.
 vi.mock("@/components/Icon", () => ({ default: () => null }));
-// A typed key waits 3 s in the app (#1099); here, as long as the rest, but
-// for the test that it waits longer.
-let secretDelay = 600;
-vi.mock("./delays", () => ({
-  get SECRET_SAVE_DELAY_MS() {
-    return secretDelay;
-  },
-}));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -330,6 +322,8 @@ describe("Integrations: configuring (#586)", () => {
     expect(key.value).toBe("");
     expect(key.placeholder).toBe("Stored. Type to replace it");
     await user.type(key, "new-key");
+    // Saved once it's done (#1167).
+    await user.click(within(editorOf("Configure NAS")).getByRole("button", { name: "Save now" }));
     await waitFor(() => expect(saves).toHaveLength(1), { timeout: 2000 });
     // Only this integration goes out, with the key that was typed.
     expect(saves[0]).toEqual({ upsert: [expect.objectContaining({ id: "nas", apiKey: "new-key" })] });
@@ -339,26 +333,38 @@ describe("Integrations: configuring (#586)", () => {
   });
 
   // #1099: a breath mid-typing tried half a key, and its refusal flashed
-  // and was read out. A typed key waits for a longer pause than the rest.
-  it("waits longer before trying a typed key than before saving the rest", async () => {
-    secretDelay = 1_500;
-    try {
-      const user = userEvent.setup();
-      mount();
-      await user.click(screen.getByRole("button", { name: "Configure NAS" }));
-      const editor = editorOf("Configure NAS");
-      await user.type(within(editor).getByLabelText<HTMLInputElement>(/^API key/), "new-key");
-      await new Promise((r) => setTimeout(r, 900));
-      expect(saves).toEqual([]);
-      await waitFor(() => expect(saves).toHaveLength(1), { timeout: 2000 });
-      expect(saves[0].upsert![0]).toMatchObject({ id: "nas", apiKey: "new-key" });
-      // Once it's saved, a rename waits only the usual pause.
-      const name = within(editor).getByLabelText<HTMLInputElement>(/^Name/);
-      await user.type(name, "!");
-      await waitFor(() => expect(saves).toHaveLength(2), { timeout: 1200 });
-    } finally {
-      secretDelay = 600;
-    }
+  // and was read out; #1167: its save's "Confirm it's you" could take the
+  // keyboard mid-key. A typed key waits for Save now, Ctrl/⌘+S or Close.
+  it("tries and saves a typed key when it's done, not on a pause", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Configure NAS" }));
+    const editor = editorOf("Configure NAS");
+    const key = within(editor).getByLabelText<HTMLInputElement>(/^API key/);
+    await user.type(key, "new-key");
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(saves).toEqual([]);
+    expect(document.activeElement).toBe(key);
+    expect(within(editor).getByText("With a new key, this saves when you press Save now or Close.").getAttribute("role")).toBe("status");
+    await user.keyboard("{Control>}s{/Control}");
+    await waitFor(() => expect(saves).toHaveLength(1), { timeout: 2000 });
+    expect(saves[0].upsert![0]).toMatchObject({ id: "nas", apiKey: "new-key" });
+    // Once it's saved, a rename saves on the usual pause.
+    await user.type(within(editor).getByLabelText<HTMLInputElement>(/^Name/), "!");
+    await waitFor(() => expect(saves).toHaveLength(2), { timeout: 1200 });
+  });
+
+  // #1167's review: an environment variable's name in a key's field saved
+  // on a pause, and its save asks to confirm it's you all the same.
+  it("holds a key written as an environment variable's name too", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Configure NAS" }));
+    const editor = editorOf("Configure NAS");
+    await user.type(within(editor).getByLabelText<HTMLInputElement>(/^API key/), "${{NAS_KEY}");
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(saves).toEqual([]);
+    expect(within(editor).getByText("With a new key, this saves when you press Save now or Close.")).toBeTruthy();
   });
 
   // #975: a new key saved at once beside "✗ Invalid API key", so a typo took
@@ -387,6 +393,7 @@ describe("Integrations: configuring (#586)", () => {
       const editor = editorOf("Configure NAS");
       const key = within(editor).getByLabelText<HTMLInputElement>(/^API key/);
       await user.type(key, "typo-key");
+      await user.click(within(editor).getByRole("button", { name: "Save now" }));
       const alert = await within(editor).findByRole("alert", {}, { timeout: 2000 });
       expect(alert.textContent).toBe("NAS refused the new key: Invalid API key. It isn't saved, so NAS is still read with the key before.Put back the key beforeSave it anyway");
       expect(checks.at(-1)).toMatchObject({ integration: "nas", apiKey: "typo-key" });
@@ -409,6 +416,7 @@ describe("Integrations: configuring (#586)", () => {
       const editor = editorOf("Configure NAS");
       const key = within(editor).getByLabelText<HTMLInputElement>(/^API key/);
       await user.type(key, "staged-key");
+      await user.click(within(editor).getByRole("button", { name: "Save now" }));
       const alert = await within(editor).findByRole("alert", {}, { timeout: 2000 });
       await user.click(within(alert).getByRole("button", { name: "Save it anyway" }));
       await waitFor(() => expect(saves).toHaveLength(1));
@@ -417,6 +425,7 @@ describe("Integrations: configuring (#586)", () => {
 
       await user.clear(key);
       await user.type(key, "good-key");
+      await user.click(within(editor).getByRole("button", { name: "Save now" }));
       await waitFor(() => expect(saves.at(-1)!.upsert![0]).toMatchObject({ apiKey: "good-key" }), { timeout: 2000 });
       // A rename after it doesn't ask the service again.
       const [asked, saved] = [checks.length, saves.length];
@@ -434,6 +443,7 @@ describe("Integrations: configuring (#586)", () => {
       await user.click(screen.getByRole("button", { name: "Configure NAS" }));
       const editor = editorOf("Configure NAS");
       await user.type(within(editor).getByLabelText<HTMLInputElement>(/^API key/), "typo-key");
+      await user.click(within(editor).getByRole("button", { name: "Save now" }));
       await within(editor).findByRole("button", { name: "Save it anyway" }, { timeout: 2000 });
       await user.click(within(editor).getAllByRole("button", { name: "Close" }).at(-1)!);
       const question = await within(editor).findByRole("group", { name: "Changes that can't be saved" });
@@ -458,6 +468,7 @@ describe("Integrations: configuring (#586)", () => {
       await user.click(screen.getByRole("button", { name: "Configure NAS" }));
       const editor = editorOf("Configure NAS");
       await user.type(within(editor).getByLabelText<HTMLInputElement>(/^API key/), "typo-key");
+      await user.click(within(editor).getByRole("button", { name: "Save now" }));
       await within(editor).findByRole("button", { name: "Save it anyway" }, { timeout: 2000 });
       for (const press of ["mouse", "Enter"]) {
         const close = within(editor).getAllByRole("button", { name: "Close" }).at(-1)!;
@@ -484,6 +495,7 @@ describe("Integrations: configuring (#586)", () => {
       await user.click(screen.getByRole("button", { name: "Configure NAS" }));
       const editor = editorOf("Configure NAS");
       await user.type(within(editor).getByLabelText<HTMLInputElement>(/^API key/), "typo-key");
+      await user.click(within(editor).getByRole("button", { name: "Save now" }));
       await within(editor).findByRole("button", { name: "Save it anyway" }, { timeout: 2000 });
       expect(checks).toHaveLength(1);
       await user.type(within(editor).getByLabelText("Name"), " 2");
@@ -497,7 +509,8 @@ describe("Integrations: configuring (#586)", () => {
       const url = within(editor).getByLabelText("URL");
       await user.clear(url);
       await user.type(url, "https://nas2.lan");
-      expect(within(editor).getByText("With a new address, this saves when you press Save now or Close.")).toBeTruthy();
+      // The key it turned down is new again to another address.
+      expect(within(editor).getByText("With a new address and key, this saves when you press Save now or Close.")).toBeTruthy();
       await user.click(within(editor).getByRole("button", { name: "Save now" }));
       await waitFor(() => expect(checks).toHaveLength(2), { timeout: 2000 });
       expect(checks[1]).toMatchObject({ url: "https://nas2.lan", apiKey: "typo-key" });
@@ -509,6 +522,29 @@ describe("Integrations: configuring (#586)", () => {
       await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ id: "nas", name: "NAS 2", url: "https://nas2.lan", apiKey: SECRET_PLACEHOLDER }));
       expect(saves.every((s) => s.upsert![0].apiKey === SECRET_PLACEHOLDER)).toBe(true);
       expect(checks).toHaveLength(2);
+    });
+
+    // #1167's review: the address saved beside a key turned down was still
+    // held as new, and a rename after it waited for Save now.
+    it("measures what's held from what the refusal saved", async () => {
+      const user = userEvent.setup();
+      turnDown("typo-key");
+      mount();
+      await user.click(screen.getByRole("button", { name: "Configure NAS" }));
+      const editor = editorOf("Configure NAS");
+      const url = within(editor).getByLabelText("URL");
+      await user.clear(url);
+      await user.type(url, "https://nas2.lan");
+      await user.type(within(editor).getByLabelText<HTMLInputElement>(/^API key/), "typo-key");
+      expect(within(editor).getByText("With a new address and key, this saves when you press Save now or Close.")).toBeTruthy();
+      await user.click(within(editor).getByRole("button", { name: "Save now" }));
+      await within(editor).findByRole("button", { name: "Save it anyway" }, { timeout: 2000 });
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ url: "https://nas2.lan", apiKey: SECRET_PLACEHOLDER }));
+      await user.type(within(editor).getByLabelText("Name"), " 2");
+      expect(within(editor).queryByText(/this saves when you press Save now/)).toBeNull();
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ name: "NAS 2", url: "https://nas2.lan", apiKey: SECRET_PLACEHOLDER }), {
+        timeout: 2000,
+      });
     });
 
     // A slow refusal of a part-typed key landed beside the whole one: the
@@ -533,11 +569,15 @@ describe("Integrations: configuring (#586)", () => {
       const editor = editorOf("Configure NAS");
       const key = within(editor).getByLabelText<HTMLInputElement>(/^API key/);
       await user.type(key, "half");
+      await user.click(within(editor).getByRole("button", { name: "Save now" }));
       await waitFor(() => expect(checks).toHaveLength(1), { timeout: 2000 });
       await user.type(key, "-and-the-rest");
-      // Its own pause passes while the first check is still out.
-      await new Promise((r) => setTimeout(r, 700));
       answerFirst(Response.json({ ok: false, error: "Invalid API key" }));
+      // The refusal of the half isn't said of the whole, which waits for
+      // its own Save now (#1167).
+      await waitFor(() => expect(within(editor).getByText("With a new key, this saves when you press Save now or Close.")).toBeTruthy());
+      expect(within(editor).queryByRole("alert")).toBeNull();
+      await user.click(within(editor).getByRole("button", { name: "Save now" }));
       await waitFor(() => expect(saves.at(-1)?.upsert?.[0]).toMatchObject({ id: "nas", apiKey: "half-and-the-rest" }), { timeout: 2000 });
       expect(checks.map((c) => c.apiKey)).toEqual(["half", "half-and-the-rest"]);
       expect(within(editor).queryByText(/Couldn't save/)).toBeNull();

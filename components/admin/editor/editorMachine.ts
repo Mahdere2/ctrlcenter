@@ -48,8 +48,9 @@ export type EditorEvent =
   // `held` whether that waits for an explicit save, measured against what
   // was just stored.
   | { type: "saveSucceeded"; dirty: boolean; held?: string | null }
-  // `dirty` as for saveSucceeded: a failure of a draft since changed.
-  | { type: "saveFailed"; message: string; dirty?: boolean }
+  // `dirty` as for saveSucceeded: a failure of a draft since changed;
+  // `held` as for saveSucceeded.
+  | { type: "saveFailed"; message: string; dirty?: boolean; held?: string | null }
   // A new item was added and its editor is done.
   | { type: "added" }
   | { type: "keepEditing" }
@@ -158,13 +159,13 @@ export function reduce(state: EditorState, event: EditorEvent): [EditorState, Ed
         // its turn, before a waiting leave too, as after a success. A
         // password refused while the rest of it was typed (#975) stood
         // beside the right one, and nothing saved it.
-        const next: EditorState = { ...state, save: "idle", error: null };
+        const next: EditorState = { ...state, save: "idle", error: null, held: event.held ?? null };
         const leave = state.pending;
         if (!leave) return [next, []];
         if (state.open.kind === "item" && !state.invalid) return [next, [{ type: "flush" }]];
         return [{ ...next, pending: null, asking: { leave, reason: state.invalid ?? NOT_ADDED } }, []];
       }
-      const next: EditorState = { ...state, save: "error", error: event.message, pending: null };
+      const next: EditorState = { ...state, save: "error", error: event.message, pending: null, held: event.held ?? null };
       return state.pending ? [{ ...next, asking: { leave: state.pending, reason: event.message } }, []] : [next, []];
     }
     case "added":

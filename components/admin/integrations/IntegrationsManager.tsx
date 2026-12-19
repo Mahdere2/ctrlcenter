@@ -49,8 +49,7 @@ import { withShown } from "../boards/boardView";
 import { Hint, NumberRow, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
 import { reorder } from "../useReorder";
 import InPlaceEditor, { type EditorSection } from "../editor/InPlaceEditor";
-import { useItemEditor } from "../editor/useItemEditor";
-import { SECRET_SAVE_DELAY_MS } from "./delays";
+import { PartlySaved, useItemEditor } from "../editor/useItemEditor";
 import { NOT_ADDED, type Target } from "../editor/editorMachine";
 import {
   asStored,
@@ -332,28 +331,32 @@ export default function IntegrationsManager({
     // refusal said only "Too big" (#1136).
     validate: (d, target) =>
       target.kind === "new" && integrations.length >= MAX_INTEGRATIONS ? INTEGRATIONS_FULL : validateIntegration(d, target.kind === "new"),
-    // A key or password typed is tried against the service when it's saved,
-    // so it waits for a longer pause than the rest: a breath mid-typing
-    // tried half a key, and the refusal flashed and was read out (#1099).
-    // Close, Save now and Ctrl/⌘+S still save it at once.
-    delay: (d) => {
-      const next = integrationPayload(d);
-      return SECRET_KEYS.some((k) => typedIn(next[k]) && next[k] !== sent.current[d.id]?.[k]) ? SECRET_SAVE_DELAY_MS : undefined;
-    },
-    // A new address or username is saved only once it's finished: Close,
-    // Save now or Ctrl/⌘+S. Its save asks "Confirm it's you" (#366), and on
-    // a pause the question took the keyboard mid-address (#1164). Test
-    // connection asks on its own before it sends a saved key there (#1158).
+    // A new address, username, key or password is saved only once it's
+    // finished: Close, Save now or Ctrl/⌘+S. Its save asks "Confirm it's
+    // you" (#366), and on a pause the question took the keyboard
+    // mid-address (#1164) or mid-key (#1167); a key is tried against the
+    // service then too, where a pause tried half of it (#1099). One the
+    // service turned down isn't, as it isn't sent again: the rest saves
+    // on a pause, with the key before. Test connection asks on its own
+    // before it sends a saved key somewhere new (#1158).
     hold: (d, saved) => {
       const next = integrationPayload(d);
       const before = integrationPayload(saved);
       const meta = SERVICE_META[d.type];
       // The user's field by its label on the form.
       const user = meta.credentials === "userPass" ? (meta.usernameLabel ?? "Username") : (meta.keyUserLabel ?? "Key's user");
-      const changed = [next.url !== before.url ? "address" : null, next.username !== before.username ? lowerFirst(user) : null].filter(
-        (w) => w !== null
-      );
-      return changed.length === 0 ? null : `With a new ${changed.join(" and ")}, this saves when you press Save now or Close.`;
+      const changed = [
+        next.url !== before.url ? "address" : null,
+        next.username !== before.username ? lowerFirst(user) : null,
+        // An environment variable's name too, as the save asks all the
+        // same; not a field emptied to keep the stored one.
+        ...SECRET_KEYS.map((k) =>
+          next[k] !== before[k] && next[k] !== SECRET_PLACEHOLDER && !knownRefusal(d.id, k, next) ? secretWord(d.type, k) : null
+        ),
+      ].filter((w) => w !== null);
+      if (changed.length === 0) return null;
+      const what = changed.length === 1 ? changed[0] : `${changed.slice(0, -1).join(", ")} and ${changed.at(-1)}`;
+      return `With a new ${what}, this saves when you press Save now or Close.`;
     },
     save: async (id, d, opts) => {
       let next = integrationPayload(d);
@@ -377,7 +380,8 @@ export default function IntegrationsManager({
               adoptIntegrations((list) => keepNumberedNames(list, list.map((i) => (i.id === id ? asStored(rest) : i))));
             }
             setRefused({ id, field, value: next[field], error, asked: askedOf(next) });
-            throw new Error(refusedLine(d.type, field, false));
+            // What's stored now, for what's held next (#1167's review).
+            throw new PartlySaved(refusedLine(d.type, field, false), { ...d, [field]: before?.[field] ?? "" });
           }
         }
       }
@@ -938,14 +942,21 @@ export default function IntegrationsManager({
               // given the key in between (#651's review).
               refusedHere={turnedDown !== null}
               onAnswer={(error, sent) => {
+                // What it said can start or end a key's hold, as a key
+                // turned down isn't sent again (#1167's review).
+                const recheck = () => {
+                  if (!isNew) editor.update((d) => d);
+                };
                 if (error === null) {
                   setRefused((r) => (r?.id === draft.id ? null : r));
+                  recheck();
                   return false;
                 }
                 const asked = integrationPayload({ ...draft, ...sent });
                 const field = SECRET_KEYS.find((k) => typedIn(asked[k]));
                 if (!field) return false;
                 setRefused({ id: draft.id, field, value: asked[field], error, asked: askedOf(asked) });
+                recheck();
                 // Said by the field only while the field still holds what was
                 // sent: typed over during a slow test, the alert there wouldn't
                 // show, and Test connection says it itself.
