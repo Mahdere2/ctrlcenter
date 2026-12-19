@@ -328,6 +328,11 @@ here.
   "7 stale". Streams and Downloads now count only the services that
   answered, and say how many didn't ("· 1 not answering"), and the ring
   counts a stale service as not answering. (#1136)
+- **A stale integration's card says why**: with a service that stopped
+  answering, its card on the Integrations page said only "Stale" beside
+  its last figures, never that it couldn't be reached. Its first line
+  now says so ("Can't reach · last reading", or that its key was refused,
+  or it isn't working), above the figures from before. (#1138)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat

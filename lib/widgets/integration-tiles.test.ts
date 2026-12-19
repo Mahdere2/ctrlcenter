@@ -249,6 +249,19 @@ describe("members' views", () => {
     at: error ? null : NOW,
   }) as MonitorEntry;
 
+  // #1138: a stale card said only "Stale" beside its last figures.
+  it("says first why an admin's card shows its last reading", () => {
+    const fresh = tileContent(entry("sonarr", SNAPSHOTS.sonarr), NOW, "admin");
+    const stale = tileContent(entry("sonarr", SNAPSHOTS.sonarr, "Couldn't connect"), NOW, "admin");
+    expect(stale.state).toBe("stale");
+    expect(stale.lines).toEqual(["Can’t reach · last reading", ...fresh.lines].slice(0, 3));
+    expect(tileContent(entry("sonarr", SNAPSHOTS.sonarr, "HTTP 401"), NOW, "admin").lines[0]).toBe("Key refused · last reading");
+    // Not for anyone else: no error, nor its kind, reaches them.
+    for (const view of ["member", "public"] as const) {
+      expect(tileContent(entry("sonarr", SNAPSHOTS.sonarr, "Couldn't connect"), NOW, view).lines[0]).not.toMatch(/last reading/);
+    }
+  });
+
   it.each(["plex", "jellyfin", "tautulli"] as const)("%s shows the titles playing, and no one watching them", (type) => {
     const view = JSON.stringify(tileContent(entry(type, SNAPSHOTS[type]), NOW, "member"));
     expect(view).toContain("LEAK-title");

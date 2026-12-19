@@ -1028,6 +1028,15 @@ export function tileContent(entry: MonitorEntry, now: number | null, audience: "
     now: number | null,
     timeZone?: string
   ) => Glance;
-  return { state, ...table(entry.data, now, timeZone) };
+  const glance = table(entry.data, now, timeZone);
+  // Its last reading while a refresh fails: the admin's card said only
+  // "Stale" beside it, never that the service can't be reached (#1138), so
+  // why comes first.
+  if (state === "stale" && audience === "admin" && entry.error !== null) {
+    const trouble = serviceTrouble(entry.error);
+    const why = trouble === "unreachable" ? "Can’t reach" : trouble === "refused" ? "Key refused" : "Not working";
+    return { state, ...glance, lines: [`${why} · last reading`, ...glance.lines].slice(0, 3) };
+  }
+  return { state, ...glance };
 }
 
