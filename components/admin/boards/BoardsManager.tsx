@@ -482,9 +482,10 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                 }
                 className={controlClasses}
               >
-                <option value="public">Everyone</option>
-                <option value="members">Members</option>
+                {/* Narrowest first, as every Who sees it runs (#1173). */}
                 <option value="private">Private</option>
+                <option value="members">Members</option>
+                <option value="public">Everyone</option>
               </select>
             </label>
             {/* A pinned theme is stored by the pack's gallery key, so a

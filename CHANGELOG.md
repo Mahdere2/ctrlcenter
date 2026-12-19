@@ -310,6 +310,10 @@ here.
   from visitors on Everything too. Where the widget is on more than one
   board, its editor now names them: "It's on Kitchen and Everything: who
   sees it changes on both." (#1181)
+- **A board's Who can see it runs the same way as a tile's**: a board
+  offered Everyone, Members, Private, where a tile's Who sees it offers
+  Admins only, Members, Everyone. A board's now lists Private first too,
+  from the fewest people to the most. (#1173)
 - **What's playing reads in full, and the same from Plex and Tautulli**:
   on a media server's tile for members, a long title was cut short before
   the tile was laid out, with room to spare, and on a phone its "…" sat
