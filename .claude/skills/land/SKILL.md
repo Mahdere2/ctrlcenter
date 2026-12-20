@@ -31,7 +31,9 @@ the steps that get dropped at the end of a long, complex task.
    it's pushed.
 4. **Changelog.** Every user-visible change gets an entry under
    `## [Unreleased]` in `CHANGELOG.md`, written for end users, referencing its
-   issues (`(#NN)`) — in the **same commit** as the change. A change to the
+   issues (`(#NN)`) — in the **same commit** as the change. Keep it short:
+   a bold line and a sentence, 50 words at most, and a fix in a line; a fix
+   to something new this week gets none (CLAUDE.md, Changelog). A change to the
    app nobody running it will notice says so instead, in a trailer:
    `Changelog: none (a refactor)`. The commit-msg hook and CI check both
    this and the closing keywords below (#809).

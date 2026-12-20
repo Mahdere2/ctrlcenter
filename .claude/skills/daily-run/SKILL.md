@@ -322,7 +322,10 @@ On a Sunday in America/New_York, start no new work. Instead:
    deletes it.
 2. Compare `## [Unreleased]` in CHANGELOG.md with
    `git log v<last>..develop --oneline` and add what's missing, written
-   for the people running it.
+   for the people running it. Then write its highlights above the first
+   heading: a few sentences naming the three to five changes most people
+   will notice (CLAUDE.md, Changelog). Fold into its feature's entry, or
+   drop, any entry for a fix to something new this week.
    Then read the same list as someone who wants to use each thing: is it in
    the documentation (CLAUDE.md, Documentation), and is what's there still
    true? Pages that show an old screen get new pictures

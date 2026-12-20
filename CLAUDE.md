@@ -260,6 +260,23 @@ Step-by-step recipes for this repo's mistake-prone workflows live in
   (`(#NN)`).
 - Release notes are extracted verbatim from the version's section, so write
   entries for end users, not for developers.
+- **Short, so the notes can be read** (the maintainer, 2026-12-20, after
+  3.8.0's ran to 700 lines). An entry is a bold line saying what changed
+  for the people running it, and a sentence more if it needs one: 50 words
+  at most, about 30 as a rule. How it works, each option and every screen
+  it touches are the Help's and the site's to say. The commit-msg hook and
+  CI refuse a longer entry.
+- **A fix is a line**: what someone saw go wrong, now put right. Leave out
+  what found it, how it was fixed, and what the screen said before, unless
+  those words are how someone would recognise it.
+- **A fix to something new in the same release gets no entry**, nor does a
+  try-out's change to it: `Changelog: none (a fix to the unreleased Media
+  page)`. If it changes what the feature's entry says, edit that entry,
+  still within its 50 words.
+- **The week's notes open with their highlights**: a few sentences above
+  Unreleased's first heading naming the three to five changes most people
+  will notice. The Sunday daily run writes them as it gets the release
+  ready.
 - A commit that changes the app (`app/`, `components/`, `lib/`, `public/`,
   the Dockerfile, Next's config; tests aside) without touching
   `CHANGELOG.md` is refused by the commit-msg hook and by CI (#809). When

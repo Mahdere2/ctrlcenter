@@ -71,7 +71,9 @@ is below.
   imperative: "Fix …", "Add …".
 - **Add a changelog line.** A change people running CtrlCenter will notice gets
   a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md), written for
-  them rather than for developers, with the issue number: `(#123)`. It goes
+  them rather than for developers, with the issue number: `(#123)`. Keep it
+  short: what changed, in 50 words at most (CI checks), such as
+  `- **The clock keeps your time zone after a reload.** (#123)`. It goes
   with the other entries under its heading, with no blank line between. A
   change they won't notice (a refactor, a test) instead says so in the commit
   message, on a line of its own at the end: `Changelog: none (a refactor)`.
