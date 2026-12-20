@@ -269,6 +269,11 @@ Step-by-step recipes for this repo's mistake-prone workflows live in
 - **A fix is a line**: what someone saw go wrong, now put right. Leave out
   what found it, how it was fixed, and what the screen said before, unless
   those words are how someone would recognise it.
+- **Fixes to one thing share an entry**: an audit's or a try-out's
+  findings, or several fixes to one page, are one entry naming them in
+  a list ("**The kiosk keeps its layout**: favorites' dots stay on screen,
+  panels start level, …"), still within its 50 words. Rewritten this way,
+  3.7.1's 1,016 lines and 197 entries were 109 lines and 100 entries.
 - **A fix to something new in the same release gets no entry**, nor does a
   try-out's change to it: `Changelog: none (a fix to the unreleased Media
   page)`. If it changes what the feature's entry says, edit that entry,
