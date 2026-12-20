@@ -12,6 +12,8 @@ here.
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-20
+
 ### Added
 
 - **The calendar page is worth opening, with a calendar or without.** It
@@ -7887,7 +7889,8 @@ Initial release.
 - Vitest test suite covering config read/write and merge semantics, schema
   validation, authentication, and login rate limiting.
 
-[Unreleased]: https://github.com/boostctrl/ctrlcenter/compare/v3.7.1...HEAD
+[Unreleased]: https://github.com/boostctrl/ctrlcenter/compare/v3.8.0...HEAD
+[3.8.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.7.1...v3.8.0
 [3.7.1]: https://github.com/boostctrl/ctrlcenter/compare/v3.7.0...v3.7.1
 [3.7.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/boostctrl/ctrlcenter/compare/v3.5.1...v3.6.0
