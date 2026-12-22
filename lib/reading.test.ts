@@ -63,16 +63,6 @@ describe("readingItems (#841)", () => {
     expect("picture" in items[0]).toBe(false);
   });
 
-  it("leaves out the pictures of a card kept off them (#1147)", () => {
-    const { items } = readingItems(
-      [card("rel", "Releases", feed("R", [{ title: "r1", url: "https://r/1", publishedAt: 7 * H, image: "https://img/r1.png" }]))],
-      () => null,
-      NOW
-    );
-    expect(items[0].title).toBe("r1");
-    expect("picture" in items[0]).toBe(false);
-  });
-
   it("says which cards couldn't be read or are late, and gives a chip only to a feed with a story", () => {
     const { feeds, notes } = readingItems(
       [

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readPublicConfig } from "@/lib/api-auth";
-import { readingFeeds } from "@/lib/nav";
+import { activeFeeds } from "@/lib/nav";
 import { feedUrls } from "@/lib/schema";
 import { fetchFeeds } from "@/lib/feed";
 import { feedPicture, pictureId } from "@/lib/feed-picture";
@@ -12,14 +12,12 @@ import { READING_PER_FEED } from "@/lib/reading";
 // page decides), and the picture one of its stories', from the feed the
 // server already reads; lib/feed-picture.ts holds the fetch to public
 // addresses and raster pictures. Anything else answers as missing, so a
-// feed on a private board says nothing of itself to a visitor. A card kept
-// off Reading, or off its pictures (#1147), has none to give: its pictures'
-// addresses are never fetched.
+// feed on a private board says nothing of itself to a visitor.
 export async function GET(request: NextRequest) {
   const { config, viewer } = await readPublicConfig(request);
   const params = request.nextUrl.searchParams;
   const missing = () => NextResponse.json({ error: "Not found" }, { status: 404 });
-  const widget = readingFeeds(config, viewer).find((w) => w.id === params.get("feed") && w.reading === "shown");
+  const widget = activeFeeds(config, viewer).find((w) => w.id === params.get("feed"));
   const id = params.get("p") ?? "";
   if (!widget || !/^[\w-]{1,64}$/.test(id)) return missing();
   const urls = feedUrls(widget);

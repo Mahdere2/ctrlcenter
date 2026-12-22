@@ -107,13 +107,6 @@ export function activeFeeds(source: NavSource, viewer: Viewing | null): Instance
   return source.widgets.filter((w): w is InstanceOf<"feed"> => w.type === "feed" && shown.has(w.id) && feedUrls(w).length > 0);
 }
 
-// The feed cards of those on the Reading page (#1147): all but the ones an
-// admin kept off it. Its menu entry, its stories and its pictures' route
-// go by this.
-export function readingFeeds(source: NavSource, viewer: Viewing | null): InstanceOf<"feed">[] {
-  return activeFeeds(source, viewer).filter((w) => w.reading !== "hidden");
-}
-
 // The countdown widgets this visitor is shown, by the same rule: their
 // dates are on the calendar page too (#839).
 export function activeCountdowns(source: NavSource, viewer: Viewing | null): InstanceOf<"countdown">[] {
@@ -166,7 +159,7 @@ export function navPages(source: NavSource, viewer: Viewing | null, start: strin
     // each date's sun, moon and weather, and the site's own dates.
     calendar: true,
     media: canSeeMedia(source.settings.media, viewer),
-    reading: readingFeeds(source, viewer).length > 0,
+    reading: activeFeeds(source, viewer).length > 0,
     member: isMember(viewer),
     visitor: viewer === null,
     admin: viewer?.isAdmin === true,
