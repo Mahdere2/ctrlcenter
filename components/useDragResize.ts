@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useUndoGesture } from "./useUndoHistory";
 import {
   GRID_COLUMNS,
@@ -147,13 +148,9 @@ export function useDragResize({
     const stride = (gridRect.width - (GRID_COLUMNS - 1) * colGap) / GRID_COLUMNS + colGap || 1;
     const startColumn = clamp(Math.round((frame.getBoundingClientRect().left - gridRect.left) / stride), 0, GRID_COLUMNS - 1);
     const natural = naturalHeight(preview);
-    // Growing a card can move the ones after it, so a height that was level
-    // with one is looked at again once the board has settled: gone, it's let
-    // go of for this drag.
+    // The heights it would end level at, and those let go of for this drag.
     let level = levelHeights(frame);
     const gone = new Set<number>();
-    let last: PointerEvent | null = null;
-    let settling = 0;
     // From what's on screen, so the edge stays under the pointer: a 48px
     // greeting taken from the least height ran 32px ahead of it.
     const startHeight = height ?? natural;
@@ -165,33 +162,28 @@ export function useDragResize({
     let curSpan = span;
     let curHeight = height;
 
-    const settle = () => {
+    // The size for the pointer's place, on the board as that size leaves it.
+    // A card grown or widened moves the ones after it, so one it was level
+    // with can be gone: then that height's let go of, and it's sized again.
+    const size = (ev: PointerEvent, tries = 8) => {
+      const nextSpan = kind === "height" ? curSpan : clamp(span + Math.round((signX * (ev.clientX - startX)) / stride), 1, GRID_COLUMNS);
+      const nextHeight = kind === "width" ? curHeight : snapHeight(startHeight + signY * (ev.clientY - startY), natural, level);
+      if (nextSpan === curSpan && nextHeight === curHeight) return;
+      // Drawn and laid out at once (useGridLayout), to be measured.
+      flushSync(() => {
+        if (nextSpan !== curSpan) onSpan(nextSpan);
+        if (nextHeight !== curHeight) onHeight(nextHeight);
+      });
+      [curSpan, curHeight] = [nextSpan, nextHeight];
+      if (kind === "width") return;
       const now = levelHeights(frame);
       const was = curHeight;
       if (was !== undefined && level.includes(was) && !now.some((h) => Math.abs(h - was) <= 1)) gone.add(was);
       level = now.filter((h) => !gone.has(h));
-      if (last) move(last);
+      if (tries > 0) size(ev, tries - 1);
     };
     const move = (ev: PointerEvent) => {
-      last = ev;
-      if (kind !== "height") {
-        const next = clamp(span + Math.round((signX * (ev.clientX - startX)) / stride), 1, GRID_COLUMNS);
-        if (next !== curSpan) {
-          curSpan = next;
-          onSpan(next);
-        }
-      }
-      if (kind !== "width") {
-        const next = snapHeight(startHeight + signY * (ev.clientY - startY), natural, level);
-        if (next !== curHeight) {
-          curHeight = next;
-          onHeight(next);
-          // The board is laid out in a frame of its own after this one draws
-          // (useGridLayout).
-          cancelAnimationFrame(settling);
-          settling = requestAnimationFrame(() => (settling = requestAnimationFrame(() => (settling = requestAnimationFrame(settle)))));
-        }
-      }
+      size(ev);
       const levelAt =
         kind !== "width" && curHeight !== undefined && level.includes(curHeight) ? frame.getBoundingClientRect().top + curHeight : undefined;
       setDrag({ kind, span: curSpan, height: curHeight, levelAt, x: ev.clientX, y: ev.clientY, startColumn, grid: gridBox });
@@ -207,7 +199,6 @@ export function useDragResize({
     };
     const up = () => {
       if (endRef.current === up) endRef.current = null;
-      cancelAnimationFrame(settling);
       window.removeEventListener("keydown", key, true);
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);

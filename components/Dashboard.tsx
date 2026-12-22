@@ -39,6 +39,7 @@ import { createWidget } from "./admin/settingsApi";
 const WidgetPanel = dynamic(() => import("./WidgetPanel"), { ssr: false });
 import { useGridLayout } from "./useGridLayout";
 import { prepackScript } from "./packGrid";
+import { useAnnouncer } from "./useAnnouncer";
 import { useLayoutEditor } from "./useLayoutEditor";
 import { UndoGestureContext } from "./useUndoHistory";
 import { emptyReason as widgetEmptyReason, widgetDef } from "@/lib/widgets/defs";
@@ -204,8 +205,10 @@ export default function Dashboard({
     setEditing,
     gridRef,
     // What an Undo or Redo did, said as a move or a resize is (#1209).
-    onHistory: (kind, before, after) =>
-      announce(`${kind === "undo" ? "Undid" : "Redid"}: ${describeChange(before, after, labelFor, (w) => !w.hidden && !emptyIds.has(w.id))}`),
+    onHistory: (kind, before, after) => {
+      hush();
+      announce(`${kind === "undo" ? "Undid" : "Redid"}: ${describeChange(before, after, labelFor, (w) => !w.hidden && !emptyIds.has(w.id))}`);
+    },
   });
   // Moving cards by dragging them (#312): nothing changes until the drop.
   const pointer = usePointerReorder({
@@ -480,22 +483,21 @@ export default function Dashboard({
 
   // The editor's live region (#313): moves, resizes and selection, said out
   // loud. A repeat of the same words still re-announces (the key changes).
-  const [announcement, setAnnouncement] = useState({ text: "", n: 0 });
-  const announce = (text: string) => setAnnouncement((a) => ({ text, n: a.n + 1 }));
+  const { said: announcement, say, announce, hush, clear: clearAnnouncement } = useAnnouncer();
   // Leaving the editor is said (#796): a second Escape left it without a
   // word.
   const [wasEditing, setWasEditing] = useState(editing);
   if (wasEditing !== editing) {
     setWasEditing(editing);
-    if (!editing) announce("Left the layout editor.");
+    if (!editing) say("Left the layout editor.");
   }
   // Said, then gone (#1087): it stayed at the end of the board until the
   // page reloaded, for a screen reader reading down the page to come upon.
   useEffect(() => {
     if (editing || !announcement.text) return;
-    const timer = setTimeout(() => setAnnouncement((a) => ({ ...a, text: "" })), ANNOUNCED_MS);
+    const timer = setTimeout(clearAnnouncement, ANNOUNCED_MS);
     return () => clearTimeout(timer);
-  }, [editing, announcement]);
+  }, [editing, announcement, clearAnnouncement]);
   // Where the keyboard goes as the editor opens and closes (#794): the menu
   // item that opened it went with the menu, and Done and Escape went with
   // the editor, so the focus fell to the page with no ring anywhere. Opened,
@@ -879,6 +881,7 @@ export default function Dashboard({
             Selected. Arrow keys move it, Shift with the arrow keys resizes it,
             and Escape deselects it. Its controls follow.
           </p>
+          <p id="layout-selected-sizeless-help">Selected. Arrow keys move it, and Escape deselects it. Its controls follow.</p>
         </div>
       )}
       {/* The editor's live region (#313), there after it closes too, to say

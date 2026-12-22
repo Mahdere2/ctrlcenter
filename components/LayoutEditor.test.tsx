@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { describe, it, expect, vi } from "vitest";
-import { act, cleanup, render, screen, fireEvent, within } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConfirmProvider } from "./admin/Confirm";
 import { EditToolbar, SELECTION_SLOT_ID, WidgetFrame, cardAcross } from "./LayoutEditor";
@@ -200,6 +200,7 @@ describe("WidgetFrame", () => {
     cleanup();
     const { props, card } = frame({ selected: true, sizedOnPhones: false });
     expect(offered()).toEqual([false, false]);
+    expect(card.getAttribute("aria-describedby")).toBe("layout-selected-sizeless-help");
     fireEvent.keyDown(card, { key: "ArrowDown", shiftKey: true });
     expect(props.onHeight).not.toHaveBeenCalled();
     cleanup();
@@ -298,17 +299,14 @@ describe("WidgetFrame", () => {
     expect(props.onAnnounce).toHaveBeenLastCalledWith("Notes height automatic");
   });
 
-  // Once it's let go: held down, it said eighteen sizes in a second and a half.
+  // Said once it stops, by what it's of (useAnnouncer): held down, it said
+  // eighteen sizes in a second and a half.
   it("says the size a button makes it, once it stops", () => {
-    vi.useFakeTimers();
     const { props } = frame({ selected: true, widget: { id: "notes-1", type: "notes", span: 8, hidden: false, height: 300 } });
     fireEvent.click(screen.getByRole("button", { name: "Half" }));
-    act(() => vi.advanceTimersByTime(100));
+    expect(props.onAnnounce).toHaveBeenLastCalledWith("Notes width 12 of 24 columns", "width:notes-1");
     fireEvent.click(screen.getByRole("button", { name: "Taller Notes" }));
-    expect(props.onAnnounce).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(1000));
-    expect(props.onAnnounce).toHaveBeenCalledExactlyOnceWith("Notes height 320 pixels");
-    vi.useRealTimers();
+    expect(props.onAnnounce).toHaveBeenLastCalledWith("Notes height 320 pixels", "height:notes-1");
   });
 
   // Auto goes away once pressed, and the least height switches Shorter off:

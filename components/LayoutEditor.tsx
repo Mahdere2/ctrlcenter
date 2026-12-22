@@ -51,9 +51,6 @@ import { useUndoGesture } from "./useUndoHistory";
 const stepBtn =
   "px-2 py-1 text-ink-60 transition-colors select-none touch-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-30 pointer-coarse:px-3 pointer-coarse:py-2.5 max-lg:pointer-coarse:py-3.5";
 
-// How long after a button's last step its new size is said.
-const SAY_AFTER_MS = 400;
-
 // Press-and-hold auto-repeat for a stepper button (#102): a click steps once
 // as before; holding the button repeats the step after a short delay, so
 // touch and keyboard users aren't stuck clicking 16 times to walk a span
@@ -240,7 +237,14 @@ const SIDE_META: Record<SpaceSide, { arrow: string; name: string }> = {
 // (#100).
 function MoreMenu({ children, up = false }: { children: ReactNode; up?: boolean }) {
   const ref = useRef<HTMLDetailsElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  // Upwards there's as much room as there is over the editor's bar, which on
+  // a phone held sideways is less than the menu's height: it scrolls.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (open && up && menu) menu.style.maxHeight = `${Math.max(96, menu.getBoundingClientRect().bottom - 8)}px`;
+  });
   useEffect(() => {
     if (!open) return;
     const close = () => {
@@ -272,8 +276,9 @@ function MoreMenu({ children, up = false }: { children: ReactNode; up?: boolean 
         More
       </summary>
       <div
+        ref={menuRef}
         className={`absolute z-10 flex w-56 flex-col gap-3 rounded-xl border border-fg/10 bg-[var(--background)] p-3 shadow-lg ${
-          up ? "right-3 bottom-full mb-1" : "top-full right-0 mt-1"
+          up ? "right-3 bottom-full mb-1 overflow-y-auto overscroll-contain" : "top-full right-0 mt-1"
         }`}
       >
         {children}
@@ -405,8 +410,9 @@ export function WidgetFrame({
   sizedOnPhones?: boolean;
   selected: boolean;
   onSelect: (key: string) => void;
-  // Say something through the editor's live region.
-  onAnnounce: (message: string) => void;
+  // Say something through the editor's live region: now, or with what it's
+  // of, once that has stopped changing (useAnnouncer).
+  onAnnounce: (message: string, of?: string) => void;
   onMove: (from: number, to: number) => void;
   onSpan: (key: string, span: number) => void;
   onCards: (key: string, cards: number | undefined) => void;
@@ -453,29 +459,22 @@ export function WidgetFrame({
   });
 
   const clampSpan = (n: number) => Math.min(GRID_COLUMNS, Math.max(1, n));
-  // What a button did, said once it's let go: one held down steps some ten
-  // times a second.
-  const saying = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(saying.current), []);
-  const saySoon = (text: string) => {
-    clearTimeout(saying.current);
-    saying.current = setTimeout(() => onAnnounce(text), SAY_AFTER_MS);
-  };
   type Say = (text: string) => void;
-  const spanTo = (n: number, say: Say = saySoon) => {
+  const sayHeight: Say = (text) => onAnnounce(text, `height:${key}`);
+  const spanTo = (n: number, say: Say = (text) => onAnnounce(text, `width:${key}`)) => {
     const next = clampSpan(n);
     if (next === widget.span) return;
     onSpan(key, next);
     say(`${label} width ${next} of ${GRID_COLUMNS} columns`);
   };
-  const autoHeight = (say: Say = saySoon) => {
+  const autoHeight = (say: Say = sayHeight) => {
     onHeight(key, undefined);
     say(`${label} height automatic`);
   };
   // One step taller or shorter, from "Auto" by what's on screen, stopping
   // level with a card beside it (#1211). Below the least height that can be
   // set is a shorter card's own, automatic; past the range's ends, nothing.
-  const heightBy = (dir: 1 | -1, say: Say = saySoon) => {
+  const heightBy = (dir: 1 | -1, say: Say = sayHeight) => {
     const frame = frameRef.current;
     const preview = previewRef.current;
     const from = widget.height ?? preview?.getBoundingClientRect().height ?? DEFAULT_WIDGET_HEIGHT;
@@ -685,7 +684,7 @@ export function WidgetFrame({
       role="group"
       aria-label={label}
       aria-roledescription="widget"
-      aria-describedby={`${yours ? "layout-yours-help " : ""}${selected ? "layout-selected-help" : "layout-card-help"}`}
+      aria-describedby={`${yours ? "layout-yours-help " : ""}${selected ? (sizes ? "layout-selected-help" : "layout-selected-sizeless-help") : "layout-card-help"}`}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerDown={onGrab}
@@ -988,8 +987,9 @@ function FrameToolbar({
     held.current = ref.current.getBoundingClientRect();
     const letGo = (e: Event) => {
       const inside = e.target instanceof Node && ref.current?.contains(e.target);
-      // A finger leaves the bar with every tap; a mouse, when it goes.
-      if (e.type === "pointerleave" ? (e as PointerEvent).pointerType !== "mouse" : e.type === "pointerdown" && inside) return;
+      // A finger leaves the bar with every tap, and drifts on a button it
+      // holds; a mouse, when it goes.
+      if (e.type === "pointerleave" ? (e as PointerEvent).pointerType !== "mouse" : (e.type === "pointerdown" || e.type === "touchmove") && inside) return;
       off();
       place();
     };
