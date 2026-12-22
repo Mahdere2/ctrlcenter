@@ -4,7 +4,7 @@ import type { PublicConfig } from "@/lib/api-auth";
 import { fetchFeeds } from "@/lib/feed";
 import { pictureId } from "@/lib/feed-picture";
 import { hostOf } from "@/lib/log";
-import { activeFeeds } from "@/lib/nav";
+import { readingFeeds } from "@/lib/nav";
 import { feedUrls } from "@/lib/schema";
 import { READING_PER_FEED, READING_WAIT_MS, readingItems, type ReadingSource } from "@/lib/reading";
 import { within } from "@/lib/widgets/load";
@@ -13,11 +13,12 @@ import ReadingList from "@/components/reading/ReadingList";
 // The reading page (#841), beside /weather and /calendar: every feed widget
 // shown on a board this visitor can open, their stories together, newest
 // first. A feed on a board closed to them is never read for them, and its
-// stories and pictures never reach the page. `bar` is the site bar, or
+// stories and pictures never reach the page; nor does a card an admin kept
+// off it, or its pictures when they kept those off (#1147). `bar` is the site bar, or
 // View as's (#948) with `pub` read as the member.
 export default async function ReadingPage({ pub, bar }: { pub: PublicConfig; bar: ReactNode }) {
   const { config, viewer } = pub;
-  const widgets = activeFeeds(config, viewer);
+  const widgets = readingFeeds(config, viewer);
   const sources = await Promise.all(
     widgets.map(async (w): Promise<ReadingSource> => {
       const urls = feedUrls(w);
@@ -35,7 +36,12 @@ export default async function ReadingPage({ pub, bar }: { pub: PublicConfig; bar
     })
   );
   const now = new Date().getTime();
-  const reading = readingItems(sources, (widget, image) => `/api/feed/picture?feed=${encodeURIComponent(widget)}&p=${pictureId(image)}`, now);
+  const plain = new Set(widgets.filter((w) => w.reading === "noPictures").map((w) => w.id));
+  const reading = readingItems(
+    sources,
+    (widget, image) => (plain.has(widget) ? null : `/api/feed/picture?feed=${encodeURIComponent(widget)}&p=${pictureId(image)}`),
+    now
+  );
 
   return (
     <>

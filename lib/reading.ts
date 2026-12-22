@@ -82,8 +82,8 @@ export function readingKey(item: { url: string; title: string; publishedAt: numb
 // it in its own list, so it stays beside its neighbours, and a list with no
 // dates sinks below every dated story. A story two feeds carry (by its key)
 // is listed once, with both. `picture` gives this server's address for a
-// story's picture.
-export function readingItems(sources: ReadingSource[], picture: (widget: string, image: string) => string, now: number): Reading {
+// story's picture, or null for a card kept off Reading's pictures (#1147).
+export function readingItems(sources: ReadingSource[], picture: (widget: string, image: string) => string | null, now: number): Reading {
   const feeds: (ReadingFeed & { other: string })[] = [];
   const byAddress = new Map<string, string>();
   const notes: string[] = [];
@@ -150,6 +150,7 @@ export function readingItems(sources: ReadingSource[], picture: (widget: string,
         for (const f of from) if (!seen.feeds.includes(f)) seen.feeds.push(f);
         continue;
       }
+      const src = i.image ? picture(id, i.image) : null;
       const item: ReadingItem = {
         key,
         title: i.title,
@@ -159,7 +160,7 @@ export function readingItems(sources: ReadingSource[], picture: (widget: string,
         when: inherited === Number.NEGATIVE_INFINITY ? null : inherited,
         ...(i.summary ? { summary: i.summary } : {}),
         feeds: from,
-        ...(i.image ? { picture: picture(id, i.image) } : {}),
+        ...(src ? { picture: src } : {}),
       };
       byKey.set(key, item);
       ranked.push({ item, effective: inherited, order: order++ });
