@@ -6,6 +6,27 @@ import type { WidgetType } from "@/lib/layout";
 import { A, P } from "./ui";
 
 export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: ReactNode }>> = {
+  headerCard: {
+    title: "Header card and clock",
+    body: (
+      <>
+        <P>
+          The <strong>header card</strong> has the weather now, the date and
+          the clock, and a line on how your apps are. Its settings can leave
+          the date and clock out. The <strong>clock</strong> is a card of
+          its own with the date and the time. On either, and on world clocks,
+          turn off <strong>Seconds</strong> for the hour and the minute alone.
+        </P>
+        <P>
+          Whether a time reads 9:00 PM or 21:00 isn&apos;t a card&apos;s to
+          say: <strong>Clock</strong>, on <strong>Admin → General</strong>{" "}
+          under Site, sets it everywhere at once, a kiosk&apos;s{" "}
+          <strong>Ambient view</strong> and the alerts you&apos;re sent
+          included, and anyone can choose the other in Preferences.
+        </P>
+      </>
+    ),
+  },
   weather: {
     title: "Weather card",
     body: (

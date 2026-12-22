@@ -314,6 +314,7 @@ export default async function RootLayout({
           first={first}
           defaults={{
             timezone: settings.timezone || "UTC",
+            timeFormat: settings.timeFormat,
             latitude: weather.latitude,
             longitude: weather.longitude,
             place: weatherPlace(weather),

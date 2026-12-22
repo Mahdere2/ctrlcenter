@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 import TimeWeather from "./TimeWeather";
 
 // The header card's place (#642): the weather's location, whole and once,
@@ -7,11 +7,12 @@ import TimeWeather from "./TimeWeather";
 vi.mock("./usePolling", () => ({ usePolling: () => {} }));
 const place = vi.hoisted(() => {
   const chicago = { latitude: 41.88, longitude: -87.63, label: "Chicago, Illinois, US" } as { latitude: number; longitude: number; label?: string; guessed?: boolean };
-  return { chicago, value: chicago, units: "imperial" };
+  return { chicago, value: chicago, units: "imperial", timeFormat: "12h" };
 });
 vi.mock("./PrefsProvider", () => ({
   useLocalePrefs: () => ({
     timezone: "America/Chicago",
+    timeFormat: place.timeFormat,
     units: place.units,
     siteUnits: "imperial",
     location: place.value,
@@ -86,5 +87,34 @@ describe("TimeWeather's units", () => {
     }
     const { container } = render(<TimeWeather initialDate="Wed, Dec 2" weatherEnabled initial={{ ...weather, temperature: 54 }} />);
     expect(container.textContent).toContain("54°F");
+  });
+});
+
+describe("TimeWeather's clock (#1225)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    place.timeFormat = "12h";
+  });
+  const clock = (props: { seconds?: boolean }) => {
+    vi.useFakeTimers({ now: new Date("2026-12-02T21:05:58Z") });
+    const { container } = render(<TimeWeather initialDate="Wed, Dec 2" weatherEnabled={false} initial={null} {...props} />);
+    act(() => vi.advanceTimersByTime(0));
+    return () => container.textContent;
+  };
+
+  it("counts the seconds, and is as the reader has it", () => {
+    const text = clock({});
+    expect(text()).toContain("3:05:58 PM");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(text()).toContain("3:05:59 PM");
+  });
+
+  it("is the hour and the minute with the seconds off, turning on the minute", () => {
+    place.timeFormat = "24h";
+    const text = clock({ seconds: false });
+    expect(text()).toContain("15:05");
+    expect(text()).not.toContain("15:05:");
+    act(() => vi.advanceTimersByTime(2_100));
+    expect(text()).toContain("15:06");
   });
 });

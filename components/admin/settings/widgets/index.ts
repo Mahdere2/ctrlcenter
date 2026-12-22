@@ -17,6 +17,7 @@ import CalendarSettings from "./CalendarSettings";
 import FeedSettings from "./FeedSettings";
 import NotesSettings from "./NotesSettings";
 import CountdownSettings from "./CountdownSettings";
+import { ClockSettings, HeaderCardSettings } from "./ClockSettings";
 import WorldClocksSettings from "./WorldClocksSettings";
 import SystemStatsSettings from "./SystemStatsSettings";
 import AppsSettings from "./AppsSettings";
@@ -87,6 +88,18 @@ export const INSTANCE_GROUPS: InstanceGroup[] = [
     title: "Bookmarks",
     intro: "Your bookmarks under their groups: every group, or just one per card.",
     Editor: BookmarksSettings,
+  }),
+  group({
+    type: "headerCard",
+    title: "Header card",
+    intro: "The weather now, the date and the clock, and a line on how your apps are.",
+    Editor: HeaderCardSettings,
+  }),
+  group({
+    type: "clock",
+    title: "Clocks",
+    intro: "The date and the time, on a card of their own.",
+    Editor: ClockSettings,
   }),
   group({
     type: "calendar",

@@ -58,7 +58,7 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
   const incidents = useActiveIncidents();
   const { uptime, failed } = useUptime(range);
   const now = useNow(60_000);
-  const { timezone, zoneTag } = useViewerZone();
+  const { timezone, zoneTag, timeFormat } = useViewerZone();
   const listed = outagesFirst(apps, statuses ?? new Map()).slice(0, STATUS_LISTED);
   const more = apps.length - listed.length;
   const history = new Map(uptime?.apps.map((a) => [a.id, a]));
@@ -72,7 +72,7 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
     return from !== null && from - (now - windowMs) > windowMs * 0.05 ? from : null;
   };
   const sinceWords = (at: number): string =>
-    formatSince(at, timezone, daysBetween(now, at, timezone) === 0 ? "h1" : "d1", zoneTag).replace(/\s/g, "\u00a0");
+    formatSince(at, timezone, daysBetween(now, at, timezone) === 0 ? "h1" : "d1", zoneTag, timeFormat).replace(/\s/g, "\u00a0");
   const shorts = listed.map((a) => shortOf(a.id)).filter((at) => at !== null);
   const first = Math.min(...shorts);
   const allSince = listed.length > 1 && shorts.length === listed.length && shorts.every((at) => at - first < TOGETHER_MS || sinceWords(at) === sinceWords(first)) ? sinceWords(first) : null;

@@ -131,20 +131,21 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
     ),
 
   headerCard: (widget, { data }) => {
-    const showClock = instanceOf("headerCard", widget, data)?.showClock ?? true;
+    const { showClock = true, seconds = true } = instanceOf("headerCard", widget, data) ?? {};
     return showClock || data.weatherEnabled || data.statusEnabled ? (
       <HeaderCardWidget
         initialDate={data.initialDate}
         initialWeather={data.initialWeather}
         weatherEnabled={data.weatherEnabled}
         showClock={showClock}
+        seconds={seconds}
         statusEnabled={data.statusEnabled}
         apps={data.apps}
       />
     ) : null;
   },
 
-  clock: (_, { data }) => <ClockWidget initialDate={data.initialDate} showClock />,
+  clock: (widget, { data }) => <ClockWidget initialDate={data.initialDate} seconds={instanceOf("clock", widget, data)?.seconds ?? true} />,
 
   weather: (widget, { data }) => {
     const { show = "now", hours = 6, days = 5 } = instanceOf("weather", widget, data) ?? {};
@@ -202,6 +203,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
       <WorldClocksWidget
         title={w.title}
         items={w.items}
+        seconds={w.seconds}
         initialNow={data.initialNow}
         showTitle={!widget.hideLabel}
       />

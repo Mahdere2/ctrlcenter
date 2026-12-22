@@ -46,7 +46,6 @@ import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, statusShows, vis
 const MEDIA_PAGES = "A wide card is a row of posters and a narrow one a list. Who sees it and what feeds it are the Media page's, on General.";
 // What a widget with no settings of its own says in their place.
 const NOTHING: Partial<Record<WidgetType, string>> = {
-  clock: "The clock follows each visitor's own time zone and format.",
   mediaAdded: MEDIA_PAGES,
   mediaEpisodes: MEDIA_PAGES,
   mediaFilms: MEDIA_PAGES,
@@ -281,7 +280,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
           {
             id: "settings",
             label: "Settings",
-            summary: group ? "What it shows" : w.type === "headerCard" ? "Clock" : "Nothing to set up",
+            summary: group ? "What it shows" : "Nothing to set up",
             content: group ? (
               <>
                 <Hint>{group.intro}</Hint>
@@ -307,16 +306,6 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                   integrations={integrationOptions}
                   boards={shownElsewhere(w.id, boards, "")}
                 />
-              </>
-            ) : w.type === "headerCard" ? (
-              <>
-                <ToggleRow
-                  label="Date & clock"
-                  hint="Beside the weather and the status summary in this card."
-                  checked={w.showClock}
-                  onChange={(showClock) => patch({ showClock } as InstancePatch<WidgetInstance>)}
-                />
-                <Hint>The weather follows the site&apos;s location, on General; the status summary follows the status checks.</Hint>
               </>
             ) : (
               <p className="text-sm text-ink-70">

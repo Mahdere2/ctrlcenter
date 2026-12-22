@@ -1,5 +1,6 @@
 // The whole `settings` section: stored shape and the admin PUT input.
 import { z } from "zod";
+import { TIME_FORMATS } from "../datetime";
 import { STATUS_RANGE_KEYS } from "../status";
 import { lenientArray } from "./shared";
 import { mergeRules, secretFields } from "./meta";
@@ -41,6 +42,9 @@ export const settingsSchema = z.object({
   title: z.string().default("Home"),
   favicon: z.string().default(""),
   timezone: z.string().default("UTC"),
+  // How times are written (#1225), here and in what's sent; each visitor
+  // can choose their own.
+  timeFormat: z.enum(TIME_FORMATS).default("12h"),
   // Where people open the site (#539), e.g. https://home.example.com: what
   // an alert links to when it's about something on a board. The server
   // can't tell it from a background check, and a request's Host header is
@@ -129,6 +133,7 @@ export const settingsInputSchema = z.object({
   title: z.string().optional(),
   favicon: z.string().optional(),
   timezone: z.string().optional(),
+  timeFormat: z.enum(TIME_FORMATS).optional(),
   siteUrl: z
     .string()
     .trim()

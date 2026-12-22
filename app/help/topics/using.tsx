@@ -356,6 +356,13 @@ export function YourSettings() {
             below, in another time zone than this one, offers its own.
           </li>
           <li>
+            <strong>Clock.</strong> 12-hour (9:00 PM) or 24-hour (21:00),
+            for the times you&apos;re shown; a field you type one into follows
+            your browser. <em>As the site</em>, where it starts, follows
+            what the admin set. Signed in, the alerts you&apos;re emailed
+            follow it too.
+          </li>
+          <li>
             <strong>Weather location and units.</strong> Search a city or
             tap <em>Use my location</em>, and switch between °F and °C (when the
             admin has weather on). On a first visit your browser asks

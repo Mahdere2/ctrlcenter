@@ -98,8 +98,9 @@ describe("the theme gallery", () => {
     const scheduled = settingsSchema.parse({ theme: { mode: "dark" }, themeSchedule: { enabled: true, mode: "fixed" }, visitorTheming: "none" });
     expect(siteLookLine(scheduled, null)).toEqual([
       "Site default: a custom look, dark mode",
-      "Day and night: 07:00 and 19:00",
+      "Day and night: 7:00 AM and 7:00 PM",
       "Visitors can change: nothing",
     ]);
+    expect(siteLookLine(scheduled, null, "24h")[1]).toBe("Day and night: 07:00 and 19:00");
   });
 });

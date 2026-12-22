@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
     outages,
     announcements: settings.statusAnnouncements,
     announcementsUpdated: await configMtime(),
+    timeFormat: settings.timeFormat,
   });
   return new Response(body, {
     headers: {

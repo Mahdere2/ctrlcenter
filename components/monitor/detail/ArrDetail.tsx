@@ -86,7 +86,7 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
   const now = mounted ? clockNow : null;
   // Days and times are the viewer's, named where that isn't the site's
   // zone (#752).
-  const { timezone, zoneTag } = useViewerZone();
+  const { timezone, zoneTag, timeFormat } = useViewerZone();
 
   // The total and its grabbed and imported over the same seven days (#702).
   const week = arrWeek(data, now, timezone);
@@ -118,7 +118,7 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
   // Sonarr's calendar carries air times; Radarr's release dates are days.
   const when = (at: number | null) =>
     at === null || now === null ? "" : kind === "sonarr"
-        ? `${dayName(at, now, timezone)} · ${clock(at, timezone, zoneTag)}`
+        ? `${dayName(at, now, timezone)} · ${clock(at, timezone, zoneTag, timeFormat)}`
         : dayName(at, now, timezone);
 
   return (

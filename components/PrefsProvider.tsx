@@ -25,7 +25,7 @@ import {
   type Units,
   type VisitorPrefs,
 } from "@/lib/prefs";
-import { isValidTimeZone, localZone, zoneTag } from "@/lib/datetime";
+import { isValidTimeZone, localZone, zoneTag, type TimeFormat } from "@/lib/datetime";
 import type { Mode, Theme } from "./prefs/themeApply";
 import { useLocationDetect } from "./prefs/useLocationDetect";
 import { useLook, type DefaultTheme, type LookValue } from "./prefs/useLook";
@@ -78,6 +78,11 @@ export type LocaleValue = {
   // The name put beside a time shown in `timezone` where that isn't the
   // site's ("Berlin"), else "" (#747): see withZone in lib/datetime.
   zoneTag: string;
+  // How times are written (#1225): the visitor's choice, else the site's.
+  timeFormat: TimeFormat;
+  // The one chosen here, "" while it's the site's.
+  chosenTimeFormat: TimeFormat | "";
+  siteTimeFormat: TimeFormat;
   units: Units;
   location: EffectiveLocation;
   detecting: boolean;
@@ -90,6 +95,8 @@ export type LocaleValue = {
   // one, which is greeted without a name.
   accountName: string;
   setTimezone: (tz: string) => void;
+  // "" goes back to the site's.
+  setTimeFormat: (format: TimeFormat | "") => void;
   setUnits: (units: Units) => void;
   setGreetingName: (name: string) => void;
   useMyLocation: () => void;
@@ -187,12 +194,13 @@ function useRequired<T>(ctx: Context<T | null>, name: string): T {
 }
 
 export const useLocalePrefs = (): LocaleValue => useRequired(LocaleContext, "useLocalePrefs");
-// The viewer's zone and the name put beside a time in it (#752), for the
+// The viewer's zone, the name put beside a time in it (#752) and how one is
+// written (#1225), for the
 // integration pages' kit, which also renders on its own in tests: there,
 // outside the provider, it is this runtime's zone, unnamed.
-export function useViewerZone(): { timezone: string; zoneTag: string } {
+export function useViewerZone(): Pick<LocaleValue, "timezone" | "zoneTag" | "timeFormat"> {
   const locale = useContext(LocaleContext);
-  return locale ? { timezone: locale.timezone, zoneTag: locale.zoneTag } : { timezone: localZone(), zoneTag: "" };
+  return locale ? { timezone: locale.timezone, zoneTag: locale.zoneTag, timeFormat: locale.timeFormat } : { timezone: localZone(), zoneTag: "", timeFormat: "12h" };
 }
 export const useLookPrefs = (): LookPrefs => useRequired(LookContext, "useLookPrefs");
 export const useFavorites = (): FavoritesValue => useRequired(FavoritesContext, "useFavorites");
@@ -209,6 +217,8 @@ export function useVisitorPrefs(): PrefsValue {
 
 type Defaults = {
   timezone: string;
+  // The site's (#1225): 12 hours without one.
+  timeFormat?: TimeFormat;
   latitude: number;
   longitude: number;
   // The site location's name, when it has one (#741).
@@ -417,6 +427,11 @@ export function PrefsProvider({
     [prefs, persist]
   );
 
+  const setTimeFormat = useCallback(
+    (timeFormat: TimeFormat | "") => persist({ ...prefs, timeFormat: timeFormat || undefined }),
+    [prefs, persist]
+  );
+
   const setUnits = useCallback(
     (units: Units) => persist({ ...prefs, units }),
     [prefs, persist]
@@ -452,12 +467,16 @@ export function PrefsProvider({
           isDefault: true,
         };
     const timezone = prefs.timezone || detectedTz || defaults.timezone;
+    const siteTimeFormat = defaults.timeFormat ?? "12h";
     return {
       timezone,
       zoneTag: zoneTag(timezone, defaults.timezone),
       chosenTimezone: prefs.timezone ?? "",
       browserTimezone: detectedTz ?? "",
       siteTimezone: defaults.timezone,
+      timeFormat: prefs.timeFormat || siteTimeFormat,
+      chosenTimeFormat: prefs.timeFormat ?? "",
+      siteTimeFormat,
       siteUnits: defaults.units,
       units: prefs.units || defaults.units,
       location,
@@ -469,6 +488,7 @@ export function PrefsProvider({
       greetingName: account ? "" : (prefs.greetingName ?? ""),
       accountName: account?.name ?? "",
       setTimezone,
+      setTimeFormat,
       setUnits,
       setGreetingName,
       useMyLocation,
@@ -484,6 +504,7 @@ export function PrefsProvider({
     weatherEnabled,
     account,
     setTimezone,
+    setTimeFormat,
     setUnits,
     setGreetingName,
     useMyLocation,

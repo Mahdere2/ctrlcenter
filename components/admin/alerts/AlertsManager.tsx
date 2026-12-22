@@ -68,7 +68,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
   const { logs, reload: reloadLogs } = useDeliveryLogs();
   // When each delivery was, in the admin's own zone, named where it isn't
   // the site's (#747). Quiet hours keep the site's clock, as they say.
-  const { timezone: timeZone, zoneTag } = useLocalePrefs();
+  const { timezone: timeZone, zoneTag, timeFormat } = useLocalePrefs();
 
   // The API widgets (#539) and integrations (#540) that send alerts, for a
   // channel's filter.
@@ -135,8 +135,8 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
 
   function renderEditor(ch: AlertChannel) {
     const name = nameOf(ch);
-    const summaries = channelSummaries(ch);
-    const line = channelLine(ch, name);
+    const summaries = channelSummaries(ch, timeFormat);
+    const line = channelLine(ch, name, timeFormat);
     const set = (patch: Partial<AlertChannel>) => editor.update((prev) => ({ ...prev, ...patch }));
     return (
       <InPlaceEditor
@@ -199,7 +199,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
                 {
                   id: "deliveries",
                   label: "Recent deliveries",
-                  summary: lastDelivery(logs?.[ch.id], timeZone, zoneTag)?.text ?? (logs ? "Nothing sent yet" : "Reading…"),
+                  summary: lastDelivery(logs?.[ch.id], timeZone, zoneTag, timeFormat)?.text ?? (logs ? "Nothing sent yet" : "Reading…"),
                   content: <DeliveryLog log={logs?.[ch.id]} timeZone={timeZone} zoneTag={zoneTag} loaded={logs !== null} />,
                 },
               ]),
@@ -234,8 +234,8 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
       {channels.map((ch, index) => {
         if (ch.id === openId) return <div key={ch.id}>{editorNode}</div>;
         const name = nameOf(ch);
-        const line = channelLine(ch, name);
-        const delivered = lastDelivery(logs?.[ch.id], timeZone, zoneTag);
+        const line = channelLine(ch, name, timeFormat);
+        const delivered = lastDelivery(logs?.[ch.id], timeZone, zoneTag, timeFormat);
         const last = index === channels.length - 1;
         return (
           <div

@@ -17,6 +17,7 @@ here.
 - **With the Media page on, its rows go on any board as cards** (#1202): Added lately, This week's episodes and Films coming. A wide card is a row of posters, a narrow one a list. Only those who may open the page see them, a kiosk while that's everyone.
 - **View a board as a visitor** (#1206): the layout editor's Board menu opens it as someone who isn't signed in gets it, read-only. Your favorites there are now marked as your own: others have theirs, or no row at all, and what's below moves.
 - **A card for the sun, the moon and the next holidays** (#1229): sunrise, sunset and the day's length, the moon's phase, and the next three public holidays of the country you chose. It needs no calendar, which suits a wall tablet.
+- **Times can read 21:00 rather than 9:00 PM** (#1225): choose a 24-hour clock for the site on General, and anyone can choose their own in Preferences. Every page, a kiosk and what's sent follow it. The clock cards can leave the seconds out. Nothing changes until you do.
 
 ### Changed
 

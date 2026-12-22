@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useViewerZone } from "../PrefsProvider";
 import SectionTitle from "../SectionTitle";
 import { isValidTimeZone, timeString, formatInZone } from "@/lib/datetime";
 
@@ -24,11 +25,14 @@ function zoneCity(timeZone: string): string {
 export default function WorldClocksWidget({
   title,
   items,
+  seconds = true,
   initialNow,
   showTitle = true,
 }: {
   title: string;
   items: WorldClockItem[];
+  // Off, each is the hour and the minute (#1225).
+  seconds?: boolean;
   // The server's request instant (ISO) — seeds the clocks so they render with
   // the right time immediately instead of flashing blank until mount.
   initialNow: string;
@@ -36,16 +40,18 @@ export default function WorldClocksWidget({
   showTitle?: boolean;
 }) {
   const [now, setNow] = useState<Date>(() => new Date(initialNow));
-  // Retick each second so the seconds stay live in an open tab.
+  const { timeFormat } = useViewerZone();
+  // Retick each second so the seconds stay live in an open tab. Without them
+  // it's drawn again only on a new minute.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
-      setNow(new Date());
+      setNow((was) => (seconds || Math.floor(was.getTime() / 60_000) !== Math.floor(Date.now() / 60_000) ? new Date() : was));
       timer = setTimeout(tick, 1000);
     };
     timer = setTimeout(tick, 1000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [seconds]);
 
   const clocks = items.filter((i) => isValidTimeZone(i.timeZone.trim()));
   if (clocks.length === 0) return null;
@@ -75,7 +81,7 @@ export default function WorldClocksWidget({
                   </p>
                 </div>
                 <span className="shrink-0 text-lg font-medium tabular-nums text-ink-90">
-                  {timeString(now, zone)}
+                  {timeString(now, zone, timeFormat, seconds)}
                 </span>
               </li>
             );

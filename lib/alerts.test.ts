@@ -188,7 +188,7 @@ describe("evaluateWarnings", () => {
 });
 
 // A fixed clock and site for the reports.
-const ctx0 = { at: Date.parse("2026-06-30T12:00:00Z"), timeZone: "UTC", siteTitle: "Home" };
+const ctx0 = { at: Date.parse("2026-06-30T12:00:00Z"), timeZone: "UTC", timeFormat: "12h" as const, siteTitle: "Home" };
 
 describe("describeAlert", () => {
   const app = { kind: "app" as const, id: "plex", name: "Plex", url: "" };
@@ -492,7 +492,7 @@ describe("buildEmailMessage", () => {
       { kind: "integration", name: "TrueNAS", url: "https://home.example/admin/integrations/nas" },
       at,
       "",
-      { title: "Home", timeZone: "America/New_York" }
+      { title: "Home", timeZone: "America/New_York", timeFormat: "12h" }
     );
     expect(text).toContain("TRUENAS · WARNING");
     expect(text).toContain("Pool tank is DEGRADED");
@@ -1265,7 +1265,7 @@ describe("sendNotification", () => {
       series: { title: "The Bear" },
       episodes: [{ seasonNumber: 4, episodeNumber: 3 }],
     });
-    await sendNotification(config, n!, { at: 0, timeZone: "UTC", siteTitle: "Home" });
+    await sendNotification(config, n!, { at: 0, timeZone: "UTC", timeFormat: "12h", siteTitle: "Home" });
     expect(sendMailMock).toHaveBeenCalledTimes(1);
     const mail = sendMailMock.mock.calls[0][0];
     expect(mail).toMatchObject({ from: "a@x", to: "b@y", subject: "[Sonarr] Grabbed: The Bear S04E03" });
@@ -1338,7 +1338,7 @@ describe("Apprise (#532)", () => {
     it("relays a report as Markdown with its subject, level and poster", async () => {
       const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
       vi.stubGlobal("fetch", fetchMock);
-      await sendNotification(config, grab!, { at: 0, timeZone: "UTC", siteTitle: "Lab" });
+      await sendNotification(config, grab!, { at: 0, timeZone: "UTC", timeFormat: "12h", siteTitle: "Lab" });
       const [body] = sent(fetchMock);
       expect(body).toMatchObject({
         title: "[Radarr] Grabbed: Arrival (2016)",
@@ -1372,8 +1372,8 @@ describe("Apprise (#532)", () => {
       const linked = alertsSchema.parse({
         channels: [channel({ id: "ap", type: "apprise", url: "http://apprise.test/notify/cc", tmdbLink: true })],
       });
-      await sendNotification(linked, grab!, { at: 0, timeZone: "UTC", siteTitle: "Lab" });
-      await sendNotification(config, grab!, { at: 0, timeZone: "UTC", siteTitle: "Lab" });
+      await sendNotification(linked, grab!, { at: 0, timeZone: "UTC", timeFormat: "12h", siteTitle: "Lab" });
+      await sendNotification(config, grab!, { at: 0, timeZone: "UTC", timeFormat: "12h", siteTitle: "Lab" });
       const [on, off] = sent(fetchMock).map((b) => b.body as string);
       expect(on).toContain("\n\nhttps://www.themoviedb.org/movie/329865\n\nCtrlCenter · Lab");
       expect(off).not.toContain("themoviedb");
@@ -1384,7 +1384,7 @@ describe("Apprise (#532)", () => {
     it("leaves the poster off when the email report does", async () => {
       const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
       vi.stubGlobal("fetch", fetchMock);
-      await sendNotification(config, grab!, { at: 0, timeZone: "UTC", siteTitle: "Lab", options: { poster: false } });
+      await sendNotification(config, grab!, { at: 0, timeZone: "UTC", timeFormat: "12h", siteTitle: "Lab", options: { poster: false } });
       expect(sent(fetchMock)[0]).not.toHaveProperty("attach");
     });
   });
@@ -1677,7 +1677,7 @@ describe("Reports on the direct channels (#534)", () => {
       // An alert, the same: the report where it is on, the line where it isn't.
       fetchMock.mockClear();
       const plex = { kind: "app" as const, id: "plex", name: "Plex", url: "https://plex.test/" };
-      await dispatchAlerts(config, [{ event: { id: "plex", type: "down" }, subject: plex }], ctx0.at, { title: "Home", timeZone: "UTC" });
+      await dispatchAlerts(config, [{ event: { id: "plex", type: "down" }, subject: plex }], ctx0.at, { title: "Home", timeZone: "UTC", timeFormat: "12h" });
       const alerts = Object.fromEntries(
         fetchMock.mock.calls.map((c) => [new URL(String(c[0])).host, JSON.parse((c[1] as RequestInit).body as string) as Record<string, unknown>])
       );
@@ -1694,7 +1694,7 @@ describe("Reports on the direct channels (#534)", () => {
         config,
         [{ event: { id: "nas|pool|tank", type: "warning", detail: "pool tank is DEGRADED", facts: [{ label: "Pool tank", value: "DEGRADED" }] }, subject: nas }],
         ctx0.at,
-        { title: "Home", timeZone: "UTC" }
+        { title: "Home", timeZone: "UTC", timeFormat: "12h" }
       );
       const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string) as { embeds: Record<string, unknown>[] };
       expect(body.embeds[0]).toEqual({
@@ -1716,8 +1716,8 @@ describe("Quiet hours (#541)", () => {
   let dir: string;
   let fetchMock: ReturnType<typeof vi.fn>;
   const HOUR = 3_600_000;
-  const site = { title: "Home", timeZone: "UTC" };
-  const ctx = (at: number) => ({ at, timeZone: "UTC", siteTitle: "Home" });
+  const site = { title: "Home", timeZone: "UTC", timeFormat: "12h" as const };
+  const ctx = (at: number) => ({ at, timeZone: "UTC", timeFormat: "12h" as const, siteTitle: "Home" });
   const plex = { kind: "app" as const, id: "plex", name: "Plex", url: "https://plex.test/" };
   const quiet = (over: Record<string, unknown> = {}) => ({ enabled: true, start: "23:00", end: "07:00", ...over });
   const event = { title: "Sonarr imported The Bear S04E01", body: "WEBDL-1080p", url: "https://sonarr.test/" };
@@ -1766,6 +1766,8 @@ describe("Quiet hours (#541)", () => {
     await sendNotification(cfg, { title: "Sign-in from a new address" }, ctx(Date.now()), (ch) => ch.onSecurity, "security");
     expect(hosts()).toEqual(["desk.test", "phone.test"]);
     expect(pendingHeld()).toEqual([{ channel: "phone", events: 2, due: Date.parse("2026-06-11T07:00:00Z") }]);
+    // Its log keeps when the summary goes out, for the page to tell.
+    expect((await deliveryLogs(["phone"])).phone.recent.find((e) => e.outcome === "held")?.until).toBe(Date.parse("2026-06-11T07:00:00Z"));
   });
 
   it("holds an outage and its recovery alike once the window names outages", async () => {
@@ -1781,7 +1783,7 @@ describe("Quiet hours (#541)", () => {
   it("goes by the site's clock", async () => {
     const cfg = config([{ id: "phone", url: "https://phone.test/h", quiet: quiet() }]);
     // 23:30 UTC is 19:30 in New York: not quiet there yet.
-    await sendNotification(cfg, event, { at: Date.now(), timeZone: "America/New_York", siteTitle: "Home" });
+    await sendNotification(cfg, event, { at: Date.now(), timeZone: "America/New_York", timeFormat: "12h", siteTitle: "Home" });
     expect(hosts()).toEqual(["phone.test"]);
     expect(pendingHeld()).toEqual([]);
   });
@@ -1949,8 +1951,8 @@ describe("trying failed deliveries again (#565)", () => {
       confirmations: 1,
       channels: [channel({ id: "hook", url: "https://hook.test" }), channel({ id: "noUp", url: "https://noup.test", onRecovery: false })],
     });
-    await processAlerts([{ id: "a", up: false }], apps, cfg, prior, { title: "Home", timeZone: "America/Chicago" });
-    await processAlerts([{ id: "a", up: true }], apps, cfg, prior, { title: "Home", timeZone: "America/Chicago" });
+    await processAlerts([{ id: "a", up: false }], apps, cfg, prior, { title: "Home", timeZone: "America/Chicago", timeFormat: "12h" });
+    await processAlerts([{ id: "a", up: true }], apps, cfg, prior, { title: "Home", timeZone: "America/Chicago", timeFormat: "12h" });
     // The recovery went to neither: each gets the note in the down's place.
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const notes = await pendingDeliveries();
@@ -2220,7 +2222,7 @@ describe("each channel's recent deliveries (#567)", () => {
       confirmations: 1,
       channels: [channel({ id: "hook", url: "https://hook.test", quiet: { enabled: true, start: hhmm(now - 60 * MIN), end: hhmm(now + 60 * MIN), hold: ["outages"], drop: true } })],
     });
-    await processAlerts([{ id: "a", up: false }], apps, config, prior, { title: "Home", timeZone: "UTC" });
+    await processAlerts([{ id: "a", up: false }], apps, config, prior, { title: "Home", timeZone: "UTC", timeFormat: "12h" });
     expect(await lines("hook")).toEqual([]);
     expect(await lines("hook", "skipped")).toEqual(["🔴 Alpha is down | skipped | quiet hours, set to send nothing"]);
   });

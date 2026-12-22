@@ -24,7 +24,8 @@ function isEntry(v: unknown): v is DeliveryEntry {
     typeof e.what === "string" &&
     typeof e.detail === "string" &&
     OUTCOMES.has(e.outcome) &&
-    (e.ref === undefined || typeof e.ref === "string")
+    (e.ref === undefined || typeof e.ref === "string") &&
+    (e.until === undefined || typeof e.until === "number")
   );
 }
 

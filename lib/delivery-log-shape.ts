@@ -12,9 +12,14 @@ export type DeliveryEntry = {
   outcome: DeliveryOutcome;
   detail: string;
   ref?: string;
+  // When a held one's summary goes out, told in its reader's own time.
+  until?: number;
 };
 
 export type ChannelLog = { recent: DeliveryEntry[]; skipped: DeliveryEntry[] };
+
+// A held delivery's detail; `until` says when, where the log is read.
+export const HELD = "quiet hours, in the next summary";
 
 // A dropped delivery's detail when the channel couldn't take it, as against
 // one it no longer wanted (switched off, narrowed, quiet hours): the

@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
   const { settings, integrations } = await readConfigInternal();
   return NextResponse.json(
     sample === undefined
-      ? await sendTestAlert(settings.alerts, channel, { title: settings.title, timeZone: settings.timezone })
+      ? await sendTestAlert(settings.alerts, channel, { title: settings.title, timeZone: settings.timezone, timeFormat: settings.timeFormat })
       : await sendSampleNotification(settings, sample, channel, integrations)
   );
 }

@@ -17,7 +17,7 @@ const cell = (i: number) =>
   i === 0 ? "pr-3" : i === 4 ? "pr-3 @5xl:border-l @5xl:border-fg/10 @5xl:pl-3" : "border-l border-fg/10 px-3";
 
 export default function CalendarWeek({ entries, sources, now, quiet = true }: { entries: CalendarEntry[]; sources: CalendarSource[]; now: number; quiet?: boolean }) {
-  const { timezone } = useLocalePrefs();
+  const { timezone, timeFormat } = useLocalePrefs();
   const by = new Map(sources.map((s) => [s.id, s]));
   const { days, later } = weekPicks(entries, sources, now, timezone);
   if (later.length === 0 && days.every((d) => d.picks.length === 0)) return <NothingUpcoming quiet={quiet} />;
@@ -49,7 +49,7 @@ export default function CalendarWeek({ entries, sources, now, quiet = true }: { 
           {picks.length > 0 && (
             <ul className="flex flex-col gap-2">
               {picks.map((e) => {
-                const time = cardTime(e, day, timezone, now);
+                const time = cardTime(e, day, timezone, now, timeFormat);
                 const what = [cardDetail(e) ?? "", e.where ?? ""];
                 // What takes the day says what or where it is, in place of a time.
                 return item(e, e.allDay && time !== "Now" && what.some(Boolean) ? what : [time, ...what]);
@@ -64,7 +64,7 @@ export default function CalendarWeek({ entries, sources, now, quiet = true }: { 
           <p className="text-sm leading-snug font-semibold text-ink-70">Later</p>
           <ul className="flex min-w-0 flex-col gap-2 @5xl:grid @5xl:flex-1 @5xl:grid-cols-3 @5xl:gap-6">
             {later.map((row) => {
-              const { day, time } = rowWords(row, now, timezone);
+              const { day, time } = rowWords(row, now, timezone, timeFormat);
               return item(row.entry, [day, row.entry.allDay ? "" : time, cardDetail(row.entry) ?? "", row.entry.where ?? ""]);
             })}
           </ul>

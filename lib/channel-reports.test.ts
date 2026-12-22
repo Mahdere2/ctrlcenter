@@ -14,7 +14,7 @@ import type { NotificationContext, ReportFact, WebhookNotification, WebhookRepor
 
 // #534: the report as each direct chat and push service shows it.
 
-const ctx: NotificationContext = { at: Date.parse("2026-06-30T12:00:00Z"), timeZone: "UTC", siteTitle: "Home" };
+const ctx: NotificationContext = { at: Date.parse("2026-06-30T12:00:00Z"), timeZone: "UTC", timeFormat: "12h", siteTitle: "Home" };
 
 const report = (over: Partial<WebhookReport> = {}): WebhookReport => ({
   service: "radarr",

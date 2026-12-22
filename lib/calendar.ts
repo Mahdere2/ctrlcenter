@@ -623,41 +623,6 @@ function ymd(ms: number, zone: string): string {
   return zoneFormat("ymd", zone).format(new Date(ms));
 }
 
-// The day label ("Today" / "Tomorrow" / "Wed, Jul 1") and time for an event.
-// All-day events are formatted in UTC — the zone they're anchored in — so their
-// date never slips in a viewer zone behind UTC; timed events use `tz`. `now`
-// anchors the relative labels (in `tz`).
-export function eventWhen(
-  event: CalendarEvent,
-  tz: string,
-  now: number
-): { day: string; time: string } {
-  // tz now flows from per-visitor prefs (localStorage / Intl detection), so guard
-  // it: an unknown zone would make Intl throw rather than just look wrong.
-  if (!validZone(tz)) tz = "UTC";
-  const zone = event.allDay ? "UTC" : tz;
-  const key = ymd(event.start, zone);
-  const day =
-    key === ymd(now, tz)
-      ? "Today"
-      : key === ymd(now + DAY_MS, tz)
-        ? "Tomorrow"
-        : new Intl.DateTimeFormat("en-US", {
-            timeZone: zone,
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-          }).format(new Date(event.start));
-  const time = event.allDay
-    ? "All day"
-    : new Intl.DateTimeFormat("en-US", {
-        timeZone: tz,
-        hour: "numeric",
-        minute: "2-digit",
-      }).format(new Date(event.start));
-  return { day, time };
-}
-
 // Sort by start and keep the next `count` events that haven't finished yet (an
 // all-day event without an explicit end runs to the end of its day).
 // When an event is over (#849): a timed one at its end (or start); an
@@ -706,7 +671,7 @@ export type MonthGrid = {
 };
 
 // The ISO day an event sits on for the viewer's zone. All-day events are anchored
-// in UTC (like eventWhen), so their date never slips in a zone behind UTC.
+// in UTC, so their date never slips in a zone behind UTC.
 export function eventDayKey(event: CalendarEvent, tz: string): string {
   return ymd(event.start, event.allDay ? "UTC" : validZone(tz) ? tz : "UTC");
 }

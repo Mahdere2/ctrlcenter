@@ -4,6 +4,7 @@ import StatusDetail from "./StatusDetail";
 
 vi.mock("./PrefsProvider", () => ({
   useLocalePrefs: () => ({ timezone: "UTC", zoneTag: "" }),
+  useViewerZone: () => ({ timezone: "UTC", zoneTag: "", timeFormat: "12h" }),
   useLookPrefs: () => ({ surfaceIsLight: false }),
 }));
 vi.mock("./usePolling", () => ({ usePolling: () => vi.fn() }));

@@ -10,14 +10,14 @@ import {
   type AlertSubjectKind,
 } from "./alert-channels";
 import { loadAlertState, readBook, writeBook } from "./alert-state";
-import { GAVE_UP, TOO_MANY, deliveryRecordsWritten, recordDelivery } from "./delivery-log";
+import { GAVE_UP, HELD, TOO_MANY, deliveryRecordsWritten, recordDelivery } from "./delivery-log";
 import type { DeliveryOutcome } from "./delivery-log-shape";
 import { log, hostOf, errorReason } from "./log";
 import { failureReason, PORT_REFUSED, reasonInSentence } from "./check-failure";
 import { expandEnvRefs, resolveSecret } from "./secrets";
 import { readCappedBytes } from "./fetch-body";
 import { REDIRECTED_AWAY, ServiceError, serviceFetch } from "./services/http";
-import { formatInZone, normalizeIntlSpaces } from "./datetime";
+import { formatInZone, normalizeIntlSpaces, timeOpts, type TimeFormat } from "./datetime";
 import {
   POSTER_HOSTS,
   reportOptions,
@@ -240,7 +240,7 @@ export function describeAlert(
 
 // What an alert's report says of the site that sent it: the title in its
 // footer, and the zone its time is told in.
-export type AlertSite = { title: string; timeZone: string };
+export type AlertSite = { title: string; timeZone: string; timeFormat: TimeFormat };
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -275,6 +275,7 @@ export function alertNotification(event: AlertEvent, app: AlertApp): Notificatio
 const alertContext = (at: number, site?: AlertSite): NotificationContext => ({
   at,
   timeZone: site?.timeZone ?? "UTC",
+  timeFormat: site?.timeFormat ?? "12h",
   siteTitle: site?.title ?? "CtrlCenter",
 });
 
@@ -1125,8 +1126,8 @@ async function deliverInTurn(ch: AlertChannel, label: string, out: Outgoing, qui
 // The span of an outage in the site's zone, for the note that stands in for
 // a down alert a channel never got (#565): "from 10:02 AM to 10:07 AM", with
 // the dates when it spans midnight.
-export function outageSpan(from: number, to: number, timeZone: string): string {
-  const time = { hour: "numeric", minute: "2-digit" } as const;
+export function outageSpan(from: number, to: number, timeZone: string, format: TimeFormat = "12h"): string {
+  const time = timeOpts(format);
   const day = { month: "short", day: "numeric" } as const;
   const a = new Date(from);
   const b = new Date(to);
@@ -1140,13 +1141,13 @@ export function outageSpan(from: number, to: number, timeZone: string): string {
 // 10:02 AM to 10:07 AM": the channel hears of the outage once, and isn't
 // told late of a down that's already over. Every channel waiting on one gets
 // the note, whether or not it takes recoveries. Returns those channels.
-function mergeRecovery(subject: AlertSubject, at: number, timeZone: string): Set<string> {
+function mergeRecovery(subject: AlertSubject, at: number, timeZone: string, format: TimeFormat = "12h"): Set<string> {
   const book = pendingBook();
   const merged = new Set<string>();
   for (const [key, p] of book) {
     const o = p.out;
     if (o.kind !== "alert" || o.event.type !== "down" || o.subject.kind !== subject.kind || o.subject.id !== subject.id) continue;
-    const out: Outgoing = { ...o, event: { id: o.event.id, type: "up", missed: outageSpan(o.at, at, timeZone) }, at };
+    const out: Outgoing = { ...o, event: { id: o.event.id, type: "up", missed: outageSpan(o.at, at, timeZone, format) }, at };
     book.set(key, { ...p, out });
     merged.add(p.channel);
     void recordDelivery(p.channel, {
@@ -1193,8 +1194,8 @@ export async function retryDeliveries(
         const [head] = queueOf(id);
         if (!head) break;
         const [key, p] = head;
-        const line = (outcome: "sent" | "retrying" | "failed" | "dropped" | "held" | "skipped", detail: string) =>
-          recordDelivery(id, { at: now, what: titleOf(p.out), outcome, detail, ref: key });
+        const line = (outcome: "sent" | "retrying" | "failed" | "dropped" | "held" | "skipped", detail: string, until?: number) =>
+          recordDelivery(id, { at: now, what: titleOf(p.out), outcome, detail, ref: key, ...(until === undefined ? {} : { until }) });
         if (!ch) {
           drop(key);
           log.info("alert dropped: its channel is gone or switched off", { channel: p.label });
@@ -1236,8 +1237,7 @@ export async function retryDeliveries(
           }
           if (holdUntil(reportOf(p.out).content, { channel: ch.id, due, send: sendHeld })) {
             drop(key);
-            const until = normalizeIntlSpaces(formatInZone(new Date(due), zone, { hour: "numeric", minute: "2-digit" }));
-            await line("held", `quiet hours, in the summary at ${until}`);
+            await line("held", HELD, due);
             continue;
           }
         }
@@ -1310,8 +1310,7 @@ async function deliverOrHold(ch: AlertChannel, label: string, out: Outgoing, kin
   }
   if (!holdUntil(reportOf(out).content, { channel: ch.id, due, send: sendHeld })) return deliverLogged(ch, label, out, kind);
   log.info("quiet hours: event held", { channel: label, kind, until: new Date(due).toISOString() });
-  const until = normalizeIntlSpaces(formatInZone(new Date(due), timeZone, { hour: "numeric", minute: "2-digit" }));
-  await recordDelivery(ch.id, { at: Date.now(), what: titleOf(out), outcome: "held", detail: `quiet hours, in the summary at ${until}` });
+  await recordDelivery(ch.id, { at: Date.now(), what: titleOf(out), outcome: "held", detail: HELD, until: due });
   return "held";
 }
 
@@ -1320,7 +1319,7 @@ async function deliverOrHold(ch: AlertChannel, label: string, out: Outgoing, kin
 // confirmed, holding everything through their own quiet hours, by their own
 // time zone. Its deliveries wait and are tried again as a channel's do.
 export const MEMBER_CHANNEL_PREFIX = "member:";
-export type MemberChannel = AlertChannel & { timeZone?: string };
+export type MemberChannel = AlertChannel & { timeZone?: string; timeFormat?: TimeFormat };
 const zoneOf = (ch: AlertChannel, siteZone: string): string => (ch as MemberChannel).timeZone || siteZone;
 
 export function memberChannel(
@@ -1328,7 +1327,8 @@ export function memberChannel(
   account: string,
   address: string,
   quiet: { enabled: boolean; start: string; end: string },
-  timeZone?: string
+  timeZone?: string,
+  timeFormat?: TimeFormat
 ): MemberChannel {
   return {
     ...mailer,
@@ -1341,6 +1341,7 @@ export function memberChannel(
     smtp: { ...mailer.smtp, to: address },
     quiet: { enabled: quiet.enabled, start: quiet.start, end: quiet.end, hold: ["outages", "warnings", "webhooks", "security"], drop: false },
     ...(timeZone ? { timeZone } : {}),
+    ...(timeFormat ? { timeFormat } : {}),
   };
 }
 
@@ -1365,7 +1366,7 @@ export async function emailOnce(ch: AlertChannel, c: NotificationContent, ctx: N
 export async function sendNotification(
   config: AlertConfig,
   c: NotificationContent,
-  ctx: NotificationContext = { at: Date.now(), timeZone: "UTC", siteTitle: "CtrlCenter" },
+  ctx: NotificationContext = { at: Date.now(), timeZone: "UTC", timeFormat: "12h", siteTitle: "CtrlCenter" },
   // Which active channels take it: inbound webhook events by default; the
   // security notifications (#368) pick by the channel's own switch.
   takes: (ch: AlertChannel) => boolean = (ch) => ch.onWebhooks,
@@ -1511,7 +1512,7 @@ async function tryWaitingNow(channel: string): Promise<number> {
 // sample's link (#436). Goes straight to the channels — never held in the
 // burst store — and ignores `alerts.enabled` like the test. Never throws.
 export async function sendSampleNotification(
-  settings: Pick<Settings, "alerts" | "webhooks" | "title" | "timezone">,
+  settings: Pick<Settings, "alerts" | "webhooks" | "title" | "timezone" | "timeFormat">,
   sample: SampleId,
   channelId?: string,
   integrations: readonly Integration[] = []
@@ -1532,6 +1533,7 @@ export async function sendSampleNotification(
     ctx: {
       at: Date.now(),
       timeZone: settings.timezone,
+      timeFormat: settings.timeFormat,
       siteTitle: settings.title,
       options: reportOptions(webhooks),
     },
@@ -1563,7 +1565,7 @@ export async function dispatchAlerts(
       // An app back before a channel got its down alert: that channel gets
       // one note in the down alert's place instead (#565).
       // A widget's or an integration's recovery too, not only an app's (#655).
-      const merged = event.type === "up" ? mergeRecovery(subject, at, site?.timeZone ?? "UTC") : new Set<string>();
+      const merged = event.type === "up" ? mergeRecovery(subject, at, site?.timeZone ?? "UTC", site?.timeFormat ?? "12h") : new Set<string>();
       const targets = channels.filter((ch) => wantsAlert(ch, event.type, subject) && !merged.has(ch.id));
       // Each channel that didn't take it says why, in its log (#567).
       const what = alertNotification(event, subject).title;

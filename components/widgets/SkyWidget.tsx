@@ -8,7 +8,7 @@ import { useMinute } from "../useMinute";
 import DayChip from "./DayChip";
 import { clock, dayLength, formatDay } from "@/lib/calendar-page";
 import { dayKeyAt } from "@/lib/calendar";
-import { zoneTag } from "@/lib/datetime";
+import { zoneTag, type TimeFormat } from "@/lib/datetime";
 import { MOON_PHASES } from "@/lib/moon";
 import { holidaysAhead, nextMoonWords, skyShown, skyTitle, type SkyData } from "@/lib/sky";
 import type { SkyPart } from "@/lib/schema";
@@ -34,7 +34,7 @@ export default function SkyWidget({
   initialNow: string;
   showTitle?: boolean;
 }) {
-  const { timezone } = useLocalePrefs();
+  const { timezone, timeFormat } = useLocalePrefs();
   const today = dayKeyAt(useMinute(Date.parse(initialNow)), timezone);
   const shown = skyShown(sky, parts);
   const has = (part: SkyPart) => shown.includes(part);
@@ -53,7 +53,7 @@ export default function SkyWidget({
         >
           {above && (
             <div className={`grid items-center gap-5 ${both ? (holidays.length > 0 ? "@min-[56rem]:col-span-2 @min-[56rem]:grid-cols-2 @min-[56rem]:gap-x-8" : "@min-[34rem]:grid-cols-2 @min-[34rem]:gap-x-8") : ""}`}>
-              {has("sun") && <Sun sky={sky} today={today} timezone={timezone} />}
+              {has("sun") && <Sun sky={sky} today={today} timezone={timezone} timeFormat={timeFormat} />}
               {has("moon") && <Moon sky={sky} today={today} />}
             </div>
           )}
@@ -77,7 +77,7 @@ export default function SkyWidget({
   );
 }
 
-function Sun({ sky, today, timezone }: { sky: SkyData; today: string; timezone: string }) {
+function Sun({ sky, today, timezone, timeFormat }: { sky: SkyData; today: string; timezone: string; timeFormat: TimeFormat }) {
   const sun = sky.sun[today];
   if (!sun) return null;
   const zone = zoneTag(sky.placeZone, timezone);
@@ -94,7 +94,7 @@ function Sun({ sky, today, timezone }: { sky: SkyData; today: string; timezone: 
               {(["Sunrise", "Sunset"] as const).map((name, i) => (
                 <div key={name} className="flex flex-col">
                   <dt className="text-xs text-ink-60">{name}</dt>
-                  <dd className="text-lg leading-tight font-semibold whitespace-nowrap tabular-nums">{clock(sun[i], sky.placeZone)}</dd>
+                  <dd className="text-lg leading-tight font-semibold whitespace-nowrap tabular-nums">{clock(sun[i], sky.placeZone, timeFormat)}</dd>
                 </div>
               ))}
             </dl>

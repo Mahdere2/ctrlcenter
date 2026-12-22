@@ -210,7 +210,7 @@ export function StatusSummary({
   const statuses = useContext(StatusContext);
   const health = useStatusHealth();
   const incidents = useActiveIncidents();
-  const { timezone, zoneTag } = useViewerZone();
+  const { timezone, zoneTag, timeFormat } = useViewerZone();
   const now = useNow(60_000);
   // Until the first poll, its room, with nothing said in it: the card is its
   // full height from the first paint, so the board's layout doesn't move
@@ -239,7 +239,8 @@ export function StatusSummary({
     downSince(downApps.map((a) => ({ name: a.name, downSince: statuses.get(a.id)!.downSince }))),
     now,
     timezone,
-    zoneTag
+    zoneTag,
+    timeFormat
   );
   // What it says, as the wall's ring and the Status page say it
   // (statusSummary): a warning as one, and everything down as that.

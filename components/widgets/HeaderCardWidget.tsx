@@ -20,6 +20,7 @@ export default function HeaderCardWidget({
   initialWeather,
   weatherEnabled,
   showClock,
+  seconds,
   statusEnabled,
   apps,
 }: {
@@ -27,6 +28,7 @@ export default function HeaderCardWidget({
   initialWeather: CurrentWeather | null;
   weatherEnabled: boolean;
   showClock: boolean;
+  seconds: boolean;
   statusEnabled: boolean;
   apps: { id: string; name: string }[];
 }) {
@@ -44,6 +46,7 @@ export default function HeaderCardWidget({
           initialDate={initialDate}
           weatherEnabled={weatherEnabled}
           showClock={showClock}
+          seconds={seconds}
           initial={initialWeather}
         />
         {statusEnabled && <StatusSummary apps={apps} />}

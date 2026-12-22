@@ -134,6 +134,7 @@ export async function POST(
   const outcomes = await sendNotification(settings.alerts, notification, {
     at: Date.now(),
     timeZone: settings.timezone,
+    timeFormat: settings.timeFormat,
     siteTitle: settings.title,
     options: reportOptions(settings.webhooks),
   });

@@ -92,7 +92,7 @@ export function LineChart({
   const id = useId();
   // The viewer's zone, named where it isn't the site's (#752): on the
   // readout, and once on the axis.
-  const { timezone, zoneTag } = useViewerZone();
+  const { timezone, zoneTag, timeFormat } = useViewerZone();
   const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
   const max = niceMax(Math.max(...all, 0), binary);
   const points = Math.max(...series.map((s) => s.values.filter((v) => v !== null).length), 0);
@@ -194,7 +194,7 @@ export function LineChart({
                 }`}
                 style={{ left: `${left}%` }}
               >
-                <p className="mb-1 font-medium text-ink-70">{clock(at[hover], timezone, zoneTag)}</p>
+                <p className="mb-1 font-medium text-ink-70">{clock(at[hover], timezone, zoneTag, timeFormat)}</p>
                 {series.map((s) => (
                   <p key={s.label} className="flex items-center gap-2 text-ink-60">
                     <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: chartColor(s.color) }} />
@@ -208,8 +208,8 @@ export function LineChart({
         </div>
       </div>
       <div className="flex items-center justify-between gap-3 pl-[3.75rem] text-[11px] text-ink-45">
-        <span>{clock(at[0], timezone, zoneTag)}</span>
-        <span>{clock(at[Math.floor(at.length / 2)], timezone)}</span>
+        <span>{clock(at[0], timezone, zoneTag, timeFormat)}</span>
+        <span>{clock(at[Math.floor(at.length / 2)], timezone, "", timeFormat)}</span>
         <span>Now</span>
       </div>
       <ul className="flex flex-wrap gap-x-5 gap-y-1 pl-[3.75rem] text-xs text-ink-60">

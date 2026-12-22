@@ -16,8 +16,9 @@ import {
   type StatusUptime,
   type UptimeBar,
 } from "@/lib/status";
-import { formatInZone, withZone } from "@/lib/datetime";
+import { formatInZone, timeOpts, withZone, type TimeFormat } from "@/lib/datetime";
 import { addressPort, checkPort } from "@/lib/check-port";
+import { useViewerZone } from "./PrefsProvider";
 import { useNow } from "./useNow";
 
 // Shared display primitives for the status pages: the uptime heartbeat strip,
@@ -98,9 +99,9 @@ export function downDuration(from: number, now: number): string {
 // zone — outage starts/ends on both status pages — with the zone named
 // after it where that isn't the site's (`tag`, #747). An unreadable zone
 // reads as UTC, as formatSince's does in lib/status.ts.
-export function instantLabel(from: number, timeZone: string, tag = ""): string {
+export function instantLabel(from: number, timeZone: string, tag = "", format: TimeFormat = "12h"): string {
   return withZone(
-    formatInZone(new Date(from), timeZone, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true }),
+    formatInZone(new Date(from), timeZone, { month: "short", day: "numeric", ...timeOpts(format) }),
     tag
   );
 }
@@ -117,10 +118,11 @@ export function downSinceLine(
   went: { since: number; name: string | null; all: boolean } | null,
   now: number,
   timeZone: string,
-  tag = ""
+  tag = "",
+  format: TimeFormat = "12h"
 ): string | null {
   if (!went) return null;
-  const when = `since ${withZone(sinceWhen(went.since, now, timeZone), tag)}, for\u00a0${downDuration(went.since, now).replace(/ /g, "\u00a0")}`;
+  const when = `since ${withZone(sinceWhen(went.since, now, timeZone, {}, format), tag)}, for\u00a0${downDuration(went.since, now).replace(/ /g, "\u00a0")}`;
   return went.all ? when : went.name ? `${went.name} the longest, ${when}` : `the first ${when}`;
 }
 
@@ -220,6 +222,7 @@ export const StatusTimeline = memo(function StatusTimeline({
   // arrows move this index, its bar shows a focus ring, and its detail is
   // announced/shown below. Cleared on Escape or blur.
   const [active, setActive] = useState<number | null>(null);
+  const { timeFormat } = useViewerZone();
   // Where the spoken worst window must end (#769).
   const now = useNow(60_000);
   if (points.length === 0) return null;
@@ -233,10 +236,10 @@ export const StatusTimeline = memo(function StatusTimeline({
   // and screen-reader users all get exactly what a hover reveals.
   const bucketLabel = (p: BarPoint) =>
     p.maint
-      ? `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag)}: maintenance`
+      ? `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag, undefined, timeFormat)}: maintenance`
       : p.uptime == null
-        ? `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag)}: no data`
-        : `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag)}: ${uptimeWords(p.uptime)} up${
+        ? `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag, undefined, timeFormat)}: no data`
+        : `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag, undefined, timeFormat)}: ${uptimeWords(p.uptime)} up${
           // Append the bar's average latency when it recorded any up
           // check; omitted for bars with no latency sample.
           p.ms == null ? "" : ` · avg ${p.ms}ms`
@@ -267,7 +270,7 @@ export const StatusTimeline = memo(function StatusTimeline({
           arrow-key traversal below, not from dozens of focusable bars. */}
       <div
         role="img"
-        aria-label={timelineSummary(points, timeZone, range, uptimePct, zoneTag, { from: since, to: now })}
+        aria-label={timelineSummary(points, timeZone, range, uptimePct, zoneTag, { from: since, to: now }, timeFormat)}
         {...(focusable
           ? { tabIndex: 0, onKeyDown, onBlur: () => setActive(null) }
           : // A tapped bar's readout goes when the pointer does.
@@ -333,10 +336,11 @@ export const UptimeStrip = memo(function UptimeStrip({
     zoneTag?: string;
     className?: string;
   }) {
+  const { timeFormat } = useViewerZone();
   const now = useNow(60_000);
   const label = (bar: UptimeBar, i: number) => {
     const at = new Date(from + i * barMs).toISOString().slice(0, 16);
-    const when = formatBarLabel(at, timeZone, barMs, zoneTag, { from: since, to: now });
+    const when = formatBarLabel(at, timeZone, barMs, zoneTag, { from: since, to: now }, timeFormat);
     return `${when}: ${bar === "maint" ? "maintenance" : bar === null ? "no data" : `${uptimeWords(bar)} up`}`;
   };
   return (

@@ -196,6 +196,24 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(panel("Sessions").hidden).toBe(false);
   });
 
+  // #1225: with only 12-hour and 24-hour, pressing the site's own made it
+  // yours, and nothing but Reset all settings went back.
+  it("keeps the site's clock until one is chosen, and goes back to it", async () => {
+    const user = userEvent.setup();
+    mount({ section: "preferences" });
+    const prefs = within(panel("Preferences"));
+    const pressed = () => within(prefs.getAllByRole("group", { name: "Clock" })[0]).getAllByRole("button").find((b) => b.getAttribute("aria-pressed") === "true")!.textContent;
+    const kept = () => (JSON.parse(localStorage.getItem("ctrlcenter:prefs") ?? "{}") as { timeFormat?: string }).timeFormat;
+    expect(pressed()).toBe("As the site");
+    prefs.getByText("The site has it as 9:00 PM.");
+    await user.click(prefs.getByRole("button", { name: "24-hour" }));
+    expect(pressed()).toBe("24-hour");
+    expect(kept()).toBe("24h");
+    await user.click(prefs.getByRole("button", { name: "As the site" }));
+    expect(pressed()).toBe("As the site");
+    expect(kept()).toBeUndefined();
+  });
+
   it("gives the Look Mode buttons capitalized accessible names matching what is shown", () => {
     mount({ section: "look" });
     const look = within(panel("Look"));

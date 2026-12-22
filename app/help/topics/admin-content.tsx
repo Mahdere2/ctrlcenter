@@ -87,8 +87,8 @@ export function AdminPortal() {
           <A href="/admin/general">General</A> holds what is the
           site&apos;s as a whole, a card each: the <strong>Site</strong>{" "}
           (its name and icon in the browser&apos;s tab, the address
-          CtrlCenter is opened at, and the time zone its clocks and
-          schedules keep); the <strong>Weather</strong>&apos;s place and
+          CtrlCenter is opened at, the time zone its clocks and schedules
+          keep, and whether its times read 9:00 PM or 21:00); the <strong>Weather</strong>&apos;s place and
           units, which a visitor starts from until they set their own; the{" "}
           <strong>Calendar page</strong>&apos;s holidays, in{" "}
           <A href="/help/calendar-feeds#the-calendar-page">The calendar page</A>; the{" "}
@@ -395,9 +395,10 @@ export function Boards() {
           bar or bottom bar and no editing. The pointer hides while it
           rests, the screen is kept awake where the browser allows it,
           what the server drew (a calendar, a feed) is drawn again every
-          minute, as on any open board, and the page reloads itself after CtrlCenter is upgraded
+          minute, as on any open board (every ten as{" "}
+          <strong>Ambient</strong>, a change to its settings too), and the page reloads itself after CtrlCenter is upgraded
           or restarted. Against burn-in, the layout drifts a few pixels now
-          and then, and the screen dims from 22:00 to 07:00, saying{" "}
+          and then, and the screen dims from 10 PM to 7 AM, saying{" "}
           <em>Dimmed for the night</em> at the top, with its paler text
           made stronger so it still reads.
         </P>

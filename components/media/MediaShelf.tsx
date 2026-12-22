@@ -200,10 +200,10 @@ export function Poster({ src, name }: { src: string | null; name: string }) {
 // When (./when), in the viewer's zone, so nothing until the page is up
 // (#752) but how a film comes out.
 export function When({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: number }) {
-  const { timezone, zoneTag } = useViewerZone();
+  const { timezone, zoneTag, timeFormat } = useViewerZone();
   const mounted = useMounted();
   // No date yet, as an episode not given an air date: no line for it.
-  const text = mounted ? mediaWhen(card, kind, now, timezone, zoneTag) : releaseWords(card.release ?? []);
+  const text = mounted ? mediaWhen(card, kind, now, timezone, zoneTag, timeFormat) : releaseWords(card.release ?? []);
   if (card.at === null && !text) return null;
   return <p className="text-xs text-ink-60">{text || "\u00a0"}</p>;
 }

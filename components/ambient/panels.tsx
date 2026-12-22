@@ -8,7 +8,7 @@ import MoonGlyph from "@/components/calendar/MoonGlyph";
 import SunGlyph from "@/components/calendar/SunGlyph";
 import { dayKeyAt } from "@/lib/calendar";
 import { clock, dayLength, formatDay } from "@/lib/calendar-page";
-import { zoneTag } from "@/lib/datetime";
+import { zoneTag, type TimeFormat } from "@/lib/datetime";
 import type { MediaCardType } from "@/lib/media-access";
 import { MOON_PHASES } from "@/lib/moon";
 import type { SkyPart } from "@/lib/schema";
@@ -79,6 +79,7 @@ export function MediaPanel({
   items,
   now,
   timezone,
+  timeFormat,
   pending = false,
   unread = false,
 }: {
@@ -89,6 +90,7 @@ export function MediaPanel({
   items: AmbientTitle[];
   now: number;
   timezone: string;
+  timeFormat: TimeFormat;
   pending?: boolean;
   unread?: boolean;
 }) {
@@ -101,7 +103,7 @@ export function MediaPanel({
           <p className="line-clamp-[var(--amb-lines,2)] text-[1.04em] leading-snug font-semibold [overflow-wrap:anywhere] text-ink-90">{t.name}</p>
           <p className={`mt-[0.1em] truncate ${under}`}>
             {/* Without a film's year beside its date: "Jan 31 · 2023". */}
-            {[mediaWhen(t, kind, now, timezone), kind === "out" ? t.detail : mediaDetail(t, kind), t.on?.length ? `On ${t.on.join(" and ")}` : ""].filter(Boolean).join(" · ")}
+            {[mediaWhen(t, kind, now, timezone, undefined, timeFormat), kind === "out" ? t.detail : mediaDetail(t, kind), t.on?.length ? `On ${t.on.join(" and ")}` : ""].filter(Boolean).join(" · ")}
           </p>
         </li>
       ))}
@@ -111,7 +113,7 @@ export function MediaPanel({
 
 // The sky and the days (#1229): the sun's times, the moon, and the next
 // public holidays, each with how far off it is.
-export function SkyPanel({ id, label, title, parts, sky, now, timezone }: { id: string; label: string; title: string; parts: readonly SkyPart[]; sky: SkyData; now: number; timezone: string }) {
+export function SkyPanel({ id, label, title, parts, sky, now, timezone, timeFormat }: { id: string; label: string; title: string; parts: readonly SkyPart[]; sky: SkyData; now: number; timezone: string; timeFormat: TimeFormat }) {
   const today = dayKeyAt(now, timezone);
   const sun = parts.includes("sun") ? sky.sun[today] : undefined;
   const moon = parts.includes("moon") ? sky.moon[today] : undefined;
@@ -131,7 +133,7 @@ export function SkyPanel({ id, label, title, parts, sky, now, timezone }: { id: 
         row(
           "sun",
           <SunGlyph size="2em" />,
-          typeof sun === "string" ? dayLength(sun) : <span className="tabular-nums">{`${clock(sun[0], sky.placeZone)} to ${clock(sun[1], sky.placeZone)}`}</span>,
+          typeof sun === "string" ? dayLength(sun) : <span className="tabular-nums">{`${clock(sun[0], sky.placeZone, timeFormat)} to ${clock(sun[1], sky.placeZone, timeFormat)}`}</span>,
           [typeof sun === "string" ? "" : `Sunrise to sunset, ${dayLength(sun)}`, zone && `${zone} time`].filter(Boolean).join(" · ") || sky.place
         )}
       {moon && row("moon", <MoonGlyph phase={moon[0]} lit={moon[1]} southern={sky.southern} size="2em" />, MOON_PHASES[moon[0]], nextMoonWords(sky.moons, today, sky.placeZone))}

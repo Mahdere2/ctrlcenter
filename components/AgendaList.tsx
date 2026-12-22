@@ -24,7 +24,7 @@ export default function AgendaList({
   // Everything it shows was read, so nothing on it is nothing on.
   quiet?: boolean;
 }) {
-  const { timezone } = useLocalePrefs();
+  const { timezone, timeFormat } = useLocalePrefs();
   const by = new Map(sources.map((s) => [s.id, s]));
   const { rows, more } = listPicks(aheadRows(entries, now, timezone), count);
   if (rows.length === 0) return <NothingUpcoming quiet={quiet} />;
@@ -33,7 +33,7 @@ export default function AgendaList({
       <ul className="flex flex-col gap-3">
         {rows.map((row) => {
           const e = row.entry;
-          const { day, time } = rowWords(row, now, timezone);
+          const { day, time } = rowWords(row, now, timezone, timeFormat);
           const said = [e.detail, e.where].filter(Boolean).join(" · ");
           return (
             <li key={e.id} className="flex items-baseline gap-4">

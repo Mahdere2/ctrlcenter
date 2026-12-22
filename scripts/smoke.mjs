@@ -120,7 +120,7 @@ const UNIT_SECONDS = {
   media: 30,
   // And this one.
   calendar: 45,
-  "public-light": 15,
+  "public-light": 22,
   "public-dark": 15,
   "setup-upgrade": 7,
   reading: 30,
@@ -362,6 +362,36 @@ async function publicPages(scheme, run) {
       } finally {
         await wall.close();
       }
+    }
+    // Someone who chose a 24-hour clock is never told a time by the other
+    // (#1225), whichever page writes it.
+    if (scheme === "light") {
+      const theirs = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      await theirs.addInitScript(() => localStorage.setItem("ctrlcenter:prefs", JSON.stringify({ timeFormat: "24h" })));
+      let told = 0;
+      try {
+        for (const p of ["/", "/b/media", "/b/hall?kiosk", "/status", "/weather", "/calendar"]) {
+          const page = await theirs.newPage();
+          await page.goto(base + p);
+          const times = () =>
+            page.evaluate(() => {
+              const labels = [...document.querySelectorAll("[aria-label], [title]")].flatMap((el) => [el.getAttribute("aria-label"), el.getAttribute("title")]);
+              const text = [document.body.innerText, ...labels].filter(Boolean).join("\n");
+              return { twelve: text.match(/.*\d\s?[AP]M\b.*/g) ?? [], twentyFour: text.match(/\b\d\d:\d\d\b/g)?.length ?? 0 };
+            });
+          // Drawn by the site's clock first, then by theirs.
+          await page.waitForLoadState("networkidle").catch(() => {});
+          await page.waitForTimeout(500);
+          const { twelve, twentyFour } = await times();
+          told += twentyFour;
+          if (twelve.length) failures.push(`${p}: on a 24-hour clock it says ${JSON.stringify(twelve.slice(0, 3))}`);
+          await page.close();
+        }
+      } finally {
+        await theirs.close();
+      }
+      if (told === 0) failures.push("on a 24-hour clock, no page said a time at all");
+      else console.log(`ok    a 24-hour clock is kept to on every page (${told} times)`);
     }
     // Admin pages bounce a signed-out visitor to the login form, and a
     // private board is a plain 404 (#298).

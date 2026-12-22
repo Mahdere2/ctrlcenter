@@ -24,7 +24,7 @@ import {
   type Tune,
 } from "./theme";
 import { DEFAULT_FONT, isFontId, type FontId } from "./fonts";
-import { isValidTimeZone } from "./datetime";
+import { TIME_FORMATS, isValidTimeZone, type TimeFormat } from "./datetime";
 
 // A value chosen independently per resolved mode. Light and dark each carry their
 // own design/scene/font (and colors), so the two can be wholly different themes.
@@ -41,6 +41,7 @@ export type VisitorLocation = {
 
 export type VisitorPrefs = {
   timezone?: string;
+  timeFormat?: TimeFormat;
   units?: Units;
   location?: VisitorLocation;
   // The "Good evening, <name>!" greeting name. Per-visitor (there is no shared
@@ -76,6 +77,9 @@ export function sanitizePrefs(input: unknown): VisitorPrefs {
   }
   if (raw.units === "imperial" || raw.units === "metric") {
     prefs.units = raw.units;
+  }
+  if (TIME_FORMATS.some((f) => f === raw.timeFormat)) {
+    prefs.timeFormat = raw.timeFormat as TimeFormat;
   }
   if (raw.dismissedAuto === true) {
     prefs.dismissedAuto = true;
@@ -230,7 +234,7 @@ export function saveDashboard(d: DashboardPrefs): void {
 
 // What the first render shows of a signed-in account's own choices
 // (#1030), from the account's copy the server read for the page: its time
-// zone and units, its favorites and the rest of its dashboard, so the page
+// zone, clock and units, its favorites and the rest of its dashboard, so the page
 // is first drawn with them rather than the site's, then jumps. The browser's
 // copy, read after mount, is the same but for a change still on its way
 // here, or a browser keeping its own look and settings (#1020), whose time
@@ -246,10 +250,10 @@ export function firstPrefsOf(values: Readonly<Record<string, string | undefined>
       return null;
     }
   };
-  const { timezone, units } = sanitizePrefs(json(values[PREFS_KEY]));
+  const { timezone, timeFormat, units } = sanitizePrefs(json(values[PREFS_KEY]));
   const favorites = json(values[FAVORITES_KEY]);
   return {
-    prefs: { ...(timezone ? { timezone } : {}), ...(units ? { units } : {}) },
+    prefs: { ...(timezone ? { timezone } : {}), ...(timeFormat ? { timeFormat } : {}), ...(units ? { units } : {}) },
     favorites: Array.isArray(favorites) ? favorites.filter((x): x is string => typeof x === "string") : [],
     dashboard: values[DASHBOARD_KEY] ? sanitizeDashboard(json(values[DASHBOARD_KEY])) : EMPTY_DASHBOARD,
   };

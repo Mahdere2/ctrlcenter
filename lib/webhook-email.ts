@@ -8,7 +8,7 @@
 // (lib/webhooks.ts httpsUrl) never emit data:, so a hostile payload can
 // print text but never a link or an image.
 
-import { formatInZone, normalizeIntlSpaces } from "./datetime";
+import { formatInZone, normalizeIntlSpaces, timeOpts } from "./datetime";
 import {
   clamp,
   displayUrl,
@@ -269,8 +269,8 @@ export function whenOf(ctx: NotificationContext): { local: string; iso: string }
         year: "numeric",
         month: "short",
         day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
+        // One that waited to be sent across an update to 3.9 has none.
+        ...timeOpts(ctx.timeFormat ?? "12h"),
         timeZoneName: "short",
       })
     ),

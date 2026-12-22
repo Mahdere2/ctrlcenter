@@ -27,7 +27,7 @@ export default function StatusAnnouncements({
   announcements: StatusAnnouncement[];
 }) {
   // Named where it isn't the site's (#747).
-  const { timezone, zoneTag } = useLocalePrefs();
+  const { timezone, zoneTag, timeFormat } = useLocalePrefs();
   const now = useNow(30_000);
 
   const visible = useMemo(
@@ -49,7 +49,7 @@ export default function StatusAnnouncements({
         {visible.map(({ announcement, state }) => {
           const { label, tone } = STATUS_ANNOUNCEMENT_KIND_META[announcement.kind];
           const { bg, color } = ANNOUNCEMENT_TONE_STYLES[tone];
-          const windowLabel = withZone(announcementWindowLabel(announcement, state, timezone), zoneTag);
+          const windowLabel = withZone(announcementWindowLabel(announcement, state, timezone, timeFormat), zoneTag);
           return (
             <li
               key={announcement.id}

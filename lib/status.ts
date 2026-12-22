@@ -2,7 +2,7 @@
 // pings each app URL and returns a StatusResponse; the dashboard dots, the
 // dashboard health pill, and the /status page all consume it.
 
-import { daysBetween, formatInZone, formatRangeInZone, isValidTimeZone, withZone } from "./datetime";
+import { daysBetween, formatInZone, formatRangeInZone, isValidTimeZone, timeOpts, withZone, type TimeFormat } from "./datetime";
 import type { AppItem } from "./schema";
 
 // One app's reachability: `up` is false only on a network error or timeout (a
@@ -310,12 +310,13 @@ export function formatBarLabel(
   timeZone: string,
   spanMs?: number,
   tag = "",
-  within?: { from?: number | null; to?: number }
+  within?: { from?: number | null; to?: number },
+  format: TimeFormat = "12h"
 ): string {
   // Single poll: `YYYY-MM-DDThh:mm` → local date + time.
   if (at.length >= 16) {
     const opts: Intl.DateTimeFormatOptions = {
-      month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true,
+      month: "short", day: "numeric", ...timeOpts(format),
     };
     const start = new Date(`${at}:00Z`);
     // With a bucket width, show the range it covers instead of an instant.
@@ -332,7 +333,7 @@ export function formatBarLabel(
   if (at.includes("T")) {
     return withZone(
       formatInZone(new Date(`${at}:00:00Z`), timeZone, {
-        month: "short", day: "numeric", hour: "numeric", hour12: true,
+        month: "short", day: "numeric", ...(format === "24h" ? timeOpts(format) : { hour: "numeric", hour12: true }),
       }),
       tag
     );
@@ -386,7 +387,8 @@ export function timelineSummary(
   windowPct?: number | null,
   tag = "",
   // The first check and now (#769), to keep the worst window within them.
-  within?: { from?: number | null; to?: number }
+  within?: { from?: number | null; to?: number },
+  format: TimeFormat = "12h"
 ): string {
   const rangeLabel = STATUS_RANGES.find((r) => r.key === range)?.label ?? "";
   const withData = points.filter(
@@ -402,7 +404,7 @@ export function timelineSummary(
   // TIMELINE_BARS long but the detail page's large graph is DETAIL_BARS, and
   // the worst-bucket callout must span what its bar really covers.
   const bucketMs = STATUS_RANGE_MS[range] / points.length;
-  const worstLabel = formatBarLabel(worst.at, timeZone, bucketMs, tag, within);
+  const worstLabel = formatBarLabel(worst.at, timeZone, bucketMs, tag, within, format);
   return `${rangeLabel} uptime timeline: ${uptimeWords(pct)} up, worst ${worstLabel} at ${uptimeWords(worst.uptime)} up`;
 }
 
@@ -426,10 +428,10 @@ export function formatSince(
   sinceMs: number,
   timeZone: string,
   range: StatusRangeKey,
-  tag = ""
+  tag = "",
+  format: TimeFormat = "12h"
 ): string {
-  if (range === "h1")
-    return withZone(formatInZone(new Date(sinceMs), timeZone, { hour: "numeric", minute: "2-digit", hour12: true }), tag);
+  if (range === "h1") return withZone(formatInZone(new Date(sinceMs), timeZone, timeOpts(format)), tag);
   return formatInZone(new Date(sinceMs), timeZone, { month: "short", day: "numeric" });
 }
 
@@ -629,9 +631,9 @@ export function downSince(down: readonly { name: string; downSince?: number }[])
 // clock put back made "Thursday" a week ago), else the date. A time and
 // its AM or PM are kept on one line. `short`: the day as "Wed", for the
 // wall's ring, whose line holds "since Wednesday 11:59 PM" only just.
-export function sinceWhen(from: number, now: number, zone: string, { short = false }: { short?: boolean } = {}): string {
+export function sinceWhen(from: number, now: number, zone: string, { short = false }: { short?: boolean } = {}, format: TimeFormat = "12h"): string {
   const timeZone = isValidTimeZone(zone) ? zone : "UTC";
-  const time = formatInZone(new Date(from), timeZone, { hour: "numeric", minute: "2-digit" }).replace(/\s/g, "\u00a0");
+  const time = formatInZone(new Date(from), timeZone, timeOpts(format)).replace(/\s/g, "\u00a0");
   const days = -daysBetween(now, from, timeZone);
   if (days === 0) return time;
   if (days > 0 && days < 7) return `${formatInZone(new Date(from), timeZone, { weekday: short ? "short" : "long" })} ${time}`;
@@ -640,20 +642,20 @@ export function sinceWhen(from: number, now: number, zone: string, { short = fal
 
 // The wall's line under the ring's words (#819): "since 6:17 AM", "since
 // Wed 11:59 PM".
-export function downSinceWords(from: number, now: number, timeZone: string): string {
-  return `since ${sinceWhen(from, now, timeZone, { short: true })}`;
+export function downSinceWords(from: number, now: number, timeZone: string, format: TimeFormat = "12h"): string {
+  return `since ${sinceWhen(from, now, timeZone, { short: true }, format)}`;
 }
 
 // The wall's line in place of since when, once what the ring shows is old
 // news (#819's second try-out): when it was last checked, the time alone
 // that day, else the day alone, in the line's room (the review of #819:
 // "Not checked since Wednesday 11:59 PM" was cut mid-word).
-export function lastCheckedWords(at: number, now: number, zone: string): string {
+export function lastCheckedWords(at: number, now: number, zone: string, format: TimeFormat = "12h"): string {
   const timeZone = isValidTimeZone(zone) ? zone : "UTC";
   const days = -daysBetween(now, at, timeZone);
-  if (days === 0) return `Last checked ${sinceWhen(at, now, timeZone)}`;
+  if (days === 0) return `Last checked ${sinceWhen(at, now, timeZone, {}, format)}`;
   if (days > 0 && days < 7) return `Last checked ${formatInZone(new Date(at), timeZone, { weekday: "short" })}`;
-  return `Last checked ${sinceWhen(at, now, timeZone)}`;
+  return `Last checked ${sinceWhen(at, now, timeZone, {}, format)}`;
 }
 
 // The one name for an app with no reading yet (#873, #917): a push app

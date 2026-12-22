@@ -8,8 +8,8 @@
 // full. Pure, for the server loader, the client view, the board's settings
 // and tests.
 
-import { DAY_MS, dayKeyAt, eventDayKey, eventOverAt, eventWhen, type CalendarEvent } from "./calendar";
-import { isCalendarDate, isValidTimeZone } from "./datetime";
+import { DAY_MS, dayKeyAt, eventDayKey, eventOverAt, type CalendarEvent } from "./calendar";
+import { formatInZone, isCalendarDate, isValidTimeZone, normalizeIntlSpaces, timeOpts, type TimeFormat } from "./datetime";
 import { formatBytes } from "./format";
 import type { AppStatus } from "./status";
 import type { CurrentWeather } from "./weather";
@@ -404,7 +404,7 @@ export type AmbientDay = {
 // The week: the seven days from today, each with its events in order, the
 // ones that take the day first. An event already over is gone. A quiet day
 // is still a day: the view shows its forecast.
-export function ambientWeek(events: readonly WeekEvent[], now: number, tz: string): AmbientDay[] {
+export function ambientWeek(events: readonly WeekEvent[], now: number, tz: string, format: TimeFormat = "12h"): AmbientDay[] {
   const today = dayKeyAt(now, tz);
   const last = addDays(today, AMBIENT_DAYS - 1);
   const byDay = new Map<string, { e: WeekEvent; carried: boolean }[]>();
@@ -428,9 +428,9 @@ export function ambientWeek(events: readonly WeekEvent[], now: number, tz: strin
       whole(x)
         ? ""
         : x.carried
-          ? `until ${hourIn(endOf(x.e), tz)}`
+          ? `until ${hourIn(endOf(x.e), tz, format)}`
           : // On the hour, the hour is enough: "9 AM".
-            eventWhen(x.e, tz, now).time.replace(":00", "");
+            hourIn(x.e.start, tz, format);
     const list = (byDay.get(iso) ?? []).sort((a, b) => Number(whole(b)) - Number(whole(a)) || a.e.start - b.e.start);
     const at = isoInstant(iso);
     return {
@@ -576,11 +576,10 @@ export function refitWeek(fit: WeekFit, seen: WeekSeen): WeekFit | null {
 }
 
 // "11 AM", "4:30 PM", in `tz`.
-function hourIn(ms: number, tz: string): string {
-  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz })
-    .format(new Date(ms))
-    .replace(/\u202f/g, " ")
-    .replace(":00", "");
+function hourIn(ms: number, tz: string, format: TimeFormat = "12h"): string {
+  const time = normalizeIntlSpaces(formatInZone(new Date(ms), tz, timeOpts(format)));
+  // "16:00" on a 24-hour clock: "16" isn't a time.
+  return format === "24h" ? time : time.replace(":00", "");
 }
 
 export type ComingUp = {

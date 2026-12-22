@@ -79,6 +79,7 @@ export async function gatherOverview(config: Config, now = Date.now()): Promise<
     found: await waitingInInbox(config).catch(() => null),
     announcements: config.settings.statusAnnouncements,
     timeZone: config.settings.timezone,
+    timeFormat: config.settings.timeFormat,
     unread: await unreadConfigEntries().catch(() => []),
   });
 }

@@ -2,7 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import { clock, entryOver, headerEntries, entryTimeOn, type CalendarEntry, type CalendarPageData, type CalendarSource } from "@/lib/calendar-page";
-import { zoneTag } from "@/lib/datetime";
+import { zoneTag, type TimeFormat } from "@/lib/datetime";
 import { MOON_PHASES } from "@/lib/moon";
 import { temperatureIn, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import MoonGlyph from "./MoonGlyph";
@@ -18,6 +18,7 @@ export type CalendarShared = {
   sources: ReadonlyMap<string, CalendarSource>;
   byDay: ReadonlyMap<string, CalendarEntry[]>;
   timezone: string;
+  timeFormat: TimeFormat;
   today: string;
   now: number;
   units: Units;
@@ -95,11 +96,11 @@ export function MoonMark({ day, size = 14, named = false }: { day: string; size?
 // The sun's times on a day, by the clock of the place it rises and sets
 // over, and that clock's name where it isn't the reader's: "Chicago" (#1150).
 export function useSunTimes(): (day: string) => { rise: string; set: string; zone: string } | null {
-  const { data, timezone } = useCalendar();
+  const { data, timezone, timeFormat } = useCalendar();
   return (day) => {
     const sun = data.sun[day];
     if (!sun || typeof sun === "string") return null;
-    return { rise: clock(sun[0], data.placeZone), set: clock(sun[1], data.placeZone), zone: zoneTag(data.placeZone, timezone) };
+    return { rise: clock(sun[0], data.placeZone, timeFormat), set: clock(sun[1], data.placeZone, timeFormat), zone: zoneTag(data.placeZone, timezone) };
   };
 }
 
@@ -132,10 +133,10 @@ export function TodayAbove({ rest, className = "" }: { rest: number; className?:
 // time beside the title (a week's seven on a wide screen), the time goes
 // over the title there, and its few words take two lines.
 export function EntryRow({ entry, day, narrow = false }: { entry: CalendarEntry; day: string; narrow?: boolean }) {
-  const { sources, timezone, now, open } = useCalendar();
+  const { sources, timezone, timeFormat, now, open } = useCalendar();
   const source = sources.get(entry.source);
   const over = entryOver(entry, now, timezone);
-  const time = entryTimeOn(entry, day, timezone);
+  const time = entryTimeOn(entry, day, timezone, timeFormat);
   // One that's over is set back a step, in inks that still read (#273):
   // fading the row whole took its smaller words under AA.
   const title = over ? "text-ink-60" : "text-ink-90";

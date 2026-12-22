@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { useLookPrefs } from "./PrefsProvider";
+import { useLocalePrefs, useLookPrefs } from "./PrefsProvider";
 import { useEdgeFade } from "./useEdgeFade";
 import { usePageForecast } from "./useLiveWeather";
 import WeatherEffects, { effectFor } from "./WeatherEffects";
@@ -109,6 +109,7 @@ function SunArc({
   sunset: string;
   nowMin: number | null;
 }) {
+  const { timeFormat } = useLocalePrefs();
   const frac = sunAlong(minutesOfDay(sunrise), minutesOfDay(sunset), nowMin);
   const angle = frac != null ? Math.PI * (1 - frac) : null;
   const sunX = angle != null ? 100 + 90 * Math.cos(angle) : null;
@@ -149,11 +150,11 @@ function SunArc({
       <div className="mt-1 flex justify-between text-sm">
         <div>
           <p className="text-ink-45 text-xs">Sunrise</p>
-          <p className="font-medium tabular-nums">{formatClock(sunrise)}</p>
+          <p className="font-medium tabular-nums">{formatClock(sunrise, timeFormat)}</p>
         </div>
         <div className="text-right">
           <p className="text-ink-45 text-xs">Sunset</p>
-          <p className="font-medium tabular-nums">{formatClock(sunset)}</p>
+          <p className="font-medium tabular-nums">{formatClock(sunset, timeFormat)}</p>
         </div>
       </div>
     </div>
@@ -207,6 +208,7 @@ function Details({
 
   // Its figures wear the units they were read in, until a reading in the
   // viewer's own comes (#1030): °F's figures showed with °C.
+  const { timeFormat } = useLocalePrefs();
   const sym = unitSymbol(readIn);
   const windUnit = windUnitLabel(readIn);
   const { current, hourly, daily } = forecast;
@@ -332,7 +334,7 @@ function Details({
                 key={h.time}
                 className="flex shrink-0 grow flex-col items-center gap-1 text-center"
               >
-                <span className="text-xs text-ink-50">{hourLabel(h.time)}</span>
+                <span className="text-xs text-ink-50">{hourLabel(h.time, timeFormat)}</span>
                 <span className="wx-icon text-xl" aria-hidden>
                   {weatherCodeToIcon(h.code, h.isDay)}
                 </span>

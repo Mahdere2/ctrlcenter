@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 
 // The status page on a phone (#645): a row an app, by group.
-vi.mock("./PrefsProvider", () => ({ useLocalePrefs: () => ({ timezone: "UTC" }), useLookPrefs: () => ({ surfaceIsLight: false }) }));
+vi.mock("./PrefsProvider", () => ({ useLocalePrefs: () => ({ timezone: "UTC" }), useViewerZone: () => ({ timezone: "UTC", zoneTag: "", timeFormat: "12h" }), useLookPrefs: () => ({ surfaceIsLight: false }) }));
 vi.stubGlobal(
   "ResizeObserver",
   class {

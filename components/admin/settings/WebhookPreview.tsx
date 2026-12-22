@@ -3,6 +3,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import type { AlertConfig, Integration, WebhooksConfig } from "@/lib/schema";
 import { activeChannels, channelKind, channelNamer, sendsReports } from "@/lib/alert-channels";
+import type { TimeFormat } from "@/lib/datetime";
 import { buildNotificationEmail, buildPreheader, cleanHeader } from "@/lib/webhook-email";
 import { appriseNotification } from "@/lib/webhook-markdown";
 import {
@@ -57,6 +58,7 @@ export default function WebhookPreview({
   alerts,
   siteTitle,
   timeZone,
+  timeFormat,
   saving,
 }: {
   webhooks: WebhooksConfig;
@@ -65,6 +67,7 @@ export default function WebhookPreview({
   alerts: AlertConfig;
   siteTitle: string;
   timeZone: string;
+  timeFormat: TimeFormat;
   // A Send sample reads the SAVED config, so it waits out a pending or
   // failed autosave rather than sending the old options.
   saving: boolean;
@@ -97,10 +100,11 @@ export default function WebhookPreview({
       buildNotificationEmail(notification, {
         at: SAMPLE_AT,
         timeZone,
+        timeFormat,
         siteTitle,
         options: { poster, facts, synopsis, subjectPrefix },
       }),
-    [notification, timeZone, siteTitle, poster, facts, synopsis, subjectPrefix]
+    [notification, timeZone, timeFormat, siteTitle, poster, facts, synopsis, subjectPrefix]
   );
   // What a channel that reads Markdown gets, shown only once there is one:
   // the Markdown as sent, which Apprise's services, ntfy and Gotify each
@@ -114,11 +118,11 @@ export default function WebhookPreview({
       hasMarkdown
         ? appriseNotification(
             notification,
-            { at: SAMPLE_AT, timeZone, siteTitle, options: { poster, facts, synopsis, subjectPrefix } },
+            { at: SAMPLE_AT, timeZone, timeFormat, siteTitle, options: { poster, facts, synopsis, subjectPrefix } },
             { tmdbLink }
           )
         : null,
-    [hasMarkdown, tmdbLink, notification, timeZone, siteTitle, poster, facts, synopsis, subjectPrefix]
+    [hasMarkdown, tmdbLink, notification, timeZone, timeFormat, siteTitle, poster, facts, synopsis, subjectPrefix]
   );
   // Dark is forced through Outlook.com's [data-ogsc] hook the template
   // already styles for, so the frame shows the dark rules whatever the

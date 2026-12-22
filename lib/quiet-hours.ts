@@ -5,7 +5,7 @@
 // delivery (lib/alerts.ts) asks it per channel and event, and the admin's
 // editor words the window with it.
 
-import { formatInZone } from "./datetime";
+import { formatInZone, timeOfDay, type TimeFormat } from "./datetime";
 import type { AlertChannel, QuietHours, QuietKind } from "./schema";
 
 const DAY = 24 * 60;
@@ -60,14 +60,13 @@ export function quietKindOf(type: "down" | "up" | "warning" | "cleared"): QuietK
 }
 
 // "HH:MM" as the app tells a time of day elsewhere: "11:00 PM".
-function clockLabel(clock: string): string {
+export function clockLabel(clock: string, format: TimeFormat = "12h"): string {
   const at = minutes(clock);
   if (at === null) return clock;
-  const h = Math.floor(at / 60);
-  return `${h % 12 || 12}:${String(at % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  return timeOfDay(Math.floor(at / 60), at % 60, format);
 }
 
 // "11:00 PM–7:00 AM", for a row and a summary.
-export function quietWindowLabel(q: Pick<QuietHours, "start" | "end">): string {
-  return `${clockLabel(q.start)}–${clockLabel(q.end)}`;
+export function quietWindowLabel(q: Pick<QuietHours, "start" | "end">, format: TimeFormat = "12h"): string {
+  return `${clockLabel(q.start, format)}–${clockLabel(q.end, format)}`;
 }

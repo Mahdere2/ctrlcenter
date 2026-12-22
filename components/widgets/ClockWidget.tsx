@@ -5,18 +5,17 @@ import TimeWeather from "../TimeWeather";
 // widget always shows the clock, and hiding it is hiding the widget.
 export default function ClockWidget({
   initialDate,
-  showClock,
+  seconds,
 }: {
   initialDate: string;
-  showClock: boolean;
+  seconds: boolean;
 }) {
-  if (!showClock) return null;
   return (
     <div className="glass-card @container flex w-full flex-col overflow-hidden">
       <TimeWeather
         initialDate={initialDate}
         weatherEnabled={false}
-        showClock
+        seconds={seconds}
         initial={null}
       />
     </div>

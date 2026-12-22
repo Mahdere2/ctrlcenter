@@ -174,6 +174,9 @@ const statusContent = {
 // The header card's own switch for its date/time row (was the site-wide
 // `settings.components.clock` before 3.0).
 const headerCardContent = { showClock: z.boolean().catch(true).default(true) };
+// Whether a clock counts the seconds (#1225), as it always has. Optional,
+// so a widget saved without it still saves.
+const clockContent = { seconds: z.boolean().optional().catch(true).default(true) };
 
 // What a weather card shows with the weather now (#1226): nothing more, the
 // next hours, or the days from today. A wide one has room for both, so each
@@ -199,8 +202,8 @@ const skyContent = {
 
 export const widgetInstanceSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("greeting") }),
-  z.object({ ...base, type: z.literal("headerCard"), ...headerCardContent }),
-  z.object({ ...base, type: z.literal("clock") }),
+  z.object({ ...base, type: z.literal("headerCard"), ...headerCardContent, ...clockContent }),
+  z.object({ ...base, type: z.literal("clock"), ...clockContent }),
   z.object({ ...base, type: z.literal("weather"), ...weatherContent }),
   z.object({ ...base, type: z.literal("sky"), ...skyContent }),
   z.object({ ...base, type: z.literal("status"), ...statusContent }),
@@ -208,7 +211,7 @@ export const widgetInstanceSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("notes"), ...notesSchema.shape }),
   z.object({ ...base, type: z.literal("feed"), ...feedSchema.shape }),
   z.object({ ...base, type: z.literal("countdown"), ...countdownSchema.shape }),
-  z.object({ ...base, type: z.literal("worldClocks"), ...worldClocksSchema.shape }),
+  z.object({ ...base, type: z.literal("worldClocks"), ...worldClocksSchema.shape, ...clockContent }),
   z.object({ ...base, type: z.literal("systemStats"), ...systemStatsSchema.shape }),
   z.object({ ...base, type: z.literal("integration"), ...integrationContent }),
   z.object({ ...base, type: z.literal("api"), ...apiContent }),

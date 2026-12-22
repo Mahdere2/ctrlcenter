@@ -76,7 +76,7 @@ export default function StatusPage({
   // Render timeline times in the visitor's effective time zone, like the rest of
   // the app (the header clock, greeting), rather than UTC, and name it where
   // it isn't the site's (#747).
-  const { timezone, zoneTag } = useLocalePrefs();
+  const { timezone, zoneTag, timeFormat } = useLocalePrefs();
 
   const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
@@ -129,7 +129,8 @@ export default function StatusPage({
     downSince(downApps.map((a) => ({ name: a.name, downSince: statuses.get(a.id)?.downSince }))),
     now,
     timezone,
-    zoneTag
+    zoneTag,
+    timeFormat
   );
   // An incident in force is the headline while nothing shown is down (#767).
   const incidents = activeIncidents(announcements, now);
@@ -285,7 +286,7 @@ export default function StatusPage({
                           tooltips are exactly the mouse-only channel #116 retired. */}
                       {coverageSince != null && (
                         <p className="text-xs text-ink-45">
-                          since {formatSince(coverageSince, timezone, range, zoneTag)}
+                          since {formatSince(coverageSince, timezone, range, zoneTag, timeFormat)}
                         </p>
                       )}
                     </>
@@ -313,7 +314,7 @@ export default function StatusPage({
                           // duration yet, so it's just "Down".
                           title={
                             outageStart != null
-                              ? `down since ${instantLabel(outageStart, timezone, zoneTag)}`
+                              ? `down since ${instantLabel(outageStart, timezone, zoneTag, timeFormat)}`
                               : undefined
                           }
                           className="text-xs text-status-down"
