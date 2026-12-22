@@ -61,7 +61,7 @@ export function MiniMonth({
             <div
               key={cell.iso}
               suppressHydrationWarning
-              className="relative flex aspect-square items-center justify-center"
+              className="relative flex aspect-square max-h-14 w-full items-center justify-center"
             >
               <span
                 className={`flex h-7 w-7 items-center justify-center rounded-full text-xs ${
@@ -74,9 +74,9 @@ export function MiniMonth({
               >
                 {cell.day}
               </span>
-              {has && !cell.isToday && (
+              {has && (
                 <span
-                  className="absolute bottom-0.5 h-1 w-1 rounded-full bg-[color:var(--accent-from)]"
+                  className="absolute bottom-0 h-1 w-1 rounded-full bg-[color:var(--accent-from)]"
                   aria-hidden
                 />
               )}

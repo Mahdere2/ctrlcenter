@@ -39,6 +39,7 @@ here.
 - **A feed cut short before its first story says it can't be read**, not that it's empty, on its card and the Reading page (#1145).
 - **Add widget says when a site has all the RSS feed or API cards it can**, instead of offering one and then refusing it (#1241).
 - **Filter chips are easier to press on a tablet**: they're as tall under a finger there as on a phone (#1241).
+- **A calendar's month on a board marks today** when something's on, and keeps its rows close on a wide card (#1224).
 
 ## [3.8.0] - 2026-12-20
 
