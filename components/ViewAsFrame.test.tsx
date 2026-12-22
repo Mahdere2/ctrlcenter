@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { configSchema } from "@/lib/schema";
 import type { PublicConfig } from "@/lib/api-auth";
+import { rememberViewAsFrom } from "@/lib/what-they-see";
 import ViewAsFrame, { NotTheirs } from "./ViewAsFrame";
 
 vi.mock("next/navigation", async (original) => ({
@@ -67,16 +68,36 @@ describe("View as a visitor", () => {
     expect(within(bar).getByRole("link", { name: "Done" }).getAttribute("href")).toBe("/b/media?edit=1");
   });
 
-  it("goes back to the first board's editor from their home and from any other page", () => {
-    for (const current of ["/", "/weather"]) {
-      const { unmount } = render(<ViewAsFrame pub={visitor} current={current}>x</ViewAsFrame>);
-      expect(screen.getByRole("link", { name: "Done" }).getAttribute("href")).toBe("/b/home?edit=1");
-      unmount();
-    }
+  const done = (current: string) => {
+    const { unmount } = render(<ViewAsFrame pub={visitor} current={current}>x</ViewAsFrame>);
+    const href = screen.getByRole("link", { name: "Done" }).getAttribute("href");
+    unmount();
+    return href;
+  };
+
+  it("goes back to the first board's editor from their home and other pages, opened by address", () => {
+    expect(["/", "/weather"].map(done)).toEqual(["/b/home?edit=1", "/b/home?edit=1"]);
+  });
+
+  // The review of #1206: a board whose every card is for others isn't in
+  // their menu, and Done went to the first board's editor instead.
+  it("goes back to the editor of a board their menu leaves out", () => {
+    expect(done("/b/lab")).toBe("/b/lab?edit=1");
+  });
+
+  it("goes back to the editor that opened it from any page", () => {
+    rememberViewAsFrom("media");
+    expect(["/", "/b/home", "/weather"].map(done)).toEqual(Array(3).fill("/b/media?edit=1"));
+    window.sessionStorage.clear();
+  });
+
+  it("says a visitor's settings are their own", () => {
+    render(<NotTheirs pub={visitor} current="/account" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Their settings are their own");
   });
 
   it("says a page they can't open isn't a visitor's, not that an account can't", () => {
     render(<NotTheirs pub={visitor} current="/b/lab" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Not a visitor's");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Not open to visitors");
   });
 });

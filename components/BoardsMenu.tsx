@@ -49,14 +49,19 @@ export default function BoardsMenu({
   boards,
   currentId,
   packs = [],
-  save: saving = "idle",
+  save: layoutSave,
+  saveNow,
+  onLeave,
 }: {
   boards: EditorBoard[];
   currentId: string;
   // The gallery's packs, to pin one as this board's theme (#337).
   packs?: PackChoice[];
-  // How the layout's own save stands, for View as a visitor to wait for.
-  save?: SaveState;
+  // How the layout's own save stands, for View as a visitor to wait for;
+  // to try it again; and to keep the editor's Undo while it's away.
+  save: SaveState;
+  saveNow?: () => void;
+  onLeave?: () => void;
 }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -333,7 +338,8 @@ export default function BoardsMenu({
               )}
               {current.visibility === "public" && (
                 <>
-                  <ViewAsVisitor boardId={currentId} save={saving} />
+                  {/* A change made in this menu is waited for too. */}
+                  <ViewAsVisitor boardId={currentId} save={busy ? "saving" : layoutSave} saveNow={saveNow} onLeave={onLeave} />
                   <p className="text-xs text-ink-55">
                     This board as someone who isn&apos;t signed in gets it: without
                     your favorites, or anything only for members or admins.

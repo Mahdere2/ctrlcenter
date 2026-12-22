@@ -888,7 +888,9 @@ function FrameToolbar({
           : "absolute bottom-full left-0 z-30 mb-3 flex w-max flex-col gap-1.5 rounded-xl border border-fg/10 bg-[var(--background)] p-1.5 text-xs text-ink-60 shadow-lg data-[below=true]:top-full data-[below=true]:bottom-auto data-[below=true]:mt-3 data-[below=true]:mb-0 data-[right=true]:right-0 data-[right=true]:left-auto"
       }
     >
-      {note && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-ink-70">{note}</div>}
+      {/* As wide as the controls and no wider, wrapping within that: on one
+          line it pushed the bar past the window's edge. */}
+      {note && <div className="flex w-0 min-w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-1 text-ink-70">{note}</div>}
       <div className={`flex items-center gap-1.5 ${docked ? "overflow-x-auto pb-0.5" : ""}`}>
         {docked && <span className="shrink-0 pr-1 font-medium text-ink-80">{label}</span>}
         {children}

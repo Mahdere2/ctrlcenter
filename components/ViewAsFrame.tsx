@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import type { PublicConfig } from "@/lib/api-auth";
-import { navPages } from "@/lib/nav";
+import { homeBoard, navPages } from "@/lib/nav";
 import { groupName } from "@/lib/groups";
 import { boardApps } from "@/lib/schema";
 import { viewAsHref, viewedAs } from "@/lib/what-they-see";
@@ -51,8 +51,10 @@ export default function ViewAsFrame({ pub, current, children }: { pub: PublicCon
   }));
   const { settings } = config;
   // Back where they came from: the member's account, or for a visitor the
-  // editor of the board on show, which led here (#1206).
-  const shown = nav.boards.find((b) => b.href === current) ?? nav.boards[0];
+  // editor that led here, which ViewAsDone remembers, else of the board on
+  // show (#1206). One whose every card is for others isn't in their menu.
+  const onShow = current.startsWith("/b/") ? decodeURIComponent(current.slice(3)) : null;
+  const shown = config.boards.find((b) => b.id === onShow) ?? homeBoard(config.boards, viewer);
   const done = account.visitor
     ? shown
       ? `/b/${encodeURIComponent(shown.id)}?edit=1`
@@ -123,7 +125,18 @@ export function NotTheirs({ pub, current }: { pub: PublicConfig; current: string
             .
           </>,
         ]
-      : ["Not a visitor's", <>Someone who isn&apos;t signed in can&apos;t open this page. The boards and pages they can open are in the bar above.</>]
+      : under("/account")
+        ? [
+            "Their settings are their own",
+            <>
+              A visitor has a Settings page, for how the site looks in their own browser, so View as leaves it out.{" "}
+              <Link href={current} className="underline underline-offset-2 hover:text-fg">
+                Open yours
+              </Link>
+              .
+            </>,
+          ]
+      : ["Not open to visitors", <>Someone who isn&apos;t signed in can&apos;t open this page. The boards and pages they can open are in the bar above.</>]
     : under("/help")
     ? [
         "The Help isn't shown here",

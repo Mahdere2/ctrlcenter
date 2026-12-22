@@ -678,14 +678,16 @@ export function Boards() {
           each person&apos;s own, with no row on a larger screen for someone
           who hasn&apos;t pinned any, and a card or an app that&apos;s only
           for members or admins isn&apos;t there for a visitor. What&apos;s
-          below then moves up to fill the gap, so check a board open to
-          everyone with <strong>View as a visitor</strong>.
+          below then moves up to fill the gap, at times in another column, so
+          check a board open to everyone with{" "}
+          <strong>View as a visitor</strong>.
         </P>
         <P>
-          Each card starts as high as what&apos;s above it allows, so cards
-          side by side start level when the ones over them end level. If
-          three in a row come out as steps, give the cards above them the
-          same height, or put a card as wide as the board between. Weather
+          Each card starts as high as what&apos;s above it allows, and never
+          higher than the card placed before it, so cards side by side start
+          level when the ones over them end level. If
+          three in a row come out as steps, put a card as wide as the board
+          above them, but not favorites, which not everyone has. Weather
           and the status row have their own switches alongside their setup.
         </P>
         <P>

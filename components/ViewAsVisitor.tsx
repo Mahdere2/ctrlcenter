@@ -1,18 +1,35 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { VISITOR_ID, viewAsHref } from "@/lib/what-they-see";
+import { VISITOR_ID, rememberViewAsFrom, viewAsHref } from "@/lib/what-they-see";
 import { buttonClasses } from "@/lib/buttons";
 import type { SaveState } from "./admin/useAutosave";
 
+const leaveTo = (href: string) => window.location.assign(href);
+
 // From the layout editor to its board as someone who isn't signed in gets it
-// (#1206), with View as. A change still being saved is saved first, or the
-// page would show the board from before it; one that couldn't be keeps the
-// editor open, where its error is.
-export default function ViewAsVisitor({ boardId, save }: { boardId: string; save: SaveState }) {
-  const router = useRouter();
+// (#1206), with View as. A change still being saved is saved first, and one
+// that couldn't be is tried again, or the page would show the board from
+// before it and the change would be lost; if it still can't, the editor
+// stays open, where its error is. A plain link, not the router's: Back from
+// there loads the editor anew, where the router brought back the layout it
+// first had, for the next change to save over the newer one.
+export default function ViewAsVisitor({
+  boardId,
+  save,
+  saveNow,
+  onLeave,
+  open = leaveTo,
+}: {
+  boardId: string;
+  save: SaveState;
+  // Tries a save that failed again.
+  saveNow?: () => void;
+  // Just before the editor is left, to keep its Undo and Revert.
+  onLeave?: () => void;
+  // For tests, where a page can't be left.
+  open?: (href: string) => void;
+}) {
   const [leaving, setLeaving] = useState(false);
   const href = viewAsHref(VISITOR_ID, `/b/${encodeURIComponent(boardId)}`);
   const go = leaving && save !== "saving";
@@ -21,21 +38,25 @@ export default function ViewAsVisitor({ boardId, save }: { boardId: string; save
     // Once, when the save it waited for has settled.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLeaving(false);
-    if (save !== "error") router.push(href);
-  }, [go, save, router, href]);
+    if (save === "error") return;
+    onLeave?.();
+    open(href);
+  }, [go, save, open, onLeave, href]);
   return (
-    <Link
+    <a
       href={href}
-      prefetch={false}
       onClick={(e) => {
+        rememberViewAsFrom(boardId);
         // A new tab is the browser's to open.
-        if (save !== "saving" || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        if (save !== "saving" && save !== "error") return onLeave?.();
         e.preventDefault();
+        if (save === "error") saveNow?.();
         setLeaving(true);
       }}
       className={`${buttonClasses("ghost", "sm")} inline-flex shrink-0 items-center self-start whitespace-nowrap`}
     >
       {leaving ? "Saving first…" : "View as a visitor"}
-    </Link>
+    </a>
   );
 }

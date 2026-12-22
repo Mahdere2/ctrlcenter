@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { buttonClasses } from "@/lib/buttons";
+import ViewAsDone from "@/components/ViewAsDone";
 import { ViewAsSearchButton } from "@/components/site-bar/BottomBar";
 import type { ViewedAs } from "@/lib/what-they-see";
 
@@ -77,12 +77,7 @@ export default function ViewAsBar({
         )}
         <div className="col-start-2 row-start-1 flex min-h-14 items-center gap-1 py-1.5 xl:col-start-3">
           {search && <ViewAsSearchButton />}
-          <Link
-            href={done}
-            className={`${buttonClasses("ghost")} inline-flex min-h-11 shrink-0 items-center`}
-          >
-            Done
-          </Link>
+          <ViewAsDone href={done} visitor={as.visitor} />
         </div>
       </div>
     </div>

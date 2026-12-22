@@ -87,6 +87,17 @@ const COL_SPAN: Record<number, string> = {
 
 
 
+// Sign in, coming back to this board. Under View as a visitor (#1206) it's
+// only the word: the admin is signed in, and it led out of there.
+function SignInHere({ here, className }: { here: string; className: string }) {
+  if (useViewingAs() !== null) return <>Sign in</>;
+  return (
+    <Link href={`/login?next=${encodeURIComponent(here)}`} className={className}>
+      Sign in
+    </Link>
+  );
+}
+
 export default function Dashboard({
   boardId,
   isHome,
@@ -184,6 +195,8 @@ export default function Dashboard({
     forgetWidget,
     saveStatus,
     saveError,
+    saveNow,
+    keepSession,
   } = useLayoutEditor({
     boardId,
     isHome,
@@ -583,7 +596,7 @@ export default function Dashboard({
           useGridLayout, not this class — the gap-y here is only a pre-hydration
           fallback. Sparse (non-dense) flow keeps cards in the order they're
           placed while still packing them up their columns, so the arrangement is
-          deterministic and the editor previews exactly what ships. */}
+          deterministic, and the editor's the same as the page's. */}
       <div
         ref={gridRef}
         // The grid's first layout sets its rows before React (#957).
@@ -594,22 +607,27 @@ export default function Dashboard({
         style={{ "--cell-bleed": cellBleed(layout.gap) } as React.CSSProperties}
       >
         {displayCells.map(({ widget, node }, vIndex) => {
+          // Favorites with none pinned shows nothing on a larger screen, so a
+          // height or space set for the pins isn't kept for it (#1206): it
+          // was a gap for everyone without any.
+          const none = !editing && widget.type === "favorites" && favoriteApps.length === 0 && !renderContext.viewAs;
           const cellClass = `${COL_SPAN[widget.span]} ${widgetDef(widget.type).align ?? ""}`;
           // An explicit height sizes the cell exactly (widgets/sizing.ts, #353):
           // the content widgets keep their heading and scroll the rest, the
           // others center their content in it.
-          const { className: heightClass, style: heightStyle, clip } = cellSizing(widget);
+          const { className: heightClass, style: heightStyle, clip } = cellSizing(none ? { type: widget.type } : widget);
           // A centred widget's content sits in a clip box that stands off the
           // cell (#354); a scrolling one's cell watches its box for keyboard
           // reach (#355).
           const content = clip ? <div className="widget-clip">{node}</div> : node;
           if (!editing) {
             const Cell = heightClass === "widget-sized" ? SizedCell : "div";
+            const around = none ? undefined : widget.space;
             const space = {
-              "data-space-top": widget.space?.top || undefined,
-              "data-space-right": widget.space?.right || undefined,
-              "data-space-bottom": widget.space?.bottom || undefined,
-              "data-space-left": widget.space?.left || undefined,
+              "data-space-top": around?.top || undefined,
+              "data-space-right": around?.right || undefined,
+              "data-space-bottom": around?.bottom || undefined,
+              "data-space-left": around?.left || undefined,
             };
             // Customizing a home board (#716): the card under a strip with
             // its Hide or Show, the pair one cell of the grid; faded while
@@ -651,11 +669,11 @@ export default function Dashboard({
               yours={
                 widget.type === "favorites" ? (
                   <>
-                    <span>These are your pins; everyone has their own. With none pinned, a larger screen has no row here.</span>
+                    <span>These are your pins; everyone has their own. For someone with none, only a phone has this row, and the cards below can move to other columns.</span>
                     {/* On a phone the Board menu, just below, has it. */}
                     {openToVisitors && (
                       <span className="max-lg:hidden">
-                        <ViewAsVisitor boardId={boardId} save={saveStatus} />
+                        <ViewAsVisitor boardId={boardId} save={saveStatus} saveNow={saveNow} onLeave={keepSession} />
                       </span>
                     )}
                   </>
@@ -700,9 +718,7 @@ export default function Dashboard({
           {forOthers === "signIn" ? (
             <>
               None of the cards on {boardName || "this board"} are shown to visitors.{" "}
-              <Link href={`/login?next=${encodeURIComponent(here)}`} className="underline underline-offset-2 hover:text-ink-80">
-                Sign in
-              </Link>{" "}
+              <SignInHere here={here} className="underline underline-offset-2 hover:text-ink-80" />{" "}
               to see its cards.
             </>
           ) : forOthers === "kiosk" ? (
@@ -827,9 +843,7 @@ export default function Dashboard({
         <p className="text-ink-40">
           {empty === "signIn" ? (
             <>
-              <Link href={`/login?next=${encodeURIComponent(here)}`} className="underline hover:text-ink-70">
-                Sign in
-              </Link>{" "}
+              <SignInHere here={here} className="underline hover:text-ink-70" />{" "}
               to see this dashboard&apos;s apps.
             </>
           ) : empty === "members" ? (
@@ -896,7 +910,7 @@ export default function Dashboard({
             onDone={doneEditing}
             leading={
               <>
-                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} />}
+                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={keepSession} />}
                 <WidgetPalette onAdd={addWidget} full={full} notOffered={notOffered} className="shrink-0" />
               </>
             }

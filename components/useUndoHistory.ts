@@ -140,6 +140,17 @@ export function useUndoHistory<T>() {
     sync();
   }, [sync]);
 
+  // Both stacks, to take up again in another page's editor (#1206).
+  const snapshot = useCallback(() => ({ undo: [...undoRef.current], redo: [...redoRef.current] }), []);
+  const restore = useCallback(
+    (kept: { undo: T[]; redo: T[] }) => {
+      undoRef.current = [...kept.undo];
+      redoRef.current = [...kept.redo];
+      sync();
+    },
+    [sync]
+  );
+
   // Apply `fn` to every step on both stacks: a change no undo may take back
   // (a widget deleted for good, #318) leaves the history without it. A step
   // the rewrite makes identical to its neighbour toward `current` is dropped,
@@ -172,7 +183,7 @@ export function useUndoHistory<T>() {
     [sync]
   );
 
-  return { record, undo, redo, beginGesture, endGesture, group, clear, rewrite, canUndo, canRedo };
+  return { record, undo, redo, beginGesture, endGesture, group, clear, snapshot, restore, rewrite, canUndo, canRedo };
 }
 
 // How a control deep in the editor brackets a pointer gesture so it lands as

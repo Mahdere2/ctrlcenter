@@ -2791,7 +2791,9 @@ async function ambientPhase(run) {
     // that's only the admin's, no row for favorites nobody pinned, and Done
     // back to the editor.
     await run(admin, "/admin/view-as/~visitor/b/hall", "view-as-visitor-light", async (page) => {
-      const seen = await page.locator("main").innerText();
+      // The page's source, not its text: a tile's name is drawn in capitals,
+      // and what's only the admin's mustn't be in it at all.
+      const seen = await page.content();
       if (!seen.includes("Sonarr 4K")) failures.push("View as a visitor: the public integration tile is missing");
       if (/\bRadarr\b/.test(seen)) failures.push("View as a visitor: an admin-only tile is shown");
       if (await page.getByRole("region", { name: "Favorites" }).isVisible()) failures.push("View as a visitor: Favorites takes a row with none pinned");

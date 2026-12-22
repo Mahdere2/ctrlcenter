@@ -329,13 +329,23 @@ function NothingSharedAs({ site }: { site: PublicConfig }) {
             <>
               <h1 className="text-2xl font-bold">Nothing to show yet</h1>
               <p className="text-sm text-ink-80">
-                No board is shared with this account, so this is what they see when they sign in. Share a board with them, or with a group they are in, from Boards &amp; widgets.
+                No board is shared with this account, so this is what they see when they sign in. Share a board with them, or with a group they are in, from{" "}
+                <Link href="/admin/boards" className="underline underline-offset-2 hover:text-fg">
+                  Boards &amp; widgets
+                </Link>
+                .
               </p>
             </>
           ) : (
             <>
               <h1 className="text-2xl font-bold">A visitor is asked to sign in</h1>
-              <p className="text-sm text-ink-80">No board is open to everyone, so someone who isn&apos;t signed in gets the sign-in page. Who can open a board is set in Boards &amp; widgets.</p>
+              <p className="text-sm text-ink-80">
+                No board is open to everyone, so someone who isn&apos;t signed in gets the sign-in page. Who can open a board is set in{" "}
+                <Link href="/admin/boards" className="underline underline-offset-2 hover:text-fg">
+                  Boards &amp; widgets
+                </Link>
+                .
+              </p>
             </>
           )}
         </div>
