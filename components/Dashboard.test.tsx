@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { PrefsProvider, type DefaultTheme } from "./PrefsProvider";
+import { NoPrefsOfTheirs, PrefsProvider, type DefaultTheme } from "./PrefsProvider";
+import { ViewAsAccount } from "./SiteHref";
 import { EditModeProvider, useEditMode } from "./EditMode";
 import { CustomizeProvider, useCustomize } from "./Customize";
 import { CustomizeToggle } from "./widgets/PhoneFavorites";
@@ -303,5 +304,42 @@ describe("Customize's banner, signed in", () => {
     const banner = screen.getByRole("status");
     expect(banner.textContent).toContain("To move or resize cards, make My board on My account.");
     expect(within(banner).getByRole("link", { name: "My board" }).getAttribute("href")).toBe("/account?section=dashboard");
+  });
+});
+
+// #1206: a member's Favorites keep their place in View as, saying whose
+// they are; a visitor's board is as a new one gets it, with no row there.
+describe("Favorites in View as", () => {
+  const app = { id: "plex", name: "Plex", subtitle: "", url: "https://plex.lan", icon: "", onBoards: true, group: "media", tags: [] };
+  const viewing = (account: string) => (
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+      <EditModeProvider isAdmin={false}>
+        <CustomizeProvider locked>
+          <NoPrefsOfTheirs name="">
+            <ViewAsAccount account={account}>
+              <Dashboard
+                boardId="home"
+                isHome
+                widgets={[
+                  { id: "favorites", type: "favorites", span: 24, hidden: false },
+                  { id: "apps", type: "apps", span: 24, hidden: false },
+                ]}
+                data={{ ...DATA, apps: [app], instances: { apps: { type: "apps", title: "", filter: { type: "all" } } } } as unknown as HomeData}
+              />
+            </ViewAsAccount>
+          </NoPrefsOfTheirs>
+        </CustomizeProvider>
+      </EditModeProvider>
+    </PrefsProvider>
+  );
+
+  it("is a row for a member, and none for a visitor on a larger screen", () => {
+    window.localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex"]));
+    const { unmount } = render(viewing("sam"));
+    screen.getByText(/Their favorites go here/);
+    unmount();
+    render(viewing("~visitor"));
+    expect(screen.queryByText(/Their favorites go here/)).toBeNull();
+    expect(screen.getByRole("region", { name: "Favorites" }).className).toContain("md:hidden");
   });
 });

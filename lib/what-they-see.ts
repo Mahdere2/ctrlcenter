@@ -74,6 +74,19 @@ function share(items: readonly Item[], groups: Source["groups"], viewer: Viewing
 // calendar, weather and status pages (#948) at …/calendar and so on.
 const VIEW_AS = "/admin/view-as/";
 
+// Someone who isn't signed in, in an account's place there (#1206): no
+// account can have the name, a sign-in name starting with a letter or digit.
+export const VISITOR_ID = "~visitor";
+
+// Whose pages View as shows, from the viewer it reads them for: an account,
+// or a visitor, who has none. `label` as it's said in a sentence.
+export type ViewedAs = { id: string; name: string; label: string; enabled: boolean; visitor: boolean };
+export function viewedAs(viewer: { account: { id: string; name: string; enabled: boolean } } | null): ViewedAs {
+  if (!viewer) return { id: VISITOR_ID, name: "", label: "a visitor", enabled: true, visitor: true };
+  const { id, name, enabled } = viewer.account;
+  return { id, name, label: name || id, enabled, visitor: false };
+}
+
 export function viewAsHref(account: string, path = "/"): string {
   const base = `${VIEW_AS}${encodeURIComponent(account)}`;
   return path === "/" ? base : `${base}${path}`;

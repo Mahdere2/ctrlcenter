@@ -11,6 +11,7 @@ import { notifySecurityEvent } from "./security-alerts";
 import type { SessionRecord } from "./sessions";
 import { allowedBeforeTwoFactor } from "./two-factor-gate";
 import { visibleTo } from "./visibility";
+import { VISITOR_ID } from "./what-they-see";
 import { mediaCardAudiences, mediaForViewer, type MediaCardAudiences } from "./media-access";
 import { boardApps } from "./schema/apps-bookmarks";
 import { watchSessionAddress } from "./session-watch";
@@ -244,11 +245,14 @@ export type PublicConfig = Awaited<ReturnType<typeof readPublicConfig>>;
 // admin sees everything already). The viewer it hands back stands in for
 // the member with no session of theirs: nothing reads it but the page's
 // visibility rules, and nothing of theirs (their preferences, their
-// notifications) is read for it.
+// notifications) is read for it. For VISITOR_ID (#1206), what someone who
+// isn't signed in is sent, with no viewer, as they have none.
 export async function readConfigAs(accountId: string): Promise<PublicConfig | null> {
   const config = await readConfigInternal();
   const admin = await viewerFromCookies(config.auth);
   if (!admin?.isAdmin) return null;
+  // Nobody signed in (#1206): what a visitor is sent.
+  if (accountId === VISITOR_ID) return publicConfigFor(config, null);
   const account = findAccount(config.auth, accountId);
   if (!account || account.role === "admin") return null;
   const session: SessionRecord = {

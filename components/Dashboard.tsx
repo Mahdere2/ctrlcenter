@@ -30,6 +30,9 @@ import { DragGhost } from "./DragGhost";
 import { usePointerReorder } from "./usePointerReorder";
 import WidgetPalette from "./WidgetPalette";
 import BoardsMenu, { type EditorBoard, type PackChoice } from "./BoardsMenu";
+import ViewAsVisitor from "./ViewAsVisitor";
+import { useViewingAs } from "./SiteHref";
+import { VISITOR_ID } from "@/lib/what-they-see";
 import { createWidget } from "./admin/settingsApi";
 
 // The widget settings panel (#303) loads only when the admin opens it, so
@@ -151,6 +154,7 @@ export default function Dashboard({
   const { favorites } = useFavorites();
   const { editing, setEditing, isAdmin: canEdit } = useEditMode();
   const { on: customizing, locked } = useCustomize();
+  const viewingAs = useViewingAs();
   const { hiddenApps, hiddenGroups } = useMyDashboard();
 
   const {
@@ -259,7 +263,8 @@ export default function Dashboard({
     customizing: customizing && !editing,
     hiddenApps,
     hiddenGroups,
-    viewAs: locked === true,
+    // A visitor's board (#1206) is as a new one gets it, with none pinned.
+    viewAs: locked === true && viewingAs !== VISITOR_ID,
   };
   // What's hidden, for the line under the page (#643): the apps this board
   // would show this member (#1026), and this board's groups.
@@ -273,6 +278,10 @@ export default function Dashboard({
   const blockFor = (widget: LayoutWidget): React.ReactNode =>
     cardHidden(widget) && !customizing ? null : WIDGET_RENDERERS[widget.type](widget, renderContext);
 
+
+  // Whether someone who isn't signed in can open this board, for the editor's
+  // View as a visitor (#1206).
+  const openToVisitors = boards.find((b) => b.id === boardId)?.visibility === "public";
 
   // Why a widget's cell is empty right now — shown in its edit-mode placeholder.
   const emptyReason = (id: WidgetType): string =>
@@ -639,6 +648,19 @@ export default function Dashboard({
               }
               fillTo={fillSpan(displayWidgets, vIndex)}
               titled={TITLED_WIDGET_TYPES.includes(widget.type)}
+              yours={
+                widget.type === "favorites" ? (
+                  <>
+                    <span>These are your pins; everyone has their own. With none pinned, a larger screen has no row here.</span>
+                    {/* On a phone the Board menu, just below, has it. */}
+                    {openToVisitors && (
+                      <span className="max-lg:hidden">
+                        <ViewAsVisitor boardId={boardId} save={saveStatus} />
+                      </span>
+                    )}
+                  </>
+                ) : undefined
+              }
               previewStyle={heightStyle}
               previewClass={heightClass}
               previewClip={!!clip}
@@ -721,7 +743,7 @@ export default function Dashboard({
           <p className="mt-0.5 max-w-prose text-xs text-ink-55">
             These widgets don&apos;t render for visitors right now — hidden ones
             by choice, empty ones until they have something to show. The grid
-            above packs exactly like the live page. Show a hidden widget, or
+            above packs as your own page does. Show a hidden widget, or
             drag it into place.
           </p>
           <div className="mt-3 flex flex-wrap items-start gap-2">
@@ -837,6 +859,7 @@ export default function Dashboard({
       {/* What the cards' descriptions point at (#313). */}
       {editing && (
         <div className="sr-only">
+          <p id="layout-yours-help">Your own: each person has theirs.</p>
           <p id="layout-card-help">Press Enter to select this widget, or Escape to leave the editor.</p>
           <p id="layout-selected-help">
             Selected. Arrow keys move it, Shift with the arrow keys resizes it,
@@ -873,7 +896,7 @@ export default function Dashboard({
             onDone={doneEditing}
             leading={
               <>
-                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} />}
+                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} />}
                 <WidgetPalette onAdd={addWidget} full={full} notOffered={notOffered} className="shrink-0" />
               </>
             }

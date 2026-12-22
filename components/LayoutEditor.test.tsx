@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { cleanup as cleanupFrame, render, screen, fireEvent, within } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConfirmProvider } from "./admin/Confirm";
 import { EditToolbar, WidgetFrame, cardAcross } from "./LayoutEditor";
@@ -181,6 +181,19 @@ describe("WidgetFrame", () => {
     expect(props.onMove).not.toHaveBeenCalled();
   });
 
+  // #1206: the admin's own favorites, which others don't have.
+  it("marks a card that shows the admin's own, and says so over its controls", () => {
+    const { card } = frame({ yours: <span>These are your pins.</span> });
+    expect(card.textContent).toContain("Notes· your own");
+    expect(card.getAttribute("aria-describedby")).toBe("layout-yours-help layout-card-help");
+    expect(screen.queryByText("These are your pins.")).toBeNull();
+    cleanup();
+    frame({ yours: <span>These are your pins.</span>, selected: true });
+    expect(screen.getByRole("toolbar", { name: "Notes controls" }).textContent).toContain("These are your pins.");
+    cleanup();
+    expect(frame().card.textContent).not.toContain("your own");
+  });
+
   it("gives a selected card its toolbar, and moves and resizes it from the keyboard", () => {
     const { props, card } = frame({ selected: true });
     const toolbar = screen.getByRole("toolbar", { name: "Notes controls" });
@@ -225,7 +238,7 @@ describe("WidgetFrame", () => {
     expect(hint.className).toMatch(/(^|\s)hidden(\s|$)/);
     expect(hint.className).toContain("group-focus-visible/frame:flex");
     expect(hint.textContent).toBe("Enter selectsEsc leaves the editor");
-    cleanupFrame();
+    cleanup();
     const selected = frame({ selected: true }).card.querySelector("[data-key-hint]")!;
     expect(selected.textContent).toBe("Arrows moveShift+Arrows resizeEsc deselects");
   });

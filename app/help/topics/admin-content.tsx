@@ -614,7 +614,10 @@ export function Boards() {
             editor bar switches to another board&apos;s editor; renames,
             reorders or deletes this one, sets who can open it or pins a
             theme on it; and starts a new board. Deleting a board keeps its
-            widgets.
+            widgets. On a board open to everyone,{" "}
+            <strong>View as a visitor</strong> there shows it as someone
+            who isn&apos;t signed in gets it, read-only, with{" "}
+            <strong>Done</strong> to come back.
           </li>
           <li>
             <strong>Hide or place from the tray.</strong> Drag a card onto
@@ -670,9 +673,20 @@ export function Boards() {
           </li>
         </ul>
         <P>
-          The editor previews exactly what the live page shows, keeping cards
-          in the order you place them. Weather and the status row have their
-          own switches alongside their setup.
+          The editor lays the board out as you see it, keeping cards in the
+          order you place them. Others may see it differently: favorites are
+          each person&apos;s own, with no row on a larger screen for someone
+          who hasn&apos;t pinned any, and a card or an app that&apos;s only
+          for members or admins isn&apos;t there for a visitor. What&apos;s
+          below then moves up to fill the gap, so check a board open to
+          everyone with <strong>View as a visitor</strong>.
+        </P>
+        <P>
+          Each card starts as high as what&apos;s above it allows, so cards
+          side by side start level when the ones over them end level. If
+          three in a row come out as steps, give the cards above them the
+          same height, or put a card as wide as the board between. Weather
+          and the status row have their own switches alongside their setup.
         </P>
         <P>
           Any widget can appear more than once, each with its own content:

@@ -4,7 +4,7 @@ import type { PublicConfig } from "@/lib/api-auth";
 import { navPages } from "@/lib/nav";
 import { groupName } from "@/lib/groups";
 import { boardApps } from "@/lib/schema";
-import { viewAsHref } from "@/lib/what-they-see";
+import { viewAsHref, viewedAs } from "@/lib/what-they-see";
 import { NoPrefsOfTheirs } from "@/components/PrefsProvider";
 import { ViewAsAccount } from "@/components/SiteHref";
 import ViewAsBar from "@/components/ViewAsBar";
@@ -17,7 +17,8 @@ import type { MenuPlace } from "@/components/site-bar/SiteBarClient";
 // choices on it. `current` is the site's address of the page on show.
 export default function ViewAsFrame({ pub, current, children }: { pub: PublicConfig; current: string; children: ReactNode }) {
   const { config, viewer } = pub;
-  const account = viewer!.account;
+  // Whose they are: a member's, or a visitor's (#1206).
+  const account = viewedAs(viewer);
   // Their start board and My board are theirs alone: the site's first is home.
   const nav = navPages(config, viewer);
   const boardPlaces = nav.boards.map((b) => ({ id: b.id, name: b.name, path: b.href, icon: b.icon }));
@@ -49,6 +50,14 @@ export default function ViewAsFrame({ pub, current, children }: { pub: PublicCon
     current: isCurrent(p.path),
   }));
   const { settings } = config;
+  // Back where they came from: the member's account, or for a visitor the
+  // editor of the board on show, which led here (#1206).
+  const shown = nav.boards.find((b) => b.href === current) ?? nav.boards[0];
+  const done = account.visitor
+    ? shown
+      ? `/b/${encodeURIComponent(shown.id)}?edit=1`
+      : "/?edit=1"
+    : `/admin/people?edit=${encodeURIComponent(account.id)}&section=sees`;
   return (
     <NoPrefsOfTheirs name={account.name}>
       <ViewAsAccount account={account.id}>
@@ -56,7 +65,8 @@ export default function ViewAsFrame({ pub, current, children }: { pub: PublicCon
             the body, which a page can outgrow, lets it go part way down. */}
         <div>
           <ViewAsBar
-            account={{ id: account.id, name: account.name, enabled: account.enabled }}
+            as={account}
+            done={done}
             places={places.map((p) => ({
               id: p.id,
               name: p.name,
@@ -67,7 +77,7 @@ export default function ViewAsFrame({ pub, current, children }: { pub: PublicCon
           />
           {children}
           <BottomBar
-            viewAs={account.name || account.id}
+            viewAs={account.label}
             props={{
               index: {
                 apps: boardApps(config.apps).map((a) => ({ id: a.id, name: a.name, subtitle: a.subtitle, url: a.url, icon: a.icon, tags: a.tags })),
@@ -99,10 +109,22 @@ export default function ViewAsFrame({ pub, current, children }: { pub: PublicCon
 // and their account page are theirs, though View as doesn't show them:
 // "can't open this page" was untrue of those (#958).
 export function NotTheirs({ pub, current }: { pub: PublicConfig; current: string }) {
-  const { id, name } = pub.viewer!.account;
-  const label = name || id;
+  const { id, label, visitor } = viewedAs(pub.viewer);
   const under = (path: string) => current === path || current.startsWith(`${path}/`) || current.startsWith(`${path}?`);
-  const [title, said] = under("/help")
+  const [title, said] = visitor
+    ? under("/help")
+      ? [
+          "The Help isn't shown here",
+          <>
+            A visitor has the Help, without the admin guide; View as leaves it out, as it&apos;s the same for them all.{" "}
+            <Link href={current} className="underline underline-offset-2 hover:text-fg">
+              Open it as yourself
+            </Link>
+            .
+          </>,
+        ]
+      : ["Not a visitor's", <>Someone who isn&apos;t signed in can&apos;t open this page. The boards and pages they can open are in the bar above.</>]
+    : under("/help")
     ? [
         "The Help isn't shown here",
         <>

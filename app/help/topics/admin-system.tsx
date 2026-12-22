@@ -109,7 +109,10 @@ export function Accounts() {
           and it leaves out what is theirs alone: the start board, My board,
           their favorites (the card says so in its place) and the apps and
           cards they hid. The look, and the time and the
-          weather&apos;s place, are your own browser&apos;s.
+          weather&apos;s place, are your own browser&apos;s. To see a board
+          as someone who isn&apos;t signed in, use{" "}
+          <strong>View as a visitor</strong> in the layout editor&apos;s{" "}
+          <strong>Board</strong> menu.
         </P>
         <P>
           Under <strong>Groups</strong> on the same page you keep the list of

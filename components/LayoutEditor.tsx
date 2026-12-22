@@ -312,6 +312,7 @@ export function WidgetFrame({
   effectiveCards,
   fillTo,
   titled,
+  yours,
   previewStyle,
   previewClass,
   previewClip = false,
@@ -350,6 +351,9 @@ export function WidgetFrame({
   fillTo: number;
   // Whether the widget has a section heading that can be toggled off.
   titled: boolean;
+  // What it shows is the admin's own, not everyone's (#1206: their favorites):
+  // its tag says so, and its toolbar this about it.
+  yours?: ReactNode;
   // The live cell's height style and classes, on the content box.
   previewStyle?: React.CSSProperties;
   previewClass: string;
@@ -483,7 +487,7 @@ export function WidgetFrame({
   );
 
   const controls = (
-    <FrameToolbar label={label} docked={!isLarge} frameRef={frameRef}>
+    <FrameToolbar label={label} docked={!isLarge} frameRef={frameRef} note={yours}>
       <MoveButtons index={index} count={count} label={label} onMove={onMove} flow />
       {isLarge && (
         <StepGroup
@@ -607,7 +611,7 @@ export function WidgetFrame({
       role="group"
       aria-label={label}
       aria-roledescription="widget"
-      aria-describedby={selected ? "layout-selected-help" : "layout-card-help"}
+      aria-describedby={`${yours ? "layout-yours-help " : ""}${selected ? "layout-selected-help" : "layout-card-help"}`}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerDown={onGrab}
@@ -657,6 +661,7 @@ export function WidgetFrame({
       >
         <span aria-hidden>⠿</span>
         <span className="truncate">{label}</span>
+        {yours && <span>· your own</span>}
       </span>
       {/* What the keys do, in sight while the card has the keyboard (#796),
           hung under the card's edge rather than over its content (#1207):
@@ -846,11 +851,14 @@ function FrameToolbar({
   label,
   docked,
   frameRef,
+  note,
   children,
 }: {
   label: string;
   docked: boolean;
   frameRef: React.RefObject<HTMLDivElement | null>;
+  // A line about the card, over its controls.
+  note?: ReactNode;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -876,12 +884,15 @@ function FrameToolbar({
       aria-label={`${label} controls`}
       className={
         docked
-          ? "flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs text-ink-60"
-          : "absolute bottom-full left-0 z-30 mb-3 flex w-max items-center gap-1.5 rounded-xl border border-fg/10 bg-[var(--background)] p-1.5 text-xs text-ink-60 shadow-lg data-[below=true]:top-full data-[below=true]:bottom-auto data-[below=true]:mt-3 data-[below=true]:mb-0 data-[right=true]:right-0 data-[right=true]:left-auto"
+          ? "flex flex-col gap-1.5 text-xs text-ink-60"
+          : "absolute bottom-full left-0 z-30 mb-3 flex w-max flex-col gap-1.5 rounded-xl border border-fg/10 bg-[var(--background)] p-1.5 text-xs text-ink-60 shadow-lg data-[below=true]:top-full data-[below=true]:bottom-auto data-[below=true]:mt-3 data-[below=true]:mb-0 data-[right=true]:right-0 data-[right=true]:left-auto"
       }
     >
-      {docked && <span className="shrink-0 pr-1 font-medium text-ink-80">{label}</span>}
-      {children}
+      {note && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-ink-70">{note}</div>}
+      <div className={`flex items-center gap-1.5 ${docked ? "overflow-x-auto pb-0.5" : ""}`}>
+        {docked && <span className="shrink-0 pr-1 font-medium text-ink-80">{label}</span>}
+        {children}
+      </div>
     </div>
   );
   if (docked) return slot ? createPortal(bar, slot) : null;

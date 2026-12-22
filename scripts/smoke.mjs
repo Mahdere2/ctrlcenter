@@ -2787,6 +2787,18 @@ async function ambientPhase(run) {
       else console.log("ok    /b/hall?kiosk carries a visitor's view for the admin too, and no widget's address");
     }
 
+    // The same board as a visitor gets it, from its editor (#1206): nothing
+    // that's only the admin's, no row for favorites nobody pinned, and Done
+    // back to the editor.
+    await run(admin, "/admin/view-as/~visitor/b/hall", "view-as-visitor-light", async (page) => {
+      const seen = await page.locator("main").innerText();
+      if (!seen.includes("Sonarr 4K")) failures.push("View as a visitor: the public integration tile is missing");
+      if (/\bRadarr\b/.test(seen)) failures.push("View as a visitor: an admin-only tile is shown");
+      if (await page.getByRole("region", { name: "Favorites" }).isVisible()) failures.push("View as a visitor: Favorites takes a row with none pinned");
+      const done = await page.getByRole("region", { name: "Viewing as a visitor" }).getByRole("link", { name: "Done" }).getAttribute("href");
+      if (done !== "/b/hall?edit=1") failures.push(`View as a visitor: Done leads to ${done}`);
+    });
+
     // The board's settings say what ambient shows of it, what it leaves
     // out, and lead to it.
     await run(admin, "/admin/boards?board=hall", "ambient-settings-light", async (page) => {

@@ -163,7 +163,8 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           the name you
           gave the integration, and only an admin&apos;s leads anywhere. To
           see a board as a member does, use <strong>View as</strong> under
-          their account; as a visitor does, <strong>Open as a kiosk</strong>.
+          their account; as a visitor does, <strong>View as a visitor</strong>{" "}
+          in the layout editor&apos;s <strong>Board</strong> menu.
         </P>
       </>
     ),

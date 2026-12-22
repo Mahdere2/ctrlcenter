@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { viewAsHref, viewAsPath, whatTheySee } from "./what-they-see";
+import { VISITOR_ID, viewAsHref, viewAsPath, whatTheySee, viewedAs } from "./what-they-see";
+import { USER_ID_PATTERN } from "./schema/auth";
 
 const source = {
   boards: [
@@ -100,5 +101,17 @@ describe("what an account sees (#786)", () => {
     expect(viewAsPath("/admin/people")).toBeNull();
     expect(viewAsPath("/admin/view-as/")).toBeNull();
     expect(viewAsPath(null)).toBeNull();
+  });
+});
+
+describe("View as a visitor (#1206)", () => {
+  it("goes by a name no account can have, at an address of its own", () => {
+    expect(USER_ID_PATTERN.test(VISITOR_ID)).toBe(false);
+    expect(viewAsPath(viewAsHref(VISITOR_ID, "/b/media"))).toEqual({ account: VISITOR_ID, path: "/b/media" });
+  });
+
+  it("says whose pages they are", () => {
+    expect(viewedAs(null)).toEqual({ id: VISITOR_ID, name: "", label: "a visitor", enabled: true, visitor: true });
+    expect(viewedAs({ account: { id: "sam", name: "", enabled: false } })).toEqual({ id: "sam", name: "", label: "sam", enabled: false, visitor: false });
   });
 });
