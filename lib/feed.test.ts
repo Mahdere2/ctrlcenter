@@ -835,6 +835,13 @@ describe("a feed with no entries is read, and empty", () => {
     expect(await fetchFeeds(["https://bare.example/feed"], 5)).toEqual({ title: "", items: [] });
   });
 
+  it("isn't held up by a document that opens its root over and over", async () => {
+    serve({ "https://open.example/feed": "<rss ".repeat(400_000), "https://close.example/feed": `<rss >${"</rss ".repeat(300_000)}` });
+    const started = performance.now();
+    expect(await fetchFeeds(["https://open.example/feed", "https://close.example/feed"], 5)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
   it("keeps the entries it had when it comes back with none", async () => {
     const url = "https://empty-b.example/feed";
     serve({ [url]: rss("Src", "v1") });

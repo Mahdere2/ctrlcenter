@@ -61,6 +61,7 @@ function parsed<T>(store: { read: () => string | null }, parse: (raw: string | n
 }
 
 const NONE: string[] = [];
+const never = () => () => {};
 
 // ---- What's read ------------------------------------------------------------
 
@@ -101,6 +102,20 @@ export function usePickedFeeds(): [string[], (next: string[]) => void] {
 // ---- What's new since the last look -----------------------------------------
 
 const lookStore = deviceStore(LOOK_KEY);
+// What was already read as each list of stories was opened, for its leads.
+const readBefore = new WeakMap<readonly ReadingItem[], ReadonlySet<string>>();
+const NONE_READ: ReadonlySet<string> = new Set();
+
+export function useReadBefore(items: readonly ReadingItem[], off: boolean): ReadonlySet<string> {
+  const take = useCallback((): ReadonlySet<string> => {
+    if (off) return NONE_READ;
+    let had = readBefore.get(items);
+    if (!had) readBefore.set(items, (had = new Set(readNow())));
+    return had;
+  }, [items, off]);
+  return useSyncExternalStore(never, take, () => NONE_READ);
+}
+
 // One look for each list of stories the page is given: the same list drawn
 // again is the same look.
 const looks = new WeakMap<readonly ReadingItem[], ReadingLook>();
@@ -113,7 +128,8 @@ export function useLook(items: readonly ReadingItem[], off: boolean): ReadingLoo
     if (off) return null;
     let look = looks.get(items);
     if (!look) {
-      look = lookAgain(parseLook(lookStore.read()), items.map((i) => i.key), Date.now());
+      const feedsOf = new Map(items.map((i) => [i.key, i.feeds]));
+      look = lookAgain(parseLook(lookStore.read()), items.map((i) => i.key), Date.now(), (key) => feedsOf.get(key) ?? []);
       looks.set(items, look);
     }
     return look;
@@ -129,7 +145,6 @@ export function useLook(items: readonly ReadingItem[], off: boolean): ReadingLoo
 
 // Whether the page is up in the browser: false on the server and as the
 // page first draws from what the server sent.
-const never = () => () => {};
 export function useMounted(): boolean {
   return useSyncExternalStore(never, () => true, () => false);
 }

@@ -1773,12 +1773,12 @@ async function addBoards() {
       calendar("hall-week", sources.calendar.ordinary),
       calendar("hall-quiet-week", sources.calendar.empty),
       calendar("hall-down-week", sources.calendar.broken),
-      { id: "hall-news", type: "feed", title: "", urls: [sources.news.ordinary], count: 6, summaries: false },
+      { id: "hall-news", type: "feed", title: "", urls: [sources.news.ordinary], count: 6, summaries: false, reading: "shown" },
       // A feed that answers with no entries, and one that answers late
       // (#883). A feed, not a calendar: /calendar reads every calendar, and
       // would wait on it and have it read before its board is opened.
-      { id: "hall-empty-news", type: "feed", title: "Village news", urls: [sources.news.empty], count: 6, summaries: false },
-      { id: "hall-slow-news", type: "feed", title: "Late news", urls: [sources.news.slow], count: 6, summaries: false },
+      { id: "hall-empty-news", type: "feed", title: "Village news", urls: [sources.news.empty], count: 6, summaries: false, reading: "shown" },
+      { id: "hall-slow-news", type: "feed", title: "Late news", urls: [sources.news.slow], count: 6, summaries: false, reading: "shown" },
       // The calendar that answers late (#904) is the ordinary one until its
       // own check gives it the slow address, and again after.
       calendar("hall-late-week", sources.calendar.ordinary),
@@ -1904,8 +1904,8 @@ async function readingPhase(run) {
     // A private board with feeds of its own: release notes, and the news
     // by an address nothing has read, which answers late.
     for (const w of [
-      { id: "reading-lab", type: "feed", title: "Lab notes", urls: [sources.releases], count: 6, summaries: true },
-      { id: "reading-late", type: "feed", title: "Late lab news", urls: [`${sources.news.slow}?reading=${Date.now()}`], count: 6, summaries: false },
+      { id: "reading-lab", type: "feed", title: "Lab notes", urls: [sources.releases], count: 6, summaries: true, reading: "shown" },
+      { id: "reading-late", type: "feed", title: "Late lab news", urls: [`${sources.news.slow}?reading=${Date.now()}`], count: 6, summaries: false, reading: "shown" },
     ]) {
       const made = await api("put", `/api/widgets/${w.id}`, w);
       if (!made.ok()) throw new Error(`adding the private feed ${w.id} failed: HTTP ${made.status()}`);
@@ -2512,7 +2512,7 @@ async function ambientPhase(run) {
         // earlier phase may have opened the board.
         const cold = await admin.request.put(`${base}/api/widgets/hall-slow-news`, {
           headers: { Origin: base },
-          data: { id: "hall-slow-news", type: "feed", title: "Late news", urls: [`${fakeSources(fakeServices.base).news.slow}?unread=${Date.now()}`], count: 6, summaries: false },
+          data: { id: "hall-slow-news", type: "feed", title: "Late news", urls: [`${fakeSources(fakeServices.base).news.slow}?unread=${Date.now()}`], count: 6, summaries: false, reading: "shown" },
         });
         if (!cold.ok()) throw new Error(`giving the slow feed a new address failed: HTTP ${cold.status()}`);
         const html = await (await fetch(`${base}/b/hall-slow?kiosk`)).text();

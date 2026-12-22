@@ -620,6 +620,16 @@ type FeedFetchResult = {
   // feed — used by the admin probe to offer to fill the row.
   discovered?: string[];
 };
+// Whether an RSS or Atom document never closes its root element. One look
+// for each tag, never a scan from every opening one (#393): the text is
+// outside text, up to FEED_MAX_BYTES of it.
+function cutShort(text: string): boolean {
+  if (/<\/(rss|feed|rdf:RDF)\s*>/i.test(text)) return false;
+  const root = text.search(/<(rss|feed|rdf:RDF)[\s>]/i);
+  const end = text.indexOf(">", root);
+  return end === -1 || text[end - 1] !== "/";
+}
+
 async function requestFeed(
   target: string,
   validators?: { etag?: string; lastModified?: string }
@@ -648,7 +658,7 @@ async function requestFeed(
     if (feed.items.length === 0)
       // One cut short before its first entry ended isn't an empty feed: it
       // couldn't be read (#1145).
-      return !json && !/<\/(rss|feed|rdf:RDF)\s*>|<(rss|feed|rdf:RDF)\s[^>]*\/>/i.test(text)
+      return !json && cutShort(text)
         ? { feed: null, error: "The feed was cut short" }
         : { feed, error: "Feed has no readable entries" };
     return {

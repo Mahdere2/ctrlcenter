@@ -2,9 +2,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { PublicConfig } from "@/lib/api-auth";
 import { feedTargets, fetchFeeds } from "@/lib/feed";
+import { feedId } from "@/lib/feed-id";
 import { pictureId } from "@/lib/feed-picture";
 import { hostOf } from "@/lib/log";
-import { readingFeeds } from "@/lib/nav";
+import { activeFeeds, readingFeeds } from "@/lib/nav";
 import { feedUrls } from "@/lib/schema";
 import { READING_PER_FEED, READING_WAIT_MS, readingItems, type ReadingSource } from "@/lib/reading";
 import { within } from "@/lib/widgets/load";
@@ -15,10 +16,9 @@ import ReadingList from "@/components/reading/ReadingList";
 // first. A feed on a board closed to them is never read for them, and its
 // stories and pictures never reach the page; nor does a card an admin kept
 // off it, or its pictures when they kept those off (#1147). `bar` is the site bar, or
-// View as's (#948) with `pub` read as the member. `card` is the feed card
-// whose link opened it (/reading?card=<id>): its feeds are shown alone. One
-// this visitor isn't shown picks nothing.
-export default async function ReadingPage({ pub, bar, card }: { pub: PublicConfig; bar: ReactNode; card?: string }) {
+// View as's (#948) with `pub` read as the member. Opened from a feed
+// card (/reading?card=<id>), it shows that card's feeds (ReadingList).
+export default async function ReadingPage({ pub, bar }: { pub: PublicConfig; bar: ReactNode }) {
   const { config, viewer } = pub;
   const widgets = readingFeeds(config, viewer);
   const sources = await Promise.all(
@@ -36,7 +36,7 @@ export default async function ReadingPage({ pub, bar, card }: { pub: PublicConfi
       const parts = await Promise.all(
         feedTargets(urls).map(async (address) => {
           const part = await within(fetchFeeds([address], READING_PER_FEED + 1).catch(() => null), READING_WAIT_MS);
-          return { address, host: hostOf(address), feed: part.late ? null : part.value };
+          return { id: feedId(address), host: hostOf(address), feed: part.late ? null : part.value };
         })
       );
       return { id: w.id, title: w.title, feed: answer.value, parts };
@@ -56,7 +56,7 @@ export default async function ReadingPage({ pub, bar, card }: { pub: PublicConfi
       <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-6 px-6 pt-12 pb-24 sm:gap-8 sm:px-10 md:pt-7">
         <div>
           <h1 className="mt-3 text-3xl font-bold">Reading</h1>
-          {widgets.length > 0 && <p className="mt-1 text-ink-60">Every feed&apos;s stories together, newest first.</p>}
+          {widgets.length > 0 && <p className="mt-1 text-ink-60">Every feed&apos;s stories together.</p>}
         </div>
 
         {widgets.length === 0 ? (
@@ -67,7 +67,9 @@ export default async function ReadingPage({ pub, bar, card }: { pub: PublicConfi
             {pub.isAdmin && (
               <>
                 {" "}
-                Put an RSS feed widget on a board, in{" "}
+                {activeFeeds(config, viewer).length > 0
+                  ? "Your boards' feed cards are all kept off this page. Change a card's On the Reading page setting, in"
+                  : "Put an RSS feed widget on a board, in"}{" "}
                 <Link href="/admin/boards" className="underline hover:text-ink-80">
                   Boards &amp; widgets
                 </Link>
@@ -76,7 +78,7 @@ export default async function ReadingPage({ pub, bar, card }: { pub: PublicConfi
             )}
           </p>
         ) : (
-          <ReadingList key={card ?? ""} reading={reading} now={now} admin={pub.isAdmin} card={card} />
+          <ReadingList reading={reading} now={now} admin={pub.isAdmin} />
         )}
       </main>
     </>

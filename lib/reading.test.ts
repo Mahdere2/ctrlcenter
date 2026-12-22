@@ -4,7 +4,6 @@ import {
   cappedWords,
   dayAndTime,
   dayHeading,
-  feedId,
   forgetRead,
   lastLooked,
   leadStories,
@@ -33,14 +32,14 @@ const NOW = Date.UTC(2026, 11, 22, 18);
 const feed = (title: string, items: Feed["items"]): Feed => ({ title, items });
 const pic = (widget: string, image: string) => `/pic/${widget}/${image}`;
 // A card with one feed, as most are.
-const card = (id: string, title: string, read: Feed | null | "late", address = `https://${id}.example/feed`): ReadingSource => ({
+const card = (id: string, title: string, read: Feed | null | "late", part = `https://${id}.example/feed`): ReadingSource => ({
   id,
   title,
   feed: read,
-  parts: read === "late" ? [] : [{ address, host: `${id}.example`, feed: read }],
+  parts: read === "late" ? [] : [{ id: part, host: `${id}.example`, feed: read }],
 });
 // The id of the feed `card` gives a card.
-const of = (id: string) => feedId(`https://${id}.example/feed`);
+const of = (id: string) => `https://${id}.example/feed`;
 const story = (title: string, at: number | null, more: Partial<Feed["items"][number]> = {}) => ({ title, url: `https://s.example/${encodeURIComponent(title)}`, publishedAt: at, ...more });
 
 describe("readingItems (#841)", () => {
@@ -139,22 +138,22 @@ describe("readingItems, feed by feed (#1147)", () => {
     title: "Morning",
     feed: feed("World", [world.items[0], tech.items[0], world.items[1]]),
     parts: [
-      { address: "https://w.example/rss", host: "w.example", feed: world },
-      { address: "https://t.example/rss", host: "t.example", feed: tech },
-      { address: "https://down.example/rss", host: "down.example", feed: null },
+      { id: "https://w.example/rss", host: "w.example", feed: world },
+      { id: "https://t.example/rss", host: "t.example", feed: tech },
+      { id: "https://down.example/rss", host: "down.example", feed: null },
     ],
   };
 
   it("gives each of a card's feeds a chip, by its own title or its host, and says one can't be read without its address", () => {
     const { feeds, items, notes } = readingItems([several], pic, NOW);
     expect(feeds).toEqual([
-      { id: feedId("https://w.example/rss"), name: "World" },
-      { id: feedId("https://t.example/rss"), name: "t.example" },
+      { id: "https://w.example/rss", name: "World" },
+      { id: "https://t.example/rss", name: "t.example" },
     ]);
     expect(items.map((i) => [i.title, i.feeds])).toEqual([
-      ["w1", [feedId("https://w.example/rss")]],
-      ["t1", [feedId("https://t.example/rss")]],
-      ["w2", [feedId("https://w.example/rss")]],
+      ["w1", ["https://w.example/rss"]],
+      ["t1", ["https://t.example/rss"]],
+      ["w2", ["https://w.example/rss"]],
     ]);
     expect(notes).toEqual(["Morning: one of its 3 feeds can't be read right now."]);
     expect(JSON.stringify({ feeds, items, notes })).not.toContain("down.example");
@@ -182,12 +181,12 @@ describe("readingItems, feed by feed (#1147)", () => {
       NOW
     );
     expect(both.feeds.map((f) => f.name)).toEqual(["World (Elsewhere)", "World (Morning)", "t.example", "World"]);
-    expect(items.find((i) => i.title === "w1")?.feeds).toEqual([feedId("https://w.example/rss")]);
+    expect(items.find((i) => i.title === "w1")?.feeds).toEqual(["https://w.example/rss"]);
   });
 
   it("gives each card its feeds among the chips, one another card carries too, and a feed one id wherever it is (#1147, #1237)", () => {
     const { cards } = readingItems([several, card("solo", "World news", world, "https://w.example/rss"), card("quiet", "Quiet", feed("", []))], pic, NOW);
-    const [w, t] = [feedId("https://w.example/rss"), feedId("https://t.example/rss")];
+    const [w, t] = ["https://w.example/rss", "https://t.example/rss"];
     expect(cards).toEqual({ mix: [w, t], solo: [w] });
     // With its first address taken out, the next feed keeps its id.
     const less = { ...several, feed: tech, parts: several.parts.slice(1) };
@@ -216,7 +215,7 @@ describe("readingItems, feed by feed (#1147)", () => {
 
   it("says which cards have more than the page shows", () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => story(`s${i}`, NOW - i * H));
-    const full: ReadingSource = { id: "big", title: "Big", feed: feed("Big", many(READING_PER_FEED)), parts: [{ address: "a", host: "a", feed: feed("Big", many(READING_PER_FEED + 1)) }] };
+    const full: ReadingSource = { id: "big", title: "Big", feed: feed("Big", many(READING_PER_FEED)), parts: [{ id: "a", host: "a", feed: feed("Big", many(READING_PER_FEED + 1)) }] };
     const exact = card("exact", "Exact", feed("Exact", many(READING_PER_FEED)));
     const { capped } = readingItems([full, exact, card("small", "Small", feed("Small", many(3)))], pic, NOW);
     expect(capped).toEqual(["Big"]);
@@ -229,7 +228,7 @@ describe("readingItems, feed by feed (#1147)", () => {
 const item = (title: string, at: number | null, more: Partial<ReadingItem> = {}): ReadingItem => ({ key: title, title, url: `https://s.example/${title}`, at, when: at, feeds: ["a.0"], ...more });
 
 describe("the lead stories and the days (#1147)", () => {
-  it("leads with the last day's stories, pictures first, one from each feed before a second", () => {
+  it("leads with the newest day's stories, pictures first, one from each feed before a second, and those read before after the rest", () => {
     const items = [
       item("a-plain", NOW - H),
       item("a-pic-1", NOW - 2 * H, { picture: "/p/1" }),
@@ -237,14 +236,20 @@ describe("the lead stories and the days (#1147)", () => {
       item("b-pic", NOW - 20 * H, { picture: "/p/3", feeds: ["b.0"] }),
       item("old-pic", NOW - 40 * H, { picture: "/p/4", feeds: ["c.0"] }),
     ];
-    expect(leadStories(items).map((i) => i.title)).toEqual(["a-pic-1", "b-pic", "a-pic-2"]);
+    expect(leadStories(items, "UTC").map((i) => i.title)).toEqual(["a-pic-1", "a-pic-2", "a-plain"]);
+    const today = [...items.slice(0, 3), item("b-late", NOW - 5 * H, { picture: "/p/5", feeds: ["b.0"] }), ...items.slice(3)];
+    expect(leadStories(today, "UTC").map((i) => i.title)).toEqual(["a-pic-1", "b-late", "a-pic-2"]);
+    // Yesterday's pictures don't stand over today's one plain story.
+    expect(leadStories([items[0], ...items.slice(3)], "UTC").map((i) => i.title)).toEqual(["a-plain", "b-pic"]);
+    // One read before the page was opened gives its place to one that wasn't.
+    expect(leadStories(items, "UTC", new Set(["a-pic-1", "a-plain"])).map((i) => i.title)).toEqual(["a-pic-2", "b-pic", "a-pic-1"]);
     // With one picture, the newest of the rest stand beside it.
-    expect(leadStories([items[0], items[1], item("b-plain", NOW - 4 * H, { feeds: ["b.0"] })]).map((i) => i.title)).toEqual(["a-pic-1", "a-plain", "b-plain"]);
+    expect(leadStories([items[0], items[1], item("b-plain", NOW - 4 * H, { feeds: ["b.0"] })], "UTC").map((i) => i.title)).toEqual(["a-pic-1", "a-plain", "b-plain"]);
   });
 
   it("leads with nothing that has no date of its own", () => {
-    expect(leadStories([item("undated", null, { picture: "/p" }), item("ahead", null, { ahead: NOW + H, when: NOW })])).toEqual([]);
-    expect(leadStories([])).toEqual([]);
+    expect(leadStories([item("undated", null, { picture: "/p" }), item("ahead", null, { ahead: NOW + H, when: NOW })], "UTC")).toEqual([]);
+    expect(leadStories([], "UTC")).toEqual([]);
   });
 
   it("puts stories under their days in the reader's zone, with the undated last", () => {
@@ -325,6 +330,10 @@ describe("what's new since the last look (#1147)", () => {
     // What arrives while that visit lasts is new, though there's no last
     // look yet (#1147).
     expect(lookAgain(first, ["c", "a", "b"], NOW + 60_000)).toMatchObject({ since: null, seen: ids("c", "a", "b"), fresh: ids("c") });
+    // But not the stories of a feed that was late at first: the page asked
+    // for the reload that brought them.
+    const feedsOf = (key: string) => (key.startsWith("late") ? ["slow"] : ["quick"]);
+    expect(lookAgain(first, ["late1", "c", "late2", "a", "b"], NOW + 60_000, feedsOf).fresh).toEqual(ids("c"));
   });
 
   it("keeps the new stories new for a sitting, then starts from the last opening", () => {
@@ -377,11 +386,12 @@ describe("what's new since the last look (#1147)", () => {
   });
 
   it("says what's new up top, or what's there on a first visit", () => {
-    const counts = { stories: 36, unread: 12, fresh: 5, feeds: 2, since: NOW - 24 * H, latest: NOW - H };
+    const counts = { stories: 36, unread: 12, arrived: 5, fresh: 5, feeds: 2, since: NOW - 24 * H, latest: NOW - H };
     expect(whatsNew(counts, NOW, "UTC")).toEqual({ headline: "5 new since you last looked", detail: "That was yesterday at 6:00 PM. 12 of 36 unread." });
-    expect(whatsNew({ ...counts, fresh: 0, unread: 0 }, NOW, "UTC")).toEqual({ headline: "Nothing new since you last looked", detail: "That was yesterday at 6:00 PM. All read." });
+    expect(whatsNew({ ...counts, arrived: 0, fresh: 0, unread: 0 }, NOW, "UTC")).toEqual({ headline: "Nothing new since you last looked", detail: "That was yesterday at 6:00 PM. All read." });
+    expect(whatsNew({ ...counts, fresh: 0 }, NOW, "UTC").headline).toBe("You've read everything new");
     expect(whatsNew({ ...counts, since: null, unread: 36, fresh: 0 }, NOW, "UTC")).toEqual({ headline: "36 stories from 2 feeds", detail: "The latest is from today at 5:00 PM." });
     expect(whatsNew({ ...counts, since: null, unread: 36, fresh: 2 }, NOW, "UTC").headline).toBe("2 new since you first looked");
-    expect(whatsNew({ stories: 1, unread: 1, fresh: 0, feeds: 1, since: null, latest: null }, NOW, "UTC")).toEqual({ headline: "1 story", detail: "" });
+    expect(whatsNew({ stories: 1, unread: 1, arrived: 0, fresh: 0, feeds: 1, since: null, latest: null }, NOW, "UTC")).toEqual({ headline: "1 story", detail: "" });
   });
 });

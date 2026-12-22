@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { dayKeyAt } from "@/lib/calendar";
 import { buttonClasses } from "@/lib/buttons";
 import {
@@ -20,7 +21,7 @@ import { ChipToggles } from "@/components/ChipGroup";
 import { useViewerZone } from "@/components/PrefsProvider";
 import { useViewingAs } from "@/components/SiteHref";
 import { GroupHeading, Lead, Row } from "./Story";
-import { markRead, readKeys, restoreRead, useLook, useMounted, usePickedFeeds, useReadKeys } from "./store";
+import { markRead, readKeys, restoreRead, useLook, useMounted, usePickedFeeds, useReadBefore, useReadKeys } from "./store";
 
 // The reading page under its heading (#841, #1147): what's new since the
 // reader last looked, said up top; chips to show only some feeds; the day's
@@ -35,7 +36,7 @@ import { markRead, readKeys, restoreRead, useLook, useMounted, usePickedFeeds, u
 
 const NONE: string[] = [];
 
-export default function ReadingList({ reading, now: drawn, admin = false, card }: { reading: Reading; now: number; admin?: boolean; card?: string }) {
+export default function ReadingList({ reading, now: drawn, admin = false }: { reading: Reading; now: number; admin?: boolean }) {
   const { feeds, cards, items, notes, capped } = reading;
   const viewingAs = useViewingAs() !== null;
   const { timezone } = useViewerZone();
@@ -56,6 +57,7 @@ export default function ReadingList({ reading, now: drawn, admin = false, card }
   const stored = useReadKeys();
   const read = viewingAs ? NONE : stored;
   const readSet = useMemo(() => new Set(read), [read]);
+  const readBefore = useReadBefore(items, viewingAs);
   const look = useLook(items, viewingAs);
   const fresh = useMemo(() => new Set(look?.fresh ?? NONE), [look]);
   const isFresh = (item: ReadingItem) => fresh.has(seenId(item.key));
@@ -64,24 +66,32 @@ export default function ReadingList({ reading, now: drawn, admin = false, card }
   // (its feed is quiet, or gone) picks nothing.
   const [remembered, remember] = usePickedFeeds();
   const [unkept, setUnkept] = useState<string[]>(NONE);
-  // Opened from a feed card (`card`), the page shows that card's feeds: for
-  // this visit, over what's remembered, until a chip is pressed. Every feed
-  // on the page picked is the same as none.
-  const [opened, setOpened] = useState<string[] | null>(() => {
-    const its = card !== undefined && Object.hasOwn(cards, card) ? cards[card] : null;
-    return its && its.length === feeds.length ? NONE : its;
-  });
+  // Opened from a feed card (/reading?card=<id>), the page shows that card's
+  // feeds, over what's remembered, until a chip is pressed. Every feed on
+  // the page picked is the same as none, and so is a card with nothing here.
+  // Read from the address, not kept, so Back shows what the address says.
+  const card = useSearchParams().get("card");
+  const opened = useMemo(() => {
+    if (card === null) return null;
+    const its = Object.hasOwn(cards, card) ? cards[card] : NONE;
+    return its.length === feeds.length ? NONE : its;
+  }, [card, cards, feeds]);
   const picked = useMemo(() => (opened ?? (viewingAs ? unkept : remembered)).filter((id) => feeds.some((f) => f.id === id)), [opened, viewingAs, unkept, remembered, feeds]);
   const pick = (next: string[]) => {
     (viewingAs ? setUnkept : remember)(next);
-    if (opened === null) return;
-    setOpened(null);
     // The address stops naming the card, so a reload keeps this choice.
-    window.history.replaceState(null, "", window.location.pathname);
+    if (card !== null) window.history.replaceState(null, "", window.location.pathname);
+  };
+  // "Show every feed" goes once it's pressed: the focus moves to the chips,
+  // or on a phone to the button they're folded under.
+  const chipsRow = useRef<HTMLDivElement>(null);
+  const showAll = () => {
+    pick([]);
+    [...(chipsRow.current?.querySelectorAll("button") ?? [])].find((b) => b.checkVisibility?.() ?? true)?.focus();
   };
   const names = useMemo(() => new Map(feeds.map((f) => [f.id, f.name])), [feeds]);
   const shown = useMemo(() => (picked.length === 0 ? items : items.filter((i) => i.feeds.some((f) => picked.includes(f)))), [items, picked]);
-  const leads = useMemo(() => leadStories(shown), [shown]);
+  const leads = useMemo(() => leadStories(shown, timezone, readBefore), [shown, timezone, readBefore]);
   const pictured = leads[0]?.picture !== undefined;
   const days = useMemo(() => {
     const leading = new Set(leads.map((i) => i.key));
@@ -112,13 +122,14 @@ export default function ReadingList({ reading, now: drawn, admin = false, card }
 
   const unread = shown.filter((i) => !readSet.has(i.key)).length;
   // New and not read yet: what a story's "New" mark says, and what a
-  // feed's chip counts. The headline counts what arrived, and keeps it.
+  // feed's chip and the headline count.
   const freshUnread = (item: ReadingItem) => isFresh(item) && !readSet.has(item.key);
   const said = whatsNew(
     {
       stories: shown.length,
       unread,
-      fresh: shown.filter(isFresh).length,
+      arrived: shown.filter(isFresh).length,
+      fresh: shown.filter(freshUnread).length,
       feeds: picked.length || feeds.length,
       since: look?.since ?? null,
       latest: shown.find((i) => i.at !== null)?.at ?? null,
@@ -178,14 +189,21 @@ export default function ReadingList({ reading, now: drawn, admin = false, card }
           <p className={`col-start-1 mt-1 text-sm text-ink-70 transition-opacity duration-200 motion-reduce:transition-none ${mounted ? "" : "opacity-0"}`} suppressHydrationWarning>
             {said.detail}
           </p>
+          {/* Undo stands beside Mark all as read once other feeds' stories
+              are on show, still unread, and instead of it until then. */}
           {!viewingAs && (before !== null || unread > 0) && (
-            <button
-              type="button"
-              className={`${buttonClasses("ghost", "sm")} col-start-2 row-start-2 shrink-0 sm:row-span-2 sm:row-start-1`}
-              onClick={before !== null ? undo : markAll}
-            >
-              {before !== null ? "Undo" : "Mark all as read"}
-            </button>
+            <div className="col-start-2 row-start-2 flex shrink-0 flex-wrap justify-end gap-2 sm:row-span-2 sm:row-start-1">
+              {before !== null && (
+                <button type="button" className={buttonClasses("ghost", "sm")} onClick={undo}>
+                  Undo
+                </button>
+              )}
+              {unread > 0 && (
+                <button type="button" className={buttonClasses("ghost", "sm")} onClick={markAll}>
+                  Mark all as read
+                </button>
+              )}
+            </div>
           )}
         </div>
         {notes.length > 0 && (
@@ -198,7 +216,7 @@ export default function ReadingList({ reading, now: drawn, admin = false, card }
       </section>
 
       {feeds.length > 1 && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div ref={chipsRow} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           {/* On a phone, more than a row of chips waits under one button,
               as the calendar page's do, so the lead story stays on the
               first screen. */}
@@ -221,11 +239,11 @@ export default function ReadingList({ reading, now: drawn, admin = false, card }
                 value: f.id,
                 label: (
                   <>
-                    {f.name}
+                    <span className="min-w-0 truncate">{f.name}</span>
                     {(freshIn.get(f.id) ?? 0) > 0 && (
                       <>
                         <span className="sr-only">, </span>
-                        <span className="-mr-1 rounded-full bg-fg/10 px-1.5 text-[11px] leading-4 font-medium text-ink-80 tabular-nums">{freshIn.get(f.id)} new</span>
+                        <span className="shrink-0 rounded-full bg-fg/10 px-1.5 text-[11px] leading-4 font-medium text-ink-80 tabular-nums">{freshIn.get(f.id)} new</span>
                       </>
                     )}
                   </>
@@ -238,7 +256,7 @@ export default function ReadingList({ reading, now: drawn, admin = false, card }
           {/* One press back to everything, on a phone too, where the chips
               are folded away. */}
           {picked.length > 0 && (
-            <button type="button" onClick={() => pick([])} className={`${buttonClasses("ghost", "sm")} self-start max-sm:min-h-11 sm:self-center`}>
+            <button type="button" onClick={showAll} className={`${buttonClasses("ghost", "sm")} self-start max-sm:min-h-11 sm:self-center`}>
               Show every feed
             </button>
           )}
@@ -289,9 +307,11 @@ export default function ReadingList({ reading, now: drawn, admin = false, card }
           {days.map(({ day, items: stories }, n) => {
             const heading = day === null ? null : dayHeading(day, today);
             const id = `${daysId}-${n}`;
+            // Its lead stories are above, so the count is of the others.
+            const more = leads.some((i) => i.when !== null && dayKeyAt(i.when, timezone) === day) ? "more " : "";
             return (
               <section key={day ?? "undated"} aria-labelledby={id} className="glass-card px-5 pt-4 sm:px-6">
-                <GroupHeading id={id} aside={stories.length === 1 ? "1 story" : `${stories.length} stories`}>
+                <GroupHeading id={id} aside={`${stories.length} ${more}${stories.length === 1 ? "story" : "stories"}`}>
                   {heading === null ? (
                     "No date"
                   ) : (

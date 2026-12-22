@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import ReadingList from "./ReadingList";
 import { ViewAsAccount } from "../SiteHref";
@@ -9,6 +9,11 @@ import { FEEDS_KEY, LOOK_KEY, READ_KEY } from "./store";
 // chips, the lead stories, the rest by day, and what's kept on the device.
 // It's drawn in this machine's zone outside the app, so the times here are
 // midday, the same day wherever the tests run.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  // As Next has it: what the address says, a replaceState included.
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 const H = 3_600_000;
 const NOW = new Date(2026, 11, 22, 15).getTime();
 const story = (key: string, title: string, at: number | null, more: Partial<ReadingItem> = {}): ReadingItem => ({ key, title, url: key, at, when: at, feeds: ["news.0"], ...more });
@@ -34,7 +39,10 @@ const page = (more: Partial<Reading> = {}): Reading => ({
 const draw = (reading = page()) => render(<ReadingList reading={reading} now={NOW} />);
 const readOnDevice = () => JSON.parse(localStorage.getItem(READ_KEY) ?? "[]") as string[];
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/reading");
+});
 
 describe("ReadingList (#841)", () => {
   it("shows a feed's text as text, its picture through this server, and says which feed is slow", () => {
@@ -61,7 +69,7 @@ describe("ReadingList (#841)", () => {
   it("opens on the card's feeds its link came from, over what's remembered, until a chip is pressed (#1147)", () => {
     localStorage.setItem(FEEDS_KEY, JSON.stringify(["news.0"]));
     window.history.replaceState(null, "", "/reading?card=rel");
-    const first = render(<ReadingList reading={page()} now={NOW} card="rel" />);
+    const first = render(<ReadingList reading={page()} now={NOW} />);
     expect(screen.queryByText("Park reopens")).toBeNull();
     expect(screen.getByText("Version 2")).toBeTruthy();
     // Opening it changes nothing that's remembered.
@@ -70,10 +78,16 @@ describe("ReadingList (#841)", () => {
     expect(screen.getByText("Park reopens")).toBeTruthy();
     expect(JSON.parse(localStorage.getItem(FEEDS_KEY)!)).toEqual([]);
     expect(window.location.search).toBe("");
+    // The button went with the press; the focus is on the chips, not lost.
+    expect(document.activeElement?.closest("[role=group]")?.getAttribute("aria-label")).toBe("Show only these feeds");
     first.unmount();
-    // A card this reader isn't shown picks nothing.
-    render(<ReadingList reading={page()} now={NOW} card="toString" />);
+    // A card with nothing here (late, or not this reader's) shows every
+    // feed, not the ones remembered from before.
+    localStorage.setItem(FEEDS_KEY, JSON.stringify(["news.0"]));
+    window.history.replaceState(null, "", "/reading?card=toString");
+    draw();
     expect(screen.getByText("Park reopens")).toBeTruthy();
+    expect(screen.getByText("Version 2")).toBeTruthy();
   });
 
   it("picks nothing by a feed that isn't on the page any more", () => {
@@ -97,6 +111,16 @@ describe("ReadingList (#841)", () => {
     expect(container.querySelectorAll("li[data-read]")).toHaveLength(1);
     expect(readOnDevice()).toEqual(["https://n/1"]);
     expect(screen.getByRole("button", { name: "Mark all as read" })).toBeTruthy();
+  });
+
+  it("offers Mark all as read again, beside Undo, once other feeds' unread stories are on show", () => {
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: "Releases" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show every feed" }));
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    expect(readOnDevice()).toHaveLength(5);
   });
 
   it("says nothing more under a feed it can't read", () => {
@@ -141,11 +165,10 @@ describe("ReadingList, worth opening (#1147)", () => {
     // Each feed's chip says how many of its stories are new.
     expect(screen.getByRole("button", { name: /^Local news,\s*2 new$/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Releases,\s*1 new$/ })).toBeTruthy();
-    // One that's read isn't marked new any more; the count up top is of
-    // what arrived, and stays.
+    // One that's read isn't new any more, in the count up top too.
     fireEvent.click(screen.getByRole("button", { name: "Read: Version 2" }));
     expect(screen.getAllByText("New")).toHaveLength(2);
-    expect(screen.getByRole("status").textContent).toContain("3 new since you last looked");
+    expect(screen.getByRole("status").textContent).toContain("2 new since you last looked");
     // Its feed's chip counts only what's still marked new.
     expect(screen.getByRole("button", { name: /^Releases$/ })).toBeTruthy();
   });
@@ -165,7 +188,7 @@ describe("ReadingList, worth opening (#1147)", () => {
     expect(leads[0].textContent).toContain("Today, 2:00 PM");
     const today = screen.getByRole("region", { name: /^Today/ });
     expect(within(today).getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("11:00 AM")]);
-    expect(within(today).getByText("1 story")).toBeTruthy();
+    expect(within(today).getByText("1 more story")).toBeTruthy();
     const yesterday = screen.getByRole("region", { name: /^Yesterday/ });
     expect(within(yesterday).getByRole("link", { name: "Market moves" })).toBeTruthy();
     // Every story is listed once.
