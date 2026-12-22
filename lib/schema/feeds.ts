@@ -37,7 +37,8 @@ export const feedSchema = z.object({
   // On the Reading page (#1147): its stories with their pictures, without
   // them (whose addresses the server then never fetches), or not at all.
   // The card on its board is the same either way.
-  reading: z.enum(FEED_READING).default("shown"),
+  // Optional, so a feed saved without it (by 3.8 or a script) still saves.
+  reading: z.enum(FEED_READING).optional().default("shown"),
 });
 export type FeedConfig = z.infer<typeof feedSchema>;
 
