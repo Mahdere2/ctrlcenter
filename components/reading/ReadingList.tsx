@@ -118,6 +118,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
     return {
       item,
       from: item.feeds.map((f) => names.get(f) ?? "").filter(Boolean).join(", "),
+      feed: names.get(item.feeds[0] ?? "") ?? "",
       read: isRead,
       fresh: !isRead && isFresh(item),
       onMark: viewingAs ? undefined : (on: boolean) => mark([item.key], on),

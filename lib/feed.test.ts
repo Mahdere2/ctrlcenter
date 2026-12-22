@@ -221,6 +221,14 @@ describe("pictures (#841)", () => {
     expect(image('<content:encoded><![CDATA[<img src="https://cdn.example/3.webp">]]></content:encoded>')).toBe("https://cdn.example/3.webp");
   });
 
+  it("takes the widest of a picture given at several sizes, or the first when none says (#1147)", () => {
+    expect(image('<media:content url="https://img.example/140.jpg" medium="image" width="140"/><media:content url="https://img.example/460.jpg" medium="image" width="460"/>')).toBe("https://img.example/460.jpg");
+    expect(image('<media:content url="https://img.example/a.jpg" medium="image"/><media:content url="https://img.example/b.jpg" medium="image"/>')).toBe("https://img.example/a.jpg");
+    expect(image('<media:thumbnail url="https://img.example/t1.jpg" width="72"/><media:thumbnail url="https://img.example/t2.jpg" width="240"/>')).toBe("https://img.example/t2.jpg");
+    // One that isn't http(s) never counts, however wide.
+    expect(image('<media:content url="javascript:alert(1)" medium="image" width="900"/><media:content url="https://img.example/s.jpg" medium="image" width="90"/>')).toBe("https://img.example/s.jpg");
+  });
+
   it("uses a podcast episode's artwork, and the podcast's own for an episode without one (#1147)", () => {
     expect(image('<enclosure url="https://cdn.example/e1.mp3" type="audio/mpeg"/><itunes:image href="https://img.example/e1.jpg"/>')).toBe("https://img.example/e1.jpg");
     // A picture of the story's own comes before the artwork.

@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { SIZED_WIDGET_TYPES, type LayoutWidget } from "@/lib/layout";
 import { newInstance } from "@/lib/schema/instances";
 import type { AppItem, BookmarkItem, Group } from "@/lib/schema";
 import type { HomeData } from "@/lib/widgets/data";
 import CalendarWidget from "../CalendarWidget";
+import { ViewAsAccount } from "../SiteHref";
 import FeedWidget from "./FeedWidget";
 
 // The visitor prefs the cards read, without a PrefsProvider around them.
@@ -113,6 +114,29 @@ describe("sized widget renderers", () => {
       last.classList.contains("glass-card") || last.classList.contains("widget-tiles"),
       `last child of ${type}: ${last.className}`
     ).toBe(true);
+  });
+});
+
+// #1147: a feed card's heading links to the reading page, as Upcoming's
+// does to the calendar; with the heading off, there's no link.
+describe("a feed card's link to the reading page", () => {
+  const feed = { title: "News", items: [{ title: "One", url: "https://example.com/a", publishedAt: null }] };
+
+  it("is in its heading, and stays under View as", () => {
+    const { unmount } = render(<FeedWidget feed={feed} titleOverride="" />);
+    expect(screen.getByRole("link", { name: "More in Reading" }).getAttribute("href")).toBe("/reading");
+    unmount();
+    render(
+      <ViewAsAccount account="sam">
+        <FeedWidget feed={feed} titleOverride="" />
+      </ViewAsAccount>
+    );
+    expect(screen.getByRole("link", { name: "More in Reading" }).getAttribute("href")).toBe("/admin/view-as/sam/reading");
+  });
+
+  it("goes with the heading", () => {
+    render(<FeedWidget feed={feed} titleOverride="" showTitle={false} />);
+    expect(screen.queryByRole("link", { name: "More in Reading" })).toBeNull();
   });
 });
 

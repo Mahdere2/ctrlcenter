@@ -3789,10 +3789,11 @@ async function phonePhase(run) {
           if (tiny.length) failures.push(`Customize at 390px (${who}): pins under 44px: ${tiny.join(", ")}`);
         });
         // A board's links a household taps (#819): the calendar's View
-        // calendar, a feed's headlines and the bookmarks.
+        // calendar, a feed's headlines and its way to Reading (#1147),
+        // and the bookmarks.
         for (const [address, name] of [["/b/hall", "hall"], ["/b/media", "media"]]) {
           await run(ctx, address, `phone-targets-${name}-${who}-${scheme}`, async (page) => {
-            const links = 'a:text-is("View calendar"), a[data-feed-item], a[data-bookmark]';
+            const links = 'a:text-is("View calendar"), a:text-is("More in Reading"), a[data-feed-item], a[data-bookmark]';
             if ((await page.locator(links).count()) === 0) failures.push(`${address} at 390px (${who}): no calendar, feed or bookmark links to measure`);
             const tiny = await small(page, links);
             if (tiny.length) failures.push(`${address} at 390px (${who}): tap targets under 44px: ${tiny.join(", ")}`);

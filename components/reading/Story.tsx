@@ -17,8 +17,9 @@ export type StoryProps = {
   item: ReadingItem;
   // "9:14 AM" under a day, "Today, 9:14 AM" on a lead.
   time: string;
-  // The feeds it's from, by name.
+  // The feeds it's from, by name, and the first of them alone.
   from: string;
+  feed: string;
   read: boolean;
   // New since the reader last looked, and not read since.
   fresh: boolean;
@@ -37,7 +38,10 @@ function ReadGlyph({ read }: { read: boolean }) {
 }
 
 // The circle that marks a story read or unread: 44px to press, drawn 18,
-// and pulled in so it takes only its line's height.
+// and pulled in so it takes only its line's height. It stands at the end
+// of the story's first line (`HEAD`'s second column) and comes after the
+// title in the page's order, so the keyboard reaches a story's link first.
+const HEAD = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2";
 function ReadToggle({ item, read, onMark }: Pick<StoryProps, "item" | "read" | "onMark">) {
   if (!onMark) return null;
   return (
@@ -47,7 +51,7 @@ function ReadToggle({ item, read, onMark }: Pick<StoryProps, "item" | "read" | "
       aria-label={`Read: ${item.title}`}
       title={read ? "Mark as unread" : "Mark as read"}
       onClick={() => onMark(!read)}
-      className={`${buttonClasses("plain", "icon")} relative z-10 -my-3.5 -mr-3 ${read ? "text-ink-60" : "text-ink-40"}`}
+      className={`${buttonClasses("plain", "icon")} relative z-10 col-start-2 row-start-1 -my-3.5 -mr-3 ${read ? "text-ink-60" : "text-ink-40"}`}
     >
       <ReadGlyph read={read} />
     </button>
@@ -114,17 +118,17 @@ const WASH = {
 };
 
 // A story's picture in a frame that keeps its place whether the picture
-// loads, is slow or fails, so nothing moves. `lead`: a large frame, which a
-// small picture (a feed's thumbnail) doesn't fill: stretched to it, it was a
-// blur, so it's shown at its own size over a soft copy of itself. A frame
-// whose picture failed stays as the wash on a lead, and as an empty space
-// on a row.
-export function Picture({ src, dim, lead = false, eager = false, className }: { src: string; dim: boolean; lead?: boolean; eager?: boolean; className: string }) {
+// loads, is slow or fails, so nothing moves. `lead`: a lead's frame, large
+// on the first, which a small picture (a feed's thumbnail) doesn't fill:
+// stretched to it, it was a blur, so it's shown at its own size over a soft
+// copy of itself. A lead's frame whose picture failed stays, as the wash
+// with the feed's name on it; a row's stays as an empty space.
+export function Picture({ src, dim, lead, eager = false, className }: { src: string; dim: boolean; lead?: { big: boolean; from: string }; eager?: boolean; className: string }) {
   const [state, setState] = useState<"loading" | "full" | "small" | "failed">("loading");
   const look = (img: HTMLImageElement | null) => {
     if (!img || !img.complete) return;
     if (img.naturalWidth === 0) setState("failed");
-    else setState(lead && img.naturalWidth < img.clientWidth * 0.5 ? "small" : "full");
+    else setState(lead?.big && img.naturalWidth < img.clientWidth * 0.5 ? "small" : "full");
   };
   if (state === "failed" && !lead) return <div aria-hidden className={`${className} invisible`} />;
   return (
@@ -133,7 +137,11 @@ export function Picture({ src, dim, lead = false, eager = false, className }: { 
         // eslint-disable-next-line @next/next/no-img-element -- the same picture, soft, behind a small one
         <img src={src} alt="" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-70 blur-2xl" />
       )}
-      {state !== "failed" && (
+      {state === "failed" ? (
+        <span className={`absolute inset-0 flex items-center justify-center p-4 text-center leading-tight font-semibold text-ink-50 [overflow-wrap:anywhere] ${lead?.big ? "text-2xl" : "text-sm"}`}>
+          <span className="line-clamp-3">{lead?.from}</span>
+        </span>
+      ) : (
         // eslint-disable-next-line @next/next/no-img-element -- a feed's picture through this server, not known at build time
         <img
           // One that loaded or failed before the page came to life fired
@@ -155,7 +163,7 @@ export function Picture({ src, dim, lead = false, eager = false, className }: { 
 // A lead story: its picture large, its title set large, its summary under
 // it. `big` is the first of them, across two thirds of a wide screen with
 // its picture beside its words; the others stand beside it.
-export function Lead({ item, time, from, read, fresh, onMark, big }: StoryProps & { big: boolean }) {
+export function Lead({ item, time, from, feed, read, fresh, onMark, big }: StoryProps & { big: boolean }) {
   const title = read ? "font-medium text-ink-60" : "font-semibold text-fg";
   const frame = "shrink-0 rounded-[calc(var(--surface-radius)*0.75)]";
   // The first: its picture over its words, and beside them on a wide
@@ -166,21 +174,19 @@ export function Lead({ item, time, from, read, fresh, onMark, big }: StoryProps 
     : { box: "flex-row-reverse sm:flex-row", picture: "h-16 w-20 sm:h-auto sm:min-h-32 sm:w-[38%]", words: "py-1 pl-2 sm:py-2 sm:pr-3" };
   return (
     <div className={`flex h-full gap-4 p-3 ${shape.box}`} data-lead={big ? "big" : "small"}>
-      {item.picture && <Picture src={item.picture} dim={read} lead={big} eager className={`${frame} ${shape.picture}`} />}
-      <div className={`flex min-w-0 flex-1 flex-col gap-2 ${shape.words} ${item.picture ? (big ? "lg:pl-0" : "sm:pl-0") : "sm:pl-3"}`}>
-        <div className="flex items-center gap-2">
-          <Meta time={time} from={from} fresh={fresh} read={read} />
-          <ReadToggle item={item} read={read} onMark={onMark} />
-        </div>
+      {item.picture && <Picture src={item.picture} dim={read} lead={{ big, from: feed }} eager className={`${frame} ${shape.picture}`} />}
+      <div className={`${HEAD} min-w-0 flex-1 content-start gap-y-2 ${shape.words} ${item.picture ? (big ? "lg:pl-0" : "sm:pl-0") : "sm:pl-3"}`}>
+        <Meta time={time} from={from} fresh={fresh} read={read} />
         <Title
           item={item}
           onMark={onMark}
           ring="after:rounded-[var(--surface-radius)]!"
-          className={`${title} ${big ? "text-2xl leading-tight tracking-tight sm:text-3xl sm:leading-[1.15] lg:line-clamp-5" : "text-base leading-snug sm:text-lg sm:leading-snug lg:line-clamp-4"}`}
+          className={`col-span-2 ${title} ${big ? "text-2xl leading-tight tracking-tight sm:text-3xl sm:leading-[1.15] lg:line-clamp-5" : "text-base leading-snug sm:text-lg sm:leading-snug lg:line-clamp-4"}`}
         />
         {item.summary && (
-          <p className={`[overflow-wrap:anywhere] ${big ? "text-base leading-relaxed lg:line-clamp-4" : "line-clamp-2 text-sm leading-relaxed max-sm:hidden"} ${read ? "text-ink-50" : "text-ink-70"}`}>{item.summary}</p>
+          <p className={`col-span-2 [overflow-wrap:anywhere] ${big ? "text-base leading-relaxed lg:line-clamp-4" : "line-clamp-2 text-sm leading-relaxed max-sm:hidden"} ${read ? "text-ink-50" : "text-ink-70"}`}>{item.summary}</p>
         )}
+        <ReadToggle item={item} read={read} onMark={onMark} />
       </div>
     </div>
   );
@@ -190,12 +196,9 @@ export function Lead({ item, time, from, read, fresh, onMark, big }: StoryProps 
 // small picture beside them.
 export function Row({ item, time, from, read, fresh, onMark }: StoryProps) {
   return (
-    <>
-      <div className="flex items-center gap-2">
-        <Meta time={time} from={from} fresh={fresh} read={read} />
-        <ReadToggle item={item} read={read} onMark={onMark} />
-      </div>
-      <div className="mt-1 flex gap-4">
+    <div className={`${HEAD} gap-y-1`}>
+      <Meta time={time} from={from} fresh={fresh} read={read} />
+      <div className="col-span-2 flex gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {/* Its focus ring is drawn inside its cell: the list clips what
               runs past its sides (the last row's rule). */}
@@ -209,7 +212,8 @@ export function Row({ item, time, from, read, fresh, onMark }: StoryProps) {
         </div>
         {item.picture && <Picture src={item.picture} dim={read} className="h-16 w-20 shrink-0 rounded-[var(--control-radius)] sm:h-[4.5rem] sm:w-24" />}
       </div>
-    </>
+      <ReadToggle item={item} read={read} onMark={onMark} />
+    </div>
   );
 }
 

@@ -158,10 +158,30 @@ describe("ReadingList, worth opening (#1147)", () => {
     expect(links[0].className).toContain("row-open");
     fireEvent.click(links[0]);
     expect(readOnDevice()).toEqual(["https://n/1"]);
+    // A lead's frame stays when its picture fails, with its feed's name.
     const frame = container.querySelector("[data-picture]")!;
     fireEvent.error(frame.querySelector("img")!);
     expect(frame.getAttribute("data-picture")).toBe("failed");
     expect(frame.querySelector("img")).toBeNull();
+    expect(frame.textContent).toBe("Local news");
+  });
+
+  it("reaches a story's link before the circle that marks it read", () => {
+    const { container } = draw();
+    for (const li of container.querySelectorAll("li")) {
+      const [first, second] = [...li.querySelectorAll("a, button")];
+      expect(first.tagName).toBe("A");
+      expect(second.getAttribute("aria-label")).toMatch(/^Read: /);
+    }
+  });
+
+  it("leaves a row's failed picture as an empty space", () => {
+    const { container } = draw(page({ items: [...page().items, story("https://n/5", "Bus route", NOW - 30 * H, { picture: "/api/feed/picture?feed=news&p=y" })] }));
+    const row = within(screen.getByRole("region", { name: /^Yesterday/ })).getByRole("link", { name: "Bus route" }).closest("li")!;
+    fireEvent.error(row.querySelector("img")!);
+    expect(row.querySelector("img")).toBeNull();
+    expect(row.querySelector(".invisible")).toBeTruthy();
+    expect(container.querySelectorAll("[data-picture]")).toHaveLength(1);
   });
 
   it("puts a story with no date to go by last, and says a date ahead of now", () => {

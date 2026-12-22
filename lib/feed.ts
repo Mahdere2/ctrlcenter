@@ -291,11 +291,20 @@ function entryImage(body: string, bodyLower: string, isAtom: boolean, link: stri
     found = pictureUrl(src, link);
     return found !== "";
   };
-  eachStartTag(body, bodyLower, "media:content", (attrs) => {
-    const medium = attrOf(attrs, "medium");
-    if (medium === "image" || isImageType(attrOf(attrs, "type"))) return take(attrOf(attrs, "url"));
-  });
-  if (!found) eachStartTag(body, bodyLower, "media:thumbnail", (attrs) => take(attrOf(attrs, "url")));
+  // A feed often gives one picture at several sizes, the smallest first (a
+  // 140px thumbnail, then 460px): the widest by its `width` is taken, for
+  // the reading page to set large (#1147), or the first when none says.
+  const widest = (tag: string, counts: (attrs: string) => boolean) => {
+    let width = -1;
+    eachStartTag(body, bodyLower, tag, (attrs) => {
+      if (!counts(attrs)) return;
+      const src = pictureUrl(attrOf(attrs, "url"), link);
+      const wide = Number(attrOf(attrs, "width")) || 0;
+      if (src && wide > width) [found, width] = [src, wide];
+    });
+  };
+  widest("media:content", (attrs) => attrOf(attrs, "medium") === "image" || isImageType(attrOf(attrs, "type")));
+  if (!found) widest("media:thumbnail", () => true);
   if (!found && !isAtom)
     eachStartTag(body, bodyLower, "enclosure", (attrs) => (isImageType(attrOf(attrs, "type")) ? take(attrOf(attrs, "url")) : undefined));
   if (!found && isAtom)
