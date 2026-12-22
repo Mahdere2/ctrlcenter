@@ -8,13 +8,12 @@ import AccountPage, { type AccountView } from "@/components/account/AccountPage"
 import SiteBar from "@/components/site-bar/SiteBar";
 import { openingSection } from "@/lib/account-page";
 import { visibleBoards } from "@/lib/nav";
-import { resolveLayout } from "@/lib/layout";
 import { boardName, monitoredApps } from "@/lib/schema";
 import { readMemberNotifications } from "@/lib/member-notifications";
 import { chosenZone, emailOffered, emailView } from "@/lib/member-email";
 import type { NotificationChoices } from "@/components/account/NotificationsSection";
 import { WIDGET_LABELS } from "@/lib/layout";
-import { myBoardChoices } from "@/lib/my-board";
+import { myBoardChoices, shownOn } from "@/lib/my-board";
 import { instanceLabels } from "@/lib/widgets/labels";
 import { integrationLabels } from "@/lib/services/ids";
 
@@ -65,18 +64,18 @@ export default async function Account({ searchParams }: { searchParams: Promise<
   // to name what it hid, and the widgets My board may hold (#643): only
   // what it can open. A group the admin hid for everyone isn't one it can
   // show again, so it isn't named or counted (#660).
-  const labels = instanceLabels(config.widgets);
-  // My board's choices are only cards this account sees, so an integration's
-  // tile there is named for its integration, as its tile is ("Plex", not
-  // "Integration 2"; #1220). The cards it may hide keep the plain names: a
-  // tile set for others is among them.
-  const shownLabels = instanceLabels(config.widgets, integrationLabels(config.integrations));
+  // Only what the boards show it is named here (#1202: a card set for others
+  // was too), so an integration's tile goes by its integration, as its tile
+  // does ("Plex", not "Integration 2"; #1220).
+  const labels = instanceLabels(config.widgets, integrationLabels(config.integrations));
+  // Held for two-factor, the boards show it what they'd show a visitor.
+  const who = isAdmin ? "admin" : viewer && !sessionNeedsTwoFactor(viewer.account, viewer.session) ? "member" : "visitor";
   const boards = account ? visibleBoards(config.boards, viewer) : [];
   const groups = new Map<string, string>();
   for (const b of boards) {
-    for (const w of resolveLayout(b.layout.sections, config.widgets)) {
+    for (const w of shownOn(b, config, config.apps, who)) {
       const i = config.widgets.find((x) => x.id === w.id);
-      if (i?.type === "apps" && !w.hidden && !groups.has(i.id)) groups.set(i.id, i.title.trim() || "Applications");
+      if (i?.type === "apps" && !groups.has(i.id)) groups.set(i.id, i.title.trim() || "Applications");
     }
   }
 
@@ -114,18 +113,15 @@ export default async function Account({ searchParams }: { searchParams: Promise<
             id: b.id,
             name: boardName(b),
             // What it may hide there when it's the board its / opens (#716).
-            cards: resolveLayout(b.layout.sections, config.widgets)
-              .filter((w) => w.type !== "apps" && !w.hidden)
+            cards: shownOn(b, config, config.apps, who)
+              .filter((w) => w.type !== "apps")
               .map((w) => ({ id: w.id, name: labels[w.id] ?? WIDGET_LABELS[w.type] })),
           }))}
           groups={[...groups].map(([id, name]) => ({ id, name }))}
           notifications={notifications}
           widgets={
             account
-              ? // Held for two-factor, the boards show them what they'd show a visitor.
-                myBoardChoices(config, viewer, config.apps, isAdmin ? "admin" : viewer && !sessionNeedsTwoFactor(viewer.account, viewer.session) ? "member" : "visitor").map(
-                  (w) => ({ id: w.id, name: shownLabels[w.id] ?? w.id })
-                )
+              ? myBoardChoices(config, viewer, config.apps, who).map((w) => ({ id: w.id, name: labels[w.id] ?? w.id }))
               : []
           }
           theme={{
