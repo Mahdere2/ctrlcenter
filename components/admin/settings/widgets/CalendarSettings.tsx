@@ -52,7 +52,7 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
         label="Home widget view"
         value={w.homeView}
         onChange={(e) => onChange({ homeView: e.target.value as "agenda" | "month" })}
-        hint="Agenda lists upcoming events, or the next seven days side by side where the card is wide; Month shows a mini calendar that links through. The calendar page has its own views."
+        hint="Agenda lists upcoming events, or shows the next seven days where the card is wide; Month shows a mini calendar that links through. The calendar page has its own views."
       >
         <option value="agenda">Agenda</option>
         <option value="month">Month</option>
@@ -64,7 +64,7 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
           max={20}
           value={w.count}
           onChange={(count) => onChange({ count })}
-          hint="In the list. A wide card shows its seven days, four things to a day, whatever you choose here."
+          hint="In the list, which a wide card is too on a phone. Wide, it shows seven days, four things to each, whatever you choose here."
         />
       )}
       <fieldset className="flex flex-col gap-3">
@@ -83,7 +83,7 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
           <Link href="/admin/general#settings-card-calendar-page" className="underline underline-offset-2 hover:text-ink-80">
             General
           </Link>
-          . With several calendars on a board, each kind is listed once, on the first set to show it.
+          . With several calendars on a board, each of these is listed once, on the first card with room for it.
         </Hint>
       </fieldset>
       <ToggleRow

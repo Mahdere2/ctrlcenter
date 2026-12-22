@@ -60,7 +60,7 @@ export default function AgendaList({
       {/* Those passed over for the calendar's own: see listPicks. */}
       {more > 0 && (
         <p className="mt-3 text-xs text-ink-60" suppressHydrationWarning>
-          {more === 1 ? "And 1 more episode or film by then." : `And ${more} more episodes and films by then.`}
+          {more === 1 ? "1 episode or film in between isn't listed." : `${more} episodes and films in between aren't listed.`}
         </p>
       )}
     </>

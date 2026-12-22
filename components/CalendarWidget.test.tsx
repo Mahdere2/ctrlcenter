@@ -69,11 +69,11 @@ describe("the card's list", () => {
     const titles = () => screen.getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent);
     const { rerender } = render(<AgendaList entries={[...shows, film, ...own4]} sources={[own]} now={NOW} count={5} />);
     expect(titles()).toEqual(["Show 5", "Show 6", "Dentist", "Choir", "Parents' evening"]);
-    screen.getByText("And 3 more episodes and films by then.");
+    screen.getByText("3 episodes and films in between aren't listed.");
     // With little else they fill it, and nothing's passed over.
     rerender(<AgendaList entries={[...shows, film, own4[0]]} sources={[own]} now={NOW} count={5} />);
     expect(titles()).toEqual(["Show 5", "Show 6", "Show 7", "Show 8", "Dentist"]);
-    expect(screen.queryByText(/^And /)).toBeNull();
+    expect(screen.queryByText(/listed/)).toBeNull();
     // A film's date isn't something on all day.
     rerender(<AgendaList entries={[film]} sources={[own]} now={NOW} count={5} />);
     expect(screen.queryByText("All day")).toBeNull();

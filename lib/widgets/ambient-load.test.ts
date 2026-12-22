@@ -216,6 +216,24 @@ describe("loadAmbient", () => {
     expect(alone.eventsUnsure).toBeUndefined();
   });
 
+  // Its try-out: three at once were one, and the count said none was missing.
+  it("has a show's episodes that air together as one, saying how many", async () => {
+    const config = await import("@/lib/config");
+    const before = await config.readConfigInternal();
+    await config.replaceIntegrations([integrationSchema.parse({ id: "tv", type: "sonarr", url: "http://sonarr.together.test:8989", apiKey: "k" })]);
+    await config.updateSettings({ media: { enabled: true, who: "everyone", integrations: ["tv"] } });
+    const episode = (n: number, airDateUtc: string, title = "Shōgun") => ({ airDateUtc, seasonNumber: 1, episodeNumber: n, title: `Part ${n}`, series: { title } });
+    const airing = [episode(5, "2099-01-02T09:30:00Z"), episode(6, "2099-01-02T09:30:00Z"), episode(7, "2099-01-02T09:30:00Z"), episode(1, "2099-01-02T09:30:00Z", "Andor")];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => (String(input).startsWith(HOME_URL) ? new Response(ics()) : new Response(JSON.stringify(airing)))));
+    try {
+      const data = await load([row("home-cal", "calendar")], { instances: [{ ...home, url: `${HOME_URL}?together`, sources: ["episodes"] }] });
+      expect(data.events?.map((e) => [e.summary, e.detail]).sort()).toEqual([["Andor", "S01E01"], ["Shōgun", "3 episodes"]]);
+    } finally {
+      await config.replaceIntegrations(before.integrations);
+      await config.updateSettings({ media: before.settings.media });
+    }
+  });
+
   // #1224: with Sonarr down, the week may hold more than is known.
   it("doesn't call a quiet week quiet while what a calendar shows beside its own can't be read", async () => {
     const config = await import("@/lib/config");

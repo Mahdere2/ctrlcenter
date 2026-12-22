@@ -381,6 +381,29 @@ export function listPicks(rows: readonly AheadRow[], count: number): { rows: Ahe
   return { rows: picked, more: passed.filter((i) => i < lastAt).length };
 }
 
+// The seven days a wide card shows, from the reader's today: what each lists
+// and how many it leaves out. Then what's next after them, episodes aside,
+// which are the week's alone: a busy Sonarr's would be all of it.
+const WEEK_LISTED = 4;
+export function weekPicks(
+  entries: readonly CalendarEntry[],
+  sources: readonly CalendarSource[],
+  now: number,
+  timeZone: string
+): { days: { day: string; picks: CalendarEntry[]; more: number }[]; later: AheadRow[] } {
+  const today = dayKeyAt(now, timeZone);
+  const last = addDays(today, 6);
+  const ahead = aheadRows(entries, now, timeZone);
+  const byDay = entriesByDay(ahead.map((r) => r.entry), sources, timeZone, today, last, now);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(today, i);
+    const list = byDay.get(day) ?? [];
+    const picks = dayPicks(list, WEEK_LISTED);
+    return { day, picks, more: list.length - picks.length };
+  });
+  return { days, later: ahead.filter((r) => r.iso > last && r.entry.source !== "episodes").slice(0, LATER_LISTED) };
+}
+
 // Which of today's entries the page's header lists, `count` at most and in
 // the day's order: those not over yet before any that are, so a busy day's
 // evening isn't left behind "And 3 more today" by its morning (#1150).

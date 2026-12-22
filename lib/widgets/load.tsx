@@ -17,7 +17,7 @@ import FeedWidget from "@/components/widgets/FeedWidget";
 import MediaWidget, { MediaWidgetOff } from "@/components/widgets/MediaWidget";
 import SectionTitle from "@/components/SectionTitle";
 import { asCalendar, readCalendar, readCalendarRange } from "../calendar-fetch";
-import { FEED_COLORS, LATER_LISTED, entryOver, eventEntries, type CalendarEntry, type CalendarSource } from "../calendar-page";
+import { FEED_COLORS, LATER_LISTED, aheadRows, entryOver, eventEntries, listPicks, weekPicks, type CalendarEntry, type CalendarSource } from "../calendar-page";
 import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds } from "../feed";
 import { fetchWeather } from "../weather";
@@ -33,7 +33,6 @@ import {
   monitoredApps,
   type AppItem,
   type BookmarkItem,
-  type CalendarExtra,
   type InstanceOf,
   type Settings,
   type Group,
@@ -138,22 +137,14 @@ function cardEntries(entries: CalendarEntry[], now: number, count: number): Cale
   return [...soon.slice(0, CARD_EVENTS), ...after.filter((e) => e.source !== CARD_SOURCE.id || own.includes(e)).slice(0, CARD_EVENTS)];
 }
 
-// What each calendar's card shows beside its own events: each kind on the
-// board once, on the first list set to have it, so Christmas isn't on it
-// three times over for three people's calendars. A month only marks days,
-// so it has all of its own.
-function extrasByCard(ctx: LoadContext): Map<string, readonly CalendarExtra[]> {
-  const calendars = new Map(shownOf(ctx, "calendar").map((c) => [c.id, c]));
-  const listed = new Set<CalendarExtra>();
-  const kinds = new Map<string, readonly CalendarExtra[]>();
-  for (const row of ctx.widgets) {
-    const cal = calendars.get(row.id);
-    if (!cal || cal.url.trim() === "") continue;
-    const mine = cal.homeView === "month" || row.hidden ? cal.sources : cal.sources.filter((k) => !listed.has(k));
-    if (cal.homeView !== "month" && !row.hidden) for (const k of mine) listed.add(k);
-    kinds.set(cal.id, mine);
-  }
-  return kinds;
+// What a card has room for, as it's drawn from two thirds of the board's
+// width or under it, in the site's zone: so what it shows beside its own
+// events isn't on the next calendar's card as well.
+const WIDE_SPAN = 16;
+function cardShows(entries: CalendarEntry[], sources: CalendarSource[], now: number, zone: string, count: number, span: number): CalendarEntry[] {
+  if (span < WIDE_SPAN) return listPicks(aheadRows(entries, now, zone), count).rows.map((r) => r.entry);
+  const { days, later } = weekPicks(entries, sources, now, zone);
+  return [...days.flatMap((d) => d.picks), ...later.map((r) => r.entry)];
 }
 
 const LOADERS: Loader[] = [
@@ -164,77 +155,94 @@ const LOADERS: Loader[] = [
   // accessor, since the public config has them redacted.
   async (ctx) => {
     const t = ctx.now.getTime();
+    const zone = isValidTimeZone(ctx.settings.timezone) ? ctx.settings.timezone : "UTC";
     const nodes: Record<string, ReactNode> = {};
-    const extrasOf = extrasByCard(ctx);
-    await Promise.all(
-      shownOf(ctx, "calendar")
-        .filter((cal) => cal.url.trim() !== "")
-        .map(async (cal) => {
-          const month = cal.homeView === "month";
-          const own = (async () => {
-            const auth = await getCalendarAuth(cal.id);
-            // null: the calendar couldn't be read, which the card says (#954).
-            return asCalendar(cal.id, () => (month ? readCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth) : readCalendar(cal.url, CARD_EVENTS, auth)));
-          })().catch(() => null);
-          // What it shows beside the calendar's own (#1224), to the people
-          // the calendar page shows it to. Its slow ones are left for the
-          // next drawing, which says so: they don't hold the calendar.
-          const beside = readCalendarExtras(extrasOf.get(cal.id) ?? [], ctx.viewer ?? null, t, { waitMs: BOARD_WAIT_MS * 0.8, ...(month ? { backDays: 40, aheadDays: 40 } : {}) }).catch(() => ({
-            sources: [],
-            entries: [],
-          }));
-          const read = Promise.all([own, beside]).then(([events, extras]) => {
-            const all = [...eventEntries(events ?? [], CARD_SOURCE.id), ...extras.entries].sort((a, b) => a.start - b.start);
-            return { unreadable: events === null, sources: [CARD_SOURCE, ...extras.sources], entries: month ? all : cardEntries(all, t, cal.count) };
-          });
-          const title = cal.name?.trim() ?? "";
-          const card = (value: Awaited<typeof read>, showTitle?: boolean) => (
-            <CalendarWidget
-              {...value}
-              title={title}
-              now={t}
-              enabled
-              view={cal.homeView}
-              count={cal.count}
-              hideWhenEmpty={cal.hideWhenEmpty}
-              {...(showTitle === undefined ? {} : { showTitle })}
-            />
-          );
-          const answer = await within(read, BOARD_WAIT_MS);
-          if (answer.late) {
-            // One set to hide when empty stays hidden while it's slow: it
-            // may have nothing to show (#955).
-            if (cal.hideWhenEmpty) return;
-            const showTitle = showsTitle(ctx, cal.id);
-            nodes[cal.id] = (
-              <Suspense
-                fallback={
-                  // Its heading as CalendarWidget's, and its height: an
-                  // agenda's rows, a week side by side, or a month.
-                  <Pending
-                    title={title || (month ? "Calendar" : "Upcoming")}
-                    showTitle={showTitle}
-                    height={month ? "19rem" : `${3 + cal.count * 3.4}rem`}
-                    wide={month ? undefined : "14rem"}
-                  />
-                }
-              >
-                <Arrives read={read}>{(value) => card(value, showTitle)}</Arrives>
-              </Suspense>
-            );
-            return;
-          }
-          // Rendered only when the widget will actually show (CalendarWidget's
-          // own guards), so its layout cell isn't left empty when it won't.
-          // What's beside its own counts within the week, and not once it's
-          // over: a holiday a month off, or a month ago in a month's view,
-          // would never let it hide.
-          const zone = isValidTimeZone(ctx.settings.timezone) ? ctx.settings.timezone : "UTC";
-          const counts = (e: CalendarEntry) => e.source === CARD_SOURCE.id || (e.start < t + 7 * DAY && !entryOver(e, t, zone));
-          if (cal.hideWhenEmpty && !answer.value.entries.some(counts)) return;
-          nodes[cal.id] = card(answer.value);
-        })
+    const place = (id: string) => ctx.widgets.findIndex((w) => w.id === id);
+    const calendars = shownOf(ctx, "calendar")
+      .filter((cal) => cal.url.trim() !== "")
+      .sort((a, b) => place(a.id) - place(b.id));
+    const answers = await Promise.all(
+      calendars.map(async (cal) => {
+        const month = cal.homeView === "month";
+        const own = (async () => {
+          const auth = await getCalendarAuth(cal.id);
+          // null: the calendar couldn't be read, which the card says (#954).
+          return asCalendar(cal.id, () => (month ? readCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth) : readCalendar(cal.url, CARD_EVENTS, auth)));
+        })().catch(() => null);
+        // What it shows beside the calendar's own (#1224), to the people
+        // the calendar page shows it to. Its slow ones are left for the
+        // next drawing, which says so: they don't hold the calendar.
+        const beside = readCalendarExtras(cal.sources, ctx.viewer ?? null, t, { waitMs: BOARD_WAIT_MS * 0.8, ...(month ? { backDays: 40, aheadDays: 40 } : {}) }).catch(() => ({
+          sources: [],
+          entries: [],
+        }));
+        const read = Promise.all([own, beside]);
+        return { read, answer: await within(read, BOARD_WAIT_MS) };
+      })
     );
+    // In the board's order: each thing beside a calendar's own is listed once
+    // on it, on the first card with room, so Christmas isn't there three times
+    // over for three people's calendars, nor on none of them behind a busy
+    // one. A month only marks days, so it has them all.
+    const listed = new Set<string>();
+    const keyOf = (e: CalendarEntry) => `${e.source}|${e.start}|${e.title}|${e.detail ?? ""}`;
+    calendars.forEach((cal, i) => {
+      const { read, answer } = answers[i];
+      const month = cal.homeView === "month";
+      const title = cal.name?.trim() ?? "";
+      const made = ([events, extras]: Awaited<typeof read>) => {
+        const beside = month ? extras.entries : extras.entries.filter((e) => !listed.has(keyOf(e)));
+        const all = [...eventEntries(events ?? [], CARD_SOURCE.id), ...beside].sort((a, b) => a.start - b.start);
+        return { unreadable: events === null, sources: [CARD_SOURCE, ...extras.sources], entries: month ? all : cardEntries(all, t, cal.count) };
+      };
+      const card = (value: ReturnType<typeof made>, showTitle?: boolean) => (
+        <CalendarWidget
+          {...value}
+          title={title}
+          now={t}
+          enabled
+          view={cal.homeView}
+          count={cal.count}
+          hideWhenEmpty={cal.hideWhenEmpty}
+          {...(showTitle === undefined ? {} : { showTitle })}
+        />
+      );
+      if (answer.late) {
+        // One set to hide when empty stays hidden while it's slow: it
+        // may have nothing to show (#955).
+        if (cal.hideWhenEmpty) return;
+        const showTitle = showsTitle(ctx, cal.id);
+        nodes[cal.id] = (
+          <Suspense
+            fallback={
+              // Its heading as CalendarWidget's, and its height: an
+              // agenda's rows, a week side by side, or a month.
+              <Pending
+                title={title || (month ? "Calendar" : "Upcoming")}
+                showTitle={showTitle}
+                height={month ? "19rem" : `${3 + cal.count * 3.4}rem`}
+                wide={month ? undefined : "14rem"}
+              />
+            }
+          >
+            <Arrives read={read}>{(value) => card(made(value), showTitle)}</Arrives>
+          </Suspense>
+        );
+        return;
+      }
+      const value = made(answer.value);
+      // Rendered only when the widget will actually show (CalendarWidget's
+      // own guards), so its layout cell isn't left empty when it won't.
+      // What's beside its own counts within the week, and not once it's
+      // over: a holiday a month off, or a month ago in a month's view,
+      // would never let it hide.
+      const counts = (e: CalendarEntry) => e.source === CARD_SOURCE.id || (e.start < t + 7 * DAY && !entryOver(e, t, zone));
+      if (cal.hideWhenEmpty && !value.entries.some(counts)) return;
+      nodes[cal.id] = card(value);
+      const row = ctx.widgets[place(cal.id)];
+      if (month || row.hidden) return;
+      for (const e of cardShows(value.entries, value.sources, t, zone, cal.count, row.span)) if (e.source !== CARD_SOURCE.id) listed.add(keyOf(e));
+    });
     return { nodes };
   },
 

@@ -748,9 +748,9 @@ export function CalendarFeeds() {
           them on in its settings, countdowns, Sonarr&apos;s episodes for
           the week and Radarr&apos;s films, each to the people that page
           shows it to and up to a month ahead. With several calendars on a
-          board, each kind is listed once, on the first set to show it. A
-          kiosk&apos;s ambient view has them on its week too, saying what
-          each episode, film and announcement is.
+          board, each of them is listed once, on the first card with room
+          for it. A kiosk&apos;s ambient view has them on its week too,
+          saying what each episode, film and announcement is.
         </P>
         <P>
           A card about half the board&apos;s width is a list of what&apos;s

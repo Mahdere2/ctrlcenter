@@ -182,7 +182,7 @@ describe("loadHomeData: what a calendar's card shows beside its calendar (#1224)
   });
 
   // Its try-out: with two calendars, the router swap was on the board twice.
-  it("lists each kind once on a board, on the first set to show it, and marks it on every month", async () => {
+  it("lists each thing once on a board, on the first card with room for it, and marks it on every month", async () => {
     const { replaceWidgets, updateSettings, stripSecrets, readConfigInternal } = await import("@/lib/config");
     const cal = (id: string, over: Partial<InstanceOf<"calendar">> = {}) => ({ ...newInstance("calendar", id), url: NOTHING_CAL, ...over });
     await replaceWidgets([cal("bins"), cal("family"), cal("work", { sources: [] }), cal("month", { homeView: "month" })]);
@@ -194,6 +194,15 @@ describe("loadHomeData: what a calendar's card shows beside its calendar (#1224)
     const { nodes } = await loadHomeData({ settings: config.settings, instances: config.widgets, apps: [], bookmarks: [], groups: [], widgets, isAdmin: false, now: new Date() });
     const shown = Object.fromEntries(widgets.map(({ id }) => [id, (props(nodes[id])?.entries as unknown[]).length]));
     expect(shown).toEqual({ month: 1, work: 0, family: 1, bins: 0 });
+    // A busy one with no room for it leaves it to the next: it was on neither.
+    const busy = Array.from({ length: 6 }, (_, i) => ["BEGIN:VEVENT", `UID:b${i}`, `SUMMARY:Call ${i}`, `DTSTART:${at(0.1 + i / 100).replace(/[-:]|\.\d+/g, "")}`, "END:VEVENT"]).flat();
+    const BUSY = "https://calendar.busy.test/basic.ics";
+    await replaceWidgets([cal("busy", { url: BUSY }), cal("family")]);
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => new Response(["BEGIN:VCALENDAR", ...(String(input).startsWith(BUSY) ? busy : []), "END:VCALENDAR"].join("\r\n"))));
+    const again = stripSecrets(await readConfigInternal());
+    const pair = ["busy", "family"].map((id) => ({ id, type: "calendar" as const, span: 12, hidden: false }));
+    const next = await loadHomeData({ settings: again.settings, instances: again.widgets, apps: [], bookmarks: [], groups: [], widgets: pair, isAdmin: false, now: new Date() });
+    expect((props(next.nodes.family)?.entries as { title: string }[]).map((e) => e.title)).toEqual(["Router swap"]);
   });
 
   it("leaves out the kinds it isn't set to show, and itself when that leaves nothing", async () => {

@@ -149,6 +149,19 @@ const weekEvent = (e: CalendarEntry): WeekEvent => {
   return { summary: e.title, start: e.start, allDay: e.allDay, ...(e.end === undefined ? {} : { end: e.end }), ...(e.untilRemoved ? { untilRemoved: true } : {}), ...(detail ? { detail } : {}) };
 };
 
+// Theirs in turn, a show's episodes that air together as one: "Shōgun, 3
+// episodes".
+function weekEvents(entries: readonly CalendarEntry[]): WeekEvent[] {
+  const airings = new Map<string, number>();
+  const airing = (e: CalendarEntry) => `${e.start}|${e.title}`;
+  const episodes = entries.filter((e) => e.source === "episodes");
+  for (const e of episodes) airings.set(airing(e), (airings.get(airing(e)) ?? 0) + 1);
+  return entries.map((e) => {
+    const together = e.source === "episodes" ? airings.get(airing(e))! : 1;
+    return together > 1 ? { ...weekEvent(e), detail: `${together} episodes` } : weekEvent(e);
+  });
+}
+
 // The apps the favorites may be where they stand in for the board's apps
 // cards: those cards' apps. Null where the board has the favorites row, or
 // neither.
@@ -267,7 +280,7 @@ export async function loadAmbient({
   const read = lists.flatMap((l) => (l?.value ? [l.value] : []));
   const seen = new Set<string>();
   const events: WeekEvent[] = [];
-  for (const e of [...(read.flat() as WeekEvent[]), ...extras.entries.map(weekEvent)].sort((a, b) => a.start - b.start)) {
+  for (const e of [...(read.flat() as WeekEvent[]), ...weekEvents(extras.entries)].sort((a, b) => a.start - b.start)) {
     const key = `${e.start}|${e.allDay}|${e.summary}`;
     if (seen.has(key)) continue;
     seen.add(key);
