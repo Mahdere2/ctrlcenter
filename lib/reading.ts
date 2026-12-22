@@ -24,8 +24,9 @@ export const AHEAD_SLACK_MS = 10 * 60_000;
 
 // One feed as the page's chips show it (#1147): a card with three feeds
 // gives three, and a feed two cards carry gives one. Only a feed with a
-// story on the page has one. Its id is its first card's and its place
-// there, never its address.
+// story on the page has one. Its id is made from its address (`feedId`),
+// so it's the same feed's however its card's list is edited (#1237), and
+// never the address itself.
 export type ReadingFeed = { id: string; name: string };
 
 // One story. `key` is what "read" is remembered by on the device: its link,
@@ -63,14 +64,18 @@ export type ReadingSource = { id: string; title: string; feed: Feed | null | "la
 
 // What the page shows: the feeds with a story (its chips), every story,
 // what couldn't be read, in words, and the cards that have more than the
-// newest READING_PER_FEED shown.
-export type Reading = { feeds: ReadingFeed[]; items: ReadingItem[]; notes: string[]; capped: string[] };
+// newest READING_PER_FEED shown. `cards` is each card's feeds among the
+// chips, for the card's own link to the page.
+export type Reading = { feeds: ReadingFeed[]; cards: Record<string, string[]>; items: ReadingItem[]; notes: string[]; capped: string[] };
 
 // A card's name: its own title, else its first feed's, as the card on the
 // board names it.
 export function readingName(title: string, feed: Feed | null | "late"): string {
   return title.trim() || (feed && feed !== "late" ? feed.title.trim() : "") || "Feed";
 }
+
+// A feed's id on the page and in the browser's memory of the chips picked.
+export const feedId = (address: string): string => `f${seenId(address)}`;
 
 export function readingKey(item: { url: string; title: string; publishedAt: number | null }): string {
   return item.url || `${item.title}|${item.publishedAt ?? ""}`;
@@ -85,7 +90,8 @@ export function readingKey(item: { url: string; title: string; publishedAt: numb
 // story's picture, or null for a card kept off Reading's pictures (#1147).
 export function readingItems(sources: ReadingSource[], picture: (widget: string, image: string) => string | null, now: number): Reading {
   const feeds: (ReadingFeed & { other: string })[] = [];
-  const byAddress = new Map<string, string>();
+  const known = new Set<string>();
+  const cards: Record<string, string[]> = {};
   const notes: string[] = [];
   const capped: string[] = [];
   type Ranked = { item: ReadingItem; effective: number; order: number };
@@ -119,32 +125,30 @@ export function readingItems(sources: ReadingSource[], picture: (widget: string,
     });
     if (feed.items.length >= READING_PER_FEED && carriers.size > feed.items.length) capped.push(name);
 
-    // A feed's id on the page: the one it has already, from another card
-    // that carries it, else this card's and its place in it. Its name is
-    // the card's where it's the card's only feed, else its own title, or
+    // A feed's id on the page, one for every card that carries it. Its name
+    // is, from the first of them, the card's where it's the card's only feed, else its own title, or
     // its host, as the card labels its stories. `other` is the name it
     // didn't get, to tell it from another feed by the same one.
-    const feedId = (n: number): string => {
+    const idOf = (n: number): string => {
       const part = parts[n];
       const address = part?.address ?? `${id}.${n}`;
-      const known = byAddress.get(address);
-      if (known) return known;
+      const made = feedId(address);
+      if (known.has(made)) return made;
+      known.add(made);
       const own = part?.feed?.title.trim() ?? "";
-      const made = parts.length > 1 ? { id: `${id}.${n}`, name: own || part.host || "Feed", other: name } : { id: `${id}.${n}`, name, other: own };
-      feeds.push(made);
-      byAddress.set(address, made.id);
-      return made.id;
+      feeds.push(parts.length > 1 ? { id: made, name: own || part.host || "Feed", other: name } : { id: made, name, other: own });
+      return made;
     };
     // Chips in the card's own order, not the order its stories came in.
     const carrying = new Set(feed.items.flatMap((i) => carriers.get(readingKey(i)) ?? [0]));
-    for (const n of [...carrying].sort((a, b) => a - b)) feedId(n);
+    if (carrying.size > 0) cards[id] = [...new Set([...carrying].sort((a, b) => a - b).map(idOf))];
 
     const dated = (at: number | null): at is number => at !== null && at <= now + AHEAD_SLACK_MS;
     let inherited = feed.items.find((i) => dated(i.publishedAt))?.publishedAt ?? Number.NEGATIVE_INFINITY;
     for (const i of feed.items) {
       if (dated(i.publishedAt)) inherited = i.publishedAt;
       const key = readingKey(i);
-      const from = (carriers.get(key) ?? [0]).map(feedId);
+      const from = (carriers.get(key) ?? [0]).map(idOf);
       const seen = byKey.get(key);
       if (seen) {
         for (const f of from) if (!seen.feeds.includes(f)) seen.feeds.push(f);
@@ -181,7 +185,7 @@ export function readingItems(sources: ReadingSource[], picture: (widget: string,
     used.add(unique);
     return { id, name: unique };
   });
-  return { feeds: named, items: ranked.map((r) => r.item), notes, capped };
+  return { feeds: named, cards, items: ranked.map((r) => r.item), notes, capped };
 }
 
 // "Local news", "Local news and Release notes", "A, B and C".
@@ -373,8 +377,8 @@ export function parseLook(raw: string | null): ReadingLook | null {
 // in it what's new (`fresh`) and since when (`since`). Within a sitting the
 // new stays new, and what has arrived meanwhile joins it; after one, the
 // new is what has arrived since, and "last looked" is the sitting's last
-// opening. Nothing is new in a first visit's sitting, which has no last
-// look to be new since. A clock set back is taken as the same sitting.
+// opening. On a first visit nothing is new, as there's no last look to be
+// new since, but what arrives while it lasts is. A clock set back is taken as the same sitting.
 export function lookAgain(before: ReadingLook | null, keys: readonly string[], now: number): ReadingLook {
   const ids = [...new Set(keys.map(seenId))];
   if (!before) return { began: now, at: now, since: null, seen: ids.slice(-SEEN_KEEP), fresh: [] };
@@ -390,7 +394,7 @@ export function lookAgain(before: ReadingLook | null, keys: readonly string[], n
       ...before,
       at: Math.max(now, before.at),
       seen,
-      fresh: before.since === null ? [] : [...before.fresh, ...arrived.filter((id) => !fresh.has(id))].slice(-SEEN_KEEP),
+      fresh: [...before.fresh, ...arrived.filter((id) => !fresh.has(id))].slice(-SEEN_KEEP),
     };
   }
   return { began: now, at: now, since: before.at, seen, fresh: arrived };
@@ -423,7 +427,8 @@ export function whatsNew(
     };
   }
   return {
-    headline: `${stories === 1 ? "1 story" : `${stories} stories`}${feeds > 1 ? ` from ${feeds} feeds` : ""}`,
+    // Stories that came while a first visit lasted.
+    headline: fresh > 0 ? `${fresh} new since you first looked` : `${stories === 1 ? "1 story" : `${stories} stories`}${feeds > 1 ? ` from ${feeds} feeds` : ""}`,
     detail: [latest !== null ? `The latest is from ${dayAndTime(latest, now, timeZone)}.` : "", read].filter(Boolean).join(" "),
   };
 }

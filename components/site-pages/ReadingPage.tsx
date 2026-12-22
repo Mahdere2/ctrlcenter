@@ -15,8 +15,10 @@ import ReadingList from "@/components/reading/ReadingList";
 // first. A feed on a board closed to them is never read for them, and its
 // stories and pictures never reach the page; nor does a card an admin kept
 // off it, or its pictures when they kept those off (#1147). `bar` is the site bar, or
-// View as's (#948) with `pub` read as the member.
-export default async function ReadingPage({ pub, bar }: { pub: PublicConfig; bar: ReactNode }) {
+// View as's (#948) with `pub` read as the member. `card` is the feed card
+// whose link opened it (/reading?card=<id>): its feeds are shown alone. One
+// this visitor isn't shown picks nothing.
+export default async function ReadingPage({ pub, bar, card }: { pub: PublicConfig; bar: ReactNode; card?: string }) {
   const { config, viewer } = pub;
   const widgets = readingFeeds(config, viewer);
   const sources = await Promise.all(
@@ -74,7 +76,7 @@ export default async function ReadingPage({ pub, bar }: { pub: PublicConfig; bar
             )}
           </p>
         ) : (
-          <ReadingList reading={reading} now={now} admin={pub.isAdmin} />
+          <ReadingList key={card ?? ""} reading={reading} now={now} admin={pub.isAdmin} card={card} />
         )}
       </main>
     </>

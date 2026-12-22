@@ -46,10 +46,10 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           together, with more of each feed (a card&apos;s newest 30
           stories), its summaries and its pictures, and a chip for each
           feed. <strong>More in Reading</strong>, in a card&apos;s heading,
-          opens it. A card&apos;s <strong>On the Reading page</strong>{" "}
+          opens it on that card&apos;s feeds. A card&apos;s <strong>On the Reading page</strong>{" "}
           setting keeps its pictures, or the whole card, off the page; the
-          card on its board stays as it is. It follows the boards: a feed card on a private board is
-          read there only for the people who can open that board. A
+          card on its board stays as it is. It follows the boards: a feed
+          card on a private board is read there only for the people who can open that board. A
           feed&apos;s pictures come through CtrlCenter, from the
           public internet or the feed&apos;s own address (not another port
           on its machine); one the feed names anywhere else in your network

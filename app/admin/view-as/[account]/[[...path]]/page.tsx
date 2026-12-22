@@ -16,10 +16,10 @@ import { viewAsHref } from "@/lib/what-they-see";
 
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ account: string; path?: string[] }> };
+type Props = { params: Promise<{ account: string; path?: string[] }>; searchParams: Promise<{ card?: string | string[] }> };
 
 // Named as the page names them (#786's try-out), for an admin only.
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Pick<Props, "params">): Promise<Metadata> {
   const { account } = await params;
   const as = await readConfigAs(account);
   const who = as?.viewer?.account;
@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // reading (#841), weather and status pages. Under /admin, so the proxy
 // keeps everyone else out; the page checks again, and readConfigAs reads
 // the config as them only for an admin.
-export default async function ViewAs({ params }: Props) {
+export default async function ViewAs({ params, searchParams }: Props) {
   const { account, path = [] } = await params;
   const sitePath = `/${path.join("/")}`;
   await requireAdminPage(viewAsHref(account, sitePath));
@@ -55,7 +55,10 @@ export default async function ViewAs({ params }: Props) {
     // feeds it, as their menu has it): said in View as's frame, as any
     // other page of theirs that isn't there.
     if (page === "media") return canSeeMedia(pub.config.settings.media, pub.viewer) ? frame(<MediaRoutePage pub={pub} bar={null} />) : <NotTheirs pub={pub} current={sitePath} />;
-    if (page === "reading") return frame(<ReadingPage pub={pub} bar={null} />);
+    if (page === "reading") {
+      const { card } = await searchParams;
+      return frame(<ReadingPage pub={pub} bar={null} card={typeof card === "string" ? card : undefined} />);
+    }
     if (page === "weather") return frame(<WeatherPage pub={pub} bar={null} />);
     if (page === "status") return frame(<StatusRoutePage pub={pub} bar={null} />);
   } else if (page === "status") {

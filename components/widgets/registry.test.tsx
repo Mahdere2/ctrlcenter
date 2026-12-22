@@ -73,7 +73,7 @@ const data = {
   labels: {},
   nodes: {
     calendar: <CalendarWidget events={[]} now={Date.UTC(2026, 9, 11)} enabled />,
-    feed: <FeedWidget feed={{ title: "News", items: [] }} titleOverride="" />,
+    feed: <FeedWidget feed={{ title: "News", items: [] }} titleOverride="" readingCard="news" />,
   },
   systemStats: {
     systemStats: { source: "container", cpu: { percent: 12, cores: 4 }, memory: null, disks: [] },
@@ -123,19 +123,19 @@ describe("a feed card's link to the reading page", () => {
   const feed = { title: "News", items: [{ title: "One", url: "https://example.com/a", publishedAt: null }] };
 
   it("is in its heading, and stays under View as", () => {
-    const { unmount } = render(<FeedWidget feed={feed} titleOverride="" />);
-    expect(screen.getByRole("link", { name: "More in Reading" }).getAttribute("href")).toBe("/reading");
+    const { unmount } = render(<FeedWidget readingCard="news" feed={feed} titleOverride="" />);
+    expect(screen.getByRole("link", { name: "More in Reading" }).getAttribute("href")).toBe("/reading?card=news");
     unmount();
     render(
       <ViewAsAccount account="sam">
-        <FeedWidget feed={feed} titleOverride="" />
+        <FeedWidget readingCard="news" feed={feed} titleOverride="" />
       </ViewAsAccount>
     );
-    expect(screen.getByRole("link", { name: "More in Reading" }).getAttribute("href")).toBe("/admin/view-as/sam/reading");
+    expect(screen.getByRole("link", { name: "More in Reading" }).getAttribute("href")).toBe("/admin/view-as/sam/reading?card=news");
   });
 
   it("goes with the heading", () => {
-    render(<FeedWidget feed={feed} titleOverride="" showTitle={false} />);
+    render(<FeedWidget readingCard="news" feed={feed} titleOverride="" showTitle={false} />);
     expect(screen.queryByRole("link", { name: "More in Reading" })).toBeNull();
   });
 });
@@ -147,6 +147,7 @@ describe("a feed's entries on a phone", () => {
   it("keeps the padding of an entry with no link", () => {
     const { container } = render(
       <FeedWidget
+        readingCard="news"
         feed={{
           title: "News",
           items: [

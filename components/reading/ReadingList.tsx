@@ -35,8 +35,8 @@ import { markRead, readKeys, restoreRead, useLook, useMounted, usePickedFeeds, u
 
 const NONE: string[] = [];
 
-export default function ReadingList({ reading, now: drawn, admin = false }: { reading: Reading; now: number; admin?: boolean }) {
-  const { feeds, items, notes, capped } = reading;
+export default function ReadingList({ reading, now: drawn, admin = false, card }: { reading: Reading; now: number; admin?: boolean; card?: string }) {
+  const { feeds, cards, items, notes, capped } = reading;
   const viewingAs = useViewingAs() !== null;
   const { timezone } = useViewerZone();
   const mounted = useMounted();
@@ -64,8 +64,21 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
   // (its feed is quiet, or gone) picks nothing.
   const [remembered, remember] = usePickedFeeds();
   const [unkept, setUnkept] = useState<string[]>(NONE);
-  const picked = useMemo(() => (viewingAs ? unkept : remembered).filter((id) => feeds.some((f) => f.id === id)), [viewingAs, unkept, remembered, feeds]);
-  const pick = viewingAs ? setUnkept : remember;
+  // Opened from a feed card (`card`), the page shows that card's feeds: for
+  // this visit, over what's remembered, until a chip is pressed. Every feed
+  // on the page picked is the same as none.
+  const [opened, setOpened] = useState<string[] | null>(() => {
+    const its = card !== undefined && Object.hasOwn(cards, card) ? cards[card] : null;
+    return its && its.length === feeds.length ? NONE : its;
+  });
+  const picked = useMemo(() => (opened ?? (viewingAs ? unkept : remembered)).filter((id) => feeds.some((f) => f.id === id)), [opened, viewingAs, unkept, remembered, feeds]);
+  const pick = (next: string[]) => {
+    (viewingAs ? setUnkept : remember)(next);
+    if (opened === null) return;
+    setOpened(null);
+    // The address stops naming the card, so a reload keeps this choice.
+    window.history.replaceState(null, "", window.location.pathname);
+  };
   const names = useMemo(() => new Map(feeds.map((f) => [f.id, f.name])), [feeds]);
   const shown = useMemo(() => (picked.length === 0 ? items : items.filter((i) => i.feeds.some((f) => picked.includes(f)))), [items, picked]);
   const leads = useMemo(() => leadStories(shown), [shown]);
@@ -185,7 +198,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
       </section>
 
       {feeds.length > 1 && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           {/* On a phone, more than a row of chips waits under one button,
               as the calendar page's do, so the lead story stays on the
               first screen. */}
@@ -222,6 +235,13 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
               onChange={pick}
             />
           </div>
+          {/* One press back to everything, on a phone too, where the chips
+              are folded away. */}
+          {picked.length > 0 && (
+            <button type="button" onClick={() => pick([])} className={`${buttonClasses("ghost", "sm")} self-start max-sm:min-h-11 sm:self-center`}>
+              Show every feed
+            </button>
+          )}
         </div>
       )}
 

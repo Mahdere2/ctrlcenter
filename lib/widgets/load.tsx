@@ -192,6 +192,7 @@ const LOADERS: Loader[] = [
         const card = (value: Awaited<typeof read>, showTitle?: boolean) => (
           <FeedWidget
             feed={value}
+            readingCard={feed.reading === "hidden" ? null : feed.id}
             titleOverride={feed.title}
             showSummaries={feed.summaries}
             {...(showTitle === undefined ? {} : { showTitle })}

@@ -531,7 +531,9 @@ export function Pages() {
             under their days, each with its time. Press anywhere on a story
             to open it. There&apos;s a chip for each feed, to show only the
             feeds you pick (on a phone with several feeds, under{" "}
-            <strong>All feeds</strong>). A story you open is dimmed from
+            <strong>All feeds</strong>), and <strong>Show every feed</strong>{" "}
+            to go back. <strong>More in Reading</strong> on a feed card opens
+            the page on that card&apos;s feeds. A story you open is dimmed from
             then on; the circle beside each marks it read or unread, and{" "}
             <strong>Mark all as read</strong> does the whole list, with{" "}
             <strong>Undo</strong> to put it back. What&apos;s read,

@@ -26,6 +26,7 @@ const page = (more: Partial<Reading> = {}): Reading => ({
     story("https://n/3", "Library hours", NOW - 4 * H),
     story("https://n/4", "Market moves", NOW - 26 * H),
   ],
+  cards: { news: ["news.0"], rel: ["rel.0"] },
   notes: [],
   capped: [],
   ...more,
@@ -57,6 +58,24 @@ describe("ReadingList (#841)", () => {
     expect(screen.queryByText("Park reopens")).toBeNull();
   });
 
+  it("opens on the card's feeds its link came from, over what's remembered, until a chip is pressed (#1147)", () => {
+    localStorage.setItem(FEEDS_KEY, JSON.stringify(["news.0"]));
+    window.history.replaceState(null, "", "/reading?card=rel");
+    const first = render(<ReadingList reading={page()} now={NOW} card="rel" />);
+    expect(screen.queryByText("Park reopens")).toBeNull();
+    expect(screen.getByText("Version 2")).toBeTruthy();
+    // Opening it changes nothing that's remembered.
+    expect(JSON.parse(localStorage.getItem(FEEDS_KEY)!)).toEqual(["news.0"]);
+    fireEvent.click(screen.getByRole("button", { name: "Show every feed" }));
+    expect(screen.getByText("Park reopens")).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem(FEEDS_KEY)!)).toEqual([]);
+    expect(window.location.search).toBe("");
+    first.unmount();
+    // A card this reader isn't shown picks nothing.
+    render(<ReadingList reading={page()} now={NOW} card="toString" />);
+    expect(screen.getByText("Park reopens")).toBeTruthy();
+  });
+
   it("picks nothing by a feed that isn't on the page any more", () => {
     localStorage.setItem(FEEDS_KEY, JSON.stringify(["gone.0"]));
     draw();
@@ -81,7 +100,7 @@ describe("ReadingList (#841)", () => {
   });
 
   it("says nothing more under a feed it can't read", () => {
-    draw({ feeds: [], items: [], notes: ["Can't read Local news right now."], capped: [] });
+    draw({ feeds: [], cards: {}, items: [], notes: ["Can't read Local news right now."], capped: [] });
     expect(screen.getByText("Can't read Local news right now.")).toBeTruthy();
     expect(screen.queryByText(/Nothing in the feeds/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull();

@@ -167,10 +167,11 @@ export function Lead({ item, time, from, feed, read, fresh, onMark, big }: Story
   const title = read ? "font-medium text-ink-60" : "font-semibold text-fg";
   const frame = "shrink-0 rounded-[calc(var(--surface-radius)*0.75)]";
   // The first: its picture over its words, and beside them on a wide
-  // screen. The others: a small picture at the right on a phone, as a row
+  // screen. On a phone its words come first, so a headline is on the first
+  // screen, above the bar at its foot. The others: a small picture at the right on a phone, as a row
   // has it, and a taller one at the left from there up.
   const shape = big
-    ? { box: "flex-col lg:flex-row lg:gap-5", picture: "aspect-[2/1] w-full lg:aspect-auto lg:min-h-80 lg:w-[54%]", words: `px-2 pt-1 pb-2 sm:px-3 ${item.picture ? "lg:py-4 lg:pr-5" : "lg:py-2"}` }
+    ? { box: "flex-col-reverse sm:flex-col lg:flex-row lg:gap-5", picture: "aspect-[2/1] w-full lg:aspect-auto lg:min-h-80 lg:w-[54%]", words: `px-2 pt-1 pb-2 sm:px-3 ${item.picture ? "lg:py-4 lg:pr-5" : "lg:py-2"}` }
     : { box: "flex-row-reverse sm:flex-row", picture: "h-16 w-20 sm:h-auto sm:min-h-32 sm:w-[38%]", words: "py-1 pl-2 sm:py-2 sm:pr-3" };
   return (
     <div className={`flex h-full gap-4 p-3 ${shape.box}`} data-lead={big ? "big" : "small"}>
@@ -181,7 +182,7 @@ export function Lead({ item, time, from, feed, read, fresh, onMark, big }: Story
           item={item}
           onMark={onMark}
           ring="after:rounded-[var(--surface-radius)]!"
-          className={`col-span-2 ${title} ${big ? "text-2xl leading-tight tracking-tight sm:text-3xl sm:leading-[1.15] lg:line-clamp-5" : "text-base leading-snug sm:text-lg sm:leading-snug lg:line-clamp-4"}`}
+          className={`col-span-2 ${title} ${big ? "pb-1 text-2xl leading-tight tracking-tight sm:text-3xl sm:leading-[1.15] lg:line-clamp-5" : "text-base leading-snug sm:text-lg sm:leading-snug lg:line-clamp-4"}`}
         />
         {item.summary && (
           <p className={`col-span-2 [overflow-wrap:anywhere] ${big ? "text-base leading-relaxed lg:line-clamp-4" : "line-clamp-2 text-sm leading-relaxed max-sm:hidden"} ${read ? "text-ink-50" : "text-ink-70"}`}>{item.summary}</p>
