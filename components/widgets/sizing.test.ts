@@ -10,6 +10,14 @@ describe("cellSizing", () => {
     expect(clip).toBeUndefined();
   });
 
+  // #1226: a height tuned on a desktop left a phone's with a gap, or cut it.
+  it("gives a weather card the same on a large screen, and its content's height on a phone", () => {
+    const { className, style, scrolls } = cellSizing({ type: "weather", height: 120 });
+    expect(className).toBe("widget-sized lg:h-[var(--widget-height)]");
+    expect(style).toEqual({ "--widget-height": "120px" });
+    expect(scrolls).toBe(true);
+  });
+
   it("centers the others in the height inside a clip box that stands off the cell (#354)", () => {
     const { className, style, clip } = cellSizing({ type: "headerCard", height: 160 });
     expect(className).toContain("widget-centered");

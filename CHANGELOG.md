@@ -21,6 +21,7 @@ here.
 - **A calendar card shows more of what's coming** (#1224): public holidays, announcements and maintenance, and countdowns, episodes and films if you choose, on a kiosk's week too. A wide card is the next seven days, and a named calendar heads its card.
 - **The calendar page fits the screen it's on** (#1150): a phone no longer lists today twice and its week starts from today, a tablet on its side shows seven days across, the arrow keys go on into the next month, and links in notes can be pressed.
 - **The Reading page is worth opening** (#1147): across the screen, it says what's new since you last looked, leads with the day's stories, then the rest by day, with times. Each feed has a chip; feed cards link to it, and can stay off it or keep their pictures off.
+- **A weather card can show what's ahead** (#1226): the next 6 or 12 hours, or 3, 5 or 7 days, under the weather now, and both where it's wide. It also has today's high and low, and what it feels like. The header card is as it was.
 
 ### Fixed
 

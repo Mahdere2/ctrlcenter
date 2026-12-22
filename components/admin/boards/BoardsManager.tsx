@@ -29,7 +29,7 @@ import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
-import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, widthLabel, withPlace, withShown, withSpan } from "./boardView";
+import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
 
 // The Boards & widgets page (#588): a board at a time, as a small picture of
 // its layout over its widgets in page order. A widget's row opens into the
@@ -46,7 +46,6 @@ import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, wi
 const MEDIA_PAGES = "A wide card is a row of posters and a narrow one a list. Who sees it and what feeds it are the Media page's, on General.";
 // What a widget with no settings of its own says in their place.
 const NOTHING: Partial<Record<WidgetType, string>> = {
-  weather: "The weather location and units are the site's, on General.",
   clock: "The clock follows each visitor's own time zone and format.",
   status: "Status checks are set up per app, and switched on under Monitors.",
   mediaAdded: MEDIA_PAGES,
@@ -208,13 +207,16 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
     setBoardId(id);
   }
 
-  const lineOf = (w: LayoutWidget) =>
-    rowLine(
+  const lineOf = (w: LayoutWidget) => {
+    const instance = editedWidgets.find((i) => i.id === w.id);
+    return rowLine(
       w,
       widgetLabels[w.id] ?? typeLabel(w.type),
       shownElsewhere(w.id, boards, board.id),
-      visibilityOf(editedWidgets.find((i) => i.id === w.id), mediaCards)
+      visibilityOf(instance, mediaCards),
+      weatherAhead(instance)
     );
+  };
   // What the board's ambient view makes of each widget it shows (#847), for
   // its settings to say: a widget dropped without a word looks like a bug.
   const ambient =
@@ -283,6 +285,15 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
             content: group ? (
               <>
                 <Hint>{group.intro}</Hint>
+                {w.type === "weather" && !d.settings.weather.enabled && (
+                  <p className="text-sm text-ink-70">
+                    The weather is off for the site, so this card doesn&apos;t show. Turn it on in{" "}
+                    <Link href="/admin/general" className="underline underline-offset-2 hover:text-fg">
+                      General
+                    </Link>
+                    .
+                  </p>
+                )}
                 <group.Editor
                   w={w as never}
                   label={label}
@@ -309,11 +320,6 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                 {isMediaCard(w.type) && mediaCards[w.type] === "off" && "The Media page is off, so only admins see this card. "}
                 {isMediaCard(w.type) && mediaCards[w.type] === "unfed" && "Nothing feeds this card, so only admins see it. "}
                 {NOTHING[w.type] ?? "This widget has nothing to set up: it shows what it shows."}{" "}
-                {w.type === "weather" && (
-                  <Link href="/admin/general" className="underline underline-offset-2 hover:text-fg">
-                    General
-                  </Link>
-                )}
                 {isMediaCard(w.type) && (
                   <Link href="/admin/general#settings-card-media-page" className="underline underline-offset-2 hover:text-fg">
                     Media page

@@ -23,7 +23,7 @@ export const PUBLIC_FIELDS = {
   greeting: [],
   headerCard: ["showClock"],
   clock: [],
-  weather: [],
+  weather: ["show", "hours", "days"],
   status: [],
   // Rendered on the server (data.nodes); the address and credentials stay there.
   calendar: [],

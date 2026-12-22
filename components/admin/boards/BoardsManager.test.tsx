@@ -254,9 +254,9 @@ describe("Boards & widgets: a widget's editor (#588)", () => {
   });
 
   it("says where a widget with nothing of its own is set up", () => {
-    mount("weather");
-    const editor = editorOf("Edit Weather");
-    expect(within(editor).getByRole("link", { name: "General" }).getAttribute("href")).toBe("/admin/general");
+    mount("status");
+    const editor = editorOf("Edit Status");
+    expect(within(editor).getByRole("link", { name: "Monitors" }).getAttribute("href")).toBe("/admin/checks");
   });
 });
 

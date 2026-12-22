@@ -143,10 +143,10 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
 
   clock: (_, { data }) => <ClockWidget initialDate={data.initialDate} showClock />,
 
-  weather: (_, { data }) =>
-    data.weatherEnabled ? (
-      <WeatherWidget initialWeather={data.initialWeather} weatherEnabled={data.weatherEnabled} />
-    ) : null,
+  weather: (widget, { data }) => {
+    const { show = "now", hours = 6, days = 5 } = instanceOf("weather", widget, data) ?? {};
+    return data.weatherEnabled ? <WeatherWidget initial={data.initialForecast} initialNow={data.initialNow} show={show} hours={hours} days={days} /> : null;
+  },
 
   status: (_, { data }) =>
     data.statusEnabled ? (

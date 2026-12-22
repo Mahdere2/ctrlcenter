@@ -9,7 +9,9 @@ import { SIZED_WIDGET_TYPES } from "@/lib/layout";
 // The content widgets (`sized` in lib/widgets/defs.ts) keep their heading and
 // scroll the rest inside it — the card itself, or a tile grid's own scroll box
 // (.widget-sized in globals.css). They take the height at every size: they
-// can't crop. The others center their content in it (so a sized greeting
+// can't crop. But for the weather card, whose few rows are as tall as they
+// are: a height tuned beside its neighbours on a desktop left a phone's with a
+// gap or cut short, so it takes one on lg+ only (#1226). The others center their content in it (so a sized greeting
 // sits centered beside the header card, restoring the classic header) on lg+
 // only, like spans: below lg cells stack full-width, contents grow taller
 // (the header card's rows stack), and a height tuned against the desktop
@@ -19,12 +21,20 @@ import { SIZED_WIDGET_TYPES } from "@/lib/layout";
 // and half the column gap beside, so the card's shadow isn't cut flat at the
 // cell edge in any engine — an inner box, not overflow-clip-margin, which
 // Safari lacks (#354).
-export type CellSizing = { className: string; style?: CSSProperties; clip?: boolean };
+// `scrolls`: the cell's own box scrolls (SizedCell).
+export type CellSizing = { className: string; style?: CSSProperties; clip?: boolean; scrolls?: boolean };
 
 export function cellSizing(widget: Pick<LayoutWidget, "type" | "height">): CellSizing {
   if (!widget.height) return { className: "" };
   if (SIZED_WIDGET_TYPES.includes(widget.type)) {
-    return { className: "widget-sized", style: { height: widget.height } };
+    if (widget.type === "weather") {
+      return {
+        className: "widget-sized lg:h-[var(--widget-height)]",
+        style: { "--widget-height": `${widget.height}px` } as CSSProperties,
+        scrolls: true,
+      };
+    }
+    return { className: "widget-sized", style: { height: widget.height }, scrolls: true };
   }
   return {
     className: "widget-centered lg:flex lg:h-[var(--widget-height)] lg:flex-col lg:justify-center",

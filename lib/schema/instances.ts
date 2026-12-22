@@ -149,11 +149,24 @@ const apiContent = {
 // `settings.components.clock` before 3.0).
 const headerCardContent = { showClock: z.boolean().catch(true).default(true) };
 
+// What a weather card shows with the weather now (#1226): nothing more, the
+// next hours, or the days from today. A wide one has room for both, so each
+// has its own count. Optional, so a widget saved without them (by 3.8 or a
+// script) still saves; read, they're always there.
+export const WEATHER_SHOWS = ["now", "hours", "days"] as const;
+export const WEATHER_HOURS = [6, 12] as const;
+export const WEATHER_DAYS = [3, 5, 7] as const;
+const weatherContent = {
+  show: z.enum(WEATHER_SHOWS).optional().catch("now").default("now"),
+  hours: z.literal(WEATHER_HOURS).optional().catch(6).default(6),
+  days: z.literal(WEATHER_DAYS).optional().catch(5).default(5),
+};
+
 export const widgetInstanceSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("greeting") }),
   z.object({ ...base, type: z.literal("headerCard"), ...headerCardContent }),
   z.object({ ...base, type: z.literal("clock") }),
-  z.object({ ...base, type: z.literal("weather") }),
+  z.object({ ...base, type: z.literal("weather"), ...weatherContent }),
   z.object({ ...base, type: z.literal("status") }),
   z.object({ ...base, type: z.literal("calendar"), ...calendarSchema.shape }),
   z.object({ ...base, type: z.literal("notes"), ...notesSchema.shape }),

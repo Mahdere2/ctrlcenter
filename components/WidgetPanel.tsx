@@ -29,7 +29,6 @@ const MEDIA_PAGES = { text: "A wide card is a row of posters and a narrow one a 
 // Widget types whose settings are site-wide rather than per widget, and where
 // they live.
 const SITE_WIDE: Partial<Record<WidgetInstance["type"], { text: string; href?: string; link?: string }>> = {
-  weather: { text: "The weather location is a site-wide setting", href: "/admin/general", link: "Open General" },
   headerCard: {
     text: "What the header card shows follows the site-wide weather and status settings; its clock is switched on and off in its own settings",
     link: "Open it in Boards & widgets",

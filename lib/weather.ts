@@ -91,7 +91,8 @@ export async function fetchWeather(
 // uses the lean CurrentWeather above). uvIndex / precipProbability come from the
 // current hour of the hourly series (Open-Meteo has no "current" field for them).
 export type CurrentDetail = CurrentWeather & {
-  feelsLike: number;
+  // Null when it's not reported.
+  feelsLike: number | null;
   isDay: boolean;
   cloudCover: number;
   pressure: number;
@@ -135,6 +136,37 @@ export type Forecast = {
   // moves with the seasons.
   timeZone?: string;
 };
+
+// What a weather card is sent of the forecast (#1226), and no more, since
+// it's all in the page. The whole day of hours, not only the twelve a card
+// can show: the first are past by the time an older reading is read.
+export type CardDay = Pick<DayPoint, "date" | "code" | "max" | "min">;
+export type CardForecast = Pick<Forecast, "hourly" | "utcOffsetSeconds"> & {
+  current: CurrentWeather & Pick<CurrentDetail, "feelsLike">;
+  daily: CardDay[];
+};
+
+export function cardForecast({ current, hourly, daily, utcOffsetSeconds }: Forecast): CardForecast {
+  const { temperature, humidity, code, isDay, feelsLike } = current;
+  return {
+    current: { temperature, humidity, code, isDay, feelsLike },
+    hourly,
+    daily: daily.map(({ date, code, max, min }) => ({ date, code, max, min })),
+    utcOffsetSeconds,
+  };
+}
+
+// A forecast as of `now`, by the place's own clock: its first hour this
+// one, its first day today. A reading can be from before midnight, or hours
+// old where a new one can't be had, and its first day isn't "Today" then.
+// Null once it's a day old, with no hour left: its weather now isn't.
+export function forecastAt<F extends { hourly: { time: string }[]; daily: { date: string }[]; utcOffsetSeconds: number | null }>(f: F, now: number): F | null {
+  if (f.utcOffsetSeconds === null) return f;
+  const there = new Date(now + f.utcOffsetSeconds * 1000).toISOString();
+  const hourly = f.hourly.filter((h) => h.time.slice(0, 13) >= there.slice(0, 13));
+  if (hourly.length === 0 && f.hourly.length > 0) return null;
+  return { ...f, hourly, daily: f.daily.filter((d) => d.date >= there.slice(0, 10)) };
+}
 
 // The location's minute of the day at `now`, given its UTC offset. Sunrise
 // and sunset come in the location's own time, so the sun arc can't use the
@@ -189,6 +221,9 @@ export async function fetchForecast(
     const d = data.daily;
     if (!current || !h || !d) return null;
 
+    // As fetchWeather does: no reading rather than one of NaN° or 0°.
+    if (typeof current.temperature_2m !== "number" || typeof current.weather_code !== "number") return null;
+
     const num = (v: unknown): number => (typeof v === "number" ? v : 0);
 
     // Trim the hourly series to the next 24 hours from "now". Compared at the
@@ -205,26 +240,29 @@ export async function fetchForecast(
         code: h.weather_code[start + i],
         precipProbability: num(h.precipitation_probability?.[start + i]),
         isDay: num(h.is_day?.[start + i]) === 1,
-      }));
+      }))
+      .filter((p: HourPoint) => typeof p.temperature === "number");
 
-    const daily: DayPoint[] = d.time.map((date: string, i: number) => ({
-      date,
-      code: d.weather_code[i],
-      max: d.temperature_2m_max[i],
-      min: d.temperature_2m_min[i],
-      precipProbabilityMax: num(d.precipitation_probability_max?.[i]),
-      uvIndexMax: num(d.uv_index_max?.[i]),
-      windMax: num(d.wind_speed_10m_max?.[i]),
-      sunrise: d.sunrise?.[i] ?? "",
-      sunset: d.sunset?.[i] ?? "",
-    }));
+    const daily: DayPoint[] = d.time
+      .map((date: string, i: number) => ({
+        date,
+        code: d.weather_code[i],
+        max: d.temperature_2m_max[i],
+        min: d.temperature_2m_min[i],
+        precipProbabilityMax: num(d.precipitation_probability_max?.[i]),
+        uvIndexMax: num(d.uv_index_max?.[i]),
+        windMax: num(d.wind_speed_10m_max?.[i]),
+        sunrise: d.sunrise?.[i] ?? "",
+        sunset: d.sunset?.[i] ?? "",
+      }))
+      .filter((p: DayPoint) => typeof p.max === "number" && typeof p.min === "number");
 
     return {
       current: {
         temperature: current.temperature_2m,
         humidity: num(current.relative_humidity_2m),
         code: current.weather_code,
-        feelsLike: num(current.apparent_temperature),
+        feelsLike: typeof current.apparent_temperature === "number" ? current.apparent_temperature : null,
         isDay: num(current.is_day) === 1,
         cloudCover: num(current.cloud_cover),
         pressure: num(current.pressure_msl),
@@ -254,6 +292,19 @@ export async function fetchForecast(
 export function temperatureIn(t: number, from: Units, to: Units): number {
   if (from === to) return t;
   return to === "metric" ? ((t - 32) * 5) / 9 : (t * 9) / 5 + 32;
+}
+
+// The same for a card's whole forecast.
+export function cardForecastIn(f: CardForecast, from: Units, to: Units): CardForecast {
+  if (from === to) return f;
+  const t = (n: number) => temperatureIn(n, from, to);
+  const { feelsLike } = f.current;
+  return {
+    ...f,
+    current: { ...f.current, temperature: t(f.current.temperature), feelsLike: feelsLike === null ? null : t(feelsLike) },
+    hourly: f.hourly.map((h) => ({ ...h, temperature: t(h.temperature) })),
+    daily: f.daily.map((d) => ({ ...d, max: t(d.max), min: t(d.min) })),
+  };
 }
 
 export function unitSymbol(units: Units): string {
@@ -300,7 +351,14 @@ export function formatClock(iso: string): string {
   return `${h12}:${m[2]} ${hh < 12 ? "AM" : "PM"}`;
 }
 
-// Short text label for a weather code (for the forecast page).
+// An hour of the forecast as a short label ("6 AM"), read from its string
+// for the same reason.
+export function hourLabel(iso: string): string {
+  const hh = Number(iso.slice(11, 13));
+  return `${hh % 12 || 12} ${hh < 12 ? "AM" : "PM"}`;
+}
+
+// Short text label for a weather code (for the forecast page and the card).
 export function weatherCodeLabel(code: number): string {
   if (code === 0) return "Clear";
   if (code === 1) return "Mainly clear";

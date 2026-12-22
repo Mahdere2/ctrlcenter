@@ -216,8 +216,9 @@ widgets:
 
 | `type` | Its own settings |
 | --- | --- |
-| `greeting`, `clock`, `weather`, `status`, `favorites` | None |
+| `greeting`, `clock`, `status`, `favorites` | None |
 | `headerCard` (clock, weather and status together) | `showClock` |
+| `weather` | `show` (`now`, `hours` or `days`: what it has with the weather now; a wide card has both hours and days), `hours` (`6` or `12`), `days` (`3`, `5` or `7`, with today) |
 | `apps` | `title`, and `filter` by `group`, `tag` or `private` (`any`, `hide` or `only`) |
 | `bookmarks` | `title`, and `filter` by `group` |
 | `calendar` | `url`, `name` (the card's heading, and what the calendar page calls it), `count` (how many the list has; a wide card is the next seven days), `homeView` (`agenda` or `month`), `sources` (what it shows beside its events: any of `holidays`, `notices`, `countdowns`, `episodes` and `movies`; the first two unless you say), `hideWhenEmpty`, `username`, `password` |

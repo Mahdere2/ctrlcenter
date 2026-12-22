@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { act, render, screen, within } from "@testing-library/react";
+import type { CardForecast } from "@/lib/weather";
+import WeatherWidget from "./WeatherWidget";
+
+// A weather card (#1226): the weather now, and the hours or days ahead.
+const prefs = vi.hoisted(() => ({ units: "imperial", location: { latitude: 41.88, longitude: -87.63, label: "Chicago, Illinois, US" } as { latitude: number; longitude: number; label?: string } }));
+const poll = vi.hoisted(() => ({ load: null as null | ((signal: AbortSignal) => Promise<void>) }));
+vi.mock("../usePolling", () => ({ usePolling: (load: (signal: AbortSignal) => Promise<void>) => void (poll.load = load) }));
+vi.mock("../PrefsProvider", () => ({ useLocalePrefs: () => ({ timezone: "UTC", siteUnits: "imperial", ...prefs }) }));
+beforeEach(() => void vi.useFakeTimers({ now: Date.parse(NOW), toFake: ["Date", "setTimeout", "clearTimeout"] }));
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  prefs.units = "imperial";
+});
+
+// A quarter past nine there, six hours behind UTC.
+const NOW = "2026-12-22T15:15:00.000Z";
+const forecast: CardForecast = {
+  utcOffsetSeconds: -6 * 3600,
+  current: { temperature: 50, humidity: 62, code: 3, isDay: true, feelsLike: 41 },
+  hourly: Array.from({ length: 24 }, (_, i) => ({ time: new Date(Date.parse("2026-12-22T09:00Z") + i * 3_600_000).toISOString().slice(0, 16), temperature: 49 + i, code: 61, precipProbability: i < 2 ? 0 : i * 5 - 5, isDay: true })),
+  // From a Tuesday.
+  daily: Array.from({ length: 7 }, (_, i) => ({ date: `2026-12-${22 + i}`, code: 0, max: 59 + i, min: 32 + i })),
+};
+const mount = (p: Partial<Parameters<typeof WeatherWidget>[0]> = {}) => render(<WeatherWidget initial={forecast} initialNow={NOW} show="now" hours={6} days={5} {...p} />);
+const rows = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem");
+
+const box = (name: string) => screen.getByRole("list", { name }).parentElement!.className;
+
+describe("WeatherWidget", () => {
+  it("has the weather now with today's high and low and its place, all in its link, and nothing ahead", () => {
+    mount();
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("href")).toBe("/weather");
+    for (const said of ["Chicago, Illinois, US", "50°F", "Overcast", "High 59° · Low 32°", "Feels like 41°", "62% humidity"]) expect(link.textContent).toContain(said);
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("has the next hours, and the days only where it's wide", () => {
+    mount({ show: "hours", hours: 12 });
+    const hours = rows("Next hours");
+    expect(hours).toHaveLength(12);
+    expect(hours[0].textContent).toBe("10 AM🌧️Rain50°");
+    expect(hours[3].textContent).toBe("1 PM🌧️Rain53°15% chance of rain or snow");
+    expect(box("Next hours")).not.toContain("hidden");
+    expect(box("Days from today")).toMatch(/(^| )hidden @min-\[42rem\]:block/);
+    // What's ahead isn't in the link's name.
+    expect(screen.getByRole("link").textContent).not.toContain("10 AM");
+  });
+
+  it("has as many days as asked, from today, and the hours only where it's wide", () => {
+    mount({ show: "days", days: 3 });
+    expect(rows("Days from today").map((d) => d.textContent)).toEqual(["Today☀️ClearHigh 59°Low 32°", "Wed☀️ClearHigh 60°Low 33°", "Thu☀️ClearHigh 61°Low 34°"]);
+    expect(rows("Next hours")).toHaveLength(6);
+    expect(box("Next hours")).toMatch(/(^| )hidden @min-\[42rem\]:block/);
+  });
+
+  // An older reading, seen after midnight there, called yesterday "Today".
+  it("starts from this hour and today by the place's clock, on a board left open too", () => {
+    mount({ show: "days", days: 3 });
+    const link = () => screen.getByRole("link").textContent;
+    expect(link()).toContain("High 59° · Low 32°");
+    act(() => {
+      vi.setSystemTime(Date.parse("2026-12-23T06:05:00Z"));
+      vi.runOnlyPendingTimers();
+    });
+    expect(rows("Days from today").map((d) => d.textContent)).toEqual(["Today☀️ClearHigh 60°Low 33°", "Thu☀️ClearHigh 61°Low 34°", "Fri☀️ClearHigh 62°Low 35°"]);
+    expect(link()).toContain("High 60° · Low 33°");
+    expect(rows("Next hours")[0].textContent).toMatch(/^1 AM/);
+  });
+
+  it("shows nothing of a reading a day old", () => {
+    vi.setSystemTime(Date.parse("2026-12-23T15:15:00Z"));
+    mount({ show: "days" });
+    expect(screen.getByRole("link").textContent).toContain("Couldn't load the weather.");
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("says nothing of what isn't reported", () => {
+    mount({ initial: { ...forecast, current: { ...forecast.current, feelsLike: null }, daily: [] } });
+    expect(screen.getByRole("link").textContent).not.toMatch(/Feels like|High/);
+  });
+
+  it("is told in the viewer's units before their own reading comes", () => {
+    prefs.units = "metric";
+    mount({ show: "days", days: 3 });
+    expect(screen.getByRole("link").textContent).toContain("10°C");
+    expect(screen.getByRole("link").textContent).toContain("High 15° · Low 0°");
+    expect(rows("Days from today")[0].textContent).toContain("High 15°Low 0°");
+  });
+
+  it("says it's loading, then that it couldn't, and keeps its link", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
+    mount({ initial: null, show: "days" });
+    expect(screen.getByRole("link").textContent).toContain("Loading the weather…");
+    await act(() => poll.load!(new AbortController().signal));
+    expect(screen.getByRole("link").textContent).toContain("Couldn't load the weather.");
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("keeps what it had when a later reading fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
+    mount();
+    await act(() => poll.load!(new AbortController().signal));
+    expect(screen.getByRole("link").textContent).toContain("50°F");
+  });
+});

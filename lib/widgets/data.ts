@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import type { AppItem, BookmarkItem, Group } from "../schema";
 import type { SearchConfig } from "../search";
-import type { CurrentWeather } from "../weather";
+import type { CardForecast, CurrentWeather } from "../weather";
 import type { SystemStats } from "../system-stats";
 import type { IntegrationTile } from "./integration-tiles";
 import type { ApiResult } from "../api-widget";
@@ -23,6 +23,8 @@ export type HomeData = {
   initialDate: string;
   initialGreeting: string;
   initialWeather: CurrentWeather | null;
+  // What the weather cards show (#1226): null with none on the board.
+  initialForecast: CardForecast | null;
   // The server's request instant (ISO), seeding the World Clocks widget so its
   // clocks render with the right time before the client tick takes over.
   initialNow: string;

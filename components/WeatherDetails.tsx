@@ -14,19 +14,13 @@ import {
   windDirectionLabel,
   uvLabel,
   formatClock,
+  hourLabel,
   weatherCodeToIcon,
   weatherCodeLabel,
   locationMinuteOfDay,
   type Forecast,
   type Units,
 } from "@/lib/weather";
-
-// Times come back in the location's own timezone as "YYYY-MM-DDTHH:MM", so read
-// straight from the string to avoid reinterpreting them in the browser's zone.
-function hourLabel(t: string): string {
-  const hh = Number(t.slice(11, 13));
-  return `${hh % 12 || 12} ${hh < 12 ? "AM" : "PM"}`;
-}
 
 function dayLabel(d: string, i: number): string {
   if (i === 0) return "Today";
@@ -253,9 +247,8 @@ export default function WeatherDetails({
                 {sym}
               </p>
               <p className="mt-1 text-ink-70">
-                {weatherCodeLabel(current.code)} · Feels like{" "}
-                {Math.round(current.feelsLike)}
-                {sym}
+                {weatherCodeLabel(current.code)}
+                {current.feelsLike !== null && ` · Feels like ${Math.round(current.feelsLike)}${sym}`}
               </p>
               {/* Where it's for (#741): the site's place or the visitor's,
                   a guess from their connection said to be one. */}
@@ -307,10 +300,7 @@ export default function WeatherDetails({
           value={Math.round(current.uvIndex)}
           sub={uvLabel(current.uvIndex)}
         />
-        <StatTile
-          label="Feels like"
-          value={`${Math.round(current.feelsLike)}${sym}`}
-        />
+        {current.feelsLike !== null && <StatTile label="Feels like" value={`${Math.round(current.feelsLike)}${sym}`} />}
         <StatTile label="Cloud cover" value={`${Math.round(current.cloudCover)}%`} />
         <StatTile
           label="Pressure"
