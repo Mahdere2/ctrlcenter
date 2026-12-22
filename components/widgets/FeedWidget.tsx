@@ -1,4 +1,5 @@
 import SectionTitle from "../SectionTitle";
+import { SiteLink } from "../SiteHref";
 import FeedDate from "./FeedDate";
 import type { Feed } from "@/lib/feed";
 
@@ -13,18 +14,42 @@ export default function FeedWidget({
   titleOverride,
   showTitle = true,
   showSummaries = false,
+  readingCard,
 }: {
   feed: Feed | null;
   titleOverride: string;
   // Show the section heading; the layout editor's label toggle turns it off.
+  // Hiding it also drops the link to the reading page that lives in it.
   showTitle?: boolean;
   // Render each item's snippet under its headline (Settings → RSS feed).
   showSummaries?: boolean;
+  // This card's id, for its link to the reading page; null for a card kept
+  // off that page.
+  readingCard: string | null;
 }) {
   const title = titleOverride.trim() || feed?.title.trim() || "Feed";
   return (
     <section>
-      {showTitle && <SectionTitle>{title}</SectionTitle>}
+      {showTitle && (
+        <SectionTitle
+          action={
+            // To the reading page (#1147), open on this card's feeds, as
+            // Upcoming's heading links to the calendar: whoever is shown
+            // this card can open it. Not from a card with no story to read
+            // more of. A finger's 44px on a phone (#819).
+            readingCard !== null && feed !== null && feed.items.length > 0 ? (
+              <SiteLink
+                href={`/reading?card=${encodeURIComponent(readingCard)}`}
+                className="inline-flex shrink-0 items-center text-xs text-ink-45 transition-colors hover:text-ink-80 max-md:min-h-11 max-md:text-sm"
+              >
+                More in Reading
+              </SiteLink>
+            ) : undefined
+          }
+        >
+          {title}
+        </SectionTitle>
+      )}
       <div className="glass-card p-6">
         {feed && feed.items.length > 0 ? (
           <ul className="divide-y divide-fg/10">

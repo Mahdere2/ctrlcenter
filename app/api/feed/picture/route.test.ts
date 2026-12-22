@@ -6,6 +6,12 @@ import * as YAML from "js-yaml";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useScratchConfig, request, adminSession, memberSession } from "@/lib/testing/routes";
 
+// The page is drawn here outside Next, which has its address.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 // The reading page (#841) and the one route it calls: a feed on a board
 // that's closed to someone never reaches them, in the page or in a picture,
 // and isn't even read for them.
@@ -18,6 +24,7 @@ let sam: string;
 let kim: string;
 let server: http.Server;
 let base: string;
+let configPath: string;
 const hits: Record<string, number> = {};
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
@@ -37,7 +44,7 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const configPath = await useScratchConfig();
+  configPath = await useScratchConfig();
   vi.stubEnv("ADMIN_PASSWORD", "pw");
   await fs.writeFile(
     configPath,
@@ -109,5 +116,24 @@ describe("the reading page and its pictures (#841)", () => {
     expect((await GET(request(`/api/feed/picture?feed=town&p=${encodeURIComponent(`${base}/public.png`)}`))).status).toBe(404);
     expect((await GET(request("/api/feed/picture?feed=town&p=nope"))).status).toBe(404);
     expect((await GET(request("/api/feed/picture"))).status).toBe(404);
+  });
+
+  // Last, as it changes the file: a card kept off Reading's pictures, and
+  // one kept off Reading.
+  it("leaves out a card kept off Reading, and the pictures of one kept off them (#1147)", async () => {
+    const config = YAML.load(await fs.readFile(configPath, "utf8")) as { widgets: Record<string, unknown>[] };
+    config.widgets[0].reading = "noPictures";
+    config.widgets[1].reading = "hidden";
+    await fs.writeFile(configPath, YAML.dump(config), "utf8");
+    const later = new Date(Date.now() + 5000);
+    await fs.utimes(configPath, later, later);
+    const html = await page(admin);
+    expect(html).toContain("Public story");
+    expect(html).not.toContain("/api/feed/picture");
+    expect(html).not.toContain("Secret plans");
+    const seen = hits["/public.png"] ?? 0;
+    expect((await picture("town", "public", admin)).status).toBe(404);
+    expect((await picture("lab-notes", "secret", admin)).status).toBe(404);
+    expect(hits["/public.png"] ?? 0).toBe(seen);
   });
 });

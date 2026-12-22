@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { SIZED_WIDGET_TYPES, type LayoutWidget } from "@/lib/layout";
 import { newInstance } from "@/lib/schema/instances";
 import type { AppItem, BookmarkItem, Group } from "@/lib/schema";
 import type { HomeData } from "@/lib/widgets/data";
 import CalendarWidget from "../CalendarWidget";
+import { ViewAsAccount } from "../SiteHref";
 import FeedWidget from "./FeedWidget";
 
 // The visitor prefs the cards read, without a PrefsProvider around them.
@@ -72,7 +73,7 @@ const data = {
   labels: {},
   nodes: {
     calendar: <CalendarWidget events={[]} now={Date.UTC(2026, 9, 11)} enabled />,
-    feed: <FeedWidget feed={{ title: "News", items: [] }} titleOverride="" />,
+    feed: <FeedWidget feed={{ title: "News", items: [] }} titleOverride="" readingCard="news" />,
   },
   systemStats: {
     systemStats: { source: "container", cpu: { percent: 12, cores: 4 }, memory: null, disks: [] },
@@ -116,6 +117,29 @@ describe("sized widget renderers", () => {
   });
 });
 
+// #1147: a feed card's heading links to the reading page, as Upcoming's
+// does to the calendar; with the heading off, there's no link.
+describe("a feed card's link to the reading page", () => {
+  const feed = { title: "News", items: [{ title: "One", url: "https://example.com/a", publishedAt: null }] };
+
+  it("is in its heading, and stays under View as", () => {
+    const { unmount } = render(<FeedWidget readingCard="news" feed={feed} titleOverride="" />);
+    expect(screen.getByRole("link", { name: "More in Reading" }).getAttribute("href")).toBe("/reading?card=news");
+    unmount();
+    render(
+      <ViewAsAccount account="sam">
+        <FeedWidget readingCard="news" feed={feed} titleOverride="" />
+      </ViewAsAccount>
+    );
+    expect(screen.getByRole("link", { name: "More in Reading" }).getAttribute("href")).toBe("/admin/view-as/sam/reading?card=news");
+  });
+
+  it("goes with the heading", () => {
+    render(<FeedWidget readingCard="news" feed={feed} titleOverride="" showTitle={false} />);
+    expect(screen.queryByRole("link", { name: "More in Reading" })).toBeNull();
+  });
+});
+
 // #819: on a phone a headline's link is the whole row, its padding in it,
 // and the row's own padding goes. The review of #819: an entry with no link
 // lost its padding too, and sat tight against the next.
@@ -123,6 +147,7 @@ describe("a feed's entries on a phone", () => {
   it("keeps the padding of an entry with no link", () => {
     const { container } = render(
       <FeedWidget
+        readingCard="news"
         feed={{
           title: "News",
           items: [

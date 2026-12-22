@@ -99,11 +99,19 @@ describe("parseFeed", () => {
     expect(feed.items[0].title).toBe("ok");
   });
 
-  it("decodes numeric and named entities without double-decoding", () => {
+  it("decodes numeric and named entities", () => {
     const feed = parseFeed(
-      `<rss><channel><title>t</title><item><title>A &#x26; B &amp;#38; C</title></item></channel></rss>`
+      `<rss><channel><title>t</title><item><title>A &#x26; B &amp; C &lt;D&gt;</title></item></channel></rss>`
     );
-    expect(feed.items[0].title).toBe("A & B &#38; C");
+    expect(feed.items[0].title).toBe("A & B & C <D>");
+  });
+
+  it("undoes entities a title escapes twice, once more and no further (#1147)", () => {
+    const titles = (...all: string[]) =>
+      parseFeed(`<rss><channel><title>Q&amp;amp;A</title>${all.map((t) => `<item><title>${t}</title></item>`).join("")}</channel></rss>`);
+    const feed = titles("AT&amp;amp;T buys it", "It&amp;#8217;s here", "<![CDATA[Salt &amp; pepper]]>", "Three deep: &amp;amp;amp;", "5 &lt; 6 &amp;lt; 7");
+    expect(feed.title).toBe("Q&A");
+    expect(feed.items.map((i) => i.title)).toEqual(["AT&T buys it", "It\u2019s here", "Salt & pepper", "Three deep: &amp;", "5 < 6 < 7"]);
   });
 
   it("keeps the feed when a numeric entity names no character (#460)", () => {
@@ -211,6 +219,29 @@ describe("pictures (#841)", () => {
     expect(image('<description><![CDATA[<img src="https://t.example/p.gif" width="1" height="1"><img src="/pics/2.jpg" width="640">]]></description>')).toBe("https://news.example/pics/2.jpg");
     expect(image('<description><![CDATA[<p><img alt="" src="//cdn.example/2.jpg"></p>]]></description>')).toBe("https://cdn.example/2.jpg");
     expect(image('<content:encoded><![CDATA[<img src="https://cdn.example/3.webp">]]></content:encoded>')).toBe("https://cdn.example/3.webp");
+  });
+
+  it("takes the widest of a picture given at several sizes, or the first when none says (#1147)", () => {
+    expect(image('<media:content url="https://img.example/140.jpg" medium="image" width="140"/><media:content url="https://img.example/460.jpg" medium="image" width="460"/>')).toBe("https://img.example/460.jpg");
+    expect(image('<media:content url="https://img.example/a.jpg" medium="image"/><media:content url="https://img.example/b.jpg" medium="image"/>')).toBe("https://img.example/a.jpg");
+    expect(image('<media:thumbnail url="https://img.example/t1.jpg" width="72"/><media:thumbnail url="https://img.example/t2.jpg" width="240"/>')).toBe("https://img.example/t2.jpg");
+    // One that isn't http(s) never counts, however wide.
+    expect(image('<media:content url="javascript:alert(1)" medium="image" width="900"/><media:content url="https://img.example/s.jpg" medium="image" width="90"/>')).toBe("https://img.example/s.jpg");    // One that doesn't say its width is often the original: a later
+    // thumbnail that does say doesn't take its place.
+    expect(image('<media:content url="https://img.example/full.jpg" medium="image"/><media:content url="https://img.example/thumb.jpg" medium="image" width="150"/>')).toBe("https://img.example/full.jpg");
+  });
+
+  it("uses a podcast episode's artwork, and the podcast's own for an episode without one (#1147)", () => {
+    expect(image('<enclosure url="https://cdn.example/e1.mp3" type="audio/mpeg"/><itunes:image href="https://img.example/e1.jpg"/>')).toBe("https://img.example/e1.jpg");
+    // A picture of the story's own comes before the artwork.
+    expect(image('<media:thumbnail url="https://img.example/t.jpg"/><itunes:image href="https://img.example/e1.jpg"/>')).toBe("https://img.example/t.jpg");
+    const podcast = parseFeed(
+      `<rss><channel><title>Pod</title><itunes:image href="https://img.example/show.jpg"/>` +
+        `<item><title>One</title><itunes:image href="https://img.example/one.jpg"/></item>` +
+        `<item><title>Two</title><enclosure url="https://cdn.example/2.mp3" type="audio/mpeg"/></item></channel></rss>`
+    );
+    expect(podcast.items.map((i) => i.image)).toEqual(["https://img.example/one.jpg", "https://img.example/show.jpg"]);
+    expect(image('<itunes:image href="javascript:alert(1)"/>')).toBeUndefined();
   });
 
   it("keeps only http(s) pictures, and none at all when there are none", () => {
@@ -795,6 +826,20 @@ describe("a feed with no entries is read, and empty", () => {
     expect(await fetchFeeds(["https://empty-a.example/gone"], 5)).toBeNull();
     // The admin's diagnostics still say what's the matter with it.
     expect(getFeedHealth()["https://empty-a.example/feed"]).toMatchObject({ ok: false, error: "Feed has no readable entries" });
+  });
+
+  it("can't read one cut short before its first entry, which isn't an empty one (#1145)", async () => {
+    serve({ "https://cut.example/feed": `<rss version="2.0"><channel><title>Cut</title><item><title>Half a sto`, "https://bare.example/feed": `<feed xmlns="http://www.w3.org/2005/Atom"/>` });
+    expect(await fetchFeeds(["https://cut.example/feed"], 5)).toBeNull();
+    expect(getFeedHealth()["https://cut.example/feed"]).toMatchObject({ ok: false, error: "The feed was cut short" });
+    expect(await fetchFeeds(["https://bare.example/feed"], 5)).toEqual({ title: "", items: [] });
+  });
+
+  it("isn't held up by a document that opens its root over and over", async () => {
+    serve({ "https://open.example/feed": "<rss ".repeat(400_000), "https://close.example/feed": `<rss >${"</rss ".repeat(300_000)}` });
+    const started = performance.now();
+    expect(await fetchFeeds(["https://open.example/feed", "https://close.example/feed"], 5)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 
   it("keeps the entries it had when it comes back with none", async () => {
