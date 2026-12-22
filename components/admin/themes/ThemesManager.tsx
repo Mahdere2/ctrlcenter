@@ -21,6 +21,7 @@ import {
 import { FONTS, fontVar, type FontId } from "@/lib/fonts";
 import { buttonClasses } from "@/lib/buttons";
 import { ChipGroup } from "@/components/ChipGroup";
+import { useViewerZone } from "@/components/PrefsProvider";
 import { TuneFields } from "@/components/theme-builder/TuneFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
@@ -69,6 +70,7 @@ const badge = "shrink-0 rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wi
 export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit?: string; initialAdd?: string }) {
   const { themes, themePacks, draft: site } = useAdmin();
   const { entries, commit } = themes;
+  const { timeFormat } = useViewerZone();
   const confirm = useConfirm();
   const toast = useToast();
   const gallery = useMemo(() => resolveThemeGallery(entries), [entries]);
@@ -423,7 +425,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       <div data-steps-aside className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {/* How the site uses the gallery, at a glance. */}
         <p className="min-w-0 flex-1 basis-80 text-sm text-ink-70">
-          {siteLookLine(site.settings, defaultPack?.name ?? null).join(" · ")}.{" "}
+          {siteLookLine(site.settings, defaultPack?.name ?? null, timeFormat).join(" · ")}.{" "}
           <Link href="/admin/look" className="underline underline-offset-2 hover:text-fg">
             Site look
           </Link>

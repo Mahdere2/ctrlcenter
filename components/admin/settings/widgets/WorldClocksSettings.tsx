@@ -2,6 +2,7 @@
 
 import { AddButton, Hint, ListPanel, MoveButtons, RemoveButton, TextField, controlClasses } from "../../ui";
 import { useKeyedRows } from "../useKeyedRows";
+import { Seconds } from "./ClockSettings";
 import type { InstanceEditorProps } from "./index";
 
 type Item = { label: string; timeZone: string };
@@ -51,6 +52,7 @@ export default function WorldClocksSettings({ w, label, onChange }: InstanceEdit
         ))}
         <AddButton onClick={() => rows.add({ label: "", timeZone: "" })}>+ Add time zone</AddButton>
       </ListPanel>
+      <Seconds checked={w.seconds} onChange={(seconds) => onChange({ seconds })} />
       <Hint>
         Each clock shows the current time in its own zone. Leave the label
         blank to use the zone&apos;s city name.

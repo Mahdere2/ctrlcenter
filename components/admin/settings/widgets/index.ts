@@ -9,7 +9,7 @@
 // (greeting, favorites, …) have no entry.
 import type { ComponentType } from "react";
 import type { WidgetType } from "@/lib/layout";
-import type { Group, InstanceOf } from "@/lib/schema";
+import type { AppItem, Group, InstanceOf } from "@/lib/schema";
 import type { FeedHealth } from "@/lib/feed";
 import type { TileChoice } from "@/lib/services/ids";
 import type { InstancePatch } from "../instancePatch";
@@ -17,6 +17,7 @@ import CalendarSettings from "./CalendarSettings";
 import FeedSettings from "./FeedSettings";
 import NotesSettings from "./NotesSettings";
 import CountdownSettings from "./CountdownSettings";
+import { ClockSettings, HeaderCardSettings } from "./ClockSettings";
 import WorldClocksSettings from "./WorldClocksSettings";
 import SystemStatsSettings from "./SystemStatsSettings";
 import AppsSettings from "./AppsSettings";
@@ -24,6 +25,10 @@ import BookmarksSettings from "./BookmarksSettings";
 import IntegrationTileSettings from "./IntegrationTileSettings";
 import ApiSettings from "./ApiSettings";
 import WeatherCardSettings from "./WeatherCardSettings";
+import SkySettings from "./SkySettings";
+import StatusCardSettings from "./StatusCardSettings";
+
+export type CheckedApp = Pick<AppItem, "id" | "name" | "group" | "tags">;
 
 export type InstanceEditorProps<T extends WidgetType> = {
   w: InstanceOf<T>;
@@ -35,6 +40,13 @@ export type InstanceEditorProps<T extends WidgetType> = {
   // The groups and app tags, for the apps and bookmarks filters (#299).
   groups: Group[];
   tags: string[];
+  // The apps with status checks, for a status card to pick from (#1227).
+  apps?: CheckedApp[];
+  // Whether the site's status checks are on: a status card shows nothing
+  // while they're off.
+  checksOn?: boolean;
+  // Whether a country is chosen for the site's public holidays (#1229).
+  holidaysOn?: boolean;
   // The integrations, for the integration tiles (#301).
   integrations: TileChoice[];
   // The boards showing it, by name, for a Who sees it to say it changes on
@@ -78,6 +90,18 @@ export const INSTANCE_GROUPS: InstanceGroup[] = [
     Editor: BookmarksSettings,
   }),
   group({
+    type: "headerCard",
+    title: "Header card",
+    intro: "The weather now, the date and the clock, and a line on how your apps are.",
+    Editor: HeaderCardSettings,
+  }),
+  group({
+    type: "clock",
+    title: "Clocks",
+    intro: "The date and the time, on a card of their own.",
+    Editor: ClockSettings,
+  }),
+  group({
     type: "calendar",
     title: "Calendars",
     intro:
@@ -110,6 +134,18 @@ export const INSTANCE_GROUPS: InstanceGroup[] = [
     title: "Weather cards",
     intro: "The weather now, with the next hours or days under it if you like. It opens the weather page.",
     Editor: WeatherCardSettings,
+  }),
+  group({
+    type: "sky",
+    title: "Sun, moon & holidays",
+    intro: "Sunrise and sunset, the moon, and the next public holidays. It needs no calendar.",
+    Editor: SkySettings,
+  }),
+  group({
+    type: "status",
+    title: "Status cards",
+    intro: "Whether your apps are up: a line that says what’s down, or a list of them with their uptime. Each card can be about one group or tag, or the apps you pick.",
+    Editor: StatusCardSettings,
   }),
   group({
     type: "notes",

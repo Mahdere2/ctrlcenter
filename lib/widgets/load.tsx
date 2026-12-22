@@ -20,7 +20,9 @@ import { asCalendar, readCalendar, readCalendarRange } from "../calendar-fetch";
 import { FEED_COLORS, LATER_LISTED, aheadRows, entryOver, eventEntries, listPicks, weekPicks, type CalendarEntry, type CalendarSource } from "../calendar-page";
 import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds, knownFeedTitle } from "../feed";
+import { pictureSrc } from "../feed-picture";
 import { cardForecast, fetchForecast, fetchWeather } from "../weather";
+import { readSky } from "../sky-load";
 import { collectSystemStats, type SystemStats } from "../system-stats";
 import { greetingFor, hourIn, shortDate } from "../datetime";
 import { getCalendarAuth, getSiteConfig } from "../config";
@@ -28,6 +30,7 @@ import { integrationTiles, tileShownTo, type IntegrationTile, type Who } from ".
 import Complication from "@/components/monitor/Complication";
 import { integrationLabels } from "../services/ids";
 import { getApiView, type ApiResult } from "../api-widget";
+import { statusMatches } from "../groups";
 import {
   feedUrls,
   monitoredApps,
@@ -92,14 +95,14 @@ async function Arrives<T>({ read, children }: { read: Promise<T>; children: (val
 // Its place meanwhile: the card's heading, as the board will show it, and
 // a line saying it's coming, about as tall as the card will be: the board
 // packs its cards by their heights, and a short one moved the cards around
-// it when the real one came. `wide` where it's another height with room to
-// spread. Not role="status": every card on a slow board would speak at once.
-function Pending({ title, showTitle, height, wide = height }: { title: string; showTitle: boolean; height: string; wide?: string }) {
+// it when the real one came. `mid` and `wide` where it's another height
+// with room for more beside it, or to spread. Not role="status": every card on a slow board would speak at once.
+function Pending({ title, showTitle, height, mid = height, wide = mid }: { title: string; showTitle: boolean; height: string; mid?: string; wide?: string }) {
   return (
     <section aria-busy="true">
       {showTitle && <SectionTitle>{title}</SectionTitle>}
       <div className="glass-card @container p-6">
-        <div className="min-h-[calc(var(--narrow)-3rem)] @2xl:min-h-[calc(var(--wide)-3rem)]" style={{ "--narrow": height, "--wide": wide } as CSSProperties}>
+        <div className="min-h-[calc(var(--narrow)-3rem)] @sm:min-h-[calc(var(--mid)-3rem)] @2xl:min-h-[calc(var(--wide)-3rem)]" style={{ "--narrow": height, "--mid": mid, "--wide": wide } as CSSProperties}>
           <p className="text-sm text-ink-50">Loading…</p>
         </div>
       </div>
@@ -265,6 +268,7 @@ const LOADERS: Loader[] = [
             readingCard={feed.reading === "hidden" ? null : feed.id}
             titleOverride={feed.title}
             showSummaries={feed.summaries}
+            pictureOf={feed.pictures ? (image) => pictureSrc(feed.id, image) : undefined}
             {...(showTitle === undefined ? {} : { showTitle })}
           />
         );
@@ -276,8 +280,13 @@ const LOADERS: Loader[] = [
         // Streamed in when it answers (#955), under the name it's given,
         // or "Feed" until its own comes.
         const showTitle = showsTitle(ctx, feed.id);
+        // A headline, and under it two lines of summary and its feed's name;
+        // with pictures, every row is at least one's height (FeedStory).
+        const row = 2.3 + (feed.summaries ? 2 : 0) + (urls.length > 1 ? 1 : 0);
+        const height = `${2 + feed.count * row}rem`;
+        const mid = feed.pictures ? `${2 + feed.count * Math.max(4.6, row)}rem` : undefined;
         nodes[feed.id] = (
-          <Suspense fallback={<Pending title={feed.title.trim() || "Feed"} showTitle={showTitle} height={`${3 + feed.count * 2.1}rem`} />}>
+          <Suspense fallback={<Pending title={feed.title.trim() || "Feed"} showTitle={showTitle} height={height} mid={mid} />}>
             <Arrives read={read}>{(value) => card(value, showTitle)}</Arrives>
           </Suspense>
         );
@@ -289,15 +298,20 @@ const LOADERS: Loader[] = [
   // The weather, for the weather cards and the header card. With a weather
   // card (#1226) it's the forecast the weather page reads, whose cache they
   // share, and the header card's reading is from it too: one request either
-  // way.
+  // way. So with a card for the sky (#1229), whose times are by the clock of
+  // the site's place, which the forecast says; with the weather off, or no
+  // answer, they're by the site's.
   async (ctx) => {
     const w = ctx.settings.weather;
-    if (!w.enabled) return {};
-    if (shownOf(ctx, "weather").length > 0) {
+    const cards = shownOf(ctx, "weather").length > 0;
+    const sky = shownOf(ctx, "sky").length > 0;
+    const skyBy = (zone?: string | null) => (sky ? { sky: readSky(ctx.settings, ctx.now.getTime(), zone) } : {});
+    if (!w.enabled) return skyBy();
+    if (cards || sky) {
       const read = await fetchForecast(w.latitude, w.longitude, w.units);
-      if (!read) return {};
+      if (!read) return skyBy();
       const { temperature, humidity, code, isDay } = read.current;
-      return { initialForecast: cardForecast(read), initialWeather: { temperature, humidity, code, isDay } };
+      return { ...skyBy(read.timeZone), ...(cards ? { initialForecast: cardForecast(read) } : {}), initialWeather: { temperature, humidity, code, isDay } };
     }
     return { initialWeather: await fetchWeather(w.latitude, w.longitude, w.units) };
   },
@@ -479,6 +493,14 @@ async function loadMediaCards(ctx: NumbersContext): Promise<Partial<HomeData>> {
   return { nodes };
 }
 
+// The checked apps each status card is about (#1227), of the viewer's own.
+export function statusAppsOf(instances: readonly WidgetInstance[], apps: AppItem[]): Record<string, string[]> {
+  const checked = monitoredApps(apps);
+  return Object.fromEntries(
+    instances.flatMap((w) => (w.type === "status" ? [[w.id, checked.filter((a) => statusMatches(a, w.filter)).map((a) => a.id)]] : []))
+  );
+}
+
 export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
   const { settings, apps, bookmarks, instances, now } = ctx;
   // Server-computed seeds (admin default tz/location) so the SSR'd widgets
@@ -493,11 +515,13 @@ export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
     initialGreeting: greetingFor(hourIn(now, timeZone)),
     initialWeather: null,
     initialForecast: null,
+    sky: null,
     initialNow: now.toISOString(),
     weatherEnabled: settings.weather.enabled,
     // One poller wraps both the status widgets and the per-app dots; only on
     // when status checks are on and there are apps to monitor.
     statusEnabled: settings.statusChecks && monitoredApps(apps).length > 0,
+    statusApps: statusAppsOf(instances, apps),
     // A visitor's page carries only what each widget shows (#380), never the
     // settings behind it: a calendar's address, feed URLs, disk paths, an API
     // widget's request (#302). The loaders below read ctx.instances, so the
@@ -529,6 +553,7 @@ export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
   // Once the feeds are read, whose own titles head a card without one.
   base.names = cardNames(instances, {
     weather: settings.weather.enabled,
+    holidays: settings.calendarPage.holidays !== "",
     tile: (w) => tiles[w.id],
     feed: (w) => knownFeedTitle(feedUrls(w)),
   });

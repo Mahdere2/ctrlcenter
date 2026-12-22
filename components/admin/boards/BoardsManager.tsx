@@ -29,7 +29,7 @@ import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
-import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
+import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, statusShows, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
 
 // The Boards & widgets page (#588): a board at a time, as a small picture of
 // its layout over its widgets in page order. A widget's row opens into the
@@ -46,8 +46,6 @@ import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, we
 const MEDIA_PAGES = "A wide card is a row of posters and a narrow one a list. Who sees it and what feeds it are the Media page's, on General.";
 // What a widget with no settings of its own says in their place.
 const NOTHING: Partial<Record<WidgetType, string>> = {
-  clock: "The clock follows each visitor's own time zone and format.",
-  status: "Status checks are set up per app, and switched on under Monitors.",
   mediaAdded: MEDIA_PAGES,
   mediaEpisodes: MEDIA_PAGES,
   mediaFilms: MEDIA_PAGES,
@@ -214,7 +212,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
       widgetLabels[w.id] ?? typeLabel(w.type),
       shownElsewhere(w.id, boards, board.id),
       visibilityOf(instance, mediaCards),
-      weatherAhead(instance)
+      weatherAhead(instance) ?? statusShows(instance, groupsState.groups)
     );
   };
   // What the board's ambient view makes of each widget it shows (#847), for
@@ -228,8 +226,9 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
           {
             weather: d.settings.weather.enabled,
             // A kiosk shows a visitor's status: private apps aren't in it.
-            status: d.settings.statusChecks && monitoredApps(items.apps.filter((a) => !a.private)).length > 0,
+            status: d.settings.statusChecks ? monitoredApps(items.apps.filter((a) => !a.private)) : [],
             media: mediaCards,
+            holidays: d.settings.calendarPage.holidays !== "",
           },
           // A tile by its service's name, as the view has it.
           labels
@@ -281,7 +280,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
           {
             id: "settings",
             label: "Settings",
-            summary: group ? "What it shows" : w.type === "headerCard" ? "Clock" : "Nothing to set up",
+            summary: group ? "What it shows" : "Nothing to set up",
             content: group ? (
               <>
                 <Hint>{group.intro}</Hint>
@@ -301,19 +300,12 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                   feedHealth={feedHealth}
                   groups={groupsState.groups}
                   tags={allTags(items.apps)}
+                  apps={monitoredApps(items.apps)}
+                  checksOn={d.settings.statusChecks}
+                  holidaysOn={d.settings.calendarPage.holidays !== ""}
                   integrations={integrationOptions}
                   boards={shownElsewhere(w.id, boards, "")}
                 />
-              </>
-            ) : w.type === "headerCard" ? (
-              <>
-                <ToggleRow
-                  label="Date & clock"
-                  hint="Beside the weather and the status summary in this card."
-                  checked={w.showClock}
-                  onChange={(showClock) => patch({ showClock } as InstancePatch<WidgetInstance>)}
-                />
-                <Hint>The weather follows the site&apos;s location, on General; the status summary follows the status checks.</Hint>
               </>
             ) : (
               <p className="text-sm text-ink-70">
@@ -323,11 +315,6 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                 {isMediaCard(w.type) && (
                   <Link href="/admin/general#settings-card-media-page" className="underline underline-offset-2 hover:text-fg">
                     Media page
-                  </Link>
-                )}
-                {w.type === "status" && (
-                  <Link href="/admin/checks" className="underline underline-offset-2 hover:text-fg">
-                    Monitors
                   </Link>
                 )}
               </p>
@@ -351,7 +338,21 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                     label="Width"
                     equal
                     options={[
-                      ...WIDTHS.map((x) => ({ value: String(x.span), label: x.label })),
+                      ...WIDTHS.map((x) => ({
+                        value: String(x.span),
+                        // The five in words, and Custom, run off a phone's row.
+                        label:
+                          x.short === x.label ? (
+                            x.label
+                          ) : (
+                            <>
+                              <span aria-hidden className="sm:hidden">
+                                {x.short}
+                              </span>
+                              <span className="max-sm:sr-only">{x.label}</span>
+                            </>
+                          ),
+                      })),
                       ...(custom ? [{ value: String(row.span), label: "Custom" }] : []),
                     ]}
                     value={String(row.span)}

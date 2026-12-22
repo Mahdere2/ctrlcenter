@@ -6,6 +6,7 @@ import { MOON_PHASES } from "@/lib/moon";
 import { unitSymbol, weatherCodeLabel, weatherCodeToIcon } from "@/lib/weather";
 import { SiteLink } from "@/components/SiteHref";
 import MoonGlyph from "./MoonGlyph";
+import SunGlyph from "./SunGlyph";
 import { EntryRow, PartHeading, shownOnly, useCalendar, useDegrees, useHeaderEntries, useSunTimes } from "./parts";
 
 // The page's header for today (#839): the date set large, what's on, and
@@ -168,15 +169,5 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
         )}
       </div>
     </section>
-  );
-}
-
-// The sun over a horizon, drawn in the theme's accent.
-function SunGlyph() {
-  return (
-    <svg viewBox="0 0 36 36" width="36" height="36" className="shrink-0" aria-hidden fill="none" stroke="var(--scene-from)" strokeWidth="2" strokeLinecap="round">
-      <path d="M9 25a9 9 0 0 1 18 0" />
-      <path d="M3 25h30M18 6v4M6.5 11.5l2.8 2.8M29.5 11.5l-2.8 2.8M9 30h18" />
-    </svg>
   );
 }

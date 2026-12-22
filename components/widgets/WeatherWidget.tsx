@@ -3,6 +3,7 @@
 import { SiteLink } from "../SiteHref";
 import { useCardForecast } from "../useLiveWeather";
 import { useMinute } from "../useMinute";
+import { useLocalePrefs } from "../PrefsProvider";
 import { formatInZone } from "@/lib/datetime";
 import {
   cardForecastAt,
@@ -153,9 +154,10 @@ function Now({ temperature, humidity, code, isDay, feelsLike, today, unit, besid
 }
 
 function Hour({ time, temperature, code, isDay, precipProbability }: HourPoint) {
+  const { timeFormat } = useLocalePrefs();
   return (
     <li className="flex flex-col items-center gap-1 text-center">
-      <span className="text-xs whitespace-nowrap text-ink-60">{hourLabel(time)}</span>
+      <span className="text-xs whitespace-nowrap text-ink-60">{hourLabel(time, timeFormat)}</span>
       <span className="wx-icon text-xl leading-7" aria-hidden>
         {weatherCodeToIcon(code, isDay)}
       </span>

@@ -1,3 +1,5 @@
+import type { TimeFormat } from "@/lib/datetime";
+import { clockLabel } from "@/lib/quiet-hours";
 import type { Settings, ThemeEntryConfig } from "@/lib/schema";
 import {
   DEFAULT_THEME_NAME,
@@ -124,14 +126,14 @@ export function themeSummaries(d: ThemeDraft, mode: Mode, isDefault: boolean) {
 }
 
 // One line on the site's default look, for the strip above the gallery.
-export function siteLookLine(settings: Settings, defaultName: string | null): string[] {
+export function siteLookLine(settings: Settings, defaultName: string | null, format: TimeFormat = "12h"): string[] {
   const mode = settings.theme.mode === "system" ? "follows the device" : `${settings.theme.mode} mode`;
   const schedule = settings.themeSchedule;
   const dayNight = !schedule.enabled
     ? "Day and night: off"
     : schedule.mode === "sun"
       ? "Day and night: by sunrise and sunset"
-      : `Day and night: ${schedule.dayStart} and ${schedule.nightStart}`;
+      : `Day and night: ${clockLabel(schedule.dayStart, format)} and ${clockLabel(schedule.nightStart, format)}`;
   const visitors = `Visitors can change: ${(VISITOR_THEMING.find((v) => v.id === settings.visitorTheming)?.name ?? "everything").toLowerCase()}`;
   return [`Site default: ${defaultName ?? "a custom look"}, ${mode}`, dayNight, visitors];
 }

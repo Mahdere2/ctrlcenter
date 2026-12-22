@@ -1,0 +1,55 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import FeedWidget from "./FeedWidget";
+import { ViewAsAccount } from "../SiteHref";
+import { READ_KEY, markRead } from "../reading/store";
+
+// A feed card's stories and what's read of them (#1228), as the Reading
+// page keeps it on the device.
+const item = (n: number, over = {}) => ({ title: `Story ${n}`, url: `https://example.com/${n}`, publishedAt: null, ...over });
+const card = (items: ReturnType<typeof item>[], over = {}) => <FeedWidget readingCard="news" feed={{ title: "News", items }} titleOverride="" {...over} />;
+const kept = () => JSON.parse(window.localStorage.getItem(READ_KEY) ?? "[]");
+beforeEach(() => markRead(kept(), false));
+
+describe("a feed card's stories", () => {
+  it("are set back once read, on the card or on the Reading page, and say so", () => {
+    render(card([item(1), item(2)]));
+    fireEvent.click(screen.getByRole("link", { name: "Story 1" }));
+    expect(kept()).toEqual(["https://example.com/1"]);
+    expect(screen.getByRole("link", { name: "Story 1, read" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Story 2" })).toBeTruthy();
+    act(() => markRead(["https://example.com/2"], true));
+    expect(screen.getByRole("link", { name: "Story 2, read" })).toBeTruthy();
+    act(() => markRead(["https://example.com/1"], false));
+    expect(screen.getByRole("link", { name: "Story 1" })).toBeTruthy();
+  });
+
+  it("aren't read by the browser's menu, only by opening them", () => {
+    render(card([item(1), item(2)]));
+    fireEvent(screen.getByRole("link", { name: "Story 1" }), new MouseEvent("auxclick", { bubbles: true, button: 2 }));
+    expect(kept()).toEqual([]);
+    fireEvent(screen.getByRole("link", { name: "Story 2" }), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    expect(kept()).toEqual(["https://example.com/2"]);
+  });
+
+  it("are all unread under View as, where nothing is kept", () => {
+    markRead(["https://example.com/1"], true);
+    render(<ViewAsAccount account="sam">{card([item(1), item(2)])}</ViewAsAccount>);
+    fireEvent.click(screen.getByRole("link", { name: "Story 2" }));
+    expect(screen.queryByText(/, read/)).toBeNull();
+    expect(kept()).toEqual(["https://example.com/1"]);
+  });
+
+  it("have a picture through this server, only on a card that shows them", () => {
+    const items = [item(1, { image: "https://cdn.example/a.jpg" }), item(2)];
+    const { container, rerender } = render(card(items));
+    expect(container.querySelector("img")).toBeNull();
+    rerender(card(items, { pictureOf: () => "/api/feed/picture?feed=news&p=x" }));
+    expect([...container.querySelectorAll("img")].map((i) => i.getAttribute("src"))).toEqual(["/api/feed/picture?feed=news&p=x"]);
+    expect(container.innerHTML).not.toContain("cdn.example");
+    // The one with none keeps the room, and none do where no story has one.
+    expect(container.querySelectorAll("li span.size-14")).toHaveLength(1);
+    rerender(card([item(1)], { pictureOf: () => "x" }));
+    expect(container.querySelector("li .size-14, img")).toBeNull();
+  });
+});

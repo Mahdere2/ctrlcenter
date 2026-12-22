@@ -1,6 +1,7 @@
 // The status page as an Atom feed (#295): outages, with their incident notes,
 // and the status announcements, so people can subscribe instead of checking.
 // Pure: the route (app/status/feed.xml) gathers the data.
+import { timeOpts, type TimeFormat } from "./datetime";
 import type { OutageEntry } from "./status";
 import type { StatusAnnouncement } from "./schema";
 import { STATUS_ANNOUNCEMENT_KIND_META } from "./status-announcements";
@@ -17,6 +18,8 @@ export type FeedInput = {
   // mtime): Atom needs an `updated` for every entry, and this one is stable
   // between edits.
   announcementsUpdated: number;
+  // How the site writes its times (#1225).
+  timeFormat?: TimeFormat;
 };
 
 type Entry = { id: string; title: string; updated: number; link: string; content: string };
@@ -31,14 +34,13 @@ function escapeXml(s: string): string {
 
 // "Oct 9, 2026, 12:54 PM UTC": feed readers show content as written, so pick
 // one zone and say which.
-function when(ms: number): string {
+function when(ms: number, format: TimeFormat = "12h"): string {
   return `${new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
     month: "short",
     day: "numeric",
     year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
+    ...timeOpts(format),
   }).format(new Date(ms))} UTC`;
 }
 
@@ -59,13 +61,14 @@ function outageEntry(
   origin: string,
   app: { id: string; name: string },
   o: OutageEntry,
-  now: number
+  now: number,
+  format?: TimeFormat
 ): Entry {
   const ongoing = o.endMs == null;
   const lines = [
     ongoing
-      ? `Down since ${when(o.startMs)}.`
-      : `Down from ${when(o.startMs)} to ${when(o.endMs!)}${o.exact ? "" : " (approximate)"}.`,
+      ? `Down since ${when(o.startMs, format)}.`
+      : `Down from ${when(o.startMs, format)} to ${when(o.endMs!, format)}${o.exact ? "" : " (approximate)"}.`,
   ];
   if (o.note) lines.push(`Note: ${o.note}`);
   return {
@@ -81,17 +84,17 @@ function outageEntry(
   };
 }
 
-function announcementEntry(origin: string, a: StatusAnnouncement, fallback: number): Entry {
+function announcementEntry(origin: string, a: StatusAnnouncement, fallback: number, format?: TimeFormat): Entry {
   const start = instant(a.startsAt);
   const end = instant(a.endsAt);
   const label = STATUS_ANNOUNCEMENT_KIND_META[a.kind].label;
   const window =
     start != null && end != null
-      ? `From ${when(start)} to ${when(end)}.`
+      ? `From ${when(start, format)} to ${when(end, format)}.`
       : start != null
-        ? `From ${when(start)}.`
+        ? `From ${when(start, format)}.`
         : end != null
-          ? `Until ${when(end)}.`
+          ? `Until ${when(end, format)}.`
           : "";
   return {
     id: `urn:ctrlcenter:announcement:${encodeURIComponent(a.id)}`,
@@ -103,10 +106,10 @@ function announcementEntry(origin: string, a: StatusAnnouncement, fallback: numb
 }
 
 export function buildStatusFeed(input: FeedInput): string {
-  const { origin, now } = input;
+  const { origin, now, timeFormat } = input;
   const entries = [
-    ...input.outages.map((o) => outageEntry(origin, o.app, o.outage, now)),
-    ...input.announcements.map((a) => announcementEntry(origin, a, input.announcementsUpdated)),
+    ...input.outages.map((o) => outageEntry(origin, o.app, o.outage, now, timeFormat)),
+    ...input.announcements.map((a) => announcementEntry(origin, a, input.announcementsUpdated, timeFormat)),
   ]
     .sort((a, b) => b.updated - a.updated)
     .slice(0, MAX_FEED_ENTRIES);

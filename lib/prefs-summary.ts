@@ -16,6 +16,7 @@ import {
   sanitizeModeColors,
   sanitizePrefs,
 } from "./prefs";
+import { TIME_FORMAT_NAMES } from "./datetime";
 import { BASE_THEMES, DENSITIES, colorSetsEqual, packByRef, packDesign, packScene, type ColorSet, type ThemePack } from "./theme";
 import { MODE_KEY, type AccountPrefKey, type AccountPrefs } from "./account-prefs-keys";
 
@@ -85,6 +86,7 @@ export function summarizePrefs(
   const densityId = inMode(DENSITY_KEY);
   const setup = [
     DENSITIES.find((d) => d.id === densityId)?.name,
+    prefs.timeFormat && `${TIME_FORMAT_NAMES[prefs.timeFormat]} clock`,
     prefs.units === "imperial" ? "°F" : prefs.units === "metric" ? "°C" : undefined,
     prefs.location?.label,
   ].filter(Boolean);

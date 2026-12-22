@@ -7,7 +7,7 @@
 // Pure, for the server loader (lib/calendar-page-load.ts), the client views
 // and the tests. Nothing here fetches.
 import { DAY_MS, dayKeyAt, zonedToUtc, type CalendarEvent } from "./calendar";
-import { isValidTimeZone, normalizeIntlSpaces } from "./datetime";
+import { formatInZone, formatRangeInZone, isValidTimeZone, normalizeIntlSpaces, timeOpts, type TimeFormat } from "./datetime";
 import type { Units } from "./weather";
 import type { Openers } from "./visibility";
 
@@ -319,11 +319,11 @@ export function aheadRows(entries: readonly CalendarEntry[], now: number, timeZo
 
 // A row's day as a list says it ("Today", "Tomorrow", "Wed, Jul 1"), and its
 // time there.
-export function rowWords({ entry, iso }: AheadRow, now: number, timeZone: string): { day: string; time: string } {
+export function rowWords({ entry, iso }: AheadRow, now: number, timeZone: string, format: TimeFormat = "12h"): { day: string; time: string } {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
   const apart = daysApart(dayKeyAt(now, zone), iso);
   const day = apart === 0 ? "Today" : apart === 1 ? "Tomorrow" : formatDay(iso, { weekday: "short", month: "short", day: "numeric" });
-  return { day, time: cardTime(entry, iso, zone, now) };
+  return { day, time: cardTime(entry, iso, zone, now, format) };
 }
 
 // ---- A calendar's card on a board (#1224) -----------------------------------
@@ -341,10 +341,10 @@ export const isRelease = (e: Pick<CalendarEntry, "source">): boolean => e.source
 // An entry's time on a card: "Now" for an announcement that's on until it's
 // taken down, and nothing for a film's date or a countdown's, which aren't
 // something that's on all day.
-export function cardTime(e: CalendarEntry, day: string, timeZone: string, now: number): string {
+export function cardTime(e: CalendarEntry, day: string, timeZone: string, now: number, format: TimeFormat = "12h"): string {
   if (e.untilRemoved && (e.allDay || e.start <= now)) return "Now";
   if (e.allDay && (e.source === "movies" || e.source === "countdowns")) return "";
-  return entryTimeOn(e, day, timeZone);
+  return entryTimeOn(e, day, timeZone, format);
 }
 
 // What it is, in a few words: "S02E03" for an episode, whose name is the
@@ -429,25 +429,22 @@ export function monthKeyDay(key: string, day: string): string | null {
 }
 
 // A time of day in a zone: "3:00 PM".
-export const clock = (ms: number, timeZone: string) =>
-  normalizeIntlSpaces(
-    new Intl.DateTimeFormat("en-US", { timeZone: isValidTimeZone(timeZone) ? timeZone : "UTC", hour: "numeric", minute: "2-digit" }).format(new Date(ms))
-  );
+export const clock = (ms: number, timeZone: string, format: TimeFormat = "12h") => normalizeIntlSpaces(formatInZone(new Date(ms), timeZone, timeOpts(format)));
 
 // An entry's time on one of its days, as a row shows it: "All day",
 // "3:00 PM", or, on a later day of one that runs on, "Until 1:30 AM".
-export function entryTimeOn(e: Pick<CalendarEntry, "start" | "end" | "allDay">, day: string, timeZone: string): string {
+export function entryTimeOn(e: Pick<CalendarEntry, "start" | "end" | "allDay">, day: string, timeZone: string, format: TimeFormat = "12h"): string {
   if (e.allDay) return "All day";
   const [start, end] = dayBounds(day, timeZone);
-  if (e.start >= start) return clock(e.start, timeZone);
-  return e.end !== undefined && e.end <= end ? `Until ${clock(e.end, timeZone)}` : "All day";
+  if (e.start >= start) return clock(e.start, timeZone, format);
+  return e.end !== undefined && e.end <= end ? `Until ${clock(e.end, timeZone, format)}` : "All day";
 }
 
 // An entry's time in full, for its details: "Thursday, December 17, 3:00 –
 // 3:45 PM", "Friday, December 18", "December 21 – January 4", or, for an
 // announcement on until it's taken down, "From Thursday, December 17,
 // 3:00 PM".
-export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">, timeZone: string): string {
+export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">, timeZone: string, format: TimeFormat = "12h"): string {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
   const [first, last] = entrySpan(e, zone);
   const sameYear = first.slice(0, 4) === last.slice(0, 4);
@@ -456,13 +453,14 @@ export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "u
     return `${formatDay(first, { month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })} – ${formatDay(last, { month: "long", day: "numeric", year: "numeric" })}`;
   }
   const date = { weekday: "long", month: "long", day: "numeric" } as const;
-  if (e.end === undefined || e.end <= e.start) return `${e.untilRemoved ? "From " : ""}${formatDay(first, date)}, ${clock(e.start, zone)}`;
+  if (e.end === undefined || e.end <= e.start) return `${e.untilRemoved ? "From " : ""}${formatDay(first, date)}, ${clock(e.start, zone, format)}`;
   if (first === last) {
-    const range = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).formatRange(new Date(e.start), new Date(e.end));
-    return `${formatDay(first, date)}, ${normalizeIntlSpaces(range)}`;
+    // Until midnight is still this one day, where a range's words name both.
+    if (e.end === dayBounds(first, zone)[1]) return `${formatDay(first, date)}, ${clock(e.start, zone, format)} – ${clock(e.end, zone, format)}`;
+    return `${formatDay(first, date)}, ${formatRangeInZone(new Date(e.start), new Date(e.end), zone, timeOpts(format))}`;
   }
   const short = { weekday: "short", month: "short", day: "numeric" } as const;
-  return `${formatDay(first, short)}, ${clock(e.start, zone)} – ${formatDay(last, short)}, ${clock(e.end, zone)}`;
+  return `${formatDay(first, short)}, ${clock(e.start, zone, format)} – ${formatDay(last, short)}, ${clock(e.end, zone, format)}`;
 }
 
 // A day's name beside today: "Today", "Tomorrow", "Yesterday", else its
@@ -479,7 +477,8 @@ export function relativeDay(iso: string, today: string): string {
 export function dayLength(sun: DaySun): string {
   if (sun === "up") return "The sun doesn't set";
   if (sun === "down") return "The sun doesn't rise";
-  const minutes = Math.max(0, Math.round((sun[1] - sun[0]) / 60_000));
+  // Between the two times as they're read, to the minute (#1229).
+  const minutes = Math.max(0, Math.floor(sun[1] / 60_000) - Math.floor(sun[0] / 60_000));
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 

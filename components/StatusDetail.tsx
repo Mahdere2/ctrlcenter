@@ -36,6 +36,7 @@ import {
   reasonInPlainWords,
   DNS_PROBE_NAME,
   WAITING_WORDS,
+  uptimeWords,
 } from "@/lib/status";
 import type { StatusAppMeta } from "./StatusPage";
 
@@ -45,8 +46,6 @@ const POLL_MS = 30_000;
 // one app, at a resolution the row strips can't afford. The /status page's
 // cards stay lean on purpose — analytics land here instead of as more lines on
 // the rows (#137/#141 showed how fast the right column gets busy).
-
-const fmtPct = (u: number | null) => (u == null ? "—" : `${u.toFixed(1)}%`);
 
 // A completed duration ("1h 12m") from a length in ms — downDuration measured
 // from a synthetic start.
@@ -68,6 +67,7 @@ function LatencyChart({
   zoneTag: string;
   range: StatusRangeKey;
 }) {
+  const { timeFormat } = useLocalePrefs();
   const withMs = points.filter(
     (p): p is { at: string; ms: number } => p.ms != null
   );
@@ -88,8 +88,8 @@ function LatencyChart({
           key={`${p.at}-${i}`}
           title={
             p.ms == null
-              ? `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag)}: no samples`
-              : `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag)}: avg ${p.ms}ms`
+              ? `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag, undefined, timeFormat)}: no samples`
+              : `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag, undefined, timeFormat)}: avg ${p.ms}ms`
           }
           className={`min-w-0 flex-1 rounded-t-sm ${
             p.ms == null
@@ -125,6 +125,7 @@ function OutageRow({
   onSaveNote: (startMs: number, note: string) => Promise<boolean>;
 }) {
   const ongoing = outage.endMs === null;
+  const { timeFormat } = useLocalePrefs();
   const [editing, setEditing] = useState(false);
   const [failed, setFailed] = useState(false);
   const confirm = useConfirm();
@@ -132,7 +133,7 @@ function OutageRow({
   // approximate entries and the ongoing one have no stable identity yet, so
   // they get no affordance (a live incident is what announcements are for).
   const editable = isAdmin && outage.recorded === true;
-  const noteLabel = `incident note for the outage of ${instantLabel(outage.startMs, timeZone, zoneTag)}`;
+  const noteLabel = `incident note for the outage of ${instantLabel(outage.startMs, timeZone, zoneTag, timeFormat)}`;
 
   const beginEdit = () => {
     setFailed(false);
@@ -159,12 +160,12 @@ function OutageRow({
     <li className="space-y-1 py-2.5 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <span className="text-sm text-ink-80">
-          {instantLabel(outage.startMs, timeZone, ongoing ? zoneTag : "")}
+          {instantLabel(outage.startMs, timeZone, ongoing ? zoneTag : "", timeFormat)}
           {" – "}
           {ongoing ? (
             <span className="text-status-down">ongoing</span>
           ) : (
-            instantLabel(outage.endMs!, timeZone, zoneTag)
+            instantLabel(outage.endMs!, timeZone, zoneTag, timeFormat)
           )}
           {/* Hour-granular entries derived from old buckets say so instead of
               implying to-the-minute knowledge the data doesn't have. */}
@@ -248,7 +249,7 @@ export default function StatusDetail({
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const [range, setRange] = useState<StatusRangeKey>(defaultRange);
   // Times in the visitor's zone, named where it isn't the site's (#747).
-  const { timezone, zoneTag } = useLocalePrefs();
+  const { timezone, zoneTag, timeFormat } = useLocalePrefs();
 
   const load = useCallback(async (signal: AbortSignal) => {
     try {
@@ -303,7 +304,7 @@ export default function StatusDetail({
   const outageStart =
     live && isOutage(live) && detail?.downSince != null ? detail.downSince : null;
   const dur = outageStart != null ? downDuration(outageStart, now) : null;
-  const since = outageStart != null ? instantLabel(outageStart, timezone, zoneTag) : null;
+  const since = outageStart != null ? instantLabel(outageStart, timezone, zoneTag, timeFormat) : null;
   // The live state in words. A push app nothing has pinged yet has no
   // reading (#766): once the statuses have come, it's waiting for its first
   // check, as every page says (#873, #917). The household reads the rest in
@@ -401,13 +402,13 @@ export default function StatusDetail({
           return (
             <div key={r.key} className="glass-card px-4 py-3">
               <p className="text-xs text-ink-45">{r.label}</p>
-              <p className="text-lg font-semibold tabular-nums">{fmtPct(pct)}</p>
+              <p className="text-lg font-semibold tabular-nums">{uptimeWords(pct)}</p>
               <p className="text-xs text-ink-45 tabular-nums">
                 {lat ? `avg ${lat.avg}\u00a0ms · max ${lat.max}\u00a0ms` : " "}
               </p>
               {since != null && (
                 <p className="text-xs text-ink-45">
-                  since {formatSince(since, timezone, r.key, zoneTag)}
+                  since {formatSince(since, timezone, r.key, zoneTag, timeFormat)}
                 </p>
               )}
             </div>

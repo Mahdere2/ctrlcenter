@@ -193,7 +193,7 @@ export async function checkWidgetAlerts(): Promise<void> {
       ];
     }),
     Date.now(),
-    { title: settings.title, timeZone: settings.timezone }
+    { title: settings.title, timeZone: settings.timezone, timeFormat: settings.timeFormat }
   );
 }
 

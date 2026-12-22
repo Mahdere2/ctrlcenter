@@ -1095,6 +1095,6 @@ export async function checkIntegrationAlerts(
       ];
     }),
     now,
-    { title: config.settings.title, timeZone: config.settings.timezone }
+    { title: config.settings.title, timeZone: config.settings.timezone, timeFormat: config.settings.timeFormat }
   );
 }

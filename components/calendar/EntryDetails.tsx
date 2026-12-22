@@ -17,7 +17,7 @@ import { SourceDot, useCalendar } from "./parts";
 // goes back to what opened it.
 export default function EntryDetails({ entry, onClose }: { entry: CalendarEntry; onClose: () => void }) {
   const { sources, timezone } = useCalendar();
-  const { zoneTag } = useLocalePrefs();
+  const { zoneTag, timeFormat } = useLocalePrefs();
   const trap = useFocusTrap<HTMLDivElement>(true);
   const titleId = useId();
   const source = sources.get(entry.source);
@@ -32,7 +32,7 @@ export default function EntryDetails({ entry, onClose }: { entry: CalendarEntry;
 
   // A time is told in the reader's zone, named where it isn't the site's
   // (#747); a date is the same date everywhere.
-  const when = entry.allDay ? entryWhen(entry, timezone) : withZone(entryWhen(entry, timezone), zoneTag ? `(${zoneTag} time)` : "");
+  const when = entry.allDay ? entryWhen(entry, timezone, timeFormat) : withZone(entryWhen(entry, timezone, timeFormat), zoneTag ? `(${zoneTag} time)` : "");
   const row = "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 text-sm";
   const term = "text-ink-55";
 

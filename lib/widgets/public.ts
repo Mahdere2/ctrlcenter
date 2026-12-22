@@ -21,17 +21,21 @@ type ContentKey<T extends WidgetInstanceType> = Exclude<keyof InstanceOf<T>, "id
 
 export const PUBLIC_FIELDS = {
   greeting: [],
-  headerCard: ["showClock"],
-  clock: [],
+  headerCard: ["showClock", "seconds"],
+  clock: ["seconds"],
   weather: ["show", "hours", "days"],
-  status: [],
+  // The answers come from data.sky; the site's coordinates stay there.
+  sky: ["title", "parts"],
+  // Which apps come from data.statusApps: its filter can name one the
+  // visitor can't see (#1227).
+  status: ["title", "view", "range"],
   // Rendered on the server (data.nodes); the address and credentials stay there.
   calendar: [],
   notes: ["title", "content"],
   // Rendered on the server (data.nodes); the URLs stay there.
   feed: [],
   countdown: ["title", "items"],
-  worldClocks: ["title", "items"],
+  worldClocks: ["title", "items", "seconds"],
   // The numbers come from data.systemStats, each disk by its label only.
   systemStats: ["title"],
   // The tile comes from data.integrationTiles.

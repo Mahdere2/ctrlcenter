@@ -87,8 +87,8 @@ export function AdminPortal() {
           <A href="/admin/general">General</A> holds what is the
           site&apos;s as a whole, a card each: the <strong>Site</strong>{" "}
           (its name and icon in the browser&apos;s tab, the address
-          CtrlCenter is opened at, and the time zone its clocks and
-          schedules keep); the <strong>Weather</strong>&apos;s place and
+          CtrlCenter is opened at, the time zone its clocks and schedules
+          keep, and whether its times read 9:00 PM or 21:00); the <strong>Weather</strong>&apos;s place and
           units, which a visitor starts from until they set their own; the{" "}
           <strong>Calendar page</strong>&apos;s holidays, in{" "}
           <A href="/help/calendar-feeds#the-calendar-page">The calendar page</A>; the{" "}
@@ -395,9 +395,10 @@ export function Boards() {
           bar or bottom bar and no editing. The pointer hides while it
           rests, the screen is kept awake where the browser allows it,
           what the server drew (a calendar, a feed) is drawn again every
-          minute, as on any open board, and the page reloads itself after CtrlCenter is upgraded
+          minute, as on any open board (every ten as{" "}
+          <strong>Ambient</strong>, a change to its settings too), and the page reloads itself after CtrlCenter is upgraded
           or restarted. Against burn-in, the layout drifts a few pixels now
-          and then, and the screen dims from 22:00 to 07:00, saying{" "}
+          and then, and the screen dims from 10 PM to 7 AM, saying{" "}
           <em>Dimmed for the night</em> at the top, with its paler text
           made stronger so it still reads.
         </P>
@@ -452,7 +453,9 @@ export function Boards() {
           <li>
             <strong>The rest as panels</strong>: a feed&apos;s headlines,
             large, each with its feed&apos;s name and its age; a card of
-            the Media page&apos;s, its titles large, each with when;{" "}
+            the Media page&apos;s, its titles large, each with when; the
+            sun, the moon and the next holidays, the holidays left to the
+            week and Coming up where a calendar on the board shows them;{" "}
             <strong>Coming up</strong>, the board&apos;s countdowns and its
             calendars past this week, episodes aside; a notes card; and its integration
             tiles, API cards and system stats together as large numbers with
@@ -628,13 +631,19 @@ export function Boards() {
             <strong>Resize.</strong> Drag a card&apos;s right edge to set its{" "}
             <strong>width</strong> in columns (the columns show while you
             drag), its bottom edge to set its <strong>height</strong>, or any
-            corner for both. Heights snap to 20px steps, and back to
-            automatic when you drag near the content&apos;s own height. The
-            steppers do the same in exact steps,
-            and so do <Kbd>Shift</Kbd>+arrow keys on a selected card, as if
-            moving its right and bottom edges: <Kbd>Shift</Kbd>+
-            <Kbd>→</Kbd> wider, <Kbd>Shift</Kbd>+<Kbd>↓</Kbd> taller.
-            A <strong>Fill</strong> button widens a card to close the gap
+            corner for both; <Kbd>Esc</Kbd> while you drag puts it back.
+            Heights snap to 20px steps, to end level with a card beside it
+            (a line shows it), and back to automatic when you drag near the
+            content&apos;s own height. A height is a number, so if the card
+            beside it changes its own later, set it level again. In the
+            toolbar, <strong>¼</strong>, <strong>⅓</strong>,{" "}
+            <strong>½</strong>, <strong>⅔</strong> and <strong>Full</strong>{" "}
+            set the width in one press (on a screen wide enough for cards
+            side by side), and the steppers beside them go a step at a
+            time. So do <Kbd>Shift</Kbd>+arrow keys on a selected card, as
+            if moving its right and bottom edges: <Kbd>Shift</Kbd>+
+            <Kbd>→</Kbd> wider, <Kbd>Shift</Kbd>+<Kbd>↓</Kbd> taller. A{" "}
+            <strong>Fill row</strong> button widens a card to close the gap
             when it doesn&apos;t reach the end of its row.
           </li>
           <li>
@@ -642,7 +651,9 @@ export function Boards() {
             content gives it presence — the greeting and header card center
             in it, restoring the classic header — while a shorter height
             keeps the heading in place and scrolls the content inside the
-            card or the app grid.
+            card or the app grid. A phone keeps the height of a card that
+            scrolls; one like the greeting is as tall there as what&apos;s
+            in it, so the editor offers it no height.
           </li>
           <li>
             <strong>The More menu</strong> in a card&apos;s toolbar adds{" "}

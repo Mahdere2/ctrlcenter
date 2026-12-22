@@ -70,10 +70,12 @@ const data = {
     countdown: { ...newInstance("countdown", "countdown"), items: [{ label: "Launch", date: "2099-01-01" }] },
     worldClocks: { ...newInstance("worldClocks", "worldClocks"), items: [{ label: "UTC", timeZone: "UTC" }] },
     systemStats: newInstance("systemStats", "systemStats"),
+    sky: newInstance("sky", "sky"),
     favorites: newInstance("favorites", "favorites"),
     apps: newInstance("apps", "apps"),
     bookmarks: newInstance("bookmarks", "bookmarks"),
   },
+  statusApps: {},
   labels: {},
   nodes: {
     calendar: <CalendarWidget entries={[]} now={Date.UTC(2026, 9, 11)} enabled />,
@@ -88,6 +90,7 @@ const data = {
   integrationTiles: {},
   apiViews: {},
   initialNow: "2026-10-11T06:00:00.000Z",
+  sky: { place: "", placeZone: "UTC", southern: false, sun: { "2026-10-11": "up" }, moon: {}, moons: [], holidays: [] },
   weatherEnabled: true,
   initialForecast: { current: { temperature: 50, humidity: 60, code: 3, isDay: true, feelsLike: 45 }, hourly: [], daily: [], utcOffsetSeconds: 0 },
 } as unknown as HomeData;

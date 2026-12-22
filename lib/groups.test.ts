@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { allTags, appMatches, findGroupByName, groupBookmarks, groupName, groupUsage, remapWidgetGroups, widgetGroupFilter } from "./groups";
+import { allTags, appMatches, findGroupByName, groupBookmarks, groupName, groupUsage, remapWidgetGroups, statusMatches, widgetGroupFilter } from "./groups";
 import { appItemSchema, boardApps, bookmarkItemSchema, newInstance } from "./schema";
 
 // Groups and filters (#299).
@@ -60,6 +60,21 @@ describe("appMatches", () => {
   });
 });
 
+// #1227: a status card's filter.
+describe("statusMatches", () => {
+  const any = { group: "", tag: "", apps: [] as string[] };
+  it("goes by group and tag, or by the apps picked alone", () => {
+    const a = app({ id: "plex", group: "media", tags: ["Video"] });
+    expect(statusMatches(a, any)).toBe(true);
+    expect(statusMatches(a, { ...any, group: "media", tag: "video" })).toBe(true);
+    expect(statusMatches(a, { ...any, group: "media", tag: "audio" })).toBe(false);
+    expect(statusMatches(a, { ...any, apps: ["nas"] })).toBe(false);
+    expect(statusMatches(a, { group: "dev", tag: "", apps: ["plex"] })).toBe(true);
+    // A check alone is on the Status page, so it's on a card about status.
+    expect(statusMatches(app({ group: "media", onBoards: false }), { ...any, group: "media" })).toBe(true);
+  });
+});
+
 describe("tags and usage", () => {
   it("lists tags once, first-seen", () => {
     expect(allTags([app({ tags: ["b", "A"] }), app({ tags: ["a", "c"] })])).toEqual(["b", "A", "c"]);
@@ -74,6 +89,13 @@ describe("tags and usage", () => {
 });
 
 describe("widget filters as uses, and a merge's remap (#398)", () => {
+  // #1227: merging Media into Streaming left the card about no app.
+  it("counts and moves a status card's group too", () => {
+    const card = { ...newInstance("status", "s"), filter: { group: "media", tag: "", apps: [] } };
+    expect(groupUsage([], [], [card]).get("media")?.widgets).toBe(1);
+    expect(remapWidgetGroups([card], { media: "streaming" }).map(widgetGroupFilter)).toEqual(["streaming"]);
+  });
+
   it("counts the apps and bookmarks widgets filtered to a group", () => {
     const apps = [{ group: "media" }];
     const widgets = [

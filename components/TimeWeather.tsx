@@ -14,30 +14,36 @@ export default function TimeWeather({
   initialDate,
   weatherEnabled,
   showClock = true,
+  seconds = true,
   initial,
   centered = false,
 }: {
   initialDate: string;
   weatherEnabled: boolean;
   showClock?: boolean;
+  // Whether the clock counts them (#1225).
+  seconds?: boolean;
   initial: CurrentWeather | null;
   // In the header card (#1027): the row spans the card, its hover with it,
   // and past 36rem its figures keep to the middle 33rem.
   centered?: boolean;
 }) {
-  const { timezone } = useLocalePrefs();
+  const { timezone, timeFormat } = useLocalePrefs();
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
     if (!showClock) return; // no clock to tick when it's hidden
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
-      setNow(new Date());
+      // With no seconds to show, drawn again only on a new minute. Still
+      // looked at each second, so a tablet that slept is right on waking.
+      const at = new Date();
+      setNow((shown) => (!seconds && shown && Math.floor(shown.getTime() / 60_000) === Math.floor(at.getTime() / 60_000) ? shown : at));
       timer = setTimeout(tick, 1000);
     };
     timer = setTimeout(tick, 0);
     return () => clearTimeout(timer);
-  }, [showClock]);
+  }, [showClock, seconds]);
 
   const { weather: read, waiting, location, units } = useLiveWeather(initial, weatherEnabled);
   // Their own place's on its way: its room, with the figures left unseen.
@@ -45,7 +51,7 @@ export default function TimeWeather({
   // Before the clock's first tick, a space that keeps the line's height, so
   // the card is its full height from the first paint and the board's
   // layout doesn't move under it (#957).
-  const time = now ? timeString(now, timezone) : "\u00a0";
+  const time = now ? timeString(now, timezone, timeFormat, seconds) : "\u00a0";
   const date = now ? shortDate(now, timezone) : initialDate;
   const showWeather = weatherEnabled && weather;
   // The weather's place, whole, as it was picked ("Chicago, Illinois, US"),

@@ -5,6 +5,7 @@
 // (components/site-pages/ReadingPage.tsx) reads the feeds.
 import { dayKeyAt } from "./calendar";
 import { addDays, clock, formatDay } from "./calendar-page";
+import type { TimeFormat } from "./datetime";
 import type { Feed } from "./feed";
 
 // How many stories each feed widget gives the page. A feed is parsed and
@@ -288,20 +289,20 @@ export function dayHeading(day: string, today: string): { name: string; date: st
 // A story's time under its day's heading: "9:14 AM". One with no date says
 // so, and one dated ahead says when: "Dated Dec 25", or "Dated 9:40 PM"
 // later today.
-export function storyTime(item: Pick<ReadingItem, "at" | "ahead">, now: number, timeZone: string): string {
-  if (item.at !== null) return clock(item.at, timeZone);
+export function storyTime(item: Pick<ReadingItem, "at" | "ahead">, now: number, timeZone: string, format: TimeFormat = "12h"): string {
+  if (item.at !== null) return clock(item.at, timeZone, format);
   if (item.ahead === undefined) return "No date";
   const day = dayKeyAt(item.ahead, timeZone);
-  return `Dated ${day === dayKeyAt(now, timeZone) ? clock(item.ahead, timeZone) : formatDay(day, { month: "short", day: "numeric", ...(day.slice(0, 4) === dayKeyAt(now, timeZone).slice(0, 4) ? {} : { year: "numeric" }) })}`;
+  return `Dated ${day === dayKeyAt(now, timeZone) ? clock(item.ahead, timeZone, format) : formatDay(day, { month: "short", day: "numeric", ...(day.slice(0, 4) === dayKeyAt(now, timeZone).slice(0, 4) ? {} : { year: "numeric" }) })}`;
 }
 
 // A moment by its day and time, mid-sentence: "today at 9:14 AM",
 // "yesterday at 6:12 PM", "on Friday at 6:12 PM" within the week, else "on
 // December 3" (with its year once it isn't this one).
-export function dayAndTime(ms: number, now: number, timeZone: string): string {
+export function dayAndTime(ms: number, now: number, timeZone: string, format: TimeFormat = "12h"): string {
   const day = dayKeyAt(ms, timeZone);
   const today = dayKeyAt(now, timeZone);
-  const at = `at ${clock(ms, timeZone)}`;
+  const at = `at ${clock(ms, timeZone, format)}`;
   if (day === today) return `today ${at}`;
   if (day === addDays(today, -1)) return `yesterday ${at}`;
   if (day > addDays(today, -7) && day < today) return `on ${formatDay(day, { weekday: "long" })} ${at}`;
@@ -310,8 +311,8 @@ export function dayAndTime(ms: number, now: number, timeZone: string): string {
 
 // A lead story's time, standing alone: "Today, 9:14 AM", "Yesterday,
 // 6:12 PM", "Friday, 6:12 PM", "December 3".
-export function leadTime(ms: number, now: number, timeZone: string): string {
-  const words = dayAndTime(ms, now, timeZone).replace(/^on /, "").replace(" at ", ", ");
+export function leadTime(ms: number, now: number, timeZone: string, format: TimeFormat = "12h"): string {
+  const words = dayAndTime(ms, now, timeZone, format).replace(/^on /, "").replace(" at ", ", ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
@@ -453,11 +454,11 @@ export function lookAgain(before: ReadingLook | null, keys: readonly string[], n
 
 // When the reader last looked, mid-sentence: "a moment ago", "12 minutes
 // ago", then by its day and time as `dayAndTime` says them.
-export function lastLooked(since: number, now: number, timeZone: string): string {
+export function lastLooked(since: number, now: number, timeZone: string, format: TimeFormat = "12h"): string {
   const minutes = Math.floor((now - since) / 60_000);
   if (minutes < 2) return "a moment ago";
   if (minutes < 60) return `${minutes} minutes ago`;
-  return dayAndTime(since, now, timeZone);
+  return dayAndTime(since, now, timeZone, format);
 }
 
 // What the page says up top (#1147): what's new since the reader last
@@ -469,18 +470,19 @@ export function lastLooked(since: number, now: number, timeZone: string): string
 export function whatsNew(
   { stories, unread, arrived, fresh, feeds, since, latest }: { stories: number; unread: number; arrived: number; fresh: number; feeds: number; since: number | null; latest: number | null },
   now: number,
-  timeZone: string
+  timeZone: string,
+  format: TimeFormat = "12h"
 ): { headline: string; detail: string } {
   const read = stories === 0 ? "" : unread === 0 ? "All read." : unread === stories ? "" : `${unread} of ${stories} unread.`;
   if (since !== null) {
     return {
       headline: fresh > 0 ? `${fresh} new since you last looked` : arrived > 0 ? "You've read everything new" : "Nothing new since you last looked",
-      detail: [`That was ${lastLooked(since, now, timeZone)}.`, read].filter(Boolean).join(" "),
+      detail: [`That was ${lastLooked(since, now, timeZone, format)}.`, read].filter(Boolean).join(" "),
     };
   }
   return {
     // Stories that came while a first visit lasted.
     headline: fresh > 0 ? `${fresh} new since you first looked` : `${stories === 1 ? "1 story" : `${stories} stories`}${feeds > 1 ? ` from ${feeds} feeds` : ""}`,
-    detail: [latest !== null ? `The latest is from ${dayAndTime(latest, now, timeZone)}.` : "", read].filter(Boolean).join(" "),
+    detail: [latest !== null ? `The latest is from ${dayAndTime(latest, now, timeZone, format)}.` : "", read].filter(Boolean).join(" "),
   };
 }

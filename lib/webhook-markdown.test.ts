@@ -10,7 +10,7 @@ import {
 import { sampleNotification } from "./notification-samples";
 import type { NotificationContext, WebhookNotification, WebhookReport } from "./webhooks";
 
-const ctx: NotificationContext = { at: Date.UTC(2026, 9, 10, 18, 42), timeZone: "UTC", siteTitle: "Lab" };
+const ctx: NotificationContext = { at: Date.UTC(2026, 9, 10, 18, 42), timeZone: "UTC", timeFormat: "12h", siteTitle: "Lab" };
 const size = (s: string) => Array.from(s).length;
 
 const report = (over: Partial<WebhookReport> = {}): WebhookNotification => ({

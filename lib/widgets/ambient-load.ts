@@ -19,11 +19,13 @@ import { getCalendarAuth, getSiteConfig } from "../config";
 import { WIDGET_LABELS } from "../layout";
 import { readMediaCard, type MediaRow } from "../media";
 import { isMediaCard, mediaCardAudiences, mediaCardShownTo, type MediaCardType } from "../media-access";
-import { RELEASE_WORDS, cardDetail, isRelease, type CalendarEntry } from "../calendar-page";
-import { readCalendarExtras } from "../calendar-page-load";
+import { RELEASE_WORDS, addDays, cardDetail, isRelease, type CalendarEntry } from "../calendar-page";
+import { EXTRAS_AHEAD_DAYS, readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds } from "../feed";
+import { skyShown, skyTitle } from "../sky";
+import { readSky } from "../sky-load";
 import { fetchForecast } from "../weather";
-import { DAY_MS } from "../calendar";
+import { DAY_MS, dayKeyAt } from "../calendar";
 import { isCalendarDate, isValidTimeZone, zoneName } from "../datetime";
 import { appMatches } from "../groups";
 import { globalSingleton } from "../singleton";
@@ -44,7 +46,7 @@ import {
 } from "../ambient";
 import type { LayoutWidget } from "../layout";
 import { CALENDAR_EXTRAS, boardApps, feedUrls, monitoredApps, type AppItem, type InstanceOf, type Settings, type WidgetInstance } from "../schema";
-import { loadApiViews, loadIntegrationTiles, loadSystemStats } from "./load";
+import { loadApiViews, loadIntegrationTiles, loadSystemStats, statusAppsOf } from "./load";
 
 // How far ahead the calendars are read: this week, and what's coming up past
 // it.
@@ -211,6 +213,9 @@ export async function loadAmbient({
   const of = <T extends WidgetInstance["type"]>(type: T, ids: string[]): InstanceOf<T>[] =>
     ids.map((id) => byId.get(id)).filter((w): w is InstanceOf<T> => w?.type === type);
   const weather = parts.weather && settings.weather.enabled;
+  // The clock of the site's place, for its sun's times (#1229), is the
+  // forecast's; holidays alone don't need it.
+  const skies = of("sky", widgets.flatMap((row) => (row.hidden ? [] : [row.id])));
 
   // A calendar or a feed on the board with no address yet is none.
   const calendars = of("calendar", parts.calendars).filter((c) => c.url.trim() !== "");
@@ -244,7 +249,7 @@ export async function loadAmbient({
   const kinds = CALENDAR_EXTRAS.filter((k) => calendars.some((c) => c.sources.includes(k)));
   const [forecastRead, calendarReads, feedReads, numberReads, media, extras] = await Promise.all([
     // The same forecast the weather page reads, so the two share its cache.
-    weather ? inTime(`forecast|${latitude}|${longitude}|${units}`, () => fetchForecast(latitude, longitude, units), deadlineMs) : null,
+    weather || (settings.weather.enabled && skies.some((s) => s.parts.some((p) => p !== "holidays"))) ? inTime(`forecast|${latitude}|${longitude}|${units}`, () => fetchForecast(latitude, longitude, units), deadlineMs) : null,
     Promise.all(
       calendars.map((cal) =>
         inTime(
@@ -363,6 +368,15 @@ export async function loadAmbient({
         })),
         ...(unread ? { unread: true } : {}),
       });
+    } else if (w.type === "sky") {
+      const sky = readSky(settings, t, forecast?.timeZone);
+      // Its holidays aren't said twice: a calendar that shows them has them
+      // on the week and in Coming up, while the next is near enough for it.
+      const has = skyShown(sky, w.parts);
+      const today = dayKeyAt(t, sky.placeZone);
+      const said = kinds.includes("holidays") && sky.holidays.some((h) => h.date >= today && h.date <= addDays(today, EXTRAS_AHEAD_DAYS));
+      const shown = said && has.length > 1 ? has.filter((p) => p !== "holidays") : has;
+      if (shown.length > 0) panels.push({ kind: "sky", id: w.id, title: w.title.trim() || skyTitle(shown), parts: shown, sky });
     } else if (w.type === "notes") {
       if (w.content.trim() !== "") panels.push({ kind: "note", id: w.id, title: w.title.trim(), content: w.content });
     } else if (w.type === "calendar" || w.type === "countdown") {
@@ -388,16 +402,23 @@ export async function loadAmbient({
   const markable =
     parts.favorites && statusEnabled && monitoredApps(boardApps(apps)).some((a) => favoriteIds === null || favoriteIds.includes(a.id));
 
+  // The ring is about what the board's status cards are (#1227): the apps
+  // of any of them, or every one.
+  const checked = monitoredApps(apps);
+  const onCards = parts.statusCards && new Set(Object.values(statusAppsOf(of("status", parts.statusCards), apps)).flat());
+  const statusApps = onCards && onCards.size < checked.length ? checked.filter((a) => onCards.has(a.id)).map((a) => a.id) : null;
+
   return {
     now: t,
     weather,
-    initialForecast: forecast
+    initialForecast: forecast && weather
       ? {
           current: { temperature: forecast.current.temperature, humidity: forecast.current.humidity, code: forecast.current.code, isDay: forecast.current.isDay },
           daily: forecast.daily.map(({ date, code, max, min }) => ({ date, code, max, min })),
         }
       : null,
-    status: parts.status && statusEnabled,
+    status: parts.status && statusEnabled && statusApps?.length !== 0,
+    ...(statusApps ? { statusApps } : {}),
     events: read.length > 0 || events.length > 0 ? events : null,
     ...((read.length > 0 || events.length > 0) && (read.length < lists.length || extras.sources.some((s) => s.unread || s.late)) ? { eventsUnsure: true } : {}),
     // One that has never answered is still being read.

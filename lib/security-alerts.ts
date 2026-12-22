@@ -144,7 +144,7 @@ export function notifySecurityEvent(e: SecurityEvent): void {
       await sendNotification(
         settings.alerts,
         content,
-        { at: e.at, timeZone: settings.timezone, siteTitle: settings.title },
+        { at: e.at, timeZone: settings.timezone, timeFormat: settings.timeFormat, siteTitle: settings.title },
         (ch) => ch.onSecurity,
         "security"
       );

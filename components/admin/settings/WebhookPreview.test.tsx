@@ -23,6 +23,7 @@ const props = {
   alerts: channels,
   siteTitle: "Home",
   timeZone: "UTC",
+  timeFormat: "12h" as const,
   saving: false,
 };
 const srcdoc = () => screen.getByTitle(/^Email preview: /).getAttribute("srcdoc") ?? "";
@@ -30,6 +31,14 @@ const srcdoc = () => screen.getByTitle(/^Email preview: /).getAttribute("srcdoc"
 describe("WebhookPreview (#347)", () => {
   beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
   afterEach(() => vi.unstubAllGlobals());
+
+  it("writes its time by the site's clock, as what's sent does (#1225)", () => {
+    const { rerender } = render(<WebhookPreview {...props} />);
+    expect(srcdoc()).toMatch(/\d:\d\d [AP]M UTC/);
+    rerender(<WebhookPreview {...props} timeFormat="24h" />);
+    expect(srcdoc()).toMatch(/\d\d:\d\d UTC/);
+    expect(srcdoc()).not.toMatch(/\d [AP]M/);
+  });
 
   it("renders the season sample into a titled, fully sandboxed frame with its subject", () => {
     render(<WebhookPreview {...props} />);

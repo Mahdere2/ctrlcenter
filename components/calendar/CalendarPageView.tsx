@@ -53,7 +53,7 @@ const LATE_REDRAWS = 4;
 // screen on the month: until the page is up and knows which it's on, both
 // are laid out and the stylesheet shows one.
 export default function CalendarPageView({ data, admin }: { data: CalendarPageData; admin: boolean }) {
-  const { timezone, units } = useLocalePrefs();
+  const { timezone, timeFormat, units } = useLocalePrefs();
   const router = useRouter();
   const [memory, remember] = useCalendarMemory();
   const phone = usePhone();
@@ -115,8 +115,8 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   }, []);
   const hiding = data.sources.some((s) => hidden.has(s.id));
   const shared: CalendarShared = useMemo(
-    () => ({ data, sources, byDay, timezone, today, now, units, open, hiding }),
-    [data, sources, byDay, timezone, today, now, units, open, hiding]
+    () => ({ data, sources, byDay, timezone, timeFormat, today, now, units, open, hiding }),
+    [data, sources, byDay, timezone, timeFormat, today, now, units, open, hiding]
   );
 
   const chosen: CalendarViewId | null = memory.view ?? (phone === null ? null : phone ? "agenda" : "month");

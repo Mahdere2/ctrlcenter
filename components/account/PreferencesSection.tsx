@@ -6,7 +6,7 @@ import { ChipGroup } from "@/components/ChipGroup";
 import CitySearch from "@/components/admin/CitySearch";
 import { useConfirm } from "@/components/admin/Confirm";
 import { supportedTimezones } from "@/lib/prefs";
-import { greetingFor, hourIn, isValidTimeZone } from "@/lib/datetime";
+import { TIME_FORMATS, TIME_FORMAT_NAMES, greetingFor, hourIn, isValidTimeZone, timeOfDay } from "@/lib/datetime";
 import { buttonClasses } from "@/lib/buttons";
 import { placeLine } from "@/lib/weather";
 import { followAccountPrefs, keepOwnPrefsHere } from "@/lib/account-prefs-client";
@@ -31,7 +31,7 @@ export function takeSwitched(): "account" | "own" | null {
 const FIELD =
   "accent-focus w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none transition-colors sm:w-72";
 
-// Your preferences (#638): the greeting, time zone, units and weather
+// Your preferences (#638): the greeting, time zone, clock, units and weather
 // place, whether this browser follows the account or keeps its own (#1020),
 // and a way back to the site's defaults.
 export default function PreferencesSection({
@@ -63,6 +63,9 @@ export default function PreferencesSection({
     greetingName,
     accountName,
     setTimezone,
+    chosenTimeFormat,
+    siteTimeFormat,
+    setTimeFormat,
     setUnits,
     setGreetingName,
     useMyLocation,
@@ -221,6 +224,17 @@ export default function PreferencesSection({
           ))}
         </datalist>
       </Row>
+      {/* The site's is a choice of its own, so there's a way back to it. */}
+      <Row label="Clock" hint={chosenTimeFormat ? "Yours, whatever the site has." : `The site has it as ${timeOfDay(21, 0, siteTimeFormat)}.`}>
+        <ChipGroup
+          label="Clock"
+          size="md"
+          fit
+          options={[{ value: "" as const, label: "As the site" }, ...TIME_FORMATS.map((f) => ({ value: f, label: TIME_FORMAT_NAMES[f] }))]}
+          value={chosenTimeFormat}
+          onChange={setTimeFormat}
+        />
+      </Row>
       {weatherEnabled && (
         <>
           <Row label="Units">
@@ -303,7 +317,7 @@ export default function PreferencesSection({
               await confirm({
                 title: "Reset all settings?",
                 message:
-                  `Clears your greeting, time zone, units, weather location, mode, and any theme changes, including one not saved as a theme, ${
+                  `Clears your greeting, time zone, clock, units, weather location, mode, and any theme changes, including one not saved as a theme, ${
                     !signedIn || ownHere ? "in this browser only" : "on every device you sign in on"
                   }. Your saved themes and favorites are kept.`,
                 confirmLabel: "Reset everything",

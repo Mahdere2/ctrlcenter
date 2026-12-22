@@ -58,6 +58,8 @@ const PUBLIC_ROUTES = [
   "app/api/status/route.ts",
   "app/api/status/history/route.ts",
   "app/api/status/history/[id]/route.ts",
+  // A part of the history above, for a board's status card (#1227).
+  "app/api/status/uptime/route.ts",
   // Status badges (#295): readPublicConfig decides visibility per caller.
   "app/api/status/badge/[id]/route.ts",
   // A feed story's picture on the reading page (#841): readPublicConfig

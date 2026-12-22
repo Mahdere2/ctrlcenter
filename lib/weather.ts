@@ -2,6 +2,7 @@
 // (to render the admin-default location into the initial HTML) and client-side
 // (to re-fetch when a visitor's detected/overridden location differs).
 import { log, hostOf, errorReason } from "./log";
+import { timeOfDay, type TimeFormat } from "./datetime";
 import { fetchWithTimeout } from "./fetch-body";
 
 export type Units = "imperial" | "metric";
@@ -355,22 +356,20 @@ export function uvLabel(uv: number): string {
   return "Extreme";
 }
 
-// Format an Open-Meteo local time string ("YYYY-MM-DDTHH:MM") as a 12-hour clock
-// (e.g. "6:42 AM"), reading the digits directly so the location's own timezone is
+// Format an Open-Meteo local time string ("YYYY-MM-DDTHH:MM") as a time of day
+// ("6:42 AM", "06:42"), reading the digits directly so the location's own timezone is
 // preserved rather than reinterpreted in the browser's zone.
-export function formatClock(iso: string): string {
+export function formatClock(iso: string, format: TimeFormat = "12h"): string {
   const m = /T(\d{2}):(\d{2})/.exec(iso);
   if (!m) return "—";
-  const hh = Number(m[1]);
-  const h12 = hh % 12 || 12;
-  return `${h12}:${m[2]} ${hh < 12 ? "AM" : "PM"}`;
+  return timeOfDay(Number(m[1]), Number(m[2]), format);
 }
 
-// An hour of the forecast as a short label ("6 AM"), read from its string
+// An hour of the forecast as a short label ("6 AM", "06:00"), read from its string
 // for the same reason.
-export function hourLabel(iso: string): string {
+export function hourLabel(iso: string, format: TimeFormat = "12h"): string {
   const hh = Number(iso.slice(11, 13));
-  return `${hh % 12 || 12} ${hh < 12 ? "AM" : "PM"}`;
+  return format === "24h" ? timeOfDay(hh, 0, format) : `${hh % 12 || 12} ${hh < 12 ? "AM" : "PM"}`;
 }
 
 // Short text label for a weather code (for the forecast page and the card).

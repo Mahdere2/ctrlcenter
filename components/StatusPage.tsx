@@ -35,6 +35,7 @@ import {
   type LatencyWindows,
   inPlainWords,
   WAITING_WORDS,
+  uptimeWords,
 } from "@/lib/status";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { activeIncidents } from "@/lib/status-announcements";
@@ -75,7 +76,7 @@ export default function StatusPage({
   // Render timeline times in the visitor's effective time zone, like the rest of
   // the app (the header clock, greeting), rather than UTC, and name it where
   // it isn't the site's (#747).
-  const { timezone, zoneTag } = useLocalePrefs();
+  const { timezone, zoneTag, timeFormat } = useLocalePrefs();
 
   const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
@@ -128,7 +129,8 @@ export default function StatusPage({
     downSince(downApps.map((a) => ({ name: a.name, downSince: statuses.get(a.id)?.downSince }))),
     now,
     timezone,
-    zoneTag
+    zoneTag,
+    timeFormat
   );
   // An incident in force is the headline while nothing shown is down (#767).
   const incidents = activeIncidents(announcements, now);
@@ -142,7 +144,6 @@ export default function StatusPage({
     }),
     incidents
   );
-  const fmtPct = (u: number | null) => (u == null ? "—" : `${u.toFixed(1)}%`);
   const rangeLabel = STATUS_RANGES.find((r) => r.key === range)!.label;
   // The selected range's window length, used to judge whether an app's history
   // reaches back far enough to actually back its uptime % (see coverageSince
@@ -267,7 +268,7 @@ export default function StatusPage({
                           renders only when the range has a sample, so a range
                           with no latency data shows nothing (not a dash). */}
                       <p className="flex flex-col items-end tabular-nums lg:flex-row lg:items-baseline lg:justify-end lg:gap-x-1">
-                        <span className="font-semibold">{fmtPct(uptime)}</span>
+                        <span className="font-semibold">{uptimeWords(uptime)}</span>
                         {latency ? (
                           <span className="text-xs whitespace-nowrap text-ink-45 lg:w-[5.75rem] lg:text-left">
                             <span className="max-lg:hidden">· </span>avg {latency.avg} ms
@@ -285,7 +286,7 @@ export default function StatusPage({
                           tooltips are exactly the mouse-only channel #116 retired. */}
                       {coverageSince != null && (
                         <p className="text-xs text-ink-45">
-                          since {formatSince(coverageSince, timezone, range, zoneTag)}
+                          since {formatSince(coverageSince, timezone, range, zoneTag, timeFormat)}
                         </p>
                       )}
                     </>
@@ -313,7 +314,7 @@ export default function StatusPage({
                           // duration yet, so it's just "Down".
                           title={
                             outageStart != null
-                              ? `down since ${instantLabel(outageStart, timezone, zoneTag)}`
+                              ? `down since ${instantLabel(outageStart, timezone, zoneTag, timeFormat)}`
                               : undefined
                           }
                           className="text-xs text-status-down"
@@ -522,7 +523,7 @@ function PhoneList({
                       </span>
                     </span>
                     <span className="w-14 shrink-0 text-right text-sm font-semibold tabular-nums text-ink-90">
-                      {uptime == null ? "—" : `${uptime.toFixed(1)}%`}
+                      {uptimeWords(uptime)}
                     </span>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="-mr-1 shrink-0 text-ink-40">
                       <path d="M9 18l6-6-6-6" />

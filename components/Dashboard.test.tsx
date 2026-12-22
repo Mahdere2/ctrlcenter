@@ -36,6 +36,7 @@ const DATA = {
   initialNow: "2026-12-14T12:00:00Z",
   weatherEnabled: false,
   statusEnabled: false,
+  statusApps: {},
   instances: { "notes-1": { type: "notes", title: "House rules", content: "Be kind." } },
   labels: { "notes-1": "House rules" },
   names: { "notes-1": "House rules" },

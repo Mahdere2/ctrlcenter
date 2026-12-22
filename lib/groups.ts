@@ -59,14 +59,24 @@ export function groupBookmarks(
 export function appMatches(app: AppItem, filter: InstanceOf<"apps">["filter"]): boolean {
   // A check alone (#662) is on no card.
   if (app.onBoards === false) return false;
-  if (filter.group && app.group !== filter.group) return false;
-  if (filter.tag) {
-    const tag = filter.tag.toLowerCase();
-    if (!app.tags.some((t) => t.toLowerCase() === tag)) return false;
-  }
+  if (!inGroupAndTag(app, filter)) return false;
   if (filter.private === "hide" && app.private) return false;
   if (filter.private === "only" && !app.private) return false;
   return true;
+}
+
+type Sorted = Pick<AppItem, "group" | "tags">;
+function inGroupAndTag(app: Sorted, filter: { group: string; tag: string }): boolean {
+  if (filter.group && app.group !== filter.group) return false;
+  if (!filter.tag) return true;
+  const tag = filter.tag.toLowerCase();
+  return app.tags.some((t) => t.toLowerCase() === tag);
+}
+
+// Whether a status card (#1227) is about this app: the ones picked, else its
+// group's and tag's. A check alone counts, as on the Status page.
+export function statusMatches(app: Sorted & Pick<AppItem, "id">, filter: InstanceOf<"status">["filter"]): boolean {
+  return filter.apps.length > 0 ? filter.apps.includes(app.id) : inGroupAndTag(app, filter);
 }
 
 // Every tag in use, in first-seen order (case-insensitive), for pickers.
@@ -86,7 +96,7 @@ export function allTags(apps: readonly Pick<AppItem, "tags">[]): string[] {
 export function groupUsage(
   apps: readonly Pick<AppItem, "group">[],
   bookmarks: readonly Pick<BookmarkItem, "group">[],
-  // The apps and bookmarks widgets filtered to a group count as a use too
+  // The widgets filtered to a group count as a use too
   // (#398): deleting the group would leave such a widget empty for good.
   widgets: readonly WidgetInstance[] = []
 ): Map<string, { apps: number; bookmarks: number; widgets: number }> {
@@ -103,10 +113,14 @@ export function groupUsage(
   return out;
 }
 
-// The group an apps or bookmarks widget is filtered to, "" for none or for
-// any other widget.
+// The widgets that can be kept to a group: apps, bookmarks and status cards.
+type Grouped = InstanceOf<"apps"> | InstanceOf<"bookmarks"> | InstanceOf<"status">;
+export const takesGroup = (w: WidgetInstance): w is Grouped => w.type === "apps" || w.type === "bookmarks" || w.type === "status";
+
+// The group such a widget is filtered to, "" for none or for any other
+// widget.
 export function widgetGroupFilter(w: WidgetInstance): string {
-  return (w.type === "apps" || w.type === "bookmarks") && w.filter.group ? w.filter.group : "";
+  return takesGroup(w) ? w.filter.group : "";
 }
 
 // The widgets with their group filters moved as a merge moved them (#398):
@@ -116,7 +130,7 @@ export function remapWidgetGroups(widgets: WidgetInstance[], merged: Record<stri
   return widgets.map((w) => {
     const from = widgetGroupFilter(w);
     const to = merged[from];
-    if (!to || !(w.type === "apps" || w.type === "bookmarks")) return w;
+    if (!to || !takesGroup(w)) return w;
     return { ...w, filter: { ...w.filter, group: to } } as WidgetInstance;
   });
 }

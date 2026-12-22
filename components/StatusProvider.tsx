@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { downSince, inPlainWords, isOutage, statusSummary, wordsText, type AppStatus, type StatusResponse } from "@/lib/status";
+import { downSince, inPlainWords, isOutage, statusSummary, waitingWords, wordsText, type AppStatus, type StatusResponse } from "@/lib/status";
 import { activeIncidents } from "@/lib/status-announcements";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { useNow } from "./useNow";
@@ -32,6 +32,22 @@ export function useActiveIncidents(): string[] {
 
 export const POLL_MS = 60_000;
 export const ANSWER_MS = 20_000;
+
+// A signal for one asking in a poll, which gives up once ANSWER_MS is past
+// as well as when the poll's own does; `done` once it's over.
+export function answerWithin(signal: AbortSignal): { own: AbortSignal; done: () => void } {
+  const own = new AbortController();
+  const stop = () => own.abort();
+  signal.addEventListener("abort", stop);
+  const timer = setTimeout(stop, ANSWER_MS);
+  return {
+    own: own.signal,
+    done: () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+    },
+  };
+}
 
 // How the asking goes (#819's second try-out: the wall's ring said nothing
 // while /api/status couldn't be read, and kept saying what it last heard
@@ -66,26 +82,22 @@ export function StatusProvider({
     // isn't a failure, so before the first answer the wall said it was
     // checking for good). Let go by the next ask, or the page going, it
     // says nothing.
-    const own = new AbortController();
-    const stop = () => own.abort();
-    signal.addEventListener("abort", stop);
-    const timer = setTimeout(stop, ANSWER_MS);
+    const { own, done } = answerWithin(signal);
     const failed = () => {
       if (!signal.aborted) setHealth((h) => (h.failing ? h : { ...h, failing: true }));
     };
     try {
-      const res = await fetch("/api/status", { cache: "no-store", signal: own.signal });
+      const res = await fetch("/api/status", { cache: "no-store", signal: own });
       if (!res.ok) return failed();
       const data: StatusResponse = await res.json();
-      if (own.signal.aborted) return failed();
+      if (own.aborted) return failed();
       setStatuses(new Map(data.results.map((d) => [d.id, d])));
       setHealth({ at: Date.now(), failing: false });
     } catch {
       // Network hiccups leave the previous statuses in place, and say so.
       failed();
     } finally {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", stop);
+      done();
     }
   }, []);
   usePolling(load, POLL_MS, { enabled });
@@ -179,28 +191,47 @@ const SUMMARY_VARIANTS: Record<"row" | "card", string> = {
   card: "group glass-card flex w-full items-center gap-2 px-6 py-4 text-sm text-ink-70 transition-colors hover:text-fg sm:w-auto",
 };
 
+const TO_STATUS = (
+  <span className="ml-auto hidden text-xs whitespace-nowrap text-ink-40 transition-colors group-hover:text-ink-75 group-focus-visible:text-ink-75 sm:inline">
+    Uptime & outages
+  </span>
+);
+
 export function StatusSummary({
   apps,
   variant = "row",
+  some = false,
 }: {
   apps: { id: string; name: string }[];
   variant?: "row" | "card";
+  // `apps` are some of those the viewer could see (#1227).
+  some?: boolean;
 }) {
   const statuses = useContext(StatusContext);
+  const health = useStatusHealth();
   const incidents = useActiveIncidents();
-  const { timezone, zoneTag } = useViewerZone();
+  const { timezone, zoneTag, timeFormat } = useViewerZone();
   const now = useNow(60_000);
   // Until the first poll, its room, with nothing said in it: the card is its
   // full height from the first paint, so the board's layout doesn't move
   // when the words come (#957).
-  if (!statuses || statuses.size === 0)
+  if (!statuses || (statuses.size === 0 && (variant === "row" || health.at === null)))
     return apps.length > 0 ? (
       <div aria-hidden className={SUMMARY_VARIANTS[variant]}>
         <span className="invisible">{"\u00a0"}</span>
       </div>
     ) : null;
   const monitored = apps.filter((a) => statuses.has(a.id));
-  if (monitored.length === 0) return null;
+  // Answered, with nothing of the apps it's about: a card says why it has
+  // nothing to say (#1227), under a heading of its own or not.
+  if (monitored.length === 0)
+    return variant === "card" && apps.length > 0 ? (
+      <SiteLink href="/status" className={SUMMARY_VARIANTS.card}>
+        <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${TONE_DOT.checking}`} />
+        <span className="min-w-0 font-medium">{waitingWords(apps.length)}</span>
+        {TO_STATUS}
+      </SiteLink>
+    ) : null;
   const downApps = monitored.filter((a) => isOutage(statuses.get(a.id)!));
   // Since when, in the Status page's words (#819): "Old NAS is down" said
   // nothing of it here, though the same poll brings it.
@@ -208,13 +239,16 @@ export function StatusSummary({
     downSince(downApps.map((a) => ({ name: a.name, downSince: statuses.get(a.id)!.downSince }))),
     now,
     timezone,
-    zoneTag
+    zoneTag,
+    timeFormat
   );
   // What it says, as the wall's ring and the Status page say it
   // (statusSummary): a warning as one, and everything down as that.
   const summary = statusSummary(
     monitored.map((a) => ({ name: a.name, status: statuses.get(a.id)! })),
-    incidents
+    incidents,
+    Infinity,
+    some
   );
   const message = wordsText(summary.forms[0]);
   return (
@@ -250,9 +284,7 @@ export function StatusSummary({
           the whole row already serves as the tap target. */}
       {/* On one line, not a word a line beside long words (#819's second
           try-out: "Uptime / & / outages" on a narrow header card). */}
-      <span className="ml-auto hidden text-xs whitespace-nowrap text-ink-40 transition-colors group-hover:text-ink-75 group-focus-visible:text-ink-75 sm:inline">
-        Uptime & outages
-      </span>
+      {TO_STATUS}
     </SiteLink>
   );
 }

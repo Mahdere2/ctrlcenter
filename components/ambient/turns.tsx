@@ -16,7 +16,7 @@ import {
   type RefObject,
 } from "react";
 import { buttonClasses } from "@/lib/buttons";
-import { AMBIENT_DAY_LISTED, inPages, nextTurn, panelColumns, type Turn } from "@/lib/ambient";
+import { AMBIENT_DAY_LISTED, columnEnds, groupColumns, inPages, nextTurn, panelColumns, type Turn } from "@/lib/ambient";
 
 // How the ambient view's parts share the screen (#847). Under the clock is
 // the stage: the week, then the panels. One panel fills its width, two or
@@ -325,6 +325,7 @@ function spread(list: HTMLElement, pages: number): boolean {
   const columns = columnsOf(list);
   if ((pages < 2 && columns < 2) || items.length < 2 || items.some((item) => item.getClientRects().length > 1)) return false;
   const share = (of: number, over: number, at: number) => Math.floor(of / over) + (at < of % over ? 1 : 0);
+  if (keepGroups(list, items, pages, columns)) return true;
   const firsts: number[] = [];
   let next = 0;
   for (let page = 0; page < pages; page++) {
@@ -339,6 +340,31 @@ function spread(list: HTMLElement, pages: number): boolean {
   const came = pagesIn(list) === pages && !cut(list) && firsts.every((first, page) => first < items.length && pageOf(items[first]) === page);
   if (!came) for (const item of items) item.style.breakAfter = "";
   return came;
+}
+
+// The item before a list's second group, where it has one: the group starts
+// at the item marked data-starts.
+const beforeGroup = (list: HTMLElement) => ([...list.children] as HTMLElement[]).find((item) => (item.nextElementSibling as HTMLElement | null)?.dataset.starts !== undefined) ?? null;
+
+// The same for a list of two groups, the second from its item marked
+// data-starts (#1229: a card's three holidays stood one under the moon and
+// two in the next column): each group has columns of its own, as many as
+// leave the fullest column of either the least full, and that fit. Where
+// none do, only the second group's start is kept, in a column of its own.
+function keepGroups(list: HTMLElement, items: HTMLElement[], pages: number, columns: number): boolean {
+  const start = items.findIndex((item) => item.dataset.starts !== undefined);
+  const all = pages * columns;
+  if (start < 1 || all < 2) return false;
+  const ways = groupColumns(start, items.length - start, all, columns).map((first) => [
+    ...columnEnds(start, first),
+    ...columnEnds(items.length - start, all - first).map((end) => start + end),
+  ]);
+  for (const ends of [...ways, [start]]) {
+    for (const end of ends) if (end < items.length) items[end - 1].style.breakAfter = "column";
+    if (pagesIn(list) <= pages && !cut(list) && items[start].getBoundingClientRect().left > items[start - 1].getBoundingClientRect().left) return true;
+    for (const item of items) item.style.breakAfter = "";
+  }
+  return false;
 }
 
 // The same by another way, where that one doesn't come out: the list is cut
@@ -488,6 +514,20 @@ function fit(body: HTMLElement, list: HTMLElement): number {
       pages = pagesIn(list);
     }
   }
+  // A list's second group starts a column of its own (#1229), and the text
+  // is sized with it there. Side by side columns turn a second page for it,
+  // rather than stand it under the first; past that, it's only where it
+  // takes no page more.
+  const last = items ? beforeGroup(list) : null;
+  const apart = (most: number) => {
+    if (!last) return;
+    last.style.breakAfter = "column";
+    const now = pagesIn(list);
+    if (now <= most) pages = now;
+    else last.style.breakAfter = "";
+  };
+  const beside = columnsOf(list) > 1;
+  if (beside) apart(Math.max(pages, 2));
   // One that runs onto a second page at that size by little is set a
   // little under it, on one (#947: a note of three short lines split over
   // two pages, the second holding one of them): a page more to wait for is
@@ -496,6 +536,7 @@ function fit(body: HTMLElement, list: HTMLElement): number {
     if (at(`calc(var(--amb-text) * ${NEAR_LEAST})`) === 1 && !(items && cut(list))) pages = 1;
     else at("var(--amb-text)");
   }
+  if (!beside && pages > 1) apart(pages);
   let low = px();
   if (at("var(--amb-text-most)") > pages || (items && cut(list))) {
     let high = px();
@@ -573,6 +614,7 @@ export function Panel({
   label,
   columns = "1",
   list = true,
+  whole,
   pending = false,
   children,
 }: {
@@ -584,6 +626,9 @@ export function Panel({
   columns?: string;
   // A list of items (the default), or blocks of text.
   list?: boolean;
+  // How many columns its lines are kept whole in: its text is set no larger
+  // than leaves a column the width of a short line (--amb-line).
+  whole?: string;
   // It has nothing of its own to show (its source hasn't answered yet, or
   // answered with nothing): it says so in a line, and nothing else.
   pending?: boolean;
@@ -598,7 +643,7 @@ export function Panel({
       data-ambient-panel={id}
       className="ambient-panel glass-card min-w-0 p-[2vmin] [--surface-lift:0px] wall:min-h-0"
     >
-      <div ref={body} data-prose={list ? undefined : ""} data-pending={pending ? "" : undefined} className="ambient-panel-body flex flex-col gap-[1.1vmin] wall:h-full wall:min-h-0">
+      <div ref={body} data-prose={list ? undefined : ""} data-pending={pending ? "" : undefined} data-whole={whole ? "" : undefined} style={whole ? ({ "--amb-whole": whole } as CSSProperties) : undefined} className="ambient-panel-body flex flex-col gap-[1.1vmin] wall:h-full wall:min-h-0">
         {title && (
           // The same size on every card, whatever size its text is set at.
           // It stops short of the dots beside it, where its list has pages.

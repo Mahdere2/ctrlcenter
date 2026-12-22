@@ -173,7 +173,7 @@ async function round(): Promise<void> {
       apps,
       settings.alerts,
       prior,
-      { title: settings.title, timeZone: settings.timezone },
+      { title: settings.title, timeZone: settings.timezone, timeFormat: settings.timeFormat },
       downtimes
     );
     // And the people who follow those apps (#635).

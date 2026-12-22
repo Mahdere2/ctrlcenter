@@ -21,6 +21,7 @@ import SectionTitle, { HeadingShown } from "../SectionTitle";
 import HeaderCardWidget from "./HeaderCardWidget";
 import ClockWidget from "./ClockWidget";
 import WeatherWidget from "./WeatherWidget";
+import SkyWidget from "./SkyWidget";
 import StatusWidget from "./StatusWidget";
 import NotesWidget from "./NotesWidget";
 import CountdownWidget, { isValidCountdownDate } from "./CountdownWidget";
@@ -29,7 +30,9 @@ import WorldClocksWidget from "./WorldClocksWidget";
 import { isValidTimeZone } from "@/lib/datetime";
 import { appMatches, groupBookmarks } from "@/lib/groups";
 import type { LayoutWidget, WidgetType } from "@/lib/layout";
+import { monitoredApps } from "@/lib/schema";
 import type { AppItem } from "@/lib/schema";
+import { skyShown } from "@/lib/sky";
 import type { HomeData } from "@/lib/widgets/data";
 import type { PublicInstanceOf } from "@/lib/widgets/public";
 import Complication from "@/components/monitor/Complication";
@@ -128,30 +131,53 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
     ),
 
   headerCard: (widget, { data }) => {
-    const showClock = instanceOf("headerCard", widget, data)?.showClock ?? true;
+    const { showClock = true, seconds = true } = instanceOf("headerCard", widget, data) ?? {};
     return showClock || data.weatherEnabled || data.statusEnabled ? (
       <HeaderCardWidget
         initialDate={data.initialDate}
         initialWeather={data.initialWeather}
         weatherEnabled={data.weatherEnabled}
         showClock={showClock}
+        seconds={seconds}
         statusEnabled={data.statusEnabled}
         apps={data.apps}
       />
     ) : null;
   },
 
-  clock: (_, { data }) => <ClockWidget initialDate={data.initialDate} showClock />,
+  clock: (widget, { data }) => <ClockWidget initialDate={data.initialDate} seconds={instanceOf("clock", widget, data)?.seconds ?? true} />,
 
   weather: (widget, { data }) => {
     const { show = "now", hours = 6, days = 5 } = instanceOf("weather", widget, data) ?? {};
     return data.weatherEnabled ? <WeatherWidget initial={data.initialForecast} initialNow={data.initialNow} show={show} hours={hours} days={days} /> : null;
   },
 
-  status: (_, { data }) =>
-    data.statusEnabled ? (
-      <StatusWidget statusEnabled={data.statusEnabled} apps={data.apps} />
-    ) : null,
+  // The sky and the days (#1229), worked out on the server.
+  sky: (widget, { data }) => {
+    const w = instanceOf("sky", widget, data);
+    return w && data.sky && skyShown(data.sky, w.parts).length > 0 ? (
+      <SkyWidget sky={data.sky} parts={w.parts} title={w.title} initialNow={data.initialNow} showTitle={!widget.hideLabel} />
+    ) : null;
+  },
+
+  // About the apps its filter takes (#1227), which the server says: a line,
+  // or a list of them.
+  status: (widget, { data }) => {
+    const w = instanceOf("status", widget, data);
+    const mine = new Set(data.statusApps[widget.id]);
+    const apps = data.apps.filter((a) => mine.has(a.id));
+    if (!w || !data.statusEnabled || apps.length === 0) return null;
+    return (
+      <StatusWidget
+        apps={apps}
+        some={apps.length < monitoredApps(data.apps).length}
+        title={w.title}
+        view={w.view}
+        range={w.range}
+        showTitle={!widget.hideLabel}
+      />
+    );
+  },
 
   calendar: serverCard,
 
@@ -177,6 +203,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
       <WorldClocksWidget
         title={w.title}
         items={w.items}
+        seconds={w.seconds}
         initialNow={data.initialNow}
         showTitle={!widget.hideLabel}
       />

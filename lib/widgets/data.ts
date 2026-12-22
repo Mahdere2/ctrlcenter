@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import type { AppItem, BookmarkItem, Group } from "../schema";
 import type { SearchConfig } from "../search";
 import type { CardForecast, CurrentWeather } from "../weather";
+import type { SkyData } from "../sky";
 import type { SystemStats } from "../system-stats";
 import type { IntegrationTile } from "./integration-tiles";
 import type { ApiResult } from "../api-widget";
@@ -25,11 +26,17 @@ export type HomeData = {
   initialWeather: CurrentWeather | null;
   // What the weather cards show (#1226): null with none on the board.
   initialForecast: CardForecast | null;
+  // What the cards for the sky and the days show (#1229): null with none on
+  // the board.
+  sky: SkyData | null;
   // The server's request instant (ISO), seeding the World Clocks widget so its
   // clocks render with the right time before the client tick takes over.
   initialNow: string;
   weatherEnabled: boolean;
   statusEnabled: boolean;
+  // The checked apps each status card is about, by instance id (#1227): the
+  // viewer's own, never one its filter names that they can't see.
+  statusApps: Record<string, string[]>;
   // Every widget instance on show by id: each renderer reads its own content
   // here. A visitor gets each cut down to what its renderer reads
   // (lib/widgets/public.ts, #380), never the settings behind it; the admin's

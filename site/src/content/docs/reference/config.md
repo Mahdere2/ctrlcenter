@@ -216,16 +216,19 @@ widgets:
 
 | `type` | Its own settings |
 | --- | --- |
-| `greeting`, `clock`, `status`, `favorites` | None |
-| `headerCard` (clock, weather and status together) | `showClock` |
+| `greeting`, `favorites` | None |
+| `clock` | `seconds` (whether it counts them; on unless you say) |
+| `headerCard` (clock, weather and status together) | `showClock`, `seconds` |
 | `weather` | `show` (`now`, `hours` or `days`: what it has with the weather now; a wide card has both hours and days), `hours` (`6` or `12`), `days` (`3`, `5` or `7`, with today) |
+| `sky` (sunrise and sunset, the moon and public holidays) | `title`, `parts` (any of `sun`, `moon` and `holidays`; all of them unless you say). The place is `settings.weather`'s and the country [`settings.calendarPage`](#the-calendar-page)'s. |
+| `status` | `title`, `view` (`summary`, one line, or `list`, each app with its uptime), `range` (the list's uptime over `d1`, `d7` or `d30`), and `filter` by `group` and `tag`, or by `apps`, a list of their ids that stands in place of both |
 | `apps` | `title`, and `filter` by `group`, `tag` or `private` (`any`, `hide` or `only`) |
 | `bookmarks` | `title`, and `filter` by `group` |
 | `calendar` | `url`, `name` (the card's heading, and what the calendar page calls it), `count` (how many the list has; a wide card is the next seven days), `homeView` (`agenda` or `month`), `sources` (what it shows beside its events: any of `holidays`, `notices`, `countdowns`, `episodes` and `movies`; the first two unless you say), `hideWhenEmpty`, `username`, `password` |
 | `notes` | `title`, `content` |
-| `feed` | `title`, `urls`, `count`, `summaries`, `reading` (on the Reading page: `shown`, `noPictures` or `hidden`) |
+| `feed` | `title`, `urls`, `count`, `summaries`, `pictures`, `reading` (on the Reading page: `shown`, `noPictures` or `hidden`) |
 | `countdown` | `title`, `items` with a `label` and a `date` |
-| `worldClocks` | `title`, `items` with a `label` and a `timeZone` |
+| `worldClocks` | `title`, `items` with a `label` and a `timeZone`, `seconds` |
 | `systemStats` | `title`, `disks` with a `label` and a `path` |
 | `mediaAdded`, `mediaEpisodes`, `mediaFilms` ([the Media page's](#the-media-page) rows as cards) | None |
 | `integration` | `integration` (its `id`), `visibility` (`admin`, `members` or `public`) |
@@ -294,6 +297,7 @@ settings:
 | `title` | The name in the browser tab |
 | `favicon` | The icon in the browser tab |
 | `timezone` | The site's time zone, such as `Europe/Berlin` |
+| `timeFormat` | How times are written: `12h` (9:00 PM, unless you say) or `24h` (21:00). Each person can choose their own in Preferences |
 | `siteUrl` | Where you open CtrlCenter, for links in alerts |
 | `statusChecks` | `true` checks your apps |
 | `statusInterval` | Minutes between checks, 1 to 60 |

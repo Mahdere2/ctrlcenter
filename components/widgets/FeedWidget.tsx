@@ -1,7 +1,8 @@
 import SectionTitle from "../SectionTitle";
 import { SiteLink } from "../SiteHref";
-import FeedDate from "./FeedDate";
+import FeedStory from "./FeedStory";
 import type { Feed } from "@/lib/feed";
+import { readingKey } from "@/lib/reading";
 
 // Home-page RSS/Atom feed section. Server-rendered (like CalendarWidget) with
 // the items fetched in app/page.tsx; item text renders as plain React text and
@@ -15,6 +16,7 @@ export default function FeedWidget({
   showTitle = true,
   showSummaries = false,
   readingCard,
+  pictureOf,
 }: {
   feed: Feed | null;
   titleOverride: string;
@@ -26,8 +28,13 @@ export default function FeedWidget({
   // This card's id, for its link to the reading page; null for a card kept
   // off that page.
   readingCard: string | null;
+  // This server's address for a story's picture, on a card that shows them
+  // (#1228).
+  pictureOf?: (image: string) => string;
 }) {
   const title = titleOverride.trim() || feed?.title.trim() || "Feed";
+  // With no picture among its stories, a card keeps no room for them.
+  const pictured = pictureOf !== undefined && !!feed?.items.some((i) => i.image);
   return (
     <section>
       {showTitle && (
@@ -50,51 +57,24 @@ export default function FeedWidget({
           {title}
         </SectionTitle>
       )}
-      <div className="glass-card p-6">
+      <div className="glass-card @container p-6">
         {feed && feed.items.length > 0 ? (
           <ul className="divide-y divide-fg/10">
-            {feed.items.map((item, i) => {
-              const row = (
-                <>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm text-ink-80">
-                      {item.title}
-                    </span>
-                    {showSummaries && item.summary && (
-                      <span className="line-clamp-2 text-xs leading-snug text-ink-55">
-                        {item.summary}
-                      </span>
-                    )}
-                    {item.source && (
-                      <span className="block truncate text-xs text-ink-40">
-                        {item.source}
-                      </span>
-                    )}
-                  </span>
-                  {item.publishedAt != null && <FeedDate ms={item.publishedAt} />}
-                </>
-              );
-              return (
-                // On a phone the link is the whole row, a finger's 44px at
-                // the least (#819: 20px, the title's line), with the row's
-                // padding in it. An entry with no link keeps the padding.
-                <li key={`${item.url}-${i}`} className={`py-2 first:pt-0 last:pb-0 ${item.url ? "max-md:py-0" : ""}`}>
-                  {item.url ? (
-                    <a
-                      data-feed-item
-                      href={item.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-baseline gap-3 transition-colors hover:text-fg max-md:min-h-11 max-md:items-center max-md:py-1"
-                    >
-                      {row}
-                    </a>
-                  ) : (
-                    <span className="flex items-baseline gap-3">{row}</span>
-                  )}
-                </li>
-              );
-            })}
+            {feed.items.map((item, i) => (
+              <FeedStory
+                key={`${item.url}-${i}`}
+                pictures={pictured}
+                story={{
+                  key: readingKey(item),
+                  title: item.title,
+                  url: item.url,
+                  source: item.source,
+                  summary: showSummaries ? item.summary : undefined,
+                  publishedAt: item.publishedAt,
+                  picture: item.image && pictureOf?.(item.image),
+                }}
+              />
+            ))}
           </ul>
         ) : (
           <p className="text-sm text-ink-45">

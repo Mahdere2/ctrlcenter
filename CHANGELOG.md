@@ -16,13 +16,18 @@ here.
 
 - **With the Media page on, its rows go on any board as cards** (#1202): Added lately, This week's episodes and Films coming. A wide card is a row of posters, a narrow one a list. Only those who may open the page see them, a kiosk while that's everyone.
 - **View a board as a visitor** (#1206): the layout editor's Board menu opens it as someone who isn't signed in gets it, read-only. Your favorites there are now marked as your own: others have theirs, or no row at all, and what's below moves.
+- **A card for the sun, the moon and the next holidays** (#1229): sunrise, sunset and the day's length, the moon's phase, and the next three public holidays of the country chosen on General. It needs no calendar, which suits a wall tablet.
+- **Times can read 21:00 rather than 9:00 PM** (#1225): choose a 24-hour clock for the site on General, and anyone can choose their own in Preferences. Every page, a kiosk and what's sent follow it. The clock cards can leave the seconds out. Nothing changes until you do.
 
 ### Changed
 
 - **A calendar card shows more of what's coming** (#1224): public holidays, announcements and maintenance, and countdowns, episodes and films if you choose, on a kiosk's week too. A wide card is the next seven days, and a named calendar heads its card.
 - **The calendar page fits the screen it's on** (#1150): a phone no longer lists today twice and its week starts from today, a tablet on its side shows seven days across, the arrow keys go on into the next month, and links in notes can be pressed.
 - **The Reading page is worth opening** (#1147): across the screen, it says what's new since you last looked, leads with the day's stories, then the rest by day, with times. Each feed has a chip; feed cards link to it, and can stay off it or keep their pictures off.
+- **A status card can list your apps** (#1227): what's down first, each with its uptime over a day, a week or a month, its last response and, where there's room, its history. The card can keep to a group, a tag or the apps you pick.
+- **Feed cards know what you've read** (#1228): a story opened on this device, from a card or the Reading page, is set back on both. A card can also show a small picture beside each story, where it's at least half the board on a large screen.
 - **A weather card can show what's ahead** (#1226): the next 6 or 12 hours, or 3, 5 or 7 days, under the weather now, and both where it's wide. It also has today's high and low, and what it feels like. The header card is as it was.
+- **The board editor sizes a card in one press** (#1211): a quarter, a third, a half, two thirds or the full width, from the card's toolbar. Heights stop level with the card beside it, so a greeting can match the header card.
 
 ### Fixed
 
@@ -43,6 +48,10 @@ here.
 - **Filter chips are easier to press on a tablet**: they're as tall under a finger there as on a phone (#1241).
 - **A calendar's month on a board marks today** when something's on, and keeps its rows close on a wide card (#1224).
 - **The site's weather no longer stands under your own place's name** while yours loads or can't be read, a slow answer still counts, and past midnight the weather page's Today is today. A long place name leaves the header card's clock on screen (#1226).
+- **The Status page says 100.0% only of an app that never missed a check**: 99.97% was rounded up to it (#1227).
+- **A right click on the Reading page no longer marks a story read**: opening it still does, with the middle button too (#1228).
+- **A calendar event that ends at midnight says its day once** in its details: 9:00 PM – 12:00 AM, not both dates in full (#1225).
+- **The board editor's controls**: on a phone, a card's height buttons are whole and a tap on a short card's lower half selects it. Escape puts back a size you're dragging, a card's name no longer covers its link, and Auto keeps the keyboard's place (#1208, #1211, #1254).
 
 ## [3.8.0] - 2026-12-20
 

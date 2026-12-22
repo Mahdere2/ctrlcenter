@@ -5,6 +5,7 @@ import {
   channelLine,
   channelProblem,
   channelSummaries,
+  deliveryDetail,
   deliveryTime,
   eventsLine,
   lastDelivery,
@@ -111,6 +112,14 @@ describe("a channel's last delivery", () => {
     expect(deliveryTime({ at }, "UTC")).toBe("Dec 2, 4:07 PM");
     // Named where the admin's zone isn't the site's (#747).
     expect(lastDelivery(one("sent"), "Europe/Berlin", "Berlin")).toEqual({ text: "Last sent Dec 2, 5:07 PM Berlin", warn: false });
+  });
+
+  it("tells when a held one's summary goes out as the line's own time is told (#1225)", () => {
+    const held = { detail: "quiet hours, in the next summary", until: Date.parse("2026-12-03T06:00:00Z") };
+    expect(deliveryDetail(held, "Europe/Berlin")).toBe("quiet hours, in the summary at 7:00 AM");
+    expect(deliveryDetail(held, "UTC", "24h")).toBe("quiet hours, in the summary at 06:00");
+    // One recorded before, and any other.
+    expect(deliveryDetail({ detail: "quiet hours, in the summary at 7:00 AM" }, "UTC", "24h")).toBe("quiet hours, in the summary at 7:00 AM");
   });
 
   it("warns, saying why, when it is being tried again, waiting, failed or dropped", () => {

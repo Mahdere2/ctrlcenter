@@ -6,6 +6,7 @@
 // "Notes 3", "Notes 2" (#484). Pure.
 import { WIDGET_LABELS } from "../layout";
 import type { WidgetInstance } from "../schema";
+import { skyTitle } from "../sky";
 
 // The instance's own title; a calendar's is the name its card is headed with
 // (#1224).
@@ -20,7 +21,9 @@ function ownTitle(w: WidgetInstance): string {
 export function instanceLabels(instances: readonly WidgetInstance[], integrations?: Readonly<Record<string, string>>): Record<string, string> {
   return numbered(instances, (w) => {
     const shows = w.type === "integration" && w.integration ? integrations?.[w.integration] : undefined;
-    return ownTitle(w) || shows || WIDGET_LABELS[w.type];
+    // A card for the sky by what's on it (#1229).
+    const has = w.type === "sky" ? skyTitle(w.parts) : "";
+    return ownTitle(w) || shows || has || WIDGET_LABELS[w.type];
   });
 }
 
@@ -32,6 +35,8 @@ export function cardNames(
   instances: readonly WidgetInstance[],
   shown: {
     weather: boolean;
+    // A country is chosen for its holidays.
+    holidays: boolean;
     // The name on an integration's tile, and a feed's own title, where known.
     tile: (w: Extract<WidgetInstance, { type: "integration" }>) => string | undefined;
     feed: (w: Extract<WidgetInstance, { type: "feed" }>) => string | undefined;
@@ -48,6 +53,9 @@ export function cardNames(
         return shown.feed(w)?.trim() || "Feed";
       case "integration":
         return shown.tile(w);
+      case "sky":
+        // Without a country, one set to holidays alone isn't shown at all.
+        return skyTitle(shown.holidays || w.parts.every((p) => p === "holidays") ? w.parts : w.parts.filter((p) => p !== "holidays"));
     }
   };
   return numbered(instances, (w) => ownTitle(w) || heading(w) || WIDGET_LABELS[w.type]);

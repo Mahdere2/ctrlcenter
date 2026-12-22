@@ -240,7 +240,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
       label: "Preferences",
       summary: prefsLine,
       title: "Preferences",
-      blurb: `Your greeting, time zone, units and weather, ${kept}.`,
+      blurb: `Your greeting, time zone, clock, units and weather, ${kept}.`,
       saves: true,
       body: (
         <PreferencesSection signedIn={Boolean(account)} accountId={account?.id} ownHere={ownHere} switched={switched} onProfile={() => choose("profile")} />

@@ -44,7 +44,7 @@ const SMALL = `${buttonClasses("ghost", "sm")} pointer-coarse:min-h-11`;
 export default function ReadingList({ reading, now: drawn, admin = false }: { reading: Reading; now: number; admin?: boolean }) {
   const { feeds, cards, items, notes, capped } = reading;
   const viewingAs = useViewingAs() !== null;
-  const { timezone } = useViewerZone();
+  const { timezone, timeFormat } = useViewerZone();
   const mounted = useMounted();
   const leadsId = useId();
   const daysId = useId();
@@ -140,7 +140,8 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
       latest: shown.find((i) => i.at !== null)?.at ?? null,
     },
     now,
-    timezone
+    timezone,
+    timeFormat
   );
   // How many of each feed's stories are new, for its chip.
   const freshIn = new Map<string, number>();
@@ -322,7 +323,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
                             : ""
                     }`}
                   >
-                    <Lead {...story(item)} time={item.at === null ? storyTime(item, now, timezone) : leadTime(item.at, now, timezone)} big={n === 0} />
+                    <Lead {...story(item)} time={item.at === null ? storyTime(item, now, timezone, timeFormat) : leadTime(item.at, now, timezone, timeFormat)} big={n === 0} />
                   </li>
                 ))}
               </ul>
@@ -359,7 +360,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
                         data-read={readSet.has(item.key) || undefined}
                         className={`group relative min-w-0 border-t border-fg/10 px-5 py-4 sm:px-6 ${SPAN_TWO[span.two]} ${SPAN_THREE[span.three]}`}
                       >
-                        <Row {...story(item)} time={day === null && item.ahead === undefined ? "" : storyTime(item, now, timezone)} />
+                        <Row {...story(item)} time={day === null && item.ahead === undefined ? "" : storyTime(item, now, timezone, timeFormat)} />
                       </li>
                     );
                   })}

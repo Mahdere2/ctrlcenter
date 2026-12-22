@@ -78,7 +78,7 @@ describe("instanceLabels (#297)", () => {
 // #1220: members read "Header card" and "Calendar" over cards headed
 // otherwise, and "Integration 2" for Plex.
 describe("cardNames", () => {
-  const none = { weather: true, tile: () => undefined, feed: () => undefined };
+  const none = { weather: true, holidays: true, tile: () => undefined, feed: () => undefined };
 
   it("calls a card what it's headed", () => {
     const names = cardNames(
@@ -113,6 +113,11 @@ describe("cardNames", () => {
   it("calls the header card what's on it", () => {
     const head = (showClock: boolean, weather: boolean) => cardNames([{ ...newInstance("headerCard", "h"), showClock }], { ...none, weather }).h;
     expect([head(true, true), head(true, false), head(false, true), head(false, false)]).toEqual(["Weather and clock", "Clock", "Weather", "Status"]);
+  });
+
+  it("calls a card for the sky what's on it (#1229)", () => {
+    const sky = (parts: ("sun" | "moon" | "holidays")[], holidays: boolean) => cardNames([{ ...newInstance("sky", "s"), parts }], { ...none, holidays }).s;
+    expect([sky(["sun", "moon", "holidays"], true), sky(["sun", "moon", "holidays"], false), sky(["moon"], true)]).toEqual(["Sun, moon & holidays", "Sun & moon", "Moon"]);
   });
 
   it("tells apart two headed the same", () => {

@@ -1,9 +1,10 @@
 // The uptime history's read side (#290 split): the /api/status/history
 // payloads, aggregated from the store at request time.
-import { TIMELINE_BARS, DETAIL_BARS } from "../status";
-import type { StatusHistory, AppHistory, AppDetail, OutageEntry } from "../status";
+import { TIMELINE_BARS, DETAIL_BARS, CARD_BARS, cardRange } from "../status";
+import type { StatusHistory, AppHistory, AppDetail, OutageEntry, CardRangeKey, StatusUptime } from "../status";
 import {
   DAY_MS,
+  HOUR_MS,
   MIN_MS,
   RECENT_VIEW_MS,
   hourOf,
@@ -13,6 +14,7 @@ import {
   recentLatency,
   dayWindows,
   latencyDayWindows,
+  uptimePct,
   fixedBarsFromReadings,
   fixedBarsFromBuckets,
   barsFromBuckets,
@@ -101,6 +103,32 @@ export function getHistory(
   return {
     generatedAt: now,
     apps: ids.map((id) => appHistory(id, now, timeZone, intervalOf(id), TIMELINE_BARS, dayEdges)),
+  };
+}
+
+// One window for a board's status card (#1227). The bars start and end on the
+// hour, so over a day each is one hour's checks, and the one it is now is
+// the last.
+export function getUptime(ids: string[], range: CardRangeKey): StatusUptime {
+  const nowHour = hourOf(Date.now());
+  const { ms } = cardRange(range);
+  const barMs = ms / CARD_BARS;
+  const from = (nowHour + 1) * HOUR_MS - ms;
+  const edges = Array.from({ length: CARD_BARS + 1 }, (_, i) => from + i * barMs);
+  return {
+    range,
+    from,
+    barMs,
+    apps: ids.map((id) => {
+      const { buckets, readings } = appData(id);
+      return {
+        id,
+        // The Status page's own figure for the same window.
+        uptime: uptimePct(buckets, nowHour - ms / HOUR_MS),
+        since: oldestSampleMs(buckets, readings),
+        bars: barsFromBuckets(buckets, edges, minuteStr).map((b) => (b.maint ? "maint" : b.uptime === null ? null : Math.round(b.uptime * 10) / 10)),
+      };
+    }),
   };
 }
 

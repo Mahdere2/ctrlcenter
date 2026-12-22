@@ -83,7 +83,9 @@ const power = {
 };
 const secret = { ...power, id: "secret", title: "Secret", visibility: "admin" as const };
 const media = { ...newInstance("apps", "media"), filter: { group: "media", tag: "", private: "any" as const } };
-const instances: WidgetInstance[] = [home, work, down, unset, soon, notes, blank, news, dead, zones, server, tile, mine, power, secret, media];
+const mediaStatus = { ...newInstance("status", "media-status"), filter: { group: "media", tag: "", apps: [] } };
+const hiddenStatus = { ...newInstance("status", "hidden-status"), filter: { group: "", tag: "", apps: ["vault"] } };
+const instances: WidgetInstance[] = [mediaStatus, hiddenStatus, newInstance("status", "s"), home, work, down, unset, soon, notes, blank, news, dead, zones, server, tile, mine, power, secret, media];
 
 const app = (id: string, group: string) => ({ id, name: id, url: `https://${id}.lan`, icon: id, group, tags: [], private: false }) as unknown as AppItem;
 const APPS = [app("plex", "media"), app("nas", "infra")];
@@ -143,6 +145,26 @@ const NOW = new Date("2098-12-31T12:00:00Z");
 const load = (widgets: LayoutWidget[], over: Partial<Parameters<typeof loadAmbient>[0]> = {}) =>
   loadAmbient({ settings, widgets, instances: instances.filter((w) => widgets.some((r) => r.id === w.id)), apps: APPS, statusEnabled: true, now: NOW, ...over });
 
+// #1227: a status card can be about some of the apps, and the ring says
+// what it does.
+describe("loadAmbient: the status ring", () => {
+  it("is about the apps the board's status cards are", async () => {
+    stubSources();
+    expect((await load([row("s", "status")])).statusApps).toBeUndefined();
+    expect(await load([row("media-status", "status")])).toMatchObject({ status: true, statusApps: ["plex"] });
+    // Any card about every app, or the header card, is about every one.
+    expect((await load([row("media-status", "status"), row("s", "status")])).statusApps).toBeUndefined();
+    expect((await load([row("media-status", "status"), row("h", "headerCard")])).statusApps).toBeUndefined();
+  });
+
+  it("isn't drawn for a card about an app visitors don't see, and never names it", async () => {
+    stubSources();
+    const data = await load([row("hidden-status", "status")]);
+    expect(data.status).toBe(false);
+    expect(JSON.stringify(data)).not.toContain("vault");
+  });
+});
+
 describe("loadAmbient", () => {
   it("reads the board's calendars as one, the forecast, its countdowns and clocks", async () => {
     stubSources();
@@ -193,6 +215,40 @@ describe("loadAmbient", () => {
     expect(collectSystemStats).not.toHaveBeenCalled();
     expect(getMonitorSnapshot).not.toHaveBeenCalled();
     expect(data).toMatchObject({ weather: false, initialForecast: null, status: false, events: null, troubles: [], countdowns: [], clocks: [], panels: [], favorites: false });
+  });
+
+  it("has the sky and the days as a panel, with no week of weather for it", async () => {
+    stubSources();
+    const sky = newInstance("sky", "sky");
+    const data = await load([row("sky", "sky")], { instances: [sky] });
+    expect(data).toMatchObject({ weather: false, initialForecast: null });
+    // No country is chosen here, so no holidays.
+    expect(data.panels).toEqual([{ kind: "sky", id: "sky", title: "Sun & moon", parts: ["sun", "moon"], sky: expect.objectContaining({ holidays: [] }) }]);
+    // Only the sun's and the moon's days need the place's clock, which the
+    // forecast says.
+    expect(fetchForecast).toHaveBeenCalledTimes(1);
+    fetchForecast.mockClear();
+    expect((await load([row("sky", "sky")], { instances: [{ ...sky, parts: ["holidays"] }] })).panels).toEqual([]);
+    expect(fetchForecast).not.toHaveBeenCalled();
+  });
+
+  // A calendar on the board that shows the holidays has them on the week and
+  // in Coming up.
+  it("leaves the holidays to a calendar that shows them, unless the card has nothing else", async () => {
+    stubSources();
+    const us = { ...settings, calendarPage: { ...settings.calendarPage, holidays: "us" as const } };
+    const sky = newInstance("sky", "sky");
+    const parts = async (sources: ("holidays" | "notices")[], own = sky, now = NOW) => {
+      const data = await load([row("sky", "sky"), row("home-cal", "calendar")], { settings: us, instances: [own, { ...home, sources }], now });
+      const panel = data.panels.find((p) => p.kind === "sky");
+      return panel?.kind === "sky" ? [panel.title, ...panel.parts] : null;
+    };
+    expect(await parts([])).toEqual(["Sun, moon & holidays", "sun", "moon", "holidays"]);
+    expect(await parts(["holidays"])).toEqual(["Sun & moon", "sun", "moon"]);
+    expect(await parts(["holidays"], { ...sky, parts: ["holidays"] })).toEqual(["Holidays", "holidays"]);
+    // The calendar looks 30 days ahead, and spring's next is further off: the
+    // wall had no holiday at all for weeks.
+    expect(await parts(["holidays"], sky, new Date("2098-03-15T12:00:00Z"))).toEqual(["Sun, moon & holidays", "sun", "moon", "holidays"]);
   });
 
   it("leaves out the weather and status when they're off for the site", async () => {

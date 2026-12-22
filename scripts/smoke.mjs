@@ -111,7 +111,8 @@ const UNIT_SECONDS = {
   "admin-light": 166,
   "theme-matrix": 114,
   "admin-dark": 108,
-  status: 54,
+  // With the status cards (#1227), an estimate until a CI run times it.
+  status: 80,
   phone: 47,
   accounts: 34,
   ambient: 100,
@@ -119,7 +120,7 @@ const UNIT_SECONDS = {
   media: 30,
   // And this one.
   calendar: 45,
-  "public-light": 15,
+  "public-light": 22,
   "public-dark": 15,
   "setup-upgrade": 7,
   reading: 30,
@@ -362,6 +363,36 @@ async function publicPages(scheme, run) {
         await wall.close();
       }
     }
+    // Someone who chose a 24-hour clock is never told a time by the other
+    // (#1225), whichever page writes it.
+    if (scheme === "light") {
+      const theirs = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      await theirs.addInitScript(() => localStorage.setItem("ctrlcenter:prefs", JSON.stringify({ timeFormat: "24h" })));
+      let told = 0;
+      try {
+        for (const p of ["/", "/b/media", "/b/hall?kiosk", "/status", "/weather", "/calendar"]) {
+          const page = await theirs.newPage();
+          await page.goto(base + p);
+          const times = () =>
+            page.evaluate(() => {
+              const labels = [...document.querySelectorAll("[aria-label], [title]")].flatMap((el) => [el.getAttribute("aria-label"), el.getAttribute("title")]);
+              const text = [document.body.innerText, ...labels].filter(Boolean).join("\n");
+              return { twelve: text.match(/.*\d\s?[AP]M\b.*/g) ?? [], twentyFour: text.match(/\b\d\d:\d\d\b/g)?.length ?? 0 };
+            });
+          // Drawn by the site's clock first, then by theirs.
+          await page.waitForLoadState("networkidle").catch(() => {});
+          await page.waitForTimeout(500);
+          const { twelve, twentyFour } = await times();
+          told += twentyFour;
+          if (twelve.length) failures.push(`${p}: on a 24-hour clock it says ${JSON.stringify(twelve.slice(0, 3))}`);
+          await page.close();
+        }
+      } finally {
+        await theirs.close();
+      }
+      if (told === 0) failures.push("on a 24-hour clock, no page said a time at all");
+      else console.log(`ok    a 24-hour clock is kept to on every page (${told} times)`);
+    }
     // Admin pages bounce a signed-out visitor to the login form, and a
     // private board is a plain 404 (#298).
     if (scheme === "light") {
@@ -370,6 +401,9 @@ async function publicPages(scheme, run) {
       const leaked = [integrationUrl, fakeServices?.base].filter((u) => u && media.includes(u.replace("http://", "")));
       if (leaked.length) failures.push("/b/media: an integration URL reached a signed-out page");
       else console.log("ok    /b/media shows the public tile and no integration URL");
+      // With no calendar and no country chosen: the sun and the moon.
+      if (!media.includes("Sunrise") || !media.includes("% lit") || !media.includes("Sun &amp; moon")) failures.push("/b/media: the card for the sun and the moon is missing");
+      else console.log("ok    /b/media shows the sun and the moon");
       if (!media.includes("App health")) failures.push("/b/media: the public API widget is missing");
       else if (media.includes("/api/health")) failures.push("/b/media: an API widget URL reached a signed-out page");
       else console.log("ok    /b/media shows the public API widget and not its URL");
@@ -1345,6 +1379,19 @@ async function statusPhase(run) {
       apps: ["smoke-maint"],
     },
   ];
+  // A board with the status card's list (#1227), wide with its history and
+  // narrow without, and its line about one app that's up.
+  config.widgets.push(
+    { id: "smoke-list", type: "status", title: "Uptime", view: "list", range: "d7" },
+    { id: "smoke-short", type: "status", view: "list", filter: { apps: ["smoke-up"] } },
+    { id: "smoke-line", type: "status", title: "Health", filter: { apps: ["smoke-up"] } }
+  );
+  config.boards.push({
+    id: "smoke-uptime",
+    name: "Smoke uptime",
+    visibility: "public",
+    layout: { sections: [{ widget: "smoke-list", span: 12 }, { widget: "smoke-short", span: 6 }, { widget: "smoke-line", span: 6 }] },
+  });
   // Alerts with every part of their settings card on show (#291), none able
   // to send: one channel is switched off, the other is missing its chat ID.
   config.settings.alerts = {
@@ -1480,6 +1527,48 @@ async function statusPhase(run) {
     if (scheme === "light") await monitoringPages(ctx);
     if (scheme === "light") await overviewPage(ctx, !!tlsPort);
     await ctx.close();
+  }
+  await statusCards(run, apps);
+}
+
+// The status cards (#1227) on their own board: a list's order, its history
+// where it's wide and none where it's narrow, and at a phone's width no row
+// too small to press. Last in the status phase, as the history is written by
+// the background checks, up to a minute after the statuses are known.
+async function statusCards(run, apps) {
+  const deadline = Date.now() + 90_000;
+  for (;;) {
+    const { apps: known } = await (await fetch(`${base}/api/status/uptime?range=d7`)).json();
+    if (known.some((a) => a.id === "smoke-up" && a.uptime !== null)) break;
+    if (Date.now() > deadline) return void failures.push("the status cards: no uptime was recorded in 90 seconds");
+    await new Promise((r) => setTimeout(r, 1_000));
+  }
+  const wanted = ["smoke-down", "smoke-maint", "smoke-warn", "smoke-up"].filter((id) => apps.some((a) => a.id === id));
+  for (const scheme of ["light", "dark"]) {
+    const read = async (page) => {
+      const lists = page.locator("[data-status-list]");
+      await lists.first().getByText(/^Down/).waitFor({ timeout: 10_000 });
+      await lists.first().getByText("%").first().waitFor({ timeout: 10_000 });
+      await page.getByText("Smoke Up is up").waitFor({ timeout: 5_000 });
+      const order = await lists.first().getByRole("listitem").evaluateAll((els) => els.map((e) => e.querySelector("a").getAttribute("href").split("/").pop()));
+      if (order.join() !== wanted.join()) failures.push(`/b/smoke-uptime (${scheme}): the status list is in the order ${order.join(", ")}, not ${wanted.join(", ")}`);
+      return lists.evaluateAll((els) => els.map((el) => [...el.querySelectorAll("[data-uptime-strip] > *")].filter((s) => s.getClientRects().length > 0).length));
+    };
+    const desk = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+    await run(desk, "/b/smoke-uptime", `status-cards-${scheme}`, async (page) => {
+      const bars = await read(page);
+      if (bars[0] !== 24 * wanted.length || bars[1] !== 0) failures.push(`/b/smoke-uptime (${scheme}): the wide list has ${bars[0]} bars, the narrow one ${bars[1]}`);
+    });
+    await desk.close();
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+    await run(phone, "/b/smoke-uptime", `phone-status-cards-${scheme}`, async (page) => {
+      await read(page);
+      const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (spill > 0) failures.push(`/b/smoke-uptime at 390px: it scrolls ${spill}px sideways`);
+      const low = await page.locator("[data-status-list] a").evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height < 43.5).map((e) => e.textContent));
+      if (low.length) failures.push(`/b/smoke-uptime at 390px: links under 44px tall: ${low.join(", ")}`);
+    });
+    await phone.close();
   }
 }
 
@@ -1793,6 +1882,8 @@ async function addBoards() {
       },
       // A weather card with what's ahead (#1226), wide enough for both.
       { id: "ahead", type: "weather", show: "hours", hours: 6, days: 5 },
+      // The sky and the days (#1229), beside it.
+      { id: "skies", type: "sky", title: "", parts: ["sun", "moon", "holidays"] },
       // A tile only the admin sees: a kiosk is signed out, and never
       // carries it.
       { id: "hall-private", type: "integration", integration: "radarr", view: "glance", visibility: "admin" },
@@ -1801,7 +1892,7 @@ async function addBoards() {
   if (!widgets.ok()) throw new Error(`adding the board widgets failed: HTTP ${widgets.status()} ${await widgets.text()}`);
   const media = await ctx.request.put(`${base}/api/boards/media/layout`, {
     headers: { Origin: base },
-    data: { sections: [{ widget: "favorites" }, { widget: "sonarr-tile", span: 8 }, { widget: "health-api", span: 8 }, { widget: "bookmarks" }, { widget: "ahead", span: 16 }] },
+    data: { sections: [{ widget: "favorites" }, { widget: "sonarr-tile", span: 8 }, { widget: "health-api", span: 8 }, { widget: "bookmarks" }, { widget: "ahead", span: 16 }, { widget: "skies", span: 8 }] },
   });
   if (!media.ok()) throw new Error(`placing the integration tile failed: HTTP ${media.status()}`);
   // The hallway board holds one of everything the ambient view draws, and

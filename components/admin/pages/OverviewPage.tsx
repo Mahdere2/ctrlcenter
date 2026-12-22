@@ -204,9 +204,9 @@ export default function OverviewPage({
   const { attention, upcoming, stats } = overview;
   // A window's times in the admin's own zone, named where it isn't the
   // site's (#747); the server's words are the site's.
-  const { timezone, zoneTag } = useLocalePrefs();
+  const { timezone, zoneTag, timeFormat } = useLocalePrefs();
   const whenOf = (u: (typeof upcoming)[number]) =>
-    (u.window && withZone(announcementWindowLabel(u.window, u.window.state, timezone), zoneTag)) || u.when;
+    (u.window && withZone(announcementWindowLabel(u.window, u.window.state, timezone, timeFormat), zoneTag)) || u.when;
   // Every item, the folded ones included (#603).
   const items = attention.reduce((n, a) => n + (a.folded?.length ?? 1), 0);
 

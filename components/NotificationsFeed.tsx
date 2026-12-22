@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { buttonClasses } from "@/lib/buttons";
-import { formatInZone, normalizeIntlSpaces, withZone } from "@/lib/datetime";
+import { formatInZone, normalizeIntlSpaces, timeOpts, withZone } from "@/lib/datetime";
 import type { FeedEntry, FeedKind } from "@/lib/member-notifications";
 import { useLocalePrefs } from "./PrefsProvider";
 import { NOTIFICATIONS_READ } from "./site-bar/Bell";
@@ -22,7 +22,7 @@ const CHOOSE = "/account?section=notifications";
 
 export default function NotificationsFeed({ feed: initial, readAt, following }: { feed: FeedEntry[]; readAt: number; following: number }) {
   // Named where the reader's zone isn't the site's (#747).
-  const { timezone, zoneTag } = useLocalePrefs();
+  const { timezone, zoneTag, timeFormat } = useLocalePrefs();
   const [feed, setFeed] = useState(initial);
   // Times are the reader's, so they wait for the browser.
   const mounted = useMounted();
@@ -55,7 +55,7 @@ export default function NotificationsFeed({ feed: initial, readAt, following }: 
   const when = (at: number) =>
     mounted
       ? withZone(
-          normalizeIntlSpaces(formatInZone(new Date(at), timezone, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })),
+          normalizeIntlSpaces(formatInZone(new Date(at), timezone, { weekday: "short", month: "short", day: "numeric", ...timeOpts(timeFormat) })),
           zoneTag
         )
       : "";

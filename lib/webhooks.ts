@@ -12,6 +12,7 @@
 // (imports only ./schema) so a preview can run it in the browser; unit-tested
 // directly (no IO here).
 
+import type { TimeFormat } from "./datetime";
 import type { WebhookService } from "./schema";
 
 export type NotificationLevel = "info" | "success" | "warning" | "error";
@@ -170,6 +171,8 @@ export type ReportOptions = {
 export type NotificationContext = {
   at: number;
   timeZone: string;
+  // How its times are written (#1225).
+  timeFormat: TimeFormat;
   siteTitle: string;
   options?: ReportOptions;
 };

@@ -4,7 +4,8 @@ import type { AlertChannel, AlertType, QuietKind } from "@/lib/schema";
 import { ALERT_TYPES, CHANNEL_TYPES } from "@/lib/schema";
 import { CHANNEL_LABELS, channelKind, missingFields, subjectFilterKey } from "@/lib/alert-channels";
 import { quietEnd } from "@/lib/quiet-hours";
-import { formatInZone } from "@/lib/datetime";
+import { formatInZone, timeOpts } from "@/lib/datetime";
+import { useViewerZone } from "@/components/PrefsProvider";
 import { useNow } from "@/components/useNow";
 import { ChipGroup, ChipToggles } from "@/components/ChipGroup";
 import { ControlRow, NumberField, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
@@ -202,6 +203,7 @@ export function ChannelQuiet({
   const time = (key: "start" | "end") => (e: { target: { value: string } }) => {
     if (CLOCK.test(e.target.value)) set({ [key]: e.target.value });
   };
+  const { timeFormat } = useViewerZone();
   const until = quietEnd(q, now, timeZone);
   return (
     <>
@@ -249,7 +251,7 @@ export function ChannelQuiet({
           </div>
           {until !== null && q.hold.length > 0 && (
             <p role="status" className="text-xs text-ink-70">
-              Quiet now, until {formatInZone(new Date(until), timeZone, { hour: "numeric", minute: "2-digit" })}.
+              Quiet now, until {formatInZone(new Date(until), timeZone, timeOpts(timeFormat))}.
             </p>
           )}
         </>

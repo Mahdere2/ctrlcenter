@@ -12,6 +12,7 @@ import { isOutage, passingOnGateway, type AppStatus } from "./status";
 import { reasonInSentence } from "./check-failure";
 import { troubleTitle } from "./service-errors";
 import { announcementWindowLabel, visibleAnnouncements } from "./status-announcements";
+import type { TimeFormat } from "./datetime";
 import type { ChecklistRow } from "./security-checklist";
 import { GAVE_UP, TOO_MANY, type DeliveryEntry } from "./delivery-log-shape";
 import { DOCS_PLACES } from "./docs-site";
@@ -206,6 +207,7 @@ export type OverviewFacts = {
   announcements: StatusAnnouncement[];
   // The site's time zone, for the windows' wording.
   timeZone: string;
+  timeFormat?: TimeFormat;
   // What config.yaml holds that the read left out (#885): where, and why.
   unread?: { what: string; why: string }[];
 };
@@ -495,7 +497,7 @@ export function buildOverview(f: OverviewFacts): Overview {
       level: "info",
       what: a.title.trim() || kind,
       detail: holds ? `${kind}: holds alerts for ${plural(a.apps.length, "app")} while it runs.` : `${kind} on the status page.`,
-      when: announcementWindowLabel(a, state, f.timeZone) || (state === "active" ? "Showing now" : "Scheduled"),
+      when: announcementWindowLabel(a, state, f.timeZone, f.timeFormat) || (state === "active" ? "Showing now" : "Scheduled"),
       window: { startsAt: a.startsAt, endsAt: a.endsAt, state },
     });
   }

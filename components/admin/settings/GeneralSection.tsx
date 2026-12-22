@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ThemePack } from "@/lib/theme";
+import { TIME_FORMATS, TIME_FORMAT_NAMES } from "@/lib/datetime";
 import { FONTS, fontVar, type FontId } from "@/lib/fonts";
 import { DENSITIES, VISITOR_THEMING, packByRef, packKey, type Density } from "@/lib/theme";
 import { Card, ControlRow, SelectField, TextField, controlClasses, fieldLabelClasses } from "../ui";
@@ -46,7 +47,7 @@ export default function GeneralSection({
       {only === "site" && (
       <Card
         title="Site"
-        intro="The name and icon in the browser tab, the address CtrlCenter is opened at, and the time zone its clocks and schedules keep."
+        intro="The name and icon in the browser tab, the address CtrlCenter is opened at, the time zone its clocks and schedules keep, and how times are written."
       >
         <TextField
           label="Page title"
@@ -79,6 +80,14 @@ export default function GeneralSection({
             className={controlClasses}
           />
         </label>
+        <ControlRow label="Clock" hint="9:00 PM or 21:00, on the pages and in what CtrlCenter sends. Each person can choose their own under Preferences. A field you type a time into follows your browser.">
+          <ChipGroup
+            label="Clock"
+            options={TIME_FORMATS.map((f) => ({ value: f, label: TIME_FORMAT_NAMES[f] }))}
+            value={settings.timeFormat}
+            onChange={(timeFormat) => setSettings({ ...settings, timeFormat })}
+          />
+        </ControlRow>
       </Card>
       )}
 

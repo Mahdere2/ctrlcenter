@@ -8,14 +8,16 @@
 // full. Pure, for the server loader, the client view, the board's settings
 // and tests.
 
-import { DAY_MS, dayKeyAt, eventDayKey, eventOverAt, eventWhen, type CalendarEvent } from "./calendar";
-import { isCalendarDate, isValidTimeZone } from "./datetime";
+import { DAY_MS, dayKeyAt, eventDayKey, eventOverAt, type CalendarEvent } from "./calendar";
+import { formatInZone, isCalendarDate, isValidTimeZone, normalizeIntlSpaces, timeOpts, type TimeFormat } from "./datetime";
 import { formatBytes } from "./format";
 import type { AppStatus } from "./status";
 import type { CurrentWeather } from "./weather";
 import type { WidgetType } from "./layout";
-import type { WidgetInstance } from "./schema";
+import type { AppItem, SkyPart, WidgetInstance } from "./schema";
+import { statusMatches } from "./groups";
 import type { ApiResult } from "./api-widget";
+import type { SkyData } from "./sky";
 import type { SystemStats } from "./system-stats";
 import { NO_MEDIA_CARDS, isMediaCard, type MediaCardAudience, type MediaCardAudiences, type MediaCardType } from "./media-access";
 import type { MediaCard } from "./media";
@@ -45,6 +47,7 @@ export const AMBIENT_FORMS: Record<WidgetType, { draws: string } | { leavesOut: 
   headerCard: { draws: "The clock, large, with the weather and status beside it." },
   clock: { draws: "The clock and the date, large." },
   weather: { draws: "The weather beside the clock, and each day's forecast in the week." },
+  sky: { draws: "Sunrise and sunset, the moon and the next holidays, large, in a panel of their own." },
   status: { draws: "Status as a ring beside the clock." },
   calendar: { draws: "Its events, and what it's set to show beside them, on the week's seven days. Later ones are listed under Coming up." },
   notes: { draws: "Its words, large, in a panel of their own." },
@@ -72,6 +75,9 @@ type Row = { id: string; type: WidgetType; hidden?: boolean };
 export type AmbientParts = {
   weather: boolean;
   status: boolean;
+  // The status cards the ring stands for, which can each be about some of
+  // the apps (#1227), or null where the header card has every app's.
+  statusCards: string[] | null;
   calendars: string[];
   countdowns: string[];
   feeds: string[];
@@ -97,6 +103,7 @@ export function ambientParts(rows: readonly Row[]): AmbientParts {
   return {
     weather: has("weather", "headerCard"),
     status: has("status", "headerCard"),
+    statusCards: has("headerCard") ? null : ids("status"),
     calendars: ids("calendar"),
     countdowns: ids("countdown"),
     feeds: ids("feed"),
@@ -143,6 +150,8 @@ function emptyReason(w: WidgetInstance): string | null {
       return w.integration === "" ? "No integration is picked for it yet." : null;
     case "api":
       return w.url.trim() === "" ? "It has no address yet." : null;
+    case "sky":
+      return w.parts.length === 0 ? "Nothing on it is switched on." : null;
     default:
       return null;
   }
@@ -163,8 +172,10 @@ export function ambientPlan(
   rows: readonly Row[],
   instances: readonly WidgetInstance[],
   labels: Readonly<Record<string, string>>,
-  // `media`: who the Media page's cards are for (#1202).
-  site: { weather: boolean; status: boolean; media?: MediaCardAudiences },
+  // `status`: the checked apps a visitor sees, none with checks off.
+  // `media`: who the Media page's cards are for (#1202). `holidays`: whether
+  // a country is chosen for them (#1229).
+  site: { weather: boolean; status: readonly Pick<AppItem, "id" | "group" | "tags">[]; media?: MediaCardAudiences; holidays?: boolean },
   // Each integration's name by its id: a tile goes by its service's
   // ("Sonarr 4K"), as it does on the view, not by "Integration" (#892).
   integrations: Readonly<Record<string, string>> = {}
@@ -180,6 +191,13 @@ export function ambientPlan(
       return (w.type === "integration" ? integrations[w.integration] : undefined) ?? labels[r.id] ?? r.type;
     })
   );
+  // A calendar that shows the holidays has them on the week and in Coming up.
+  const holidaysSaid =
+    site.holidays !== false &&
+    listed.some((r) => {
+      const w = byId.get(r.id)!;
+      return w.type === "calendar" && w.url.trim() !== "" && w.sources.includes("holidays");
+    });
   for (const [i, r] of listed.entries()) {
     const w = byId.get(r.id)!;
     const label = names[i];
@@ -194,12 +212,16 @@ export function ambientPlan(
     else if (empty) out(empty);
     else if (isMediaCard(w.type) && mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])) out(mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])!);
     else if (w.type === "weather" && !site.weather) out("The weather is off for the site.");
-    else if (w.type === "status" && !site.status) out("Status checks are off, or no app is checked.");
+    else if (w.type === "sky" && site.holidays === false && w.parts.every((p) => p === "holidays")) out("No country is chosen for its holidays, on General.");
+    else if (w.type === "status" && site.status.length === 0) out("Status checks are off, or no app is checked.");
+    else if (w.type === "status" && !site.status.some((a) => statusMatches(a, w.filter))) out("Visitors don't see any of the apps it's about.");
     else if ("leavesOut" in form) out(form.leavesOut);
     else if (w.type === "headerCard") {
       // Its clock is always drawn; the rest follows what's on for the site.
-      const beside = [site.weather ? "the weather" : null, site.status ? "status as a ring" : null].filter(Boolean).join(" and ");
+      const beside = [site.weather ? "the weather" : null, site.status.length > 0 ? "status as a ring" : null].filter(Boolean).join(" and ");
       plan.shows.push({ id: r.id, label, how: beside ? `The clock, large, with ${beside} beside it.` : "The clock and the date, large." });
+    } else if (w.type === "sky" && w.parts.includes("holidays") && w.parts.length > 1 && holidaysSaid) {
+      plan.shows.push({ id: r.id, label, how: "Sunrise and sunset and the moon, large, in a panel of their own, with the holidays while the board's calendar has none coming up." });
     } else plan.shows.push({ id: r.id, label, how: form.draws });
   }
   plan.clockUnsaid = !plan.shows.some((s) => ["clock", "headerCard"].includes(byId.get(s.id)!.type));
@@ -268,6 +290,7 @@ export type AmbientPanel =
   | { kind: "media"; id: string; title: string; type: MediaCardType; items: AmbientTitle[]; pending?: boolean; unread?: boolean }
   | { kind: "comingUp"; id: string }
   | { kind: "note"; id: string; title: string; content: string }
+  | { kind: "sky"; id: string; title: string; parts: SkyPart[]; sky: SkyData }
   | { kind: "numbers"; id: string; items: AmbientNumber[] };
 
 // An event of the week's: a calendar's, or an announcement that's on until
@@ -284,8 +307,10 @@ export type AmbientData = {
   // reading and forecast to start from.
   weather: boolean;
   initialForecast: AmbientForecast | null;
-  // The status ring, where the board shows status and checks are on.
+  // The status ring, where the board shows status and checks are on, and
+  // the apps it's about where its status cards are about only some (#1227).
   status: boolean;
+  statusApps?: string[];
   // The board's calendars' events from today on, or null when it has none
   // that can be read. `eventsUnsure` when one of several couldn't be, or
   // hasn't answered yet: the week may hold more than is known, so a quiet
@@ -388,7 +413,7 @@ export type AmbientDay = {
 // The week: the seven days from today, each with its events in order, the
 // ones that take the day first. An event already over is gone. A quiet day
 // is still a day: the view shows its forecast.
-export function ambientWeek(events: readonly WeekEvent[], now: number, tz: string): AmbientDay[] {
+export function ambientWeek(events: readonly WeekEvent[], now: number, tz: string, format: TimeFormat = "12h"): AmbientDay[] {
   const today = dayKeyAt(now, tz);
   const last = addDays(today, AMBIENT_DAYS - 1);
   const byDay = new Map<string, { e: WeekEvent; carried: boolean }[]>();
@@ -412,9 +437,9 @@ export function ambientWeek(events: readonly WeekEvent[], now: number, tz: strin
       whole(x)
         ? ""
         : x.carried
-          ? `until ${hourIn(endOf(x.e), tz)}`
+          ? `until ${hourIn(endOf(x.e), tz, format)}`
           : // On the hour, the hour is enough: "9 AM".
-            eventWhen(x.e, tz, now).time.replace(":00", "");
+            hourIn(x.e.start, tz, format);
     const list = (byDay.get(iso) ?? []).sort((a, b) => Number(whole(b)) - Number(whole(a)) || a.e.start - b.e.start);
     const at = isoInstant(iso);
     return {
@@ -560,11 +585,10 @@ export function refitWeek(fit: WeekFit, seen: WeekSeen): WeekFit | null {
 }
 
 // "11 AM", "4:30 PM", in `tz`.
-function hourIn(ms: number, tz: string): string {
-  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz })
-    .format(new Date(ms))
-    .replace(/\u202f/g, " ")
-    .replace(":00", "");
+function hourIn(ms: number, tz: string, format: TimeFormat = "12h"): string {
+  const time = normalizeIntlSpaces(formatInZone(new Date(ms), tz, timeOpts(format)));
+  // "16:00" on a 24-hour clock: "16" isn't a time.
+  return format === "24h" ? time : time.replace(":00", "");
 }
 
 export type ComingUp = {
@@ -759,6 +783,24 @@ export function panelColumns(count: number, columns: number, rows: number, width
     }
   }
   return best;
+}
+
+// Where `count` items end each of `columns` columns, shared evenly, the
+// first the fuller: 5 over 2 is [3, 5].
+export function columnEnds(count: number, columns: number): number[] {
+  const over = Math.min(count, columns);
+  return Array.from({ length: over }, (_, i) => Math.floor(count / over) * (i + 1) + Math.min(i + 1, count % over));
+}
+
+// How many of a list's columns the first of its two groups could have, the
+// best first: at least one for each, and the ones that leave the fullest
+// column the least full. On a tie, the second group starts a page (of
+// `onPage` columns), or else the first has the fewer.
+export function groupColumns(first: number, second: number, columns: number, onPage = columns): number[] {
+  const fullest = (n: number) => Math.max(Math.ceil(first / n), Math.ceil(second / (columns - n)));
+  return Array.from({ length: Math.max(0, columns - 1) }, (_, i) => i + 1).sort(
+    (a, b) => fullest(a) - fullest(b) || Number(a % onPage > 0) - Number(b % onPage > 0) || a - b
+  );
 }
 
 // The panels themselves in those pages and rows, in order.

@@ -1,10 +1,18 @@
 "use client";
 
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 import { Panel } from "./turns";
 import { NUMBERS_NAME, ageOf, inDays, type AmbientHeadline, type AmbientNumber, type AmbientTitle, type ComingUp } from "@/lib/ambient";
 import { mediaDetail, mediaWhen } from "@/components/media/when";
+import MoonGlyph from "@/components/calendar/MoonGlyph";
+import SunGlyph from "@/components/calendar/SunGlyph";
+import { dayKeyAt } from "@/lib/calendar";
+import { clock, dayLength } from "@/lib/calendar-page";
+import type { TimeFormat } from "@/lib/datetime";
 import type { MediaCardType } from "@/lib/media-access";
+import { MOON_PHASES } from "@/lib/moon";
+import type { SkyPart } from "@/lib/schema";
+import { holidaysAhead, nextMoonWords, skyWhere, type SkyData } from "@/lib/sky";
 import { parseMarkdown, type InlineToken, type MarkdownBlock } from "@/lib/markdown";
 
 // The ambient view's panels (#847): each of the board's other widgets in a
@@ -71,6 +79,7 @@ export function MediaPanel({
   items,
   now,
   timezone,
+  timeFormat,
   pending = false,
   unread = false,
 }: {
@@ -81,6 +90,7 @@ export function MediaPanel({
   items: AmbientTitle[];
   now: number;
   timezone: string;
+  timeFormat: TimeFormat;
   pending?: boolean;
   unread?: boolean;
 }) {
@@ -93,13 +103,73 @@ export function MediaPanel({
           <p className="line-clamp-[var(--amb-lines,2)] text-[1.04em] leading-snug font-semibold [overflow-wrap:anywhere] text-ink-90">{t.name}</p>
           <p className={`mt-[0.1em] truncate ${under}`}>
             {/* Without a film's year beside its date: "Jan 31 · 2023". */}
-            {[mediaWhen(t, kind, now, timezone), kind === "out" ? t.detail : mediaDetail(t, kind), t.on?.length ? `On ${t.on.join(" and ")}` : ""].filter(Boolean).join(" · ")}
+            {[mediaWhen(t, kind, now, timezone, undefined, timeFormat), kind === "out" ? t.detail : mediaDetail(t, kind), t.on?.length ? `On ${t.on.join(" and ")}` : ""].filter(Boolean).join(" · ")}
           </p>
         </li>
       ))}
     </Panel>
   );
 }
+
+// The sky and the days (#1229): the sun's times, the moon, and the next
+// public holidays, each with how far off it is. The holidays keep together,
+// apart from the sun and the moon: beside them on a wide panel, else under
+// them or on the next page. A line under a name is as large as the least a
+// wall is read at, as there's a page to turn to instead.
+export function SkyPanel({ id, label, title, parts, sky, now, timezone, timeFormat }: { id: string; label: string; title: string; parts: readonly SkyPart[]; sky: SkyData; now: number; timezone: string; timeFormat: TimeFormat }) {
+  const today = dayKeyAt(now, timezone);
+  const sun = parts.includes("sun") ? sky.sun[today] : undefined;
+  const moon = parts.includes("moon") ? sky.moon[today] : undefined;
+  const holidays = parts.includes("holidays") ? holidaysAhead(sky.holidays, today) : [];
+  const above = sun !== undefined || moon !== undefined;
+  const name = "line-clamp-[var(--amb-lines,2)] text-[1.3em] leading-snug [overflow-wrap:anywhere] text-ink-90";
+  const detail = "mt-[0.1em] block leading-snug text-ink-60";
+  const row = (key: string, glyph: ReactNode, what: ReactNode, more: string[]) => (
+    <li key={key} className={`${item} flex items-center gap-[0.7em]`}>
+      {glyph}
+      <span className="min-w-0">
+        <span className={`${name} font-semibold`}>{what}</span>
+        <span className={detail}>{listed(more)}</span>
+      </span>
+    </li>
+  );
+  const both = above && holidays.length > 0;
+  return (
+    <Panel id={id} title={title} label={label} columns={both ? "var(--amb-halves, 16em)" : "16em"} whole={both ? "var(--amb-halves)" : undefined}>
+      {sun &&
+        row(
+          "sun",
+          <SunGlyph size="2.5em" />,
+          typeof sun === "string" ? (
+            dayLength(sun)
+          ) : (
+            <>
+              <span className="whitespace-nowrap tabular-nums">{clock(sun[0], sky.placeZone, timeFormat)}</span> to{" "}
+              <span className="whitespace-nowrap tabular-nums">{clock(sun[1], sky.placeZone, timeFormat)}</span>
+            </>
+          ),
+          [typeof sun === "string" ? "" : `${dayLength(sun)} of daylight`, skyWhere(sky, timezone, typeof sun !== "string")]
+        )}
+      {moon && row("moon", <MoonGlyph phase={moon[0]} lit={moon[1]} southern={sky.southern} size="2.5em" />, MOON_PHASES[moon[0]], [nextMoonWords(sky.moons, today, sky.placeZone)])}
+      {holidays.map((h, i) => (
+        <li key={`${h.date}-${h.name}`} className={item} data-starts={above && i === 0 ? "" : undefined}>
+          <p className={name}>{h.name}</p>
+          <p className={detail}>
+            <span className="font-semibold text-ink-90 tabular-nums">{inDays(h.days)}</span> · {h.when}
+          </p>
+        </li>
+      ))}
+    </Panel>
+  );
+}
+// What there is of a line's parts, with a dot between, each part kept whole.
+const listed = (parts: string[]) =>
+  parts.filter(Boolean).map((part, i) => (
+    <Fragment key={part}>
+      {i > 0 && " · "}
+      <span className="inline-block">{part}</span>
+    </Fragment>
+  ));
 
 // What's coming up: each with how far off it is, and its date. With
 // nothing in it, it's on show only while its calendar is read and for the
