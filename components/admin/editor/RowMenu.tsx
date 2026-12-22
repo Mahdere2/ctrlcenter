@@ -10,6 +10,8 @@ import { placeMenu } from "./menuPlacement";
 // `hint` is a second, quieter line under the label (what a kind of widget
 // shows, in the Add widget menu).
 export type RowAction = { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; hint?: string };
+// One that's disabled with a hint keeps its place in the arrows' order, so
+// the hint, which says why, is reached and read (#1241).
 
 export default function RowMenu({
   label,
@@ -101,18 +103,20 @@ export default function RowMenu({
               key={a.label}
               type="button"
               role="menuitem"
-              disabled={a.disabled}
+              disabled={a.disabled && !a.hint}
+              aria-disabled={(a.disabled && a.hint !== undefined) || undefined}
               onClick={() => {
+                if (a.disabled) return;
                 setOpen(false);
                 buttonRef.current?.focus();
                 a.onSelect();
               }}
               className={`rounded-lg px-3 py-2 text-left text-sm transition-colors disabled:opacity-40 ${
-                a.danger ? "text-status-down hover:bg-status-down/10" : "text-ink-80 hover:bg-fg/10 hover:text-fg"
+                a.disabled && a.hint ? "cursor-not-allowed text-ink-40" : a.danger ? "text-status-down hover:bg-status-down/10" : "text-ink-80 hover:bg-fg/10 hover:text-fg"
               }`}
             >
               {a.label}
-              {a.hint && <span className="block text-xs text-ink-50">{a.hint}</span>}
+              {a.hint && <span className={`block text-xs ${a.disabled ? "text-ink-60" : "text-ink-50"}`}>{a.hint}</span>}
             </button>
           ))}
         </div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { MAX_BOARDS, MAX_BOARD_NAME, MAX_FEED_CARDS, MEMBERS, boardName, monitoredApps, newBoardId, type KioskView, type WidgetInstance } from "@/lib/schema";
+import { MAX_BOARDS, MAX_BOARD_NAME, MEMBERS, boardName, capReached, monitoredApps, newBoardId, type KioskView, type WidgetInstance } from "@/lib/schema";
 import { ambientPlan } from "@/lib/ambient";
 import { defaultSpanFor, type LayoutWidget, type WidgetType } from "@/lib/layout";
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
@@ -135,10 +135,6 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   });
 
   async function add(type: WidgetType) {
-    if (type === "feed" && widgets.filter((w) => w.type === "feed").length >= MAX_FEED_CARDS) {
-      toast(`A site holds at most ${MAX_FEED_CARDS} feed cards`, "error");
-      return;
-    }
     try {
       const fresh = await createWidget(type);
       adoptWidgets((list) => [...list, fresh]);
@@ -399,7 +395,10 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
         <RowMenu
           text="Add widget"
           label="Add a widget to this board"
-          actions={WIDGET_DEFS.map((def) => ({ label: def.label, hint: def.blurb, onSelect: () => void add(def.id as WidgetType) }))}
+          actions={WIDGET_DEFS.map((def) => {
+            const full = capReached(widgets, def.id);
+            return { label: def.label, hint: full ?? def.blurb, disabled: full !== null, onSelect: () => void add(def.id as WidgetType) };
+          })}
         />
       </div>
 

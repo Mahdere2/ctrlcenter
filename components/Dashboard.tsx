@@ -91,6 +91,7 @@ export default function Dashboard({
   boardName = "",
   boards = [],
   packs = [],
+  full,
   widgets,
   scale = DEFAULT_UI_SCALE,
   gap = DEFAULT_GRID_GAP,
@@ -116,6 +117,8 @@ export default function Dashboard({
   boards?: EditorBoard[];
   // The gallery's packs, for pinning a theme on the board there (#337).
   packs?: PackChoice[];
+  // The kinds of widget the site has all it can of (#1241).
+  full?: Partial<Record<string, string>>;
   // The board's resolved widget arrangement (order + span + hidden).
   widgets: LayoutWidget[];
   // The saved UI scale (percent); SSR already renders it on <html>, this seeds
@@ -868,7 +871,7 @@ export default function Dashboard({
             leading={
               <>
                 {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} />}
-                <WidgetPalette onAdd={addWidget} className="shrink-0" />
+                <WidgetPalette onAdd={addWidget} full={full} className="shrink-0" />
               </>
             }
           />

@@ -46,7 +46,7 @@ beforeEach(() => {
 
 describe("ReadingList (#841)", () => {
   it("shows a feed's text as text, its picture through this server, and says which feed is slow", () => {
-    const { container } = draw(page({ notes: ["Slow news is slow to answer. Reload the page in a moment to look again."] }));
+    const { container } = draw(page({ notes: [{ card: "slow", text: "Slow news is slow to answer. Reload the page in a moment to look again." }] }));
     expect(screen.getByText("<b>not markup</b>")).toBeTruthy();
     expect(container.querySelector("b")).toBeNull();
     expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/feed/picture?feed=news&p=x");
@@ -90,6 +90,37 @@ describe("ReadingList (#841)", () => {
     expect(screen.getByText("Version 2")).toBeTruthy();
   });
 
+  it("says only what's about the feeds on show, and all of it with every feed (#1241)", () => {
+    draw(page({ notes: [{ card: "down", text: "Can't read Clipped right now." }, { card: "rel", text: "Releases: one of its 2 feeds can't be read right now." }], capped: [{ card: "news", name: "Local news" }] }));
+    expect(screen.getByText(/Clipped/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Releases" }));
+    expect(screen.queryByText(/Clipped/)).toBeNull();
+    expect(screen.queryByText(/more stories than/)).toBeNull();
+    expect(screen.getByText(/one of its 2 feeds/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show every feed" }));
+    expect(screen.getByText(/Clipped/)).toBeTruthy();
+    expect(screen.getByText(/Local news has more stories/)).toBeTruthy();
+  });
+
+  it("names a feed two cards carry once in the foot, and a new twin's stories aren't new for its name (#1241)", () => {
+    const first = draw(page({ capped: [{ card: "news", name: "Local news" }, { card: "again", name: "Local news" }] }));
+    expect(screen.getByText(/^Local news has more stories/)).toBeTruthy();
+    first.unmount();
+    // Another "Local news" comes before the one that's known.
+    const known = page();
+    draw({
+      ...known,
+      feeds: [{ id: "twin.0", name: "Local news", twin: true }, { id: "news.0", name: "Local news 2", twin: true }, known.feeds[1]],
+      items: [...known.items, story("https://t/1", "Old one", NOW - 30 * H, { feeds: ["twin.0"] })],
+    });
+    expect(screen.getByText("6 stories from 3 feeds")).toBeTruthy();
+  });
+
+  it("tells an admin where the feeds are set when none can be read (#1241)", () => {
+    render(<ReadingList reading={{ feeds: [], cards: {}, items: [], notes: [{ card: "news", text: "Can't read Local news right now." }], capped: [] }} now={NOW} admin />);
+    expect(screen.getByRole("link", { name: "Boards & widgets" }).getAttribute("href")).toBe("/admin/boards");
+  });
+
   it("picks nothing by a feed that isn't on the page any more", () => {
     localStorage.setItem(FEEDS_KEY, JSON.stringify(["gone.0"]));
     draw();
@@ -124,7 +155,7 @@ describe("ReadingList (#841)", () => {
   });
 
   it("says nothing more under a feed it can't read", () => {
-    draw({ feeds: [], cards: {}, items: [], notes: ["Can't read Local news right now."], capped: [] });
+    draw({ feeds: [], cards: {}, items: [], notes: [{ card: "slow", text: "Can't read Local news right now." }], capped: [] });
     expect(screen.getByText("Can't read Local news right now.")).toBeTruthy();
     expect(screen.queryByText(/Nothing in the feeds/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull();
@@ -260,7 +291,7 @@ describe("ReadingList, worth opening (#1147)", () => {
   });
 
   it("says which cards have more than it shows, and tells an admin where the feeds are set", () => {
-    render(<ReadingList reading={page({ capped: ["Local news"] })} now={NOW} admin />);
+    render(<ReadingList reading={page({ capped: [{ card: "news", name: "Local news" }] })} now={NOW} admin />);
     expect(screen.getByText("Local news has more stories than the newest 30 shown here.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Boards & widgets" }).getAttribute("href")).toBe("/admin/boards");
   });

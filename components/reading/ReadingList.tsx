@@ -10,6 +10,7 @@ import {
   dayHeading,
   leadStories,
   leadTime,
+  rowSpans,
   seenId,
   storiesByDay,
   storyTime,
@@ -35,6 +36,10 @@ import { markRead, readKeys, restoreRead, useLook, useMounted, usePickedFeeds, u
 // dimmed or new, nothing can be marked, and a feed picked isn't kept.
 
 const NONE: string[] = [];
+const SPAN_TWO = { 3: "md:col-span-3", 6: "md:col-span-6" };
+const SPAN_THREE = { 2: "xl:col-span-2", 3: "xl:col-span-3", 6: "xl:col-span-6" };
+// A finger's target on a tablet too, where the small button is compact.
+const SMALL = `${buttonClasses("ghost", "sm")} pointer-coarse:min-h-11`;
 
 export default function ReadingList({ reading, now: drawn, admin = false }: { reading: Reading; now: number; admin?: boolean }) {
   const { feeds, cards, items, notes, capped } = reading;
@@ -58,7 +63,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
   const read = viewingAs ? NONE : stored;
   const readSet = useMemo(() => new Set(read), [read]);
   const readBefore = useReadBefore(items, viewingAs);
-  const look = useLook(items, viewingAs);
+  const look = useLook(items, feeds, viewingAs);
   const fresh = useMemo(() => new Set(look?.fresh ?? NONE), [look]);
   const isFresh = (item: ReadingItem) => fresh.has(seenId(item.key));
 
@@ -152,13 +157,33 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
       onMark: viewingAs ? undefined : (on: boolean) => mark([item.key], on),
     };
   };
-  const more = cappedWords(capped);
+  // With some feeds picked, only what's about their cards is said.
+  const about = ({ card: id }: { card: string }) => picked.length === 0 || (cards[id] ?? NONE).some((f) => picked.includes(f));
+  const noted = notes.filter(about);
+  const more = cappedWords([...new Set(capped.filter(about).map((c) => c.name))]);
+  const foot = (more || admin) && (
+    <div className="on-page flex flex-col gap-1 text-sm text-ink-60">
+      {more && <p>{more}</p>}
+      {admin && (
+        <p>
+          These are the RSS feed cards on your boards. Add one, or change a card&apos;s feeds, in{" "}
+          <Link href="/admin/boards" className="underline underline-offset-2 hover:text-ink-90">
+            Boards &amp; widgets
+          </Link>
+          .
+        </p>
+      )}
+    </div>
+  );
 
   if (items.length === 0) {
     // Under a feed that's slow or can't be read, that line says it all.
     return (
-      <div className="glass-card flex flex-col gap-1 p-6 text-ink-70">
-        {notes.length > 0 ? notes.map((note) => <p key={note}>{note}</p>) : <p>Nothing in the feeds yet.</p>}
+      <div className="flex flex-col gap-4">
+        <div className="glass-card flex flex-col gap-1 p-6 text-ink-70">
+          {notes.length > 0 ? notes.map((note) => <p key={note.card}>{note.text}</p>) : <p>Nothing in the feeds yet.</p>}
+        </div>
+        {foot}
       </div>
     );
   }
@@ -194,29 +219,29 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
           {!viewingAs && (before !== null || unread > 0) && (
             <div className="col-start-2 row-start-2 flex shrink-0 flex-wrap justify-end gap-2 sm:row-span-2 sm:row-start-1">
               {before !== null && (
-                <button type="button" className={buttonClasses("ghost", "sm")} onClick={undo}>
+                <button type="button" className={SMALL} onClick={undo}>
                   Undo
                 </button>
               )}
               {unread > 0 && (
-                <button type="button" className={buttonClasses("ghost", "sm")} onClick={markAll}>
+                <button type="button" className={SMALL} onClick={markAll}>
                   Mark all as read
                 </button>
               )}
             </div>
           )}
         </div>
-        {notes.length > 0 && (
+        {noted.length > 0 && (
           <div className="relative mt-3 flex flex-col gap-1 border-t border-fg/10 pt-3 text-sm text-ink-70">
-            {notes.map((note) => (
-              <p key={note}>{note}</p>
+            {noted.map((note) => (
+              <p key={note.card}>{note.text}</p>
             ))}
           </div>
         )}
       </section>
 
       {feeds.length > 1 && (
-        <div ref={chipsRow} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div ref={chipsRow} className="flex flex-wrap items-center gap-2">
           {/* On a phone, more than a row of chips waits under one button,
               as the calendar page's do, so the lead story stays on the
               first screen. */}
@@ -226,12 +251,12 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
               aria-expanded={chipsOpen}
               aria-controls={chipsId}
               onClick={() => setChipsOpen((o) => !o)}
-              className={`${buttonClasses("ghost", "md", { tall: true })} self-start sm:hidden`}
+              className={`${buttonClasses("ghost", "md", { tall: true })} sm:hidden`}
             >
               {picked.length === 0 ? `All ${feeds.length} feeds` : `Showing ${picked.length} of ${feeds.length} feeds`}
             </button>
           )}
-          <div id={chipsId} className={feeds.length > 2 && !chipsOpen ? "max-sm:hidden" : ""}>
+          <div id={chipsId} className={feeds.length > 2 ? `max-sm:order-last max-sm:w-full ${chipsOpen ? "" : "max-sm:hidden"}` : ""}>
             <ChipToggles
               label="Show only these feeds"
               size="sm"
@@ -239,7 +264,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
                 value: f.id,
                 label: (
                   <>
-                    <span className="min-w-0 truncate">{f.name}</span>
+                    <span className="line-clamp-2 min-w-0 text-left [overflow-wrap:anywhere] whitespace-normal sm:max-w-64">{f.name}</span>
                     {(freshIn.get(f.id) ?? 0) > 0 && (
                       <>
                         <span className="sr-only">, </span>
@@ -253,10 +278,10 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
               onChange={pick}
             />
           </div>
-          {/* One press back to everything, on a phone too, where the chips
-              are folded away. */}
+          {/* One press back to everything, on a phone beside the button the
+              chips are folded under. */}
           {picked.length > 0 && (
-            <button type="button" onClick={showAll} className={`${buttonClasses("ghost", "sm")} self-start max-sm:min-h-11 sm:self-center`}>
+            <button type="button" onClick={showAll} className={SMALL}>
               Show every feed
             </button>
           )}
@@ -324,19 +349,20 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
                     </>
                   )}
                 </GroupHeading>
-                {/* Read row by row, newest first. Each row's rule runs the
-                    card's width: the last story carries it on past itself
-                    where its row isn't full. */}
-                <ul className="-mx-5 grid grid-cols-1 overflow-x-clip sm:-mx-6 md:grid-cols-2 xl:grid-cols-3">
-                  {stories.map((item) => (
-                    <li
-                      key={item.key}
-                      data-read={readSet.has(item.key) || undefined}
-                      className="group relative min-w-0 border-t border-fg/10 px-5 py-4 last:before:absolute last:before:-top-px last:before:left-full last:before:h-px last:before:w-screen last:before:bg-fg/10 sm:px-6"
-                    >
-                      <Row {...story(item)} time={day === null && item.ahead === undefined ? "" : storyTime(item, now, timezone)} />
-                    </li>
-                  ))}
+                {/* Read row by row, newest first, every row full. */}
+                <ul className="-mx-5 grid grid-cols-1 sm:-mx-6 md:grid-cols-6">
+                  {stories.map((item, i) => {
+                    const span = rowSpans(i, stories.length);
+                    return (
+                      <li
+                        key={item.key}
+                        data-read={readSet.has(item.key) || undefined}
+                        className={`group relative min-w-0 border-t border-fg/10 px-5 py-4 sm:px-6 ${SPAN_TWO[span.two]} ${SPAN_THREE[span.three]}`}
+                      >
+                        <Row {...story(item)} time={day === null && item.ahead === undefined ? "" : storyTime(item, now, timezone)} />
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             );
@@ -344,20 +370,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
         </>
       )}
 
-      {(more || admin) && (
-        <div className="on-page flex flex-col gap-1 text-sm text-ink-60">
-          {more && <p>{more}</p>}
-          {admin && (
-            <p>
-              These are the RSS feed cards on your boards. Add one, or change a card&apos;s feeds, in{" "}
-              <Link href="/admin/boards" className="underline underline-offset-2 hover:text-ink-90">
-                Boards &amp; widgets
-              </Link>
-              .
-            </p>
-          )}
-        </div>
-      )}
+      {foot}
     </div>
   );
 }

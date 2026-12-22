@@ -14,6 +14,7 @@ import {
   READ_KEEP,
   READING_PER_FEED,
   readingItems,
+  rowSpans,
   readingKey,
   rememberRead,
   SEEN_KEEP,
@@ -87,7 +88,7 @@ describe("readingItems (#841)", () => {
       NOW
     );
     expect(feeds).toEqual([{ id: of("a"), name: "Own title" }]);
-    expect(notes).toEqual(["Can't read Mine right now.", "Feed is slow to answer. Reload the page in a moment to look again."]);
+    expect(notes.map((n) => n.text)).toEqual(["Can't read Mine right now.", "Feed is slow to answer. Reload the page in a moment to look again."]);
   });
 
   it("lists a story two cards carry once, with both", () => {
@@ -155,7 +156,7 @@ describe("readingItems, feed by feed (#1147)", () => {
       ["t1", ["https://t.example/rss"]],
       ["w2", ["https://w.example/rss"]],
     ]);
-    expect(notes).toEqual(["Morning: one of its 3 feeds can't be read right now."]);
+    expect(notes.map((n) => n.text)).toEqual(["Morning: one of its 3 feeds can't be read right now."]);
     expect(JSON.stringify({ feeds, items, notes })).not.toContain("down.example");
   });
 
@@ -218,10 +219,21 @@ describe("readingItems, feed by feed (#1147)", () => {
     const full: ReadingSource = { id: "big", title: "Big", feed: feed("Big", many(READING_PER_FEED)), parts: [{ id: "a", host: "a", feed: feed("Big", many(READING_PER_FEED + 1)) }] };
     const exact = card("exact", "Exact", feed("Exact", many(READING_PER_FEED)));
     const { capped } = readingItems([full, exact, card("small", "Small", feed("Small", many(3)))], pic, NOW);
-    expect(capped).toEqual(["Big"]);
-    expect(cappedWords(capped)).toBe("Big has more stories than the newest 30 shown here.");
+    expect(capped).toEqual([{ card: "big", name: "Big" }]);
+    expect(cappedWords(capped.map((c) => c.name))).toBe("Big has more stories than the newest 30 shown here.");
     expect(cappedWords(["A", "B", "C"])).toBe("A, B and C each have more stories than the newest 30 shown here.");
     expect(cappedWords([])).toBeNull();
+    // By its chip's name, where another feed has the same one (#1241).
+    const twin: ReadingSource = { ...full, id: "twin", parts: [{ ...full.parts[0], id: "b" }] };
+    const both = readingItems([card("big", "Big", feed("Big", many(3))), twin], pic, NOW);
+    expect(both.feeds).toEqual([{ id: of("big"), name: "Big", twin: true }, { id: "b", name: "Big 2", twin: true }]);
+    expect(both.capped).toEqual([{ card: "twin", name: "Big 2" }]);
+  });
+
+  it("puts what tells two long names apart first, where it isn't cut off (#1241)", () => {
+    const long = "Everything from the neighbourhood association";
+    const { feeds } = readingItems([card("a", long, feed("Herald", [story("a", NOW)])), card("b", long, feed("Weekly", [story("b", NOW)]))], pic, NOW);
+    expect(feeds.map((f) => f.name)).toEqual([`Herald (${long})`, `Weekly (${long})`]);
   });
 });
 
@@ -266,6 +278,22 @@ describe("the lead stories and the days (#1147)", () => {
       [null, ["never"]],
     ]);
     expect(storiesByDay(items, "UTC").map((d) => d.day)).toEqual(["2026-12-22", null]);
+  });
+
+  it("fills every row of a day, however many stories it has (#1241)", () => {
+    for (let count = 1; count <= 12; count++) {
+      const spans = Array.from({ length: count }, (_, n) => rowSpans(n, count));
+      for (const columns of ["two", "three"] as const) {
+        let filled = 0;
+        for (const span of spans) {
+          filled += span[columns];
+          expect(filled).toBeLessThanOrEqual(6);
+          if (filled === 6) filled = 0;
+        }
+        expect(filled).toBe(0);
+      }
+    }
+    expect(rowSpans(0, 3)).toEqual({ two: 3, three: 2 });
   });
 
   it("names a day, and says a story's time under it", () => {
@@ -326,14 +354,24 @@ describe("what's new since the last look (#1147)", () => {
 
   it("has nothing new on a first visit, and remembers what it showed", () => {
     const first = lookAgain(null, ["a", "b", "a"], NOW);
-    expect(first).toEqual({ began: NOW, at: NOW, since: null, seen: ids("a", "b"), fresh: [] });
+    expect(first).toEqual({ began: NOW, at: NOW, since: null, seen: ids("a", "b"), fresh: [], feeds: [] });
     // What arrives while that visit lasts is new, though there's no last
     // look yet (#1147).
     expect(lookAgain(first, ["c", "a", "b"], NOW + 60_000)).toMatchObject({ since: null, seen: ids("c", "a", "b"), fresh: ids("c") });
-    // But not the stories of a feed that was late at first: the page asked
-    // for the reload that brought them.
-    const feedsOf = (key: string) => (key.startsWith("late") ? ["slow"] : ["quick"]);
-    expect(lookAgain(first, ["late1", "c", "late2", "a", "b"], NOW + 60_000, feedsOf).fresh).toEqual(ids("c"));
+  });
+
+  it("calls none of a feed's backlog new when the feed is, only what's dated since (#1241)", () => {
+    const about = (key: string) => ({ feeds: [key.split("-")[0]], at: key.endsWith("now") ? NOW + 5 * H : NOW - 5 * H });
+    const first = lookAgain(null, ["quick-1"], NOW, about);
+    // One slow at first, in the same sitting; then a card added days on.
+    expect(lookAgain(first, ["slow-1", "quick-2", "quick-1"], NOW + 60_000, about).fresh).toEqual(ids("quick-2"));
+    const later = lookAgain(first, ["added-now", "added-1", "quick-2", "quick-1"], NOW + 6 * H, about);
+    expect(later.fresh).toEqual(ids("added-now", "quick-2"));
+    // A story it shares with a feed already here doesn't vouch for it.
+    const shared = (key: string) => (key === "quick-1" ? { ...about(key), feeds: ["quick", "added"] } : about(key));
+    expect(lookAgain(first, ["added-1", "added-2", "quick-1"], NOW + 6 * H, shared).fresh).toEqual([]);
+    // Known by its name from then on, though none of its stories stayed.
+    expect(lookAgain(later, ["added-7", "quick-9"], NOW + 24 * H, about).fresh).toEqual(ids("added-7", "quick-9"));
   });
 
   it("keeps the new stories new for a sitting, then starts from the last opening", () => {
@@ -341,7 +379,7 @@ describe("what's new since the last look (#1147)", () => {
     // The next morning: c and d have arrived.
     const morning = NOW + 14 * H;
     const second = lookAgain(first, ["d", "c", "b"], morning);
-    expect(second).toEqual({ began: morning, at: morning, since: NOW, seen: ids("a", "d", "c", "b"), fresh: ids("d", "c") });
+    expect(second).toEqual({ began: morning, at: morning, since: NOW, seen: ids("a", "d", "c", "b"), fresh: ids("d", "c"), feeds: [] });
     // A reload ten minutes on, with one more: the same look, and it too.
     const reload = lookAgain(second, ["e", "d", "c", "b"], morning + 10 * 60_000);
     expect(reload).toMatchObject({ began: morning, at: morning + 10 * 60_000, since: NOW, fresh: ids("d", "c", "e") });
@@ -375,7 +413,7 @@ describe("what's new since the last look (#1147)", () => {
     expect(parseLook("not json")).toBeNull();
     expect(parseLook("[1]")).toBeNull();
     expect(parseLook('{"began":"x","at":1}')).toBeNull();
-    expect(parseLook('{"began":1,"at":2,"since":"x","seen":["a",3],"fresh":7}')).toEqual({ began: 1, at: 2, since: null, seen: ["a"], fresh: [] });
+    expect(parseLook('{"began":1,"at":2,"since":"x","seen":["a",3],"fresh":7}')).toEqual({ began: 1, at: 2, since: null, seen: ["a"], fresh: [], feeds: [] });
   });
 
   it("says when the reader last looked", () => {

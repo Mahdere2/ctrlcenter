@@ -61,7 +61,7 @@ function ReadToggle({ item, read, onMark }: Pick<StoryProps, "item" | "read" | "
 // The line over a story's title: whether it's new, its time, and its feed.
 // The time comes first, where a long feed name used to wrap and leave the
 // date on a line of its own (#1147); a name with no room beside the time
-// goes under it whole, and one longer than the line is cut short.
+// goes under it whole, over two lines if it must.
 function Meta({ time, from, fresh, read }: Pick<StoryProps, "time" | "from" | "fresh" | "read">) {
   return (
     <p className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-xs ${read ? "text-ink-50" : "text-ink-60"}`}>
@@ -81,7 +81,7 @@ function Meta({ time, from, fresh, read }: Pick<StoryProps, "time" | "from" | "f
           )}
         </span>
       )}
-      {from && <span className="max-w-full min-w-0 truncate">{from}</span>}
+      {from && <span className="line-clamp-2 max-w-full min-w-0 [overflow-wrap:anywhere]">{from}</span>}
     </p>
   );
 }
@@ -167,12 +167,14 @@ export function Lead({ item, time, from, feed, read, fresh, onMark, big }: Story
   const title = read ? "font-medium text-ink-60" : "font-semibold text-fg";
   const frame = "shrink-0 rounded-[calc(var(--surface-radius)*0.75)]";
   // The first: its picture over its words, and beside them on a wide
-  // screen. On a phone its words come first, so a headline is on the first
-  // screen, above the bar at its foot. The others: a small picture at the right on a phone, as a row
-  // has it, and a taller one at the left from there up.
+  // screen, where few words stand at its middle. On a phone the headline
+  // comes first, then the picture, then the summary, so the first screen
+  // has a headline and some of the picture above the bar at its foot. The
+  // others: a small picture at the right on a phone, as a row has it, and a
+  // taller one at the left from there up.
   const shape = big
-    ? { box: "flex-col-reverse sm:flex-col lg:flex-row lg:gap-5", picture: "aspect-[2/1] w-full lg:aspect-auto lg:min-h-80 lg:w-[54%]", words: `px-2 pt-1 pb-2 sm:px-3 ${item.picture ? "lg:py-4 lg:pr-5" : "lg:py-2"}` }
-    : { box: "flex-row-reverse sm:flex-row", picture: "h-16 w-20 sm:h-auto sm:min-h-32 sm:w-[38%]", words: "py-1 pl-2 sm:py-2 sm:pr-3" };
+    ? { box: "max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:content-start max-sm:gap-x-2 max-sm:gap-y-2 max-sm:px-5 max-sm:py-4 sm:flex-col lg:flex-row lg:gap-5", picture: "aspect-[2/1] max-sm:col-span-2 max-sm:row-start-3 max-sm:-mx-2 sm:w-full lg:aspect-auto lg:min-h-80 lg:w-[54%]", words: `max-sm:contents px-2 pt-1 pb-2 sm:px-3 ${item.picture ? "lg:content-center lg:py-4 lg:pr-5" : "lg:py-2"}` }
+    : { box: "flex-row-reverse sm:flex-row", picture: "h-16 w-20 sm:h-auto sm:min-h-32 sm:w-[38%]", words: `py-1 pl-2 sm:py-2 sm:pr-3 ${item.picture ? "" : "max-sm:pr-2"}` };
   return (
     <div className={`flex h-full gap-4 p-3 ${shape.box}`} data-lead={big ? "big" : "small"}>
       {item.picture && <Picture src={item.picture} dim={read} lead={{ big, from: feed }} eager className={`${frame} ${shape.picture}`} />}
@@ -185,7 +187,7 @@ export function Lead({ item, time, from, feed, read, fresh, onMark, big }: Story
           className={`col-span-2 ${title} ${big ? "pb-1 text-2xl leading-tight tracking-tight sm:text-3xl sm:leading-[1.15] lg:line-clamp-5" : "text-base leading-snug sm:text-lg sm:leading-snug lg:line-clamp-4"}`}
         />
         {item.summary && (
-          <p className={`col-span-2 [overflow-wrap:anywhere] ${big ? "text-base leading-relaxed lg:line-clamp-4" : "line-clamp-2 text-sm leading-relaxed max-sm:hidden"} ${read ? "text-ink-50" : "text-ink-70"}`}>{item.summary}</p>
+          <p className={`col-span-2 [overflow-wrap:anywhere] ${big ? "text-base leading-relaxed lg:line-clamp-4" : "line-clamp-2 text-sm leading-relaxed"} ${read ? "text-ink-50" : "text-ink-70"}`}>{item.summary}</p>
         )}
         <ReadToggle item={item} read={read} onMark={onMark} />
       </div>
@@ -201,15 +203,15 @@ export function Row({ item, time, from, read, fresh, onMark }: StoryProps) {
       <Meta time={time} from={from} fresh={fresh} read={read} />
       <div className="col-span-2 flex gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {/* Its focus ring is drawn inside its cell: the list clips what
-              runs past its sides (the last row's rule). */}
+          {/* Its focus ring is drawn inside its cell, rounded as the panel
+              is, so one in a corner keeps to the panel's. */}
           <Title
             item={item}
             onMark={onMark}
             className={`text-base leading-snug ${read ? "font-normal text-ink-55" : "font-semibold text-fg"}`}
-            ring="after:rounded-none! focus-visible:after:-outline-offset-2!"
+            ring="after:rounded-[var(--surface-radius)]! focus-visible:after:outline-offset-[-5px]!"
           />
-          {item.summary && <p className={`line-clamp-3 text-sm leading-relaxed [overflow-wrap:anywhere] ${read ? "text-ink-50" : "text-ink-70"}`}>{item.summary}</p>}
+          {item.summary && <p className={`line-clamp-3 max-w-[80ch] text-sm leading-relaxed [overflow-wrap:anywhere] ${read ? "text-ink-50" : "text-ink-70"}`}>{item.summary}</p>}
         </div>
         {item.picture && <Picture src={item.picture} dim={read} className="h-16 w-20 shrink-0 rounded-[var(--control-radius)] sm:h-[4.5rem] sm:w-24" />}
       </div>

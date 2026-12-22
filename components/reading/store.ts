@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import { forgetRead, lookAgain, parseLook, parseRead, rememberRead, type ReadingItem, type ReadingLook } from "@/lib/reading";
+import { forgetRead, lookAgain, parseLook, parseRead, rememberRead, type ReadingFeed, type ReadingItem, type ReadingLook } from "@/lib/reading";
 
 // What the reading page keeps on this device (#841, #1147), in
 // localStorage: the stories read, the stories it has shown here before (so
@@ -123,17 +123,18 @@ const looks = new WeakMap<readonly ReadingItem[], ReadingLook>();
 // This opening of the page as a look (lib/reading.ts): what's new on it and
 // since when. Null on the server, as the page first draws, and when `off`
 // (under View as, where nothing of the admin's is read or kept).
-export function useLook(items: readonly ReadingItem[], off: boolean): ReadingLook | null {
+export function useLook(items: readonly ReadingItem[], feeds: readonly ReadingFeed[], off: boolean): ReadingLook | null {
   const take = useCallback((): ReadingLook | null => {
     if (off) return null;
     let look = looks.get(items);
     if (!look) {
-      const feedsOf = new Map(items.map((i) => [i.key, i.feeds]));
-      look = lookAgain(parseLook(lookStore.read()), items.map((i) => i.key), Date.now(), (key) => feedsOf.get(key) ?? []);
+      const names = new Map(feeds.map((f) => [f.id, f.twin ? f.id : f.name]));
+      const about = new Map(items.map((i) => [i.key, { feeds: i.feeds.map((f) => names.get(f) ?? f), at: i.at }]));
+      look = lookAgain(parseLook(lookStore.read()), items.map((i) => i.key), Date.now(), (key) => about.get(key)!);
       looks.set(items, look);
     }
     return look;
-  }, [items, off]);
+  }, [items, feeds, off]);
   // Kept once the page is up, not as it draws.
   const subscribe = useCallback(() => {
     const look = take();

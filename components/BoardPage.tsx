@@ -10,7 +10,8 @@ import { emptyNote, forOthers, visibleTo } from "@/lib/visibility";
 import { homeBoard, navPages, pickBoard, visibleBoards } from "@/lib/nav";
 import { dashboardOf } from "@/lib/account-prefs";
 import { MY_BOARD_HREF, MY_BOARD_ID, MY_BOARD_NAME, myBoardChoices, myBoardSections } from "@/lib/my-board";
-import { boardLayoutSchema, boardName, monitoredApps, type Board } from "@/lib/schema";
+import { boardLayoutSchema, boardName, capReached, monitoredApps, type Board } from "@/lib/schema";
+import { WIDGET_DEFS } from "@/lib/widgets/defs";
 import { loadHomeData } from "@/lib/widgets/load";
 import { ambientOffered, loadAmbient } from "@/lib/widgets/ambient-load";
 import { rowsFor } from "@/lib/board-rows";
@@ -270,6 +271,7 @@ export default async function BoardPage({
         data={data}
         // The editor's board menu (#303); only the admin edits.
         boards={editable ? config.boards.map(({ id, name, visibility, theme }) => ({ id, name, visibility, theme })) : []}
+        full={editable ? Object.fromEntries(WIDGET_DEFS.map((d) => [d.id, capReached(config.widgets, d.id) ?? undefined])) : undefined}
         packs={editable ? gallery.map((p) => ({ key: packKey(p), name: p.name })) : []}
       />
       {/* A kiosk has no keyboard to jump between boards with. */}

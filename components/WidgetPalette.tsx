@@ -12,10 +12,13 @@ import type { WidgetType } from "@/lib/layout";
 
 export default function WidgetPalette({
   onAdd,
+  full = {},
   className = "",
 }: {
   // Resolves to an error message, or null once it's placed.
   onAdd: (type: WidgetType) => Promise<string | null>;
+  // The kinds a site has all it can of, and what says so (#1241).
+  full?: Partial<Record<string, string>>;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -119,13 +122,15 @@ export default function WidgetPalette({
                   <button
                     type="button"
                     disabled={busy !== null}
-                    onClick={() => add(d.id as WidgetType)}
-                    className="flex w-full flex-col items-start gap-0.5 rounded-xl border border-fg/10 px-3 py-2 text-left transition-colors hover:bg-fg/5 disabled:opacity-50"
+                    // Still reached by the keyboard, to be told why not.
+                    aria-disabled={full[d.id] !== undefined || undefined}
+                    onClick={() => full[d.id] === undefined && add(d.id as WidgetType)}
+                    className="flex w-full flex-col items-start gap-0.5 rounded-xl border border-fg/10 px-3 py-2 text-left transition-colors hover:bg-fg/5 disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent"
                   >
-                    <span className="text-sm font-medium text-ink-90">
+                    <span className={`text-sm font-medium ${full[d.id] === undefined ? "text-ink-90" : "text-ink-40"}`}>
                       {busy === d.id ? "Adding…" : d.label}
                     </span>
-                    <span className="text-xs text-ink-60">{d.blurb}</span>
+                    <span className="text-xs text-ink-60">{full[d.id] ?? d.blurb}</span>
                   </button>
                 </li>
               ))}

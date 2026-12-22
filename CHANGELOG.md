@@ -15,7 +15,7 @@ here.
 ### Changed
 
 - **The calendar page fits the screen it's on** (#1150): a phone's agenda no longer lists today twice and folds the calendar chips under one button, a wide screen's agenda runs two days across, and a tablet's month shows titles on two lines.
-- **The Reading page is worth opening** (#1147): across the screen, it says what's new since you last looked, leads with the day's pictures, then the rest by day, with times. Each feed has a chip; feed cards link to it, and can stay off it or keep their pictures off.
+- **The Reading page is worth opening** (#1147): across the screen, it says what's new since you last looked, leads with the day's stories, then the rest by day, with times. Each feed has a chip; feed cards link to it, and can stay off it or keep their pictures off.
 
 ### Fixed
 
@@ -29,6 +29,8 @@ here.
 - **The board editor says where a new empty card waits**: Add widget says a card with nothing in it yet waits under Not on the live page, and its line there points to the settings beside it (#1210).
 - **The board editor keeps a card in sight**: a card moved with the keys stops clear of the window's top and the editor's bar, and the key hint hangs under it rather than over what it shows (#1207).
 - **A feed cut short before its first story says it can't be read**, not that it's empty, on its card and the Reading page (#1145).
+- **Add widget says when a site has all the RSS feed or API cards it can**, instead of offering one and then refusing it (#1241).
+- **Filter chips are easier to press on a tablet**: they're as tall under a finger there as on a phone (#1241).
 
 ## [3.8.0] - 2026-12-20
 
