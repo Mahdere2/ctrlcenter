@@ -98,8 +98,8 @@ function Pending({ title, showTitle, height }: { title: string; showTitle: boole
   );
 }
 
-// The board applies a card's heading on its side (registry.tsx's withTitle),
-// which can't reach into a late one: its own row says, from the layout.
+// Whether a late card has its heading, from the layout, for its place and
+// for it. The board hides one too (registry.tsx's serverCard).
 const showsTitle = (ctx: Pick<LoadContext, "widgets">, id: string) => !ctx.widgets.some((w) => w.id === id && w.hideLabel);
 
 // The instances of `type` worth loading: shown on the board, or (for the admin

@@ -13,16 +13,11 @@
 // loop in view mode, so a renderer only decides content-existence. Search is
 // the site bar's (#640), not the board's: no widget filters itself as you
 // type any more.
-import {
-  cloneElement,
-  isValidElement,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import type { ReactNode } from "react";
 import AppCard from "../AppCard";
 import BookmarkGroup from "../BookmarkGroup";
 import Greeting from "../Greeting";
-import SectionTitle from "../SectionTitle";
+import SectionTitle, { HeadingShown } from "../SectionTitle";
 import HeaderCardWidget from "./HeaderCardWidget";
 import ClockWidget from "./ClockWidget";
 import WeatherWidget from "./WeatherWidget";
@@ -84,22 +79,12 @@ function instanceOf<T extends WidgetType>(
   return i?.type === type ? (i as PublicInstanceOf<T>) : undefined;
 }
 
-// Apply the per-widget label toggle to a widget passed in as a pre-rendered
-// node (serverCard). Cloning lets the toggle
-// preview live in the editor without re-fetching their server data.
-function withTitle(node: ReactNode, hideLabel?: boolean): ReactNode {
-  return isValidElement(node)
-    ? cloneElement(node as ReactElement<{ showTitle?: boolean }>, {
-        showTitle: !hideLabel,
-      })
-    : node;
-}
-
 // A card the server drew whole (lib/widgets/load.tsx): the calendar, a feed
-// and the Media page's.
+// and the Media page's. Its heading goes by the layout's label toggle here,
+// so the editor shows it on and off without drawing the card again.
 const serverCard: Renderer = (widget, { data }) => {
   const node = data.nodes[widget.id];
-  return node ? withTitle(node, widget.hideLabel) : null;
+  return node ? <HeadingShown shown={!widget.hideLabel}>{node}</HeadingShown> : null;
 };
 
 // How the inner card/bookmark grids reflow. An explicit `cards` override wins;
