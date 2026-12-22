@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, type UIEvent } from "react";
 import Link from "next/link";
 import type { MediaCard } from "@/lib/media";
 import type { MediaCardType } from "@/lib/media-access";
@@ -7,7 +8,7 @@ import SectionTitle from "../SectionTitle";
 import { SiteLink } from "../SiteHref";
 import { useNow } from "../useNow";
 import { Poster, When, toEnds, useOverflows } from "../media/MediaShelf";
-import { mediaDetail, type ShelfKind } from "../media/when";
+import { ROW_ANCHORS, mediaDetail, type ShelfKind } from "../media/when";
 
 // One of the Media page's rows as a card on a board (#1202): a list with
 // small posters where the card is narrow, a row of posters where it's wide,
@@ -20,10 +21,15 @@ const KINDS: Record<MediaCardType, { kind: ShelfKind; empty: string; feeds: stri
   mediaFilms: { kind: "out", empty: "No films on the way.", feeds: "a Radarr" },
 };
 
+// How many the narrow list holds; at a set height, where the card scrolls,
+// it lists all it was given.
+const LISTED = 5;
+
 export default function MediaWidget({
   type,
   title,
   cards,
+  more = 0,
   unread = false,
   notes = [],
   showTitle = true,
@@ -31,6 +37,8 @@ export default function MediaWidget({
   type: MediaCardType;
   title: string;
   cards: MediaCard[];
+  // How many the page has past those.
+  more?: number;
   // No source could be read, and nothing is kept from before.
   unread?: boolean;
   // What it says of a source it couldn't read whole, as the page's row does.
@@ -42,13 +50,18 @@ export default function MediaWidget({
   const { kind, empty } = KINDS[type];
   const now = useNow(60_000);
   const [row, overflows] = useOverflows<HTMLDivElement>(cards.length);
+  // Faded at its edge until it's scrolled to the end: posters that happened
+  // to fit the card exactly looked like all there were (#1202's try-out).
+  const [atEnd, setAtEnd] = useState(false);
+  const onScroll = (e: UIEvent<HTMLElement>) => setAtEnd(e.currentTarget.scrollLeft + e.currentTarget.clientWidth >= e.currentTarget.scrollWidth - 8);
+  const unlisted = Math.max(0, cards.length - LISTED) + more;
   return (
     <section>
       {showTitle && (
         <SectionTitle
           action={
             <SiteLink
-              href="/media"
+              href={`/media#${ROW_ANCHORS[kind]}`}
               aria-label={`View all: ${title}`}
               className="inline-flex shrink-0 items-center text-xs text-ink-45 transition-colors hover:text-ink-80 max-md:min-h-11 max-md:text-sm"
             >
@@ -73,25 +86,29 @@ export default function MediaWidget({
         )}
         {cards.length > 0 && (
           // A Tab stop when its row runs past the card, to scroll it from
-          // the keyboard, as the page's row is on a phone. The row reaches
-          // the card's edges, so a poster cut short says there's more.
+          // the keyboard, as the page's row is on a phone.
           <div
             ref={row}
             tabIndex={overflows ? 0 : undefined}
             onKeyDown={overflows ? toEnds : undefined}
+            onScroll={onScroll}
             role={overflows ? "group" : undefined}
             aria-label={overflows ? title : undefined}
-            className="@lg:-mx-6 @lg:overflow-x-auto @lg:overscroll-x-contain @lg:scroll-px-6 @lg:pb-2 @lg:[scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2"
+            className={`@lg:-mx-6 @lg:overflow-x-auto @lg:overscroll-x-contain @lg:scroll-px-6 @lg:pb-2 @lg:[scrollbar-color:color-mix(in_srgb,var(--fg)_35%,transparent)_transparent] @lg:[scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 ${overflows && !atEnd ? "@lg:[mask-image:linear-gradient(to_right,#000_calc(100%-4rem),transparent)]" : ""}`}
           >
-            {/* The narrow list holds five; at a set height, where the card
-                scrolls, all it was given. */}
             <ul className="flex flex-col gap-3 @lg:w-max @lg:flex-row @lg:gap-4 @lg:px-6 @max-lg:[:not(.widget-sized)>section_&>li:nth-child(n+6)]:hidden">
               {cards.map((c) => (
                 <Title key={c.key} card={c} kind={kind} now={now} />
               ))}
+              {more > 0 && <li className="hidden w-24 shrink-0 self-center text-sm text-ink-60 @lg:block">And {more} more.</li>}
             </ul>
           </div>
         )}
+        {/* What the list leaves out, said, as the page's rows say it. */}
+        {cards.length > 0 && unlisted > 0 && (
+          <p className="mt-3 hidden text-sm text-ink-60 @max-lg:[:not(.widget-sized)>section_&]:block">And {unlisted} more.</p>
+        )}
+        {cards.length > 0 && more > 0 && <p className="mt-3 hidden text-sm text-ink-60 @max-lg:[.widget-sized>section_&]:block">And {more} more.</p>}
       </div>
     </section>
   );

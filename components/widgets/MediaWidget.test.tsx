@@ -39,11 +39,25 @@ describe("a card of the Media page's", () => {
     const href = () => screen.queryByRole("link", { name: "View all: Films coming" })?.getAttribute("href");
     const card = (showTitle?: boolean) => <MediaWidget type="mediaFilms" title="Films coming" cards={[film(1)]} showTitle={showTitle} />;
     const { rerender } = render(card());
-    expect(href()).toBe("/media");
+    // Its own row there, not the page's top (#1202's try-out).
+    expect(href()).toBe("/media#coming-soon");
     rerender(card(false));
     expect(href()).toBeUndefined();
     rerender(<ViewAsAccount account="sam">{card()}</ViewAsAccount>);
-    expect(href()).toBe("/admin/view-as/sam/media");
+    expect(href()).toBe("/admin/view-as/sam/media#coming-soon");
+  });
+
+  // #1202's try-out: five of six, and twelve of thirteen, with nothing to
+  // say so. CSS shows the one that fits the card: the row's, the list's, and
+  // the list's at a set height, which lists all it has.
+  it("says how many more there are than it shows", () => {
+    const said = () => screen.queryAllByText(/^And \d+ more\.$/).map((e) => e.textContent);
+    const { rerender } = render(<MediaWidget type="mediaFilms" title="Films coming" cards={Array.from({ length: 5 }, (_, i) => film(i))} />);
+    expect(said()).toEqual([]);
+    rerender(<MediaWidget type="mediaFilms" title="Films coming" cards={Array.from({ length: 6 }, (_, i) => film(i))} />);
+    expect(said()).toEqual(["And 1 more."]);
+    rerender(<MediaWidget type="mediaFilms" title="Films coming" cards={Array.from({ length: 12 }, (_, i) => film(i))} more={3} />);
+    expect(said()).toEqual(["And 3 more.", "And 10 more.", "And 3 more."]);
   });
 
   it("says when there's nothing in it, when it can't be read, and what's slow", () => {

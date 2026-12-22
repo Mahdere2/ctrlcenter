@@ -92,7 +92,8 @@ export function MediaPanel({
         <li key={t.key} className={item}>
           <p className="line-clamp-[var(--amb-lines,2)] text-[1.04em] leading-snug font-semibold [overflow-wrap:anywhere] text-ink-90">{t.name}</p>
           <p className={`mt-[0.1em] truncate ${under}`}>
-            {[mediaWhen(t, kind, now, timezone), mediaDetail(t, kind), t.on?.length ? `On ${t.on.join(" and ")}` : ""].filter(Boolean).join(" · ")}
+            {/* Without a film's year beside its date: "Jan 31 · 2023". */}
+            {[mediaWhen(t, kind, now, timezone), kind === "out" ? t.detail : mediaDetail(t, kind), t.on?.length ? `On ${t.on.join(" and ")}` : ""].filter(Boolean).join(" · ")}
           </p>
         </li>
       ))}

@@ -101,7 +101,8 @@ export default function MediaSettings({ d }: { d: SettingsDraft }) {
               calendar page
             </Link>
             , on their dates: each its title and its time, with an episode&apos;s number and name or how a film comes out,
-            and no poster.
+            and no poster. They see its rows on a board too, as the cards Added lately, This week&apos;s episodes and Films
+            coming.
           </Hint>
           <Hint>
             Open it at{" "}

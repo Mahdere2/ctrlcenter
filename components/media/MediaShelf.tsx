@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { MediaCard, MediaTrouble } from "@/lib/media";
 import { useViewerZone } from "@/components/PrefsProvider";
 import { useMounted } from "@/components/monitor/kit/time";
-import { mediaDetail, mediaWhen, releaseWords, type ShelfKind } from "./when";
+import { ROW_ANCHORS, mediaDetail, mediaWhen, releaseWords, type ShelfKind } from "./when";
 import { useNow } from "@/components/useNow";
 
 // A row of the Media page (#840): posters with their titles, as streaming
@@ -42,7 +42,7 @@ export default function MediaShelf({
   const now = useNow(60_000);
   const [row, overflows] = useOverflows<HTMLDivElement>(cards.length);
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-3">
+    <section id={ROW_ANCHORS[kind]} aria-labelledby={heading} className="flex scroll-mt-24 flex-col gap-3">
       <h2 id={heading} className="text-xl font-semibold">
         {title}
       </h2>
@@ -94,7 +94,7 @@ export default function MediaShelf({
           role="group"
           aria-labelledby={heading}
           data-media-row={kind}
-          className="-mx-6 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 sm:mx-0 sm:overflow-visible sm:focus-visible:outline-offset-2"
+          className="-mx-6 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-color:color-mix(in_srgb,var(--fg)_35%,transparent)_transparent] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 sm:mx-0 sm:overflow-visible sm:focus-visible:outline-offset-2"
         >
           <ul className="flex w-max snap-x snap-mandatory scroll-px-6 gap-4 px-6 sm:grid sm:w-auto sm:snap-none sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-x-5 sm:gap-y-6 sm:px-0">
             {cards.map((c) => (

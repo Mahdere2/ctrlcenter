@@ -14,7 +14,7 @@ here.
 
 ### Added
 
-- **The Media page's rows go on any board as cards** (#1202): Added lately, This week's episodes and Films coming, a list of small posters or a row of large ones. Only those who may open the Media page see them; a kiosk shows them while that's everyone.
+- **With the Media page on, its rows go on any board as cards** (#1202): Added lately, This week's episodes and Films coming. A wide card is a row of posters, a narrow one a list. Only those who may open the page see them, a kiosk while that's everyone.
 
 ### Changed
 

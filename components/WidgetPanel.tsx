@@ -25,7 +25,7 @@ import { applyInstancePatch, type InstancePatch } from "./admin/settings/instanc
 import { Hint } from "./admin/ui";
 
 // A card of the Media page's (#1202) has the page's settings.
-const MEDIA_PAGES = { text: "Who sees it and what feeds it are the Media page's settings", href: "/admin/general#settings-card-media-page", link: "Open the Media page's settings" };
+const MEDIA_PAGES = { text: "A wide card is a row of posters and a narrow one a list. Who sees it and what feeds it are the Media page's settings", href: "/admin/general#settings-card-media-page", link: "Open the Media page's settings" };
 // Widget types whose settings are site-wide rather than per widget, and where
 // they live.
 const SITE_WIDE: Partial<Record<WidgetInstance["type"], { text: string; href?: string; link?: string }>> = {

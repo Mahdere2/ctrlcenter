@@ -43,7 +43,7 @@ import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, wi
 // draft, racing the panel.
 
 // A card of the Media page's (#1202) has the page's settings.
-const MEDIA_PAGES = "Who sees it and what feeds it are the Media page's, on General.";
+const MEDIA_PAGES = "A wide card is a row of posters and a narrow one a list. Who sees it and what feeds it are the Media page's, on General.";
 // What a widget with no settings of its own says in their place.
 const NOTHING: Partial<Record<WidgetType, string>> = {
   weather: "The weather location and units are the site's, on General.",

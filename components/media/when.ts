@@ -7,6 +7,8 @@ import { daysToDate, formatInZone } from "@/lib/datetime";
 
 // Which of the page's rows it's in: added, airing, or coming out.
 export type ShelfKind = "added" | "airs" | "out";
+// Each row's anchor on the page, for a card's View all to land on it.
+export const ROW_ANCHORS: Record<ShelfKind, string> = { added: "recently-added", airs: "this-week", out: "coming-soon" };
 
 // A film's year and its details; an episode is told by its code, not its
 // show's year.

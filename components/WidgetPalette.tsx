@@ -4,6 +4,7 @@
 // registry with what it shows. Picking one creates it (with its defaults)
 // and the editor places it and opens its settings beside the page.
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { buttonClasses } from "@/lib/buttons";
 import { useFocusTrap } from "./admin/useFocusTrap";
 import { createPortal } from "react-dom";
@@ -120,6 +121,16 @@ export default function WidgetPalette({
               open beside the page. One with nothing in it yet, such as a new
               note, waits under Not on the live page until it has.
             </p>
+            {/* What isn't offered is the Media page's cards, while it's off. */}
+            {notOffered.length > 0 && (
+              <p className="px-1 pb-2 text-xs text-ink-60">
+                Cards for what&apos;s new on Plex and Jellyfin, and what&apos;s coming, are here once the Media page is on, in{" "}
+                <Link href="/admin/general#settings-card-media-page" className="underline underline-offset-2 hover:text-ink-80">
+                  Admin → General
+                </Link>
+                .
+              </p>
+            )}
             <ul className="grid gap-1.5 sm:grid-cols-2">
               {WIDGET_DEFS.filter((d) => !notOffered.includes(d.id)).map((d) => (
                 <li key={d.id}>

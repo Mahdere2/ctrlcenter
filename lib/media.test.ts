@@ -538,6 +538,47 @@ describe("against the sample services", () => {
     }
   });
 
+  // #1202's try-out: a page drawn from one reading asks for its posters
+  // once the next is in, whose addresses may have changed, as Plex's do
+  // with new artwork. They showed letters until the page was reloaded.
+  it("still stands for its poster a while after a new reading lists another in its place", async () => {
+    const clock = vi.spyOn(Date, "now");
+    const start = performance.timeOrigin + performance.now();
+    clock.mockReturnValue(start);
+    // Plex's artwork addresses end in when they changed.
+    const passed = globalThis.fetch;
+    let version = 1;
+    vi.stubGlobal("fetch", (async (...args: Parameters<typeof fetch>) => {
+      const res = await passed(...args);
+      if (!(res.headers.get("content-type") ?? "").includes("json")) return res;
+      return new Response((await res.text()).replace(/(\/library\/metadata\/\d+\/thumb\/)\d+/g, `$1${version}`), { status: res.status, headers: { "content-type": "application/json" } });
+    }) as typeof fetch);
+    const plex = media({ ...all, integrations: ["plex"] });
+    const tokens = async () => (await readMediaPage(plex, integrations)).recent.cards.map((c) => c.poster!.split("/").pop()!);
+    try {
+      forgetMedia();
+      forgetPlexReadings();
+      const first = await tokens();
+      version = 2;
+      forgetPlexReadings();
+      clock.mockReturnValue(start + 5 * 60_000);
+      // This visit is given the last reading while the next is read behind it.
+      expect(await tokens()).toEqual(first);
+      await vi.waitFor(async () => expect(await tokens()).not.toEqual(first));
+      expect(await posterRef(plex, integrations, first[0])).not.toBeNull();
+      // But not for ever.
+      version = 3;
+      forgetPlexReadings();
+      clock.mockReturnValue(start + 30 * 60_000);
+      const second = await tokens();
+      await vi.waitFor(async () => expect(await tokens()).not.toEqual(second));
+      expect(await posterRef(plex, integrations, first[0])).toBeNull();
+    } finally {
+      clock.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   // An integration pointed at another server: film 30 on the new box is
   // another film, so the old box's poster mustn't stand for it.
   it("gives a poster a new token when its integration is pointed at another server", async () => {

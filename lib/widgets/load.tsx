@@ -376,6 +376,7 @@ async function loadMediaCards(ctx: NumbersContext): Promise<Partial<HomeData>> {
       type={type}
       title={WIDGET_LABELS[type]}
       cards={row?.cards ?? []}
+      more={row?.more ?? 0}
       unread={!row || row.unread}
       notes={row?.notes ?? []}
       {...(showTitle === undefined ? {} : { showTitle })}
