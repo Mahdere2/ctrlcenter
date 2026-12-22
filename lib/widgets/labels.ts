@@ -7,18 +7,54 @@
 import { WIDGET_LABELS } from "../layout";
 import type { WidgetInstance } from "../schema";
 
-//
+// The instance's own title; a calendar's is the name its card is headed with
+// (#1224).
+function ownTitle(w: WidgetInstance): string {
+  if (w.type === "calendar") return w.name?.trim() ?? "";
+  return "title" in w && typeof w.title === "string" ? w.title.trim() : "";
+}
+
 // `integrations`, given, names an integration's tile for the integration it
 // shows (integrationLabels): a dozen read "Integration 4" to "Integration 12"
 // in Boards & widgets (#916).
 export function instanceLabels(instances: readonly WidgetInstance[], integrations?: Readonly<Record<string, string>>): Record<string, string> {
-  const base = instances.map((w) => {
-    const title = "title" in w && typeof w.title === "string" ? w.title.trim() : "";
+  return numbered(instances, (w) => {
     const shows = w.type === "integration" && w.integration ? integrations?.[w.integration] : undefined;
-    // A calendar goes by the name its card is headed with (#1224).
-    const name = w.type === "calendar" ? (w.name?.trim() ?? "") : "";
-    return title || name || shows || WIDGET_LABELS[w.type];
+    return ownTitle(w) || shows || WIDGET_LABELS[w.type];
   });
+}
+
+// What each card is called for the people looking at it (#1220), in
+// Customize and on My account: as it's headed, where the admin's lists and
+// the editor go by its type. "Header card" above the weather, and "Calendar"
+// above one headed Upcoming, were names nobody had seen.
+export function cardNames(
+  instances: readonly WidgetInstance[],
+  shown: {
+    weather: boolean;
+    // The name on an integration's tile, and a feed's own title, where known.
+    tile: (w: Extract<WidgetInstance, { type: "integration" }>) => string | undefined;
+    feed: (w: Extract<WidgetInstance, { type: "feed" }>) => string | undefined;
+  }
+): Record<string, string> {
+  const heading = (w: WidgetInstance): string | undefined => {
+    switch (w.type) {
+      case "headerCard":
+        if (w.showClock) return shown.weather ? "Weather and clock" : "Clock";
+        return shown.weather ? "Weather" : "Status";
+      case "calendar":
+        return w.homeView === "month" ? "Calendar" : "Upcoming";
+      case "feed":
+        return shown.feed(w)?.trim() || "Feed";
+      case "integration":
+        return shown.tile(w);
+    }
+  };
+  return numbered(instances, (w) => ownTitle(w) || heading(w) || WIDGET_LABELS[w.type]);
+}
+
+function numbered(instances: readonly WidgetInstance[], name: (w: WidgetInstance) => string): Record<string, string> {
+  const base = instances.map(name);
   const taken = new Set(base);
   const used = new Set<string>();
   // The last number given to each shared label; the first holder keeps it bare.

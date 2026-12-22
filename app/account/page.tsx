@@ -14,8 +14,7 @@ import { chosenZone, emailOffered, emailView } from "@/lib/member-email";
 import type { NotificationChoices } from "@/components/account/NotificationsSection";
 import { WIDGET_LABELS } from "@/lib/layout";
 import { myBoardChoices, shownOn } from "@/lib/my-board";
-import { instanceLabels } from "@/lib/widgets/labels";
-import { integrationLabels } from "@/lib/services/ids";
+import { namesOfShown } from "@/lib/widgets/names";
 
 export const dynamic = "force-dynamic";
 
@@ -64,13 +63,15 @@ export default async function Account({ searchParams }: { searchParams: Promise<
   // to name what it hid, and the widgets My board may hold (#643): only
   // what it can open. A group the admin hid for everyone isn't one it can
   // show again, so it isn't named or counted (#660).
-  // Only what the boards show it is named here (#1202: a card set for others
-  // was too), so an integration's tile goes by its integration, as its tile
-  // does ("Plex", not "Integration 2"; #1220).
-  const labels = instanceLabels(config.widgets, integrationLabels(config.integrations));
   // Held for two-factor, the boards show it what they'd show a visitor.
   const who = isAdmin ? "admin" : viewer && !sessionNeedsTwoFactor(viewer.account, viewer.session) ? "member" : "visitor";
   const boards = account ? visibleBoards(config.boards, viewer) : [];
+  // Only what the boards show it is named here (#1202: a card set for others
+  // was too), so each goes by what its card is headed: an integration's by
+  // its integration ("Plex", not "Integration 2"), a calendar's "Upcoming"
+  // (#1220).
+  const onShow = new Set(boards.flatMap((b) => shownOn(b, config, config.apps, who)).map((w) => w.id));
+  const names = await namesOfShown(config.widgets.filter((w) => onShow.has(w.id)));
   const groups = new Map<string, string>();
   for (const b of boards) {
     for (const w of shownOn(b, config, config.apps, who)) {
@@ -115,13 +116,13 @@ export default async function Account({ searchParams }: { searchParams: Promise<
             // What it may hide there when it's the board its / opens (#716).
             cards: shownOn(b, config, config.apps, who)
               .filter((w) => w.type !== "apps")
-              .map((w) => ({ id: w.id, name: labels[w.id] ?? WIDGET_LABELS[w.type] })),
+              .map((w) => ({ id: w.id, name: names[w.id] ?? WIDGET_LABELS[w.type] })),
           }))}
           groups={[...groups].map(([id, name]) => ({ id, name }))}
           notifications={notifications}
           widgets={
             account
-              ? myBoardChoices(config, viewer, config.apps, who).map((w) => ({ id: w.id, name: labels[w.id] ?? w.id }))
+              ? myBoardChoices(config, viewer, config.apps, who).map((w) => ({ id: w.id, name: names[w.id] ?? w.id }))
               : []
           }
           theme={{

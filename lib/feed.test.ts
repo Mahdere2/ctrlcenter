@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   discoverFeedLinks,
   fetchFeeds,
+  knownFeedTitle,
   getFeedHealth,
   MAX_FEED_ENTRIES,
   mergeFeeds,
@@ -853,6 +854,17 @@ describe("a feed with no entries is read, and empty", () => {
     await fetchFeeds([url], 5);
     await new Promise((r) => setTimeout(r, 0));
     expect((await fetchFeeds([url], 5))?.items[0].title).toBe("v1");
+  });
+
+  // What Customize and My account call a feed's card without a title (#1220).
+  it("gives the title it last read, without asking for it", async () => {
+    const urls = ["https://empty-d.example/down", "https://empty-d.example/news"];
+    expect(knownFeedTitle(urls)).toBe("");
+    serve({ [urls[1]]: rss("Wire", "v1") });
+    await fetchFeeds(urls, 5);
+    const asked = vi.mocked(fetch).mock.calls.length;
+    expect(knownFeedTitle(urls)).toBe("Wire");
+    expect(vi.mocked(fetch).mock.calls.length).toBe(asked);
   });
 
   it("doesn't turn on source labels beside the one feed that has entries", async () => {

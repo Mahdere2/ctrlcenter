@@ -19,7 +19,7 @@ import SectionTitle from "@/components/SectionTitle";
 import { asCalendar, readCalendar, readCalendarRange } from "../calendar-fetch";
 import { FEED_COLORS, LATER_LISTED, aheadRows, entryOver, eventEntries, listPicks, weekPicks, type CalendarEntry, type CalendarSource } from "../calendar-page";
 import { readCalendarExtras } from "../calendar-page-load";
-import { fetchFeeds } from "../feed";
+import { fetchFeeds, knownFeedTitle } from "../feed";
 import { cardForecast, fetchForecast, fetchWeather } from "../weather";
 import { collectSystemStats, type SystemStats } from "../system-stats";
 import { greetingFor, hourIn, shortDate } from "../datetime";
@@ -42,7 +42,7 @@ import { WIDGET_LABELS, type LayoutWidget } from "../layout";
 import { readMediaCard, type MediaRow } from "../media";
 import { MEDIA_CARD_TYPES, mediaCardAudiences, mediaCardShownTo, type MediaCardType } from "../media-access";
 import type { HomeData } from "./data";
-import { instanceLabels } from "./labels";
+import { cardNames, instanceLabels } from "./labels";
 import { publicInstance } from "./public";
 import { within } from "../within";
 import { isValidTimeZone } from "../datetime";
@@ -504,12 +504,14 @@ export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
     // fetches still have them.
     instances: Object.fromEntries(instances.map((i) => [i.id, ctx.isAdmin ? i : publicInstance(i)])),
     labels: instanceLabels(instances),
+    names: {},
     nodes: {},
     systemStats: {},
     integrationTiles: {},
     apiViews: {},
   };
   const parts = await Promise.all(LOADERS.map((load) => load(ctx)));
+  const tiles: Record<string, string> = {};
   // Merge, combining the per-instance maps rather than letting one loader's
   // map replace another's.
   for (const part of parts) {
@@ -519,7 +521,16 @@ export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
     if (systemStats) Object.assign(base.systemStats, systemStats);
     // An integration tile goes by its integration's name in the editor,
     // a late one too.
-    if (labels) Object.assign(base.labels, labels);
+    if (labels) {
+      Object.assign(base.labels, labels);
+      Object.assign(tiles, labels);
+    }
   }
+  // Once the feeds are read, whose own titles head a card without one.
+  base.names = cardNames(instances, {
+    weather: settings.weather.enabled,
+    tile: (w) => tiles[w.id],
+    feed: (w) => knownFeedTitle(feedUrls(w)),
+  });
   return base;
 }

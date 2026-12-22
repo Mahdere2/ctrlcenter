@@ -635,7 +635,7 @@ export default function Dashboard({
             if (customizing && cardHideable(widget.type, ownHome)) {
               return (
                 <div key={widget.id} className={`${cellClass} flex flex-col gap-2`} {...space} suppressHydrationWarning>
-                  <CardHide id={widget.id} name={labelFor(widget)} />
+                  <CardHide id={widget.id} name={data.names[widget.id] ?? labelFor(widget)} />
                   <Cell className={`${heightClass} ${cardHidden(widget) ? "opacity-50" : ""}`} style={heightStyle}>
                     {content}
                   </Cell>

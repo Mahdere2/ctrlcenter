@@ -38,6 +38,7 @@ const DATA = {
   statusEnabled: false,
   instances: { "notes-1": { type: "notes", title: "House rules", content: "Be kind." } },
   labels: { "notes-1": "House rules" },
+  names: { "notes-1": "House rules" },
   nodes: {},
   systemStats: {},
   integrationTiles: {},
@@ -207,6 +208,38 @@ describe("Customize (#794)", () => {
     await user.click(toggle);
     expect(screen.queryByText("Customizing.")).toBeNull();
     expect(document.activeElement).toBe(toggle);
+  });
+});
+
+// #1220: Customize named the card above "Upcoming" "Calendar", its type.
+describe("Customize's names for the cards", () => {
+  it("are what each is headed, with the editor's kept for the editor", async () => {
+    const user = userEvent.setup();
+    render(
+      <PrefsProvider
+        defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }}
+        weatherEnabled={false}
+        defaultTheme={DEFAULT_THEME}
+        account={{ id: "sam", name: "Sam" }}
+      >
+        <EditModeProvider isAdmin>
+          <CustomizeProvider>
+            <Menu />
+            <Dashboard
+              boardId="home"
+              isHome
+              ownHome
+              widgets={[{ id: "cal", type: "calendar", span: 24, hidden: false }]}
+              data={{ ...DATA, labels: { cal: "Calendar" }, names: { cal: "Upcoming" }, nodes: { cal: <p>Bin day</p> } } as unknown as HomeData}
+            />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    await choose(user, "Customize");
+    screen.getByRole("button", { name: "Hide Upcoming" });
+    await choose(user, "Edit this dashboard");
+    screen.getByRole("group", { name: "Calendar" });
   });
 });
 
