@@ -226,7 +226,7 @@ describe("readingItems, feed by feed (#1147)", () => {
     // By its chip's name, where another feed has the same one (#1241).
     const twin: ReadingSource = { ...full, id: "twin", parts: [{ ...full.parts[0], id: "b" }] };
     const both = readingItems([card("big", "Big", feed("Big", many(3))), twin], pic, NOW);
-    expect(both.feeds.map((f) => f.name)).toEqual(["Big", "Big 2"]);
+    expect(both.feeds).toEqual([{ id: of("big"), name: "Big", twin: true }, { id: "b", name: "Big 2", twin: true }]);
     expect(both.capped).toEqual([{ card: "twin", name: "Big 2" }]);
   });
 
@@ -367,6 +367,9 @@ describe("what's new since the last look (#1147)", () => {
     expect(lookAgain(first, ["slow-1", "quick-2", "quick-1"], NOW + 60_000, about).fresh).toEqual(ids("quick-2"));
     const later = lookAgain(first, ["added-now", "added-1", "quick-2", "quick-1"], NOW + 6 * H, about);
     expect(later.fresh).toEqual(ids("added-now", "quick-2"));
+    // A story it shares with a feed already here doesn't vouch for it.
+    const shared = (key: string) => (key === "quick-1" ? { ...about(key), feeds: ["quick", "added"] } : about(key));
+    expect(lookAgain(first, ["added-1", "added-2", "quick-1"], NOW + 6 * H, shared).fresh).toEqual([]);
     // Known by its name from then on, though none of its stories stayed.
     expect(lookAgain(later, ["added-7", "quick-9"], NOW + 24 * H, about).fresh).toEqual(ids("added-7", "quick-9"));
   });

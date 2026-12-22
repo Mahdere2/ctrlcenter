@@ -160,7 +160,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
   // With some feeds picked, only what's about their cards is said.
   const about = ({ card: id }: { card: string }) => picked.length === 0 || (cards[id] ?? NONE).some((f) => picked.includes(f));
   const noted = notes.filter(about);
-  const more = cappedWords(capped.filter(about).map((c) => c.name));
+  const more = cappedWords([...new Set(capped.filter(about).map((c) => c.name))]);
   const foot = (more || admin) && (
     <div className="on-page flex flex-col gap-1 text-sm text-ink-60">
       {more && <p>{more}</p>}

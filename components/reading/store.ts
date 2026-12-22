@@ -128,7 +128,7 @@ export function useLook(items: readonly ReadingItem[], feeds: readonly ReadingFe
     if (off) return null;
     let look = looks.get(items);
     if (!look) {
-      const names = new Map(feeds.map((f) => [f.id, f.name]));
+      const names = new Map(feeds.map((f) => [f.id, f.twin ? f.id : f.name]));
       const about = new Map(items.map((i) => [i.key, { feeds: i.feeds.map((f) => names.get(f) ?? f), at: i.at }]));
       look = lookAgain(parseLook(lookStore.read()), items.map((i) => i.key), Date.now(), (key) => about.get(key)!);
       looks.set(items, look);

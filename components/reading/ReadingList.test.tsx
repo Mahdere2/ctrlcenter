@@ -102,6 +102,20 @@ describe("ReadingList (#841)", () => {
     expect(screen.getByText(/Local news has more stories/)).toBeTruthy();
   });
 
+  it("names a feed two cards carry once in the foot, and a new twin's stories aren't new for its name (#1241)", () => {
+    const first = draw(page({ capped: [{ card: "news", name: "Local news" }, { card: "again", name: "Local news" }] }));
+    expect(screen.getByText(/^Local news has more stories/)).toBeTruthy();
+    first.unmount();
+    // Another "Local news" comes before the one that's known.
+    const known = page();
+    draw({
+      ...known,
+      feeds: [{ id: "twin.0", name: "Local news", twin: true }, { id: "news.0", name: "Local news 2", twin: true }, known.feeds[1]],
+      items: [...known.items, story("https://t/1", "Old one", NOW - 30 * H, { feeds: ["twin.0"] })],
+    });
+    expect(screen.getByText("6 stories from 3 feeds")).toBeTruthy();
+  });
+
   it("tells an admin where the feeds are set when none can be read (#1241)", () => {
     render(<ReadingList reading={{ feeds: [], cards: {}, items: [], notes: [{ card: "news", text: "Can't read Local news right now." }], capped: [] }} now={NOW} admin />);
     expect(screen.getByRole("link", { name: "Boards & widgets" }).getAttribute("href")).toBe("/admin/boards");

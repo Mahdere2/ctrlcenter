@@ -26,7 +26,9 @@ export const AHEAD_SLACK_MS = 10 * 60_000;
 // gives three, and a feed two cards carry gives one. Only a feed with a
 // story on the page has one. Its id is lib/feed-id.ts's, which says
 // nothing of its address.
-export type ReadingFeed = { id: string; name: string };
+// `twin`: another goes by the same name, and only a number tells them apart,
+// so which of them the name is can change with the cards' order.
+export type ReadingFeed = { id: string; name: string; twin?: true };
 
 // One story. `key` is what "read" is remembered by on the device: its link,
 // or its title and time when it has none. `feeds` are the feeds that carry
@@ -181,13 +183,17 @@ export function readingItems(sources: ReadingSource[], picture: (widget: string,
   const taken = new Map<string, number>();
   for (const f of feeds) taken.set(f.name, (taken.get(f.name) ?? 0) + 1);
   const used = new Set<string>();
-  const named = feeds.map(({ id, name, other }) => {
-    let unique = name;
+  const apart = feeds.map(({ id, name, other }) => {
+    let said = name;
     // A long name goes last, so what tells the two apart isn't cut off.
-    if ((taken.get(name) ?? 0) > 1 && other && other !== name) unique = name.length > LONG_NAME ? `${other} (${name})` : `${name} (${other})`;
+    if ((taken.get(name) ?? 0) > 1 && other && other !== name) said = name.length > LONG_NAME ? `${other} (${name})` : `${name} (${other})`;
+    return { id, name, said };
+  });
+  const named = apart.map(({ id, name, said }): ReadingFeed => {
+    let unique = said;
     for (let n = 2; used.has(unique); n++) unique = `${name} ${n}`;
     used.add(unique);
-    return { id, name: unique };
+    return { id, name: unique, ...(apart.some((f) => f.id !== id && f.said === said) ? { twin: true as const } : {}) };
   });
   // "Local news 2" has more, not "Local news", where its chip says so.
   const capped = over.map(({ card, name, feed }) => ({ card, name: named.find((f) => f.id === feed)?.name ?? name }));
@@ -365,8 +371,9 @@ export type ReadingLook = {
   // its short id (`seenId`), not its link.
   seen: string[];
   fresh: string[];
-  // The feeds shown here so far, by the short id of their name on the page:
-  // a feed's own id changes when CtrlCenter restarts.
+  // The feeds shown here so far, by the short id of their name on the page,
+  // as a feed's own id changes when CtrlCenter restarts; but of a twin's
+  // own id, as its name can be another's next time.
   feeds: string[];
 };
 const FEEDS_KEEP = 300;
@@ -420,7 +427,9 @@ export function lookAgain(before: ReadingLook | null, keys: readonly string[], n
   const known = new Set(before.seen);
   let arrived = ids.filter((id) => !known.has(id));
   if (about) {
-    const met = new Set([...before.feeds, ...keys.filter((k) => known.has(seenId(k))).flatMap((k) => about(k).feeds.map(seenId))]);
+    // A story seen before vouches for its feed only when it's that feed's
+    // alone: one a new feed shares with an old one was the old one's.
+    const met = new Set([...before.feeds, ...keys.filter((k) => known.has(seenId(k)) && about(k).feeds.length === 1).flatMap((k) => about(k).feeds.map(seenId))]);
     const backlog = new Set(keys.filter((k) => !about(k).feeds.some((f) => met.has(seenId(f))) && (about(k).at ?? 0) <= before.at).map(seenId));
     arrived = arrived.filter((id) => !backlog.has(id));
   }
