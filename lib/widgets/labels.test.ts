@@ -29,6 +29,11 @@ describe("instanceLabels (#297)", () => {
     expect(labels).toEqual({ a: "Todo", b: "Todo 2", c: "Todo 3" });
   });
 
+  it("calls a calendar by its name, which its card is headed with (#1224)", () => {
+    const labels = instanceLabels([{ ...newInstance("calendar", "a"), name: "Family" }, { ...newInstance("calendar", "b"), name: "" }, newInstance("calendar", "c")]);
+    expect(labels).toEqual({ a: "Family", b: "Calendar", c: "Calendar 2" });
+  });
+
   // #484: numbering repeats of "Notes" gave the second one "Notes 2", the
   // title a third instance already had.
   it("skips a number another instance's title already has", () => {

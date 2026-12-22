@@ -354,6 +354,12 @@ describe("ambientComingUp", () => {
     ]);
   });
 
+  // #1224: a calendar set to show the countdowns has the board's own too.
+  it("has a countdown its calendar shows as well once", () => {
+    const events = [allDay("2026-12-12", "2026-12-13", "Domain renewal"), allDay("2026-12-12", "2026-12-13", "Party")];
+    expect(ambientComingUp(events, countdowns, NOW, TZ).map((c) => c.label)).toEqual(["Recycling", "Domain renewal", "Party"]);
+  });
+
   it("is the countdowns alone on a board with no calendar, a few at most", () => {
     const many = Array.from({ length: AMBIENT_COMING_UP + 1 }, (_, i) => ({ label: `Thing ${i}`, date: new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10) }));
     const list = ambientComingUp(null, many, NOW, TZ);

@@ -6,7 +6,7 @@
 //
 // Pure, for the server loader (lib/calendar-page-load.ts), the client views
 // and the tests. Nothing here fetches.
-import { DAY_MS, dayKeyAt, zonedToUtc } from "./calendar";
+import { DAY_MS, dayKeyAt, zonedToUtc, type CalendarEvent } from "./calendar";
 import { isValidTimeZone, normalizeIntlSpaces } from "./datetime";
 import type { Units } from "./weather";
 import type { Openers } from "./visibility";
@@ -82,6 +82,19 @@ export type CalendarEntry = {
   // the status page has it, so never over.
   untilRemoved?: boolean;
 };
+
+// A calendar's own events as entries of its source.
+export function eventEntries(events: readonly CalendarEvent[], source: string): CalendarEntry[] {
+  return events.map((e, i) => ({
+    id: `${source}-${i}`,
+    source,
+    title: e.summary,
+    start: e.start,
+    ...(e.end === undefined ? {} : { end: e.end }),
+    allDay: e.allDay,
+    ...(e.location ? { where: e.location } : {}),
+  }));
+}
 
 // A day of the forecast, on its date at the site's place.
 export type DayWeather = { code: number; max: number; min: number; precip: number };
@@ -278,6 +291,25 @@ export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "u
   if (e.untilRemoved) return false;
   if (!e.allDay) return (e.end ?? e.start) <= now;
   return dayBounds(entrySpan(e, timeZone)[1], timeZone)[1] <= now;
+}
+
+// The entries not over yet, soonest first, each with the day it's next on as
+// a list says it ("Today", "Tomorrow", "Wed, Jul 1") and its time there: one
+// under way since an earlier day is on today's, what lasts all day leading.
+export function agendaRows(entries: readonly CalendarEntry[], now: number, timeZone: string): { entry: CalendarEntry; iso: string; day: string; time: string }[] {
+  const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const today = dayKeyAt(now, zone);
+  return entries
+    .filter((e) => !entryOver(e, now, zone))
+    .map((entry) => {
+      const [first] = entrySpan(entry, zone, now);
+      const iso = first < today ? today : first;
+      const apart = daysApart(today, iso);
+      const day = apart === 0 ? "Today" : apart === 1 ? "Tomorrow" : formatDay(iso, { weekday: "short", month: "short", day: "numeric" });
+      return { entry, iso, day, time: entryTimeOn(entry, iso, zone), whole: entry.allDay || first < iso };
+    })
+    .sort((a, b) => a.iso.localeCompare(b.iso) || Number(b.whole) - Number(a.whole) || (a.whole ? 0 : a.entry.start - b.entry.start))
+    .map(({ entry, iso, day, time }) => ({ entry, iso, day, time }));
 }
 
 // Which of today's entries the page's header lists, `count` at most and in

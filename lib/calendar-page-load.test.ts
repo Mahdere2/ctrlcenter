@@ -16,7 +16,7 @@ vi.mock("./config", async (importOriginal) => ({
 const fetchForecast = vi.hoisted(() => vi.fn());
 vi.mock("./weather", async (importOriginal) => ({ ...(await importOriginal<typeof import("./weather")>()), fetchForecast }));
 
-import { loadCalendarPage, MAX_PAGE_ENTRIES, NOTES_BUDGET } from "./calendar-page-load";
+import { loadCalendarPage, readCalendarExtras, MAX_PAGE_ENTRIES, NOTES_BUDGET } from "./calendar-page-load";
 import { dayKeyAt } from "./calendar";
 import { nextMoonPhase } from "./moon";
 
@@ -514,5 +514,78 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
       { id: "movies", kind: "movies", label: "Movies", color: 8 },
     ]);
     expect(titles(data)).toEqual(["Severance"]);
+  });
+});
+
+// #1224: what a calendar's card and a kiosk's week show beside their
+// calendar, to the people the page shows it to.
+describe("what a calendar's card shows beside its calendar (#1224)", () => {
+  const ALL = ["holidays", "notices", "countdowns", "episodes", "movies"] as const;
+  const kinds = (data: { sources: { id: string }[] }) => data.sources.map((s) => s.id);
+  const feeds = [integration("tv", "sonarr", SONARR), integration("films", "radarr", RADARR)];
+  const mediaOn = (who: "members" | "everyone") => ({ media: { enabled: true, who, integrations: ["tv", "films"] } });
+
+  it("brings the page's holidays, announcements and countdowns ahead, and only the kinds asked for", async () => {
+    stubFetch();
+    setSite({
+      settings: {
+        calendarPage: { holidays: "us" },
+        statusAnnouncements: [
+          { id: "m", title: "Router swap", body: "Mind the **Wi-Fi**", kind: "maintenance", startsAt: "2026-12-19T18:00:00Z", endsAt: "2026-12-19T19:00:00Z", apps: [] },
+          { id: "old", title: "Last month's", body: "", kind: "maintenance", startsAt: "2026-11-19T18:00:00Z", endsAt: "2026-11-19T19:00:00Z", apps: [] },
+        ],
+      },
+    });
+    const all = await readCalendarExtras(ALL, null, NOW);
+    expect(kinds(all)).toEqual(["holidays", "notices", "countdowns"]);
+    expect(titles(all)).toEqual(expect.arrayContaining(["Christmas Day", "Router swap", "Domain renewal"]));
+    expect(titles(all)).not.toContain("Last month's");
+    // Its words are the page's to show, not the card's to carry.
+    expect(JSON.stringify(all)).not.toContain("Wi-Fi");
+    // In words, where the page has a chip.
+    expect(all.entries.find((e) => e.title === "Domain renewal")?.detail).toBe("Countdown");
+    expect(kinds(await readCalendarExtras(["notices"], null, NOW))).toEqual(["notices"]);
+    expect(await readCalendarExtras([], null, NOW)).toEqual({ sources: [], entries: [] });
+  });
+
+  it("has a countdown only for those who can open a board it's on", async () => {
+    stubFetch();
+    setSite({
+      widgets: [countdown("dates", [{ label: "Domain renewal", date: "2026-12-24" }]), countdown("ops", [{ label: "Layoffs", date: "2026-12-26" }])],
+      sections: { home: ["dates"], infra: ["ops"] },
+    });
+    expect(titles(await readCalendarExtras(ALL, null, NOW))).toEqual(["Domain renewal"]);
+    expect(titles(await readCalendarExtras(ALL, member, NOW))).toEqual(["Domain renewal"]);
+    expect(titles(await readCalendarExtras(ALL, admin, NOW))).toEqual(["Domain renewal", "Layoffs"]);
+  });
+
+  it("has episodes and films only for the people the Media page is for, and asks for none for anyone else", async () => {
+    const fetchMock = stubFetch();
+    setSite({ widgets: [], sections: {}, integrations: feeds, settings: mediaOn("members") });
+    expect((await readCalendarExtras(ALL, null, NOW)).entries).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(kinds(await readCalendarExtras(ALL, member, NOW))).toEqual(["episodes", "movies"]);
+    setSite({ widgets: [], sections: {}, integrations: feeds, settings: { media: { ...mediaOn("members").media, enabled: false } } });
+    expect((await readCalendarExtras(ALL, admin, NOW)).entries).toEqual([]);
+    setSite({ widgets: [], sections: {}, integrations: feeds, settings: mediaOn("everyone") });
+    const visitor = await readCalendarExtras(ALL, null, NOW);
+    expect(titles(visitor)).toEqual(expect.arrayContaining(["Severance", "Dune: Part Two"]));
+    for (const secret of SECRETS) expect(JSON.stringify(visitor)).not.toMatch(secret);
+  });
+
+  it("has a film that comes out two ways on a day once, and nothing past a month", async () => {
+    const both = { title: "Dune: Part Two", inCinemas: "2026-12-26T00:00:00Z", digitalRelease: "2026-12-26T00:00:00Z", physicalRelease: "2027-02-01T00:00:00Z" };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([both]))));
+    setSite({ widgets: [], sections: {}, integrations: [integration("films", "radarr", "http://radarr-both.calendar.test:7878")], settings: { calendarPage: { holidays: "us" }, media: { enabled: true, who: "everyone", integrations: ["films"] } } });
+    const { entries } = await readCalendarExtras(["holidays", "movies"], null, NOW);
+    expect(entries.filter((e) => e.source === "movies").map((e) => [e.title, e.detail])).toEqual([["Dune: Part Two", "In cinemas, digital release"]]);
+    expect(entries.map((e) => e.title)).not.toContain("Presidents' Day");
+  });
+
+  it("goes further back for a month, which shows its past days", async () => {
+    stubFetch();
+    setSite({ widgets: [], sections: {}, settings: { calendarPage: { holidays: "us" } } });
+    expect(titles(await readCalendarExtras(["holidays"], null, NOW))).not.toContain("Thanksgiving Day");
+    expect(titles(await readCalendarExtras(["holidays"], null, NOW, { backDays: 40 })).some((t) => t.startsWith("Thanksgiving"))).toBe(true);
   });
 });

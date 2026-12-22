@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { Suspense, isValidElement, type ReactElement } from "react";
 import { useScratchConfig } from "@/lib/testing/routes";
-import { newInstance, type WidgetInstance } from "@/lib/schema";
+import { newInstance, type InstanceOf, type WidgetInstance } from "@/lib/schema";
 
 // What a board's data carries for its widgets: a visitor gets what each one
 // shows, never the settings behind it — an API widget's request (#302), a
@@ -116,7 +116,7 @@ describe("loadHomeData: what a visitor's page carries (#380)", () => {
     // The server fetched with the stored address, URLs and paths (the events
     // and headlines come only from those), so the widgets render...
     expect(collectSystemStats).toHaveBeenCalledWith([{ label: "Media", path: DISK_PATH }]);
-    expect((props(data.nodes.cal).events as { summary: string }[])[0].summary).toBe("Standup");
+    expect((props(data.nodes.cal).entries as { title: string }[])[0].title).toBe("Standup");
     expect((props(data.nodes.news).feed as { items: { title: string }[] }).items[0].title).toBe("Headline");
     expect(data.systemStats.stats?.disks).toEqual([{ label: "Media", usedBytes: 1, totalBytes: 2 }]);
 
@@ -137,6 +137,58 @@ describe("loadHomeData: what a visitor's page carries (#380)", () => {
     expect(data.instances.cal).toMatchObject({ url: CAL_URL, count: 5 });
     expect(data.instances.news).toMatchObject({ urls: [FEED_URL] });
     expect(data.instances.stats).toMatchObject({ disks: [{ label: "Media", path: DISK_PATH }] });
+  });
+});
+
+// #1224: the card shows what the calendar page has beside its calendars.
+describe("loadHomeData: what a calendar's card shows beside its calendar (#1224)", () => {
+  const NOTHING_CAL = "https://calendar.quiet.test/basic.ics";
+  const DAY = 86_400_000;
+  let before: Awaited<ReturnType<typeof import("@/lib/config").readConfigInternal>>;
+  const at = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+  const swap = (from: number) => ({ id: "swap", title: "Router swap", body: "", kind: "maintenance" as const, startsAt: at(from), endsAt: at(from + 0.05), apps: [] });
+  beforeAll(async () => {
+    before = await (await import("@/lib/config")).readConfigInternal();
+  });
+  afterAll(async () => {
+    const { replaceWidgets, updateSettings } = await import("@/lib/config");
+    await replaceWidgets(before.widgets);
+    await updateSettings({ statusAnnouncements: before.settings.statusAnnouncements });
+  });
+  const draw = async (over: Partial<InstanceOf<"calendar">>, announcement: ReturnType<typeof swap>) => {
+    const { replaceWidgets, updateSettings, stripSecrets, readConfigInternal } = await import("@/lib/config");
+    await replaceWidgets([{ ...newInstance("calendar", "quiet"), url: NOTHING_CAL, ...over }]);
+    await updateSettings({ statusAnnouncements: [announcement] });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(["BEGIN:VCALENDAR", "END:VCALENDAR"].join("\r\n"))));
+    const config = stripSecrets(await readConfigInternal());
+    const data = await loadHomeData({
+      settings: config.settings,
+      instances: config.widgets,
+      apps: [],
+      bookmarks: [],
+      groups: [],
+      widgets: [{ id: "quiet", type: "calendar", span: 24, hidden: false }],
+      isAdmin: false,
+      now: new Date(),
+    });
+    return data.nodes.quiet === undefined ? null : props(data.nodes.quiet);
+  };
+
+  it("has the maintenance ahead beside a quiet calendar, under the calendar's name", async () => {
+    const card = await draw({ name: " Family ", hideWhenEmpty: true }, swap(2));
+    expect(card).toMatchObject({ title: "Family", unreadable: false });
+    expect((card?.entries as { title: string }[]).map((e) => e.title)).toEqual(["Router swap"]);
+    expect((card?.sources as { id: string }[]).map((s) => s.id)).toEqual(["calendar", "notices"]);
+  });
+
+  it("leaves out the kinds it isn't set to show, and itself when that leaves nothing", async () => {
+    expect((await draw({ sources: [] }, swap(2)))?.entries).toEqual([]);
+    expect(await draw({ sources: [], hideWhenEmpty: true }, swap(2))).toBeNull();
+    // Weeks off, it doesn't hold open a card that hides when empty.
+    expect(await draw({ hideWhenEmpty: true }, swap(20))).toBeNull();
+    expect((await draw({}, swap(20)))?.entries).toHaveLength(1);
+    // Over an hour ago: read for a zone behind, and nothing to show here.
+    expect(await draw({ hideWhenEmpty: true }, swap(-0.1))).toBeNull();
   });
 });
 
@@ -213,7 +265,7 @@ describe("loadHomeData: a slow calendar or feed (#955)", () => {
     const cal = await arrived(data.nodes.slowcal);
     // Its heading as the card's, and about its height: an agenda of five.
     expect(cal.fallback).toEqual({ title: "Upcoming", showTitle: true, height: "20rem" });
-    expect((cal.card.events as { summary: string }[])[0].summary).toBe("Standup");
+    expect((cal.card.entries as { title: string }[])[0].title).toBe("Standup");
     expect(cal.card.showTitle).toBe(true);
     const news = await arrived(data.nodes.slownews);
     // Its name as given, and its heading off as the layout has it.

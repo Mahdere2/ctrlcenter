@@ -220,7 +220,7 @@ widgets:
 | `headerCard` (clock, weather and status together) | `showClock` |
 | `apps` | `title`, and `filter` by `group`, `tag` or `private` (`any`, `hide` or `only`) |
 | `bookmarks` | `title`, and `filter` by `group` |
-| `calendar` | `url`, `name` (what the calendar page calls it), `count`, `homeView` (`agenda` or `month`), `hideWhenEmpty`, `username`, `password` |
+| `calendar` | `url`, `name` (the card's heading, and what the calendar page calls it), `count`, `homeView` (`agenda` or `month`), `sources` (what it shows beside its events: any of `holidays`, `notices`, `countdowns`, `episodes` and `movies`; the first two unless you say), `hideWhenEmpty`, `username`, `password` |
 | `notes` | `title`, `content` |
 | `feed` | `title`, `urls`, `count`, `summaries`, `reading` (on the Reading page: `shown`, `noPictures` or `hidden`) |
 | `countdown` | `title`, `items` with a `label` and a `date` |

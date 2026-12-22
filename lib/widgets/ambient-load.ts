@@ -19,9 +19,11 @@ import { getCalendarAuth, getSiteConfig } from "../config";
 import { WIDGET_LABELS } from "../layout";
 import { readMediaCard, type MediaRow } from "../media";
 import { isMediaCard, mediaCardAudiences, mediaCardShownTo, type MediaCardType } from "../media-access";
+import { dayBounds, entrySpan, type CalendarEntry } from "../calendar-page";
+import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds } from "../feed";
 import { fetchForecast } from "../weather";
-import { DAY_MS, type CalendarEvent } from "../calendar";
+import { DAY_MS, dayKeyAt, type CalendarEvent } from "../calendar";
 import { isCalendarDate, isValidTimeZone, zoneName } from "../datetime";
 import { appMatches } from "../groups";
 import { globalSingleton } from "../singleton";
@@ -40,7 +42,7 @@ import {
   type AmbientPanel,
 } from "../ambient";
 import type { LayoutWidget } from "../layout";
-import { boardApps, feedUrls, monitoredApps, type AppItem, type InstanceOf, type Settings, type WidgetInstance } from "../schema";
+import { CALENDAR_EXTRAS, boardApps, feedUrls, monitoredApps, type AppItem, type InstanceOf, type Settings, type WidgetInstance } from "../schema";
 import { loadApiViews, loadIntegrationTiles, loadSystemStats } from "./load";
 
 // How far ahead the calendars are read: this week, and what's coming up past
@@ -137,6 +139,19 @@ async function readMedia(types: readonly MediaCardType[], deadlineMs: number): P
   return new Map(await Promise.all(shown.map(read)));
 }
 
+// What a calendar's card shows beside its calendar (#1224) as an event of
+// the week's. An announcement that's on until it's taken down is on today,
+// from when it began or, since an earlier day, all of it.
+function weekEvent(e: CalendarEntry, now: number, zone: string): CalendarEvent {
+  const event = { summary: e.title, start: e.start, allDay: e.allDay, ...(e.end === undefined ? {} : { end: e.end }) };
+  if (!e.untilRemoved || e.start > now) return event;
+  const today = dayKeyAt(now, zone);
+  if (entrySpan(e, zone)[0] < today) return { summary: e.title, start: Date.parse(`${today}T00:00:00Z`), allDay: true };
+  return { ...event, end: dayBounds(today, zone)[1] };
+}
+// What it says of a Sonarr or a Radarr it can't read.
+const EXTRA_WORDS: Record<string, string> = { episodes: "the episodes coming", movies: "the films coming" };
+
 // The apps the favorites may be where they stand in for the board's apps
 // cards: those cards' apps. Null where the board has the favorites row, or
 // neither.
@@ -215,7 +230,9 @@ export async function loadAmbient({
   const keyOf = (w: WidgetInstance) => `${w.type}|${JSON.stringify(w)}`;
   const { latitude, longitude, units } = settings.weather;
   const mediaTypes = widgets.flatMap((row) => (!row.hidden && isMediaCard(row.type) ? [row.type] : []));
-  const [forecastRead, calendarReads, feedReads, numberReads, media] = await Promise.all([
+  // What the board's calendars show beside their own, together: once each.
+  const kinds = CALENDAR_EXTRAS.filter((k) => calendars.some((c) => c.sources.includes(k)));
+  const [forecastRead, calendarReads, feedReads, numberReads, media, extras] = await Promise.all([
     // The same forecast the weather page reads, so the two share its cache.
     weather ? inTime(`forecast|${latitude}|${longitude}|${units}`, () => fetchForecast(latitude, longitude, units), deadlineMs) : null,
     Promise.all(
@@ -235,9 +252,10 @@ export async function loadAmbient({
     Promise.all(feeds.map((f) => inTime(keyOf(f), () => fetchFeeds(feedUrls(f), f.count, { sources: "always" }), deadlineMs))),
     Promise.all(numbered.map(({ row, w }) => inTime(keyOf(w), () => readNumbers(row, w), deadlineMs))),
     readMedia(mediaTypes, deadlineMs),
+    readCalendarExtras(kinds, null, t, { waitMs: deadlineMs }).catch(() => ({ sources: [], entries: [] })),
   ]);
   // What a source answered; one that's late is asked for again soon.
-  let late = [...media.values()].some((row) => row?.late);
+  let late = [...media.values()].some((row) => row?.late) || extras.sources.some((s) => s.late);
   const said = <T>(read: { late: boolean; answer?: { value: T } }): { value: T } | undefined => {
     late ||= read.late;
     return read.answer;
@@ -252,7 +270,9 @@ export async function loadAmbient({
   const read = lists.flatMap((l) => (l?.value ? [l.value] : []));
   const seen = new Set<string>();
   const events: CalendarEvent[] = [];
-  for (const e of read.flat().sort((a, b) => a.start - b.start)) {
+  const zone = isValidTimeZone(settings.timezone) ? settings.timezone : "UTC";
+  const beside = extras.entries.map((e) => weekEvent(e, t, zone));
+  for (const e of [...read.flat(), ...beside].sort((a, b) => a.start - b.start)) {
     const key = `${e.start}|${e.allDay}|${e.summary}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -263,6 +283,7 @@ export async function loadAmbient({
   const troubles: string[] = [];
   const unread = calendarTrouble(lists.filter((l) => l && l.value === null).length, lists.length);
   if (unread) troubles.push(unread);
+  for (const s of extras.sources) if (s.unread && EXTRA_WORDS[s.id]) troubles.push(`Can't read ${EXTRA_WORDS[s.id]}`);
   const reading = calendarReading(lists.filter((l) => l === undefined).length, lists.length);
 
   const countdowns: AmbientCountdown[] = of("countdown", parts.countdowns).flatMap((c) => c.items.map(({ label, date }) => ({ label, date })));
@@ -369,8 +390,8 @@ export async function loadAmbient({
         }
       : null,
     status: parts.status && statusEnabled,
-    events: read.length > 0 ? events : null,
-    ...(read.length > 0 && read.length < lists.length ? { eventsUnsure: true } : {}),
+    events: read.length > 0 || events.length > 0 ? events : null,
+    ...((read.length > 0 || events.length > 0) && read.length < lists.length ? { eventsUnsure: true } : {}),
     // One that has never answered is still being read.
     ...(reading ? { eventsPending: true, eventsReading: reading } : {}),
     // Once each: two untitled feeds that fail both say "Can't read the news".

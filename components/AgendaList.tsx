@@ -1,48 +1,64 @@
 "use client";
 
 import { useLocalePrefs } from "./PrefsProvider";
-import { eventOverAt, eventWhen, type CalendarEvent } from "@/lib/calendar";
+import { agendaRows, type CalendarEntry, type CalendarSource } from "@/lib/calendar-page";
+import { SourceDot } from "./calendar/SourceDot";
 
-// The list of agenda rows, shared by the home "Upcoming" card and the /calendar
-// page. Times render in the visitor's effective time zone (it starts as the admin
-// default so hydration matches SSR, then switches on mount — like TimeWeather).
-// `now` is passed in (computed at the request boundary) so the first render is pure.
+// The next `count` things on a calendar's card, each with its day and time.
+// Times are the visitor's own zone's (it starts as the admin default so
+// hydration matches SSR, then switches on mount, like TimeWeather), and so
+// is the last cut: an all-day event stays until its day ends here, which
+// the server can't know (#849). `now` is passed in (computed at the request
+// boundary) so the first render is pure.
 export default function AgendaList({
-  events,
+  entries,
+  sources,
   now,
+  count,
+  quiet = true,
 }: {
-  events: CalendarEvent[];
+  entries: CalendarEntry[];
+  sources: CalendarSource[];
   now: number;
+  count: number;
+  // Everything it shows was read, so nothing on it is nothing on.
+  quiet?: boolean;
 }) {
   const { timezone } = useLocalePrefs();
+  const by = new Map(sources.map((s) => [s.id, s]));
+  const rows = agendaRows(entries, now, timezone).slice(0, count);
+  if (rows.length === 0) return <NothingUpcoming quiet={quiet} />;
   return (
     <ul className="flex flex-col gap-3">
-      {/* The last cut, in the reader's zone (#849): an all-day event stays
-          until its day ends here, which the server can't know. */}
-      {events.filter((e) => eventOverAt(e, timezone) > now).map((e, i) => {
-        const { day, time } = eventWhen(e, timezone, now);
-        return (
-          <li key={i} className="flex items-baseline gap-4">
-            <div className="w-24 shrink-0">
-              <span
-                className="block text-sm font-medium text-ink-80"
-                suppressHydrationWarning
-              >
-                {day}
-              </span>
-              <span className="text-xs text-ink-45" suppressHydrationWarning>
-                {time}
-              </span>
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-ink-90">{e.summary}</p>
-              {e.location && (
-                <p className="truncate text-xs text-ink-45">{e.location}</p>
-              )}
-            </div>
-          </li>
-        );
-      })}
+      {rows.map(({ entry: e, day, time }) => {
+          const said = [e.detail, e.where].filter(Boolean).join(" · ");
+          return (
+            <li key={e.id} className="flex items-baseline gap-4">
+              <div className="w-24 shrink-0">
+                <span className="block text-sm font-medium text-ink-80" suppressHydrationWarning>
+                  {day}
+                </span>
+                <span className="text-xs text-ink-45" suppressHydrationWarning>
+                  {time}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-2 text-ink-90">
+                  {/* Which it's from, where there's more than the calendar. */}
+                  {sources.length > 1 && <SourceDot source={by.get(e.source)} />}
+                  <span className="truncate">{e.title}</span>
+                </p>
+                {said && <p className={`truncate text-xs text-ink-45 ${sources.length > 1 ? "pl-4" : ""}`}>{said}</p>}
+              </div>
+            </li>
+          );
+        })}
     </ul>
   );
+}
+
+// Said in place of a list with nothing on it, but not beside a calendar that
+// couldn't be read (`quiet` false): the card says that instead (#954).
+export function NothingUpcoming({ quiet }: { quiet: boolean }) {
+  return quiet ? <p className="text-sm text-ink-60">No upcoming events.</p> : null;
 }

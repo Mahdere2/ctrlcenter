@@ -46,7 +46,7 @@ export const AMBIENT_FORMS: Record<WidgetType, { draws: string } | { leavesOut: 
   clock: { draws: "The clock and the date, large." },
   weather: { draws: "The weather beside the clock, and each day's forecast in the week." },
   status: { draws: "Status as a ring beside the clock." },
-  calendar: { draws: "Its events on the week's seven days. Later ones are listed under Coming up." },
+  calendar: { draws: "Its events, and what it's set to show beside them, on the week's seven days. Later ones are listed under Coming up." },
   notes: { draws: "Its words, large, in a panel of their own." },
   feed: { draws: "Its headlines, large, a page at a time." },
   countdown: { draws: "Its dates, under Coming up." },
@@ -567,7 +567,8 @@ export const inDays = (days: number): string => (days === 0 ? "Today" : days ===
 
 // What's coming up: the board's countdowns still ahead, and its calendars'
 // events past this week, soonest first. A countdown is a date to count down
-// to, so it's here even inside the week.
+// to, so it's here even inside the week; one a calendar shows too (#1224) is
+// here once.
 export function ambientComingUp(
   events: readonly CalendarEvent[] | null,
   countdowns: readonly AmbientCountdown[],
@@ -585,7 +586,9 @@ export function ambientComingUp(
     if (ended(e, now, tz)) continue;
     const [day] = span(e, tz, today);
     const days = daysBetween(today, day);
-    if (days >= AMBIENT_DAYS) items.push({ label: e.summary.trim() || "(untitled)", days, date: SHORT_DAY.format(isoInstant(day)) });
+    const label = e.summary.trim() || "(untitled)";
+    if (days < AMBIENT_DAYS || items.some((i) => i.days === days && i.label === label)) continue;
+    items.push({ label, days, date: SHORT_DAY.format(isoInstant(day)) });
   }
   return items.sort((a, b) => a.days - b.days || a.label.localeCompare(b.label)).slice(0, AMBIENT_COMING_UP);
 }

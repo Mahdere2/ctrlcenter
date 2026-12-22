@@ -216,6 +216,38 @@ describe("loadAmbient", () => {
     expect(alone.eventsUnsure).toBeUndefined();
   });
 
+  // #1224: the calendar page's announcements, for a visitor, on the week.
+  it("has what a calendar shows beside its own on the week, and none for one that shows nothing", async () => {
+    stubSources();
+    const config = await import("@/lib/config");
+    const announce = (over: object) => ({ id: "a", title: "", body: "", kind: "maintenance" as const, startsAt: "", endsAt: "", apps: [], ...over });
+    await config.updateSettings({
+      statusAnnouncements: [
+        announce({ id: "swap", title: "Router swap", startsAt: "2099-01-01T09:00:00Z", endsAt: "2099-01-01T10:00:00Z" }),
+        announce({ id: "slow", title: "Slow uploads", kind: "incident", startsAt: "2098-12-01T09:00:00Z" }),
+      ],
+    });
+    try {
+      const data = await load([row("home-cal", "calendar")]);
+      expect(data.events).toEqual([
+        // On until it's taken down: all of today.
+        { summary: "Slow uploads", start: Date.parse("2098-12-31T00:00:00Z"), allDay: true },
+        { summary: "Router swap", start: Date.parse("2099-01-01T09:00:00Z"), allDay: false, end: Date.parse("2099-01-01T10:00:00Z") },
+        { summary: "Dinner", start: Date.parse("2099-01-01T18:00:00Z"), allDay: false },
+        { summary: "Shared", start: Date.parse("2099-01-02T18:00:00Z"), allDay: false },
+      ]);
+      const own = await load([row("home-cal", "calendar")], { instances: [{ ...home, sources: [] }] });
+      expect(own.events?.map((e) => e.summary)).toEqual(["Dinner", "Shared"]);
+      // Beside a calendar that can't be read, they're still shown, and the
+      // week isn't called quiet.
+      const alone = await load([row("down-cal", "calendar")]);
+      expect(alone.events?.map((e) => e.summary)).toEqual(["Slow uploads", "Router swap"]);
+      expect(alone).toMatchObject({ eventsUnsure: true, troubles: ["Can't read the calendar"] });
+    } finally {
+      await config.updateSettings({ statusAnnouncements: [] });
+    }
+  });
+
   it("brings each feed's headlines, and says when one can't be read", async () => {
     stubSources();
     const data = await load([row("dead", "feed"), row("news", "feed"), row("notes", "notes")]);
