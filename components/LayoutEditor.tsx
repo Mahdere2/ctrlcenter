@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   GRID_COLUMNS,
   MAX_CARD_COLUMNS,
@@ -1004,6 +1004,15 @@ function PageSteppers({ buttonClass, children }: { buttonClass: string; children
   );
 }
 
+// Undo or Redo from the editor bar. One that has taken the last step it
+// could disables itself, and the focus would fall to the page: it goes to
+// the other, which has just woken (#1209).
+function stepHistory(e: React.MouseEvent<HTMLButtonElement>, step: () => void, other: "undo" | "redo") {
+  const button = e.currentTarget;
+  flushSync(step);
+  if (button.disabled) button.parentElement?.querySelector<HTMLButtonElement>(`[data-history="${other}"]`)?.focus();
+}
+
 // The edit toolbar: the page-level steppers (UI scale, card gap, top gap),
 // autosave state, undo and redo, revert to how the layout looked when edit mode was
 // entered, reset to the stock arrangement, and done.
@@ -1155,7 +1164,10 @@ export function EditToolbar({
         <button
           type="button"
           disabled={!canUndo}
-          onClick={onUndo}
+          data-history="undo"
+          // Undone to the start, the button disables itself: the focus goes
+          // to Redo, which has just woken, not to the page (#1209).
+          onClick={(e) => stepHistory(e, onUndo, "redo")}
           title="Undo the last change (Ctrl+Z)"
           className={ghostBtn}
         >
@@ -1167,7 +1179,8 @@ export function EditToolbar({
         <button
           type="button"
           disabled={!canRedo}
-          onClick={onRedo}
+          data-history="redo"
+          onClick={(e) => stepHistory(e, onRedo, "undo")}
           title="Redo what you undid (Ctrl+Shift+Z)"
           className={ghostBtn}
         >

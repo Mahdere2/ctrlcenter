@@ -20,6 +20,7 @@ import {
 } from "@/lib/layout";
 import { useEditMode } from "./EditMode";
 import { livePace, useLiveTiles } from "./useLiveTiles";
+import { describeChange } from "./layoutChange";
 import { focusSiteMenu, handFocus } from "./handFocus";
 import { CardHide, CustomizeBanner, HiddenLine, appsOn, cardHideable, hiddenAppsOn, hiddenCardsOn, hiddenGroupsOn, useCustomize } from "./Customize";
 import { ConfirmProvider } from "./admin/Confirm";
@@ -180,6 +181,9 @@ export default function Dashboard({
     editing,
     setEditing,
     gridRef,
+    // What an Undo or Redo did, said as a move or a resize is (#1209).
+    onHistory: (kind, before, after) =>
+      announce(`${kind === "undo" ? "Undid" : "Redid"}: ${describeChange(before, after, labelFor, (w) => !w.hidden && !emptyIds.has(w.id))}`),
   });
   // Moving cards by dragging them (#312): nothing changes until the drop.
   const pointer = usePointerReorder({
@@ -281,6 +285,8 @@ export default function Dashboard({
   const liveCells = cells.filter(({ widget, node }) => !widget.hidden && node !== null);
   const trayCells = cells.filter(({ widget, node }) => widget.hidden || node === null);
   const liveWidgets = liveCells.map(({ widget }) => widget);
+  // Those with nothing to show, which the live page leaves out.
+  const emptyIds = new Set(cells.filter(({ node }) => node === null).map(({ widget }) => widget.id));
 
   // Reorder within the visible flow — MoveButtons and drag both hand in
   // visible indices. Tray widgets keep their slots in the stored order while

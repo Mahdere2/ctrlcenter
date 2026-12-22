@@ -68,6 +68,7 @@ export function useLayoutEditor({
   editing,
   setEditing,
   gridRef,
+  onHistory,
 }: {
   // The board being edited (#298), and whether it's the first board, which
   // Reset returns to the stock arrangement (any other board resets to empty).
@@ -79,7 +80,14 @@ export function useLayoutEditor({
   // The grid, for the top-gap variables on its <main> and the hotkeys'
   // open-popover check.
   gridRef: RefObject<HTMLDivElement | null>;
+  // Told of each Undo and Redo, with the layout before and after, so the
+  // page can say what it did (#1209).
+  onHistory?: (kind: "undo" | "redo", before: EditableLayout, after: EditableLayout) => void;
 }) {
+  const onHistoryRef = useRef(onHistory);
+  useEffect(() => {
+    onHistoryRef.current = onHistory;
+  });
   const router = useRouter();
   // The rendered arrangement + UI scale. Client state so editor changes apply
   // instantly; the debounced autosave below persists them. `dirtyRef` gates
@@ -174,6 +182,7 @@ export function useLayoutEditor({
     if (dragging.current) return;
     const prev = undo(latestRef.current);
     if (!prev) return;
+    onHistoryRef.current?.("undo", latestRef.current, prev);
     dirtyRef.current = true;
     latestRef.current = prev;
     setLayout(prev);
@@ -182,6 +191,7 @@ export function useLayoutEditor({
     if (dragging.current) return;
     const next = redo(latestRef.current);
     if (!next) return;
+    onHistoryRef.current?.("redo", latestRef.current, next);
     dirtyRef.current = true;
     latestRef.current = next;
     setLayout(next);
