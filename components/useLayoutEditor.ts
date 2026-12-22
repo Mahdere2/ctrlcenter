@@ -22,6 +22,7 @@ import {
 } from "@/lib/layout";
 import { useAutosave, type SaveOptions } from "./admin/useAutosave";
 import { saveBoardLayout } from "./admin/settingsApi";
+import { dropEditorSession, keepEditorSession, takeEditorSession } from "./editorSession";
 import { useUndoHistory } from "./useUndoHistory";
 
 // What the layout editor edits and autosaves as one unit: the board's widget
@@ -98,13 +99,29 @@ export function useLayoutEditor({
   // What Revert restores: the layout as it was when edit mode was entered (the
   // last-saved value would trail the debounced autosave by a beat).
   const entryRef = useRef(layout);
+  // The selected card (#313): only it shows its controls. Cleared on leaving
+  // edit mode.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   // Undo and redo. The stacks only grow through the editor's controls, so
   // clearing them when editing ends (see doneEditing — the mode's only exit)
   // is what keeps Ctrl+Z from reaching back into a finished session.
   const history = useUndoHistory<EditableLayout>();
   const { canUndo, canRedo } = history;
   useEffect(() => {
-    if (editing) entryRef.current = layout;
+    if (!editing) return;
+    entryRef.current = layout;
+    // Back from a look at the board as a visitor: on with what was left.
+    const kept = takeEditorSession(boardId, layout);
+    if (!kept) return;
+    entryRef.current = kept.entry;
+    history.restore(kept);
+    // Once the page has scrolled to its top, as a new page does.
+    requestAnimationFrame(() => {
+      setSelectedId(kept.selected);
+      window.scrollTo(0, kept.scroll);
+      if (kept.selected)
+        gridRef.current?.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(kept.selected)}"]`)?.focus({ preventScroll: true });
+    });
     // Snapshot only when edit mode is entered — not again on every edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
@@ -117,7 +134,7 @@ export function useLayoutEditor({
   // they differ from these (#396). Moved on with each save, so undoing a
   // change back to what the page loaded with is sent too (#1204).
   const loadedRef = useRef(initial);
-  const { status: saveStatus, error: saveError } = useAutosave(
+  const { status: saveStatus, error: saveError, saveNow } = useAutosave(
     gestureStart ?? layout,
     async (value, opts) => {
       if (!dirtyRef.current) return;
@@ -284,9 +301,6 @@ export function useLayoutEditor({
   );
   const clearHistory = history.clear;
 
-  // The selected card (#313): only it shows its controls. Cleared on leaving
-  // edit mode.
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedRef = useRef(selectedId);
   useEffect(() => {
     selectedRef.current = selectedId;
@@ -333,10 +347,18 @@ export function useLayoutEditor({
     [rewrite]
   );
 
+  // Leaving for a look at the board as a visitor, to come back to this.
+  const { snapshot } = history;
+  const keepSession = useCallback(
+    () => keepEditorSession(boardId, latestRef.current, { entry: entryRef.current, ...snapshot(), selected: selectedRef.current, scroll: window.scrollY }),
+    [boardId, snapshot]
+  );
+
   const doneEditing = useCallback(() => {
     setEditing(false);
     setSelectedId(null);
     clearHistory();
+    dropEditorSession();
     // A gesture still open as edit mode ends (its handle unmounted under a
     // captured pointer) must not leave the autosave watching a frozen value
     // for the rest of the page session (#400).
@@ -428,5 +450,7 @@ export function useLayoutEditor({
     forgetWidget,
     saveStatus,
     saveError,
+    saveNow,
+    keepSession,
   };
 }

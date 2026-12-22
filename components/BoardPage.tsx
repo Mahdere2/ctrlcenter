@@ -28,7 +28,7 @@ import SetupDone from "@/components/SetupDone";
 import Link from "next/link";
 import { buttonClasses } from "@/lib/buttons";
 import { setupWaiting } from "@/lib/setup";
-import { viewAsHref } from "@/lib/what-they-see";
+import { viewAsHref, viewedAs } from "@/lib/what-they-see";
 import ViewAsFrame, { NotTheirs } from "@/components/ViewAsFrame";
 
 // One board, server-rendered (#298): the home page (`boardId` null, the first
@@ -55,7 +55,8 @@ export default async function BoardPage({
   setupDone?: boolean;
   // View as (#786): the board as this member account sees it, for the
   // signed-in admin, read-only: their boards, apps and bookmarks, without
-  // their own preferences (start board, My board, pins, what they hid).
+  // their own preferences (start board, My board, pins, what they hid). Or
+  // as a visitor (#1206), with VISITOR_ID.
   viewAs?: string;
 }) {
   // The page's script nonce, for the grid's first layout (#957).
@@ -67,7 +68,7 @@ export default async function BoardPage({
   const pub = viewAs !== undefined ? await readConfigAs(viewAs) : await readPublicConfig(undefined, { visitor: kiosk });
   if (!pub) notFound();
   const { config, isAdmin, viewer } = pub;
-  const viewing = viewAs !== undefined && viewer ? viewer.account : null;
+  const viewing = viewAs !== undefined ? viewedAs(viewer) : null;
   const { settings, apps, bookmarks } = config;
 
   // A member's own dashboard (#643): their start board opens at `/` in
@@ -88,7 +89,10 @@ export default async function BoardPage({
     };
   } else {
     const pick = pickBoard(config.boards, boardId, viewer, start);
-    if (pick.kind === "signIn") redirect("/login");
+    if (pick.kind === "signIn") {
+      if (viewing) return <NothingSharedAs site={pub} />;
+      redirect("/login");
+    }
     if (pick.kind === "nothing") return viewing ? <NothingSharedAs site={pub} /> : <NothingShared site={pub} />;
     if (pick.kind === "notFound") {
       if (viewing) return <NotTheirs pub={pub} current={`/b/${boardId}`} />;
@@ -314,16 +318,36 @@ export default async function BoardPage({
   );
 }
 
-// View as (#786) for an account that can open no board: what they'd be told.
+// View as (#786) for an account that can open no board, or for a visitor
+// when none is open to everyone (#1206): what they'd be told.
 function NothingSharedAs({ site }: { site: PublicConfig }) {
   return (
     <ViewAsFrame pub={site} current="/">
       <main id="main-content" tabIndex={-1} className="flex min-h-screen flex-col items-center justify-center gap-6 px-6">
         <div role="status" className="glass-card flex w-full max-w-sm flex-col gap-3 p-8">
-          <h1 className="text-2xl font-bold">Nothing to show yet</h1>
-          <p className="text-sm text-ink-80">
-            No board is shared with this account, so this is what they see when they sign in. Share a board with them, or with a group they are in, from Boards &amp; widgets.
-          </p>
+          {site.viewer ? (
+            <>
+              <h1 className="text-2xl font-bold">Nothing to show yet</h1>
+              <p className="text-sm text-ink-80">
+                No board is shared with this account, so this is what they see when they sign in. Share a board with them, or with a group they are in, from{" "}
+                <Link href="/admin/boards" className="underline underline-offset-2 hover:text-fg">
+                  Boards &amp; widgets
+                </Link>
+                .
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold">A visitor is asked to sign in</h1>
+              <p className="text-sm text-ink-80">
+                No board is open to everyone, so someone who isn&apos;t signed in gets the sign-in page. Who can open a board is set in{" "}
+                <Link href="/admin/boards" className="underline underline-offset-2 hover:text-fg">
+                  Boards &amp; widgets
+                </Link>
+                .
+              </p>
+            </>
+          )}
         </div>
       </main>
     </ViewAsFrame>

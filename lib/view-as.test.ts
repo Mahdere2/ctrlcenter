@@ -62,4 +62,19 @@ describe("View as (#786)", () => {
     expect(await readConfigAs("nobody")).toBeNull();
     expect(await readConfigAs("kim")).toBeNull();
   });
+
+  // #1206: the layout editor's View as a visitor.
+  it("reads the config as someone who isn't signed in, for an admin alone", async () => {
+    const { VISITOR_ID } = await import("./what-they-see");
+    jar.session = admin;
+    const as = await readConfigAs(VISITOR_ID);
+    expect(as).toMatchObject({ isAdmin: false, viewer: null });
+    expect(as?.config.apps.map((a) => a.id)).toEqual(["plex"]);
+    const { visibleBoards } = await import("./nav");
+    expect(visibleBoards(as!.config.boards, as!.viewer).map((b) => b.id)).toEqual(["home"]);
+    jar.session = member;
+    expect(await readConfigAs(VISITOR_ID)).toBeNull();
+    jar.session = "";
+    expect(await readConfigAs(VISITOR_ID)).toBeNull();
+  });
 });

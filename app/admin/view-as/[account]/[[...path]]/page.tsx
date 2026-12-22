@@ -12,7 +12,7 @@ import StatusRoutePage from "@/components/site-pages/StatusRoutePage";
 import WeatherPage from "@/components/site-pages/WeatherPage";
 import { readConfigAs, requireAdminPage } from "@/lib/api-auth";
 import { monitoredApps } from "@/lib/schema";
-import { viewAsHref } from "@/lib/what-they-see";
+import { viewAsHref, viewedAs } from "@/lib/what-they-see";
 
 export const dynamic = "force-dynamic";
 
@@ -22,11 +22,11 @@ type Props = { params: Promise<{ account: string; path?: string[] }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { account } = await params;
   const as = await readConfigAs(account);
-  const who = as?.viewer?.account;
-  return { title: `Viewing as ${who ? who.name || who.id : account}` };
+  return { title: `Viewing as ${as ? viewedAs(as.viewer).label : account}` };
 }
 
-// View as (#786): a member's pages as they see them, for the admin alone and
+// View as (#786): a member's pages as they see them, or a visitor's (#1206,
+// VISITOR_ID in the account's place), for the admin alone and
 // read-only, at the site's own addresses under /admin/view-as/<account>
 // (#948): their home board, /b/<board>, and the calendar, media (#840),
 // reading (#841), weather and status pages. Under /admin, so the proxy
