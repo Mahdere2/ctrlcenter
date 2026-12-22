@@ -455,6 +455,8 @@ export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "u
   const date = { weekday: "long", month: "long", day: "numeric" } as const;
   if (e.end === undefined || e.end <= e.start) return `${e.untilRemoved ? "From " : ""}${formatDay(first, date)}, ${clock(e.start, zone, format)}`;
   if (first === last) {
+    // Until midnight is still this one day, where a range's words name both.
+    if (e.end === dayBounds(first, zone)[1]) return `${formatDay(first, date)}, ${clock(e.start, zone, format)} – ${clock(e.end, zone, format)}`;
     return `${formatDay(first, date)}, ${formatRangeInZone(new Date(e.start), new Date(e.end), zone, timeOpts(format))}`;
   }
   const short = { weekday: "short", month: "short", day: "numeric" } as const;

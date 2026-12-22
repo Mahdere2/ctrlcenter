@@ -193,6 +193,7 @@ describe("a day's entries (#839)", () => {
   it("says when in full, for its details", () => {
     expect(entryWhen(entries[0], "UTC")).toBe("Friday, December 25, 3:00 PM");
     expect(entryWhen(entry({ start: at("2026-12-25T15:00Z"), end: at("2026-12-25T15:45Z") }), "America/Chicago")).toBe("Friday, December 25, 9:00 – 9:45 AM");
+    expect(entryWhen(entry({ start: at("2026-12-17T21:00Z"), end: at("2026-12-18T00:00Z") }), "UTC")).toBe("Thursday, December 17, 9:00 PM – 12:00 AM");
     expect(entryWhen(entries[4], "UTC")).toBe("Thu, Dec 24, 8:00 PM – Fri, Dec 25, 2:00 AM");
     expect(entryWhen(entries[1], "America/Chicago")).toBe("Friday, December 25, 2026");
     expect(entryWhen(entry({ start: at("2026-12-21T00:00Z"), end: at("2027-01-05T00:00Z"), allDay: true }), "UTC")).toBe("December 21, 2026 – January 4, 2027");
