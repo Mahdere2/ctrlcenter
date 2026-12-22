@@ -166,7 +166,7 @@ export function EntryRow({ entry, day, narrow = false }: { entry: CalendarEntry;
         )}
         <span className={`block text-sm [overflow-wrap:anywhere] ${title}`}>{entry.title}</span>
         {(entry.detail || entry.where) && (
-          <span className={`text-xs ${narrow ? "line-clamp-2" : "block truncate"} ${over ? "text-ink-50" : "text-ink-55"}`}>
+          <span className={`text-xs ${narrow ? "line-clamp-2 [overflow-wrap:anywhere]" : "block truncate"} ${over ? "text-ink-50" : "text-ink-55"}`}>
             <span className="sr-only">, </span>
             {[entry.detail, entry.where].filter(Boolean).join(" · ")}
           </span>

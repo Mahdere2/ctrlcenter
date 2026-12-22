@@ -14,7 +14,7 @@ here.
 
 ### Changed
 
-- **The calendar page fits the screen it's on** (#1150): today isn't listed twice, a phone's week starts from today, a tablet on its side shows seven days across, the arrow keys go on into the next month, and links in notes can be pressed.
+- **The calendar page fits the screen it's on** (#1150): a phone no longer lists today twice and its week starts from today, a tablet on its side shows seven days across, the arrow keys go on into the next month, and links in notes can be pressed.
 - **The Reading page is worth opening** (#1147): across the screen, it says what's new since you last looked, leads with the day's stories, then the rest by day, with times. Each feed has a chip; feed cards link to it, and can stay off it or keep their pictures off.
 
 ### Fixed

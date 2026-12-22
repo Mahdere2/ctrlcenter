@@ -84,7 +84,7 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
                   <button
                     type="button"
                     onClick={onSeeToday}
-                    className="mt-1 flex min-h-11 items-center rounded-lg px-2 text-sm text-ink-60 underline underline-offset-2 hover:text-ink-90 md:min-h-0 md:py-1"
+                    className="mt-1 -ml-2 flex min-h-11 items-center rounded-lg px-2 text-sm text-ink-60 underline underline-offset-2 hover:text-ink-90 md:min-h-0 md:py-1"
                   >
                     {more === 1 ? "And 1 more today" : `And ${more} more today`}
                   </button>

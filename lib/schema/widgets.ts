@@ -40,7 +40,8 @@ export const calendarSchema = z.object({
   // What the calendar page calls it (#839), on its chip and in an event's
   // details: "Family", "Bins". Left out, the feed's own name, or "Calendar".
   // Optional, so a widget saved without it (by 3.7 or a script) still saves.
-  name: z.string().trim().max(40).optional().catch(undefined),
+  // A longer one is cut, not dropped for "Calendar" (#1150).
+  name: z.string().trim().overwrite((s) => s.slice(0, 40).trimEnd()).optional().catch(undefined),
   // A Google "secret address" or a share link is a credential itself (#380):
   // a backup without secrets blanks it, and a restore takes it back from the
   // instance. A visitor's page never carries it (lib/widgets/public.ts), and

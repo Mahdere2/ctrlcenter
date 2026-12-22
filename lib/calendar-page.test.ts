@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { calendarSchema } from "./schema/widgets";
 import {
   addDays,
   canPage,
@@ -383,5 +384,13 @@ describe("the header's entries and the month's keys (#1150)", () => {
     expect(monthKeyDay("PageUp", "2027-01-15")).toBe("2026-12-15");
     expect(monthKeyDay("ArrowDown", "2026-12-28")).toBe("2027-01-04");
     expect(monthKeyDay("Enter", "2026-12-28")).toBeNull();
+  });
+});
+
+describe("a calendar's name (#1150)", () => {
+  it("is cut at 40 letters, not dropped", () => {
+    expect(calendarSchema.parse({ name: ` ${"Family ".repeat(9)}` }).name).toBe("Family Family Family Family Family Famil");
+    expect(calendarSchema.parse({}).name).toBeUndefined();
+    expect(calendarSchema.parse({ name: 7 }).name).toBeUndefined();
   });
 });
