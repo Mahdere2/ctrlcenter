@@ -42,8 +42,9 @@ export default function MonthView({
   month: string;
   picked: string | null;
   onPick: (day: string) => void;
-  // Turn the page to another month's day, and put the focus on it.
-  onTurn: (day: string) => void;
+  // Turn the page to another month's day, and put the focus on it; or pick
+  // it there, with the focus on its list.
+  onTurn: (day: string, pick?: boolean) => void;
 }) {
   const { data, byDay, today, sources, open } = useCalendar();
   const rove = useRovingFocus<HTMLDivElement>({ grid: true, hint: "Arrow keys move between the days, Page Up and Page Down between months." });
@@ -63,9 +64,10 @@ export default function MonthView({
     const to = from && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey ? monthKeyDay(e.key, from) : null;
     if (!to || inMonth(to)) return rove.props.onKeyDown(e);
     e.preventDefault();
-    if (canPage("month", month, to < month ? -1 : 1, data.from, data.to)) onTurn(to);
+    if (canTurn(to)) onTurn(to);
   };
 
+  const canTurn = (to: string) => canPage("month", month, to < month ? -1 : 1, data.from, data.to);
   const count = (n: number) => (n === 0 ? "" : n === 1 ? ", 1 event" : `, ${n} events`);
   const chip = (e: CalendarEntry) => (
     <li key={e.id} className="min-w-0">
@@ -158,16 +160,17 @@ export default function MonthView({
                 {entries.length > 0 && (
                   <ul className="hidden min-w-0 flex-col gap-0.5 sm:flex" suppressHydrationWarning>
                     {entries.slice(0, CELL_LISTED).map(chip)}
-                    {entries.length > CELL_LISTED && (
+                    {/* Past the last month there is, a day can't be opened. */}
+                    {entries.length > CELL_LISTED && !within && !canTurn(day) && (
+                      <li className="px-1.5 py-0.5 text-xs text-ink-60">+{entries.length - CELL_LISTED} more</li>
+                    )}
+                    {entries.length > CELL_LISTED && (within || canTurn(day)) && (
                       <li>
                         <button
                           type="button"
                           tabIndex={-1}
                           onClick={() => {
-                            if (!within) {
-                              if (canPage("month", month, day < month ? -1 : 1, data.from, data.to)) onTurn(day);
-                              return;
-                            }
+                            if (!within) return onTurn(day, true);
                             // To the day in full, where the rest are.
                             flushSync(() => onPick(day));
                             panel.current?.querySelector<HTMLElement>("[data-day-heading]")?.focus();

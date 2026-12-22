@@ -15,8 +15,7 @@ import type { Openers } from "./visibility";
 // hide it.
 // What the page can't show just now, in words: the calendars, and Sonarr's
 // or Radarr's, that couldn't be read or hadn't answered when it was drawn.
-// Null when every one answered. Said in "On today" and over the views, not
-// only on a chip, so an empty day isn't taken at its word (#839's try-out).
+// Null when every one answered. Said in "On today", not only on a chip, so an empty day isn't taken at its word (#839's try-out).
 export function missingWords(sources: readonly Pick<CalendarSource, "label" | "unread" | "late">[]): string | null {
   const names = (list: string[]) => (list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
   const unread = sources.filter((s) => s.unread).map((s) => s.label);

@@ -164,6 +164,21 @@ describe("an event's notes and its calendar's name (#839)", () => {
     expect(descriptionText("Join <https://a.example/x> or ask <sam@a.example>")).toBe("Join <https://a.example/x> or ask <sam@a.example>");
   });
 
+  it("loses no words to a tag that's never closed, or one it doesn't know (#1150)", () => {
+    expect(descriptionText("Put the <script> tag in the header, then call Sam")).toBe("Put the tag in the header, then call Sam");
+    expect(descriptionText("Tea <style/> and cake")).toBe("Tea and cake");
+    expect(descriptionText("<google-sheets-html-origin><b>Plan</b></google-sheets-html-origin>")).toBe("Plan");
+    expect(descriptionText('<a title=" href=https://bad.example" href="https://a.example/x">Go</a>')).toBe("Go (https://a.example/x)");
+    expect(descriptionText('<a href="https://a.example/x">Join: https://a.example/x</a>')).toBe("Join: https://a.example/x");
+  });
+
+  it("reads notes full of links in one pass (#1150)", () => {
+    const began = performance.now();
+    descriptionText('<a href="http://a">b</a>'.repeat(80_000));
+    // Copying what came before at each link took twenty seconds.
+    expect(performance.now() - began).toBeLessThan(3_000);
+  });
+
   it("cuts notes that run on", () => {
     const long = descriptionText("word ".repeat(2000));
     expect(long.length).toBeLessThanOrEqual(MAX_DESCRIPTION);

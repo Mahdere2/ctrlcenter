@@ -287,6 +287,19 @@ describe("the views (#839)", () => {
     expect(within(screen.getByRole("group", { name: "December 2026" })).getByText("New Year's Day")).toBeTruthy();
   });
 
+  it("opens a neighbouring month's day from its +more, but not past the calendar's end (#1150)", async () => {
+    const user = userEvent.setup();
+    const busy = (day: string) => Array.from({ length: 5 }, (_, i): CalendarEntry => ({ id: `${day}${i}`, source: "feed:family", title: `Thing ${i}`, start: at(day, `0${i}:00`), allDay: false }));
+    render(<CalendarPageView data={page({ entries: [...busy("2027-01-02"), ...busy("2027-04-02")] })} admin={false} />);
+    await user.click(screen.getByRole("button", { name: "+2 more" }));
+    expect(document.activeElement?.textContent).toBe("Saturday, January 2");
+    expect(rowsIn(document.activeElement!.closest("section")!)).toHaveLength(5);
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    expect(views().getByText("+2 more")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "+2 more" })).toBeNull();
+  });
+
   it("folds a phone's calendar chips under one button that says how many are shown (#1150)", async () => {
     const user = userEvent.setup();
     screenIs(true);

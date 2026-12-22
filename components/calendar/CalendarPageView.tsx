@@ -106,7 +106,10 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     setOpened(entry);
   }, []);
   const close = useCallback(() => {
-    opener.current?.focus();
+    // What opened it can be gone: over since, and no longer one of today's
+    // the header lists.
+    if (opener.current?.isConnected) opener.current.focus();
+    else focusFirst(`#${VIEWS_ID} [data-view-heading]`);
     opener.current = null;
     setOpened(null);
   }, []);
@@ -118,17 +121,18 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
 
   const chosen: CalendarViewId | null = memory.view ?? (phone === null ? null : phone ? "agenda" : "month");
   const setView = (view: CalendarViewId) => remember({ ...memory, view });
-  // From the month's keyboard, over its edge: that day, in its month.
-  const turnTo = (day: string) => {
+  // From the month's keyboard, over its edge: that day, in its month. Or
+  // picked there, from the day's "+2 more".
+  const turnTo = (day: string, pick = false) => {
     flushSync(() => {
       setTurned(day);
-      setPicked(null);
+      setPicked(pick ? day : null);
     });
-    focusFirst(`#${VIEWS_ID} [data-calendar-day="${day}"]:not([disabled])`);
+    focusFirst(`#${VIEWS_ID} ${pick ? `[data-day-heading="${day}"]` : `[data-calendar-day="${day}"]:not([disabled])`}`);
   };
   // From the header's "and 2 more today": the views turn to today, where
-  // each lists all of it, and come into sight, with the focus on today's
-  // heading there.
+  // the month lists all of it and the others at least what the header
+  // doesn't, and come into sight, with the focus on today's heading there.
   const seeToday = () => {
     flushSync(() => {
       setTurned(null);
@@ -161,8 +165,9 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
       onChange={(next) => {
         // The header's list above can grow or shrink with it: the chip
         // stays under the finger that pressed it (#1150).
-        const chip = document.activeElement;
-        const was = chip?.getBoundingClientRect().top ?? 0;
+        // Not the focus's place: Safari gives a pressed button none.
+        const chips = document.getElementById(CHIPS_ID);
+        const was = chips?.getBoundingClientRect().top ?? 0;
         flushSync(() =>
           remember({
             ...memory,
@@ -171,7 +176,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
             hidden: [...memory.hidden.filter((id) => !sources.has(id)), ...data.sources.map((s) => s.id).filter((id) => !next.includes(id))],
           })
         );
-        if (chip) window.scrollBy(0, chip.getBoundingClientRect().top - was);
+        if (chips) window.scrollBy(0, chips.getBoundingClientRect().top - was);
       }}
     />
   );

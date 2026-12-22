@@ -63,7 +63,8 @@ export default function AddCalendar({ boards, chosen }: { boards: readonly Calen
     // Pasted without its scheme, "calendar.example.com/family.ics" is a web
     // address all the same.
     const pasted = url.trim();
-    const address = /^[a-z][a-z0-9+.-]*:/i.test(pasted) && !/^[^/]+:\d+(\/|$)/.test(pasted) ? pasted : `https://${pasted}`;
+    const schemed = /^[a-z][a-z0-9+.-]*:/i.test(pasted) && !/^[^/]+:\d+(\/|$)/.test(pasted);
+    const address = !pasted || schemed ? pasted : `https://${pasted}`;
     setBusy(true);
     setProblem("");
     try {

@@ -202,36 +202,45 @@ export function parseICalDate(
 export const MAX_DESCRIPTION = 2000;
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
 // A tag's name: "<https://…>" and "<sam@example.com>" are words, not tags.
-const TAG_NAME = /^[a-z][a-z0-9]*(?::[a-z0-9]+)?(?=[\s/]|$)/i;
-const HREF = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/i;
+const TAG_NAME = /^[a-z][a-z0-9-]*(?::[a-z0-9-]+)?(?=[\s/]|$)/i;
+// One attribute after another, so an address inside another's value isn't
+// taken for the link's.
+const ATTRIBUTE = /([^\s"'=/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+)))?/g;
+function hrefOf(tag: string): string {
+  for (const [, name, ...value] of tag.matchAll(ATTRIBUTE)) if (name.toLowerCase() === "href") return (value.find((v) => v !== undefined) ?? "").trim();
+  return "";
+}
 const bare = (address: string) => address.trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
-// HTML without its tags, in one pass: a script or a style goes with what's in
-// it, which is code.
+// HTML without its tags, in one pass however long it is: a script or a style
+// goes with what's in it, which is code, where it's closed.
 function withoutTags(html: string): string {
-  let out = "";
+  const tags = [...html.matchAll(/<(\/?)([a-zA-Z][^<>]*)>/g)].flatMap((m) => {
+    const name = TAG_NAME.exec(m[2])?.[0].toLowerCase();
+    return name ? [{ name, closes: m[1] !== "", said: m[2], from: m.index, to: m.index + m[0].length }] : [];
+  });
+  const closed = new Map(tags.filter((t) => t.closes).map((t) => [t.name, t.from]));
+  const out: string[] = [];
   let pos = 0;
   let code = "";
-  let link: { href: string; from: number } | null = null;
-  for (const m of html.matchAll(/<(\/?)([a-zA-Z][^<>]*)>/g)) {
-    const name = TAG_NAME.exec(m[2])?.[0].toLowerCase();
-    if (!name) continue;
-    if (!code) out += html.slice(pos, m.index);
-    pos = m.index + m[0].length;
-    const closes = m[1] !== "";
+  // The open link's address, and where its words begin in `out`.
+  let link: { href: string; first: number } | null = null;
+  for (const t of tags) {
+    if (!code) out.push(html.slice(pos, t.from));
+    pos = t.to;
     if (code) {
-      if (closes && name === code) code = "";
-    } else if (!closes && (name === "script" || name === "style")) code = name;
-    else if (name === "br" || (closes && /^(p|div|li|h[1-6])$/.test(name))) out += "\n";
-    else if (name === "a" && !closes) {
-      const href = HREF.exec(m[2]);
-      link = { href: (href?.[1] ?? href?.[2] ?? href?.[3] ?? "").trim(), from: out.length };
-    } else if (name === "a" && link) {
-      if (/^https?:\/\//i.test(link.href) && bare(out.slice(link.from)) !== bare(link.href)) out += ` (${link.href})`;
+      if (t.closes && t.name === code) code = "";
+    } else if (!t.closes && (t.name === "script" || t.name === "style")) {
+      if ((closed.get(t.name) ?? -1) > t.from) code = t.name;
+    } else if (t.name === "br" || (t.closes && /^(p|div|li|h[1-6])$/.test(t.name))) out.push("\n");
+    else if (t.name === "a" && !t.closes) link = { href: hrefOf(t.said), first: out.length };
+    else if (t.name === "a" && link) {
+      // Not where its words are, or already say, the address.
+      if (/^https?:\/\//i.test(link.href) && !out.slice(link.first).join("").includes(bare(link.href))) out.push(` (${link.href})`);
       link = null;
     }
   }
-  return code ? out : out + html.slice(pos);
+  return out.join("") + html.slice(pos);
 }
 
 export function descriptionText(v: string): string {
