@@ -1,5 +1,6 @@
 import { boardName, type Board, type WidgetInstance } from "@/lib/schema";
 import { GRID_COLUMNS, defaultSpanFor, resolveLayout, type LayoutWidget, type WidgetType } from "@/lib/layout";
+import { NO_MEDIA_CARDS, isMediaCard, type MediaCardAudiences } from "@/lib/media-access";
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
 
 // A board as the Boards & widgets page lists it (#588): its widgets in page
@@ -70,9 +71,14 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 // Who an integration or API tile is for, when that's more than admins, as
 // its Who sees it says (#1165's try-out: "Plex 2" and "Plex 3" read the
 // same until each was opened). Admins only, the default, goes unsaid.
-const FOR = { admin: null, members: "for members", public: "for everyone" } as const;
-export const visibilityOf = (w: WidgetInstance | undefined): keyof typeof FOR | undefined =>
-  w?.type === "integration" || w?.type === "api" ? w.visibility : undefined;
+const FOR = { admin: null, members: "for members", public: "for everyone", nobody: "for nobody yet" } as const;
+// A card of the Media page's is for the page's audience (#1202): `media`.
+export function visibilityOf(w: WidgetInstance | undefined, media: MediaCardAudiences = NO_MEDIA_CARDS): keyof typeof FOR | undefined {
+  if (w?.type === "integration" || w?.type === "api") return w.visibility;
+  if (!w || !isMediaCard(w.type)) return undefined;
+  const audience = media[w.type];
+  return audience === "everyone" ? "public" : audience === "members" ? "members" : "nobody";
+}
 
 // One line for a widget's row: what kind it is (when its name doesn't already
 // say), who it's for when that's more than admins, and how it sits on the

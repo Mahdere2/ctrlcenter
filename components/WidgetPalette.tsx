@@ -13,12 +13,16 @@ import type { WidgetType } from "@/lib/layout";
 export default function WidgetPalette({
   onAdd,
   full = {},
+  notOffered = [],
   className = "",
 }: {
   // Resolves to an error message, or null once it's placed.
   onAdd: (type: WidgetType) => Promise<string | null>;
   // The kinds a site has all it can of, and what says so (#1241).
   full?: Partial<Record<string, string>>;
+  // The kinds that would show nothing on this site as it's set up: the
+  // Media page's cards while it's off (#1202).
+  notOffered?: readonly string[];
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -117,7 +121,7 @@ export default function WidgetPalette({
               note, waits under Not on the live page until it has.
             </p>
             <ul className="grid gap-1.5 sm:grid-cols-2">
-              {WIDGET_DEFS.map((d) => (
+              {WIDGET_DEFS.filter((d) => !notOffered.includes(d.id)).map((d) => (
                 <li key={d.id}>
                   <button
                     type="button"

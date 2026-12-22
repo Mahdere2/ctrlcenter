@@ -7,6 +7,7 @@ import type { HomeData } from "@/lib/widgets/data";
 import CalendarWidget from "../CalendarWidget";
 import { ViewAsAccount } from "../SiteHref";
 import FeedWidget from "./FeedWidget";
+import MediaWidget from "./MediaWidget";
 
 // The visitor prefs the cards read, without a PrefsProvider around them.
 vi.mock("../PrefsProvider", async (importOriginal) => ({
@@ -74,6 +75,9 @@ const data = {
   nodes: {
     calendar: <CalendarWidget events={[]} now={Date.UTC(2026, 9, 11)} enabled />,
     feed: <FeedWidget feed={{ title: "News", items: [] }} titleOverride="" readingCard="news" />,
+    mediaAdded: <MediaWidget type="mediaAdded" title="Added lately" cards={[]} />,
+    mediaEpisodes: <MediaWidget type="mediaEpisodes" title="This week’s episodes" cards={[]} />,
+    mediaFilms: <MediaWidget type="mediaFilms" title="Films coming" cards={[]} />,
   },
   systemStats: {
     systemStats: { source: "container", cpu: { percent: 12, cores: 4 }, memory: null, disks: [] },

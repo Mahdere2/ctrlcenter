@@ -1,0 +1,147 @@
+"use client";
+
+import Link from "next/link";
+import type { MediaCard } from "@/lib/media";
+import type { MediaCardType } from "@/lib/media-access";
+import SectionTitle from "../SectionTitle";
+import { SiteLink } from "../SiteHref";
+import { useNow } from "../useNow";
+import { Poster, When, useOverflows } from "../media/MediaShelf";
+import { mediaDetail, type ShelfKind } from "../media/when";
+
+// One of the Media page's rows as a card on a board (#1202): a list with
+// small posters where the card is narrow, a row of posters where it's wide,
+// which scrolls sideways when it holds more than fit. Read only, as the
+// page is.
+
+const KINDS: Record<MediaCardType, { kind: ShelfKind; empty: string; feeds: string }> = {
+  mediaAdded: { kind: "added", empty: "Nothing new yet.", feeds: "a Plex or Jellyfin" },
+  mediaEpisodes: { kind: "airs", empty: "No episodes this week.", feeds: "a Sonarr" },
+  mediaFilms: { kind: "out", empty: "No films on the way.", feeds: "a Radarr" },
+};
+
+export default function MediaWidget({
+  type,
+  title,
+  cards,
+  unread = false,
+  notes = [],
+  showTitle = true,
+}: {
+  type: MediaCardType;
+  title: string;
+  cards: MediaCard[];
+  // No source could be read, and nothing is kept from before.
+  unread?: boolean;
+  // What it says of a source it couldn't read whole, as the page's row does.
+  notes?: string[];
+  // The layout editor's label toggle; without the heading there's no link
+  // to the page, as on a feed card.
+  showTitle?: boolean;
+}) {
+  const { kind, empty } = KINDS[type];
+  const now = useNow(60_000);
+  const [row, overflows] = useOverflows<HTMLDivElement>(cards.length);
+  return (
+    <section>
+      {showTitle && (
+        <SectionTitle
+          action={
+            <SiteLink
+              href="/media"
+              aria-label={`View all: ${title}`}
+              className="inline-flex shrink-0 items-center text-xs text-ink-45 transition-colors hover:text-ink-80 max-md:min-h-11 max-md:text-sm"
+            >
+              View all
+            </SiteLink>
+          }
+        >
+          {title}
+        </SectionTitle>
+      )}
+      <div className="glass-card @container p-6" data-media-widget={type}>
+        {notes.length > 0 ? (
+          <div className={`flex flex-col gap-1 ${cards.length > 0 ? "mb-4" : ""}`}>
+            {notes.map((n) => (
+              <p key={n} className="text-sm text-ink-60">
+                {n}
+              </p>
+            ))}
+          </div>
+        ) : (
+          cards.length === 0 && <p className="text-sm text-ink-60">{unread ? "Can't be read just now. Try again later." : empty}</p>
+        )}
+        {cards.length > 0 && (
+          // A Tab stop when its row runs past the card, to scroll it from
+          // the keyboard, as the page's row is on a phone. The row reaches
+          // the card's edges, so a poster cut short says there's more.
+          <div
+            ref={row}
+            tabIndex={overflows ? 0 : undefined}
+            role={overflows ? "group" : undefined}
+            aria-label={overflows ? title : undefined}
+            className="@lg:-mx-6 @lg:overflow-x-auto @lg:overscroll-x-contain @lg:scroll-px-6 @lg:pb-2 @lg:[scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2"
+          >
+            {/* The narrow list holds five; at a set height, where the card
+                scrolls, all it was given. */}
+            <ul className="flex flex-col gap-3 @lg:w-max @lg:flex-row @lg:gap-4 @lg:px-6 @max-lg:[:not(.widget-sized)>section_&>li:nth-child(n+6)]:hidden">
+              {cards.map((c) => (
+                <Title key={c.key} card={c} kind={kind} now={now} />
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Title({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: number }) {
+  const sub = mediaDetail(card, kind);
+  return (
+    <li className="flex min-w-0 items-center gap-3 @lg:w-32 @lg:shrink-0 @lg:flex-col @lg:items-stretch @lg:gap-2">
+      <div className="w-12 shrink-0 @lg:w-auto">
+        <Poster src={card.poster} name={card.name} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <h3 title={card.name} className="line-clamp-2 text-sm leading-snug font-semibold [overflow-wrap:anywhere]">
+          {card.name}
+        </h3>
+        {sub && (
+          <p title={sub} className="line-clamp-1 text-xs text-ink-70 [overflow-wrap:anywhere] @lg:line-clamp-2">
+            {sub}
+          </p>
+        )}
+        <When card={card} kind={kind} now={now} />
+        {card.on?.length ? <p className="text-xs text-ink-60">On {card.on.join(" and ")}</p> : null}
+      </div>
+    </li>
+  );
+}
+
+// In the place of a card that's for nobody, for an admin alone: why, and
+// where to change it. Everyone else's board leaves the card out.
+export function MediaWidgetOff({ type, title, reason, showTitle = true }: { type: MediaCardType; title: string; reason: "off" | "unfed"; showTitle?: boolean }) {
+  const general = (
+    <Link href="/admin/general#settings-card-media-page" className="underline underline-offset-2 hover:text-ink-80">
+      Admin → General
+    </Link>
+  );
+  return (
+    <section>
+      {showTitle && <SectionTitle>{title}</SectionTitle>}
+      <div className="glass-card p-6" data-media-widget={type}>
+        <p className="text-sm text-ink-60">
+          {reason === "off" ? (
+            <>The Media page is off, so only admins see this card. Turn it on in {general}.</>
+          ) : (
+            <>
+              Nothing feeds this card, so only admins see it. Choose {KINDS[type].feeds} under the Media page&apos;s What feeds it, in {general}, and
+              check it&apos;s switched on in Integrations.
+            </>
+          )}
+        </p>
+      </div>
+    </section>
+  );
+}

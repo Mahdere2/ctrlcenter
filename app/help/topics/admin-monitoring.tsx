@@ -677,6 +677,11 @@ export function Integrations() {
           </li>
         </ol>
         <P>
+          Each of its rows can also go on a board, as a card, for the same
+          people: see{" "}
+          <A href="/help/boards#the-media-pages-cards">The Media page&apos;s cards</A>.
+        </P>
+        <P>
           It only reads: there&apos;s nothing on it to press, and it shows
           no file paths, users, or server&apos;s name or address. Its
           posters come through CtrlCenter, which fetches each from the

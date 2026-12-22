@@ -26,7 +26,7 @@ import { getJellyfinShelf, jellyfinImage } from "./services/jellyfin";
 import { arrPoster, getArrComing, RELEASE_KINDS, type ArrComingItem, type ArrRelease, type ArrReleaseKind } from "./services/arr";
 import type { MediaShelfKind, ShelfItem } from "./services/shelf";
 
-import { feedsMedia } from "./media-access";
+import { feedsMedia, type MediaCardType } from "./media-access";
 export { canSeeMedia, mediaForViewer, mediaOpenTo } from "./media-access";
 
 // The integrations feeding the page: the ones the admin chose that are
@@ -83,6 +83,12 @@ export type MediaTrouble = { name: string; line: string; href: string };
 // `at`: when it was drawn, which day the page left open redraws itself
 // after (components/media/MediaRefresh.tsx).
 export type MediaPage = { recent: MediaRow; episodes: MediaRow; movies: MediaRow; at: number };
+
+// Which of the page's rows each of its cards on a board is (#1202), and how
+// many of its titles a card is given, the newest or soonest first: the page,
+// behind View all, has the rest.
+export const MEDIA_CARD_ROWS = { mediaAdded: "recent", mediaEpisodes: "episodes", mediaFilms: "movies" } as const satisfies Record<MediaCardType, keyof MediaPage>;
+export const MEDIA_CARD_ITEMS = 12;
 
 // A poster a token stands for: the integration it came from, by id and
 // kind, and the image as that integration named it.

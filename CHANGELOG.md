@@ -12,6 +12,10 @@ here.
 
 ## [Unreleased]
 
+### Added
+
+- **The Media page's rows go on any board as cards** (#1202): Added lately, This week's episodes and Films coming, a list of small posters or a row of large ones. Whoever may open the Media page sees them, and a kiosk's ambient view shows their titles.
+
 ### Changed
 
 - **The calendar page fits the screen it's on** (#1150): a phone no longer lists today twice and its week starts from today, a tablet on its side shows seven days across, the arrow keys go on into the next month, and links in notes can be pressed.

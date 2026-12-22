@@ -4,15 +4,15 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import type { MediaCard, MediaTrouble } from "@/lib/media";
 import { useViewerZone } from "@/components/PrefsProvider";
-import { clock, daysFrom, useMounted } from "@/components/monitor/kit/time";
-import { daysToDate, formatInZone } from "@/lib/datetime";
+import { useMounted } from "@/components/monitor/kit/time";
+import { mediaDetail, mediaWhen, releaseWords, type ShelfKind } from "./when";
 import { useNow } from "@/components/useNow";
 
 // A row of the Media page (#840): posters with their titles, as streaming
 // apps show them. On a phone it scrolls sideways, each poster snapping to
 // the edge; on a wider screen the posters wrap. Read only: nothing in it
 // opens or changes anything.
-export type ShelfKind = "added" | "airs" | "out";
+export type { ShelfKind };
 
 export default function MediaShelf({
   title,
@@ -119,7 +119,7 @@ export default function MediaShelf({
 // Whether the element's content runs past it sideways, as it's laid out
 // now: measured once the page is up, and again as it or its list resizes.
 // `count`: what it holds, which may bring it or take it away.
-function useOverflows<T extends HTMLElement>(count: number) {
+export function useOverflows<T extends HTMLElement>(count: number) {
   const ref = useRef<T>(null);
   const [overflows, setOverflows] = useState(false);
   useEffect(() => {
@@ -136,8 +136,7 @@ function useOverflows<T extends HTMLElement>(count: number) {
 }
 
 function Card({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: number }) {
-  // A film's year; an episode is told by its code, not its show's year.
-  const sub = [card.year && kind !== "airs" ? String(card.year) : "", card.detail].filter(Boolean).join(" · ");
+  const sub = mediaDetail(card, kind);
   return (
     // Its name and what's under it in full on hover, as two lines may cut
     // them short (a card can't be pressed, so there's nothing else to hover
@@ -167,7 +166,7 @@ function Card({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: numb
 // letter when there's none or it can't be had: gone, not an image, or too
 // big, which the route answers with an error, never the browser's broken
 // picture (#840's try-out).
-function Poster({ src, name }: { src: string | null; name: string }) {
+export function Poster({ src, name }: { src: string | null; name: string }) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="flex aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-xl bg-fg/[0.08] shadow-sm ring-1 ring-fg/10">
@@ -196,48 +195,13 @@ function Poster({ src, name }: { src: string | null; name: string }) {
   );
 }
 
-// When: "Added yesterday", "Tomorrow, 9:00 PM", "Digital · Dec 19",
-// in the viewer's zone, so nothing until the page is up (#752). A film's
-// day is a date, the same in every zone.
-function When({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: number }) {
+// When (./when), in the viewer's zone, so nothing until the page is up
+// (#752) but how a film comes out.
+export function When({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: number }) {
   const { timezone, zoneTag } = useViewerZone();
   const mounted = useMounted();
-  const release = card.release?.length ? releaseWords(card.release) : "";
   // No date yet, as an episode not given an air date: no line for it.
-  if (card.at === null) return release ? <p className="text-xs text-ink-60">{release}</p> : null;
-  if (!mounted) return <p className="text-xs text-ink-60">{release || "\u00a0"}</p>;
-  // Added in the future, by the server's clock against this one's: today.
-  const at = kind === "added" ? Math.min(card.at, now) : card.at;
-  // A date is shown in UTC, where it's kept as that day's midnight.
-  const zone = card.allDay ? "UTC" : timezone;
-  // A release is on the page only while the site counts it as today or
-  // later (lib/media.ts): a viewer whose zone is ahead of the site's, past
-  // its midnight, is told "today", not "yesterday", of one still coming
-  // there (#840's review).
-  const days = card.allDay ? Math.max(0, daysToDate(now, at, timezone)) : daysFrom(at, now, timezone);
-  const day = (past: boolean) => {
-    if (days === 0) return "today";
-    if (days === -1) return "yesterday";
-    if (days === 1) return "tomorrow";
-    if ((past && days > -7 && days < 0) || (!past && days > 1 && days < 7)) return formatInZone(new Date(at), zone, { weekday: "long" });
-    // A year that isn't this one, said: "Added Nov 12, 2025".
-    const year = (ms: number, z: string) => formatInZone(new Date(ms), z, { year: "numeric" });
-    const otherYear = past && year(at, zone) !== year(now, timezone);
-    return formatInZone(new Date(at), zone, { month: "short", day: "numeric", ...(otherYear ? { year: "numeric" } : {}) });
-  };
-  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-  let text: string;
-  if (kind === "added") text = `Added ${day(true)}`;
-  else if (kind === "airs") text = `${cap(day(false))}, ${clock(at, timezone, zoneTag)}`;
-  else text = [release, cap(day(false))].filter(Boolean).join(" · ");
-  return <p className="text-xs text-ink-60">{text}</p>;
-}
-
-// How a film comes out that day: "In cinemas", "In cinemas and digital",
-// "Digital and on disc".
-const RELEASE_WORDS = { Cinemas: "in cinemas", Digital: "digital", Physical: "on disc" } as const;
-function releaseWords(release: NonNullable<MediaCard["release"]>): string {
-  const words = release.map((r) => RELEASE_WORDS[r]);
-  const said = words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
-  return said.charAt(0).toUpperCase() + said.slice(1);
+  const text = mounted ? mediaWhen(card, kind, now, timezone, zoneTag) : releaseWords(card.release ?? []);
+  if (card.at === null && !text) return null;
+  return <p className="text-xs text-ink-60">{text || "\u00a0"}</p>;
 }

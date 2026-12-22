@@ -163,6 +163,11 @@ export const widgetInstanceSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("systemStats"), ...systemStatsSchema.shape }),
   z.object({ ...base, type: z.literal("integration"), ...integrationContent }),
   z.object({ ...base, type: z.literal("api"), ...apiContent }),
+  // The Media page's rows as cards (#1202): who sees them and what feeds
+  // them are the page's settings, so they have none.
+  z.object({ ...base, type: z.literal("mediaAdded") }),
+  z.object({ ...base, type: z.literal("mediaEpisodes") }),
+  z.object({ ...base, type: z.literal("mediaFilms") }),
   z.object({ ...base, type: z.literal("favorites") }),
   z.object({ ...base, type: z.literal("apps"), ...appsContent }),
   z.object({ ...base, type: z.literal("bookmarks"), ...bookmarksContent }),

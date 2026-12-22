@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { onlyForOthers, rowsFor } from "./board-rows";
-import { resolveLayout } from "./layout";
-import { widgetInstanceSchema, type Config } from "./schema";
+import { resolveLayout, type LayoutWidget } from "./layout";
+import { newInstance, widgetInstanceSchema, type Config } from "./schema";
 
 // The rows a board shows a visitor, a member and an admin (#299, #451): the
 // layout a 2.x install gets from the 3.0 upgrade, an apps widget hiding
@@ -59,6 +59,33 @@ describe("rowsFor", () => {
 
 // A board whose cards are all for someone else (#1172): left out of that
 // viewer's menu, where it would open on nothing for them.
+// #1202: the Media page's cards go by the page's audience, not the board's.
+describe("the Media page's cards", () => {
+  const cards = [newInstance("mediaAdded", "added"), newInstance("mediaFilms", "films"), newInstance("greeting", "greeting")];
+  const rows: LayoutWidget[] = cards.map((w) => ({ id: w.id, type: w.type, span: 12, hidden: false }));
+  const media = (added: "off" | "unfed" | "members" | "everyone", films = added) => ({ mediaAdded: added, mediaEpisodes: added, mediaFilms: films });
+  const shown = (who: "admin" | "member" | "visitor", audiences?: ReturnType<typeof media>) => rowsFor(rows, cards, [], who, audiences).map((w) => w.id);
+
+  it("reach whoever the page is for, and an admin always", () => {
+    expect(shown("visitor", media("everyone"))).toEqual(["added", "films", "greeting"]);
+    expect(shown("visitor", media("members"))).toEqual(["greeting"]);
+    expect(shown("member", media("members"))).toEqual(["added", "films", "greeting"]);
+    expect(shown("member", media("off"))).toEqual(["greeting"]);
+    expect(shown("admin", media("off"))).toEqual(["added", "films", "greeting"]);
+  });
+  it("are left out one by one where nothing feeds them", () => {
+    expect(shown("member", media("members", "unfed"))).toEqual(["added", "greeting"]);
+  });
+  it("are left out where nobody says who they're for", () => {
+    expect(shown("member")).toEqual(["greeting"]);
+  });
+  it("alone on a board, keep it out of the menu of whoever gets none", () => {
+    expect(onlyForOthers(rows.slice(0, 2), cards, "visitor", media("members"))).toBe(true);
+    expect(onlyForOthers(rows.slice(0, 2), cards, "member", media("members"))).toBe(false);
+    expect(onlyForOthers(rows, cards, "visitor", media("members"))).toBe(false);
+  });
+});
+
 describe("onlyForOthers", () => {
   const tiles: Config["widgets"] = [
     widgetInstanceSchema.parse({ id: "plex", type: "integration", integration: "plex", visibility: "members" }),

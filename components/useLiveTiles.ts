@@ -13,7 +13,7 @@ export const LIVE_TILE_MS = 30_000;
 export const LIVE_CARD_MS = 60_000;
 
 const TILE_TYPES = new Set(["integration", "api"]);
-const CARD_TYPES = new Set(["weather", "headerCard", "calendar", "feed", "systemStats"]);
+const CARD_TYPES = new Set(["weather", "headerCard", "calendar", "feed", "systemStats", "mediaAdded", "mediaEpisodes", "mediaFilms"]);
 
 // How often a board with these cards on it is drawn again, or null when
 // nothing on it changes on the server.

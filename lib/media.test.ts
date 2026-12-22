@@ -5,6 +5,7 @@ import { canSeeMedia, fetchPoster, forgetMedia, MEDIA_ROW_CAP, mediaFeeds, media
 import { forgetPlexReadings, mapPlexShelf } from "./services/plex";
 import { mapJellyfinShelf } from "./services/jellyfin";
 import { capComing, mapRadarrComing, mapSonarrComing, posterId, RADARR_COMING_CAP, SONARR_COMING_CAP } from "./services/arr";
+import { mediaCardAudiences } from "./media-access";
 import { keepIntegrationRefs } from "./config/integrations";
 
 // The household's Media page (#840): who sees it, what it shows, and which
@@ -53,6 +54,17 @@ const integration = (over: Partial<Integration> & Pick<Integration, "id" | "type
 // What each feed answered, as the page reads it.
 const answered = (feeds: Record<string, unknown[]>) =>
   Object.fromEntries(Object.entries(feeds).map(([id, items]) => [id, { ok: true, items, cut: 0, readAt: 0, error: null, posters: new Map() }])) as Parameters<typeof mediaRows>[1];
+
+describe("who its cards on a board are for (#1202)", () => {
+  const plex = integration({ id: "plex", type: "plex" });
+  const radarr = integration({ id: "radarr", type: "radarr" });
+  it("is the page's audience, row by row, by what feeds each", () => {
+    const on = { enabled: true, who: "everyone", integrations: ["plex", "radarr"] };
+    expect(mediaCardAudiences(media(on), [plex, radarr])).toEqual({ mediaAdded: "everyone", mediaEpisodes: "unfed", mediaFilms: "everyone" });
+    expect(mediaCardAudiences(media({ ...on, who: "members" }), [plex, { ...radarr, enabled: false }])).toEqual({ mediaAdded: "members", mediaEpisodes: "unfed", mediaFilms: "unfed" });
+    expect(mediaCardAudiences(media({ ...on, enabled: false }), [plex, radarr])).toEqual({ mediaAdded: "off", mediaEpisodes: "off", mediaFilms: "off" });
+  });
+});
 
 describe("what feeds it", () => {
   it("is what the admin chose, of the kinds that can, switched on and set up", () => {

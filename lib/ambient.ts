@@ -17,6 +17,8 @@ import type { WidgetType } from "./layout";
 import type { WidgetInstance } from "./schema";
 import type { ApiResult } from "./api-widget";
 import type { SystemStats } from "./system-stats";
+import { NO_MEDIA_CARDS, isMediaCard, type MediaCardAudience, type MediaCardAudiences, type MediaCardType } from "./media-access";
+import type { MediaCard } from "./media";
 
 // How many days the week covers, today first; how many of a day's events
 // the page carries, and how many of them a day lists at a time (it turns
@@ -32,6 +34,7 @@ export const AMBIENT_DAY_LISTED = 6;
 export const AMBIENT_COMING_UP = 30;
 export const AMBIENT_CLOCKS = 6;
 
+const MEDIA_FORM = "Its titles, large, each with when, a page at a time.";
 // What the view makes of each kind of widget: how it draws one, or why it
 // leaves one out. Typed over every kind, so a new one has to say: 3.6.0's
 // view drew seven kinds and dropped the rest without a word. The board's
@@ -51,6 +54,9 @@ export const AMBIENT_FORMS: Record<WidgetType, { draws: string } | { leavesOut: 
   systemStats: { draws: "Each figure as a large number." },
   integration: { draws: "Its headline as a large number." },
   api: { draws: "Each value as a large number." },
+  mediaAdded: { draws: MEDIA_FORM },
+  mediaEpisodes: { draws: MEDIA_FORM },
+  mediaFilms: { draws: MEDIA_FORM },
   favorites: { draws: "The apps pinned on the tablet, large, to open from the wall." },
   apps: { leavesOut: "Apps are for pressing, so the favorites pinned on the tablet stand in for them." },
   bookmarks: { leavesOut: "Bookmarks are for pressing, and this view is for reading." },
@@ -142,11 +148,23 @@ function emptyReason(w: WidgetInstance): string | null {
   }
 }
 
+// Why a kiosk, which is signed out, doesn't get a card of the Media page's,
+// or null when it does.
+const mediaWhyNot = (audience: MediaCardAudience): string | null =>
+  audience === "off"
+    ? "The Media page is off, on General."
+    : audience === "unfed"
+      ? "None of the integrations chosen for the Media page, on General, feeds it."
+      : audience === "members"
+        ? "Only those signed in see the Media page, and a kiosk is signed out. Set its Who sees it to Everyone, on General, to show this there."
+        : null;
+
 export function ambientPlan(
   rows: readonly Row[],
   instances: readonly WidgetInstance[],
   labels: Readonly<Record<string, string>>,
-  site: { weather: boolean; status: boolean },
+  // `media`: who the Media page's cards are for (#1202).
+  site: { weather: boolean; status: boolean; media?: MediaCardAudiences },
   // Each integration's name by its id: a tile goes by its service's
   // ("Sonarr 4K"), as it does on the view, not by "Integration" (#892).
   integrations: Readonly<Record<string, string>> = {}
@@ -174,6 +192,7 @@ export function ambientPlan(
       );
     else if (w.type === "apps" && w.filter.private === "only") out("Private apps aren't shown on a kiosk, which is signed out.");
     else if (empty) out(empty);
+    else if (isMediaCard(w.type) && mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])) out(mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])!);
     else if (w.type === "weather" && !site.weather) out("The weather is off for the site.");
     else if (w.type === "status" && !site.status) out("Status checks are off, or no app is checked.");
     else if ("leavesOut" in form) out(form.leavesOut);
@@ -198,10 +217,18 @@ export type AmbientForecast = { current: CurrentWeather; daily: AmbientForecastD
 // when it was published.
 export type AmbientHeadline = { title: string; source?: string; at: number | null };
 
+// A title on a card of the Media page's (#1202): its words, for reading from
+// across the room, without its poster.
+export type AmbientTitle = Pick<MediaCard, "key" | "name" | "year" | "detail" | "at" | "allDay" | "release" | "on">;
+
 // A large number with its name: an integration's headline, an API card's
 // value, a figure from the system stats. `unit` follows the value, small;
 // `detail` sits under the name.
 export type AmbientNumber = { name: string; value: string; unit?: string; detail?: string; tone?: "warn" | "critical" };
+
+// A panel read from a source that may not have answered yet: a feed's, or a
+// card of the Media page's.
+export const isRead = (p: AmbientPanel): p is Extract<AmbientPanel, { pending?: boolean }> => p.kind === "news" || p.kind === "media";
 
 // The ids of the two panels no one widget stands behind: what's coming up,
 // and the numbers together. A widget's id has no dot in it, so neither can
@@ -238,6 +265,7 @@ export function uniqueNames(names: readonly string[], taken: readonly string[] =
 // drawn only where it stood while it was read, until the next turn (#903).
 export type AmbientPanel =
   | { kind: "news"; id: string; title: string; items: AmbientHeadline[]; pending?: boolean; unread?: boolean }
+  | { kind: "media"; id: string; title: string; type: MediaCardType; items: AmbientTitle[]; pending?: boolean; unread?: boolean }
   | { kind: "comingUp"; id: string }
   | { kind: "note"; id: string; title: string; content: string }
   | { kind: "numbers"; id: string; items: AmbientNumber[] };

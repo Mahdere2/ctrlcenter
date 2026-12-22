@@ -7,6 +7,7 @@ import { resolveLayout, toSections, type LayoutSectionRow, type LayoutWidget } f
 import { rowsFor } from "./board-rows";
 import type { Who } from "./widgets/integration-tiles";
 import type { Board, Config } from "./schema";
+import type { MediaCardAudiences } from "./media-access";
 import { visibleTo, type Viewing } from "./visibility";
 
 // Its address, name and id, for the client too (lib/my-board-ids.ts).
@@ -21,14 +22,14 @@ const LEADS = new Set<LayoutWidget["type"]>(["greeting", "favorites"]);
 // the rest), in the site's order. `who`: what the boards would show them
 // (#1165); an account still held for two-factor is a visitor there.
 export function myBoardChoices(
-  source: { boards: readonly Board[]; widgets: Config["widgets"] },
+  source: { boards: readonly Board[]; widgets: Config["widgets"]; mediaCards?: MediaCardAudiences },
   viewer: Viewing | null,
   apps: readonly { private: boolean }[],
   who: Who
 ): LayoutWidget[] {
   const seen = new Map<string, LayoutWidget>();
   for (const board of visibleTo(source.boards, viewer)) {
-    for (const w of rowsFor(resolveLayout(board.layout.sections, source.widgets), source.widgets, apps, who)) {
+    for (const w of rowsFor(resolveLayout(board.layout.sections, source.widgets), source.widgets, apps, who, source.mediaCards)) {
       if (!w.hidden && !LEADS.has(w.type) && !seen.has(w.id)) seen.set(w.id, w);
     }
   }
