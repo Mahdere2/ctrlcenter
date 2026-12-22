@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 import type { PublicConfig } from "@/lib/api-auth";
 import { fetchFeeds } from "@/lib/feed";
 import { pictureId } from "@/lib/feed-picture";
+import { hostOf } from "@/lib/log";
 import { activeFeeds } from "@/lib/nav";
 import { feedUrls } from "@/lib/schema";
-import { READING_PER_FEED, READING_WAIT_MS, readingItems } from "@/lib/reading";
+import { READING_PER_FEED, READING_WAIT_MS, readingItems, type ReadingSource } from "@/lib/reading";
 import { within } from "@/lib/widgets/load";
-import ReadingList from "@/components/ReadingList";
+import ReadingList from "@/components/reading/ReadingList";
 
 // The reading page (#841), beside /weather and /calendar: every feed widget
 // shown on a board this visitor can open, their stories together, newest
@@ -18,25 +19,34 @@ export default async function ReadingPage({ pub, bar }: { pub: PublicConfig; bar
   const { config, viewer } = pub;
   const widgets = activeFeeds(config, viewer);
   const sources = await Promise.all(
-    widgets.map(async (w) => {
-      const answer = await within(fetchFeeds(feedUrls(w), READING_PER_FEED).catch(() => null), READING_WAIT_MS);
-      return { id: w.id, title: w.title, feed: answer.late ? ("late" as const) : answer.value };
+    widgets.map(async (w): Promise<ReadingSource> => {
+      const urls = feedUrls(w);
+      // The card's list, as the picture route reads it, so each story's
+      // picture is one that route will find.
+      const answer = await within(fetchFeeds(urls, READING_PER_FEED).catch(() => null), READING_WAIT_MS);
+      if (answer.late) return { id: w.id, title: w.title, feed: "late", parts: [] };
+      // Then each of its feeds on its own (#1147), for which stories are
+      // whose, which couldn't be read, and whether there's more than the
+      // page shows. They're read already: this asks the network nothing.
+      const parts = await Promise.all(
+        urls.map(async (address) => ({ address, host: hostOf(address), feed: await fetchFeeds([address], READING_PER_FEED + 1).catch(() => null) }))
+      );
+      return { id: w.id, title: w.title, feed: answer.value, parts };
     })
   );
-  const { feeds, items } = readingItems(
-    sources,
-    (widget, image) => `/api/feed/picture?feed=${encodeURIComponent(widget)}&p=${pictureId(image)}`
-  );
+  const now = new Date().getTime();
+  const reading = readingItems(sources, (widget, image) => `/api/feed/picture?feed=${encodeURIComponent(widget)}&p=${pictureId(image)}`, now);
 
   return (
     <>
       {bar}
-      <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-8 px-6 pt-12 pb-24 sm:px-10 md:pt-7">
+      <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-6 px-6 pt-12 pb-24 sm:gap-8 sm:px-10 md:pt-7">
         <div>
           <h1 className="mt-3 text-3xl font-bold">Reading</h1>
+          {widgets.length > 0 && <p className="mt-1 text-ink-60">Every feed&apos;s stories together, newest first.</p>}
         </div>
 
-        {feeds.length === 0 ? (
+        {widgets.length === 0 ? (
           // Adding a feed is an admin's to do; anyone else is told only
           // that there's nothing here.
           <p className="text-ink-60">
@@ -53,7 +63,7 @@ export default async function ReadingPage({ pub, bar }: { pub: PublicConfig; bar
             )}
           </p>
         ) : (
-          <ReadingList feeds={feeds} items={items} />
+          <ReadingList reading={reading} now={now} admin={pub.isAdmin} />
         )}
       </main>
     </>

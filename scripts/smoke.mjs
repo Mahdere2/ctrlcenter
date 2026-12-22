@@ -1954,9 +1954,14 @@ async function readingPhase(run) {
         if (scheme === "light") {
           await p.reload();
           await p.locator("main li[data-read]").first().waitFor({ timeout: 5_000 });
+          // The chip picked is remembered on the device (#1147). Taken off,
+          // the other feeds' stories are back, and unread.
+          const lab = chips.getByRole("button", { name: "Lab notes" });
+          if ((await lab.getAttribute("aria-pressed")) === "true") await lab.click();
+          else say("the chip picked wasn't remembered over a reload");
           const unread = await p.locator("main li:not([data-read])").count();
           if (unread === 0) say("marking one feed's stories read marked every feed's");
-          await chips.getByRole("button", { name: "Lab notes" }).click();
+          await lab.click();
         }
       });
       await own.close();

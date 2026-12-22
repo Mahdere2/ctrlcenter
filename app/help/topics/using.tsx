@@ -522,13 +522,24 @@ export function Pages() {
           <li>
             <A href="/reading">Reading</A> puts the stories from every
             feed card on the boards you can open together, newest first,
-            each with its summary and picture when the feed has them. The
-            chips at the top show only the feeds you pick. A story you open
-            is dimmed from then on, on that device; the circle beside each
-            marks it read or unread, and <strong>Mark all as read</strong>{" "}
-            does the whole list, with <strong>Undo</strong> to put it back.
-            It&apos;s in the menu once a board you can
-            open has a feed card.
+            each with its summary and picture when the feed has them. Up
+            top it says what&apos;s new since you last looked: a story is
+            new when it wasn&apos;t on the page the last time, and stays
+            marked <strong>New</strong> while you come and go for half an
+            hour. The day&apos;s stories with pictures lead the page, larger
+            than the rest, one from each feed where it can; the rest are
+            under their days, each with its time. Press anywhere on a story
+            to open it. There&apos;s a chip for each feed, to show only the
+            feeds you pick (on a phone with several feeds, under{" "}
+            <strong>All feeds</strong>). A story you open is dimmed from
+            then on; the circle beside each marks it read or unread, and{" "}
+            <strong>Mark all as read</strong> does the whole list, with{" "}
+            <strong>Undo</strong> to put it back. What&apos;s read,
+            what&apos;s new and the chips you picked are remembered in that
+            browser, on that device alone. The page shows each card&apos;s
+            newest 30 stories, and says at its foot when a card has more.
+            It&apos;s in the menu once a board you can open has a feed
+            card.
           </li>
         </ul>
       </Part>

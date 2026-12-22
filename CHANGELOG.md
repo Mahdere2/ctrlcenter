@@ -15,7 +15,7 @@ here.
 ### Changed
 
 - **The calendar page fits the screen it's on** (#1150): a phone's agenda no longer lists today twice and folds the calendar chips under one button, a wide screen's agenda runs two days across, and a tablet's month shows titles on two lines.
-- **Feeds read as they're written** (#1147): a podcast's artwork is its episodes' picture on the Reading page, and a title whose `&amp;` or `&#8217;` was escaped twice reads "&" and "’", on a feed card too.
+- **The Reading page is worth opening** (#1147): it fills the screen, says what's new since you last looked, leads with the day's stories and their pictures, and lists the rest by day, with times. Each feed has a chip, a story opens anywhere on it, and podcasts show their artwork.
 
 ### Fixed
 

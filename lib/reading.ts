@@ -1,6 +1,10 @@
-// The reading page (#841): every feed widget a visitor can see, its stories
-// together, newest first. Pure, so the merge and the keys are tested; the
-// page (components/site-pages/ReadingPage.tsx) reads the feeds.
+// The reading page (#841, #1147): every feed widget a visitor can see, its
+// stories together, newest first, with what's new since they last looked,
+// the day's lead stories and the rest by day. Pure, so the merge, the keys,
+// the days and the words are tested; the page
+// (components/site-pages/ReadingPage.tsx) reads the feeds.
+import { dayKeyAt } from "./calendar";
+import { addDays, clock, formatDay } from "./calendar-page";
 import type { Feed } from "./feed";
 
 // How many stories each feed widget gives the page. A feed is parsed and
@@ -13,33 +17,57 @@ export const READING_PER_FEED = 30;
 // reload rather than holding every other feed's stories.
 export const READING_WAIT_MS = 2_500;
 
-// What became of a feed widget's feeds for this page.
-export type ReadingFeedState = "ok" | "empty" | "unreadable" | "late";
+// A story dated further ahead of now than this isn't sorted by its date
+// (#1147): a feed of events, or one whose clock is hours out, sat above
+// today's news. A few minutes ahead is a clock that's a little fast.
+export const AHEAD_SLACK_MS = 10 * 60_000;
 
-// One feed widget as the page's chips show it.
-export type ReadingFeed = { id: string; name: string; state: ReadingFeedState };
+// One feed as the page's chips show it (#1147): a card with three feeds
+// gives three, and a feed two cards carry gives one. Only a feed with a
+// story on the page has one. Its id is its first card's and its place
+// there, never its address.
+export type ReadingFeed = { id: string; name: string };
 
 // One story. `key` is what "read" is remembered by on the device: its link,
-// or its title and time when it has none. `feeds` are the widgets that carry
+// or its title and time when it has none. `feeds` are the feeds that carry
 // it (the same story in two is listed once). `picture` is this server's
 // address for it, never the feed's own.
 export type ReadingItem = {
   key: string;
   title: string;
   url: string;
+  // Its own date, unless it has none or the feed dates it ahead of now.
   at: number | null;
+  // The date of one dated ahead of now: shown, never sorted by.
+  ahead?: number;
+  // The time it's listed by: its own, or for one without (or dated ahead)
+  // the dated story above it in its card's list, so it stays beside its
+  // neighbours. Null when its card has no date to go by.
+  when: number | null;
   summary?: string;
-  source?: string;
   feeds: string[];
   picture?: string;
 };
 
-// A widget's feed as read: null when it couldn't be, "late" when it hadn't
-// answered in time.
-export type ReadingSource = { id: string; title: string; feed: Feed | null | "late" };
+// One of a widget's feeds, read on its own: which stories are its, its own
+// title, and whether it could be read. `address` tells one feed from
+// another across cards, and `host` names one with no title among several;
+// neither reaches the page as it is.
+export type ReadingPart = { address: string; host: string; feed: Feed | null };
 
-// The chip's name for a widget: its own title, else its first feed's, as
-// the card on the board names it.
+// A widget's feeds as read: `feed` is its card's list (every feed merged,
+// as the card and the picture route have it), null when none could be
+// read, "late" when it hadn't answered in time; `parts` are its feeds one
+// by one, once the card's list is there.
+export type ReadingSource = { id: string; title: string; feed: Feed | null | "late"; parts: ReadingPart[] };
+
+// What the page shows: the feeds with a story (its chips), every story,
+// what couldn't be read, in words, and the cards that have more than the
+// newest READING_PER_FEED shown.
+export type Reading = { feeds: ReadingFeed[]; items: ReadingItem[]; notes: string[]; capped: string[] };
+
+// A card's name: its own title, else its first feed's, as the card on the
+// board names it.
 export function readingName(title: string, feed: Feed | null | "late"): string {
   return title.trim() || (feed && feed !== "late" ? feed.title.trim() : "") || "Feed";
 }
@@ -50,42 +78,87 @@ export function readingKey(item: { url: string; title: string; publishedAt: numb
 
 // Every widget's stories in one list, newest first. Each widget's list is
 // newest first already (lib/feed.ts merges its feeds that way); an undated
-// story takes the time of the dated one above it in its own list, so it
-// stays beside its neighbours, and a list with no dates sinks below every
-// dated story. A story two widgets carry (by its key) is listed once, with
-// both. `picture` gives this server's address for a story's picture.
-export function readingItems(
-  sources: ReadingSource[],
-  picture: (widget: string, image: string) => string
-): { feeds: ReadingFeed[]; items: ReadingItem[] } {
-  const feeds: ReadingFeed[] = sources.map(({ id, title, feed }) => ({
-    id,
-    name: readingName(title, feed),
-    state: feed === "late" ? "late" : feed === null ? "unreadable" : feed.items.length === 0 ? "empty" : "ok",
-  }));
+// story, or one dated ahead of `now`, takes the time of the dated one above
+// it in its own list, so it stays beside its neighbours, and a list with no
+// dates sinks below every dated story. A story two feeds carry (by its key)
+// is listed once, with both. `picture` gives this server's address for a
+// story's picture.
+export function readingItems(sources: ReadingSource[], picture: (widget: string, image: string) => string, now: number): Reading {
+  const feeds: (ReadingFeed & { other: string })[] = [];
+  const byAddress = new Map<string, string>();
+  const notes: string[] = [];
+  const capped: string[] = [];
   type Ranked = { item: ReadingItem; effective: number; order: number };
   const ranked: Ranked[] = [];
   const byKey = new Map<string, ReadingItem>();
   let order = 0;
-  for (const { id, feed } of sources) {
-    if (!feed || feed === "late") continue;
-    let inherited = feed.items.find((i) => i.publishedAt !== null)?.publishedAt ?? Number.NEGATIVE_INFINITY;
+  for (const { id, title, feed, parts } of sources) {
+    const name = readingName(title, feed);
+    if (feed === "late") {
+      notes.push(`${name} is slow to answer. Reload the page in a moment to look again.`);
+      continue;
+    }
+    if (feed === null) {
+      notes.push(`Can't read ${name} right now.`);
+      continue;
+    }
+    // One of several that can't be read is said, never by its address:
+    // its card's other stories were shown with no word of it (#1147).
+    const unread = parts.filter((p) => p.feed === null).length;
+    if (unread > 0 && parts.length > 1) notes.push(`${name}: ${unread === 1 ? "one" : unread} of its ${parts.length} feeds can't be read right now.`);
+
+    // Which of the card's feeds carry each story.
+    const carriers = new Map<string, number[]>();
+    parts.forEach((part, n) => {
+      for (const i of part.feed?.items ?? []) {
+        const key = readingKey(i);
+        const at = carriers.get(key);
+        if (!at) carriers.set(key, [n]);
+        else if (!at.includes(n)) at.push(n);
+      }
+    });
+    if (feed.items.length >= READING_PER_FEED && carriers.size > feed.items.length) capped.push(name);
+
+    // A feed's id on the page: the one it has already, from another card
+    // that carries it, else this card's and its place in it. Its name is
+    // the card's where it's the card's only feed, else its own title, or
+    // its host, as the card labels its stories. `other` is the name it
+    // didn't get, to tell it from another feed by the same one.
+    const feedId = (n: number): string => {
+      const part = parts[n];
+      const address = part?.address ?? `${id}.${n}`;
+      const known = byAddress.get(address);
+      if (known) return known;
+      const own = part?.feed?.title.trim() ?? "";
+      const made = parts.length > 1 ? { id: `${id}.${n}`, name: own || part.host || "Feed", other: name } : { id: `${id}.${n}`, name, other: own };
+      feeds.push(made);
+      byAddress.set(address, made.id);
+      return made.id;
+    };
+    // Chips in the card's own order, not the order its stories came in.
+    const carrying = new Set(feed.items.flatMap((i) => carriers.get(readingKey(i)) ?? [0]));
+    for (const n of [...carrying].sort((a, b) => a - b)) feedId(n);
+
+    const dated = (at: number | null): at is number => at !== null && at <= now + AHEAD_SLACK_MS;
+    let inherited = feed.items.find((i) => dated(i.publishedAt))?.publishedAt ?? Number.NEGATIVE_INFINITY;
     for (const i of feed.items) {
-      if (i.publishedAt !== null) inherited = i.publishedAt;
+      if (dated(i.publishedAt)) inherited = i.publishedAt;
       const key = readingKey(i);
+      const from = (carriers.get(key) ?? [0]).map(feedId);
       const seen = byKey.get(key);
       if (seen) {
-        if (!seen.feeds.includes(id)) seen.feeds.push(id);
+        for (const f of from) if (!seen.feeds.includes(f)) seen.feeds.push(f);
         continue;
       }
       const item: ReadingItem = {
         key,
         title: i.title,
         url: i.url,
-        at: i.publishedAt,
+        at: dated(i.publishedAt) ? i.publishedAt : null,
+        ...(i.publishedAt !== null && !dated(i.publishedAt) ? { ahead: i.publishedAt } : {}),
+        when: inherited === Number.NEGATIVE_INFINITY ? null : inherited,
         ...(i.summary ? { summary: i.summary } : {}),
-        ...(i.source ? { source: i.source } : {}),
-        feeds: [id],
+        feeds: from,
         ...(i.image ? { picture: picture(id, i.image) } : {}),
       };
       byKey.set(key, item);
@@ -93,8 +166,121 @@ export function readingItems(
     }
   }
   ranked.sort((a, b) => (a.effective === b.effective ? a.order - b.order : b.effective - a.effective));
-  return { feeds, items: ranked.map((r) => r.item) };
+
+  // Two feeds by one name (two cards titled "News", or a feed's own title
+  // that's another card's) are told apart by their other name, the feed's
+  // own title or its card's, where they have one, else by a number (#1147).
+  const taken = new Map<string, number>();
+  for (const f of feeds) taken.set(f.name, (taken.get(f.name) ?? 0) + 1);
+  const used = new Set<string>();
+  const named = feeds.map(({ id, name, other }) => {
+    let unique = name;
+    if ((taken.get(name) ?? 0) > 1 && other && other !== name) unique = `${name} (${other})`;
+    for (let n = 2; used.has(unique); n++) unique = `${name} ${n}`;
+    used.add(unique);
+    return { id, name: unique };
+  });
+  return { feeds: named, items: ranked.map((r) => r.item), notes, capped };
 }
+
+// "Local news", "Local news and Release notes", "A, B and C".
+export function listed(names: readonly string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+// The page's foot, where a card has more than the page shows (#1147): the
+// page stopped at thirty a card without a word.
+export function cappedWords(capped: readonly string[]): string | null {
+  if (capped.length === 0) return null;
+  return `${listed(capped)} ${capped.length === 1 ? "has" : "each have"} more stories than the newest ${READING_PER_FEED} shown here.`;
+}
+
+// ---- The lead stories, and the rest by day ----------------------------------
+
+// How many stories lead the page, larger than the rest.
+export const READING_LEADS = 3;
+const LEAD_WINDOW_MS = 24 * 3_600_000;
+
+// The day's lead stories (#1147): up to three from the day before the
+// newest story, those with pictures first, one from each feed before a
+// second from any, so one busy feed doesn't take every place. Only a story
+// with a date of its own leads. They don't depend on what's been read: a
+// lead that left its place once it was opened would move the page under
+// the reader.
+export function leadStories(items: readonly ReadingItem[]): ReadingItem[] {
+  const newest = items.find((i) => i.at !== null)?.at;
+  if (newest == null) return [];
+  const recent = items.filter((i) => i.at !== null && i.at >= newest - LEAD_WINDOW_MS);
+  // Each feed's stories in turn: the newest of each, then the next.
+  const inTurn = (pool: ReadingItem[]): ReadingItem[] => {
+    const byFeed = new Map<string, ReadingItem[]>();
+    for (const i of pool) {
+      const list = byFeed.get(i.feeds[0] ?? "");
+      if (list) list.push(i);
+      else byFeed.set(i.feeds[0] ?? "", [i]);
+    }
+    const out: ReadingItem[] = [];
+    for (let round = 0; out.length < pool.length; round++) for (const list of byFeed.values()) if (list[round]) out.push(list[round]);
+    return out;
+  };
+  return [...inTurn(recent.filter((i) => i.picture)), ...inTurn(recent.filter((i) => !i.picture))].slice(0, READING_LEADS);
+}
+
+// Stories under their days, as a reader in `timeZone` counts them, newest
+// day first; `day` is null for the last group, the stories with no date to
+// go by. The list comes newest first, so a day's stories are together.
+export type ReadingDay = { day: string | null; items: ReadingItem[] };
+export function storiesByDay(items: readonly ReadingItem[], timeZone: string): ReadingDay[] {
+  const days: ReadingDay[] = [];
+  for (const item of items) {
+    const day = item.when === null ? null : dayKeyAt(item.when, timeZone);
+    const last = days[days.length - 1];
+    if (last && last.day === day) last.items.push(item);
+    else days.push({ day, items: [item] });
+  }
+  return days;
+}
+
+// A day's heading: "Today" and "Yesterday" with the date beside them, else
+// the date, with its year once it isn't this one.
+export function dayHeading(day: string, today: string): { name: string; date: string | null } {
+  const date = formatDay(day, { weekday: "long", month: "long", day: "numeric", ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) });
+  if (day === today) return { name: "Today", date };
+  if (day === addDays(today, -1)) return { name: "Yesterday", date };
+  return { name: date, date: null };
+}
+
+// A story's time under its day's heading: "9:14 AM". One with no date says
+// so, and one dated ahead says when: "Dated Dec 25", or "Dated 9:40 PM"
+// later today.
+export function storyTime(item: Pick<ReadingItem, "at" | "ahead">, now: number, timeZone: string): string {
+  if (item.at !== null) return clock(item.at, timeZone);
+  if (item.ahead === undefined) return "No date";
+  const day = dayKeyAt(item.ahead, timeZone);
+  return `Dated ${day === dayKeyAt(now, timeZone) ? clock(item.ahead, timeZone) : formatDay(day, { month: "short", day: "numeric", ...(day.slice(0, 4) === dayKeyAt(now, timeZone).slice(0, 4) ? {} : { year: "numeric" }) })}`;
+}
+
+// A moment by its day and time, mid-sentence: "today at 9:14 AM",
+// "yesterday at 6:12 PM", "on Friday at 6:12 PM" within the week, else "on
+// December 3" (with its year once it isn't this one).
+export function dayAndTime(ms: number, now: number, timeZone: string): string {
+  const day = dayKeyAt(ms, timeZone);
+  const today = dayKeyAt(now, timeZone);
+  const at = `at ${clock(ms, timeZone)}`;
+  if (day === today) return `today ${at}`;
+  if (day === addDays(today, -1)) return `yesterday ${at}`;
+  if (day > addDays(today, -7) && day < today) return `on ${formatDay(day, { weekday: "long" })} ${at}`;
+  return `on ${formatDay(day, { month: "long", day: "numeric", ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) })}`;
+}
+
+// A lead story's time, standing alone: "Today, 9:14 AM", "Yesterday,
+// 6:12 PM", "Friday, 6:12 PM", "December 3".
+export function leadTime(ms: number, now: number, timeZone: string): string {
+  const words = dayAndTime(ms, now, timeZone).replace(/^on /, "").replace(" at ", ", ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+// ---- What's read, on the device ---------------------------------------------
 
 // The read stories remembered on the device: their keys, oldest first,
 // kept to the newest READ_KEEP so the list can't grow for ever.
@@ -120,4 +306,120 @@ export function parseRead(raw: string | null): string[] {
   } catch {
     return [];
   }
+}
+
+// ---- What's new since the reader last looked (#1147) ------------------------
+//
+// Remembered on the device, like what's read, and never sent anywhere: the
+// stories the page has shown here before, so the ones it hasn't are new. A
+// story is new by having arrived, not by its date: a feed's dates can be
+// wrong, missing or hours behind what it publishes, and the page itself may
+// have shown a copy some hours old.
+//
+// A look lasts a sitting: reloading the page, or coming back to it within
+// the half hour, keeps the same stories new and the same "you last looked",
+// where taking each load as a look would have said "nothing new" at the
+// first reload.
+
+export const SITTING_MS = 30 * 60_000;
+// The stories remembered as shown, newest last: several times what a page
+// holds, so a feed that's away for a day isn't all new when it's back.
+export const SEEN_KEEP = 1_500;
+
+export type ReadingLook = {
+  // When this sitting began, and the last time the page was opened in it.
+  began: number;
+  at: number;
+  // When the reader last looked before this sitting; null on a first visit.
+  since: number | null;
+  // Every story shown here so far, and those new at this sitting, each by
+  // its short id (`seenId`), not its link.
+  seen: string[];
+  fresh: string[];
+};
+
+// A story's key as a short id for the lists above (cyrb53, in base 36): a
+// link can be long, and fifteen hundred of them needn't be kept whole.
+export function seenId(key: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < key.length; i++) {
+    const ch = key.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+// The stored look, as it was written, or null for anything else.
+export function parseLook(raw: string | null): ReadingLook | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<Record<keyof ReadingLook, unknown>> | null;
+    if (typeof value !== "object" || value === null) return null;
+    const ids = (list: unknown) => (Array.isArray(list) ? list.filter((k): k is string => typeof k === "string").slice(-SEEN_KEEP) : []);
+    const time = (t: unknown): t is number => typeof t === "number" && Number.isFinite(t);
+    if (!time(value.began) || !time(value.at)) return null;
+    return { began: value.began, at: value.at, since: time(value.since) ? value.since : null, seen: ids(value.seen), fresh: ids(value.fresh) };
+  } catch {
+    return null;
+  }
+}
+
+// The page opened at `now` with these stories on it: what to remember, and
+// in it what's new (`fresh`) and since when (`since`). Within a sitting the
+// new stays new, and what has arrived meanwhile joins it; after one, the
+// new is what has arrived since, and "last looked" is the sitting's last
+// opening. Nothing is new in a first visit's sitting, which has no last
+// look to be new since. A clock set back is taken as the same sitting.
+export function lookAgain(before: ReadingLook | null, keys: readonly string[], now: number): ReadingLook {
+  const ids = [...new Set(keys.map(seenId))];
+  if (!before) return { began: now, at: now, since: null, seen: ids.slice(-SEEN_KEEP), fresh: [] };
+  const known = new Set(before.seen);
+  const arrived = ids.filter((id) => !known.has(id));
+  const seen = [...before.seen, ...arrived].slice(-SEEN_KEEP);
+  if (now - before.began < SITTING_MS) {
+    const fresh = new Set(before.fresh);
+    return {
+      ...before,
+      at: Math.max(now, before.at),
+      seen,
+      fresh: before.since === null ? [] : [...before.fresh, ...arrived.filter((id) => !fresh.has(id))].slice(-SEEN_KEEP),
+    };
+  }
+  return { began: now, at: now, since: before.at, seen, fresh: arrived };
+}
+
+// When the reader last looked, mid-sentence: "a moment ago", "12 minutes
+// ago", then by its day and time as `dayAndTime` says them.
+export function lastLooked(since: number, now: number, timeZone: string): string {
+  const minutes = Math.floor((now - since) / 60_000);
+  if (minutes < 2) return "a moment ago";
+  if (minutes < 60) return `${minutes} minutes ago`;
+  return dayAndTime(since, now, timeZone);
+}
+
+// What the page says up top (#1147): what's new since the reader last
+// looked, or on a first visit (and under View as, where nothing is
+// remembered) what's there. `stories`, `unread` and `fresh` count the
+// stories on show, `feeds` the feeds they're from, and `latest` is the
+// newest one's time.
+export function whatsNew(
+  { stories, unread, fresh, feeds, since, latest }: { stories: number; unread: number; fresh: number; feeds: number; since: number | null; latest: number | null },
+  now: number,
+  timeZone: string
+): { headline: string; detail: string } {
+  const read = stories === 0 ? "" : unread === 0 ? "All read." : unread === stories ? "" : `${unread} of ${stories} unread.`;
+  if (since !== null) {
+    return {
+      headline: fresh > 0 ? `${fresh} new since you last looked` : "Nothing new since you last looked",
+      detail: [`That was ${lastLooked(since, now, timeZone)}.`, read].filter(Boolean).join(" "),
+    };
+  }
+  return {
+    headline: `${stories === 1 ? "1 story" : `${stories} stories`}${feeds > 1 ? ` from ${feeds} feeds` : ""}`,
+    detail: [latest !== null ? `The latest is from ${dayAndTime(latest, now, timeZone)}.` : "", read].filter(Boolean).join(" "),
+  };
 }
