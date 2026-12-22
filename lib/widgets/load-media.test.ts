@@ -20,6 +20,8 @@ beforeAll(async () => {
   server = await startFakeServices();
   await useScratchConfig();
   config = await import("@/lib/config");
+  // The board reads the forecast too, which would ask the real service.
+  await config.updateSettings({ weather: { enabled: false } });
   await config.replaceWidgets(instances);
   await config.replaceIntegrations(
     (["plex", "sonarr", "radarr"] as const).map((type) => integrationSchema.parse({ id: type, type, url: `${server.base}/${type}`, apiKey: FAKE_KEY }))
