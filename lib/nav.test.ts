@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { activeCalendars, activeCountdowns, activeFeeds, homeBoard, navBoards, navPages, pickBoard, visibleBoards } from "./nav";
+import { activeCalendars, activeCountdowns, activeFeeds, homeBoard, navBoards, navPages, pickBoard, readingFeeds, visibleBoards } from "./nav";
 import { boardsSchema, newInstance, settingsSchema } from "./schema";
 import { ADMIN_VIEW } from "./visibility";
 
@@ -134,6 +134,18 @@ describe("activeFeeds (#841)", () => {
     expect(navPages(onlyPrivate, sam).reading).toBe(true);
     expect(navPages(onlyPrivate, ADMIN_VIEW).reading).toBe(true);
     expect(navPages(site, ADMIN_VIEW).reading).toBe(false);
+  });
+
+  it("leaves a card kept off Reading off it, and its menu entry with the last (#1147)", () => {
+    const kept = { ...feedSite, widgets: feedSite.widgets.map((w) => (w.id === "news" ? { ...w, reading: "hidden" as const } : w)) };
+    expect(readingFeeds(kept, ADMIN_VIEW).map((f) => f.id)).toEqual(["lab-feed", "sams-feed"]);
+    expect(readingFeeds(kept, null)).toEqual([]);
+    expect(navPages(kept, null).reading).toBe(false);
+    expect(navPages(kept, ADMIN_VIEW).reading).toBe(true);
+    // Without its pictures, it's still there; the card on the board isn't touched.
+    const plain = { ...feedSite, widgets: feedSite.widgets.map((w) => (w.id === "news" ? { ...w, reading: "noPictures" as const } : w)) };
+    expect(readingFeeds(plain, null).map((f) => f.id)).toEqual(["news"]);
+    expect(activeFeeds(kept, null).map((f) => f.id)).toEqual(["news"]);
   });
 });
 

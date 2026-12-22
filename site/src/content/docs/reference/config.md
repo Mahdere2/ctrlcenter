@@ -222,7 +222,7 @@ widgets:
 | `bookmarks` | `title`, and `filter` by `group` |
 | `calendar` | `url`, `name` (what the calendar page calls it), `count`, `homeView` (`agenda` or `month`), `hideWhenEmpty`, `username`, `password` |
 | `notes` | `title`, `content` |
-| `feed` | `title`, `urls`, `count`, `summaries` |
+| `feed` | `title`, `urls`, `count`, `summaries`, `reading` (on the Reading page: `shown`, `noPictures` or `hidden`) |
 | `countdown` | `title`, `items` with a `label` and a `date` |
 | `worldClocks` | `title`, `items` with a `label` and a `timeZone` |
 | `systemStats` | `title`, `disks` with a `label` and a `path` |
