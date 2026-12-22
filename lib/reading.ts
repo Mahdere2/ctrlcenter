@@ -65,7 +65,14 @@ export type ReadingSource = { id: string; title: string; feed: Feed | null | "la
 // what couldn't be read, in words, and the cards that have more than the
 // newest READING_PER_FEED shown. `cards` is each card's feeds among the
 // chips, for the card's own link to the page.
-export type Reading = { feeds: ReadingFeed[]; cards: Record<string, string[]>; items: ReadingItem[]; notes: string[]; capped: string[] };
+export type Reading = { feeds: ReadingFeed[]; cards: Record<string, string[]>; items: ReadingItem[]; notes: ReadingNote[]; capped: ReadingCapped[] };
+
+// Each says which card it's about, so a page showing only some feeds says
+// only what's about them. A card that couldn't be read has no chips.
+export type ReadingNote = { card: string; text: string };
+export type ReadingCapped = { card: string; name: string };
+
+const LONG_NAME = 30;
 
 // A card's name: its own title, else its first feed's, as the card on the
 // board names it.
@@ -88,8 +95,9 @@ export function readingItems(sources: ReadingSource[], picture: (widget: string,
   const feeds: (ReadingFeed & { other: string })[] = [];
   const known = new Set<string>();
   const cards: Record<string, string[]> = {};
-  const notes: string[] = [];
-  const capped: string[] = [];
+  const notes: ReadingNote[] = [];
+  // `feed` is the chip of a card with one feed, whose name it goes by.
+  const over: (ReadingCapped & { feed?: string })[] = [];
   type Ranked = { item: ReadingItem; effective: number; order: number };
   const ranked: Ranked[] = [];
   const byKey = new Map<string, ReadingItem>();
@@ -97,17 +105,17 @@ export function readingItems(sources: ReadingSource[], picture: (widget: string,
   for (const { id, title, feed, parts } of sources) {
     const name = readingName(title, feed);
     if (feed === "late") {
-      notes.push(`${name} is slow to answer. Reload the page in a moment to look again.`);
+      notes.push({ card: id, text: `${name} is slow to answer. Reload the page in a moment to look again.` });
       continue;
     }
     if (feed === null) {
-      notes.push(`Can't read ${name} right now.`);
+      notes.push({ card: id, text: `Can't read ${name} right now.` });
       continue;
     }
     // One of several that can't be read is said, never by its address:
     // its card's other stories were shown with no word of it (#1147).
     const unread = parts.filter((p) => p.feed === null).length;
-    if (unread > 0 && parts.length > 1) notes.push(`${name}: ${unread === 1 ? "one" : unread} of its ${parts.length} feeds can't be read right now.`);
+    if (unread > 0 && parts.length > 1) notes.push({ card: id, text: `${name}: ${unread === 1 ? "one" : unread} of its ${parts.length} feeds can't be read right now.` });
 
     // Which of the card's feeds carry each story.
     const carriers = new Map<string, number[]>();
@@ -119,7 +127,6 @@ export function readingItems(sources: ReadingSource[], picture: (widget: string,
         else if (!at.includes(n)) at.push(n);
       }
     });
-    if (feed.items.length >= READING_PER_FEED && carriers.size > feed.items.length) capped.push(name);
 
     // A feed's id on the page, one for every card that carries it. Its name
     // is, from the first of them, the card's where it's the card's only feed, else its own title, or
@@ -137,6 +144,7 @@ export function readingItems(sources: ReadingSource[], picture: (widget: string,
     // Chips in the card's own order, not the order its stories came in.
     const carrying = new Set(feed.items.flatMap((i) => carriers.get(readingKey(i)) ?? [0]));
     if (carrying.size > 0) cards[id] = [...new Set([...carrying].sort((a, b) => a - b).map(idOf))];
+    if (feed.items.length >= READING_PER_FEED && carriers.size > feed.items.length) over.push({ card: id, name, ...(parts.length === 1 ? { feed: cards[id]?.[0] } : {}) });
 
     const dated = (at: number | null): at is number => at !== null && at <= now + AHEAD_SLACK_MS;
     let inherited = feed.items.find((i) => dated(i.publishedAt))?.publishedAt ?? Number.NEGATIVE_INFINITY;
@@ -175,11 +183,14 @@ export function readingItems(sources: ReadingSource[], picture: (widget: string,
   const used = new Set<string>();
   const named = feeds.map(({ id, name, other }) => {
     let unique = name;
-    if ((taken.get(name) ?? 0) > 1 && other && other !== name) unique = `${name} (${other})`;
+    // A long name goes last, so what tells the two apart isn't cut off.
+    if ((taken.get(name) ?? 0) > 1 && other && other !== name) unique = name.length > LONG_NAME ? `${other} (${name})` : `${name} (${other})`;
     for (let n = 2; used.has(unique); n++) unique = `${name} ${n}`;
     used.add(unique);
     return { id, name: unique };
   });
+  // "Local news 2" has more, not "Local news", where its chip says so.
+  const capped = over.map(({ card, name, feed }) => ({ card, name: named.find((f) => f.id === feed)?.name ?? name }));
   return { feeds: named, cards, items: ranked.map((r) => r.item), notes, capped };
 }
 
@@ -244,6 +255,19 @@ export function storiesByDay(items: readonly ReadingItem[], timeZone: string): R
     else days.push({ day, items: [item] });
   }
   return days;
+}
+
+// How many sixths of the row a day's story `n` of `count` takes, in two
+// columns on a tablet and three on a wide screen, so that every row is
+// full: a last story alone takes its row, and on a wide screen the last
+// four stand two by two, not three over one.
+export function rowSpans(n: number, count: number): { two: 3 | 6; three: 2 | 3 | 6 } {
+  const over = count % 3;
+  const inPairs = over === 1 ? 4 : over === 2 ? 2 : 0;
+  return {
+    two: count % 2 === 1 && n === count - 1 ? 6 : 3,
+    three: count === 1 ? 6 : n >= count - inPairs ? 3 : 2,
+  };
 }
 
 // A day's heading: "Today" and "Yesterday" with the date beside them, else
@@ -341,7 +365,14 @@ export type ReadingLook = {
   // its short id (`seenId`), not its link.
   seen: string[];
   fresh: string[];
+  // The feeds shown here so far, by the short id of their name on the page:
+  // a feed's own id changes when CtrlCenter restarts.
+  feeds: string[];
 };
+const FEEDS_KEEP = 300;
+
+// What a look asks of a story, by its key: its feeds' names, and its date.
+export type StoryAbout = { feeds: readonly string[]; at: number | null };
 
 // A story's key as a short id for the lists above (cyrb53, in base 36): a
 // link can be long, and fifteen hundred of them needn't be kept whole.
@@ -367,7 +398,7 @@ export function parseLook(raw: string | null): ReadingLook | null {
     const ids = (list: unknown) => (Array.isArray(list) ? list.filter((k): k is string => typeof k === "string").slice(-SEEN_KEEP) : []);
     const time = (t: unknown): t is number => typeof t === "number" && Number.isFinite(t);
     if (!time(value.began) || !time(value.at)) return null;
-    return { began: value.began, at: value.at, since: time(value.since) ? value.since : null, seen: ids(value.seen), fresh: ids(value.fresh) };
+    return { began: value.began, at: value.at, since: time(value.since) ? value.since : null, seen: ids(value.seen), fresh: ids(value.fresh), feeds: ids(value.feeds) };
   } catch {
     return null;
   }
@@ -378,19 +409,22 @@ export function parseLook(raw: string | null): ReadingLook | null {
 // new stays new, and what has arrived meanwhile joins it; after one, the
 // new is what has arrived since, and "last looked" is the sitting's last
 // opening. On a first visit nothing is new, as there's no last look to be
-// new since, but what arrives while it lasts is: not the stories of a feed
-// that had none on the page yet (slow or down at first), which `feedsOf`, a
-// story's feeds by its key, tells apart. A clock set back is taken as the same sitting.
-export function lookAgain(before: ReadingLook | null, keys: readonly string[], now: number, feedsOf?: (key: string) => readonly string[]): ReadingLook {
+// new since, but what arrives while it lasts is. A feed that's never had a
+// story here (its card was just added, or it was slow or down until now)
+// brings its whole backlog, of which only what's dated since the page was
+// last opened is new. A clock set back is taken as the same sitting.
+export function lookAgain(before: ReadingLook | null, keys: readonly string[], now: number, about?: (key: string) => StoryAbout): ReadingLook {
   const ids = [...new Set(keys.map(seenId))];
-  if (!before) return { began: now, at: now, since: null, seen: ids.slice(-SEEN_KEEP), fresh: [] };
+  const onNow = [...new Set(keys.flatMap((k) => about?.(k).feeds ?? []).map(seenId))];
+  if (!before) return { began: now, at: now, since: null, seen: ids.slice(-SEEN_KEEP), fresh: [], feeds: onNow };
   const known = new Set(before.seen);
   let arrived = ids.filter((id) => !known.has(id));
-  if (before.since === null && feedsOf) {
-    const shown = new Set(keys.filter((k) => known.has(seenId(k))).flatMap(feedsOf));
-    const late = new Set(keys.filter((k) => !feedsOf(k).some((f) => shown.has(f))).map(seenId));
-    if (now - before.began < SITTING_MS) arrived = arrived.filter((id) => !late.has(id));
+  if (about) {
+    const met = new Set([...before.feeds, ...keys.filter((k) => known.has(seenId(k))).flatMap((k) => about(k).feeds.map(seenId))]);
+    const backlog = new Set(keys.filter((k) => !about(k).feeds.some((f) => met.has(seenId(f))) && (about(k).at ?? 0) <= before.at).map(seenId));
+    arrived = arrived.filter((id) => !backlog.has(id));
   }
+  const feeds = [...before.feeds.filter((f) => !onNow.includes(f)), ...onNow].slice(-FEEDS_KEEP);
   // What's on the page now goes to the end, so a story that stays on it
   // for weeks isn't dropped from the oldest end and called new again.
   const onPage = new Set(ids);
@@ -401,10 +435,11 @@ export function lookAgain(before: ReadingLook | null, keys: readonly string[], n
       ...before,
       at: Math.max(now, before.at),
       seen,
+      feeds,
       fresh: [...before.fresh, ...arrived.filter((id) => !fresh.has(id))].slice(-SEEN_KEEP),
     };
   }
-  return { began: now, at: now, since: before.at, seen, fresh: arrived };
+  return { began: now, at: now, since: before.at, seen, fresh: arrived, feeds };
 }
 
 // When the reader last looked, mid-sentence: "a moment ago", "12 minutes
