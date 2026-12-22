@@ -19,8 +19,11 @@ import type { AmbientForecast } from "@/lib/ambient";
 // and one fetched here in the viewer's as they were then. Shown in the
 // viewer's units now, whatever it was read in, so a figure never wears the
 // other system's sign (#1030: "54°C" showed for a moment, °F's figure with
-// the account's unit).
-type Reading<T> = { value: T; units: Units };
+// the account's unit). And where it was read for, and when.
+type Reading<T> = { value: T; units: Units; of: string; at: number };
+// How long a reading made here stands while newer ones fail: after that the
+// server's is the better one, which a board draws again every minute.
+const KEEP_MS = 60 * 60 * 1000;
 type Read<T> = (latitude: number, longitude: number, units: Units, signal: AbortSignal) => Promise<T | null>;
 type Convert<T> = (value: T, from: Units, to: Units) => T;
 
@@ -31,22 +34,29 @@ type Convert<T> = (value: T, from: Units, to: Units) => T;
 // `read` and `convert` are each one function, not made anew at each render.
 function useLive<T>(initial: T | null, enabled: boolean, read: Read<T>, convert: Convert<T>) {
   const { location, units, siteUnits } = useLocalePrefs();
+  const here = `${location.latitude},${location.longitude}`;
   const [fetched, setFetched] = useState<Reading<T> | null>(null);
-  // Whether the last read got nothing: with no reading to show either, the
-  // card says so.
-  const [failed, setFailed] = useState(false);
+  // The place the last read got nothing for, if it did.
+  const [failedOf, setFailedOf] = useState<string | null>(null);
   const load = useCallback(
     async (signal: AbortSignal) => {
       const value = await read(location.latitude, location.longitude, units, signal);
       if (signal.aborted) return;
-      if (value) setFetched({ value, units });
-      setFailed(!value);
+      setFailedOf(value ? null : here);
+      if (value) setFetched({ value, units, of: here, at: Date.now() });
+      else setFetched((f) => (f && Date.now() - f.at > KEEP_MS ? null : f));
     },
-    [read, location.latitude, location.longitude, units]
+    [read, here, location.latitude, location.longitude, units]
   );
-  usePolling(load, 10 * 60 * 1000, { enabled });
-  const value = fetched ? fetched.value : initial;
-  const from = fetched ? fetched.units : siteUnits;
+  const failed = failedOf === here;
+  const own = fetched?.of === here ? fetched : null;
+  // The server's is for the site's place. It stands in for the visitor's
+  // own only until theirs comes, not once it can't be read: the site's
+  // weather would stay up under their place's name.
+  const value = own ? own.value : failed && location.isDefault === false ? null : initial;
+  const from = own ? own.units : siteUnits;
+  // Every ten minutes, or every one while there's nothing to show.
+  usePolling(load, (failed && !value ? 1 : 10) * 60 * 1000, { enabled });
   const shown = useMemo(() => (value ? convert(value, from, units) : null), [value, convert, from, units]);
   return { shown, failed, location, units };
 }

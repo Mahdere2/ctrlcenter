@@ -8,6 +8,7 @@ import WeatherEffects, { effectFor } from "./WeatherEffects";
 import {
   placeLine,
   fetchForecast,
+  forecastAt,
   unitSymbol,
   windUnitLabel,
   precipUnitLabel,
@@ -202,7 +203,10 @@ export default function WeatherDetails({
     overflows: hourlyOverflows,
   } = useEdgeFade<HTMLDivElement>();
 
-  const forecast = fetched?.forecast ?? initial;
+  // By the place's clock, once this browser's is read: a forecast from
+  // before midnight, with no newer one to be had, called yesterday "Today".
+  const read = fetched?.forecast ?? initial;
+  const forecast = read && now !== null ? forecastAt(read, now) : read;
   if (!forecast) {
     return <p className="text-ink-50">Couldn&apos;t load the forecast.</p>;
   }
