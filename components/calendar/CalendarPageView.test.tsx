@@ -225,6 +225,36 @@ describe("the views (#839)", () => {
     ]);
   });
 
+  it("doesn't list today again under the header that lists it whole (#1150)", () => {
+    screenIs(true);
+    render(<CalendarPageView data={page()} admin={false} />);
+    const today = views().getByRole("heading", { level: 3, name: /Today/ }).closest("li")!;
+    expect(today.textContent).toContain("2 things on today, at the top of the page.");
+    expect(today.textContent).not.toContain("Bin day");
+    // More than the header lists, and the agenda lists the rest.
+    const many = Array.from({ length: 6 }, (_, i): CalendarEntry => ({ id: `m${i}`, source: "feed:family", title: `Thing ${i}`, start: at(TODAY, `0${i}:00`), allDay: false }));
+    cleanup();
+    render(<CalendarPageView data={page({ entries: many })} admin={false} />);
+    const busy = views().getByRole("heading", { level: 3, name: /Today/ }).closest("li")!;
+    expect(busy.textContent).toContain("The first 4 are at the top of the page; the rest:");
+    expect(rowsIn(busy).map((r) => r.match(/Thing \d/)?.[0])).toEqual(["Thing 4", "Thing 5"]);
+  });
+
+  it("folds a phone's calendar chips under one button that says how many are shown (#1150)", async () => {
+    const user = userEvent.setup();
+    screenIs(true);
+    render(<CalendarPageView data={page()} admin={false} />);
+    const fold = screen.getByRole("button", { name: "Showing all 3" });
+    const chips = document.getElementById(fold.getAttribute("aria-controls")!)!;
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(chips.className).toContain("max-sm:hidden");
+    await user.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(chips.className).not.toContain("max-sm:hidden");
+    await user.click(within(chips).getByRole("button", { name: /Episodes/ }));
+    expect(screen.getByRole("button", { name: "Showing 2 of 3" })).toBeTruthy();
+  });
+
   it("lists the days the forecast reaches with their weather, with nothing on them too", async () => {
     screenIs(true);
     const week = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [addDays(TODAY, i), { code: 3, max: 58 + i, min: 41, precip: 0 }]));

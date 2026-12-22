@@ -85,6 +85,16 @@ export function Accounts() {
           <strong>My account</strong> (in the menus).
         </P>
         <P>
+          From an account&apos;s menu, or the foot of its editor,{" "}
+          <strong>Disable</strong> signs it out everywhere and keeps it from
+          signing in until you <strong>Enable</strong> it again; what it
+          sees is kept. <strong>Remove account</strong> deletes it, with its
+          sessions and API tokens, after asking, and asks you to confirm
+          it&apos;s you if you haven&apos;t lately. Boards, apps and
+          bookmarks shared with it stay as they are. Neither is offered for
+          your own account, and the founding admin can&apos;t be removed.
+        </P>
+        <P>
           <strong>View as</strong>, under a member&apos;s{" "}
           <strong>What they see</strong> or in its row&apos;s menu, opens
           their home board as they see it, with a bar across the top naming
@@ -201,10 +211,14 @@ export function Security() {
           opens with a <strong>checklist</strong> of
           what the app can see of your deployment — the second factor,
           where the password comes from, whether sign-ins arrive over
-          HTTPS and through the proxy you configured, the session secret,
+          HTTPS and through the proxy you configured, whether sign-ins
+          come with an address, the session secret,
           the stored credentials, dashboard actions, the idle timeout, a
-          sign-in provider or TrueNAS reached over plain http, and whether
-          an admin could still sign in with the provider or the proxy down —
+          sign-in provider or TrueNAS reached over plain http, whether
+          an admin could still sign in with the provider or the proxy down,
+          and what signed-out visitors can see (the apps, bookmarks, boards
+          and Media page that are for everyone), with how to keep them for
+          members —
           each green, amber or red with the fix. Clear the red rows before
           putting the portal on a public port; they are also logged when the
           server starts.
@@ -234,10 +248,21 @@ export function Security() {
           sign-ins and failed attempts, sign-outs, sessions ended, password
           and two-factor changes, confirmations, exports with secrets, a
           new address or credentials for an integration or an alert
-          channel, naming which, and dashboard actions, each with where it
-          came from. Alert channels with <em>Security</em> on are told about a
+          channel, naming which, and dashboard actions; accounts and groups
+          added, changed or removed, a password reset, a sign-in provider
+          changed, connected or disconnected, passkeys added or removed,
+          one-time sign-in links made and used, API tokens made, revoked or
+          used from a new address, a session used from a new address, a
+          stored secret revealed, the encryption key replaced and an old
+          config copy deleted. Each says where it came from. Alert channels with <em>Security</em> on are told about a
           sign-in from a new address, a lockout, the second factor or
-          password changing, and actions turned on.
+          password changing, and actions turned on. A sign-in whose address
+          CtrlCenter can&apos;t tell (run outside the Docker image with{" "}
+          <Code>TRUSTED_PROXY_HOPS</Code> at 0, say) is never called new;
+          the checklist says instead that it can&apos;t warn of one, and how
+          to fix that. One with no address among others that had one, as
+          one that came past the proxy would, stays on the checklist for 30
+          days, with its date: Recent activity says whose it was.
         </P>
       </Part>
       <Part title="Stored credentials">

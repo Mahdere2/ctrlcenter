@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { describe, it, expect } from "vitest";
-import { changelogProblems, commitBase, problems, pullRequestProblems } from "../scripts/commit-rules.mjs";
+import { MAX_ENTRY_WORDS, changelogProblems, commitBase, problems, pullRequestProblems } from "../scripts/commit-rules.mjs";
 
 const feature = [{ name: "Wall clocks", issues: [1] }];
 const app = ["components/Clock.tsx", "CHANGELOG.md"];
@@ -152,6 +152,21 @@ Going back to 3.6 needs a step.
     expect(at(good.replace("(#5)\n", "(#5)\n\nGoing back needs a step.\n"))).toMatch(/^CHANGELOG.md, line 17, "Going back needs a step.", isn't part of an entry/);
     expect(at(good.replace("Going back to 3.6 needs a step.", "- **A stray.** (#6)"))).toMatch(/^CHANGELOG.md, line 5, .* is an entry above \[Unreleased\]'s first heading/);
     expect(at(good.replace("### Fixed\n\n", "### Fixed\n\n#### Small\n\n"))).toMatch(/^CHANGELOG.md, line 15, "#### Small": only "### " headings/);
+  });
+});
+
+describe("an entry's length", () => {
+  const withEntry = (entry: string) => `# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- **Short.** (#1)\n${entry}\n\n## [3.8.0] - 2026-12-20\n\n### Added\n\n- ${"Long, but released. ".repeat(40)}(#2)\n`;
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
+
+  it(`passes an entry of ${MAX_ENTRY_WORDS} words, and leaves a released section alone`, () => {
+    expect(changelogProblems(withEntry(`- **Fifty.** ${words(MAX_ENTRY_WORDS - 2)} (#3)`))).toEqual([]);
+  });
+
+  it("names a longer one by its first line, with how many words, across its lines", () => {
+    const found = changelogProblems(withEntry(`- **Too long.** ${words(30)}\n  ${words(30)} (#3)`));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/^CHANGELOG.md, line 8, "- \*\*Too long.\*\* w0 w1 .*", is an entry of 63 words\. An entry says what changed in 50 words at most/);
   });
 });
 

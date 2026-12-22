@@ -107,7 +107,11 @@ function useHoldRepeat(action: () => void, canRun: boolean) {
     // whole control strip), which would otherwise fire pointerleave and kill
     // the hold after one repeat.
     onPointerDown: (e: React.PointerEvent) => {
-      e.currentTarget.setPointerCapture?.(e.pointerId);
+      // A pointer that isn't active (a synthetic press) makes capture throw;
+      // the hold still works without it.
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {}
       start();
     },
     onPointerUp: stop,

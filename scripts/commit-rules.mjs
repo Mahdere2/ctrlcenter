@@ -17,6 +17,9 @@
 //   back (#1001): a note, then each heading with its entries together under
 //   it, no blank line between them. A release of fixes alone moves entries
 //   out of it by writing it out again, and would lose anything else.
+// - Each entry under [Unreleased] is 50 words at most (2026-12-20): the
+//   release notes had grown so long nobody could tell what changed. What
+//   each option does belongs in the Help and on the site.
 //
 // Three ways in, one set of rules:
 //
@@ -36,6 +39,10 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { features, unreleased, withUnreleased } from "./changelog.mjs";
+
+// The most words an entry under [Unreleased] may have: a bold line saying
+// what changed and a sentence more. About 30 is usual.
+export const MAX_ENTRY_WORDS = 50;
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
 
@@ -143,7 +150,7 @@ export function changelogProblems(changelog) {
       return [`${at(i)}, ${quote(line)}, is an entry above [Unreleased]'s first heading: move it under its heading ("### Added", "### Fixed", …).`];
     else if (seen.size > 0 && line.trim() !== "" && !line.startsWith("- ") && !/^\s/.test(line)) return [stray(i)];
   }
-  if (kept === changelog) return [];
+  if (kept === changelog) return tooLong(changelog, was, top);
   let i = 0;
   while (was[i] === now[i]) i++;
   const line = was[i];
@@ -156,6 +163,24 @@ export function changelogProblems(changelog) {
   if (line.startsWith("### ")) return [`${at(i)}: ${quote(line)} has no entries under it. Remove it, or add its entries.`];
   if (!line.startsWith("- ") && !line.startsWith(" ")) return [stray(i)];
   return [`${at(i)}, ${quote(line)}: a release would write ${quote(now[i] ?? "")} there. Under [Unreleased], a heading has a blank line above and below, and its entries sit together under it.`];
+}
+
+// The entries under [Unreleased] longer than MAX_ENTRY_WORDS, each by its
+// first line, with how to shorten it.
+function tooLong(changelog, was, top) {
+  const out = [];
+  for (const { text } of unreleased(changelog)) {
+    const words = text.replace(/^- /, "").split(/\s+/).filter(Boolean).length;
+    if (words <= MAX_ENTRY_WORDS) continue;
+    const first = text.split("\n")[0];
+    const i = was.indexOf(first, top);
+    const lead = first.length > 60 ? `${first.slice(0, 57)}...` : first;
+    out.push(
+      `CHANGELOG.md, line ${i + 1}, "${lead}", is an entry of ${words} words. An entry says what changed in ${MAX_ENTRY_WORDS} words at most: ` +
+        `a bold line and a sentence. What each option does goes in the Help and on the site, and a fix says what went wrong, not how it was found (CLAUDE.md, Changelog).`
+    );
+  }
+  return out;
 }
 
 // The changelog's shape as a commit leaves it, if it changes the changelog.

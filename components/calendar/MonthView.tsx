@@ -53,16 +53,20 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
         tabIndex={-1}
         onClick={() => open(e)}
         title={e.title}
-        className="flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-xs leading-tight text-ink-80 transition-colors hover:bg-fg/10"
+        className="flex w-full min-w-0 items-start gap-1.5 rounded px-1.5 py-0.5 text-left text-xs leading-tight text-ink-80 transition-colors hover:bg-fg/10"
       >
-        <SourceDot source={sources.get(e.source)} className="h-1.5 w-1.5" />
-        <span className="truncate">{e.title}</span>
+        {/* Two lines before a title is cut: a tablet's cells are a few
+            words wide (#1150). A word is broken only when it can't fit a
+            line of its own, and the day's panel goes beside the month
+            only where its cells stay wide enough for that to be rare. */}
+        <SourceDot source={sources.get(e.source)} className="mt-[0.3em] h-1.5 w-1.5" />
+        <span className="line-clamp-2 min-w-0 hyphens-auto break-words">{e.title}</span>
       </button>
     </li>
   );
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <div ref={grid} className="glass-card p-2 sm:p-4">
         <div role="group" aria-label={formatDay(month, { month: "long", year: "numeric" })} {...rove.props} className="grid grid-cols-7 sm:gap-1">
           {rove.hint}
@@ -153,7 +157,7 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
         </div>
       </div>
 
-      <div ref={panel} className="glass-card p-5 lg:self-start">
+      <div ref={panel} className="glass-card p-5 xl:self-start">
         <DayPanel day={selected} />
       </div>
     </div>

@@ -24,7 +24,7 @@ import path from "node:path";
 import * as YAML from "js-yaml";
 import sharp from "sharp";
 import { launchBrowser } from "./page-check.mjs";
-import { startFakeServices, fakeIntegrations } from "./fake-services.mjs";
+import { startFakeServices, fakeIntegrations, fakeSources } from "./fake-services.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const STANDALONE = path.join(ROOT, ".next", "standalone");
@@ -78,6 +78,35 @@ const integrations = fakeIntegrations(fake.base).filter((i) => SHOWN.includes(i.
 const WEBHOOK_TOKENS = { sonarr: "5f9c2b7e1a4d8c3f6b0e9a2d7c4f1b8e", seerr: "9a1d4e7b2c5f8a0d3e6b9c2f5a8d1e4b" };
 for (const i of integrations) if (WEBHOOK_TOKENS[i.id]) i.webhook = { enabled: true, token: WEBHOOK_TOKENS[i.id], url: "" };
 config.integrations = integrations;
+// The household's own pages (#1198): the calendar page, with the family's
+// calendar on a board of its own beside the countdown's dates, the
+// country's holidays and an announcement of maintenance; and the Media page,
+// fed by both media servers and Sonarr, whose posters the sample services
+// draw (no film's real poster).
+const sources = fakeSources(fake.base);
+config.settings.calendarPage = { holidays: "us" };
+config.settings.media = { enabled: true, who: "everyone", integrations: ["plex", "jellyfin", "sonarr"] };
+config.widgets.push({ id: "family", type: "calendar", name: "Family", url: sources.calendar.ordinary, homeView: "month" });
+config.boards.push({
+  id: "family",
+  name: "Family",
+  layout: { sections: [{ widget: "family", span: 16 }, { widget: "countdown", span: 8 }] },
+});
+{
+  const soon = new Date(Date.now() + 3 * 86_400_000);
+  soon.setUTCHours(15, 0, 0, 0);
+  config.settings.statusAnnouncements = [
+    {
+      id: "router-swap",
+      title: "Router swap",
+      body: "The Wi-Fi is down for about an hour while the new router goes in.",
+      kind: "maintenance",
+      startsAt: soon.toISOString(),
+      endsAt: new Date(soon.getTime() + 3_600_000).toISOString(),
+      apps: [],
+    },
+  ];
+}
 fs.writeFileSync(configPath, YAML.dump(config));
 
 // Ninety days of checks, with an outage now and then: the status page has
@@ -211,6 +240,19 @@ const SHOTS = {
   weather: async () => {
     const page = await open(await contextFor("light", VIEW, false), "/weather");
     await save("weather", await page.screenshot());
+  },
+  // The household's pages (#1198), as someone who isn't signed in meets
+  // them, each whole: the calendar's month down to this week, and Media's
+  // new and coming.
+  calendar: async () => {
+    const page = await open(await contextFor("dark", VIEW, false), "/calendar");
+    await settle(page, 1500);
+    await save("calendar", await page.screenshot({ fullPage: true }));
+  },
+  media: async () => {
+    const page = await open(await contextFor("dark", VIEW, false), "/media");
+    await settle(page, 1500);
+    await save("media", await page.screenshot({ fullPage: true }));
   },
   // The admin's pages.
   "admin-apps": async () => {

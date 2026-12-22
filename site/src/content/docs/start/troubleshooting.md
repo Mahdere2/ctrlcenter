@@ -13,7 +13,7 @@ For more detail, add `LOG_LEVEL=debug` to the `environment:` list in your Compos
 
 ## Every page says "CtrlCenter couldn't load" or "Internal Server Error"
 
-CtrlCenter can't read `config.yaml`, usually after an edit by hand. The log says which line: `config.yaml isn't valid YAML`. The usual mistakes are a section that's there twice, such as a second `settings:`, and a line indented wrongly. Fix it and reload the page. You don't need to restart.
+CtrlCenter can't read `config.yaml`, usually after an edit by hand. Until it can, a page says so and the admin's pages don't open, and the admin's API answers 503. The log says which line: `config.yaml isn't valid YAML: …, at line 12`. The usual mistakes are a section that's there twice, such as a second `settings:`, and a line indented wrongly. Fix it and reload the page. You don't need to restart.
 
 ## Signing in
 
@@ -163,7 +163,7 @@ They're off until you turn on **Allow actions from the dashboard** in the integr
 2. Open the channel and press **Send test**.
 3. Look under **Recent deliveries**. It lists what was sent, what wasn't, and why.
 
-An alert goes out after two failed checks in a row, so a short blip doesn't send one.
+An alert goes out after two failed checks in a row, so a short blip doesn't send one. **Confirmations before down**, in **Admin → Alerts**, sets how many.
 
 ### Alerts about sign-ins from strange addresses
 

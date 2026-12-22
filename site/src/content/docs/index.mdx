@@ -24,20 +24,27 @@ import { Image } from "astro:assets";
 import dashboard from "../../assets/screenshots/dashboard.png";
 import monitor from "../../assets/screenshots/monitor.png";
 import status from "../../assets/screenshots/status.png";
+import calendar from "../../assets/screenshots/calendar.png";
 
-<a href={dashboard.src}><Image src={dashboard} alt="The home dashboard: a greeting, the clock and status card, search, app groups with live status dots, notes, countdowns and world clocks" loading="eager" /></a>
+<a href={dashboard.src}><Image src={dashboard} alt="The home dashboard: a greeting, the weather, clock and status card, search, app groups with live status dots, notes, countdowns and world clocks" loading="eager" /></a>
 
 ## What it does
 
 <CardGrid>
   <Card title="Opens your apps" icon="rocket">
-    Every service and bookmark on one page, with search, favorites and shortcuts. Share each one with everyone, your household, or just yourself.
+    Every service and bookmark on one page, with search, favorites and shortcuts, and the apps your Docker, Portainer, TrueNAS or Nginx Proxy Manager already runs, found for you. Make each one for everyone, for everyone who signs in, for the people you pick, or for admins only.
   </Card>
   <Card title="Watches them" icon="heart">
-    Checks each app, keeps 90 days of history on a status page, and alerts you by email, Telegram, Discord, ntfy and more.
+    Checks each app, keeps 90 days of history on a status page, and alerts you when an app goes down or a service reports a problem, by email, Telegram, Discord, ntfy and more.
   </Card>
   <Card title="Reads your services" icon="puzzle">
     Storage, containers, streams, your home, clients and blocked ads, from TrueNAS, Unraid, Docker, Home Assistant, Plex, UniFi, Pi-hole and others.
+  </Card>
+  <Card title="Gives the household its own pages" icon="open-book">
+    The weather by the hour and for the week; a calendar with your events, public holidays, countdowns and the moon; Media, with what's new on Plex and Jellyfin and what's coming from Sonarr and Radarr; and Reading, with every feed's stories in one list.
+  </Card>
+  <Card title="Fits your household" icon="seti:lock">
+    Accounts with two-factor and passkeys, several boards, a wall screen for the tablet in the kitchen, and your own sign-in provider if you have one.
   </Card>
   <Card title="Looks how you like" icon="pencil">
     Drag cards where you want them, then pick a theme or build your own, with a light and a dark side.
@@ -58,11 +65,17 @@ Uptime, response times and outages for each app.
 
 <a href={status.src}><Image src={status} alt="The status page: each service's uptime and 90-day timeline" /></a>
 
+### The calendar page
+
+Your events, public holidays, countdowns and what's coming on TV, with each day's weather, sun and moon.
+
+<a href={calendar.src}><Image src={calendar} alt="The calendar page: today's date and events beside the weather, sun and moon, then the month with the family's events, a holiday, a maintenance notice and the week's episodes" /></a>
+
 ## Where to next
 
 <CardGrid>
   <LinkCard title="Install CtrlCenter" href="start/install/" description="Running in about five minutes, with Docker Compose." />
-  <LinkCard title="Move from another dashboard" href="start/moving-in/" description="Bring your apps from Homepage, Dashy, Homer, Heimdall or Uptime Kuma." />
+  <LinkCard title="Move from another dashboard" href="start/moving-in/" description="Bring your apps from Homepage, Dashy, Homer, Heimdall, Flame, Uptime Kuma or your browser's bookmarks." />
   <LinkCard title="Connect a service" href="integrations/" description="Every service it connects to, and where to find each key." />
   <LinkCard title="Fix a problem" href="start/troubleshooting/" description="Sign-in, checks that say down, and connections that fail." />
 </CardGrid>

@@ -36,6 +36,7 @@ import { useCalendarMemory, usePhone } from "./useCalendarMemory";
 const VIEW_NAMES: Record<CalendarViewId, string> = { month: "Month", week: "Week", agenda: "Agenda" };
 const STEP_NAMES: Record<CalendarViewId, string> = { month: "month", week: "week", agenda: "week" };
 const VIEWS_ID = "calendar-views";
+const CHIPS_ID = "calendar-chips";
 // The admin's card for this page's settings, on Admin → General
 // (components/admin/settings/CalendarPageSettings.tsx names it the same).
 const CALENDAR_SETTINGS_CARD = "Calendar page";
@@ -88,6 +89,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   const turnedTo = turned ?? today;
   // An admin with no calendar is offered to add one, onto a board they
   // choose; the offer stays once one is added, to say where it went.
+  const [chipsOpen, setChipsOpen] = useState(false);
   const [addTo] = useState(admin ? data.addTo : undefined);
 
   const hidden = useMemo(() => new Set(memory.hidden), [memory.hidden]);
@@ -131,6 +133,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
 
   const shown = data.sources.filter((s) => !hidden.has(s.id)).map((s) => s.id);
   const missing = missingWords(data.sources);
+  const unread = data.sources.filter((s) => s.unread).length;
   const chips = data.sources.map((s) => ({
     value: s.id,
     label: (
@@ -142,6 +145,23 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
       </>
     ),
   }));
+
+  const toggles = (
+    <ChipToggles
+      label="Show on the calendar"
+      size="sm"
+      options={chips}
+      selected={shown}
+      onChange={(next) =>
+        remember({
+          ...memory,
+          // One hidden that isn't on the page just now (a service that
+          // answered late) stays hidden when it's back.
+          hidden: [...memory.hidden.filter((id) => !sources.has(id)), ...data.sources.map((s) => s.id).filter((id) => !next.includes(id))],
+        })
+      }
+    />
+  );
 
   const body = (view: CalendarViewId) => {
     // The day the views are turned to, as this one can show it.
@@ -236,20 +256,22 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
 
         {data.sources.length > 1 && (
           <div className="flex flex-col gap-2">
-            <ChipToggles
-              label="Show on the calendar"
-              size="sm"
-              options={chips}
-              selected={shown}
-              onChange={(next) =>
-                remember({
-                  ...memory,
-                  // One hidden that isn't on the page just now (a service
-                  // that answered late) stays hidden when it's back.
-                  hidden: [...memory.hidden.filter((id) => !sources.has(id)), ...data.sources.map((s) => s.id).filter((id) => !next.includes(id))],
-                })
-              }
-            />
+            {/* On a phone the chips fold away under one line, so the
+                views start on the first screen rather than three rows of
+                chips down (#1150). */}
+            <button
+              type="button"
+              aria-expanded={chipsOpen}
+              aria-controls={CHIPS_ID}
+              onClick={() => setChipsOpen((o) => !o)}
+              className={`${buttonClasses("ghost", "md", { tall: true })} self-start sm:hidden`}
+            >
+              {shown.length === data.sources.length ? `Showing all ${shown.length}` : `Showing ${shown.length} of ${data.sources.length}`}
+              {unread > 0 && <span className="font-normal text-ink-60">{unread === 1 ? " · 1 can't be read" : ` · ${unread} can't be read`}</span>}
+            </button>
+            <div id={CHIPS_ID} className={chipsOpen ? "" : "max-sm:hidden"}>
+              {toggles}
+            </div>
           </div>
         )}
         {missing && (

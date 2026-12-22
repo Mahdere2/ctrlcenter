@@ -169,14 +169,18 @@ export function Integrations() {
           <li>
             Choose its <strong>Service</strong>, give it a{" "}
             <strong>Name</strong>, and fill in its address and its key or
-            login.
+            login. <strong>How to connect</strong> and the service&apos;s
+            name, above the fields, opens its page in the documentation in
+            a new tab, which says where to find its address and its key or
+            sign-in.
           </li>
           <li>
             Press <strong>Test connection</strong>, then{" "}
             <strong>Connect</strong>. With a key or password filled in,
             Connect asks the service first: if it turns that down, the form
             says so, and <strong>Add it anyway</strong> adds it all the
-            same. A service that can&apos;t be reached yet is added.
+            same. A service that can&apos;t be reached yet, or that answers but
+            not as it should, is added, and Connect says which.
           </li>
         </ol>
         <P>
@@ -196,7 +200,13 @@ export function Integrations() {
           totals across your services and a list of what needs attention,
           each linking to the page that explains it. A total that adds up
           more than one service (Library, with two Sonarrs and a Radarr)
-          shows just their cards. A card&apos;s dot goes
+          shows just their cards. <strong>Streams</strong> and{" "}
+          <strong>Downloads</strong>, which say what&apos;s happening now,
+          count only the services that answered this time, and say how
+          many didn&apos;t. <strong>Library</strong> keeps a service&apos;s
+          last reading of the week, and says how many it has none from.
+          The ring counts a stale service as not answering. A card&apos;s
+          dot goes
           amber or red the same way, and says <em>Worth a look</em> or{" "}
           <em>Needs fixing</em>.
         </P>
@@ -219,7 +229,9 @@ export function Integrations() {
           service turns down isn&apos;t saved: the one before stays in use,
           and the form says so, with <strong>Put back the key before</strong>{" "}
           and <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
-          narrows the cards to the red and amber ones. The cards start
+          narrows the cards to the red and amber ones, under a heading
+          that says how many of how many with <strong>Show all</strong>;
+          it stays in the page&apos;s address, so a reload keeps it. The cards start
           out by kind (network, then storage and containers, then the smart
           home, then media, then downloads, then the household);
           drag one by the grip at the bottom left of its card to put it
@@ -249,7 +261,10 @@ export function Integrations() {
           blocking turned off), amber for what&apos;s often chosen or
           passes by itself (downloads paused, a subtitle provider resting),
           and an alert for either if you turn it on in its{" "}
-          <strong>Alerts</strong> settings. They have no page of their
+          <strong>Alerts</strong> settings. If it gets worse while the
+          alert stands, as when a second check goes down, the alert is sent
+          again with the new count; when one problem clears beside another,
+          the message says what&apos;s still wrong. They have no page of their
           own: <strong>Open</strong> takes you to the service itself, in a
           new tab, at your app&apos;s address for it when there&apos;s one
           (the app at the same host and port, or named for it), since the address
@@ -313,7 +328,8 @@ export function Integrations() {
           qBittorrent.
           If a service stops
           answering, its page keeps showing the last data it had and says
-          how old it is.
+          how old it is, and its card says why and when it was read
+          (&ldquo;Can&rsquo;t reach · last reading 12m ago&rdquo;).
         </P>
       </Part>
       <Part title="Streams">
@@ -369,10 +385,14 @@ export function Integrations() {
           </li>
         </ol>
         <P>
-          The address has to be https: TrueNAS 25.04 and later can revoke
-          an API key that reaches them over plain http, and it then stays
-          unusable until you reset it in TrueNAS. The card warns when the
-          address is http.
+          Use the https address. TrueNAS 25.04 and later revoke an API key
+          that signs in to their WebSocket API over plain http, and it then
+          stays unusable until you reset it in TrueNAS. At an http address
+          CtrlCenter reads the older REST API instead, which doesn&apos;t
+          cost the key but which later versions of TrueNAS remove. Another
+          tool given the same key over http can still cost it. The
+          integration&apos;s settings warn under its address when it&apos;s
+          http, and so does the Security checklist.
         </P>
         <P>
           CtrlCenter reads TrueNAS 25.04 and later over its WebSocket API,

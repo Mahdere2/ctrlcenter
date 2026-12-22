@@ -266,7 +266,7 @@ export default function PeopleManager({
     }
     editor.dropIfOpen(a.id);
     if (link?.account === a.id) setLink(null);
-    toast(`Removed ${a.id}`);
+    toast(`Removed ${accountLabel(a)}`);
     await load();
   }
 
@@ -493,7 +493,7 @@ export default function PeopleManager({
                 <p className="text-sm text-ink-80">
                   Your own password, authenticator app and passkeys are under{" "}
                   <Link href="/account?section=sign-in" className="underline underline-offset-2 hover:text-fg">
-                    You
+                    My account
                   </Link>
                   , like everyone&apos;s.
                 </p>
