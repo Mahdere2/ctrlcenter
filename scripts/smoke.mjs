@@ -4031,7 +4031,7 @@ async function calendarPhase(run) {
         const dialog = page.getByRole("dialog", { name: "Bin day" });
         await dialog.waitFor({ timeout: 5_000 });
         const said = await dialog.innerText();
-        for (const needed of ["When", "Calendar"]) if (!said.includes(needed)) failures.push(`${where}: an entry's details don't say "${needed}"`);
+        for (const needed of ["When", "From"]) if (!said.includes(needed)) failures.push(`${where}: an entry's details don't say "${needed}"`);
         if (scheme !== "light") return;
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "detached", timeout: 5_000 });

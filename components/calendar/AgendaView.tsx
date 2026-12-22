@@ -4,8 +4,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { formatDay, relativeDay } from "@/lib/calendar-page";
 import { buttonClasses } from "@/lib/buttons";
-import { DayForecast, EntryRow, MoonMark, shownOnly, useCalendar } from "./parts";
-import { TODAY_LISTED } from "./TodayHeader";
+import { DayForecast, EntryRow, MoonMark, TodayAbove, shownOnly, useCalendar, useHeaderEntries } from "./parts";
 
 // How many days with something on the agenda lists, and how many more each
 // press of Show more adds.
@@ -18,6 +17,7 @@ const AGENDA_DAYS = 14;
 export default function AgendaView({ from }: { from: string }) {
   const { data, byDay, today, hiding } = useCalendar();
   const [extra, setExtra] = useState(0);
+  const header = useHeaderEntries();
   const list = useRef<HTMLOListElement>(null);
   const listed = new Set([...byDay.keys(), ...Object.keys(data.weather?.days ?? {}), today]);
   const all = [...listed].filter((d) => d >= from && d <= data.to).sort();
@@ -37,9 +37,10 @@ export default function AgendaView({ from }: { from: string }) {
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Two days across a wide screen, read row by row, so the agenda
-          doesn't leave half the page empty (#1150). */}
-      <ol ref={list} className="grid gap-3 lg:grid-cols-2">
+      {/* One day under another. From a tablet up, a day's date is beside
+          what's on it, which runs two across a wide screen, so neither the
+          page nor a card is left half empty (#1150). */}
+      <ol ref={list} className="flex flex-col gap-3">
         {days.map((d) => {
           const entries = byDay.get(d) ?? [];
           const beside = relativeDay(d, today);
@@ -48,51 +49,48 @@ export default function AgendaView({ from }: { from: string }) {
           // it's short: the agenda says so rather than listing it again,
           // which on a phone was today twice before anything else (#1150).
           // A longer day lists here only what the header doesn't.
-          const above = d === today ? Math.min(entries.length, TODAY_LISTED) : 0;
-          const rest = entries.slice(above);
+          const above = d === today ? header.length : 0;
+          const rest = above ? entries.filter((e) => !header.includes(e)) : entries;
           return (
-            <li key={d} className="glass-card p-4" suppressHydrationWarning>
-              <div className="flex items-baseline justify-between gap-3 px-2 pb-1">
+            <li key={d} className="glass-card p-4 md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:gap-x-6 lg:grid-cols-[17rem_minmax(0,1fr)]" suppressHydrationWarning>
+              <div className="flex items-baseline justify-between gap-x-3 gap-y-1.5 px-2 pb-1 md:flex-col md:justify-start md:pt-2">
                 <h3 data-day-heading={d} tabIndex={-1} className="text-sm font-semibold" suppressHydrationWarning>
                   {near ? (
                     <>
                       {beside}
-                      <span className="sr-only">,</span> <span className="font-normal text-ink-60">{formatDay(d)}</span>
+                      <span className="sr-only">,</span> <span className="font-normal text-ink-60 md:block">{formatDay(d)}</span>
                     </>
                   ) : (
                     formatDay(d)
                   )}
                 </h3>
-                <span className="flex items-center gap-2 text-xs">
-                  <MoonMark day={d} />
+                <span className="flex shrink-0 items-center gap-2 text-xs empty:hidden">
+                  <MoonMark day={d} named />
                   <DayForecast day={d} low />
                 </span>
               </div>
-              {above > 0 && (
-                <p className="px-2 pt-1 text-sm text-ink-60">
-                  {rest.length === 0
-                    ? above === 1
-                      ? "One thing on today, at the top of the page."
-                      : `${above} things on today, at the top of the page.`
-                    : `The first ${above} are at the top of the page; the rest:`}
-                </p>
-              )}
-              {rest.length > 0 ? (
-                <ul className="flex flex-col">
-                  {rest.map((e) => (
-                    <li key={e.id}>
-                      <EntryRow entry={e} day={d} />
-                    </li>
-                  ))}
-                </ul>
-              ) : above > 0 ? null : (
-                <p className="px-2 pt-1 text-sm text-ink-60">{d === today ? "Nothing on today" : "Nothing on"}
-                  {shownOnly(hiding)}.</p>
-              )}
+              <div className="min-w-0">
+                {above > 0 && <TodayAbove rest={rest.length} className="px-2 pt-1 md:pt-2" />}
+                {rest.length > 0 ? (
+                  <ul className="flex flex-col lg:grid lg:grid-cols-2 lg:gap-x-6">
+                    {rest.map((e) => (
+                      <li key={e.id}>
+                        <EntryRow entry={e} day={d} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : above > 0 ? null : (
+                  <p className="px-2 pt-1 text-sm text-ink-60 md:pt-2">{d === today ? "Nothing on today" : "Nothing on"}
+                    {shownOnly(hiding)}.</p>
+                )}
+              </div>
             </li>
           );
         })}
       </ol>
+      {left === 0 && (
+        <p className="on-page text-sm text-ink-60">Nothing more to {formatDay(data.to, { month: "long", day: "numeric", year: "numeric" })}, as far as the calendar goes.</p>
+      )}
       {left > 0 && (
         <button
           type="button"

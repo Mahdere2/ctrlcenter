@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { dayKeyAt } from "@/lib/calendar";
 import {
-  missingWords,
   CALENDAR_VIEWS,
   canPage,
   clampDay,
@@ -119,6 +118,14 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
 
   const chosen: CalendarViewId | null = memory.view ?? (phone === null ? null : phone ? "agenda" : "month");
   const setView = (view: CalendarViewId) => remember({ ...memory, view });
+  // From the month's keyboard, over its edge: that day, in its month.
+  const turnTo = (day: string) => {
+    flushSync(() => {
+      setTurned(day);
+      setPicked(null);
+    });
+    focusFirst(`#${VIEWS_ID} [data-calendar-day="${day}"]:not([disabled])`);
+  };
   // From the header's "and 2 more today": the views turn to today, where
   // each lists all of it, and come into sight, with the focus on today's
   // heading there.
@@ -132,13 +139,12 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   };
 
   const shown = data.sources.filter((s) => !hidden.has(s.id)).map((s) => s.id);
-  const missing = missingWords(data.sources);
   const unread = data.sources.filter((s) => s.unread).length;
   const chips = data.sources.map((s) => ({
     value: s.id,
     label: (
       <>
-        <SourceDot source={s} className="h-2.5 w-2.5" />
+        <SourceDot source={s} className="mr-0.5 h-2.5 w-2.5" />
         {s.label}
         {s.unread && <span className="font-normal text-ink-60">{" "}can&apos;t be read</span>}
         {s.late && <span className="font-normal text-ink-60">{" "}loading…</span>}
@@ -152,14 +158,21 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
       size="sm"
       options={chips}
       selected={shown}
-      onChange={(next) =>
-        remember({
-          ...memory,
-          // One hidden that isn't on the page just now (a service that
-          // answered late) stays hidden when it's back.
-          hidden: [...memory.hidden.filter((id) => !sources.has(id)), ...data.sources.map((s) => s.id).filter((id) => !next.includes(id))],
-        })
-      }
+      onChange={(next) => {
+        // The header's list above can grow or shrink with it: the chip
+        // stays under the finger that pressed it (#1150).
+        const chip = document.activeElement;
+        const was = chip?.getBoundingClientRect().top ?? 0;
+        flushSync(() =>
+          remember({
+            ...memory,
+            // One hidden that isn't on the page just now (a service that
+            // answered late) stays hidden when it's back.
+            hidden: [...memory.hidden.filter((id) => !sources.has(id)), ...data.sources.map((s) => s.id).filter((id) => !next.includes(id))],
+          })
+        );
+        if (chip) window.scrollBy(0, chip.getBoundingClientRect().top - was);
+      }}
     />
   );
 
@@ -243,7 +256,11 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
           </div>
         </div>
 
-        {view === "month" ? <MonthView month={monthStart(day)} picked={picked} onPick={setPicked} /> : view === "week" ? <WeekView day={day} /> : <AgendaView key={day} from={day} />}
+        {/* Why a button to page it is off. The agenda says so at its end. */}
+        {view !== "agenda" && !canPage(view, day, 1, data.from, data.to) && <p className="on-page text-sm text-ink-60">The calendar goes no further than this {view}.</p>}
+        {view !== "agenda" && !canPage(view, day, -1, data.from, data.to) && <p className="on-page text-sm text-ink-60">The calendar goes no further back than this {view}.</p>}
+
+        {view === "month" ? <MonthView month={monthStart(day)} picked={picked} onPick={setPicked} onTurn={turnTo} /> : view === "week" ? <WeekView day={day} /> : <AgendaView key={day} from={day} />}
       </div>
     );
   };
@@ -273,11 +290,6 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
               {toggles}
             </div>
           </div>
-        )}
-        {missing && (
-          <p role="status" className="text-sm text-ink-70">
-            {missing}
-          </p>
         )}
 
         <div id={VIEWS_ID} className="scroll-mt-20">

@@ -281,6 +281,30 @@ export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "u
   return dayBounds(entrySpan(e, timeZone)[1], timeZone)[1] <= now;
 }
 
+// Which of today's entries the page's header lists, `count` at most and in
+// the day's order: those not over yet before any that are, so a busy day's
+// evening isn't left behind "And 3 more today" by its morning (#1150).
+export function headerEntries(entries: readonly CalendarEntry[], count: number, now: number, timeZone: string): CalendarEntry[] {
+  if (entries.length <= count) return [...entries];
+  const over = entries.filter((e) => entryOver(e, now, timeZone));
+  const ahead = entries.filter((e) => !over.includes(e)).slice(0, count);
+  const past = over.slice(ahead.length - count || over.length);
+  return entries.filter((e) => ahead.includes(e) || past.includes(e));
+}
+
+// The day the month's keyboard moves to (#1150): with Page Up and Page Down
+// the same date a month either way, or that month's last. Null for any other
+// key.
+export function monthKeyDay(key: string, day: string): string | null {
+  const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[key];
+  if (by) return addDays(day, by);
+  if (key !== "PageUp" && key !== "PageDown") return null;
+  const step = key === "PageUp" ? -1 : 1;
+  const same = addDays(monthStart(day, step), Number(day.slice(8)) - 1);
+  const last = addDays(monthStart(day, step + 1), -1);
+  return same < last ? same : last;
+}
+
 // A time of day in a zone: "3:00 PM".
 export const clock = (ms: number, timeZone: string) =>
   normalizeIntlSpaces(

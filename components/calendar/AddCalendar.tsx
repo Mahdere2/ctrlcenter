@@ -60,13 +60,17 @@ export default function AddCalendar({ boards, chosen }: { boards: readonly Calen
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    // Pasted without its scheme, "calendar.example.com/family.ics" is a web
+    // address all the same.
+    const pasted = url.trim();
+    const address = /^[a-z][a-z0-9+.-]*:/i.test(pasted) && !/^[^/]+:\d+(\/|$)/.test(pasted) ? pasted : `https://${pasted}`;
     setBusy(true);
     setProblem("");
     try {
       const res = await fetchWithReauth("/api/calendar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url, ...(target ? { board: target.id } : {}) }),
+        body: JSON.stringify({ url: address, ...(target ? { board: target.id } : {}) }),
       });
       const body = (await res.json().catch(() => null)) as (Partial<Added> & { error?: string; reauthRequired?: boolean }) | null;
       if (!res.ok) {
@@ -94,12 +98,12 @@ export default function AddCalendar({ boards, chosen }: { boards: readonly Calen
       <span className={fieldLabelClasses}>Calendar address</span>
       <input
         id={fieldId}
-        type="url"
+        type="text"
         inputMode="url"
         required
         autoComplete="off"
         spellCheck={false}
-        placeholder="https://calendar.example.com/family.ics"
+        placeholder="https://…/family.ics"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         aria-describedby={`${noteId} ${whoId}`}
@@ -159,8 +163,8 @@ export default function AddCalendar({ boards, chosen }: { boards: readonly Calen
         </p>
       )}
       {added && !problem && (
-        <p ref={said} tabIndex={-1} role="status" className="mt-3 text-sm text-ink-80">
-          Added, as a Calendar card on {added.board}, {opens(added.who)}. {added.upcoming === 0 ? "It has no upcoming events yet." : ""}
+        <p ref={said} tabIndex={-1} role="status" className="mt-4 rounded-lg border border-fg/15 bg-fg/[0.06] px-4 py-3 text-sm text-ink-90">
+          <strong className="font-semibold">Added</strong>, as a Calendar card on {added.board}, {opens(added.who)}. {added.upcoming === 0 ? "It has no upcoming events yet." : ""}
         </p>
       )}
       <p className="mt-3 text-xs text-ink-55">
