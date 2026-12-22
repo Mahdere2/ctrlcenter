@@ -98,6 +98,9 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
   };
 
   const unread = shown.filter((i) => !readSet.has(i.key)).length;
+  // New and not read yet: what a story's "New" mark says, and what a
+  // feed's chip counts. The headline counts what arrived, and keeps it.
+  const freshUnread = (item: ReadingItem) => isFresh(item) && !readSet.has(item.key);
   const said = whatsNew(
     {
       stories: shown.length,
@@ -112,7 +115,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
   );
   // How many of each feed's stories are new, for its chip.
   const freshIn = new Map<string, number>();
-  for (const item of items) if (isFresh(item)) for (const f of item.feeds) freshIn.set(f, (freshIn.get(f) ?? 0) + 1);
+  for (const item of items) if (freshUnread(item)) for (const f of item.feeds) freshIn.set(f, (freshIn.get(f) ?? 0) + 1);
 
   const story = (item: ReadingItem) => {
     const isRead = readSet.has(item.key);
@@ -121,7 +124,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
       from: item.feeds.map((f) => names.get(f) ?? "").filter(Boolean).join(", "),
       feed: names.get(item.feeds[0] ?? "") ?? "",
       read: isRead,
-      fresh: !isRead && isFresh(item),
+      fresh: freshUnread(item),
       onMark: viewingAs ? undefined : (on: boolean) => mark([item.key], on),
     };
   };

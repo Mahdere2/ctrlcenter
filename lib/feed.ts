@@ -294,13 +294,17 @@ function entryImage(body: string, bodyLower: string, isAtom: boolean, link: stri
   // A feed often gives one picture at several sizes, the smallest first (a
   // 140px thumbnail, then 460px): the widest by its `width` is taken, for
   // the reading page to set large (#1147), or the first when none says.
+  // One that doesn't say its width is often the original, so once taken it
+  // stays, as the first always did.
   const widest = (tag: string, counts: (attrs: string) => boolean) => {
-    let width = -1;
+    // The width of the one taken: null for none yet, 0 for one unsaid.
+    let width: number | null = null;
     eachStartTag(body, bodyLower, tag, (attrs) => {
       if (!counts(attrs)) return;
       const src = pictureUrl(attrOf(attrs, "url"), link);
+      if (!src) return;
       const wide = Number(attrOf(attrs, "width")) || 0;
-      if (src && wide > width) [found, width] = [src, wide];
+      if (width === null || (width > 0 && wide > width)) [found, width] = [src, wide];
     });
   };
   widest("media:content", (attrs) => attrOf(attrs, "medium") === "image" || isImageType(attrOf(attrs, "type")));
@@ -787,18 +791,22 @@ export function mergeFeeds(
 // heading needn't be the feed's name (the kiosk's ambient view, #883): by
 // its own title, and not at all where it has none. With several, they're
 // labelled as mergeFeeds labels them. Never throws.
+// The addresses of a card that are read: trimmed, http(s) only, and no
+// more than MAX_FEED_URLS, so a hand-edited or imported config can't make
+// the widget an unbounded per-render source of outbound requests.
+export function feedTargets(urls: readonly string[]): string[] {
+  return urls
+    .map((u) => u.trim())
+    .filter((u) => /^https?:\/\//i.test(u))
+    .slice(0, MAX_FEED_URLS);
+}
+
 export async function fetchFeeds(
   urls: string[],
   count: number,
   { sources = "mixed" }: { sources?: "mixed" | "always" } = {}
 ): Promise<Feed | null> {
-  const targets = urls
-    .map((u) => u.trim())
-    .filter((u) => /^https?:\/\//i.test(u))
-    // Bound the fan-out even if a hand-edited or imported config exceeds the
-    // admin-path cap: the widget must never become an unbounded per-render
-    // source of outbound requests.
-    .slice(0, MAX_FEED_URLS);
+  const targets = feedTargets(urls);
   if (targets.length === 0) return null;
   const results = await Promise.all(
     targets.map(async (u) => {

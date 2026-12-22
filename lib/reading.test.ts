@@ -287,11 +287,21 @@ describe("what's read, on the device", () => {
 describe("what's new since the last look (#1147)", () => {
   const ids = (...keys: string[]) => keys.map(seenId);
 
+  it("keeps what's still on the page among the seen, however many arrive after it", () => {
+    let look = lookAgain(null, ["old"], NOW);
+    // A busy feed brings more than the seen list keeps, while "old" stays.
+    for (let day = 1; day <= 20; day++) {
+      const busy = Array.from({ length: 100 }, (_, n) => `d${day}-${n}`);
+      look = lookAgain(look, ["old", ...busy], NOW + day * 86_400_000);
+    }
+    expect(lookAgain(look, ["old"], NOW + 21 * 86_400_000).fresh).not.toContain(seenId("old"));
+  });
+
   it("has nothing new on a first visit, and remembers what it showed", () => {
     const first = lookAgain(null, ["a", "b", "a"], NOW);
     expect(first).toEqual({ began: NOW, at: NOW, since: null, seen: ids("a", "b"), fresh: [] });
     // Nor at a reload in that first sitting: there's no last look yet.
-    expect(lookAgain(first, ["c", "a", "b"], NOW + 60_000)).toMatchObject({ since: null, seen: ids("a", "b", "c"), fresh: [] });
+    expect(lookAgain(first, ["c", "a", "b"], NOW + 60_000)).toMatchObject({ since: null, seen: ids("c", "a", "b"), fresh: [] });
   });
 
   it("keeps the new stories new for a sitting, then starts from the last opening", () => {
@@ -299,7 +309,7 @@ describe("what's new since the last look (#1147)", () => {
     // The next morning: c and d have arrived.
     const morning = NOW + 14 * H;
     const second = lookAgain(first, ["d", "c", "b"], morning);
-    expect(second).toEqual({ began: morning, at: morning, since: NOW, seen: ids("a", "b", "d", "c"), fresh: ids("d", "c") });
+    expect(second).toEqual({ began: morning, at: morning, since: NOW, seen: ids("a", "d", "c", "b"), fresh: ids("d", "c") });
     // A reload ten minutes on, with one more: the same look, and it too.
     const reload = lookAgain(second, ["e", "d", "c", "b"], morning + 10 * 60_000);
     expect(reload).toMatchObject({ began: morning, at: morning + 10 * 60_000, since: NOW, fresh: ids("d", "c", "e") });

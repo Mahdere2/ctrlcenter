@@ -379,7 +379,10 @@ export function lookAgain(before: ReadingLook | null, keys: readonly string[], n
   if (!before) return { began: now, at: now, since: null, seen: ids.slice(-SEEN_KEEP), fresh: [] };
   const known = new Set(before.seen);
   const arrived = ids.filter((id) => !known.has(id));
-  const seen = [...before.seen, ...arrived].slice(-SEEN_KEEP);
+  // What's on the page now goes to the end, so a story that stays on it
+  // for weeks isn't dropped from the oldest end and called new again.
+  const onPage = new Set(ids);
+  const seen = [...before.seen.filter((id) => !onPage.has(id)), ...ids].slice(-SEEN_KEEP);
   if (now - before.began < SITTING_MS) {
     const fresh = new Set(before.fresh);
     return {

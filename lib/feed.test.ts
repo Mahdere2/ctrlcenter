@@ -226,7 +226,9 @@ describe("pictures (#841)", () => {
     expect(image('<media:content url="https://img.example/a.jpg" medium="image"/><media:content url="https://img.example/b.jpg" medium="image"/>')).toBe("https://img.example/a.jpg");
     expect(image('<media:thumbnail url="https://img.example/t1.jpg" width="72"/><media:thumbnail url="https://img.example/t2.jpg" width="240"/>')).toBe("https://img.example/t2.jpg");
     // One that isn't http(s) never counts, however wide.
-    expect(image('<media:content url="javascript:alert(1)" medium="image" width="900"/><media:content url="https://img.example/s.jpg" medium="image" width="90"/>')).toBe("https://img.example/s.jpg");
+    expect(image('<media:content url="javascript:alert(1)" medium="image" width="900"/><media:content url="https://img.example/s.jpg" medium="image" width="90"/>')).toBe("https://img.example/s.jpg");    // One that doesn't say its width is often the original: a later
+    // thumbnail that does say doesn't take its place.
+    expect(image('<media:content url="https://img.example/full.jpg" medium="image"/><media:content url="https://img.example/thumb.jpg" medium="image" width="150"/>')).toBe("https://img.example/full.jpg");
   });
 
   it("uses a podcast episode's artwork, and the podcast's own for an episode without one (#1147)", () => {

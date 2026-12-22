@@ -127,6 +127,8 @@ describe("ReadingList, worth opening (#1147)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Read: Version 2" }));
     expect(screen.getAllByText("New")).toHaveLength(2);
     expect(screen.getByRole("status").textContent).toContain("3 new since you last looked");
+    // Its feed's chip counts only what's still marked new.
+    expect(screen.getByRole("button", { name: /^Releases$/ })).toBeTruthy();
   });
 
   it("says nothing is new when nothing is", () => {

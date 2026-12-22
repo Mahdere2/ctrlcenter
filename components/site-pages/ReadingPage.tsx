@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { PublicConfig } from "@/lib/api-auth";
-import { fetchFeeds } from "@/lib/feed";
+import { feedTargets, fetchFeeds } from "@/lib/feed";
 import { pictureId } from "@/lib/feed-picture";
 import { hostOf } from "@/lib/log";
 import { activeFeeds } from "@/lib/nav";
@@ -27,9 +27,14 @@ export default async function ReadingPage({ pub, bar }: { pub: PublicConfig; bar
       if (answer.late) return { id: w.id, title: w.title, feed: "late", parts: [] };
       // Then each of its feeds on its own (#1147), for which stories are
       // whose, which couldn't be read, and whether there's more than the
-      // page shows. They're read already: this asks the network nothing.
+      // page shows. Only the addresses the card's own read took, so they're
+      // read already and this asks the network nothing; each still waits no
+      // longer than the card did.
       const parts = await Promise.all(
-        urls.map(async (address) => ({ address, host: hostOf(address), feed: await fetchFeeds([address], READING_PER_FEED + 1).catch(() => null) }))
+        feedTargets(urls).map(async (address) => {
+          const part = await within(fetchFeeds([address], READING_PER_FEED + 1).catch(() => null), READING_WAIT_MS);
+          return { address, host: hostOf(address), feed: part.late ? null : part.value };
+        })
       );
       return { id: w.id, title: w.title, feed: answer.value, parts };
     })
