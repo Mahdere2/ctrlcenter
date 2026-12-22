@@ -27,6 +27,7 @@ here.
 - **Undoing a spacing or scale change in the board editor sticks**: undoing it, or Revert, used to come back after a reload (#1204).
 - **An empty Favorites no longer hides in the board editor**: with nothing pinned it's listed under Not on the live page, saying why, rather than sitting on the grid as an unseen Tab stop (#1205).
 - **My board names an integration's card after it**: "Plex" in the list of cards to add, not "Integration 2" (#1220).
+- **A Sonarr or Radarr with the wrong address says so** on the Media and calendar pages, in place of "No films on the way." (#1202).
 - **Hide heading works on calendar and feed cards**: it was saved, but the heading stayed (#1202).
 - **My account names only cards you can see**: one you hid that has since been set for others is no longer listed under Hidden, and an integration's card goes by the integration's name there too (#1202).
 - **Undo and Redo in the board editor say what they did** ("Undid: Media at position 6 of 13"), and the focus stays on the bar when one runs out (#1209).

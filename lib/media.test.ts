@@ -594,6 +594,20 @@ describe("against the sample services", () => {
     expect(await posterRef(all, moved, now)).not.toBeNull();
   });
 
+  // #1202's try-out: it read as "No films on the way."
+  it("says a row couldn't be read when something else answers at its source's address", async () => {
+    const passed = globalThis.fetch;
+    vi.stubGlobal("fetch", (async (...args: Parameters<typeof fetch>) => (String(args[0]).includes("/api/v3/calendar") ? Response.json({ MediaContainer: { size: 0 } }) : passed(...args))) as typeof fetch);
+    try {
+      forgetMedia();
+      const page = await readMediaPage(media({ ...all, integrations: ["radarr"] }), integrations, { admin: true });
+      expect(page.movies).toMatchObject({ cards: [], unread: true });
+      expect(page.movies.trouble?.[0].line).toBe("Not working: The address doesn't answer as a Radarr does");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("says a row couldn't be read when its only source can't be", async () => {
     const wrong = integrations.map((i) => (i.id === "sonarr" ? { ...i, apiKey: "wrong" } : i));
     const page = await readMediaPage(media({ ...all, integrations: ["sonarr"] }), wrong);
