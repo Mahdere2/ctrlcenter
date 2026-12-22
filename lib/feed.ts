@@ -177,6 +177,17 @@ function textContent(fragment: string): string {
   return decodeEntities(stripTags(unwrapCdata(fragment))).replace(/\s+/g, " ").trim();
 }
 
+// A title's text. A feed often escapes a title's entities once more for the
+// XML ("AT&amp;amp;T", "It&amp;#8217;s"), which read as "AT&amp;T" and
+// "It&#8217;s" on the card and the reading page (#1147): what's still an
+// entity after the first pass is decoded too. Once more only, and as text
+// all the same, never as markup.
+const ENTITY = /&(?:#\d+|#x[0-9a-fA-F]+|amp|lt|gt|quot|apos);/;
+function titleText(fragment: string): string {
+  const once = textContent(fragment);
+  return ENTITY.test(once) ? decodeEntities(once).replace(/\s+/g, " ").trim() : once;
+}
+
 // Each <script>…</script> and <style>…</style> dropped with what's in it,
 // which is code, not words. One left open drops the rest.
 function dropCode(html: string): string {
@@ -271,8 +282,9 @@ function pictureUrl(raw: string, base: string): string {
 const isImageType = (type: string) => /^image\//i.test(type.trim());
 
 // An XML entry's picture: a Media RSS picture or thumbnail, an image
-// enclosure (RSS's <enclosure>, Atom's <link rel="enclosure">), else the
-// first <img> in its body. "" when it has none.
+// enclosure (RSS's <enclosure>, Atom's <link rel="enclosure">), a podcast
+// episode's own artwork (<itunes:image>, #1147), else the first <img> in
+// its body. "" when it has none.
 function entryImage(body: string, bodyLower: string, isAtom: boolean, link: string, html: string | null): string {
   let found = "";
   const take = (src: string) => {
@@ -290,7 +302,19 @@ function entryImage(body: string, bodyLower: string, isAtom: boolean, link: stri
     eachStartTag(body, bodyLower, "link", (attrs) =>
       attrOf(attrs, "rel") === "enclosure" && isImageType(attrOf(attrs, "type")) ? take(attrOf(attrs, "href")) : undefined
     );
+  if (!found) found = artwork(body, bodyLower, link);
   if (!found && html) found = firstImg(html, link);
+  return found;
+}
+
+// The first <itunes:image href="…"> in a fragment: an episode's artwork,
+// or in a feed's own head the podcast's.
+function artwork(xml: string, lower: string, base: string): string {
+  let found = "";
+  eachStartTag(xml, lower, "itunes:image", (attrs) => {
+    found = pictureUrl(attrOf(attrs, "href"), base);
+    return found !== "";
+  });
   return found;
 }
 
@@ -368,7 +392,7 @@ export function parseFeed(xml: string): Feed {
     const body = xml.slice(open[1], close[0]);
     const bodyLower = lower.slice(open[1], close[0]);
     pos = close[1];
-    const title = textContent(firstTag(body, bodyLower, "title") ?? "");
+    const title = titleText(firstTag(body, bodyLower, "title") ?? "");
     if (!title) continue;
     const url = isAtom
       ? atomLink(body, bodyLower)
@@ -402,9 +426,13 @@ export function parseFeed(xml: string): Feed {
   }
   // The feed's own title: the first <title> that appears before any entry
   // (entries have titles too, so position matters).
-  const title = textContent(
-    firstTag(xml.slice(0, firstEntryIndex), lower.slice(0, firstEntryIndex), "title") ?? ""
-  );
+  const head = xml.slice(0, firstEntryIndex);
+  const headLower = lower.slice(0, firstEntryIndex);
+  const title = titleText(firstTag(head, headLower, "title") ?? "");
+  // A podcast's artwork stands in for an episode with no picture of its
+  // own (#1147), as a podcast app shows it.
+  const show = artwork(head, headLower, "");
+  if (show) for (const item of items) item.image ??= show;
   return { title, items };
 }
 
