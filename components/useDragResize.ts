@@ -98,7 +98,11 @@ export function useDragResize({
     e.preventDefault();
     e.stopPropagation();
     const handle = e.currentTarget;
-    handle.setPointerCapture?.(e.pointerId);
+    // Capture is a nicety: a pointer that isn't active (a synthetic press)
+    // makes it throw, and the drag still works without it.
+    try {
+      handle.setPointerCapture?.(e.pointerId);
+    } catch {}
     const colGap = parseFloat(getComputedStyle(grid).columnGap) || 0;
     const gridRect = grid.getBoundingClientRect();
     // Stride = one column plus one gap, so a full-width drag walks all 24.
