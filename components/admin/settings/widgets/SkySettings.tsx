@@ -17,6 +17,11 @@ const link = "underline underline-offset-2 hover:text-ink-80";
 // Boards & widgets) (#1229). The place and the country are the site's.
 export default function SkySettings({ w, onChange, holidaysOn = true }: InstanceEditorProps<"sky">) {
   const nothing = !w.parts.some((p) => p !== "holidays" || holidaysOn);
+  const country = (
+    <Link href="/admin/general#settings-card-calendar-page" className={link}>
+      Calendar page
+    </Link>
+  );
   return (
     <>
       <TextField label="Card title" placeholder={skyTitle(w.parts)} maxLength={60} value={w.title} onChange={(e) => onChange({ title: e.target.value })} />
@@ -33,23 +38,23 @@ export default function SkySettings({ w, onChange, holidaysOn = true }: Instance
         ))}
       </fieldset>
       <p role="status" className="text-sm text-ink-70 empty:hidden">
-        {w.parts.length === 0 ? "Nothing is on, so the card doesn’t show." : nothing ? "No country is chosen for its holidays, so the card doesn’t show." : ""}
+        {w.parts.length === 0 ? (
+          "Nothing is on, so the card doesn’t show."
+        ) : w.parts.includes("holidays") && !holidaysOn ? (
+          <>
+            {nothing ? "The card doesn’t show until its holidays have a country. " : "The holidays wait for a country. "}
+            Choose one under {country} on General.
+          </>
+        ) : (
+          ""
+        )}
       </p>
-      {w.parts.includes("holidays") && !holidaysOn && (
-        <Hint>
-          The holidays wait for a country: choose one under Calendar page, on General.
-        </Hint>
-      )}
       <Hint>
         The place is the site&apos;s, under{" "}
         <Link href="/admin/general#settings-card-weather" className={link}>
           Weather
         </Link>{" "}
-        on General, with the weather on or off, and the holidays&apos; country is under{" "}
-        <Link href="/admin/general#settings-card-calendar-page" className={link}>
-          Calendar page
-        </Link>{" "}
-        there. All of this is worked out on your server; with the weather on, its forecast says the place&apos;s time zone.
+        on General, with the weather on or off{holidaysOn && <>, and the holidays&apos; country is under {country} there</>}. All of this is worked out on your server; with the weather on, its forecast says the place&apos;s time zone.
       </Hint>
     </>
   );

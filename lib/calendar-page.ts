@@ -475,7 +475,8 @@ export function relativeDay(iso: string, today: string): string {
 export function dayLength(sun: DaySun): string {
   if (sun === "up") return "The sun doesn't set";
   if (sun === "down") return "The sun doesn't rise";
-  const minutes = Math.max(0, Math.round((sun[1] - sun[0]) / 60_000));
+  // Between the two times as they're read, to the minute (#1229).
+  const minutes = Math.max(0, Math.floor(sun[1] / 60_000) - Math.floor(sun[0] / 60_000));
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 

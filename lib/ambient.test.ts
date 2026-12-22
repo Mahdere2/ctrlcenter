@@ -14,6 +14,8 @@ import {
   inPages,
   nextTurn,
   panelColumns,
+  columnEnds,
+  groupColumns,
   panelName,
   panelPages,
   refitWeek,
@@ -234,6 +236,12 @@ describe("what the board's settings say it shows (#847)", () => {
     };
     expect(sky(["sun", "holidays"])).toEqual(["Sun & holidays: Sunrise and sunset, the moon and the next holidays, large, in a panel of their own."]);
     expect(sky(["holidays"])).toEqual(["Holidays: No country is chosen for its holidays, on General."]);
+    // Beside a calendar that shows the holidays, only the rest of it.
+    const both = [newInstance("sky", "sky"), { ...newInstance("calendar", "cal"), url: "https://cal.test/a.ics" }];
+    const rows = [{ id: "sky", type: "sky" as const }, { id: "cal", type: "calendar" as const }];
+    expect(ambientPlan(rows, both, instanceLabels(both), { weather: true, status: [], holidays: true }).shows[0].how).toBe(
+      "Sunrise and sunset and the moon, large, in a panel of their own, with the holidays while the board's calendar has none coming up."
+    );
     expect(sky([])).toEqual(["Sun, moon & holidays: Nothing on it is switched on."]);
   });
 
@@ -574,6 +582,21 @@ describe("how the panels are laid out where there's room for two rows", () => {
     // On its side: over each other they'd be strips.
     expect(panelPages(2, panelColumns(2, 3, 2, 1030, 600, 20), 2)).toEqual([[2]]);
     expect(panelPages(2, panelColumns(2, 3, 2, 1850, 770, 27), 2)).toEqual([[2]]);
+  });
+
+  it("gives a list's two groups columns of their own (#1229)", () => {
+    // The sun and the moon, and three holidays: a column each, or of three
+    // columns, two for the holidays.
+    expect(groupColumns(2, 3, 2)).toEqual([1]);
+    expect(groupColumns(2, 3, 3)).toEqual([1, 2]);
+    expect(groupColumns(2, 3, 4)).toEqual([1, 2, 3]);
+    // Two pages of two: a page each.
+    expect(groupColumns(2, 3, 4, 2)).toEqual([2, 1, 3]);
+    expect(groupColumns(4, 1, 3)).toEqual([2, 1]);
+    expect(columnEnds(3, 1)).toEqual([3]);
+    expect(columnEnds(3, 2)).toEqual([2, 3]);
+    expect(columnEnds(5, 2)).toEqual([3, 5]);
+    expect(columnEnds(2, 3)).toEqual([1, 2]);
   });
 
   it("never takes more pages for a better shape", () => {

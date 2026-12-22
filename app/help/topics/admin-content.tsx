@@ -453,7 +453,9 @@ export function Boards() {
           <li>
             <strong>The rest as panels</strong>: a feed&apos;s headlines,
             large, each with its feed&apos;s name and its age; a card of
-            the Media page&apos;s, its titles large, each with when;{" "}
+            the Media page&apos;s, its titles large, each with when; the
+            sun, the moon and the next holidays, the holidays left to the
+            week and Coming up where a calendar on the board shows them;{" "}
             <strong>Coming up</strong>, the board&apos;s countdowns and its
             calendars past this week, episodes aside; a notes card; and its integration
             tiles, API cards and system stats together as large numbers with

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { settingsSchema } from "./schema/settings";
 import { widgetInstanceSchema } from "./schema";
-import { holidaysAhead, nextMoonWords, skyShown, skyTitle } from "./sky";
+import { holidaysAhead, nextMoonWords, skyShown, skyTitle, skyWhere } from "./sky";
 import { placeZoneOf, readSky } from "./sky-load";
 
 const settings = (over: object = {}) => settingsSchema.parse({ timezone: "UTC", calendarPage: { holidays: "us" }, ...over });
@@ -12,7 +12,7 @@ const NY = "America/New_York";
 describe("readSky", () => {
   it("has the days around today, the moons to come and the holidays ahead", () => {
     const sky = readSky(settings(), NOW, NY);
-    expect(sky).toMatchObject({ place: "Washington, District of Columbia, US", placeZone: NY, southern: false });
+    expect(sky).toMatchObject({ place: "Washington", placeZone: NY, southern: false });
     expect(Object.keys(sky.sun)).toEqual(["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"]);
     const [rise, set] = sky.sun["2026-12-22"] as [number, number];
     // 7:23 AM and 4:50 PM there, to a couple of minutes.
@@ -48,10 +48,10 @@ describe("readSky", () => {
 describe("what a card says", () => {
   const moons = readSky(settings(), NOW, NY).moons;
   it("names the next full or new moon, past the one today is named for", () => {
-    expect(nextMoonWords(moons, "2026-12-21", NY)).toBe("Full moon on Wednesday, December 23");
-    expect(nextMoonWords(moons, "2026-12-22", "UTC")).toBe("Full moon on Thursday, December 24");
+    expect(nextMoonWords(moons, "2026-12-21", NY)).toBe("Full moon on Wed, Dec 23");
+    expect(nextMoonWords(moons, "2026-12-22", "UTC")).toBe("Full moon on Thu, Dec 24");
     expect(nextMoonWords(moons, "2026-12-23", "UTC")).toBe("Full moon tomorrow");
-    expect(nextMoonWords(moons, "2026-12-24", "UTC")).toBe("New moon on Thursday, January 7");
+    expect(nextMoonWords(moons, "2026-12-24", "UTC")).toBe("New moon on Thu, Jan 7");
     expect(nextMoonWords([], "2026-12-24", "UTC")).toBe("");
   });
 
@@ -63,6 +63,32 @@ describe("what a card says", () => {
       ["Martin Luther King Jr. Day", 24],
     ]);
     expect(holidaysAhead(holidays, "2026-12-26")[0].days).toBe(6);
+  });
+
+  it("lists one with a day off in its place once, with both dates", () => {
+    const uk = readSky(settings({ calendarPage: { holidays: "uk" } }), NOW, "Europe/London").holidays;
+    expect(holidaysAhead(uk, "2026-12-22").map((h) => `${h.name}: ${h.when}`)).toEqual(["Christmas Day: Fri, Dec 25", "Boxing Day: Sat, Dec 26 and Mon, Dec 28", "New Year's Day: Fri, Jan 1"]);
+    // Past the day itself, the one in its place stands alone.
+    expect(holidaysAhead(uk, "2026-12-27")[0]).toMatchObject({ name: "Boxing Day (substitute day)", when: "Mon, Dec 28", days: 1 });
+  });
+
+  // The US takes a Saturday's day off the Friday before.
+  it("lists one whose day off comes first once too, by its own name", () => {
+    const us = readSky(settings(), Date.parse("2026-06-25T12:00:00Z"), NY).holidays;
+    expect(holidaysAhead(us, "2026-06-25").map((h) => `${h.name}: ${h.when}`)).toEqual([
+      "Independence Day: Fri, Jul 3 and Sat, Jul 4",
+      "Labor Day: Mon, Sep 7",
+      "Columbus Day: Mon, Oct 12",
+    ]);
+    expect(holidaysAhead(us, "2026-07-04")[0]).toMatchObject({ name: "Independence Day", when: "Sat, Jul 4", days: 0 });
+  });
+
+  it("says whose sun it is, and by whose clock where that isn't the reader's", () => {
+    const chicago = { place: "Chicago", placeZone: "America/Chicago" };
+    expect(skyWhere(chicago, "America/Chicago")).toBe("Chicago");
+    expect(skyWhere(chicago, "Asia/Tokyo")).toBe("Chicago time");
+    expect(skyWhere({ ...chicago, place: "Evanston" }, "Asia/Tokyo")).toBe("Evanston, Chicago time");
+    expect(skyWhere({ place: "Tromsø", placeZone: "Europe/Oslo" }, "Asia/Tokyo", false)).toBe("Tromsø");
   });
 
   it("is headed by what's on it", () => {

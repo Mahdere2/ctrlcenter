@@ -232,6 +232,25 @@ describe("loadAmbient", () => {
     expect(fetchForecast).not.toHaveBeenCalled();
   });
 
+  // A calendar on the board that shows the holidays has them on the week and
+  // in Coming up.
+  it("leaves the holidays to a calendar that shows them, unless the card has nothing else", async () => {
+    stubSources();
+    const us = { ...settings, calendarPage: { ...settings.calendarPage, holidays: "us" as const } };
+    const sky = newInstance("sky", "sky");
+    const parts = async (sources: ("holidays" | "notices")[], own = sky, now = NOW) => {
+      const data = await load([row("sky", "sky"), row("home-cal", "calendar")], { settings: us, instances: [own, { ...home, sources }], now });
+      const panel = data.panels.find((p) => p.kind === "sky");
+      return panel?.kind === "sky" ? [panel.title, ...panel.parts] : null;
+    };
+    expect(await parts([])).toEqual(["Sun, moon & holidays", "sun", "moon", "holidays"]);
+    expect(await parts(["holidays"])).toEqual(["Sun & moon", "sun", "moon"]);
+    expect(await parts(["holidays"], { ...sky, parts: ["holidays"] })).toEqual(["Holidays", "holidays"]);
+    // The calendar looks 30 days ahead, and spring's next is further off: the
+    // wall had no holiday at all for weeks.
+    expect(await parts(["holidays"], sky, new Date("2098-03-15T12:00:00Z"))).toEqual(["Sun, moon & holidays", "sun", "moon", "holidays"]);
+  });
+
   it("leaves out the weather and status when they're off for the site", async () => {
     stubSources();
     const data = await load([row("h", "headerCard")], { settings: { ...settings, weather: { ...settings.weather, enabled: false } }, statusEnabled: false });

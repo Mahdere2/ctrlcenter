@@ -4,13 +4,14 @@ import MoonGlyph from "../calendar/MoonGlyph";
 import SunGlyph from "../calendar/SunGlyph";
 import { useLocalePrefs } from "../PrefsProvider";
 import SectionTitle from "../SectionTitle";
+import { SiteLink } from "../SiteHref";
 import { useMinute } from "../useMinute";
 import DayChip from "./DayChip";
-import { clock, dayLength, formatDay } from "@/lib/calendar-page";
+import { clock, dayLength } from "@/lib/calendar-page";
 import { dayKeyAt } from "@/lib/calendar";
-import { zoneTag, type TimeFormat } from "@/lib/datetime";
+import type { TimeFormat } from "@/lib/datetime";
 import { MOON_PHASES } from "@/lib/moon";
-import { holidaysAhead, nextMoonWords, skyShown, skyTitle, type SkyData } from "@/lib/sky";
+import { holidaysAhead, nextMoonWords, skyShown, skyTitle, skyWhere, type SkyData } from "@/lib/sky";
 import type { SkyPart } from "@/lib/schema";
 
 // A card for the sky and the days (#1229): sunrise, sunset and the day's
@@ -34,16 +35,31 @@ export default function SkyWidget({
   initialNow: string;
   showTitle?: boolean;
 }) {
-  const { timezone, timeFormat } = useLocalePrefs();
+  const { timezone, timeFormat, location } = useLocalePrefs();
   const today = dayKeyAt(useMinute(Date.parse(initialNow)), timezone);
   const shown = skyShown(sky, parts);
+  // The weather beside it can be of a place of the reader's own.
+  const place = sky.place || (location.isDefault ? "" : "The site's location");
   const has = (part: SkyPart) => shown.includes(part);
   const both = has("sun") && has("moon");
   const above = has("sun") || has("moon");
   const holidays = has("holidays") ? holidaysAhead(sky.holidays, today) : [];
   return (
     <section>
-      {showTitle && <SectionTitle>{title.trim() || skyTitle(shown)}</SectionTitle>}
+      {showTitle && (
+        <SectionTitle
+          action={
+            <SiteLink
+              href="/calendar"
+              className="inline-flex shrink-0 items-center text-xs text-ink-45 transition-colors hover:text-ink-80 max-md:min-h-11 max-md:text-sm"
+            >
+              View calendar
+            </SiteLink>
+          }
+        >
+          {title.trim() || skyTitle(shown)}
+        </SectionTitle>
+      )}
       <div className="glass-card @container flex flex-col p-6">
         {/* Fills a card made taller than it needs, in the middle of it. */}
         <div
@@ -53,7 +69,7 @@ export default function SkyWidget({
         >
           {above && (
             <div className={`grid items-center gap-5 ${both ? (holidays.length > 0 ? "@min-[56rem]:col-span-2 @min-[56rem]:grid-cols-2 @min-[56rem]:gap-x-8" : "@min-[34rem]:grid-cols-2 @min-[34rem]:gap-x-8") : ""}`}>
-              {has("sun") && <Sun sky={sky} today={today} timezone={timezone} timeFormat={timeFormat} />}
+              {has("sun") && <Sun sky={{ ...sky, place }} today={today} timezone={timezone} timeFormat={timeFormat} />}
               {has("moon") && <Moon sky={sky} today={today} />}
             </div>
           )}
@@ -64,7 +80,7 @@ export default function SkyWidget({
                 <li key={`${h.date}-${h.name}`} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0 @max-[13rem]:flex-col @max-[13rem]:items-start @max-[13rem]:gap-1">
                   <div className="min-w-0">
                     <p className="text-sm [overflow-wrap:anywhere] text-ink-90">{h.name}</p>
-                    <p className="text-xs text-ink-55">{formatDay(h.date, { weekday: "short", month: "short", day: "numeric" })}</p>
+                    <p className="text-xs text-ink-55">{h.when}</p>
                   </div>
                   <DayChip days={h.days} />
                 </li>
@@ -80,8 +96,7 @@ export default function SkyWidget({
 function Sun({ sky, today, timezone, timeFormat }: { sky: SkyData; today: string; timezone: string; timeFormat: TimeFormat }) {
   const sun = sky.sun[today];
   if (!sun) return null;
-  const zone = zoneTag(sky.placeZone, timezone);
-  const where = [sky.place === zone ? "" : sky.place, zone && `${zone} time`].filter(Boolean).join(", ");
+  const where = skyWhere(sky, timezone, typeof sun !== "string");
   return (
     <div className="flex min-w-0 items-center gap-4 @max-[13rem]:gap-3">
       <SunGlyph className="@max-[11rem]:hidden" />
@@ -121,7 +136,9 @@ function Moon({ sky, today }: { sky: SkyData; today: string }) {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-ink-90">
           {MOON_PHASES[moon[0]]}
-          <span className="font-normal text-ink-60">, {moon[1]}% lit</span>
+          <span className="font-normal text-ink-60">
+            , <span className="whitespace-nowrap">{moon[1]}% lit</span>
+          </span>
         </p>
         {next && <p className="text-xs text-ink-60">{next}</p>}
       </div>

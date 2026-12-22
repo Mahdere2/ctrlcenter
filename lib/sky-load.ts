@@ -48,11 +48,12 @@ export function readSky(settings: Pick<Settings, "weather" | "timezone" | "calen
     return [first, nextMoonPhase(first + 86_400_000, quarter)].map((at) => ({ name, at }));
   });
   return {
-    place: weatherPlace(weather),
+    // "Chicago", of "Chicago, Illinois, US", as the city search names it.
+    place: weatherPlace(weather).split(",")[0].trim(),
     placeZone,
     southern: weather.latitude < 0,
     ...sunAndMoon(from, addDays(today, 2), weather, placeZone),
     moons: moons.sort((a, b) => a.at - b.at),
-    holidays: holidaysBetween(settings.calendarPage.holidays, from, addDays(today, 370)).slice(0, SKY_HOLIDAYS + 3),
+    holidays: holidaysBetween(settings.calendarPage.holidays, from, addDays(today, 370)).slice(0, SKY_HOLIDAYS * 2 + 1),
   };
 }

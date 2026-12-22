@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { newInstance, widgetInstanceUpdateSchema } from "@/lib/schema";
 import SkySettings from "./SkySettings";
@@ -45,10 +45,12 @@ describe("SkySettings", () => {
 
   it("says when the card won't show, and what the holidays wait for", async () => {
     const { user } = setup(false);
+    const said = () => screen.getByText(/^(The card|The holidays|Nothing)/);
     expect(screen.getByText(/The holidays wait for a country/)).toBeTruthy();
     await user.click(screen.getByRole("switch", { name: /Sunrise and sunset/ }));
     await user.click(screen.getByRole("switch", { name: /The moon/ }));
-    expect(screen.getByText("No country is chosen for its holidays, so the card doesn’t show.")).toBeTruthy();
+    expect(said().textContent).toBe("The card doesn’t show until its holidays have a country. Choose one under Calendar page on General.");
+    expect(within(said()).getByRole("link", { name: "Calendar page" }).getAttribute("href")).toBe("/admin/general#settings-card-calendar-page");
     await user.click(screen.getByRole("switch", { name: /Public holidays/ }));
     expect(screen.getByText("Nothing is on, so the card doesn’t show.")).toBeTruthy();
   });

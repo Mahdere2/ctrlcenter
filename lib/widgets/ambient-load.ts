@@ -19,13 +19,13 @@ import { getCalendarAuth, getSiteConfig } from "../config";
 import { WIDGET_LABELS } from "../layout";
 import { readMediaCard, type MediaRow } from "../media";
 import { isMediaCard, mediaCardAudiences, mediaCardShownTo, type MediaCardType } from "../media-access";
-import { RELEASE_WORDS, cardDetail, isRelease, type CalendarEntry } from "../calendar-page";
-import { readCalendarExtras } from "../calendar-page-load";
+import { RELEASE_WORDS, addDays, cardDetail, isRelease, type CalendarEntry } from "../calendar-page";
+import { EXTRAS_AHEAD_DAYS, readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds } from "../feed";
 import { skyShown, skyTitle } from "../sky";
 import { readSky } from "../sky-load";
 import { fetchForecast } from "../weather";
-import { DAY_MS } from "../calendar";
+import { DAY_MS, dayKeyAt } from "../calendar";
 import { isCalendarDate, isValidTimeZone, zoneName } from "../datetime";
 import { appMatches } from "../groups";
 import { globalSingleton } from "../singleton";
@@ -370,7 +370,12 @@ export async function loadAmbient({
       });
     } else if (w.type === "sky") {
       const sky = readSky(settings, t, forecast?.timeZone);
-      const shown = skyShown(sky, w.parts);
+      // Its holidays aren't said twice: a calendar that shows them has them
+      // on the week and in Coming up, while the next is near enough for it.
+      const has = skyShown(sky, w.parts);
+      const today = dayKeyAt(t, sky.placeZone);
+      const said = kinds.includes("holidays") && sky.holidays.some((h) => h.date >= today && h.date <= addDays(today, EXTRAS_AHEAD_DAYS));
+      const shown = said && has.length > 1 ? has.filter((p) => p !== "holidays") : has;
       if (shown.length > 0) panels.push({ kind: "sky", id: w.id, title: w.title.trim() || skyTitle(shown), parts: shown, sky });
     } else if (w.type === "notes") {
       if (w.content.trim() !== "") panels.push({ kind: "note", id: w.id, title: w.title.trim(), content: w.content });

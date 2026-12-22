@@ -70,7 +70,9 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           zone. The holidays are those
           of the country chosen under Calendar page, on the same page; with
           none chosen, the card has only the sun and the moon. A
-          kiosk&apos;s <strong>Ambient view</strong> has it as a panel.
+          kiosk&apos;s <strong>Ambient view</strong> has it as a panel, and
+          leaves the holidays to a calendar on the board while that has one
+          coming up.
         </P>
       </>
     ),

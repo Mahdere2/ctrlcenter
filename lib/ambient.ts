@@ -191,6 +191,13 @@ export function ambientPlan(
       return (w.type === "integration" ? integrations[w.integration] : undefined) ?? labels[r.id] ?? r.type;
     })
   );
+  // A calendar that shows the holidays has them on the week and in Coming up.
+  const holidaysSaid =
+    site.holidays !== false &&
+    listed.some((r) => {
+      const w = byId.get(r.id)!;
+      return w.type === "calendar" && w.url.trim() !== "" && w.sources.includes("holidays");
+    });
   for (const [i, r] of listed.entries()) {
     const w = byId.get(r.id)!;
     const label = names[i];
@@ -213,6 +220,8 @@ export function ambientPlan(
       // Its clock is always drawn; the rest follows what's on for the site.
       const beside = [site.weather ? "the weather" : null, site.status.length > 0 ? "status as a ring" : null].filter(Boolean).join(" and ");
       plan.shows.push({ id: r.id, label, how: beside ? `The clock, large, with ${beside} beside it.` : "The clock and the date, large." });
+    } else if (w.type === "sky" && w.parts.includes("holidays") && w.parts.length > 1 && holidaysSaid) {
+      plan.shows.push({ id: r.id, label, how: "Sunrise and sunset and the moon, large, in a panel of their own, with the holidays while the board's calendar has none coming up." });
     } else plan.shows.push({ id: r.id, label, how: form.draws });
   }
   plan.clockUnsaid = !plan.shows.some((s) => ["clock", "headerCard"].includes(byId.get(s.id)!.type));
@@ -774,6 +783,24 @@ export function panelColumns(count: number, columns: number, rows: number, width
     }
   }
   return best;
+}
+
+// Where `count` items end each of `columns` columns, shared evenly, the
+// first the fuller: 5 over 2 is [3, 5].
+export function columnEnds(count: number, columns: number): number[] {
+  const over = Math.min(count, columns);
+  return Array.from({ length: over }, (_, i) => Math.floor(count / over) * (i + 1) + Math.min(i + 1, count % over));
+}
+
+// How many of a list's columns the first of its two groups could have, the
+// best first: at least one for each, and the ones that leave the fullest
+// column the least full. On a tie, the second group starts a page (of
+// `onPage` columns), or else the first has the fewer.
+export function groupColumns(first: number, second: number, columns: number, onPage = columns): number[] {
+  const fullest = (n: number) => Math.max(Math.ceil(first / n), Math.ceil(second / (columns - n)));
+  return Array.from({ length: Math.max(0, columns - 1) }, (_, i) => i + 1).sort(
+    (a, b) => fullest(a) - fullest(b) || Number(a % onPage > 0) - Number(b % onPage > 0) || a - b
+  );
 }
 
 // The panels themselves in those pages and rows, in order.

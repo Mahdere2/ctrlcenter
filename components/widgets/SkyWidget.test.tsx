@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import SkyWidget from "./SkyWidget";
 import type { SkyData } from "@/lib/sky";
 
-const prefs = vi.hoisted(() => ({ timezone: "America/New_York" }));
+const prefs = vi.hoisted(() => ({ timezone: "America/New_York", location: { isDefault: true } }));
 vi.mock("../PrefsProvider", () => ({ useLocalePrefs: () => prefs }));
+vi.mock("../SiteHref", () => ({ SiteLink: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 
 const NOW = Date.parse("2026-12-22T19:30:00Z");
 const day = (iso: string): [number, number] => [Date.parse(`${iso}T12:23:00Z`), Date.parse(`${iso}T21:50:00Z`)];
 const SKY: SkyData = {
-  place: "Washington, DC",
+  place: "Washington",
   placeZone: "America/New_York",
   southern: false,
   sun: { "2026-12-22": day("2026-12-22"), "2026-12-23": day("2026-12-23") },
@@ -31,6 +33,7 @@ const show = (over: Partial<Parameters<typeof SkyWidget>[0]> = {}) =>
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   prefs.timezone = "America/New_York";
+  prefs.location = { isDefault: true };
 });
 afterEach(() => {
   cleanup();
@@ -44,7 +47,8 @@ describe("SkyWidget", () => {
     expect(screen.getByText("Sunrise").nextSibling?.textContent).toBe("7:23 AM");
     expect(screen.getByText("Sunset").nextSibling?.textContent).toBe("4:50 PM");
     expect(screen.getByText("9 h 27 min of daylight")).toBeTruthy();
-    expect(screen.getByText("Washington, DC")).toBeTruthy();
+    expect(screen.getByText("Washington")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View calendar" }).getAttribute("href")).toBe("/calendar");
     expect(screen.getByText(/^Waxing gibbous/).textContent).toBe("Waxing gibbous, 97% lit");
     expect(screen.getByText("Full moon tomorrow")).toBeTruthy();
     const rows = within(screen.getByRole("list", { name: "Public holidays" })).getAllByRole("listitem");
@@ -56,10 +60,23 @@ describe("SkyWidget", () => {
     show();
     // Already tomorrow there: the full moon's own day, so the next is the new one.
     expect(screen.getByText(/^Full moon/).textContent).toBe("Full moon, 100% lit");
-    expect(screen.getByText("New moon on Thursday, January 7")).toBeTruthy();
+    expect(screen.getByText("New moon on Thu, Jan 7")).toBeTruthy();
     expect(screen.getByText("Sunrise").nextSibling?.textContent).toBe("7:23 AM");
-    expect(screen.getByText("Washington, DC, New York time")).toBeTruthy();
+    expect(screen.getByText("Washington, New York time")).toBeTruthy();
     expect(screen.getByText("in 2 days")).toBeTruthy();
+  });
+
+  // The weather above it said Berlin, and these times nothing.
+  it("says it's the site's location to someone with their own, where that has no name", () => {
+    show({ sky: { ...SKY, place: "" } });
+    expect(screen.queryByText(/location/)).toBeNull();
+    cleanup();
+    prefs.location = { isDefault: false };
+    show({ sky: { ...SKY, place: "" } });
+    expect(screen.getByText("The site's location")).toBeTruthy();
+    cleanup();
+    show();
+    expect(screen.getByText("Washington")).toBeTruthy();
   });
 
   it("has only what it's set to, under a heading that says so, or its own", () => {

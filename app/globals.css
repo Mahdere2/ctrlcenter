@@ -1882,9 +1882,23 @@ html[data-kiosk] .skip-link:focus {
     .ambient-panel {
       container-type: size;
     }
+    /* Two columns for a list of two groups, on a panel wide enough, and no
+       taller than it's wide. */
+    .ambient-panel-body {
+      --amb-halves: 1;
+    }
+    @container (min-width: 45rem) and (min-aspect-ratio: 1) {
+      .ambient-panel-body {
+        --amb-halves: 2;
+      }
+    }
     .ambient-panel-body {
       --amb-text-most: clamp(var(--amb-text) * 1.3, 8cqw, var(--amb-text) * 2.4);
       font-size: clamp(var(--amb-text), min(8.5cqh, 5cqw), var(--amb-text-most));
+    }
+    /* No larger than keeps "7:16 AM to 4:23 PM" and its glyph on a line. */
+    .ambient-panel-body[data-whole] {
+      --amb-text-most: max(var(--amb-text), min(94cqw / var(--amb-whole) / 15.4, var(--amb-text) * 2.4));
     }
     .ambient-panel-body[data-prose] {
       --amb-text-most: clamp(var(--amb-text) * 1.3, 8cqw, var(--amb-text) * 3.2);

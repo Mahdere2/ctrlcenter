@@ -342,6 +342,7 @@ describe("what the device remembers (#839)", () => {
 describe("the sun's day (#839)", () => {
   it("says how long it's up, or that it doesn't set or rise", () => {
     expect(dayLength([at("2026-12-17T13:14Z"), at("2026-12-17T22:39Z")])).toBe("9 h 25 min");
+    expect(dayLength([at("2026-12-22T13:16:05Z"), at("2026-12-22T22:23:55Z")])).toBe("9 h 7 min");
     expect(dayLength("up")).toBe("The sun doesn't set");
     expect(dayLength("down")).toBe("The sun doesn't rise");
   });
