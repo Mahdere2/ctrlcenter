@@ -814,6 +814,17 @@ export function feedTargets(urls: readonly string[]): string[] {
     .slice(0, MAX_FEED_URLS);
 }
 
+// The title a card of these feeds is headed with when it has none of its
+// own, from what was last read of them; "" before anything was. Fetches
+// nothing.
+export function knownFeedTitle(urls: readonly string[]): string {
+  for (const target of feedTargets(urls)) {
+    const read = feeds.peek(target);
+    if (read) return read.value.feed.title.trim();
+  }
+  return "";
+}
+
 export async function fetchFeeds(
   urls: string[],
   count: number,

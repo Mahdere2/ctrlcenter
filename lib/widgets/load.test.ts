@@ -110,6 +110,14 @@ describe("loadHomeData: API widgets", () => {
   });
 });
 
+describe("loadHomeData: what each card is called (#1220)", () => {
+  it("is what it's headed for the people looking, and its type in the editor", async () => {
+    const { data } = await load(false);
+    expect(data.names).toMatchObject({ nas: "NAS", cal: "Upcoming", news: "News", stats: "Server" });
+    expect(data.labels.cal).toBe("Calendar");
+  });
+});
+
 describe("loadHomeData: what a visitor's page carries (#380)", () => {
   it("renders the calendar, feed and stats from the stored settings, and sends none of them", async () => {
     const { data } = await load(false);
