@@ -96,7 +96,7 @@ export const WIDGET_DEFS = [
     hidden: false,
     titled: true,
     sized: true,
-    empty: "No calendar URL yet — add it in this calendar's settings (Admin → Boards & widgets) — or no upcoming events.",
+    empty: "No calendar address yet (add it in its settings), or nothing coming up.",
   },
   // Ship dormant (hidden) so upgrades don't surprise existing dashboards; the
   // admin shows them from the layout editor or Admin → Boards & widgets.
@@ -108,7 +108,7 @@ export const WIDGET_DEFS = [
     hidden: true,
     titled: true,
     sized: true,
-    empty: "The note is empty — write it in its settings (Admin → Boards & widgets).",
+    empty: "The note is empty: write it in its settings.",
   },
   {
     id: "feed",
@@ -118,7 +118,7 @@ export const WIDGET_DEFS = [
     hidden: true,
     titled: true,
     sized: true,
-    empty: "No feed URLs yet — add them in this card's settings (Admin → Boards & widgets).",
+    empty: "No feed addresses yet: add them in its settings.",
   },
   {
     id: "countdown",
@@ -128,7 +128,7 @@ export const WIDGET_DEFS = [
     hidden: true,
     titled: true,
     sized: true,
-    empty: "No dates yet — add them in its settings (Admin → Boards & widgets).",
+    empty: "No dates yet: add them in its settings.",
   },
   {
     id: "worldClocks",
@@ -138,7 +138,7 @@ export const WIDGET_DEFS = [
     hidden: true,
     titled: true,
     sized: true,
-    empty: "No time zones yet — add them in its settings (Admin → Boards & widgets).",
+    empty: "No time zones yet: add them in its settings.",
   },
   {
     id: "systemStats",

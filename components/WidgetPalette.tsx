@@ -110,7 +110,8 @@ export default function WidgetPalette({
           >
             <p className="px-1 pb-2 text-xs text-ink-60">
               It goes after the selected card (or at the end), and its settings
-              open beside the page.
+              open beside the page. One with nothing in it yet, such as a new
+              note, waits under Not on the live page until it has.
             </p>
             <ul className="grid gap-1.5 sm:grid-cols-2">
               {WIDGET_DEFS.map((d) => (
