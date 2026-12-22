@@ -198,6 +198,13 @@ export function Favorites() {
           <strong>Back to the site&apos;s layout</strong> shows it all
           again. What you hide goes with your account to every device.
         </P>
+        <P>
+          Customize doesn&apos;t move or resize cards. For a board arranged
+          your own way, make <strong>My board</strong> on My account →{" "}
+          <strong>Your dashboard</strong>, where you can also put your
+          favorites in order. <strong>Edit this dashboard</strong>, in an
+          admin&apos;s menu, changes the board for everyone.
+        </P>
       </Part>
       <Part title="Your start board">
         <P>

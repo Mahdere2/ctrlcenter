@@ -24,6 +24,7 @@ here.
 - **My board names an integration's card after it**: "Plex" in the list of cards to add, not "Integration 2" (#1220).
 - **Undo and Redo in the board editor say what they did** ("Undid: Media at position 6 of 13"), and the focus stays on the bar when one runs out (#1209).
 - **The board editor's bar is one key away**: its first Tab stop skips to Add widget, past every card (#1213).
+- **Customize says where cards are moved**: signed in, its bar points to My board for moving and resizing cards, and the welcome and the Help say favorites are put in order on My account (#1218).
 
 ## [3.8.0] - 2026-12-20
 

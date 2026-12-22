@@ -282,3 +282,26 @@ describe("Dashboard's editor, by keyboard", () => {
     expect(document.activeElement?.textContent).toBe("Add widget");
   });
 });
+
+// #1218: a member on a phone looked in Customize for a way to move a card.
+describe("Customize's banner, signed in", () => {
+  it("points to My board for moving and resizing cards", async () => {
+    const user = userEvent.setup();
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME} account={{ id: "sam", name: "Sam" }}>
+        <EditModeProvider isAdmin={false}>
+          <CustomizeProvider>
+            <Menu />
+            <main>
+              <Dashboard boardId="home" isHome widgets={[{ id: "notes-1", type: "notes", span: 24, hidden: false }]} data={DATA} />
+            </main>
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    await choose(user, "Customize");
+    const banner = screen.getByRole("status");
+    expect(banner.textContent).toContain("To move or resize cards, make My board on My account.");
+    expect(within(banner).getByRole("link", { name: "My board" }).getAttribute("href")).toBe("/account?section=dashboard");
+  });
+});

@@ -1,7 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useMyDashboard } from "./PrefsProvider";
+import { accountHref } from "@/lib/account-page";
 import { appMatches } from "@/lib/groups";
 import type { AppItem } from "@/lib/schema";
 import type { InstanceOf } from "@/lib/schema/instances";
@@ -78,6 +80,17 @@ export function CustomizeBanner({ cards = false }: { cards?: boolean }) {
             : cards
               ? "Pin an app with its star, or hide an app, a group or any other card from your dashboard. Only you see this."
               : "Pin an app with its star, or hide it, or a whole group, from your dashboard. Only you see this."}
+          {/* Customize hides and pins; arranging cards your own way is My
+              board's (#1218: a member on a phone looked here for it). */}
+          {canHide && (
+            <>
+              {" "}To move or resize cards, make{" "}
+              <Link href={accountHref({}, "dashboard")} className="underline underline-offset-2 hover:text-ink-90">
+                My board
+              </Link>{" "}
+              on My account.
+            </>
+          )}
         </span>
       </span>
       <button type="button" onClick={() => set(false)} className="btn-accent min-h-11 shrink-0 rounded-[10px] px-4 font-bold">
