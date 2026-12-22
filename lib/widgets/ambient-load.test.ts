@@ -216,6 +216,22 @@ describe("loadAmbient", () => {
     expect(alone.eventsUnsure).toBeUndefined();
   });
 
+  // #1224: with Sonarr down, the week may hold more than is known.
+  it("doesn't call a quiet week quiet while what a calendar shows beside its own can't be read", async () => {
+    const config = await import("@/lib/config");
+    const before = await config.readConfigInternal();
+    await config.replaceIntegrations([integrationSchema.parse({ id: "tv", type: "sonarr", url: "http://sonarr.week.test:8989", apiKey: "k" })]);
+    await config.updateSettings({ media: { enabled: true, who: "everyone", integrations: ["tv"] } });
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => (String(input).startsWith(HOME_URL) ? new Response(ics()) : new Response("", { status: 500 }))));
+    try {
+      const data = await load([row("home-cal", "calendar")], { instances: [{ ...home, url: `${HOME_URL}?quiet`, sources: ["episodes"] }] });
+      expect(data).toMatchObject({ events: [], eventsUnsure: true, troubles: ["Can't read the episodes coming"] });
+    } finally {
+      await config.replaceIntegrations(before.integrations);
+      await config.updateSettings({ media: before.settings.media });
+    }
+  });
+
   // #1224: the calendar page's announcements, for a visitor, on the week.
   it("has what a calendar shows beside its own on the week, and none for one that shows nothing", async () => {
     stubSources();
@@ -230,8 +246,8 @@ describe("loadAmbient", () => {
     try {
       const data = await load([row("home-cal", "calendar")]);
       expect(data.events).toEqual([
-        // On until it's taken down: all of today.
-        { summary: "Slow uploads", start: Date.parse("2098-12-31T00:00:00Z"), allDay: true },
+        // On until it's taken down, so on today wherever the tablet is.
+        { summary: "Slow uploads", start: Date.parse("2098-12-01T09:00:00Z"), allDay: false, untilRemoved: true },
         { summary: "Router swap", start: Date.parse("2099-01-01T09:00:00Z"), allDay: false, end: Date.parse("2099-01-01T10:00:00Z") },
         { summary: "Dinner", start: Date.parse("2099-01-01T18:00:00Z"), allDay: false },
         { summary: "Shared", start: Date.parse("2099-01-02T18:00:00Z"), allDay: false },

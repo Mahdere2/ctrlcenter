@@ -309,6 +309,18 @@ describe("ambientWeek", () => {
     expect(days[1].events).toEqual([]);
   });
 
+  // #1224: it was the site's today, over by a tablet's further east.
+  it("has an announcement that's on until it's taken down on today alone, wherever the tablet is", () => {
+    const undated = { summary: "Slow uploads", start: Date.parse("2026-12-05T00:00:00Z"), allDay: true, untilRemoved: true };
+    const since = { summary: "Water off", start: Date.parse("2026-11-20T09:00:00Z"), allDay: false, untilRemoved: true };
+    const ahead = { summary: "Moving host", start: Date.parse("2026-12-08T16:00:00Z"), allDay: false, untilRemoved: true };
+    for (const zone of [TZ, "Pacific/Auckland", "Pacific/Honolulu"]) {
+      const days = ambientWeek([undated, since, ahead], NOW, zone);
+      expect(days[0].events).toEqual([{ summary: "Water off", time: "" }, { summary: "Slow uploads", time: "" }]);
+      expect(days.slice(1).flatMap((d) => d.events).map((e) => e.summary)).toEqual(["Moving host"]);
+    }
+  });
+
   it("counts days by the calendar across a change of clocks", () => {
     // Saturday, March 13, 2027, 11:30 PM in Chicago; the clocks go forward
     // that night.
@@ -358,6 +370,14 @@ describe("ambientComingUp", () => {
   it("has a countdown its calendar shows as well once", () => {
     const events = [allDay("2026-12-12", "2026-12-13", "Domain renewal"), allDay("2026-12-12", "2026-12-13", "Party")];
     expect(ambientComingUp(events, countdowns, NOW, TZ).map((c) => c.label)).toEqual(["Recycling", "Domain renewal", "Party"]);
+  });
+
+  // A Sonarr's month of episodes, say: a trip further off was gone.
+  it("keeps every countdown, however much the calendar holds", () => {
+    const busy = Array.from({ length: AMBIENT_COMING_UP + 10 }, (_, i) => at(new Date(Date.UTC(2026, 11, 13, i)).toISOString(), `Event ${i}`));
+    const list = ambientComingUp(busy, [...countdowns, { label: "Trip to Rome", date: "2027-01-20" }], NOW, TZ);
+    expect(list).toHaveLength(AMBIENT_COMING_UP);
+    expect(list.at(-1)?.label).toBe("Trip to Rome");
   });
 
   it("is the countdowns alone on a board with no calendar, a few at most", () => {

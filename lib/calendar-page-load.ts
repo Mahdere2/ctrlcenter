@@ -152,7 +152,7 @@ function holidayRows(settings: SiteConfig["settings"], from: string, to: string)
 }
 
 // Announcements and maintenance, by their windows. One with no start that's
-// up now is on today, as it's on every page's banner or the status page
+// up now is on today, the reader's, as it's on every page's banner or the status page
 // until it's taken down. One with a start and no end (or an end before
 // it) is on from its start until it's taken down, as the status page has
 // it, unless that page counts it over: a maintenance window holding apps
@@ -170,7 +170,7 @@ function noticeRows(settings: SiteConfig["settings"], now: number, today: string
       // One on until it's taken down is on today, however long ago it began.
       if (untilRemoved ? start <= toMs : inRange(start, end)) notices.push({ ...text, start, ...(end === undefined ? {} : { end }), allDay: false, ...(untilRemoved ? { untilRemoved } : {}) });
     } else if (announcementState(a, now) === "active") {
-      notices.push({ ...text, start: utc(today), allDay: true });
+      notices.push({ ...text, start: utc(today), allDay: true, untilRemoved: true });
     }
   }
   return notices;

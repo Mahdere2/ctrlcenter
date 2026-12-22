@@ -19,16 +19,17 @@ import { getCalendarAuth, getSiteConfig } from "../config";
 import { WIDGET_LABELS } from "../layout";
 import { readMediaCard, type MediaRow } from "../media";
 import { isMediaCard, mediaCardAudiences, mediaCardShownTo, type MediaCardType } from "../media-access";
-import { dayBounds, entrySpan, type CalendarEntry } from "../calendar-page";
+import type { CalendarEntry } from "../calendar-page";
 import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds } from "../feed";
 import { fetchForecast } from "../weather";
-import { DAY_MS, dayKeyAt, type CalendarEvent } from "../calendar";
+import { DAY_MS } from "../calendar";
 import { isCalendarDate, isValidTimeZone, zoneName } from "../datetime";
 import { appMatches } from "../groups";
 import { globalSingleton } from "../singleton";
 import {
   AMBIENT_CLOCKS,
+  AMBIENT_DAYS,
   COMING_UP_ID,
   NUMBERS_ID,
   ambientParts,
@@ -38,6 +39,7 @@ import {
   type AmbientCountdown,
   type AmbientData,
   type AmbientParts,
+  type WeekEvent,
   type AmbientNumber,
   type AmbientPanel,
 } from "../ambient";
@@ -140,15 +142,12 @@ async function readMedia(types: readonly MediaCardType[], deadlineMs: number): P
 }
 
 // What a calendar's card shows beside its calendar (#1224) as an event of
-// the week's. An announcement that's on until it's taken down is on today,
-// from when it began or, since an earlier day, all of it.
-function weekEvent(e: CalendarEntry, now: number, zone: string): CalendarEvent {
-  const event = { summary: e.title, start: e.start, allDay: e.allDay, ...(e.end === undefined ? {} : { end: e.end }) };
-  if (!e.untilRemoved || e.start > now) return event;
-  const today = dayKeyAt(now, zone);
-  if (entrySpan(e, zone)[0] < today) return { summary: e.title, start: Date.parse(`${today}T00:00:00Z`), allDay: true };
-  return { ...event, end: dayBounds(today, zone)[1] };
-}
+// the week's. Episodes are the week's alone: past it, a busy Sonarr's would
+// be most of Coming up.
+const weekEvents = (entries: readonly CalendarEntry[], now: number): WeekEvent[] =>
+  entries
+    .filter((e) => e.source !== "episodes" || e.start < now + AMBIENT_DAYS * DAY_MS)
+    .map((e) => ({ summary: e.title, start: e.start, allDay: e.allDay, ...(e.end === undefined ? {} : { end: e.end }), ...(e.untilRemoved ? { untilRemoved: true } : {}) }));
 // What it says of a Sonarr or a Radarr it can't read.
 const EXTRA_WORDS: Record<string, string> = { episodes: "the episodes coming", movies: "the films coming" };
 
@@ -269,15 +268,13 @@ export async function loadAmbient({
   // One that hasn't answered yet is neither read nor unreadable.
   const read = lists.flatMap((l) => (l?.value ? [l.value] : []));
   const seen = new Set<string>();
-  const events: CalendarEvent[] = [];
-  const zone = isValidTimeZone(settings.timezone) ? settings.timezone : "UTC";
-  const beside = extras.entries.map((e) => weekEvent(e, t, zone));
-  for (const e of [...read.flat(), ...beside].sort((a, b) => a.start - b.start)) {
+  const events: WeekEvent[] = [];
+  for (const e of [...(read.flat() as WeekEvent[]), ...weekEvents(extras.entries, t)].sort((a, b) => a.start - b.start)) {
     const key = `${e.start}|${e.allDay}|${e.summary}`;
     if (seen.has(key)) continue;
     seen.add(key);
     // What the view draws of it, and nothing else it came with.
-    events.push({ summary: e.summary, start: e.start, allDay: e.allDay, ...(e.end === undefined ? {} : { end: e.end }) });
+    events.push({ summary: e.summary, start: e.start, allDay: e.allDay, ...(e.end === undefined ? {} : { end: e.end }), ...(e.untilRemoved ? { untilRemoved: true } : {}) });
     if (events.length >= MAX_EVENTS) break;
   }
   const troubles: string[] = [];
@@ -391,7 +388,7 @@ export async function loadAmbient({
       : null,
     status: parts.status && statusEnabled,
     events: read.length > 0 || events.length > 0 ? events : null,
-    ...((read.length > 0 || events.length > 0) && read.length < lists.length ? { eventsUnsure: true } : {}),
+    ...((read.length > 0 || events.length > 0) && (read.length < lists.length || extras.sources.some((s) => s.unread || s.late)) ? { eventsUnsure: true } : {}),
     // One that has never answered is still being read.
     ...(reading ? { eventsPending: true, eventsReading: reading } : {}),
     // Once each: two untitled feeds that fail both say "Can't read the news".

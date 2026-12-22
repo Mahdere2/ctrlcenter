@@ -189,6 +189,9 @@ describe("loadHomeData: what a calendar's card shows beside its calendar (#1224)
     expect((await draw({}, swap(20)))?.entries).toHaveLength(1);
     // Over an hour ago: read for a zone behind, and nothing to show here.
     expect(await draw({ hideWhenEmpty: true }, swap(-0.1))).toBeNull();
+    // A month shows its past days, but none of them holds it open.
+    expect(await draw({ hideWhenEmpty: true, homeView: "month" }, swap(-20))).toBeNull();
+    expect((await draw({ homeView: "month" }, swap(-20)))?.entries).toHaveLength(1);
   });
 });
 

@@ -26,7 +26,7 @@ export default function AgendaList({
 }) {
   const { timezone } = useLocalePrefs();
   const by = new Map(sources.map((s) => [s.id, s]));
-  const rows = agendaRows(entries, now, timezone).slice(0, count);
+  const rows = agendaRows(entries, now, timezone, (all) => all.slice(0, count));
   if (rows.length === 0) return <NothingUpcoming quiet={quiet} />;
   return (
     <ul className="flex flex-col gap-3">

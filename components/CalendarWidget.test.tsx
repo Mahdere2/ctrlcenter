@@ -79,6 +79,12 @@ describe("the card's week", () => {
     within(friday).getByText("Public holiday, United States");
   });
 
+  it("says where something is", () => {
+    render(<CalendarWeek entries={[timed("a", "Dentist", "2026-12-23T15:00:00Z", { where: "High Street" }), { ...holiday, detail: undefined, where: "Town hall" }]} sources={[own]} now={NOW} count={5} />);
+    screen.getByText(/ · High Street$/);
+    screen.getByText("Town hall");
+  });
+
   it("lists what's next after the week where the week holds fewer than the card lists", () => {
     const entries = [timed("a", "Dentist", "2026-12-23T15:00:00Z"), timed("b", "Skating", "2027-01-03T15:00:00Z"), timed("c", "Term starts", "2027-01-05T08:00:00Z")];
     const { rerender } = render(<CalendarWeek entries={entries} sources={[own]} now={NOW} count={2} />);

@@ -21,9 +21,11 @@ export default function CalendarWeek({ entries, sources, now, count, quiet = tru
   // Gone once it's over, as from the list.
   const ahead = entries.filter((e) => !entryOver(e, now, timezone));
   const byDay = entriesByDay(ahead, sources, timezone, today, last, now);
-  const rows = agendaRows(ahead, now, timezone);
-  const later = rows.filter((r) => r.iso > last).slice(0, Math.max(0, count - rows.filter((r) => r.iso <= last).length));
-  if (rows.length === 0) return <NothingUpcoming quiet={quiet} />;
+  const later = agendaRows(ahead, now, timezone, (rows) => {
+    const after = rows.filter((r) => r.iso > last);
+    return after.slice(0, Math.max(0, count - (rows.length - after.length)));
+  });
+  if (ahead.length === 0) return <NothingUpcoming quiet={quiet} />;
   return (
     <div className="flex flex-col gap-5">
       <ol className="grid grid-cols-7 divide-x divide-fg/10">
@@ -49,8 +51,8 @@ export default function CalendarWeek({ entries, sources, now, count, quiet = tru
                           {e.title}
                         </p>
                         <p className="line-clamp-2 text-xs text-ink-55" suppressHydrationWarning>
-                          {/* What takes the day says what it is, in place of a time. */}
-                          {e.allDay ? (e.detail ?? "All day") : [entryTimeOn(e, day, timezone), e.detail].filter(Boolean).join(" · ")}
+                          {/* What takes the day says what or where it is, in place of a time. */}
+                          {[e.allDay ? null : entryTimeOn(e, day, timezone), e.detail, e.where].filter(Boolean).join(" · ") || "All day"}
                         </p>
                       </div>
                     </li>

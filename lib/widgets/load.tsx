@@ -200,10 +200,11 @@ const LOADERS: Loader[] = [
           }
           // Rendered only when the widget will actually show (CalendarWidget's
           // own guards), so its layout cell isn't left empty when it won't.
-          // What's beside its own counts within the week: a holiday a month
-          // off would never let it hide. One that's over counts for nothing.
+          // What's beside its own counts within the week, and not once it's
+          // over: a holiday a month off, or a month ago in a month's view,
+          // would never let it hide.
           const zone = isValidTimeZone(ctx.settings.timezone) ? ctx.settings.timezone : "UTC";
-          const counts = (e: CalendarEntry) => (e.source === CARD_SOURCE.id || e.start < t + 7 * DAY) && (month || !entryOver(e, t, zone));
+          const counts = (e: CalendarEntry) => e.source === CARD_SOURCE.id || (e.start < t + 7 * DAY && !entryOver(e, t, zone));
           if (cal.hideWhenEmpty && !answer.value.entries.some(counts)) return;
           nodes[cal.id] = card(answer.value);
         })

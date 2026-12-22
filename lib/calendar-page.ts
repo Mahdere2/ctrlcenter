@@ -212,12 +212,17 @@ export function dayBounds(iso: string, timeZone: string): [number, number] {
 // apart. An all-day entry keeps its own dates wherever it's read; a timed
 // one is on each day it touches there, so one that runs past midnight is on
 // both. An announcement on until it's taken down lasts, as far as anyone
-// knows, to the reader's today at `now`, when that's given.
+// knows, to the reader's today at `now`, when that's given; one with no
+// start either (all day) is on that day alone, whatever the site's was.
 export function entrySpan(
   e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">,
   timeZone: string,
   now?: number
 ): [first: string, last: string] {
+  if (e.allDay && e.untilRemoved && now !== undefined) {
+    const today = dayKeyAt(now, timeZone);
+    return [today, today];
+  }
   const first = e.allDay ? isoOf(e.start) : dayKeyAt(e.start, timeZone);
   let last = first;
   if (e.end !== undefined && e.end > e.start) {
@@ -296,20 +301,30 @@ export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "u
 // The entries not over yet, soonest first, each with the day it's next on as
 // a list says it ("Today", "Tomorrow", "Wed, Jul 1") and its time there: one
 // under way since an earlier day is on today's, what lasts all day leading.
-export function agendaRows(entries: readonly CalendarEntry[], now: number, timeZone: string): { entry: CalendarEntry; iso: string; day: string; time: string }[] {
+// `pick` takes those a card shows, so a busy calendar's rest aren't put in
+// words for nothing.
+type Upcoming = { entry: CalendarEntry; iso: string };
+export function agendaRows(
+  entries: readonly CalendarEntry[],
+  now: number,
+  timeZone: string,
+  pick: (rows: Upcoming[]) => Upcoming[] = (rows) => rows
+): (Upcoming & { day: string; time: string })[] {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
   const today = dayKeyAt(now, zone);
-  return entries
+  const ahead = entries
     .filter((e) => !entryOver(e, now, zone))
     .map((entry) => {
       const [first] = entrySpan(entry, zone, now);
       const iso = first < today ? today : first;
-      const apart = daysApart(today, iso);
-      const day = apart === 0 ? "Today" : apart === 1 ? "Tomorrow" : formatDay(iso, { weekday: "short", month: "short", day: "numeric" });
-      return { entry, iso, day, time: entryTimeOn(entry, iso, zone), whole: entry.allDay || first < iso };
+      return { entry, iso, whole: entry.allDay || first < iso };
     })
-    .sort((a, b) => a.iso.localeCompare(b.iso) || Number(b.whole) - Number(a.whole) || (a.whole ? 0 : a.entry.start - b.entry.start))
-    .map(({ entry, iso, day, time }) => ({ entry, iso, day, time }));
+    .sort((a, b) => a.iso.localeCompare(b.iso) || Number(b.whole) - Number(a.whole) || (a.whole ? 0 : a.entry.start - b.entry.start));
+  return pick(ahead.map(({ entry, iso }) => ({ entry, iso }))).map(({ entry, iso }) => {
+    const apart = daysApart(today, iso);
+    const day = apart === 0 ? "Today" : apart === 1 ? "Tomorrow" : formatDay(iso, { weekday: "short", month: "short", day: "numeric" });
+    return { entry, iso, day, time: entryTimeOn(entry, iso, zone) };
+  });
 }
 
 // Which of today's entries the page's header lists, `count` at most and in

@@ -454,7 +454,7 @@ export function Boards() {
             large, each with its feed&apos;s name and its age; a card of
             the Media page&apos;s, its titles large, each with when;{" "}
             <strong>Coming up</strong>, the board&apos;s countdowns and its
-            calendars past this week; a notes card; and its integration
+            calendars past this week, episodes aside; a notes card; and its integration
             tiles, API cards and system stats together as large numbers with
             their names, under <strong>At a glance</strong>. One panel
             fills the width, and two or three share it. A panel&apos;s text
