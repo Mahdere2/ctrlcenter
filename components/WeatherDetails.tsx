@@ -1,32 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useLocalePrefs, useLookPrefs } from "./PrefsProvider";
+import { useEffect, useState, type ReactNode } from "react";
+import { useLookPrefs } from "./PrefsProvider";
 import { useEdgeFade } from "./useEdgeFade";
-import { usePolling } from "./usePolling";
+import { usePageForecast } from "./useLiveWeather";
 import WeatherEffects, { effectFor } from "./WeatherEffects";
 import {
   placeLine,
-  fetchForecast,
+  forecastAt,
   unitSymbol,
   windUnitLabel,
   precipUnitLabel,
   windDirectionLabel,
   uvLabel,
   formatClock,
+  hourLabel,
   weatherCodeToIcon,
   weatherCodeLabel,
   locationMinuteOfDay,
   type Forecast,
-  type Units,
 } from "@/lib/weather";
-
-// Times come back in the location's own timezone as "YYYY-MM-DDTHH:MM", so read
-// straight from the string to avoid reinterpreting them in the browser's zone.
-function hourLabel(t: string): string {
-  const hh = Number(t.slice(11, 13));
-  return `${hh % 12 || 12} ${hh < 12 ? "AM" : "PM"}`;
-}
 
 function dayLabel(d: string, i: number): string {
   if (i === 0) return "Today";
@@ -175,22 +168,8 @@ export default function WeatherDetails({
 }: {
   initial: Forecast | null;
 }) {
-  const { location, units, siteUnits } = useLocalePrefs();
-  const { surfaceIsLight, motion } = useLookPrefs();
-  // With the units it was read in: the server's in the site's (#1030).
-  const [fetched, setFetched] = useState<{ forecast: Forecast; units: Units } | null>(null);
+  const { forecast: read, readIn, failed, location } = usePageForecast(initial);
   const [now, setNow] = useState<number | null>(null);
-
-  // Always refetch live on mount (and every 10 min) so the page stays current and
-  // in sync with the header widget.
-  const loadForecast = useCallback(
-    async (signal: AbortSignal) => {
-      const f = await fetchForecast(location.latitude, location.longitude, units, signal);
-      if (f && !signal.aborted) setFetched({ forecast: f, units });
-    },
-    [location.latitude, location.longitude, units]
-  );
-  usePolling(loadForecast, 10 * 60 * 1000);
 
   // The clock for the sun arc, read after mount (avoids SSR/clock mismatch).
   useEffect(() => {
@@ -200,6 +179,24 @@ export default function WeatherDetails({
     return () => clearInterval(timer);
   }, []);
 
+  // By the place's clock, once this browser's is read: a forecast from
+  // before midnight, with no newer one to be had, called yesterday "Today".
+  const forecast = read && now !== null ? forecastAt(read, now) : read;
+  if (!forecast) {
+    return <p className="text-ink-50">{failed || read ? "Couldn't load the forecast." : "Loading the forecast…"}</p>;
+  }
+  return <Details forecast={forecast} readIn={readIn} location={location} now={now} />;
+}
+
+// Apart from the above, so the strip's fade and Tab stop, which are found as
+// it mounts, are there for a forecast that comes after the page.
+function Details({
+  forecast,
+  readIn,
+  location,
+  now,
+}: { forecast: Forecast; now: number | null } & Pick<ReturnType<typeof usePageForecast>, "readIn" | "location">) {
+  const { surfaceIsLight, motion } = useLookPrefs();
   // Fade the hourly strip's clipped edge like the app's other scrollers (#143).
   const {
     ref: hourlyRef,
@@ -208,16 +205,10 @@ export default function WeatherDetails({
     overflows: hourlyOverflows,
   } = useEdgeFade<HTMLDivElement>();
 
-  const forecast = fetched?.forecast ?? initial;
-  if (!forecast) {
-    return <p className="text-ink-50">Couldn&apos;t load the forecast.</p>;
-  }
-
   // Its figures wear the units they were read in, until a reading in the
   // viewer's own comes (#1030): °F's figures showed with °C.
-  const shown = fetched ? fetched.units : siteUnits;
-  const sym = unitSymbol(shown);
-  const windUnit = windUnitLabel(shown);
+  const sym = unitSymbol(readIn);
+  const windUnit = windUnitLabel(readIn);
   const { current, hourly, daily } = forecast;
   const today = daily[0];
   // In the location's time, like its sunrise and sunset (#486).
@@ -253,9 +244,8 @@ export default function WeatherDetails({
                 {sym}
               </p>
               <p className="mt-1 text-ink-70">
-                {weatherCodeLabel(current.code)} · Feels like{" "}
-                {Math.round(current.feelsLike)}
-                {sym}
+                {weatherCodeLabel(current.code)}
+                {current.feelsLike !== null && ` · Feels like ${Math.round(current.feelsLike)}${sym}`}
               </p>
               {/* Where it's for (#741): the site's place or the visitor's,
                   a guess from their connection said to be one. */}
@@ -296,7 +286,7 @@ export default function WeatherDetails({
             <>
               {current.precipitation.toFixed(1)}{" "}
               <span className="text-sm font-normal text-ink-50">
-                {precipUnitLabel(shown)}
+                {precipUnitLabel(readIn)}
               </span>
             </>
           }
@@ -307,10 +297,7 @@ export default function WeatherDetails({
           value={Math.round(current.uvIndex)}
           sub={uvLabel(current.uvIndex)}
         />
-        <StatTile
-          label="Feels like"
-          value={`${Math.round(current.feelsLike)}${sym}`}
-        />
+        {current.feelsLike !== null && <StatTile label="Feels like" value={`${Math.round(current.feelsLike)}${sym}`} />}
         <StatTile label="Cloud cover" value={`${Math.round(current.cloudCover)}%`} />
         <StatTile
           label="Pressure"

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { configSchema, newInstance, type Board } from "@/lib/schema";
-import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, widthLabel, withPlace, withShown, withSpan } from "./boardView";
+import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
 
 // A board as the Boards & widgets page lists it (#588).
 const config = configSchema.parse({});
@@ -119,5 +119,20 @@ describe("the words for a row", () => {
   it("counts only the boards that show a widget, not ones that hide it", () => {
     expect(shownElsewhere("clock", [home, media], "media")).toEqual([]);
     expect(shownElsewhere("apps", [home, media], "media")).toEqual(["home"]);
+  });
+});
+
+// #1226's try-out: "Weather", "Weather 2" and "Weather 3" read the same
+// until each was opened.
+describe("a weather card's line", () => {
+  const card = (patch: object) => ({ ...newInstance("weather", "sky"), ...patch });
+  it("says what it has ahead, and nothing more of one with the weather now", () => {
+    expect(weatherAhead(card({ show: "hours", hours: 12 }))).toBe("next 12 hours");
+    expect(weatherAhead(card({ show: "days", days: 7 }))).toBe("7 days");
+    expect(weatherAhead(card({}))).toBeNull();
+    expect(weatherAhead(newInstance("notes", "n"))).toBeNull();
+    const row = { id: "sky", type: "weather" as const, span: 8, hidden: false };
+    expect(rowLine(row, "Weather 2", [], undefined, "next 12 hours")).toBe("Weather · next 12 hours · a third width");
+    expect(rowLine(row, "Weather", [], undefined, null)).toBe("A third width");
   });
 });

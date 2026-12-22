@@ -5,6 +5,7 @@ import { useFavorites, useLocalePrefs, useMyDashboard } from "./PrefsProvider";
 import { pinsScript } from "@/lib/prefs";
 import { POLL_MS, useActiveIncidents, useStatuses, useStatusHealth } from "./StatusProvider";
 import { useLiveForecast } from "./useLiveWeather";
+import { useMinute } from "./useMinute";
 import Foot, { offeredApps } from "./ambient/Favorites";
 import Week from "./ambient/Week";
 import { Stage, Turning, useAtTurn, useHeldAs, useReady, whenFontsIn, type StagePanel } from "./ambient/turns";
@@ -41,22 +42,6 @@ import type { AppItem } from "@/lib/schema";
 // too (--amb-u), so the four of them share one row on a 4:3 screen (#892).
 // Kiosk wraps it: the pointer hides, the screen stays on, it drifts and
 // dims at night.
-
-// The clock's minute: the server's at first, so the first render matches
-// it; then the tablet's own, on the minute.
-function useMinute(initial: number): number {
-  const [now, setNow] = useState(initial);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      setNow(Date.now());
-      timer = setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50);
-    };
-    tick();
-    return () => clearTimeout(timer);
-  }, []);
-  return now;
-}
 
 // "10:42" and "AM", apart, so the hour can be large and the period small.
 function clockParts(now: number, tz: string): { time: string; period: string } {

@@ -5,8 +5,8 @@
 // hosted by the widget's in-place editor on Admin → Boards & widgets (#588)
 // and by the panel beside a board (#303). The site settings some widgets read
 // live elsewhere: the search engine and bangs in the Search widget's editor,
-// the weather location on General. Widgets without settings (greeting,
-// favorites, …) have no entry.
+// the weather's place and units on General. Widgets without settings
+// (greeting, favorites, …) have no entry.
 import type { ComponentType } from "react";
 import type { WidgetType } from "@/lib/layout";
 import type { Group, InstanceOf } from "@/lib/schema";
@@ -23,6 +23,7 @@ import AppsSettings from "./AppsSettings";
 import BookmarksSettings from "./BookmarksSettings";
 import IntegrationTileSettings from "./IntegrationTileSettings";
 import ApiSettings from "./ApiSettings";
+import WeatherCardSettings from "./WeatherCardSettings";
 
 export type InstanceEditorProps<T extends WidgetType> = {
   w: InstanceOf<T>;
@@ -103,6 +104,12 @@ export const INSTANCE_GROUPS: InstanceGroup[] = [
     intro:
       "Any JSON endpoint as a number, a gauge, rows or a list: point it at a URL, pick fields with JSONPath, and check them with Test. Fetched on the server; only the values you pick reach the page.",
     Editor: ApiSettings,
+  }),
+  group({
+    type: "weather",
+    title: "Weather cards",
+    intro: "The weather now, with the next hours or days under it if you like. It opens the weather page.",
+    Editor: WeatherCardSettings,
   }),
   group({
     type: "notes",

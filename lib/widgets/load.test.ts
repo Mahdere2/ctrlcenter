@@ -384,3 +384,63 @@ describe("loadHomeData: a slow integration's tile (#1171)", () => {
     expect(typeof out.props.children.props.state).toBe("string");
   });
 });
+
+// The weather cards' forecast and the header card's reading (#1226).
+describe("loadHomeData: the weather", () => {
+  const answer = {
+    utc_offset_seconds: -21600,
+    current: { time: "2026-12-22T10:15", temperature_2m: 54, relative_humidity_2m: 62, apparent_temperature: 51, weather_code: 3, is_day: 1, pressure_msl: 1016 },
+    hourly: { time: ["2026-12-22T10:00", "2026-12-22T11:00"], temperature_2m: [54, 55], weather_code: [3, 3], precipitation_probability: [0, 5], is_day: [1, 1], uv_index: [1, 1] },
+    daily: { time: ["2026-12-22"], weather_code: [3], temperature_2m_max: [58], temperature_2m_min: [41] },
+  };
+  const read = async (rows: { id: string; type: "weather" | "headerCard"; hidden?: boolean }[], enabled = true) => {
+    const { stripSecrets, readConfigInternal } = await import("@/lib/config");
+    const { settings } = stripSecrets(await readConfigInternal());
+    const fetchMock = vi.fn<(url: string | URL | Request) => Promise<Response>>(async () => Response.json(answer));
+    vi.stubGlobal("fetch", fetchMock);
+    const data = await loadHomeData({
+      settings: { ...settings, weather: { ...settings.weather, enabled } },
+      instances: [{ ...newInstance("weather", "sky"), show: "days", days: 7 }, newInstance("headerCard", "top")],
+      apps: [],
+      bookmarks: [],
+      groups: [],
+      widgets: rows.map((r) => ({ span: 8, hidden: false, ...r })),
+      isAdmin: false,
+      now: new Date(),
+    });
+    return { data, asked: fetchMock.mock.calls.map(([u]) => new URL(String(u))) };
+  };
+  const current = { temperature: 54, humidity: 62, code: 3, isDay: true };
+
+  it("is one forecast for a weather card and the header card beside it", async () => {
+    const { data, asked } = await read([{ id: "sky", type: "weather" }, { id: "top", type: "headerCard" }]);
+    expect(asked).toHaveLength(1);
+    expect(asked[0].searchParams.get("forecast_days")).toBe("7");
+    expect(data.initialForecast).toEqual({
+      current: { ...current, feelsLike: 51 },
+      hourly: [
+        { time: "2026-12-22T10:00", temperature: 54, code: 3, precipProbability: 0, isDay: true },
+        { time: "2026-12-22T11:00", temperature: 55, code: 3, precipProbability: 5, isDay: true },
+      ],
+      daily: [{ date: "2026-12-22", code: 3, max: 58, min: 41 }],
+      utcOffsetSeconds: -21600,
+    });
+    expect(data.initialWeather).toEqual(current);
+    // A visitor's card knows what it's set to.
+    expect(data.instances.sky).toEqual({ id: "sky", type: "weather", show: "days", hours: 6, days: 7 });
+  });
+
+  it("is only the weather now for a board whose weather card is off", async () => {
+    const { data, asked } = await read([{ id: "sky", type: "weather", hidden: true }, { id: "top", type: "headerCard" }]);
+    expect(asked).toHaveLength(1);
+    expect(asked[0].searchParams.has("daily")).toBe(false);
+    expect(data.initialForecast).toBeNull();
+    expect(data.initialWeather).toEqual(current);
+  });
+
+  it("asks for nothing with the weather off", async () => {
+    const { data, asked } = await read([{ id: "sky", type: "weather" }], false);
+    expect(asked).toHaveLength(0);
+    expect([data.initialForecast, data.initialWeather]).toEqual([null, null]);
+  });
+});

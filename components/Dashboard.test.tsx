@@ -32,6 +32,7 @@ const DATA = {
   initialDate: "",
   initialGreeting: "",
   initialWeather: null,
+  initialForecast: null,
   initialNow: "2026-12-14T12:00:00Z",
   weatherEnabled: false,
   statusEnabled: false,

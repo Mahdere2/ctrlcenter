@@ -16,9 +16,11 @@ vi.mock("../PrefsProvider", async (importOriginal) => ({
   useFavorites: () => ({ favorites: [] as string[], toggleFavorite: () => {} }),
   useMyDashboard: () => ({ canHide: false, hiddenApps: new Set(), hiddenGroups: new Set() }),
   useLookPrefs: () => ({ surfaceIsLight: false }),
-  useLocalePrefs: () => ({ timezone: "UTC", name: "" }),
+  useLocalePrefs: () => ({ timezone: "UTC", name: "", units: "metric", siteUnits: "metric", location: { latitude: 0, longitude: 0, isDefault: true } }),
 }));
 // jsdom has no ResizeObserver (TilesBox measures its overflow with one).
+// No reading of the weather card's own: the server's stands.
+vi.mock("../usePolling", () => ({ usePolling: () => {} }));
 vi.stubGlobal(
   "ResizeObserver",
   class {
@@ -86,6 +88,8 @@ const data = {
   integrationTiles: {},
   apiViews: {},
   initialNow: "2026-10-11T06:00:00.000Z",
+  weatherEnabled: true,
+  initialForecast: { current: { temperature: 50, humidity: 60, code: 3, isDay: true, feelsLike: 45 }, hourly: [], daily: [], utcOffsetSeconds: 0 },
 } as unknown as HomeData;
 
 const ctx = {

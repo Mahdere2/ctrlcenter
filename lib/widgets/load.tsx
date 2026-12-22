@@ -20,7 +20,7 @@ import { asCalendar, readCalendar, readCalendarRange } from "../calendar-fetch";
 import { FEED_COLORS, LATER_LISTED, aheadRows, entryOver, eventEntries, listPicks, weekPicks, type CalendarEntry, type CalendarSource } from "../calendar-page";
 import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds, knownFeedTitle } from "../feed";
-import { fetchWeather } from "../weather";
+import { cardForecast, fetchForecast, fetchWeather } from "../weather";
 import { collectSystemStats, type SystemStats } from "../system-stats";
 import { greetingFor, hourIn, shortDate } from "../datetime";
 import { getCalendarAuth, getSiteConfig } from "../config";
@@ -286,10 +286,19 @@ const LOADERS: Loader[] = [
     return { nodes };
   },
 
-  // Seeds both the Weather widget and the combined header card.
-  async ({ settings }) => {
-    const w = settings.weather;
+  // The weather, for the weather cards and the header card. With a weather
+  // card (#1226) it's the forecast the weather page reads, whose cache they
+  // share, and the header card's reading is from it too: one request either
+  // way.
+  async (ctx) => {
+    const w = ctx.settings.weather;
     if (!w.enabled) return {};
+    if (shownOf(ctx, "weather").length > 0) {
+      const read = await fetchForecast(w.latitude, w.longitude, w.units);
+      if (!read) return {};
+      const { temperature, humidity, code, isDay } = read.current;
+      return { initialForecast: cardForecast(read), initialWeather: { temperature, humidity, code, isDay } };
+    }
     return { initialWeather: await fetchWeather(w.latitude, w.longitude, w.units) };
   },
 
@@ -483,6 +492,7 @@ export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
     initialDate: shortDate(now, timeZone),
     initialGreeting: greetingFor(hourIn(now, timeZone)),
     initialWeather: null,
+    initialForecast: null,
     initialNow: now.toISOString(),
     weatherEnabled: settings.weather.enabled,
     // One poller wraps both the status widgets and the per-app dots; only on

@@ -72,10 +72,11 @@ export const WIDGET_DEFS = [
   {
     id: "weather",
     label: "Weather",
-    blurb: "Current conditions, in °C or °F.",
+    blurb: "The weather now, with the hours or days ahead if you like.",
     span: 8,
     hidden: true,
-    empty: "Weather is disabled in the admin Weather settings.",
+    sized: true,
+    empty: "The weather is off for the site. Turn it on in Admin → General.",
   },
   {
     id: "status",

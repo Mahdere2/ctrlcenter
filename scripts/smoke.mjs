@@ -1791,6 +1791,8 @@ async function addBoards() {
           { label: "", timeZone: "Asia/Tokyo" },
         ],
       },
+      // A weather card with what's ahead (#1226), wide enough for both.
+      { id: "ahead", type: "weather", show: "hours", hours: 6, days: 5 },
       // A tile only the admin sees: a kiosk is signed out, and never
       // carries it.
       { id: "hall-private", type: "integration", integration: "radarr", view: "glance", visibility: "admin" },
@@ -1799,7 +1801,7 @@ async function addBoards() {
   if (!widgets.ok()) throw new Error(`adding the board widgets failed: HTTP ${widgets.status()} ${await widgets.text()}`);
   const media = await ctx.request.put(`${base}/api/boards/media/layout`, {
     headers: { Origin: base },
-    data: { sections: [{ widget: "favorites" }, { widget: "sonarr-tile", span: 8 }, { widget: "health-api", span: 8 }, { widget: "bookmarks" }] },
+    data: { sections: [{ widget: "favorites" }, { widget: "sonarr-tile", span: 8 }, { widget: "health-api", span: 8 }, { widget: "bookmarks" }, { widget: "ahead", span: 16 }] },
   });
   if (!media.ok()) throw new Error(`placing the integration tile failed: HTTP ${media.status()}`);
   // The hallway board holds one of everything the ambient view draws, and
@@ -3958,6 +3960,9 @@ async function mediaPhase(run) {
         const [list, row] = [await shape("mediaAdded"), await shape("mediaFilms")];
         if (!list.down || list.shown !== 5) failures.push(`/b/media (${scheme}): the narrow Added lately isn't a list of five (${JSON.stringify(list)})`);
         if (row.down) failures.push(`/b/media (${scheme}): the wide Films coming isn't a row`);
+        // The weather's hours and days side by side, whichever is chosen.
+        const [hours, days] = [await page.getByRole("list", { name: "Next hours" }).boundingBox(), await page.getByRole("list", { name: "Days from today" }).boundingBox()];
+        if (!hours || !days || Math.abs(hours.y - days.y) > 1) failures.push(`/b/media (${scheme}): a wide weather card doesn't have its hours and days side by side`);
       });
       await ctx.close();
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
@@ -3973,6 +3978,8 @@ async function mediaPhase(run) {
         if (spill > 0) failures.push(`/b/media at 390px: with the page's cards, it scrolls ${spill}px sideways`);
         const link = await page.getByRole("link", { name: "View all: Films coming" }).boundingBox();
         if (!link || link.height < 44) failures.push(`/b/media at 390px: a card's View all is ${link?.height ?? 0}px tall`);
+        if (!(await page.getByRole("list", { name: "Next hours" }).isVisible()) || (await page.getByRole("list", { name: "Days from today" }).count()))
+          failures.push("/b/media at 390px: a weather card set to the hours doesn't show them alone");
       });
       await phone.close();
     }

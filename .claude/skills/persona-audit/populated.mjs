@@ -88,7 +88,9 @@ export function populatedConfig(base) {
   // The widgets the screenshots do without.
   config.widgets.push(
     { id: "clock", type: "clock" },
-    { id: "weather", type: "weather" },
+    { id: "weather", type: "weather", show: "days" },
+    // Wide on the board below: the hours and the days side by side (#1226).
+    { id: "forecast", type: "weather", show: "hours", hours: 12, days: 7 },
     { id: "status", type: "status" },
     { id: "family", type: "calendar", url: sources.calendar.ordinary },
     { id: "news", type: "feed", title: "Local news", urls: [sources.news.ordinary] },
@@ -128,7 +130,7 @@ export function populatedConfig(base) {
       id: "everything",
       name: "Everything",
       visibility: "public",
-      layout: { sections: config.widgets.map((w) => ({ widget: w.id, span: w.type === "mediaAdded" ? 24 : 8 })) },
+      layout: { sections: config.widgets.map((w) => ({ widget: w.id, span: w.type === "mediaAdded" || w.id === "forecast" ? 24 : 8 })) },
     },
     // The admin's chores and dates, on a board only they open.
     {

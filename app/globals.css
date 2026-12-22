@@ -1032,7 +1032,7 @@ select optgroup {
     }
   }
   /* A centred widget at an explicit height (the greeting, header card, clock,
-     weather, status; widgets/sizing.ts `clip`, #354): on lg+ the cell is
+     status; widgets/sizing.ts `clip`, #354): on lg+ the cell is
      exactly that tall and its content sits in a box that stands off the cell
      by the row gap above and below (--cell-bleed) and half the column gap
      beside, with matching negative margins so the cell's own box is unmoved,

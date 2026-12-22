@@ -615,13 +615,13 @@ export default function Dashboard({
           // An explicit height sizes the cell exactly (widgets/sizing.ts, #353):
           // the content widgets keep their heading and scroll the rest, the
           // others center their content in it.
-          const { className: heightClass, style: heightStyle, clip } = cellSizing(none ? { type: widget.type } : widget);
+          const { className: heightClass, style: heightStyle, clip, scrolls } = cellSizing(none ? { type: widget.type } : widget);
           // A centred widget's content sits in a clip box that stands off the
           // cell (#354); a scrolling one's cell watches its box for keyboard
           // reach (#355).
           const content = clip ? <div className="widget-clip">{node}</div> : node;
           if (!editing) {
-            const Cell = heightClass === "widget-sized" ? SizedCell : "div";
+            const Cell = scrolls ? SizedCell : "div";
             const around = none ? undefined : widget.space;
             const space = {
               "data-space-top": around?.top || undefined,

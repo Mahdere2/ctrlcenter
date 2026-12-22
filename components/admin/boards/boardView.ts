@@ -80,15 +80,22 @@ export function visibilityOf(w: WidgetInstance | undefined, media: MediaCardAudi
   return audience === "everyone" ? "public" : audience === "members" ? "members" : "nobody";
 }
 
+// What a weather card has with the weather now (#1226), which tells two of
+// them apart: "next 12 hours".
+export function weatherAhead(w: WidgetInstance | undefined): string | null {
+  if (w?.type !== "weather" || w.show === "now") return null;
+  return w.show === "hours" ? `next ${w.hours} hours` : `${w.days} days`;
+}
+
 // One line for a widget's row: what kind it is (when its name doesn't already
-// say), who it's for when that's more than admins, and how it sits on the
+// say), what's in it (`has`), who it's for when that's more than admins, and how it sits on the
 // board. One the board doesn't show says where it is shown instead, or what
 // it is.
-export function rowLine(w: LayoutWidget, label: string, elsewhere: readonly string[] = [], visibility?: keyof typeof FOR): string {
+export function rowLine(w: LayoutWidget, label: string, elsewhere: readonly string[] = [], visibility?: keyof typeof FOR, has: string | null = null): string {
   const kind = label === typeLabel(w.type) ? null : typeLabel(w.type);
   const who = visibility ? FOR[visibility] : null;
   const parts = w.hidden
-    ? [kind, who, elsewhere.length > 0 ? `on ${elsewhere.join(", ")}` : (defOf(w.type)?.blurb ?? "not on this board")]
-    : [kind, who, `${widthLabel(w.span).toLowerCase()} width`, elsewhere.length > 0 ? `also on ${elsewhere.join(", ")}` : null];
+    ? [kind, has, who, elsewhere.length > 0 ? `on ${elsewhere.join(", ")}` : (defOf(w.type)?.blurb ?? "not on this board")]
+    : [kind, has, who, `${widthLabel(w.span).toLowerCase()} width`, elsewhere.length > 0 ? `also on ${elsewhere.join(", ")}` : null];
   return sentence(parts.filter(Boolean).join(" · "));
 }
