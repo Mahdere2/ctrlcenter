@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { LayoutWidget } from "@/lib/layout";
-import { SIZED_WIDGET_TYPES } from "@/lib/layout";
+import { SIZED_WIDGET_TYPES, TITLED_WIDGET_TYPES } from "@/lib/layout";
+import type { PublicInstance } from "@/lib/widgets/public";
 
 // How a grid cell takes a widget's explicit height (#353), shared by the live
 // cell in Dashboard and the editor's preview box in LayoutEditor so the frame
@@ -21,12 +22,23 @@ import { SIZED_WIDGET_TYPES } from "@/lib/layout";
 // and half the column gap beside, so the card's shadow isn't cut flat at the
 // cell edge in any engine — an inner box, not overflow-clip-margin, which
 // Safari lacks (#354).
+// A status card is one or the other (#1227): a line, centered as it always
+// was, or a list, which scrolls.
 // `scrolls`: the cell's own box scrolls (SizedCell).
+const isStatusList = (w: PublicInstance | undefined): boolean => w?.type === "status" && w.view === "list";
+
+// Whether a widget has a heading to hide or show: a status card where it's a
+// list, or its line has been given one.
+export function hasHeading(type: LayoutWidget["type"], instance?: PublicInstance): boolean {
+  if (type === "status") return isStatusList(instance) || (instance?.type === "status" && instance.title.trim() !== "");
+  return TITLED_WIDGET_TYPES.includes(type);
+}
+
 export type CellSizing = { className: string; style?: CSSProperties; clip?: boolean; scrolls?: boolean };
 
-export function cellSizing(widget: Pick<LayoutWidget, "type" | "height">): CellSizing {
+export function cellSizing(widget: Pick<LayoutWidget, "type" | "height">, instance?: PublicInstance): CellSizing {
   if (!widget.height) return { className: "" };
-  if (SIZED_WIDGET_TYPES.includes(widget.type)) {
+  if (SIZED_WIDGET_TYPES.includes(widget.type) || isStatusList(instance)) {
     if (widget.type === "weather") {
       return {
         className: "widget-sized lg:h-[var(--widget-height)]",

@@ -2,6 +2,7 @@ import { boardName, type Board, type WidgetInstance } from "@/lib/schema";
 import { GRID_COLUMNS, defaultSpanFor, resolveLayout, type LayoutWidget, type WidgetType } from "@/lib/layout";
 import { NO_MEDIA_CARDS, isMediaCard, type MediaCardAudiences } from "@/lib/media-access";
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
+import { cardRange } from "@/lib/status";
 
 // A board as the Boards & widgets page lists it (#588): its widgets in page
 // order, then the ones it doesn't show. Plain functions over the stored
@@ -85,6 +86,19 @@ export function visibilityOf(w: WidgetInstance | undefined, media: MediaCardAudi
 export function weatherAhead(w: WidgetInstance | undefined): string | null {
   if (w?.type !== "weather" || w.show === "now") return null;
   return w.show === "hours" ? `next ${w.hours} hours` : `${w.days} days`;
+}
+
+// And a status card, where it's more than its line (#1227): "list", over
+// what, and the group, the tag or the apps it's about.
+export function statusShows(w: WidgetInstance | undefined, groups: readonly { id: string; name: string }[] = []): string | null {
+  if (w?.type !== "status") return null;
+  const { group, tag, apps } = w.filter;
+  const about =
+    apps.length > 0
+      ? [apps.length === 1 ? "one app" : `${apps.length} apps`]
+      : [group && (groups.find((g) => g.id === group)?.name ?? "a group that’s gone"), tag && `#${tag}`];
+  const parts = [w.view === "list" ? `list, uptime over ${cardRange(w.range).label}` : null, ...about];
+  return parts.filter(Boolean).join(" · ") || null;
 }
 
 // One line for a widget's row: what kind it is (when its name doesn't already

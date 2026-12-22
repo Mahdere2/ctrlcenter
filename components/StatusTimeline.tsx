@@ -9,9 +9,12 @@ import {
   STATUS_RANGE_MS,
   type StatusRangeKey,
   type AppStatus,
+  type AppUptime,
   type BarPoint,
   type CheckType,
   type StatusTone,
+  type StatusUptime,
+  type UptimeBar,
 } from "@/lib/status";
 import { formatInZone, withZone } from "@/lib/datetime";
 import { addressPort, checkPort } from "@/lib/check-port";
@@ -309,5 +312,38 @@ export const StatusTimeline = memo(function StatusTimeline({
         {active == null ? "" : bucketLabel(points[active])}
       </p>
     </div>
+  );
+});
+
+// A status card's strip (#1227): one window's bars from /api/status/uptime,
+// small. It's drawn for the eye alone: the row it's in says the uptime, and
+// opens the app's page, whose strip reads bar by bar. Memoized as the one
+// above is.
+export const UptimeStrip = memo(function UptimeStrip({
+  bars,
+  from,
+  barMs,
+  since,
+  timeZone,
+  zoneTag = "",
+  className = "",
+}: Pick<AppUptime, "bars" | "since"> &
+  Pick<StatusUptime, "from" | "barMs"> & {
+    timeZone: string;
+    zoneTag?: string;
+    className?: string;
+  }) {
+  const now = useNow(60_000);
+  const label = (bar: UptimeBar, i: number) => {
+    const at = new Date(from + i * barMs).toISOString().slice(0, 16);
+    const when = formatBarLabel(at, timeZone, barMs, zoneTag, { from: since, to: now });
+    return `${when}: ${bar === "maint" ? "maintenance" : bar === null ? "no data" : `${uptimeWords(bar)} up`}`;
+  };
+  return (
+    <span aria-hidden data-uptime-strip className={`h-5 items-stretch gap-[2px] ${className}`}>
+      {bars.map((bar, i) => (
+        <span key={i} title={label(bar, i)} className={`min-w-0 flex-1 rounded-full ${bar === "maint" ? MAINT_BAR : uptimeColor(bar)}`} />
+      ))}
+    </span>
   );
 });

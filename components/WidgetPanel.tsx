@@ -34,7 +34,6 @@ const SITE_WIDE: Partial<Record<WidgetInstance["type"], { text: string; href?: s
     link: "Open it in Boards & widgets",
   },
   clock: { text: "The clock follows each visitor's own time zone and format" },
-  status: { text: "Status checks are set up per app, with the switches in Admin → Monitors", href: "/admin/checks", link: "Open Monitors" },
   mediaAdded: MEDIA_PAGES,
   mediaEpisodes: MEDIA_PAGES,
   mediaFilms: MEDIA_PAGES,
@@ -202,6 +201,8 @@ function WidgetEditor({
         feedHealth={feedHealth}
         groups={context.groups}
         tags={context.tags}
+        apps={context.apps}
+        checksOn={context.checksOn}
         integrations={context.integrations}
         boards={context.boards}
       />

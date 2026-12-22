@@ -12,7 +12,6 @@ import {
   DEFAULT_GRID_GAP,
   DEFAULT_TOP_GAP,
   CARD_WIDGET_TYPES,
-  TITLED_WIDGET_TYPES,
   WIDGET_LABELS,
   fillSpan,
   type LayoutWidget,
@@ -45,7 +44,7 @@ import { UndoGestureContext } from "./useUndoHistory";
 import { emptyReason as widgetEmptyReason, widgetDef } from "@/lib/widgets/defs";
 import type { HomeData } from "@/lib/widgets/data";
 import { WIDGET_RENDERERS, cardsFor, type WidgetRenderContext } from "./widgets/registry";
-import { cellBleed, cellSizing } from "./widgets/sizing";
+import { cellBleed, cellSizing, hasHeading } from "./widgets/sizing";
 import SizedCell from "./widgets/SizedCell";
 import type { EmptyNote, ForOthers } from "@/lib/visibility";
 
@@ -615,7 +614,7 @@ export default function Dashboard({
           // An explicit height sizes the cell exactly (widgets/sizing.ts, #353):
           // the content widgets keep their heading and scroll the rest, the
           // others center their content in it.
-          const { className: heightClass, style: heightStyle, clip, scrolls } = cellSizing(none ? { type: widget.type } : widget);
+          const { className: heightClass, style: heightStyle, clip, scrolls } = cellSizing(none ? { type: widget.type } : widget, data.instances[widget.id]);
           // A centred widget's content sits in a clip box that stands off the
           // cell (#354); a scrolling one's cell watches its box for keyboard
           // reach (#355).
@@ -665,7 +664,7 @@ export default function Dashboard({
                   : undefined
               }
               fillTo={fillSpan(displayWidgets, vIndex)}
-              titled={TITLED_WIDGET_TYPES.includes(widget.type)}
+              titled={hasHeading(widget.type, data.instances[widget.id])}
               yours={
                 widget.type === "favorites" ? (
                   <>

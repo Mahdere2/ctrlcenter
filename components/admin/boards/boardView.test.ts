@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { configSchema, newInstance, type Board } from "@/lib/schema";
-import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
+import { WIDTHS, boardRows, rowLine, shownElsewhere, statusShows, typeLabel, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
 
 // A board as the Boards & widgets page lists it (#588).
 const config = configSchema.parse({});
@@ -134,5 +134,17 @@ describe("a weather card's line", () => {
     const row = { id: "sky", type: "weather" as const, span: 8, hidden: false };
     expect(rowLine(row, "Weather 2", [], undefined, "next 12 hours")).toBe("Weather · next 12 hours · a third width");
     expect(rowLine(row, "Weather", [], undefined, null)).toBe("A third width");
+  });
+});
+
+// #1227: so can two status cards.
+describe("statusShows", () => {
+  const card = (patch: object) => ({ ...newInstance("status", "s"), ...patch });
+  it("says when it's a list, and when it's about some apps", () => {
+    expect(statusShows(card({}))).toBeNull();
+    expect(statusShows(card({ view: "list", range: "d7" }))).toBe("list, uptime over 7 days");
+    expect(statusShows(card({ filter: { group: "media", tag: "hd", apps: [] } }), [{ id: "media", name: "Media" }])).toBe("Media · #hd");
+    expect(statusShows(card({ view: "list", filter: { group: "", tag: "", apps: ["plex"] } }))).toBe("list, uptime over 24 hours · one app");
+    expect(statusShows(newInstance("notes", "n"))).toBeNull();
   });
 });

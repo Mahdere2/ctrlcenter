@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { cellBleed, cellSizing, MAX_CELL_BLEED } from "./sizing";
+import { newInstance } from "@/lib/schema";
+import { cellBleed, cellSizing, hasHeading, MAX_CELL_BLEED } from "./sizing";
 
 // How a grid cell takes a widget's explicit height (#353).
 describe("cellSizing", () => {
@@ -26,6 +27,16 @@ describe("cellSizing", () => {
     expect(className).not.toContain("overflow");
     expect(style).toEqual({ "--widget-height": "160px" });
     expect(clip).toBe(true);
+  });
+
+  // #1227: a status card is a line, or a list with a heading over it.
+  it("scrolls a status card's list, and centers its line as before", () => {
+    const line = newInstance("status", "s");
+    const list = { ...line, view: "list" as const };
+    expect(cellSizing({ type: "status", height: 160 }, line)).toMatchObject({ clip: true });
+    expect(cellSizing({ type: "status", height: 160 }, list)).toEqual({ className: "widget-sized", style: { height: 160 }, scrolls: true });
+    expect([line, list, { ...line, title: "Media" }].map((w) => hasHeading("status", w))).toEqual([false, true, true]);
+    expect([hasHeading("notes"), hasHeading("clock")]).toEqual([true, false]);
   });
 
   it("leaves a cell at auto height alone", () => {

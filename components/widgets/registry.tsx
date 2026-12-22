@@ -29,6 +29,7 @@ import WorldClocksWidget from "./WorldClocksWidget";
 import { isValidTimeZone } from "@/lib/datetime";
 import { appMatches, groupBookmarks } from "@/lib/groups";
 import type { LayoutWidget, WidgetType } from "@/lib/layout";
+import { monitoredApps } from "@/lib/schema";
 import type { AppItem } from "@/lib/schema";
 import type { HomeData } from "@/lib/widgets/data";
 import type { PublicInstanceOf } from "@/lib/widgets/public";
@@ -148,10 +149,24 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
     return data.weatherEnabled ? <WeatherWidget initial={data.initialForecast} initialNow={data.initialNow} show={show} hours={hours} days={days} /> : null;
   },
 
-  status: (_, { data }) =>
-    data.statusEnabled ? (
-      <StatusWidget statusEnabled={data.statusEnabled} apps={data.apps} />
-    ) : null,
+  // About the apps its filter takes (#1227), which the server says: a line,
+  // or a list of them.
+  status: (widget, { data }) => {
+    const w = instanceOf("status", widget, data);
+    const mine = new Set(data.statusApps[widget.id]);
+    const apps = data.apps.filter((a) => mine.has(a.id));
+    if (!w || !data.statusEnabled || apps.length === 0) return null;
+    return (
+      <StatusWidget
+        apps={apps}
+        some={apps.length < monitoredApps(data.apps).length}
+        title={w.title}
+        view={w.view}
+        range={w.range}
+        showTitle={!widget.hideLabel}
+      />
+    );
+  },
 
   calendar: serverCard,
 

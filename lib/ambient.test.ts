@@ -33,6 +33,9 @@ import { instanceLabels } from "./widgets/labels";
 
 // A kiosk's ambient view (#649, #847), built from the board's own parts.
 
+// A checked app a visitor sees, for a plan's status.
+const CHECKED = [{ id: "plex", group: "media", tags: [] }];
+
 const TZ = "America/Chicago";
 // Saturday, December 5, 2026, 10:00 AM in Chicago.
 const NOW = Date.parse("2026-12-05T16:00:00Z");
@@ -69,6 +72,8 @@ describe("ambientParts", () => {
     ).toEqual({
       weather: true,
       status: true,
+      // The header card has every app's.
+      statusCards: null,
       calendars: ["cal", "cal2"],
       countdowns: ["soon"],
       feeds: ["news"],
@@ -140,7 +145,7 @@ describe("what the board's settings say it shows (#847)", () => {
   const labels = instanceLabels(instances);
 
   it("lists each widget on the board as drawn or left out, with why", () => {
-    const plan = ambientPlan(rows, instances, labels, { weather: true, status: false });
+    const plan = ambientPlan(rows, instances, labels, { weather: true, status: [] });
     expect(plan.shows.map((s) => s.label)).toEqual(["Header card", "Calendar", "Local news", "House rules", "Integration", "Power", "Favorites"]);
     expect(plan.shows[0].how).toBe("The clock, large, with the weather beside it.");
     expect(plan.shows[2].how).toBe("Its headlines, large, a page at a time.");
@@ -160,7 +165,7 @@ describe("what the board's settings say it shows (#847)", () => {
 
   // #892: the settings said "Integration", where the view says "Sonarr".
   it("names an integration's tile after its service, where it's told the names", () => {
-    const plan = ambientPlan(rows, instances, labels, { weather: true, status: false }, { sonarr: "Sonarr 4K", radarr: "Radarr" });
+    const plan = ambientPlan(rows, instances, labels, { weather: true, status: [] }, { sonarr: "Sonarr 4K", radarr: "Radarr" });
     expect(plan.shows.map((s) => s.label)).toContain("Sonarr 4K");
     expect(plan.shows.map((s) => s.label)).not.toContain("Integration");
     expect(plan.leavesOut.find((o) => o.id === "mine")?.label).toBe("Radarr");
@@ -169,7 +174,7 @@ describe("what the board's settings say it shows (#847)", () => {
   // #1165: a tile for members isn't on a kiosk either, and says so.
   it("leaves out a members' tile, saying who sees it", () => {
     const media: WidgetInstance[] = [{ ...newInstance("integration", "media"), integration: "plex", visibility: "members" as const }];
-    const plan = ambientPlan([{ id: "media", type: "integration", hidden: false }], media, instanceLabels(media), { weather: true, status: false });
+    const plan = ambientPlan([{ id: "media", type: "integration", hidden: false }], media, instanceLabels(media), { weather: true, status: [] });
     // Its try-out: admins see it too, and Everyone shows a kiosk less.
     expect(plan.leavesOut[0].why).toBe("Only those signed in see it, and a kiosk is signed out. Set it to Everyone to show its counts there.");
   });
@@ -185,7 +190,7 @@ describe("what the board's settings say it shows (#847)", () => {
       twice.map((w) => ({ id: w.id, type: w.type })),
       twice,
       instanceLabels(twice),
-      { weather: true, status: true },
+      { weather: true, status: CHECKED },
       { sonarr: "Sonarr 4K" }
     );
     expect(plan.shows.map((s) => s.label)).toEqual(["Sonarr 4K", "Sonarr 4K (2)", "Sonarr 4K (3)"]);
@@ -197,7 +202,7 @@ describe("what the board's settings say it shows (#847)", () => {
     const plan = (audience?: "off" | "unfed" | "members" | "everyone") =>
       ambientPlan([{ id: "films", type: "mediaFilms" }], films, instanceLabels(films), {
         weather: true,
-        status: true,
+        status: CHECKED,
         ...(audience ? { media: { mediaAdded: "off", mediaEpisodes: "off", mediaFilms: audience } } : {}),
       });
     expect(plan("everyone").shows.map((s) => s.label)).toEqual(["Films coming"]);
@@ -212,7 +217,7 @@ describe("what the board's settings say it shows (#847)", () => {
       rows.map((r) => ({ ...r, hidden: r.id !== "rules" })),
       instances,
       labels,
-      { weather: true, status: true }
+      { weather: true, status: CHECKED }
     );
     // What a note becomes is said (#905: "A card of its own." said
     // nothing), and so is the clock, which no card left on the board does.
@@ -222,7 +227,7 @@ describe("what the board's settings say it shows (#847)", () => {
   // #905: a board with only a calendar listed it, and nothing of the clock
   // that takes the top of its screen.
   it("says the clock is always drawn where no card on the board does", () => {
-    const of = (types: WidgetInstance["type"][], site = { weather: true, status: true }) => {
+    const of = (types: WidgetInstance["type"][], site = { weather: true, status: CHECKED }) => {
       const list = types.map((type) => newInstance(type, type));
       return ambientPlan(
         list.map((w) => ({ id: w.id, type: w.type })),
@@ -236,7 +241,19 @@ describe("what the board's settings say it shows (#847)", () => {
     expect(of(["clock"])).toBe(false);
     expect(of(["favorites", "headerCard"])).toBe(false);
     // A weather card with the weather off is left out, and says nothing.
-    expect(of(["weather"], { weather: false, status: false })).toBe(true);
+    expect(of(["weather"], { weather: false, status: [] })).toBe(true);
+  });
+
+  // #1227: a card can be about apps a kiosk, signed out, doesn't see.
+  it("draws a status card about an app a visitor sees, and says why not of another", () => {
+    const plan = (group: string, status = CHECKED) => {
+      const card = { ...newInstance("status", "s"), filter: { group, tag: "", apps: [] } };
+      return ambientPlan([{ id: "s", type: "status" }], [card], instanceLabels([card]), { weather: true, status });
+    };
+    expect(plan("").shows).toHaveLength(1);
+    expect(plan("media").shows).toHaveLength(1);
+    expect(plan("infra").leavesOut[0].why).toMatch(/Visitors don't see/);
+    expect(plan("", []).leavesOut[0].why).toMatch(/checks are off/);
   });
 });
 

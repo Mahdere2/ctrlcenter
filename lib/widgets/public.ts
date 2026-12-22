@@ -24,7 +24,9 @@ export const PUBLIC_FIELDS = {
   headerCard: ["showClock"],
   clock: [],
   weather: ["show", "hours", "days"],
-  status: [],
+  // Which apps come from data.statusApps: its filter can name one the
+  // visitor can't see (#1227).
+  status: ["title", "view", "range"],
   // Rendered on the server (data.nodes); the address and credentials stay there.
   calendar: [],
   notes: ["title", "content"],

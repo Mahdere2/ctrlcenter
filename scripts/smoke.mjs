@@ -111,7 +111,8 @@ const UNIT_SECONDS = {
   "admin-light": 166,
   "theme-matrix": 114,
   "admin-dark": 108,
-  status: 54,
+  // With the status cards (#1227), an estimate until a CI run times it.
+  status: 80,
   phone: 47,
   accounts: 34,
   ambient: 100,
@@ -1345,6 +1346,19 @@ async function statusPhase(run) {
       apps: ["smoke-maint"],
     },
   ];
+  // A board with the status card's list (#1227), wide with its history and
+  // narrow without, and its line about one app that's up.
+  config.widgets.push(
+    { id: "smoke-list", type: "status", title: "Uptime", view: "list", range: "d7" },
+    { id: "smoke-short", type: "status", view: "list", filter: { apps: ["smoke-up"] } },
+    { id: "smoke-line", type: "status", title: "Health", filter: { apps: ["smoke-up"] } }
+  );
+  config.boards.push({
+    id: "smoke-uptime",
+    name: "Smoke uptime",
+    visibility: "public",
+    layout: { sections: [{ widget: "smoke-list", span: 12 }, { widget: "smoke-short", span: 6 }, { widget: "smoke-line", span: 6 }] },
+  });
   // Alerts with every part of their settings card on show (#291), none able
   // to send: one channel is switched off, the other is missing its chat ID.
   config.settings.alerts = {
@@ -1480,6 +1494,48 @@ async function statusPhase(run) {
     if (scheme === "light") await monitoringPages(ctx);
     if (scheme === "light") await overviewPage(ctx, !!tlsPort);
     await ctx.close();
+  }
+  await statusCards(run, apps);
+}
+
+// The status cards (#1227) on their own board: a list's order, its history
+// where it's wide and none where it's narrow, and at a phone's width no row
+// too small to press. Last in the status phase, as the history is written by
+// the background checks, up to a minute after the statuses are known.
+async function statusCards(run, apps) {
+  const deadline = Date.now() + 90_000;
+  for (;;) {
+    const { apps: known } = await (await fetch(`${base}/api/status/uptime?range=d7`)).json();
+    if (known.some((a) => a.id === "smoke-up" && a.uptime !== null)) break;
+    if (Date.now() > deadline) return void failures.push("the status cards: no uptime was recorded in 90 seconds");
+    await new Promise((r) => setTimeout(r, 1_000));
+  }
+  const wanted = ["smoke-down", "smoke-maint", "smoke-warn", "smoke-up"].filter((id) => apps.some((a) => a.id === id));
+  for (const scheme of ["light", "dark"]) {
+    const read = async (page) => {
+      const lists = page.locator("[data-status-list]");
+      await lists.first().getByText(/^Down/).waitFor({ timeout: 10_000 });
+      await lists.first().getByText("%").first().waitFor({ timeout: 10_000 });
+      await page.getByText("Smoke Up is up").waitFor({ timeout: 5_000 });
+      const order = await lists.first().getByRole("listitem").evaluateAll((els) => els.map((e) => e.querySelector("a").getAttribute("href").split("/").pop()));
+      if (order.join() !== wanted.join()) failures.push(`/b/smoke-uptime (${scheme}): the status list is in the order ${order.join(", ")}, not ${wanted.join(", ")}`);
+      return lists.evaluateAll((els) => els.map((el) => [...el.querySelectorAll("[data-uptime-strip] > *")].filter((s) => s.getClientRects().length > 0).length));
+    };
+    const desk = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+    await run(desk, "/b/smoke-uptime", `status-cards-${scheme}`, async (page) => {
+      const bars = await read(page);
+      if (bars[0] !== 24 * wanted.length || bars[1] !== 0) failures.push(`/b/smoke-uptime (${scheme}): the wide list has ${bars[0]} bars, the narrow one ${bars[1]}`);
+    });
+    await desk.close();
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+    await run(phone, "/b/smoke-uptime", `phone-status-cards-${scheme}`, async (page) => {
+      await read(page);
+      const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (spill > 0) failures.push(`/b/smoke-uptime at 390px: it scrolls ${spill}px sideways`);
+      const low = await page.locator("[data-status-list] a").evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height < 43.5).map((e) => e.textContent));
+      if (low.length) failures.push(`/b/smoke-uptime at 390px: links under 44px tall: ${low.join(", ")}`);
+    });
+    await phone.close();
   }
 }
 

@@ -14,7 +14,8 @@ import { formatBytes } from "./format";
 import type { AppStatus } from "./status";
 import type { CurrentWeather } from "./weather";
 import type { WidgetType } from "./layout";
-import type { WidgetInstance } from "./schema";
+import type { AppItem, WidgetInstance } from "./schema";
+import { statusMatches } from "./groups";
 import type { ApiResult } from "./api-widget";
 import type { SystemStats } from "./system-stats";
 import { NO_MEDIA_CARDS, isMediaCard, type MediaCardAudience, type MediaCardAudiences, type MediaCardType } from "./media-access";
@@ -72,6 +73,9 @@ type Row = { id: string; type: WidgetType; hidden?: boolean };
 export type AmbientParts = {
   weather: boolean;
   status: boolean;
+  // The status cards the ring stands for, which can each be about some of
+  // the apps (#1227), or null where the header card has every app's.
+  statusCards: string[] | null;
   calendars: string[];
   countdowns: string[];
   feeds: string[];
@@ -97,6 +101,7 @@ export function ambientParts(rows: readonly Row[]): AmbientParts {
   return {
     weather: has("weather", "headerCard"),
     status: has("status", "headerCard"),
+    statusCards: has("headerCard") ? null : ids("status"),
     calendars: ids("calendar"),
     countdowns: ids("countdown"),
     feeds: ids("feed"),
@@ -163,8 +168,9 @@ export function ambientPlan(
   rows: readonly Row[],
   instances: readonly WidgetInstance[],
   labels: Readonly<Record<string, string>>,
+  // `status`: the checked apps a visitor sees, none with checks off.
   // `media`: who the Media page's cards are for (#1202).
-  site: { weather: boolean; status: boolean; media?: MediaCardAudiences },
+  site: { weather: boolean; status: readonly Pick<AppItem, "id" | "group" | "tags">[]; media?: MediaCardAudiences },
   // Each integration's name by its id: a tile goes by its service's
   // ("Sonarr 4K"), as it does on the view, not by "Integration" (#892).
   integrations: Readonly<Record<string, string>> = {}
@@ -194,11 +200,12 @@ export function ambientPlan(
     else if (empty) out(empty);
     else if (isMediaCard(w.type) && mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])) out(mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])!);
     else if (w.type === "weather" && !site.weather) out("The weather is off for the site.");
-    else if (w.type === "status" && !site.status) out("Status checks are off, or no app is checked.");
+    else if (w.type === "status" && site.status.length === 0) out("Status checks are off, or no app is checked.");
+    else if (w.type === "status" && !site.status.some((a) => statusMatches(a, w.filter))) out("Visitors don't see any of the apps it's about.");
     else if ("leavesOut" in form) out(form.leavesOut);
     else if (w.type === "headerCard") {
       // Its clock is always drawn; the rest follows what's on for the site.
-      const beside = [site.weather ? "the weather" : null, site.status ? "status as a ring" : null].filter(Boolean).join(" and ");
+      const beside = [site.weather ? "the weather" : null, site.status.length > 0 ? "status as a ring" : null].filter(Boolean).join(" and ");
       plan.shows.push({ id: r.id, label, how: beside ? `The clock, large, with ${beside} beside it.` : "The clock and the date, large." });
     } else plan.shows.push({ id: r.id, label, how: form.draws });
   }
@@ -284,8 +291,10 @@ export type AmbientData = {
   // reading and forecast to start from.
   weather: boolean;
   initialForecast: AmbientForecast | null;
-  // The status ring, where the board shows status and checks are on.
+  // The status ring, where the board shows status and checks are on, and
+  // the apps it's about where its status cards are about only some (#1227).
   status: boolean;
+  statusApps?: string[];
   // The board's calendars' events from today on, or null when it has none
   // that can be read. `eventsUnsure` when one of several couldn't be, or
   // hasn't answered yet: the week may hold more than is known, so a quiet

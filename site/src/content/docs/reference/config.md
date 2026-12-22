@@ -216,9 +216,10 @@ widgets:
 
 | `type` | Its own settings |
 | --- | --- |
-| `greeting`, `clock`, `status`, `favorites` | None |
+| `greeting`, `clock`, `favorites` | None |
 | `headerCard` (clock, weather and status together) | `showClock` |
 | `weather` | `show` (`now`, `hours` or `days`: what it has with the weather now; a wide card has both hours and days), `hours` (`6` or `12`), `days` (`3`, `5` or `7`, with today) |
+| `status` | `title`, `view` (`summary`, one line, or `list`, each app with its uptime), `range` (the list's uptime over `d1`, `d7` or `d30`), and `filter` by `group` and `tag`, or by `apps`, a list of their ids that stands in place of both |
 | `apps` | `title`, and `filter` by `group`, `tag` or `private` (`any`, `hide` or `only`) |
 | `bookmarks` | `title`, and `filter` by `group` |
 | `calendar` | `url`, `name` (the card's heading, and what the calendar page calls it), `count` (how many the list has; a wide card is the next seven days), `homeView` (`agenda` or `month`), `sources` (what it shows beside its events: any of `holidays`, `notices`, `countdowns`, `episodes` and `movies`; the first two unless you say), `hideWhenEmpty`, `username`, `password` |

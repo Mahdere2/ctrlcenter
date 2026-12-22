@@ -44,7 +44,7 @@ import {
 } from "../ambient";
 import type { LayoutWidget } from "../layout";
 import { CALENDAR_EXTRAS, boardApps, feedUrls, monitoredApps, type AppItem, type InstanceOf, type Settings, type WidgetInstance } from "../schema";
-import { loadApiViews, loadIntegrationTiles, loadSystemStats } from "./load";
+import { loadApiViews, loadIntegrationTiles, loadSystemStats, statusAppsOf } from "./load";
 
 // How far ahead the calendars are read: this week, and what's coming up past
 // it.
@@ -388,6 +388,12 @@ export async function loadAmbient({
   const markable =
     parts.favorites && statusEnabled && monitoredApps(boardApps(apps)).some((a) => favoriteIds === null || favoriteIds.includes(a.id));
 
+  // The ring is about what the board's status cards are (#1227): the apps
+  // of any of them, or every one.
+  const checked = monitoredApps(apps);
+  const onCards = parts.statusCards && new Set(Object.values(statusAppsOf(of("status", parts.statusCards), apps)).flat());
+  const statusApps = onCards && onCards.size < checked.length ? checked.filter((a) => onCards.has(a.id)).map((a) => a.id) : null;
+
   return {
     now: t,
     weather,
@@ -397,7 +403,8 @@ export async function loadAmbient({
           daily: forecast.daily.map(({ date, code, max, min }) => ({ date, code, max, min })),
         }
       : null,
-    status: parts.status && statusEnabled,
+    status: parts.status && statusEnabled && statusApps?.length !== 0,
+    ...(statusApps ? { statusApps } : {}),
     events: read.length > 0 || events.length > 0 ? events : null,
     ...((read.length > 0 || events.length > 0) && (read.length < lists.length || extras.sources.some((s) => s.unread || s.late)) ? { eventsUnsure: true } : {}),
     // One that has never answered is still being read.

@@ -31,6 +31,41 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
       </>
     ),
   },
+  status: {
+    title: "Status card",
+    body: (
+      <>
+        <P>
+          Whether your apps are up. As <strong>One line</strong> it says
+          what&apos;s down and since when, or that all&apos;s well. As{" "}
+          <strong>A list of apps</strong>, under <strong>Shows</strong> in
+          its settings, each app has a row: whether it&apos;s up, its uptime
+          over 24 hours, 7 days or 30 days, and how long its last answer
+          took. What&apos;s down comes first, then what&apos;s under
+          maintenance, then what needs a look. A list holds 12 apps, and
+          says how many more there are on the{" "}
+          <A href="/status">Status page</A>; press an app for its history.
+        </P>
+        <P>
+          Where the card is wide enough (half the board on a large screen)
+          each row also has 24 bars of its history, the newest on the right:
+          an hour each over 24 hours, 7 over 7 days, 30 over 30 days. A
+          green bar is time it was up, paler or amber where it missed some
+          checks and red where it missed most; blue is maintenance, and
+          grey is time it wasn&apos;t checked. An app checked for less time than
+          that says since when.
+        </P>
+        <P>
+          <strong>Which apps</strong> keeps either to a group or a tag, or
+          to the apps you pick, so a board can have one card for Media and
+          another for the servers. A title tells them apart. Everyone sees
+          the apps they see on the Status page, and a card with none of them
+          isn&apos;t there. On a kiosk&apos;s <strong>Ambient view</strong>{" "}
+          the ring counts the apps the board&apos;s status cards are about.
+        </P>
+      </>
+    ),
+  },
   notes: {
     title: "Notes card",
     body: (

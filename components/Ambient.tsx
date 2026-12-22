@@ -26,7 +26,7 @@ import {
 } from "@/lib/ambient";
 import { dayKeyAt } from "@/lib/calendar";
 import { formatInZone, isValidTimeZone } from "@/lib/datetime";
-import { STATUS_WORDS_MOST, downSince, downSinceWords, isOutage, lastCheckedWords, statusSummary, type StatusWords } from "@/lib/status";
+import { STATUS_WORDS_MOST, downSince, downSinceWords, isOutage, lastCheckedWords, statusSummary, waitingWords, type StatusWords } from "@/lib/status";
 import { placeName, unitSymbol, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import type { AppItem } from "@/lib/schema";
 
@@ -200,7 +200,7 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
   // row of their own. On a board with little on it the clock has the first
   // row to itself upright, as wide as the screen, and they all go under it.
   const parts = [
-    data.status ? <StatusRing key="ring" apps={apps} now={minute} timezone={timezone} /> : null,
+    data.status ? <StatusRing key="ring" apps={apps} only={data.statusApps} now={minute} timezone={timezone} /> : null,
     data.weather ? <Weather key="weather" current={forecast?.current ?? null} place={placeName(location)} units={units} /> : null,
     data.clocks.length > 0 ? <WorldClocks key="zones" clocks={data.clocks} now={minute} home={timezone} /> : null,
   ].filter((part) => part !== null);
@@ -494,10 +494,12 @@ function useFitted(forms: StatusWords[], ref: RefObject<HTMLElement | null>): St
 // with one of seventeen down the ring was nearly all green, and its words
 // plain, smaller than a panel's): how many are down in the middle, in the
 // colour of down, and the words in it, larger, with since when.
-function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; timezone: string }) {
+// `only`: the apps it's about, where the board's status cards are about some
+// (#1227).
+function StatusRing({ apps, only, now, timezone }: { apps: AppItem[]; only?: string[]; now: number; timezone: string }) {
   const statuses = useStatuses();
   const incidents = useActiveIncidents();
-  const monitored = statuses ? apps.filter((a) => statuses.has(a.id)) : [];
+  const monitored = statuses ? apps.filter((a) => statuses.has(a.id) && (!only || only.includes(a.id))) : [];
   const known = monitored.length > 0;
   const counts = ringCounts(monitored.map((a) => statuses!.get(a.id)!));
   const downApps = monitored.filter((a) => isOutage(statuses!.get(a.id)!));
@@ -511,7 +513,8 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
     incidents,
     // What two lines under the ring hold; a board's line and the Status
     // page have the room for the whole list.
-    STATUS_WORDS_MOST
+    STATUS_WORDS_MOST,
+    !!only
   );
   // Since when, where the poller marked it: of one app down alone, which
   // the words name, or of several that went in the same check (the review
@@ -529,7 +532,10 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
     : down.length > 0 && went?.all
       ? downSinceWords(went.since, now, timezone)
       : null;
-  const forms: StatusWords[] = known ? summary.forms : [{ names: health.failing ? "Can't check the apps right now" : "Checking the apps…", verb: "" }];
+  // Answered, with nothing of the apps it's about: they've not been checked
+  // yet (#1227).
+  const unknown = health.failing ? "Can't check the apps right now" : health.at === null ? "Checking the apps…" : waitingWords(only?.length ?? 2);
+  const forms: StatusWords[] = known ? summary.forms : [{ names: unknown, verb: "" }];
   const wordsBox = useRef<HTMLSpanElement>(null);
   const words = useFitted(forms, wordsBox);
   const shown = counts.down > 0 ? counts.down : counts.up + counts.warning;

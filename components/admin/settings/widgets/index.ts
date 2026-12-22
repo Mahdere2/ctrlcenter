@@ -9,7 +9,7 @@
 // (greeting, favorites, …) have no entry.
 import type { ComponentType } from "react";
 import type { WidgetType } from "@/lib/layout";
-import type { Group, InstanceOf } from "@/lib/schema";
+import type { AppItem, Group, InstanceOf } from "@/lib/schema";
 import type { FeedHealth } from "@/lib/feed";
 import type { TileChoice } from "@/lib/services/ids";
 import type { InstancePatch } from "../instancePatch";
@@ -24,6 +24,9 @@ import BookmarksSettings from "./BookmarksSettings";
 import IntegrationTileSettings from "./IntegrationTileSettings";
 import ApiSettings from "./ApiSettings";
 import WeatherCardSettings from "./WeatherCardSettings";
+import StatusCardSettings from "./StatusCardSettings";
+
+export type CheckedApp = Pick<AppItem, "id" | "name" | "group" | "tags">;
 
 export type InstanceEditorProps<T extends WidgetType> = {
   w: InstanceOf<T>;
@@ -35,6 +38,11 @@ export type InstanceEditorProps<T extends WidgetType> = {
   // The groups and app tags, for the apps and bookmarks filters (#299).
   groups: Group[];
   tags: string[];
+  // The apps with status checks, for a status card to pick from (#1227).
+  apps?: CheckedApp[];
+  // Whether the site's status checks are on: a status card shows nothing
+  // while they're off.
+  checksOn?: boolean;
   // The integrations, for the integration tiles (#301).
   integrations: TileChoice[];
   // The boards showing it, by name, for a Who sees it to say it changes on
@@ -110,6 +118,12 @@ export const INSTANCE_GROUPS: InstanceGroup[] = [
     title: "Weather cards",
     intro: "The weather now, with the next hours or days under it if you like. It opens the weather page.",
     Editor: WeatherCardSettings,
+  }),
+  group({
+    type: "status",
+    title: "Status cards",
+    intro: "Whether your apps are up: a line that says what’s down, or a list of them with their uptime. Each card can be about one group or tag, or the apps you pick.",
+    Editor: StatusCardSettings,
   }),
   group({
     type: "notes",

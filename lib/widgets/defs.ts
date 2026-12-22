@@ -81,12 +81,12 @@ export const WIDGET_DEFS = [
   {
     id: "status",
     label: "Status",
-    blurb: "How many of your monitored apps are up.",
+    blurb: "Whether your monitored apps are up, in a line, or a list with their uptime.",
     span: 8,
     hidden: true,
     empty: ({ statusEnabled }) =>
       statusEnabled
-        ? "Waiting for the first status check…"
+        ? "No monitored app fits this card: choose which it’s about in its settings (Admin → Boards & widgets)."
         : "Status checks are off, or there are no apps to monitor.",
   },
   {

@@ -23,7 +23,8 @@ export const CARD_WIDGET_TYPES: readonly WidgetType[] = widgetsWith("cards");
 
 // Widgets that render a section heading (the shared SectionTitle) and so can
 // have it toggled off per-widget from the layout editor (see `hideLabel`). The
-// header widgets, search and the split clock/weather/status have no heading.
+// header widgets, search and the split clock and weather have no heading, and
+// a status card has one or not by its settings (components/widgets/sizing.ts).
 export const TITLED_WIDGET_TYPES: readonly WidgetType[] = widgetsWith("titled");
 
 // The content/list widgets. When given an explicit `height` these scroll their

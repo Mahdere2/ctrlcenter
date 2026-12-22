@@ -74,6 +74,7 @@ const data = {
     apps: newInstance("apps", "apps"),
     bookmarks: newInstance("bookmarks", "bookmarks"),
   },
+  statusApps: {},
   labels: {},
   nodes: {
     calendar: <CalendarWidget entries={[]} now={Date.UTC(2026, 9, 11)} enabled />,

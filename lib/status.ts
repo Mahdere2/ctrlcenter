@@ -246,6 +246,18 @@ export const STATUS_RANGE_MS: Record<StatusRangeKey, number> = {
   d90: 90 * 24 * 60 * 60 * 1000, // 90 days
 };
 
+// The windows a board's status card gives uptime over (#1227), each with its
+// strip of bars: an hour each over a day, 7 over a week, 30 over a month.
+export const CARD_RANGES = [
+  { key: "d1", label: "24 hours", ms: STATUS_RANGE_MS.d1 },
+  { key: "d7", label: "7 days", ms: 7 * STATUS_RANGE_MS.d1 },
+  { key: "d30", label: "30 days", ms: STATUS_RANGE_MS.d30 },
+] as const;
+export type CardRangeKey = (typeof CARD_RANGES)[number]["key"];
+export const CARD_RANGE_KEYS = CARD_RANGES.map((r) => r.key) as [CardRangeKey, ...CardRangeKey[]];
+export const cardRange = (key: CardRangeKey) => CARD_RANGES.find((r) => r.key === key)!;
+export const CARD_BARS = 24;
+
 // Every timeline renders this many bars, whatever the range: the server buckets
 // each range's window into the same fixed count so all four views draw an
 // identically-sized heartbeat strip instead of a different length (and pill
@@ -454,6 +466,16 @@ export type AppHistory = {
 // The /api/status/history payload.
 export type StatusHistory = { generatedAt: number; apps: AppHistory[] };
 
+// The /api/status/uptime payload (#1227): what a board's status card draws,
+// one window's uptime and strip per app. A board asks every minute, and the
+// history above is every window of every app, so this is only the window
+// asked for, a bar a number: its uptime, null with nothing recorded, or
+// "maint" for maintenance and no real downtime. The bars run from `from`,
+// `barMs` each, the last one the hour it is now.
+export type UptimeBar = number | null | "maint";
+export type AppUptime = { id: string; uptime: number | null; since: number | null; bars: UptimeBar[] };
+export type StatusUptime = { range: CardRangeKey; from: number; barMs: number; apps: AppUptime[] };
+
 // One entry in the detail page's outage log: a period the recorded history
 // shows the app down. `startMs`/`endMs` bound the period (endMs null while the
 // outage is ongoing); `downMs` estimates the downtime inside it (an
@@ -544,14 +566,19 @@ export type StatusTone = "checking" | "down" | "incident" | "maintenance" | "war
 export function statusSummary(
   apps: readonly { name: string; status: AppStatus }[],
   incidents: readonly string[] = [],
-  most = Infinity
+  most = Infinity,
+  // These are some of the apps the viewer could see (a status card's filter,
+  // #1227): what they are is said of them alone, never of everything. An
+  // incident the admin posted is still for every line, as in the header.
+  some = false
 ): { tone: StatusTone; forms: StatusWords[] } {
   const total = apps.length;
+  const all = total === 2 ? "Both apps" : `All ${total}\u00a0apps`;
   const said = (text: string): StatusWords[] => [{ names: text, verb: "" }];
   if (total === 0) return { tone: "checking", forms: said("Checking services…") };
   const named = (pick: (s: AppStatus) => boolean) => apps.filter((a) => pick(a.status)).map((a) => a.name);
   const down = named(isOutage);
-  if (down.length > 0) return { tone: "down", forms: namedWords(down, total, { one: "is down", many: "are down", every: "Everything is down" }, most) };
+  if (down.length > 0) return { tone: "down", forms: namedWords(down, total, { one: "is down", many: "are down", every: some ? `${all} are down` : "Everything is down" }, most) };
   if (incidents.length > 0) return { tone: "incident", forms: said(incidents.length === 1 ? incidents[0] || "Incident in progress" : "Incidents in progress") };
   // What isn't down is said smaller on the wall (0.8em), so more of it fits.
   const smaller = Math.floor(most / 0.8);
@@ -563,7 +590,20 @@ export function statusSummary(
   // page: #935 kept an integration's health off public tiles, not this.
   const warned = named((s) => s.up && Boolean(s.warning));
   if (warned.length > 0) return { tone: "warning", forms: namedWords(warned, total, { one: "needs a look", many: "need a look" }, smaller) };
+  if (some) return { tone: "up", forms: total === 1 ? namedWords([apps[0].name], total, { one: "is up", many: "are up" }, smaller) : said(`${all} are up`) };
   return { tone: "up", forms: said("All systems operational") };
+}
+
+// A status card's list (#1227): what's down first, then what's under
+// maintenance, then what needs a look, as the summary above puts them; each
+// lot, and the rest, in the site's order.
+export function outagesFirst<T extends { id: string }>(apps: readonly T[], statuses: ReadonlyMap<string, AppStatus>): T[] {
+  const rank = ({ id }: T) => {
+    const s = statuses.get(id);
+    if (!s || s.pending) return 3;
+    return isOutage(s) ? 0 : s.maintenance ? 1 : s.up && s.warning ? 2 : 3;
+  };
+  return [...apps].sort((a, b) => rank(a) - rank(b));
 }
 
 // Since when what's down has been, from the poller's marks (#819), said of
@@ -620,6 +660,8 @@ export function lastCheckedWords(at: number, now: number, zone: string): string 
 // waiting for its first ping, which /api/status answers nothing for, and a
 // check that hasn't run. Every page says it the same way.
 export const WAITING_WORDS = "Waiting for its first check";
+// And of what's about several, none with one yet (#1227).
+export const waitingWords = (apps: number): string => (apps === 1 ? WAITING_WORDS : "Waiting for their first check");
 
 // A sign-in page's answer: the service is there, behind its login.
 const SIGN_IN_CODES: ReadonlySet<number> = new Set([401, 403]);

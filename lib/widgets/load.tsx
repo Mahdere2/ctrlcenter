@@ -28,6 +28,7 @@ import { integrationTiles, tileShownTo, type IntegrationTile, type Who } from ".
 import Complication from "@/components/monitor/Complication";
 import { integrationLabels } from "../services/ids";
 import { getApiView, type ApiResult } from "../api-widget";
+import { statusMatches } from "../groups";
 import {
   feedUrls,
   monitoredApps,
@@ -479,6 +480,14 @@ async function loadMediaCards(ctx: NumbersContext): Promise<Partial<HomeData>> {
   return { nodes };
 }
 
+// The checked apps each status card is about (#1227), of the viewer's own.
+export function statusAppsOf(instances: readonly WidgetInstance[], apps: AppItem[]): Record<string, string[]> {
+  const checked = monitoredApps(apps);
+  return Object.fromEntries(
+    instances.flatMap((w) => (w.type === "status" ? [[w.id, checked.filter((a) => statusMatches(a, w.filter)).map((a) => a.id)]] : []))
+  );
+}
+
 export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
   const { settings, apps, bookmarks, instances, now } = ctx;
   // Server-computed seeds (admin default tz/location) so the SSR'd widgets
@@ -498,6 +507,7 @@ export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
     // One poller wraps both the status widgets and the per-app dots; only on
     // when status checks are on and there are apps to monitor.
     statusEnabled: settings.statusChecks && monitoredApps(apps).length > 0,
+    statusApps: statusAppsOf(instances, apps),
     // A visitor's page carries only what each widget shows (#380), never the
     // settings behind it: a calendar's address, feed URLs, disk paths, an API
     // widget's request (#302). The loaders below read ctx.instances, so the

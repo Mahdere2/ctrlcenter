@@ -24,6 +24,7 @@ import {
   setOutageNote,
   getHistory,
   getAppDetail,
+  getUptime,
   type Bucket,
   type Reading,
 } from "./status-history";
@@ -515,6 +516,47 @@ describe("recordResults latency accumulation", () => {
     expect(h.uptime.d1).toBe(100);
     expect(h.latency.d1).toBeNull();
     expect(h.latency.h1).toBeNull();
+  });
+});
+
+// What a board's status card lists (#1227).
+describe("getUptime", () => {
+  beforeEach(resetHistoryState);
+  afterEach(() => vi.useRealTimers());
+  const check = (id: string, up: boolean, at: number, maint = false) =>
+    recordResults([{ id, up, status: up ? 200 : 503, ms: 20 }], at, maint ? new Set([id]) : undefined);
+
+  it("has a bar an hour over a day, the last one the hour it is", () => {
+    const now = Date.UTC(2026, 11, 22, 17, 37);
+    vi.useFakeTimers({ now });
+    check("a", true, now - 23 * HOUR);
+    check("a", false, now - 2 * HOUR);
+    check("a", true, now - 2 * HOUR + MIN);
+    check("a", false, now - HOUR, true);
+    check("a", true, now);
+    const { from, barMs, apps } = getUptime(["a", "never"], "d1");
+    expect(barMs).toBe(HOUR);
+    expect(from + 24 * barMs).toBe(Date.UTC(2026, 11, 22, 18));
+    expect(apps[0].bars).toHaveLength(24);
+    expect(apps[0].bars[0]).toBe(100);
+    expect(apps[0].bars.slice(-4)).toEqual([null, 50, "maint", 100]);
+    // The Status page's own figure.
+    expect(apps[0].uptime).toBe(getHistory(["a"]).apps[0].uptime.d1);
+    expect(apps[1]).toEqual({ id: "never", uptime: null, since: null, bars: Array(24).fill(null) });
+  });
+
+  it("goes back a week and a month", () => {
+    const now = Date.UTC(2026, 11, 22, 17, 37);
+    vi.useFakeTimers({ now });
+    check("a", false, now - 20 * 24 * HOUR);
+    check("a", false, now - 5 * 24 * HOUR);
+    check("a", true, now);
+    expect(getUptime(["a"], "d1").apps[0].uptime).toBe(100);
+    expect(getUptime(["a"], "d7")).toMatchObject({ barMs: 7 * HOUR, apps: [{ uptime: 50 }] });
+    const month = getUptime(["a"], "d30");
+    expect(month.barMs).toBe(30 * HOUR);
+    expect(month.apps[0].uptime).toBeCloseTo(33.3, 1);
+    expect(month.apps[0].since).toBeLessThanOrEqual(now - 20 * 24 * HOUR);
   });
 });
 

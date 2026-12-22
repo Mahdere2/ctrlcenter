@@ -8,6 +8,7 @@ import { z } from "zod";
 import { lenientArray } from "./shared";
 import { secretFields } from "./meta";
 import { WIDGET_DEFS, type WidgetDef } from "../widgets/defs";
+import { CARD_RANGE_KEYS } from "../status";
 import { wholeOf, listPatchOf } from "./input";
 import {
   calendarSchema,
@@ -145,6 +146,31 @@ const apiContent = {
   alerts: z.boolean().optional().catch(undefined),
 };
 
+// A status card (#1227): a line, saying what's down or that all's well, or a
+// list of its apps with each one's uptime over `range`. `filter` keeps it to
+// a group, a tag or both, or to the apps picked, whatever theirs are; an
+// empty one is every app that's checked. Optional, so a widget saved without
+// them (by 3.8 or a script) still saves; read, they're always there.
+export const STATUS_VIEWS = ["summary", "list"] as const;
+export const MAX_STATUS_PICKS = 100;
+const everyApp = () => ({ group: "", tag: "", apps: [] as string[] });
+const statusContent = {
+  title: z.string().max(60).optional().catch("").default(""),
+  view: z.enum(STATUS_VIEWS).optional().catch("summary").default("summary"),
+  range: z.enum(CARD_RANGE_KEYS).optional().catch("d1").default("d1"),
+  filter: z
+    .object({
+      group: z.string().optional().catch("").default(""),
+      tag: z.string().optional().catch("").default(""),
+      // One that isn't an id is dropped alone: with none left the card
+      // would be about every app.
+      apps: lenientArray(z.string().max(200)).optional().default([]),
+    })
+    .optional()
+    .catch(everyApp)
+    .default(everyApp),
+};
+
 // The header card's own switch for its date/time row (was the site-wide
 // `settings.components.clock` before 3.0).
 const headerCardContent = { showClock: z.boolean().catch(true).default(true) };
@@ -167,7 +193,7 @@ export const widgetInstanceSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("headerCard"), ...headerCardContent }),
   z.object({ ...base, type: z.literal("clock") }),
   z.object({ ...base, type: z.literal("weather"), ...weatherContent }),
-  z.object({ ...base, type: z.literal("status") }),
+  z.object({ ...base, type: z.literal("status"), ...statusContent }),
   z.object({ ...base, type: z.literal("calendar"), ...calendarSchema.shape }),
   z.object({ ...base, type: z.literal("notes"), ...notesSchema.shape }),
   z.object({ ...base, type: z.literal("feed"), ...feedSchema.shape }),
@@ -265,6 +291,8 @@ export function widgetInstancesUpdateSchemaFor(stored: readonly { type: string }
       list.forEach((w, i) => {
         if (ids.has(w.id)) ctx.addIssue({ code: "custom", message: "Duplicate widget id", path: [i, "id"] });
         ids.add(w.id);
+        if (w.type === "status" && w.filter.apps.length > MAX_STATUS_PICKS)
+          ctx.addIssue({ code: "custom", message: "Too many apps picked", path: [i, "filter", "apps"] });
         if (w.type === "feed") {
           if (w.urls.length > MAX_FEED_URLS)
             ctx.addIssue({ code: "custom", message: "Too many feed URLs", path: [i, "urls"] });

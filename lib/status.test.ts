@@ -7,6 +7,7 @@ import {
   sinceWhen,
   statusSummary,
   uptimeWords,
+  outagesFirst,
   wordsText,
   STATUS_WORDS_MOST,
   type AppStatus,
@@ -140,6 +141,27 @@ describe("statusSummary", () => {
     expect(said(statusSummary([downApp("Plex"), downApp("Nextcloud"), upApp("NAS")], [], STATUS_WORDS_MOST).forms)[0]).toBe("Plex and Nextcloud are down");
     const seven = ["Living room Plex Media Server", "Jellyfin", "Seerr", "Sonarr", "Radarr", "Prowlarr", "Bazarr"];
     expect(said(statusSummary([...seven.map((n) => downApp(n)), upApp("NAS")]).forms)[0]).toBe("Living room Plex Media Server, Jellyfin and 5 more are down");
+  });
+
+  // #1227: a status card about some of the apps doesn't speak for the rest.
+  it("says it of some of the apps alone", () => {
+    const some = (apps: ReturnType<typeof upApp>[]) => said(statusSummary(apps, [], Infinity, true).forms)[0];
+    expect(some([upApp("Plex")])).toBe("Plex is up");
+    expect(some([upApp("Plex"), upApp("Jellyfin")])).toBe("Both apps are up");
+    expect(some([upApp("Plex"), upApp("Jellyfin"), upApp("Seerr")])).toBe("All 3 apps are up");
+    expect(some([downApp("Plex"), downApp("Jellyfin"), downApp("Seerr")])).toBe("All 3 apps are down");
+    expect(some([downApp("Plex"), upApp("Jellyfin")])).toBe("Plex is down");
+  });
+});
+
+// #1227
+describe("outagesFirst", () => {
+  it("puts what's down first, then maintenance, then what needs a look, each in the site's order", () => {
+    const apps = [upApp("Plex"), upApp("NAS", { warning: "Certificate expires in 5 days" }), downApp("Wiki", { maintenance: true }), upApp("Seerr"), downApp("Mealie"), downApp("Grafana")].map((a) => ({ id: a.name, status: a.status }));
+    const statuses = new Map(apps.map((a) => [a.id, a.status]));
+    const order = outagesFirst([...apps, { id: "New" }], statuses).map((a) => a.id);
+    expect(order).toEqual(["Mealie", "Grafana", "Wiki", "NAS", "Plex", "Seerr", "New"]);
+    expect(outagesFirst(apps, new Map()).map((a) => a.id)).toEqual(apps.map((a) => a.id));
   });
 });
 

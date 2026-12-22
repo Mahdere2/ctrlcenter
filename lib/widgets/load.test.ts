@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { Suspense, isValidElement, type ReactElement } from "react";
 import { useScratchConfig } from "@/lib/testing/routes";
-import { newInstance, type InstanceOf, type WidgetInstance } from "@/lib/schema";
+import { newInstance, type AppItem, type InstanceOf, type WidgetInstance } from "@/lib/schema";
 
 // What a board's data carries for its widgets: a visitor gets what each one
 // shows, never the settings behind it — an API widget's request (#302), a
@@ -149,6 +149,36 @@ describe("loadHomeData: what a visitor's page carries (#380)", () => {
 });
 
 // #1224: the card shows what the calendar page has beside its calendars.
+// A status card can be about apps the viewer can't see (#1227): the page
+// carries which of theirs it's about, and never its filter.
+describe("loadHomeData: a status card's apps", () => {
+  const card = { ...newInstance("status", "s"), title: "Servers", view: "list" as const, filter: { group: "", tag: "", apps: ["vault", "plex", "unwatched"] } };
+  const app = (id: string, over = {}) => ({ id, name: id, url: `https://${id}.lan`, icon: "", group: "", tags: [], private: false, monitor: true, ...over }) as unknown as AppItem;
+  const page = async (isAdmin: boolean, apps: AppItem[]) => {
+    const { settings } = await (await import("@/lib/config")).readConfigInternal();
+    return loadHomeData({
+      // The weather off, or it asks for the real one.
+      settings: { ...settings, statusChecks: true, weather: { ...settings.weather, enabled: false } },
+      instances: [card],
+      apps,
+      bookmarks: [],
+      groups: [],
+      widgets: [{ id: "s", type: "status", span: 8, hidden: false }],
+      isAdmin,
+      now: new Date(),
+    });
+  };
+  const theirs = [app("plex"), app("nas"), app("unwatched", { monitor: false })];
+
+  it("are the viewer's own that are checked, and a visitor's page never names another", async () => {
+    const visitor = await page(false, theirs);
+    expect(visitor.statusApps).toEqual({ s: ["plex"] });
+    expect(visitor.instances.s).toEqual({ id: "s", type: "status", title: "Servers", view: "list", range: "d1" });
+    expect(JSON.stringify(visitor)).not.toContain("vault");
+    expect((await page(true, [...theirs, app("vault", { private: true })])).statusApps).toEqual({ s: ["plex", "vault"] });
+  });
+});
+
 describe("loadHomeData: what a calendar's card shows beside its calendar (#1224)", () => {
   const NOTHING_CAL = "https://calendar.quiet.test/basic.ics";
   const DAY = 86_400_000;

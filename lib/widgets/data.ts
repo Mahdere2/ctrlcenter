@@ -30,6 +30,9 @@ export type HomeData = {
   initialNow: string;
   weatherEnabled: boolean;
   statusEnabled: boolean;
+  // The checked apps each status card is about, by instance id (#1227): the
+  // viewer's own, never one its filter names that they can't see.
+  statusApps: Record<string, string[]>;
   // Every widget instance on show by id: each renderer reads its own content
   // here. A visitor gets each cut down to what its renderer reads
   // (lib/widgets/public.ts, #380), never the settings behind it; the admin's

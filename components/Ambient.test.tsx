@@ -23,7 +23,8 @@ vi.mock("./StatusProvider", () => ({
   useStatuses: () => statuses.map,
   useActiveIncidents: () => statuses.incidents,
   // Answered a moment ago, unless a test says otherwise.
-  useStatusHealth: () => ({ ...statuses.health, at: statuses.health.at ?? Date.now() }),
+  // With statuses there's been an answer; with none, only where a test says.
+  useStatusHealth: () => ({ ...statuses.health, at: statuses.health.at ?? (statuses.map.size > 0 ? Date.now() : null) }),
 }));
 vi.mock("./usePolling", () => ({ usePolling: () => {} }));
 vi.mock("./Icon", () => ({ default: () => null }));
@@ -197,6 +198,18 @@ describe("Ambient", () => {
     } finally {
       statuses.health = { at: null, failing: false };
     }
+  });
+
+  // The review of #1227: a ring about a push app that hasn't pinged, which
+  // /api/status answers nothing for, said it was checking for good.
+  it("says the apps it's about are waiting for their first check", () => {
+    statuses.map = new Map([["plex", up]]);
+    render(<Ambient data={data({ statusApps: ["nas"] })} apps={APPS} />);
+    expect(screen.getByText("Waiting for its first check")).toBeTruthy();
+    expect(document.querySelector("[data-ambient-ring]")!.getAttribute("data-ambient-ring")).toBe("waiting");
+    cleanup();
+    render(<Ambient data={data({ statusApps: ["plex"] })} apps={APPS} />);
+    expect(screen.getByText("of 1 up")).toBeTruthy();
   });
 
   // #767: an incident in force is the ring's headline while nothing is down.

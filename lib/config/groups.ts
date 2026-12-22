@@ -1,7 +1,7 @@
 // Groups (#299): resolving the group an item form names, and the admin's
 // rename/reorder/merge/delete of the list.
 import type { AppItem, BookmarkItem, Config, Group, WidgetInstance } from "../schema";
-import { findGroupByName, widgetGroupFilter } from "../groups";
+import { findGroupByName, takesGroup, widgetGroupFilter } from "../groups";
 import { slugId } from "../slug";
 import { widgetForAdmin } from "./redact";
 import { mutate, readConfigInternal } from "./store";
@@ -60,7 +60,7 @@ export async function replaceGroups(input: Group[]): Promise<GroupsResult> {
     for (const a of config.apps) a.group = moveTo(a.group);
     for (const b of config.bookmarks) b.group = moveTo(b.group);
     for (const w of config.widgets) {
-      if ((w.type === "apps" || w.type === "bookmarks") && w.filter.group) {
+      if (takesGroup(w) && w.filter.group) {
         w.filter.group = moveTo(w.filter.group);
       }
     }
