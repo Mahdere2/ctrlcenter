@@ -541,6 +541,18 @@ export default function Dashboard({
       {/* The cards' content is inert while editing (#313), the greeting's
           heading with it, so the editor names the page itself. */}
       {editing && <h1 className="sr-only">Editing the layout</h1>}
+      {/* The editor's bar comes after every card and every widget not on
+          the page, 39 Tab presses on the sample home: the first stop skips
+          to it (#1213). */}
+      {editing && (
+        <button
+          type="button"
+          onClick={() => document.querySelector<HTMLElement>("[data-editor-tools]")?.focus()}
+          className="sr-only rounded text-sm text-ink-70 underline underline-offset-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-4 focus:z-50 focus:bg-[var(--background)] focus:px-3 focus:py-2"
+        >
+          Skip to the editor&apos;s tools
+        </button>
+      )}
       {!editing && <CustomizeBanner cards={ownHome} />}
       {/* Where the board's own layout begins, under the site bar, which the
           editor shows as locked (#640). */}

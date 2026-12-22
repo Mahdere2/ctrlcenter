@@ -84,6 +84,7 @@ export default function WidgetPalette({
           setError(null);
           setOpen((o) => !o);
         }}
+        data-editor-tools
         className={`${buttonClasses("ghost", "sm")} shrink-0`}
       >
         Add widget

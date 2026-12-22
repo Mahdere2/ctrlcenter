@@ -587,7 +587,10 @@ export function Boards() {
             <Kbd>Esc</Kbd> cancels. The move arrows and the arrow keys on a
             selected card do the same one step at a time: <Kbd>←</Kbd>{" "}
             and <Kbd>→</Kbd> one place along, <Kbd>↑</Kbd> and{" "}
-            <Kbd>↓</Kbd> to where the card above or below it is.
+            <Kbd>↓</Kbd> to where the card above or below it is. By
+            keyboard, the first <Kbd>Tab</Kbd> in the editor offers{" "}
+            <strong>Skip to the editor&apos;s tools</strong>, which goes
+            straight to <strong>Add widget</strong> and the bar.
           </li>
           <li>
             <strong>Add a widget.</strong> <strong>Add widget</strong> in the

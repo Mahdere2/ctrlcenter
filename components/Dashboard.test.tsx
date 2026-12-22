@@ -270,3 +270,15 @@ describe("Dashboard's editor with nothing pinned", () => {
     expect(document.body.textContent).toContain("Nothing pinned yet; on a phone it offers Customize");
   });
 });
+
+// #1213: the editor's bar was 39 Tab presses away.
+describe("Dashboard's editor, by keyboard", () => {
+  it("skips from the first Tab stop to Add widget", async () => {
+    const user = userEvent.setup();
+    mount();
+    await choose(user, "Edit this dashboard");
+    const skip = screen.getByRole("button", { name: "Skip to the editor's tools" });
+    await user.click(skip);
+    expect(document.activeElement?.textContent).toBe("Add widget");
+  });
+});
