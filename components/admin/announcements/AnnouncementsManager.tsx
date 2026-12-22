@@ -313,7 +313,7 @@ export default function AnnouncementsManager({ initialEdit, initialAdd }: { init
             What visitors are told
           </h2>
           <p className="mt-0.5 text-xs text-ink-50">
-            The banner runs across every page. Announcements and maintenance windows are posted on the status page, with or without the status checks.
+            The banner runs across every page. Announcements and maintenance windows are posted on the status page, with or without the status checks, and are on the calendar page and your calendar cards.
           </p>
         </div>
         <button type="button" onClick={(e) => open({ kind: "new" }, e.currentTarget)} className={buttonClasses("primary", "sm")}>

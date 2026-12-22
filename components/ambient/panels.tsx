@@ -125,7 +125,10 @@ export function ComingUpPanel({
       {items.length === 0 && (pending ? reading(what, "min-h-[5.75em] wall:min-h-0") : <li className={`${item} leading-snug text-ink-60`}>Nothing after this week</li>)}
       {items.map((c, i) => (
         <li key={i} className={item}>
-          <p className="line-clamp-[var(--amb-lines,2)] leading-snug [overflow-wrap:anywhere] text-ink-90">{c.label}</p>
+          <p className="line-clamp-[var(--amb-lines,2)] leading-snug [overflow-wrap:anywhere] text-ink-90">
+            {c.label}
+            {c.detail && <span className="text-ink-60">, {c.detail}</span>}
+          </p>
           <p className={`mt-[0.1em] ${under}`}>
             <span className="font-semibold text-ink-90 tabular-nums">{inDays(c.days)}</span> · {c.date}
           </p>

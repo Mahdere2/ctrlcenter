@@ -367,9 +367,17 @@ describe("ambientComingUp", () => {
   });
 
   // #1224: a calendar set to show the countdowns has the board's own too.
-  it("has a countdown its calendar shows as well once", () => {
+  it("has a countdown its calendar shows as well once, on the week where it's in it", () => {
     const events = [allDay("2026-12-12", "2026-12-13", "Domain renewal"), allDay("2026-12-12", "2026-12-13", "Party")];
     expect(ambientComingUp(events, countdowns, NOW, TZ).map((c) => c.label)).toEqual(["Recycling", "Domain renewal", "Party"]);
+    expect(ambientComingUp([...events, allDay("2026-12-05", "2026-12-06", "Recycling")], countdowns, NOW, TZ).map((c) => c.label)).toEqual(["Domain renewal", "Party"]);
+  });
+
+  it("says what something is, on the week and in Coming up", () => {
+    const film = (day: string, detail: string) => ({ summary: "Paper Harbour", start: Date.parse(`${day}T00:00:00Z`), allDay: true, detail });
+    const events = [film("2026-12-06", "digital release"), film("2027-01-21", "physical release")];
+    expect(ambientWeek(events, NOW, TZ)[1].events).toEqual([{ summary: "Paper Harbour", time: "", detail: "digital release" }]);
+    expect(ambientComingUp(events, [], NOW, TZ)).toEqual([{ label: "Paper Harbour", days: 47, date: "Thu, Jan 21", detail: "physical release" }]);
   });
 
   // A Sonarr's month of episodes, say: a trip further off was gone.

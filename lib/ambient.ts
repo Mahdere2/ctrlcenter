@@ -271,8 +271,9 @@ export type AmbientPanel =
   | { kind: "numbers"; id: string; items: AmbientNumber[] };
 
 // An event of the week's: a calendar's, or an announcement that's on until
-// it's taken down (#1224), which is never over.
-export type WeekEvent = CalendarEvent & { untilRemoved?: boolean };
+// it's taken down (#1224), which is never over. `detail` is what it is,
+// where its name doesn't say: "S02E03", "digital release", "maintenance".
+export type WeekEvent = CalendarEvent & { untilRemoved?: boolean; detail?: string };
 
 // The view's data, drawn by the server and read by components/Ambient.
 export type AmbientData = {
@@ -365,6 +366,8 @@ export type AmbientEvent = {
   // "9 AM", "4:30 PM", "until 11 AM" for a short one that began last night;
   // "" for one that takes the day (all day, or a day long and carried over).
   time: string;
+  // What it is, where its name doesn't say (WeekEvent).
+  detail?: string;
 };
 export type AmbientDay = {
   iso: string;
@@ -423,6 +426,7 @@ export function ambientWeek(events: readonly WeekEvent[], now: number, tz: strin
       events: list.slice(0, AMBIENT_DAY_EVENTS).map((x) => ({
         summary: x.e.summary.trim() || "(untitled)",
         time: when(x),
+        ...(x.e.detail ? { detail: x.e.detail } : {}),
       })),
       more: Math.max(0, list.length - AMBIENT_DAY_EVENTS),
     };
@@ -569,6 +573,8 @@ export type ComingUp = {
   days: number;
   // "Thu, Dec 17".
   date: string;
+  // "digital release", say (WeekEvent).
+  detail?: string;
 };
 
 // "Today", "Tomorrow", "In 12 days".
@@ -576,9 +582,10 @@ export const inDays = (days: number): string => (days === 0 ? "Today" : days ===
 
 // What's coming up: the board's countdowns still ahead, and its calendars'
 // events past this week, soonest first. A countdown is a date to count down
-// to, so it's here even inside the week; one a calendar shows too (#1224) is
-// here once. Past the most it holds, the countdowns stay: they were put on
-// the board to be counted down to.
+// to, so it's here even inside the week, unless a calendar has it on the
+// week already (#1224); past the week, one they share is here once. Past the
+// most it holds, the countdowns stay: they were put on the board to be
+// counted down to.
 export function ambientComingUp(
   events: readonly WeekEvent[] | null,
   countdowns: readonly AmbientCountdown[],
@@ -587,9 +594,11 @@ export function ambientComingUp(
 ): ComingUp[] {
   const today = dayKeyAt(now, tz);
   const items: ComingUp[] = [];
+  const shown = (label: string, days: number) => (events ?? []).some((e) => e.allDay && e.summary.trim() === label && daysBetween(today, span(e, tz, today)[0]) === days);
   for (const c of countdowns) {
     if (!isCalendarDate(c.date) || !c.label.trim()) continue;
     const days = daysBetween(today, c.date.trim());
+    if (days < AMBIENT_DAYS && shown(c.label.trim(), days)) continue;
     if (days >= 0) items.push({ label: c.label.trim(), days, date: SHORT_DAY.format(isoInstant(c.date.trim())) });
   }
   for (const e of events ?? []) {
@@ -599,7 +608,7 @@ export function ambientComingUp(
     const days = daysBetween(today, day);
     const label = e.summary.trim() || "(untitled)";
     if (days < AMBIENT_DAYS || items.some((i) => i.days === days && i.label === label)) continue;
-    items.push({ label, days, date: SHORT_DAY.format(isoInstant(day)) });
+    items.push({ label, days, date: SHORT_DAY.format(isoInstant(day)), ...(e.detail ? { detail: e.detail } : {}) });
   }
   return items.sort((a, b) => a.days - b.days || a.label.localeCompare(b.label)).slice(0, AMBIENT_COMING_UP);
 }

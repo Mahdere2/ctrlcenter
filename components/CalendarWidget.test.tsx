@@ -41,7 +41,8 @@ describe("the calendar card", () => {
   it("still shows what it could read beside a calendar it couldn't, and says so", () => {
     render(<CalendarWidget entries={[holiday]} sources={[own, holidays, { id: "episodes", kind: "episodes", label: "Episodes", color: 11, late: true }]} now={NOW} enabled unreadable />);
     expect(screen.getAllByText("Christmas Day").length).toBeGreaterThan(0);
-    screen.getByText("This calendar couldn't be read just now. Still waiting for Episodes.");
+    screen.getByText("This calendar couldn't be read just now.");
+    screen.getByText("Still waiting for the episodes coming.");
     expect(screen.queryByText("No upcoming events.")).toBeNull();
   });
 });
@@ -59,6 +60,25 @@ describe("the card's list", () => {
     expect(items.map((i) => i.textContent)).toEqual(["Tomorrow3:00 PMDentistHigh Street", "Fri, Dec 25All dayChristmas DayPublic holiday, United States"]);
   });
 
+  // Its try-out: a list of five ended at tomorrow's dentist.
+  it("gives episodes and films at most half of it while there's enough else, and says how many it passed over", () => {
+    const show = (i: number) => timed(`e${i}`, `Show ${i}`, `2026-12-22T1${i}:00:00Z`, { source: "episodes", detail: `S01E0${i}` });
+    const own4 = ["Dentist", "Choir", "Parents' evening", "Skating"].map((t, i) => timed(`a${i}`, t, `2026-12-2${3 + i}T09:00:00Z`));
+    const film: CalendarEntry = { id: "m", source: "movies", title: "Aftersun", start: Date.parse("2026-12-24T00:00:00Z"), allDay: true, detail: "Digital release" };
+    const shows = [show(5), show(6), show(7), show(8)];
+    const titles = () => screen.getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent);
+    const { rerender } = render(<AgendaList entries={[...shows, film, ...own4]} sources={[own]} now={NOW} count={5} />);
+    expect(titles()).toEqual(["Show 5", "Show 6", "Dentist", "Choir", "Parents' evening"]);
+    screen.getByText("And 3 more episodes and films by then.");
+    // With little else they fill it, and nothing's passed over.
+    rerender(<AgendaList entries={[...shows, film, own4[0]]} sources={[own]} now={NOW} count={5} />);
+    expect(titles()).toEqual(["Show 5", "Show 6", "Show 7", "Show 8", "Dentist"]);
+    expect(screen.queryByText(/^And /)).toBeNull();
+    // A film's date isn't something on all day.
+    rerender(<AgendaList entries={[film]} sources={[own]} now={NOW} count={5} />);
+    expect(screen.queryByText("All day")).toBeNull();
+  });
+
   it("says nothing is upcoming when all it was sent is over", () => {
     render(<AgendaList entries={[timed("a", "Breakfast", "2026-12-22T08:00:00Z")]} sources={[own]} now={NOW} count={5} />);
     screen.getByText("No upcoming events.");
@@ -70,7 +90,7 @@ describe("the card's week", () => {
 
   it("has a column for each of the seven days from today, four things to a day", () => {
     const busy = Array.from({ length: 6 }, (_, i) => timed(`b${i}`, `Call ${i}`, `2026-12-23T1${i}:00:00Z`));
-    render(<CalendarWeek entries={[...busy, holiday]} sources={[own, holidays]} now={NOW} count={5} />);
+    render(<CalendarWeek entries={[...busy, holiday]} sources={[own, holidays]} now={NOW} />);
     expect(days().map((d) => d.querySelector("p")?.textContent)).toEqual(["TodayDec 22", "WedDec 23", "ThuDec 24", "FriDec 25", "SatDec 26", "SunDec 27", "MonDec 28"]);
     const [, wednesday, , friday] = days();
     expect(within(wednesday).getAllByRole("listitem")).toHaveLength(4);
@@ -80,20 +100,34 @@ describe("the card's week", () => {
   });
 
   it("says where something is", () => {
-    render(<CalendarWeek entries={[timed("a", "Dentist", "2026-12-23T15:00:00Z", { where: "High Street" }), { ...holiday, detail: undefined, where: "Town hall" }]} sources={[own]} now={NOW} count={5} />);
+    render(<CalendarWeek entries={[timed("a", "Dentist", "2026-12-23T15:00:00Z", { where: "High Street" }), { ...holiday, detail: undefined, where: "Town hall" }]} sources={[own]} now={NOW} />);
     screen.getByText(/ · High Street$/);
     screen.getByText("Town hall");
   });
 
-  it("lists what's next after the week where the week holds fewer than the card lists", () => {
-    const entries = [timed("a", "Dentist", "2026-12-23T15:00:00Z"), timed("b", "Skating", "2027-01-03T15:00:00Z"), timed("c", "Term starts", "2027-01-05T08:00:00Z")];
-    const { rerender } = render(<CalendarWeek entries={entries} sources={[own]} now={NOW} count={2} />);
-    screen.getByText("Later");
-    screen.getByText("Skating");
-    screen.getByText("Sun, Jan 3");
-    expect(screen.queryByText("Term starts")).toBeNull();
-    rerender(<CalendarWeek entries={entries} sources={[own]} now={NOW} count={1} />);
+  it("lists the next three things after the week, each with its day, and no episodes", () => {
+    const entries = [
+      timed("a", "Dentist", "2026-12-23T15:00:00Z"),
+      timed("e", "Severance", "2026-12-30T02:00:00Z", { source: "episodes", detail: "S01E03 · Episode 3" }),
+      timed("b", "Skating", "2027-01-03T15:00:00Z"),
+      { id: "m", source: "movies", title: "Aftersun", start: Date.parse("2027-01-04T00:00:00Z"), allDay: true, detail: "Digital release" },
+      timed("c", "Term starts", "2027-01-05T08:00:00Z"),
+      timed("d", "Car service", "2027-01-06T08:00:00Z"),
+    ];
+    const { rerender } = render(<CalendarWeek entries={entries} sources={[own]} now={NOW} />);
+    const later = screen.getByText("Later").closest("li")!;
+    expect(within(later).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["SkatingSun, Jan 3 · 3:00 PM", "AftersunMon, Jan 4 · Digital release", "Term startsTue, Jan 5 · 8:00 AM"]);
+    rerender(<CalendarWeek entries={entries.slice(0, 2)} sources={[own]} now={NOW} />);
     expect(screen.queryByText("Later")).toBeNull();
+  });
+
+  // Its try-out: a busy Sunday's four places were all Sonarr's and Radarr's.
+  it("leaves out episodes and films before the calendar's own on a full day, and gives an episode its number alone", () => {
+    const show = (i: number) => timed(`e${i}`, `Show ${i}`, `2026-12-23T0${i}:00:00Z`, { source: "episodes", detail: `S01E0${i} · Episode ${i}` });
+    render(<CalendarWeek entries={[show(1), show(2), show(3), show(4), timed("a", "Dentist", "2026-12-23T15:00:00Z"), timed("b", "Choir", "2026-12-23T18:00:00Z")]} sources={[own]} now={NOW} />);
+    const [, wednesday] = days();
+    expect(within(wednesday).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Show 11:00 AM · S01E01", "Show 22:00 AM · S01E02", "Dentist3:00 PM", "Choir6:00 PM"]);
+    within(wednesday).getByText("+2 more");
   });
 
   it("shows something lasting several days on each, and an announcement until it's taken down on today", () => {
@@ -105,7 +139,6 @@ describe("the card's week", () => {
         ]}
         sources={[own]}
         now={NOW}
-        count={5}
       />
     );
     expect(days().map((d) => within(d).queryAllByRole("listitem").map((li) => li.querySelector("p")?.textContent))).toEqual([["Slow uploads"], [], ["Away"], ["Away"], ["Away"], [], []]);

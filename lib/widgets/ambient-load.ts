@@ -19,7 +19,7 @@ import { getCalendarAuth, getSiteConfig } from "../config";
 import { WIDGET_LABELS } from "../layout";
 import { readMediaCard, type MediaRow } from "../media";
 import { isMediaCard, mediaCardAudiences, mediaCardShownTo, type MediaCardType } from "../media-access";
-import type { CalendarEntry } from "../calendar-page";
+import { RELEASE_WORDS, cardDetail, isRelease, type CalendarEntry } from "../calendar-page";
 import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds } from "../feed";
 import { fetchForecast } from "../weather";
@@ -29,7 +29,6 @@ import { appMatches } from "../groups";
 import { globalSingleton } from "../singleton";
 import {
   AMBIENT_CLOCKS,
-  AMBIENT_DAYS,
   COMING_UP_ID,
   NUMBERS_ID,
   ambientParts,
@@ -142,14 +141,13 @@ async function readMedia(types: readonly MediaCardType[], deadlineMs: number): P
 }
 
 // What a calendar's card shows beside its calendar (#1224) as an event of
-// the week's. Episodes are the week's alone: past it, a busy Sonarr's would
-// be most of Coming up.
-const weekEvents = (entries: readonly CalendarEntry[], now: number): WeekEvent[] =>
-  entries
-    .filter((e) => e.source !== "episodes" || e.start < now + AMBIENT_DAYS * DAY_MS)
-    .map((e) => ({ summary: e.title, start: e.start, allDay: e.allDay, ...(e.end === undefined ? {} : { end: e.end }), ...(e.untilRemoved ? { untilRemoved: true } : {}) }));
-// What it says of a Sonarr or a Radarr it can't read.
-const EXTRA_WORDS: Record<string, string> = { episodes: "the episodes coming", movies: "the films coming" };
+// the week's. With what it is, where its name alone doesn't say: from across
+// a room, "Paper Harbour" was an appointment. A holiday's does, and a
+// countdown's. It follows the name after a comma, so in small letters.
+const weekEvent = (e: CalendarEntry): WeekEvent => {
+  const detail = isRelease(e) || e.source === "notices" ? cardDetail(e)?.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()) : undefined;
+  return { summary: e.title, start: e.start, allDay: e.allDay, ...(e.end === undefined ? {} : { end: e.end }), ...(e.untilRemoved ? { untilRemoved: true } : {}), ...(detail ? { detail } : {}) };
+};
 
 // The apps the favorites may be where they stand in for the board's apps
 // cards: those cards' apps. Null where the board has the favorites row, or
@@ -269,18 +267,18 @@ export async function loadAmbient({
   const read = lists.flatMap((l) => (l?.value ? [l.value] : []));
   const seen = new Set<string>();
   const events: WeekEvent[] = [];
-  for (const e of [...(read.flat() as WeekEvent[]), ...weekEvents(extras.entries, t)].sort((a, b) => a.start - b.start)) {
+  for (const e of [...(read.flat() as WeekEvent[]), ...extras.entries.map(weekEvent)].sort((a, b) => a.start - b.start)) {
     const key = `${e.start}|${e.allDay}|${e.summary}`;
     if (seen.has(key)) continue;
     seen.add(key);
     // What the view draws of it, and nothing else it came with.
-    events.push({ summary: e.summary, start: e.start, allDay: e.allDay, ...(e.end === undefined ? {} : { end: e.end }), ...(e.untilRemoved ? { untilRemoved: true } : {}) });
+    events.push({ summary: e.summary, start: e.start, allDay: e.allDay, ...(e.end === undefined ? {} : { end: e.end }), ...(e.untilRemoved ? { untilRemoved: true } : {}), ...(e.detail ? { detail: e.detail } : {}) });
     if (events.length >= MAX_EVENTS) break;
   }
   const troubles: string[] = [];
   const unread = calendarTrouble(lists.filter((l) => l && l.value === null).length, lists.length);
   if (unread) troubles.push(unread);
-  for (const s of extras.sources) if (s.unread && EXTRA_WORDS[s.id]) troubles.push(`Can't read ${EXTRA_WORDS[s.id]}`);
+  for (const s of extras.sources) if (s.unread && RELEASE_WORDS[s.id]) troubles.push(`Can't read ${RELEASE_WORDS[s.id]}`);
   const reading = calendarReading(lists.filter((l) => l === undefined).length, lists.length);
 
   const countdowns: AmbientCountdown[] = of("countdown", parts.countdowns).flatMap((c) => c.items.map(({ label, date }) => ({ label, date })));

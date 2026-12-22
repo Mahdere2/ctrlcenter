@@ -191,6 +191,9 @@ function countdownRows(site: SiteConfig, viewer: Viewing | null, from: string, t
 // the calendar's own events: past a month, a quiet calendar was a list of
 // far-off holidays.
 export const EXTRAS_AHEAD_DAYS = 30;
+// Episodes come by the week: further off, a busy Sonarr's would be most of a
+// kiosk's Coming up.
+const EPISODES_AHEAD_DAYS = 7;
 
 // A film that comes out two ways on a day, once: "In cinemas, digital
 // release".
@@ -247,9 +250,10 @@ export async function readCalendarExtras(
     for (const kind of arrs) {
       const read = releases[kind];
       if (!read) continue;
+      const until = kind === "episodes" && opts.aheadDays === undefined ? utc(addDays(today, EPISODES_AHEAD_DAYS + 1)) : toMs;
       add(
         { ...builtIn(kind), ...(read.unread ? { unread: true } : read.late ? { late: true } : {}) },
-        (kind === "movies" ? onceADay(read.rows) : read.rows).filter((r) => inRange(r.at)).map((r) => ({ title: r.title, start: r.at, allDay: r.allDay, ...(r.detail ? { detail: r.detail } : {}) }))
+        (kind === "movies" ? onceADay(read.rows) : read.rows).filter((r) => inRange(r.at) && r.at <= until).map((r) => ({ title: r.title, start: r.at, allDay: r.allDay, ...(r.detail ? { detail: r.detail } : {}) }))
       );
     }
   }

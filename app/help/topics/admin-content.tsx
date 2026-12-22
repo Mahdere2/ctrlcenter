@@ -745,15 +745,20 @@ export function CalendarFeeds() {
           Beside its own events the card shows the{" "}
           <A href="#the-calendar-page">calendar page&apos;s</A> public
           holidays, announcements and maintenance, and, where you switch
-          them on in its settings, countdowns, Sonarr&apos;s episodes and
-          Radarr&apos;s films, each to the people that page shows it to and
-          up to a month ahead. A kiosk&apos;s ambient view has them on
-          its week too.
+          them on in its settings, countdowns, Sonarr&apos;s episodes for
+          the week and Radarr&apos;s films, each to the people that page
+          shows it to and up to a month ahead. With several calendars on a
+          board, each kind is listed once, on the first set to show it. A
+          kiosk&apos;s ambient view has them on its week too, saying what
+          each episode, film and announcement is.
         </P>
         <P>
           A card about half the board&apos;s width is a list of what&apos;s
-          next. From about two thirds it&apos;s the next seven days side by
-          side, four things to a day, with what comes later under them.{" "}
+          next, episodes and films at most half of it while there&apos;s
+          enough else. From about two thirds it&apos;s the next seven days,
+          in two rows or, on a wide screen, side by side: four things to a
+          day, episodes and films the first left out, then the next three
+          things after them.{" "}
           <em>Hide when no upcoming events</em> leaves the card out while
           the calendar has none and there&apos;s nothing beside them this
           week.

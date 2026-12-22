@@ -181,6 +181,21 @@ describe("loadHomeData: what a calendar's card shows beside its calendar (#1224)
     expect((card?.sources as { id: string }[]).map((s) => s.id)).toEqual(["calendar", "notices"]);
   });
 
+  // Its try-out: with two calendars, the router swap was on the board twice.
+  it("lists each kind once on a board, on the first set to show it, and marks it on every month", async () => {
+    const { replaceWidgets, updateSettings, stripSecrets, readConfigInternal } = await import("@/lib/config");
+    const cal = (id: string, over: Partial<InstanceOf<"calendar">> = {}) => ({ ...newInstance("calendar", id), url: NOTHING_CAL, ...over });
+    await replaceWidgets([cal("bins"), cal("family"), cal("work", { sources: [] }), cal("month", { homeView: "month" })]);
+    await updateSettings({ statusAnnouncements: [swap(2)] });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(["BEGIN:VCALENDAR", "END:VCALENDAR"].join("\r\n"))));
+    const config = stripSecrets(await readConfigInternal());
+    // The board's order, not the list's.
+    const widgets = ["month", "work", "family", "bins"].map((id) => ({ id, type: "calendar" as const, span: 12, hidden: false }));
+    const { nodes } = await loadHomeData({ settings: config.settings, instances: config.widgets, apps: [], bookmarks: [], groups: [], widgets, isAdmin: false, now: new Date() });
+    const shown = Object.fromEntries(widgets.map(({ id }) => [id, (props(nodes[id])?.entries as unknown[]).length]));
+    expect(shown).toEqual({ month: 1, work: 0, family: 1, bins: 0 });
+  });
+
   it("leaves out the kinds it isn't set to show, and itself when that leaves nothing", async () => {
     expect((await draw({ sources: [] }, swap(2)))?.entries).toEqual([]);
     expect(await draw({ sources: [], hideWhenEmpty: true }, swap(2))).toBeNull();
@@ -266,8 +281,9 @@ describe("loadHomeData: a slow calendar or feed (#955)", () => {
     for (const id of ["slowcal", "slownews"]) expect((data.nodes[id] as ReactElement).type).toBe(Suspense);
     release();
     const cal = await arrived(data.nodes.slowcal);
-    // Its heading as the card's, and about its height: an agenda of five.
-    expect(cal.fallback).toEqual({ title: "Upcoming", showTitle: true, height: "20rem" });
+    // Its heading as the card's, and about its height: an agenda of five, or
+    // a week side by side.
+    expect(cal.fallback).toEqual({ title: "Upcoming", showTitle: true, height: "20rem", wide: "14rem" });
     expect((cal.card.entries as { title: string }[])[0].title).toBe("Standup");
     expect(cal.card.showTitle).toBe(true);
     const news = await arrived(data.nodes.slownews);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocalePrefs } from "./PrefsProvider";
-import { agendaRows, type CalendarEntry, type CalendarSource } from "@/lib/calendar-page";
+import { aheadRows, listPicks, rowWords, type CalendarEntry, type CalendarSource } from "@/lib/calendar-page";
 import { SourceDot } from "./calendar/SourceDot";
 
 // The next `count` things on a calendar's card, each with its day and time.
@@ -26,11 +26,14 @@ export default function AgendaList({
 }) {
   const { timezone } = useLocalePrefs();
   const by = new Map(sources.map((s) => [s.id, s]));
-  const rows = agendaRows(entries, now, timezone, (all) => all.slice(0, count));
+  const { rows, more } = listPicks(aheadRows(entries, now, timezone), count);
   if (rows.length === 0) return <NothingUpcoming quiet={quiet} />;
   return (
-    <ul className="flex flex-col gap-3">
-      {rows.map(({ entry: e, day, time }) => {
+    <>
+      <ul className="flex flex-col gap-3">
+        {rows.map((row) => {
+          const e = row.entry;
+          const { day, time } = rowWords(row, now, timezone);
           const said = [e.detail, e.where].filter(Boolean).join(" · ");
           return (
             <li key={e.id} className="flex items-baseline gap-4">
@@ -53,7 +56,14 @@ export default function AgendaList({
             </li>
           );
         })}
-    </ul>
+      </ul>
+      {/* Those passed over for the calendar's own: see listPicks. */}
+      {more > 0 && (
+        <p className="mt-3 text-xs text-ink-60" suppressHydrationWarning>
+          {more === 1 ? "And 1 more episode or film by then." : `And ${more} more episodes and films by then.`}
+        </p>
+      )}
+    </>
   );
 }
 

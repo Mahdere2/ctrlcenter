@@ -247,8 +247,8 @@ describe("loadAmbient", () => {
       const data = await load([row("home-cal", "calendar")]);
       expect(data.events).toEqual([
         // On until it's taken down, so on today wherever the tablet is.
-        { summary: "Slow uploads", start: Date.parse("2098-12-01T09:00:00Z"), allDay: false, untilRemoved: true },
-        { summary: "Router swap", start: Date.parse("2099-01-01T09:00:00Z"), allDay: false, end: Date.parse("2099-01-01T10:00:00Z") },
+        { summary: "Slow uploads", start: Date.parse("2098-12-01T09:00:00Z"), allDay: false, untilRemoved: true, detail: "incident" },
+        { summary: "Router swap", start: Date.parse("2099-01-01T09:00:00Z"), allDay: false, end: Date.parse("2099-01-01T10:00:00Z"), detail: "maintenance" },
         { summary: "Dinner", start: Date.parse("2099-01-01T18:00:00Z"), allDay: false },
         { summary: "Shared", start: Date.parse("2099-01-02T18:00:00Z"), allDay: false },
       ]);

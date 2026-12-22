@@ -11,13 +11,13 @@
 // answered within BOARD_WAIT_MS doesn't hold the board (#955, #1171): the page is drawn with
 // its card saying it's loading, and the card streams in when the source
 // answers.
-import { Suspense, type ReactNode } from "react";
+import { Suspense, type CSSProperties, type ReactNode } from "react";
 import CalendarWidget from "@/components/CalendarWidget";
 import FeedWidget from "@/components/widgets/FeedWidget";
 import MediaWidget, { MediaWidgetOff } from "@/components/widgets/MediaWidget";
 import SectionTitle from "@/components/SectionTitle";
 import { asCalendar, readCalendar, readCalendarRange } from "../calendar-fetch";
-import { FEED_COLORS, entryOver, eventEntries, type CalendarEntry, type CalendarSource } from "../calendar-page";
+import { FEED_COLORS, LATER_LISTED, entryOver, eventEntries, type CalendarEntry, type CalendarSource } from "../calendar-page";
 import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds } from "../feed";
 import { fetchWeather } from "../weather";
@@ -33,6 +33,7 @@ import {
   monitoredApps,
   type AppItem,
   type BookmarkItem,
+  type CalendarExtra,
   type InstanceOf,
   type Settings,
   type Group,
@@ -92,14 +93,16 @@ async function Arrives<T>({ read, children }: { read: Promise<T>; children: (val
 // Its place meanwhile: the card's heading, as the board will show it, and
 // a line saying it's coming, about as tall as the card will be: the board
 // packs its cards by their heights, and a short one moved the cards around
-// it when the real one came. Not role="status": every card on a slow board
-// would speak at once.
-function Pending({ title, showTitle, height }: { title: string; showTitle: boolean; height: string }) {
+// it when the real one came. `wide` where it's another height with room to
+// spread. Not role="status": every card on a slow board would speak at once.
+function Pending({ title, showTitle, height, wide = height }: { title: string; showTitle: boolean; height: string; wide?: string }) {
   return (
     <section aria-busy="true">
       {showTitle && <SectionTitle>{title}</SectionTitle>}
-      <div className="glass-card p-6" style={{ minHeight: height }}>
-        <p className="text-sm text-ink-50">Loading…</p>
+      <div className="glass-card @container p-6">
+        <div className="min-h-[calc(var(--narrow)-3rem)] @2xl:min-h-[calc(var(--wide)-3rem)]" style={{ "--narrow": height, "--wide": wide } as CSSProperties}>
+          <p className="text-sm text-ink-50">Loading…</p>
+        </div>
       </div>
     </section>
   );
@@ -126,10 +129,31 @@ function shownOf<T extends WidgetInstance["type"]>(
 const CARD_EVENTS = 150;
 const CARD_SOURCE: CalendarSource = { id: "calendar", kind: "feed", label: "Calendar", color: FEED_COLORS[0] };
 // What a card is sent: the next seven days whole, a day more for a reader's
-// zone, and past them as many as it lists.
+// zone, and past them as many as it lists, whatever else is coming: its own
+// aren't cut short by a month of films.
 function cardEntries(entries: CalendarEntry[], now: number, count: number): CalendarEntry[] {
   const soon = entries.filter((e) => e.start < now + 8 * DAY);
-  return [...soon.slice(0, CARD_EVENTS), ...entries.slice(soon.length, soon.length + count)];
+  const after = entries.slice(soon.length);
+  const own = after.filter((e) => e.source === CARD_SOURCE.id).slice(0, Math.max(count, LATER_LISTED));
+  return [...soon.slice(0, CARD_EVENTS), ...after.filter((e) => e.source !== CARD_SOURCE.id || own.includes(e)).slice(0, CARD_EVENTS)];
+}
+
+// What each calendar's card shows beside its own events: each kind on the
+// board once, on the first list set to have it, so Christmas isn't on it
+// three times over for three people's calendars. A month only marks days,
+// so it has all of its own.
+function extrasByCard(ctx: LoadContext): Map<string, readonly CalendarExtra[]> {
+  const calendars = new Map(shownOf(ctx, "calendar").map((c) => [c.id, c]));
+  const listed = new Set<CalendarExtra>();
+  const kinds = new Map<string, readonly CalendarExtra[]>();
+  for (const row of ctx.widgets) {
+    const cal = calendars.get(row.id);
+    if (!cal || cal.url.trim() === "") continue;
+    const mine = cal.homeView === "month" || row.hidden ? cal.sources : cal.sources.filter((k) => !listed.has(k));
+    if (cal.homeView !== "month" && !row.hidden) for (const k of mine) listed.add(k);
+    kinds.set(cal.id, mine);
+  }
+  return kinds;
 }
 
 const LOADERS: Loader[] = [
@@ -141,6 +165,7 @@ const LOADERS: Loader[] = [
   async (ctx) => {
     const t = ctx.now.getTime();
     const nodes: Record<string, ReactNode> = {};
+    const extrasOf = extrasByCard(ctx);
     await Promise.all(
       shownOf(ctx, "calendar")
         .filter((cal) => cal.url.trim() !== "")
@@ -154,7 +179,7 @@ const LOADERS: Loader[] = [
           // What it shows beside the calendar's own (#1224), to the people
           // the calendar page shows it to. Its slow ones are left for the
           // next drawing, which says so: they don't hold the calendar.
-          const beside = readCalendarExtras(cal.sources, ctx.viewer ?? null, t, { waitMs: BOARD_WAIT_MS * 0.8, ...(month ? { backDays: 40, aheadDays: 40 } : {}) }).catch(() => ({
+          const beside = readCalendarExtras(extrasOf.get(cal.id) ?? [], ctx.viewer ?? null, t, { waitMs: BOARD_WAIT_MS * 0.8, ...(month ? { backDays: 40, aheadDays: 40 } : {}) }).catch(() => ({
             sources: [],
             entries: [],
           }));
@@ -185,11 +210,12 @@ const LOADERS: Loader[] = [
               <Suspense
                 fallback={
                   // Its heading as CalendarWidget's, and its height: an
-                  // agenda's rows, or a month.
+                  // agenda's rows, a week side by side, or a month.
                   <Pending
                     title={title || (month ? "Calendar" : "Upcoming")}
                     showTitle={showTitle}
-                    height={cal.homeView === "month" ? "19rem" : `${3 + cal.count * 3.4}rem`}
+                    height={month ? "19rem" : `${3 + cal.count * 3.4}rem`}
+                    wide={month ? undefined : "14rem"}
                   />
                 }
               >

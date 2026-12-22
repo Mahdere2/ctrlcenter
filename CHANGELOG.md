@@ -18,7 +18,7 @@ here.
 
 ### Changed
 
-- **A calendar card shows more of what's coming** (#1224): public holidays, announcements and maintenance, and countdowns, episodes and films if you choose, on a kiosk's week too. A wide card is the next seven days side by side, and a named calendar heads its card.
+- **A calendar card shows more of what's coming** (#1224): public holidays, announcements and maintenance, and countdowns, episodes and films if you choose, on a kiosk's week too. A wide card is the next seven days, and a named calendar heads its card.
 - **The calendar page fits the screen it's on** (#1150): a phone no longer lists today twice and its week starts from today, a tablet on its side shows seven days across, the arrow keys go on into the next month, and links in notes can be pressed.
 - **The Reading page is worth opening** (#1147): across the screen, it says what's new since you last looked, leads with the day's stories, then the rest by day, with times. Each feed has a chip; feed cards link to it, and can stay off it or keep their pictures off.
 

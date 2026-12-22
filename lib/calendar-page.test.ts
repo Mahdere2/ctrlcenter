@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { calendarSchema } from "./schema/widgets";
 import {
   addDays,
-  agendaRows,
+  aheadRows,
   canPage,
   clampDay,
   dayBounds,
@@ -19,6 +19,7 @@ import {
   pageDay,
   readCalendarMemory,
   relativeDay,
+  rowWords,
   viewDay,
   viewLabel,
   weekOf,
@@ -248,7 +249,7 @@ describe("a day's entries (#839)", () => {
     expect(entryDays(notice, "Australia/Sydney", FROM, TO, evening)).toEqual(["2026-12-18"]);
     expect(entryDays(notice, "America/Los_Angeles", FROM, TO, early)).toEqual(["2026-12-16"]);
     for (const [zone, now] of [["Australia/Sydney", evening], ["America/Los_Angeles", early], ["UTC", early]] as const) {
-      expect(agendaRows([notice], now, zone).map((r) => [r.day, r.time])).toEqual([["Today", "All day"]]);
+      expect(aheadRows([notice], now, zone).map((r) => rowWords(r, now, zone))).toEqual([{ day: "Today", time: "Now" }]);
     }
   });
 

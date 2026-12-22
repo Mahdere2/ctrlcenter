@@ -298,33 +298,87 @@ export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "u
   return dayBounds(entrySpan(e, timeZone)[1], timeZone)[1] <= now;
 }
 
-// The entries not over yet, soonest first, each with the day it's next on as
-// a list says it ("Today", "Tomorrow", "Wed, Jul 1") and its time there: one
-// under way since an earlier day is on today's, what lasts all day leading.
-// `pick` takes those a card shows, so a busy calendar's rest aren't put in
-// words for nothing.
-type Upcoming = { entry: CalendarEntry; iso: string };
-export function agendaRows(
-  entries: readonly CalendarEntry[],
-  now: number,
-  timeZone: string,
-  pick: (rows: Upcoming[]) => Upcoming[] = (rows) => rows
-): (Upcoming & { day: string; time: string })[] {
+// The entries not over yet, soonest first, each with the day it's next on:
+// one under way since an earlier day is on today's, what lasts all day
+// leading. Without their words (rowWords), which a card needs for only the
+// few it lists.
+export type AheadRow = { entry: CalendarEntry; iso: string };
+export function aheadRows(entries: readonly CalendarEntry[], now: number, timeZone: string): AheadRow[] {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
   const today = dayKeyAt(now, zone);
-  const ahead = entries
+  return entries
     .filter((e) => !entryOver(e, now, zone))
     .map((entry) => {
       const [first] = entrySpan(entry, zone, now);
       const iso = first < today ? today : first;
       return { entry, iso, whole: entry.allDay || first < iso };
     })
-    .sort((a, b) => a.iso.localeCompare(b.iso) || Number(b.whole) - Number(a.whole) || (a.whole ? 0 : a.entry.start - b.entry.start));
-  return pick(ahead.map(({ entry, iso }) => ({ entry, iso }))).map(({ entry, iso }) => {
-    const apart = daysApart(today, iso);
-    const day = apart === 0 ? "Today" : apart === 1 ? "Tomorrow" : formatDay(iso, { weekday: "short", month: "short", day: "numeric" });
-    return { entry, iso, day, time: entryTimeOn(entry, iso, zone) };
+    .sort((a, b) => a.iso.localeCompare(b.iso) || Number(b.whole) - Number(a.whole) || (a.whole ? 0 : a.entry.start - b.entry.start))
+    .map(({ entry, iso }) => ({ entry, iso }));
+}
+
+// A row's day as a list says it ("Today", "Tomorrow", "Wed, Jul 1"), and its
+// time there.
+export function rowWords({ entry, iso }: AheadRow, now: number, timeZone: string): { day: string; time: string } {
+  const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const apart = daysApart(dayKeyAt(now, zone), iso);
+  const day = apart === 0 ? "Today" : apart === 1 ? "Tomorrow" : formatDay(iso, { weekday: "short", month: "short", day: "numeric" });
+  return { day, time: cardTime(entry, iso, zone, now) };
+}
+
+// ---- A calendar's card on a board (#1224) -----------------------------------
+
+// What it calls Sonarr's and Radarr's when it can't read them.
+export const RELEASE_WORDS: Record<string, string> = { episodes: "the episodes coming", movies: "the films coming" };
+
+// How many things past its week a wide card lists.
+export const LATER_LISTED = 3;
+
+// Sonarr's and Radarr's: any number of them, so they give way to the
+// calendar's own events, and to holidays and announcements.
+export const isRelease = (e: Pick<CalendarEntry, "source">): boolean => e.source === "episodes" || e.source === "movies";
+
+// An entry's time on a card: "Now" for an announcement that's on until it's
+// taken down, and nothing for a film's date or a countdown's, which aren't
+// something that's on all day.
+export function cardTime(e: CalendarEntry, day: string, timeZone: string, now: number): string {
+  if (e.untilRemoved && (e.allDay || e.start <= now)) return "Now";
+  if (e.allDay && (e.source === "movies" || e.source === "countdowns")) return "";
+  return entryTimeOn(e, day, timeZone);
+}
+
+// What it is, in a few words: "S02E03" for an episode, whose name is the
+// calendar page's to say, "Digital release", "Maintenance".
+export const cardDetail = (e: Pick<CalendarEntry, "source" | "detail">): string | undefined =>
+  e.source === "episodes" ? e.detail?.split(" · ")[0] : e.detail;
+
+// The `count` a day lists, in the day's order, episodes and films left out
+// before anything else.
+export function dayPicks(entries: readonly CalendarEntry[], count: number): CalendarEntry[] {
+  if (entries.length <= count) return [...entries];
+  const kept = new Set([...entries.filter((e) => !isRelease(e)), ...entries.filter(isRelease)].slice(0, count));
+  return entries.filter((e) => kept.has(e));
+}
+
+// The `count` a list shows of what's ahead, soonest first: the next ones,
+// with episodes and films at most half while there's enough else. `more` is
+// how many of those it passed over before the last it lists, to be said.
+export function listPicks(rows: readonly AheadRow[], count: number): { rows: AheadRow[]; more: number } {
+  const releases = rows.filter((r) => isRelease(r.entry));
+  const others = rows.length - releases.length;
+  let room = Math.max(Math.floor(count / 2), count - others);
+  const picked: AheadRow[] = [];
+  const passed: number[] = [];
+  let lastAt = 0;
+  rows.forEach((r, i) => {
+    if (picked.length >= count) return;
+    if (isRelease(r.entry) && room-- <= 0) passed.push(i);
+    else {
+      picked.push(r);
+      lastAt = i;
+    }
   });
+  return { rows: picked, more: passed.filter((i) => i < lastAt).length };
 }
 
 // Which of today's entries the page's header lists, `count` at most and in

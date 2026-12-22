@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Hint, NumberRow, SelectField, TextField, ToggleRow } from "../../ui";
 import CalendarTest from "../../CalendarTest";
 import { CALENDAR_EXTRAS, type CalendarExtra } from "@/lib/schema";
@@ -7,11 +8,11 @@ import type { InstanceEditorProps } from "./index";
 
 // What it can show beside its calendar (#1224): what the calendar page has.
 const EXTRAS: Record<CalendarExtra, { label: string; hint: string }> = {
-  holidays: { label: "Public holidays", hint: "Of the country picked for the calendar page, on General." },
+  holidays: { label: "Public holidays", hint: "Of the country chosen for the calendar page." },
   notices: { label: "Announcements and maintenance", hint: "While they're on, and ahead of time once they have a date." },
   countdowns: { label: "Countdowns", hint: "The dates of the countdown cards on boards each person can open." },
-  episodes: { label: "Episodes from Sonarr", hint: "For the people the Media page is for, from what feeds it." },
-  movies: { label: "Films from Radarr", hint: "For the people the Media page is for, from what feeds it." },
+  episodes: { label: "Episodes from Sonarr", hint: "This week's, while the Media page is on and for the people it's for." },
+  movies: { label: "Films from Radarr", hint: "While the Media page is on, and for the people it's for." },
 };
 
 // A Calendar widget's fields in its editor (Admin → Boards & widgets) (#285, #297).
@@ -63,6 +64,7 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
           max={20}
           value={w.count}
           onChange={(count) => onChange({ count })}
+          hint="In the list. A wide card shows its seven days, four things to a day, whatever you choose here."
         />
       )}
       <fieldset className="flex flex-col gap-3">
@@ -76,6 +78,13 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
             onChange={(on) => onChange({ sources: CALENDAR_EXTRAS.filter((s) => (s === k ? on : w.sources.includes(s))) })}
           />
         ))}
+        <Hint>
+          The holidays&apos; country and the Media page are set on{" "}
+          <Link href="/admin/general#settings-card-calendar-page" className="underline underline-offset-2 hover:text-ink-80">
+            General
+          </Link>
+          . With several calendars on a board, each kind is listed once, on the first set to show it.
+        </Hint>
       </fieldset>
       <ToggleRow
         label="Hide when no upcoming events"
