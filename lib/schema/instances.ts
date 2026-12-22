@@ -208,6 +208,15 @@ export const WIDGET_CAPS = [
 // is upgraded as it is, named by the upgrade and held the same way on save.
 export const WIDGET_TOTAL_CAP = { max: MAX_WIDGET_INSTANCES, label: "widgets" } as const;
 
+// Why no more widgets of a kind can be added to a list, or null when one can:
+// for the menus that add one, before the save would refuse it (#1241).
+export function capReached(list: readonly { type: string }[], type: string): string | null {
+  const cap = WIDGET_CAPS.find((c) => c.type === type);
+  if (cap && list.filter((w) => w.type === type).length >= cap.max) return `All ${cap.max} ${cap.label} a site can have are in use.`;
+  if (list.length >= WIDGET_TOTAL_CAP.max) return `All ${WIDGET_TOTAL_CAP.max} ${WIDGET_TOTAL_CAP.label} a site can have are in use.`;
+  return null;
+}
+
 const httpOrBlank = (u: string) => u.trim() === "" || /^https?:\/\//i.test(u.trim());
 
 // Admin input for one instance edited in place (PUT /api/widgets/[id], #303):

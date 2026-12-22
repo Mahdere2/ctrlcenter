@@ -29,6 +29,7 @@ here.
 - **The board editor says where a new empty card waits**: Add widget says a card with nothing in it yet waits under Not on the live page, and its line there points to the settings beside it (#1210).
 - **The board editor keeps a card in sight**: a card moved with the keys stops clear of the window's top and the editor's bar, and the key hint hangs under it rather than over what it shows (#1207).
 - **A feed cut short before its first story says it can't be read**, not that it's empty, on its card and the Reading page (#1145).
+- **Add widget says when a site has all the RSS feed or API cards it can**, instead of offering one and then refusing it (#1241).
 
 ## [3.8.0] - 2026-12-20
 

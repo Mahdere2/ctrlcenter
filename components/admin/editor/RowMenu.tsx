@@ -107,7 +107,7 @@ export default function RowMenu({
                 buttonRef.current?.focus();
                 a.onSelect();
               }}
-              className={`rounded-lg px-3 py-2 text-left text-sm transition-colors disabled:opacity-40 ${
+              className={`rounded-lg px-3 py-2 text-left text-sm transition-colors ${a.hint ? "disabled:opacity-60" : "disabled:opacity-40"} ${
                 a.danger ? "text-status-down hover:bg-status-down/10" : "text-ink-80 hover:bg-fg/10 hover:text-fg"
               }`}
             >
