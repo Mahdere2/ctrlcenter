@@ -391,7 +391,14 @@ export function timelineSummary(
   // the worst-bucket callout must span what its bar really covers.
   const bucketMs = STATUS_RANGE_MS[range] / points.length;
   const worstLabel = formatBarLabel(worst.at, timeZone, bucketMs, tag, within);
-  return `${rangeLabel} uptime timeline: ${pct.toFixed(1)}% up, worst ${worstLabel} at ${worst.uptime.toFixed(1)}% up`;
+  return `${rangeLabel} uptime timeline: ${uptimeWords(pct)} up, worst ${worstLabel} at ${uptimeWords(worst.uptime)} up`;
+}
+
+// An uptime as it's written, to a tenth: "99.2%". 100% is only for an app
+// that never missed a check: 99.97% was rounded up to it.
+export function uptimeWords(uptime: number | null): string {
+  if (uptime === null) return "—";
+  return `${(uptime < 100 ? Math.min(uptime, 99.9) : uptime).toFixed(1)}%`;
 }
 
 // Format the instant an app's recorded history actually begins, for the

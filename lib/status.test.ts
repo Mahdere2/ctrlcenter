@@ -6,6 +6,7 @@ import {
   namedWords,
   sinceWhen,
   statusSummary,
+  uptimeWords,
   wordsText,
   STATUS_WORDS_MOST,
   type AppStatus,
@@ -414,6 +415,17 @@ describe("timelineSummary", () => {
       "24h uptime timeline: 100.0% up, worst Jul 7, 5:06 PM – Jul 8, 5:06 PM at 100.0% up"
     );
     expect(timelineSummary([], "UTC", "d1")).toBe("24h uptime timeline: no data yet");
+  });
+});
+
+// The try-out of #1227: an app that had missed a check read "100.0%".
+describe("uptimeWords", () => {
+  it("says 100% only of one that never missed a check", () => {
+    expect([100, 99.97, 99.94, 99.2, 0, null].map(uptimeWords)).toEqual(["100.0%", "99.9%", "99.9%", "99.2%", "0.0%", "—"]);
+  });
+
+  it("is how a strip's label says them too", () => {
+    expect(timelineSummary([{ at: "2026-07-07T17:06", uptime: 99.96, ms: null }], "UTC", "d30", 99.97)).toMatch(/: 99\.9% up, worst .* at 99\.9% up$/);
   });
 });
 

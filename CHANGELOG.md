@@ -43,6 +43,7 @@ here.
 - **Filter chips are easier to press on a tablet**: they're as tall under a finger there as on a phone (#1241).
 - **A calendar's month on a board marks today** when something's on, and keeps its rows close on a wide card (#1224).
 - **The site's weather no longer stands under your own place's name** while yours loads or can't be read, a slow answer still counts, and past midnight the weather page's Today is today. A long place name leaves the header card's clock on screen (#1226).
+- **The Status page says 100.0% only of an app that never missed a check**: 99.97% was rounded up to it (#1227).
 
 ## [3.8.0] - 2026-12-20
 

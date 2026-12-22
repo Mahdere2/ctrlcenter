@@ -36,6 +36,7 @@ import {
   reasonInPlainWords,
   DNS_PROBE_NAME,
   WAITING_WORDS,
+  uptimeWords,
 } from "@/lib/status";
 import type { StatusAppMeta } from "./StatusPage";
 
@@ -45,8 +46,6 @@ const POLL_MS = 30_000;
 // one app, at a resolution the row strips can't afford. The /status page's
 // cards stay lean on purpose — analytics land here instead of as more lines on
 // the rows (#137/#141 showed how fast the right column gets busy).
-
-const fmtPct = (u: number | null) => (u == null ? "—" : `${u.toFixed(1)}%`);
 
 // A completed duration ("1h 12m") from a length in ms — downDuration measured
 // from a synthetic start.
@@ -401,7 +400,7 @@ export default function StatusDetail({
           return (
             <div key={r.key} className="glass-card px-4 py-3">
               <p className="text-xs text-ink-45">{r.label}</p>
-              <p className="text-lg font-semibold tabular-nums">{fmtPct(pct)}</p>
+              <p className="text-lg font-semibold tabular-nums">{uptimeWords(pct)}</p>
               <p className="text-xs text-ink-45 tabular-nums">
                 {lat ? `avg ${lat.avg}\u00a0ms · max ${lat.max}\u00a0ms` : " "}
               </p>

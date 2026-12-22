@@ -35,6 +35,7 @@ import {
   type LatencyWindows,
   inPlainWords,
   WAITING_WORDS,
+  uptimeWords,
 } from "@/lib/status";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { activeIncidents } from "@/lib/status-announcements";
@@ -142,7 +143,6 @@ export default function StatusPage({
     }),
     incidents
   );
-  const fmtPct = (u: number | null) => (u == null ? "—" : `${u.toFixed(1)}%`);
   const rangeLabel = STATUS_RANGES.find((r) => r.key === range)!.label;
   // The selected range's window length, used to judge whether an app's history
   // reaches back far enough to actually back its uptime % (see coverageSince
@@ -267,7 +267,7 @@ export default function StatusPage({
                           renders only when the range has a sample, so a range
                           with no latency data shows nothing (not a dash). */}
                       <p className="flex flex-col items-end tabular-nums lg:flex-row lg:items-baseline lg:justify-end lg:gap-x-1">
-                        <span className="font-semibold">{fmtPct(uptime)}</span>
+                        <span className="font-semibold">{uptimeWords(uptime)}</span>
                         {latency ? (
                           <span className="text-xs whitespace-nowrap text-ink-45 lg:w-[5.75rem] lg:text-left">
                             <span className="max-lg:hidden">· </span>avg {latency.avg} ms
@@ -522,7 +522,7 @@ function PhoneList({
                       </span>
                     </span>
                     <span className="w-14 shrink-0 text-right text-sm font-semibold tabular-nums text-ink-90">
-                      {uptime == null ? "—" : `${uptime.toFixed(1)}%`}
+                      {uptimeWords(uptime)}
                     </span>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="-mr-1 shrink-0 text-ink-40">
                       <path d="M9 18l6-6-6-6" />

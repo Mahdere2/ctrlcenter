@@ -5,6 +5,7 @@ import {
   formatBarLabel,
   sinceWhen,
   timelineSummary,
+  uptimeWords,
   STATUS_RANGE_MS,
   type StatusRangeKey,
   type AppStatus,
@@ -232,7 +233,7 @@ export const StatusTimeline = memo(function StatusTimeline({
       ? `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag)}: maintenance`
       : p.uptime == null
         ? `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag)}: no data`
-        : `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag)}: ${p.uptime.toFixed(1)}% up${
+        : `${formatBarLabel(p.at, timeZone, bucketMs, zoneTag)}: ${uptimeWords(p.uptime)} up${
           // Append the bar's average latency when it recorded any up
           // check; omitted for bars with no latency sample.
           p.ms == null ? "" : ` · avg ${p.ms}ms`
