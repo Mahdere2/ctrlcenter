@@ -36,10 +36,16 @@ export function hasHeading(type: LayoutWidget["type"], instance?: PublicInstance
 
 export type CellSizing = { className: string; style?: CSSProperties; clip?: boolean; scrolls?: boolean };
 
+// Whether a card's height is kept below lg, where its editor offers one: a
+// greeting's buttons said "120px" on a phone, and nothing moved (#1211).
+export function sizedOnPhones(type: LayoutWidget["type"], instance?: PublicInstance): boolean {
+  return type !== "weather" && type !== "sky" && (SIZED_WIDGET_TYPES.includes(type) || isStatusList(instance));
+}
+
 export function cellSizing(widget: Pick<LayoutWidget, "type" | "height">, instance?: PublicInstance): CellSizing {
   if (!widget.height) return { className: "" };
   if (SIZED_WIDGET_TYPES.includes(widget.type) || isStatusList(instance)) {
-    if (widget.type === "weather" || widget.type === "sky") {
+    if (!sizedOnPhones(widget.type, instance)) {
       return {
         className: "widget-sized lg:h-[var(--widget-height)]",
         style: { "--widget-height": `${widget.height}px` } as CSSProperties,

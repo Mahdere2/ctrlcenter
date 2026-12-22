@@ -17,7 +17,6 @@ import {
   MIN_WIDGET_HEIGHT,
   MAX_WIDGET_HEIGHT,
   DEFAULT_WIDGET_HEIGHT,
-  WIDGET_HEIGHT_STEP,
   MAX_WIDGET_SPACE,
   WIDGET_SPACE_STEP,
   MIN_GRID_GAP,
@@ -30,13 +29,14 @@ import {
   MAX_UI_SCALE,
   UI_SCALE_STEP,
   SPACE_SIDES,
+  WIDTH_PRESETS,
   type LayoutWidget,
   type SpaceSide,
 } from "@/lib/layout";
 import { MoveButtons } from "./admin/ui";
 import { useConfirm } from "./admin/Confirm";
 import { SaveStatus, type SaveState } from "./admin/useAutosave";
-import { useDragResize, CORNERS, type Corner, type ResizeDrag } from "./useDragResize";
+import { useDragResize, levelHeights, naturalHeight, stepHeight, CORNERS, type Corner, type ResizeDrag } from "./useDragResize";
 
 // Where each diagonal handle sits, just off the card's corner, with the
 // cursor for its diagonal.
@@ -49,7 +49,10 @@ const CORNER_CLASSES: Record<Corner, string> = {
 import { useUndoGesture } from "./useUndoHistory";
 
 const stepBtn =
-  "px-2 py-1 text-ink-60 transition-colors select-none touch-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-30 pointer-coarse:px-3 pointer-coarse:py-2.5";
+  "px-2 py-1 text-ink-60 transition-colors select-none touch-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-30 pointer-coarse:px-3 pointer-coarse:py-2.5 max-lg:pointer-coarse:py-3.5";
+
+// How long after a button's last step its new size is said.
+const SAY_AFTER_MS = 400;
 
 // Press-and-hold auto-repeat for a stepper button (#102): a click steps once
 // as before; holding the button repeats the step after a short delay, so
@@ -129,7 +132,9 @@ function useHoldRepeat(action: () => void, canRun: boolean) {
   };
 }
 
-// A −/value/+ stepper group, optionally with a trailing button (e.g. "Auto").
+// A −/value/+ stepper group, optionally with a trailing Auto button. A button
+// that's done its last step, or Auto, which goes away, hands the keyboard to
+// the one beside it, where it had been dropped to the page (#1211).
 function StepGroup({
   display,
   title,
@@ -139,8 +144,7 @@ function StepGroup({
   onInc,
   canDec,
   canInc,
-  extra,
-  className = "",
+  auto,
 }: {
   display: ReactNode;
   title?: string;
@@ -150,21 +154,40 @@ function StepGroup({
   onInc: () => void;
   canDec: boolean;
   canInc: boolean;
-  extra?: ReactNode;
-  className?: string;
+  auto?: { label: string; onClick: () => void } | false;
 }) {
   const holdDec = useHoldRepeat(onDec, canDec);
   const holdInc = useHoldRepeat(onInc, canInc);
+  const decRef = useRef<HTMLButtonElement>(null);
+  const incRef = useRef<HTMLButtonElement>(null);
+  // Held down, the key that was on its way repeats on the button it was handed
+  // to, and would undo what it did: it's let up first.
+  const handed = useRef(false);
+  const hand = (to: HTMLButtonElement | null) => {
+    handed.current = true;
+    to?.focus();
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!e.repeat) handed.current = false;
+    else if (handed.current) e.preventDefault();
+  };
+  useLayoutEffect(() => {
+    const on = document.activeElement;
+    if (!canDec && on === decRef.current) hand(incRef.current);
+    else if (!canInc && on === incRef.current) hand(decRef.current);
+  }, [canDec, canInc]);
   return (
     <div
-      className={`flex items-center overflow-hidden rounded-lg border border-fg/10 ${className}`}
+      className="flex shrink-0 items-center overflow-hidden rounded-lg border border-fg/10"
       title={title}
     >
       <button
+        ref={decRef}
         type="button"
         aria-label={decLabel}
         disabled={!canDec}
         data-undo-merge
+        onKeyDown={onKeyDown}
         {...holdDec}
         className={stepBtn}
       >
@@ -172,16 +195,32 @@ function StepGroup({
       </button>
       <span className="px-1 text-ink-70 tabular-nums">{display}</span>
       <button
+        ref={incRef}
         type="button"
         aria-label={incLabel}
         disabled={!canInc}
         data-undo-merge
+        onKeyDown={onKeyDown}
         {...holdInc}
         className={stepBtn}
       >
         +
       </button>
-      {extra}
+      {auto && (
+        <button
+          type="button"
+          aria-label={auto.label}
+          // After it, not before: from a stepper's button it would be taken
+          // for one more of its steps, and undone with them.
+          onClick={() => {
+            flushSync(auto.onClick);
+            hand(incRef.current?.disabled ? decRef.current : incRef.current);
+          }}
+          className={`${stepBtn} self-stretch border-l border-fg/10 text-[10px] tracking-wide uppercase`}
+        >
+          Auto
+        </button>
+      )}
     </div>
   );
 }
@@ -224,15 +263,17 @@ function MoreMenu({ children, up = false }: { children: ReactNode; up?: boolean 
     <details
       ref={ref}
       data-editor-more
-      className="relative shrink-0"
+      // Docked, its menu hangs from the editor's bar, over the whole of it: by
+      // its button, which can wrap to the row's start, it ran off the screen.
+      className={`shrink-0 ${up ? "" : "relative"}`}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary className="flex cursor-pointer list-none items-center rounded-lg border border-fg/10 px-2 py-1 text-ink-60 transition-colors hover:bg-fg/10 hover:text-fg [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center rounded-lg border border-fg/10 px-2 py-1 text-ink-60 transition-colors hover:bg-fg/10 hover:text-fg max-lg:pointer-coarse:py-3.5 [&::-webkit-details-marker]:hidden">
         More
       </summary>
       <div
-        className={`absolute right-0 z-10 flex w-56 flex-col gap-3 rounded-xl border border-fg/10 bg-[var(--background)] p-3 shadow-lg ${
-          up ? "bottom-full mb-1" : "top-full mt-1"
+        className={`absolute z-10 flex w-56 flex-col gap-3 rounded-xl border border-fg/10 bg-[var(--background)] p-3 shadow-lg ${
+          up ? "right-3 bottom-full mb-1" : "top-full right-0 mt-1"
         }`}
       >
         {children}
@@ -312,6 +353,7 @@ export function WidgetFrame({
   effectiveCards,
   fillTo,
   titled,
+  sizedOnPhones = true,
   yours,
   previewStyle,
   previewClass,
@@ -359,6 +401,8 @@ export function WidgetFrame({
   previewClass: string;
   // The content goes in a .widget-clip box, as the live cell's does (#354).
   previewClip?: boolean;
+  // Its height is kept on a small screen too (widgets/sizing.ts).
+  sizedOnPhones?: boolean;
   selected: boolean;
   onSelect: (key: string) => void;
   // Say something through the editor's live region.
@@ -387,6 +431,8 @@ export function WidgetFrame({
 }) {
   const key = widget.id;
   const isLarge = useIsLarge();
+  // As a width is, a height is offered only where this screen keeps it.
+  const sizes = isLarge || sizedOnPhones;
   const gesture = useUndoGesture();
   const { frameRef, previewRef, drag, widthHandle, heightHandle, cornerHandle } = useDragResize(
     {
@@ -407,14 +453,40 @@ export function WidgetFrame({
   });
 
   const clampSpan = (n: number) => Math.min(GRID_COLUMNS, Math.max(1, n));
-  const clampHeight = (n: number) => Math.min(MAX_WIDGET_HEIGHT, Math.max(MIN_WIDGET_HEIGHT, n));
-  // A height step from "Auto" starts at what's on screen, snapped to the step.
-  const currentHeight = () =>
-    widget.height ??
-    clampHeight(
-      Math.round((previewRef.current?.getBoundingClientRect().height ?? DEFAULT_WIDGET_HEIGHT) / WIDGET_HEIGHT_STEP) *
-        WIDGET_HEIGHT_STEP
-    );
+  // What a button did, said once it's let go: one held down steps some ten
+  // times a second.
+  const saying = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(saying.current), []);
+  const saySoon = (text: string) => {
+    clearTimeout(saying.current);
+    saying.current = setTimeout(() => onAnnounce(text), SAY_AFTER_MS);
+  };
+  type Say = (text: string) => void;
+  const spanTo = (n: number, say: Say = saySoon) => {
+    const next = clampSpan(n);
+    if (next === widget.span) return;
+    onSpan(key, next);
+    say(`${label} width ${next} of ${GRID_COLUMNS} columns`);
+  };
+  const autoHeight = (say: Say = saySoon) => {
+    onHeight(key, undefined);
+    say(`${label} height automatic`);
+  };
+  // One step taller or shorter, from "Auto" by what's on screen, stopping
+  // level with a card beside it (#1211). Below the least height that can be
+  // set is a shorter card's own, automatic; past the range's ends, nothing.
+  const heightBy = (dir: 1 | -1, say: Say = saySoon) => {
+    const frame = frameRef.current;
+    const preview = previewRef.current;
+    const from = widget.height ?? preview?.getBoundingClientRect().height ?? DEFAULT_WIDGET_HEIGHT;
+    const level = frame ? levelHeights(frame) : [];
+    const next = stepHeight(from, dir, level);
+    if (next !== undefined) {
+      onHeight(key, next);
+      say(`${label} height ${next} pixels${level.includes(next) ? ", level with a card beside it" : ""}`);
+    } else if (dir < 0 && widget.height !== undefined && preview && naturalHeight(preview) < widget.height) autoHeight(say);
+    else say(`${label} is as ${dir > 0 ? "tall" : "short"} as it goes`);
+  };
 
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     // Only keys aimed at the card itself — not its toolbar or handles.
@@ -443,46 +515,31 @@ export function WidgetFrame({
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       // Widths only apply on large screens.
       if (!isLarge) return;
-      const next = clampSpan(widget.span + dir);
-      if (next === widget.span) return;
+      if (clampSpan(widget.span + dir) === widget.span) return;
       gesture.group(`span:${key}`);
-      onSpan(key, next);
-      onAnnounce(`${label} width ${next} of ${GRID_COLUMNS} columns`);
+      spanTo(widget.span + dir, onAnnounce);
     } else {
+      if (!sizes) return;
       // Down is taller: the bottom edge moves down, as Right moves the right
       // edge out (#796). The height handle, a slider, keeps the slider's
       // Up for more.
-      const next = clampHeight(currentHeight() + dir * WIDGET_HEIGHT_STEP);
       gesture.group(`height:${key}`);
-      onHeight(key, next);
-      onAnnounce(`${label} height ${next} pixels`);
+      heightBy(dir, onAnnounce);
     }
   }
 
   const space = widget.space ?? {};
-  const heightStepper = (className = "") => (
+  const heightStepper = (
     <StepGroup
-      className={className}
-      title="Card height — or drag the bottom edge; taller than the content adds breathing room, content widgets scroll. On small screens only scrolling widgets keep their height — the rest stack at auto height."
+      title="Card height — or drag the bottom edge; taller than the content adds breathing room, content widgets scroll."
       display={widget.height !== undefined ? `${widget.height}px` : "Auto"}
       decLabel={`Shorter ${label}`}
       incLabel={`Taller ${label}`}
-      onDec={() => onHeight(key, clampHeight(currentHeight() - WIDGET_HEIGHT_STEP))}
-      onInc={() => onHeight(key, clampHeight(currentHeight() + WIDGET_HEIGHT_STEP))}
+      onDec={() => heightBy(-1)}
+      onInc={() => heightBy(1)}
       canDec={widget.height === undefined || widget.height > MIN_WIDGET_HEIGHT}
       canInc={widget.height === undefined || widget.height < MAX_WIDGET_HEIGHT}
-      extra={
-        widget.height !== undefined && (
-          <button
-            type="button"
-            aria-label={`Automatic height for ${label}`}
-            onClick={() => onHeight(key, undefined)}
-            className={`${stepBtn} border-l border-fg/10 text-[10px] tracking-wide uppercase`}
-          >
-            Auto
-          </button>
-        )
-      }
+      auto={widget.height !== undefined && { label: `Automatic height for ${label}`, onClick: () => autoHeight() }}
     />
   );
 
@@ -495,25 +552,50 @@ export function WidgetFrame({
           display={`${widget.span}/${GRID_COLUMNS}`}
           decLabel={`Narrow ${label}`}
           incLabel={`Widen ${label}`}
-          onDec={() => onSpan(key, widget.span - 1)}
-          onInc={() => onSpan(key, widget.span + 1)}
+          onDec={() => spanTo(widget.span - 1)}
+          onInc={() => spanTo(widget.span + 1)}
           canDec={widget.span > 1}
           canInc={widget.span < GRID_COLUMNS}
         />
+      )}
+      {/* The widths people arrange a board in, one press each (#1211):
+          half to a third was four presses of Narrow. */}
+      {isLarge && (
+        <div role="group" aria-label={`Width of ${label}`} className="flex shrink-0 items-center overflow-hidden rounded-lg border border-fg/10">
+          {WIDTH_PRESETS.map(({ span, label: name, short }) => (
+            <button
+              key={span}
+              type="button"
+              aria-label={name}
+              aria-pressed={widget.span === span}
+              title={span === GRID_COLUMNS ? "The board's full width" : `${name} of the board (${span}/${GRID_COLUMNS})`}
+              onClick={() => spanTo(span)}
+              className={`${stepBtn} aria-pressed:bg-fg/10 aria-pressed:text-fg`}
+            >
+              {short}
+            </button>
+          ))}
+        </div>
       )}
       {/* Parked during a resize drag: the span changes every step, so the
           button popping in/out would shift the toolbar mid-gesture. */}
       {isLarge && !drag && fillTo > widget.span && (
         <button
           type="button"
-          onClick={() => onSpan(key, fillTo)}
+          data-fill-row
+          // It goes once the row's full: the keyboard's left on the widths.
+          onClick={(e) => {
+            const widths = e.currentTarget.previousElementSibling;
+            flushSync(() => spanTo(fillTo));
+            if (!document.activeElement || document.activeElement === document.body) widths?.querySelector<HTMLButtonElement>("button:last-of-type")?.focus();
+          }}
           title={`Widen ${label} to fill the empty space in its row`}
           className={toolBtn}
         >
-          Fill
+          Fill row
         </button>
       )}
-      {heightStepper()}
+      {sizes && heightStepper}
       <MoreMenu up={!isLarge}>
         <div className="flex flex-col gap-1.5">
           <span className="text-[10px] tracking-wide text-ink-60 uppercase">Space around card</span>
@@ -552,18 +634,7 @@ export function WidgetFrame({
               onInc={() => onCards(key, effectiveCards + 1)}
               canDec={effectiveCards > 1}
               canInc={effectiveCards < MAX_CARD_COLUMNS}
-              extra={
-                widget.cards !== undefined && (
-                  <button
-                    type="button"
-                    aria-label={`Automatic cards per row in ${label}`}
-                    onClick={() => onCards(key, undefined)}
-                    className={`${stepBtn} border-l border-fg/10 text-[10px] tracking-wide uppercase`}
-                  >
-                    Auto
-                  </button>
-                )
-              }
+              auto={widget.cards !== undefined && { label: `Automatic cards per row in ${label}`, onClick: () => onCards(key, undefined) }}
             />
           </div>
         )}
@@ -596,7 +667,9 @@ export function WidgetFrame({
   // visible grip in its middle.
   const showHandles = (selected || drag) && !moving && !placeholder;
   const handleClass = `group/handle absolute z-20 flex touch-none items-center justify-center outline-none transition-opacity ${
-    showHandles ? "opacity-100" : moving || placeholder ? "hidden" : "opacity-0 group-hover/frame:opacity-100"
+    // Unseen until the card's selected on a touch screen, so not in the way
+    // of the tap that selects it: it was the lower half of a 48px greeting.
+    showHandles ? "opacity-100" : moving || placeholder ? "hidden" : "opacity-0 group-hover/frame:opacity-100 pointer-coarse:pointer-events-none"
   }`;
   const grip =
     "rounded-full bg-violet-400 shadow-sm transition-transform group-hover/handle:scale-110 group-focus-visible/handle:outline-2 group-focus-visible/handle:outline-offset-2 group-focus-visible/handle:outline-violet-400";
@@ -608,6 +681,7 @@ export function WidgetFrame({
       suppressHydrationWarning
       data-widget-id={key}
       data-selected={selected || undefined}
+      data-editor-resizing={drag ? "" : undefined}
       role="group"
       aria-label={label}
       aria-roledescription="widget"
@@ -648,12 +722,12 @@ export function WidgetFrame({
       >
         {previewClip ? <div className="widget-clip">{node}</div> : node}
       </div>
-      {/* The name tag, over the card's top-right corner (section headings
-          start at the top left). The group's own label already names the
+      {/* The name tag, on the outline at the card's top-right corner, clear
+          of a heading's link there ("View calendar"). The group's own label already names the
           card, so the tag is hidden from assistive tech. */}
       <span
         aria-hidden
-        className={`absolute -top-2.5 right-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-full border px-2 py-px text-[10px] leading-4 font-medium whitespace-nowrap shadow-sm ${placeholder ? "invisible" : ""} ${
+        className={`absolute right-3 bottom-[calc(100%-1px)] z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-full border px-2 py-px text-[10px] leading-4 font-medium whitespace-nowrap shadow-sm ${placeholder ? "invisible" : ""} ${
           selected
             ? "border-violet-500 bg-violet-600 text-white"
             : "border-fg/15 bg-[var(--background)] text-ink-70"
@@ -674,14 +748,20 @@ export function WidgetFrame({
           data-key-hint
           className="pointer-events-none absolute top-full left-3 z-20 mt-1.5 hidden max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md bg-violet-600 px-2 py-1 text-[11px] leading-4 text-white shadow-sm group-focus-visible/frame:flex"
         >
-          {selected ? (
+          {drag ? (
+            <span>
+              <KeyCap>Esc</KeyCap> puts the size back
+            </span>
+          ) : selected ? (
             <>
               <span>
                 <KeyCap>Arrows</KeyCap> move
               </span>
-              <span>
-                <KeyCap>Shift</KeyCap>+<KeyCap>Arrows</KeyCap> resize
-              </span>
+              {sizes && (
+                <span>
+                  <KeyCap>Shift</KeyCap>+<KeyCap>Arrows</KeyCap> resize
+                </span>
+              )}
               <span>
                 <KeyCap>Esc</KeyCap> deselects
               </span>
@@ -737,41 +817,41 @@ export function WidgetFrame({
           <span className={`${grip} h-10 w-1.5 pointer-coarse:w-2`} />
         </span>
       )}
-      <span
-        {...heightHandle}
-        data-frame-chrome
-        data-undo-merge
-        role="slider"
-        tabIndex={selected ? 0 : -1}
-        aria-label={`${label} height`}
-        aria-valuenow={widget.height ?? DEFAULT_WIDGET_HEIGHT}
-        aria-valuemin={MIN_WIDGET_HEIGHT}
-        aria-valuemax={MAX_WIDGET_HEIGHT}
-        aria-valuetext={widget.height !== undefined ? `${widget.height} pixels` : "Automatic"}
-        onKeyDown={(e) => {
-          if (e.key === "Delete" || e.key === "Backspace") {
+      {sizes && (
+        <span
+          {...heightHandle}
+          data-frame-chrome
+          data-undo-merge
+          role="slider"
+          tabIndex={selected ? 0 : -1}
+          aria-label={`${label} height`}
+          aria-valuenow={widget.height ?? DEFAULT_WIDGET_HEIGHT}
+          aria-valuemin={MIN_WIDGET_HEIGHT}
+          aria-valuemax={MAX_WIDGET_HEIGHT}
+          aria-valuetext={widget.height !== undefined ? `${widget.height} pixels` : "Automatic"}
+          onKeyDown={(e) => {
+            if (e.key === "Delete" || e.key === "Backspace") {
+              e.preventDefault();
+              onHeight(key, undefined);
+              return;
+            }
+            const taller = e.key === "ArrowUp" || e.key === "ArrowRight";
+            if (taller || e.key === "ArrowDown" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              // A slider says its own value.
+              heightBy(taller ? 1 : -1, () => {});
+              return;
+            }
+            const next = e.key === "Home" ? MIN_WIDGET_HEIGHT : e.key === "End" ? MAX_WIDGET_HEIGHT : null;
+            if (next === null) return;
             e.preventDefault();
-            onHeight(key, undefined);
-            return;
-          }
-          const next =
-            e.key === "ArrowUp" || e.key === "ArrowRight"
-              ? clampHeight(currentHeight() + WIDGET_HEIGHT_STEP)
-              : e.key === "ArrowDown" || e.key === "ArrowLeft"
-                ? clampHeight(currentHeight() - WIDGET_HEIGHT_STEP)
-                : e.key === "Home"
-                  ? MIN_WIDGET_HEIGHT
-                  : e.key === "End"
-                    ? MAX_WIDGET_HEIGHT
-                    : null;
-          if (next === null) return;
-          e.preventDefault();
-          onHeight(key, next);
-        }}
-        className={`${handleClass} right-3 -bottom-[11px] left-3 h-3.5 cursor-row-resize pointer-coarse:h-6`}
-      >
-        <span className={`${grip} h-1.5 w-10 pointer-coarse:h-2`} />
-      </span>
+            onHeight(key, next);
+          }}
+          className={`${handleClass} right-3 -bottom-[11px] left-3 h-3.5 cursor-row-resize pointer-coarse:h-6`}
+        >
+          <span className={`${grip} h-1.5 w-10 pointer-coarse:h-2`} />
+        </span>
+      )}
       {isLarge &&
         CORNERS.map((corner) => (
           <span
@@ -796,8 +876,9 @@ function KeyCap({ children }: { children: ReactNode }) {
 
 // While a resize drag runs: the new value in a badge beside the pointer
 // (never over the card's content), and for a width the grid's 24 columns
-// faintly drawn, the card's own tinted. Fixed to the viewport, in a portal so
-// no transformed ancestor can shift it.
+// faintly drawn, the card's own tinted; for a height that ends the card level
+// with one beside it, the line they share (#1211). Fixed to the viewport, in
+// a portal so no transformed ancestor can shift it.
 function ResizeFeedback({ drag }: { drag: NonNullable<ResizeDrag> }) {
   const width = drag.kind !== "height";
   const height = drag.kind !== "width";
@@ -828,6 +909,14 @@ function ResizeFeedback({ drag }: { drag: NonNullable<ResizeDrag> }) {
   return createPortal(
     <>
       {guides}
+      {drag.levelAt !== undefined && (
+        <div
+          aria-hidden
+          data-level-line
+          className="pointer-events-none fixed z-[35] h-px bg-violet-500"
+          style={{ left: drag.grid.left, width: drag.grid.width, top: drag.levelAt }}
+        />
+      )}
       <span
         aria-hidden
         className="pointer-events-none fixed z-[60] rounded-md bg-violet-600 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums shadow"
@@ -841,7 +930,7 @@ function ResizeFeedback({ drag }: { drag: NonNullable<ResizeDrag> }) {
 }
 
 const toolBtn =
-  "shrink-0 rounded-lg border border-fg/10 px-2 py-1 text-ink-60 transition-colors hover:bg-fg/10 hover:text-fg pointer-coarse:py-2";
+  "shrink-0 rounded-lg border border-fg/10 px-2 py-1 text-ink-60 transition-colors hover:bg-fg/10 hover:text-fg pointer-coarse:py-2 max-lg:pointer-coarse:py-3.5";
 
 // The selected card's toolbar. On large screens it floats over the page just
 // above the card — below it when there's no room above — and lines up with
@@ -866,33 +955,76 @@ function FrameToolbar({
   // card can be selected (the toolbar only renders for a selection, on the
   // client).
   const slot = docked && typeof document !== "undefined" ? document.getElementById(SELECTION_SLOT_ID) : null;
+  // Where it was when it was pressed, while the pointer's still on it: it
+  // stays there as the card goes to another size and place, so a second
+  // press is on the same button, not on what came under it (#1211).
+  const held = useRef<DOMRect | null>(null);
   // Place it after every render: the card moves and resizes under it.
-  useLayoutEffect(() => {
+  const place = () => {
     const bar = ref.current;
     const frame = frameRef.current;
     if (!bar || !frame || docked) return;
-    const f = frame.getBoundingClientRect();
     const b = bar.getBoundingClientRect();
-    bar.dataset.below = f.top - b.height - 12 < 0 ? "true" : "false";
-    bar.dataset.right = f.left + b.width > window.innerWidth - 8 ? "true" : "false";
-  });
+    if (held.current) {
+      const { left, top } = held.current;
+      Object.assign(bar.style, { position: "fixed", left: `${Math.max(8, Math.min(left, window.innerWidth - 8 - b.width))}px`, top: `${top}px`, bottom: "auto", margin: "0" });
+      return;
+    }
+    Object.assign(bar.style, { position: "", top: "", bottom: "", margin: "" });
+    const f = frame.getBoundingClientRect();
+    bar.dataset.below = f.top - b.height - 24 < 0 ? "true" : "false";
+    // By the card's right edge where it would run off the right, and never
+    // off the left: a tablet's is wider than a card in the middle leaves.
+    // With room for Fill row, which a new width can bring: pushed along by
+    // it, the bar's other buttons weren't where they'd been pressed.
+    const most = window.innerWidth - 8 - b.width;
+    const room = bar.querySelector("[data-fill-row]") ? 0 : 5 * parseFloat(getComputedStyle(document.documentElement).fontSize || "16");
+    const left = f.left > most ? f.right - b.width : f.left;
+    bar.style.left = `${Math.max(8, Math.min(left, most - room)) - f.left}px`;
+  };
+  useLayoutEffect(place);
+  const hold = () => {
+    if (docked || held.current || !ref.current) return;
+    held.current = ref.current.getBoundingClientRect();
+    const letGo = (e: Event) => {
+      const inside = e.target instanceof Node && ref.current?.contains(e.target);
+      // A finger leaves the bar with every tap; a mouse, when it goes.
+      if (e.type === "pointerleave" ? (e as PointerEvent).pointerType !== "mouse" : e.type === "pointerdown" && inside) return;
+      off();
+      place();
+    };
+    const bar = ref.current;
+    const off = () => {
+      held.current = null;
+      release.current = () => {};
+      bar.removeEventListener("pointerleave", letGo);
+      for (const type of ["pointerdown", "wheel", "touchmove", "keydown"]) window.removeEventListener(type, letGo, true);
+    };
+    release.current = off;
+    bar.addEventListener("pointerleave", letGo);
+    for (const type of ["pointerdown", "wheel", "touchmove", "keydown"]) window.addEventListener(type, letGo, { capture: true, passive: true });
+  };
+  const release = useRef(() => {});
+  useEffect(() => () => release.current(), []);
   const bar = (
     <div
       ref={ref}
       data-frame-chrome
+      onPointerDown={hold}
       role="toolbar"
       aria-label={`${label} controls`}
       className={
         docked
           ? "flex flex-col gap-1.5 text-xs text-ink-60"
-          : "absolute bottom-full left-0 z-30 mb-3 flex w-max flex-col gap-1.5 rounded-xl border border-fg/10 bg-[var(--background)] p-1.5 text-xs text-ink-60 shadow-lg data-[below=true]:top-full data-[below=true]:bottom-auto data-[below=true]:mt-3 data-[below=true]:mb-0 data-[right=true]:right-0 data-[right=true]:left-auto"
+          : "absolute bottom-full left-0 z-30 mb-6 flex w-max flex-col gap-1.5 rounded-xl border border-fg/10 bg-[var(--background)] p-1.5 text-xs text-ink-60 shadow-lg data-[below=true]:top-full data-[below=true]:bottom-auto data-[below=true]:mt-3 data-[below=true]:mb-0"
       }
     >
       {/* As wide as the controls and no wider, wrapping within that: on one
           line it pushed the bar past the window's edge. */}
       {note && <div className="flex w-0 min-w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-1 text-ink-70">{note}</div>}
-      <div className={`flex items-center gap-1.5 ${docked ? "overflow-x-auto pb-0.5" : ""}`}>
-        {docked && <span className="shrink-0 pr-1 font-medium text-ink-80">{label}</span>}
+      <div className={`flex items-center gap-1.5 ${docked ? "flex-wrap pb-0.5" : ""}`}>
+        {/* The card's own tag has its name too, on a screen too narrow for both. */}
+        {docked && <span className="shrink-0 pr-1 font-medium text-ink-80 max-[374px]:hidden">{label}</span>}
         {children}
       </div>
     </div>
@@ -1172,8 +1304,8 @@ export function EditToolbar({
       <div className="flex items-center gap-2 lg:contents">
         {/* Left out of the pill below 2xl (#738): at 1280px it pushed Done
             onto a row of its own once "Saved" showed. The toolbar's own
-            name says it. */}
-        <span className="text-sm font-medium whitespace-nowrap text-ink-80 lg:order-first lg:max-2xl:hidden">Editing layout</span>
+            name says it, as it does on the narrowest phones. */}
+        <span className="text-sm font-medium whitespace-nowrap text-ink-80 max-[374px]:hidden lg:order-first lg:max-2xl:hidden">Editing layout</span>
         <span>
           <SaveStatus status={status} error={error} />
         </span>

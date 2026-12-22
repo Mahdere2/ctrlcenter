@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { newInstance } from "@/lib/schema";
-import { cellBleed, cellSizing, hasHeading, MAX_CELL_BLEED } from "./sizing";
+import { cellBleed, cellSizing, hasHeading, MAX_CELL_BLEED, sizedOnPhones } from "./sizing";
 
 // How a grid cell takes a widget's explicit height (#353).
 describe("cellSizing", () => {
@@ -37,6 +37,14 @@ describe("cellSizing", () => {
     expect(cellSizing({ type: "status", height: 160 }, list)).toEqual({ className: "widget-sized", style: { height: 160 }, scrolls: true });
     expect([line, list, { ...line, title: "Media" }].map((w) => hasHeading("status", w))).toEqual([false, true, true]);
     expect([hasHeading("notes"), hasHeading("clock")]).toEqual([true, false]);
+  });
+
+  // #1211: the editor offers a height on a phone only where it's kept there.
+  it("says which cards keep a height on a small screen", () => {
+    const status = newInstance("status", "s");
+    expect((["apps", "notes", "calendar"] as const).map((t) => sizedOnPhones(t))).toEqual([true, true, true]);
+    expect((["greeting", "headerCard", "weather", "sky"] as const).map((t) => sizedOnPhones(t))).toEqual([false, false, false, false]);
+    expect([sizedOnPhones("status", status), sizedOnPhones("status", { ...status, view: "list" })]).toEqual([false, true]);
   });
 
   it("leaves a cell at auto height alone", () => {

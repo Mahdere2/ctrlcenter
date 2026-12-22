@@ -1,5 +1,5 @@
 import { boardName, type Board, type WidgetInstance } from "@/lib/schema";
-import { GRID_COLUMNS, defaultSpanFor, resolveLayout, type LayoutWidget, type WidgetType } from "@/lib/layout";
+import { GRID_COLUMNS, WIDTH_PRESETS, defaultSpanFor, resolveLayout, type LayoutWidget, type WidgetType } from "@/lib/layout";
 import { NO_MEDIA_CARDS, isMediaCard, type MediaCardAudiences } from "@/lib/media-access";
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
 import { cardRange } from "@/lib/status";
@@ -45,13 +45,8 @@ export function withPlace(rows: Row[], shownIds: readonly string[], id: string, 
   return [...shown, ...rest];
 }
 
-// The widths offered, as shares of the board's 24 columns.
-export const WIDTHS = [
-  { span: 8, label: "A third" },
-  { span: 12, label: "Half" },
-  { span: 16, label: "Two thirds" },
-  { span: GRID_COLUMNS, label: "Full" },
-] as const;
+// The widths offered, as the board's own editor has them.
+export const WIDTHS = WIDTH_PRESETS;
 
 export function widthLabel(span: number): string {
   return WIDTHS.find((w) => w.span === span)?.label ?? `${span} of ${GRID_COLUMNS} columns`;

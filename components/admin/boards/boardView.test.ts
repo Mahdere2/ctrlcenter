@@ -78,7 +78,7 @@ describe("the words for a row", () => {
   const row = (id: string) => rows.find((r) => r.id === id)!;
 
   it("names the offered widths, and counts columns for any other", () => {
-    expect(WIDTHS.map((w) => widthLabel(w.span))).toEqual(["A third", "Half", "Two thirds", "Full"]);
+    expect(WIDTHS.map((w) => widthLabel(w.span))).toEqual(["A quarter", "A third", "Half", "Two thirds", "Full"]);
     expect(widthLabel(10)).toBe("10 of 24 columns");
   });
 

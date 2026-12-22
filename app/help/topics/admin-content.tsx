@@ -631,13 +631,19 @@ export function Boards() {
             <strong>Resize.</strong> Drag a card&apos;s right edge to set its{" "}
             <strong>width</strong> in columns (the columns show while you
             drag), its bottom edge to set its <strong>height</strong>, or any
-            corner for both. Heights snap to 20px steps, and back to
-            automatic when you drag near the content&apos;s own height. The
-            steppers do the same in exact steps,
-            and so do <Kbd>Shift</Kbd>+arrow keys on a selected card, as if
-            moving its right and bottom edges: <Kbd>Shift</Kbd>+
-            <Kbd>→</Kbd> wider, <Kbd>Shift</Kbd>+<Kbd>↓</Kbd> taller.
-            A <strong>Fill</strong> button widens a card to close the gap
+            corner for both; <Kbd>Esc</Kbd> while you drag puts it back.
+            Heights snap to 20px steps, to end level with a card beside it
+            (a line shows it), and back to automatic when you drag near the
+            content&apos;s own height. A height is a number, so if the card
+            beside it changes its own later, set it level again. In the
+            toolbar, <strong>¼</strong>, <strong>⅓</strong>,{" "}
+            <strong>½</strong>, <strong>⅔</strong> and <strong>Full</strong>{" "}
+            set the width in one press (on a screen wide enough for cards
+            side by side), and the steppers beside them go a step at a
+            time. So do <Kbd>Shift</Kbd>+arrow keys on a selected card, as
+            if moving its right and bottom edges: <Kbd>Shift</Kbd>+
+            <Kbd>→</Kbd> wider, <Kbd>Shift</Kbd>+<Kbd>↓</Kbd> taller. A{" "}
+            <strong>Fill row</strong> button widens a card to close the gap
             when it doesn&apos;t reach the end of its row.
           </li>
           <li>
@@ -645,7 +651,9 @@ export function Boards() {
             content gives it presence — the greeting and header card center
             in it, restoring the classic header — while a shorter height
             keeps the heading in place and scrolls the content inside the
-            card or the app grid.
+            card or the app grid. A phone keeps the height of a card that
+            scrolls; one like the greeting is as tall there as what&apos;s
+            in it, so the editor offers it no height.
           </li>
           <li>
             <strong>The More menu</strong> in a card&apos;s toolbar adds{" "}

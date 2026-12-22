@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { describe, it, expect, vi } from "vitest";
-import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConfirmProvider } from "./admin/Confirm";
-import { EditToolbar, WidgetFrame, cardAcross } from "./LayoutEditor";
+import { EditToolbar, SELECTION_SLOT_ID, WidgetFrame, cardAcross } from "./LayoutEditor";
+import { levelHeights } from "./useDragResize";
 
 // The edit-layout toolbar (#271): its controls and the guarded Reset.
 function setup(overrides: Partial<Parameters<typeof EditToolbar>[0]> = {}) {
@@ -128,7 +130,7 @@ describe("EditToolbar", () => {
 
 // A card in the editor (#313): selected by click or Enter, controls only when
 // selected, arrow keys move it and Shift+arrows resize it.
-function frame(overrides: Partial<Parameters<typeof WidgetFrame>[0]> = {}) {
+function frameProps(overrides: Partial<Parameters<typeof WidgetFrame>[0]> = {}) {
   // jsdom has no matchMedia; report a large screen.
   window.matchMedia ??= ((query: string) => ({
     matches: true,
@@ -136,7 +138,7 @@ function frame(overrides: Partial<Parameters<typeof WidgetFrame>[0]> = {}) {
     addEventListener: () => {},
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia;
-  const props = {
+  return {
     widget: { id: "notes-1", type: "notes" as const, span: 8, hidden: false },
     label: "Notes",
     index: 1,
@@ -161,6 +163,9 @@ function frame(overrides: Partial<Parameters<typeof WidgetFrame>[0]> = {}) {
     clickEndsDrag: () => false,
     ...overrides,
   };
+}
+function frame(overrides: Partial<Parameters<typeof WidgetFrame>[0]> = {}) {
+  const props = frameProps(overrides);
   render(<WidgetFrame {...props} />);
   return { props, card: screen.getByRole("group", { name: "Notes" }) };
 }
@@ -179,6 +184,42 @@ describe("WidgetFrame", () => {
     // Arrows do nothing until it's selected.
     fireEvent.keyDown(card, { key: "ArrowRight" });
     expect(props.onMove).not.toHaveBeenCalled();
+  });
+
+  // On a phone the greeting's said "120px", and nothing moved (#1211).
+  it("offers a height only where the screen keeps it", () => {
+    frameProps();
+    const wide = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ media: query, matches: false, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    const bar = document.createElement("div");
+    bar.id = SELECTION_SLOT_ID;
+    document.body.append(bar);
+    const offered = () => [screen.queryByRole("button", { name: "Taller Notes" }), screen.queryByRole("slider", { name: "Notes height" })].map(Boolean);
+    frame({ selected: true });
+    expect(offered()).toEqual([true, true]);
+    cleanup();
+    const { props, card } = frame({ selected: true, sizedOnPhones: false });
+    expect(offered()).toEqual([false, false]);
+    fireEvent.keyDown(card, { key: "ArrowDown", shiftKey: true });
+    expect(props.onHeight).not.toHaveBeenCalled();
+    cleanup();
+    bar.remove();
+    window.matchMedia = wide;
+    frame({ selected: true, sizedOnPhones: false });
+    expect(offered()).toEqual([true, true]);
+  });
+
+  // The next size's button came under a mouse that hadn't moved (#1211).
+  it("holds its toolbar where it was pressed until the mouse leaves it", () => {
+    const props = frameProps({ selected: true });
+    const { rerender } = render(<WidgetFrame {...props} />);
+    const bar = screen.getByRole("toolbar", { name: "Notes controls" });
+    bar.getBoundingClientRect = () => ({ left: 300, top: 90, width: 500, height: 40, right: 800, bottom: 130 }) as DOMRect;
+    fireEvent.pointerDown(within(bar).getByRole("button", { name: "Half" }), { pointerType: "mouse" });
+    rerender(<WidgetFrame {...props} widget={{ ...props.widget, span: 12 }} />);
+    expect([bar.style.position, bar.style.left, bar.style.top]).toEqual(["fixed", "300px", "90px"]);
+    fireEvent(bar, Object.assign(new Event("pointerleave"), { pointerType: "mouse" }));
+    expect(bar.style.position).toBe("");
   });
 
   // #1206: the admin's own favorites, which others don't have.
@@ -209,7 +250,7 @@ describe("WidgetFrame", () => {
     fireEvent.keyDown(card, { key: "ArrowRight", shiftKey: true });
     expect(props.onSpan).toHaveBeenCalledWith("notes-1", 9);
     expect(props.onAnnounce).toHaveBeenCalledWith("Notes width 9 of 24 columns");
-    fireEvent.keyDown(card, { key: "ArrowUp", shiftKey: true });
+    fireEvent.keyDown(card, { key: "ArrowDown", shiftKey: true });
     expect(props.onHeight).toHaveBeenCalled();
   });
 
@@ -228,6 +269,78 @@ describe("WidgetFrame", () => {
     fireEvent.keyDown(card, { key: "ArrowUp", shiftKey: true });
     expect(props.onHeight).toHaveBeenLastCalledWith("notes-1", 280);
     expect(props.onAnnounce).toHaveBeenLastCalledWith("Notes height 280 pixels");
+  });
+
+  // #1211: a half to a third was four presses of Narrow, each saved.
+  it("sets the widths people use in one press each", () => {
+    const { props } = frame({ selected: true });
+    const widths = within(screen.getByRole("group", { name: "Width of Notes" }));
+    expect(widths.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["A quarter", "A third", "Half", "Two thirds", "Full"]);
+    expect(widths.getByRole("button", { pressed: true }).getAttribute("aria-label")).toBe("A third");
+    fireEvent.click(widths.getByRole("button", { name: "A third" }));
+    expect(props.onSpan).not.toHaveBeenCalled();
+    fireEvent.click(widths.getByRole("button", { name: "Half" }));
+    expect(props.onSpan).toHaveBeenCalledWith("notes-1", 12);
+  });
+
+  // #1211: from Auto, Shorter made a card under 80px taller.
+  it("says so rather than step past the shortest or the tallest", () => {
+    const { props, card } = frame({ selected: true, widget: { id: "notes-1", type: "notes", span: 8, hidden: false, height: 80 } });
+    const preview = card.querySelector<HTMLElement>("[inert]")!;
+    preview.getBoundingClientRect = () => ({ height: 120 }) as DOMRect;
+    fireEvent.keyDown(card, { key: "ArrowUp", shiftKey: true });
+    expect(props.onHeight).not.toHaveBeenCalled();
+    expect(props.onAnnounce).toHaveBeenLastCalledWith("Notes is as short as it goes");
+    // One shorter than that by itself goes back to its own height.
+    preview.getBoundingClientRect = () => ({ height: 48 }) as DOMRect;
+    fireEvent.keyDown(card, { key: "ArrowUp", shiftKey: true });
+    expect(props.onHeight).toHaveBeenLastCalledWith("notes-1", undefined);
+    expect(props.onAnnounce).toHaveBeenLastCalledWith("Notes height automatic");
+  });
+
+  // Once it's let go: held down, it said eighteen sizes in a second and a half.
+  it("says the size a button makes it, once it stops", () => {
+    vi.useFakeTimers();
+    const { props } = frame({ selected: true, widget: { id: "notes-1", type: "notes", span: 8, hidden: false, height: 300 } });
+    fireEvent.click(screen.getByRole("button", { name: "Half" }));
+    act(() => vi.advanceTimersByTime(100));
+    fireEvent.click(screen.getByRole("button", { name: "Taller Notes" }));
+    expect(props.onAnnounce).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(props.onAnnounce).toHaveBeenCalledExactlyOnceWith("Notes height 320 pixels");
+    vi.useRealTimers();
+  });
+
+  // Auto goes away once pressed, and the least height switches Shorter off:
+  // the keyboard fell to the page with them, and Shift+Down did nothing.
+  it("keeps the keyboard in the height's buttons when the pressed one goes", () => {
+    const at = (height?: number) => <Sized height={height} />;
+    function Sized({ height }: { height?: number }) {
+      const [h, setH] = useState(height);
+      return (
+        <WidgetFrame
+          {...frameProps({ selected: true, onHeight: (_, next) => setH(next), widget: { id: "notes-1", type: "notes", span: 8, hidden: false, height: h } })}
+        />
+      );
+    }
+    const { unmount } = render(at(300));
+    const auto = screen.getByRole("button", { name: "Automatic height for Notes" });
+    auto.focus();
+    fireEvent.click(auto);
+    expect(screen.queryByRole("button", { name: "Automatic height for Notes" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Taller Notes" }));
+    unmount();
+    render(at(100));
+    const shorter = screen.getByRole("button", { name: "Shorter Notes" });
+    shorter.focus();
+    fireEvent.click(shorter);
+    expect((shorter as HTMLButtonElement).disabled).toBe(true);
+    const taller = screen.getByRole("button", { name: "Taller Notes" });
+    expect(document.activeElement).toBe(taller);
+    // The key that did it, still held, doesn't press the other one.
+    expect(fireEvent.keyDown(taller, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(taller, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(taller, { key: "Enter", repeat: true })).toBe(true);
   });
 
   // #796: what the keys do was said only to a screen reader.
@@ -304,5 +417,39 @@ describe("cardAcross", () => {
       [0, 0, 0, 0],
     ]);
     expect(cardAcross(cards[0], 0, 1)).toBe(1);
+  });
+});
+
+describe("levelHeights", () => {
+  // Cards at [top, height, column] in a grid, 100px a column, the second
+  // unless it says; the first is the one being sized.
+  const grid = (...cards: [number, number, number?][]) => {
+    const el = document.createElement("div");
+    for (const [i, [top, height, column = i === 0 ? 0 : 1]] of cards.entries()) {
+      const card = document.createElement("div");
+      card.dataset.widgetId = "x";
+      const left = column * 100;
+      card.getBoundingClientRect = () => ({ top, bottom: top + height, height, left, right: left + 100, width: 100 }) as DOMRect;
+      el.append(card);
+    }
+    return levelHeights(el.firstElementChild as HTMLElement);
+  };
+
+  it("are those of the cards that start level with it, once each", () => {
+    expect(grid([100, 48], [102, 144.6], [100, 145, 2])).toEqual([145]);
+    // Too short or too tall to be one.
+    expect(grid([100, 48], [100, 60], [100, 900])).toEqual([]);
+  });
+
+  // On an ordinary board most cards beside each other start apart: Local
+  // news ended at 848, and Upcoming, next to it, offered 837 or 857.
+  it("ends it where a card beside it ends, wherever that starts", () => {
+    expect(grid([337, 400], [257, 591], [860, 100])).toEqual([511, 623]);
+    // One that ends above it is no height of its.
+    expect(grid([500, 100], [100, 300])).toEqual([]);
+  });
+
+  it("aren't those of a card above or below it", () => {
+    expect(grid([100, 48], [160, 200, 0])).toEqual([]);
   });
 });

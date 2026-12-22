@@ -34,6 +34,16 @@ export const TITLED_WIDGET_TYPES: readonly WidgetType[] = widgetsWith("titled");
 // scroll-vs-center behavior.
 export const SIZED_WIDGET_TYPES: readonly WidgetType[] = widgetsWith("sized");
 
+// The widths offered by name, as shares of the board's 24 columns: one press
+// each in the board's editor (#1211) and on Admin → Boards & widgets.
+export const WIDTH_PRESETS = [
+  { span: 6, label: "A quarter", short: "¼" },
+  { span: 8, label: "A third", short: "⅓" },
+  { span: 12, label: "Half", short: "½" },
+  { span: 16, label: "Two thirds", short: "⅔" },
+  { span: 24, label: "Full", short: "Full" },
+] as const;
+
 // Per-widget explicit height (px): the card is exactly this tall — taller than
 // its content (breathing room / a header band) or shorter (content scrolls or
 // is clipped). Absent = auto (content height). Available on every widget.

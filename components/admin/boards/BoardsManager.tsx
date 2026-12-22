@@ -338,7 +338,21 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                     label="Width"
                     equal
                     options={[
-                      ...WIDTHS.map((x) => ({ value: String(x.span), label: x.label })),
+                      ...WIDTHS.map((x) => ({
+                        value: String(x.span),
+                        // The five in words, and Custom, run off a phone's row.
+                        label:
+                          x.short === x.label ? (
+                            x.label
+                          ) : (
+                            <>
+                              <span aria-hidden className="sm:hidden">
+                                {x.short}
+                              </span>
+                              <span className="max-sm:sr-only">{x.label}</span>
+                            </>
+                          ),
+                      })),
                       ...(custom ? [{ value: String(row.span), label: "Custom" }] : []),
                     ]}
                     value={String(row.span)}

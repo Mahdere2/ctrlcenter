@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { dropIndex, type DropCard } from "./usePointerReorder";
-import { snapHeight, AUTO_SNAP_PX } from "./useDragResize";
+import { snapHeight, stepHeight, AUTO_SNAP_PX } from "./useDragResize";
 
 // The target-index math behind dragging cards (#312).
 const card = (left: number, top: number, width: number, height: number, fullRow = false): DropCard => ({
@@ -54,5 +54,46 @@ describe("snapHeight", () => {
     expect(snapHeight(120 + AUTO_SNAP_PX, 120)).toBeUndefined();
     expect(snapHeight(120 - AUTO_SNAP_PX + 1, 120)).toBeUndefined();
     expect(snapHeight(10, 300)).toBeGreaterThanOrEqual(40);
+  });
+
+  it("ends level with a card beside it when it comes near (#1211)", () => {
+    expect(snapHeight(142, 48, [145])).toBe(145);
+    expect(snapHeight(151, 48, [145])).toBe(145);
+    expect(snapHeight(153, 48, [145])).toBe(160);
+    // Back to automatic still comes first.
+    expect(snapHeight(140, 138, [145])).toBeUndefined();
+  });
+
+  it("keeps a card shorter than the least height automatic until it's nearer that", () => {
+    expect(snapHeight(30, 48)).toBeUndefined();
+    expect(snapHeight(63, 48)).toBeUndefined();
+    expect(snapHeight(65, 48)).toBe(80);
+  });
+});
+
+// #1211: the first Taller of a 48px clock went to 100px, and no number of
+// presses made it level with the 145px header card beside it.
+describe("stepHeight", () => {
+  it("goes to the next step from what's on screen", () => {
+    expect(stepHeight(48, 1)).toBe(80);
+    expect(stepHeight(80, 1)).toBe(100);
+    expect(stepHeight(145.4, 1)).toBe(160);
+    expect(stepHeight(145.4, -1)).toBe(140);
+    // A measured height a hair off a step is that step.
+    expect(stepHeight(119.6, 1)).toBe(140);
+  });
+
+  it("stops level with the cards beside it on the way", () => {
+    expect(stepHeight(140, 1, [145])).toBe(145);
+    expect(stepHeight(145, 1, [145])).toBe(160);
+    expect(stepHeight(160, -1, [145])).toBe(145);
+    // A step beside it is left out: 618px and then 620 looked like nothing.
+    expect(stepHeight(618, 1, [618])).toBe(640);
+  });
+
+  it("goes nowhere past the range, and never the wrong way", () => {
+    expect(stepHeight(48, -1)).toBeUndefined();
+    expect(stepHeight(80, -1)).toBeUndefined();
+    expect(stepHeight(800, 1)).toBeUndefined();
   });
 });

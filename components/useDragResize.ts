@@ -32,6 +32,8 @@ export type ResizeDrag = {
   span: number;
   // undefined = automatic.
   height: number | undefined;
+  // Where the card ends, on screen, while that's level with one beside it.
+  levelAt: number | undefined;
   // The pointer, for the value badge that follows it.
   x: number;
   y: number;
@@ -46,16 +48,52 @@ export const AUTO_SNAP_PX = 12;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
+// How close to a card beside it a height drag comes level with it (#1211).
+export const LEVEL_SNAP_PX = 6;
+
 // The height a drag lands on: within AUTO_SNAP_PX of the content's own
-// height is automatic, otherwise the nearest step, inside the range.
-export function snapHeight(raw: number, natural: number): number | undefined {
-  if (Math.abs(raw - natural) <= AUTO_SNAP_PX) return undefined;
+// height is automatic, near one that's level with a card beside it is that,
+// otherwise the nearest step, inside the range. A card shorter by itself
+// than the least height that can be set is automatic to halfway there.
+export function snapHeight(raw: number, natural: number, level: readonly number[] = []): number | undefined {
+  if (Math.abs(raw - natural) <= AUTO_SNAP_PX || (natural < MIN_WIDGET_HEIGHT && raw < (natural + MIN_WIDGET_HEIGHT) / 2)) return undefined;
+  const beside = level.find((h) => Math.abs(raw - h) <= LEVEL_SNAP_PX);
+  if (beside !== undefined) return beside;
   return clamp(Math.round(raw / WIDGET_HEIGHT_STEP) * WIDGET_HEIGHT_STEP, MIN_WIDGET_HEIGHT, MAX_WIDGET_HEIGHT);
+}
+
+// The next height one step up or down from what's on screen (#1211): the next
+// 20px step, or a card's beside it where that comes first, so a clock can be
+// made level with the 145px header card it's next to. None past the range:
+// a 48px clock can't be made shorter.
+export function stepHeight(from: number, dir: 1 | -1, level: readonly number[] = []): number | undefined {
+  const steps = [...level];
+  // One that near a level height isn't a step of its own: 618px, then 620.
+  for (let h = MIN_WIDGET_HEIGHT; h <= MAX_WIDGET_HEIGHT; h += WIDGET_HEIGHT_STEP) if (!level.some((l) => Math.abs(l - h) <= LEVEL_SNAP_PX)) steps.push(h);
+  // Past a pixel, as a measured height isn't whole.
+  const past = steps.filter((h) => (dir > 0 ? h > from + 1 : h < from - 1));
+  return past.length === 0 ? undefined : dir > 0 ? Math.min(...past) : Math.max(...past);
+}
+
+// The heights that would end this card level with each one to its side,
+// wherever that starts: where it starts level with this one, give or take
+// one of the board's 4px tracks (packGrid; the header row's cards are
+// centred in theirs), its own height. None on a phone, where cards stack.
+export function levelHeights(frame: HTMLElement): number[] {
+  const f = frame.getBoundingClientRect();
+  const heights = [...(frame.parentElement?.querySelectorAll<HTMLElement>(":scope > [data-widget-id]") ?? [])].flatMap((card) => {
+    if (card === frame) return [];
+    const b = card.getBoundingClientRect();
+    if (b.left < f.right && b.right > f.left) return [];
+    const h = Math.round(Math.abs(b.top - f.top) <= 4 ? b.height : b.bottom - f.top);
+    return h >= MIN_WIDGET_HEIGHT && h <= MAX_WIDGET_HEIGHT ? [h] : [];
+  });
+  return [...new Set(heights)];
 }
 
 // The content's own height, measured by lifting the explicit height for a
 // moment (synchronously, so nothing paints in between).
-function naturalHeight(el: HTMLElement): number {
+export function naturalHeight(el: HTMLElement): number {
   const height = el.style.height;
   const variable = el.style.getPropertyValue("--widget-height");
   el.style.height = "";
@@ -109,7 +147,16 @@ export function useDragResize({
     const stride = (gridRect.width - (GRID_COLUMNS - 1) * colGap) / GRID_COLUMNS + colGap || 1;
     const startColumn = clamp(Math.round((frame.getBoundingClientRect().left - gridRect.left) / stride), 0, GRID_COLUMNS - 1);
     const natural = naturalHeight(preview);
-    const startHeight = clamp(height ?? natural, MIN_WIDGET_HEIGHT, MAX_WIDGET_HEIGHT);
+    // Growing a card can move the ones after it, so a height that was level
+    // with one is looked at again once the board has settled: gone, it's let
+    // go of for this drag.
+    let level = levelHeights(frame);
+    const gone = new Set<number>();
+    let last: PointerEvent | null = null;
+    let settling = 0;
+    // From what's on screen, so the edge stays under the pointer: a 48px
+    // greeting taken from the least height ran 32px ahead of it.
+    const startHeight = height ?? natural;
     const gridBox = { left: gridRect.left, width: gridRect.width, gap: colGap };
     const startX = e.clientX;
     const startY = e.clientY;
@@ -118,7 +165,15 @@ export function useDragResize({
     let curSpan = span;
     let curHeight = height;
 
+    const settle = () => {
+      const now = levelHeights(frame);
+      const was = curHeight;
+      if (was !== undefined && level.includes(was) && !now.some((h) => Math.abs(h - was) <= 1)) gone.add(was);
+      level = now.filter((h) => !gone.has(h));
+      if (last) move(last);
+    };
     const move = (ev: PointerEvent) => {
+      last = ev;
       if (kind !== "height") {
         const next = clamp(span + Math.round((signX * (ev.clientX - startX)) / stride), 1, GRID_COLUMNS);
         if (next !== curSpan) {
@@ -127,16 +182,33 @@ export function useDragResize({
         }
       }
       if (kind !== "width") {
-        const next = snapHeight(startHeight + signY * (ev.clientY - startY), natural);
+        const next = snapHeight(startHeight + signY * (ev.clientY - startY), natural, level);
         if (next !== curHeight) {
           curHeight = next;
           onHeight(next);
+          // The board is laid out in a frame of its own after this one draws
+          // (useGridLayout).
+          cancelAnimationFrame(settling);
+          settling = requestAnimationFrame(() => (settling = requestAnimationFrame(() => (settling = requestAnimationFrame(settle)))));
         }
       }
-      setDrag({ kind, span: curSpan, height: curHeight, x: ev.clientX, y: ev.clientY, startColumn, grid: gridBox });
+      const levelAt =
+        kind !== "width" && curHeight !== undefined && level.includes(curHeight) ? frame.getBoundingClientRect().top + curHeight : undefined;
+      setDrag({ kind, span: curSpan, height: curHeight, levelAt, x: ev.clientX, y: ev.clientY, startColumn, grid: gridBox });
+    };
+    // Escape puts the card back as it was. The editor's own Escape stands
+    // down meanwhile (data-editor-resizing, useLayoutEditor).
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      if (curSpan !== span) onSpan(span);
+      if (curHeight !== height) onHeight(height);
+      up();
     };
     const up = () => {
       if (endRef.current === up) endRef.current = null;
+      cancelAnimationFrame(settling);
+      window.removeEventListener("keydown", key, true);
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
@@ -146,10 +218,11 @@ export function useDragResize({
     };
     gesture.begin();
     endRef.current = up;
-    setDrag({ kind, span, height, x: e.clientX, y: e.clientY, startColumn, grid: gridBox });
+    setDrag({ kind, span, height, levelAt: undefined, x: e.clientX, y: e.clientY, startColumn, grid: gridBox });
     // The pointer is captured by the handle, so its events keep coming here
     // wherever the pointer goes — and losing the capture (the handle taken
     // out of the document, say) ends the drag like a release would (#400).
+    window.addEventListener("keydown", key, true);
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
     handle.addEventListener("pointercancel", up);

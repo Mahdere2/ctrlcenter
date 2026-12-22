@@ -27,6 +27,7 @@ here.
 - **A status card can list your apps** (#1227): what's down first, each with its uptime over a day, a week or a month, its last response and, where there's room, its history. The card can keep to a group, a tag or the apps you pick.
 - **Feed cards know what you've read** (#1228): a story opened on this device, from a card or the Reading page, is set back on both. A card can also show a small picture beside each story, where it's at least half the board on a large screen.
 - **A weather card can show what's ahead** (#1226): the next 6 or 12 hours, or 3, 5 or 7 days, under the weather now, and both where it's wide. It also has today's high and low, and what it feels like. The header card is as it was.
+- **The board editor sizes a card in one press** (#1211): a quarter, a third, a half, two thirds or the full width, from the card's toolbar. Heights stop level with the card beside it, so a greeting can match the header card.
 
 ### Fixed
 
@@ -49,6 +50,7 @@ here.
 - **The site's weather no longer stands under your own place's name** while yours loads or can't be read, a slow answer still counts, and past midnight the weather page's Today is today. A long place name leaves the header card's clock on screen (#1226).
 - **The Status page says 100.0% only of an app that never missed a check**: 99.97% was rounded up to it (#1227).
 - **A right click on the Reading page no longer marks a story read**: opening it still does, with the middle button too (#1228).
+- **The board editor's controls**: on a phone, a card's height buttons are whole and a tap on a short card's lower half selects it. Escape puts back a size you're dragging, a card's name no longer covers its link, and Auto keeps the keyboard's place (#1208, #1211, #1254).
 
 ## [3.8.0] - 2026-12-20
 

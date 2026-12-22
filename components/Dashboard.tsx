@@ -44,7 +44,7 @@ import { UndoGestureContext } from "./useUndoHistory";
 import { emptyReason as widgetEmptyReason, widgetDef } from "@/lib/widgets/defs";
 import type { HomeData } from "@/lib/widgets/data";
 import { WIDGET_RENDERERS, cardsFor, type WidgetRenderContext } from "./widgets/registry";
-import { cellBleed, cellSizing, hasHeading } from "./widgets/sizing";
+import { cellBleed, cellSizing, hasHeading, sizedOnPhones } from "./widgets/sizing";
 import SizedCell from "./widgets/SizedCell";
 import type { EmptyNote, ForOthers } from "@/lib/visibility";
 
@@ -665,6 +665,7 @@ export default function Dashboard({
               }
               fillTo={fillSpan(displayWidgets, vIndex)}
               titled={hasHeading(widget.type, data.instances[widget.id])}
+              sizedOnPhones={sizedOnPhones(widget.type, data.instances[widget.id])}
               yours={
                 widget.type === "favorites" ? (
                   <>
