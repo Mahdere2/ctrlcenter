@@ -8,7 +8,9 @@ import {
   unitSymbol,
   fetchWeather,
   cardForecast,
+  cardForecastAt,
   cardForecastIn,
+  type CardForecast,
   fetchForecast,
   forecastAt,
   hourLabel,
@@ -218,6 +220,26 @@ describe("forecastAt", () => {
   it("is nothing once every hour is past, and as it came for a place that doesn't say its time", () => {
     expect(at("2026-11-14T17:00Z")).toBeNull();
     expect(at("2026-11-20T17:00Z", { ...f, utcOffsetSeconds: null })).toEqual(["2026-11-14T22:00", "2026-11-14"]);
+  });
+});
+
+// #1226's second try-out: an hour into an outage the whole card went, with
+// days of forecast still good.
+describe("cardForecastAt", () => {
+  const f: CardForecast = {
+    current: { temperature: 50, humidity: 62, code: 3, isDay: true, feelsLike: 41 },
+    hourly: [9, 10, 11, 12].map((h) => ({ time: `2026-12-22T${String(h).padStart(2, "0")}:00`, temperature: 40 + h, code: 61, precipProbability: 5, isDay: false })),
+    daily: [{ date: "2026-12-22", code: 0, max: 59, min: 32 }],
+    utcOffsetSeconds: 0,
+  };
+  const now = (iso: string) => cardForecastAt(f, Date.parse(iso))?.current;
+  it("has the reading's own weather now, over the turn of an hour too", () => {
+    expect(now("2026-12-22T09:55Z")).toBe(f.current);
+    expect(now("2026-12-22T10:05Z")).toBe(f.current);
+  });
+  it("has this hour's forecast for it once it's old, and nothing once no hour's left", () => {
+    expect(now("2026-12-22T11:01Z")).toEqual({ temperature: 51, code: 61, isDay: false, humidity: null, feelsLike: null });
+    expect(now("2026-12-22T13:00Z")).toBeUndefined();
   });
 });
 

@@ -296,9 +296,8 @@ const LOADERS: Loader[] = [
     if (shownOf(ctx, "weather").length > 0) {
       const read = await fetchForecast(w.latitude, w.longitude, w.units);
       if (!read) return {};
-      const forecast = cardForecast(read);
-      const { temperature, humidity, code, isDay } = forecast.current;
-      return { initialForecast: forecast, initialWeather: { temperature, humidity, code, isDay } };
+      const { temperature, humidity, code, isDay } = read.current;
+      return { initialForecast: cardForecast(read), initialWeather: { temperature, humidity, code, isDay } };
     }
     return { initialWeather: await fetchWeather(w.latitude, w.longitude, w.units) };
   },

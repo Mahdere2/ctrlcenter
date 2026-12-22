@@ -39,7 +39,9 @@ export default function TimeWeather({
     return () => clearTimeout(timer);
   }, [showClock]);
 
-  const { weather, location, units } = useLiveWeather(initial, weatherEnabled);
+  const { weather: read, waiting, location, units } = useLiveWeather(initial, weatherEnabled);
+  // Their own place's on its way: its room, with the figures left unseen.
+  const weather = read ?? waiting;
   // Before the clock's first tick, a space that keeps the line's height, so
   // the card is its full height from the first paint and the board's
   // layout doesn't move under it (#957).
@@ -62,7 +64,7 @@ export default function TimeWeather({
           cut short only past that, so no name can push the figures apart. */}
       {place && (
         <p
-          className="flex max-w-full min-w-0 items-center gap-1 text-xs leading-4 tracking-wide text-ink-50 @min-[16rem]:col-span-full @min-[16rem]:justify-self-center"
+          className="flex max-w-full min-w-0 items-center gap-1 text-xs leading-4 tracking-wide text-ink-50 @min-[16rem]:col-span-full @min-[16rem]:w-0 @min-[16rem]:min-w-full @min-[16rem]:justify-center"
           title={placeLine(location)}
         >
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="flex-none" aria-hidden>
@@ -73,7 +75,7 @@ export default function TimeWeather({
       )}
       {showWeather && (
         <>
-          <div className="flex items-center gap-2 @min-[20rem]:gap-3">
+          <div className={`flex items-center gap-2 @min-[20rem]:gap-3 ${read ? "" : "invisible"}`}>
             <span className="wx-icon text-xl @min-[19rem]:text-2xl @min-[20rem]:text-3xl @min-[22rem]:text-4xl" aria-hidden>
               {weatherCodeToIcon(weather.code, weather.isDay)}
             </span>

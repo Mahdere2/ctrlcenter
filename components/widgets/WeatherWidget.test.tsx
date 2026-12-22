@@ -4,7 +4,7 @@ import type { CardForecast } from "@/lib/weather";
 import WeatherWidget from "./WeatherWidget";
 
 // A weather card (#1226): the weather now, and the hours or days ahead.
-const prefs = vi.hoisted(() => ({ units: "imperial", location: { latitude: 41.88, longitude: -87.63, label: "Chicago, Illinois, US" } as { latitude: number; longitude: number; label?: string } }));
+const prefs = vi.hoisted(() => ({ units: "imperial", location: { latitude: 41.88, longitude: -87.63, label: "Chicago, Illinois, US" } as { latitude: number; longitude: number; label?: string; isDefault?: boolean } }));
 const poll = vi.hoisted(() => ({ load: null as null | ((signal: AbortSignal) => Promise<void>) }));
 vi.mock("../usePolling", () => ({ usePolling: (load: (signal: AbortSignal) => Promise<void>) => void (poll.load = load) }));
 vi.mock("../PrefsProvider", () => ({ useLocalePrefs: () => ({ timezone: "UTC", siteUnits: "imperial", ...prefs }) }));
@@ -13,6 +13,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   prefs.units = "imperial";
+  delete prefs.location.isDefault;
 });
 
 // A quarter past nine there, six hours behind UTC.
@@ -105,5 +106,28 @@ describe("WeatherWidget", () => {
     mount();
     await act(() => poll.load!(new AbortController().signal));
     expect(screen.getByRole("link").textContent).toContain("50°F");
+  });
+
+  // The second try-out: Chicago's figures under Berlin's name, on every load.
+  it("keeps the room of someone's own place's weather until it comes, with none of the site's to be read", () => {
+    prefs.location.isDefault = false;
+    mount({ show: "days" });
+    expect(screen.getByRole("link").textContent).toContain("Loading the weather…");
+    expect(screen.getByText("Overcast").closest(".invisible")).not.toBeNull();
+    expect(document.querySelector("ul")!.closest(".invisible")).not.toBeNull();
+  });
+
+  it("keeps to the hours and days it has while no newer reading comes", () => {
+    mount({ show: "days", days: 3 });
+    act(() => {
+      vi.setSystemTime(Date.parse("2026-12-22T19:20:00Z"));
+      vi.runOnlyPendingTimers();
+    });
+    const link = screen.getByRole("link").textContent;
+    // One o'clock's forecast, with no word of what it doesn't say.
+    expect(link).toContain("53°F");
+    expect(link).toContain("Rain");
+    expect(link).not.toMatch(/humidity|Feels like/);
+    expect(rows("Days from today")).toHaveLength(3);
   });
 });

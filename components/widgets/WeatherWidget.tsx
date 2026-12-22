@@ -5,7 +5,7 @@ import { useCardForecast } from "../useLiveWeather";
 import { useMinute } from "../useMinute";
 import { formatInZone } from "@/lib/datetime";
 import {
-  forecastAt,
+  cardForecastAt,
   hourLabel,
   placeLine,
   placeName,
@@ -37,10 +37,13 @@ export default function WeatherWidget({
   // The server's request instant (ISO), for the first render's clock.
   initialNow: string;
 } & Pick<InstanceOf<"weather">, "show" | "hours" | "days">) {
-  const { forecast: read, failed, location, units } = useCardForecast(initial);
+  const { forecast: read, waiting, failed, location, units } = useCardForecast(initial);
   // What's past by the place's clock goes, on a board left open too.
   const now = useMinute(Date.parse(initialNow));
-  const forecast = read && forecastAt(read, now);
+  const own = read && cardForecastAt(read, now);
+  // Until it's come, its room: the rest of the board stays where it is.
+  const forecast = own ?? (waiting && cardForecastAt(waiting, now));
+  const unseen = own ? "" : "invisible";
   const place = placeName(location);
   const ahead = forecast && show !== "now";
   const six = hours === 6;
@@ -69,13 +72,16 @@ export default function WeatherWidget({
               </span>
             )}
             {forecast ? (
-              <Now {...forecast.current} today={forecast.daily[0]} unit={unitSymbol(units)} beside={Boolean(ahead) && six} />
+              <span className="relative block">
+                {!own && <span className="absolute inset-0 flex items-center text-sm text-ink-50">Loading the weather…</span>}
+                <Now {...forecast.current} today={forecast.daily[0]} unit={unitSymbol(units)} beside={Boolean(ahead) && six} className={unseen} />
+              </span>
             ) : (
               <span className="flex min-h-11 items-center text-sm text-ink-50">{failed || read ? "Couldn't load the weather." : "Loading the weather…"}</span>
             )}
           </SiteLink>
           {ahead && (
-            <div className={`flex flex-col gap-3 border-t border-fg/10 pt-3 ${six ? SIX : TWELVE}`}>
+            <div className={`flex flex-col gap-3 border-t border-fg/10 pt-3 ${unseen} ${six ? SIX : TWELVE}`}>
               {/* A list's name, not a landmark's: a board can have several. */}
               <div className={`@container ${only("hours")}`}>
                 <ul aria-label="Next hours" className={`grid gap-y-3 ${HOUR_COLS[hours]}`}>
@@ -112,9 +118,9 @@ const HOUR_COLS: Record<6 | 12, string> = {
   12: "grid-cols-2 @min-[8rem]:grid-cols-3 @min-[14.5rem]:grid-cols-6 @min-[34rem]:grid-cols-12",
 };
 
-function Now({ temperature, humidity, code, isDay, feelsLike, today, unit, beside }: CardForecast["current"] & { today?: CardDay; unit: string; beside: boolean }) {
+function Now({ temperature, humidity, code, isDay, feelsLike, today, unit, beside, className }: CardForecast["current"] & { today?: CardDay; unit: string; beside: boolean; className: string }) {
   return (
-    <span className="flex flex-col gap-x-2 gap-y-2 @min-[16rem]:flex-row @min-[16rem]:items-center @min-[16rem]:justify-between">
+    <span className={`flex flex-col gap-x-2 gap-y-2 @min-[16rem]:flex-row @min-[16rem]:items-center @min-[16rem]:justify-between ${className}`}>
       {/* Closer on a card just wide enough, for 104°F beside its high and low. */}
       <span className="flex min-w-0 items-center gap-3 @max-[18.5rem]:gap-2">
         <span className="wx-icon text-4xl @max-[18.5rem]:text-3xl" aria-hidden>
@@ -140,7 +146,7 @@ function Now({ temperature, humidity, code, isDay, feelsLike, today, unit, besid
           </span>
         )}
         {feelsLike !== null && <span>Feels like {Math.round(feelsLike)}°</span>}
-        <span>{Math.round(humidity)}% humidity</span>
+        {humidity !== null && <span>{Math.round(humidity)}% humidity</span>}
       </span>
     </span>
   );
@@ -158,7 +164,7 @@ function Hour({ time, temperature, code, isDay, precipProbability }: HourPoint) 
       {precipProbability > 0 && (
         // Smaller where six share a narrow row: "100%" ran into the next.
         <span className="flex items-center gap-0.5 text-[11px] tabular-nums text-ink-55 @max-[17rem]:gap-px @max-[17rem]:text-[10px]">
-          <svg className="size-[9px] flex-none @max-[17rem]:size-[7px]" viewBox="0 0 24 24" fill="var(--accent-to)" aria-hidden>
+          <svg className="size-[9px] flex-none fill-sky-600 @max-[17rem]:size-[7px]" viewBox="0 0 24 24" aria-hidden>
             <path d="M12 2s7.5 8.6 7.5 13a7.5 7.5 0 0 1-15 0C4.5 10.6 12 2 12 2z" />
           </svg>
           {precipProbability}%<span className="sr-only"> chance of rain or snow</span>

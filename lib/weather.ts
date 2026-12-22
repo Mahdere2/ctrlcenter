@@ -21,6 +21,9 @@ const WEATHER_API_BASE =
 // so on a timeout the fetch aborts, we return null, and the page renders now
 // with the widget filling in (or hiding) rather than waiting on a slow upstream.
 const WEATHER_TIMEOUT_MS = 3000;
+// In the browser nothing waits on it, so a slow answer is still an answer: at
+// three seconds a slow line never got one (#1226).
+const timeoutMs = () => (typeof window === "undefined" ? WEATHER_TIMEOUT_MS : 15_000);
 
 export type CurrentWeather = {
   temperature: number;
@@ -53,7 +56,7 @@ export async function fetchWeather(
       url,
       // Server-side, cache for 30 min; the option is ignored in the browser.
       { next: { revalidate: 1800 }, signal },
-      WEATHER_TIMEOUT_MS
+      timeoutMs()
     );
     if (!res.ok) {
       log.warn("weather fetch failed", { host: hostOf(url), status: res.status });
@@ -142,7 +145,8 @@ export type Forecast = {
 // can show: the first are past by the time an older reading is read.
 export type CardDay = Pick<DayPoint, "date" | "code" | "max" | "min">;
 export type CardForecast = Pick<Forecast, "hourly" | "utcOffsetSeconds"> & {
-  current: CurrentWeather & Pick<CurrentDetail, "feelsLike">;
+  // No humidity or feels-like once it's an hour's forecast (cardForecastAt).
+  current: Omit<CurrentWeather, "humidity"> & Pick<CurrentDetail, "feelsLike"> & { humidity: number | null };
   daily: CardDay[];
 };
 
@@ -166,6 +170,17 @@ export function forecastAt<F extends { hourly: { time: string }[]; daily: { date
   const hourly = f.hourly.filter((h) => h.time.slice(0, 13) >= there.slice(0, 13));
   if (hourly.length === 0 && f.hourly.length > 0) return null;
   return { ...f, hourly, daily: f.daily.filter((d) => d.date >= there.slice(0, 10)) };
+}
+
+// A card's, whose weather now is this hour's forecast once the reading is
+// over an hour old: nearer than what it was then, and there to show for as
+// long as the hours last while no new reading can be had.
+export function cardForecastAt(f: CardForecast, now: number): CardForecast | null {
+  const at = forecastAt(f, now);
+  const hour = at?.hourly[0];
+  if (!at || !hour || hour.time <= (f.hourly[1] ?? hour).time) return at;
+  const { temperature, code, isDay } = hour;
+  return { ...at, current: { temperature, code, isDay, humidity: null, feelsLike: null } };
 }
 
 // The location's minute of the day at `now`, given its UTC offset. Sunrise
@@ -209,7 +224,7 @@ export async function fetchForecast(
     const res = await fetchWithTimeout(
       url,
       { next: { revalidate: 1800 }, signal },
-      WEATHER_TIMEOUT_MS
+      timeoutMs()
     );
     if (!res.ok) {
       log.warn("forecast fetch failed", { host: hostOf(url), status: res.status });
@@ -385,7 +400,7 @@ export function weatherCodeToIcon(code: number, isDay = true): string {
   if (code === 1 || code === 2) return isDay ? "🌤️" : "🌙";
   if (code === 3) return "☁️";
   if (code === 45 || code === 48) return "🌫️";
-  if ([51, 53, 55, 56, 57].includes(code)) return "🌦️";
+  if ([51, 53, 55, 56, 57].includes(code)) return isDay ? "🌦️" : "🌧️";
   if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return "🌧️";
   if ([71, 73, 75, 77, 85, 86].includes(code)) return "❄️";
   if ([95, 96, 99].includes(code)) return "⛈️";

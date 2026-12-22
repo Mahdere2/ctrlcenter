@@ -72,7 +72,7 @@ export const WIDGET_DEFS = [
   {
     id: "weather",
     label: "Weather",
-    blurb: "The weather now, and the hours or days ahead.",
+    blurb: "The weather now, with the hours or days ahead if you like.",
     span: 8,
     hidden: true,
     sized: true,

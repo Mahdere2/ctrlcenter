@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useLocalePrefs, useLookPrefs } from "./PrefsProvider";
+import { useEffect, useState, type ReactNode } from "react";
+import { useLookPrefs } from "./PrefsProvider";
 import { useEdgeFade } from "./useEdgeFade";
-import { usePolling } from "./usePolling";
+import { usePageForecast } from "./useLiveWeather";
 import WeatherEffects, { effectFor } from "./WeatherEffects";
 import {
   placeLine,
-  fetchForecast,
   forecastAt,
   unitSymbol,
   windUnitLabel,
@@ -20,7 +19,6 @@ import {
   weatherCodeLabel,
   locationMinuteOfDay,
   type Forecast,
-  type Units,
 } from "@/lib/weather";
 
 function dayLabel(d: string, i: number): string {
@@ -170,22 +168,8 @@ export default function WeatherDetails({
 }: {
   initial: Forecast | null;
 }) {
-  const { location, units, siteUnits } = useLocalePrefs();
-  const { surfaceIsLight, motion } = useLookPrefs();
-  // With the units it was read in: the server's in the site's (#1030).
-  const [fetched, setFetched] = useState<{ forecast: Forecast; units: Units } | null>(null);
+  const { forecast: read, readIn, failed, location } = usePageForecast(initial);
   const [now, setNow] = useState<number | null>(null);
-
-  // Always refetch live on mount (and every 10 min) so the page stays current and
-  // in sync with the header widget.
-  const loadForecast = useCallback(
-    async (signal: AbortSignal) => {
-      const f = await fetchForecast(location.latitude, location.longitude, units, signal);
-      if (f && !signal.aborted) setFetched({ forecast: f, units });
-    },
-    [location.latitude, location.longitude, units]
-  );
-  usePolling(loadForecast, 10 * 60 * 1000);
 
   // The clock for the sun arc, read after mount (avoids SSR/clock mismatch).
   useEffect(() => {
@@ -195,6 +179,24 @@ export default function WeatherDetails({
     return () => clearInterval(timer);
   }, []);
 
+  // By the place's clock, once this browser's is read: a forecast from
+  // before midnight, with no newer one to be had, called yesterday "Today".
+  const forecast = read && now !== null ? forecastAt(read, now) : read;
+  if (!forecast) {
+    return <p className="text-ink-50">{failed || read ? "Couldn't load the forecast." : "Loading the forecast…"}</p>;
+  }
+  return <Details forecast={forecast} readIn={readIn} location={location} now={now} />;
+}
+
+// Apart from the above, so the strip's fade and Tab stop, which are found as
+// it mounts, are there for a forecast that comes after the page.
+function Details({
+  forecast,
+  readIn,
+  location,
+  now,
+}: { forecast: Forecast; now: number | null } & Pick<ReturnType<typeof usePageForecast>, "readIn" | "location">) {
+  const { surfaceIsLight, motion } = useLookPrefs();
   // Fade the hourly strip's clipped edge like the app's other scrollers (#143).
   const {
     ref: hourlyRef,
@@ -203,19 +205,10 @@ export default function WeatherDetails({
     overflows: hourlyOverflows,
   } = useEdgeFade<HTMLDivElement>();
 
-  // By the place's clock, once this browser's is read: a forecast from
-  // before midnight, with no newer one to be had, called yesterday "Today".
-  const read = fetched?.forecast ?? initial;
-  const forecast = read && now !== null ? forecastAt(read, now) : read;
-  if (!forecast) {
-    return <p className="text-ink-50">Couldn&apos;t load the forecast.</p>;
-  }
-
   // Its figures wear the units they were read in, until a reading in the
   // viewer's own comes (#1030): °F's figures showed with °C.
-  const shown = fetched ? fetched.units : siteUnits;
-  const sym = unitSymbol(shown);
-  const windUnit = windUnitLabel(shown);
+  const sym = unitSymbol(readIn);
+  const windUnit = windUnitLabel(readIn);
   const { current, hourly, daily } = forecast;
   const today = daily[0];
   // In the location's time, like its sunrise and sunset (#486).
@@ -293,7 +286,7 @@ export default function WeatherDetails({
             <>
               {current.precipitation.toFixed(1)}{" "}
               <span className="text-sm font-normal text-ink-50">
-                {precipUnitLabel(shown)}
+                {precipUnitLabel(readIn)}
               </span>
             </>
           }

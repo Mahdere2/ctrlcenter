@@ -30,6 +30,7 @@ function mount(location: object) {
   const { result, rerender } = renderHook(({ initial }) => useLiveWeather(initial, true), { initialProps: { initial: site } });
   return {
     shown: () => result.current.weather?.temperature ?? null,
+    waiting: () => result.current.waiting?.temperature ?? null,
     // The next read, answered with this temperature, or not at all.
     read: async (t: number | null) => {
       answer = t;
@@ -59,12 +60,14 @@ describe("useLiveWeather", () => {
     expect(card.shown()).toBe(15);
   });
 
-  it("doesn't keep the site's weather up as someone's own place's when theirs can't be read", async () => {
+  it("never shows the site's weather as someone's own place's: it only keeps its room until theirs comes", async () => {
     const card = mount(OSLO);
-    expect(card.shown()).toBe(20);
+    expect(card.shown()).toBeNull();
+    expect(card.waiting()).toBe(20);
     expect(poll.every).toBe(600_000);
     await card.read(null);
     expect(card.shown()).toBeNull();
+    expect(card.waiting()).toBeNull();
     // Nothing to show: tried again in a minute, not ten.
     expect(poll.every).toBe(60_000);
     await card.read(-4);
