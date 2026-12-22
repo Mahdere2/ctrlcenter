@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { calendarSchema } from "./schema/widgets";
 import {
   addDays,
   canPage,
@@ -25,6 +26,8 @@ import {
   CALENDAR_COLORS,
   FEED_COLORS,
   SOURCE_COLORS,
+  headerEntries,
+  monthKeyDay,
 } from "./calendar-page";
 import { contrast } from "./color";
 
@@ -363,5 +366,31 @@ describe("missingWords", () => {
       "Couldn't read Family and Work just now, so what's on them isn't here. Still waiting for Episodes."
     );
     expect(missingWords([{ label: "A", late: true }, { label: "B", late: true }, { label: "C", late: true }])).toBe("Still waiting for A, B and C.");
+  });
+});
+
+describe("the header's entries and the month's keys (#1150)", () => {
+  const timed = (id: string, hour: number): CalendarEntry => ({ id, source: "a", title: id, start: Date.UTC(2026, 11, 17, hour), allDay: false });
+  const day = [8, 9, 10, 18, 19].map((h) => timed(`at${h}`, h));
+  const listed = (count: number) => headerEntries(day, count, Date.UTC(2026, 11, 17, 12), "UTC").map((e) => e.id);
+  it("lists what's still ahead before what's over, in the day's order", () => {
+    expect(listed(5)).toEqual(["at8", "at9", "at10", "at18", "at19"]);
+    expect(listed(3)).toEqual(["at10", "at18", "at19"]);
+    expect(listed(2)).toEqual(["at18", "at19"]);
+    expect(listed(1)).toEqual(["at18"]);
+  });
+  it("goes to the same date a month on, or that month's last", () => {
+    expect(monthKeyDay("PageDown", "2027-01-31")).toBe("2027-02-28");
+    expect(monthKeyDay("PageUp", "2027-01-15")).toBe("2026-12-15");
+    expect(monthKeyDay("ArrowDown", "2026-12-28")).toBe("2027-01-04");
+    expect(monthKeyDay("Enter", "2026-12-28")).toBeNull();
+  });
+});
+
+describe("a calendar's name (#1150)", () => {
+  it("is cut at 40 letters, not dropped", () => {
+    expect(calendarSchema.parse({ name: ` ${"Family ".repeat(9)}` }).name).toBe("Family Family Family Family Family Famil");
+    expect(calendarSchema.parse({}).name).toBeUndefined();
+    expect(calendarSchema.parse({ name: 7 }).name).toBeUndefined();
   });
 });

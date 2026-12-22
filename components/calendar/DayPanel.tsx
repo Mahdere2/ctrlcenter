@@ -3,16 +3,21 @@
 import { dayLength, formatDay, relativeDay } from "@/lib/calendar-page";
 import { MOON_PHASES } from "@/lib/moon";
 import MoonGlyph from "./MoonGlyph";
-import { DayForecast, EntryRow, shownOnly, sunTimes, useCalendar } from "./parts";
+import { DayForecast, EntryRow, TodayAbove, shownOnly, useCalendar, useHeaderEntries, useSunTimes } from "./parts";
 
 // One day in full (#839), beside the month on a wide screen and under it on
 // a phone: everything on it, with no cut, and that date's weather, sun and
-// moon. A day with nothing on still has those.
-export default function DayPanel({ day }: { day: string }) {
+// moon. A day with nothing on still has those. `brief`: the day wasn't
+// picked, so when it's today, what the page's header lists isn't listed
+// again (#1150).
+export default function DayPanel({ day, brief = false }: { day: string; brief?: boolean }) {
   const { data, byDay, today, hiding } = useCalendar();
-  const entries = byDay.get(day) ?? [];
+  const all = byDay.get(day) ?? [];
+  const above = useHeaderEntries();
+  const short = brief && day === today;
+  const entries = short ? all.filter((e) => !above.includes(e)) : all;
   const sun = data.sun[day];
-  const times = sunTimes(data, day);
+  const times = useSunTimes()(day);
   const moon = data.moon[day];
   const beside = relativeDay(day, today);
   const near = beside === "Today" || beside === "Tomorrow" || beside === "Yesterday";
@@ -32,6 +37,7 @@ export default function DayPanel({ day }: { day: string }) {
         <DayForecast day={day} low className="pt-0.5 text-sm" />
       </div>
 
+      {short && <TodayAbove rest={entries.length} />}
       {entries.length > 0 ? (
         <ul className="-mx-2 flex flex-col">
           {entries.map((e) => (
@@ -40,7 +46,7 @@ export default function DayPanel({ day }: { day: string }) {
             </li>
           ))}
         </ul>
-      ) : (
+      ) : short && above.length > 0 ? null : (
         <p className="text-sm text-ink-60">Nothing on this day{shownOnly(hiding)}.</p>
       )}
 
@@ -49,7 +55,15 @@ export default function DayPanel({ day }: { day: string }) {
           <div className="flex items-baseline justify-between gap-3">
             {/* Not "Sun", which reads as Sunday. */}
             <dt>{times ? "Sunrise, sunset" : "Sun"}</dt>
-            <dd className="text-right tabular-nums text-ink-80">{times ? `${times.rise} – ${times.set}` : dayLength(sun)}</dd>
+            <dd className="text-right tabular-nums text-ink-80">
+              <span className={times ? "whitespace-nowrap" : undefined}>{times ? `${times.rise} – ${times.set}` : dayLength(sun)}</span>
+              {times?.zone && (
+                <span className="block text-ink-60" suppressHydrationWarning>
+                  <span className="sr-only">, </span>
+                  {times.zone} time
+                </span>
+              )}
+            </dd>
           </div>
         )}
         {moon && (

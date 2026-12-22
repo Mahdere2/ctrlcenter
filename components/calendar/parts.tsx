@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import { clock, entryOver, entryTimeOn, type CalendarEntry, type CalendarPageData, type CalendarSource } from "@/lib/calendar-page";
+import { clock, entryOver, headerEntries, entryTimeOn, type CalendarEntry, type CalendarPageData, type CalendarSource } from "@/lib/calendar-page";
+import { zoneTag } from "@/lib/datetime";
 import { MOON_PHASES } from "@/lib/moon";
 import { temperatureIn, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import MoonGlyph from "./MoonGlyph";
@@ -82,30 +83,58 @@ export function DayForecast({ day, low = false, className = "" }: { day: string;
 
 // The moon on a day it's new, full or at a quarter: its glyph, named. Other
 // days draw nothing here (the day's own panel names every day's moon).
-export function MoonMark({ day, size = 14 }: { day: string; size?: number }) {
+// `named`: with its name in words, where there's room.
+export function MoonMark({ day, size = 14, named = false }: { day: string; size?: number; named?: boolean }) {
   const { data } = useCalendar();
   const moon = data.moon[day];
   if (!moon || moon[0] % 2 !== 0) return null;
   return (
-    <span className="inline-flex items-center" title={MOON_PHASES[moon[0]]}>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={named ? undefined : MOON_PHASES[moon[0]]}>
       <MoonGlyph phase={moon[0]} lit={moon[1]} southern={data.southern} size={size} />
-      <span className="sr-only">{MOON_PHASES[moon[0]]}</span>
+      <span className={named ? "text-ink-60" : "sr-only"}>{MOON_PHASES[moon[0]]}</span>
     </span>
   );
 }
 
 // The sun's times on a day, by the clock of the place it rises and sets
-// over.
-export function sunTimes(data: CalendarPageData, day: string): { rise: string; set: string } | null {
-  const sun = data.sun[day];
-  if (!sun || typeof sun === "string") return null;
-  return { rise: clock(sun[0], data.placeZone), set: clock(sun[1], data.placeZone) };
+// over, and that clock's name where it isn't the reader's: "Chicago" (#1150).
+export function useSunTimes(): (day: string) => { rise: string; set: string; zone: string } | null {
+  const { data, timezone } = useCalendar();
+  return (day) => {
+    const sun = data.sun[day];
+    if (!sun || typeof sun === "string") return null;
+    return { rise: clock(sun[0], data.placeZone), set: clock(sun[1], data.placeZone), zone: zoneTag(data.placeZone, timezone) };
+  };
+}
+
+// How many of today's entries the header lists before it counts the rest,
+// and which they are.
+const TODAY_LISTED = 4;
+export function useHeaderEntries(): CalendarEntry[] {
+  const { byDay, today, now, timezone } = useCalendar();
+  return headerEntries(byDay.get(today) ?? [], TODAY_LISTED, now, timezone);
+}
+
+// Where a view would list today again under the header that lists it: that
+// it's up there, and whether the rest follow (#1150).
+export function TodayAbove({ rest, className = "" }: { rest: number; className?: string }) {
+  const above = useHeaderEntries().length;
+  if (above === 0) return null;
+  return (
+    <p className={`text-sm text-ink-60 ${className}`} suppressHydrationWarning>
+      {rest > 0
+        ? `${above} of today's are at the top of the page; the rest:`
+        : above === 1
+          ? "One thing on today, at the top of the page."
+          : `${above} things on today, at the top of the page.`}
+    </p>
+  );
 }
 
 // An entry on a row: its time on that day, its source's colour, and what it
 // is. Pressed, it opens its details. `narrow`: in a column too slim for the
 // time beside the title (a week's seven on a wide screen), the time goes
-// over the title there.
+// over the title there, and its few words take two lines.
 export function EntryRow({ entry, day, narrow = false }: { entry: CalendarEntry; day: string; narrow?: boolean }) {
   const { sources, timezone, now, open } = useCalendar();
   const source = sources.get(entry.source);
@@ -119,25 +148,25 @@ export function EntryRow({ entry, day, narrow = false }: { entry: CalendarEntry;
     <button
       type="button"
       onClick={() => open(entry)}
-      className={`flex min-h-11 w-full items-stretch gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-fg/[0.06] ${narrow ? "xl:gap-2" : ""}`}
+      className={`flex min-h-11 w-full items-stretch gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-fg/[0.06] ${narrow ? "lg:gap-2 lg:px-1 xl:px-2" : ""}`}
     >
       {/* Read out as one line: "3:00 PM, Dentist, High Street, Family". */}
       <span className="sr-only" suppressHydrationWarning>
         {time},{" "}
       </span>
-      <span aria-hidden className={`w-[4.25rem] shrink-0 pt-0.5 text-xs tabular-nums ${small} ${narrow ? "xl:hidden" : ""}`} suppressHydrationWarning>
+      <span aria-hidden className={`w-[4.25rem] shrink-0 pt-0.5 text-xs tabular-nums ${small} ${narrow ? "lg:hidden" : ""}`} suppressHydrationWarning>
         {time}
       </span>
       <span aria-hidden className={`w-1 shrink-0 rounded-full ${over ? "opacity-50" : ""}`} style={{ background: sourceColor(source) }} />
       <span className="min-w-0 flex-1">
         {narrow && (
-          <span className={`hidden text-xs tabular-nums xl:block ${small}`} aria-hidden suppressHydrationWarning>
+          <span className={`hidden text-xs tabular-nums lg:block ${small}`} aria-hidden suppressHydrationWarning>
             {time}
           </span>
         )}
         <span className={`block text-sm [overflow-wrap:anywhere] ${title}`}>{entry.title}</span>
         {(entry.detail || entry.where) && (
-          <span className={`block truncate text-xs ${over ? "text-ink-50" : "text-ink-55"}`}>
+          <span className={`text-xs ${narrow ? "line-clamp-2 [overflow-wrap:anywhere]" : "block truncate"} ${over ? "text-ink-50" : "text-ink-55"}`}>
             <span className="sr-only">, </span>
             {[entry.detail, entry.where].filter(Boolean).join(" · ")}
           </span>

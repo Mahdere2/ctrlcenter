@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { formatDay, monthWeeks, type CalendarEntry } from "@/lib/calendar-page";
+import { canPage, formatDay, monthKeyDay, monthWeeks, type CalendarEntry } from "@/lib/calendar-page";
 import { useRovingFocus } from "@/components/useRovingFocus";
 import DayPanel from "./DayPanel";
 import { DayForecast, MoonMark, SourceDot, useCalendar } from "./parts";
@@ -29,12 +29,25 @@ const CELL_LISTED = 3;
 // The month (#839): a grid of its days, each with what's on it, the
 // forecast where it reaches and the moon at its quarters, and one day in
 // full beside it. The grid is one Tab stop: the arrow keys move between its
-// days and Enter picks one, whose entries are then the buttons that follow.
+// days, on into the months either side, Page Up and Page Down go a month at a
+// time, and Enter picks a day, whose entries are then the buttons that follow.
 // On a phone a cell is the day and a dot for each of its first few entries,
 // and the day picked is listed under the grid.
-export default function MonthView({ month, picked, onPick }: { month: string; picked: string | null; onPick: (day: string) => void }) {
-  const { byDay, today, sources, open } = useCalendar();
-  const rove = useRovingFocus<HTMLDivElement>({ grid: true, hint: "Arrow keys move between the days." });
+export default function MonthView({
+  month,
+  picked,
+  onPick,
+  onTurn,
+}: {
+  month: string;
+  picked: string | null;
+  onPick: (day: string) => void;
+  // Turn the page to another month's day, and put the focus on it; or pick
+  // it there, with the focus on its list.
+  onTurn: (day: string, pick?: boolean) => void;
+}) {
+  const { data, byDay, today, sources, open } = useCalendar();
+  const rove = useRovingFocus<HTMLDivElement>({ grid: true, hint: "Arrow keys move between the days, Page Up and Page Down between months." });
   const weeks = monthWeeks(month);
   const inMonth = (day: string) => day.slice(0, 7) === month.slice(0, 7);
   // The day in full: the one picked, else today when it's in this month,
@@ -43,6 +56,18 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
   const panel = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
 
+  // A key that leaves the month turns the page; within it, the arrows are the
+  // roving focus's. At the calendar's ends it stays, and the page doesn't
+  // scroll instead.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const from = (e.target as HTMLElement).dataset.calendarDay;
+    const to = from && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey ? monthKeyDay(e.key, from) : null;
+    if (!to || inMonth(to)) return rove.props.onKeyDown(e);
+    e.preventDefault();
+    if (canTurn(to)) onTurn(to);
+  };
+
+  const canTurn = (to: string) => canPage("month", month, to < month ? -1 : 1, data.from, data.to);
   const count = (n: number) => (n === 0 ? "" : n === 1 ? ", 1 event" : `, ${n} events`);
   const chip = (e: CalendarEntry) => (
     <li key={e.id} className="min-w-0">
@@ -52,7 +77,7 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
         type="button"
         tabIndex={-1}
         onClick={() => open(e)}
-        title={e.title}
+        title={[e.title, e.detail].filter(Boolean).join(", ")}
         className="flex w-full min-w-0 items-start gap-1.5 rounded px-1.5 py-0.5 text-left text-xs leading-tight text-ink-80 transition-colors hover:bg-fg/10"
       >
         {/* Two lines before a title is cut: a tablet's cells are a few
@@ -67,8 +92,8 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
-      <div ref={grid} className="glass-card p-2 sm:p-4">
-        <div role="group" aria-label={formatDay(month, { month: "long", year: "numeric" })} {...rove.props} className="grid grid-cols-7 sm:gap-1">
+      <div ref={grid} className="glass-card p-2 sm:p-4 xl:self-start">
+        <div role="group" aria-label={formatDay(month, { month: "long", year: "numeric" })} {...rove.props} onKeyDown={onKeyDown} className="grid grid-cols-7 sm:gap-1">
           {rove.hint}
           {WEEKDAYS.map((d) => (
             <div key={d} className="pb-1 text-center text-xs font-medium text-ink-55" aria-hidden>
@@ -119,8 +144,8 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
                       {Number(day.slice(8))}
                     </span>
                     {/* A phone's cell: a dot an entry, in its source's colour. */}
-                    <span className="flex h-1.5 items-center gap-0.5 sm:hidden" aria-hidden>
-                      {within && entries.slice(0, CELL_LISTED).map((e) => <SourceDot key={e.id} source={sources.get(e.source)} className="h-1.5 w-1.5" />)}
+                    <span className={`flex h-1.5 items-center gap-0.5 sm:hidden ${within ? "" : "opacity-50"}`} aria-hidden>
+                      {entries.slice(0, CELL_LISTED).map((e) => <SourceDot key={e.id} source={sources.get(e.source)} className="h-1.5 w-1.5" />)}
                     </span>
                   </button>
                   {within && (
@@ -130,15 +155,22 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
                     </span>
                   )}
                 </div>
-                {within && entries.length > 0 && (
+                {/* The days either side of the month have theirs too: New
+                    Year's Day isn't blank at December's end (#1150). */}
+                {entries.length > 0 && (
                   <ul className="hidden min-w-0 flex-col gap-0.5 sm:flex" suppressHydrationWarning>
                     {entries.slice(0, CELL_LISTED).map(chip)}
-                    {entries.length > CELL_LISTED && (
+                    {/* Past the last month there is, a day can't be opened. */}
+                    {entries.length > CELL_LISTED && !within && !canTurn(day) && (
+                      <li className="px-1.5 py-0.5 text-xs text-ink-60">+{entries.length - CELL_LISTED} more</li>
+                    )}
+                    {entries.length > CELL_LISTED && (within || canTurn(day)) && (
                       <li>
                         <button
                           type="button"
                           tabIndex={-1}
                           onClick={() => {
+                            if (!within) return onTurn(day, true);
                             // To the day in full, where the rest are.
                             flushSync(() => onPick(day));
                             panel.current?.querySelector<HTMLElement>("[data-day-heading]")?.focus();
@@ -158,7 +190,7 @@ export default function MonthView({ month, picked, onPick }: { month: string; pi
       </div>
 
       <div ref={panel} className="glass-card p-5 xl:self-start">
-        <DayPanel day={selected} />
+        <DayPanel day={selected} brief={picked === null} />
       </div>
     </div>
   );

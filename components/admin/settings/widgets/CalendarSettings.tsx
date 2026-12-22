@@ -20,7 +20,7 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
         maxLength={40}
         value={w.name ?? ""}
         onChange={(e) => onChange({ name: e.target.value })}
-        hint="What its chip and its events' details call it there. Left blank, the feed's own name."
+        hint="What its chip and its events' details call it there. Up to 40 characters. Left blank, the feed's own name."
       />
       <div className="grid grid-cols-2 gap-3">
         <TextField

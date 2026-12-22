@@ -3,6 +3,7 @@
 import { useEffect, useId } from "react";
 import { entryWhen, type CalendarEntry } from "@/lib/calendar-page";
 import { withZone } from "@/lib/datetime";
+import { linkParts } from "@/lib/link-text";
 import { parseInline } from "@/lib/markdown";
 import { buttonClasses } from "@/lib/buttons";
 import InlineMarkdown from "@/components/InlineMarkdown";
@@ -68,19 +69,23 @@ export default function EntryDetails({ entry, onClose }: { entry: CalendarEntry;
             {entry.where && (
               <div className={row}>
                 <dt className={term}>Where</dt>
-                <dd className="[overflow-wrap:anywhere]">{entry.where}</dd>
+                <dd className="[overflow-wrap:anywhere]">
+                  <Linked text={entry.where} />
+                </dd>
               </div>
             )}
             {entry.notes && (
               <div className={row}>
                 <dt className={term}>Notes</dt>
                 <dd className="whitespace-pre-line text-ink-80 [overflow-wrap:anywhere]">
-                  {entry.markdown ? <InlineMarkdown tokens={parseInline(entry.notes)} /> : entry.notes}
+                  {entry.markdown ? <InlineMarkdown tokens={parseInline(entry.notes)} /> : <Linked text={entry.notes} />}
                 </dd>
               </div>
             )}
             <div className={row}>
-              <dt className={term}>Calendar</dt>
+              {/* Not "Calendar": it may be the episodes, or a calendar with
+                  no name, which is called just that. */}
+              <dt className={term}>From</dt>
               <dd className="flex items-center gap-2">
                 <SourceDot source={source} className="h-2.5 w-2.5" />
                 {source?.label}
@@ -95,5 +100,18 @@ export default function EntryDetails({ entry, onClose }: { entry: CalendarEntry;
         </div>
       </div>
     </div>
+  );
+}
+
+// Text with its web addresses as links.
+function Linked({ text }: { text: string }) {
+  return linkParts(text).map((p, i) =>
+    p.href ? (
+      <a key={i} href={p.href} target="_blank" rel="noreferrer" className="underline decoration-fg/40 underline-offset-2 hover:decoration-fg">
+        {p.text}
+      </a>
+    ) : (
+      p.text
+    )
   );
 }

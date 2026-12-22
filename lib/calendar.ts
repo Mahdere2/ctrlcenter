@@ -196,15 +196,55 @@ export function parseICalDate(
 // An event's notes, as plain text (#839). DESCRIPTION is TEXT like a
 // summary, but its line breaks are kept; and what calendars write there is
 // often HTML (Google's does), so the tags go and a break or a paragraph's end
-// is a new line. What's left is shown as text, never as markup. Cut to
-// MAX_DESCRIPTION, as a pasted agenda can run to pages.
+// is a new line; a link keeps its address, after its words (#1150). What's
+// left is shown as text, never as markup. Cut to MAX_DESCRIPTION, as a pasted
+// agenda can run to pages.
 export const MAX_DESCRIPTION = 2000;
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
+// A tag's name: "<https://…>" and "<sam@example.com>" are words, not tags.
+const TAG_NAME = /^[a-z][a-z0-9-]*(?::[a-z0-9-]+)?(?=[\s/]|$)/i;
+// One attribute after another, so an address inside another's value isn't
+// taken for the link's.
+const ATTRIBUTE = /([^\s"'=/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+)))?/g;
+function hrefOf(tag: string): string {
+  for (const [, name, ...value] of tag.matchAll(ATTRIBUTE)) if (name.toLowerCase() === "href") return (value.find((v) => v !== undefined) ?? "").trim();
+  return "";
+}
+const bare = (address: string) => address.trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
+
+// HTML without its tags, in one pass however long it is: a script or a style
+// goes with what's in it, which is code, where it's closed.
+function withoutTags(html: string): string {
+  const tags = [...html.matchAll(/<(\/?)([a-zA-Z][^<>]*)>/g)].flatMap((m) => {
+    const name = TAG_NAME.exec(m[2])?.[0].toLowerCase();
+    return name ? [{ name, closes: m[1] !== "", said: m[2], from: m.index, to: m.index + m[0].length }] : [];
+  });
+  const closed = new Map(tags.filter((t) => t.closes).map((t) => [t.name, t.from]));
+  const out: string[] = [];
+  let pos = 0;
+  let code = "";
+  // The open link's address, and where its words begin in `out`.
+  let link: { href: string; first: number } | null = null;
+  for (const t of tags) {
+    if (!code) out.push(html.slice(pos, t.from));
+    pos = t.to;
+    if (code) {
+      if (t.closes && t.name === code) code = "";
+    } else if (!t.closes && (t.name === "script" || t.name === "style")) {
+      if ((closed.get(t.name) ?? -1) > t.from) code = t.name;
+    } else if (t.name === "br" || (t.closes && /^(p|div|li|h[1-6])$/.test(t.name))) out.push("\n");
+    else if (t.name === "a" && !t.closes) link = { href: hrefOf(t.said), first: out.length };
+    else if (t.name === "a" && link) {
+      // Not where its words are, or already say, the address.
+      if (/^https?:\/\//i.test(link.href) && !out.slice(link.first).join("").includes(bare(link.href))) out.push(` (${link.href})`);
+      link = null;
+    }
+  }
+  return out.join("") + html.slice(pos);
+}
+
 export function descriptionText(v: string): string {
-  const text = v
-    .replace(/\\([\\;,nN])/g, (_, c: string) => (c === "n" || c === "N" ? "\n" : c))
-    .replace(/<\s*br\s*\/?>|<\/\s*(p|div|li|h[1-6])\s*>/gi, "\n")
-    .replace(/<\/?[a-zA-Z][^>]{0,200}>/g, "")
+  const text = withoutTags(v.replace(/\\([\\;,nN])/g, (_, c: string) => (c === "n" || c === "N" ? "\n" : c)))
     .replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (_, e: string) => ENTITIES[e])
     .split("\n")
     .map((line) => line.replace(/[ \t]+/g, " ").trim())

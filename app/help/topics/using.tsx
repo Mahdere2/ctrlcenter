@@ -494,20 +494,25 @@ export function Pages() {
             boards, announcements and maintenance, countdowns, public
             holidays where the admin chose a country, and upcoming episodes
             and movies where the admin shows them. The next seven days carry
-            their forecast, and the moon is marked at its quarters. It&apos;s
+            their forecast, and the moon is marked at its quarters (in a phone&apos;s
+            month, press the day for both). It&apos;s
             always there, with a calendar or without. Choose{" "}
             <strong>Month</strong>, <strong>Week</strong> or{" "}
             <strong>Agenda</strong>; the arrows page through them and{" "}
-            <strong>Today</strong> comes back. A phone opens on the agenda. In
+            <strong>Today</strong> comes back. A phone opens on the agenda, and
+            its week starts from today, with the days before it under{" "}
+            <strong>Earlier this week</strong>. In
             the month, pick a day for everything on it, with that day&apos;s
             sun and moon; on a phone each day shows a dot for each of its
             first three events, and the day you press is listed under the
             month. With the keyboard the
-            month is one stop: the arrow keys move between its days and{" "}
-            <Kbd>Enter</Kbd> picks one. Each calendar and each kind of date
+            month is one stop: the arrow keys move between its days, on
+            into the months either side, <Kbd>Page Up</Kbd> and{" "}
+            <Kbd>Page Down</Kbd> go a month at a time, and{" "}
+            <Kbd>Enter</Kbd> picks a day. Each calendar and each kind of date
             has a colour and a chip: press a chip to hide it or show it
             again (on a phone, the chips fold under a <strong>Showing</strong> button). Press an event for its details: its time in your own time
-            zone, its place, its notes and which calendar it&apos;s from. The
+            zone, its place, its notes, with any links in them, and which calendar it&apos;s from. The
             view and what you hid are remembered in this browser.
           </li>
           <li>

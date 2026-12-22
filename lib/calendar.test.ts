@@ -149,11 +149,34 @@ describe("an event's notes and its calendar's name (#839)", () => {
 
   it("takes the markup out of notes written as HTML", () => {
     expect(descriptionText("<p>Agenda:</p><ul><li>Budget &amp; rota</li><li>3 &lt; 4</li></ul>See <a href=\"https://example.com\">the doc</a><br>Thanks")).toBe(
-      "Agenda:\nBudget & rota\n3 < 4\nSee the doc\nThanks"
+      "Agenda:\nBudget & rota\n3 < 4\nSee the doc (https://example.com)\nThanks"
     );
     // A sum isn't a tag.
     expect(descriptionText("if a < b and c > d")).toBe("if a < b and c > d");
-    expect(descriptionText("<script>alert(1)</script>")).toBe("alert(1)");
+    expect(descriptionText("<script>alert(1)</script>")).toBe("");
+    expect(descriptionText("Tea<style>p{}</style> and cake")).toBe("Tea and cake");
+  });
+
+  it("keeps a link's address, once, and what only looks like a tag (#1150)", () => {
+    expect(descriptionText('<a class="x" href="https://a.example/?b=1&amp;c=2">Join</a>')).toBe("Join (https://a.example/?b=1&c=2)");
+    expect(descriptionText('<a href="https://a.example/">https://a.example</a>')).toBe("https://a.example");
+    expect(descriptionText('<a href="javascript:alert(1)">Press</a>')).toBe("Press");
+    expect(descriptionText("Join <https://a.example/x> or ask <sam@a.example>")).toBe("Join <https://a.example/x> or ask <sam@a.example>");
+  });
+
+  it("loses no words to a tag that's never closed, or one it doesn't know (#1150)", () => {
+    expect(descriptionText("Put the <script> tag in the header, then call Sam")).toBe("Put the tag in the header, then call Sam");
+    expect(descriptionText("Tea <style/> and cake")).toBe("Tea and cake");
+    expect(descriptionText("<google-sheets-html-origin><b>Plan</b></google-sheets-html-origin>")).toBe("Plan");
+    expect(descriptionText('<a title=" href=https://bad.example" href="https://a.example/x">Go</a>')).toBe("Go (https://a.example/x)");
+    expect(descriptionText('<a href="https://a.example/x">Join: https://a.example/x</a>')).toBe("Join: https://a.example/x");
+  });
+
+  it("reads notes full of links in one pass (#1150)", () => {
+    const began = performance.now();
+    descriptionText('<a href="http://a">b</a>'.repeat(80_000));
+    // Copying what came before at each link took twenty seconds.
+    expect(performance.now() - began).toBeLessThan(3_000);
   });
 
   it("cuts notes that run on", () => {

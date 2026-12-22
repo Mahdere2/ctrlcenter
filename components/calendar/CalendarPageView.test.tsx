@@ -108,6 +108,11 @@ describe("today's header (#839)", () => {
     expect(rowsIn(header)).toEqual(["All day, All dayWater off, Notice, Announcements"]);
   });
 
+  it("names the sun's clock where it isn't the reader's (#1150)", () => {
+    render(<CalendarPageView data={page({ placeZone: "America/Chicago" })} admin={false} />);
+    expect(screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!.textContent).toMatch(/daylightChicago time/);
+  });
+
   it("goes without the weather where it's off, and still has the sun and the moon", () => {
     render(<CalendarPageView data={page({ weather: null })} admin={false} />);
     const header = screen.getByRole("heading", { level: 2, name: /Thursday, December 17, 2026/ }).closest("section")!;
@@ -129,6 +134,10 @@ describe("the views (#839)", () => {
     expect(today.getAttribute("aria-current")).toBe("date");
     const day = () => views().getByRole("heading", { level: 3 }).closest("section")!;
     expect(views().getByRole("heading", { level: 3 }).textContent).toBe("Today, Thursday, December 17");
+    // The header lists today already: pressed, it's listed here too (#1150).
+    expect(rowsIn(day())).toEqual([]);
+    expect(day().textContent).toContain("2 things on today, at the top of the page.");
+    await user.click(today);
     // All day first, then by the clock, whatever the source.
     expect(rowsIn(day())).toEqual(["All day, All dayBin day, Family", "8:00 PM, 8:00 PMSeverance, S02E03 · Who Is Alive?, Episodes"]);
     expect(day().textContent).toContain("Sunrise, sunset1:13 PM – 10:21 PM");
@@ -198,7 +207,7 @@ describe("the views (#839)", () => {
     await user.click(within(view()).getByRole("button", { name: "Week" }));
     expect(screen.getByRole("heading", { level: 2, name: "Dec 13 – 19, 2026" })).toBeTruthy();
     const days = views().getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(days).toEqual(["Sun 13 December", "Mon 14 December", "Tue 15 December", "Wed 16 December", "Thu 17 December, today", "Fri 18 December", "Sat 19 December"]);
+    expect(days).toEqual(["Sun13Sunday, December 13", "Mon14Monday, December 14", "Tue15Tuesday, December 15", "Wed16Wednesday, December 16", "Thu17Today, Thursday, December 17", "Fri18Friday, December 18", "Sat19Saturday, December 19"]);
     const friday = views().getByRole("heading", { level: 3, name: /Fri/ }).closest("li")!;
     expect(friday.textContent).toContain("Dentist");
     expect(friday.textContent).toContain("High Street");
@@ -236,8 +245,59 @@ describe("the views (#839)", () => {
     cleanup();
     render(<CalendarPageView data={page({ entries: many })} admin={false} />);
     const busy = views().getByRole("heading", { level: 3, name: /Today/ }).closest("li")!;
-    expect(busy.textContent).toContain("The first 4 are at the top of the page; the rest:");
-    expect(rowsIn(busy).map((r) => r.match(/Thing \d/)?.[0])).toEqual(["Thing 4", "Thing 5"]);
+    expect(busy.textContent).toContain("4 of today's are at the top of the page; the rest:");
+    expect(rowsIn(busy).map((r) => r.match(/Thing \d/)?.[0])).toEqual(["Thing 0", "Thing 1"]);
+  });
+
+  it("starts this week from today where its days are one under another (#1150)", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    await user.click(within(view()).getByRole("button", { name: "Week" }));
+    const folded = () => views().getAllByRole("listitem").filter((li) => li.className.includes("max-lg:hidden") && li.querySelector("h3")).length;
+    const earlier = views().getByRole("button", { name: "Earlier this week" });
+    expect(folded()).toBe(4);
+    await user.click(earlier);
+    expect(earlier.getAttribute("aria-expanded")).toBe("true");
+    expect(folded()).toBe(0);
+    // Another week has none behind today to fold.
+    await user.click(screen.getByRole("button", { name: "Next week" }));
+    expect(views().queryByRole("button", { name: "Earlier this week" })).toBeNull();
+  });
+
+  it("goes on into the months either side with the keyboard, as far as the calendar goes (#1150)", async () => {
+    const user = userEvent.setup();
+    render(<CalendarPageView data={page()} admin={false} />);
+    const on = () => (document.activeElement as HTMLElement).dataset.calendarDay;
+    screen.getByRole("button", { name: /^Thursday, December 17/ }).focus();
+    await user.keyboard("{PageDown}");
+    expect(on()).toBe("2027-01-17");
+    expect(screen.getByRole("heading", { level: 2, name: "January 2027" })).toBeTruthy();
+    await user.keyboard("{Home}{ArrowLeft}");
+    expect(on()).toBe("2026-12-31");
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowUp}");
+    expect(on()).toBe("2026-12-26");
+    await user.keyboard("{PageDown}{PageDown}{PageDown}{PageDown}{PageDown}{PageDown}");
+    expect(on()).toBe("2027-03-26");
+    expect(document.getElementById("calendar-views")!.textContent).toContain("The calendar goes no further than this month.");
+  });
+
+  it("shows what's on in the days either side of the month (#1150)", () => {
+    const newYear: CalendarEntry = { id: "h1", source: "holidays", title: "New Year's Day", start: at("2027-01-01"), allDay: true };
+    render(<CalendarPageView data={page({ entries: [newYear] })} admin={false} />);
+    expect(within(screen.getByRole("group", { name: "December 2026" })).getByText("New Year's Day")).toBeTruthy();
+  });
+
+  it("opens a neighbouring month's day from its +more, but not past the calendar's end (#1150)", async () => {
+    const user = userEvent.setup();
+    const busy = (day: string) => Array.from({ length: 5 }, (_, i): CalendarEntry => ({ id: `${day}${i}`, source: "feed:family", title: `Thing ${i}`, start: at(day, `0${i}:00`), allDay: false }));
+    render(<CalendarPageView data={page({ entries: [...busy("2027-01-02"), ...busy("2027-04-02")] })} admin={false} />);
+    await user.click(screen.getByRole("button", { name: "+2 more" }));
+    expect(document.activeElement?.textContent).toBe("Saturday, January 2");
+    expect(rowsIn(document.activeElement!.closest("section")!)).toHaveLength(5);
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    expect(views().getByText("+2 more")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "+2 more" })).toBeNull();
   });
 
   it("folds a phone's calendar chips under one button that says how many are shown (#1150)", async () => {
@@ -434,8 +494,6 @@ describe("the sources' chips (#839)", () => {
     render(<CalendarPageView data={page({ sources: [{ ...SOURCES[1], unread: true }], entries: [] })} admin={false} />);
     expect(screen.queryByRole("group", { name: "Show on the calendar" })).toBeNull();
     expect(screen.getByRole("status").textContent).toBe("Couldn't read Family just now, so what's on it isn't here.");
-    // Said in "On today" too, where an empty day could be taken at its word.
-    expect(screen.getAllByText("Couldn't read Family just now, so what's on it isn't here.")).toHaveLength(2);
   });
 
   it("says one that's still loading, and draws the page again to show it, a few times at most", () => {
@@ -486,7 +544,7 @@ describe("an entry's details (#839)", () => {
     const dialog = screen.getByRole("dialog", { name: "Dentist" });
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     const said = Object.fromEntries([...dialog.querySelectorAll("dl > div")].map((row) => [row.querySelector("dt")!.textContent, row.querySelector("dd")!.textContent]));
-    expect(said).toEqual({ When: "Friday, December 18, 3:00 – 3:45 PM", Where: "High Street", Notes: "Bring the form", Calendar: "Family" });
+    expect(said).toEqual({ When: "Friday, December 18, 3:00 – 3:45 PM", Where: "High Street", Notes: "Bring the form", From: "Family" });
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close" }));
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
