@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import SectionTitle from "../SectionTitle";
+import DayChip from "./DayChip";
 import { useLocalePrefs } from "../PrefsProvider";
 import { isCalendarDate } from "@/lib/datetime";
 
@@ -46,13 +47,6 @@ function daysUntil(date: string, now: number, timeZone: string): number | null {
   const target = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const [ty, tm, td] = localDayStr(now, timeZone).split("-").map(Number);
   return Math.round((target - Date.UTC(ty, tm - 1, td)) / DAY_MS);
-}
-
-function chipText(days: number): string {
-  if (days === 0) return "Today";
-  if (days === 1) return "Tomorrow";
-  if (days === -1) return "Yesterday";
-  return days > 0 ? `in ${days} days` : `${-days} days ago`;
 }
 
 // "Jul 24, 2026" — the date is a plain calendar date, so format it in UTC to
@@ -111,7 +105,6 @@ export default function CountdownWidget({
         <ul className="divide-y divide-fg/10">
           {rows.map(({ item, days }, i) => {
             const past = days !== null && days < 0;
-            const highlight = days === 0 || days === 1;
             return (
               <li
                 key={`${item.date}-${item.label}-${i}`}
@@ -127,28 +120,7 @@ export default function CountdownWidget({
                   </p>
                   <p className="text-xs text-ink-40">{dateLabel(item.date)}</p>
                 </div>
-                {days !== null && (
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-xs tabular-nums ${
-                      highlight
-                        ? "font-medium"
-                        : past
-                          ? "text-ink-45"
-                          : "bg-fg/10 text-ink-60"
-                    }`}
-                    style={
-                      highlight
-                        ? {
-                            background:
-                              "color-mix(in srgb, var(--accent-from) 22%, transparent)",
-                            color: "var(--fg)",
-                          }
-                        : undefined
-                    }
-                  >
-                    {chipText(days)}
-                  </span>
-                )}
+                {days !== null && <DayChip days={days} />}
               </li>
             );
           })}

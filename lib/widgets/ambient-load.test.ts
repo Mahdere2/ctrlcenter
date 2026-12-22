@@ -217,6 +217,21 @@ describe("loadAmbient", () => {
     expect(data).toMatchObject({ weather: false, initialForecast: null, status: false, events: null, troubles: [], countdowns: [], clocks: [], panels: [], favorites: false });
   });
 
+  it("has the sky and the days as a panel, with no week of weather for it", async () => {
+    stubSources();
+    const sky = newInstance("sky", "sky");
+    const data = await load([row("sky", "sky")], { instances: [sky] });
+    expect(data).toMatchObject({ weather: false, initialForecast: null });
+    // No country is chosen here, so no holidays.
+    expect(data.panels).toEqual([{ kind: "sky", id: "sky", title: "Sun & moon", parts: ["sun", "moon"], sky: expect.objectContaining({ holidays: [] }) }]);
+    // Only the sun's and the moon's days need the place's clock, which the
+    // forecast says.
+    expect(fetchForecast).toHaveBeenCalledTimes(1);
+    fetchForecast.mockClear();
+    expect((await load([row("sky", "sky")], { instances: [{ ...sky, parts: ["holidays"] }] })).panels).toEqual([]);
+    expect(fetchForecast).not.toHaveBeenCalled();
+  });
+
   it("leaves out the weather and status when they're off for the site", async () => {
     stubSources();
     const data = await load([row("h", "headerCard")], { settings: { ...settings, weather: { ...settings.weather, enabled: false } }, statusEnabled: false });

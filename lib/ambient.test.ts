@@ -226,6 +226,17 @@ describe("what the board's settings say it shows (#847)", () => {
 
   // #905: a board with only a calendar listed it, and nothing of the clock
   // that takes the top of its screen.
+  it("says why a card for the sky and the days isn't drawn", () => {
+    const sky = (parts: ("sun" | "holidays")[]) => {
+      const w = { ...newInstance("sky", "sky"), parts };
+      const plan = ambientPlan([{ id: "sky", type: "sky" }], [w], instanceLabels([w]), { weather: true, status: [], holidays: false });
+      return [...plan.shows.map((x) => `${x.label}: ${x.how}`), ...plan.leavesOut.map((x) => `${x.label}: ${x.why}`)];
+    };
+    expect(sky(["sun", "holidays"])).toEqual(["Sun & holidays: Sunrise and sunset, the moon and the next holidays, large, in a panel of their own."]);
+    expect(sky(["holidays"])).toEqual(["Holidays: No country is chosen for its holidays, on General."]);
+    expect(sky([])).toEqual(["Sun, moon & holidays: Nothing on it is switched on."]);
+  });
+
   it("says the clock is always drawn where no card on the board does", () => {
     const of = (types: WidgetInstance["type"][], site = { weather: true, status: CHECKED }) => {
       const list = types.map((type) => newInstance(type, type));

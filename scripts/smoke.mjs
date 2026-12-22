@@ -371,6 +371,9 @@ async function publicPages(scheme, run) {
       const leaked = [integrationUrl, fakeServices?.base].filter((u) => u && media.includes(u.replace("http://", "")));
       if (leaked.length) failures.push("/b/media: an integration URL reached a signed-out page");
       else console.log("ok    /b/media shows the public tile and no integration URL");
+      // With no calendar and no country chosen: the sun and the moon.
+      if (!media.includes("Sunrise") || !media.includes("% lit") || !media.includes("Sun &amp; moon")) failures.push("/b/media: the card for the sun and the moon is missing");
+      else console.log("ok    /b/media shows the sun and the moon");
       if (!media.includes("App health")) failures.push("/b/media: the public API widget is missing");
       else if (media.includes("/api/health")) failures.push("/b/media: an API widget URL reached a signed-out page");
       else console.log("ok    /b/media shows the public API widget and not its URL");
@@ -1849,6 +1852,8 @@ async function addBoards() {
       },
       // A weather card with what's ahead (#1226), wide enough for both.
       { id: "ahead", type: "weather", show: "hours", hours: 6, days: 5 },
+      // The sky and the days (#1229), beside it.
+      { id: "skies", type: "sky", title: "", parts: ["sun", "moon", "holidays"] },
       // A tile only the admin sees: a kiosk is signed out, and never
       // carries it.
       { id: "hall-private", type: "integration", integration: "radarr", view: "glance", visibility: "admin" },
@@ -1857,7 +1862,7 @@ async function addBoards() {
   if (!widgets.ok()) throw new Error(`adding the board widgets failed: HTTP ${widgets.status()} ${await widgets.text()}`);
   const media = await ctx.request.put(`${base}/api/boards/media/layout`, {
     headers: { Origin: base },
-    data: { sections: [{ widget: "favorites" }, { widget: "sonarr-tile", span: 8 }, { widget: "health-api", span: 8 }, { widget: "bookmarks" }, { widget: "ahead", span: 16 }] },
+    data: { sections: [{ widget: "favorites" }, { widget: "sonarr-tile", span: 8 }, { widget: "health-api", span: 8 }, { widget: "bookmarks" }, { widget: "ahead", span: 16 }, { widget: "skies", span: 8 }] },
   });
   if (!media.ok()) throw new Error(`placing the integration tile failed: HTTP ${media.status()}`);
   // The hallway board holds one of everything the ambient view draws, and

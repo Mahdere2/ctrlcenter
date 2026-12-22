@@ -91,6 +91,8 @@ export function populatedConfig(base) {
     { id: "weather", type: "weather", show: "days" },
     // Wide on the board below: the hours and the days side by side (#1226).
     { id: "forecast", type: "weather", show: "hours", hours: 12, days: 7 },
+    // The sky and the next holidays (#1229), on the kitchen's tablet too.
+    { id: "sky", type: "sky" },
     { id: "status", type: "status" },
     // Half the board wide below, with each app's history (#1227).
     { id: "uptime", type: "status", title: "Uptime", view: "list", range: "d7" },
@@ -124,7 +126,7 @@ export function populatedConfig(base) {
       visibility: "public",
       kiosk: "ambient",
       layout: {
-        sections: ["headerCard", "family", "news", "this-week", "countdown", "clocks", "favorites"].map((widget) => ({ widget, span: 8 })),
+        sections: ["headerCard", "family", "news", "this-week", "sky", "countdown", "clocks", "favorites"].map((widget) => ({ widget, span: 8 })),
       },
     },
     // One of everything.

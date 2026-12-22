@@ -22,6 +22,8 @@ import { isMediaCard, mediaCardAudiences, mediaCardShownTo, type MediaCardType }
 import { RELEASE_WORDS, cardDetail, isRelease, type CalendarEntry } from "../calendar-page";
 import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds } from "../feed";
+import { skyShown, skyTitle } from "../sky";
+import { readSky } from "../sky-load";
 import { fetchForecast } from "../weather";
 import { DAY_MS } from "../calendar";
 import { isCalendarDate, isValidTimeZone, zoneName } from "../datetime";
@@ -211,6 +213,9 @@ export async function loadAmbient({
   const of = <T extends WidgetInstance["type"]>(type: T, ids: string[]): InstanceOf<T>[] =>
     ids.map((id) => byId.get(id)).filter((w): w is InstanceOf<T> => w?.type === type);
   const weather = parts.weather && settings.weather.enabled;
+  // The clock of the site's place, for its sun's times (#1229), is the
+  // forecast's; holidays alone don't need it.
+  const skies = of("sky", widgets.flatMap((row) => (row.hidden ? [] : [row.id])));
 
   // A calendar or a feed on the board with no address yet is none.
   const calendars = of("calendar", parts.calendars).filter((c) => c.url.trim() !== "");
@@ -244,7 +249,7 @@ export async function loadAmbient({
   const kinds = CALENDAR_EXTRAS.filter((k) => calendars.some((c) => c.sources.includes(k)));
   const [forecastRead, calendarReads, feedReads, numberReads, media, extras] = await Promise.all([
     // The same forecast the weather page reads, so the two share its cache.
-    weather ? inTime(`forecast|${latitude}|${longitude}|${units}`, () => fetchForecast(latitude, longitude, units), deadlineMs) : null,
+    weather || (settings.weather.enabled && skies.some((s) => s.parts.some((p) => p !== "holidays"))) ? inTime(`forecast|${latitude}|${longitude}|${units}`, () => fetchForecast(latitude, longitude, units), deadlineMs) : null,
     Promise.all(
       calendars.map((cal) =>
         inTime(
@@ -363,6 +368,10 @@ export async function loadAmbient({
         })),
         ...(unread ? { unread: true } : {}),
       });
+    } else if (w.type === "sky") {
+      const sky = readSky(settings, t, forecast?.timeZone);
+      const shown = skyShown(sky, w.parts);
+      if (shown.length > 0) panels.push({ kind: "sky", id: w.id, title: w.title.trim() || skyTitle(shown), parts: shown, sky });
     } else if (w.type === "notes") {
       if (w.content.trim() !== "") panels.push({ kind: "note", id: w.id, title: w.title.trim(), content: w.content });
     } else if (w.type === "calendar" || w.type === "countdown") {
@@ -397,7 +406,7 @@ export async function loadAmbient({
   return {
     now: t,
     weather,
-    initialForecast: forecast
+    initialForecast: forecast && weather
       ? {
           current: { temperature: forecast.current.temperature, humidity: forecast.current.humidity, code: forecast.current.code, isDay: forecast.current.isDay },
           daily: forecast.daily.map(({ date, code, max, min }) => ({ date, code, max, min })),

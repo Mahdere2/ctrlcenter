@@ -9,7 +9,7 @@ import { useMinute } from "./useMinute";
 import Foot, { offeredApps } from "./ambient/Favorites";
 import Week from "./ambient/Week";
 import { Stage, Turning, useAtTurn, useHeldAs, useReady, whenFontsIn, type StagePanel } from "./ambient/turns";
-import { ComingUpPanel, MediaPanel, NewsPanel, NotePanel, NumbersPanel } from "./ambient/panels";
+import { ComingUpPanel, MediaPanel, NewsPanel, NotePanel, NumbersPanel, SkyPanel } from "./ambient/panels";
 import {
   WEEK_NAME,
   ambientComingUp,
@@ -181,6 +181,8 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
         };
       case "comingUp":
         return { id: p.id, leaving: leaving(p), node: <ComingUpPanel id={p.id} label={label} items={coming} pending={reading} reading={readingWhat} /> };
+      case "sky":
+        return { id: p.id, node: <SkyPanel id={p.id} label={label} title={p.title} parts={p.parts} sky={p.sky} now={shown.minute} timezone={timezone} /> };
       case "note":
         return { id: p.id, node: <NotePanel id={p.id} label={label} title={p.title} content={p.content} /> };
       case "numbers":

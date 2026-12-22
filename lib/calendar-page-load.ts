@@ -27,13 +27,13 @@ import { holidaysBetween } from "./holidays";
 import { holidayCountryName } from "./holiday-countries";
 import { canSeeMedia } from "./media-access";
 import { mediaFeeds } from "./media";
-import { moonOn, nextMoonPhase } from "./moon";
+import { nextMoonPhase } from "./moon";
 import { activeCalendars, activeCountdowns } from "./nav";
 import { boardName, type CalendarExtra } from "./schema";
 import { weatherPlace } from "./schema/widgets";
 import { getArrReleases, type ArrRelease } from "./services/arr-releases";
 import { resolveIntegration } from "./services/resolve";
-import { sunTimes } from "./solar";
+import { placeZoneOf, sunAndMoon } from "./sky-load";
 import { announcementState, STATUS_ANNOUNCEMENT_KIND_META } from "./status-announcements";
 import { fetchForecast } from "./weather";
 import { log, errorReason } from "./log";
@@ -42,13 +42,9 @@ import {
   FEED_COLORS,
   SOURCE_COLORS,
   addDays,
-  daysApart,
-  dayBounds,
   type CalendarEntry,
   type CalendarPageData,
   type CalendarSource,
-  type DayMoon,
-  type DaySun,
   type DayWeather,
 } from "./calendar-page";
 
@@ -383,23 +379,10 @@ export async function loadCalendarPage(
     add("movies", "m", releases.movies.rows.filter((r) => inRange(r.at)).map(release));
   }
 
-  // A new install's place is Washington and its zone UTC: the sun there
-  // rises at seven by the place's clock, not at noon by the site's.
-  const placeZone = forecast?.timeZone && isValidTimeZone(forecast.timeZone) ? forecast.timeZone : siteZone;
-
-  // The sun and the moon on each date, at the site's place. A moon's
-  // quarter is on the date it falls on by the place's clock, the one the
-  // header names its day by.
-  const sun: Record<string, DaySun> = {};
-  const moon: Record<string, DayMoon> = {};
-  for (let i = 0, days = daysApart(from, to); i <= days; i++) {
-    const day = addDays(from, i);
-    const [y, m, d] = day.split("-").map(Number);
-    const times = sunTimes(y, m, d, weather.latitude, weather.longitude);
-    sun[day] = times.kind === "normal" ? [times.sunrise, times.sunset] : times.day ? "up" : "down";
-    const { phase, lit } = moonOn(...dayBounds(day, placeZone));
-    moon[day] = [phase, lit];
-  }
+  // The sun and the moon on each date, at the site's place, by its clock:
+  // the one the header names a moon's day by.
+  const placeZone = placeZoneOf(siteZone, forecast?.timeZone);
+  const { sun, moon } = sunAndMoon(from, to, weather, placeZone);
 
   const days: Record<string, DayWeather> = {};
   for (const d of forecast?.daily ?? []) {

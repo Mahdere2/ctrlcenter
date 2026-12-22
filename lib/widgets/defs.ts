@@ -78,6 +78,19 @@ export const WIDGET_DEFS = [
     sized: true,
     empty: "The weather is off for the site. Turn it on in Admin → General.",
   },
+  // Worked out on the server, with no request (#1229). No stock instance:
+  // it's one to add, not an alternative to the header card.
+  {
+    id: "sky",
+    label: "Sun, moon & holidays",
+    blurb: "Sunrise and sunset, the moon’s phase, and the next public holidays.",
+    span: 8,
+    hidden: true,
+    titled: true,
+    sized: true,
+    noStock: true,
+    empty: "Nothing to show: what it has is off in its settings, or it’s only holidays and no country is chosen for them (Admin → General).",
+  },
   {
     id: "status",
     label: "Status",

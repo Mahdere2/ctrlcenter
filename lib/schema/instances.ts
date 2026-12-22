@@ -188,11 +188,21 @@ const weatherContent = {
   days: z.literal(WEATHER_DAYS).optional().catch(5).default(5),
 };
 
+// What a card for the sky and the days has on it (#1229): all of it, unless
+// it's set to less. Optional, as the others' are.
+export const SKY_PARTS = ["sun", "moon", "holidays"] as const;
+export type SkyPart = (typeof SKY_PARTS)[number];
+const skyContent = {
+  title: z.string().max(60).optional().catch("").default(""),
+  parts: lenientArray(z.enum(SKY_PARTS)).optional().default([...SKY_PARTS]),
+};
+
 export const widgetInstanceSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("greeting") }),
   z.object({ ...base, type: z.literal("headerCard"), ...headerCardContent }),
   z.object({ ...base, type: z.literal("clock") }),
   z.object({ ...base, type: z.literal("weather"), ...weatherContent }),
+  z.object({ ...base, type: z.literal("sky"), ...skyContent }),
   z.object({ ...base, type: z.literal("status"), ...statusContent }),
   z.object({ ...base, type: z.literal("calendar"), ...calendarSchema.shape }),
   z.object({ ...base, type: z.literal("notes"), ...notesSchema.shape }),

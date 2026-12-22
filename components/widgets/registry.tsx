@@ -21,6 +21,7 @@ import SectionTitle, { HeadingShown } from "../SectionTitle";
 import HeaderCardWidget from "./HeaderCardWidget";
 import ClockWidget from "./ClockWidget";
 import WeatherWidget from "./WeatherWidget";
+import SkyWidget from "./SkyWidget";
 import StatusWidget from "./StatusWidget";
 import NotesWidget from "./NotesWidget";
 import CountdownWidget, { isValidCountdownDate } from "./CountdownWidget";
@@ -31,6 +32,7 @@ import { appMatches, groupBookmarks } from "@/lib/groups";
 import type { LayoutWidget, WidgetType } from "@/lib/layout";
 import { monitoredApps } from "@/lib/schema";
 import type { AppItem } from "@/lib/schema";
+import { skyShown } from "@/lib/sky";
 import type { HomeData } from "@/lib/widgets/data";
 import type { PublicInstanceOf } from "@/lib/widgets/public";
 import Complication from "@/components/monitor/Complication";
@@ -147,6 +149,14 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
   weather: (widget, { data }) => {
     const { show = "now", hours = 6, days = 5 } = instanceOf("weather", widget, data) ?? {};
     return data.weatherEnabled ? <WeatherWidget initial={data.initialForecast} initialNow={data.initialNow} show={show} hours={hours} days={days} /> : null;
+  },
+
+  // The sky and the days (#1229), worked out on the server.
+  sky: (widget, { data }) => {
+    const w = instanceOf("sky", widget, data);
+    return w && data.sky && skyShown(data.sky, w.parts).length > 0 ? (
+      <SkyWidget sky={data.sky} parts={w.parts} title={w.title} initialNow={data.initialNow} showTitle={!widget.hideLabel} />
+    ) : null;
   },
 
   // About the apps its filter takes (#1227), which the server says: a line,

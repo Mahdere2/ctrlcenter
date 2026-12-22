@@ -50,6 +50,8 @@ export type WidgetEditContext = {
   // The apps with status checks (#1227).
   apps: Pick<AppItem, "id" | "name" | "group" | "tags">[];
   checksOn: boolean;
+  // Whether a country is chosen for public holidays (#1229).
+  holidaysOn: boolean;
   integrations: TileChoice[];
   // The boards showing it (a row that isn't hidden), by name, for the
   // Remove step's confirmation (#318).
@@ -65,6 +67,7 @@ export async function widgetForEditing(id: string): Promise<WidgetEditContext | 
     tags: allTags(config.apps),
     apps: monitoredApps(config.apps).map(({ id, name, group, tags }) => ({ id, name, group, tags })),
     checksOn: config.settings.statusChecks,
+    holidaysOn: config.settings.calendarPage.holidays !== "",
     integrations: tileChoices(config.integrations),
     boards: config.boards
       .filter((b) => b.layout.sections.some((r) => r.widget === id && !r.hidden))

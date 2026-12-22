@@ -229,6 +229,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
             // A kiosk shows a visitor's status: private apps aren't in it.
             status: d.settings.statusChecks ? monitoredApps(items.apps.filter((a) => !a.private)) : [],
             media: mediaCards,
+            holidays: d.settings.calendarPage.holidays !== "",
           },
           // A tile by its service's name, as the view has it.
           labels
@@ -302,6 +303,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                   tags={allTags(items.apps)}
                   apps={monitoredApps(items.apps)}
                   checksOn={d.settings.statusChecks}
+                  holidaysOn={d.settings.calendarPage.holidays !== ""}
                   integrations={integrationOptions}
                   boards={shownElsewhere(w.id, boards, "")}
                 />

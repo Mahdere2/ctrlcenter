@@ -14,9 +14,10 @@ import { formatBytes } from "./format";
 import type { AppStatus } from "./status";
 import type { CurrentWeather } from "./weather";
 import type { WidgetType } from "./layout";
-import type { AppItem, WidgetInstance } from "./schema";
+import type { AppItem, SkyPart, WidgetInstance } from "./schema";
 import { statusMatches } from "./groups";
 import type { ApiResult } from "./api-widget";
+import type { SkyData } from "./sky";
 import type { SystemStats } from "./system-stats";
 import { NO_MEDIA_CARDS, isMediaCard, type MediaCardAudience, type MediaCardAudiences, type MediaCardType } from "./media-access";
 import type { MediaCard } from "./media";
@@ -46,6 +47,7 @@ export const AMBIENT_FORMS: Record<WidgetType, { draws: string } | { leavesOut: 
   headerCard: { draws: "The clock, large, with the weather and status beside it." },
   clock: { draws: "The clock and the date, large." },
   weather: { draws: "The weather beside the clock, and each day's forecast in the week." },
+  sky: { draws: "Sunrise and sunset, the moon and the next holidays, large, in a panel of their own." },
   status: { draws: "Status as a ring beside the clock." },
   calendar: { draws: "Its events, and what it's set to show beside them, on the week's seven days. Later ones are listed under Coming up." },
   notes: { draws: "Its words, large, in a panel of their own." },
@@ -148,6 +150,8 @@ function emptyReason(w: WidgetInstance): string | null {
       return w.integration === "" ? "No integration is picked for it yet." : null;
     case "api":
       return w.url.trim() === "" ? "It has no address yet." : null;
+    case "sky":
+      return w.parts.length === 0 ? "Nothing on it is switched on." : null;
     default:
       return null;
   }
@@ -169,8 +173,9 @@ export function ambientPlan(
   instances: readonly WidgetInstance[],
   labels: Readonly<Record<string, string>>,
   // `status`: the checked apps a visitor sees, none with checks off.
-  // `media`: who the Media page's cards are for (#1202).
-  site: { weather: boolean; status: readonly Pick<AppItem, "id" | "group" | "tags">[]; media?: MediaCardAudiences },
+  // `media`: who the Media page's cards are for (#1202). `holidays`: whether
+  // a country is chosen for them (#1229).
+  site: { weather: boolean; status: readonly Pick<AppItem, "id" | "group" | "tags">[]; media?: MediaCardAudiences; holidays?: boolean },
   // Each integration's name by its id: a tile goes by its service's
   // ("Sonarr 4K"), as it does on the view, not by "Integration" (#892).
   integrations: Readonly<Record<string, string>> = {}
@@ -200,6 +205,7 @@ export function ambientPlan(
     else if (empty) out(empty);
     else if (isMediaCard(w.type) && mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])) out(mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])!);
     else if (w.type === "weather" && !site.weather) out("The weather is off for the site.");
+    else if (w.type === "sky" && site.holidays === false && w.parts.every((p) => p === "holidays")) out("No country is chosen for its holidays, on General.");
     else if (w.type === "status" && site.status.length === 0) out("Status checks are off, or no app is checked.");
     else if (w.type === "status" && !site.status.some((a) => statusMatches(a, w.filter))) out("Visitors don't see any of the apps it's about.");
     else if ("leavesOut" in form) out(form.leavesOut);
@@ -275,6 +281,7 @@ export type AmbientPanel =
   | { kind: "media"; id: string; title: string; type: MediaCardType; items: AmbientTitle[]; pending?: boolean; unread?: boolean }
   | { kind: "comingUp"; id: string }
   | { kind: "note"; id: string; title: string; content: string }
+  | { kind: "sky"; id: string; title: string; parts: SkyPart[]; sky: SkyData }
   | { kind: "numbers"; id: string; items: AmbientNumber[] };
 
 // An event of the week's: a calendar's, or an announcement that's on until

@@ -24,6 +24,7 @@ import BookmarksSettings from "./BookmarksSettings";
 import IntegrationTileSettings from "./IntegrationTileSettings";
 import ApiSettings from "./ApiSettings";
 import WeatherCardSettings from "./WeatherCardSettings";
+import SkySettings from "./SkySettings";
 import StatusCardSettings from "./StatusCardSettings";
 
 export type CheckedApp = Pick<AppItem, "id" | "name" | "group" | "tags">;
@@ -43,6 +44,8 @@ export type InstanceEditorProps<T extends WidgetType> = {
   // Whether the site's status checks are on: a status card shows nothing
   // while they're off.
   checksOn?: boolean;
+  // Whether a country is chosen for the site's public holidays (#1229).
+  holidaysOn?: boolean;
   // The integrations, for the integration tiles (#301).
   integrations: TileChoice[];
   // The boards showing it, by name, for a Who sees it to say it changes on
@@ -118,6 +121,12 @@ export const INSTANCE_GROUPS: InstanceGroup[] = [
     title: "Weather cards",
     intro: "The weather now, with the next hours or days under it if you like. It opens the weather page.",
     Editor: WeatherCardSettings,
+  }),
+  group({
+    type: "sky",
+    title: "Sun, moon & holidays",
+    intro: "Sunrise and sunset, the moon, and the next public holidays. It needs no calendar.",
+    Editor: SkySettings,
   }),
   group({
     type: "status",

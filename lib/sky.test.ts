@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { settingsSchema } from "./schema/settings";
+import { widgetInstanceSchema } from "./schema";
+import { holidaysAhead, nextMoonWords, skyShown, skyTitle } from "./sky";
+import { placeZoneOf, readSky } from "./sky-load";
+
+const settings = (over: object = {}) => settingsSchema.parse({ timezone: "UTC", calendarPage: { holidays: "us" }, ...over });
+// 2:30 PM in Washington, the default place.
+const NOW = Date.parse("2026-12-22T19:30:00Z");
+const NY = "America/New_York";
+
+describe("readSky", () => {
+  it("has the days around today, the moons to come and the holidays ahead", () => {
+    const sky = readSky(settings(), NOW, NY);
+    expect(sky).toMatchObject({ place: "Washington, District of Columbia, US", placeZone: NY, southern: false });
+    expect(Object.keys(sky.sun)).toEqual(["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"]);
+    const [rise, set] = sky.sun["2026-12-22"] as [number, number];
+    // 7:23 AM and 4:50 PM there, to a couple of minutes.
+    expect(Math.abs(rise - Date.parse("2026-12-22T12:23:00Z"))).toBeLessThan(3 * 60_000);
+    expect(Math.abs(set - Date.parse("2026-12-22T21:50:00Z"))).toBeLessThan(3 * 60_000);
+    expect(sky.moon["2026-12-22"]).toEqual([3, expect.any(Number)]);
+    expect(sky.moons.map((m) => m.name)).toEqual(["Full moon", "New moon", "Full moon", "New moon"]);
+    expect(sky.moons.map((m) => new Date(m.at).toISOString().slice(0, 10))).toEqual(["2026-12-24", "2027-01-07", "2027-01-22", "2027-02-06"]);
+    expect(sky.holidays.slice(0, 3)).toEqual([
+      { date: "2026-12-25", name: "Christmas Day" },
+      { date: "2027-01-01", name: "New Year's Day" },
+      { date: "2027-01-18", name: "Martin Luther King Jr. Day" },
+    ]);
+    // Nothing of where exactly the site is.
+    expect(JSON.stringify(sky)).not.toMatch(/latitude|longitude|38\.|77\./);
+  });
+
+  it("goes by the site's clock without the place's, and has no holidays without a country", () => {
+    expect(placeZoneOf("Europe/Paris", "Nowhere/Land")).toBe("Europe/Paris");
+    expect(placeZoneOf("not a zone", null)).toBe("UTC");
+    const sky = readSky(settings({ calendarPage: { holidays: "" } }), NOW);
+    expect(sky.placeZone).toBe("UTC");
+    expect(sky.holidays).toEqual([]);
+    expect(skyShown(sky, ["holidays", "sun"])).toEqual(["sun"]);
+  });
+
+  it("says where the sun doesn't rise", () => {
+    const tromso = readSky(settings({ weather: { latitude: 69.65, longitude: 18.96, place: "Tromsø" } }), NOW);
+    expect(tromso.sun["2026-12-22"]).toBe("down");
+  });
+});
+
+describe("what a card says", () => {
+  const moons = readSky(settings(), NOW, NY).moons;
+  it("names the next full or new moon, past the one today is named for", () => {
+    expect(nextMoonWords(moons, "2026-12-21", NY)).toBe("Full moon on Wednesday, December 23");
+    expect(nextMoonWords(moons, "2026-12-22", "UTC")).toBe("Full moon on Thursday, December 24");
+    expect(nextMoonWords(moons, "2026-12-23", "UTC")).toBe("Full moon tomorrow");
+    expect(nextMoonWords(moons, "2026-12-24", "UTC")).toBe("New moon on Thursday, January 7");
+    expect(nextMoonWords([], "2026-12-24", "UTC")).toBe("");
+  });
+
+  it("lists three holidays from today on", () => {
+    const holidays = readSky(settings(), NOW, NY).holidays;
+    expect(holidaysAhead(holidays, "2026-12-25").map((h) => [h.name, h.days])).toEqual([
+      ["Christmas Day", 0],
+      ["New Year's Day", 7],
+      ["Martin Luther King Jr. Day", 24],
+    ]);
+    expect(holidaysAhead(holidays, "2026-12-26")[0].days).toBe(6);
+  });
+
+  it("is headed by what's on it", () => {
+    expect(skyTitle(["sun", "moon", "holidays"])).toBe("Sun, moon & holidays");
+    expect(skyTitle(["moon", "sun"])).toBe("Sun & moon");
+    expect(skyTitle(["holidays"])).toBe("Holidays");
+    expect(skyTitle(["moon"])).toBe("Moon");
+    expect(skyTitle([])).toBe("Sun, moon & holidays");
+  });
+
+  it("has everything unless it's set to less, and drops what it doesn't know", () => {
+    expect(widgetInstanceSchema.parse({ id: "a", type: "sky" })).toEqual({ id: "a", type: "sky", title: "", parts: ["sun", "moon", "holidays"] });
+    expect(widgetInstanceSchema.parse({ id: "a", type: "sky", parts: ["moon", "tides"] })).toMatchObject({ parts: ["moon"] });
+    expect(widgetInstanceSchema.parse({ id: "a", type: "sky", parts: [] })).toMatchObject({ parts: [] });
+  });
+});

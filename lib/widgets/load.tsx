@@ -22,6 +22,7 @@ import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds, knownFeedTitle } from "../feed";
 import { pictureSrc } from "../feed-picture";
 import { cardForecast, fetchForecast, fetchWeather } from "../weather";
+import { readSky } from "../sky-load";
 import { collectSystemStats, type SystemStats } from "../system-stats";
 import { greetingFor, hourIn, shortDate } from "../datetime";
 import { getCalendarAuth, getSiteConfig } from "../config";
@@ -297,15 +298,20 @@ const LOADERS: Loader[] = [
   // The weather, for the weather cards and the header card. With a weather
   // card (#1226) it's the forecast the weather page reads, whose cache they
   // share, and the header card's reading is from it too: one request either
-  // way.
+  // way. So with a card for the sky (#1229), whose times are by the clock of
+  // the site's place, which the forecast says; with the weather off, or no
+  // answer, they're by the site's.
   async (ctx) => {
     const w = ctx.settings.weather;
-    if (!w.enabled) return {};
-    if (shownOf(ctx, "weather").length > 0) {
+    const cards = shownOf(ctx, "weather").length > 0;
+    const sky = shownOf(ctx, "sky").length > 0;
+    const skyBy = (zone?: string | null) => (sky ? { sky: readSky(ctx.settings, ctx.now.getTime(), zone) } : {});
+    if (!w.enabled) return skyBy();
+    if (cards || sky) {
       const read = await fetchForecast(w.latitude, w.longitude, w.units);
-      if (!read) return {};
+      if (!read) return skyBy();
       const { temperature, humidity, code, isDay } = read.current;
-      return { initialForecast: cardForecast(read), initialWeather: { temperature, humidity, code, isDay } };
+      return { ...skyBy(read.timeZone), ...(cards ? { initialForecast: cardForecast(read) } : {}), initialWeather: { temperature, humidity, code, isDay } };
     }
     return { initialWeather: await fetchWeather(w.latitude, w.longitude, w.units) };
   },
@@ -509,6 +515,7 @@ export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
     initialGreeting: greetingFor(hourIn(now, timeZone)),
     initialWeather: null,
     initialForecast: null,
+    sky: null,
     initialNow: now.toISOString(),
     weatherEnabled: settings.weather.enabled,
     // One poller wraps both the status widgets and the per-app dots; only on
@@ -546,6 +553,7 @@ export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
   // Once the feeds are read, whose own titles head a card without one.
   base.names = cardNames(instances, {
     weather: settings.weather.enabled,
+    holidays: settings.calendarPage.holidays !== "",
     tile: (w) => tiles[w.id],
     feed: (w) => knownFeedTitle(feedUrls(w)),
   });

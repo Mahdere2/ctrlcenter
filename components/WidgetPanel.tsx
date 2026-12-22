@@ -203,6 +203,7 @@ function WidgetEditor({
         tags={context.tags}
         apps={context.apps}
         checksOn={context.checksOn}
+        holidaysOn={context.holidaysOn}
         integrations={context.integrations}
         boards={context.boards}
       />

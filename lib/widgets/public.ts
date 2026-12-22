@@ -24,6 +24,8 @@ export const PUBLIC_FIELDS = {
   headerCard: ["showClock"],
   clock: [],
   weather: ["show", "hours", "days"],
+  // The answers come from data.sky; the site's coordinates stay there.
+  sky: ["title", "parts"],
   // Which apps come from data.statusApps: its filter can name one the
   // visitor can't see (#1227).
   status: ["title", "view", "range"],

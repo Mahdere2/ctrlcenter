@@ -7,13 +7,13 @@ import { useEffect } from "react";
 // the services are asked no more often for it.
 export const LIVE_TILE_MS = 30_000;
 // How often a board whose cards read something on the server (the
-// weather, a calendar, a feed, the server's own figures) is drawn again:
+// weather, the sky, a calendar, a feed, the server's own figures) is drawn again:
 // each is cached there for longer, so this only shows what it already has
 // (#822: a wall tablet's board stayed as it was when it was opened).
 export const LIVE_CARD_MS = 60_000;
 
 const TILE_TYPES = new Set(["integration", "api"]);
-const CARD_TYPES = new Set(["weather", "headerCard", "calendar", "feed", "systemStats", "mediaAdded", "mediaEpisodes", "mediaFilms"]);
+const CARD_TYPES = new Set(["weather", "sky", "headerCard", "calendar", "feed", "systemStats", "mediaAdded", "mediaEpisodes", "mediaFilms"]);
 
 // How often a board with these cards on it is drawn again, or null when
 // nothing on it changes on the server.

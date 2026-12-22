@@ -423,14 +423,14 @@ describe("loadHomeData: the weather", () => {
     hourly: { time: ["2026-12-22T10:00", "2026-12-22T11:00"], temperature_2m: [54, 55], weather_code: [3, 3], precipitation_probability: [0, 5], is_day: [1, 1], uv_index: [1, 1] },
     daily: { time: ["2026-12-22"], weather_code: [3], temperature_2m_max: [58], temperature_2m_min: [41] },
   };
-  const read = async (rows: { id: string; type: "weather" | "headerCard"; hidden?: boolean }[], enabled = true) => {
+  const read = async (rows: { id: string; type: "weather" | "headerCard" | "sky"; hidden?: boolean }[], enabled = true) => {
     const { stripSecrets, readConfigInternal } = await import("@/lib/config");
     const { settings } = stripSecrets(await readConfigInternal());
     const fetchMock = vi.fn<(url: string | URL | Request) => Promise<Response>>(async () => Response.json(answer));
     vi.stubGlobal("fetch", fetchMock);
     const data = await loadHomeData({
       settings: { ...settings, weather: { ...settings.weather, enabled } },
-      instances: [{ ...newInstance("weather", "sky"), show: "days", days: 7 }, newInstance("headerCard", "top")],
+      instances: [{ ...newInstance("weather", "sky"), show: "days", days: 7 }, newInstance("headerCard", "top"), newInstance("sky", "day")],
       apps: [],
       bookmarks: [],
       groups: [],
@@ -466,6 +466,22 @@ describe("loadHomeData: the weather", () => {
     expect(asked[0].searchParams.has("daily")).toBe(false);
     expect(data.initialForecast).toBeNull();
     expect(data.initialWeather).toEqual(current);
+  });
+
+  // #1229: the sun's times are by the clock of the site's place.
+  it("tells a card for the sky the place's clock, in the header card's one request", async () => {
+    Object.assign(answer, { timezone: "America/Chicago" });
+    const { data, asked } = await read([{ id: "day", type: "sky" }, { id: "top", type: "headerCard" }]);
+    expect(asked).toHaveLength(1);
+    expect(data.sky?.placeZone).toBe("America/Chicago");
+    expect(data.initialWeather).toEqual(current);
+    expect(data.initialForecast).toBeNull();
+    expect(data.instances.day).toEqual({ id: "day", type: "sky", title: "", parts: ["sun", "moon", "holidays"] });
+    // And with the weather off, asks nobody.
+    const off = await read([{ id: "day", type: "sky" }], false);
+    expect(off.asked).toHaveLength(0);
+    expect(off.data.sky?.placeZone).toBe("UTC");
+    expect((await read([{ id: "day", type: "sky", hidden: true }])).data.sky).toBeNull();
   });
 
   it("asks for nothing with the weather off", async () => {

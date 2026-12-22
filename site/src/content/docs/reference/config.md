@@ -219,6 +219,7 @@ widgets:
 | `greeting`, `clock`, `favorites` | None |
 | `headerCard` (clock, weather and status together) | `showClock` |
 | `weather` | `show` (`now`, `hours` or `days`: what it has with the weather now; a wide card has both hours and days), `hours` (`6` or `12`), `days` (`3`, `5` or `7`, with today) |
+| `sky` (sunrise and sunset, the moon and public holidays) | `title`, `parts` (any of `sun`, `moon` and `holidays`; all of them unless you say). The place is `settings.weather`'s and the country [`settings.calendarPage`](#the-calendar-page)'s. |
 | `status` | `title`, `view` (`summary`, one line, or `list`, each app with its uptime), `range` (the list's uptime over `d1`, `d7` or `d30`), and `filter` by `group` and `tag`, or by `apps`, a list of their ids that stands in place of both |
 | `apps` | `title`, and `filter` by `group`, `tag` or `private` (`any`, `hide` or `only`) |
 | `bookmarks` | `title`, and `filter` by `group` |

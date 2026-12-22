@@ -10,9 +10,9 @@ import type { PublicInstance } from "@/lib/widgets/public";
 // The content widgets (`sized` in lib/widgets/defs.ts) keep their heading and
 // scroll the rest inside it — the card itself, or a tile grid's own scroll box
 // (.widget-sized in globals.css). They take the height at every size: they
-// can't crop. But for the weather card, whose few rows are as tall as they
+// can't crop. But for the weather card and the one for the sky (#1229), whose few rows are as tall as they
 // are: a height tuned beside its neighbours on a desktop left a phone's with a
-// gap or cut short, so it takes one on lg+ only (#1226). The others center their content in it (so a sized greeting
+// gap or cut short, so they take one on lg+ only (#1226). The others center their content in it (so a sized greeting
 // sits centered beside the header card, restoring the classic header) on lg+
 // only, like spans: below lg cells stack full-width, contents grow taller
 // (the header card's rows stack), and a height tuned against the desktop
@@ -39,7 +39,7 @@ export type CellSizing = { className: string; style?: CSSProperties; clip?: bool
 export function cellSizing(widget: Pick<LayoutWidget, "type" | "height">, instance?: PublicInstance): CellSizing {
   if (!widget.height) return { className: "" };
   if (SIZED_WIDGET_TYPES.includes(widget.type) || isStatusList(instance)) {
-    if (widget.type === "weather") {
+    if (widget.type === "weather" || widget.type === "sky") {
       return {
         className: "widget-sized lg:h-[var(--widget-height)]",
         style: { "--widget-height": `${widget.height}px` } as CSSProperties,

@@ -15,6 +15,7 @@ export async function namesOfShown(cards: readonly WidgetInstance[]): Promise<Re
   const tiles = integrationLabels(integrations);
   return cardNames(cards, {
     weather: settings.weather.enabled,
+    holidays: settings.calendarPage.holidays !== "",
     tile: (w) => tiles[w.integration],
     feed: (w) => knownFeedTitle(feedUrls(w)),
   });

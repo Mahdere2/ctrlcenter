@@ -1,10 +1,18 @@
 "use client";
 
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 import { Panel } from "./turns";
 import { NUMBERS_NAME, ageOf, inDays, type AmbientHeadline, type AmbientNumber, type AmbientTitle, type ComingUp } from "@/lib/ambient";
 import { mediaDetail, mediaWhen } from "@/components/media/when";
+import MoonGlyph from "@/components/calendar/MoonGlyph";
+import SunGlyph from "@/components/calendar/SunGlyph";
+import { dayKeyAt } from "@/lib/calendar";
+import { clock, dayLength, formatDay } from "@/lib/calendar-page";
+import { zoneTag } from "@/lib/datetime";
 import type { MediaCardType } from "@/lib/media-access";
+import { MOON_PHASES } from "@/lib/moon";
+import type { SkyPart } from "@/lib/schema";
+import { holidaysAhead, nextMoonWords, type SkyData } from "@/lib/sky";
 import { parseMarkdown, type InlineToken, type MarkdownBlock } from "@/lib/markdown";
 
 // The ambient view's panels (#847): each of the board's other widgets in a
@@ -97,6 +105,45 @@ export function MediaPanel({
           </p>
         </li>
       ))}
+    </Panel>
+  );
+}
+
+// The sky and the days (#1229): the sun's times, the moon, and the next
+// public holidays, each with how far off it is.
+export function SkyPanel({ id, label, title, parts, sky, now, timezone }: { id: string; label: string; title: string; parts: readonly SkyPart[]; sky: SkyData; now: number; timezone: string }) {
+  const today = dayKeyAt(now, timezone);
+  const sun = parts.includes("sun") ? sky.sun[today] : undefined;
+  const moon = parts.includes("moon") ? sky.moon[today] : undefined;
+  const zone = zoneTag(sky.placeZone, timezone);
+  const row = (key: string, glyph: ReactNode, name: ReactNode, detail: ReactNode) => (
+    <li key={key} className={`${item} flex items-center gap-[0.6em]`}>
+      {glyph}
+      <span className="min-w-0">
+        <span className="line-clamp-[var(--amb-lines,2)] text-[1.04em] leading-snug font-semibold [overflow-wrap:anywhere] text-ink-90">{name}</span>
+        <span className={`mt-[0.1em] block ${under}`}>{detail}</span>
+      </span>
+    </li>
+  );
+  return (
+    <Panel id={id} title={title} label={label} columns="13em">
+      {sun &&
+        row(
+          "sun",
+          <SunGlyph size="2em" />,
+          typeof sun === "string" ? dayLength(sun) : <span className="tabular-nums">{`${clock(sun[0], sky.placeZone)} to ${clock(sun[1], sky.placeZone)}`}</span>,
+          [typeof sun === "string" ? "" : `Sunrise to sunset, ${dayLength(sun)}`, zone && `${zone} time`].filter(Boolean).join(" · ") || sky.place
+        )}
+      {moon && row("moon", <MoonGlyph phase={moon[0]} lit={moon[1]} southern={sky.southern} size="2em" />, MOON_PHASES[moon[0]], nextMoonWords(sky.moons, today, sky.placeZone))}
+      {parts.includes("holidays") &&
+        holidaysAhead(sky.holidays, today).map((h) => (
+          <li key={`${h.date}-${h.name}`} className={item}>
+            <p className="line-clamp-[var(--amb-lines,2)] leading-snug [overflow-wrap:anywhere] text-ink-90">{h.name}</p>
+            <p className={`mt-[0.1em] ${under}`}>
+              <span className="font-semibold text-ink-90 tabular-nums">{inDays(h.days)}</span> · {formatDay(h.date, { weekday: "short", month: "short", day: "numeric" })}
+            </p>
+          </li>
+        ))}
     </Panel>
   );
 }
