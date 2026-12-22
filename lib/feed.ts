@@ -637,9 +637,8 @@ async function requestFeed(
     if (!res.ok) return { feed: null, error: `HTTP ${res.status}` };
     const text = await readCapped(res, FEED_MAX_BYTES);
     if (text === null) return { feed: null, error: "Response too large" };
-    const feed =
-      parseJsonFeed(text) ??
-      (/<(rss|feed|rdf:RDF)[\s>]/i.test(text) ? parseFeed(text) : null);
+    const json = parseJsonFeed(text);
+    const feed = json ?? (/<(rss|feed|rdf:RDF)[\s>]/i.test(text) ? parseFeed(text) : null);
     if (!feed)
       return {
         feed: null,
@@ -647,7 +646,11 @@ async function requestFeed(
         discovered: discoverFeedLinks(text, target),
       };
     if (feed.items.length === 0)
-      return { feed, error: "Feed has no readable entries" };
+      // One cut short before its first entry ended isn't an empty feed: it
+      // couldn't be read (#1145).
+      return !json && !/<\/(rss|feed|rdf:RDF)\s*>|<(rss|feed|rdf:RDF)\s[^>]*\/>/i.test(text)
+        ? { feed: null, error: "The feed was cut short" }
+        : { feed, error: "Feed has no readable entries" };
     return {
       feed,
       error: null,

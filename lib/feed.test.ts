@@ -828,6 +828,13 @@ describe("a feed with no entries is read, and empty", () => {
     expect(getFeedHealth()["https://empty-a.example/feed"]).toMatchObject({ ok: false, error: "Feed has no readable entries" });
   });
 
+  it("can't read one cut short before its first entry, which isn't an empty one (#1145)", async () => {
+    serve({ "https://cut.example/feed": `<rss version="2.0"><channel><title>Cut</title><item><title>Half a sto`, "https://bare.example/feed": `<feed xmlns="http://www.w3.org/2005/Atom"/>` });
+    expect(await fetchFeeds(["https://cut.example/feed"], 5)).toBeNull();
+    expect(getFeedHealth()["https://cut.example/feed"]).toMatchObject({ ok: false, error: "The feed was cut short" });
+    expect(await fetchFeeds(["https://bare.example/feed"], 5)).toEqual({ title: "", items: [] });
+  });
+
   it("keeps the entries it had when it comes back with none", async () => {
     const url = "https://empty-b.example/feed";
     serve({ [url]: rss("Src", "v1") });
