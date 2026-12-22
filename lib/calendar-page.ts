@@ -8,6 +8,7 @@
 // and the tests. Nothing here fetches.
 import { DAY_MS, dayKeyAt, zonedToUtc } from "./calendar";
 import { isValidTimeZone, normalizeIntlSpaces } from "./datetime";
+import { episodeGroupDetail } from "./episode-group";
 import type { Units } from "./weather";
 import type { Openers } from "./visibility";
 
@@ -75,6 +76,10 @@ export type CalendarEntry = {
   allDay: boolean;
   // A few words after the title: an episode's number, "Maintenance".
   detail?: string;
+  // Episodes carry a page-local show number and the numbers in their label.
+  show?: number;
+  season?: number;
+  episode?: number;
   where?: string;
   notes?: string;
   // The notes are an announcement's, in its inline markdown.
@@ -268,6 +273,23 @@ export function entriesByDay(
         (rank.get(a.source) ?? 99) - (rank.get(b.source) ?? 99) ||
         a.title.localeCompare(b.title)
     );
+
+    // Group after sorting in the reader's zone. A single episode keeps
+    // its own title and time. Never mutate entries shared with another view.
+    const shows = new Map<number, CalendarEntry[]>();
+    for (const e of list) {
+      if (e.show === undefined) continue;
+      const group = shows.get(e.show);
+      if (group) group.push(e);
+      else shows.set(e.show, [e]);
+    }
+    if (shows.size) {
+      days.set(day, list.flatMap((e) => {
+        const group = e.show === undefined ? undefined : shows.get(e.show);
+        if (!group || group.length === 1) return [e];
+        return e === group[0] ? [{ ...e, detail: episodeGroupDetail(group) }] : [];
+      }));
+    }
   }
   return days;
 }
