@@ -121,11 +121,13 @@ export default function WidgetPalette({
                 <li key={d.id}>
                   <button
                     type="button"
-                    disabled={busy !== null || full[d.id] !== undefined}
-                    onClick={() => add(d.id as WidgetType)}
-                    className="flex w-full flex-col items-start gap-0.5 rounded-xl border border-fg/10 px-3 py-2 text-left transition-colors hover:bg-fg/5 disabled:opacity-50"
+                    disabled={busy !== null}
+                    // Still reached by the keyboard, to be told why not.
+                    aria-disabled={full[d.id] !== undefined || undefined}
+                    onClick={() => full[d.id] === undefined && add(d.id as WidgetType)}
+                    className="flex w-full flex-col items-start gap-0.5 rounded-xl border border-fg/10 px-3 py-2 text-left transition-colors hover:bg-fg/5 disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent"
                   >
-                    <span className="text-sm font-medium text-ink-90">
+                    <span className={`text-sm font-medium ${full[d.id] === undefined ? "text-ink-90" : "text-ink-40"}`}>
                       {busy === d.id ? "Adding…" : d.label}
                     </span>
                     <span className="text-xs text-ink-60">{full[d.id] ?? d.blurb}</span>
