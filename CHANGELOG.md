@@ -18,6 +18,7 @@ here.
 
 ### Fixed
 
+- **The calendar lists a show's episodes on the same day together** (#1200), with the count and episode range at the first airing.
 - **A board left open keeps its cards current**: the weather, the calendar, a feed, the server's figures and API cards are drawn again every minute or so, not only when an integration tile is on it (#1203).
 
 ## [3.8.0] - 2026-12-20
