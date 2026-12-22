@@ -26,7 +26,7 @@ import { getJellyfinShelf, jellyfinImage } from "./services/jellyfin";
 import { arrPoster, getArrComing, RELEASE_KINDS, type ArrComingItem, type ArrRelease, type ArrReleaseKind } from "./services/arr";
 import type { MediaShelfKind, ShelfItem } from "./services/shelf";
 
-import { feedsMedia, type MediaCardType } from "./media-access";
+import { MEDIA_CARD_SOURCES, feedsMedia, type MediaCardType } from "./media-access";
 export { canSeeMedia, mediaForViewer, mediaOpenTo } from "./media-access";
 
 // The integrations feeding the page: the ones the admin chose that are
@@ -72,6 +72,8 @@ export type MediaRow = {
   // else in words that name none. Never a server's or an integration's
   // own name.
   notes: string[];
+  // Whether a source of it hadn't answered yet, so there may be more soon.
+  late?: true;
   // The admin's alone: which integration it was, and why.
   trouble?: MediaTrouble[];
 };
@@ -185,7 +187,8 @@ const read =
     }
   };
 
-async function reading(feeds: readonly MediaFeed[], waitMs: number): Promise<Reading> {
+// `wanted`: the kinds to read, where not all are.
+async function reading(feeds: readonly MediaFeed[], waitMs: number, wanted?: readonly MediaSource[]): Promise<Reading> {
   // The feeds the admin chose: one no longer chosen, or since pointed
   // elsewhere, goes.
   const keys = new Set(feeds.map(readingKey));
@@ -193,6 +196,7 @@ async function reading(feeds: readonly MediaFeed[], waitMs: number): Promise<Rea
   const out: Reading = {};
   await Promise.all(
     feeds.map(async (f) => {
+      if (wanted && !wanted.includes(f.type)) return;
       const answer = await within(readings.get(readingKey(f), read(f)), waitMs);
       out[f.id] = answer.late ? "late" : (answer.value ?? { ok: false, items: [], cut: 0, readAt: null, error: null, posters: new Map() });
     })
@@ -405,6 +409,7 @@ export function mediaRows(
       fed: fs.length > 0,
       unread,
       notes: [...new Set(notes)],
+      ...(troubled.some((x) => x.t === "late") ? { late: true as const } : {}),
       ...(admin
         ? {
             trouble: [
@@ -465,6 +470,21 @@ export async function readMediaPage(
   // away without a word, the admin's page too).
   const idle = integrations.filter((i) => media.integrations.includes(i.id) && isMediaSource(i.type) && !feeds.includes(i as MediaFeed));
   return mediaRows(feeds, read, Date.now(), opts.zone, opts.admin ? { labels: integrationLabels(integrations), idle } : undefined);
+}
+
+// One of the page's rows as a card on a board has it (#1202): read as the
+// page is, waiting for the row's own sources alone, so a Radarr that hangs
+// holds up no card but its own.
+export async function readMediaCard(
+  type: MediaCardType,
+  media: MediaSettings,
+  integrations: readonly Integration[],
+  opts: { zone?: string; waitMs?: number } = {}
+): Promise<MediaRow> {
+  const feeds = mediaFeeds(media, integrations);
+  const read = await reading(feeds, opts.waitMs ?? MEDIA_WAIT_MS, MEDIA_CARD_SOURCES[type]);
+  const row = mediaRows(feeds, read, Date.now(), opts.zone)[MEDIA_CARD_ROWS[type]];
+  return { ...row, cards: row.cards.slice(0, MEDIA_CARD_ITEMS) };
 }
 
 // --- Posters ---

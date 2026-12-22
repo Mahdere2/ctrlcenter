@@ -28,10 +28,10 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
       <>
         <P>
           Each row of the <A href="/media">Media</A> page can go on a board
-          as a card: <strong>Added lately</strong> (what&apos;s new on Plex
-          and Jellyfin, and which has it),{" "}
-          <strong>This week&apos;s episodes</strong> (from Sonarr) and{" "}
-          <strong>Films coming</strong> (from Radarr). A narrow card is a
+          as a card: Recently added as <strong>Added lately</strong>{" "}
+          (what&apos;s new on Plex and Jellyfin, and which has it), This week
+          on TV as <strong>This week&apos;s episodes</strong> (from Sonarr)
+          and Coming soon as <strong>Films coming</strong> (from Radarr). A narrow card is a
           list with small posters; from about half the board&apos;s width
           it&apos;s a row of large ones, which scrolls sideways. Each shows
           the first twelve at most, and <strong>View all</strong> opens the

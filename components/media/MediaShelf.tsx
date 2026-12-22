@@ -41,12 +41,6 @@ export default function MediaShelf({
   // One clock for the row, for its "tomorrow" and "yesterday".
   const now = useNow(60_000);
   const [row, overflows] = useOverflows<HTMLDivElement>(cards.length);
-  // Home and End go to the row's ends, as in a list.
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if ((e.key !== "Home" && e.key !== "End") || e.target !== e.currentTarget) return;
-    e.preventDefault();
-    e.currentTarget.scrollTo({ left: e.key === "Home" ? 0 : e.currentTarget.scrollWidth });
-  };
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-3">
       <h2 id={heading} className="text-xl font-semibold">
@@ -96,7 +90,7 @@ export default function MediaShelf({
         <div
           ref={row}
           tabIndex={overflows ? 0 : undefined}
-          onKeyDown={overflows ? onKeyDown : undefined}
+          onKeyDown={overflows ? toEnds : undefined}
           role="group"
           aria-labelledby={heading}
           data-media-row={kind}
@@ -114,6 +108,13 @@ export default function MediaShelf({
       {more && <p className="text-sm text-ink-60">{more}</p>}
     </section>
   );
+}
+
+// Home and End go to a row's ends, as in a list.
+export function toEnds(e: KeyboardEvent<HTMLElement>) {
+  if ((e.key !== "Home" && e.key !== "End") || e.target !== e.currentTarget) return;
+  e.preventDefault();
+  e.currentTarget.scrollTo({ left: e.key === "Home" ? 0 : e.currentTarget.scrollWidth });
 }
 
 // Whether the element's content runs past it sideways, as it's laid out
@@ -167,23 +168,24 @@ function Card({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: numb
 // big, which the route answers with an error, never the browser's broken
 // picture (#840's try-out).
 export function Poster({ src, name }: { src: string | null; name: string }) {
-  const [failed, setFailed] = useState(false);
+  // Which one failed: another takes its place as the page draws itself again.
+  const [failed, setFailed] = useState<string | null>(null);
   return (
     <div className="flex aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-xl bg-fg/[0.08] shadow-sm ring-1 ring-fg/10">
-      {src && !failed ? (
+      {src && failed !== src ? (
         // eslint-disable-next-line @next/next/no-img-element -- a poster from the site's own route, sized by the server
         <img
           // One that failed before the page came to life fired its error
           // with nobody listening: it's found here, as the reading page's
           // pictures are.
           ref={(img) => {
-            if (img?.complete && img.naturalWidth === 0) setFailed(true);
+            if (img?.complete && img.naturalWidth === 0) setFailed(src);
           }}
           src={src}
           alt=""
           loading="lazy"
           decoding="async"
-          onError={() => setFailed(true)}
+          onError={() => setFailed(src)}
           className="h-full w-full object-cover"
         />
       ) : (

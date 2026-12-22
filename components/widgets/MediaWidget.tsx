@@ -6,7 +6,7 @@ import type { MediaCardType } from "@/lib/media-access";
 import SectionTitle from "../SectionTitle";
 import { SiteLink } from "../SiteHref";
 import { useNow } from "../useNow";
-import { Poster, When, useOverflows } from "../media/MediaShelf";
+import { Poster, When, toEnds, useOverflows } from "../media/MediaShelf";
 import { mediaDetail, type ShelfKind } from "../media/when";
 
 // One of the Media page's rows as a card on a board (#1202): a list with
@@ -78,6 +78,7 @@ export default function MediaWidget({
           <div
             ref={row}
             tabIndex={overflows ? 0 : undefined}
+            onKeyDown={overflows ? toEnds : undefined}
             role={overflows ? "group" : undefined}
             aria-label={overflows ? title : undefined}
             className="@lg:-mx-6 @lg:overflow-x-auto @lg:overscroll-x-contain @lg:scroll-px-6 @lg:pb-2 @lg:[scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2"
@@ -104,9 +105,11 @@ function Title({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: num
         <Poster src={card.poster} name={card.name} />
       </div>
       <div className="flex min-w-0 flex-col gap-0.5">
-        <h3 title={card.name} className="line-clamp-2 text-sm leading-snug font-semibold [overflow-wrap:anywhere]">
+        {/* No heading, as a feed card's headlines aren't: with the card's
+            own off, a tall card took its name from the first (SizedCell). */}
+        <p title={card.name} className="line-clamp-2 text-sm leading-snug font-semibold [overflow-wrap:anywhere]">
           {card.name}
-        </h3>
+        </p>
         {sub && (
           <p title={sub} className="line-clamp-1 text-xs text-ink-70 [overflow-wrap:anywhere] @lg:line-clamp-2">
             {sub}

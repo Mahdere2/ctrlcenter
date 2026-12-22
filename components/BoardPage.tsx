@@ -273,8 +273,9 @@ export default async function BoardPage({
         // The editor's board menu (#303); only the admin edits.
         boards={editable ? config.boards.map(({ id, name, visibility, theme }) => ({ id, name, visibility, theme })) : []}
         full={editable ? Object.fromEntries(WIDGET_DEFS.map((d) => [d.id, capReached(config.widgets, d.id) ?? undefined])) : undefined}
-        // The Media page's cards aren't offered while it's off (#1202).
-        notOffered={config.mediaCards.mediaAdded === "off" ? MEDIA_CARD_TYPES : undefined}
+        // The Media page's cards aren't offered while it's off (#1202), which
+        // is the editor's to know.
+        notOffered={editable && config.mediaCards.mediaAdded === "off" ? MEDIA_CARD_TYPES : undefined}
         packs={editable ? gallery.map((p) => ({ key: packKey(p), name: p.name })) : []}
       />
       {/* A kiosk has no keyboard to jump between boards with. */}

@@ -14,7 +14,7 @@ here.
 
 ### Added
 
-- **The Media page's rows go on any board as cards** (#1202): Added lately, This week's episodes and Films coming, a list of small posters or a row of large ones. Whoever may open the Media page sees them, and a kiosk's ambient view shows their titles.
+- **The Media page's rows go on any board as cards** (#1202): Added lately, This week's episodes and Films coming, a list of small posters or a row of large ones. Only those who may open the Media page see them; a kiosk shows them while that's everyone.
 
 ### Changed
 

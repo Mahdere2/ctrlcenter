@@ -28,7 +28,9 @@ describe("a card of the Media page's", () => {
     render(<MediaWidget type="mediaAdded" title="Added lately" cards={[film(1, { on: ["Plex", "Jellyfin"] }), film(2)]} />);
     const [first, ...rest] = screen.getAllByRole("listitem");
     expect(rest).toHaveLength(1);
-    expect(within(first).getByRole("heading", { name: "Film 1" })).toBeTruthy();
+    expect(within(first).getByText("Film 1")).toBeTruthy();
+    // Only the card's own title is a heading: a tall card is named by it.
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Added lately"]);
     expect(first.textContent).toContain("Added yesterday");
     expect(first.textContent).toContain("On Plex and Jellyfin");
   });

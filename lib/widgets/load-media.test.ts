@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement } from "react";
 import { FAKE_KEY, startFakeServices } from "../../scripts/fake-services.mjs";
 import { useScratchConfig } from "@/lib/testing/routes";
@@ -35,6 +35,12 @@ const set = async (media: Partial<Settings["media"]>) => {
   settings = (await config.readConfigInternal()).settings;
 };
 beforeEach(() => set({}));
+afterEach(() => vi.unstubAllGlobals());
+// Every source's answers so far, so the next read asks afresh.
+const forget = async () => {
+  (await import("@/lib/media")).forgetMedia();
+  (await import("@/lib/services/plex")).forgetPlexReadings();
+};
 
 const board = async (who: "admin" | "member" | "visitor") =>
   (await loadHomeData({ settings, instances, apps: [], bookmarks: [], groups: [], widgets, isAdmin: who === "admin", who, now: new Date() })).nodes;
@@ -89,22 +95,50 @@ describe("the Media page's cards on a kiosk's ambient view", () => {
   });
 
   it("keep their place while they're read, and say when they can't be", async () => {
-    (globalThis as unknown as Record<string, Map<string, unknown> | undefined>).__ctrlcenterAmbientSources?.clear();
-    const { forgetMedia } = await import("@/lib/media");
-    const { forgetPlexReadings } = await import("@/lib/services/plex");
-    forgetMedia();
-    forgetPlexReadings();
+    await forget();
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     const slow = await ambient(20);
     expect(slow.late).toBe(true);
     expect(slow.panels.every((p) => p.kind === "media" && p.pending === true)).toBe(true);
-    (globalThis as unknown as Record<string, Map<string, unknown> | undefined>).__ctrlcenterAmbientSources?.clear();
-    forgetMedia();
-    forgetPlexReadings();
+    await forget();
     vi.stubGlobal("fetch", () => Promise.reject(new Error("down")));
     const down = await ambient();
-    vi.unstubAllGlobals();
     expect(down.troubles).toEqual(["Can't read what was added lately", "Can't read this week's episodes", "Can't read the films coming"]);
     expect(down.panels.every((p) => p.kind === "media" && p.unread === true)).toBe(true);
+  });
+
+  it("wait each for its own source: one that hangs holds up no other", async () => {
+    await forget();
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string | URL, init?: RequestInit) => (String(url).includes("/radarr") ? new Promise(() => {}) : real(url, init)));
+    const { panels, late, troubles } = await ambient(2_000);
+    expect(late).toBe(true);
+    expect(troubles).toEqual([]);
+    expect(panels.map((p) => (p.kind === "media" ? [p.id, p.items.length > 0, p.pending ?? false] : p.kind))).toEqual([
+      ["added", true, false],
+      ["episodes", true, false],
+      ["films", false, true],
+    ]);
+    // Nor does it hold the board's others: they're drawn, and its own streams.
+    const nodes = await board("visitor");
+    expect(props(nodes.episodes)?.cards?.length).toBeGreaterThan(0);
+    expect(props(nodes.films)?.cards).toBeUndefined();
+  });
+
+  it("say a source is down when all they kept from it is past", async () => {
+    await forget();
+    await ambient();
+    const media = await import("@/lib/media");
+    const { integrations } = await config.readConfigInternal();
+    const feeds = media.mediaFeeds(settings.media, integrations);
+    const kept = { ok: false, cut: 0, readAt: 0, error: "down", posters: new Map() };
+    const old = { id: "1", same: "1", name: "Andor", year: null, detail: "", at: 0, image: null };
+    const page = media.mediaRows(feeds, { sonarr: { ...kept, items: [old] } });
+    expect(page.episodes).toMatchObject({ cards: [], unread: false });
+    const spy = vi.spyOn(media, "readMediaCard").mockResolvedValue(page.episodes);
+    const { panels, troubles } = await ambient();
+    spy.mockRestore();
+    expect(troubles).toContain("Can't read this week's episodes");
+    expect(panels.find((p) => p.id === "episodes")).toMatchObject({ kind: "media", items: [], unread: true });
   });
 });
