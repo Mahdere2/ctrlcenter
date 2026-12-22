@@ -91,7 +91,7 @@ export const WIDGET_DEFS = [
   {
     id: "calendar",
     label: "Calendar",
-    blurb: "Upcoming events from an iCal or CalDAV calendar.",
+    blurb: "Upcoming events from an iCal or CalDAV calendar, with holidays and announcements.",
     span: 24,
     hidden: false,
     titled: true,

@@ -1,52 +1,73 @@
 import { SiteLink } from "./SiteHref";
 import AgendaList from "./AgendaList";
+import CalendarWeek from "./CalendarWeek";
 import { MiniMonth } from "./CalendarMonth";
 import SectionTitle from "./SectionTitle";
-import type { CalendarEvent } from "@/lib/calendar";
+import { RELEASE_WORDS, type CalendarEntry, type CalendarSource } from "@/lib/calendar-page";
 
-// Home-page calendar section. Uses the shared SectionTitle so its heading reads
-// the same as the other dashboard sections (important when half-width). Defaults
-// to the upcoming-events agenda; with view="month" it shows a compact month grid
-// whose card links to /calendar. When the calendar is enabled it renders an empty
-// state (so it stays discoverable) unless `hideWhenEmpty` is set, in which case an
-// empty feed renders nothing; a disabled calendar always renders nothing.
+// A calendar on a board: what's next on it, with what its settings show
+// beside it (#1224). A list where the card is narrow and the next seven days
+// side by side where it's wide; or, with view="month", a compact month that
+// links to /calendar. Its heading is the calendar's own name, when an admin
+// gave it one. With nothing on it says so, unless `hideWhenEmpty` leaves it
+// out; a disabled calendar always renders nothing.
+
 // A calendar whose feed couldn't be read, without its address (#954).
 const UNREADABLE = "This calendar couldn't be read just now.";
 
+// The same of Sonarr's episodes and Radarr's films beside it.
+const missingWords = (sources: readonly CalendarSource[]): string =>
+  sources
+    .filter((s) => s.unread || s.late)
+    .map((s) => `${s.unread ? "Couldn't read" : "Still waiting for"} ${RELEASE_WORDS[s.id] ?? s.label}${s.unread ? " just now" : ""}.`)
+    .join(" ");
+
 export default function CalendarWidget({
-  events,
+  title = "",
+  entries,
+  sources = [],
   now,
   enabled,
   view = "agenda",
+  count = 5,
   hideWhenEmpty = false,
   showTitle = true,
   unreadable = false,
 }: {
-  events: CalendarEvent[];
+  // What the calendar is called, "" when it hasn't been.
+  title?: string;
+  entries: CalendarEntry[];
+  // Where they come from: the calendar, then what's shown beside it. One of
+  // those that couldn't be read, or hasn't answered yet, is said.
+  sources?: CalendarSource[];
   // Its feed couldn't be read (#954): said in place of "No upcoming
   // events", which a quiet week keeps.
   unreadable?: boolean;
   now: number;
   enabled: boolean;
   view?: "agenda" | "month";
+  // How many it lists; the wide card shows seven days whatever it is.
+  count?: number;
   hideWhenEmpty?: boolean;
   // Show the section heading; the layout editor's per-widget label toggle turns
   // it off. Hiding it also drops the "View calendar" action that lives in it.
   showTitle?: boolean;
 }) {
   if (!enabled) return null;
-  if (hideWhenEmpty && events.length === 0) return null;
+  if (hideWhenEmpty && entries.length === 0) return null;
+  const missing = missingWords(sources);
+  const quiet = !unreadable && !missing;
 
   if (view === "month") {
     return (
       <section>
-        {showTitle && <SectionTitle>Calendar</SectionTitle>}
+        {showTitle && <SectionTitle>{title || "Calendar"}</SectionTitle>}
         <SiteLink
           href="/calendar"
           className="glass-card block p-6 transition-colors hover:bg-fg/[0.03]"
         >
-          <MiniMonth events={events} now={now} />
-          {unreadable && <p className="mt-3 text-xs text-ink-60">{UNREADABLE}</p>}
+          <MiniMonth entries={entries} sources={sources} now={now} />
+          {!quiet && <p className="mt-3 text-xs text-ink-60">{[unreadable && UNREADABLE, missing].filter(Boolean).join(" ")}</p>}
         </SiteLink>
       </section>
     );
@@ -60,21 +81,27 @@ export default function CalendarWidget({
             // A finger's 44px on a phone (#819: 16px of 12px text).
             <SiteLink
               href="/calendar"
-              className="inline-flex items-center text-xs text-ink-45 transition-colors hover:text-ink-80 max-md:min-h-11 max-md:text-sm"
+              className="inline-flex shrink-0 items-center text-xs text-ink-45 transition-colors hover:text-ink-80 max-md:min-h-11 max-md:text-sm"
             >
               View calendar
             </SiteLink>
           }
         >
-          Upcoming
+          {title || "Upcoming"}
         </SectionTitle>
       )}
-      <div className="glass-card p-6">
-        {events.length > 0 ? (
-          <AgendaList events={events} now={now} />
-        ) : (
-          <p className="text-sm text-ink-45">{unreadable ? UNREADABLE : "No upcoming events."}</p>
-        )}
+      <div className="glass-card @container p-6">
+        {/* First, so the days under it aren't taken for free ones. */}
+        {unreadable && <p className={`text-sm text-ink-70 ${entries.length > 0 ? "mb-4" : ""}`}>{UNREADABLE}</p>}
+        {/* By the card's own width, so the board editor shows what the board
+            will, whatever width it's dragged to. */}
+        <div className="@2xl:hidden">
+          <AgendaList entries={entries} sources={sources} now={now} count={count} quiet={quiet} />
+        </div>
+        <div className="hidden @2xl:block">
+          <CalendarWeek entries={entries} sources={sources} now={now} quiet={quiet} />
+        </div>
+        {missing && <p className={`text-sm text-ink-60 ${entries.length > 0 ? "mt-4" : unreadable ? "mt-2" : ""}`}>{missing}</p>}
       </div>
     </section>
   );

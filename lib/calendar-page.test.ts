@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { calendarSchema } from "./schema/widgets";
 import {
   addDays,
+  aheadRows,
   canPage,
   clampDay,
   dayBounds,
@@ -18,6 +19,7 @@ import {
   pageDay,
   readCalendarMemory,
   relativeDay,
+  rowWords,
   viewDay,
   viewLabel,
   weekOf,
@@ -237,6 +239,18 @@ describe("a day's entries (#839)", () => {
     expect(entryDays(old, "UTC", FROM, TO, now).at(-1)).toBe("2026-12-17");
     // Read in Auckland, it's already the 18th.
     expect(entryDays(notice, "Pacific/Auckland", FROM, TO, now).at(-1)).toBe("2026-12-18");
+  });
+
+  // Its start is the site's today, which is yesterday or tomorrow elsewhere.
+  it("puts one with no start on the reader's today, in any zone", () => {
+    const notice = entry({ id: "slow", source: "notices", title: "Slow uploads", start: at("2026-12-17T00:00Z"), allDay: true, untilRemoved: true });
+    const evening = at("2026-12-17T20:00Z");
+    const early = at("2026-12-17T03:00Z");
+    expect(entryDays(notice, "Australia/Sydney", FROM, TO, evening)).toEqual(["2026-12-18"]);
+    expect(entryDays(notice, "America/Los_Angeles", FROM, TO, early)).toEqual(["2026-12-16"]);
+    for (const [zone, now] of [["Australia/Sydney", evening], ["America/Los_Angeles", early], ["UTC", early]] as const) {
+      expect(aheadRows([notice], now, zone).map((r) => rowWords(r, now, zone))).toEqual([{ day: "Today", time: "Now" }]);
+    }
   });
 
   it("never counts an announcement on until it's taken down as over, and says it's on from its start", () => {

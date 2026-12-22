@@ -717,23 +717,6 @@ export function dayKeyAt(ms: number, tz: string): string {
   return ymd(ms, validZone(tz) ? tz : "UTC");
 }
 
-// Group events by their ISO day for the viewer's zone; each day's list is sorted
-// by start. Multi-day events are placed on their start day only.
-export function bucketByDay(
-  events: CalendarEvent[],
-  tz: string
-): Map<string, CalendarEvent[]> {
-  const map = new Map<string, CalendarEvent[]>();
-  for (const e of events) {
-    const key = eventDayKey(e, tz);
-    const arr = map.get(key);
-    if (arr) arr.push(e);
-    else map.set(key, [e]);
-  }
-  for (const arr of map.values()) arr.sort((a, b) => a.start - b.start);
-  return map;
-}
-
 // Build a Sunday-first month grid for the month containing `reference` (shifted
 // by `monthOffset` whole months), labelled in `tz`. A date's weekday and a
 // month's length don't depend on the zone, so the grid is computed from plain

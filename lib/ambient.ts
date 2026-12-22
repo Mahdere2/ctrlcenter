@@ -46,7 +46,7 @@ export const AMBIENT_FORMS: Record<WidgetType, { draws: string } | { leavesOut: 
   clock: { draws: "The clock and the date, large." },
   weather: { draws: "The weather beside the clock, and each day's forecast in the week." },
   status: { draws: "Status as a ring beside the clock." },
-  calendar: { draws: "Its events on the week's seven days. Later ones are listed under Coming up." },
+  calendar: { draws: "Its events, and what it's set to show beside them, on the week's seven days. Later ones are listed under Coming up." },
   notes: { draws: "Its words, large, in a panel of their own." },
   feed: { draws: "Its headlines, large, a page at a time." },
   countdown: { draws: "Its dates, under Coming up." },
@@ -270,6 +270,11 @@ export type AmbientPanel =
   | { kind: "note"; id: string; title: string; content: string }
   | { kind: "numbers"; id: string; items: AmbientNumber[] };
 
+// An event of the week's: a calendar's, or an announcement that's on until
+// it's taken down (#1224), which is never over. `detail` is what it is,
+// where its name doesn't say: "S02E03", "digital release", "maintenance".
+export type WeekEvent = CalendarEvent & { untilRemoved?: boolean; detail?: string };
+
 // The view's data, drawn by the server and read by components/Ambient.
 export type AmbientData = {
   // The server's clock, for the first render; the view keeps its own after
@@ -285,7 +290,7 @@ export type AmbientData = {
   // that can be read. `eventsUnsure` when one of several couldn't be, or
   // hasn't answered yet: the week may hold more than is known, so a quiet
   // one isn't said to be.
-  events: CalendarEvent[] | null;
+  events: WeekEvent[] | null;
   eventsUnsure?: boolean;
   // A calendar that has never answered is still being read (#892): the
   // week and Coming up keep their places and say so, where the week used
@@ -336,13 +341,18 @@ const isoInstant = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const endOf = (e: CalendarEvent) => e.end ?? (e.allDay ? e.start + DAY_MS : e.start);
 // Over where it's read: an all-day event lasts until its day ends in `tz`
 // (#849), not 24 hours from midnight UTC.
-const ended = (e: CalendarEvent, now: number, tz: string) => eventOverAt(e, tz) <= now;
+const ended = (e: WeekEvent, now: number, tz: string) => !e.untilRemoved && eventOverAt(e, tz) <= now;
 
 // The days an event is on, first and last: all day or a day long and more,
 // every day it covers; a shorter one the day it starts, or today when it
-// started earlier and is still on (a late film).
-function span(e: CalendarEvent, tz: string, today: string): [string, string] {
+// started earlier and is still on (a late film). An announcement that's on
+// until it's taken down is on today, once it has begun.
+function span(e: WeekEvent, tz: string, today: string): [string, string] {
   const first = eventDayKey(e, tz);
+  if (e.untilRemoved) {
+    const day = e.allDay || first < today ? today : first;
+    return [day, day];
+  }
   if (!e.allDay && endOf(e) - e.start < DAY_MS) {
     const day = first < today ? today : first;
     return [day, day];
@@ -356,6 +366,8 @@ export type AmbientEvent = {
   // "9 AM", "4:30 PM", "until 11 AM" for a short one that began last night;
   // "" for one that takes the day (all day, or a day long and carried over).
   time: string;
+  // What it is, where its name doesn't say (WeekEvent).
+  detail?: string;
 };
 export type AmbientDay = {
   iso: string;
@@ -376,10 +388,10 @@ export type AmbientDay = {
 // The week: the seven days from today, each with its events in order, the
 // ones that take the day first. An event already over is gone. A quiet day
 // is still a day: the view shows its forecast.
-export function ambientWeek(events: readonly CalendarEvent[], now: number, tz: string): AmbientDay[] {
+export function ambientWeek(events: readonly WeekEvent[], now: number, tz: string): AmbientDay[] {
   const today = dayKeyAt(now, tz);
   const last = addDays(today, AMBIENT_DAYS - 1);
-  const byDay = new Map<string, { e: CalendarEvent; carried: boolean }[]>();
+  const byDay = new Map<string, { e: WeekEvent; carried: boolean }[]>();
   for (const e of events) {
     if (ended(e, now, tz)) continue;
     const [from, to] = span(e, tz, today);
@@ -395,8 +407,8 @@ export function ambientWeek(events: readonly CalendarEvent[], now: number, tz: s
     const iso = addDays(today, i);
     // What takes the day: all day, or carried over and a day long or more.
     // A short one carried from last night (a night shift) says when it ends.
-    const whole = (x: { e: CalendarEvent; carried: boolean }) => x.e.allDay || (x.carried && endOf(x.e) - x.e.start >= DAY_MS);
-    const when = (x: { e: CalendarEvent; carried: boolean }) =>
+    const whole = (x: { e: WeekEvent; carried: boolean }) => x.e.allDay || (x.carried && (x.e.untilRemoved === true || endOf(x.e) - x.e.start >= DAY_MS));
+    const when = (x: { e: WeekEvent; carried: boolean }) =>
       whole(x)
         ? ""
         : x.carried
@@ -414,6 +426,7 @@ export function ambientWeek(events: readonly CalendarEvent[], now: number, tz: s
       events: list.slice(0, AMBIENT_DAY_EVENTS).map((x) => ({
         summary: x.e.summary.trim() || "(untitled)",
         time: when(x),
+        ...(x.e.detail ? { detail: x.e.detail } : {}),
       })),
       more: Math.max(0, list.length - AMBIENT_DAY_EVENTS),
     };
@@ -560,6 +573,8 @@ export type ComingUp = {
   days: number;
   // "Thu, Dec 17".
   date: string;
+  // "digital release", say (WeekEvent).
+  detail?: string;
 };
 
 // "Today", "Tomorrow", "In 12 days".
@@ -567,25 +582,33 @@ export const inDays = (days: number): string => (days === 0 ? "Today" : days ===
 
 // What's coming up: the board's countdowns still ahead, and its calendars'
 // events past this week, soonest first. A countdown is a date to count down
-// to, so it's here even inside the week.
+// to, so it's here even inside the week, unless a calendar has it on the
+// week already (#1224); past the week, one they share is here once. Past the
+// most it holds, the countdowns stay: they were put on the board to be
+// counted down to.
 export function ambientComingUp(
-  events: readonly CalendarEvent[] | null,
+  events: readonly WeekEvent[] | null,
   countdowns: readonly AmbientCountdown[],
   now: number,
   tz: string
 ): ComingUp[] {
   const today = dayKeyAt(now, tz);
   const items: ComingUp[] = [];
+  const shown = (label: string, days: number) => (events ?? []).some((e) => e.allDay && e.summary.trim() === label && daysBetween(today, span(e, tz, today)[0]) === days);
   for (const c of countdowns) {
     if (!isCalendarDate(c.date) || !c.label.trim()) continue;
     const days = daysBetween(today, c.date.trim());
+    if (days < AMBIENT_DAYS && shown(c.label.trim(), days)) continue;
     if (days >= 0) items.push({ label: c.label.trim(), days, date: SHORT_DAY.format(isoInstant(c.date.trim())) });
   }
   for (const e of events ?? []) {
+    if (items.length >= AMBIENT_COMING_UP) break;
     if (ended(e, now, tz)) continue;
     const [day] = span(e, tz, today);
     const days = daysBetween(today, day);
-    if (days >= AMBIENT_DAYS) items.push({ label: e.summary.trim() || "(untitled)", days, date: SHORT_DAY.format(isoInstant(day)) });
+    const label = e.summary.trim() || "(untitled)";
+    if (days < AMBIENT_DAYS || items.some((i) => i.days === days && i.label === label)) continue;
+    items.push({ label, days, date: SHORT_DAY.format(isoInstant(day)), ...(e.detail ? { detail: e.detail } : {}) });
   }
   return items.sort((a, b) => a.days - b.days || a.label.localeCompare(b.label)).slice(0, AMBIENT_COMING_UP);
 }

@@ -1,8 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { Hint, NumberRow, SelectField, TextField, ToggleRow } from "../../ui";
 import CalendarTest from "../../CalendarTest";
+import { CALENDAR_EXTRAS, type CalendarExtra } from "@/lib/schema";
 import type { InstanceEditorProps } from "./index";
+
+// What it can show beside its calendar (#1224): what the calendar page has.
+const EXTRAS: Record<CalendarExtra, { label: string; hint: string }> = {
+  holidays: { label: "Public holidays", hint: "Of the country chosen for the calendar page." },
+  notices: { label: "Announcements and maintenance", hint: "While they're on, and ahead of time once they have a date." },
+  countdowns: { label: "Countdowns", hint: "The dates of the countdown cards on boards each person can open." },
+  episodes: { label: "Episodes from Sonarr", hint: "This week's, while the Media page is on and for the people it's for." },
+  movies: { label: "Films from Radarr", hint: "While the Media page is on, and for the people it's for." },
+};
 
 // A Calendar widget's fields in its editor (Admin → Boards & widgets) (#285, #297).
 export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"calendar">) {
@@ -15,12 +26,12 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
         onChange={(e) => onChange({ url: e.target.value })}
       />
       <TextField
-        label="Name on the calendar page (optional)"
+        label="Name (optional)"
         placeholder="Family"
         maxLength={40}
         value={w.name ?? ""}
         onChange={(e) => onChange({ name: e.target.value })}
-        hint="What its chip and its events' details call it there. Up to 40 characters. Left blank, the feed's own name."
+        hint="The card's heading, and its name on the calendar page. Up to 40 characters. Left blank, the card says Upcoming and the page uses the feed's own name."
       />
       <div className="grid grid-cols-2 gap-3">
         <TextField
@@ -41,7 +52,7 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
         label="Home widget view"
         value={w.homeView}
         onChange={(e) => onChange({ homeView: e.target.value as "agenda" | "month" })}
-        hint="Agenda lists upcoming events; Month shows a mini calendar that links through. The calendar page has its own views."
+        hint="Agenda lists upcoming events, or shows the next seven days where the card is wide; Month shows a mini calendar that links through. The calendar page has its own views."
       >
         <option value="agenda">Agenda</option>
         <option value="month">Month</option>
@@ -53,14 +64,35 @@ export default function CalendarSettings({ w, onChange }: InstanceEditorProps<"c
           max={20}
           value={w.count}
           onChange={(count) => onChange({ count })}
+          hint="In the list, which a wide card is too on a phone. Wide, it shows seven days, four things to each, whatever you choose here."
         />
       )}
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 text-sm text-ink-70">Shown beside its events</legend>
+        {CALENDAR_EXTRAS.map((k) => (
+          <ToggleRow
+            key={k}
+            label={EXTRAS[k].label}
+            hint={EXTRAS[k].hint}
+            checked={w.sources.includes(k)}
+            onChange={(on) => onChange({ sources: CALENDAR_EXTRAS.filter((s) => (s === k ? on : w.sources.includes(s))) })}
+          />
+        ))}
+        <Hint>
+          The holidays&apos; country and the Media page are set on{" "}
+          <Link href="/admin/general#settings-card-calendar-page" className="underline underline-offset-2 hover:text-ink-80">
+            General
+          </Link>
+          . With several calendars on a board, each of these is listed once, on the first card with room for it.
+        </Hint>
+      </fieldset>
       <ToggleRow
         label="Hide when no upcoming events"
         hint={
           <>
-            Drop the home-page card when the agenda is empty. The calendar
-            page is unaffected.
+            Drop the home-page card while its calendar has none and
+            there&apos;s nothing beside them this week. The calendar page is
+            unaffected.
           </>
         }
         checked={w.hideWhenEmpty}

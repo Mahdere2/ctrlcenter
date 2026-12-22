@@ -15,7 +15,9 @@ export function instanceLabels(instances: readonly WidgetInstance[], integration
   const base = instances.map((w) => {
     const title = "title" in w && typeof w.title === "string" ? w.title.trim() : "";
     const shows = w.type === "integration" && w.integration ? integrations?.[w.integration] : undefined;
-    return title || shows || WIDGET_LABELS[w.type];
+    // A calendar goes by the name its card is headed with (#1224).
+    const name = w.type === "calendar" ? (w.name?.trim() ?? "") : "";
+    return title || name || shows || WIDGET_LABELS[w.type];
   });
   const taken = new Set(base);
   const used = new Set<string>();

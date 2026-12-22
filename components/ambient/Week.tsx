@@ -278,7 +278,7 @@ export default function Week({
   const reading = what !== null;
   const counts = days.map((d) => d.events.length);
   // Fitted anew for other events, or other names: what's long isn't the same.
-  const names = days.map((d) => d.events.map((e) => e.summary).join("\n")).join("\n\n");
+  const names = days.map((d) => d.events.map((e) => `${e.summary} ${e.detail ?? ""}`).join("\n")).join("\n\n");
   const fit = useFit(list, `${large}|${held}|${fill}|${current ? 1 : 0}|${days.map((d) => `${d.iso}:${d.events.length}:${forecast.has(d.iso) ? 1 : 0}`).join()}|${names}`, counts, large);
   // Each day's events a page at a time, as many to a page as to any other.
   const pages = days.map((day, i) => evenPages(day.events.length, fit.days[i]?.listed ?? AMBIENT_DAY_LISTED));
@@ -432,6 +432,7 @@ export default function Week({
                               className={`min-w-0 [overflow-wrap:anywhere] text-ink-90 ${fit.long?.includes(`${i}:${from + n}`) ? "wall-wide:hyphens-auto" : "wall-wide:[overflow-wrap:normal]"} ${NAME_LINES[Math.min(lines, 3)]} ${lines === 1 ? "wall-wide:truncate" : ""}`}
                             >
                               {e.summary}
+                              {e.detail && <span className="text-ink-60">, {e.detail}</span>}
                             </span>
                           </li>
                         ))}

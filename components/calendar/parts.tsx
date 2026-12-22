@@ -6,6 +6,9 @@ import { zoneTag } from "@/lib/datetime";
 import { MOON_PHASES } from "@/lib/moon";
 import { temperatureIn, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import MoonGlyph from "./MoonGlyph";
+import { SourceDot, sourceColor } from "./SourceDot";
+
+export { SourceDot, sourceColor };
 
 // What every part of the calendar page (#839) reads: the page's data, the
 // reader's zone, today and units, the entries on show by their days, and
@@ -35,19 +38,12 @@ export function useCalendar(): CalendarShared {
 // " among the calendars shown", where a chip hides some.
 export const shownOnly = (hiding: boolean) => (hiding ? " among the calendars shown" : "");
 
-export const sourceColor = (source: CalendarSource | undefined) => `var(--cal-${source?.color ?? 1})`;
-
 // Give the focus to the first element matching `selector` that's on screen
 // (until the page knows its screen it lays out a phone's views and a wider
 // screen's), else the first at all.
 export function focusFirst(selector: string, within: ParentNode = document): void {
   const all = [...within.querySelectorAll<HTMLElement>(selector)];
   (all.find((el) => el.getClientRects().length > 0) ?? all[0])?.focus();
-}
-
-// A source's colour as a mark: a dot beside a title, a swatch on its chip.
-export function SourceDot({ source, className = "h-2 w-2" }: { source: CalendarSource | undefined; className?: string }) {
-  return <span aria-hidden className={`inline-block shrink-0 rounded-full ${className}`} style={{ background: sourceColor(source) }} />;
 }
 
 // A temperature in the reader's units, from the site's.

@@ -18,6 +18,7 @@ here.
 
 ### Changed
 
+- **A calendar card shows more of what's coming** (#1224): public holidays, announcements and maintenance, and countdowns, episodes and films if you choose, on a kiosk's week too. A wide card is the next seven days, and a named calendar heads its card.
 - **The calendar page fits the screen it's on** (#1150): a phone no longer lists today twice and its week starts from today, a tablet on its side shows seven days across, the arrow keys go on into the next month, and links in notes can be pressed.
 - **The Reading page is worth opening** (#1147): across the screen, it says what's new since you last looked, leads with the day's stories, then the rest by day, with times. Each feed has a chip; feed cards link to it, and can stay off it or keep their pictures off.
 
@@ -38,6 +39,7 @@ here.
 - **A feed cut short before its first story says it can't be read**, not that it's empty, on its card and the Reading page (#1145).
 - **Add widget says when a site has all the RSS feed or API cards it can**, instead of offering one and then refusing it (#1241).
 - **Filter chips are easier to press on a tablet**: they're as tall under a finger there as on a phone (#1241).
+- **A calendar's month on a board marks today** when something's on, and keeps its rows close on a wide card (#1224).
 
 ## [3.8.0] - 2026-12-20
 

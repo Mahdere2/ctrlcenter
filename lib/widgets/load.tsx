@@ -11,12 +11,14 @@
 // answered within BOARD_WAIT_MS doesn't hold the board (#955, #1171): the page is drawn with
 // its card saying it's loading, and the card streams in when the source
 // answers.
-import { Suspense, type ReactNode } from "react";
+import { Suspense, type CSSProperties, type ReactNode } from "react";
 import CalendarWidget from "@/components/CalendarWidget";
 import FeedWidget from "@/components/widgets/FeedWidget";
 import MediaWidget, { MediaWidgetOff } from "@/components/widgets/MediaWidget";
 import SectionTitle from "@/components/SectionTitle";
 import { asCalendar, readCalendar, readCalendarRange } from "../calendar-fetch";
+import { FEED_COLORS, LATER_LISTED, aheadRows, entryOver, eventEntries, listPicks, weekPicks, type CalendarEntry, type CalendarSource } from "../calendar-page";
+import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds } from "../feed";
 import { fetchWeather } from "../weather";
 import { collectSystemStats, type SystemStats } from "../system-stats";
@@ -43,6 +45,8 @@ import type { HomeData } from "./data";
 import { instanceLabels } from "./labels";
 import { publicInstance } from "./public";
 import { within } from "../within";
+import { isValidTimeZone } from "../datetime";
+import type { Viewing } from "../visibility";
 
 const DAY = 86_400_000;
 
@@ -63,6 +67,9 @@ type LoadContext = {
   // Who's looking, for an integration tile set to signed-in people
   // (#1165); without it, the admin or a visitor.
   who?: Who;
+  // The account looking, for what goes by the boards it can open (a
+  // calendar's countdowns, #1224); without it, nobody's.
+  viewer?: Viewing | null;
   now: Date;
 };
 
@@ -85,14 +92,16 @@ async function Arrives<T>({ read, children }: { read: Promise<T>; children: (val
 // Its place meanwhile: the card's heading, as the board will show it, and
 // a line saying it's coming, about as tall as the card will be: the board
 // packs its cards by their heights, and a short one moved the cards around
-// it when the real one came. Not role="status": every card on a slow board
-// would speak at once.
-function Pending({ title, showTitle, height }: { title: string; showTitle: boolean; height: string }) {
+// it when the real one came. `wide` where it's another height with room to
+// spread. Not role="status": every card on a slow board would speak at once.
+function Pending({ title, showTitle, height, wide = height }: { title: string; showTitle: boolean; height: string; wide?: string }) {
   return (
     <section aria-busy="true">
       {showTitle && <SectionTitle>{title}</SectionTitle>}
-      <div className="glass-card p-6" style={{ minHeight: height }}>
-        <p className="text-sm text-ink-50">Loading…</p>
+      <div className="glass-card @container p-6">
+        <div className="min-h-[calc(var(--narrow)-3rem)] @2xl:min-h-[calc(var(--wide)-3rem)]" style={{ "--narrow": height, "--wide": wide } as CSSProperties}>
+          <p className="text-sm text-ink-50">Loading…</p>
+        </div>
       </div>
     </section>
   );
@@ -114,68 +123,126 @@ function shownOf<T extends WidgetInstance["type"]>(
   return ctx.instances.filter((i): i is InstanceOf<T> => i.type === type && visible.has(i.id));
 }
 
+// The most of a calendar's coming events its card is made from, and the
+// source they're from: the first colour, as the calendar page's first is.
+const CARD_EVENTS = 150;
+const CARD_SOURCE: CalendarSource = { id: "calendar", kind: "feed", label: "Calendar", color: FEED_COLORS[0] };
+// What a card is sent: the next seven days whole, a day more for a reader's
+// zone, and past them as many as it lists, whatever else is coming: its own
+// aren't cut short by a month of films.
+function cardEntries(entries: CalendarEntry[], now: number, count: number): CalendarEntry[] {
+  const soon = entries.filter((e) => e.start < now + 8 * DAY);
+  const after = entries.slice(soon.length);
+  const own = after.filter((e) => e.source === CARD_SOURCE.id).slice(0, Math.max(count, LATER_LISTED));
+  return [...soon.slice(0, CARD_EVENTS), ...after.filter((e) => e.source !== CARD_SOURCE.id || own.includes(e)).slice(0, CARD_EVENTS)];
+}
+
+// What a card has room for, as it's drawn from two thirds of the board's
+// width or under it, in the site's zone: so what it shows beside its own
+// events isn't on the next calendar's card as well.
+const WIDE_SPAN = 16;
+function cardShows(entries: CalendarEntry[], sources: CalendarSource[], now: number, zone: string, count: number, span: number): CalendarEntry[] {
+  if (span < WIDE_SPAN) return listPicks(aheadRows(entries, now, zone), count).rows.map((r) => r.entry);
+  const { days, later } = weekPicks(entries, sources, now, zone);
+  return [...days.flatMap((d) => d.picks), ...later.map((r) => r.entry)];
+}
+
 const LOADERS: Loader[] = [
   // The month view needs every event across the current month grid (a range),
-  // the agenda the next N upcoming. A ~40-day window either side of now covers
+  // the agenda the next upcoming. A ~40-day window either side of now covers
   // the current month plus its leading/trailing neighbour days in any zone.
   // One fetch per calendar widget; the credentials come from the server-only
   // accessor, since the public config has them redacted.
   async (ctx) => {
     const t = ctx.now.getTime();
+    const zone = isValidTimeZone(ctx.settings.timezone) ? ctx.settings.timezone : "UTC";
     const nodes: Record<string, ReactNode> = {};
-    await Promise.all(
-      shownOf(ctx, "calendar")
-        .filter((cal) => cal.url.trim() !== "")
-        .map(async (cal) => {
-          const read = (async () => {
-            const auth = await getCalendarAuth(cal.id);
-            // null: the calendar couldn't be read, which the card says (#954).
-            return asCalendar(cal.id, () =>
-              cal.homeView === "month"
-                ? readCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth)
-                : readCalendar(cal.url, cal.count, auth)
-            );
-          })().catch(() => null);
-          const card = (events: Awaited<typeof read>, showTitle?: boolean) => (
-            <CalendarWidget
-              events={events ?? []}
-              unreadable={events === null}
-              now={t}
-              enabled
-              view={cal.homeView}
-              hideWhenEmpty={cal.hideWhenEmpty}
-              {...(showTitle === undefined ? {} : { showTitle })}
-            />
-          );
-          const answer = await within(read, BOARD_WAIT_MS);
-          if (answer.late) {
-            // One set to hide when empty stays hidden while it's slow: it
-            // may have nothing to show (#955).
-            if (cal.hideWhenEmpty) return;
-            const showTitle = showsTitle(ctx, cal.id);
-            nodes[cal.id] = (
-              <Suspense
-                fallback={
-                  // Its heading as CalendarWidget's, and its height: an
-                  // agenda's rows, or a month.
-                  <Pending
-                    title={cal.homeView === "month" ? "Calendar" : "Upcoming"}
-                    showTitle={showTitle}
-                    height={cal.homeView === "month" ? "19rem" : `${3 + cal.count * 3.4}rem`}
-                  />
-                }
-              >
-                <Arrives read={read}>{(events) => card(events, showTitle)}</Arrives>
-              </Suspense>
-            );
-            return;
-          }
-          // Rendered only when the widget will actually show (CalendarWidget's
-          // own guards), so its layout cell isn't left empty when it won't.
-          if (cal.hideWhenEmpty && (answer.value ?? []).length === 0) return;
-          nodes[cal.id] = card(answer.value);
-        })
+    const place = (id: string) => ctx.widgets.findIndex((w) => w.id === id);
+    const calendars = shownOf(ctx, "calendar")
+      .filter((cal) => cal.url.trim() !== "")
+      .sort((a, b) => place(a.id) - place(b.id));
+    const answers = await Promise.all(
+      calendars.map(async (cal) => {
+        const month = cal.homeView === "month";
+        const own = (async () => {
+          const auth = await getCalendarAuth(cal.id);
+          // null: the calendar couldn't be read, which the card says (#954).
+          return asCalendar(cal.id, () => (month ? readCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth) : readCalendar(cal.url, CARD_EVENTS, auth)));
+        })().catch(() => null);
+        // What it shows beside the calendar's own (#1224), to the people
+        // the calendar page shows it to. Its slow ones are left for the
+        // next drawing, which says so: they don't hold the calendar.
+        const beside = readCalendarExtras(cal.sources, ctx.viewer ?? null, t, { waitMs: BOARD_WAIT_MS * 0.8, ...(month ? { backDays: 40, aheadDays: 40 } : {}) }).catch(() => ({
+          sources: [],
+          entries: [],
+        }));
+        const read = Promise.all([own, beside]);
+        return { read, answer: await within(read, BOARD_WAIT_MS) };
+      })
     );
+    // In the board's order: each thing beside a calendar's own is listed once
+    // on it, on the first card with room, so Christmas isn't there three times
+    // over for three people's calendars, nor on none of them behind a busy
+    // one. A month only marks days, so it has them all.
+    const listed = new Set<string>();
+    const keyOf = (e: CalendarEntry) => `${e.source}|${e.start}|${e.title}|${e.detail ?? ""}`;
+    calendars.forEach((cal, i) => {
+      const { read, answer } = answers[i];
+      const month = cal.homeView === "month";
+      const title = cal.name?.trim() ?? "";
+      const made = ([events, extras]: Awaited<typeof read>) => {
+        const beside = month ? extras.entries : extras.entries.filter((e) => !listed.has(keyOf(e)));
+        const all = [...eventEntries(events ?? [], CARD_SOURCE.id), ...beside].sort((a, b) => a.start - b.start);
+        return { unreadable: events === null, sources: [CARD_SOURCE, ...extras.sources], entries: month ? all : cardEntries(all, t, cal.count) };
+      };
+      const card = (value: ReturnType<typeof made>, showTitle?: boolean) => (
+        <CalendarWidget
+          {...value}
+          title={title}
+          now={t}
+          enabled
+          view={cal.homeView}
+          count={cal.count}
+          hideWhenEmpty={cal.hideWhenEmpty}
+          {...(showTitle === undefined ? {} : { showTitle })}
+        />
+      );
+      if (answer.late) {
+        // One set to hide when empty stays hidden while it's slow: it
+        // may have nothing to show (#955).
+        if (cal.hideWhenEmpty) return;
+        const showTitle = showsTitle(ctx, cal.id);
+        nodes[cal.id] = (
+          <Suspense
+            fallback={
+              // Its heading as CalendarWidget's, and its height: an
+              // agenda's rows, a week side by side, or a month.
+              <Pending
+                title={title || (month ? "Calendar" : "Upcoming")}
+                showTitle={showTitle}
+                height={month ? "19rem" : `${3 + cal.count * 3.4}rem`}
+                wide={month ? undefined : "14rem"}
+              />
+            }
+          >
+            <Arrives read={read}>{(value) => card(made(value), showTitle)}</Arrives>
+          </Suspense>
+        );
+        return;
+      }
+      const value = made(answer.value);
+      // Rendered only when the widget will actually show (CalendarWidget's
+      // own guards), so its layout cell isn't left empty when it won't.
+      // What's beside its own counts within the week, and not once it's
+      // over: a holiday a month off, or a month ago in a month's view,
+      // would never let it hide.
+      const counts = (e: CalendarEntry) => e.source === CARD_SOURCE.id || (e.start < t + 7 * DAY && !entryOver(e, t, zone));
+      if (cal.hideWhenEmpty && !value.entries.some(counts)) return;
+      nodes[cal.id] = card(value);
+      const row = ctx.widgets[place(cal.id)];
+      if (month || row.hidden) return;
+      for (const e of cardShows(value.entries, value.sources, t, zone, cal.count, row.span)) if (e.source !== CARD_SOURCE.id) listed.add(keyOf(e));
+    });
     return { nodes };
   },
 

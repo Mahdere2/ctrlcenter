@@ -216,6 +216,72 @@ describe("loadAmbient", () => {
     expect(alone.eventsUnsure).toBeUndefined();
   });
 
+  // Its try-out: three at once were one, and the count said none was missing.
+  it("has a show's episodes that air together as one, saying how many", async () => {
+    const config = await import("@/lib/config");
+    const before = await config.readConfigInternal();
+    await config.replaceIntegrations([integrationSchema.parse({ id: "tv", type: "sonarr", url: "http://sonarr.together.test:8989", apiKey: "k" })]);
+    await config.updateSettings({ media: { enabled: true, who: "everyone", integrations: ["tv"] } });
+    const episode = (n: number, airDateUtc: string, title = "Shōgun") => ({ airDateUtc, seasonNumber: 1, episodeNumber: n, title: `Part ${n}`, series: { title } });
+    const airing = [episode(5, "2099-01-02T09:30:00Z"), episode(6, "2099-01-02T09:30:00Z"), episode(7, "2099-01-02T09:30:00Z"), episode(1, "2099-01-02T09:30:00Z", "Andor")];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => (String(input).startsWith(HOME_URL) ? new Response(ics()) : new Response(JSON.stringify(airing)))));
+    try {
+      const data = await load([row("home-cal", "calendar")], { instances: [{ ...home, url: `${HOME_URL}?together`, sources: ["episodes"] }] });
+      expect(data.events?.map((e) => [e.summary, e.detail]).sort()).toEqual([["Andor", "S01E01"], ["Shōgun", "3 episodes"]]);
+    } finally {
+      await config.replaceIntegrations(before.integrations);
+      await config.updateSettings({ media: before.settings.media });
+    }
+  });
+
+  // #1224: with Sonarr down, the week may hold more than is known.
+  it("doesn't call a quiet week quiet while what a calendar shows beside its own can't be read", async () => {
+    const config = await import("@/lib/config");
+    const before = await config.readConfigInternal();
+    await config.replaceIntegrations([integrationSchema.parse({ id: "tv", type: "sonarr", url: "http://sonarr.week.test:8989", apiKey: "k" })]);
+    await config.updateSettings({ media: { enabled: true, who: "everyone", integrations: ["tv"] } });
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => (String(input).startsWith(HOME_URL) ? new Response(ics()) : new Response("", { status: 500 }))));
+    try {
+      const data = await load([row("home-cal", "calendar")], { instances: [{ ...home, url: `${HOME_URL}?quiet`, sources: ["episodes"] }] });
+      expect(data).toMatchObject({ events: [], eventsUnsure: true, troubles: ["Can't read the episodes coming"] });
+    } finally {
+      await config.replaceIntegrations(before.integrations);
+      await config.updateSettings({ media: before.settings.media });
+    }
+  });
+
+  // #1224: the calendar page's announcements, for a visitor, on the week.
+  it("has what a calendar shows beside its own on the week, and none for one that shows nothing", async () => {
+    stubSources();
+    const config = await import("@/lib/config");
+    const announce = (over: object) => ({ id: "a", title: "", body: "", kind: "maintenance" as const, startsAt: "", endsAt: "", apps: [], ...over });
+    await config.updateSettings({
+      statusAnnouncements: [
+        announce({ id: "swap", title: "Router swap", startsAt: "2099-01-01T09:00:00Z", endsAt: "2099-01-01T10:00:00Z" }),
+        announce({ id: "slow", title: "Slow uploads", kind: "incident", startsAt: "2098-12-01T09:00:00Z" }),
+      ],
+    });
+    try {
+      const data = await load([row("home-cal", "calendar")]);
+      expect(data.events).toEqual([
+        // On until it's taken down, so on today wherever the tablet is.
+        { summary: "Slow uploads", start: Date.parse("2098-12-01T09:00:00Z"), allDay: false, untilRemoved: true, detail: "incident" },
+        { summary: "Router swap", start: Date.parse("2099-01-01T09:00:00Z"), allDay: false, end: Date.parse("2099-01-01T10:00:00Z"), detail: "maintenance" },
+        { summary: "Dinner", start: Date.parse("2099-01-01T18:00:00Z"), allDay: false },
+        { summary: "Shared", start: Date.parse("2099-01-02T18:00:00Z"), allDay: false },
+      ]);
+      const own = await load([row("home-cal", "calendar")], { instances: [{ ...home, sources: [] }] });
+      expect(own.events?.map((e) => e.summary)).toEqual(["Dinner", "Shared"]);
+      // Beside a calendar that can't be read, they're still shown, and the
+      // week isn't called quiet.
+      const alone = await load([row("down-cal", "calendar")]);
+      expect(alone.events?.map((e) => e.summary)).toEqual(["Slow uploads", "Router swap"]);
+      expect(alone).toMatchObject({ eventsUnsure: true, troubles: ["Can't read the calendar"] });
+    } finally {
+      await config.updateSettings({ statusAnnouncements: [] });
+    }
+  });
+
   it("brings each feed's headlines, and says when one can't be read", async () => {
     stubSources();
     const data = await load([row("dead", "feed"), row("news", "feed"), row("notes", "notes")]);

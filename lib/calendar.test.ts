@@ -12,7 +12,6 @@ import {
   eventWhen,
   buildMonthGrid,
   eventDayKey,
-  bucketByDay,
   MAX_INTERVAL,
   type CalendarEvent,
 } from "./calendar";
@@ -984,7 +983,7 @@ describe("buildMonthGrid", () => {
   });
 });
 
-describe("eventDayKey / bucketByDay", () => {
+describe("eventDayKey", () => {
   it("anchors all-day events in UTC and timed events in the zone", () => {
     const allDay: CalendarEvent = {
       summary: "Trip",
@@ -999,17 +998,6 @@ describe("eventDayKey / bucketByDay", () => {
     };
     expect(eventDayKey(timed, "UTC")).toBe("2026-07-01");
     expect(eventDayKey(timed, "America/Los_Angeles")).toBe("2026-06-30");
-  });
-
-  it("groups by day and sorts each day's events by start", () => {
-    const events: CalendarEvent[] = [
-      { summary: "B", start: Date.UTC(2026, 6, 1, 15, 0), allDay: false },
-      { summary: "A", start: Date.UTC(2026, 6, 1, 9, 0), allDay: false },
-      { summary: "C", start: Date.UTC(2026, 6, 2, 9, 0), allDay: false },
-    ];
-    const map = bucketByDay(events, "UTC");
-    expect(map.get("2026-07-01")?.map((e) => e.summary)).toEqual(["A", "B"]);
-    expect(map.get("2026-07-02")?.map((e) => e.summary)).toEqual(["C"]);
   });
 });
 

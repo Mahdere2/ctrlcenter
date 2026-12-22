@@ -29,7 +29,7 @@ import { canSeeMedia } from "./media-access";
 import { mediaFeeds } from "./media";
 import { moonOn, nextMoonPhase } from "./moon";
 import { activeCalendars, activeCountdowns } from "./nav";
-import { boardName } from "./schema";
+import { boardName, type CalendarExtra } from "./schema";
 import { weatherPlace } from "./schema/widgets";
 import { getArrReleases, type ArrRelease } from "./services/arr-releases";
 import { resolveIntegration } from "./services/resolve";
@@ -37,7 +37,7 @@ import { sunTimes } from "./solar";
 import { announcementState, STATUS_ANNOUNCEMENT_KIND_META } from "./status-announcements";
 import { fetchForecast } from "./weather";
 import { log, errorReason } from "./log";
-import { boardOpeners } from "./visibility";
+import { boardOpeners, type Viewing } from "./visibility";
 import {
   FEED_COLORS,
   SOURCE_COLORS,
@@ -138,6 +138,128 @@ async function readReleases(site: SiteConfig, now: number, waitMs: number): Prom
   return { episodes: of("sonarr"), movies: of("radarr") };
 }
 
+// An entry before it's given its id and its source.
+type EntryRow = Omit<CalendarEntry, "id" | "source">;
+
+// The sources CtrlCenter has itself, as their chips name them.
+const BUILT_IN_LABELS = { holidays: "Holidays", notices: "Announcements", countdowns: "Countdowns", episodes: "Episodes", movies: "Movies" };
+const builtIn = (kind: CalendarExtra): CalendarSource => ({ id: kind, kind, label: BUILT_IN_LABELS[kind], color: SOURCE_COLORS[kind] });
+
+// The site's country's public holidays.
+function holidayRows(settings: SiteConfig["settings"], from: string, to: string): EntryRow[] {
+  const country = settings.calendarPage.holidays;
+  return holidaysBetween(country, from, to).map((h) => ({ title: h.name, start: utc(h.date), allDay: true, detail: `Public holiday, ${holidayCountryName(country)}` }));
+}
+
+// Announcements and maintenance, by their windows. One with no start that's
+// up now is on today, the reader's, as it's on every page's banner or the status page
+// until it's taken down. One with a start and no end (or an end before
+// it) is on from its start until it's taken down, as the status page has
+// it, unless that page counts it over: a maintenance window holding apps
+// whose end is broken (lib/status-announcements.ts).
+function noticeRows(settings: SiteConfig["settings"], now: number, today: string, inRange: (start: number, end?: number) => boolean, toMs: number): EntryRow[] {
+  const notices: EntryRow[] = [];
+  for (const a of settings.statusAnnouncements) {
+    const start = Date.parse(a.startsAt);
+    const parsedEnd = Date.parse(a.endsAt);
+    const kind = STATUS_ANNOUNCEMENT_KIND_META[a.kind].label;
+    const text = { title: a.title.trim() || kind, detail: kind, ...(a.body.trim() ? { notes: cut(a.body.trim(), MAX_NOTE), markdown: true } : {}) };
+    if (Number.isFinite(start)) {
+      const end = Number.isFinite(parsedEnd) && parsedEnd > start ? parsedEnd : undefined;
+      const untilRemoved = end === undefined && announcementState(a, now) !== "expired";
+      // One on until it's taken down is on today, however long ago it began.
+      if (untilRemoved ? start <= toMs : inRange(start, end)) notices.push({ ...text, start, ...(end === undefined ? {} : { end }), allDay: false, ...(untilRemoved ? { untilRemoved } : {}) });
+    } else if (announcementState(a, now) === "active") {
+      notices.push({ ...text, start: utc(today), allDay: true, untilRemoved: true });
+    }
+  }
+  return notices;
+}
+
+// The countdowns on the boards this viewer can open, on their dates. The
+// same date on two cards is one date.
+function countdownRows(site: SiteConfig, viewer: Viewing | null, from: string, to: string): EntryRow[] {
+  const seen = new Set<string>();
+  return activeCountdowns(site, viewer)
+    .flatMap((w) => w.items)
+    .filter((item) => isCalendarDate(item.date) && item.date >= from && item.date <= to)
+    .map((item) => ({ title: item.label.trim() || "Countdown", start: utc(item.date), allDay: true }))
+    .filter((e) => !seen.has(`${e.title}|${e.start}`) && seen.add(`${e.title}|${e.start}`));
+}
+
+// How far ahead a calendar's card and a kiosk's week look for what's beside
+// the calendar's own events: past a month, a quiet calendar was a list of
+// far-off holidays.
+export const EXTRAS_AHEAD_DAYS = 30;
+// Episodes come by the week: further off, a busy Sonarr's would be most of a
+// kiosk's Coming up.
+const EPISODES_AHEAD_DAYS = 7;
+
+// A film that comes out two ways on a day, once: "In cinemas, digital
+// release".
+function onceADay(rows: readonly ArrRelease[]): ArrRelease[] {
+  const byDay = new Map<string, ArrRelease>();
+  for (const r of rows) {
+    const key = `${r.title}|${r.at}`;
+    const had = byDay.get(key);
+    byDay.set(key, had ? { ...had, detail: [had.detail, r.detail.toLowerCase()].filter(Boolean).join(", ") } : r);
+  }
+  return [...byDay.values()];
+}
+
+// What the page shows beside its calendars, for a calendar's card on a
+// board and a kiosk's week (#1224): the kinds the card is set to, from
+// today on, each to the people the page shows it to and nobody else.
+// Without an announcement's words, which the page's details have.
+export async function readCalendarExtras(
+  kinds: readonly CalendarExtra[],
+  viewer: Viewing | null,
+  now: number,
+  // `backDays` and `aheadDays`: from how long before today and to how long
+  // after, for a month that shows all its days. A day before at the least: a
+  // reader's zone can be behind the site's.
+  opts: { waitMs?: number; backDays?: number; aheadDays?: number } = {}
+): Promise<{ sources: CalendarSource[]; entries: CalendarEntry[] }> {
+  const sources: CalendarSource[] = [];
+  const entries: CalendarEntry[] = [];
+  if (kinds.length === 0) return { sources, entries };
+  const site = await getSiteConfig();
+  const { settings } = site;
+  const today = dayKeyAt(now, isValidTimeZone(settings.timezone) ? settings.timezone : "UTC");
+  const from = addDays(today, -(opts.backDays ?? 1));
+  const to = addDays(today, opts.aheadDays ?? EXTRAS_AHEAD_DAYS);
+  const [fromMs, toMs] = [utc(from), utc(to) + DAY_MS];
+  const inRange = (start: number, end?: number) => (end ?? start) >= fromMs && start <= toMs;
+  const add = (source: CalendarSource, rows: EntryRow[]) => {
+    if (rows.length === 0 && !source.unread && !source.late) return;
+    sources.push(source);
+    rows.forEach((row, i) => {
+      const entry: CalendarEntry = { id: `${source.id}${i}`, source: source.id, ...row };
+      delete entry.notes;
+      delete entry.markdown;
+      entries.push(entry);
+    });
+  };
+  if (kinds.includes("holidays")) add(builtIn("holidays"), holidayRows(settings, from, to));
+  if (kinds.includes("notices")) add(builtIn("notices"), noticeRows(settings, now, today, inRange, toMs));
+  // Said in words there, where the page has its chip.
+  if (kinds.includes("countdowns")) add(builtIn("countdowns"), countdownRows(site, viewer, from, to).map((row) => ({ ...row, detail: "Countdown" })));
+  const arrs = (["episodes", "movies"] as const).filter((k) => kinds.includes(k));
+  if (arrs.length > 0 && canSeeMedia(settings.media, viewer)) {
+    const releases = await readReleases(site, now, opts.waitMs ?? READ_WAIT_MS);
+    for (const kind of arrs) {
+      const read = releases[kind];
+      if (!read) continue;
+      const until = kind === "episodes" && opts.aheadDays === undefined ? utc(addDays(today, EPISODES_AHEAD_DAYS + 1)) : toMs;
+      add(
+        { ...builtIn(kind), ...(read.unread ? { unread: true } : read.late ? { late: true } : {}) },
+        (kind === "movies" ? onceADay(read.rows) : read.rows).filter((r) => inRange(r.at) && r.at <= until).map((r) => ({ title: r.title, start: r.at, allDay: r.allDay, ...(r.detail ? { detail: r.detail } : {}) }))
+      );
+    }
+  }
+  return { sources, entries };
+}
+
 export async function loadCalendarPage(
   pub: Pick<PublicConfig, "viewer">,
   now: number,
@@ -195,14 +317,10 @@ export async function loadCalendarPage(
 
   // Public holidays, first: a day's name leads what's on it.
   const country = settings.calendarPage.holidays;
-  const holidays = holidaysBetween(country, from, to);
+  const holidays = holidayRows(settings, from, to);
   if (holidays.length > 0) {
-    sources.push({ id: "holidays", kind: "holidays", label: "Holidays", color: SOURCE_COLORS.holidays });
-    add(
-      "holidays",
-      "h",
-      holidays.map((h) => ({ title: h.name, start: utc(h.date), allDay: true, detail: `Public holiday, ${holidayCountryName(country)}` }))
-    );
+    sources.push(builtIn("holidays"));
+    add("holidays", "h", holidays);
   }
 
   // The calendars. One names itself in its settings, or by what its feed
@@ -238,47 +356,17 @@ export async function loadCalendarPage(
     );
   });
 
-  // Announcements and maintenance, by their windows. One with no start that's
-  // up now is on today, as it's on every page's banner or the status page
-  // until it's taken down. One with a start and no end (or an end before
-  // it) is on from its start until it's taken down, as the status page has
-  // it, unless that page counts it over: a maintenance window holding apps
-  // whose end is broken (lib/status-announcements.ts).
-  const notices: Omit<CalendarEntry, "id" | "source">[] = [];
-  for (const a of settings.statusAnnouncements) {
-    const start = Date.parse(a.startsAt);
-    const parsedEnd = Date.parse(a.endsAt);
-    const kind = STATUS_ANNOUNCEMENT_KIND_META[a.kind].label;
-    const text = { title: a.title.trim() || kind, detail: kind, ...(a.body.trim() ? { notes: cut(a.body.trim(), MAX_NOTE), markdown: true } : {}) };
-    if (Number.isFinite(start)) {
-      const end = Number.isFinite(parsedEnd) && parsedEnd > start ? parsedEnd : undefined;
-      const untilRemoved = end === undefined && announcementState(a, now) !== "expired";
-      // One on until it's taken down is on today, however long ago it began.
-      if (untilRemoved ? start <= toMs : inRange(start, end)) notices.push({ ...text, start, ...(end === undefined ? {} : { end }), allDay: false, ...(untilRemoved ? { untilRemoved } : {}) });
-    } else if (announcementState(a, now) === "active") {
-      notices.push({ ...text, start: utc(today), allDay: true });
-    }
-  }
+  const notices = noticeRows(settings, now, today, inRange, toMs);
   if (notices.length > 0) {
-    sources.push({ id: "notices", kind: "notices", label: "Announcements", color: SOURCE_COLORS.notices });
+    sources.push(builtIn("notices"));
     add("notices", "n", notices);
   }
 
   // Countdowns, on their dates.
-  const dates = activeCountdowns(site, viewer)
-    .flatMap((w) => w.items)
-    .filter((item) => isCalendarDate(item.date) && item.date >= from && item.date <= to);
+  const dates = countdownRows(site, viewer, from, to);
   if (dates.length > 0) {
-    sources.push({ id: "countdowns", kind: "countdowns", label: "Countdowns", color: SOURCE_COLORS.countdowns });
-    const seen = new Set<string>();
-    add(
-      "countdowns",
-      "c",
-      dates
-        .map((item) => ({ title: item.label.trim() || "Countdown", start: utc(item.date), allDay: true }))
-        // The same date on two cards is one date.
-        .filter((e) => !seen.has(`${e.title}|${e.start}`) && seen.add(`${e.title}|${e.start}`))
-    );
+    sources.push(builtIn("countdowns"));
+    add("countdowns", "c", dates);
   }
 
   // What Sonarr and Radarr have coming.

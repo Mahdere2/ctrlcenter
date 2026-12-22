@@ -454,7 +454,7 @@ export function Boards() {
             large, each with its feed&apos;s name and its age; a card of
             the Media page&apos;s, its titles large, each with when;{" "}
             <strong>Coming up</strong>, the board&apos;s countdowns and its
-            calendars past this week; a notes card; and its integration
+            calendars past this week, episodes aside; a notes card; and its integration
             tiles, API cards and system stats together as large numbers with
             their names, under <strong>At a glance</strong>. One panel
             fills the width, and two or three share it. A panel&apos;s text
@@ -742,14 +742,33 @@ export function CalendarFeeds() {
           reachable and how many upcoming events it sees.
         </P>
         <P>
-          A <em>Hide when no upcoming events</em> option drops the home
-          &ldquo;Upcoming&rdquo; card entirely when the agenda is empty.
+          Beside its own events the card shows the{" "}
+          <A href="#the-calendar-page">calendar page&apos;s</A> public
+          holidays, announcements and maintenance, and, where you switch
+          them on in its settings, countdowns, Sonarr&apos;s episodes for
+          the week and Radarr&apos;s films, each to the people that page
+          shows it to and up to a month ahead. With several calendars on a
+          board, each of them is listed once, on the first card with room
+          for it. A kiosk&apos;s ambient view has them on its week too,
+          saying what each episode, film and announcement is.
+        </P>
+        <P>
+          A card about half the board&apos;s width is a list of what&apos;s
+          next, episodes and films at most half of it while there&apos;s
+          enough else. From about two thirds it&apos;s the next seven days,
+          in two rows or, on a wide screen, side by side: four things to a
+          day, episodes and films the first left out, then the next three
+          things after them.{" "}
+          <em>Hide when no upcoming events</em> leaves the card out while
+          the calendar has none and there&apos;s nothing beside them this
+          week.
         </P>
         <P>
           Add a calendar widget per feed, for each person or each kind of
-          event, and give each a <strong>Name on the calendar page</strong>{" "}
-          (&ldquo;Family&rdquo;, &ldquo;Bins&rdquo;): left blank, it goes by
-          what the feed calls itself.
+          event, and give each a <strong>Name</strong>{" "}
+          (&ldquo;Family&rdquo;, &ldquo;Bins&rdquo;): it heads the card, and
+          the calendar page calls it that. Left blank, the card says
+          Upcoming and the page goes by what the feed calls itself.
         </P>
       </Part>
       <Part title="The calendar page">

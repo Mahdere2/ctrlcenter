@@ -74,7 +74,7 @@ const data = {
   },
   labels: {},
   nodes: {
-    calendar: <CalendarWidget events={[]} now={Date.UTC(2026, 9, 11)} enabled />,
+    calendar: <CalendarWidget entries={[]} now={Date.UTC(2026, 9, 11)} enabled />,
     feed: <FeedWidget feed={{ title: "News", items: [] }} titleOverride="" readingCard="news" />,
     mediaAdded: <MediaWidget type="mediaAdded" title="Added lately" cards={[]} />,
     mediaEpisodes: <MediaWidget type="mediaEpisodes" title="This week’s episodes" cards={[]} />,

@@ -197,6 +197,7 @@ export default async function BoardPage({
     widgets,
     isAdmin,
     who,
+    viewer,
     now,
   });
 
