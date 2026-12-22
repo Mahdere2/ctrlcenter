@@ -103,7 +103,11 @@ export function populatedConfig(base) {
       url: sources.json,
       fields: [{ label: "Now", path: "$.watts", unit: "W" }],
       visibility: "public",
-    }
+    },
+    // The Media page's rows (#1202), for everyone, as the page is.
+    { id: "added-lately", type: "mediaAdded" },
+    { id: "episodes", type: "mediaEpisodes" },
+    { id: "films", type: "mediaFilms" }
   );
   // The home board, with the calendar and the news a household keeps there.
   const rows = config.boards[0].layout.sections;
@@ -124,7 +128,7 @@ export function populatedConfig(base) {
       id: "everything",
       name: "Everything",
       visibility: "public",
-      layout: { sections: config.widgets.map((w) => ({ widget: w.id, span: 8 })) },
+      layout: { sections: config.widgets.map((w) => ({ widget: w.id, span: w.type === "mediaAdded" ? 24 : 8 })) },
     },
     // The admin's chores and dates, on a board only they open.
     {

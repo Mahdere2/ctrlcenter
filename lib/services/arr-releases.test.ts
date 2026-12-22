@@ -143,6 +143,13 @@ describe("getArrReleases (#839)", () => {
     }
   });
 
+  // #1202's try-out: a Radarr's address with something else at it read as
+  // no films coming.
+  it("couldn't be read when something else answers at the address", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ MediaContainer: { size: 0 } }))));
+    expect(await getArrReleases("radarr", { url: "http://plex-by-mistake.releases.test:32400", apiKey: "k" }, NOW)).toBeNull();
+  });
+
   it("keeps the last answer while the service is down", async () => {
     const cfg = { url: "http://radarr-down.releases.test:7878", apiKey: "k" };
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([{ title: "Past Lives", digitalRelease: "2027-03-20T00:00:00Z" }]))));

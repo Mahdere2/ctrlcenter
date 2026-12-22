@@ -6,6 +6,7 @@ import { MAX_BOARDS, MAX_BOARD_NAME, MEMBERS, boardName, capReached, monitoredAp
 import { ambientPlan } from "@/lib/ambient";
 import { defaultSpanFor, type LayoutWidget, type WidgetType } from "@/lib/layout";
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
+import { isMediaCard, mediaCardAudiences } from "@/lib/media-access";
 import { instanceLabels } from "@/lib/widgets/labels";
 import { SERVICE_META, integrationLabels, tileChoices } from "@/lib/services/ids";
 import Icon from "@/components/Icon";
@@ -41,11 +42,16 @@ import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, wi
 // widget's whole editor at once and saved the list through the settings
 // draft, racing the panel.
 
+// A card of the Media page's (#1202) has the page's settings.
+const MEDIA_PAGES = "A wide card is a row of posters and a narrow one a list. Who sees it and what feeds it are the Media page's, on General.";
 // What a widget with no settings of its own says in their place.
 const NOTHING: Partial<Record<WidgetType, string>> = {
   weather: "The weather location and units are the site's, on General.",
   clock: "The clock follows each visitor's own time zone and format.",
   status: "Status checks are set up per app, and switched on under Monitors.",
+  mediaAdded: MEDIA_PAGES,
+  mediaEpisodes: MEDIA_PAGES,
+  mediaFilms: MEDIA_PAGES,
 };
 
 export default function BoardsManager({ initialEdit, initialBoard }: { initialEdit?: string; initialBoard?: string }) {
@@ -73,6 +79,8 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   const feedHealth = useFeedHealth(widgets.some((w) => w.type === "feed"));
   const labels = integrationLabels(d.integrations);
   const integrationOptions = tileChoices(d.integrations);
+  // Who the Media page's cards are for (#1202).
+  const mediaCards = mediaCardAudiences(d.settings.media, d.integrations);
 
   const editor = useItemEditor<WidgetInstance>({
     basePath: "/admin/boards",
@@ -205,7 +213,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
       w,
       widgetLabels[w.id] ?? typeLabel(w.type),
       shownElsewhere(w.id, boards, board.id),
-      visibilityOf(editedWidgets.find((i) => i.id === w.id))
+      visibilityOf(editedWidgets.find((i) => i.id === w.id), mediaCards)
     );
   // What the board's ambient view makes of each widget it shows (#847), for
   // its settings to say: a widget dropped without a word looks like a bug.
@@ -219,6 +227,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
             weather: d.settings.weather.enabled,
             // A kiosk shows a visitor's status: private apps aren't in it.
             status: d.settings.statusChecks && monitoredApps(items.apps.filter((a) => !a.private)).length > 0,
+            media: mediaCards,
           },
           // A tile by its service's name, as the view has it.
           labels
@@ -297,10 +306,17 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
               </>
             ) : (
               <p className="text-sm text-ink-70">
+                {isMediaCard(w.type) && mediaCards[w.type] === "off" && "The Media page is off, so only admins see this card. "}
+                {isMediaCard(w.type) && mediaCards[w.type] === "unfed" && "Nothing feeds this card, so only admins see it. "}
                 {NOTHING[w.type] ?? "This widget has nothing to set up: it shows what it shows."}{" "}
                 {w.type === "weather" && (
                   <Link href="/admin/general" className="underline underline-offset-2 hover:text-fg">
                     General
+                  </Link>
+                )}
+                {isMediaCard(w.type) && (
+                  <Link href="/admin/general#settings-card-media-page" className="underline underline-offset-2 hover:text-fg">
+                    Media page
                   </Link>
                 )}
                 {w.type === "status" && (
@@ -395,7 +411,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
         <RowMenu
           text="Add widget"
           label="Add a widget to this board"
-          actions={WIDGET_DEFS.map((def) => {
+          actions={WIDGET_DEFS.filter((def) => d.settings.media.enabled || !isMediaCard(def.id)).map((def) => {
             const full = capReached(widgets, def.id);
             return { label: def.label, hint: full ?? def.blurb, disabled: full !== null, onSelect: () => void add(def.id as WidgetType) };
           })}

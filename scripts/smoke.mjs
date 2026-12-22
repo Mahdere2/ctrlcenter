@@ -3827,8 +3827,10 @@ async function phonePhase(run) {
 // while a member gets both; set to everyone, a visitor gets the page, with
 // no server's address, name or path in it. Each page is audited, on a
 // phone too, where its rows scroll sideways and the page doesn't. A Plex
-// tile set to Members (#1165) is the member's and not a visitor's. The
-// setting, the tile and the member are put back as they were.
+// tile set to Members (#1165) is the member's and not a visitor's, and so
+// are the page's rows as cards on a board (#1202), which go by the page's
+// audience alone. The setting, the cards and the member are put back as
+// they were.
 async function mediaPhase(run) {
   const MEMBER = { id: "smoke-media", name: "Smoke Media", password: "smoke-media-password" };
   const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -3844,6 +3846,13 @@ async function mediaPhase(run) {
   const status = async (pathname, ctx) => (ctx ? (await ctx.request.get(`${base}${pathname}`, { maxRedirects: 0 })).status() : (await fetch(`${base}${pathname}`, { redirect: "manual" })).status);
   const posters = (html) => [...new Set([...html.matchAll(/\/api\/media\/poster\/[0-9a-f]{32}/g)].map((m) => m[0]))];
   const feeds = ["plex", "jellyfin", "sonarr", "radarr"];
+  // Its rows as cards: a list, a row, and one the board's whole width.
+  const cards = [
+    { id: "smoke-media-added", type: "mediaAdded", title: "Added lately", span: 8 },
+    { id: "smoke-media-episodes", type: "mediaEpisodes", title: "This week’s episodes", span: 16 },
+    { id: "smoke-media-films", type: "mediaFilms", title: "Films coming", span: 24 },
+  ];
+  const cardsIn = (html) => cards.filter((c) => html.includes(`data-media-widget="${c.type}"`)).map((c) => c.type);
   try {
     // Off, as a fresh install has it.
     if ((await status("/media")) !== 404) say("/media is there for a visitor while it's off");
@@ -3873,14 +3882,23 @@ async function mediaPhase(run) {
     const added = await api("put", `/api/widgets/${tile.id}`, tile);
     if (!added.ok()) say(`adding the members' tile failed: HTTP ${added.status()}`);
     const sections = (await (await api("get", "/api/config")).json()).boards.find((b) => b.id === "media").layout.sections;
-    const placed = await api("put", "/api/boards/media/layout", { sections: [...sections, { widget: tile.id, span: 8 }] });
-    if (!placed.ok()) say(`placing the members' tile failed: HTTP ${placed.status()}`);
+    for (const { id, type } of cards) {
+      const res = await api("put", `/api/widgets/${id}`, { id, type });
+      if (!res.ok()) say(`adding the ${type} card failed: HTTP ${res.status()}`);
+    }
+    const placed = await api("put", "/api/boards/media/layout", {
+      sections: [...sections, { widget: tile.id, span: 8 }, ...cards.map((c) => ({ widget: c.id, span: c.span }))],
+    });
+    if (!placed.ok()) say(`placing the members' tile and the page's cards failed: HTTP ${placed.status()}`);
     const theirs = await (await member.request.get(`${base}/b/media`)).text();
     if (!theirs.includes("Dune: Part Two")) say("the members' Plex tile doesn't say what's playing to a member");
     const told = ["Priya", "Jordan Lee", "plex-box", "Pixel 9"].filter((w) => theirs.includes(w));
     if (told.length) say(`the members' Plex tile tells a member ${told.join(", ")}`);
     const visitors = await (await fetch(`${base}/b/media`)).text();
     if (visitors.includes(tile.id) || visitors.includes("Dune: Part Two")) say("the members' Plex tile reached a visitor");
+    if (cardsIn(theirs).length !== 3) say(`of the page's cards, a member's board has only ${cardsIn(theirs).join(", ") || "none"}`);
+    const seen = cards.flatMap((c) => [c.id, c.type, c.title]).filter((w) => visitors.includes(w));
+    if (seen.length) say(`the page's cards are for members, and a visitor's board carries ${seen.join(", ")}`);
     await member.close();
     for (const scheme of ["light", "dark"]) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
@@ -3908,9 +3926,25 @@ async function mediaPhase(run) {
     const leaks = [fakeServices?.base, fakeServices?.base.replace("http://", ""), "plex-box", "media-box", "/library/metadata", "MediaCover", "/Items/", "X-Plex-Token", "fake-api-key"].filter((l) => l && open.includes(l));
     if (leaks.length) say(`the visitor's page carries ${leaks.join(", ")}`);
     if ((await status(posters(open)[0])) !== 200) say("a poster isn't there for a visitor while the page is for everyone");
+    const board = await (await fetch(`${base}/b/media`)).text();
+    if (cardsIn(board).length !== 3) say(`of the page's cards, a visitor's board has only ${cardsIn(board).join(", ") || "none"}`);
+    const named = [fakeServices?.base, "plex-box", "media-box", "/library/metadata", "MediaCover", "fake-api-key"].filter((l) => l && board.includes(l));
+    if (named.length) say(`the page's cards tell a visitor ${named.join(", ")}`);
     for (const scheme of ["light", "dark"]) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
       await run(ctx, "/media", `media-visitor-${scheme}`);
+      await run(ctx, "/b/media", `media-cards-visitor-${scheme}`, async (page) => {
+        // The narrow card is a list of five, the others rows of posters
+        // that scroll sideways, from the keyboard too.
+        const shape = (type) =>
+          page.locator(`[data-media-widget="${type}"] ul`).evaluate((ul) => ({
+            down: getComputedStyle(ul).flexDirection === "column",
+            shown: [...ul.children].filter((li) => li.getClientRects().length > 0).length,
+          }));
+        const [list, row] = [await shape("mediaAdded"), await shape("mediaFilms")];
+        if (!list.down || list.shown !== 5) failures.push(`/b/media (${scheme}): the narrow Added lately isn't a list of five (${JSON.stringify(list)})`);
+        if (row.down) failures.push(`/b/media (${scheme}): the wide Films coming isn't a row`);
+      });
       await ctx.close();
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
       await run(phone, "/media", `phone-media-visitor-${scheme}`, async (page) => {
@@ -3920,6 +3954,12 @@ async function mediaPhase(run) {
         if (row.scroll <= 0) failures.push("/media at 390px: the row of what was added doesn't scroll sideways");
         if (row.tab !== 0) failures.push("/media at 390px: a row that scrolls can't be reached from the keyboard");
       });
+      await run(phone, "/b/media", `phone-media-cards-visitor-${scheme}`, async (page) => {
+        const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (spill > 0) failures.push(`/b/media at 390px: with the page's cards, it scrolls ${spill}px sideways`);
+        const link = await page.getByRole("link", { name: "View all: Films coming" }).boundingBox();
+        if (!link || link.height < 44) failures.push(`/b/media at 390px: a card's View all is ${link?.height ?? 0}px tall`);
+      });
       await phone.close();
     }
 
@@ -3927,13 +3967,18 @@ async function mediaPhase(run) {
     await set({ enabled: false });
     if ((await status("/media")) !== 404) say("/media is still there for a visitor once it's off");
     if ((await status(posters(open)[0])) !== 404) say("a poster is still there for a visitor once the page is off");
-    console.log("ok    /media: off, it's not there, posters neither; for members, a member's, and a visitor is asked to sign in, posters not theirs; a members' Plex tile says what's playing to a member, without who or the server, and isn't a visitor's; for everyone, a visitor's too, with no server's address, name or path, and rows that scroll sideways on a phone");
+    const after = await (await fetch(`${base}/b/media`)).text();
+    const left = cards.flatMap((c) => [c.id, c.type, c.title]).filter((w) => after.includes(w));
+    if (left.length) say(`with the page off, a visitor's board still carries ${left.join(", ")}`);
+    const adminBoard = await (await admin.request.get(`${base}/b/media`)).text();
+    if (!adminBoard.includes("The Media page is off, so only admins see this card.")) say("with the page off, its cards don't say so to an admin");
+    console.log("ok    /media: off, it's not there, posters neither; for members, a member's, and a visitor is asked to sign in, posters not theirs; a members' Plex tile says what's playing to a member, without who or the server, and isn't a visitor's; for everyone, a visitor's too, with no server's address, name or path, and rows that scroll sideways on a phone; and its rows as cards on a board go to the same people, off to an admin alone, who is told why");
   } catch (e) {
     failures.push(`media: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
     await api("put", "/api/settings", { media: { enabled: false, who: "members", integrations: [] } }).catch(() => {});
     // Its rows go with it (#318).
-    await api("delete", "/api/widgets/smoke-members-tile").catch(() => {});
+    for (const id of ["smoke-members-tile", ...cards.map((c) => c.id)]) await api("delete", `/api/widgets/${id}`).catch(() => {});
     await api("delete", `/api/accounts/${MEMBER.id}`).catch(() => {});
     await admin.close();
   }

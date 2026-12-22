@@ -38,6 +38,10 @@ export const PUBLIC_FIELDS = {
   integration: [],
   // The values come from data.apiViews; the request stays on the server.
   api: ["title"],
+  // Rendered on the server (data.nodes).
+  mediaAdded: [],
+  mediaEpisodes: [],
+  mediaFilms: [],
   favorites: [],
   apps: ["title", "filter"],
   bookmarks: ["title", "filter"],

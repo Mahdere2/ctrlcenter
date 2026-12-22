@@ -1,7 +1,7 @@
 // The server's half of a kiosk's ambient view (#649, #847): what the board
 // shows, read for the view. Only the parts it shows are fetched: the
-// forecast, its calendars from today to well past this week, its feeds, and
-// the numbers of its integration tiles, API cards and system stats.
+// forecast, its calendars from today to well past this week, its feeds, the
+// Media page's cards, and the numbers of its integration tiles, API cards and system stats.
 //
 // A kiosk is a visitor's view, whoever is signed in. `widgets` are the rows
 // a visitor gets (lib/board-rows.ts) and the numbers come through the
@@ -15,7 +15,10 @@
 
 import { log, errorReason } from "../log";
 import { asCalendar, readCalendarRange } from "../calendar-fetch";
-import { getCalendarAuth } from "../config";
+import { getCalendarAuth, getSiteConfig } from "../config";
+import { WIDGET_LABELS } from "../layout";
+import { readMediaCard, type MediaRow } from "../media";
+import { isMediaCard, mediaCardAudiences, mediaCardShownTo, type MediaCardType } from "../media-access";
 import { fetchFeeds } from "../feed";
 import { fetchForecast } from "../weather";
 import { DAY_MS, type CalendarEvent } from "../calendar";
@@ -119,6 +122,21 @@ function calendarReading(pending: number, of: number): string | null {
   return pending === 1 ? "one of the calendars" : `${pending} of the calendars`;
 }
 
+// The Media page's cards on the board (#1202), as a visitor gets them: none
+// that aren't for everyone, whatever rows it's given. The page's cache holds
+// each source's last answer and joins a read still going, as a slot above
+// does, so each is asked with the view's deadline and says which are late.
+const MEDIA_WORDS: Record<MediaCardType, string> = { mediaAdded: "what was added lately", mediaEpisodes: "this week's episodes", mediaFilms: "the films coming" };
+async function readMedia(types: readonly MediaCardType[], deadlineMs: number): Promise<Map<MediaCardType, MediaRow | null>> {
+  if (types.length === 0) return new Map();
+  const { settings, integrations } = await getSiteConfig();
+  const audiences = mediaCardAudiences(settings.media, integrations);
+  const shown = [...new Set(types)].filter((t) => mediaCardShownTo(audiences[t], "visitor"));
+  const read = async (t: MediaCardType) =>
+    [t, await readMediaCard(t, settings.media, integrations, { zone: settings.timezone, waitMs: deadlineMs }).catch(() => null)] as const;
+  return new Map(await Promise.all(shown.map(read)));
+}
+
 // The apps the favorites may be where they stand in for the board's apps
 // cards: those cards' apps. Null where the board has the favorites row, or
 // neither.
@@ -196,7 +214,8 @@ export async function loadAmbient({
   // A source by what it's read with, so an edited widget is read afresh.
   const keyOf = (w: WidgetInstance) => `${w.type}|${JSON.stringify(w)}`;
   const { latitude, longitude, units } = settings.weather;
-  const [forecastRead, calendarReads, feedReads, numberReads] = await Promise.all([
+  const mediaTypes = widgets.flatMap((row) => (!row.hidden && isMediaCard(row.type) ? [row.type] : []));
+  const [forecastRead, calendarReads, feedReads, numberReads, media] = await Promise.all([
     // The same forecast the weather page reads, so the two share its cache.
     weather ? inTime(`forecast|${latitude}|${longitude}|${units}`, () => fetchForecast(latitude, longitude, units), deadlineMs) : null,
     Promise.all(
@@ -215,9 +234,10 @@ export async function loadAmbient({
     // Each headline with its feed's name, a single feed's too (#883).
     Promise.all(feeds.map((f) => inTime(keyOf(f), () => fetchFeeds(feedUrls(f), f.count, { sources: "always" }), deadlineMs))),
     Promise.all(numbered.map(({ row, w }) => inTime(keyOf(w), () => readNumbers(row, w), deadlineMs))),
+    readMedia(mediaTypes, deadlineMs),
   ]);
   // What a source answered; one that's late is asked for again soon.
-  let late = false;
+  let late = [...media.values()].some((row) => row?.late);
   const said = <T>(read: { late: boolean; answer?: { value: T } }): { value: T } | undefined => {
     late ||= read.late;
     return read.answer;
@@ -286,6 +306,33 @@ export async function loadAmbient({
         title: title || "News",
         items: (feed?.items ?? []).map((i) => ({ title: i.title, at: i.publishedAt, ...(i.source ? { source: i.source } : {}) })),
         ...(feed ? {} : { unread: true }),
+      });
+    } else if (isMediaCard(w.type)) {
+      const got = media.get(w.type);
+      if (got === undefined) continue;
+      const base = { kind: "media", id: w.id, title: WIDGET_LABELS[w.type], type: w.type } as const;
+      // As a feed's, above: its place while it's read, and its trouble said.
+      if (got?.late && got.cards.length === 0) {
+        panels.push({ ...base, items: [], pending: true });
+        continue;
+      }
+      // Nor is one left out without a word when all it has left to show is
+      // that a source is down: its last week's episodes, by now all past.
+      const unread = !got || got.unread || (got.cards.length === 0 && got.notes.length > 0);
+      if (unread) troubles.push(`Can't read ${MEDIA_WORDS[w.type]}`);
+      panels.push({
+        ...base,
+        items: (got?.cards ?? []).map(({ key, name, year, detail, at, allDay, release, on }) => ({
+          key,
+          name,
+          year,
+          detail,
+          at,
+          ...(allDay ? { allDay } : {}),
+          ...(release ? { release } : {}),
+          ...(on ? { on } : {}),
+        })),
+        ...(unread ? { unread: true } : {}),
       });
     } else if (w.type === "notes") {
       if (w.content.trim() !== "") panels.push({ kind: "note", id: w.id, title: w.title.trim(), content: w.content });

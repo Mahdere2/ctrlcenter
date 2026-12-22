@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { myBoardChoices, myBoardSections } from "./my-board";
+import { myBoardChoices, myBoardSections, shownOn } from "./my-board";
 import { boardsSchema, newInstance } from "./schema";
 import { ADMIN_VIEW } from "./visibility";
 
@@ -51,6 +51,29 @@ describe("myBoardChoices", () => {
     const withTile = { boards: boardsSchema.parse([{ id: "home", layout: { sections: [{ widget: "plex-tile", span: 8 }] } }]), widgets: [tile] };
     expect(myBoardChoices(withTile, null, [], "member").map((w) => w.id)).toEqual(["plex-tile"]);
     expect(myBoardChoices(withTile, null, [], "visitor")).toEqual([]);
+  });
+});
+
+// What My account may name of a board: a card set for others was among it.
+describe("shownOn", () => {
+  it("is what the board shows this person, and nothing that's for others", () => {
+    const [board] = boardsSchema.parse([
+      { id: "home", layout: { sections: [{ widget: "notes" }, { widget: "plex-tile" }, { widget: "tools" }, { widget: "films" }, { widget: "hidden-notes", hidden: true }] } },
+    ]);
+    const tools = newInstance("apps", "tools") as Extract<(typeof widgets)[number], { type: "apps" }>;
+    const some = {
+      widgets: [
+        ...widgets,
+        { ...newInstance("integration", "plex-tile"), integration: "plex", visibility: "admin" as const },
+        { ...tools, filter: { ...tools.filter, private: "only" as const } },
+        newInstance("mediaFilms", "films"),
+      ],
+      mediaCards: { mediaAdded: "off", mediaEpisodes: "off", mediaFilms: "members" } as const,
+    };
+    const ids = (who: "admin" | "member" | "visitor") => shownOn(board, some, [], who).map((w) => w.id);
+    expect(ids("admin")).toEqual(["notes", "plex-tile", "tools", "films"]);
+    expect(ids("member")).toEqual(["notes", "films"]);
+    expect(ids("visitor")).toEqual(["notes"]);
   });
 });
 

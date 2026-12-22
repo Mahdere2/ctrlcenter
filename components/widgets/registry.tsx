@@ -13,16 +13,11 @@
 // loop in view mode, so a renderer only decides content-existence. Search is
 // the site bar's (#640), not the board's: no widget filters itself as you
 // type any more.
-import {
-  cloneElement,
-  isValidElement,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import type { ReactNode } from "react";
 import AppCard from "../AppCard";
 import BookmarkGroup from "../BookmarkGroup";
 import Greeting from "../Greeting";
-import SectionTitle from "../SectionTitle";
+import SectionTitle, { HeadingShown } from "../SectionTitle";
 import HeaderCardWidget from "./HeaderCardWidget";
 import ClockWidget from "./ClockWidget";
 import WeatherWidget from "./WeatherWidget";
@@ -84,16 +79,13 @@ function instanceOf<T extends WidgetType>(
   return i?.type === type ? (i as PublicInstanceOf<T>) : undefined;
 }
 
-// Apply the per-widget label toggle to a widget passed in as a pre-rendered
-// node (the calendar and feed are built server-side). Cloning lets the toggle
-// preview live in the editor without re-fetching their server data.
-function withTitle(node: ReactNode, hideLabel?: boolean): ReactNode {
-  return isValidElement(node)
-    ? cloneElement(node as ReactElement<{ showTitle?: boolean }>, {
-        showTitle: !hideLabel,
-      })
-    : node;
-}
+// A card the server drew whole (lib/widgets/load.tsx): the calendar, a feed
+// and the Media page's. Its heading goes by the layout's label toggle here,
+// so the editor shows it on and off without drawing the card again.
+const serverCard: Renderer = (widget, { data }) => {
+  const node = data.nodes[widget.id];
+  return node ? <HeadingShown shown={!widget.hideLabel}>{node}</HeadingShown> : null;
+};
 
 // How the inner card/bookmark grids reflow. An explicit `cards` override wins;
 // otherwise the count derives from the widget's span (a wide widget, ≥18 of 24
@@ -161,10 +153,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
       <StatusWidget statusEnabled={data.statusEnabled} apps={data.apps} />
     ) : null,
 
-  calendar: (widget, { data }) => {
-    const node = data.nodes[widget.id];
-    return node ? withTitle(node, widget.hideLabel) : null;
-  },
+  calendar: serverCard,
 
   notes: (widget, { data }) => {
     const notes = instanceOf("notes", widget, data);
@@ -173,10 +162,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
     ) : null;
   },
 
-  feed: (widget, { data }) => {
-    const node = data.nodes[widget.id];
-    return node ? withTitle(node, widget.hideLabel) : null;
-  },
+  feed: serverCard,
 
   countdown: (widget, { data }) => {
     const c = instanceOf("countdown", widget, data);
@@ -227,6 +213,11 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
       <ApiWidget title={w.title.trim() || "API"} result={result} showTitle={!widget.hideLabel} />
     ) : null;
   },
+
+  // The Media page's rows (#1202), built on the server.
+  mediaAdded: serverCard,
+  mediaEpisodes: serverCard,
+  mediaFilms: serverCard,
 
   // On a larger screen the pinned apps as cards; on a phone four across as
   // icons, first, with Customize to pin more (#642), even before any are.

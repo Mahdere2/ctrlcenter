@@ -15,6 +15,7 @@ import { WIDGET_DEFS } from "@/lib/widgets/defs";
 import { loadHomeData } from "@/lib/widgets/load";
 import { ambientOffered, loadAmbient } from "@/lib/widgets/ambient-load";
 import { rowsFor } from "@/lib/board-rows";
+import { MEDIA_CARD_TYPES } from "@/lib/media-access";
 import { boardDefaultTheme } from "@/lib/board-theme";
 import { packKey, resolveThemeGallery } from "@/lib/theme";
 import BoardTheme from "@/components/BoardTheme";
@@ -110,7 +111,7 @@ export default async function BoardPage({
   // gets the "Private Applications" widget when an app is shared with them
   // (#451), a guest never does. My board is never edited, so it has only
   // its rows on show, even for an admin.
-  const rows = rowsFor(resolved, config.widgets, apps, who);
+  const rows = rowsFor(resolved, config.widgets, apps, who, config.mediaCards);
   const widgets = mine ? rows.filter((w) => !w.hidden) : rows;
   // The cards on show that are someone else's (#1172), so a board whose
   // cards are all for members or admins says so, not that it's empty.
@@ -118,7 +119,7 @@ export default async function BoardPage({
   const othersOnly = forOthers(
     withheld,
     kiosk,
-    who === "visitor" && rowsFor(resolved, config.widgets, apps, "member").length > 0
+    who === "visitor" && rowsFor(resolved, config.widgets, apps, "member", config.mediaCards).length > 0
   );
   const onShow = new Set(widgets.map((w) => w.id));
   const editable = isAdmin && !mine && !kiosk;
@@ -183,7 +184,7 @@ export default async function BoardPage({
           name: boardName(b),
           offered:
             b.kiosk === "ambient"
-              ? ambientOffered(rowsFor(resolveLayout(b.layout.sections, config.widgets), config.widgets, visitorApps, "visitor"), config.widgets, visitorApps)
+              ? ambientOffered(rowsFor(resolveLayout(b.layout.sections, config.widgets), config.widgets, visitorApps, "visitor", config.mediaCards), config.widgets, visitorApps)
               : [],
         }));
 
@@ -272,6 +273,9 @@ export default async function BoardPage({
         // The editor's board menu (#303); only the admin edits.
         boards={editable ? config.boards.map(({ id, name, visibility, theme }) => ({ id, name, visibility, theme })) : []}
         full={editable ? Object.fromEntries(WIDGET_DEFS.map((d) => [d.id, capReached(config.widgets, d.id) ?? undefined])) : undefined}
+        // The Media page's cards aren't offered while it's off (#1202), which
+        // is the editor's to know.
+        notOffered={editable && config.mediaCards.mediaAdded === "off" ? MEDIA_CARD_TYPES : undefined}
         packs={editable ? gallery.map((p) => ({ key: packKey(p), name: p.name })) : []}
       />
       {/* A kiosk has no keyboard to jump between boards with. */}

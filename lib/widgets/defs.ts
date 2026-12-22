@@ -176,6 +176,41 @@ export const WIDGET_DEFS = [
     empty:
       "No data yet — set its URL and fields in its settings (Admin → Boards & widgets), and check them with Test.",
   },
+  // The Media page's rows as cards (#1202), for whoever the page is for. No
+  // stock instance: they show nothing until the page is on.
+  {
+    id: "mediaAdded",
+    label: "Added lately",
+    blurb: "What’s new on Plex and Jellyfin, with posters.",
+    span: 12,
+    hidden: true,
+    titled: true,
+    sized: true,
+    noStock: true,
+    empty: "Nothing to show: the Media page is off, or no Plex or Jellyfin feeds it (Admin → General).",
+  },
+  {
+    id: "mediaEpisodes",
+    label: "This week’s episodes",
+    blurb: "The episodes Sonarr expects this week.",
+    span: 12,
+    hidden: true,
+    titled: true,
+    sized: true,
+    noStock: true,
+    empty: "Nothing to show: the Media page is off, or no Sonarr feeds it (Admin → General).",
+  },
+  {
+    id: "mediaFilms",
+    label: "Films coming",
+    blurb: "The films Radarr is waiting for, and when.",
+    span: 12,
+    hidden: true,
+    titled: true,
+    sized: true,
+    noStock: true,
+    empty: "Nothing to show: the Media page is off, or no Radarr feeds it (Admin → General).",
+  },
   {
     id: "favorites",
     label: "Favorites",

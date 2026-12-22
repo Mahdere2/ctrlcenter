@@ -191,6 +191,22 @@ describe("what the board's settings say it shows (#847)", () => {
     expect(plan.shows.map((s) => s.label)).toEqual(["Sonarr 4K", "Sonarr 4K (2)", "Sonarr 4K (3)"]);
   });
 
+  // #1202: a kiosk is signed out, and the Media page may not be for visitors.
+  it("says why a card of the Media page's isn't drawn", () => {
+    const films = [newInstance("mediaFilms", "films")];
+    const plan = (audience?: "off" | "unfed" | "members" | "everyone") =>
+      ambientPlan([{ id: "films", type: "mediaFilms" }], films, instanceLabels(films), {
+        weather: true,
+        status: true,
+        ...(audience ? { media: { mediaAdded: "off", mediaEpisodes: "off", mediaFilms: audience } } : {}),
+      });
+    expect(plan("everyone").shows.map((s) => s.label)).toEqual(["Films coming"]);
+    expect(plan("members").leavesOut[0].why).toMatch(/signed in/);
+    expect(plan("unfed").leavesOut[0].why).toMatch(/feeds it/);
+    expect(plan("off").leavesOut[0].why).toMatch(/page is off/);
+    expect(plan().shows).toEqual([]);
+  });
+
   it("passes over what the board hides", () => {
     const plan = ambientPlan(
       rows.map((r) => ({ ...r, hidden: r.id !== "rules" })),

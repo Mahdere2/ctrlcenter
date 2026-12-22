@@ -35,7 +35,7 @@ export type HomeData = {
   instances: Record<string, PublicInstance>;
   // What the editor calls each instance (lib/widgets/labels.ts).
   labels: Record<string, string>;
-  // Widgets rendered server-side (calendar, feed), by instance id. A missing
+  // Widgets rendered server-side (calendar, feed, the Media page's cards), by instance id. A missing
   // entry means off or empty, and its layout cell renders nothing.
   nodes: Record<string, ReactNode>;
   // System Stats snapshots by instance id; null when collection was skipped

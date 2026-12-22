@@ -24,6 +24,8 @@ import { INSTANCE_GROUPS } from "./admin/settings/widgets";
 import { applyInstancePatch, type InstancePatch } from "./admin/settings/instancePatch";
 import { Hint } from "./admin/ui";
 
+// A card of the Media page's (#1202) has the page's settings.
+const MEDIA_PAGES = { text: "A wide card is a row of posters and a narrow one a list. Who sees it and what feeds it are the Media page's settings", href: "/admin/general#settings-card-media-page", link: "Open the Media page's settings" };
 // Widget types whose settings are site-wide rather than per widget, and where
 // they live.
 const SITE_WIDE: Partial<Record<WidgetInstance["type"], { text: string; href?: string; link?: string }>> = {
@@ -34,6 +36,9 @@ const SITE_WIDE: Partial<Record<WidgetInstance["type"], { text: string; href?: s
   },
   clock: { text: "The clock follows each visitor's own time zone and format" },
   status: { text: "Status checks are set up per app, with the switches in Admin → Monitors", href: "/admin/checks", link: "Open Monitors" },
+  mediaAdded: MEDIA_PAGES,
+  mediaEpisodes: MEDIA_PAGES,
+  mediaFilms: MEDIA_PAGES,
 };
 // A widget's own editor on Admin → Boards & widgets (#588).
 const widgetSettings = (id: string) => `/admin/boards?edit=${encodeURIComponent(id)}`;

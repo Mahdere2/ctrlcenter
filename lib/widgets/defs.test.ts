@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { isMediaCard } from "@/lib/media-access";
 import { WIDGET_DEFS, WIDGET_IDS, emptyReason } from "./defs";
 import { DEFAULT_INSTANCES, widgetInstanceSchema } from "../schema";
 import { GRID_COLUMNS } from "../layout";
@@ -22,8 +23,9 @@ describe("widget registry", () => {
 
   it("has an instance schema for every widget type, and no other (#297)", () => {
     // One stock instance per type, but the types a config has to set up
-    // first (an integration tile, #301; an API widget, #302).
-    expect(DEFAULT_INSTANCES.map((w) => w.type)).toEqual(WIDGET_IDS.filter((id) => id !== "integration" && id !== "api"));
+    // first (an integration tile, #301; an API widget, #302; the Media
+    // page's cards, #1202).
+    expect(DEFAULT_INSTANCES.map((w) => w.type)).toEqual(WIDGET_IDS.filter((id) => id !== "integration" && id !== "api" && !isMediaCard(id)));
     for (const type of WIDGET_IDS) {
       expect(widgetInstanceSchema.safeParse({ id: "x", type }).success, type).toBe(true);
     }

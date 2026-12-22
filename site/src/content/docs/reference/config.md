@@ -226,6 +226,7 @@ widgets:
 | `countdown` | `title`, `items` with a `label` and a `date` |
 | `worldClocks` | `title`, `items` with a `label` and a `timeZone` |
 | `systemStats` | `title`, `disks` with a `label` and a `path` |
+| `mediaAdded`, `mediaEpisodes`, `mediaFilms` ([the Media page's](#the-media-page) rows as cards) | None |
 | `integration` | `integration` (its `id`), `visibility` (`admin`, `members` or `public`) |
 | `api` | `title`, `url`, `method`, `headers`, `body`, `display` (`stat`, `gauge`, `kv` or `list`), `fields`, `list`, `max`, `refresh`, `thresholds`, `alerts`, `visibility` |
 
@@ -347,6 +348,8 @@ settings:
 The page at `/media` shows the household what was added lately on Plex and Jellyfin, this week's episodes from Sonarr and the films coming from Radarr, with their posters. It's off until `enabled` is `true`. `who` is who else sees it: `members` (everyone signed in, the default) or `everyone`; an admin always does. While it's for `members`, someone who isn't signed in and opens `/media` is asked to sign in, and comes back to it. `integrations` lists the [integrations](#integrations) that feed it, by `id`: only a Plex, Jellyfin, Sonarr or Radarr counts, while it's switched on and has an address. With none of them, the menu doesn't offer the page, and nobody but an admin can open it.
 
 It only reads: there's nothing to press, and it shows no file paths and no server's name or address. Its posters come through CtrlCenter, which fetches each one from the integration that listed it, so the browser never reaches the media server. While it's off, or for members and nobody's signed in, the page and its posters answer as if they weren't there.
+
+Each of its rows can be a widget on a board too: `mediaAdded` (added lately), `mediaEpisodes` (this week's episodes) and `mediaFilms` (the films coming). They go by the settings above, not the board's: whoever `who` leaves out gets the board without them, and so does everyone but an admin while the page is off or nothing feeds that row.
 
 ### Alerts
 

@@ -98,6 +98,9 @@ describe("the words for a row", () => {
     expect(visibilityOf({ ...newInstance("api", "a"), visibility: "admin" })).toBe("admin");
     expect(visibilityOf(newInstance("notes", "n"))).toBeUndefined();
     expect(visibilityOf(undefined)).toBeUndefined();
+    // The Media page's cards go by the page's audience (#1202).
+    const media = { mediaAdded: "members", mediaEpisodes: "unfed", mediaFilms: "everyone" } as const;
+    expect((["mediaAdded", "mediaEpisodes", "mediaFilms"] as const).map((t) => visibilityOf(newInstance(t, t), media))).toEqual(["members", "nobody", "public"]);
   });
 
   it("says what kind a renamed widget is", () => {

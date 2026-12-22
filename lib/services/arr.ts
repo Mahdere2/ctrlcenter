@@ -838,6 +838,9 @@ export async function getArrComing(kind: ArrKind, cfg: ArrConfig, now = Date.now
   );
   throwForStatus(res, { 401: "Invalid API key" });
   const raw = parseJson<unknown>(body);
+  // Something else at that address, answering in JSON of its own: that's
+  // not "nothing coming".
+  if (!Array.isArray(raw)) throw new ServiceError(`The address doesn't answer as a ${kind === "sonarr" ? "Sonarr" : "Radarr"} does`);
   return capComing(kind, kind === "sonarr" ? mapSonarrComing(raw) : mapRadarrComing(raw, now));
 }
 

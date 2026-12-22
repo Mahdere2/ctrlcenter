@@ -7,13 +7,14 @@
 // widget simply degrades or fills in client-side. Widgets are instances since
 // 3.0 (#297): a loader works through every instance of its type.
 //
-// A calendar, a feed or an integration's tile that hasn't answered within
-// BOARD_WAIT_MS doesn't hold the board (#955, #1171): the page is drawn with
+// A calendar, a feed, a media card or an integration's tile that hasn't
+// answered within BOARD_WAIT_MS doesn't hold the board (#955, #1171): the page is drawn with
 // its card saying it's loading, and the card streams in when the source
 // answers.
 import { Suspense, type ReactNode } from "react";
 import CalendarWidget from "@/components/CalendarWidget";
 import FeedWidget from "@/components/widgets/FeedWidget";
+import MediaWidget, { MediaWidgetOff } from "@/components/widgets/MediaWidget";
 import SectionTitle from "@/components/SectionTitle";
 import { asCalendar, readCalendar, readCalendarRange } from "../calendar-fetch";
 import { fetchFeeds } from "../feed";
@@ -35,7 +36,9 @@ import {
   type Group,
   type WidgetInstance,
 } from "../schema";
-import type { LayoutWidget } from "../layout";
+import { WIDGET_LABELS, type LayoutWidget } from "../layout";
+import { readMediaCard, type MediaRow } from "../media";
+import { MEDIA_CARD_TYPES, mediaCardAudiences, mediaCardShownTo, type MediaCardType } from "../media-access";
 import type { HomeData } from "./data";
 import { instanceLabels } from "./labels";
 import { publicInstance } from "./public";
@@ -95,9 +98,9 @@ function Pending({ title, showTitle, height }: { title: string; showTitle: boole
   );
 }
 
-// The board applies a card's heading on its side (registry.tsx's withTitle),
-// which can't reach into a late one: its own row says, from the layout.
-const showsTitle = (ctx: LoadContext, id: string) => !ctx.widgets.some((w) => w.id === id && w.hideLabel);
+// Whether a late card has its heading, from the layout, for its place and
+// for it. The board hides one too (registry.tsx's serverCard).
+const showsTitle = (ctx: Pick<LoadContext, "widgets">, id: string) => !ctx.widgets.some((w) => w.id === id && w.hideLabel);
 
 // The instances of `type` worth loading: shown on the board, or (for the admin
 // previewing the editor) placed at all.
@@ -226,6 +229,7 @@ const LOADERS: Loader[] = [
   loadSystemStats,
   loadApiViews,
   loadBoardIntegrationTiles,
+  loadMediaCards,
 ];
 
 // These three are also what a kiosk's ambient view reads its numbers with
@@ -345,6 +349,58 @@ async function loadBoardIntegrationTiles(ctx: NumbersContext): Promise<Partial<H
     })
   );
   return { integrationTiles: tiles, nodes, labels };
+}
+
+// The Media page's rows as cards (#1202), read through the page's cache,
+// each waiting for its own sources alone: the page's audience and what
+// feeds it are the site's settings, read as stored. Nobody but an admin gets one that
+// isn't theirs (lib/board-rows.ts leaves its row out; held to it here too),
+// and an admin gets one that's for nobody saying why. Which integration
+// couldn't be read, and why, is the page's to say, behind View all.
+async function loadMediaCards(ctx: NumbersContext): Promise<Partial<HomeData>> {
+  const who = ctx.who ?? (ctx.isAdmin ? "admin" : "visitor");
+  const placed = MEDIA_CARD_TYPES.flatMap((type) => shownOf(ctx, type));
+  if (placed.length === 0) return {};
+  const { settings, integrations } = await getSiteConfig();
+  const audiences = mediaCardAudiences(settings.media, integrations);
+  const nodes: Record<string, ReactNode> = {};
+  const live = new Map<MediaCardType, typeof placed>();
+  for (const w of placed) {
+    const audience = audiences[w.type];
+    if (!mediaCardShownTo(audience, who)) continue;
+    if (audience === "off" || audience === "unfed") nodes[w.id] = <MediaWidgetOff type={w.type} title={WIDGET_LABELS[w.type]} reason={audience} />;
+    else live.set(w.type, [...(live.get(w.type) ?? []), w]);
+  }
+  const card = (type: MediaCardType, row: MediaRow | null, showTitle?: boolean) => (
+    <MediaWidget
+      type={type}
+      title={WIDGET_LABELS[type]}
+      cards={row?.cards ?? []}
+      more={row?.more ?? 0}
+      unread={!row || row.unread}
+      notes={row?.notes ?? []}
+      {...(showTitle === undefined ? {} : { showTitle })}
+    />
+  );
+  await Promise.all(
+    [...live].map(async ([type, cards]) => {
+      const read = readMediaCard(type, settings.media, integrations, { zone: settings.timezone }).catch(() => null);
+      const answer = await within(read, BOARD_WAIT_MS);
+      for (const w of cards) {
+        if (!answer.late) {
+          nodes[w.id] = card(type, answer.value);
+          continue;
+        }
+        const showTitle = showsTitle(ctx, w.id);
+        nodes[w.id] = (
+          <Suspense fallback={<Pending title={WIDGET_LABELS[type]} showTitle={showTitle} height="19rem" />}>
+            <Arrives read={read}>{(row) => card(type, row, showTitle)}</Arrives>
+          </Suspense>
+        );
+      }
+    })
+  );
+  return { nodes };
 }
 
 export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {

@@ -2,7 +2,9 @@
 
 import { Fragment, useMemo } from "react";
 import { Panel } from "./turns";
-import { NUMBERS_NAME, ageOf, inDays, type AmbientHeadline, type AmbientNumber, type ComingUp } from "@/lib/ambient";
+import { NUMBERS_NAME, ageOf, inDays, type AmbientHeadline, type AmbientNumber, type AmbientTitle, type ComingUp } from "@/lib/ambient";
+import { mediaDetail, mediaWhen } from "@/components/media/when";
+import type { MediaCardType } from "@/lib/media-access";
 import { parseMarkdown, type InlineToken, type MarkdownBlock } from "@/lib/markdown";
 
 // The ambient view's panels (#847): each of the board's other widgets in a
@@ -52,6 +54,47 @@ export function NewsPanel({
         <li key={i} className={item}>
           <p className="line-clamp-[var(--amb-lines,3)] text-[1.04em] leading-snug font-semibold [overflow-wrap:anywhere] text-ink-90">{headline.title}</p>
           <p className={`mt-[0.1em] truncate ${under}`}>{[headline.source, ageOf(headline.at, now)].filter(Boolean).join(" · ")}</p>
+        </li>
+      ))}
+    </Panel>
+  );
+}
+
+// A card of the Media page's (#1202): each title large, with when under it,
+// and which episode, or where to watch it.
+const MEDIA_SHELF = { mediaAdded: "added", mediaEpisodes: "airs", mediaFilms: "out" } as const;
+export function MediaPanel({
+  id,
+  label,
+  title,
+  type,
+  items,
+  now,
+  timezone,
+  pending = false,
+  unread = false,
+}: {
+  id: string;
+  label: string;
+  title: string;
+  type: MediaCardType;
+  items: AmbientTitle[];
+  now: number;
+  timezone: string;
+  pending?: boolean;
+  unread?: boolean;
+}) {
+  const kind = MEDIA_SHELF[type];
+  return (
+    <Panel id={id} title={title} label={label} columns="14em" pending={items.length === 0}>
+      {items.length === 0 && (pending ? reading("the titles") : <li className={`${item} leading-snug text-ink-60`}>{unread ? "Can't be read just now" : "Nothing just now"}</li>)}
+      {items.map((t) => (
+        <li key={t.key} className={item}>
+          <p className="line-clamp-[var(--amb-lines,2)] text-[1.04em] leading-snug font-semibold [overflow-wrap:anywhere] text-ink-90">{t.name}</p>
+          <p className={`mt-[0.1em] truncate ${under}`}>
+            {/* Without a film's year beside its date: "Jan 31 · 2023". */}
+            {[mediaWhen(t, kind, now, timezone), kind === "out" ? t.detail : mediaDetail(t, kind), t.on?.length ? `On ${t.on.join(" and ")}` : ""].filter(Boolean).join(" · ")}
+          </p>
         </li>
       ))}
     </Panel>

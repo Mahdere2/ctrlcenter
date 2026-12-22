@@ -8,11 +8,12 @@ import { useLiveForecast } from "./useLiveWeather";
 import Foot, { offeredApps } from "./ambient/Favorites";
 import Week from "./ambient/Week";
 import { Stage, Turning, useAtTurn, useHeldAs, useReady, whenFontsIn, type StagePanel } from "./ambient/turns";
-import { ComingUpPanel, NewsPanel, NotePanel, NumbersPanel } from "./ambient/panels";
+import { ComingUpPanel, MediaPanel, NewsPanel, NotePanel, NumbersPanel } from "./ambient/panels";
 import {
   WEEK_NAME,
   ambientComingUp,
   ambientWeek,
+  isRead,
   panelName,
   ringArcs,
   ringCounts,
@@ -109,7 +110,7 @@ function read(data: AmbientData, forecast: AmbientForecast | null, now: number, 
   // #904), so the panels beside it don't move the moment the calendar
   // answers. So is a feed with nothing to show, where it stood while it
   // was being read on this screen (#903); elsewhere it has no panel.
-  const empty = (p: AmbientPanel) => p.kind === "news" && p.items.length === 0 && p.pending !== true;
+  const empty = (p: AmbientPanel) => isRead(p) && p.items.length === 0 && p.pending !== true;
   const filled = data.panels.filter((p) => (p.kind !== "numbers" || p.items.length > 0) && !(empty(p) && !seenRead.has(p.id)));
   const leaving = (p: AmbientPanel) => (p.kind === "comingUp" && coming.length === 0 && !reading) || empty(p);
   const staying = filled.filter((p) => !leaving(p)).length;
@@ -162,7 +163,7 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
   const shown = useHeldAs({ data: latest, forecast: live.forecast, minute });
   // The feeds seen being read on this screen (#903).
   const [seenRead, setSeenRead] = useState<ReadonlySet<string>>(() => new Set());
-  const reads = latest.panels.filter((p) => p.kind === "news" && p.pending === true && !seenRead.has(p.id)).map((p) => p.id);
+  const reads = latest.panels.filter((p) => isRead(p) && p.pending === true && !seenRead.has(p.id)).map((p) => p.id);
   if (reads.length > 0) setSeenRead(new Set([...seenRead, ...reads]));
   const given = { data: shown.data, forecast: shown.forecast, now: minute };
   const fresh = read(shown.data, shown.forecast, minute, timezone, seenRead);
@@ -186,6 +187,12 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
           id: p.id,
           leaving: leaving(p),
           node: <NewsPanel id={p.id} label={label} title={p.title} items={p.items} now={shown.minute} pending={p.pending} unread={p.unread} />,
+        };
+      case "media":
+        return {
+          id: p.id,
+          leaving: leaving(p),
+          node: <MediaPanel id={p.id} label={label} title={p.title} type={p.type} items={p.items} now={shown.minute} timezone={timezone} pending={p.pending} unread={p.unread} />,
         };
       case "comingUp":
         return { id: p.id, leaving: leaving(p), node: <ComingUpPanel id={p.id} label={label} items={coming} pending={reading} reading={readingWhat} /> };
@@ -346,7 +353,7 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
           weekBusiest={Math.max(0, ...days.map((d) => d.events.length))}
           quiet={!busy && !reading}
           reserve={reading}
-          keep={data.panels.some((p) => p.kind === "news" && p.pending === true)}
+          keep={data.panels.some((p) => isRead(p) && p.pending === true)}
           fill={bare}
           panels={panels}
         />
@@ -362,7 +369,7 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
         // page, and a source that's slow every time would have the foot
         // wait for ever (#904).
         mayTurn={staying > 0}
-        reading={reading || data.panels.some((p) => p.kind === "news" && p.pending === true)}
+        reading={reading || data.panels.some((p) => isRead(p) && p.pending === true)}
       />
     </div>
   );

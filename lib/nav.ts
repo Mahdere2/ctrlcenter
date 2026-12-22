@@ -4,7 +4,7 @@ import { resolveLayout } from "./layout";
 import { isMember, visibleTo, whoOf, type Viewing } from "./visibility";
 import { onlyForOthers } from "./board-rows";
 import { MY_BOARD_HREF, MY_BOARD_ID, MY_BOARD_NAME } from "./my-board-ids";
-import { canSeeMedia } from "./media-access";
+import { canSeeMedia, type MediaCardAudiences } from "./media-access";
 
 // What navigation is derived from (a SiteConfig, or the public config).
 type NavSource = { settings: Settings; boards: readonly Board[]; widgets: readonly WidgetInstance[] };
@@ -144,7 +144,9 @@ export type NavPages = {
   admin: boolean;
 };
 // A member with My board (#643) finds it after the site's boards.
-export function navPages(source: NavSource, viewer: Viewing | null, start: string | null = null, mine = false): NavPages {
+// `mediaCards`: who the Media page's cards are for (#1202), which the public
+// config carries.
+export function navPages(source: NavSource & { mediaCards?: MediaCardAudiences }, viewer: Viewing | null, start: string | null = null, mine = false): NavPages {
   return {
     boards: [
       // Less a board whose every card is for someone else (#1172), which
@@ -155,7 +157,8 @@ export function navPages(source: NavSource, viewer: Viewing | null, start: strin
           !onlyForOthers(
             resolveLayout(source.boards.find((b) => b.id === n.id)?.layout.sections ?? [], source.widgets),
             source.widgets,
-            whoOf(viewer)
+            whoOf(viewer),
+            source.mediaCards
           )
       ),
       ...(mine ? [{ id: MY_BOARD_ID, name: MY_BOARD_NAME, href: MY_BOARD_HREF, icon: "", only: true }] : []),

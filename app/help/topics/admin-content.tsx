@@ -451,7 +451,8 @@ export function Boards() {
           </li>
           <li>
             <strong>The rest as panels</strong>: a feed&apos;s headlines,
-            large, each with its feed&apos;s name and its age;{" "}
+            large, each with its feed&apos;s name and its age; a card of
+            the Media page&apos;s, its titles large, each with when;{" "}
             <strong>Coming up</strong>, the board&apos;s countdowns and its
             calendars past this week; a notes card; and its integration
             tiles, API cards and system stats together as large numbers with
@@ -540,7 +541,8 @@ export function Boards() {
         <P>
           A kiosk is signed out, so an integration tile or an API card set
           to <strong>Admins only</strong>, or a tile set to{" "}
-          <strong>Members</strong>, isn&apos;t on it. With{" "}
+          <strong>Members</strong>, isn&apos;t on it, nor are the Media
+          page&apos;s cards while that page is for members. With{" "}
           <strong>Ambient</strong> chosen, the board&apos;s settings list
           what it shows of this board and what it leaves out, each with why,
           and <strong>See the ambient view</strong> opens it.

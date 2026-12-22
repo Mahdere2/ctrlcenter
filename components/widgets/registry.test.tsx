@@ -5,8 +5,10 @@ import { newInstance } from "@/lib/schema/instances";
 import type { AppItem, BookmarkItem, Group } from "@/lib/schema";
 import type { HomeData } from "@/lib/widgets/data";
 import CalendarWidget from "../CalendarWidget";
+import SectionTitle from "../SectionTitle";
 import { ViewAsAccount } from "../SiteHref";
 import FeedWidget from "./FeedWidget";
+import MediaWidget from "./MediaWidget";
 
 // The visitor prefs the cards read, without a PrefsProvider around them.
 vi.mock("../PrefsProvider", async (importOriginal) => ({
@@ -74,6 +76,9 @@ const data = {
   nodes: {
     calendar: <CalendarWidget events={[]} now={Date.UTC(2026, 9, 11)} enabled />,
     feed: <FeedWidget feed={{ title: "News", items: [] }} titleOverride="" readingCard="news" />,
+    mediaAdded: <MediaWidget type="mediaAdded" title="Added lately" cards={[]} />,
+    mediaEpisodes: <MediaWidget type="mediaEpisodes" title="This week’s episodes" cards={[]} />,
+    mediaFilms: <MediaWidget type="mediaFilms" title="Films coming" cards={[]} />,
   },
   systemStats: {
     systemStats: { source: "container", cpu: { percent: 12, cores: 4 }, memory: null, disks: [] },
@@ -114,6 +119,28 @@ describe("sized widget renderers", () => {
       last.classList.contains("glass-card") || last.classList.contains("widget-tiles"),
       `last child of ${type}: ${last.className}`
     ).toBe(true);
+  });
+});
+
+// #1202's try-out: Hide heading did nothing to a card the server drew, which
+// reaches the board as markup, with no prop to turn its heading off by.
+describe("a server-drawn card's heading", () => {
+  const Drawn = () => (
+    <section>
+      <SectionTitle action={<a href="/calendar">View calendar</a>}>Upcoming</SectionTitle>
+      <div className="glass-card">Dentist</div>
+    </section>
+  );
+  const drawn = { ...ctx, data: { ...data, nodes: { cal: <Drawn /> } } } as typeof ctx;
+  const widget: LayoutWidget = { id: "cal", type: "calendar", span: 24, hidden: false };
+
+  it("goes, its link with it, while the layout hides it", () => {
+    const { rerender } = render(<>{WIDGET_RENDERERS.calendar(widget, drawn)}</>);
+    expect(screen.getByRole("heading", { name: "Upcoming" })).toBeTruthy();
+    rerender(<>{WIDGET_RENDERERS.calendar({ ...widget, hideLabel: true }, drawn)}</>);
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("Dentist")).toBeTruthy();
   });
 });
 

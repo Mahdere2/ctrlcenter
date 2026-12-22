@@ -21,6 +21,40 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
       </>
     ),
   },
+  // All three of the Media page's cards (#1202).
+  mediaAdded: {
+    title: "The Media page's cards",
+    body: (
+      <>
+        <P>
+          Each row of the <A href="/media">Media</A> page can go on a board
+          as a card: Recently added as <strong>Added lately</strong>{" "}
+          (what&apos;s new on Plex and Jellyfin, and which has it), This week
+          on TV as <strong>This week&apos;s episodes</strong> (from Sonarr)
+          and Coming soon as <strong>Films coming</strong> (from Radarr).
+          <strong> View all</strong> opens that row on the Media page.
+        </P>
+        <P>
+          The card&apos;s width decides how it looks. Wide enough for about
+          four posters (half the board on a large screen), it&apos;s a row of
+          them, twelve at most, which scrolls sideways. Narrower, and on
+          every phone, it&apos;s a list of five with small posters. Past
+          those, either says how many more there are. A kiosk&apos;s{" "}
+          <strong>Ambient view</strong> has the titles in large letters,
+          without posters.
+        </P>
+        <P>
+          They have no settings of their own. Who sees them and what feeds
+          them are the{" "}
+          <A href="/help/integrations#the-media-page">Media page&apos;s</A>,
+          on <strong>Admin → General</strong>: while it&apos;s for members, a
+          visitor&apos;s board, and a kiosk, leaves them out. With the page
+          off, <strong>Add widget</strong> doesn&apos;t offer them, and one
+          already on a board shows only you a line saying why.
+        </P>
+      </>
+    ),
+  },
   feed: {
     title: "RSS feed card",
     body: (
