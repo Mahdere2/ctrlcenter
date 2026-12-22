@@ -1,30 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readPublicConfig } from "@/lib/api-auth";
-import { readingFeeds } from "@/lib/nav";
+import { activeFeeds } from "@/lib/nav";
 import { feedUrls } from "@/lib/schema";
 import { fetchFeeds } from "@/lib/feed";
 import { feedPicture, pictureId } from "@/lib/feed-picture";
 import { READING_PER_FEED } from "@/lib/reading";
 
-// A story's picture on the reading page (#841), through CtrlCenter: the
+// A story's picture on the reading page (#841), or on a feed card that
+// shows them (#1228), through CtrlCenter: the
 // browser names a feed widget and a picture's id, never an address. The
 // widget has to be one this viewer can see (on a board they can open, as the
 // page decides), and the picture one of its stories', from the feed the
 // server already reads; lib/feed-picture.ts holds the fetch to public
 // addresses and raster pictures. Anything else answers as missing, so a
-// feed on a private board says nothing of itself to a visitor. A card kept
-// off Reading, or off its pictures (#1147), has none to give: its pictures'
-// addresses are never fetched.
+// feed on a private board says nothing of itself to a visitor. A card that
+// doesn't show them, kept off Reading or off its pictures there (#1147), has
+// none to give: its pictures' addresses are never fetched.
 export async function GET(request: NextRequest) {
   const { config, viewer } = await readPublicConfig(request);
   const params = request.nextUrl.searchParams;
   const missing = () => NextResponse.json({ error: "Not found" }, { status: 404 });
-  const widget = readingFeeds(config, viewer).find((w) => w.id === params.get("feed") && w.reading === "shown");
+  const widget = activeFeeds(config, viewer).find((w) => w.id === params.get("feed") && (w.reading === "shown" || w.pictures));
   const id = params.get("p") ?? "";
   if (!widget || !/^[\w-]{1,64}$/.test(id)) return missing();
   const urls = feedUrls(widget);
-  const feed = await fetchFeeds(urls, READING_PER_FEED).catch(() => null);
-  const image = feed?.items.find((i) => i.image && pictureId(i.image) === id)?.image;
+  // The page's list of stories, then the card's own: with several feeds, one
+  // of them not newest first, the shorter isn't always the longer's start.
+  let image: string | undefined;
+  for (const count of [READING_PER_FEED, widget.count]) {
+    const feed = await fetchFeeds(urls, count).catch(() => null);
+    image = feed?.items.find((i) => i.image && pictureId(i.image) === id)?.image;
+    if (image) break;
+  }
   if (!image) return missing();
   const picture = await feedPicture(image, urls);
   if (!picture) return NextResponse.json({ error: "Couldn't fetch it" }, { status: 502 });

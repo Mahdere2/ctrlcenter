@@ -540,7 +540,7 @@ export function Pages() {
             <strong>All feeds</strong>), and <strong>Show every feed</strong>{" "}
             to go back. <strong>More in Reading</strong> on a feed card opens
             the page on that card&apos;s feeds. A story you open is dimmed from
-            then on; the circle beside each marks it read or unread, and{" "}
+            then on, here and on its feed card, whichever you open it from; the circle beside each marks it read or unread, and{" "}
             <strong>Mark all as read</strong> does the whole list, with{" "}
             <strong>Undo</strong> to put it back. What&apos;s read,
             what&apos;s new and the chips you picked are remembered in that
@@ -664,7 +664,10 @@ export function Privacy() {
           it&apos;s kept with your account too, on the CtrlCenter server, so
           it follows you to every device, but for the look and settings of a
           browser set to keep its own.{" "}
-          <em>Reset all settings</em> clears it.
+          <em>Reset all settings</em> clears it, but for your saved
+          themes and your favorites. The stories you&apos;ve read are
+          remembered only in the browser you read them in, and that keeps
+          them too.
         </P>
       </Part>
       <Part title="Installing it as an app">

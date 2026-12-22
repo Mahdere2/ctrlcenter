@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { PublicConfig } from "@/lib/api-auth";
 import { feedTargets, fetchFeeds } from "@/lib/feed";
 import { feedId } from "@/lib/feed-id";
-import { pictureId } from "@/lib/feed-picture";
+import { pictureSrc } from "@/lib/feed-picture";
 import { hostOf } from "@/lib/log";
 import { activeFeeds, readingFeeds } from "@/lib/nav";
 import { feedUrls } from "@/lib/schema";
@@ -46,7 +46,7 @@ export default async function ReadingPage({ pub, bar }: { pub: PublicConfig; bar
   const plain = new Set(widgets.filter((w) => w.reading === "noPictures").map((w) => w.id));
   const reading = readingItems(
     sources,
-    (widget, image) => (plain.has(widget) ? null : `/api/feed/picture?feed=${encodeURIComponent(widget)}&p=${pictureId(image)}`),
+    (widget, image) => (plain.has(widget) ? null : pictureSrc(widget, image)),
     now
   );
 

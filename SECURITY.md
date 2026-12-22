@@ -136,8 +136,8 @@ keep the surrounding deployment safe.
   enters. Restrict the container's egress to the specific service addresses it
   needs rather than the whole LAN/VLAN, so a mistaken or malicious URL can't be
   turned into a way to probe the rest of your network.
-- **A feed's pictures.** The reading page shows a story's picture when its
-  feed carries one, which the server fetches from the address the feed
+- **A feed's pictures.** The reading page, and a feed card set to show them,
+  has a story's picture when its feed carries one, which the server fetches from the address the feed
   names and passes on, so a visitor's browser never contacts it. A feed is
   someone else's text, so the server fetches a picture only from a public
   address on a standard port (checked as it connects, after each redirect

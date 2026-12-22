@@ -133,7 +133,10 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           source; entries are fetched server-side and cached for a few
           minutes, and a slow or unreachable feed drops out rather than
           emptying the card. A <strong>Show summaries</strong> toggle adds
-          a short snippet from each entry under its headline.
+          a short snippet from each entry under its headline, and{" "}
+          <strong>Show pictures</strong> a small picture beside each entry
+          that has one, where the card is wide enough: half the board on a
+          large screen.
         </P>
         <P>
           The <A href="/reading">Reading</A> page brings every feed card
@@ -142,7 +145,9 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           feed. <strong>More in Reading</strong>, in a card&apos;s heading,
           opens it on that card&apos;s feeds. A card&apos;s <strong>On the Reading page</strong>{" "}
           setting keeps its pictures, or the whole card, off the page; the
-          card on its board stays as it is. It follows the boards: a feed
+          card on its board stays as it is. What you&apos;ve read on this
+          device is set back on both: opening a story on a card marks it
+          read. It follows the boards: a feed
           card on a private board is read there only for the people who can open that board. A
           feed&apos;s pictures come through CtrlCenter, from the
           public internet or the feed&apos;s own address (not another port

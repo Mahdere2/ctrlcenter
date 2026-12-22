@@ -11,7 +11,7 @@ import { useKeyedRows } from "./useKeyedRows";
 
 // One feed widget's fields in its editor on Admin → Boards & widgets (#167,
 // #297): its URL list (each row with a Test/autodiscover button and passive
-// fetch-health badge), title, entry count, summaries toggle, and how it's
+// fetch-health badge), title, entry count, summaries and pictures toggles, and how it's
 // shown on the Reading page (#1147). The editor
 // around it carries the name, the Shown switch and Remove. Owns its
 // URL-rows keying, so it must be its own component (hooks can't be called
@@ -90,6 +90,12 @@ export function FeedCardEditor({
         hint="Add a short snippet from each entry under its headline."
         checked={feed.summaries}
         onChange={(summaries) => onChange({ summaries })}
+      />
+      <ToggleRow
+        label="Show pictures"
+        hint="A small picture beside each entry that has one, where the card is wide enough: half the board on a large screen."
+        checked={feed.pictures}
+        onChange={(pictures) => onChange({ pictures })}
       />
       <SelectField
         label="On the Reading page"

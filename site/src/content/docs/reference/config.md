@@ -224,7 +224,7 @@ widgets:
 | `bookmarks` | `title`, and `filter` by `group` |
 | `calendar` | `url`, `name` (the card's heading, and what the calendar page calls it), `count` (how many the list has; a wide card is the next seven days), `homeView` (`agenda` or `month`), `sources` (what it shows beside its events: any of `holidays`, `notices`, `countdowns`, `episodes` and `movies`; the first two unless you say), `hideWhenEmpty`, `username`, `password` |
 | `notes` | `title`, `content` |
-| `feed` | `title`, `urls`, `count`, `summaries`, `reading` (on the Reading page: `shown`, `noPictures` or `hidden`) |
+| `feed` | `title`, `urls`, `count`, `summaries`, `pictures`, `reading` (on the Reading page: `shown`, `noPictures` or `hidden`) |
 | `countdown` | `title`, `items` with a `label` and a `date` |
 | `worldClocks` | `title`, `items` with a `label` and a `timeZone` |
 | `systemStats` | `title`, `disks` with a `label` and a `path` |

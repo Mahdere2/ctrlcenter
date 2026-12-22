@@ -23,6 +23,7 @@ here.
 - **The calendar page fits the screen it's on** (#1150): a phone no longer lists today twice and its week starts from today, a tablet on its side shows seven days across, the arrow keys go on into the next month, and links in notes can be pressed.
 - **The Reading page is worth opening** (#1147): across the screen, it says what's new since you last looked, leads with the day's stories, then the rest by day, with times. Each feed has a chip; feed cards link to it, and can stay off it or keep their pictures off.
 - **A status card can list your apps** (#1227): what's down first, each with its uptime over a day, a week or a month, its last response and, where there's room, its history. The card can keep to a group, a tag or the apps you pick.
+- **Feed cards know what you've read** (#1228): a story opened on this device, from a card or the Reading page, is set back on both. A card can also show a small picture beside each story, where it's at least half the board on a large screen.
 - **A weather card can show what's ahead** (#1226): the next 6 or 12 hours, or 3, 5 or 7 days, under the weather now, and both where it's wide. It also has today's high and low, and what it feels like. The header card is as it was.
 
 ### Fixed

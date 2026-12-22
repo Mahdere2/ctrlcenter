@@ -39,6 +39,12 @@ beforeAll(async () => {
     hits[path] = (hits[path] ?? 0) + 1;
     if (path === "/public.xml") return res.writeHead(200, { "content-type": "application/rss+xml" }).end(rss("Town news", "Public story", "public"));
     if (path === "/private.xml") return res.writeHead(200, { "content-type": "application/rss+xml" }).end(rss("Lab notes", "Secret plans", "secret"));
+    // Two feeds of forty, oldest first, a day apart.
+    if (/^\/old-[ab]\.xml$/.test(path))
+      return res.writeHead(200, { "content-type": "application/rss+xml" }).end(
+        `<rss><channel><title>${path}</title>${Array.from({ length: 40 }, (_, n) => `<item><title>${path} ${n}</title><link>https://example.com${path}/${n}</link><pubDate>${new Date(Date.UTC(2026, 0, 1 + n)).toUTCString()}</pubDate><enclosure url="${base}/old-${n}.png" type="image/png"/></item>`).join("")}</channel></rss>`
+      );
+    if (/^\/old-\d+\.png$/.test(path)) return res.writeHead(200, { "content-type": "image/png" }).end(PNG);
     if (path === "/public.png" || path === "/secret.png") return res.writeHead(200, { "content-type": "image/png" }).end(PNG);
     res.writeHead(404).end();
   });
@@ -118,6 +124,22 @@ describe("the reading page and its pictures (#841)", () => {
     expect((await GET(request("/api/feed/picture"))).status).toBe(404);
   });
 
+  // The review of #1228: a card's few stories, of two feeds listed oldest
+  // first, aren't among the thirty the page has of them.
+  it("finds a picture on the card's own list that the page's doesn't reach", async () => {
+    const raw = await fs.readFile(configPath, "utf8");
+    const config = YAML.load(raw) as { widgets: Record<string, unknown>[] };
+    config.widgets[0] = { id: "town", type: "feed", urls: [`${base}/old-a.xml`, `${base}/old-b.xml`], count: 2, pictures: true };
+    await fs.writeFile(configPath, YAML.dump(config), "utf8");
+    const later = new Date(Date.now() + 2000);
+    await fs.utimes(configPath, later, later);
+    expect((await picture("town", "old-1")).status).toBe(200);
+    expect((await picture("town", "old-29")).status).toBe(200);
+    await fs.writeFile(configPath, raw, "utf8");
+    const back = new Date(Date.now() + 4000);
+    await fs.utimes(configPath, back, back);
+  });
+
   // Last, as it changes the file: a card kept off Reading's pictures, and
   // one kept off Reading.
   it("leaves out a card kept off Reading, and the pictures of one kept off them (#1147)", async () => {
@@ -135,5 +157,18 @@ describe("the reading page and its pictures (#841)", () => {
     expect((await picture("town", "public", admin)).status).toBe(404);
     expect((await picture("lab-notes", "secret", admin)).status).toBe(404);
     expect(hits["/public.png"] ?? 0).toBe(seen);
+
+    // A card that shows them itself (#1228) has them whatever the page does,
+    // for those who can see the card, and the page still doesn't.
+    config.widgets[0].pictures = true;
+    config.widgets[1].pictures = true;
+    await fs.writeFile(configPath, YAML.dump(config), "utf8");
+    const again = new Date(Date.now() + 10_000);
+    await fs.utimes(configPath, again, again);
+    expect((await picture("town", "public")).status).toBe(200);
+    expect((await picture("lab-notes", "secret", sam)).status).toBe(200);
+    expect((await picture("lab-notes", "secret")).status).toBe(404);
+    expect((await picture("lab-notes", "secret", kim)).status).toBe(404);
+    expect(await page(admin)).not.toContain("/api/feed/picture");
   });
 });

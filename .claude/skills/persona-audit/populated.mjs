@@ -95,7 +95,7 @@ export function populatedConfig(base) {
     // Half the board wide below, with each app's history (#1227).
     { id: "uptime", type: "status", title: "Uptime", view: "list", range: "d7" },
     { id: "family", type: "calendar", url: sources.calendar.ordinary },
-    { id: "news", type: "feed", title: "Local news", urls: [sources.news.ordinary] },
+    { id: "news", type: "feed", title: "Local news", urls: [sources.news.ordinary], pictures: true },
     { id: "server", type: "systemStats", title: "This server" },
     { id: "sonarr-tile", type: "integration", integration: "sonarr", visibility: "public" },
     // What's playing, for anyone signed in (#1165).

@@ -20,6 +20,7 @@ import { asCalendar, readCalendar, readCalendarRange } from "../calendar-fetch";
 import { FEED_COLORS, LATER_LISTED, aheadRows, entryOver, eventEntries, listPicks, weekPicks, type CalendarEntry, type CalendarSource } from "../calendar-page";
 import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds, knownFeedTitle } from "../feed";
+import { pictureSrc } from "../feed-picture";
 import { cardForecast, fetchForecast, fetchWeather } from "../weather";
 import { collectSystemStats, type SystemStats } from "../system-stats";
 import { greetingFor, hourIn, shortDate } from "../datetime";
@@ -93,14 +94,14 @@ async function Arrives<T>({ read, children }: { read: Promise<T>; children: (val
 // Its place meanwhile: the card's heading, as the board will show it, and
 // a line saying it's coming, about as tall as the card will be: the board
 // packs its cards by their heights, and a short one moved the cards around
-// it when the real one came. `wide` where it's another height with room to
-// spread. Not role="status": every card on a slow board would speak at once.
-function Pending({ title, showTitle, height, wide = height }: { title: string; showTitle: boolean; height: string; wide?: string }) {
+// it when the real one came. `mid` and `wide` where it's another height
+// with room for more beside it, or to spread. Not role="status": every card on a slow board would speak at once.
+function Pending({ title, showTitle, height, mid = height, wide = mid }: { title: string; showTitle: boolean; height: string; mid?: string; wide?: string }) {
   return (
     <section aria-busy="true">
       {showTitle && <SectionTitle>{title}</SectionTitle>}
       <div className="glass-card @container p-6">
-        <div className="min-h-[calc(var(--narrow)-3rem)] @2xl:min-h-[calc(var(--wide)-3rem)]" style={{ "--narrow": height, "--wide": wide } as CSSProperties}>
+        <div className="min-h-[calc(var(--narrow)-3rem)] @sm:min-h-[calc(var(--mid)-3rem)] @2xl:min-h-[calc(var(--wide)-3rem)]" style={{ "--narrow": height, "--mid": mid, "--wide": wide } as CSSProperties}>
           <p className="text-sm text-ink-50">Loading…</p>
         </div>
       </div>
@@ -266,6 +267,7 @@ const LOADERS: Loader[] = [
             readingCard={feed.reading === "hidden" ? null : feed.id}
             titleOverride={feed.title}
             showSummaries={feed.summaries}
+            pictureOf={feed.pictures ? (image) => pictureSrc(feed.id, image) : undefined}
             {...(showTitle === undefined ? {} : { showTitle })}
           />
         );
@@ -277,8 +279,13 @@ const LOADERS: Loader[] = [
         // Streamed in when it answers (#955), under the name it's given,
         // or "Feed" until its own comes.
         const showTitle = showsTitle(ctx, feed.id);
+        // A headline, and under it two lines of summary and its feed's name;
+        // with pictures, every row is at least one's height (FeedStory).
+        const row = 2.3 + (feed.summaries ? 2 : 0) + (urls.length > 1 ? 1 : 0);
+        const height = `${2 + feed.count * row}rem`;
+        const mid = feed.pictures ? `${2 + feed.count * Math.max(4.6, row)}rem` : undefined;
         nodes[feed.id] = (
-          <Suspense fallback={<Pending title={feed.title.trim() || "Feed"} showTitle={showTitle} height={`${3 + feed.count * 2.1}rem`} />}>
+          <Suspense fallback={<Pending title={feed.title.trim() || "Feed"} showTitle={showTitle} height={height} mid={mid} />}>
             <Arrives read={read}>{(value) => card(value, showTitle)}</Arrives>
           </Suspense>
         );
