@@ -26,6 +26,7 @@ here.
 - **The board editor's bar is one key away**: its first Tab stop skips to Add widget, past every card (#1213).
 - **Customize says where cards are moved**: signed in, its bar points to My board for moving and resizing cards, and the welcome and the Help say favorites are put in order on My account (#1218).
 - **The board editor says where a new empty card waits**: Add widget says a card with nothing in it yet waits under Not on the live page, and its line there points to the settings beside it (#1210).
+- **The board editor keeps a card in sight**: a card moved with the keys stops clear of the window's top and the editor's bar, and the key hint hangs under it rather than over what it shows (#1207).
 
 ## [3.8.0] - 2026-12-20
 

@@ -623,7 +623,10 @@ export function WidgetFrame({
       data-space-right={space.right || undefined}
       data-space-bottom={space.bottom || undefined}
       data-space-left={space.left || undefined}
-      className={`group/frame relative cursor-grab rounded-2xl outline-offset-4 transition-[outline-color] select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-violet-400 ${
+      // Scrolled to with room above for its toolbar and below for the
+      // editor's bar, so a key move doesn't leave it cut at the window's
+      // top or under the bar (#1207).
+      className={`group/frame relative scroll-mt-24 scroll-mb-32 cursor-grab rounded-2xl outline-offset-4 transition-[outline-color] select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-violet-400 ${
         placeholder
           ? "bg-violet-400/10 outline-2 outline-dashed outline-violet-400"
           : selected || landed
@@ -655,7 +658,8 @@ export function WidgetFrame({
         <span aria-hidden>⠿</span>
         <span className="truncate">{label}</span>
       </span>
-      {/* What the keys do, in sight while the card has the keyboard (#796):
+      {/* What the keys do, in sight while the card has the keyboard (#796),
+          hung under the card's edge rather than over its content (#1207):
           it was said only to a screen reader, which has it from the card's
           description, so this one is hidden from it. Not for a press or a
           tap, which focus-visible leaves out. */}
@@ -663,7 +667,7 @@ export function WidgetFrame({
         <span
           aria-hidden
           data-key-hint
-          className="pointer-events-none absolute bottom-3 left-3 z-20 hidden max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md bg-violet-600 px-2 py-1 text-[11px] leading-4 text-white shadow-sm group-focus-visible/frame:flex"
+          className="pointer-events-none absolute top-full left-3 z-20 mt-1.5 hidden max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md bg-violet-600 px-2 py-1 text-[11px] leading-4 text-white shadow-sm group-focus-visible/frame:flex"
         >
           {selected ? (
             <>
