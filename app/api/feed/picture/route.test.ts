@@ -6,6 +6,12 @@ import * as YAML from "js-yaml";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useScratchConfig, request, adminSession, memberSession } from "@/lib/testing/routes";
 
+// The page is drawn here outside Next, which has its address.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 // The reading page (#841) and the one route it calls: a feed on a board
 // that's closed to someone never reaches them, in the page or in a picture,
 // and isn't even read for them.
