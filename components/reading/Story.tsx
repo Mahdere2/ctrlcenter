@@ -170,7 +170,7 @@ export function Lead({ item, time, from, feed, read, fresh, onMark, big }: Story
   // screen. The others: a small picture at the right on a phone, as a row
   // has it, and a taller one at the left from there up.
   const shape = big
-    ? { box: "flex-col lg:flex-row lg:gap-5", picture: "aspect-[2/1] w-full lg:aspect-auto lg:min-h-80 lg:w-[54%]", words: "px-2 pt-1 pb-2 sm:px-3 lg:py-4 lg:pr-5" }
+    ? { box: "flex-col lg:flex-row lg:gap-5", picture: "aspect-[2/1] w-full lg:aspect-auto lg:min-h-80 lg:w-[54%]", words: `px-2 pt-1 pb-2 sm:px-3 ${item.picture ? "lg:py-4 lg:pr-5" : "lg:py-2"}` }
     : { box: "flex-row-reverse sm:flex-row", picture: "h-16 w-20 sm:h-auto sm:min-h-32 sm:w-[38%]", words: "py-1 pl-2 sm:py-2 sm:pr-3" };
   return (
     <div className={`flex h-full gap-4 p-3 ${shape.box}`} data-lead={big ? "big" : "small"}>

@@ -69,6 +69,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
   const names = useMemo(() => new Map(feeds.map((f) => [f.id, f.name])), [feeds]);
   const shown = useMemo(() => (picked.length === 0 ? items : items.filter((i) => i.feeds.some((f) => picked.includes(f)))), [items, picked]);
   const leads = useMemo(() => leadStories(shown), [shown]);
+  const pictured = leads[0]?.picture !== undefined;
   const days = useMemo(() => {
     const leading = new Set(leads.map((i) => i.key));
     return storiesByDay(shown.filter((i) => !leading.has(i.key)), timezone);
@@ -232,14 +233,27 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
               </h2>
               {/* The first across two thirds of a wide screen, the others
                   stacked beside it; on a tablet the others side by side
-                  under it; on a phone one under the other. */}
-              <ul className={`grid grid-cols-1 gap-4 ${leads.length > 1 ? "md:grid-cols-2 lg:grid-cols-3" : ""}`}>
+                  under it; on a phone one under the other. With no
+                  pictures (pictures lead, so the first has none), they
+                  stand side by side on a wide screen, where the first
+                  alone beside two was a card mostly empty. */}
+              <ul
+                className={`grid grid-cols-1 gap-4 ${leads.length === 1 ? "" : pictured ? "md:grid-cols-2 lg:grid-cols-3" : leads.length === 2 ? "md:grid-cols-2" : "md:grid-cols-2 lg:grid-cols-3"}`}
+              >
                 {leads.map((item, n) => (
                   <li
                     key={item.key}
                     data-read={readSet.has(item.key) || undefined}
                     className={`group glass-card relative min-w-0 ${
-                      n === 0 ? `md:col-span-2 ${leads.length === 3 ? "lg:row-span-2" : ""}` : leads.length === 2 ? "md:col-span-2 lg:col-span-1" : ""
+                      !pictured
+                        ? n === 0 && leads.length === 3
+                          ? "md:col-span-2 lg:col-span-1"
+                          : ""
+                        : n === 0
+                          ? `md:col-span-2 ${leads.length === 3 ? "lg:row-span-2" : ""}`
+                          : leads.length === 2
+                            ? "md:col-span-2 lg:col-span-1"
+                            : ""
                     }`}
                   >
                     <Lead {...story(item)} time={item.at === null ? storyTime(item, now, timezone) : leadTime(item.at, now, timezone)} big={n === 0} />

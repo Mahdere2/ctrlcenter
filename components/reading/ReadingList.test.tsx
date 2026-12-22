@@ -151,6 +151,22 @@ describe("ReadingList, worth opening (#1147)", () => {
     expect(container.querySelectorAll("li")).toHaveLength(5);
   });
 
+  it("stands leads with no picture side by side on a wide screen, not the first alone beside two (#1147)", () => {
+    const pictured = draw();
+    const withPicture = within(screen.getByRole("region", { name: "Lead stories" })).getAllByRole("listitem");
+    expect(withPicture[0].className).toContain("lg:row-span-2");
+    pictured.unmount();
+    const plain = page();
+    plain.items = plain.items.map((i) => ({ ...i, picture: undefined }));
+    draw(plain);
+    const leads = within(screen.getByRole("region", { name: "Lead stories" })).getAllByRole("listitem");
+    expect(leads).toHaveLength(3);
+    expect(leads[0].querySelector("[data-lead]")?.getAttribute("data-lead")).toBe("big");
+    expect(leads[0].className).not.toContain("row-span");
+    expect(leads[0].className).toContain("lg:col-span-1");
+    expect(leads[0].parentElement?.className).toContain("lg:grid-cols-3");
+  });
+
   it("opens a story by its one link, marks it read, and keeps a failed picture's place", () => {
     const { container } = draw();
     const links = screen.getAllByRole("link");
