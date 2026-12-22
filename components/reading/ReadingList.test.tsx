@@ -127,6 +127,15 @@ describe("ReadingList (#841)", () => {
     expect(screen.getByText("Park reopens")).toBeTruthy();
   });
 
+  it("reads a story opened with the middle button, not one right-clicked", () => {
+    draw();
+    const story = screen.getByRole("link", { name: "Park reopens" });
+    fireEvent(story, new MouseEvent("auxclick", { bubbles: true, button: 2 }));
+    expect(readOnDevice()).toEqual([]);
+    fireEvent(story, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    expect(readOnDevice()).toEqual(["https://n/1"]);
+  });
+
   it("remembers what's read on the device", () => {
     const { container } = draw();
     fireEvent.click(screen.getByRole("button", { name: "Read: Park reopens" }));

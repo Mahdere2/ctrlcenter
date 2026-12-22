@@ -98,7 +98,9 @@ function Title({ item, onMark, className, ring = "" }: Pick<StoryProps, "item" |
           rel="noreferrer"
           className={`row-open group-hover:underline ${ring}`}
           onClick={() => onMark?.(true)}
-          onAuxClick={() => onMark?.(true)}
+          // The middle button opens it too; the right one, for the
+          // browser's menu, doesn't.
+          onAuxClick={(e) => e.button === 1 && onMark?.(true)}
         >
           {item.title}
         </a>
