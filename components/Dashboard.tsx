@@ -30,6 +30,9 @@ import { DragGhost } from "./DragGhost";
 import { usePointerReorder } from "./usePointerReorder";
 import WidgetPalette from "./WidgetPalette";
 import BoardsMenu, { type EditorBoard, type PackChoice } from "./BoardsMenu";
+import ViewAsVisitor from "./ViewAsVisitor";
+import { useViewingAs } from "./SiteHref";
+import { VISITOR_ID } from "@/lib/what-they-see";
 import { createWidget } from "./admin/settingsApi";
 
 // The widget settings panel (#303) loads only when the admin opens it, so
@@ -83,6 +86,17 @@ const COL_SPAN: Record<number, string> = {
 };
 
 
+
+// Sign in, coming back to this board. Under View as a visitor (#1206) it's
+// only the word: the admin is signed in, and it led out of there.
+function SignInHere({ here, className }: { here: string; className: string }) {
+  if (useViewingAs() !== null) return <>Sign in</>;
+  return (
+    <Link href={`/login?next=${encodeURIComponent(here)}`} className={className}>
+      Sign in
+    </Link>
+  );
+}
 
 export default function Dashboard({
   boardId,
@@ -151,6 +165,7 @@ export default function Dashboard({
   const { favorites } = useFavorites();
   const { editing, setEditing, isAdmin: canEdit } = useEditMode();
   const { on: customizing, locked } = useCustomize();
+  const viewingAs = useViewingAs();
   const { hiddenApps, hiddenGroups } = useMyDashboard();
 
   const {
@@ -180,6 +195,8 @@ export default function Dashboard({
     forgetWidget,
     saveStatus,
     saveError,
+    saveNow,
+    keepSession,
   } = useLayoutEditor({
     boardId,
     isHome,
@@ -259,7 +276,8 @@ export default function Dashboard({
     customizing: customizing && !editing,
     hiddenApps,
     hiddenGroups,
-    viewAs: locked === true,
+    // A visitor's board (#1206) is as a new one gets it, with none pinned.
+    viewAs: locked === true && viewingAs !== VISITOR_ID,
   };
   // What's hidden, for the line under the page (#643): the apps this board
   // would show this member (#1026), and this board's groups.
@@ -273,6 +291,10 @@ export default function Dashboard({
   const blockFor = (widget: LayoutWidget): React.ReactNode =>
     cardHidden(widget) && !customizing ? null : WIDGET_RENDERERS[widget.type](widget, renderContext);
 
+
+  // Whether someone who isn't signed in can open this board, for the editor's
+  // View as a visitor (#1206).
+  const openToVisitors = boards.find((b) => b.id === boardId)?.visibility === "public";
 
   // Why a widget's cell is empty right now — shown in its edit-mode placeholder.
   const emptyReason = (id: WidgetType): string =>
@@ -574,7 +596,7 @@ export default function Dashboard({
           useGridLayout, not this class — the gap-y here is only a pre-hydration
           fallback. Sparse (non-dense) flow keeps cards in the order they're
           placed while still packing them up their columns, so the arrangement is
-          deterministic and the editor previews exactly what ships. */}
+          deterministic, and the editor's the same as the page's. */}
       <div
         ref={gridRef}
         // The grid's first layout sets its rows before React (#957).
@@ -585,22 +607,27 @@ export default function Dashboard({
         style={{ "--cell-bleed": cellBleed(layout.gap) } as React.CSSProperties}
       >
         {displayCells.map(({ widget, node }, vIndex) => {
+          // Favorites with none pinned shows nothing on a larger screen, so a
+          // height or space set for the pins isn't kept for it (#1206): it
+          // was a gap for everyone without any.
+          const none = !editing && widget.type === "favorites" && favoriteApps.length === 0 && !renderContext.viewAs;
           const cellClass = `${COL_SPAN[widget.span]} ${widgetDef(widget.type).align ?? ""}`;
           // An explicit height sizes the cell exactly (widgets/sizing.ts, #353):
           // the content widgets keep their heading and scroll the rest, the
           // others center their content in it.
-          const { className: heightClass, style: heightStyle, clip, scrolls } = cellSizing(widget);
+          const { className: heightClass, style: heightStyle, clip, scrolls } = cellSizing(none ? { type: widget.type } : widget);
           // A centred widget's content sits in a clip box that stands off the
           // cell (#354); a scrolling one's cell watches its box for keyboard
           // reach (#355).
           const content = clip ? <div className="widget-clip">{node}</div> : node;
           if (!editing) {
             const Cell = scrolls ? SizedCell : "div";
+            const around = none ? undefined : widget.space;
             const space = {
-              "data-space-top": widget.space?.top || undefined,
-              "data-space-right": widget.space?.right || undefined,
-              "data-space-bottom": widget.space?.bottom || undefined,
-              "data-space-left": widget.space?.left || undefined,
+              "data-space-top": around?.top || undefined,
+              "data-space-right": around?.right || undefined,
+              "data-space-bottom": around?.bottom || undefined,
+              "data-space-left": around?.left || undefined,
             };
             // Customizing a home board (#716): the card under a strip with
             // its Hide or Show, the pair one cell of the grid; faded while
@@ -639,6 +666,19 @@ export default function Dashboard({
               }
               fillTo={fillSpan(displayWidgets, vIndex)}
               titled={TITLED_WIDGET_TYPES.includes(widget.type)}
+              yours={
+                widget.type === "favorites" ? (
+                  <>
+                    <span>These are your pins; everyone has their own. For someone with none, only a phone has this row, and the cards below can move to other columns.</span>
+                    {/* On a phone the Board menu, just below, has it. */}
+                    {openToVisitors && (
+                      <span className="max-lg:hidden">
+                        <ViewAsVisitor boardId={boardId} save={saveStatus} saveNow={saveNow} onLeave={keepSession} />
+                      </span>
+                    )}
+                  </>
+                ) : undefined
+              }
               previewStyle={heightStyle}
               previewClass={heightClass}
               previewClip={!!clip}
@@ -678,9 +718,7 @@ export default function Dashboard({
           {forOthers === "signIn" ? (
             <>
               None of the cards on {boardName || "this board"} are shown to visitors.{" "}
-              <Link href={`/login?next=${encodeURIComponent(here)}`} className="underline underline-offset-2 hover:text-ink-80">
-                Sign in
-              </Link>{" "}
+              <SignInHere here={here} className="underline underline-offset-2 hover:text-ink-80" />{" "}
               to see its cards.
             </>
           ) : forOthers === "kiosk" ? (
@@ -721,7 +759,7 @@ export default function Dashboard({
           <p className="mt-0.5 max-w-prose text-xs text-ink-55">
             These widgets don&apos;t render for visitors right now — hidden ones
             by choice, empty ones until they have something to show. The grid
-            above packs exactly like the live page. Show a hidden widget, or
+            above packs as your own page does. Show a hidden widget, or
             drag it into place.
           </p>
           <div className="mt-3 flex flex-wrap items-start gap-2">
@@ -805,9 +843,7 @@ export default function Dashboard({
         <p className="text-ink-40">
           {empty === "signIn" ? (
             <>
-              <Link href={`/login?next=${encodeURIComponent(here)}`} className="underline hover:text-ink-70">
-                Sign in
-              </Link>{" "}
+              <SignInHere here={here} className="underline hover:text-ink-70" />{" "}
               to see this dashboard&apos;s apps.
             </>
           ) : empty === "members" ? (
@@ -837,6 +873,7 @@ export default function Dashboard({
       {/* What the cards' descriptions point at (#313). */}
       {editing && (
         <div className="sr-only">
+          <p id="layout-yours-help">Your own: each person has theirs.</p>
           <p id="layout-card-help">Press Enter to select this widget, or Escape to leave the editor.</p>
           <p id="layout-selected-help">
             Selected. Arrow keys move it, Shift with the arrow keys resizes it,
@@ -873,7 +910,7 @@ export default function Dashboard({
             onDone={doneEditing}
             leading={
               <>
-                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} />}
+                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={keepSession} />}
                 <WidgetPalette onAdd={addWidget} full={full} notOffered={notOffered} className="shrink-0" />
               </>
             }

@@ -13,7 +13,8 @@ vi.mock("./PrefsProvider", () => ({
 }));
 
 let customizing = false;
-vi.mock("./Customize", () => ({ useCustomize: () => ({ on: customizing, set: () => {} }) }));
+let locked = false;
+vi.mock("./Customize", () => ({ useCustomize: () => ({ on: customizing, set: () => {}, locked }) }));
 
 const { default: AppCard } = await import("./AppCard");
 
@@ -79,6 +80,17 @@ describe("AppCard", () => {
     expect(screen.getByRole("button", { name: "Unpin Plex" }).getAttribute("aria-pressed")).toBe(
       "true"
     );
+  });
+
+  // #1206's try-out: without it a long name fit on one line in View as and
+  // wrapped for the visitor.
+  it("keeps the pin's room in a read-only View as, with no pin", () => {
+    locked = true;
+    const { container } = render(<AppCard app={app} />);
+    locked = false;
+    expect(screen.queryByRole("button")).toBeNull();
+    const room = container.querySelector("[aria-hidden].p-1.shrink-0")!;
+    expect(room.firstElementChild!.className).toContain("w-[18px]");
   });
 
   it("outlines the search's top match only", () => {

@@ -15,6 +15,8 @@ import { useFocusTrap } from "./admin/useFocusTrap";
 import { MaxLengthNote } from "./admin/ui";
 import { diffList } from "@/lib/list-patch";
 import { buttonClasses } from "@/lib/buttons";
+import ViewAsVisitor from "./ViewAsVisitor";
+import type { SaveState } from "./admin/useAutosave";
 
 export type EditorBoard = {
   id: string;
@@ -47,11 +49,19 @@ export default function BoardsMenu({
   boards,
   currentId,
   packs = [],
+  save: layoutSave,
+  saveNow,
+  onLeave,
 }: {
   boards: EditorBoard[];
   currentId: string;
   // The gallery's packs, to pin one as this board's theme (#337).
   packs?: PackChoice[];
+  // How the layout's own save stands, for View as a visitor to wait for;
+  // to try it again; and to keep the editor's Undo while it's away.
+  save: SaveState;
+  saveNow?: () => void;
+  onLeave?: () => void;
 }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -325,6 +335,16 @@ export default function BoardsMenu({
                   Visitors who aren&apos;t signed in get the first board open to
                   everyone instead.
                 </p>
+              )}
+              {current.visibility === "public" && (
+                <>
+                  {/* A change made in this menu is waited for too. */}
+                  <ViewAsVisitor boardId={currentId} save={busy ? "saving" : layoutSave} saveNow={saveNow} onLeave={onLeave} />
+                  <p className="text-xs text-ink-55">
+                    This board as someone who isn&apos;t signed in gets it: without
+                    your favorites, or anything only for members or admins.
+                  </p>
+                </>
               )}
             </div>
             {packs.length > 0 && (

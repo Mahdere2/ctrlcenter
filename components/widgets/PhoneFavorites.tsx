@@ -16,7 +16,8 @@ export default function PhoneFavorites({ apps, showTitle }: { apps: AppItem[]; s
         <CustomizeToggle />
       </div>
       {apps.length === 0 ? (
-        <p className="on-page text-sm text-ink-60">{locked ? "Nothing pinned." : "Nothing pinned yet. Press Customize, then the star on an app."}</p>
+        <p className="on-page text-sm text-ink-60">{/* In a read-only View as, as long as what they read (#1206). */}
+          {locked ? "Nothing pinned yet. They're asked to press Customize, then the star on an app." : "Nothing pinned yet. Press Customize, then the star on an app."}</p>
       ) : (
         <ul className="grid grid-cols-4 gap-1">
           {apps.map((app) => (

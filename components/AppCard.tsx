@@ -80,7 +80,13 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
           <p className="truncate text-sm text-ink-55 max-md:text-xs">{app.subtitle}</p>
         )}
       </div>
-      {/* Nothing to pin in a read-only View as (#786). */}
+      {/* Nothing to pin in a read-only View as (#786), but its room is kept,
+          so a name wraps there where it does for them (#1206). */}
+      {!hidden && locked && (
+        <span aria-hidden className="shrink-0 p-1 max-md:hidden">
+          <span className="block w-[18px]" />
+        </span>
+      )}
       {!hidden && !locked && (
         <button
           type="button"

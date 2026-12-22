@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { LayoutWidget } from "@/lib/layout";
 import { saveBoardLayout } from "./admin/settingsApi";
@@ -55,6 +55,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.mocked(saveBoardLayout).mockClear();
   document.body.innerHTML = "";
+  window.sessionStorage.clear();
 });
 
 describe("useLayoutEditor", () => {
@@ -318,5 +319,63 @@ describe("useLayoutEditor", () => {
     // Revert keeps it in the tray as well.
     act(() => result.current.revertLayout());
     expect(result.current.layout.sections.find((w) => w.id === row.id)).toEqual(row);
+  });
+});
+
+// #1206's try-out: a look at the board as a visitor took Undo with it, and
+// Revert then went back only as far as the look.
+describe("useLayoutEditor, back from a look at the board as a visitor", () => {
+  const open = (from: EditableLayout, boardId = "home") =>
+    renderHook(() => useLayoutEditor({ boardId, isHome: true, initial: from, editing: true, setEditing: () => {}, gridRef: { current: null } }));
+  // As the page builds them from what's stored, in another order.
+  const stored = (layout: EditableLayout): EditableLayout => ({
+    ...layout,
+    sections: layout.sections.map((w) => Object.fromEntries(Object.entries(w).reverse()) as unknown as LayoutWidget),
+  });
+  const leave = () => {
+    const { result, unmount } = open(initial);
+    act(() => result.current.setWidgetSpan("notes-1", 12));
+    act(() => result.current.setWidgetHeight("notes-1", 300));
+    act(() => result.current.undoLast());
+    act(() => result.current.select("notes-1"));
+    act(() => result.current.keepSession());
+    const left = stored(result.current.layout);
+    unmount();
+    return left;
+  };
+
+  it("has its Undo, Redo and Revert, and the card that was selected", async () => {
+    const left = leave();
+    const { result } = open(left);
+    await waitFor(() => expect(result.current.selectedId).toBe("notes-1"));
+    expect([result.current.canUndo, result.current.canRedo]).toEqual([true, true]);
+    act(() => result.current.undoLast());
+    expect(spanOf(result.current.layout, "notes-1")).toBe(24);
+    act(() => result.current.redoLast());
+    act(() => result.current.setWidgetSpan("apps-1", 6));
+    act(() => result.current.revertLayout());
+    expect(result.current.layout).toEqual(initial);
+  });
+
+  it("starts afresh on another board, after a change made elsewhere, and once taken up", () => {
+    const fresh = (from: EditableLayout, board?: string) => {
+      const { result, unmount } = open(from, board);
+      const has = result.current.canUndo;
+      unmount();
+      return !has;
+    };
+    expect(fresh(leave(), "media")).toBe(true);
+    expect(fresh({ ...leave(), gap: 8 })).toBe(true);
+    const left = leave();
+    expect([fresh(left), fresh(left)]).toEqual([false, true]);
+  });
+
+  it("starts afresh once editing was finished with Done", () => {
+    const left = leave();
+    const { result, unmount } = open(left);
+    act(() => result.current.keepSession());
+    act(() => result.current.doneEditing());
+    unmount();
+    expect(open(left).result.current.canUndo).toBe(false);
   });
 });

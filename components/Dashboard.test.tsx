@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { PrefsProvider, type DefaultTheme } from "./PrefsProvider";
+import { NoPrefsOfTheirs, PrefsProvider, type DefaultTheme } from "./PrefsProvider";
+import { ViewAsAccount } from "./SiteHref";
 import { EditModeProvider, useEditMode } from "./EditMode";
 import { CustomizeProvider, useCustomize } from "./Customize";
 import { CustomizeToggle } from "./widgets/PhoneFavorites";
@@ -304,5 +305,105 @@ describe("Customize's banner, signed in", () => {
     const banner = screen.getByRole("status");
     expect(banner.textContent).toContain("To move or resize cards, make My board on My account.");
     expect(within(banner).getByRole("link", { name: "My board" }).getAttribute("href")).toBe("/account?section=dashboard");
+  });
+});
+
+// #1206: a member's Favorites keep their place in View as, saying whose
+// they are; a visitor's board is as a new one gets it, with no row there.
+describe("Favorites in View as", () => {
+  const app = { id: "plex", name: "Plex", subtitle: "", url: "https://plex.lan", icon: "", onBoards: true, group: "media", tags: [] };
+  const viewing = (account: string, favorites: object = {}) => (
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+      <EditModeProvider isAdmin={false}>
+        <CustomizeProvider locked>
+          <NoPrefsOfTheirs name="">
+            <ViewAsAccount account={account}>
+              <Dashboard
+                boardId="home"
+                isHome
+                widgets={[
+                  { id: "favorites", type: "favorites", span: 24, hidden: false, ...favorites },
+                  { id: "apps", type: "apps", span: 24, hidden: false },
+                ]}
+                data={{ ...DATA, apps: [app], instances: { apps: { type: "apps", title: "", filter: { type: "all" } } } } as unknown as HomeData}
+              />
+            </ViewAsAccount>
+          </NoPrefsOfTheirs>
+        </CustomizeProvider>
+      </EditModeProvider>
+    </PrefsProvider>
+  );
+
+  it("is a row for a member, and none for a visitor on a larger screen", () => {
+    window.localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex"]));
+    const { unmount } = render(viewing("sam"));
+    screen.getByText(/Their favorites go here/);
+    unmount();
+    render(viewing("~visitor"));
+    expect(screen.queryByText(/Their favorites go here/)).toBeNull();
+    expect(screen.getByRole("region", { name: "Favorites" }).className).toContain("md:hidden");
+  });
+
+  it("keeps no height or space for a visitor's, where there's nothing to show", () => {
+    const cell = (account: string) => {
+      const { container, unmount } = render(viewing(account, { height: 400, space: { bottom: 40 } }));
+      const el = container.querySelector("[aria-label='Favorites']")!.closest<HTMLElement>(".lg\\:col-span-24")!;
+      const has = [el.style.height, el.dataset.spaceBottom];
+      unmount();
+      return has;
+    };
+    expect(cell("sam")).toEqual(["400px", "40"]);
+    expect(cell("~visitor")).toEqual(["", undefined]);
+  });
+});
+
+// #1206: the editor lays the board out with the admin's own pins.
+describe("Favorites in the layout editor", () => {
+  const app = { id: "plex", name: "Plex", subtitle: "", url: "https://plex.lan", icon: "", onBoards: true, group: "media", tags: [] };
+  const edit = async (visibility: "public" | "private") => {
+    window.localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex"]));
+    const user = userEvent.setup();
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <EditModeProvider isAdmin initialEditing>
+          <CustomizeProvider>
+            <Dashboard
+              boardId="home"
+              isHome
+              boards={[{ id: "home", name: "Home", visibility }]}
+              widgets={[
+                { id: "favorites", type: "favorites", span: 24, hidden: false },
+                { id: "notes-1", type: "notes", span: 24, hidden: false },
+              ]}
+              data={{ ...DATA, apps: [app] } as unknown as HomeData}
+            />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    await user.click(screen.getByRole("group", { name: "Favorites" }));
+    return { user, bar: screen.getByRole("toolbar", { name: "Favorites controls" }) };
+  };
+
+  it("are said to be your own, with the board as a visitor beside them where one can open it", async () => {
+    const { bar } = await edit("public");
+    expect(bar.textContent).toContain("These are your pins");
+    expect(within(bar).getByRole("link", { name: "View as a visitor" }).getAttribute("href")).toBe("/admin/view-as/~visitor/b/home");
+    expect(screen.getByRole("group", { name: "House rules" }).textContent).not.toContain("your own");
+    cleanup();
+    expect(within((await edit("private")).bar).queryByRole("link", { name: "View as a visitor" })).toBeNull();
+  });
+
+  it("has View as a visitor wait for the layout to be saved, from the Board menu too", async () => {
+    const { user, bar } = await edit("public");
+    await user.click(within(bar).getByRole("button", { name: "Narrow Favorites" }));
+    await user.click(screen.getByRole("button", { name: "Board: Home" }));
+    const link = within(screen.getByRole("dialog", { name: "Boards" })).getByRole("link", { name: "View as a visitor" });
+    const press = createEvent.click(link);
+    fireEvent(link, press);
+    expect(press.defaultPrevented).toBe(true);
+    expect(link.textContent).toBe("Saving first…");
+    // Before the save settles, and it leaves.
+    cleanup();
   });
 });
