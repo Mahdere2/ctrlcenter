@@ -142,10 +142,11 @@ export function ChipToggles<T extends string>({
             }
             // A chip that's on is ticked and edged too, not only a shade
             // darker, which in light mode was hard to tell from the rest
-            // (#958); 44px tall on a phone, as ChipGroup's are.
+            // (#958); 44px tall on a phone, as ChipGroup's are, and on a
+            // tablet, where a finger presses it too (#1241).
             // A long name without a space is cut short, not let push the
             // page sideways on a phone (#841's try-out).
-            className={`inline-flex min-h-11 max-w-full min-w-0 items-center gap-1 rounded-lg border transition-colors md:min-h-0 ${CHIP_SIZE[size]} ${
+            className={`inline-flex min-h-11 max-w-full min-w-0 items-center gap-1 rounded-lg border transition-colors md:min-h-0 md:pointer-coarse:min-h-11 ${CHIP_SIZE[size]} ${
               on ? "border-fg/40 bg-fg/15 font-medium text-fg" : "border-fg/10 text-ink-50 hover:text-ink-80"
             }`}
           >
