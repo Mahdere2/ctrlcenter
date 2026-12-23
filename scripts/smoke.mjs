@@ -648,13 +648,14 @@ async function runShards(count) {
 // no-flash script — which also proves that script runs in the production
 // build: it marks <html data-theme-boot>, and a serialization slip in
 // lib/theme-paint.ts would otherwise die silently in its try/catch (#325).
-// A pack's wallpaper and font are seeded the way applying the pack stores
+// A pack's wallpaper and fonts are seeded the way applying the pack stores
 // them, so a bundled background is fetched and audited and a pack's font is
-// the one on the page (#348). Then every scene no pack showcases is rendered
-// once, and every canvas scene runs once at full motion, since the matrix
-// stills everything and the animation loops would otherwise never run in CI.
-// Last, the type settings at their extremes (#824): large text in the
-// widest face, on a phone and a desktop, and small text, on a few pages.
+// the one on the page (#348), its headings' too (#826). Then every scene no
+// pack showcases is rendered once, and every canvas scene runs once at full
+// motion, since the matrix stills everything and the animation loops would
+// otherwise never run in CI. Last, the type settings at their extremes
+// (#824): large text in the widest face, on a phone and a desktop, and small
+// text, on a few pages.
 // lib/theme.ts imports nothing, so Node loads it as-is (type stripping).
 async function themeMatrixPhase(run) {
   const { THEME_PACKS, BASE_THEMES, SCENES } = await import("../lib/theme.ts");
@@ -688,6 +689,8 @@ async function themeMatrixPhase(run) {
       entries["ctrlcenter:scene-fx"] = JSON.stringify({ dark: fx, light: fx });
     }
     if (look.font) entries["ctrlcenter:font"] = JSON.stringify({ dark: look.font, light: look.font });
+    if (look.headingFont) entries["ctrlcenter:heading"] = JSON.stringify({ dark: look.headingFont, light: look.headingFont });
+    if (look.density) entries["ctrlcenter:density"] = JSON.stringify({ dark: look.density, light: look.density });
     Object.assign(entries, stored);
     await ctx.addInitScript((entries) => {
       for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);

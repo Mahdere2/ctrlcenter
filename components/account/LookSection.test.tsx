@@ -27,6 +27,7 @@ function Probe() {
       <output data-testid="line">{line}</output>
       <output data-testid="type">{JSON.stringify([look.typographyFor("dark"), look.typographyFor("light")])}</output>
       <button onClick={() => look.applyPack(SMALL, "dark")}>wear small</button>
+      <button onClick={() => look.saveNamedTheme("Mine")}>save as mine</button>
       <button onClick={() => look.resetTheme()}>reset theme</button>
       <button onClick={() => look.reset()}>reset look</button>
     </>
@@ -146,6 +147,41 @@ describe("My account's Text size (#824)", () => {
 
   it("goes with the account, as Motion does", () => {
     expect(ACCOUNT_PREF_KEYS).toContain(TEXT_SIZE_KEY);
+  });
+});
+
+// A theme's own density (#1297) was worn with nothing on the page to say
+// where it came from (the try-out).
+describe("My account's Density beside a theme that sets one (#1297)", () => {
+  const row = () => screen.getAllByRole("group", { name: "Density" })[0];
+  const theme = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+
+  it("names the theme it's from, until you choose your own", async () => {
+    const user = userEvent.setup();
+    mount();
+    expect(screen.queryByText(/sets it in/)).toBeNull();
+    await user.click(theme("Ledger"));
+    expect(screen.getByText(/Ledger sets it in dark mode; choose one here to have your own in both modes/)).toBeTruthy();
+    await user.click(within(screen.getByRole("group", { name: /^Theme for/ })).getByRole("button", { name: /light/i }));
+    await user.click(theme("Ledger"));
+    expect(screen.getByText(/Ledger sets it; choose one here/)).toBeTruthy();
+    await user.click(within(row()).getByRole("button", { name: "Spacious" }));
+    expect(screen.queryByText(/sets it/)).toBeNull();
+    await user.click(theme("Mariana"));
+    expect(screen.queryByText(/sets it/)).toBeNull();
+  });
+
+  // Saved at another density, both had the check and the line named Ledger.
+  it("names a theme of your own, and leaves the one it was made from unchecked", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(theme("Ledger"));
+    await user.click(within(row()).getByRole("button", { name: "Spacious" }));
+    expect(theme("Ledger").getAttribute("aria-pressed")).toBe("true");
+    await user.click(screen.getByRole("button", { name: "save as mine" }));
+    expect(theme("Ledger").getAttribute("aria-pressed")).toBe("false");
+    expect(theme("Mine").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText(/Mine sets it/)).toBeTruthy();
   });
 });
 
