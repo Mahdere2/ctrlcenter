@@ -27,7 +27,8 @@ import {
   type PhoneRow,
   type SpaceSide,
 } from "@/lib/layout";
-import { useIsLarge, useIsPhone } from "./useIsLarge";
+import { sameValue } from "@/lib/same-value";
+import { isLargeNow, isPhoneNow, useIsLarge, useIsPhone } from "./useIsLarge";
 import { useAutosave, type SaveOptions } from "./admin/useAutosave";
 import { saveBoardLayout } from "./admin/settingsApi";
 import { dropEditorSession, keepEditorSession, takeEditorSession } from "./editorSession";
@@ -53,8 +54,8 @@ export type Device = "wide" | "phone";
 // `hidden` for one it leaves out, and none the board doesn't show.
 const cardsOn = (device: Device, l: EditableLayout): LayoutWidget[] => (device === "phone" ? phoneWidgets(l.sections, l.phone) : l.sections);
 
-const samePhone = (a: EditableLayout, b: EditableLayout) => JSON.stringify(a.phone ?? null) === JSON.stringify(b.phone ?? null);
-const sameRows = (a: EditableLayout, b: EditableLayout) => JSON.stringify(a.sections) === JSON.stringify(b.sections);
+const samePhone = (a: EditableLayout, b: EditableLayout) => sameValue(a.phone, b.phone);
+const sameRows = (a: EditableLayout, b: EditableLayout) => sameValue(a.sections, b.sections);
 // Which cards a phone has, and in what order: all that's to see of a change
 // in its view.
 const seenOnPhone = (l: EditableLayout) => cardsOn("phone", l).map((w) => (w.hidden ? `-${w.id}` : w.id)).join(" ");
@@ -62,19 +63,20 @@ const seenOnPhone = (l: EditableLayout) => cardsOn("phone", l).map((w) => (w.hid
 // Persist what this editor changed since it loaded (#396) to the board's
 // layout endpoint (#298): its rows, stored by instance id (#297), a phone's
 // list and the page-level values. What it didn't change isn't written back
-// over what another editor just saved.
+// over what another editor just saved. `unsure` has what an earlier save that
+// failed held, and is left with this one's until it's answered.
 async function saveLayout(
   boardId: string,
   loaded: EditableLayout,
   layout: EditableLayout,
+  unsure: Set<string>,
   opts?: SaveOptions
 ): Promise<void> {
-  const { sections, ...patch } = boardLayoutPatch(loaded, layout);
-  await saveBoardLayout(
-    boardId,
-    { ...patch, ...(sections && { sections: toSections(sections) }) },
-    { keepalive: opts?.keepalive }
-  );
+  const { sections, ...patch } = boardLayoutPatch(loaded, layout, unsure);
+  const body = { ...patch, ...(sections && { sections: toSections(sections) }) };
+  for (const key of Object.keys(body)) unsure.add(key);
+  await saveBoardLayout(boardId, body, { keepalive: opts?.keepalive });
+  unsure.clear();
 }
 
 // Whether a key event comes from somewhere that types text.
@@ -119,9 +121,11 @@ export function useLayoutEditor({
   // saving to changes actually made through the editor — the autosave hook
   // watches every state change and this component mounts for every visitor.
   const [layout, setLayout] = useState<EditableLayout>(initial);
-  // The screen being arranged. Until one's picked it's the one in hand: a
-  // phone's on a phone. A tablet held upright has the wide one, whose changes
-  // it follows, unless phones have an arrangement of their own.
+  // The screen being arranged: at first the one in hand, a phone's on a
+  // phone. A tablet held upright has the wide one, whose changes it follows,
+  // unless phones have an arrangement of their own. It's settled as the
+  // editor opens (below), so turning a phone on its side doesn't make its
+  // next Hide everyone's.
   const isLarge = useIsLarge();
   const isPhone = useIsPhone();
   const [picked, setPicked] = useState<Device | null>(null);
@@ -174,11 +178,12 @@ export function useLayoutEditor({
   // Moved on with each save, so undoing a change back to what the page loaded
   // with is sent too (#1204).
   const loadedRef = useRef(initial);
+  const unsureRef = useRef(new Set<string>());
   const { status: saveStatus, error: saveError, saveNow } = useAutosave(
     gestureStart ?? layout,
     async (value, opts) => {
       if (!dirtyRef.current) return;
-      await saveLayout(boardId, loadedRef.current, value, opts);
+      await saveLayout(boardId, loadedRef.current, value, unsureRef.current, opts);
       loadedRef.current = value;
     }
   );
@@ -208,6 +213,13 @@ export function useLayoutEditor({
   // both on the last render's layout. The hotkeys' and gestures' handlers,
   // which outlive a render, read it too.
   const latestRef = useRef(layout);
+  // Settled in a frame of its own: a page that opens on the editor is drawn
+  // as the server guessed first.
+  useEffect(() => {
+    if (!editing) return;
+    const frame = requestAnimationFrame(() => setPicked((p) => p ?? (isPhoneNow() || (!isLargeNow() && latestRef.current.phone) ? "phone" : "wide")));
+    return () => cancelAnimationFrame(frame);
+  }, [editing]);
   type Update<T> = T | ((prev: T) => T);
   function mutateLayout(update: Update<EditableLayout>) {
     const prev = latestRef.current;

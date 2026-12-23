@@ -786,6 +786,19 @@ describe("a phone's own arrangement (#828)", () => {
 
   // A phone's editor opens on its own view, which a card the board doesn't
   // have isn't in.
+  it("doesn't go back to another card when one of several is left out", () => {
+    screenIs(false);
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    render(ui(undefined, { editing: true }));
+    const card = (id: string) => screen.getByRole("group", { name: `Card ${id}` });
+    fireEvent.click(card("a"));
+    fireEvent.click(card("c"), { shiftKey: true });
+    expect(scrolled).toHaveBeenCalledTimes(2);
+    fireEvent.click(card("c"), { shiftKey: true });
+    expect(scrolled).toHaveBeenCalledTimes(2);
+  });
+
   it("leads to the cards the board doesn't have", () => {
     render(ui(undefined, { editing: true, off: "c" }));
     fireEvent.click(screen.getByRole("button", { name: "Phone" }));

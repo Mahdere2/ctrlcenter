@@ -1,4 +1,5 @@
 import { GRID_COLUMNS, phoneWidgets, type LayoutWidget } from "@/lib/layout";
+import { sameValue } from "@/lib/same-value";
 import type { EditableLayout } from "./useLayoutEditor";
 
 // What an Undo or Redo in the layout editor did, in words for a screen
@@ -19,7 +20,7 @@ export function describeChange(
   if (after.gap !== before.gap) return `card gap ${after.gap}px`;
   if (after.topGap !== before.topGap) return `top gap ${after.topGap}px`;
   // A phone's own arrangement alone (#828): the same, of the cards it has.
-  if (JSON.stringify(after.phone ?? null) !== JSON.stringify(before.phone ?? null) && JSON.stringify(after.sections) === JSON.stringify(before.sections)) {
+  if (!sameValue(after.phone, before.phone) && sameValue(after.sections, before.sections)) {
     const onPhone = (l: EditableLayout): EditableLayout => ({ ...l, sections: phoneWidgets(l.sections, l.phone), phone: undefined });
     if (!after.phone) return "phones follow the wide screen again";
     // A whole arrangement back after Reset phone layout, not the one card

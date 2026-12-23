@@ -14,11 +14,15 @@ function useQuery(query: string, server: boolean, without: boolean): boolean {
       mq?.addEventListener("change", onChange);
       return () => mq?.removeEventListener("change", onChange);
     },
-    () => window.matchMedia?.(query).matches ?? without,
+    () => now(query, without),
     () => server
   );
 }
+const now = (query: string, without: boolean): boolean => window.matchMedia?.(query).matches ?? without;
 
 // `server`: what the server's page, which can't know, is drawn for.
 export const useIsLarge = (server = true): boolean => useQuery(LARGE_QUERY, server, true);
 export const useIsPhone = (): boolean => useQuery(PHONE_QUERY, false, false);
+// The same, asked once.
+export const isLargeNow = (): boolean => now(LARGE_QUERY, true);
+export const isPhoneNow = (): boolean => now(PHONE_QUERY, false);

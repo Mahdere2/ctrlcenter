@@ -507,4 +507,49 @@ describe("the phone's view (#828)", () => {
       window.matchMedia = was;
     }
   });
+
+  // A phone locked mid-save, say: stored, with the answer lost. Undo went
+  // back to what was loaded, so nothing was sent and it said "Saved".
+  it("sends an undo of a save that may have been stored though it failed", async () => {
+    vi.useFakeTimers();
+    const { result } = setup();
+    vi.mocked(saveBoardLayout).mockRejectedValueOnce(new Error("lost"));
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.mutateSections(swap));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+    act(() => result.current.undoLast());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+    expect(vi.mocked(saveBoardLayout).mock.lastCall?.[1]).toEqual({ phone: null });
+  });
+
+  // Turned on its side, a phone is as wide as a small tablet, and the next
+  // Hide was everyone's.
+  it("stays on the screen it opened on as the window changes", async () => {
+    const was = window.matchMedia;
+    let px = 390;
+    const heard = new Set<() => void>();
+    window.matchMedia = ((query: string) => {
+      const [, end, at] = /\((min|max)-width: ([\d.]+)px\)/.exec(query) ?? [];
+      return {
+        media: query,
+        get matches() {
+          return end === "min" ? px >= Number(at) : px <= Number(at);
+        },
+        addEventListener: (_: string, f: () => void) => heard.add(f),
+        removeEventListener: (_: string, f: () => void) => heard.delete(f),
+      };
+    }) as unknown as typeof window.matchMedia;
+    try {
+      const { result } = setup();
+      expect(result.current.device).toBe("phone");
+      await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+      act(() => {
+        px = 844;
+        heard.forEach((f) => f());
+      });
+      expect(result.current.device).toBe("phone");
+    } finally {
+      window.matchMedia = was;
+    }
+  });
 });

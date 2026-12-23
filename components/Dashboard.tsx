@@ -714,12 +714,16 @@ export default function Dashboard({
     return () => window.clearTimeout(timer);
   }, [landed]);
   // A card picked low on a phone's screen would be behind its own controls,
-  // which dock there (#1312).
+  // which dock there (#1312). Only one just picked: leaving a card out of
+  // several stays where it is.
+  const pickedBefore = useRef(selection);
   useEffect(() => {
-    if (!editing || isLarge || !selectedId) return;
+    const before = pickedBefore.current;
+    pickedBefore.current = selection;
+    if (!editing || isLarge || !selectedId || before.includes(selectedId)) return;
     const card = gridRef.current?.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(selectedId)}"]`);
     if (card) bringIntoSight(card, true);
-  }, [editing, isLarge, selectedId]);
+  }, [editing, isLarge, selection, selectedId]);
   // A copy just made (#830) lands as a shown one does.
   const copyDrawn = copied !== null && data.instances[copied] !== undefined;
   useEffect(() => {

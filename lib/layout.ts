@@ -1,3 +1,4 @@
+import { sameValue } from "./same-value";
 import { WIDGET_DEFS, WIDGET_IDS, widgetsWith, type WidgetDef } from "./widgets/defs";
 
 // The home-page widgets the admin can arrange on the dashboard's 24-column flow
@@ -291,18 +292,21 @@ export function toSections(widgets: readonly LayoutWidget[]): LayoutSectionRow[]
 // put back the wide screen another tab had changed. The editor used to send
 // its snapshot of all three page-level values with every board save, so
 // switching boards inside the debounce of a Scale change had the next
-// board's editor write the old scale back.
+// board's editor write the old scale back. `unsure` is sent whether or not it
+// differs: what a save that failed held, which may have been stored all the
+// same and only its answer lost.
 type EditorLayout = { sections: unknown; phone?: PhoneRow[]; scale: number; gap: number; topGap: number };
 export function boardLayoutPatch<L extends EditorLayout>(
   loaded: EditorLayout,
-  layout: L
+  layout: L,
+  unsure: ReadonlySet<string> = new Set()
 ): Partial<Pick<L, "sections" | "scale" | "gap" | "topGap">> & { phone?: PhoneRow[] | null } {
   const out: Partial<Pick<L, "sections" | "scale" | "gap" | "topGap">> & { phone?: PhoneRow[] | null } = {};
-  const differs = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
-  if (differs(layout.sections, loaded.sections)) out.sections = layout.sections;
-  if (differs(layout.phone, loaded.phone)) out.phone = layout.phone ?? null;
+  const goes = (key: keyof EditorLayout) => unsure.has(key) || !sameValue(layout[key], loaded[key]);
+  if (goes("sections")) out.sections = layout.sections;
+  if (goes("phone")) out.phone = layout.phone ?? null;
   for (const key of ["scale", "gap", "topGap"] as const) {
-    if (layout[key] !== loaded[key]) out[key] = layout[key];
+    if (goes(key)) out[key] = layout[key];
   }
   return out;
 }
