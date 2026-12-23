@@ -6,6 +6,7 @@
 // renders; this owns what changes. Undo and redo group by gesture
 // (useUndoHistory, #314).
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   GRID_COLUMNS,
@@ -17,43 +18,65 @@ import {
   DEFAULT_TOP_GAP,
   DEFAULT_SECTIONS,
   boardLayoutPatch,
+  phoneRows,
+  phoneWidgets,
   resolveLayout,
   smallScreenTopGap,
   toSections,
   type LayoutWidget,
+  type PhoneRow,
   type SpaceSide,
 } from "@/lib/layout";
+import { sameValue } from "@/lib/same-value";
+import { isLargeNow, isPhoneNow, useIsLarge, useIsPhone } from "./useIsLarge";
 import { useAutosave, type SaveOptions } from "./admin/useAutosave";
 import { saveBoardLayout } from "./admin/settingsApi";
 import { dropEditorSession, keepEditorSession, takeEditorSession } from "./editorSession";
 import { useUndoHistory } from "./useUndoHistory";
 
 // What the layout editor edits and autosaves as one unit: the board's widget
-// list plus the site-wide UI scale, the grid's vertical gap, and the page's
-// top gap (one undo stack and one save for everything its toolbar touches).
+// list, the phone's own arrangement of it (#828) when it has one, plus the
+// site-wide UI scale, the grid's vertical gap, and the page's top gap (one
+// undo stack and one save for everything its toolbar touches).
 export type EditableLayout = {
   sections: LayoutWidget[];
+  phone?: PhoneRow[];
   scale: number;
   gap: number;
   topGap: number;
 };
 
-// Persist the board's rows (stored by instance id, #297) to the board's
-// layout endpoint (#298), with the page-level values this editor changed
-// since it loaded (#396) — an unchanged scale isn't written back over one
-// another board's editor just saved.
+// Which screen the editor arranges (#828): a wide one, which a phone follows
+// until it's given an arrangement of its own, or the phone.
+export type Device = "wide" | "phone";
+
+// The board's cards as that screen has them: a phone's in its own order, with
+// `hidden` for one it leaves out, and none the board doesn't show.
+const cardsOn = (device: Device, l: EditableLayout): LayoutWidget[] => (device === "phone" ? phoneWidgets(l.sections, l.phone) : l.sections);
+
+const samePhone = (a: EditableLayout, b: EditableLayout) => sameValue(a.phone, b.phone);
+const sameRows = (a: EditableLayout, b: EditableLayout) => sameValue(a.sections, b.sections);
+// Which cards a phone has, and in what order: all that's to see of a change
+// in its view.
+const seenOnPhone = (l: EditableLayout) => cardsOn("phone", l).map((w) => (w.hidden ? `-${w.id}` : w.id)).join(" ");
+
+// Persist what this editor changed since it loaded (#396) to the board's
+// layout endpoint (#298): its rows, stored by instance id (#297), a phone's
+// list and the page-level values. What it didn't change isn't written back
+// over what another editor just saved. `unsure` has what an earlier save that
+// failed held, and is left with this one's until it's answered.
 async function saveLayout(
   boardId: string,
   loaded: EditableLayout,
   layout: EditableLayout,
+  unsure: Set<string>,
   opts?: SaveOptions
 ): Promise<void> {
-  const patch = boardLayoutPatch(loaded, layout);
-  await saveBoardLayout(
-    boardId,
-    { ...patch, sections: toSections(layout.sections) },
-    { keepalive: opts?.keepalive }
-  );
+  const { sections, ...patch } = boardLayoutPatch(loaded, layout, unsure);
+  const body = { ...patch, ...(sections && { sections: toSections(sections) }) };
+  for (const key of Object.keys(body)) unsure.add(key);
+  await saveBoardLayout(boardId, body, { keepalive: opts?.keepalive });
+  unsure.clear();
 }
 
 // Whether a key event comes from somewhere that types text.
@@ -98,6 +121,15 @@ export function useLayoutEditor({
   // saving to changes actually made through the editor — the autosave hook
   // watches every state change and this component mounts for every visitor.
   const [layout, setLayout] = useState<EditableLayout>(initial);
+  // The screen being arranged: at first the one in hand, a phone's on a
+  // phone. A tablet held upright has the wide one, whose changes it follows,
+  // unless phones have an arrangement of their own. It's settled as the
+  // editor opens (below), so turning a phone on its side doesn't make its
+  // next Hide everyone's.
+  const isLarge = useIsLarge();
+  const isPhone = useIsPhone();
+  const [picked, setPicked] = useState<Device | null>(null);
+  const device: Device = picked ?? (isPhone || (!isLarge && layout.phone) ? "phone" : "wide");
   const dirtyRef = useRef(false);
   // What Revert restores: the layout as it was when edit mode was entered (the
   // last-saved value would trail the debounced autosave by a beat).
@@ -125,7 +157,11 @@ export function useLayoutEditor({
     history.restore(kept);
     // Once the page has scrolled to its top, as a new page does.
     requestAnimationFrame(() => {
-      setSelectedId(kept.selected);
+      // On the page before it's scrolled: a phone's is far taller.
+      flushSync(() => {
+        setSelectedId(kept.selected);
+        if (kept.device) setPicked(kept.device);
+      });
       window.scrollTo(0, kept.scroll);
       if (kept.selected)
         gridRef.current?.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(kept.selected)}"]`)?.focus({ preventScroll: true });
@@ -138,16 +174,17 @@ export function useLayoutEditor({
   // sees the layout as it was when the gesture began, so it saves once the
   // gesture ends rather than partway through (#312).
   const [gestureStart, setGestureStart] = useState<EditableLayout | null>(null);
-  // What the server has for the page-level values: they go out only when
-  // they differ from these (#396). Moved on with each save, so undoing a
-  // change back to what the page loaded with is sent too (#1204).
+  // What the server has: only what differs from it goes out (#396, #828).
+  // Moved on with each save, so undoing a change back to what the page loaded
+  // with is sent too (#1204).
   const loadedRef = useRef(initial);
+  const unsureRef = useRef(new Set<string>());
   const { status: saveStatus, error: saveError, saveNow } = useAutosave(
     gestureStart ?? layout,
     async (value, opts) => {
       if (!dirtyRef.current) return;
-      await saveLayout(boardId, loadedRef.current, value, opts);
-      loadedRef.current = { ...loadedRef.current, scale: value.scale, gap: value.gap, topGap: value.topGap };
+      await saveLayout(boardId, loadedRef.current, value, unsureRef.current, opts);
+      loadedRef.current = value;
     }
   );
 
@@ -176,6 +213,13 @@ export function useLayoutEditor({
   // both on the last render's layout. The hotkeys' and gestures' handlers,
   // which outlive a render, read it too.
   const latestRef = useRef(layout);
+  // Settled in a frame of its own: a page that opens on the editor is drawn
+  // as the server guessed first.
+  useEffect(() => {
+    if (!editing) return;
+    const frame = requestAnimationFrame(() => setPicked((p) => p ?? (isPhoneNow() || (!isLargeNow() && latestRef.current.phone) ? "phone" : "wide")));
+    return () => cancelAnimationFrame(frame);
+  }, [editing]);
   type Update<T> = T | ((prev: T) => T);
   function mutateLayout(update: Update<EditableLayout>) {
     const prev = latestRef.current;
@@ -206,28 +250,50 @@ export function useLayoutEditor({
   // Of several selected, one that's back in the tray is let go of: it would
   // be sized and hidden with the others, unseen.
   const keepShown = useCallback((l: EditableLayout) => {
-    setSelection((s) => (s.length > 1 ? s.filter((id) => l.sections.some((w) => w.id === id && !w.hidden)) : s));
+    setSelection((s) => (s.length > 1 ? s.filter((id) => cardsOn(device, l).some((w) => w.id === id && !w.hidden)) : s));
+  }, [device]);
+  // To the screen a step back or forward changed, when it's the one not being
+  // looked at: a phone's arrangement alone, or a wide one it doesn't follow.
+  const lookAt = useCallback((a: EditableLayout, b: EditableLayout) => {
+    const to = sameRows(a, b) ? (samePhone(a, b) ? device : "phone") : seenOnPhone(a) === seenOnPhone(b) ? "wide" : device;
+    if (to === device) return keepShown(b);
+    setPicked(to);
+    // As when it's picked.
+    setSelection([]);
+  }, [device, keepShown]);
+  // The card with the focus can go to the tray, or with its screen, by a step
+  // back: the focus stays with it, or else goes to the screen shown.
+  const keepFocus = useCallback(() => {
+    const id = document.activeElement?.closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
+    if (!id) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const el = document.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>('[data-editor-device] [aria-pressed="true"]');
+      el?.focus({ preventScroll: true });
+    });
   }, []);
   const undoLast = useCallback(() => {
     if (dragging.current) return;
     const prev = undo(latestRef.current);
     if (!prev) return;
     onHistoryRef.current?.("undo", latestRef.current, prev);
+    lookAt(latestRef.current, prev);
     dirtyRef.current = true;
     latestRef.current = prev;
     setLayout(prev);
-    keepShown(prev);
-  }, [undo, keepShown]);
+    keepFocus();
+  }, [undo, lookAt, keepFocus]);
   const redoLast = useCallback(() => {
     if (dragging.current) return;
     const next = redo(latestRef.current);
     if (!next) return;
     onHistoryRef.current?.("redo", latestRef.current, next);
+    lookAt(latestRef.current, next);
     dirtyRef.current = true;
     latestRef.current = next;
     setLayout(next);
-    keepShown(next);
-  }, [redo, keepShown]);
+    keepFocus();
+  }, [redo, lookAt, keepFocus]);
   // Revert and Reset are their own undo steps, so Ctrl+Z can take either
   // back.
   function revertLayout() {
@@ -237,7 +303,7 @@ export function useLayoutEditor({
   function resetLayout() {
     // The home board: the stock arrangement over the stock instances, with
     // any other instance (a second notes card, say) back in the tray. Any
-    // other board: empty, everything in the tray.
+    // other board: empty, everything in the tray. A phone follows it.
     mutateLayout((prev) => ({
       sections: resolveLayout(
         isHome ? DEFAULT_SECTIONS : [],
@@ -248,11 +314,34 @@ export function useLayoutEditor({
       topGap: DEFAULT_TOP_GAP,
     }));
   }
-  const mutateSections = (update: Update<LayoutWidget[]>) =>
-    mutateLayout((prev) => ({
-      ...prev,
-      sections: typeof update === "function" ? update(prev.sections) : update,
-    }));
+  // The cards of the screen being arranged. A phone's keep only their order
+  // and which are hidden; the rest is the board's (#828).
+  const mutateSections = (update: Update<LayoutWidget[]>) => {
+    // From here on it's this one, even once it follows the board again.
+    if (device === "phone") setPicked("phone");
+    mutateLayout((prev) => {
+      const next = typeof update === "function" ? update(cardsOn(device, prev)) : update;
+      return device === "phone" ? { ...prev, phone: phoneRows(prev.sections, prev.phone, next) } : { ...prev, sections: next };
+    });
+  };
+  // A phone back to the board's own order, with every card.
+  const resetPhone = () => {
+    setPicked("phone");
+    mutateLayout((prev) => ({ ...prev, phone: undefined }));
+  };
+  // A card new to the board, after another or at the end: on a wide screen,
+  // and on a phone beside the same one where it's arranged on its own. A copy
+  // of one a phone leaves out is left out too.
+  const placeNew = (row: LayoutWidget, after: string | null, copy = false) =>
+    mutateLayout((prev) => {
+      const put = <T,>(list: T[], at: number, item: T) => [...list.slice(0, at), item, ...list.slice(at)];
+      const rest = prev.sections.filter((w) => w.id !== row.id);
+      const at = rest.findIndex((w) => w.id === after);
+      const next = { ...prev, sections: put(rest, at < 0 ? rest.length : at + 1, { ...row, hidden: false }) };
+      const there = (prev.phone ?? []).findIndex((r) => r.widget === after);
+      if (prev.phone && there >= 0) next.phone = put(prev.phone, there + 1, copy ? { ...prev.phone[there], widget: row.id } : { widget: row.id });
+      return next;
+    });
   // Per-widget edits match on the instance id, so two widgets of a type stay
   // independent.
   const editWidget = (key: string, edit: (w: LayoutWidget) => LayoutWidget) =>
@@ -310,7 +399,7 @@ export function useLayoutEditor({
   const setGap = (next: number) => mutateLayout((prev) => ({ ...prev, gap: next }));
   const setTopGap = (next: number) => mutateLayout((prev) => ({ ...prev, topGap: next }));
   const toggleWidgetHidden = (key: string) => {
-    const hidden = !latestRef.current.sections.find((w) => w.id === key)?.hidden;
+    const hidden = !cardsOn(device, latestRef.current).find((w) => w.id === key)?.hidden;
     editSelected(key, (w) => ({ ...w, hidden }));
   };
   // Toggle the section heading. Stored only when off (the key is dropped when
@@ -361,7 +450,12 @@ export function useLayoutEditor({
   const { rewrite } = history;
   const forgetWidget = useCallback(
     (id: string) => {
-      const without = (l: EditableLayout) => ({ ...l, sections: l.sections.filter((w) => w.id !== id) });
+      const without = (l: EditableLayout): EditableLayout => {
+        const phone = l.phone?.filter((r) => r.widget !== id);
+        return { ...l, sections: l.sections.filter((w) => w.id !== id), phone: phone?.length ? phone : undefined };
+      };
+      // The server's list has lost it too.
+      loadedRef.current = without(loadedRef.current);
       const next = without(latestRef.current);
       latestRef.current = next;
       entryRef.current = without(entryRef.current);
@@ -398,12 +492,13 @@ export function useLayoutEditor({
   // Leaving for a look at the board as a visitor, to come back to this.
   const { snapshot } = history;
   const keepSession = useCallback(
-    () => keepEditorSession(boardId, latestRef.current, { entry: entryRef.current, ...snapshot(), selected: selectedRef.current, scroll: window.scrollY }),
-    [boardId, snapshot]
+    () => keepEditorSession(boardId, latestRef.current, { entry: entryRef.current, ...snapshot(), selected: selectedRef.current, scroll: window.scrollY, device }),
+    [boardId, snapshot, device]
   );
 
   const doneEditing = useCallback(() => {
     setEditing(false);
+    setPicked(null);
     setSelectedId(null);
     clearHistory();
     dropEditorSession();
@@ -474,6 +569,15 @@ export function useLayoutEditor({
 
   return {
     layout,
+    device,
+    // Another screen has its own order, and maybe not the card selected.
+    setDevice: (next: Device) => {
+      setPicked(next);
+      setSelectedId(null);
+    },
+    cards: cardsOn(device, layout),
+    resetPhone,
+    placeNew,
     canUndo,
     canRedo,
     undoLast,

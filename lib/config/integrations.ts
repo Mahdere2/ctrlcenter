@@ -3,6 +3,7 @@ import type { Integration } from "../schema";
 import { keepIntegrationRefs } from "./media-feeds";
 import { mutate } from "./store";
 import { tilesOfAny } from "../board-widgets";
+import { withoutWidgets } from "../layout";
 
 export { keepIntegrationRefs };
 
@@ -15,7 +16,7 @@ export async function replaceIntegrations(integrations: Integration[]): Promise<
     const tiles = tilesOfAny(config.widgets, gone);
     if (tiles.size > 0) {
       config.widgets = config.widgets.filter((w) => !tiles.has(w.id));
-      config.boards = config.boards.map((b) => ({ ...b, layout: { ...b.layout, sections: b.layout.sections.filter((r) => !tiles.has(r.widget)) } }));
+      config.boards = config.boards.map((b) => ({ ...b, layout: withoutWidgets(b.layout, tiles) }));
     }
     config.integrations = integrations;
     keepIntegrationRefs(config);

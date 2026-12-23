@@ -4,6 +4,7 @@ import { populatedConfig } from "../.claude/skills/persona-audit/populated.mjs";
 import { fetchCalendarRange } from "./calendar-fetch";
 import { DAY_MS } from "./calendar";
 import { fetchFeeds } from "./feed";
+import { phoneWidgets, resolveLayout } from "./layout";
 import { configSchema } from "./schema";
 import { WIDGET_DEFS } from "./widgets/defs";
 
@@ -35,6 +36,13 @@ describe("the sample home lab (#848)", () => {
     expect(config.widgets.map((w) => w.id)).toEqual(raw.widgets.map((w) => w.id));
     expect(config.boards.map((b) => b.id)).toEqual(["home", "kitchen", "everything", "server-room", "lab"]);
     for (const [i, board] of config.boards.entries()) expect(board.layout.sections).toHaveLength(raw.boards[i].layout.sections.length);
+  });
+
+  it("has a board a phone shows in an order of its own (#828)", () => {
+    const board = config.boards.find((b) => b.id === "everything")!;
+    const phone = phoneWidgets(resolveLayout(board.layout.sections, config.widgets), board.layout.phone);
+    expect(phone.slice(0, 3).map((w) => w.id)).toEqual(["greeting", "family", "this-week"]);
+    expect(phone.filter((w) => w.hidden).map((w) => w.id)).toEqual(["bookmarks"]);
   });
 
   it("has a home board with a calendar and the news, and a wall tablet's board", () => {

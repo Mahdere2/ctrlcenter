@@ -86,7 +86,7 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
         {/* An incident the site has announced, which the line says too (#767):
             here whatever is down, as what's down has its own rows. */}
         {incidents.map((incident, i) => (
-          <SiteLink key={i} href="/status" className="accent-focus -mx-2 mb-1 flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 text-sm font-medium text-ink-90 outline-none hover:bg-fg/[0.04] md:min-h-9">
+          <SiteLink key={i} href="/status" className="accent-focus -mx-2 mb-1 flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 text-sm font-medium text-ink-90 outline-none hover:bg-fg/[0.04] off-phone:min-h-9">
             <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${TONE_DOT.incident}`} />
             <span className="min-w-0">{incident || "Incident in progress"}</span>
           </SiteLink>
@@ -102,7 +102,7 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
                 <SiteLink
                   href={`/status/${app.id}`}
                   // On the narrowest card the figures go under the name.
-                  className="accent-focus -mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 outline-none hover:bg-fg/[0.04] md:min-h-9 @max-[11rem]:flex-wrap @max-[11rem]:gap-y-0"
+                  className="accent-focus -mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 outline-none hover:bg-fg/[0.04] off-phone:min-h-9 @max-[11rem]:flex-wrap @max-[11rem]:gap-y-0"
                 >
                   <StateDot status={s} />
                   <span className="min-w-0 flex-1">
@@ -155,7 +155,7 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
                 ? "Can’t read the uptime right now"
                 : `Uptime over ${label}${allSince ? ` (checked since ${allSince})` : ""}${responses ? ", last response time" : ""}`}
           </span>
-          <SiteLink href="/status" className="accent-focus inline-flex min-h-11 items-center rounded-sm underline decoration-fg/25 underline-offset-4 outline-none hover:text-ink-90 hover:decoration-current md:min-h-0">
+          <SiteLink href="/status" className="accent-focus inline-flex min-h-11 items-center rounded-sm underline decoration-fg/25 underline-offset-4 outline-none hover:text-ink-90 hover:decoration-current off-phone:min-h-0">
             {more > 0 ? `${more} more ${more === 1 ? "app" : "apps"}${moreDown > 0 ? `, ${moreDown} down` : ""}` : "Uptime & outages"}
           </SiteLink>
         </div>

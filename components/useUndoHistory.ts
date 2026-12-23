@@ -15,6 +15,7 @@
 // A new step clears the redo stack (a gesture that ends where it began puts
 // it back). The stacks are bounded; the oldest steps fall off.
 import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { sameValue } from "@/lib/same-value";
 
 export const UNDO_LIMIT = 50;
 
@@ -22,12 +23,6 @@ export const UNDO_LIMIT = 50;
 // focused control, and the kind of change (`pending` from group(), else the
 // control's own mark).
 type MergeSource = { el: Element | null; key: string };
-// The same whichever order its keys were set in: a card's height taken off and
-// put back comes after its space (#1211).
-const inOrder = (_: string, v: unknown) =>
-  typeof v === "object" && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v;
-const sameValue = (a: unknown, b: unknown) => JSON.stringify(a, inOrder) === JSON.stringify(b, inOrder);
-
 function mergeSource(pending: string | null): MergeSource | null {
   if (typeof document === "undefined") return null;
   const el = document.activeElement;

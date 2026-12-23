@@ -10,7 +10,7 @@ import type { AppItem } from "@/lib/schema";
 export default function PhoneFavorites({ apps, showTitle }: { apps: AppItem[]; showTitle: boolean }) {
   const { locked } = useCustomize();
   return (
-    <div className="md:hidden">
+    <div className="off-phone:hidden">
       <div className="on-page mb-1 flex min-h-11 items-center justify-between gap-3">
         {showTitle ? <h2 className="text-xs font-bold tracking-[0.16em] text-ink-70 section-label">Favorites</h2> : <span />}
         <CustomizeToggle />
@@ -48,7 +48,7 @@ export function CustomizeToggle() {
       onClick={() => set(!on)}
       // Ink with an accent underline: the accent itself is too pale for
       // text on a light surface.
-      className="min-h-11 rounded-lg px-1 text-sm font-semibold tracking-normal text-ink-90 normal-case underline md:min-h-0 decoration-[var(--accent-from)] decoration-2 underline-offset-4"
+      className="min-h-11 rounded-lg px-1 text-sm font-semibold tracking-normal text-ink-90 normal-case underline off-phone:min-h-0 decoration-[var(--accent-from)] decoration-2 underline-offset-4"
     >
       Customize
     </button>

@@ -81,7 +81,7 @@ export default function CalendarWidget({
             // A finger's 44px on a phone (#819: 16px of 12px text).
             <SiteLink
               href="/calendar"
-              className="inline-flex shrink-0 items-center text-xs text-ink-45 transition-colors hover:text-ink-80 max-md:min-h-11 max-md:text-sm"
+              className="inline-flex shrink-0 items-center text-xs text-ink-45 transition-colors hover:text-ink-80 on-phone:min-h-11 on-phone:text-sm"
             >
               View calendar
             </SiteLink>

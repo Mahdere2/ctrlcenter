@@ -16,6 +16,7 @@ import {
   MIN_UI_SCALE,
   MAX_UI_SCALE,
   DEFAULT_UI_SCALE,
+  type PhoneRow,
   type WidgetSpace,
 } from "../layout";
 import { lenientArray } from "./shared";
@@ -128,8 +129,15 @@ export type LayoutConfig = z.infer<typeof layoutSchema>;
 // the file's schemaVersion (the per-layout `columns` marker that told 1.3's
 // 12-column spans apart went with 3.0, #305 — that conversion is frozen in
 // the v1→v2 migration).
+// The phone's own arrangement (#828), left out while it follows the rows: the
+// cards in order, each shown unless hidden. Only that: a width means nothing
+// in one column, and a height or spacing is the card's, whichever screen.
+export const phoneRowSchema = z
+  .object({ widget: z.string().min(1), hidden: z.boolean().optional().catch(undefined) })
+  .transform(({ widget, hidden }): PhoneRow => (hidden ? { widget, hidden } : { widget }));
 export const boardLayoutSchema = z.object({
   sections: lenientArray(layoutSectionSchema).default([]),
+  phone: lenientArray(phoneRowSchema).optional(),
 });
 export type BoardLayout = z.infer<typeof boardLayoutSchema>;
 
@@ -154,11 +162,20 @@ export const layoutRowInputSchema = z.object({
   space: widgetSpaceSchema.optional(),
 });
 
+// A row of the phone's arrangement, as admin input.
+export const phoneRowInputSchema = z.object({
+  widget: z.string().min(1).max(64),
+  hidden: z.boolean().optional(),
+});
+
 // How many rows one board can hold: every instance once, with room to spare.
 export const MAX_BOARD_ROWS = 128;
 
 // The layout editor's save (PUT /api/boards/<id>/layout): the board's rows,
 // and the page-level values the editor's toolbar tunes alongside them.
 export const boardLayoutUpdateSchema = layoutUpdateSchema.extend({
-  sections: z.array(layoutRowInputSchema).max(MAX_BOARD_ROWS),
+  // Left out, the stored ones stay: only what changed is sent. A phone's list
+  // as null, and a phone follows the rows again.
+  sections: z.array(layoutRowInputSchema).max(MAX_BOARD_ROWS).optional(),
+  phone: z.array(phoneRowInputSchema).max(MAX_BOARD_ROWS).nullable().optional(),
 });

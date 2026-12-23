@@ -130,7 +130,7 @@ export function PhoneFold({
     <>
       {/* Folded, no room is kept for the content under it, and the next
           folded group's heading sits close (globals.css, #900). */}
-      <div data-phone-fold={open ? "open" : "closed"} className={`flex items-center gap-2 md:hidden ${open ? "mb-2.5" : ""}`}>
+      <div data-phone-fold={open ? "open" : "closed"} className={`flex items-center gap-2 off-phone:hidden ${open ? "mb-2.5" : ""}`}>
         <button
           type="button"
           aria-expanded={open}
@@ -148,7 +148,7 @@ export function PhoneFold({
         {action}
       </div>
       {desktopTitle}
-      {children({ id, className: open ? "" : "max-md:hidden" })}
+      {children({ id, className: open ? "" : "on-phone:hidden" })}
     </>
   );
 }

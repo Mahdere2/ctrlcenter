@@ -265,7 +265,7 @@ describe("useLayoutEditor", () => {
     act(() => result.current.setWidgetSpan("apps-1", 6));
     await act(() => vi.advanceTimersByTimeAsync(1000));
     const saved = vi.mocked(saveBoardLayout).mock.lastCall?.[1];
-    expect(saved?.sections.find((w) => w.widget === "apps-1")?.span).toBe(6);
+    expect(saved?.sections?.find((w) => w.widget === "apps-1")?.span).toBe(6);
   });
 
   it("saves a spacing change undone back to what the page loaded with (#1204)", async () => {
@@ -377,5 +377,179 @@ describe("useLayoutEditor, back from a look at the board as a visitor", () => {
     act(() => result.current.doneEditing());
     unmount();
     expect(open(left).result.current.canUndo).toBe(false);
+  });
+});
+
+describe("the phone's view (#828)", () => {
+  const phoneOf = (l: EditableLayout) => l.phone?.map((r) => (r.hidden ? `-${r.widget}` : r.widget)).join(" ");
+  const swap = (list: LayoutWidget[]) => [...list].reverse();
+
+  it("gives a phone an order of its own, and leaves the board's alone", () => {
+    const { result } = setup();
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.mutateSections(swap));
+    expect(phoneOf(result.current.layout)).toBe("apps-1 notes-1");
+    expect(result.current.layout.sections).toEqual(initial.sections);
+    expect(result.current.cards.map((w) => w.id)).toEqual(["apps-1", "notes-1"]);
+    act(() => result.current.setDevice("wide"));
+    expect(result.current.cards.map((w) => w.id)).toEqual(["notes-1", "apps-1"]);
+  });
+
+  it("hides a card on phones alone, and shows it again", () => {
+    const { result } = setup();
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.toggleWidgetHidden("notes-1"));
+    expect(phoneOf(result.current.layout)).toBe("-notes-1 apps-1");
+    expect(result.current.layout.sections[0].hidden).toBe(false);
+    act(() => result.current.toggleWidgetHidden("notes-1"));
+    // As the board has it again, so it follows it.
+    expect(result.current.layout.phone).toBeUndefined();
+    expect(result.current.device).toBe("phone");
+  });
+
+  it("follows the board again when it's reset, and Undo brings it back", () => {
+    const { result } = setup();
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.mutateSections(swap));
+    act(() => result.current.resetPhone());
+    expect(result.current.layout.phone).toBeUndefined();
+    act(() => result.current.setDevice("wide"));
+    hotkey("z");
+    expect(phoneOf(result.current.layout)).toBe("apps-1 notes-1");
+    // To where the step is seen.
+    expect(result.current.device).toBe("phone");
+  });
+
+  it("puts a new card beside the same one on both", () => {
+    const { result } = setup();
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.mutateSections(swap));
+    act(() => result.current.placeNew({ id: "new", type: "notes", span: 8, hidden: true }, "apps-1"));
+    expect(phoneOf(result.current.layout)).toBe("apps-1 new notes-1");
+    expect(result.current.layout.sections.map((w) => w.id)).toEqual(["notes-1", "apps-1", "new"]);
+    expect(result.current.layout.sections[2].hidden).toBe(false);
+  });
+
+  it("forgets a deleted card on both, and in every step", () => {
+    const { result } = setup();
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.mutateSections(swap));
+    act(() => result.current.forgetWidget("notes-1"));
+    expect(phoneOf(result.current.layout)).toBe("apps-1");
+    hotkey("z");
+    expect(JSON.stringify(result.current.layout)).not.toContain("notes-1");
+  });
+
+  it("saves the phone's list and the rows each on their own", async () => {
+    vi.useFakeTimers();
+    const { result } = setup();
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.mutateSections(swap));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+    expect(vi.mocked(saveBoardLayout).mock.lastCall?.[1]).toEqual({ phone: [{ widget: "apps-1" }, { widget: "notes-1" }] });
+    // Not again with a change to the wide screen, which another tab may
+    // have made since; and null once it's reset.
+    act(() => result.current.setDevice("wide"));
+    act(() => result.current.setWidgetSpan("notes-1", 6));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+    expect(vi.mocked(saveBoardLayout).mock.lastCall?.[1]).not.toHaveProperty("phone");
+    act(() => result.current.resetPhone());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+    expect(vi.mocked(saveBoardLayout).mock.lastCall?.[1]).toEqual({ phone: null });
+  });
+
+  it("stays on the phone's view when Undo takes back a card added there, and lets go of the others when it leaves", () => {
+    const { result } = setup();
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.mutateSections(swap));
+    act(() => result.current.placeNew({ id: "new", type: "notes", span: 8, hidden: true }, null));
+    expect(result.current.cards.map((w) => w.id)).toEqual(["apps-1", "notes-1", "new"]);
+    hotkey("z");
+    expect(result.current.device).toBe("phone");
+    act(() => result.current.setDevice("wide"));
+    act(() => result.current.setWidgetSpan("notes-1", 6));
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.select("notes-1"));
+    // A width isn't there to see on a phone.
+    hotkey("z");
+    expect(result.current.device).toBe("wide");
+    expect(result.current.selectedId).toBeNull();
+  });
+
+  it("leaves a copy out on phones as the card it's of is, but not a new card", () => {
+    const { result } = setup();
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.toggleWidgetHidden("notes-1"));
+    act(() => result.current.setDevice("wide"));
+    act(() => result.current.placeNew({ id: "copy", type: "notes", span: 8, hidden: true }, "notes-1", true));
+    act(() => result.current.placeNew({ id: "new", type: "notes", span: 8, hidden: true }, "notes-1"));
+    expect(phoneOf(result.current.layout)).toBe("-notes-1 new -copy apps-1");
+  });
+
+  it("follows the board once the only card its list names is deleted", () => {
+    const { result } = setup();
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.mutateSections(swap));
+    act(() => result.current.forgetWidget("notes-1"));
+    act(() => result.current.forgetWidget("apps-1"));
+    expect(result.current.layout.phone).toBeUndefined();
+  });
+
+  it("starts on the phone's own order on a phone that has one, and on the board's otherwise", () => {
+    const was = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ media: query, matches: false, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    try {
+      const at = (layout: EditableLayout) =>
+        renderHook(() => useLayoutEditor({ boardId: "home", isHome: true, initial: layout, editing: true, setEditing: () => {}, gridRef: { current: null } })).result.current.device;
+      expect(at(initial)).toBe("wide");
+      expect(at({ ...initial, phone: [{ widget: "apps-1" }] })).toBe("phone");
+    } finally {
+      window.matchMedia = was;
+    }
+  });
+
+  // A phone locked mid-save, say: stored, with the answer lost. Undo went
+  // back to what was loaded, so nothing was sent and it said "Saved".
+  it("sends an undo of a save that may have been stored though it failed", async () => {
+    vi.useFakeTimers();
+    const { result } = setup();
+    vi.mocked(saveBoardLayout).mockRejectedValueOnce(new Error("lost"));
+    act(() => result.current.setDevice("phone"));
+    act(() => result.current.mutateSections(swap));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+    act(() => result.current.undoLast());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+    expect(vi.mocked(saveBoardLayout).mock.lastCall?.[1]).toEqual({ phone: null });
+  });
+
+  // Turned on its side, a phone is as wide as a small tablet, and the next
+  // Hide was everyone's.
+  it("stays on the screen it opened on as the window changes", async () => {
+    const was = window.matchMedia;
+    let px = 390;
+    const heard = new Set<() => void>();
+    window.matchMedia = ((query: string) => {
+      const [, end, at] = /\((min|max)-width: ([\d.]+)px\)/.exec(query) ?? [];
+      return {
+        media: query,
+        get matches() {
+          return end === "min" ? px >= Number(at) : px <= Number(at);
+        },
+        addEventListener: (_: string, f: () => void) => heard.add(f),
+        removeEventListener: (_: string, f: () => void) => heard.delete(f),
+      };
+    }) as unknown as typeof window.matchMedia;
+    try {
+      const { result } = setup();
+      expect(result.current.device).toBe("phone");
+      await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+      act(() => {
+        px = 844;
+        heard.forEach((f) => f());
+      });
+      expect(result.current.device).toBe("phone");
+    } finally {
+      window.matchMedia = was;
+    }
   });
 });

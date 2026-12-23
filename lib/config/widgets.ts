@@ -15,7 +15,7 @@ import {
   type WidgetInstance,
 } from "../schema";
 import { ENV_CALENDAR_ID } from "../calendar-fetch";
-import { defaultSpanFor, type WidgetType } from "../layout";
+import { defaultSpanFor, withoutWidgets, type WidgetType } from "../layout";
 import { allTags } from "../groups";
 import { tileChoices, type TileChoice } from "../services/ids";
 import { mutate, readConfigInternal } from "./store";
@@ -34,7 +34,7 @@ export async function replaceWidgets(
     if (removed.length > 0) {
       const gone = new Set(removed);
       for (const board of config.boards)
-        board.layout = { ...board.layout, sections: board.layout.sections.filter((r) => !gone.has(r.widget)) };
+        board.layout = withoutWidgets(board.layout, gone);
     }
     return config.widgets;
   });
@@ -213,7 +213,7 @@ export async function removeWidget(id: string): Promise<boolean> {
     if (!config.widgets.some((w) => w.id === id)) return false;
     config.widgets = config.widgets.filter((w) => w.id !== id);
     for (const board of config.boards)
-      board.layout = { ...board.layout, sections: board.layout.sections.filter((r) => r.widget !== id) };
+      board.layout = withoutWidgets(board.layout, new Set([id]));
     return true;
   });
 }

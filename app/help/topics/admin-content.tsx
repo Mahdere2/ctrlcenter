@@ -785,6 +785,51 @@ export function Boards() {
           takes it away from every board with its content.
         </P>
       </Part>
+      <Part title="A phone's own layout">
+        <ol className={STEPS_CLASS}>
+          <li>
+            Open the board, choose <strong>Edit this dashboard</strong>, and
+            press <strong>Phone</strong> at the top. On a phone it&apos;s
+            pressed already.
+          </li>
+          <li>
+            Drag the cards into the order you want on phones.
+          </li>
+          <li>
+            Select a card and press <strong>Hide on phones</strong>, or drag
+            it to <strong>Not on phones</strong>, to leave it out there.
+          </li>
+          <li>
+            Press <strong>Done</strong>.
+          </li>
+        </ol>
+        <P>
+          A phone shows a board in one column, in the wide screen&apos;s
+          order until you change it here. <strong>Phone</strong> shows the
+          board at a phone&apos;s width, on a computer too.
+        </P>
+        <ul className={LIST_CLASS}>
+          <li>
+            <strong>What follows it.</strong> Every screen that shows the
+            board in one column: phones, tablets held upright except the
+            largest, and a browser window under 1024 pixels wide. A kiosk doesn&apos;t: it shows
+            the whole board in the wide screen&apos;s order, however narrow
+            it is.
+          </li>
+          <li>
+            <strong>What stays shared.</strong> A card&apos;s height, the
+            space around it and its heading are the same everywhere. A card
+            you hide under <strong>Wide screen</strong> is on neither, and a
+            new card goes on both.
+          </li>
+          <li>
+            <strong>Going back.</strong> Once phones have their own order,
+            moving a card under <strong>Wide screen</strong> doesn&apos;t
+            move it there. <strong>Reset phone layout</strong> makes phones
+            follow the wide screen again.
+          </li>
+        </ul>
+      </Part>
       {WIDGET_DEFS.flatMap(({ id }) => {
         const help = WIDGET_HELP[id];
         return help

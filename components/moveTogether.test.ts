@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gatherAt, stepTogether } from "./moveTogether";
+import { gatherAt, placeAmong, stepTogether } from "./moveTogether";
 
 // Several cards moved as one (#830).
 const list = [..."abcdef"];
@@ -25,5 +25,22 @@ describe("gatherAt", () => {
   it("lands them all where the one held was dropped", () => {
     expect(gatherAt(list, move("ae"), 4, 2).join("")).toBe("baecdf");
     expect(gatherAt(list, move("ab"), 0, 5).join("")).toBe("cdefab");
+  });
+});
+
+// #828's try-out: a card hidden after Calendar came back above it, once
+// another had moved past them both.
+describe("placeAmong", () => {
+  // Hidden ones are in capitals.
+  const place = (all: string, shown: string, moved: string) => placeAmong([...all], [...shown], (x) => moved.includes(x)).join("");
+  it("moves the ones that moved, and leaves hidden ones by their neighbors", () => {
+    expect(place("cNt", "tc", "t")).toBe("tcN");
+    expect(place("abcXY", "cab", "c")).toBe("cabXY");
+    expect(place("aXbc", "bca", "a")).toBe("Xbca");
+    expect(place("Xab", "ba", "b")).toBe("Xba");
+  });
+  it("keeps several together", () => {
+    expect(place("aXbcd", "cdab", "cd")).toBe("cdaXb");
+    expect(place("aXbcdY", "cdab", "ab")).toBe("XcdabY");
   });
 });

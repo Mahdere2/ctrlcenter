@@ -46,6 +46,9 @@ import { GroupHide, PhoneFold } from "../Customize";
 export type WidgetRenderContext = {
   data: HomeData;
   editing: boolean;
+  // Editing a phone's view of the board (#828): its groups fold as they do on
+  // one, and Favorites is there with none pinned.
+  phoneView?: boolean;
   favoriteApps: AppItem[];
   // Whether there are apps on this board to pin: without them, Favorites
   // with none pinned has nothing to offer (#726), not even how to pin
@@ -121,11 +124,11 @@ const cardGridClass = (widget: LayoutWidget, gap: string): string =>
   `grid ${gap} ${CARD_COLS[cardsFor(widget)] ?? CARD_COLS[1]}`;
 // Apps on a phone: two across as compact tiles (#642), whatever the widget's
 // width says on a larger screen.
-const appGridClass = (widget: LayoutWidget): string => `${cardGridClass(widget, "gap-4")} max-md:grid-cols-2 max-md:gap-2`;
+const appGridClass = (widget: LayoutWidget): string => `${cardGridClass(widget, "gap-4")} on-phone:grid-cols-2 on-phone:gap-2`;
 export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
   greeting: (_, { data, boardTitle }) =>
     boardTitle ? (
-      <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">{boardTitle}</h1>
+      <h1 className="text-4xl font-bold tracking-tight off-small:text-5xl">{boardTitle}</h1>
     ) : (
       <Greeting initialGreeting={data.initialGreeting} />
     ),
@@ -248,7 +251,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
 
   // On a larger screen the pinned apps as cards; on a phone four across as
   // icons, first, with Customize to pin more (#642), even before any are.
-  favorites: (widget, { favoriteApps, hasApps, viewAs, editing }) => {
+  favorites: (widget, { favoriteApps, hasApps, viewAs, editing, phoneView }) => {
     // With no apps on the board there's nothing to pin here (#726, #819).
     if (favoriteApps.length === 0 && !hasApps) return null;
     // View as (#786): the card keeps its place, and says whose pins aren't
@@ -262,20 +265,20 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
       );
     // In the editor, none pinned waits under "Not on the live page", saying
     // why, rather than sit on the grid as an unseen 0×0 Tab stop (#1205).
-    if (editing && favoriteApps.length === 0) return null;
+    if (editing && !phoneView && favoriteApps.length === 0) return null;
     // With none pinned, a larger screen shows nothing, so the region goes
     // with it rather than stay, empty and named, for a screen reader (#911).
     return (
-      <section className={favoriteApps.length > 0 ? "@container" : "@container md:hidden"} aria-label="Favorites">
+      <section className={favoriteApps.length > 0 ? "@container" : "@container off-phone:hidden"} aria-label="Favorites">
         <PhoneFavorites apps={favoriteApps} showTitle={!widget.hideLabel} />
         {favoriteApps.length > 0 && (
           <>
             {!widget.hideLabel && (
-              <SectionTitle className="max-md:hidden" action={<CustomizeToggle />}>
+              <SectionTitle className="on-phone:hidden" action={<CustomizeToggle />}>
                 Favorites
               </SectionTitle>
             )}
-            <TilesBox className="max-md:hidden">
+            <TilesBox className="on-phone:hidden">
               <div className={cardGridClass(widget, "gap-4")}>
                 {favoriteApps.map((app) => (
                   <AppCard key={app.id} app={app} />
@@ -292,7 +295,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
   // the private apps alone or without them. Its title, else "Applications".
   // On a phone an apps widget folds, showing its count, the first one
   // open (#642); a widget without its label stays open.
-  apps: (widget, { data, editing, firstAppsId, customizing, hiddenApps, hiddenGroups }) => {
+  apps: (widget, { data, editing, phoneView, firstAppsId, customizing, hiddenApps, hiddenGroups }) => {
     const w = instanceOf("apps", widget, data);
     if (!w) return null;
     const groupHidden = !editing && hiddenGroups.has(widget.id);
@@ -315,7 +318,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
     );
     return (
       <section className="@container" aria-label={widget.hideLabel ? undefined : title}>
-        {widget.hideLabel || editing ? (
+        {widget.hideLabel || (editing && !phoneView) ? (
           <>
             {!widget.hideLabel && <SectionTitle>{title}</SectionTitle>}
             {/* No title to sit beside: the Hide sits over the group alone. */}
@@ -324,12 +327,14 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
           </>
         ) : (
           <PhoneFold
+            // Folded or not again as another becomes the first.
+            key={String(phoneView && widget.id === firstAppsId)}
             title={title}
             count={list.length === 1 ? "1 app" : `${list.length} apps`}
             initiallyOpen={widget.id === firstAppsId}
             action={hide}
             desktopTitle={
-              <SectionTitle className="max-md:hidden" action={hide}>
+              <SectionTitle className="on-phone:hidden" action={hide}>
                 {title}
               </SectionTitle>
             }

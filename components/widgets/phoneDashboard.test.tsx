@@ -93,11 +93,11 @@ describe("the dashboard on a phone (#642)", () => {
     );
     screen.getByText(/Nothing pinned yet/);
     // No pin to find on a phone's compact tile until Customize is on.
-    expect(screen.getByRole("button", { name: "Pin Plex to favorites" }).className).toContain("max-md:hidden");
+    expect(screen.getByRole("button", { name: "Pin Plex to favorites" }).className).toContain("on-phone:hidden");
     await user.click(screen.getAllByRole("button", { name: "Customize" })[0]);
     screen.getByText("Customizing.");
     const pin = screen.getByRole("button", { name: "Pin Plex to favorites" });
-    expect(pin.className).not.toContain("max-md:hidden");
+    expect(pin.className).not.toContain("on-phone:hidden");
     expect(pin.className).toContain("h-11 w-11");
     await user.click(pin);
     expect(screen.getByRole("button", { name: "Unpin Plex" }).getAttribute("aria-pressed")).toBe("true");
@@ -171,7 +171,7 @@ describe("the dashboard on a phone (#642)", () => {
 
   it("shows the pinned apps four across as icons", () => {
     render(<CustomizeProvider>{WIDGET_RENDERERS.favorites(widget("favorites", "favorites"), ctx({ favoriteApps: [apps[0], apps[2]] }))}</CustomizeProvider>);
-    const phone = screen.getAllByRole("button", { name: "Customize" })[0].closest("div.md\\:hidden")!;
+    const phone = screen.getAllByRole("button", { name: "Customize" })[0].closest("div.off-phone\\:hidden")!;
     expect(within(phone as HTMLElement).getAllByRole("link")).toHaveLength(2);
     within(phone as HTMLElement).getByRole("link", { name: "Plex" });
     within(phone as HTMLElement).getByRole("link", { name: "Wiki" });
@@ -192,11 +192,11 @@ describe("the dashboard on a phone (#642)", () => {
     expect(media.getAttribute("aria-expanded")).toBe("true");
     expect(tools.getAttribute("aria-expanded")).toBe("false");
     const toolsBox = document.getElementById(tools.getAttribute("aria-controls")!)!;
-    expect(toolsBox.className).toContain("max-md:hidden");
-    expect(toolsBox.firstElementChild!.className).toContain("max-md:grid-cols-2");
+    expect(toolsBox.className).toContain("on-phone:hidden");
+    expect(toolsBox.firstElementChild!.className).toContain("on-phone:grid-cols-2");
     await user.click(tools);
     expect(tools.getAttribute("aria-expanded")).toBe("true");
-    expect(toolsBox.className).not.toContain("max-md:hidden");
+    expect(toolsBox.className).not.toContain("on-phone:hidden");
   });
 
   it("leaves an apps widget unfolded in the layout editor", () => {

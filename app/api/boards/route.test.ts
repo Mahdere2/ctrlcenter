@@ -92,6 +92,38 @@ describe("PUT /api/boards/<id>/layout", () => {
   });
 });
 
+describe("a phone's own arrangement (#828)", () => {
+  const home = async () => (await stored()).boards.find((b) => b.id === "home")!.layout;
+  const sections = [{ widget: "apps", span: 12 }, { widget: "notes", span: 12 }];
+  const phone = [{ widget: "notes" }, { widget: "apps", hidden: true }];
+
+  it("is stored with the rows, and only what it needs of a card", async () => {
+    expect((await putLayout("home", { sections, phone: [{ widget: "notes", hidden: false }, { widget: "apps", hidden: true }] })).status).toBe(200);
+    expect(await home()).toEqual({ sections, phone });
+  });
+
+  it("stays when a save leaves it out, from the editor or the boards' list", async () => {
+    expect((await putLayout("home", { sections })).status).toBe(200);
+    expect((await home()).phone).toEqual(phone);
+    const boards = (await stored()).boards.map(({ id, name, visibility }) => ({ id, name, visibility, ...(id === "home" ? { layout: { sections } } : {}) }));
+    expect((await put(boards)).status).toBe(200);
+    expect((await home()).phone).toEqual(phone);
+  });
+
+  it("leaves the rows as they are when it's saved alone", async () => {
+    expect((await putLayout("home", { phone: [{ widget: "notes" }] })).status).toBe(200);
+    expect(await home()).toEqual({ sections, phone: [{ widget: "notes" }] });
+    expect((await putLayout("home", { phone })).status).toBe(200);
+  });
+
+  it("goes with null, and is refused when it isn't a list of cards", async () => {
+    expect((await putLayout("home", { sections, phone: [{ widget: 5 }] })).status).toBe(400);
+    expect((await home()).phone).toEqual(phone);
+    expect((await putLayout("home", { sections, phone: null })).status).toBe(200);
+    expect(await home()).toEqual({ sections });
+  });
+});
+
 describe("PUT /api/boards with a patch (#396)", () => {
   it("touches only the boards named, so another tab's board and its visibility survive", async () => {
     const current = (await stored()).boards.map(({ id, name, visibility }) => ({ id, name, visibility }));

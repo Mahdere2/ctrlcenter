@@ -100,13 +100,13 @@ export function statusShows(w: WidgetInstance | undefined, groups: readonly { id
 
 // One line for a widget's row: what kind it is (when its name doesn't already
 // say), what's in it (`has`), who it's for when that's more than admins, and how it sits on the
-// board. One the board doesn't show says where it is shown instead, or what
-// it is.
-export function rowLine(w: LayoutWidget, label: string, elsewhere: readonly string[] = [], visibility?: keyof typeof FOR, has: string | null = null): string {
+// board, phones too when they leave it out (#828). One the board doesn't show
+// says where it is shown instead, or what it is.
+export function rowLine(w: LayoutWidget, label: string, elsewhere: readonly string[] = [], visibility?: keyof typeof FOR, has: string | null = null, offPhones = false): string {
   const kind = label === typeLabel(w.type) ? null : typeLabel(w.type);
   const who = visibility ? FOR[visibility] : null;
   const parts = w.hidden
     ? [kind, has, who, elsewhere.length > 0 ? `on ${elsewhere.join(", ")}` : (defOf(w.type)?.blurb ?? "not on this board")]
-    : [kind, has, who, `${widthLabel(w.span).toLowerCase()} width`, elsewhere.length > 0 ? `also on ${elsewhere.join(", ")}` : null];
+    : [kind, has, who, `${widthLabel(w.span).toLowerCase()} width`, offPhones ? "not on phones" : null, elsewhere.length > 0 ? `also on ${elsewhere.join(", ")}` : null];
   return sentence(parts.filter(Boolean).join(" · "));
 }

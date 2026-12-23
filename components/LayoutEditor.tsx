@@ -7,7 +7,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -36,6 +35,8 @@ import {
 import { MoveButtons } from "./admin/ui";
 import { useConfirm } from "./admin/Confirm";
 import { SaveStatus, type SaveState } from "./admin/useAutosave";
+import { bringIntoSight } from "./inSight";
+import { useIsLarge } from "./useIsLarge";
 import { useDragResize, levelHeights, naturalHeight, stepHeight, CORNERS, type Corner, type ResizeDrag } from "./useDragResize";
 
 // Where each diagonal handle sits, just off the card's corner, with the
@@ -287,22 +288,6 @@ function MoreMenu({ children, up = false }: { children: ReactNode; up?: boolean 
   );
 }
 
-// Whether the large-screen layout is in effect (lg+: spans apply and cells sit
-// side by side). Server and first paint assume large; the editor only mounts
-// after an admin opens it.
-const LARGE_QUERY = "(min-width: 1024px)";
-export function useIsLarge(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const mq = window.matchMedia(LARGE_QUERY);
-      mq.addEventListener("change", onChange);
-      return () => mq.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(LARGE_QUERY).matches,
-    () => true
-  );
-}
-
 // Where a selected card's toolbar docks on small screens: a slot in the
 // bottom editor bar (EditToolbar renders it).
 export const SELECTION_SLOT_ID = "layout-selection-slot";
@@ -360,6 +345,8 @@ export function WidgetFrame({
   titled,
   sizedOnPhones = true,
   yours,
+  onPhone = false,
+  offPhone = false,
   previewStyle,
   previewClass,
   previewClip = false,
@@ -411,6 +398,11 @@ export function WidgetFrame({
   // What it shows is the admin's own, not everyone's (#1206: their favorites):
   // its tag says so, and its toolbar this about it.
   yours?: ReactNode;
+  // It's a phone's view being arranged (#828): its place there, and whether
+  // it's there. What else its toolbar has is the card's on every screen.
+  onPhone?: boolean;
+  // A phone leaves it out, which its tag says on a wide screen.
+  offPhone?: boolean;
   // The live cell's height style and classes, on the content box.
   previewStyle?: React.CSSProperties;
   previewClass: string;
@@ -471,8 +463,9 @@ export function WidgetFrame({
   // What the controls act on, as they're named and said.
   const who = many ? `${together} cards` : label;
   const isLarge = useIsLarge();
+  const widths = isLarge && !onPhone;
   // As a width is, a height is offered only where this screen keeps it.
-  const sizes = isLarge || sizedOnPhones;
+  const sizes = !onPhone && (isLarge || sizedOnPhones);
   const gesture = useUndoGesture();
   const { frameRef, previewRef, drag, widthHandle, heightHandle, cornerHandle } = useDragResize(
     {
@@ -489,7 +482,7 @@ export function WidgetFrame({
     if (!refocus.current) return;
     refocus.current = false;
     frameRef.current?.focus({ preventScroll: true });
-    frameRef.current?.scrollIntoView({ block: "nearest" });
+    if (frameRef.current) bringIntoSight(frameRef.current);
   });
 
   const clampSpan = (n: number) => Math.min(GRID_COLUMNS, Math.max(1, n));
@@ -562,7 +555,7 @@ export function WidgetFrame({
     }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       // Widths only apply on large screens.
-      if (!isLarge) return;
+      if (!widths) return;
       if (!many && clampSpan(widget.span + dir) === widget.span) return;
       gesture.group(`span:${key}`);
       spanBy(dir, onAnnounce);
@@ -601,7 +594,7 @@ export function WidgetFrame({
         many || adding ? (
           <>
             <span className="font-medium text-ink-80">{many ? `${together} cards selected` : `${label} selected`}</span>
-            <span>{adding ? "Press other cards to add them, or one of these to leave it out." : "They move, resize and hide together."}</span>
+            <span>{adding ? "Press other cards to add them, or one of these to leave it out." : onPhone ? "They move and hide together." : "They move, resize and hide together."}</span>
             <button type="button" aria-pressed={adding} onClick={() => onAdding(!adding)} className={toolBtn}>
               {adding ? "Done selecting" : "Select more"}
             </button>
@@ -617,11 +610,11 @@ export function WidgetFrame({
     >
       {many ? (
         // Which are at an end is the board's to know, so neither is off.
-        <MoveButtons index={1} count={3} label={who} onMove={(from, to) => onMove(index, index + to - from)} flow />
+        <MoveButtons index={1} count={3} label={who} onMove={(from, to) => onMove(index, index + to - from)} flow={!onPhone} />
       ) : (
-        <MoveButtons index={index} count={count} label={label} onMove={onMove} flow />
+        <MoveButtons index={index} count={count} label={label} onMove={onMove} flow={!onPhone} />
       )}
-      {isLarge && (
+      {widths && (
         <StepGroup
           title={`Column width: ${widget.span} of ${GRID_COLUMNS} columns — drag the right edge to resize. Widths apply on large screens.`}
           display={mixed?.span ? "Mixed" : `${widget.span}/${GRID_COLUMNS}`}
@@ -635,7 +628,7 @@ export function WidgetFrame({
       )}
       {/* The widths people arrange a board in, one press each (#1211):
           half to a third was four presses of Narrow. */}
-      {isLarge && (
+      {widths && (
         <div role="group" aria-label={`Width of ${who}`} className="flex shrink-0 items-center overflow-hidden rounded-lg border border-fg/10">
           {WIDTH_PRESETS.map(({ span, label: name, short }) => (
             <button
@@ -654,7 +647,7 @@ export function WidgetFrame({
       )}
       {/* Parked during a resize drag: the span changes every step, so the
           button popping in/out would shift the toolbar mid-gesture. */}
-      {isLarge && !many && !drag && fillTo > widget.span && (
+      {widths && !many && !drag && fillTo > widget.span && (
         <button
           type="button"
           data-fill-row
@@ -685,11 +678,12 @@ export function WidgetFrame({
               if (menu) menu.open = false;
               menu?.querySelector("summary")?.focus();
               onAdding(true);
-            }} title="Select other cards too, to move, resize or hide them together" className={toolBtn}>
+            }} title={`Select other cards too, to ${onPhone ? "move or hide" : "move, resize or hide"} them together`} className={toolBtn}>
               Select more
             </button>
           )}
         </div>
+        {!onPhone && (
         <div className="flex flex-col gap-1.5">
           <span className="text-[10px] tracking-wide text-ink-60 section-label">Space around card</span>
           <div className="grid grid-cols-2 gap-1.5">
@@ -716,7 +710,8 @@ export function WidgetFrame({
             ))}
           </div>
         </div>
-        {effectiveCards !== undefined && (
+        )}
+        {!onPhone && effectiveCards !== undefined && (
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] tracking-wide text-ink-60 section-label">Cards / row</span>
             <StepGroup
@@ -731,7 +726,7 @@ export function WidgetFrame({
             />
           </div>
         )}
-        {titled && (
+        {!onPhone && titled && (
           <button type="button" aria-pressed={!widget.hideLabel} onClick={() => onToggleLabel(key)} className={toolBtn}>
             {widget.hideLabel ? "Show heading" : "Hide heading"}
           </button>
@@ -751,10 +746,16 @@ export function WidgetFrame({
       <button
         type="button"
         onClick={() => onToggleHidden(key)}
-        title={many ? `Hide the ${together} cards from the page (they move to the tray below)` : `Hide ${label} from the page (it moves to the tray below)`}
+        title={
+          onPhone
+            ? `Leave ${many ? `the ${together} cards` : label} out on phones and most upright tablets; a wide screen still has ${many ? "them" : "it"}`
+            : many
+              ? `Hide the ${together} cards from the page (they move to the tray below)`
+              : `Hide ${label} from the page (it moves to the tray below)`
+        }
         className={toolBtn}
       >
-        Hide
+        {onPhone ? "Hide on phones" : "Hide"}
       </button>
     </FrameToolbar>
   );
@@ -832,6 +833,7 @@ export function WidgetFrame({
         <span aria-hidden>⠿</span>
         <span className="truncate">{label}</span>
         {yours && <span>· your own</span>}
+        {offPhone && <span>· not on phones</span>}
       </span>
       {/* What the keys do, in sight while the card has the keyboard (#796),
           hung under the card's edge rather than over its content (#1207):
@@ -884,7 +886,7 @@ export function WidgetFrame({
           sliders) only on the selected one, so Tab still walks card to card.
           Up/Right increases per the ARIA convention, Home/End jump the range,
           and Delete returns the height to automatic. */}
-      {isLarge && (
+      {widths && (
         <span
           {...widthHandle}
           data-frame-chrome
@@ -951,7 +953,7 @@ export function WidgetFrame({
           <span className={`${grip} h-1.5 w-10 pointer-coarse:h-2`} />
         </span>
       )}
-      {isLarge &&
+      {widths &&
         CORNERS.map((corner) => (
           <span
             key={corner}
@@ -1299,8 +1301,10 @@ export function EditToolbar({
   canRedo,
   onRedo,
   onRevert,
+  onPhone = false,
   onReset,
   resetsToEmpty,
+  phoneToo = false,
   onDone,
   leading,
 }: {
@@ -1317,9 +1321,14 @@ export function EditToolbar({
   canRedo: boolean;
   onRedo: () => void;
   onRevert: () => void;
+  // A phone's view is being arranged, which has a reset of its own, and no
+  // spacing: that's every board's, on every screen.
+  onPhone?: boolean;
   onReset: () => void;
   // A board other than the home board resets to empty, not the stock set.
   resetsToEmpty: boolean;
+  // A phone's own arrangement goes with it (#828).
+  phoneToo?: boolean;
   onDone: () => void;
   // The board menu and the add-widget palette (#303): first after the title
   // on large screens, first in the scrolling row on small ones.
@@ -1333,15 +1342,16 @@ export function EditToolbar({
       role="toolbar"
       aria-label="Layout editor"
       data-editor-keep
+      data-editor-bar
       className="fixed inset-x-0 bottom-0 z-[45] flex flex-col gap-2 border-t border-fg/10 bg-[var(--background)]/90 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur-xl lg:inset-x-auto lg:bottom-5 lg:left-[calc(50%-var(--editor-panel,0px)/2)] lg:w-max lg:max-w-[calc(100vw-2rem-var(--editor-panel,0px))] lg:-translate-x-1/2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-center lg:gap-x-3 lg:gap-y-1 lg:rounded-full lg:border lg:py-2 lg:pr-2 lg:pl-4"
     >
       {/* Where the selected card's controls dock on small screens (#313). */}
       <div id={SELECTION_SLOT_ID} className="empty:hidden lg:hidden" />
       <div className="-mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-0.5 lg:contents">
         {leading}
-        <span className="shrink-0 text-xs text-ink-60 lg:hidden">
-          Widths apply on large screens
-        </span>
+        {!onPhone && (
+        <>
+        <span className="shrink-0 text-xs text-ink-60 lg:hidden">Widths apply on large screens</span>
         <PageSteppers buttonClass={ghostBtn}>
           <ToolbarStepper
             label="Scale"
@@ -1377,6 +1387,8 @@ export function EditToolbar({
             canInc={topGap < MAX_TOP_GAP}
           />
         </PageSteppers>
+        </>
+        )}
         <button
           type="button"
           onClick={onRevert}
@@ -1385,14 +1397,16 @@ export function EditToolbar({
         >
           Revert
         </button>
+        {!onPhone && (
         <button
           type="button"
           onClick={async () => {
+            const and = phoneToo ? " A phone's own order goes too." : "";
             const ok = await confirm({
               title: resetsToEmpty ? "Clear this board?" : "Reset the layout to its defaults?",
               message: resetsToEmpty
-                ? "Every widget leaves this board for the tray below, and the UI scale and card spacing go back to their defaults. Ctrl+Z can still undo this while you're editing."
-                : "Every widget returns to its stock position, size and visibility, and the UI scale and card spacing go back to their defaults. Ctrl+Z can still undo this while you're editing.",
+                ? `Every widget leaves this board for the tray below, and the UI scale and card spacing go back to their defaults.${and} Ctrl+Z can still undo this while you're editing.`
+                : `Every widget returns to its stock position, size and visibility, and the UI scale and card spacing go back to their defaults.${and} Ctrl+Z can still undo this while you're editing.`,
               confirmLabel: resetsToEmpty ? "Clear board" : "Reset layout",
               danger: true,
             });
@@ -1403,6 +1417,7 @@ export function EditToolbar({
         >
           Reset
         </button>
+        )}
       </div>
       <div className="flex items-center gap-2 lg:contents">
         {/* Left out of the pill below 2xl (#738): at 1280px it pushed Done

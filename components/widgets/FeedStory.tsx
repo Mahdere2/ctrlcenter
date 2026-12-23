@@ -52,12 +52,12 @@ export default function FeedStory({ story, pictures }: { story: CardStory; pictu
     </>
   );
   // From md, as a phone's row is centred in its 44px.
-  const line = pictures ? "flex items-center gap-3 md:@max-sm:items-baseline" : "flex items-baseline gap-3";
+  const line = pictures ? "flex items-center gap-3 off-phone:@max-sm:items-baseline" : "flex items-baseline gap-3";
   return (
     // On a phone the link is the whole row, a finger's 44px at the least
     // (#819: 20px, the title's line), with the row's padding in it. An entry
     // with no link keeps the padding.
-    <li className={`py-2 first:pt-0 last:pb-0 ${story.url ? "max-md:py-0" : ""}`}>
+    <li className={`py-2 first:pt-0 last:pb-0 ${story.url ? "on-phone:py-0" : ""}`}>
       {story.url ? (
         <a
           data-feed-item
@@ -67,7 +67,7 @@ export default function FeedStory({ story, pictures }: { story: CardStory; pictu
           onClick={open}
           // The middle button opens it too; the right one doesn't.
           onAuxClick={(e) => e.button === 1 && open?.()}
-          className={`${line} transition-colors hover:text-fg max-md:min-h-11 max-md:items-center max-md:py-1 max-md:in-data-[text-size=large]:py-2`}
+          className={`${line} transition-colors hover:text-fg on-phone:min-h-11 on-phone:items-center on-phone:py-1 on-phone:in-data-[text-size=large]:py-2`}
         >
           {row}
         </a>

@@ -1,6 +1,7 @@
 "use client";
 
 import { tilesOfAny } from "@/lib/board-widgets";
+import { withoutWidgets } from "@/lib/layout";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { integrationDoc } from "@/lib/docs-site";
@@ -537,7 +538,7 @@ export default function IntegrationsManager({
     adoptIntegrations((list) => list.filter((i) => i.id !== id));
     // The server took its tiles off every board with it.
     settings.adoptWidgets((list) => list.filter((w) => !tiles.has(w.id)));
-    settings.adoptBoards((list) => list.map((b) => ({ ...b, layout: { ...b.layout, sections: b.layout.sections.filter((r) => !tiles.has(r.widget)) } })));
+    settings.adoptBoards((list) => list.map((b) => ({ ...b, layout: withoutWidgets(b.layout, tiles) })));
     void refresh();
     toast(`${label} disconnected`);
   }

@@ -42,6 +42,7 @@ export default function WidgetPanel({
   onClose,
   onSaved,
   onRemoved,
+  onPhone = false,
 }: {
   id: string;
   label: string;
@@ -50,6 +51,8 @@ export default function WidgetPanel({
   onSaved: () => void;
   // The widget was deleted: drop it from the editor and close.
   onRemoved: () => void;
+  // It's open beside a phone's view, where Hide is for phones alone (#828).
+  onPhone?: boolean;
 }) {
   const [context, setContext] = useState<WidgetEditContext | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +135,7 @@ export default function WidgetPanel({
           ) : (
             <>
               <WidgetEditor key={context.widget.id} context={context} label={label} onSaved={onSaved} />
-              <RemoveWidget id={id} label={label} boards={context.boards} onRemoved={onRemoved} />
+              <RemoveWidget id={id} label={label} boards={context.boards} onRemoved={onRemoved} onPhone={onPhone} />
             </>
           )}
         </div>
@@ -222,11 +225,13 @@ function RemoveWidget({
   label,
   boards,
   onRemoved,
+  onPhone,
 }: {
   id: string;
   label: string;
   boards: string[];
   onRemoved: () => void;
+  onPhone: boolean;
 }) {
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -259,7 +264,7 @@ function RemoveWidget({
         Remove widget
       </button>
       <p className="text-xs text-ink-55">
-        Deletes it from every board. To take it off this board only, use Hide.
+        Deletes it from every board. To take it off this board only, use Hide{onPhone && " under Wide screen"}.
       </p>
       {error && (
         <p role="alert" className="text-xs text-status-down">

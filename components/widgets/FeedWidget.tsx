@@ -47,7 +47,7 @@ export default function FeedWidget({
             readingCard !== null && feed !== null && feed.items.length > 0 ? (
               <SiteLink
                 href={`/reading?card=${encodeURIComponent(readingCard)}`}
-                className="inline-flex shrink-0 items-center text-xs text-ink-45 transition-colors hover:text-ink-80 max-md:min-h-11 max-md:text-sm"
+                className="inline-flex shrink-0 items-center text-xs text-ink-45 transition-colors hover:text-ink-80 on-phone:min-h-11 on-phone:text-sm"
               >
                 More in Reading
               </SiteLink>

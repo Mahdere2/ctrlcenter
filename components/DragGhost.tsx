@@ -8,7 +8,9 @@ import type { CardDrag } from "./usePointerReorder";
 // a grid card at its own size (scaled down when it's big, so the preview
 // underneath stays visible), a tray widget as its chip. A portal, fixed to
 // the viewport; inert. `count`: how many go with it, itself among them (#830).
-export function DragGhost({ drag, label, count = 1, node }: { drag: CardDrag; label: string; count?: number; node: ReactNode }) {
+// `phoneView`: it's from the editor's picture of a phone, and looks as it
+// does there (#828).
+export function DragGhost({ drag, label, count = 1, phoneView, node }: { drag: CardDrag; label: string; count?: number; phoneView?: boolean; node: ReactNode }) {
   if (drag.from === null) {
     return createPortal(
       <div
@@ -26,6 +28,7 @@ export function DragGhost({ drag, label, count = 1, node }: { drag: CardDrag; la
     <div
       aria-hidden
       inert
+      data-phone-view={phoneView || undefined}
       className="pointer-events-none fixed top-0 left-0 z-[60] origin-top-left rounded-2xl opacity-90 shadow-2xl ring-2 ring-violet-400"
       style={{
         width: drag.width,

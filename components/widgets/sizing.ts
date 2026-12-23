@@ -42,8 +42,10 @@ export function sizedOnPhones(type: LayoutWidget["type"], instance?: PublicInsta
   return type !== "weather" && type !== "sky" && (SIZED_WIDGET_TYPES.includes(type) || isStatusList(instance));
 }
 
-export function cellSizing(widget: Pick<LayoutWidget, "type" | "height">, instance?: PublicInstance): CellSizing {
-  if (!widget.height) return { className: "" };
+// `onPhone`: as below lg, on a screen that isn't: the editor's picture of a
+// phone (#828).
+export function cellSizing(widget: Pick<LayoutWidget, "type" | "height">, instance?: PublicInstance, onPhone = false): CellSizing {
+  if (!widget.height || (onPhone && !sizedOnPhones(widget.type, instance))) return { className: "" };
   if (SIZED_WIDGET_TYPES.includes(widget.type) || isStatusList(instance)) {
     if (!sizedOnPhones(widget.type, instance)) {
       return {

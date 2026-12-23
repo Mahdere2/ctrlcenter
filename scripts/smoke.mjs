@@ -564,6 +564,12 @@ async function adminPhase(scheme, run) {
       await page.locator("[data-widget-id]").nth(1).click();
       await page.getByRole("toolbar", { name: /controls$/ }).waitFor({ timeout: 5_000 });
     });
+    // A phone's view of the board (#828), a card in it selected.
+    await run(ctx, "/?edit=1", `editor-phone-${scheme}`, async (page) => {
+      await page.getByRole("button", { name: "Phone", exact: true }).click();
+      await page.locator("[data-phone-view] > [data-widget-id]").nth(1).click();
+      await page.getByRole("button", { name: "Hide on phones" }).waitFor({ timeout: 5_000 });
+    });
     // A widget's settings open beside the page (#303), straight from a link
     // that names it; and the add-widget palette.
     await run(ctx, "/?edit=1&configure=apps", `editor-panel-${scheme}`, async (page) => {
@@ -590,6 +596,7 @@ async function adminPhase(scheme, run) {
       await apiWidgetTest(ctx);
       await editorTray(ctx);
       await editorScroll(ctx);
+      await phoneLayout(ctx);
       await sizedCells(ctx);
     }
     await ctx.close();
@@ -3195,6 +3202,89 @@ async function editorTray(ctx) {
   } catch (e) {
     failures.push(`editor tray: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
+    await page.close();
+  }
+}
+
+// A phone's own arrangement (#828), made on a wide screen: a phone gets the
+// order and goes without the card left out, the wide page doesn't change by a
+// pixel, and what the editor drew is as tall as what the phone shows. Reset at
+// the end, so the later phases see the stock board.
+async function phoneLayout(ctx) {
+  const page = await ctx.newPage();
+  const wide = await ctx.newPage();
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, storageState: await ctx.storageState() });
+  // The cards on show, from the top, each by its heading or first words.
+  const boxes = (p) =>
+    p.evaluate(() => {
+      const grid = document.querySelector("main .grid");
+      return [...grid.children]
+        .map((e) => ({ e, r: e.getBoundingClientRect() }))
+        .filter(({ r }) => r.height > 0)
+        .sort((a, b) => a.r.y - b.r.y || a.r.x - b.r.x)
+        .map(({ r }) => [r.x, r.y + window.scrollY, r.width, r.height].map(Math.round).join(","));
+    });
+  const saved = async () => {
+    // Past the autosave's debounce, then its save.
+    await page.waitForTimeout(1_500);
+    await page.getByText("Saved").first().waitFor({ timeout: 10_000 });
+  };
+  try {
+    await wide.goto(base);
+    await wide.waitForTimeout(500);
+    const before = await boxes(wide);
+    await page.goto(`${base}/?edit=1`);
+    await page.locator("[data-widget-id]").first().waitFor({ timeout: 10_000 });
+    await page.getByRole("button", { name: "Phone", exact: true }).click();
+    const cards = page.locator("[data-phone-view] > [data-widget-id]");
+    const ids = () => cards.evaluateAll((l) => l.map((e) => e.dataset.widgetId));
+    const was = await ids();
+    // The last card first, by the keyboard, then the second left out.
+    await cards.last().focus();
+    await page.keyboard.press("Enter");
+    for (let i = 1; i < was.length; i++) await page.keyboard.press("ArrowUp");
+    if ((await ids())[0] !== was.at(-1)) throw new Error(`the last card didn't move to the top: ${await ids()}`);
+    await cards.nth(1).click();
+    await page.getByRole("button", { name: "Hide on phones" }).click();
+    const drawn = await cards.evaluateAll((l) => l.map((e) => Math.round(e.querySelector("[inert]").getBoundingClientRect().height)));
+    await saved();
+    const p = await phone.newPage();
+    await p.goto(base);
+    await p.waitForTimeout(800);
+    const got = (await boxes(p)).map((b) => Number(b.split(",")[3]));
+    if (got.length !== was.length - 1) throw new Error(`a phone shows ${got.length} cards, not ${was.length - 1}`);
+    const off = got.map((h, i) => [h, drawn[i]]).filter(([a, b]) => Math.abs(a - b) > 2);
+    if (off.length) throw new Error(`a phone's cards aren't as the editor drew them: ${got} for ${drawn}`);
+    const spill = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (spill > 0) throw new Error(`the phone's page scrolls ${spill}px sideways`);
+    // The editor on a phone opens on its own view, and a card picked at the
+    // foot of the screen comes above the controls that open there (#1312).
+    await p.goto(`${base}/?edit=1`);
+    await p.locator('[data-editor-device] [aria-pressed="true"]', { hasText: "Phone" }).waitFor({ timeout: 10_000 });
+    const low = p.locator("[data-phone-view] > [data-widget-id]").nth(2);
+    const bar = p.locator("[data-editor-bar]");
+    const top = async (l) => (await l.boundingBox()).y;
+    await p.evaluate((dy) => window.scrollBy(0, dy), (await top(low)) - (await top(bar)) + 60);
+    await p.waitForTimeout(200);
+    await low.tap({ position: { x: 20, y: 20 } });
+    await p.waitForTimeout(900);
+    const { y, height } = await low.boundingBox();
+    const foot = await top(bar);
+    // All of it, or from its top where it's taller than the room there is.
+    if (y + height > foot && y > 110) throw new Error(`a card picked low on a phone is behind its controls: ${Math.round(y)} to ${Math.round(y + height)}px, over ${Math.round(foot)}`);
+    await wide.reload();
+    await wide.waitForTimeout(500);
+    const after = await boxes(wide);
+    if (after.join(" ") !== before.join(" ")) throw new Error(`the wide page moved: ${before.join(" ")} to ${after.join(" ")}`);
+    await page.getByRole("button", { name: "Reset phone layout" }).click();
+    if ((await ids()).join() !== was.join()) throw new Error("Reset phone layout didn't put the board's order back");
+    await saved();
+    console.log("ok    a phone's own arrangement is what a phone shows, and the wide page stays as it was");
+  } catch (e) {
+    failures.push(`phone layout: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  } finally {
+    await phone.close();
+    await wide.close();
     await page.close();
   }
 }

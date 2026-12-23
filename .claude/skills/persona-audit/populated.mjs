@@ -129,12 +129,16 @@ export function populatedConfig(base) {
         sections: ["headerCard", "family", "news", "this-week", "sky", "countdown", "clocks", "favorites"].map((widget) => ({ widget, span: 8 })),
       },
     },
-    // One of everything.
+    // One of everything, and a phone's own order of it (#828): the lists a
+    // phone is opened for first, and not the bookmarks.
     {
       id: "everything",
       name: "Everything",
       visibility: "public",
-      layout: { sections: config.widgets.map((w) => ({ widget: w.id, span: w.type === "mediaAdded" || w.id === "forecast" ? 24 : w.id === "uptime" ? 12 : 8 })) },
+      layout: {
+        sections: config.widgets.map((w) => ({ widget: w.id, span: w.type === "mediaAdded" || w.id === "forecast" ? 24 : w.id === "uptime" ? 12 : 8 })),
+        phone: [{ widget: "greeting" }, { widget: "family" }, { widget: "this-week" }, { widget: "bookmarks", hidden: true }],
+      },
     },
     // The admin's chores and dates, on a board only they open.
     {
