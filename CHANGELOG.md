@@ -64,6 +64,7 @@ here.
 - **A site can have 100 widgets, up from 64**, and Add widget says the limit is for all its boards together. On Boards & widgets, the arrow keys move between the boards' tabs (#1174).
 - **Switching an integration's tile onto a board no longer leaves nameless widgets**, however quickly the switches are pressed or the page is left (#1186).
 - **A tap on a wall screen's clock, weather or down line no longer strands the tablet**: the page it opens offers Back to the wall screen, and goes back by itself after ten minutes untouched, as its boards do (#1199).
+- **An integration's tile that leads nowhere no longer rises under the pointer** as if it could be pressed, as members and visitors see it (#1169).
 
 ## [3.8.0] - 2026-12-20
 

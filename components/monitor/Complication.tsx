@@ -16,6 +16,11 @@ import { TONE_DOT } from "./kit/tone";
 // links to Settings, so the face keeps its shape whether one service or all nine
 // are running. Purely presentational — the content comes from the glance.
 
+// One that leads nowhere doesn't rise under a pointer, as what can be pressed
+// does (#1169).
+const STILL =
+  "[--surface-lift:0px] [--surface-bg-hover:var(--surface-bg)] [--surface-border-hover:var(--surface-border)] [--surface-shadow-hover:var(--surface-shadow)]";
+
 export default function Complication({
   label,
   state,
@@ -86,7 +91,7 @@ export default function Complication({
     ? "flex min-h-[6.5rem] w-full flex-1 items-center gap-4 p-4"
     : `glass-card flex min-h-[7rem] items-center gap-4 p-4 ${sizing} ${
         dim ? "[--surface-bg:transparent] [--surface-border-style:dashed] [--surface-shadow:none]" : ""
-      }`;
+      } ${href ? "" : STILL}`;
   // The name and lines come first in the markup and the gauge is drawn
   // before them, so a screen reader announces the service before its
   // numbers: "Portainer, 2 stopped …, 13 running" (#518).
