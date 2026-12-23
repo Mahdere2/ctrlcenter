@@ -36,6 +36,7 @@ import { MoveButtons } from "./admin/ui";
 import { useConfirm } from "./admin/Confirm";
 import { SaveStatus, type SaveState } from "./admin/useAutosave";
 import { bringIntoSight } from "./inSight";
+import { useSizedBox } from "./widgets/SizedCell";
 import { useIsLarge } from "./useIsLarge";
 import { useDragResize, levelHeights, naturalHeight, stepHeight, CORNERS, type Corner, type ResizeDrag } from "./useDragResize";
 
@@ -498,6 +499,7 @@ export function WidgetFrame({
       onHeight: (height) => onHeight(key, height),
     }
   );
+  useSizedBox(previewRef);
   // A keyboard move re-inserts the cell in the DOM, which drops its focus;
   // take it back once the move has rendered.
   const refocus = useRef(false);

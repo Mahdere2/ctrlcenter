@@ -131,6 +131,11 @@ describe("a look's rules", () => {
     // At a set height it scrolls in the open, so it fades at its ends.
     const fade = rules.find((r) => r.body.includes("mask-image") && r.selectors.some((s) => s.includes(".widget-tiles[data-overflow]")))!;
     expect(fade.selectors).toContain(".widget-sized.look-fill-none.look-borderless > section > .glass-card[data-overflow]");
+    // And before the line its section ends with, 1.5rem under it (#829).
+    const inSection = rule("[data-area-grid] .widget-sized.look-fill-none.look-borderless > section > .glass-card")!;
+    expect(inSection.selectors).toContain("[data-area-grid] .widget-sized > section > .widget-tiles");
+    expect(inSection.body).toMatch(/--bleed-bottom: min\(var\(--cell-bleed, 2rem\), 1\.5rem\)/);
+    expect(readFileSync("components/BoardSection.tsx", "utf8")).toMatch(/data-area-end className=\{`mt-6 /);
   });
 
   // The shadows behind a bare card's words each draw the one before it, so a

@@ -1662,6 +1662,12 @@ h3,
     padding: var(--bleed-top) var(--bleed-x) var(--bleed-bottom);
     scroll-padding: var(--bleed-top) var(--bleed-x) var(--bleed-bottom);
   }
+  /* In a section, no further than the line it ends with, which is 1.5rem
+     under its last card (BoardSection), however wide the board's gap. */
+  [data-area-grid] .widget-sized > section > .widget-tiles,
+  [data-area-grid] .widget-sized.look-fill-none.look-borderless > section > .glass-card {
+    --bleed-bottom: min(var(--cell-bleed, 2rem), 1.5rem);
+  }
   /* A card with neither fill nor border is such a box too (#831): what's cut
      off at its ends is cut off in the open, so it fades there. */
   .widget-sized.look-fill-none.look-borderless > section > .glass-card {
