@@ -760,13 +760,14 @@ export function makeThemePaint() {
     // the site's own under a whole theme, which leaves its fonts to the site
     // and isn't given those of a theme that became the default later; else
     // the default as it is. A whole theme stored every other part of the
-    // look, "none" included, as useLook's restOf has it.
+    // look, "none" included, as useLook's restOf has it (the scene
+    // effects aside).
     const chose = (key: string): boolean => {
       const o = get(key);
       const v = isObj(o) ? (dark ? o.dark : o.light) : null;
       return v !== null && v !== undefined;
     };
-    const whole = chose("ctrlcenter:design") && chose("ctrlcenter:scene") && tuneRaw && fxRaw && statusRaw && wpRaw;
+    const whole = chose("ctrlcenter:design") && chose("ctrlcenter:scene") && tuneRaw && statusRaw && wpRaw;
     const rest: PaintDefaults | NonNullable<PaintDefaults["own"]> = whole && dt.own ? dt.own : dt;
 
     // The heading font: stored pair, else the admin default (light falls

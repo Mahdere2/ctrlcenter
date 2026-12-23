@@ -31,11 +31,12 @@ const SITE: DefaultTheme = {
 const IDS: PaintIds = { design: DESIGN_IDS, scene: SCENE_IDS, font: FONT_IDS, density: DENSITY_IDS };
 
 function Look() {
-  const { applyPack, fontFor, headingFontFor, typographyFor } = useLookPrefs();
+  const { applyPack, setSceneFx, fontFor, headingFontFor, typographyFor } = useLookPrefs();
   return (
     <>
       <button onClick={() => applyPack(PLAIN, "dark")}>plain</button>
       <button onClick={() => applyPack(FONTED, "dark")}>fonted</button>
+      <button onClick={() => setSceneFx(null, "dark")}>fx back</button>
       <output data-testid="look">{JSON.stringify([fontFor("dark"), headingFontFor("dark"), typographyFor("dark")])}</output>
     </>
   );
@@ -83,6 +84,15 @@ describe("a theme without fonts or type settings of its own (#1289)", () => {
     expect(themePaint.readStored(window.localStorage, { ...SITE, mode: "light", policy: "all" } as PaintDefaults, IDS, false)).toMatchObject({ font: "lora", headingFont: "poppins" });
   });
 
+  it("stays in them when a palette that turned the scene down gives it back", () => {
+    show(SITE);
+    act(() => screen.getByText("plain").click());
+    act(() => screen.getByText("fx back").click());
+    expect(stored("scene-fx")?.dark ?? null).toBeNull();
+    expect(look()).toEqual(["jakarta", null, null]);
+    expect(script(SITE, "all")).toMatchObject({ font: "jakarta", headingFont: null, typography: null });
+  });
+
   it("isn't what someone who only changed a color wears: they have the default, its fonts included", () => {
     window.localStorage.setItem("ctrlcenter:activeTheme", JSON.stringify(colors));
     window.localStorage.setItem("ctrlcenter:tune", JSON.stringify({ dark: { radius: 50 }, light: null }));
@@ -97,7 +107,8 @@ describe("a theme without fonts or type settings of its own (#1289)", () => {
     act(() => screen.getByText("plain").click());
     expect(look()).toEqual(["jakarta", null, null]);
     expect(document.documentElement.style.getPropertyValue("--text-size")).toBe("");
-    expect([stored("font").dark, stored("heading").dark, stored("typography").dark]).toEqual(["jakarta", "body", "none"]);
+    // Left to the site, so it follows the site's own when those change.
+    expect([stored("font"), stored("heading"), stored("typography")].map((v) => v?.dark ?? null)).toEqual([null, null, null]);
     // And the no-flash script paints the same from what was stored.
     expect(script(SITE, "all")).toMatchObject({ font: "jakarta", headingFont: null, typography: null });
     act(() => screen.getByText("fonted").click());

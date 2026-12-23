@@ -298,15 +298,11 @@ describe("the site's own fonts and type settings (#1289)", () => {
     expect(themeWithPack({ ...base, font: "inter" as const }, darkOnly).own).toMatchObject({ font: "inter" });
   });
 
-  it("are what a visitor putting a theme on stores, and nothing where the site's default gives the same", () => {
-    const dt = withOwnType(site, packs);
-    expect(wornType(plain, dt, true)).toEqual({ font: "jakarta", headingFont: "body", typography: "none" });
-    expect(wornType(plain, dt, false)).toEqual({ font: "jakarta", headingFont: "body", typography: "none" });
-    expect(wornType(worn, dt, false)).toEqual({ font: "inter", headingFont: "oswald", typography: { headingCase: "normal" } });
-    // A site whose fonts are its own: the choice follows the site.
-    const own = { ...base, preset: "Plain", font: "inter" as const, headingFont: "lora" as const, typography: { textSize: "small" as const } };
-    expect(wornType(plain, withOwnType(own, packs), true)).toEqual({ font: null, headingFont: null, typography: null });
-    expect(wornType(darkOnly, withOwnType(own, packs), false)).toEqual({ font: "rubik", headingFont: "bebas", typography: { headingWeight: "bold" } });
+  it("aren't stored by a visitor putting a theme without them on, so the choice follows the site", () => {
+    expect(wornType(plain, true)).toEqual({ font: null, headingFont: null, typography: null });
+    expect(wornType(plain, false)).toEqual({ font: null, headingFont: null, typography: null });
+    expect(wornType(worn, false)).toEqual({ font: "inter", headingFont: "oswald", typography: { headingCase: "normal" } });
+    expect(wornType(darkOnly, false)).toEqual({ font: "rubik", headingFont: "bebas", typography: { headingWeight: "bold" } });
   });
 
   // #824's second try-out: a theme could only leave its type settings to
@@ -317,13 +313,13 @@ describe("the site's own fonts and type settings (#1289)", () => {
     const standard: ThemePack = { ...plain, name: "Standard", typography: {} };
     const gallery = [...packs, standard];
     // Put on by a visitor, in both modes: standard, said, where leaving it out follows the site.
-    expect(wornType(standard, withOwnType(large, gallery), true).typography).toBe("none");
-    expect(wornType(standard, withOwnType(large, gallery), false).typography).toBe("none");
-    expect(wornType(plain, withOwnType(large, gallery), true).typography).toBeNull();
+    expect(wornType(standard, true).typography).toBe("none");
+    expect(wornType(standard, false).typography).toBe("none");
+    expect(wornType(plain, true).typography).toBeNull();
     // Its light look alone can be: dark is left to the site.
     const lightOnly: ThemePack = { ...plain, name: "Light standard", typographyLight: {} };
-    expect(wornType(lightOnly, withOwnType(large, gallery), false).typography).toBe("none");
-    expect(wornType(lightOnly, withOwnType(large, gallery), true).typography).toBeNull();
+    expect(wornType(lightOnly, false).typography).toBe("none");
+    expect(wornType(lightOnly, true).typography).toBeNull();
     // As the site's default, for a phase of the schedule and on a board.
     expect(packType(large, standard)).toMatchObject({ typography: {}, typographyLight: undefined });
     expect(themeWithPack(withOwnType(large, gallery), standard)).toMatchObject({ typography: {}, own: { typography: { textSize: "large", numberFont: "spacemono" } } });

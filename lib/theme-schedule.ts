@@ -334,29 +334,16 @@ export function withOwnType<T extends SiteType>(theme: T, packs: readonly ThemeP
 }
 
 // What putting a theme on sets for a mode's fonts and type settings: its
-// own, else the site's own. Null where the site's default already gives
-// that, so the choice goes on following the site; "body" and "none" where
-// the site's own is none and its default has one.
-export function wornType(
-  pack: ThemePack,
-  site: OwnType & { own?: OwnType },
-  dark: boolean
-): { font: FontId | null; headingFont: FontId | "body" | null; typography: Typography | "none" | null } {
-  const own = site.own ?? site;
-  const of = <T>(t: OwnType, pick: (t: OwnType) => [T | undefined, T | undefined]) => {
-    const [d, l] = pick(t);
-    return dark ? d : (l ?? d);
-  };
-  const font = (t: OwnType) => of(t, (x) => [x.font, x.fontLight]);
-  const heading = (t: OwnType) => of(t, (x) => [x.headingFont, x.headingFontLight]);
-  const type = (t: OwnType) => sanitizeTypography(of(t, (x) => [x.typography, x.typographyLight]));
-  // A theme's own type settings can be all standard (`{}`): that's a
-  // choice of standard, "none", not one left to the site.
-  const theirs = packTypography(pack, dark);
+// own, or null where it leaves them to the site, whose own it's then worn in
+// (useLook's restOf, themePaint.readStored) as they are that day. Its type
+// settings can be all standard (`{}`): that's a choice of standard, "none",
+// not one left to the site.
+export function wornType(pack: ThemePack, dark: boolean): { font: FontId | null; headingFont: FontId | null; typography: Typography | "none" | null } {
+  const type = packTypography(pack, dark);
   return {
-    font: packFont(pack, dark) ?? (font(own) === font(site) ? null : (font(own) ?? null)),
-    headingFont: packHeadingFont(pack, dark) ?? (heading(own) === heading(site) ? null : (heading(own) ?? "body")),
-    typography: theirs ? (sanitizeTypography(theirs) ?? "none") : typographyEqual(type(own), type(site)) ? null : (type(own) ?? "none"),
+    font: packFont(pack, dark) ?? null,
+    headingFont: packHeadingFont(pack, dark) ?? null,
+    typography: type ? (sanitizeTypography(type) ?? "none") : null,
   };
 }
 

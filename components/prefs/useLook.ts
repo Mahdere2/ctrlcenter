@@ -333,9 +333,11 @@ function ownOf(dt: DefaultTheme): DefaultTheme {
 // the default as it is, its theme's fonts included, for someone who changed
 // a color. Putting a theme on stores every other part of the look, "none"
 // included, which changing one doesn't: that's how the two are told apart,
-// for themes picked before this too. themePaint.readStored goes by the same.
-function restOf(s: Pick<LookState, "designs" | "scenes" | "tunes" | "sceneFxs" | "statuses" | "wallpapers">, dt: DefaultTheme, dark: boolean): DefaultTheme {
-  const whole = [s.designs, s.scenes, s.tunes, s.sceneFxs, s.statuses, s.wallpapers].every((pair) => forMode<unknown>(pair, dark) !== null);
+// for themes picked before this too. The scene effects aren't asked after:
+// a palette that turned the scene down clears them as it goes.
+// themePaint.readStored goes by the same.
+function restOf(s: Pick<LookState, "designs" | "scenes" | "tunes" | "statuses" | "wallpapers">, dt: DefaultTheme, dark: boolean): DefaultTheme {
+  const whole = [s.designs, s.scenes, s.tunes, s.statuses, s.wallpapers].every((pair) => forMode<unknown>(pair, dark) !== null);
   return whole ? ownOf(dt) : dt;
 }
 // Null when the mode's are all standard: light's own, else dark's.
@@ -532,8 +534,8 @@ export function useLook(
   );
   // What a mode's type falls back to: see restOf.
   const rest = useCallback(
-    (dark: boolean) => restOf({ designs, scenes, tunes, sceneFxs, statuses, wallpapers }, site, dark),
-    [designs, scenes, tunes, sceneFxs, statuses, wallpapers, site]
+    (dark: boolean) => restOf({ designs, scenes, tunes, statuses, wallpapers }, site, dark),
+    [designs, scenes, tunes, statuses, wallpapers, site]
   );
   const resolveFont = useCallback(
     (dark: boolean): FontId => forMode(fonts, dark) ?? defFont(rest(dark), dark),
@@ -889,9 +891,10 @@ export function useLook(
         setScene(packScene(pack, dark), mode);
         setTune(pack.tune ?? "none", mode);
         setSceneFx("none", mode);
-        // Its own fonts and type settings, else the site's own (#1289),
-        // not the ones the site's default theme brought.
-        const worn = wornType(pack, site, dark);
+        // Its own fonts and type settings, else none, which under a whole
+        // theme is the site's own (#1289, restOf), not the ones the site's
+        // default theme brought.
+        const worn = wornType(pack, dark);
         setFont(worn.font, mode);
         setHeadingFont(worn.headingFont, mode);
         setTypography(worn.typography, mode);
@@ -918,7 +921,6 @@ export function useLook(
       setStatusColors,
       setWallpaper,
       applyThemeColors,
-      site,
     ]
   );
 
@@ -1173,7 +1175,7 @@ export function useLook(
     const overrideAccent = gated ? NO_ACCENT_OVERRIDES : loadAccentOverride();
     const storedDesigns = gated ? fromPacks(packDesign) : loadDesign();
     const storedScenes = gated ? fromPacks(packScene) : loadScene();
-    const storedFonts = gated ? fromPacks((p, dark) => wornType(p, dt, dark).font) : loadFont();
+    const storedFonts = gated ? fromPacks((p, dark) => wornType(p, dark).font) : loadFont();
     // A chosen pack lands exactly as applyPack lands it (#395): the parts
     // it doesn't carry cleared, the fonts and the density the site's.
     const storedTunes: ModePair<TuneChoice | null> = gated ? fromPacks((p) => p.tune ?? "none") : loadTune();
@@ -1181,11 +1183,11 @@ export function useLook(
     const storedReduce = loadReduceMotion();
     const storedTextSize = loadTextSize();
     const storedHeadings: ModePair<HeadingChoice | null> = gated
-      ? fromPacks((p, dark) => wornType(p, dt, dark).headingFont)
+      ? fromPacks((p, dark) => wornType(p, dark).headingFont)
       : loadHeadingFont();
     const storedDensities: ModePair<Density | null> = gated ? { dark: null, light: null } : loadDensity();
     const storedTypographies: ModePair<TypographyChoice | null> = gated
-      ? fromPacks((p, dark) => wornType(p, dt, dark).typography)
+      ? fromPacks((p, dark) => wornType(p, dark).typography)
       : loadTypography();
     const storedStatuses: ModePair<StatusChoice | null> = gated
       ? fromPacks((p, dark) => (dark ? p.status : p.statusLight ?? p.status) ?? "none")
