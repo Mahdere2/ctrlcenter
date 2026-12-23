@@ -6,10 +6,22 @@ answers to this; change it here when the direction changes. It picks up from
 
 ## What it is
 
-One container that is a home lab's front door: the operator's console for
-what runs in the lab (what's up, what's down, what needs them, what the
+One container that is a home lab's control room: the operator's console
+for what runs in the lab (what's up, what's down, what needs them, what the
 services themselves report), and the home dashboard the rest of the house
 opens. One YAML file, or the admin, sets it all up.
+
+## How it's pitched
+
+The pitch leans on the name: a control room, the wall of screens from the
+films where every console is lit, green while all is well, and someone calls
+out what needs attention. It's the headline and the opening line of the
+site, the README and the repository's description ("Your home lab's control
+room"). Inside the app, the Help and the release notes stay in plain words
+(What to protect): the household opening the home dashboard shouldn't need
+the metaphor. Leave out "telemetry", which CtrlCenter has none of; "Mission
+Control", the name of an Apple feature and a phrase other home lab tools
+already use; and real agencies, films and their quotes.
 
 ## Who it's for
 
@@ -218,3 +230,8 @@ credential never goes to anyone but an admin; a custom group can be given
 any set but Admins'; the existing "who" settings become permissions one at
 a time, migrated so nothing anyone sees changes; and it's built in the
 week of December 28, with a candidate first.
+
+On 2026-12-23 the maintainer moved the pitch from "a home lab's front
+door", which a better-known app has started using in nearly the same words,
+to the control room that CtrlCenter's name suggests (How it's pitched,
+above).

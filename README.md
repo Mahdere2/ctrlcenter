@@ -1,7 +1,7 @@
 # CtrlCenter
 
-A home lab dashboard and status page in one container. Open your apps, see
-what's up, and find out what needs you.
+Your home lab's control room: every app and service on one board, a status
+page, and a home dashboard for the whole house, in one container.
 
 **[Documentation](https://boostctrl.github.io/ctrlcenter/)** ·
 [Install](https://boostctrl.github.io/ctrlcenter/start/install/) ·
