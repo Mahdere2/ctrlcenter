@@ -484,6 +484,16 @@ describe("what the read can't take (#885)", () => {
     const after = await fs.readFile(configPath, "utf8");
     expect(after).toContain("title: Renamed");
     expect(after).toContain("scene: Star field # the typo");
+    // The parts with no default of their own as well, which the read goes
+    // without: a save once took them out, and the notice with them.
+    expect(after).toContain("density: roomy");
+    expect(after).toContain("numberFont: Mono");
+    expect(after).toContain("/backgrounds/linen.svg, blur: 400");
+    expect((await config.unreadConfigEntries()).map((e) => e.what)).toEqual(unread.map((e) => e.what));
+    // Set in the app, it's the app's.
+    const settings = (await config.readConfigInternal()).settings;
+    await config.updateSettings(settingsInput({ title: "Renamed", theme: { ...settings.theme, density: "compact" } }));
+    expect(await fs.readFile(configPath, "utf8")).toContain("density: compact");
   });
 
   it("says nothing of a file it reads whole", async () => {

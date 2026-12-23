@@ -20,7 +20,7 @@
 // it's used) or a document that doesn't parse cleanly.
 import { isDeepStrictEqual } from "node:util";
 import {
-  isMap,
+  isMap, isNode,
   isScalar,
   isSeq,
   parseDocument,
@@ -139,6 +139,7 @@ function apply(
     // the mutation removed them) — the same result a full dump gave.
     for (const pair of [...node.items]) {
       const k = keyOf(pair.key);
+      if (isNode(pair.value) && pair.value.range && unread.has(pair.value.range[0])) continue;
       if (!Object.hasOwn(value, k) || value[k] === undefined) node.delete(pair.key);
     }
     const before = isPlainObject(prev) ? prev : undefined;
@@ -260,19 +261,26 @@ function hasAliasesOrMerges(doc: Document): boolean {
 // take survives the edit (#885): a row with a mistake in it, in a list of
 // records with ids, and a value left as written where it reads as something
 // else (a default) and the edit didn't change it. Leave it off when `prev`
-// isn't a plain read of `raw` (a shape migration's).
+// isn't a plain read of `raw` (a shape migration's). `unreadAt` is where the
+// file holds a value the read goes without, which nothing in `prev` tells
+// from a key the app doesn't have (#1286).
 export function updateYamlText(
   raw: string,
   value: unknown,
   read: (text: string) => unknown,
   prev?: unknown,
-  { keepUnread = false }: { keepUnread?: boolean } = {}
+  { keepUnread = false, unreadAt = [] }: { keepUnread?: boolean; unreadAt?: (string | number)[][] } = {}
 ): string | null {
   try {
     const first = parseDocument(raw);
     if (first.errors.length > 0 || hasAliasesOrMerges(first)) return null;
     const keep = keepUnread && prev !== undefined;
-    const unread = keep ? unreadRepeats(raw, read) : NONE;
+    // By where each starts in the text, the rows left out and these alike.
+    const starts = unreadAt.flatMap((path) => {
+      const node = first.getIn(path, true);
+      return isNode(node) && node.range ? [node.range[0]] : [];
+    });
+    const unread = keep ? new Set([...unreadRepeats(raw, read), ...starts]) : NONE;
     // A new record's empty strings left out first, then, should the file
     // then read differently, written as before.
     for (const prune of [true, false]) {
