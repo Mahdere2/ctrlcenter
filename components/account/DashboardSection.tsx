@@ -89,7 +89,7 @@ export default function DashboardSection({
             aria-label="Start board"
             value={startId}
             onChange={(e) => void startSave.track(setStart(e.target.value || null))}
-            className="accent-focus min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
+            className="accent-focus max-w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
           >
             <option value="">{boards[0].name} (the site&apos;s first)</option>
             {boards.slice(1).map((b) => (
@@ -263,7 +263,7 @@ function MyBoardRow({ widgets }: { widgets: AccountWidget[] }) {
               aria-label="Widget to add to My board"
               value={adding}
               onChange={(e) => setAdding(e.target.value)}
-              className="accent-focus min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
+              className="accent-focus max-w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
             >
               <option value="">Choose a widget</option>
               {rest.map((w) => (

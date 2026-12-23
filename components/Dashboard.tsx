@@ -705,7 +705,7 @@ export default function Dashboard({
           landed?.id === widget.id ? "border-violet-400 ring-2 ring-violet-400/60" : "border-fg/10"
         } ${draggable ? "cursor-grab" : ""} ${cardDrag?.id === widget.id ? "opacity-40" : ""}`}
       >
-        <span className="font-medium">{label}</span>
+        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{label}</span>
           {/* Two tiles of one service, told apart as Boards & widgets does. */}
           {forWhom(data.instances[widget.id]) && <span>{forWhom(data.instances[widget.id])}</span>}
         <span className="rounded bg-fg/10 px-1.5 py-0.5 text-[10px] text-ink-60">

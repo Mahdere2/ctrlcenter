@@ -1127,7 +1127,7 @@ function FrameToolbar({
       {note && <div className="flex w-0 min-w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-1 text-ink-70">{note}</div>}
       <div className={`flex items-center gap-1.5 ${docked ? "flex-wrap pb-0.5" : ""}`}>
         {/* The card's own tag has its name too, on a screen too narrow for both. */}
-        {docked && named && <span className="shrink-0 pr-1 font-medium text-ink-80 max-[374px]:hidden">{label}</span>}
+        {docked && named && <span className="max-w-full min-w-0 truncate pr-1 font-medium text-ink-80 max-[374px]:hidden">{label}</span>}
         {children}
       </div>
     </div>

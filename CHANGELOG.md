@@ -66,6 +66,7 @@ here.
 - **A tap on a wall screen's clock, weather or down line no longer strands the tablet**: the page it opens offers Back to the wall screen, and goes back by itself after ten minutes untouched, as its boards do (#1199).
 - **An integration's tile that leads nowhere no longer rises under the pointer** as if it could be pressed, as members and visitors see it (#1169).
 - **Disconnecting a service takes its tile off your boards**, where it stayed as a card with no name that showed nothing (#1138).
+- **Long names stay on a phone's screen**: a card's title in the board editor and a long board name on My account no longer make the page wider than the phone, and a long title wraps rather than run over the next card (#1110, #1295).
 
 ## [3.8.0] - 2026-12-20
 

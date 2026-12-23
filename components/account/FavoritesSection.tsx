@@ -99,7 +99,7 @@ export default function FavoritesSection({ apps, label = "Favorites" }: { apps: 
               aria-label="App to add to your favorites"
               value={adding}
               onChange={(e) => setAdding(e.target.value)}
-              className="accent-focus min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
+              className="accent-focus max-w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
             >
               <option value="">Choose an app</option>
               {rest.map((a) => (
