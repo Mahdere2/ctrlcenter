@@ -21,6 +21,7 @@ here.
 - **Fifteen more color palettes** (#835): quiet ones for an office, such as Steel and Navy, earthy ones such as Olive and Rust, and two in high contrast, Ink and Beacon. The builder's Colors tab sorts all 36 by kind. Small text is stronger in any pure black-and-white look.
 - **Four still backgrounds** in the theme builder's Scene tab: Vellum, a sheet of paper lit from one corner; Wash, a soft wash of the accent; Graph paper; and Noise, a fine grain. Nothing in them moves, and each is quiet enough to read over (#836).
 - **Start a board from a template** (#827): Media, Lab, Family or Office, with cards made and laid out from your own integrations, apps and bookmarks, ready to change in the layout editor. Your other boards stay as they are.
+- **Duplicate a card, and select several at once** (#830): in the layout editor, More has Duplicate, which puts a copy with the same settings right after a card. Shift-click others, or Select more on a touch screen, to move, resize or hide them together, undone in one go.
 
 ### Changed
 
