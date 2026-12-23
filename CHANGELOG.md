@@ -57,6 +57,7 @@ here.
 - **The board editor's controls**: on a phone, a card's height buttons are whole and a tap on a short card's lower half selects it. Escape puts back a size you're dragging, a card's name no longer covers its link, and Auto keeps the keyboard's place (#1208, #1211, #1254).
 - **Fonts show where they're set**: a theme's preview uses its text font, a phone's app group titles the heading font, and Site look has light mode's heading font. My account names a look by its fonts too (#823).
 - **Trying a default theme that brings its own fonts no longer loses the site's**, and a long count in the admin's menu no longer covers a page's name (#823).
+- **A design, scene or font misspelled in `config.yaml` is said** (#1286): the site still shows the default in its place, and Overview and the log now name what is wrong and the names that work, in your default theme and the gallery's.
 
 ## [3.8.0] - 2026-12-20
 

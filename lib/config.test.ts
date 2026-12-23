@@ -445,6 +445,45 @@ describe("what the read can't take (#885)", () => {
     await expect(config.readConfigInternal()).rejects.toThrow();
   });
 
+  it("says which part of a theme it doesn't know, with the names that work, and keeps it (#1286)", async () => {
+    await fs.writeFile(
+      configPath,
+      [
+        "schemaVersion: 3",
+        "settings:",
+        "  title: Home",
+        "  theme:",
+        "    design: Frosted",
+        "    scene: Star field # the typo",
+        "    font: inter",
+        "    density: roomy",
+        "    wallpaper: { src: /backgrounds/linen.svg, blur: 400 }",
+        "themes:",
+        "  - { key: Tide, builtin: Tide, scene: wave }",
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+    const { theme } = (await config.readConfigInternal()).settings;
+    // The site still has a look.
+    expect(theme).toMatchObject({ design: "glass", scene: "aurora", font: "inter" });
+    const unread = await config.unreadConfigEntries();
+    expect(unread.map((e) => e.what)).toEqual([
+      "settings.theme.design",
+      "settings.theme.scene",
+      "settings.theme.density",
+      "settings.theme.wallpaper",
+      'themes "Tide".scene',
+    ]);
+    expect(unread[1].why).toMatch(/^it isn't one of none, aurora, .*starfield, /);
+    expect(unread[1].why).not.toContain("Star field");
+    expect(unread[3].why).toMatch(/^blur: /);
+    await config.updateSettings(settingsInput({ title: "Renamed" }));
+    const after = await fs.readFile(configPath, "utf8");
+    expect(after).toContain("title: Renamed");
+    expect(after).toContain("scene: Star field # the typo");
+  });
+
   it("says nothing of a file it reads whole", async () => {
     await fs.writeFile(configPath, "schemaVersion: 3\nsettings:\n  title: Fine\n", "utf8");
     await config.readConfigInternal();
