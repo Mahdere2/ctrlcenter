@@ -46,17 +46,22 @@ export function holders(issue, pulls) {
 const TARGET = 4;
 const HOUR = 3_600_000;
 
+// What we wrote that answers nobody: a run's report, posted where the work
+// is tracked, and a try-out's. A question above one is still a question.
+const REPORT = /^\s*(\*\*Tried\*\*|#*\s*\**(Daily run|Daily review|Review run|Security pass)\b)/i;
+const answers = (s) => s.ours && !REPORT.test(s.body);
+
 // What a pull request waits on us for, and since when. `said` is everything
-// written on it, `{ who, at, body, commit, review }`: a comment, or a
-// review with the commit it's on. An answer of ours that names the head
+// people wrote on it, `{ who, ours, at, body, commit, review }`: a comment,
+// or a review with the commit it's on. An answer of ours that names the head
 // commit is what says a push has been looked at (the triage skill), but it
 // doesn't answer what they write after it: #1288 waited six hours that way.
 export function pullWaits(pull, said) {
-  const ours = said.filter((s) => s.who === "boostctrl").sort((a, b) => a.at - b.at);
+  const ours = said.filter(answers).sort((a, b) => a.at - b.at);
   const last = ours.at(-1)?.at ?? -Infinity;
   const seen = ours.some((s) => s.commit === pull.head || s.body.includes(pull.head.slice(0, 7)));
   const out = [];
-  const unanswered = said.filter((s) => s.who === pull.author && s.at > last && !s.seen).map((s) => s.at);
+  const unanswered = said.filter((s) => !s.ours && s.at > last && !s.seen).map((s) => s.at);
   if (ours.length === 0) unanswered.push(pull.opened);
   // A push after our last word. One before it is seen where we named it.
   if (!seen && pull.pushed > last) unanswered.push(pull.pushed);
@@ -69,13 +74,13 @@ export function pullWaits(pull, said) {
   return out;
 }
 
-// The comments nobody of ours has answered since, on an issue: its last
-// words, when they're from outside, and since when. An order to the Assign
+// The comments nobody of ours has answered since, on an issue, or on a pull
+// request that isn't an open one from outside (above): its last words, when they're from outside, and since when. An order to the Assign
 // workflow, which answers it itself, isn't one, unless it asks something.
 const ORDER = /^\s*\/(un)?assign\b[^?]*$/;
 export function issueWait(comments) {
-  const last = comments.findLastIndex((c) => c.ours);
-  const open = comments.slice(last + 1).filter((c) => !c.seen && !ORDER.test(c.body));
+  const last = comments.findLastIndex(answers);
+  const open = comments.slice(last + 1).filter((c) => !c.ours && !c.seen && !ORDER.test(c.body));
   return open.length ? { who: open.at(-1).who, since: open[0].at } : null;
 }
 
@@ -153,45 +158,61 @@ function pullsConflicting(ref, base) {
 const thumbed = (c, kind) =>
   (c.reactions?.["+1"] ?? 0) > 0 && gh(`${REPO}/${kind}/comments/${c.id}/reactions?content=%2B1&per_page=100`).some((r) => r.user?.login === "boostctrl");
 
+const person = (c) => c.user?.type !== "Bot";
+function said(c, kind) {
+  const ours = OURS.has(c.author_association);
+  return { who: c.user?.login, ours, at: Date.parse(c.created_at), body: c.body ?? "", seen: !ours && thumbed(c, kind) };
+}
+
 function saidOn(n) {
-  const said = (c, kind) => ({ who: c.user?.login, at: Date.parse(c.created_at), body: c.body ?? "", seen: thumbed(c, kind) });
   return [
-    ...gh(`${REPO}/issues/${n}/comments?per_page=100`).map((c) => said(c, "issues")),
-    ...gh(`${REPO}/pulls/${n}/comments?per_page=100`).map((c) => said(c, "pulls")),
+    ...gh(`${REPO}/issues/${n}/comments?per_page=100`).filter(person).map((c) => said(c, "issues")),
+    ...gh(`${REPO}/pulls/${n}/comments?per_page=100`).filter(person).map((c) => said(c, "pulls")),
     ...gh(`${REPO}/pulls/${n}/reviews?per_page=100`)
-      .filter((r) => r.body || r.state !== "COMMENTED")
-      .map((r) => ({ who: r.user?.login, at: Date.parse(r.submitted_at), body: r.body ?? "", commit: r.commit_id, review: true })),
+      .filter((r) => person(r) && (r.body || r.state !== "COMMENTED"))
+      .map((r) => ({ who: r.user?.login, ours: OURS.has(r.author_association), at: Date.parse(r.submitted_at), body: r.body ?? "", commit: r.commit_id, review: true })),
   ];
 }
 
-// The last two weeks' comments on issues, by issue, oldest first.
-function issueComments(now) {
+// When a commit was pushed: when GitHub first made a run for it, since a
+// commit's own date is when it was made, which can be days before.
+function pushedAt(sha) {
+  const runs = gh(`${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs.map((r) => Date.parse(r.created_at));
+  return runs.length ? Math.min(...runs) : Date.parse(gh(`${REPO}/commits/${sha}`).commit.committer.date);
+}
+
+// The last two weeks' comments, by the issue or pull request they're on,
+// those in a pull request's review threads included, oldest first.
+function lastComments(now) {
   const since = new Date(now - 14 * 24 * HOUR).toISOString().slice(0, 19) + "Z";
   const by = new Map();
-  for (let page = 1; ; page++) {
-    const batch = gh(`${REPO}/issues/comments?since=${since}&sort=created&direction=asc&per_page=100&page=${page}`);
-    for (const c of batch) {
-      if (c.user?.type === "Bot" || c.html_url.includes("/pull/")) continue;
-      const n = Number(c.issue_url.split("/").at(-1));
-      const ours = OURS.has(c.author_association);
-      by.set(n, [...(by.get(n) ?? []), { who: c.user.login, ours, at: Date.parse(c.created_at), body: c.body ?? "", seen: !ours && thumbed(c, "issues") }]);
+  for (const kind of ["issues", "pulls"])
+    for (let page = 1; ; page++) {
+      const batch = gh(`${REPO}/${kind}/comments?since=${since}&sort=created&direction=asc&per_page=100&page=${page}`);
+      for (const c of batch.filter(person)) {
+        const n = Number((c.issue_url ?? c.pull_request_url).split("/").at(-1));
+        by.set(n, [...(by.get(n) ?? []), said(c, kind)]);
+      }
+      if (batch.length < 100) break;
     }
-    if (batch.length < 100) return by;
-  }
+  for (const list of by.values()) list.sort((a, b) => a.at - b.at);
+  return by;
 }
 
 function waitingOnUs(only, now = Date.now()) {
   const rows = [];
-  for (const p of outsidePulls()) {
+  const pulls = outsidePulls();
+  for (const p of pulls) {
     const head = gh(`${REPO}/pulls/${p.number}`);
-    const pushed = Date.parse(gh(`${REPO}/commits/${p.head}`).commit.committer.date);
+    const pushed = pushedAt(p.head);
     for (const w of pullWaits({ ...p, pushed, conflicts: head.mergeable_state === "dirty" }, saidOn(p.number)))
       rows.push({ ...w, what: `#${p.number} (${p.author}, at ${p.head.slice(0, 7)})${p.labels.length ? ` [${p.labels.join(", ")}]` : ""} ${w.why}` });
   }
-  for (const [n, comments] of issueComments(now)) {
+  for (const [n, comments] of lastComments(now)) {
+    if (pulls.some((p) => p.number === n)) continue;
     const w = issueWait(comments);
     // Closing it since is our answer, the pull request's or the reply's.
-    if (w && (Date.parse(gh(`${REPO}/issues/${n}`).closed_at ?? "") || 0) < w.since) rows.push({ kind: "reply", since: w.since, what: `#${n} (${w.who}) wrote on the issue since our last word` });
+    if (w && (Date.parse(gh(`${REPO}/issues/${n}`).closed_at ?? "") || 0) < w.since) rows.push({ kind: "reply", since: w.since, what: `#${n} (${w.who}) wrote there since our last word` });
   }
   const shown = rows.filter((r) => !only || r.kind === only).sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity));
   for (const r of shown) {

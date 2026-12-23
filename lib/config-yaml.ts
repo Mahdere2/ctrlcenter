@@ -20,7 +20,8 @@
 // it's used) or a document that doesn't parse cleanly.
 import { isDeepStrictEqual } from "node:util";
 import {
-  isMap, isNode,
+  isMap,
+  isNode,
   isScalar,
   isSeq,
   parseDocument,

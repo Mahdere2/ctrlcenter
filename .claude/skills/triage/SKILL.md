@@ -68,7 +68,9 @@ gh api "$R/actions/runs?per_page=30" --jq '.workflow_runs[] | select((.name == "
 - **Everything the first command lists gets an answer in this run**
   (#1306). A contributor who has answered us waits on us again, even with
   no new commit: #1288's waited six hours for word on what they'd been
-  asked, because its commit had been looked at.
+  asked, because its commit had been looked at. A run's report or a
+  try-out's result on the same issue answers nobody, so the list leaves
+  those out.
 - One that needs no words (a thank-you, "I'm on it") gets a thumbs up,
   which takes it off the list:
   `gh api -X POST $R/issues/comments/<id>/reactions -f content=+1`

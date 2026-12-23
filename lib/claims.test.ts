@@ -27,7 +27,7 @@ describe("what outside contributors hold", () => {
 describe("what outside contributors wait on us for", () => {
   const head = "7b59b4376ce77b7eadcefce6c6c2b7910e04b9fb";
   const pull = { number: 1288, author: "kekubhai", head, opened: 100, pushed: 90, labels: [] as string[], conflicts: false };
-  const said = (who: string, at: number, body = "", more = {}) => ({ who, at, body, ...more });
+  const said = (who: string, at: number, body = "", more = {}) => ({ who, ours: who === "boostctrl", at, body, ...more });
   const kinds = (p: typeof pull, s: ReturnType<typeof said>[]) => pullWaits(p, s).map((w) => `${w.kind} ${w.since}`);
 
   it("waits for a first look from when it was opened, and for a review of its commit", () => {
@@ -39,6 +39,15 @@ describe("what outside contributors wait on us for", () => {
     expect(kinds(pull, [look])).toEqual(["review 100"]);
     expect(kinds(pull, [look, said("kekubhai", 300, "Yes"), said("kekubhai", 400, "With pictures")])).toEqual(["reply 300", "review 100"]);
     expect(kinds(pull, [look, said("kekubhai", 300, "Thanks!", { seen: true })])).toEqual(["review 100"]);
+  });
+
+  it("counts anyone outside who writes there, and no report of ours as an answer", () => {
+    const look = said("boostctrl", 200, "A first look at 7b59b43");
+    expect(kinds(pull, [look, said("someone", 300, "This breaks my board")])).toEqual(["reply 300", "review 100"]);
+    for (const report of ["**Tried** on `abc1234`: …", "## Daily run, December 23", "**Review run, December 23**"]) {
+      expect(kinds(pull, [look, said("kekubhai", 300, "Which one?"), said("boostctrl", 400, report)])).toEqual(["reply 300", "review 100"]);
+      expect(issueWait([said("a", 1, "Which port?"), said("boostctrl", 2, report)])).toEqual({ who: "a", since: 1 });
+    }
   });
 
   it("waits again after a push, and not for a review it has had", () => {
