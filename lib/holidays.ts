@@ -1,14 +1,15 @@
 // Public holidays for the site's country (#839), on the calendar page's
-// dates. Worked out here from rules, with no request, by holiday-rules:
-// MIT-licensed, its rules included, which it keeps as data taken from each
-// government's own list (CLAUDE.md, "Third-party licences"). Server-side:
+// dates. Worked out here from rules, with no request, by the code and
+// data of holiday-rules, kept in lib/holiday-rules (#1201): MIT-licensed, its
+// rules included, taken from each government's own list (CLAUDE.md,
+// "Third-party licences"). Server-side:
 // the page is sent the days, never the rules.
 //
 // Only a country's national days off are given, with the day a weekend
 // holiday is observed on: not what only a state, a province or a nation of
 // it keeps, and not the observances (Mother's Day, Halloween) the library
 // also knows.
-import { daysOff, getCountry } from "holiday-rules";
+import { daysOff, getCountry } from "./holiday-rules/holidays";
 import { HOLIDAY_COUNTRIES } from "./holiday-countries";
 
 // A holiday on its date, `YYYY-MM-DD`.

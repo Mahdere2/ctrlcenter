@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { countries } from "holiday-rules";
+import { countries } from "./holiday-rules/holidays";
 import { HOLIDAY_COUNTRIES, HOLIDAY_COUNTRY_IDS, holidayCountryName } from "./holiday-countries";
 import { hasHolidays, holidaysBetween } from "./holidays";
 

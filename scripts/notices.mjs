@@ -21,7 +21,8 @@
 //   - the code bundled into the server and browser chunks, taken as every
 //     package the app's own dependencies need, through their dependencies
 //     (optional ones only where the build copied them);
-//   - the fonts app/fonts.ts bundles.
+//   - the fonts app/fonts.ts bundles;
+//   - the code kept in this repository that came from someone else (KEPT_HERE).
 //
 //   node scripts/notices.mjs           write the file; fail on a licence off the list
 //   node scripts/notices.mjs --check   only check
@@ -117,6 +118,10 @@ const TEXT_FROM = {
   },
 };
 
+// Other people's code kept in this repository rather than installed, each
+// folder with its own licence file.
+const KEPT_HERE = [{ name: "holiday-rules", licence: "MIT", dir: path.join("lib", "holiday-rules") }];
+
 function readPackage(dir) {
   const file = path.join(dir, "package.json");
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
@@ -200,6 +205,7 @@ function shipped() {
   for (const rel of compiledPackages()) add(path.join(ROOT, "node_modules", COMPILED, rel), "inside Next");
   const fonts = fs.readFileSync(path.join(ROOT, "app", "fonts.ts"), "utf8");
   for (const m of fonts.matchAll(/node_modules\/(@fontsource[^/]*\/[^/]+)\//g)) add(path.join(ROOT, "node_modules", m[1]), "font");
+  for (const { name, licence, dir } of KEPT_HERE) out.set(`package\0${name}`, { name, licence, dir: path.join(ROOT, dir), kind: "package" });
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
