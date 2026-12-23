@@ -12,7 +12,14 @@ import type { HomeData } from "@/lib/widgets/data";
 
 const router = vi.hoisted(() => ({ push: () => {}, refresh: () => {}, replace: () => {} }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/" }));
-vi.mock("./admin/settingsApi", () => ({ saveBoardLayout: vi.fn(async () => {}), createWidget: vi.fn(), duplicateWidget: vi.fn(), deleteWidget: vi.fn(async () => {}) }));
+vi.mock("./admin/settingsApi", () => ({
+  saveBoardLayout: vi.fn(async () => {}),
+  createWidget: vi.fn(),
+  duplicateWidget: vi.fn(),
+  deleteWidget: vi.fn(async () => {}),
+  fetchWidgetForEditing: vi.fn(),
+  saveWidget: vi.fn(async () => {}),
+}));
 
 const { default: Dashboard } = await import("./Dashboard");
 
@@ -1247,5 +1254,97 @@ describe("sections (#829)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Wide screen" }));
       expect(read()).toBe("a[bc]d");
     });
+  });
+});
+
+// #831: a card's own look, on its place on the board.
+describe("Dashboard's cards with a look of their own", () => {
+  const look = { fill: "none", accent: "sky" } as const;
+  const notes = (id: string, own?: object) => ({ id, type: "notes", title: `Card ${id}`, content: id, ...(own ? { look: own } : {}) });
+  const data = { ...DATA, instances: { a: notes("a", look), b: notes("b") }, labels: { a: "Card a", b: "Card b" }, names: { a: "Card a", b: "Card b" } } as unknown as HomeData;
+  const ui = (editing = false) => (
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+      <EditModeProvider isAdmin initialEditing={editing}>
+        <CustomizeProvider>
+          <Dashboard
+            boardId="home"
+            isHome
+            widgets={["a", "b"].map((id) => ({ id, type: "notes" as const, span: 12, hidden: false, ...(id === "a" ? { height: 240 } : {}) }))}
+            data={data}
+          />
+        </CustomizeProvider>
+      </EditModeProvider>
+    </PrefsProvider>
+  );
+  // The heading the card draws: the editor's own chip says its name too.
+  const heading = (card: string) => [...document.querySelectorAll("h2.card-title")].find((h) => h.textContent === card);
+  const looks = (card: string) => [...(heading(card)?.closest(".card-look")?.classList ?? [])].filter((c) => /^(card-)?look/.test(c));
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = () => {};
+  });
+
+  it("wear it on their cell, at a set height too, and leave the others alone", () => {
+    render(ui());
+    expect(looks("Card a")).toEqual(["card-look", "look-fill-none", "look-accent", "look-accent-sky"]);
+    // The cell a set height is found by, with no box between it and the card.
+    expect(heading("Card a")!.closest(".card-look")!.classList).toContain("widget-sized");
+    expect(document.querySelectorAll(".card-look")).toHaveLength(1);
+    expect(looks("Card b")).toEqual([]);
+  });
+
+  it("wear it in the editor, and a choice in the panel before it's saved", async () => {
+    const user = userEvent.setup();
+    const api = await import("./admin/settingsApi");
+    vi.mocked(api.fetchWidgetForEditing).mockResolvedValue({ widget: notes("b"), groups: [], tags: [], integrations: [], boards: ["Home"] } as never);
+    render(ui(true));
+    expect(looks("Card a")).toContain("look-fill-none");
+    await user.click(screen.getByRole("group", { name: "Card b" }));
+    await user.click(screen.getByRole("button", { name: /^Configure/ }));
+    const panel = await screen.findByRole("region", { name: "Look" });
+    const choose = (group: string, name: string) => user.click(within(within(panel).getByRole("group", { name: group })).getByRole("button", { name }));
+    await choose("Border", "None");
+    expect(looks("Card b")).toContain("look-borderless");
+    expect(api.saveWidget).not.toHaveBeenCalled();
+    await choose("Border", "As themed");
+    expect(looks("Card b")).toEqual([]);
+    // Its heading is this board's to hide: the layout's own label toggle.
+    await choose("Heading", "Hidden");
+    expect(heading("Card b")).toBeUndefined();
+    await choose("Heading", "Large");
+    expect(looks("Card b")).toContain("look-title-large");
+  });
+
+  // The board went on showing a look that was never saved.
+  it("drop a choice that couldn't be saved, once the panel closes", async () => {
+    const user = userEvent.setup();
+    const api = await import("./admin/settingsApi");
+    vi.mocked(api.fetchWidgetForEditing).mockResolvedValue({ widget: notes("b"), groups: [], tags: [], integrations: [], boards: ["Home"] } as never);
+    vi.mocked(api.saveWidget).mockRejectedValue(new Error("Couldn't save"));
+    render(ui(true));
+    await user.click(screen.getByRole("group", { name: "Card b" }));
+    await user.click(screen.getByRole("button", { name: /^Configure/ }));
+    const panel = await screen.findByRole("region", { name: "Look" });
+    await user.click(within(within(panel).getByRole("group", { name: "Border" })).getByRole("button", { name: "None" }));
+    await user.click(screen.getByRole("button", { name: "Save now" }));
+    await screen.findByText(/Couldn't save/);
+    // Still what the panel says, while it's open.
+    expect(looks("Card b")).toContain("look-borderless");
+    await user.click(within(screen.getByRole("dialog", { name: /Card b/ })).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(looks("Card b")).toEqual([]));
+    vi.mocked(api.saveWidget).mockReset();
+  });
+
+  it("say a hidden heading is shown again from the wide screen, beside a phone's view", async () => {
+    const user = userEvent.setup();
+    const api = await import("./admin/settingsApi");
+    vi.mocked(api.fetchWidgetForEditing).mockResolvedValue({ widget: notes("b"), groups: [], tags: [], integrations: [], boards: ["Home"] } as never);
+    render(ui(true));
+    await user.click(screen.getByRole("group", { name: "Card b" }));
+    await user.click(screen.getByRole("button", { name: /^Configure/ }));
+    const chips = async () => within(await screen.findByRole("group", { name: "Heading" }));
+    await user.click((await chips()).getByRole("button", { name: "Hidden" }));
+    await user.click(screen.getByRole("button", { name: "Phone" }));
+    expect((await chips()).queryByRole("button", { name: "Hidden" })).toBeNull();
+    screen.getByText(/Under Wide screen it can be shown again/);
   });
 });

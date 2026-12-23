@@ -10,8 +10,9 @@ import type { CardDrag } from "./usePointerReorder";
 // the viewport; inert. A section (#829) is its name alone, as it can be taller
 // than the screen. `count`: how many go with it, itself among them (#830).
 // `phoneView`: it's from the editor's picture of a phone, and looks as it
-// does there (#828).
-export function DragGhost({ drag, label, count = 1, phoneView, node }: { drag: CardDrag; label: string; count?: number; phoneView?: boolean; node?: ReactNode }) {
+// does there (#828). `look`: the classes of the card's own look (#831), which
+// are its place's on the board.
+export function DragGhost({ drag, label, count = 1, phoneView, look = "", node }: { drag: CardDrag; label: string; count?: number; phoneView?: boolean; look?: string; node?: ReactNode }) {
   if (drag.from === null || drag.kind === "area") {
     return createPortal(
       <div
@@ -37,7 +38,7 @@ export function DragGhost({ drag, label, count = 1, phoneView, node }: { drag: C
         transform: `translate(${drag.x - drag.grabX * scale}px, ${drag.y - drag.grabY * scale}px) scale(${scale})`,
       }}
     >
-      {node}
+      <div className={look}>{node}</div>
       {count > 1 && (
         <span
           className="absolute bottom-full left-3 origin-bottom-left rounded-t-lg bg-violet-600 px-3 py-1 text-sm font-medium text-white"

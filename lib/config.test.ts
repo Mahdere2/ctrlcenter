@@ -498,6 +498,68 @@ describe("what the read can't take (#885)", () => {
     expect(await fs.readFile(configPath, "utf8")).toContain("density: compact");
   });
 
+  it("says which part of a card's look it doesn't know, reads that part as the theme's, and keeps it (#831)", async () => {
+    await fs.writeFile(
+      configPath,
+      [
+        "schemaVersion: 3",
+        "widgets:",
+        "  - { id: greeting, type: greeting }",
+        "  - id: clock",
+        "    type: clock",
+        "    look: { fill: nome, accent: sky }",
+        "  - id: todo",
+        "    type: notes",
+        "    title: To do",
+        "    look:",
+        "      title: huge # the typo",
+        "  - { id: sky, type: sky, look: none }",
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+    const read = async () => Object.fromEntries((await config.readConfigInternal()).widgets.map((w) => [w.id, w]));
+    const before = await read();
+    // Every card is still there, with the parts it can have.
+    expect(Object.keys(before)).toEqual(["greeting", "clock", "todo", "sky"]);
+    expect(before.clock.look).toEqual({ accent: "sky" });
+    const named = async () => (await config.unreadConfigEntries()).map((e) => e.what);
+    expect(await config.unreadConfigEntries()).toMatchObject([
+      { what: 'card "clock".look.fill', why: "it isn't one of solid, glass, none" },
+      { what: 'card "todo".look.title', why: "it isn't one of small, large" },
+      { what: 'card "sky".look' },
+    ]);
+    // A save of something else on the same card leaves them for whoever
+    // wrote them, and Overview goes on naming them.
+    await config.saveWidget({ ...before.todo, title: "Jobs" } as typeof before.todo);
+    let after = await fs.readFile(configPath, "utf8");
+    expect(after).toContain("title: Jobs");
+    expect(after).toContain("title: huge # the typo");
+    expect(after).toContain("fill: nome");
+    expect(after).toContain("look: none");
+    expect(await named()).toEqual(['card "clock".look.fill', 'card "todo".look.title', 'card "sky".look']);
+    // So does setting another part, and setting that one back.
+    for (const look of [{ border: "none" }, {}]) {
+      await config.saveWidget({ ...before.clock, look } as typeof before.clock);
+      after = await fs.readFile(configPath, "utf8");
+      expect(after).toContain("fill: nome");
+      expect(after).not.toContain("accent: sky");
+    }
+    // A copy is of what the card wears, not of the typo.
+    const copy = await config.duplicateWidget("todo");
+    expect(copy).not.toHaveProperty("look");
+    await config.removeWidget(copy!.id);
+    // Set in the app, it's the app's.
+    await config.saveWidget({ ...before.todo, look: { title: "large" } } as typeof before.todo);
+    after = await fs.readFile(configPath, "utf8");
+    expect(after).toContain("title: large");
+    expect(after).not.toContain("huge");
+    // And back to the theme, nothing is left of it.
+    await config.saveWidget({ ...before.todo, look: {} } as typeof before.todo);
+    expect((await read()).todo).not.toHaveProperty("look");
+    expect(await named()).toEqual(['card "clock".look.fill', 'card "sky".look']);
+  });
+
   it("says nothing of a file it reads whole", async () => {
     await fs.writeFile(configPath, "schemaVersion: 3\nsettings:\n  title: Fine\n", "utf8");
     await config.readConfigInternal();

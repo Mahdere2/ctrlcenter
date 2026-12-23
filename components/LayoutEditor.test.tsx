@@ -190,6 +190,24 @@ describe("WidgetFrame", () => {
     expect(props.onMove).not.toHaveBeenCalled();
   });
 
+  // Its contents stopped dead past its end there, and faded on the page (#831).
+  it("marks a card at a set height that's cut off, for its fade", () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const tall = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(480);
+    const node = (
+      <section>
+        <div className="glass-card">Long</div>
+      </section>
+    );
+    frame({ node, previewClass: "widget-sized" });
+    expect(screen.getByText("Long").hasAttribute("data-overflow")).toBe(true);
+    cleanup();
+    frame({ node });
+    expect(screen.getByText("Long").hasAttribute("data-overflow")).toBe(false);
+    tall.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   // On a phone the greeting's said "120px", and nothing moved (#1211).
   it("offers a height only where the screen keeps it", () => {
     frameProps();

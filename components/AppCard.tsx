@@ -24,7 +24,7 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
     <div
       // A compact tile on a phone, two across (#642): the icon, the name,
       // what it's for and the status dot.
-      className={`glass-card group relative flex items-center gap-4 px-5 py-4 on-phone:min-h-14 on-phone:gap-2.5 on-phone:px-3 on-phone:py-2 ${
+      className={`glass-card group relative flex [--app-icon:2.75rem] on-phone:[--app-icon:2rem] items-center gap-4 px-5 py-4 on-phone:min-h-14 on-phone:gap-2.5 on-phone:px-3 on-phone:py-2 ${
         top ? "outline-2 outline-offset-2 outline-[color:var(--scene-from)]" : ""
       } ${hidden ? "border-dashed" : ""}`}
       data-hidden={hidden || undefined}
@@ -48,10 +48,10 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
       )}
       {/* While customizing, the pin takes the status dot's corner (#642). */}
       {!customizing && <StatusDot id={app.id} />}
-      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10 on-phone:h-8 on-phone:w-8 on-phone:rounded-lg ${hidden ? "opacity-40" : ""}`}>
+      <div className={`flex size-(--app-icon) shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10 on-phone:rounded-lg ${hidden ? "opacity-40" : ""}`}>
         <Icon icon={app.icon} name={app.name} size={26} />
       </div>
-      <div className={`min-w-0 flex-1 ${hidden ? "opacity-50" : ""}`}>
+      <div className={`app-name min-w-0 flex-1 ${hidden ? "opacity-50" : ""}`}>
         {/* Two lines before ellipsizing: the column ladder keeps tiles wide
             enough for most names, and wrapping absorbs the rest, so a name
             like "Password Manager" never shows as "Passw…" (#145). */}

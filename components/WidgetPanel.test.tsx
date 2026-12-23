@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { newInstance } from "@/lib/schema";
+import { newInstance, type WidgetInstance } from "@/lib/schema";
 import { ConfirmProvider } from "./admin/Confirm";
 import WidgetPanel from "./WidgetPanel";
 
@@ -77,5 +77,44 @@ describe("WidgetPanel Save now", () => {
     await vi.waitFor(() => expect(saveNow.disabled).toBe(true));
     screen.getByText("Saved");
     expect(kept()).toBe("true");
+  });
+});
+
+// A card's own look (#831), for every kind of card and saved with the rest of
+// it.
+describe("WidgetPanel Look", () => {
+  const show = (widget: WidgetInstance, onLook = vi.fn()) => {
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      Response.json(init?.method === "PUT" ? { ok: true } : { widget, groups: [], tags: [], integrations: [], boards: ["Home"] })
+    );
+    render(
+      <ConfirmProvider>
+        <WidgetPanel id={widget.id} label="Card" onLook={onLook} onClose={vi.fn()} onSaved={vi.fn()} onRemoved={vi.fn()} />
+      </ConfirmProvider>
+    );
+    return onLook;
+  };
+  const puts = (id: string) => fetchMock.mock.calls.filter(([url, init]) => url === `/api/widgets/${id}` && init?.method === "PUT");
+
+  it("shows a choice on the board at once, and saves it as part of the widget", async () => {
+    const user = userEvent.setup();
+    const onLook = show(notes);
+    const look = await screen.findByRole("region", { name: "Look" });
+    await user.click(within(within(look).getByRole("group", { name: "Fill" })).getByRole("button", { name: "None" }));
+    expect(onLook).toHaveBeenLastCalledWith({ fill: "none" });
+    await user.click(screen.getByRole("button", { name: "Save now" }));
+    await vi.waitFor(() => expect(puts("notes-2")).toHaveLength(1));
+    expect(JSON.parse(String(puts("notes-2")[0][1].body))).toEqual({ ...notes, look: { fill: "none" } });
+  });
+
+  it("is there for a card with nothing else to set", async () => {
+    const user = userEvent.setup();
+    const clock = newInstance("clock", "clock");
+    show(clock);
+    const look = await screen.findByRole("region", { name: "Look" });
+    await user.click(within(within(look).getByRole("group", { name: "Accent" })).getByRole("button", { name: "Sky" }));
+    await user.click(screen.getByRole("button", { name: "Save now" }));
+    await vi.waitFor(() => expect(puts("clock")).toHaveLength(1));
+    expect(JSON.parse(String(puts("clock")[0][1].body))).toEqual({ ...clock, look: { accent: "sky" } });
   });
 });

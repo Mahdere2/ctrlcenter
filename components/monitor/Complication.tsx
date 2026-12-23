@@ -108,7 +108,7 @@ export default function Complication({
               aria-hidden
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${red ? TONE_DOT.down : amber ? TONE_DOT.warn : STATE_DOT[state]}`}
             />
-            <span id={labelId} title={label} className="truncate text-[11px] font-medium tracking-wide text-ink-40 section-label">
+            <span id={labelId} title={label} className="card-lead truncate text-[11px] font-medium tracking-wide text-ink-40 section-label">
               {label}
             </span>
           </span>

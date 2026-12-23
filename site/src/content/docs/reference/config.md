@@ -245,6 +245,27 @@ widgets:
 | `integration` | `integration` (its `id`), `visibility` (`admin`, `members` or `public`) |
 | `api` | `title`, `url`, `method`, `headers`, `body`, `display` (`stat`, `gauge`, `kv` or `list`), `fields`, `list`, `max`, `refresh`, `thresholds`, `alerts`, `visibility` |
 
+### A card's look
+
+Any widget can have a `look` of its own, on every board it's on. Leave a part out and it's as the theme has it.
+
+```yaml title="config.yaml"
+widgets:
+  - id: clock
+    type: clock
+    look: { fill: none, border: none, accent: sky }
+  - { id: media, type: apps, title: Media, look: { title: large } }
+```
+
+| Part of `look` | Choices | What it does |
+| --- | --- | --- |
+| `fill` | `solid`, `glass`, `none` | The card's background. With `none`, what's in it stands on the page. |
+| `border` | `none` | Takes the card's border away |
+| `accent` | `violet`, `sky`, `emerald`, `amber`, `rose` | The color of its heading (a clock's time, a weather card's temperature), its meters, and anything the theme draws in its accent |
+| `title` | `small`, `large` | The size of its heading. To hide it on one board, use that board's `hideLabel`. |
+
+A grid of cards, such as `apps`, wears it on each card. The `greeting` has no card, so it takes only an `accent`.
+
 ## Integrations
 
 [Each integration's page](/integrations/) has an example to copy. These settings work with all of them:

@@ -64,7 +64,7 @@ export default function CalendarWidget({
         {showTitle && <SectionTitle>{title || "Calendar"}</SectionTitle>}
         <SiteLink
           href="/calendar"
-          className="glass-card block p-6 transition-colors hover:bg-fg/[0.03]"
+          className="glass-card card-wash block p-6 transition-colors hover:bg-fg/[0.03]"
         >
           <MiniMonth entries={entries} sources={sources} now={now} />
           {!quiet && <p className="mt-3 text-xs text-ink-60">{[unreadable && UNREADABLE, missing].filter(Boolean).join(" ")}</p>}

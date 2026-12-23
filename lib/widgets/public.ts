@@ -17,7 +17,12 @@
 // client code.
 import type { InstanceOf, WidgetInstance, WidgetInstanceType } from "../schema";
 
-type ContentKey<T extends WidgetInstanceType> = Exclude<keyof InstanceOf<T>, "id" | "type">;
+// What every card's instance carries, whatever its type: its own look (#831)
+// is four names of colors and sizes, and the page draws each card with it.
+const SHARED = ["id", "type", "look"] as const;
+type Shared = (typeof SHARED)[number];
+
+type ContentKey<T extends WidgetInstanceType> = Exclude<keyof InstanceOf<T>, Shared>;
 
 export const PUBLIC_FIELDS = {
   greeting: [],
@@ -54,15 +59,15 @@ export const PUBLIC_FIELDS = {
 type Listed<T extends WidgetInstanceType> = (typeof PUBLIC_FIELDS)[T][number];
 type PublicShape<T extends WidgetInstanceType> = Pick<
   InstanceOf<T>,
-  Extract<"id" | "type" | Listed<T>, keyof InstanceOf<T>>
+  Extract<Shared | Listed<T>, keyof InstanceOf<T>>
 >;
 
 // An instance as a visitor's page carries it, and one type's.
 export type PublicInstance = { [T in WidgetInstanceType]: PublicShape<T> }[WidgetInstanceType];
 export type PublicInstanceOf<T extends WidgetInstanceType> = Extract<PublicInstance, { type: T }>;
 
-// `w` as a visitor's page carries it: its id, its type and the listed fields.
+// `w` as a visitor's page carries it: what every card has and the listed fields.
 export function publicInstance(w: WidgetInstance): PublicInstance {
-  const keep = new Set<string>(["id", "type", ...PUBLIC_FIELDS[w.type]]);
+  const keep = new Set<string>([...SHARED, ...PUBLIC_FIELDS[w.type]]);
   return Object.fromEntries(Object.entries(w).filter(([k]) => keep.has(k))) as PublicInstance;
 }

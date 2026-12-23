@@ -529,7 +529,9 @@ describe("My account: one page for your own settings (#638)", () => {
     // A design whose texture a band can take gives it: Console's scanlines,
     // Gradient's end; none by default.
     expect(band).toContain("var(--surface-band-image)");
-    const token = (selector: string) => css.match(new RegExp(`${selector} \\{[^}]*?--surface-band-image: ([^;]*);`))?.[1];
+    // Each block's selectors are a list (#831: a card with a look of its own).
+    const token = (selector: string) =>
+      css.match(new RegExp(`${selector}(?:,[^{}]*)? \\{[^}]*?--surface-band-image: ([^;]*);`))?.[1];
     expect(token(":root,\\n\\.design-preview")).toBe("none");
     expect(token("\\.design-console")).toBe("var(--surface-bg-image)");
     expect(token("\\.design-gradient")).toContain("var(--accent-to)");

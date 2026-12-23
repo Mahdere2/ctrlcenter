@@ -86,7 +86,7 @@ export default function TimeWeather({
               {weatherCodeToIcon(weather.code, weather.isDay)}
             </span>
             <div>
-              <p className="numbers text-base leading-tight font-semibold @min-[19rem]:text-lg @min-[20rem]:text-xl @min-[22rem]:text-2xl">
+              <p className="card-lead numbers text-base leading-tight font-semibold @min-[19rem]:text-lg @min-[20rem]:text-xl @min-[22rem]:text-2xl">
                 {Math.round(weather.temperature)}
                 {unitSymbol(units)}
               </p>
@@ -109,7 +109,7 @@ export default function TimeWeather({
       {showClock && (
         <div className={paired ? "text-right" : "text-right @min-[16rem]:text-center"}>
           <p
-            className="text-base leading-tight font-semibold tabular-nums @min-[19rem]:text-lg @min-[20rem]:text-xl @min-[22rem]:text-2xl"
+            className="card-lead text-base leading-tight font-semibold tabular-nums @min-[19rem]:text-lg @min-[20rem]:text-xl @min-[22rem]:text-2xl"
             suppressHydrationWarning
           >
             {time}
@@ -155,16 +155,17 @@ export default function TimeWeather({
   // (`type-fit`, #824), every phone's card, and grows the figures from
   // there, where they have the room at 1.15. When
   // weather is on, the row links to the full forecast.
-  const row = `type-fit flex flex-col items-end gap-3 px-4 ${place ? "pt-[11px] pb-4" : "py-4"} @min-[16rem]:grid @min-[16rem]:items-center @min-[16rem]:gap-x-2 ${
+  const row = `type-fit card-part flex flex-col items-end gap-3 px-4 ${place ? "pt-[11px] pb-4" : "py-4"} @min-[16rem]:grid @min-[16rem]:items-center @min-[16rem]:gap-x-2 ${
     place ? "@min-[16rem]:gap-y-[13px]" : ""
   } @min-[16rem]:px-3 @min-[19rem]:gap-x-2.5 @min-[19rem]:px-4 @min-[20rem]:gap-x-3 @min-[22rem]:gap-x-1.5 @min-[22rem]:px-5 @sm:px-6 @min-[26rem]:gap-x-5 ${
     paired ? "@min-[16rem]:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]" : "@min-[16rem]:justify-items-center"
-  }${centered ? " @min-[36rem]:px-[calc(50%-16.5rem)]" : ""}`;
+  }${centered ? " [--card-center:calc(50%_-_16.5rem)] @min-[36rem]:px-(--card-center)" : ""}`;
   return weatherEnabled ? (
     <SiteLink
       href="/weather"
       title="View forecast"
-      className={`${row} transition-colors hover:bg-fg/[0.03]`}
+      // Its ring inside it: the card is cut off at its edge.
+      className={`card-wash ${row} transition-colors hover:bg-fg/[0.03] focus-visible:-outline-offset-2`}
     >
       {inner}
     </SiteLink>

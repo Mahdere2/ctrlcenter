@@ -661,11 +661,12 @@ async function runShards(count) {
 // A pack's wallpaper and fonts are seeded the way applying the pack stores
 // them, so a bundled background is fetched and audited and a pack's font is
 // the one on the page (#348), its headings' too (#826). Then every scene no
-// pack showcases is rendered once, and every canvas scene runs once at full
-// motion, since the matrix stills everything and the animation loops would
-// otherwise never run in CI. Last, the type settings at their extremes
-// (#824): large text in the widest face, on a phone and a desktop, and small
-// text, on a few pages.
+// pack showcases is rendered once, a few cards with a look of their own
+// (#831) are audited over the busiest of them, and every canvas scene runs
+// once at full motion, since the matrix stills everything and the animation
+// loops would otherwise never run in CI. Last, the type settings at their
+// extremes (#824): large text in the widest face, on a phone and a desktop,
+// and small text, on a few pages.
 // lib/theme.ts imports nothing, so Node loads it as-is (type stripping).
 async function themeMatrixPhase(run) {
   const { THEME_PACKS, BASE_THEMES, SCENES } = await import("../lib/theme.ts");
@@ -750,6 +751,40 @@ async function themeMatrixPhase(run) {
     await render({ ...THEME_PACKS[0], scene: s.id }, "dark", `scene-${s.id}-dark`);
   }
   console.log(`ok    ${unshown.length} scenes no theme uses rendered`);
+
+  // Cards with a look of their own (#831) over the busiest scene, Horizon's
+  // striped sun, on a design whose cards are solid and one that draws the
+  // accent on every card. A card with no fill has the scene behind it and
+  // the page's color around what's in it, and the card next to it is as the
+  // theme has it.
+  const busy = ["Terminal", "Default"].map((name) => ({ ...THEME_PACKS.find((p) => p.name === name), scene: "horizon", sceneLight: "horizon" }));
+  for (const [i, look] of busy.entries()) {
+    const scheme = i ? "light" : "dark";
+    const shot = `card-looks-${look.design}-${scheme}`;
+    await render(look, scheme, shot, {
+      at: "/b/looks",
+      before: async (page) => {
+        const wrong = await page.evaluate(() => {
+          const card = (heading) => [...document.querySelectorAll("h2")].find((h) => h.textContent === heading)?.closest("section")?.querySelector(".glass-card");
+          const [bare, plain] = [card("Bare"), card("Parking")];
+          if (!bare || !plain) return ["the cards aren't there"];
+          const accent = (el) => getComputedStyle(el).getPropertyValue("--accent-from").trim();
+          const clear = (el) => /^rgba\(.*, 0\)$|\/ 0\)$/.test(getComputedStyle(el).backgroundColor);
+          return [
+            clear(bare) || `the card with no fill is ${getComputedStyle(bare).backgroundColor}`,
+            getComputedStyle(bare).filter.includes("drop-shadow") || "nothing is behind the words of the card with no fill",
+            getComputedStyle(plain).filter === "none" || "the card without a look has the backing of one with no fill",
+            accent(plain) === accent(document.documentElement) || "a card's accent reached the card after it",
+            accent(bare) !== accent(plain) || "the card with an accent has the page's",
+            // Its contents start where its heading does, with no box to keep clear of.
+            Math.abs(bare.firstElementChild.getBoundingClientRect().left - bare.closest("section").getBoundingClientRect().left) < 2 || "the card with no fill and no border still keeps clear of its edges",
+          ].filter((x) => x !== true);
+        });
+        for (const w of wrong) failures.push(`/b/looks (${shot}): ${w}`);
+      },
+    });
+  }
+  console.log("ok    cards with a look of their own audited over a busy scene");
 
   // Every canvas scene at full motion on the stock look, each left to draw
   // for a moment, so a throw inside its requestAnimationFrame loop surfaces
@@ -1925,6 +1960,8 @@ async function addBoards() {
       { id: "hall-slow", name: "Hallway, slow", visibility: "public", kiosk: "ambient" },
       // And one for a calendar that does (#904), over a feed and a note.
       { id: "hall-late", name: "Hallway, late", visibility: "public", kiosk: "ambient" },
+      // Cards with a look of their own (#831), for the theme matrix.
+      { id: "looks", name: "Looks", visibility: "public" },
     ],
   });
   if (!res.ok()) throw new Error(`adding boards failed: HTTP ${res.status()}`);
@@ -2039,6 +2076,13 @@ async function addBoards() {
       // A tile only the admin sees: a kiosk is signed out, and never
       // carries it.
       { id: "hall-private", type: "integration", integration: "radarr", view: "glance", visibility: "admin" },
+      // Cards with a look of their own (#831): two on the page itself, and
+      // each other part of a look on one more. Not a clock: the editor's tray
+      // check looks for the only one.
+      { id: "look-weather", type: "weather", look: { fill: "none", accent: "sky" } },
+      { id: "look-notes", type: "notes", title: "Bare", content: "- Bay 3 is ours.\n- [The rota](https://example.com)", look: { fill: "none", border: "none", accent: "rose", title: "large" } },
+      { id: "look-server", type: "systemStats", title: "Server", disks: [], look: { fill: "solid", border: "none", accent: "amber", title: "small" } },
+      { id: "look-sky", type: "sky", title: "", parts: ["sun", "moon", "holidays"], look: { fill: "glass", accent: "emerald" } },
     ],
   });
   if (!widgets.ok()) throw new Error(`adding the board widgets failed: HTTP ${widgets.status()} ${await widgets.text()}`);
@@ -2064,6 +2108,11 @@ async function addBoards() {
     });
     if (!hall.ok()) throw new Error(`placing the ${id} board failed: HTTP ${hall.status()}`);
   }
+  const looks = await ctx.request.put(`${base}/api/boards/looks/layout`, {
+    headers: { Origin: base },
+    data: { sections: ["look-weather", "look-notes", "look-server", "look-sky", "parking", "ahead"].map((widget) => ({ widget, span: 8 })) },
+  });
+  if (!looks.ok()) throw new Error(`placing the cards with a look failed: HTTP ${looks.status()}`);
   // Widgets at explicit heights on the private board (#353): a centered one,
   // a single card and a tile grid, each cut short of its content, and a
   // single card made taller than its content.

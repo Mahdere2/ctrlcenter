@@ -593,7 +593,9 @@ export function Boards() {
           page&apos;s cards while that page is for members. With{" "}
           <strong>Ambient</strong> chosen, the board&apos;s settings list
           what it shows of this board and what it leaves out, each with why,
-          and <strong>See the ambient view</strong> opens it.
+          and <strong>See the ambient view</strong> opens it. It draws its
+          own panels in the board&apos;s theme, so a look given to one card
+          shows only on a kiosk laid out as the board is.
         </P>
       </Part>
       <Part title="Home-page components">
@@ -656,6 +658,19 @@ export function Boards() {
             <strong> Remove widget</strong> at their foot deletes it for
             good, from every board; to take it off just this board, hide it
             instead.
+          </li>
+          <li>
+            <strong>Give a card its own look.</strong> Under{" "}
+            <strong>Look</strong> in a widget&apos;s settings, choose its{" "}
+            <strong>Fill</strong> (solid, glass or none), its{" "}
+            <strong>Border</strong>, its <strong>Accent</strong> (one of
+            five colors) and the size of its <strong>Heading</strong>. The
+            card on the page follows as you choose. With no fill and no
+            border you get a floating clock, with only the backdrop behind
+            it, and what&apos;s in the card stays readable. The look goes with the widget to
+            every board it&apos;s on; hiding its heading is for the board
+            you&apos;re on. <strong>As themed</strong> gives a part back to
+            the theme.
           </li>
           <li>
             <strong>Boards.</strong> The <strong>Board</strong> menu in the
@@ -780,7 +795,8 @@ export function Boards() {
           end of that board and opens it; each widget&apos;s{" "}
           <strong>Shown</strong> switch takes it off the board or puts it
           back; press a widget (in the list or in the picture) and its
-          settings open in place, saved as you type, with its width under{" "}
+          settings open in place, saved as you type, with a look of its own
+          under <strong>Look</strong> and its width under{" "}
           <strong>Placement</strong>; drag the rows to reorder. A
           widget&apos;s menu has <strong>Remove widget</strong>, which
           takes it away from every board with its content.

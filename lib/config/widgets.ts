@@ -6,6 +6,7 @@ import {
   boardName,
   monitoredApps,
   newInstance,
+  setLook,
   widgetInstancesUpdateSchema,
   widgetInstancesUpdateSchemaFor,
   type AppItem,
@@ -18,7 +19,21 @@ import { ENV_CALENDAR_ID } from "../calendar-fetch";
 import { defaultSpanFor, withoutWidgets, type WidgetType } from "../layout";
 import { allTags } from "../groups";
 import { tileChoices, type TileChoice } from "../services/ids";
-import { mutate, readConfigInternal } from "./store";
+import { mutate, readConfigInternal, unreadConfigEntries } from "./store";
+
+// A card whose look sets nothing (#831) is stored without one, so back to the
+// theme leaves nothing in the file. But for one of `misspelled`: the file has
+// a part there the read doesn't know, which stays for whoever wrote it
+// (#1286), and only in a look.
+function tidyLook(widget: WidgetInstance, misspelled: ReadonlySet<string>): WidgetInstance {
+  if (setLook(widget.look)) return widget;
+  if (misspelled.has(widget.id)) return { ...widget, look: {} };
+  if (!widget.look) return widget;
+  const tidy = { ...widget };
+  delete tidy.look;
+  return tidy;
+}
+const misspelledLooks = async (): Promise<Set<string>> => new Set((await unreadConfigEntries()).flatMap((e) => e.card ?? []));
 
 // Replace every widget instance. Layout rows naming an instance that's gone
 // are left in place and skipped when the layout resolves (lib/layout.ts), so
@@ -29,8 +44,9 @@ export async function replaceWidgets(
   // single removal's do (removeWidget), so no board keeps a row naming them.
   removed: string[] = []
 ): Promise<WidgetInstance[]> {
+  const misspelled = await misspelledLooks();
   return mutate((config) => {
-    config.widgets = widgets;
+    config.widgets = widgets.map((w) => tidyLook(w, misspelled));
     if (removed.length > 0) {
       const gone = new Set(removed);
       for (const board of config.boards)
@@ -84,9 +100,11 @@ export class InvalidWidgetsError extends Error {}
 // feed cards than fit, #426) is held only to what's stored: an edit in place
 // saves, and only adding another of that kind is refused, so the list can
 // be trimmed down.
-export async function saveWidget(widget: WidgetInstance): Promise<WidgetInstance> {
+export async function saveWidget(edited: WidgetInstance): Promise<WidgetInstance> {
+  const misspelled = await misspelledLooks();
   return mutate((config) => {
-    const exists = config.widgets.some((w) => w.id === widget.id);
+    const exists = config.widgets.some((w) => w.id === edited.id);
+    const widget = tidyLook(edited, misspelled);
     const next = exists
       ? config.widgets.map((w) => (w.id === widget.id ? widget : w))
       : [...config.widgets, widget];
@@ -131,7 +149,7 @@ export async function duplicateWidget(id: string): Promise<WidgetInstance | null
     let fresh = "";
     do fresh = `${from.type}-${randomUUID().slice(0, 8)}`;
     while (config.widgets.some((w) => w.id === fresh));
-    const copy: WidgetInstance = { ...structuredClone(from), id: fresh };
+    const copy = tidyLook({ ...structuredClone(from), id: fresh }, new Set());
     if (copy.type === "api") delete copy.alerts;
     const parsed = widgetInstancesUpdateSchemaFor(config.widgets).safeParse([...config.widgets, copy]);
     if (!parsed.success) throw new InvalidWidgetsError(parsed.error.issues[0]?.message ?? "Can't copy that widget");

@@ -26,12 +26,13 @@ import { createBoard as storeBoard, createWidget, deleteWidget, saveWidget } fro
 import { DragGrip, Hint, MaxLengthNote, Switch, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
 import { useReorder, dropIndicatorClass } from "../useReorder";
 import { INSTANCE_GROUPS } from "../settings/widgets";
+import CardLookSettings, { lookSummary } from "../settings/widgets/CardLookSettings";
 import { applyInstancePatch, type InstancePatch } from "../settings/instancePatch";
 import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
-import { WIDTHS, boardRows, landing, rowLine, shownElsewhere, typeLabel, statusShows, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
+import { WIDTHS, boardRows, landing, rowLine, shownElsewhere, typeLabel, statusShows, visibilityOf, weatherAhead, widthLabel, withHeading, withPlace, withShown, withSpan } from "./boardView";
 
 // The Boards & widgets page (#588): a board at a time, as a small picture of
 // its layout over its widgets in page order. A widget's row opens into the
@@ -335,6 +336,24 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                   </Link>
                 )}
               </p>
+            ),
+          },
+          // Its own look (#831), on whichever board. Its heading is this
+          // board's to hide, where it's on it.
+          {
+            id: "look",
+            label: "Look",
+            summary: lookSummary(w),
+            content: (
+              <CardLookSettings
+                w={w}
+                heading={
+                  row.hidden
+                    ? undefined
+                    : { hidden: Boolean(row.hideLabel), setHidden: (hidden) => updateBoardRows(board.id, (list) => withHeading(list, row.id, !hidden)) }
+                }
+                onChange={(look) => patch({ look })}
+              />
             ),
           },
           {

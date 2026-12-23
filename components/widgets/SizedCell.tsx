@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { watchContent } from "./watchContent";
 
 // The focusable descendants a keyboard user could already Tab to, which
@@ -18,23 +18,14 @@ const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]:not([tab
 // Measured whenever the box or its content changes, like TilesBox (#494): a
 // card at a fixed height keeps its size while its content grows, shrinks or
 // gains a link. Re-checked on every render too, which also finds a box the
-// widget swapped.
-export default function SizedCell({
-  className,
-  style,
-  children,
-  ...rest
-}: {
-  className: string;
-  style?: CSSProperties;
-  children: ReactNode;
-  [data: `data-${string}`]: string | number | undefined;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
+// widget swapped. A card is marked while it overflows, for the fade one with
+// neither fill nor border has at its ends (#831), in the layout editor's
+// preview of it too.
+export function useSizedBox(ref: RefObject<HTMLElement | null>) {
   const watched = useRef<{ box: HTMLElement; measure: () => void; stop: () => void } | null>(null);
   useEffect(() => {
     const cell = ref.current;
-    const box = cell?.querySelector<HTMLElement>(":scope > section > .glass-card, :scope > section > .widget-tiles") ?? null;
+    const box = (cell?.matches(".widget-sized") && cell.querySelector<HTMLElement>(":scope > section > .glass-card, :scope > section > .widget-tiles")) || null;
     if (watched.current?.box === box) {
       watched.current.measure();
       return;
@@ -44,7 +35,10 @@ export default function SizedCell({
     if (!cell || !box) return;
     const measure = () => {
       const heading = cell.querySelector("section h2, section h3")?.textContent?.trim();
-      const scrolls = box.scrollHeight > box.clientHeight + 1 && !box.querySelector(FOCUSABLE);
+      const overflows = box.scrollHeight > box.clientHeight + 1;
+      // A tile grid's box says so itself (TilesBox).
+      if (box.matches(".glass-card")) box.toggleAttribute("data-overflow", overflows);
+      const scrolls = overflows && !box.querySelector(FOCUSABLE);
       if (scrolls) {
         box.setAttribute("tabindex", "0");
         box.setAttribute("role", "region");
@@ -59,6 +53,21 @@ export default function SizedCell({
     watched.current = { box, measure, stop: watchContent(box, measure) };
   });
   useEffect(() => () => watched.current?.stop(), []);
+}
+
+export default function SizedCell({
+  className,
+  style,
+  children,
+  ...rest
+}: {
+  className: string;
+  style?: CSSProperties;
+  children: ReactNode;
+  [data: `data-${string}`]: string | number | undefined;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useSizedBox(ref);
   return (
     <div ref={ref} className={className} style={style} {...rest}>
       {children}

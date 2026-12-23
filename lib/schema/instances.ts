@@ -20,6 +20,7 @@ import {
   MAX_STAT_DISKS,
 } from "./widgets";
 import { feedSchema, MAX_FEED_CARDS, MAX_FEED_URLS } from "./feeds";
+import { cardLookSchema } from "./look";
 
 // Instance ids are what layout sections, URLs and the editor key on: short,
 // and safe to put in a URL path segment.
@@ -29,7 +30,8 @@ const instanceId = z
   .max(64)
   .regex(/^[A-Za-z0-9_-]+$/);
 
-const base = { id: instanceId };
+// What every card has: its id, and its own look if it sets one (#831).
+const base = { id: instanceId, look: cardLookSchema.optional().catch(undefined) };
 
 // Which apps an apps widget shows (#299): one group or any, one tag or any,
 // and the private apps shown, hidden, or alone (what `groupPrivateApps` did

@@ -74,7 +74,7 @@ describe("POST /api/widgets", () => {
     const { readConfigInternal, replaceWidgets } = await import("@/lib/config");
     const kept = (await readConfigInternal()).widgets;
     const calendar = { ...newInstance("calendar", "cal"), url: "https://cal.lan/a.ics", username: "ada", password: "hunter2" };
-    const api = { ...newInstance("api", "power"), title: "Power", url: "http://nas.lan/p", alerts: true };
+    const api = { ...newInstance("api", "power"), title: "Power", url: "http://nas.lan/p", alerts: true, look: { fill: "none", accent: "sky" } as const };
     await replaceWidgets([...kept, calendar, api]);
     expect((await post({ copyOf: "cal" }, false)).status).toBe(401);
     expect((await post({ copyOf: "nope" })).status).toBe(404);
@@ -89,7 +89,8 @@ describe("POST /api/widgets", () => {
     const [cal, power] = (await readConfigInternal()).widgets.slice(-2);
     expect(cal).toEqual({ ...calendar, id: cal.id });
     expect(cal.id).toMatch(/^calendar-[0-9a-f]{8}$/);
-    expect(power).toMatchObject({ type: "api", title: "Power" });
+    // Its own look with it (#831).
+    expect(power).toMatchObject({ type: "api", title: "Power", look: { fill: "none", accent: "sky" } });
     expect(power).not.toHaveProperty("alerts");
     await replaceWidgets(kept);
   });

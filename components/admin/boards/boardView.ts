@@ -32,6 +32,17 @@ export function withSpan(rows: Row[], id: string, type: WidgetType, span: number
     : [...rows, { widget: id, span, hidden: true }];
 }
 
+// Show or hide a placed widget's heading on a board. Kept only where it's
+// hidden, as the layout editor keeps it.
+export function withHeading(rows: Row[], id: string, shown: boolean): Row[] {
+  return rows.map((r) => {
+    if (r.widget !== id) return r;
+    const row = { ...r };
+    delete row.hideLabel;
+    return shown ? row : { ...row, hideLabel: true };
+  });
+}
+
 // Where a shown widget goes when it's moved to `to` among the shown ones. A
 // section (#829) stays whole: a widget in one stays within it, and any other
 // goes to the far side of one it would land in. What a section holds is set

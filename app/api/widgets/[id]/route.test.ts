@@ -58,6 +58,16 @@ describe("/api/widgets/[id]", () => {
     expect(stored.find((w) => w.id === "notes-1")).toMatchObject({ content: "keep me" });
   });
 
+  it("saves a card's own look, and leaves nothing in the file once it's as the theme (#831)", async () => {
+    const { readConfigInternal } = await import("@/lib/config");
+    const stored = async () => (await readConfigInternal()).widgets.find((w) => w.id === "notes-1")!;
+    expect((await put("notes-1", { ...notes, look: { fill: "none", accent: "sky" } })).status).toBe(200);
+    expect((await stored()).look).toEqual({ fill: "none", accent: "sky" });
+    expect((await put("notes-1", { ...notes, look: { fill: "nome" } })).status).toBe(400);
+    expect((await put("notes-1", { ...notes, look: {} })).status).toBe(200);
+    expect(await stored()).not.toHaveProperty("look");
+  });
+
   it("adds an instance with a new id", async () => {
     const fresh = newInstance("countdown", "countdown-x");
     expect((await put("countdown-x", fresh)).status).toBe(200);

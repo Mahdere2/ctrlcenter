@@ -40,7 +40,7 @@ export default function SectionTitle({
   if (!useContext(Shown)) return null;
   return (
     <div className={`on-page mb-5 flex items-baseline justify-between gap-4 ${className}`}>
-      <Heading className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere] tracking-[0.2em] text-ink-60 section-label">
+      <Heading className="card-title min-w-0 text-sm font-semibold [overflow-wrap:anywhere] tracking-[0.2em] text-ink-60 section-label">
         {children}
       </Heading>
       {action}
