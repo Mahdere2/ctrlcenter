@@ -3,14 +3,43 @@
 import Link from "next/link";
 import type { ThemePack } from "@/lib/theme";
 import { TIME_FORMATS, TIME_FORMAT_NAMES } from "@/lib/datetime";
-import { FONTS, fontVar, type FontId } from "@/lib/fonts";
 import { DENSITIES, VISITOR_THEMING, packByRef, packKey, type Density } from "@/lib/theme";
 import { Card, ControlRow, SelectField, TextField, controlClasses, fieldLabelClasses } from "../ui";
 import { ChipGroup } from "@/components/ChipGroup";
 import IconField from "../IconField";
+import { FontField } from "../FontField";
+import { fontVar, type FontId } from "@/lib/fonts";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { WallpaperLibrary } from "./WallpaperLibrary";
 import type { SettingsDraft } from "./useSettingsDraft";
+
+// The site's fonts as they go together: the page around the fields keeps the
+// ones it was drawn with until it's loaded again. Two samples only where
+// light mode's differ.
+function FontSample({ theme }: { theme: SettingsDraft["theme"] }) {
+  const faces = {
+    dark: { text: theme.font, heading: theme.headingFont ?? theme.font },
+    light: { text: theme.fontLight ?? theme.font, heading: theme.headingFontLight ?? theme.headingFont ?? theme.fontLight ?? theme.font },
+  };
+  const one = faces.dark.text === faces.light.text && faces.dark.heading === faces.light.heading;
+  const family = (id: FontId) => ({ fontFamily: `${fontVar(id)}, system-ui, sans-serif` });
+  return (
+    // For the eye: each field says its font's name.
+    <div aria-hidden data-font-sample className={`grid gap-2 ${one ? "" : "sm:grid-cols-2"}`}>
+      {(one ? (["dark"] as const) : (["dark", "light"] as const)).map((m) => (
+        <div key={m} className="min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2.5 [overflow-wrap:anywhere]">
+          {!one && <p className="mb-1 text-xs text-ink-60">{m === "dark" ? "Dark mode" : "Light mode"}</p>}
+          <p className="text-lg font-semibold text-ink-90" style={family(faces[m].heading)}>
+            Good evening
+          </p>
+          <p className="text-sm text-ink-70" style={family(faces[m].text)}>
+            Clear, 24° until 7:45 PM. 16 of 17 apps are up.
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 // Its two cards are two pages now (#584): General (the site's identity)
 // and Site look (the default appearance). `only` says which this one is.
@@ -211,67 +240,37 @@ export default function GeneralSection({
 
       <Card
         title="Fonts"
-        intro="The site's typefaces until a visitor picks their own. Each one shows in the list in its own face."
+        intro="The site's typefaces until a visitor picks their own. Open one to see them all, each in its own face."
       >
+        <FontSample theme={theme} />
         {/* A pack may carry fonts (#330) but most don't, so the default font
-            is its own control beside the pack selects above. Each option
-            renders in its own face (every font is loaded up front in the
-            root layout, so the variables exist here too). */}
-        <SelectField
-          label="Default font"
-          value={theme.font}
-          onChange={(e) => updateTheme({ font: e.target.value as FontId })}
-          style={{ fontFamily: fontVar(theme.font) }}
-        >
-          {FONTS.map((f) => (
-            <option key={f.id} value={f.id} style={{ fontFamily: fontVar(f.id) }}>
-              {f.name}
-            </option>
-          ))}
-        </SelectField>
+            is its own control beside the pack selects above. */}
+        <FontField text label="Default font" value={theme.font} onChange={(font) => font && updateTheme({ font })} />
 
-        <SelectField
+        <FontField
+          text
           label="Light mode font"
-          value={theme.fontLight ?? ""}
-          onChange={(e) =>
-            updateTheme({
-              fontLight: (e.target.value || undefined) as FontId | undefined,
-            })
-          }
-          style={
-            theme.fontLight
-              ? { fontFamily: fontVar(theme.fontLight) }
-              : undefined
-          }
-        >
-          <option value="">Same as default</option>
-          {FONTS.map((f) => (
-            <option key={f.id} value={f.id} style={{ fontFamily: fontVar(f.id) }}>
-              {f.name}
-            </option>
-          ))}
-        </SelectField>
+          value={theme.fontLight}
+          onChange={(fontLight) => updateTheme({ fontLight })}
+          none={{ name: "Same as default", hint: "Light mode in the default font" }}
+        />
 
         {/* The heading face (#330): titles and section headings in their own
             font, or the body's. */}
-        <SelectField
+        <FontField
           label="Heading font"
-          value={theme.headingFont ?? ""}
-          onChange={(e) =>
-            updateTheme({
-              headingFont: (e.target.value || undefined) as FontId | undefined,
-            })
-          }
-          style={theme.headingFont ? { fontFamily: fontVar(theme.headingFont) } : undefined}
-        >
-          <option value="">Same as the body font</option>
-          {FONTS.map((f) => (
-            <option key={f.id} value={f.id} style={{ fontFamily: fontVar(f.id) }}>
-              {f.name}
-            </option>
-          ))}
-        </SelectField>
-
+          value={theme.headingFont}
+          onChange={(headingFont) => updateTheme({ headingFont })}
+          none={{ name: "Same as the body font", hint: "Headings in the body font too" }}
+        />
+        {/* A theme of someone's own set as the site's can bring one, which
+            nothing here showed or changed. */}
+        <FontField
+          label="Light mode heading font"
+          value={theme.headingFontLight}
+          onChange={(headingFontLight) => updateTheme({ headingFontLight })}
+          none={{ name: "Same as the heading font", hint: "Light mode follows the heading font above" }}
+        />
       </Card>
 
       {/* The site wallpaper (#333): behind every visitor's scene, for both

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useAccountSyncStatus, useFavorites, useLocalePrefs, useLookPrefs, useMyDashboard } from "@/components/PrefsProvider";
+import { useAccountSyncStatus, useFavorites, useLocalePrefs, useMyDashboard } from "@/components/PrefsProvider";
 import type { AccountSyncState } from "@/components/prefs/useAccountSync";
 import { ToastProvider } from "@/components/admin/Toast";
 import { ConfirmProvider, useConfirm } from "@/components/admin/Confirm";
@@ -13,10 +13,10 @@ import { UNSAVED_WORDS } from "@/components/site-bar/Unsaved";
 import { buttonClasses } from "@/lib/buttons";
 import { signOut } from "@/lib/sign-out";
 import { secondFactorSummary } from "@/lib/sign-in-summary";
-import { flushAccountPrefs, keepsOwnPrefs, readLocalPrefs } from "@/lib/account-prefs-client";
+import { flushAccountPrefs, keepsOwnPrefs } from "@/lib/account-prefs-client";
 import { DASHBOARD_KEYS, MODE_KEY, type ReplacedChoices } from "@/lib/account-prefs-keys";
 import { DASHBOARD_KEY, DENSITY_KEY, FAVORITES_KEY, MOTION_KEY, PREFS_KEY, SCHEDULE_KEY, THEMES_KEY } from "@/lib/prefs";
-import { summarizePrefs } from "@/lib/prefs-summary";
+import { useLookLine } from "./useLookLine";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import LookSection from "./LookSection";
 import PreferencesSection, { takeSwitched } from "./PreferencesSection";
@@ -92,7 +92,6 @@ function initials(name: string): string {
 }
 
 function Account({ account, section: asked, apps, boards = [], groups = [], widgets = [], notifications = null, theme }: Parameters<typeof AccountPage>[0]) {
-  const look = useLookPrefs();
   const locale = useLocalePrefs();
   const { favorites } = useFavorites();
   const { hiddenApps, hiddenGroups, start } = useMyDashboard();
@@ -124,13 +123,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   // the list says so beside each, as the badge can't say where.
   const notSaved = unsavedSections(useAccountSyncStatus());
 
-  // The look summed up from what this browser holds, once it's there.
-  const [lookLine, setLookLine] = useState("");
-  useEffect(() => {
-    const deviceDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from storage after mount
-    setLookLine(summarizePrefs(readLocalPrefs(), { packs: theme.packs, deviceDark }).look);
-  }, [look, theme.packs]);
+  const lookLine = useLookLine(theme.packs);
 
   const second = account ? secondFactorSummary(twoFactor, passkeys, account.twoFactorRequired) : null;
   // Held for a second factor (#449), or a password to change first: Sign-in

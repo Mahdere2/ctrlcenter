@@ -21,7 +21,7 @@
 //   - the code bundled into the server and browser chunks, taken as every
 //     package the app's own dependencies need, through their dependencies
 //     (optional ones only where the build copied them);
-//   - the fonts app/layout.tsx bundles.
+//   - the fonts app/fonts.ts bundles.
 //
 //   node scripts/notices.mjs           write the file; fail on a licence off the list
 //   node scripts/notices.mjs --check   only check
@@ -198,8 +198,8 @@ function shipped() {
   for (const key of dependencyClosure(copied)) add(path.join(ROOT, key), "package");
   // Next's copies leave their licence files out too: read from the install.
   for (const rel of compiledPackages()) add(path.join(ROOT, "node_modules", COMPILED, rel), "inside Next");
-  const layout = fs.readFileSync(path.join(ROOT, "app", "layout.tsx"), "utf8");
-  for (const m of layout.matchAll(/node_modules\/(@fontsource[^/]*\/[^/]+)\//g)) add(path.join(ROOT, "node_modules", m[1]), "font");
+  const fonts = fs.readFileSync(path.join(ROOT, "app", "fonts.ts"), "utf8");
+  for (const m of fonts.matchAll(/node_modules\/(@fontsource[^/]*\/[^/]+)\//g)) add(path.join(ROOT, "node_modules", m[1]), "font");
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 

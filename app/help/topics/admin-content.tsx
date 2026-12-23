@@ -881,9 +881,10 @@ export function Themes() {
           <em>Light mode look</em> of its own or the same as the default,
           the <em>Default mode</em> (system, light or dark) and the{" "}
           <em>Density</em>. Site look&apos;s <em>Fonts</em> card sets the{" "}
-          <em>Default font</em>, one for light mode, and a{" "}
-          <em>Heading font</em> for titles and section headings, or the
-          body&apos;s; each shows in the list in its own face. Its <em>Day and
+          <em>Default font</em> and a <em>Heading font</em> for titles and
+          section headings, or the body&apos;s, each with one of its own
+          for light mode if you like; press one to see every font in its
+          own face, by kind, and search them. Its <em>Day and
           night</em> card switches the site between two gallery themes
           by time of day: at sunrise and sunset, worked out for the weather
           location with no network, or at fixed times in the site&apos;s

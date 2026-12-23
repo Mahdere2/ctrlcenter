@@ -127,21 +127,27 @@ function NavItem({
       }}
       className={itemClasses(current, roomy)}
     >
-      <Glyph d={page.icon} />
-      <span className="min-w-0 flex-1">{page.label}</span>
-      {badge && (
-        <span data-nav-badge={page.id} className={`shrink-0 rounded-full px-2 py-px text-[11px] font-semibold whitespace-nowrap ${BADGE[badge.level]}`}>
-          {/* "3" alone says little read out after the page's name. */}
-          {/^\d+$/.test(badge.text) ? (
-            <>
-              {badge.text}
-              <span className="sr-only"> to look at</span>
-            </>
-          ) : (
-            badge.text
-          )}
+      {/* A badge too wide to stand beside the name, as in a mono font, goes
+          under it. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
+        <span className="flex flex-1 items-center gap-2.5">
+          <Glyph d={page.icon} />
+          {page.label}
         </span>
-      )}
+        {badge && (
+          <span data-nav-badge={page.id} className={`ml-auto shrink-0 rounded-full px-2 py-px text-[11px] font-semibold whitespace-nowrap ${BADGE[badge.level]}`}>
+            {/* "3" alone says little read out after the page's name. */}
+            {/^\d+$/.test(badge.text) ? (
+              <>
+                {badge.text}
+                <span className="sr-only"> to look at</span>
+              </>
+            ) : (
+              badge.text
+            )}
+          </span>
+        )}
+      </span>
     </Link>
   );
 }

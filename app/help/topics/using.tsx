@@ -4,6 +4,7 @@
 import { A, Code, Kbd, LIST_CLASS, P, Part } from "../ui";
 import { BUILTIN_BANGS } from "@/lib/search";
 import { SCENES } from "@/lib/theme";
+import { FONTS } from "@/lib/fonts";
 
 export function GettingAround() {
   return (
@@ -422,9 +423,14 @@ export function YourSettings() {
             with contrast checked.
           </li>
           <li>
-            <strong>Font.</strong> Pick from twelve typefaces, from
-            geometric sans to serif and mono, a separate face for headings
-            if you like, and a density: compact, comfortable or spacious.
+            <strong>Font.</strong> Choose what to set, the <em>Text</em>{" "}
+            or the <em>Headings</em>, then one of {FONTS.length} typefaces,
+            each shown in its own face and sorted by kind: sans, serif,
+            rounded, mono and display. Search finds one by its name or its
+            kind. The headings are in the text&apos;s font until you give
+            them their own. A display face is made for headings, and the
+            tab says so when you put the text in one. Below is the density:
+            compact, comfortable or spacious.
           </li>
         </ul>
         <P>

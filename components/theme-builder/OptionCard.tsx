@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useRovingFocus } from "@/components/useRovingFocus";
 
 // A named grid of option tiles (#350), one Tab stop for the lot (#795): the
@@ -37,6 +37,8 @@ const CARD_SHELL = "flex w-full flex-col gap-1.5 rounded-lg border p-2";
 // state (packs, palettes) simply omit `selected`. Pass `editingField` to render
 // the same shell as a non-interactive card with an inline rename input where the
 // name would be — an input can't live inside the tile's <button> (#144).
+// `label` stands where the name is drawn, for a tile whose name is a picture
+// (a font's, in its own face, #823): the name is still the button's.
 export function OptionCard({
   onClick,
   name,
@@ -44,7 +46,7 @@ export function OptionCard({
   desc,
   title,
   badge,
-  nameStyle,
+  label,
   children,
   editingField,
   expanded,
@@ -60,7 +62,7 @@ export function OptionCard({
   desc?: string;
   title?: string;
   badge?: string;
-  nameStyle?: CSSProperties;
+  label?: ReactNode;
   children: ReactNode;
   editingField?: ReactNode;
 }) {
@@ -87,14 +89,20 @@ export function OptionCard({
     >
       {children}
       <span className="min-w-0">
-        <span
-          className={`block truncate text-xs ${
-            selected ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
-          }`}
-          style={nameStyle}
-        >
-          {name}
-        </span>
+        {label ? (
+          <>
+            <span className="sr-only">{name}</span>
+            {label}
+          </>
+        ) : (
+          <span
+            className={`block truncate text-xs ${
+              selected ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
+            }`}
+          >
+            {name}
+          </span>
+        )}
         {desc && (
           <span className="block truncate text-[10px] text-ink-40">{desc}</span>
         )}

@@ -318,6 +318,7 @@ export function useSettingsDraft(
   const updateBang = (i: number, patch: Partial<Settings["search"]["bangs"][number]>) =>
     setBangs((list) => list.map((b, idx) => (idx === i ? { ...b, ...patch } : b)));
 
+  const ownFonts = useRef<Pick<Settings["theme"], "font" | "headingFont"> | null>(null);
   // Apply a theme pack as the site default: record it as the preset and copy its
   // concrete design/scene/colors into the theme fields the layout actually reads.
   // This seeds BOTH modes from the one pack (dark parts + the pack's own light
@@ -328,6 +329,15 @@ export function useSettingsDraft(
   function applyDefaultTheme(ref: string) {
     const pack = packByRef(themePacks, ref);
     if (!pack) return;
+    // The site's own fonts, not the ones the theme before this brought: a
+    // look at a theme with fonts and back left the site in that theme's.
+    const before = packByRef(themePacks, theme.preset);
+    const kept = ownFonts.current;
+    const own = {
+      font: kept && before?.font && theme.font === before.font ? kept.font : theme.font,
+      headingFont: kept && before?.headingFont && theme.headingFont === before.headingFont ? kept.headingFont : theme.headingFont,
+    };
+    ownFonts.current = own;
     updateTheme({
       preset: packKey(pack),
       design: pack.design,
@@ -349,11 +359,11 @@ export function useSettingsDraft(
       sceneMotion: undefined,
       sceneIntensityLight: undefined,
       sceneMotionLight: undefined,
-      // A pack's fonts when it carries them (#330); else the current ones stay,
+      // A pack's fonts when it carries them (#330); else the site's own stay,
       // the heading font as well as the body font (#471). Light mode's own
       // fonts are cleared, so light follows dark as the rest does.
-      font: pack.font ?? theme.font,
-      headingFont: pack.headingFont ?? theme.headingFont,
+      font: pack.font ?? own.font,
+      headingFont: pack.headingFont ?? own.headingFont,
       fontLight: undefined,
       headingFontLight: undefined,
       density: undefined,

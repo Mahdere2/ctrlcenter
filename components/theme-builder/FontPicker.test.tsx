@@ -1,0 +1,233 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
+import { FONTS, FONT_ROWS } from "@/lib/fonts";
+import { FontPicker } from "./FontPicker";
+import FontTab from "./FontTab";
+import { useThemeDraft, type ThemeDraft } from "./useThemeDraft";
+
+// The font picker (#823): 36 fonts in their groups, searched, one Tab stop,
+// each drawn in its own face without its file being fetched.
+
+const tiles = (within_: HTMLElement = document.body) =>
+  within(within_)
+    .getAllByRole("button")
+    .filter((b) => b.hasAttribute("aria-pressed"));
+// What a tile is called: its text, less what's drawn for the eye alone (the
+// name's picture, or the name in words until the pictures come).
+const called = (tile: Element | null) => {
+  const copy = tile?.cloneNode(true) as HTMLElement | undefined;
+  copy?.querySelectorAll("[aria-hidden]").forEach((el) => el.remove());
+  return copy?.textContent;
+};
+const names = () => tiles().map(called);
+
+describe("the font picker", () => {
+  it("lists every font under its kind, the chosen one pressed", () => {
+    render(<FontPicker label="Fonts for the text" value="lora" onPick={() => {}} />);
+    const all = screen.getByRole("group", { name: "Fonts for the text" });
+    expect(tiles(all)).toHaveLength(FONTS.length);
+    for (const row of FONT_ROWS) {
+      const group = within(all).getByRole("group", { name: row.name });
+      expect(tiles(group).map(called)).toEqual(row.fonts.map((f) => f.name));
+    }
+    expect(tiles().filter((b) => b.getAttribute("aria-pressed") === "true").map(called)).toEqual(["Lora"]);
+  });
+
+  it("draws each name in its own face once the pictures have come, and keeps it the tile's name", async () => {
+    render(<FontPicker label="Fonts" value={null} onPick={() => {}} />);
+    const tile = screen.getByRole("button", { name: "Fraunces" });
+    await waitFor(() => expect(tile.querySelectorAll("svg[aria-hidden] path").length).toBe(2));
+    expect(screen.getByRole("button", { name: "Fraunces" })).toBe(tile);
+    // A long name is on two lines, so it isn't drawn at half the size.
+    expect(screen.getByRole("button", { name: "Atkinson Hyperlegible Next" }).querySelectorAll("svg").length).toBe(3);
+    // No tile is set in its font: that would fetch all of them.
+    expect(document.querySelector("[aria-pressed] [style*='--font-']")).toBeNull();
+  });
+
+  it("finds fonts by name, by kind and by the id config.yaml uses", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    render(<FontPicker label="Fonts" value={null} onPick={onPick} />);
+    const search = screen.getByRole("searchbox", { name: "Search the fonts" });
+    await user.type(search, "Mono");
+    expect(names()).toEqual(["Fira Code", "IBM Plex Mono", "JetBrains Mono", "Source Code Pro", "Space Mono"]);
+    expect(screen.getByRole("status").textContent).toBe("5 fonts found.");
+    // A kind with nothing found isn't shown at all.
+    expect(screen.queryByRole("group", { name: "Serif" })).toBeNull();
+    await user.clear(search);
+    await user.type(search, "garam");
+    expect(names()).toEqual(["EB Garamond"]);
+    expect(screen.getByRole("status").textContent).toBe("1 font found.");
+    // Down goes to it, and Enter from the search picks it.
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "EB Garamond" }));
+    await user.click(search);
+    expect(onPick).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(onPick).toHaveBeenCalledExactlyOnceWith("garamond");
+    await user.clear(search);
+    await user.type(search, "grotesk");
+    expect(names()).toEqual(["Space Grotesk"]);
+    await user.clear(search);
+    // As people write them: a space or a hyphen more or less.
+    await user.type(search, "jet brains");
+    expect(names()).toEqual(["JetBrains Mono"]);
+    await user.clear(search);
+    await user.type(search, "-");
+    screen.getByText("No font matches “-”.");
+    await user.clear(search);
+    await user.type(search, "sans-serif");
+    expect(names()).toEqual(FONT_ROWS[0].fonts.map((f) => f.name));
+    await user.clear(search);
+    await user.type(search, "serif");
+    expect(names()).toEqual([...FONT_ROWS[1].fonts.map((f) => f.name), "DM Serif Display"]);
+    await user.clear(search);
+    await user.type(search, " zzz ");
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.getByRole("status").textContent).toBe("No font matches “zzz”.");
+    await user.clear(search);
+    expect(tiles()).toHaveLength(FONTS.length);
+  });
+
+  // #795: a grid of tiles is one Tab stop, and the arrows move within it.
+  it("is one Tab stop, on the chosen font, with the arrows crossing from one kind to the next", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    render(<FontPicker label="Fonts" value="worksans" onPick={onPick} />);
+    expect(tiles().filter((b) => b.tabIndex === 0).map(called)).toEqual(["Work Sans"]);
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+    await user.tab();
+    expect(called(document.activeElement)).toBe("Work Sans");
+    // The last of the sans; the next is the first of the serifs.
+    await user.keyboard("{ArrowRight}");
+    expect(called(document.activeElement)).toBe("Crimson Pro");
+    expect(onPick).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(onPick).toHaveBeenCalledWith("crimson");
+    await user.keyboard("{End}");
+    expect(called(document.activeElement)).toBe("Righteous");
+    await user.keyboard("{Home}");
+    expect(called(document.activeElement)).toBe("Atkinson Hyperlegible Next");
+    await user.tab();
+    expect(tiles()).not.toContain(document.activeElement);
+  });
+
+  it("offers a choice that is no font ahead of them, and not in a search", async () => {
+    const user = userEvent.setup();
+    const none = vi.fn();
+    render(<FontPicker label="Fonts" value={null} onPick={() => {}} lead={{ name: "Same as the text", hint: "Headings in Lora too", onPick: none }} />);
+    const lead = tiles()[0];
+    expect(lead.textContent).toBe("Same as the textHeadings in Lora too");
+    expect(lead.getAttribute("aria-pressed")).toBe("true");
+    await user.click(lead);
+    expect(none).toHaveBeenCalled();
+    await user.type(screen.getByRole("searchbox"), "lo");
+    expect(names()).toEqual(["Lora"]);
+  });
+});
+
+const DEFAULT_THEME: DefaultTheme = { mode: "dark", design: "glass", scene: "aurora", font: "jakarta", accentFrom: "#a5f3fc", accentTo: "#4ade80" };
+
+function Tab({ children }: { children: (d: ThemeDraft) => ReactNode }) {
+  return children(useThemeDraft());
+}
+const mount = () =>
+  render(
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+      <Tab>{(d) => <FontTab d={d} />}</Tab>
+    </PrefsProvider>
+  );
+const part = (name: RegExp) => within(screen.getByRole("group", { name: "Which font to set" })).getByRole("button", { name });
+const html = () => [...document.documentElement.classList].filter((c) => /^(font|heading)-/.test(c)).sort();
+
+describe("the Font tab", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    document.documentElement.removeAttribute("style");
+    document.documentElement.className = "";
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+  });
+
+  it("sets the text's font and the headings' with the one picker", async () => {
+    const user = userEvent.setup();
+    mount();
+    expect(part(/^Text/).getAttribute("aria-pressed")).toBe("true");
+    expect(part(/^Text/).textContent).toBe("TextPlus Jakarta Sans");
+    expect(part(/^Headings/).textContent).toBe("HeadingsPlus Jakarta SansSame as the text");
+    await user.click(screen.getByRole("button", { name: "Source Serif 4" }));
+    expect(html()).toEqual(["font-sourceserif"]);
+    expect(part(/^Text/).textContent).toBe("TextSource Serif 4");
+    // The headings follow the text until they have a font of their own.
+    expect(part(/^Headings/).textContent).toBe("HeadingsSource Serif 4Same as the text");
+
+    await user.click(part(/^Headings/));
+    const fonts = screen.getByRole("group", { name: "Fonts for the headings" });
+    expect(within(fonts).getByRole("button", { name: /^Same as the text/ }).getAttribute("aria-pressed")).toBe("true");
+    await user.click(within(fonts).getByRole("button", { name: "Oswald" }));
+    expect(html()).toEqual(["font-sourceserif", "heading-oswald"]);
+    expect(part(/^Headings/).textContent).toBe("HeadingsOswald");
+    await user.click(within(fonts).getByRole("button", { name: /^Same as the text/ }));
+    expect(html()).toEqual(["font-sourceserif"]);
+  });
+
+  it("says when the text is in a face made for headings, and moves it there", async () => {
+    const user = userEvent.setup();
+    mount();
+    expect(screen.queryByText(/is made for headings/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Bebas Neue" }));
+    // Not refused: it's the text's font now.
+    expect(html()).toEqual(["font-bebas"]);
+    // Said under its kind's tiles, where it was pressed.
+    const said = screen.getByText("Bebas Neue is made for headings: it has capitals only. Used for the headings instead, it leaves the text in Plus Jakarta Sans.");
+    expect(screen.getByRole("group", { name: "Display" }).contains(said)).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Use it for the headings instead" }));
+    expect(html()).toEqual(["heading-bebas"]);
+    // The button pressed is gone: the keyboard goes on from the headings.
+    expect(document.activeElement).toBe(part(/^Headings/));
+    expect(part(/^Text/).textContent).toBe("TextPlus Jakarta Sans");
+    expect(part(/^Headings/).textContent).toBe("HeadingsBebas Neue");
+    expect(part(/^Headings/).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByText(/is made for headings/)).toBeNull();
+  });
+
+  // It gave the text the site's font, whatever it had been in.
+  it("puts the text back in the font it had", async () => {
+    const user = userEvent.setup();
+    mount();
+    for (const name of ["Lora", "Bebas Neue", "Righteous"]) await user.click(screen.getByRole("button", { name }));
+    screen.getByText(/it leaves the text in Lora\.$/);
+    await user.click(screen.getByRole("button", { name: "Use it for the headings instead" }));
+    expect(html()).toEqual(["font-lora", "heading-righteous"]);
+  });
+
+  it("starts a search afresh for the headings", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.type(screen.getByRole("searchbox"), "mono");
+    await user.click(part(/^Headings/));
+    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
+    screen.getByRole("button", { name: /^Same as the text/ });
+  });
+
+  // In the admin, Enter in a field of a new item adds the item: a search
+  // for a font added a theme with none, and showed it to visitors.
+  it("keeps Enter in the search to itself", () => {
+    mount();
+    expect(fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" })).toBe(false);
+  });
+
+  it("says when the text's figures won't line up", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "DM Sans" }));
+    screen.getByText("DM Sans's figures aren't all one width, so a clock shifts sideways as it ticks.");
+    await user.click(screen.getByRole("button", { name: "Orbitron" }));
+    screen.getByText(/^Orbitron is made for headings: small text in it is hard to read\. Its figures aren't all one width/);
+    await user.click(screen.getByRole("button", { name: "Inter" }));
+    expect(screen.queryByText(/aren't all one width/)).toBeNull();
+  });
+});

@@ -42,6 +42,22 @@ describe("site default theme fonts (#471)", () => {
     expect(result.current.settings.theme.headingFont).toBe("poppins");
   });
 
+  // #823: a look at a theme with fonts, and back, left the site in them.
+  it("gives the site its own fonts back after a theme that brought some", () => {
+    const { result } = setup({ preset: "Plain", font: "inter", headingFont: "jetbrains" });
+    const fonts = () => [result.current.settings.theme.font, result.current.settings.theme.headingFont];
+    act(() => result.current.applyDefaultTheme("Typeset"));
+    act(() => result.current.applyDefaultTheme("Typeset"));
+    expect(fonts()).toEqual(["lora", "poppins"]);
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(fonts()).toEqual(["inter", "jetbrains"]);
+    // One changed while that theme was on is the site's own.
+    act(() => result.current.applyDefaultTheme("Typeset"));
+    act(() => result.current.updateTheme({ font: "rubik" }));
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(fonts()).toEqual(["rubik", "jetbrains"]);
+  });
+
   it("clears light mode's font when a new dark default is applied", () => {
     const { result } = setup({ fontLight: "nunito" });
     act(() => result.current.applyDefaultTheme("Plain"));

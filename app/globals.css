@@ -810,7 +810,8 @@ select optgroup {
 
 /* Font presets: a `font-<id>` class on <html> repoints --font-sans (the default,
    "jakarta", is the :root token and carries no class); a `heading-<id>` class
-   repoints --font-heading for h1–h3 (#330). See lib/fonts.ts. */
+   repoints --font-heading for h1–h3 (#330). One pair for each font in
+   lib/fonts.ts, in its order (#823); lib/fonts.test.ts fails on one missing. */
 @layer base {
   h1,
   h2,
@@ -818,8 +819,29 @@ select optgroup {
     font-family: var(--font-heading), system-ui, sans-serif;
   }
 }
-.heading-jakarta {
-  --font-heading: var(--font-jakarta);
+.font-atkinson {
+  --font-sans: var(--font-atkinson);
+}
+.heading-atkinson {
+  --font-heading: var(--font-atkinson);
+}
+.font-dmsans {
+  --font-sans: var(--font-dmsans);
+}
+.heading-dmsans {
+  --font-heading: var(--font-dmsans);
+}
+.font-figtree {
+  --font-sans: var(--font-figtree);
+}
+.heading-figtree {
+  --font-heading: var(--font-figtree);
+}
+.font-plex {
+  --font-sans: var(--font-plex);
+}
+.heading-plex {
+  --font-heading: var(--font-plex);
 }
 .font-inter {
   --font-sans: var(--font-inter);
@@ -827,41 +849,11 @@ select optgroup {
 .heading-inter {
   --font-heading: var(--font-inter);
 }
-.font-poppins {
-  --font-sans: var(--font-poppins);
+.font-lexend {
+  --font-sans: var(--font-lexend);
 }
-.heading-poppins {
-  --font-heading: var(--font-poppins);
-}
-.font-nunito {
-  --font-sans: var(--font-nunito);
-}
-.heading-nunito {
-  --font-heading: var(--font-nunito);
-}
-.font-lora {
-  --font-sans: var(--font-lora);
-}
-.heading-lora {
-  --font-heading: var(--font-lora);
-}
-.font-jetbrains {
-  --font-sans: var(--font-jetbrains);
-}
-.heading-jetbrains {
-  --font-heading: var(--font-jetbrains);
-}
-.font-outfit {
-  --font-sans: var(--font-outfit);
-}
-.heading-outfit {
-  --font-heading: var(--font-outfit);
-}
-.font-grotesk {
-  --font-sans: var(--font-grotesk);
-}
-.heading-grotesk {
-  --font-heading: var(--font-grotesk);
+.heading-lexend {
+  --font-heading: var(--font-lexend);
 }
 .font-manrope {
   --font-sans: var(--font-manrope);
@@ -869,11 +861,80 @@ select optgroup {
 .heading-manrope {
   --font-heading: var(--font-manrope);
 }
+.font-outfit {
+  --font-sans: var(--font-outfit);
+}
+.heading-outfit {
+  --font-heading: var(--font-outfit);
+}
+.heading-jakarta {
+  --font-heading: var(--font-jakarta);
+}
+.font-poppins {
+  --font-sans: var(--font-poppins);
+}
+.heading-poppins {
+  --font-heading: var(--font-poppins);
+}
+.font-publicsans {
+  --font-sans: var(--font-publicsans);
+}
+.heading-publicsans {
+  --font-heading: var(--font-publicsans);
+}
 .font-rubik {
   --font-sans: var(--font-rubik);
 }
 .heading-rubik {
   --font-heading: var(--font-rubik);
+}
+.font-sourcesans {
+  --font-sans: var(--font-sourcesans);
+}
+.heading-sourcesans {
+  --font-heading: var(--font-sourcesans);
+}
+.font-grotesk {
+  --font-sans: var(--font-grotesk);
+}
+.heading-grotesk {
+  --font-heading: var(--font-grotesk);
+}
+.font-worksans {
+  --font-sans: var(--font-worksans);
+}
+.heading-worksans {
+  --font-heading: var(--font-worksans);
+}
+.font-crimson {
+  --font-sans: var(--font-crimson);
+}
+.heading-crimson {
+  --font-heading: var(--font-crimson);
+}
+.font-garamond {
+  --font-sans: var(--font-garamond);
+}
+.heading-garamond {
+  --font-heading: var(--font-garamond);
+}
+.font-fraunces {
+  --font-sans: var(--font-fraunces);
+}
+.heading-fraunces {
+  --font-heading: var(--font-fraunces);
+}
+.font-lora {
+  --font-sans: var(--font-lora);
+}
+.heading-lora {
+  --font-heading: var(--font-lora);
+}
+.font-merriweather {
+  --font-sans: var(--font-merriweather);
+}
+.heading-merriweather {
+  --font-heading: var(--font-merriweather);
 }
 .font-playfair {
   --font-sans: var(--font-playfair);
@@ -881,11 +942,95 @@ select optgroup {
 .heading-playfair {
   --font-heading: var(--font-playfair);
 }
+.font-sourceserif {
+  --font-sans: var(--font-sourceserif);
+}
+.heading-sourceserif {
+  --font-heading: var(--font-sourceserif);
+}
+.font-comfortaa {
+  --font-sans: var(--font-comfortaa);
+}
+.heading-comfortaa {
+  --font-heading: var(--font-comfortaa);
+}
+.font-fredoka {
+  --font-sans: var(--font-fredoka);
+}
+.heading-fredoka {
+  --font-heading: var(--font-fredoka);
+}
+.font-nunito {
+  --font-sans: var(--font-nunito);
+}
+.heading-nunito {
+  --font-heading: var(--font-nunito);
+}
 .font-quicksand {
   --font-sans: var(--font-quicksand);
 }
 .heading-quicksand {
   --font-heading: var(--font-quicksand);
+}
+.font-firacode {
+  --font-sans: var(--font-firacode);
+}
+.heading-firacode {
+  --font-heading: var(--font-firacode);
+}
+.font-plexmono {
+  --font-sans: var(--font-plexmono);
+}
+.heading-plexmono {
+  --font-heading: var(--font-plexmono);
+}
+.font-jetbrains {
+  --font-sans: var(--font-jetbrains);
+}
+.heading-jetbrains {
+  --font-heading: var(--font-jetbrains);
+}
+.font-sourcecode {
+  --font-sans: var(--font-sourcecode);
+}
+.heading-sourcecode {
+  --font-heading: var(--font-sourcecode);
+}
+.font-spacemono {
+  --font-sans: var(--font-spacemono);
+}
+.heading-spacemono {
+  --font-heading: var(--font-spacemono);
+}
+.font-bebas {
+  --font-sans: var(--font-bebas);
+}
+.heading-bebas {
+  --font-heading: var(--font-bebas);
+}
+.font-dmserif {
+  --font-sans: var(--font-dmserif);
+}
+.heading-dmserif {
+  --font-heading: var(--font-dmserif);
+}
+.font-orbitron {
+  --font-sans: var(--font-orbitron);
+}
+.heading-orbitron {
+  --font-heading: var(--font-orbitron);
+}
+.font-oswald {
+  --font-sans: var(--font-oswald);
+}
+.heading-oswald {
+  --font-heading: var(--font-oswald);
+}
+.font-righteous {
+  --font-sans: var(--font-righteous);
+}
+.heading-righteous {
+  --font-heading: var(--font-righteous);
 }
 
 @layer utilities {

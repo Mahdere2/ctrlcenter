@@ -51,7 +51,8 @@ function sync(group: HTMLElement, last: HTMLElement | null, active: Element | nu
 // way, the one whose middle is nearest across. A row is what starts within
 // half this item's height of the nearest, so a small item set a little
 // lower in a tile (an uploaded icon's Delete) is in its tile's row, not a
-// row of its own. Without a layout to read (a test's document), the
+// row of its own. From one that spans a row of others, the first of them.
+// Without a layout to read (a test's document), the
 // previous or next one.
 function vertical(items: HTMLElement[], from: HTMLElement, dir: 1 | -1): HTMLElement | undefined {
   const r = from.getBoundingClientRect();
@@ -61,7 +62,8 @@ function vertical(items: HTMLElement[], from: HTMLElement, dir: 1 | -1): HTMLEle
     .filter((el) => el !== from)
     .map((el) => {
       const b = el.getBoundingClientRect();
-      return { el, drawn: b.width > 0 || b.height > 0, down: (b.top - r.top) * dir, across: Math.abs(b.left + b.width / 2 - middle) };
+      const across = r.width > b.width * 1.5 ? Math.abs(b.left - r.left) : Math.abs(b.left + b.width / 2 - middle);
+      return { el, drawn: b.width > 0 || b.height > 0, down: (b.top - r.top) * dir, across };
     })
     // Drawn, and not in this row or the other way.
     .filter((c) => c.drawn && c.down >= r.height / 2);

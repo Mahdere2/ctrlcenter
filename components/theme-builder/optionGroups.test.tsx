@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 import { BASE_THEMES, BUNDLED_BACKGROUNDS, DESIGNS, THEME_PACKS } from "@/lib/theme";
-import { FONTS } from "@/lib/fonts";
+import { FONTS, FONT_ROWS } from "@/lib/fonts";
 import { THEMES_KEY } from "@/lib/prefs";
 import { useThemeDraft, type ThemeDraft } from "./useThemeDraft";
 import { SCENE_ROWS } from "./sceneFamilies";
@@ -84,13 +84,18 @@ describe("the theme builder's option grids are named groups (#350)", () => {
     expect(within(group).getByRole("button", { name: /^Glass/ })).toBeTruthy();
   });
 
-  it("names the body font tiles by their intro and the heading font tiles by their heading", () => {
+  // #823: one picker for the text and the headings, its tiles in a group
+  // for each kind of face inside the one that names what they set.
+  it("names the font tiles by what they set, and each kind of face by its name", async () => {
+    const user = userEvent.setup();
     renderTab((d) => <FontTab d={d} />);
-    const body = screen.getByRole("group", { name: "The interface typeface of your dark theme." });
-    expect(tiles(body)).toHaveLength(FONTS.length);
-    const headings = screen.getByRole("group", { name: "Headings" });
+    const text = screen.getByRole("group", { name: "Fonts for the text" });
+    expect(tiles(text)).toHaveLength(FONTS.length);
+    for (const row of FONT_ROWS) expect(tiles(within(text).getByRole("group", { name: row.name }))).toHaveLength(row.fonts.length);
+    await user.click(within(screen.getByRole("group", { name: "Which font to set" })).getByRole("button", { name: /^Headings/ }));
+    const headings = screen.getByRole("group", { name: "Fonts for the headings" });
     expect(tiles(headings)).toHaveLength(FONTS.length + 1);
-    expect(within(headings).getByRole("button", { name: "Body font" })).toBeTruthy();
+    expect(within(headings).getByRole("button", { name: /^Same as the text/ })).toBeTruthy();
   });
 
   it("names the palette tiles by their heading", () => {
