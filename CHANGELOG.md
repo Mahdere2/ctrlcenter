@@ -32,6 +32,7 @@ here.
 
 ### Fixed
 
+- **Edit is there whatever the site's look** (#1285): with a look the admin made themselves, My account's Look tab had no Edit button until you picked another theme.
 - **A board left open keeps its cards current**: the weather, the calendar, a feed, the server's figures and API cards are drawn again every minute or so, not only when an integration tile is on it (#1203).
 - **Undoing a spacing or scale change in the board editor sticks**: undoing it, or Revert, used to come back after a reload (#1204).
 - **An empty Favorites no longer hides in the board editor**: with nothing pinned it's listed under Not on the live page, saying why, rather than sitting on the grid as an unseen Tab stop (#1205).

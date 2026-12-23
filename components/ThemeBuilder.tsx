@@ -8,7 +8,7 @@ import { DESIGN_NAMES } from "./theme-builder/constants";
 import { useThemeDraft, type ThemeDraft } from "./theme-builder/useThemeDraft";
 import { OptionCard, OptionGrid } from "./theme-builder/OptionCard";
 import { ThemeTile } from "./theme-builder/ThemeTile";
-import ThemeEditor, { ModeSwitch } from "./theme-builder/ThemeEditor";
+import ThemeEditor, { ModeSwitch, lookName } from "./theme-builder/ThemeEditor";
 import type { Mode } from "./prefs/themeApply";
 
 // Your themes (#639), in the admin's Themes pattern (#587): the site's themes
@@ -43,7 +43,7 @@ function ForMode({ hydrated, mode, render }: { hydrated: boolean; mode: Mode; re
 // Which theme a mode is wearing, your own look, or the site's where that's
 // none of its themes.
 function wornName(d: ThemeDraft, packs: ThemePack[], mode: Mode): string {
-  return d.wornTheme(packs, mode) ?? (d.chosenFor(mode) ? "your own look" : "the site's look");
+  return d.wornTheme(packs, mode) ?? lookName(d, mode);
 }
 
 export default function ThemeBuilder({
@@ -91,13 +91,14 @@ export default function ThemeBuilder({
   const line = `Dark: ${wornName(d, packs, "dark")} · Light: ${wornName(d, packs, "light")}.`;
   // What Edit is for: the theme whose editor is open, else the tile the
   // look being edited is wearing, else, colors of your own that no tile
-  // holds, that look itself (#760), to save as a theme.
+  // holds, that look itself (#760), to save as a theme. The site's look is
+  // one too where the admin made it, so nobody's left without Edit (#1285).
   const nameOf = (o: Open) =>
     o.kind === "pack"
       ? packs.find((p) => packKey(p) === o.key)?.name
       : o.kind === "saved"
         ? customThemes.find((t) => t.id === o.id)?.name
-        : "your own look";
+        : lookName(d, editMode);
   const wornPack = packs.find((p) => d.packActive(p, editMode));
   const wornSaved = wornPack ? undefined : customThemes.find((t) => d.savedActive(t, editMode));
   // A look of your own that no theme holds: once replaced it can't be
@@ -111,8 +112,8 @@ export default function ThemeBuilder({
         ? { open: { kind: "pack", key: packKey(wornPack) }, name: wornPack.name }
         : wornSaved
           ? { open: { kind: "saved", id: wornSaved.id }, name: wornSaved.name }
-          : ownLook
-            ? { open: { kind: "own" }, name: "your own look" }
+          : d.hydrated
+            ? { open: { kind: "own" }, name: lookName(d, editMode) }
             : null;
 
   const editorFor = (o: Open) => {

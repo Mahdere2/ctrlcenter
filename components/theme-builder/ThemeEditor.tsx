@@ -70,6 +70,10 @@ export function ModeSwitch({ d, label, hint }: { d: ThemeDraft; label: string; h
   );
 }
 
+// What to call a look that no theme holds: yours, or the site's while you
+// haven't chosen one.
+export const lookName = (d: ThemeDraft, mode: ThemeDraft["editMode"]) => (d.chosenFor(mode) ? "your own look" : "the site's look");
+
 export default function ThemeEditor({
   id,
   d,
@@ -89,14 +93,14 @@ export default function ThemeEditor({
   onSaved: (name: string) => void;
 }) {
   // Neither: the look on screen, colors of your own that no theme holds
-  // (#760), to be saved as a theme.
+  // (#760), to be saved as a theme, or the site's look before you change it.
   const own = !pack && !theme;
   const [tab, setTab] = useState<EditTab>("colors");
   // Cut as a saved theme's name is, between words (#1032).
   const [saveName, setSaveName] = useState(() => (pack ? themeName(`My ${pack.name}`) : own ? "My look" : ""));
   const [renaming, setRenaming] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const name = theme?.name ?? pack?.name ?? "your own look";
+  const name = theme?.name ?? pack?.name ?? lookName(d, d.editMode);
   // Whether the look on screen is still the theme as it is.
   const same = theme ? d.savedActive(theme) : pack ? d.packActive(pack, d.editMode) : true;
 
@@ -172,7 +176,7 @@ export default function ThemeEditor({
             <h3 className="truncate text-base font-bold">Editing {name}</h3>
           )}
           <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-60" role="status">
-            {own ? "Not saved as a theme yet" : same ? (theme ? "As you saved it" : "As the site has it") : theme ? "Changed, not saved yet" : "Changed"}
+            {own ? (d.chosenFor(d.editMode) ? "Not saved as a theme yet" : "As the site has it") : same ? (theme ? "As you saved it" : "As the site has it") : theme ? "Changed, not saved yet" : "Changed"}
             {!same && (
               <button type="button" onClick={revert} className="underline underline-offset-2 hover:text-ink-90">
                 Undo the changes
