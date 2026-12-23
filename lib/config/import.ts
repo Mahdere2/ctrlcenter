@@ -165,7 +165,7 @@ function layOutByGroup(config: Config, groupNames: string[]): LayoutResult {
     groups = [...new Set([...imported, ...config.groups.map((g) => g.id)])].filter((g) => used.has(g));
     at = i;
     replace = 1;
-    like = { span: row.span, cards: row.cards, height: row.height, space: row.space };
+    like = { span: row.span, cards: row.cards, height: row.height, space: row.space, area: row.area };
     privacy = (byId.get(row.widget) as { filter: { private: "any" | "hide" | "only" } }).filter.private;
   } else groups = imported;
   groups = groups.filter((g) => g && !own.has(g));

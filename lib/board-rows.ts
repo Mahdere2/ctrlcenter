@@ -1,5 +1,6 @@
 import type { LayoutWidget } from "./layout";
-import type { Config } from "./schema";
+import { appMatches, statusMatches } from "./groups";
+import { monitoredApps, type AppItem, type BookmarkItem, type Config } from "./schema";
 import { NO_MEDIA_CARDS, isMediaCard, mediaCardShownTo, type MediaCardAudiences } from "./media-access";
 import { tileShownTo, type Who } from "./visibility";
 
@@ -27,6 +28,17 @@ export function rowsFor(
       .map((w) => w.id)
   );
   return resolved.filter((w) => !w.hidden && !withheld.has(w.id));
+}
+
+// Whether a card of what this viewer may see has any of it: a group whose apps
+// are all private has none for a visitor, whose page then leaves the card out.
+// `apps` and `bookmarks` are the lists already filtered for them. Any other
+// card counts as having something.
+export function hasSomeOf(w: Config["widgets"][number], apps: readonly AppItem[], bookmarks: readonly Pick<BookmarkItem, "group">[]): boolean {
+  if (w.type === "apps") return apps.some((a) => appMatches(a, w.filter));
+  if (w.type === "status") return monitoredApps([...apps]).some((a) => statusMatches(a, w.filter));
+  if (w.type === "bookmarks") return bookmarks.some((b) => !w.filter.group || b.group === w.filter.group);
+  return true;
 }
 
 // A card set for someone other than this viewer, whatever else they see:

@@ -14,7 +14,7 @@ type Row = Board["layout"]["sections"][number];
 // The board's widgets: the ones it shows, in the order the page lays them
 // out; then the ones placed but hidden; then the ones it has never placed.
 export function boardRows(board: Board, widgets: readonly WidgetInstance[]): LayoutWidget[] {
-  const all = resolveLayout(board.layout.sections, widgets);
+  const all = resolveLayout(board.layout.sections, widgets, board.layout.areas);
   return [...all.filter((w) => !w.hidden), ...all.filter((w) => w.hidden)];
 }
 
@@ -32,18 +32,32 @@ export function withSpan(rows: Row[], id: string, type: WidgetType, span: number
     : [...rows, { widget: id, span, hidden: true }];
 }
 
+// Where a shown widget goes when it's moved to `to` among the shown ones. A
+// section (#829) stays whole: a widget in one stays within it, and any other
+// goes to the far side of one it would land in. What a section holds is set
+// on the board.
+export function landing(shown: readonly { area?: string }[], from: number, to: number): number {
+  const firstOf = (area: string) => shown.findIndex((w) => w.area === area);
+  const lastOf = (area: string) => shown.findLastIndex((w) => w.area === area);
+  const { area } = shown[from];
+  if (area) return Math.max(firstOf(area), Math.min(to, lastOf(area)));
+  const over = shown[to]?.area;
+  if (!over) return to;
+  return to > from ? lastOf(over) : firstOf(over);
+}
+
 // Move a shown widget among the shown ones: `to` is its new place in page
 // order. Hidden rows keep their places after them.
-export function withPlace(rows: Row[], shownIds: readonly string[], id: string, to: number): Row[] {
-  const from = shownIds.indexOf(id);
-  if (from < 0 || to < 0 || to >= shownIds.length || from === to) return rows;
-  const order = [...shownIds];
+export function withPlace(rows: Row[], shown: readonly { id: string; area?: string }[], id: string, wanted: number): Row[] {
+  const order = shown.map((w) => w.id);
+  const from = order.indexOf(id);
+  if (from < 0 || wanted < 0 || wanted >= order.length) return rows;
+  const to = landing(shown, from, wanted);
+  if (from === to) return rows;
   order.splice(from, 1);
   order.splice(to, 0, id);
   const byId = new Map(rows.map((r) => [r.widget, r]));
-  const shown = order.map((w) => byId.get(w)).filter((r): r is Row => !!r);
-  const rest = rows.filter((r) => !order.includes(r.widget));
-  return [...shown, ...rest];
+  return [...order.flatMap((w) => byId.get(w) ?? []), ...rows.filter((r) => !order.includes(r.widget))];
 }
 
 // The widths offered, as the board's own editor has them.
@@ -100,13 +114,13 @@ export function statusShows(w: WidgetInstance | undefined, groups: readonly { id
 
 // One line for a widget's row: what kind it is (when its name doesn't already
 // say), what's in it (`has`), who it's for when that's more than admins, and how it sits on the
-// board, phones too when they leave it out (#828). One the board doesn't show
+// board: phones too when they leave it out (#828), and its section (#829). One the board doesn't show
 // says where it is shown instead, or what it is.
-export function rowLine(w: LayoutWidget, label: string, elsewhere: readonly string[] = [], visibility?: keyof typeof FOR, has: string | null = null, offPhones = false): string {
+export function rowLine(w: LayoutWidget, label: string, elsewhere: readonly string[] = [], visibility?: keyof typeof FOR, has: string | null = null, offPhones = false, section?: string): string {
   const kind = label === typeLabel(w.type) ? null : typeLabel(w.type);
   const who = visibility ? FOR[visibility] : null;
   const parts = w.hidden
     ? [kind, has, who, elsewhere.length > 0 ? `on ${elsewhere.join(", ")}` : (defOf(w.type)?.blurb ?? "not on this board")]
-    : [kind, has, who, `${widthLabel(w.span).toLowerCase()} width`, offPhones ? "not on phones" : null, elsewhere.length > 0 ? `also on ${elsewhere.join(", ")}` : null];
+    : [kind, has, who, `${widthLabel(w.span).toLowerCase()} width`, section ? `in ${section}` : null, offPhones ? "not on phones" : null, elsewhere.length > 0 ? `also on ${elsewhere.join(", ")}` : null];
   return sentence(parts.filter(Boolean).join(" · "));
 }

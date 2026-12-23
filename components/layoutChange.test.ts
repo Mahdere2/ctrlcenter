@@ -43,6 +43,27 @@ describe("describeChange", () => {
     // A whole arrangement, back by undoing its reset.
     expect(describeChange(on(), on([{ widget: "news" }, { widget: "clock", hidden: true }]), name)).toBe("phones have their own arrangement again");
   });
+  it("names a section, and its cards in and out of it (#829)", () => {
+    const areas = [{ id: "s", title: "Films" }];
+    const none = at([w("a"), w("b"), w("c"), w("d")]);
+    const some = at([w("a"), w("b", { area: "s" }), w("c", { area: "s" }), w("d")], { areas });
+    expect(describeChange(none, some, name)).toBe("Films is a section again");
+    expect(describeChange(some, none, name)).toBe("Films is no longer a section");
+    // Two of them, back with the rest of what Reset had changed.
+    const two = at([w("a", { area: "t" }), w("b", { area: "s", height: 300 }), w("c", { area: "s" }), w("d")], { areas: [...areas, { id: "t", title: "News" }] });
+    expect(describeChange(none, two, name)).toBe("Films and News are sections again, and more changed with it");
+    expect(describeChange(some, { ...some, areas: [{ id: "s", title: "Cinema" }] }, name)).toBe("section named Cinema");
+    expect(describeChange(some, { ...some, areas: [{ ...areas[0], collapsed: true }] }, name)).toBe("Films starts closed");
+    expect(describeChange(some, at([w("a"), w("b", { area: "s" }), w("c"), w("d")], { areas }), name)).toBe("C out of Films");
+    expect(describeChange(some, at([w("b", { area: "s" }), w("c", { area: "s" }), w("a", { area: "s" }), w("d", { area: "s" })], { areas }), name)).toBe("2 cards in Films");
+    // Its place among what's beside it, and a card's within it.
+    expect(describeChange(some, at([w("a"), w("c", { area: "s" }), w("b", { area: "s" }), w("d")], { areas }), name)).toBe("C and B swapped");
+    expect(describeChange(some, at([w("b", { area: "s" }), w("c", { area: "s" }), w("a"), w("d")], { areas }), name)).toBe("Films and A swapped");
+    expect(describeChange(some, at([w("a"), w("d"), w("b", { area: "s" }), w("c", { area: "s" })], { areas }), name)).toBe("D and Films swapped");
+    const five = at([w("b", { area: "s" }), w("c", { area: "s" }), w("a"), w("d")], { areas });
+    expect(describeChange(five, at([w("a"), w("d"), w("b", { area: "s" }), w("c", { area: "s" })], { areas }), name)).toBe("Films at position 3 of 3");
+    expect(describeChange(five, at([w("d"), w("b", { area: "s" }), w("c", { area: "s" }), w("a")], { areas }), name)).toBe("D at position 1 of 3");
+  });
   it("names a spacing or a scale, and says plainly what it can't name", () => {
     expect(describeChange(base, at(base.sections, { gap: 36 }), name)).toBe("card gap 36px");
     expect(describeChange(base, at(base.sections, { topGap: 48 }), name)).toBe("top gap 48px");

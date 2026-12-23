@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { packGrid, prepackScript } from "./packGrid";
+import { gridCells, packGrid, prepackScript } from "./packGrid";
 
 // A grid of cells whose measured heights are given (jsdom lays nothing out).
 function gridOf(heights: number[], space: Record<number, Record<string, string>> = {}) {
@@ -40,13 +40,66 @@ describe("packGrid", () => {
   });
 });
 
+// A section's cell (#829): a title over a grid of its own.
+function sectionOf(heights: number[], { open = true, title = 60 } = {}) {
+  const cell = document.createElement("div");
+  cell.dataset.open = String(open);
+  cell.dataset.fold = "home/s";
+  cell.innerHTML = `<h2><button aria-expanded="${open}"></button></h2>`;
+  const inner = gridOf(heights);
+  inner.dataset.areaGrid = "";
+  cell.append(inner);
+  // As tall as its rows come to, as a browser has it.
+  const rows = () => (Array.from(inner.children) as HTMLElement[]).reduce((sum, c) => sum + 4 * Number(c.style.gridRowEnd.replace("span ", "")), 0);
+  cell.getBoundingClientRect = () => ({ height: title + (cell.dataset.open === "true" ? rows() : 0) }) as DOMRect;
+  return { cell, inner };
+}
+
+describe("a section's cards (#829)", () => {
+  it("are laid out before the section is measured", () => {
+    const grid = gridOf([100]);
+    const { cell, inner } = sectionOf([100, 40]);
+    grid.append(cell);
+    packGrid(grid, 32, true);
+    expect((inner.children[0] as HTMLElement).style.gridRowEnd).toBe("span 33");
+    // The gap under its last row is the section's own.
+    expect(inner.style.marginBottom).toBe("-32px");
+    expect(grid.style.marginBottom).toBe("");
+    // 60 + 4 * (33 + 18), as measured here, and the gap.
+    expect(cell.style.gridRowEnd).toBe(`span ${(60 + 4 * 51 + 32) / 4}`);
+    expect(gridCells(grid)).toEqual([...grid.children, ...inner.children]);
+  });
+
+  it("pull nothing up in one column, or with none to show", () => {
+    const grid = gridOf([]);
+    const { cell, inner } = sectionOf([100]);
+    grid.append(cell);
+    packGrid(grid, 32, true);
+    packGrid(grid, 32, false);
+    expect(inner.style.marginBottom).toBe("");
+    const none = sectionOf([0]);
+    grid.append(none.cell);
+    packGrid(grid, 32, true);
+    expect([inner.style.marginBottom, none.inner.style.marginBottom]).toEqual(["-32px", ""]);
+  });
+
+  it("wait while it's folded", () => {
+    const grid = gridOf([]);
+    const { cell, inner } = sectionOf([100], { open: false });
+    grid.append(cell);
+    packGrid(grid, 32, true);
+    expect((inner.children[0] as HTMLElement).style.gridRowEnd).toBe("");
+    expect(cell.style.gridRowEnd).toBe("span 23");
+  });
+});
+
 describe("the grid's first layout, as an inline script (#957)", () => {
-  const run = (grid: HTMLElement, gap: number) => {
+  const run = (grid: HTMLElement, gap: number, foldKey?: string) => {
     const script = document.createElement("script");
     grid.after(script);
     Object.defineProperty(document, "currentScript", { value: script, configurable: true });
     try {
-      new Function(prepackScript(gap))();
+      new Function(prepackScript(gap, foldKey))();
     } finally {
       Object.defineProperty(document, "currentScript", { value: null, configurable: true });
     }
@@ -69,6 +122,28 @@ describe("the grid's first layout, as an inline script (#957)", () => {
     expect((grid.children[0] as HTMLElement).style.gridRowEnd).toBe("span 33");
     expect(observed).toHaveLength(3);
     expect((grid as unknown as { __prepack?: unknown }).__prepack).toBeDefined();
+  });
+
+  it("has the sections as this device left them, on any screen (#829)", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const grid = gridOf([]);
+    const { cell } = sectionOf([100], { open: false });
+    grid.append(cell);
+    const state = () => [cell.dataset.open, cell.querySelector("button")!.getAttribute("aria-expanded")];
+    for (const [kept, now] of [
+      [null, "false"],
+      ['{"home/s":true}', "true"],
+      ['{"home/s":false}', "false"],
+      ['{"home/s":"yes","other/s":true}', "false"],
+      ["not json", "false"],
+      ["null", "false"],
+    ] as const) {
+      if (kept === null) localStorage.removeItem("folds");
+      else localStorage.setItem("folds", kept);
+      run(grid, 32, "folds");
+      expect(state()).toEqual([now, now]);
+    }
+    localStorage.clear();
   });
 
   it("does nothing on a small screen, where the hook's first pass is the same as none", () => {

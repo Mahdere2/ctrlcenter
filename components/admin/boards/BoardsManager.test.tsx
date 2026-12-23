@@ -42,7 +42,7 @@ const config = configSchema.parse({
   ],
 });
 
-function mount(edit?: string, board?: string) {
+function mount(edit?: string, board?: string, boards = config.boards) {
   return render(
     <AdminShell
       initial={{
@@ -50,7 +50,7 @@ function mount(edit?: string, board?: string) {
         bookmarks: [],
         settings: config.settings,
         widgets: config.widgets,
-        boards: config.boards,
+        boards,
         groups: [],
         integrations: [],
         themes: [],
@@ -105,6 +105,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Boards & widgets: one board at a time (#588)", () => {
+  it("draws a section on rows of its own, as the board does (#829)", () => {
+    const [home, ...rest] = config.boards;
+    const sections = home.layout.sections.map((row) => (row.widget === "favorites" ? { ...row, span: 8, area: "s" } : { ...row, span: 8 }));
+    mount(undefined, undefined, [{ ...home, layout: { sections, areas: [{ id: "s", title: "Yours" }] } }, ...rest]);
+    expect(blocks().map((id) => document.querySelector<HTMLElement>(`[data-block="${id}"]`)!.style.gridColumn)).toEqual(["span 8 / span 8", "1 / span 8", "1 / span 8", "span 8 / span 8"]);
+    // Under its title, once.
+    const titles = [...document.querySelectorAll("[data-block-area]")];
+    expect(titles.map((t) => t.textContent)).toEqual(["Yours"]);
+    expect(titles[0].nextElementSibling?.getAttribute("data-block")).toBe("favorites");
+  });
+
   it("lists the board's widgets in page order, then the ones it doesn't show", () => {
     mount();
     expect(screen.getAllByRole("tab").map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([

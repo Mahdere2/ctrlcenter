@@ -244,3 +244,87 @@ describe("a drag on a board with a section", () => {
     expect(drag("s", 10, { wide: true })).toEqual(["s", 1, 0]);
   });
 });
+
+// #829: a board with a section between two cards, in one column: a, then the
+// section with b and c, then d.
+describe("a drag on a board with a section", () => {
+  const box = (el: HTMLElement, y: number, h: number, id?: string) => {
+    el.getBoundingClientRect = () => ({ left: 0, top: y, right: 400, bottom: y + h, width: 400, height: h, x: 0, y, toJSON() {} }) as DOMRect;
+    if (id) el.setAttribute("data-widget-id", id);
+    return el;
+  };
+  const drag = (id: string, to: number, { keepArea = false, alone = false, wide = false, tray = false } = {}) => {
+    window.matchMedia = ((query: string) => ({ matches: wide, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    const div = () => document.createElement("div");
+    const grid = box(div(), 0, 600);
+    // On a wide screen the board is wider than a card.
+    if (wide) grid.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1200, bottom: 600, width: 1200, height: 600, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    const cards: Record<string, HTMLElement> = { a: box(div(), 0, 90, "a"), b: box(div(), 160, 90, "b"), c: box(div(), 260, 90, "c"), d: box(div(), 400, 90, "d") };
+    const frame = box(div(), 100, 270);
+    frame.setAttribute("data-area-id", "s");
+    const inner = box(div(), 160, alone ? 90 : 190);
+    inner.setAttribute("data-area-grid", "");
+    inner.append(cards.b, ...(alone ? [] : [cards.c]));
+    frame.append(inner);
+    grid.append(cards.a, frame, cards.d);
+    document.body.append(grid);
+    const moved: unknown[] = [];
+    const { result } = renderHook(() =>
+      usePointerReorder({ enabled: true, gridRef: { current: grid }, areaAttr: "data-area-id", keepArea, onMove: (...args) => moved.push(args), onMoveArea: (...args) => moved.push(args), onPlace: (...args) => moved.push(args) })
+    );
+    const el = id === "s" ? frame : cards[id];
+    const y = el.getBoundingClientRect().top + 10;
+    const press = { button: 0, pointerId: 1, pointerType: "mouse", clientX: 10, clientY: y, target: el, currentTarget: el } as unknown as React.PointerEvent<HTMLElement>;
+    const home = id === "b" || id === "c" ? "s" : null;
+    act(() => result.current.begin(press, id, tray ? null : id === "s" ? 1 : ["a", "b", "c", "d"].indexOf(id), el, id === "s" ? { kind: "area" } : { home }));
+    const go = (type: string) => act(() => void window.dispatchEvent(Object.assign(new MouseEvent(type, { clientX: 10, clientY: to }), { pointerId: 1 })));
+    go("pointermove");
+    go("pointermove");
+    go("pointerup");
+    grid.remove();
+    return moved[0] ?? null;
+  };
+
+  it("takes a card into the section it's held over, at that place", () => {
+    expect(drag("a", 170)).toEqual(["a", 0, 0, "s"]);
+    expect(drag("a", 345)).toEqual(["a", 0, 2, "s"]);
+    expect(drag("d", 260)).toEqual(["d", 3, 2, "s"]);
+  });
+
+  it("goes before or after it by its title and its foot", () => {
+    expect(drag("d", 110)).toEqual(["d", 3, 1, null]);
+    expect(drag("a", 366)).toEqual(["a", 0, 2, null]);
+  });
+
+  it("takes a card out of it, and moves one within it", () => {
+    expect(drag("b", 480)).toEqual(["b", 1, 3, null]);
+    expect(drag("b", 20)).toEqual(["b", 1, 0, null]);
+    expect(drag("b", 340)).toEqual(["b", 1, 2, "s"]);
+    // Just past its edge is still in it, for one that's from it.
+    expect(drag("c", 145)).toEqual(["c", 2, 1, "s"]);
+    // Its only card too.
+    expect(drag("b", 480, { alone: true })).toEqual(["b", 1, 2, null]);
+  });
+
+  it("keeps a card where it's from when it's told to", () => {
+    expect(drag("b", 480, { keepArea: true })).toEqual(["b", 1, 2, "s"]);
+    expect(drag("a", 300, { keepArea: true })).toEqual(["a", 0, 2, null]);
+  });
+
+  // The phone's view: b, all of a section the phone left out, comes from the
+  // tray, and the preview gives the section its place.
+  it("takes a card's own section along with it from the tray", () => {
+    expect(drag("b", 20, { keepArea: true, alone: true, tray: true })).toEqual(["b", 0, null]);
+    expect(drag("b", 480, { keepArea: true, alone: true, tray: true })).toEqual(["b", 2, null]);
+    expect(drag("b", 110, { keepArea: true, alone: true, tray: true })).toEqual(["b", 1, null]);
+  });
+
+  it("moves the section as one, never into another", () => {
+    expect(drag("s", 480)).toEqual(["s", 1, 2]);
+    expect(drag("s", 10)).toEqual(["s", 1, 0]);
+    expect(drag("s", 200)).toBeNull();
+    // On a wide screen, over or under a card rather than beside it.
+    expect(drag("s", 480, { wide: true })).toEqual(["s", 1, 2]);
+    expect(drag("s", 10, { wide: true })).toEqual(["s", 1, 0]);
+  });
+});

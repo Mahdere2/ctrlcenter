@@ -45,6 +45,15 @@ describe("the sample home lab (#848)", () => {
     expect(phone.filter((w) => w.hidden).map((w) => w.id)).toEqual(["bookmarks"]);
   });
 
+  it("has a section open and one that starts closed (#829)", () => {
+    const { layout } = config.boards.find((b) => b.id === "everything")!;
+    const cards = resolveLayout(layout.sections, config.widgets, layout.areas);
+    expect(layout.areas?.map((a) => [a.title, !!a.collapsed, cards.filter((w) => w.area === a.id && !w.hidden).length])).toEqual([
+      ["Media", false, 5],
+      ["The days ahead", true, 2],
+    ]);
+  });
+
   it("has a home board with a calendar and the news, and a wall tablet's board", () => {
     expect(shownOn("home")).toEqual(expect.arrayContaining(["calendar", "feed"]));
     expect(shownOn("kitchen")).toEqual(expect.arrayContaining(["calendar", "feed", "favorites"]));

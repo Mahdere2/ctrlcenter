@@ -2,6 +2,7 @@
 
 import Icon from "../Icon";
 import { useCustomize } from "../Customize";
+import { useInSection } from "../SectionTitle";
 import type { AppItem } from "@/lib/schema";
 
 // Favorites on a phone (#642): first on the board, four across as icons,
@@ -9,10 +10,11 @@ import type { AppItem } from "@/lib/schema";
 // There even before anything is pinned, since that is where pinning starts.
 export default function PhoneFavorites({ apps, showTitle }: { apps: AppItem[]; showTitle: boolean }) {
   const { locked } = useCustomize();
+  const Heading = useInSection() ? "h3" : "h2";
   return (
     <div className="off-phone:hidden">
       <div className="on-page mb-1 flex min-h-11 items-center justify-between gap-3">
-        {showTitle ? <h2 className="text-xs font-bold tracking-[0.16em] text-ink-70 section-label">Favorites</h2> : <span />}
+        {showTitle ? <Heading className="text-xs font-bold tracking-[0.16em] text-ink-70 section-label">Favorites</Heading> : <span />}
         <CustomizeToggle />
       </div>
       {apps.length === 0 ? (

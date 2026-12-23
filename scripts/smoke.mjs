@@ -125,6 +125,8 @@ const UNIT_SECONDS = {
   "public-dark": 15,
   "setup-upgrade": 7,
   reading: 30,
+  // An estimate too.
+  sections: 40,
 };
 
 if (!fs.existsSync(path.join(STANDALONE, "server.js"))) {
@@ -301,6 +303,7 @@ function chromiumUnits(run) {
     ["calendar", () => calendarPhase(run)],
     ["status", () => statusPhase(run)],
     ["reading", () => readingPhase(run)],
+    ["sections", () => sectionsPhase(run)],
     ["setup-upgrade", async () => {
       await setupPhase(run);
       await upgradePhase(run);
@@ -2214,6 +2217,146 @@ async function readingPhase(run) {
   } finally {
     for (const id of ["reading-lab", "reading-late"]) await api("delete", `/api/widgets/${id}`).catch(() => {});
     await api("put", "/api/boards", { remove: ["reading-lab"] }).catch(() => {});
+    await admin.close();
+  }
+}
+
+// A board's sections (#829), made by the editor's own controls: two cards put
+// under a title, and a third dragged in. A visitor then gets the section
+// closed, as it's set to start, opens it, and has it open from the first
+// paint after a reload, with no card over another.
+async function sectionsPhase(run) {
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await signIn(admin);
+  const api = (method, path, data) => admin.request[method](`${base}${path}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
+  const say = (what) => failures.push(`sections: ${what}`);
+  const ids = ["sec-a", "sec-b", "sec-c", "sec-d", "sec-e"];
+  const saved = async (p) => {
+    await p.waitForTimeout(1_500);
+    await p.getByText("Saved").first().waitFor({ timeout: 10_000 });
+  };
+  const stored = async () => (await (await api("get", "/api/config")).json()).boards.find((b) => b.id === "smoke-sections").layout;
+  try {
+    for (const [i, id] of ids.entries()) {
+      const made = await api("put", `/api/widgets/${id}`, { id, type: "notes", title: `Card ${id.at(-1).toUpperCase()}`, content: Array.from({ length: 1 + ((i * 2) % 5) }, (_, n) => `Line ${n + 1} of it.`).join("\n\n") });
+      if (!made.ok()) throw new Error(`adding ${id} failed: HTTP ${made.status()}`);
+    }
+    const board = await api("put", "/api/boards", { upsert: [{ id: "smoke-sections", name: "In sections", visibility: "public" }] });
+    if (!board.ok()) throw new Error(`adding the board failed: HTTP ${board.status()}`);
+    const rows = await api("put", "/api/boards/smoke-sections/layout", {
+      // The last is a card only an admin sees, alone in a section.
+      sections: [...ids.map((widget) => ({ widget, span: 8 })), { widget: "hall-private", span: 8, area: "own" }],
+      areas: [{ id: "own", title: "Only for admins" }],
+    });
+    if (!rows.ok()) throw new Error(`placing its cards failed: HTTP ${rows.status()}`);
+
+    const page = await admin.newPage();
+    await page.goto(`${base}/b/smoke-sections?edit=1`);
+    const card = (id) => page.locator(`main .grid > [data-widget-id="${id}"]`);
+    await card("sec-b").click();
+    await card("sec-c").click({ modifiers: ["Shift"] });
+    await page.getByRole("toolbar", { name: /controls$/ }).locator("summary", { hasText: "Section" }).click();
+    await page.getByRole("button", { name: "New section" }).click();
+    // Its title takes the keyboard, ready to be typed over.
+    await page.waitForFunction(() => document.activeElement?.tagName === "INPUT", null, { timeout: 5_000 });
+    await page.keyboard.type("Films");
+    await page.keyboard.press("Enter");
+    const frame = page.getByRole("group", { name: "Films, section" });
+    await frame.waitFor({ timeout: 5_000 });
+    // The fourth card, by a mouse, to the end of the section's row, past its
+    // second. The page has settled where the new title was brought into sight.
+    await page.waitForTimeout(700);
+    const from = await card("sec-d").boundingBox();
+    const to = await card("sec-c").boundingBox();
+    const row = await frame.boundingBox();
+    await page.mouse.move(from.x + 40, from.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + 10, { steps: 4 });
+    await page.mouse.move(row.x + row.width - 20, to.y + 30, { steps: 15 });
+    await page.waitForTimeout(300);
+    if ((await frame.locator('[data-widget-id="sec-d"]').count()) !== 1) say("a card held over a section isn't shown in it");
+    await page.mouse.up();
+    await frame.getByRole("button", { name: "Starts closed" }).first().click();
+    await saved(page);
+    const layout = await stored();
+    const films = layout.areas?.find((a) => a.title === "Films");
+    const inIt = layout.sections.filter((r) => films && r.area === films.id).map((r) => r.widget);
+    if (inIt.join() !== "sec-b,sec-c,sec-d" || layout.areas.length !== 2 || !films.collapsed)
+      throw new Error(`stored as ${JSON.stringify({ areas: layout.areas, sections: layout.sections.filter((r) => !r.hidden) })}`);
+    await page.close();
+    // The title of a section with nothing for them says what they can't see.
+    const guest = await browser.newContext();
+    if ((await (await guest.request.get(`${base}/b/smoke-sections`)).text()).includes("Only for admins")) say("a visitor's page has the title of a section with no card for them");
+    await guest.close();
+
+    for (const scheme of ["light", "dark"]) {
+      const theirs = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      const button = (p) => p.getByRole("button", { name: /^Films/ });
+      await run(theirs, "/b/smoke-sections", `sections-closed-${scheme}`, async (p) => {
+        if ((await button(p).getAttribute("aria-expanded")) !== "false") say("a section that starts closed is open");
+        if (await p.getByText("Card B").isVisible()) say("a closed section's cards show");
+      });
+      await run(theirs, "/b/smoke-sections", `sections-open-${scheme}`, async (p) => {
+        await button(p).click();
+        await p.getByText("Card B").waitFor({ timeout: 5_000 });
+        await p.waitForTimeout(300);
+        const over = await p.evaluate(() => {
+          const boxes = (grid) => [...grid.children].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+          const clash = (list) => list.some((a, i) => list.slice(i + 1).some((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
+          const inner = document.querySelector("[data-area-grid]");
+          return [clash(boxes(document.querySelector("main .grid"))), clash(boxes(inner)), boxes(inner).length];
+        });
+        if (over[0] || over[1] || over[2] !== 3) say(`its cards aren't clear of each other, or aren't three: ${over}`);
+      });
+      if (scheme === "light") {
+        // With none of the page's own scripts: what's painted first.
+        const p = await theirs.newPage();
+        await p.route(/\/_next\/static\/.*\.js/, (route) => route.abort());
+        await p.goto(`${base}/b/smoke-sections`, { waitUntil: "domcontentloaded" });
+        const first = await p.locator("[data-area-id]").getAttribute("data-open");
+        if (first !== "true") say("a section opened on this device is closed in the page's first paint");
+        await p.close();
+      }
+      await theirs.close();
+
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+      await run(phone, "/b/smoke-sections", `sections-phone-${scheme}`, async (p) => {
+        const box = await button(p).boundingBox();
+        if (box.height < 44) say(`its title is ${box.height}px tall on a phone, under 44`);
+        await button(p).tap();
+        await p.getByText("Card B").waitFor({ timeout: 5_000 });
+        const spill = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        if (spill > 0) say(`the phone's page scrolls ${spill}px sideways`);
+      });
+      await phone.close();
+
+      const own = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      await signIn(own);
+      await run(own, "/b/smoke-sections?edit=1", `sections-editor-${scheme}`, async (p) => {
+        await p.locator('[data-area-id] [data-widget-id="sec-c"]').click();
+        // Its controls, in the section's first row, are clear of the section's.
+        const covered = await p.evaluate(() => {
+          const [bar, title] = ['[role="toolbar"][aria-label$=" controls"]', '[data-area-id]:has([data-widget-id="sec-c"]) [data-area-header]'].map((q) => document.querySelector(q).getBoundingClientRect());
+          return bar.top < title.bottom && title.top < bar.bottom;
+        });
+        if (covered) say("a card's controls cover its section's bar");
+        await p.getByRole("toolbar", { name: /controls$/ }).locator("summary", { hasText: "More" }).click();
+        await p.getByRole("button", { name: "New section" }).waitFor({ timeout: 5_000 });
+        // The whole menu is there to press, over the editor's bar.
+        const hidden = await p.evaluate(() => {
+          const menu = document.querySelector("[data-editor-more][open] > div").getBoundingClientRect();
+          return menu.bottom > document.querySelector("[data-editor-bar]").getBoundingClientRect().top || menu.top < 0;
+        });
+        if (hidden) say("a card's More menu runs under the editor's bar, or off the screen");
+      });
+      await own.close();
+    }
+    console.log("ok    a board's section is made in the editor, starts closed, and stays as a visitor left it from the first paint");
+  } catch (e) {
+    say(e instanceof Error ? e.message.split("\n")[0] : String(e));
+  } finally {
+    await api("put", "/api/boards", { remove: ["smoke-sections"] }).catch(() => {});
+    for (const id of ids) await api("delete", `/api/widgets/${id}`).catch(() => {});
     await admin.close();
   }
 }

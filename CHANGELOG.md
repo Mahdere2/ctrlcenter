@@ -26,6 +26,7 @@ here.
 - **Start a board from a template** (#827): Media, Lab, Family or Office, with cards made and laid out from your own integrations, apps and bookmarks, ready to change in the layout editor. Your other boards stay as they are.
 - **Duplicate a card, and select several at once** (#830): in the layout editor, More has Duplicate, which puts a copy with the same settings right after a card. Shift-click others, or Select more on a touch screen, to move, resize or hide them together, undone in one go.
 - **Phones can have their own arrangement of a board** (#828): while editing a dashboard, press Phone to see it as a phone shows it, and move or hide cards there. Most upright tablets follow it too. Wide screens stay as they were.
+- **Group a board's cards into sections** (#829): while editing a dashboard, select cards and choose New section, under More. A section has a title, and its cards move, hide and fold away together. It can start closed, and each device remembers what was opened on it.
 
 ### Changed
 

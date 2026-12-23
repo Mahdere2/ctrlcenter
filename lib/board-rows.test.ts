@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { onlyForOthers, rowsFor } from "./board-rows";
+import { hasSomeOf, onlyForOthers, rowsFor } from "./board-rows";
 import { resolveLayout, type LayoutWidget } from "./layout";
-import { newInstance, widgetInstanceSchema, type Config } from "./schema";
+import { appItemSchema, newInstance, widgetInstanceSchema, type Config } from "./schema";
 
 // The rows a board shows a visitor, a member and an admin (#299, #451): the
 // layout a 2.x install gets from the 3.0 upgrade, an apps widget hiding
@@ -106,5 +106,22 @@ describe("onlyForOthers", () => {
     expect(onlyForOthers(board("nas", "greeting"), tiles, "visitor")).toBe(false);
     expect(onlyForOthers(board("nas"), tiles, "admin")).toBe(false);
     expect(onlyForOthers(board(), tiles, "visitor")).toBe(false);
+  });
+});
+
+// #829: a section's title goes only to someone it has something for.
+describe("hasSomeOf", () => {
+  const app = (id: string, group: string, monitor = true) => appItemSchema.parse({ id, name: id, url: `https://${id}.example`, group, monitor });
+  const card = (type: "apps" | "status" | "bookmarks" | "notes", filter?: object) => widgetInstanceSchema.parse({ id: type, type, ...(filter ? { filter } : {}) });
+
+  it("is whether a card's own apps or bookmarks are among those the viewer has", () => {
+    const apps = [app("tv", "media"), app("unwatched", "lab", false)];
+    const bookmarks = [{ group: "reading" }];
+    const some = (type: Parameters<typeof card>[0], filter?: object) => hasSomeOf(card(type, filter), apps, bookmarks);
+    expect([some("apps"), some("apps", { group: "media" }), some("apps", { group: "secret" }), some("apps", { private: "only" })]).toEqual([true, true, false, false]);
+    expect([some("status"), some("status", { group: "media" }), some("status", { group: "lab" }), some("status", { apps: ["vault"] })]).toEqual([true, true, false, false]);
+    expect([some("bookmarks"), some("bookmarks", { group: "reading" }), some("bookmarks", { group: "secret" })]).toEqual([true, true, false]);
+    expect(hasSomeOf(card("bookmarks"), apps, [])).toBe(false);
+    expect(some("notes")).toBe(true);
   });
 });

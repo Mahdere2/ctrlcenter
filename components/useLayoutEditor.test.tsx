@@ -322,6 +322,96 @@ describe("useLayoutEditor", () => {
   });
 });
 
+describe("useLayoutEditor's sections (#829)", () => {
+  const card = (id: string, area?: string, hidden = false): LayoutWidget => ({ id, type: "notes", span: 8, hidden, ...(area ? { area } : {}) });
+  const open = (sections: LayoutWidget[], over: Partial<EditableLayout> = {}) =>
+    renderHook(() => useLayoutEditor({ boardId: "home", isHome: true, initial: { ...initial, sections, ...over }, editing: true, setEditing: () => {}, gridRef: { current: null } })).result;
+  const order = (l: EditableLayout) => l.sections.map((w) => `${w.id}${w.area ? `:${w.area}` : ""}`).join(" ");
+
+  it("puts cards under a new title, where the first of them is", () => {
+    const at = open([card("a"), card("b"), card("c"), card("d")]);
+    let id = "";
+    act(() => void (id = at.current.makeArea(["b", "d"])));
+    expect(order(at.current.layout)).toBe(`a b:${id} d:${id} c`);
+    expect(at.current.layout.areas).toEqual([{ id, title: "New section" }]);
+    act(() => at.current.editArea(id, (a) => ({ ...a, title: "Films" })));
+    expect(at.current.layout.areas).toEqual([{ id, title: "Films" }]);
+    act(() => at.current.undoLast());
+    act(() => at.current.undoLast());
+    expect(at.current.layout).toEqual({ ...initial, sections: [card("a"), card("b"), card("c"), card("d")] });
+  });
+
+  it("takes a card in after its others, and out to just after it", () => {
+    const at = open([card("a"), card("b", "s"), card("c", "s"), card("d")], { areas: [{ id: "s", title: "Films" }] });
+    act(() => at.current.setCardsArea(["a", "d"], "s"));
+    expect(order(at.current.layout)).toBe("b:s c:s a:s d:s");
+    act(() => at.current.setCardsArea(["b", "c"], null));
+    expect(order(at.current.layout)).toBe("a:s d:s b c");
+    const steps = at.current.canUndo;
+    act(() => at.current.setCardsArea(["b"], null));
+    expect(at.current.canUndo).toBe(steps);
+  });
+
+  it("is gone with its last card, and apart leaves them where they were", () => {
+    const areas = [{ id: "s", title: "Films" }];
+    const at = open([card("a"), card("b", "s"), card("c", "s", true)], { areas });
+    act(() => at.current.setCardsArea(["b"], null));
+    expect(at.current.layout.areas).toEqual(areas);
+    act(() => at.current.setCardsArea(["c"], null));
+    expect(at.current.layout.areas).toBeUndefined();
+    act(() => at.current.undoLast());
+    act(() => at.current.undoLast());
+    act(() => at.current.dropArea("s"));
+    expect(order(at.current.layout)).toBe("a b c");
+    expect(at.current.layout.areas).toBeUndefined();
+    act(() => at.current.undoLast());
+    act(() => at.current.forgetWidget("b"));
+    expect(at.current.layout.areas).toEqual(areas);
+    act(() => at.current.forgetWidget("c"));
+    expect(at.current.layout.areas).toBeUndefined();
+  });
+
+  it("puts a card added after one of a section's in it too", () => {
+    const at = open([card("a"), card("b", "s"), card("c")], { areas: [{ id: "s", title: "Films" }] });
+    act(() => at.current.placeNew({ ...card("n"), hidden: true }, "b"));
+    expect(order(at.current.layout)).toBe("a b:s n:s c");
+    act(() => at.current.placeNew({ ...card("m", "s"), hidden: true }, "c"));
+    expect(order(at.current.layout)).toBe("a b:s n:s c m");
+  });
+
+  it("stays where a phone has it when a card joins it, and the card goes to it", () => {
+    const at = open([card("a"), card("b", "s"), card("c", "s"), card("d")], {
+      areas: [{ id: "s", title: "Films" }],
+      phone: [{ widget: "a" }, { widget: "d" }, { widget: "b" }, { widget: "c" }],
+    });
+    act(() => at.current.setCardsArea(["a"], "s"));
+    expect(at.current.layout.phone).toEqual([{ widget: "d" }, { widget: "b" }, { widget: "c" }, { widget: "a" }]);
+  });
+
+  it("goes back to a phone's own order with Revert", () => {
+    const was = { areas: [{ id: "s", title: "Films" }], phone: [{ widget: "b" }, { widget: "a" }, { widget: "c" }] };
+    const at = open([card("a"), card("b", "s"), card("c", "s")], was);
+    const before = at.current.layout;
+    act(() => at.current.setCardsArea(["b"], null));
+    expect(at.current.layout).not.toEqual(before);
+    act(() => at.current.revertLayout());
+    expect(at.current.layout).toEqual(before);
+  });
+
+  it("gives a copy its card's section only in the steps that have it", () => {
+    const at = open([card("a"), card("b")]);
+    let id = "";
+    act(() => void (id = at.current.makeArea(["b"])));
+    act(() => at.current.adoptWidget({ ...card("n", id), hidden: true }));
+    act(() => at.current.placeNew(card("n", id), "b"));
+    expect(order(at.current.layout)).toBe(`a b:${id} n:${id}`);
+    act(() => at.current.undoLast());
+    expect(order(at.current.layout)).toBe(`a b:${id} n:${id}`);
+    act(() => at.current.undoLast());
+    expect(order(at.current.layout)).toBe("a b n");
+  });
+});
+
 // #1206's try-out: a look at the board as a visitor took Undo with it, and
 // Revert then went back only as far as the look.
 describe("useLayoutEditor, back from a look at the board as a visitor", () => {

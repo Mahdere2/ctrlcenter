@@ -1,4 +1,5 @@
 import { GRID_COLUMNS, phoneWidgets, type LayoutWidget } from "@/lib/layout";
+import { flowOf } from "@/lib/areas";
 import { sameValue } from "@/lib/same-value";
 import type { EditableLayout } from "./useLayoutEditor";
 
@@ -31,11 +32,34 @@ export function describeChange(
     if (!before.phone && flips + (sorted ? 0 : 1) > 1) return "phones have their own arrangement again";
     return `on phones, ${describeChange(onPhone(before), onPhone(after), labelFor, onPage, group)}`;
   }
+  // A section (#829) made, gone, named or folded; then a card in or out of
+  // one.
+  const had = new Map(before.areas?.map((a) => [a.id, a]));
+  const has = new Map(after.areas?.map((a) => [a.id, a]));
   const was = new Map(before.sections.map((w) => [w.id, w]));
+  const back = (after.areas ?? []).filter((a) => !had.has(a.id));
+  const gone = (before.areas ?? []).filter((a) => !has.has(a.id));
+  if (back.length + gone.length > 0) {
+    const titles = (back.length > 0 ? back : gone).map((a) => a.title);
+    const one = titles.length === 1;
+    // Reset's and Revert's go with the rest of what they changed.
+    const more = (back.length > 0 && gone.length > 0) || after.sections.some((w) => ["span", "height", "hidden"].some((k) => was.get(w.id)?.[k as "span"] !== w[k as "span"]));
+    return `${titles.join(" and ")} ${back.length > 0 ? (one ? "is a section again" : "are sections again") : one ? "is no longer a section" : "are no longer sections"}${more ? ", and more changed with it" : ""}`;
+  }
+  for (const [id, a] of has) {
+    if (a.title !== had.get(id)!.title) return `section named ${a.title}`;
+    if (!a.collapsed !== !had.get(id)!.collapsed) return `${a.title} starts ${a.collapsed ? "closed" : "open"}`;
+  }
   const live = after.sections.filter(onPage);
   const liveBefore = before.sections.filter(onPage).map((w) => w.id);
   // The same thing done to several at once (#830).
   const several = (of: (old: LayoutWidget, w: LayoutWidget) => boolean) => after.sections.filter((w) => was.has(w.id) && of(was.get(w.id)!, w));
+  const other = several((old, w) => old.area !== w.area);
+  if (other.length > 0) {
+    const who = other.length > 1 ? `${other.length} cards` : labelFor(other[0]);
+    const to = has.get(other[0].area ?? "");
+    return to ? `${who} in ${to.title}` : `${who} out of ${had.get(was.get(other[0].id)?.area ?? "")?.title ?? "a section"}`;
+  }
   const flipped = several((old, w) => old.hidden !== w.hidden);
   if (flipped.length > 1 && flipped.every((w) => w.hidden === flipped[0].hidden)) return `${flipped.length} cards ${flipped[0].hidden ? "hidden" : "shown"}`;
   const wider = several((old, w) => old.span !== w.span);
@@ -45,24 +69,33 @@ export function describeChange(
   for (const w of after.sections) {
     const old = was.get(w.id);
     if (!old) return `${labelFor(w)} added`;
-    if (old.hidden !== w.hidden) return w.hidden ? `${labelFor(w)} hidden` : `${labelFor(w)} shown`;
+    if (old.hidden !== w.hidden) return `${labelFor(w)} ${w.hidden ? "hidden" : "shown"}`;
     if (old.span !== w.span) return `${labelFor(w)} width ${w.span} of ${GRID_COLUMNS} columns`;
     if (old.height !== w.height) return w.height === undefined ? `${labelFor(w)} height automatic` : `${labelFor(w)} height ${w.height} pixels`;
   }
   const now = after.sections.map((w) => w.id);
   for (const w of before.sections) if (!now.includes(w.id)) return `${labelFor(w)} removed`;
   const moved = live.flatMap((w, i) => (liveBefore.includes(w.id) && liveBefore.indexOf(w.id) !== i ? [{ w, i, d: Math.abs(liveBefore.indexOf(w.id) - i) }] : []));
+  // A whole section's place, among what the board has beside it.
+  const [placesWas, places] = [before.sections.filter(onPage), live].map((l) => flowOf(l, (w) => w).map((i) => i.area ?? `/${i.cards[0].id}`));
+  const section = places.find((p, i) => has.has(p) && placesWas[i] !== p && sameValue(places.filter((x) => x !== p), placesWas.filter((x) => x !== p)));
+  // One step past what's beside it could have been the other's.
+  const off = places.filter((p, i) => placesWas[i] !== p);
+  if (section && off.length === 2) return `${off.map((p) => has.get(p)?.title ?? labelFor(live.find((w) => `/${w.id}` === p)!)).join(" and ")} swapped`;
+  if (section) return `${has.get(section)!.title} at position ${places.indexOf(section) + 1} of ${places.length}`;
   if (group.length > 1 && group.every((id) => moved.some((m) => m.w.id === id))) return `${group.length} cards' places`;
   // Two that changed places can't say which was moved; otherwise the one
   // that went furthest is.
   if (moved.length === 2 && moved[0].d === moved[1].d) return `${labelFor(moved[0].w)} and ${labelFor(moved[1].w)} swapped`;
   if (moved.length > 0) {
-    const { w, i } = moved.reduce((best, m) => (m.d > best.d ? m : best));
+    const { w } = moved.reduce((best, m) => (m.d > best.d ? m : best));
     // One card's move leaves the others in their order; several moved
     // together (#830) don't.
     const others = (ids: string[]) => ids.filter((id) => id !== w.id).join("\n");
     if (liveBefore.length === live.length && others(liveBefore) !== others(live.map((x) => x.id))) return "several cards' places";
-    return `${labelFor(w)} at position ${i + 1} of ${live.length}`;
+    // Where it is, as its move is said: in its section, or on the board.
+    const [at, of] = w.area ? [live.filter((x) => x.area === w.area).indexOf(w), live.filter((x) => x.area === w.area).length] : [places.indexOf(`/${w.id}`), places.length];
+    return `${labelFor(w)} at position ${at + 1} of ${of}${w.area ? ` in ${has.get(w.area)?.title}` : ""}`;
   }
   return "the last change";
 }

@@ -1,4 +1,5 @@
 import Icon from "./Icon";
+import { useInSection } from "./SectionTitle";
 import type { BookmarkItem, GroupColor } from "@/lib/schema";
 
 // `topId` marks the search's top match (the link Enter opens), #274.
@@ -16,9 +17,11 @@ export default function BookmarkGroup({
   items: BookmarkItem[];
   topId?: string | null;
 }) {
+  // A level under the card's own heading, which a section (#829) takes down one.
+  const Heading = useInSection() ? "h4" : "h3";
   return (
     <div className="glass-card px-5 py-4">
-      <h3
+      <Heading
         className={`mb-3 flex items-center gap-2 text-xs font-semibold tracking-[0.18em] section-label ${
           color ? `group-color-${color}` : ""
         }`}
@@ -26,7 +29,7 @@ export default function BookmarkGroup({
         {icon && <Icon icon={icon} name={name} size={16} />}
         {/* The accent gradient unless the group has its own color. */}
         <span className={`min-w-0 truncate ${color ? "" : "accent-label"}`}>{name}</span>
-      </h3>
+      </Heading>
       <ul className="space-y-1">
         {items.map((b) => (
           <li key={b.id}>

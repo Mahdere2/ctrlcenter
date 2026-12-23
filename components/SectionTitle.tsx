@@ -13,6 +13,14 @@ export function HeadingShown({ shown, children }: { shown: boolean; children: Re
   return <Shown.Provider value={shown}>{children}</Shown.Provider>;
 }
 
+// Under a section's own title (#829) a card's is one level down.
+const InSection = createContext(false);
+export function CardsInSection({ children }: { children: ReactNode }) {
+  return <InSection.Provider value>{children}</InSection.Provider>;
+}
+
+export const useInSection = (): boolean => useContext(InSection);
+
 // The heading above a home-page dashboard section (Applications, Bookmarks,
 // Favorites, the calendar widget, …). Shared so every section's title reads
 // identically. `action` is an optional right-aligned control (e.g. the calendar
@@ -28,12 +36,13 @@ export default function SectionTitle({
   // tile box into this title's bottom margin (#353).
   className?: string;
 }) {
+  const Heading = useInSection() ? "h3" : "h2";
   if (!useContext(Shown)) return null;
   return (
     <div className={`on-page mb-5 flex items-baseline justify-between gap-4 ${className}`}>
-      <h2 className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere] tracking-[0.2em] text-ink-60 section-label">
+      <Heading className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere] tracking-[0.2em] text-ink-60 section-label">
         {children}
-      </h2>
+      </Heading>
       {action}
     </div>
   );

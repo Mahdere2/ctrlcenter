@@ -23,8 +23,8 @@ const KEY = "ctrlcenter:editor-session";
 
 // A layout as text, whichever order its values are listed in: the page
 // builds a row's from what's stored, the editor in the order they were set.
-function sameAs({ sections, phone, scale, gap, topGap }: EditableLayout): string {
-  return valueText([toSections(sections), phone ?? null, scale, gap, topGap]);
+function sameAs({ sections, phone, areas, scale, gap, topGap }: EditableLayout): string {
+  return valueText([toSections(sections), phone ?? null, areas ?? null, scale, gap, topGap]);
 }
 
 export function keepEditorSession(board: string, layout: EditableLayout, session: EditorSession): void {

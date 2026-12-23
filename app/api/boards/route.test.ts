@@ -124,6 +124,43 @@ describe("a phone's own arrangement (#828)", () => {
   });
 });
 
+describe("a board's sections (#829)", () => {
+  const home = async () => (await stored()).boards.find((b) => b.id === "home")!.layout;
+  const sections = [{ widget: "apps", span: 12, area: "s" }, { widget: "notes", span: 12 }];
+  const areas = [{ id: "s", title: "Films", collapsed: true }];
+
+  it("are stored with the rows, without one that has no card, and stay when a save leaves them out", async () => {
+    expect((await putLayout("home", { sections, areas: [...areas, { id: "t", title: "Nothing in it" }] })).status).toBe(200);
+    expect(await home()).toEqual({ sections, areas });
+    expect((await putLayout("home", { sections: [...sections].reverse() })).status).toBe(200);
+    expect((await home()).areas).toEqual(areas);
+    const boards = (await stored()).boards.map(({ id, name, visibility }) => ({ id, name, visibility, ...(id === "home" ? { layout: { sections } } : {}) }));
+    expect((await put(boards)).status).toBe(200);
+    expect(await home()).toEqual({ sections, areas });
+  });
+
+  it("can be named alone, and refuse one with no title", async () => {
+    expect((await putLayout("home", { areas: [{ id: "s", title: "Cinema", collapsed: false }] })).status).toBe(200);
+    expect(await home()).toEqual({ sections, areas: [{ id: "s", title: "Cinema" }] });
+    expect((await putLayout("home", { areas: [{ id: "s", title: "  " }] })).status).toBe(400);
+  });
+
+  it("stay when another tab, which never heard of one, names its own", async () => {
+    const both = [{ widget: "apps", span: 12, area: "s" }, { widget: "notes", span: 12, area: "t" }];
+    expect((await putLayout("home", { sections: both, areas: [{ id: "s", title: "Films" }, { id: "t", title: "Made since" }] })).status).toBe(200);
+    expect((await putLayout("home", { areas: [{ id: "s", title: "Cinema" }] })).status).toBe(200);
+    expect(await home()).toEqual({ sections: both, areas: [{ id: "s", title: "Cinema" }, { id: "t", title: "Made since" }] });
+  });
+
+  it("go with their last card, or with null, and no row is left naming one", async () => {
+    expect((await putLayout("home", { sections: [{ widget: "apps", span: 12 }, { widget: "notes", span: 12, area: "gone" }] })).status).toBe(200);
+    expect(await home()).toEqual({ sections: [{ widget: "apps", span: 12 }, { widget: "notes", span: 12 }] });
+    expect((await putLayout("home", { sections, areas })).status).toBe(200);
+    expect((await putLayout("home", { areas: null })).status).toBe(200);
+    expect(await home()).toEqual({ sections: [{ widget: "apps", span: 12 }, { widget: "notes", span: 12 }] });
+  });
+});
+
 describe("PUT /api/boards with a patch (#396)", () => {
   it("touches only the boards named, so another tab's board and its visibility survive", async () => {
     const current = (await stored()).boards.map(({ id, name, visibility }) => ({ id, name, visibility }));

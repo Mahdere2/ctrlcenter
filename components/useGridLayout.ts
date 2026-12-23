@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { packGrid } from "./packGrid";
+import { gridCells, packGrid } from "./packGrid";
 
 // Owns the dashboard grid's vertical layout so React and this effect never
 // fight over the same inline style. React sets each cell's explicit height
@@ -40,7 +40,6 @@ export function useGridLayout(
     let mo: MutationObserver | null = null;
     let frame = 0;
 
-    const cells = () => Array.from(grid.children) as HTMLElement[];
     const layout = () => packGrid(grid, gap, mq.matches && !linear);
     // The inline script's passes before this took over (#957) stop here.
     (grid as HTMLElement & { __prepack?: ResizeObserver }).__prepack?.disconnect();
@@ -54,13 +53,14 @@ export function useGridLayout(
       ro?.disconnect();
       ro = new ResizeObserver(schedule);
       ro.observe(grid);
-      for (const cell of cells()) ro.observe(cell);
+      for (const cell of gridCells(grid)) ro.observe(cell);
       layout();
     };
 
     observe();
     mo = new MutationObserver(observe); // cells come and go (shown/hidden/filtered)
     mo.observe(grid, { childList: true });
+    for (const inner of grid.querySelectorAll("[data-area-grid]")) mo.observe(inner, { childList: true });
     mq.addEventListener("change", observe);
 
     // Only the observers stop here. The inline styles stay until the next
@@ -81,8 +81,9 @@ export function useGridLayout(
     const grid = ref.current;
     if (!grid) return;
     return () => {
-      for (const prop of ["grid-auto-rows", "row-gap", "min-height"]) grid.style.removeProperty(prop);
-      for (const cell of Array.from(grid.children) as HTMLElement[])
+      for (const el of [grid, ...grid.querySelectorAll<HTMLElement>("[data-area-grid]")])
+        for (const prop of ["grid-auto-rows", "row-gap", "min-height", "margin-bottom"]) el.style.removeProperty(prop);
+      for (const cell of gridCells(grid))
         for (const prop of ["margin-top", "margin-right", "margin-bottom", "margin-left", "grid-row-end", "position"])
           cell.style.removeProperty(prop);
     };
