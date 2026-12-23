@@ -155,12 +155,32 @@ export type ModeColors = { dark: ColorSet; light: ColorSet };
 // apply with one tap and then tweak.
 export type PresetTheme = { name: string } & ModeColors;
 
-// Color-only presets, ordered around the hue wheel (neutral → warm → green →
-// teal/cyan → blue → indigo → violet → pink) so the palette row reads as an even
-// spectrum rather than clustering on any one family.
-export const BASE_THEMES: PresetTheme[] = [
+// How the Colors tab lays the palettes out (#835): in groups, one labelled
+// row each, since 36 tiles in one grid are too many to look through.
+export const PALETTE_GROUPS = [
+  { id: "muted", name: "Muted", description: "Greys and quiet colors, at home in an office" },
+  { id: "warm", name: "Warm", description: "Earthy ones, embers and grain" },
+  { id: "green", name: "Green", description: "Leaf, moss and lime" },
+  { id: "blue", name: "Blue", description: "Teal, ice and night" },
+  { id: "violet", name: "Violet and pink", description: "From indigo to wine" },
+  { id: "bold", name: "Bold", description: "Vivid accents that stand out" },
+  { id: "contrast", name: "High contrast", description: "Black and white, with the scene turned down for the most readable text" },
+] as const;
+
+export type PaletteGroupId = (typeof PALETTE_GROUPS)[number]["id"];
+
+// `intensity`: what the palette turns the scene down to (the Scene tab's
+// Intensity, in percent). At its full strength a scene's glow makes fog of
+// black and white, on a phone above all, and the text over it no easier to
+// read than any other look's.
+export type Palette = PresetTheme & { group: PaletteGroupId; intensity?: number };
+
+// Color-only presets. A group's palettes show in this order. The colors are
+// what a saved look is matched by, so a palette's don't change once shipped.
+export const BASE_THEMES: Palette[] = [
   {
     name: "Mono",
+    group: "muted",
     dark: { background: "#0f0f10", foreground: "#e8e8ea", accentFrom: "#a1a1aa", accentTo: "#71717a" },
     light: { background: "#efeff0", foreground: "#1b1b1d", accentFrom: "#52525b", accentTo: "#71717a" },
   },
@@ -168,31 +188,37 @@ export const BASE_THEMES: PresetTheme[] = [
     // Warm-gray counterpart to Mono's cool zinc: greige surfaces with muted
     // stone accents — the "no color" choice that still feels warm.
     name: "Stone",
+    group: "muted",
     dark: { background: "#131211", foreground: "#e8e6e3", accentFrom: "#a8a29e", accentTo: "#78716c" },
     light: { background: "#f1efec", foreground: "#26231f", accentFrom: "#57534e", accentTo: "#78716c" },
   },
   {
     name: "Crimson",
+    group: "bold",
     dark: { background: "#150807", foreground: "#f6e6e4", accentFrom: "#ef4444", accentTo: "#f87171" },
     light: { background: "#f8eceb", foreground: "#2a1110", accentFrom: "#dc2626", accentTo: "#b91c1c" },
   },
   {
     name: "Terracotta",
+    group: "warm",
     dark: { background: "#170e0b", foreground: "#f2e6e0", accentFrom: "#e2725b", accentTo: "#d99058" },
     light: { background: "#f6ece6", foreground: "#31201a", accentFrom: "#bc4a2f", accentTo: "#a8642e" },
   },
   {
     name: "Ember",
+    group: "warm",
     dark: { background: "#160c06", foreground: "#f6ebe2", accentFrom: "#fb923c", accentTo: "#f97316" },
     light: { background: "#f7eee3", foreground: "#2a1a0e", accentFrom: "#ea580c", accentTo: "#c2410c" },
   },
   {
     name: "Sand",
+    group: "warm",
     dark: { background: "#161109", foreground: "#efe6d4", accentFrom: "#d97706", accentTo: "#f59e0b" },
     light: { background: "#f4ecdf", foreground: "#2b2418", accentFrom: "#b45309", accentTo: "#d97706" },
   },
   {
     name: "Harvest",
+    group: "warm",
     // Warm parchment and charcoal, with corn-yellow and pumpkin accents.
     // Its colours are its own (#919).
     dark: { background: "#201e1b", foreground: "#eed9a8", accentFrom: "#f5b729", accentTo: "#f7782a" },
@@ -200,16 +226,19 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Citrus",
+    group: "green",
     dark: { background: "#121406", foreground: "#eef0dc", accentFrom: "#a3e635", accentTo: "#facc15" },
     light: { background: "#f4f5e2", foreground: "#23260f", accentFrom: "#65a30d", accentTo: "#ca8a04" },
   },
   {
     name: "Forest",
+    group: "green",
     dark: { background: "#0c1410", foreground: "#e7f0e9", accentFrom: "#34d399", accentTo: "#10b981" },
     light: { background: "#eef4ee", foreground: "#14241b", accentFrom: "#059669", accentTo: "#047857" },
   },
   {
     name: "Moss",
+    group: "green",
     // Muted grey-green and pale sand, with leaf and sage-teal accents.
     // Its colours are its own (#919).
     // The light ink sits a step deeper than a sand page usually gets, so it
@@ -219,6 +248,7 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Neon Night",
+    group: "bold",
     // Near-black and off-white, with acid-green and hot-pink accents.
     // Its colours are its own (#919).
     dark: { background: "#1c1d1f", foreground: "#f3f4ee", accentFrom: "#9cde44", accentTo: "#f3377f" },
@@ -226,6 +256,7 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Shoal",
+    group: "blue",
     // Deep sea teal and cream, with lagoon-teal and ochre accents.
     // Its colours are its own (#919).
     dark: { background: "#062832", foreground: "#e9e4d6", accentFrom: "#2fa69c", accentTo: "#bd8f12" },
@@ -233,16 +264,19 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Aqua",
+    group: "blue",
     dark: { background: "#04141a", foreground: "#d6f0f3", accentFrom: "#22d3ee", accentTo: "#38bdf8" },
     light: { background: "#e6f6fa", foreground: "#0a2a32", accentFrom: "#0891b2", accentTo: "#0284c7" },
   },
   {
     name: "Cobalt",
+    group: "blue",
     dark: { background: "#06101f", foreground: "#dbe7f5", accentFrom: "#3b82f6", accentTo: "#06b6d4" },
     light: { background: "#e8f0f9", foreground: "#0e2038", accentFrom: "#1d4ed8", accentTo: "#0e7490" },
   },
   {
     name: "Fjord",
+    group: "blue",
     // Slate blue-grey and snow, with glacier-blue accents.
     // Its colours are its own (#919).
     dark: { background: "#2b323e", foreground: "#dfe6ee", accentFrom: "#84c6cd", accentTo: "#7a9cc7" },
@@ -250,6 +284,7 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Midnight",
+    group: "blue",
     // Ink-blue night and periwinkle, with cornflower and cyan accents.
     // Its colours are its own (#919).
     dark: { background: "#171929", foreground: "#c6cdf0", accentFrom: "#80a8f3", accentTo: "#36bce0" },
@@ -257,16 +292,19 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Indigo",
+    group: "violet",
     dark: { background: "#0d0f1c", foreground: "#e3e6f5", accentFrom: "#818cf8", accentTo: "#6366f1" },
     light: { background: "#ecedf8", foreground: "#16182c", accentFrom: "#4f46e5", accentTo: "#4338ca" },
   },
   {
     name: "Grape",
+    group: "violet",
     dark: { background: "#140d1f", foreground: "#ece6f5", accentFrom: "#a855f7", accentTo: "#7c3aed" },
     light: { background: "#f2ecfb", foreground: "#241634", accentFrom: "#9333ea", accentTo: "#7c3aed" },
   },
   {
     name: "Nightshade",
+    group: "violet",
     // Violet-black and white, with lavender and orchid-pink accents.
     // Its colours are its own (#919).
     dark: { background: "#1d1c29", foreground: "#f5f3f4", accentFrom: "#b48bf2", accentTo: "#f67dbb" },
@@ -274,6 +312,7 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Pastel",
+    group: "violet",
     // Soft navy and lilac-white, with pastel mauve and pink accents.
     // Its colours are its own (#919).
     dark: { background: "#1b1c2b", foreground: "#d2d8ef", accentFrom: "#c5a0f2", accentTo: "#efbbdf" },
@@ -281,12 +320,132 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Blush",
+    group: "violet",
     // Plum-black and blush-white, with rose and pink accents; its colours are
     // its own (#919).
     dark: { background: "#1a1016", foreground: "#f5e9f0", accentFrom: "#fb7185", accentTo: "#f472b6" },
     light: { background: "#f8eef3", foreground: "#2a121f", accentFrom: "#e11d48", accentTo: "#db2777" },
   },
+  // The fifteen of #835. Their colours are their own. Each is held to more
+  // than the first twenty-one were (lib/palettes.test.ts): text at 7:1, the
+  // accent readable as text, no accent that reads as a status, and further
+  // from every other palette than the pair people mixed up (#937).
+  {
+    // Pencil grey and paper white, with quiet teal accents.
+    name: "Pewter",
+    group: "muted",
+    dark: { background: "#262626", foreground: "#ebebeb", accentFrom: "#78c8c1", accentTo: "#5a9aaa" },
+    light: { background: "#fafafa", foreground: "#262626", accentFrom: "#016259", accentTo: "#2b9891" },
+  },
+  {
+    // Blue-grey, with steel-blue accents.
+    name: "Steel",
+    group: "muted",
+    dark: { background: "#0c1d2b", foreground: "#dfe5ec", accentFrom: "#8aafcf", accentTo: "#678899" },
+    light: { background: "#e5eef7", foreground: "#1d2a3a", accentFrom: "#34436d", accentTo: "#598dae" },
+  },
+  {
+    // Deep navy and cool white, with powder-blue and brass accents.
+    name: "Navy",
+    group: "muted",
+    dark: { background: "#0c1a3a", foreground: "#e2e8f4", accentFrom: "#9db8e8", accentTo: "#d3bb8a" },
+    light: { background: "#f1f5fc", foreground: "#122246", accentFrom: "#17306d", accentTo: "#8a713a" },
+  },
+  {
+    // Grey-green, with soft leaf accents.
+    name: "Sage",
+    group: "muted",
+    dark: { background: "#0f2417", foreground: "#dee8dc", accentFrom: "#7fbc8e", accentTo: "#6ca69f" },
+    light: { background: "#e2f3e5", foreground: "#1a2b20", accentFrom: "#25452f", accentTo: "#539181" },
+  },
+  {
+    // Warm grey-brown and greige, with dusty rose and mulberry accents.
+    name: "Taupe",
+    group: "muted",
+    dark: { background: "#251f1b", foreground: "#e9e4dc", accentFrom: "#cb9da0", accentTo: "#cdbb9e" },
+    light: { background: "#f3eae4", foreground: "#312622", accentFrom: "#713346", accentTo: "#a0814c" },
+  },
+  {
+    // Wine-dark and near white, with wine-red accents, well short of the red
+    // that says down.
+    name: "Claret",
+    group: "violet",
+    dark: { background: "#2c0e16", foreground: "#f1e4e6", accentFrom: "#e1859b", accentTo: "#ac8cad" },
+    light: { background: "#f9f3f3", foreground: "#2e1c20", accentFrom: "#73102a", accentTo: "#8b5c79" },
+  },
+  {
+    // Raw-earth brown and pale clay, with fired-clay accents.
+    name: "Umber",
+    group: "warm",
+    dark: { background: "#341f15", foreground: "#f0e2d3", accentFrom: "#db9680", accentTo: "#b48767" },
+    light: { background: "#ffe8d9", foreground: "#37231a", accentFrom: "#5c2e0d", accentTo: "#b9724c" },
+  },
+  {
+    // Oxide red-brown and warm cream, with rust and patina-blue accents.
+    name: "Rust",
+    group: "warm",
+    dark: { background: "#260e06", foreground: "#f5e5d3", accentFrom: "#d77c49", accentTo: "#5691a7" },
+    light: { background: "#fcebd5", foreground: "#371f19", accentFrom: "#7c291e", accentTo: "#2f6e7a" },
+  },
+  {
+    // Dry-field brown and straw yellow, with grain and crust accents.
+    name: "Wheat",
+    group: "warm",
+    dark: { background: "#282110", foreground: "#f5ecc6", accentFrom: "#dbcf96", accentTo: "#c38e66" },
+    light: { background: "#fff2c0", foreground: "#352917", accentFrom: "#6b4018", accentTo: "#bc7932" },
+  },
+  {
+    // Olive green in both, with leaf and brass accents.
+    name: "Olive",
+    group: "green",
+    dark: { background: "#1f2304", foreground: "#e5e7d0", accentFrom: "#9fbc4e", accentTo: "#a39335" },
+    light: { background: "#eff1d2", foreground: "#272b17", accentFrom: "#486426", accentTo: "#7e8e41" },
+  },
+  {
+    // Deep sea-green and pale foam, with mint and periwinkle accents.
+    name: "Tidepool",
+    group: "blue",
+    dark: { background: "#082c30", foreground: "#e0efee", accentFrom: "#76d2bb", accentTo: "#8c97e8" },
+    light: { background: "#def6f3", foreground: "#103038", accentFrom: "#015b52", accentTo: "#5e5fab" },
+  },
+  {
+    // Aubergine and pale lilac, with blossom-pink and honey accents.
+    name: "Fig",
+    group: "violet",
+    dark: { background: "#29172f", foreground: "#efe4ee", accentFrom: "#e19ba3", accentTo: "#cfab72" },
+    light: { background: "#f6eaf6", foreground: "#3a2842", accentFrom: "#63357e", accentTo: "#976323" },
+  },
+  {
+    // Saturated evening blue, with lamp-yellow accents; sky blue by day.
+    name: "Lantern",
+    group: "bold",
+    dark: { background: "#0b1f5c", foreground: "#e9f3fb", accentFrom: "#ebda73", accentTo: "#40b7c4" },
+    light: { background: "#dbefff", foreground: "#0a224a", accentFrom: "#0e49bc", accentTo: "#a17907" },
+  },
+  {
+    // Black and white only: text at 16:1 and more on a card.
+    name: "Ink",
+    group: "contrast",
+    intensity: 30,
+    dark: { background: "#000000", foreground: "#ffffff", accentFrom: "#ffffff", accentTo: "#bebebe" },
+    light: { background: "#ffffff", foreground: "#000000", accentFrom: "#000000", accentTo: "#555555" },
+  },
+  {
+    // Black and white, with lemon and cyan on black, ultramarine and purple
+    // on white.
+    name: "Beacon",
+    group: "contrast",
+    intensity: 30,
+    dark: { background: "#000000", foreground: "#ffffff", accentFrom: "#fffa45", accentTo: "#45e8e8" },
+    light: { background: "#ffffff", foreground: "#000000", accentFrom: "#0e03b9", accentTo: "#79028e" },
+  },
 ];
+
+// Each group with its palettes in registry order.
+export const PALETTE_ROWS = PALETTE_GROUPS.map((g) => ({
+  ...g,
+  palettes: BASE_THEMES.filter((p) => p.group === g.id),
+}));
 
 // A wallpaper (#333): an image behind the scene, per mode. `src` is an
 // https:// (or http://) URL or a same-origin path such as an upload's

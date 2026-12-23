@@ -34,11 +34,11 @@ import {
 } from "./theme";
 
 describe("catalog sizes", () => {
-  it("ships 18 designs, 25 scenes plus None, 21 palettes, 16 themes", () => {
+  it("ships 18 designs, 25 scenes plus None, 36 palettes, 16 themes", () => {
     expect(DESIGNS).toHaveLength(18);
     expect(SCENES).toHaveLength(26);
     expect(SCENES[0].id).toBe("none");
-    expect(BASE_THEMES).toHaveLength(21);
+    expect(BASE_THEMES).toHaveLength(36);
     expect(THEME_PACKS).toHaveLength(16);
     expect(THEME_PACKS[0].name).toBe("Default");
   });

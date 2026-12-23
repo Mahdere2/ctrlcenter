@@ -30,9 +30,9 @@ beforeEach(() => {
   window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
 });
 
-const mount = (policy: "all" | "packs" = "all") =>
+const mount = (policy: "all" | "packs" = "all", defaultTheme = DEFAULT_THEME) =>
   render(
-    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={defaultTheme}>
       <ConfirmProvider>
         <ThemeBuilder packs={THEME_PACKS} policy={policy} />
       </ConfirmProvider>
@@ -342,5 +342,31 @@ describe("ThemeBuilder before the look has loaded (#745)", () => {
     const card = within(site()).getAllByRole("listitem")[0];
     expect(card.querySelector('span[class*="[.theme-light_&]"]')).toBeNull();
     expect(within(screen.getByRole("group", { name: /^Theme for/ })).getByRole("button", { name: "dark" }).getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+// #1285: where the admin made the site's look, no tile holds it, and everyone
+// who hadn't chosen another had no way into the builder.
+describe("ThemeBuilder: a site look none of its themes hold", () => {
+  const OWN: DefaultTheme = { ...DEFAULT_THEME, accentFrom: "#112233", accentTo: "#445566" };
+
+  it("offers Edit on the site's look, which becomes your own once changed", async () => {
+    const user = userEvent.setup();
+    mount("all", OWN);
+    screen.getByText(/^Dark: the site's look · Light: the site's look\./);
+    await user.click(screen.getByRole("button", { name: "Edit the site's look" }));
+    const editor = screen.getByRole("region", { name: "Editing the site's look" });
+    within(editor).getByText("As the site has it");
+    await user.click(within(editor).getByRole("button", { name: "Navy" }));
+    const mine = screen.getByRole("region", { name: "Editing your own look" });
+    within(mine).getByText("Not saved as a theme yet");
+    screen.getByRole("button", { name: "Edit your own look" });
+  });
+
+  it("doesn't ask before replacing it, as it can always be had back", async () => {
+    const user = userEvent.setup();
+    mount("all", OWN);
+    await user.click(within(site()).getByRole("button", { name: /^Mariana/ }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });

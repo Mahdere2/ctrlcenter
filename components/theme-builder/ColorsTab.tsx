@@ -1,8 +1,9 @@
 "use client";
 
 import { ChipGroup } from "../ChipGroup";
-import { BASE_THEMES, DEFAULT_SEMANTIC, SEMANTIC_FIELDS } from "@/lib/theme";
+import { DEFAULT_SEMANTIC, PALETTE_ROWS, SEMANTIC_FIELDS } from "@/lib/theme";
 import type { ModeColors } from "@/lib/theme";
+import { HEADING_FACE } from "@/lib/fonts";
 import { buttonClasses } from "@/lib/buttons";
 import { BASE_FIELDS } from "./constants";
 import { OptionCard, OptionGrid } from "./OptionCard";
@@ -48,7 +49,7 @@ function PaletteSwatch({ look }: { look: ModeColors }) {
 
 export default function ColorsTab({ d }: { d: ThemeDraft }) {
   const {
-    applyThemeColors,
+    applyPalette,
     editMode,
     draft,
     accentStyle,
@@ -78,23 +79,37 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
             Palettes
           </span>
           <p className="text-xs text-ink-40">
-            Ready-made color sets — one tap recolors both modes (each swatch
-            shows its dark and light halves).
+            Ready-made color sets — one press recolors both modes (each swatch
+            shows its dark and light halves). The status colors stay as they
+            are.
           </p>
         </div>
         {/* A named group, so a screen reader hears "Palettes" before the
-            tiles (#350). */}
-        <OptionGrid labelledBy="tb-colors-palettes" className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-7">
-          {BASE_THEMES.map((t) => (
-            <OptionCard
-              key={t.name}
-              onClick={() => applyThemeColors(t)}
-              selected={paletteActive(t)}
-              name={t.name}
-              title={t.name}
-            >
-              <PaletteSwatch look={t} />
-            </OptionCard>
+            tiles (#350), with a named group inside it for each kind (#835).
+            One Tab stop for the lot: the arrows go across the groups. */}
+        <OptionGrid labelledBy="tb-colors-palettes" className="space-y-4">
+          {PALETTE_ROWS.map((row) => (
+            <div key={row.id} role="group" aria-labelledby={`tb-palettes-${row.id}`} className="space-y-1.5">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span id={`tb-palettes-${row.id}`} className="text-sm font-semibold text-ink-70" style={HEADING_FACE}>
+                  {row.name}
+                </span>
+                <span className="text-[10px] text-ink-40">{row.description}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-7">
+                {row.palettes.map((t) => (
+                  <OptionCard
+                    key={t.name}
+                    onClick={() => applyPalette(t)}
+                    selected={paletteActive(t)}
+                    name={t.name}
+                    title={t.name}
+                  >
+                    <PaletteSwatch look={t} />
+                  </OptionCard>
+                ))}
+              </div>
+            </div>
           ))}
         </OptionGrid>
       </div>

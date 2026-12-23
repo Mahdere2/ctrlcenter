@@ -3,7 +3,7 @@
 // heading and anchor (app/help/ui.tsx).
 import { A, Code, Kbd, LIST_CLASS, P, Part } from "../ui";
 import { BUILTIN_BANGS } from "@/lib/search";
-import { SCENES } from "@/lib/theme";
+import { BASE_THEMES, PALETTE_GROUPS, SCENES } from "@/lib/theme";
 import { FONTS } from "@/lib/fonts";
 
 export function GettingAround() {
@@ -416,11 +416,19 @@ export function YourSettings() {
             the admin; <em>None</em> in the same row takes it away again.
           </li>
           <li>
-            <strong>Accent and colors.</strong> The accent gradient, custom
-            surface colors, and the status colors: up, down, warning and
-            info for the dots, errors and notices. Or pick one accent and
-            let <em>Build a palette</em> derive the rest for both modes,
-            with contrast checked.
+            <strong>Colors.</strong> Start from one of {BASE_THEMES.length}{" "}
+            palettes, ready-made colors for the page, its text and its
+            accents, in rows by kind:{" "}
+            {PALETTE_GROUPS.map((g) => g.name.toLowerCase()).join(", ")}.
+            Pressing one recolors dark and light at once, and leaves the
+            design, the scene, the font and the status colors as they are.
+            For the easiest reading, the high contrast ones are black and
+            white, and turn the scene&apos;s Intensity down with them. Under
+            them you can pick each color yourself: the accent
+            gradient, the surface, and the status colors (up, down,
+            warning and info) for the dots, errors and notices. Or pick
+            one accent and let <em>Build a palette</em> derive the rest
+            for both modes, with contrast checked.
           </li>
           <li>
             <strong>Font.</strong> Choose what to set, the <em>Text</em>{" "}
