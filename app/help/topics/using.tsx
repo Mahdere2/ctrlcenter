@@ -346,9 +346,10 @@ export function YourSettings() {
             board or the time of day sets, and no theme changes with it.{" "}
             <em>As themed</em> leaves it to the theme. The text changes
             size and the paddings and icons keep
-            theirs. What&apos;s fitted to its place doesn&apos;t grow: a
-            phone&apos;s header card and the bar at its foot, a tile&apos;s
-            dial and its big figure, and a wall screen&apos;s kiosk view,
+            theirs. What&apos;s fitted to its place doesn&apos;t grow: the
+            header card where it&apos;s narrow, the bar at a phone&apos;s
+            foot, the calendar&apos;s month where its days are narrow, a
+            tile&apos;s dial and its big figure, and a wall screen&apos;s kiosk view,
             which sizes its text by the screen.
           </li>
           <li>

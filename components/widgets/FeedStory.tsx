@@ -67,7 +67,7 @@ export default function FeedStory({ story, pictures }: { story: CardStory; pictu
           onClick={open}
           // The middle button opens it too; the right one doesn't.
           onAuxClick={(e) => e.button === 1 && open?.()}
-          className={`${line} transition-colors hover:text-fg max-md:min-h-11 max-md:items-center max-md:py-1`}
+          className={`${line} transition-colors hover:text-fg max-md:min-h-11 max-md:items-center max-md:py-1 max-md:in-data-[text-size=large]:py-2`}
         >
           {row}
         </a>

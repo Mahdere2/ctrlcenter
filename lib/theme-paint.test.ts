@@ -295,7 +295,7 @@ describe("typography (#330)", () => {
 describe("type settings (#824)", () => {
   const base = { dark: true, background: null, foreground: null, accentFrom: "#a78bfa", accentTo: "#22d3ee" };
   const TOKENS = ["--text-size", "--heading-weight", "--heading-spacing", "--label-transform", "--label-caps", "--font-numbers"];
-  const ATTRS = ["data-heading-spacing", "data-numbers", "data-text-size"];
+  const ATTRS = ["data-heading-spacing", "data-numbers", "data-label-case", "data-text-size"];
 
   it("paints nothing with none set, so a page without them is as it was", () => {
     for (const typography of [undefined, null, {}, { textSize: "standard", headingWeight: "standard", headingSpacing: "standard", headingCase: "uppercase" }]) {
@@ -324,6 +324,7 @@ describe("type settings (#824)", () => {
     expect([paint, small].map((p) => p.attrs["data-text-size"])).toEqual(["large", "small"]);
     expect(themePaint.computePaint({ ...base, typography: { textSize: "small" }, textSize: "large" }).attrs["data-text-size"]).toBe("large");
     expect(themePaint.computePaint({ ...base, typography: { textSize: "large" }, textSize: "standard" }).attrs["data-text-size"]).toBeNull();
+    expect([paint, small].map((p) => p.attrs["data-label-case"])).toEqual([null, "normal"]);
     expect(small.vars).toMatchObject({ "--text-size": "0.9", "--heading-spacing": "-0.025em", "--label-transform": "none", "--label-caps": null });
   });
 

@@ -427,8 +427,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                   )}
                 </div>
                 <Hint>
-                  These are the {mode} look&apos;s. What a theme leaves to the site is put on in the site&apos;s own, in place of whichever the
-                  visitor had.
+                  These are the {mode} look&apos;s. What&apos;s left as the site&apos;s own follows Site look, for everyone who picks this theme.
                 </Hint>
               </>
             ),

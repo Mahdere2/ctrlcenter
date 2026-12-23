@@ -175,7 +175,8 @@ export type Paint = {
   vars: Record<string, string | null>;
   // Attributes on <html> (null = remove), for the stylesheet: data-motion,
   // and the type settings that are a rule to turn on, not a value alone
-  // (data-numbers, data-heading-spacing, data-text-size, #824).
+  // (data-numbers, data-heading-spacing, data-label-case, data-text-size,
+  // #824).
   attrs: Record<string, string | null>;
   design?: string;
   scene?: string;
@@ -406,6 +407,8 @@ export function makeThemePaint() {
     vars["--heading-spacing"] = spacing !== null ? spacing + "em" : null;
     attrs["data-heading-spacing"] = spacing !== null && ty ? String(ty.headingSpacing) : null;
     const labelCase = ty ? ty.headingCase : undefined;
+    // As written, a label's letters needn't stand as far apart as capitals.
+    attrs["data-label-case"] = labelCase === "normal" ? "normal" : null;
     vars["--label-transform"] = labelCase === "normal" || labelCase === "smallcaps" ? "none" : null;
     vars["--label-caps"] = labelCase === "smallcaps" ? "small-caps" : null;
     // A small capital is drawn at about 0.7 of a capital, so a label in
@@ -854,7 +857,7 @@ const TYPE_STANDARD: Record<string, string> = {
   // The numbers in the text's font, whatever the page's are in.
   "--font-numbers": "var(--font-sans)",
 };
-const TYPE_ATTRS = ["data-numbers", "data-heading-spacing", "data-text-size"];
+const TYPE_ATTRS = ["data-numbers", "data-heading-spacing", "data-label-case", "data-text-size"];
 
 export function typeScope(typography: PaintTypography | null | undefined): {
   style: Record<string, string>;

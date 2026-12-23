@@ -912,10 +912,10 @@ select optgroup {
     --text-size: var(--text-hold);
   }
 }
-/* And a day's cell in the calendar's month: under 8rem, a tablet's and a
-   small laptop's, larger text broke words in two and pushed the forecast
+/* And a day's cell in the calendar's month: under 7rem, a tablet's held
+   upright and a small laptop's, larger text broke words in two and pushed the forecast
    out of the cell. */
-@container (width < 8rem) {
+@container (width < 7rem) {
   .type-cell {
     --text-size: var(--text-hold);
   }
@@ -1027,6 +1027,13 @@ h3,
 .section-label,
 .type-heading {
   font-weight: var(--heading-weight, var(--tw-font-weight, inherit));
+}
+/* A label's letters are set wide because it's in capitals. As written they
+   were "U p c o m i n g", so they stand as text does, and the spacing
+   chosen goes on from there. */
+[data-label-case="normal"] .section-label {
+  --tw-tracking: 0.02em;
+  letter-spacing: 0.02em;
 }
 [data-heading-spacing] :is(h1, h2, h3, .section-label, .type-heading) {
   letter-spacing: calc(var(--tw-tracking, 0em) + var(--heading-spacing, 0em));
