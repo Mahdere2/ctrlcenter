@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { configSchema, newInstance, type Board } from "@/lib/schema";
-import { WIDTHS, boardRows, rowLine, shownElsewhere, statusShows, typeLabel, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
+import { WIDTHS, boardRows, landing, rowLine, shownElsewhere, statusShows, typeLabel, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
 
 // A board as the Boards & widgets page lists it (#588).
 const config = configSchema.parse({});
@@ -56,7 +56,7 @@ describe("withSpan", () => {
 });
 
 describe("withPlace", () => {
-  const shown = ["greeting", "favorites", "apps"];
+  const shown = ["greeting", "favorites", "apps"].map((id) => ({ id }));
   const order = (rows: Board["layout"]["sections"]) => rows.map((r) => r.widget);
 
   it("moves a widget among the shown ones, the hidden rows after them", () => {
@@ -69,6 +69,20 @@ describe("withPlace", () => {
     expect(withPlace(home.layout.sections, shown, "apps", 3)).toBe(home.layout.sections);
     expect(withPlace(home.layout.sections, shown, "greeting", -1)).toBe(home.layout.sections);
     expect(withPlace(home.layout.sections, shown, "clock", 0)).toBe(home.layout.sections);
+  });
+
+  it("keeps a section's widgets together, and steps any other over it (#829)", () => {
+    // a [b c d] e
+    const list = [{}, { area: "s" }, { area: "s" }, { area: "s" }, {}];
+    expect([1, 2, 3, 4].map((to) => landing(list, 0, to))).toEqual([3, 3, 3, 4]);
+    expect([3, 2, 1, 0].map((to) => landing(list, 4, to))).toEqual([1, 1, 1, 0]);
+    // One in it stops at its ends.
+    expect([0, 1, 3, 4].map((to) => landing(list, 2, to))).toEqual([1, 1, 3, 3]);
+    const rows = home.layout.sections.map((r) => (r.widget === "favorites" || r.widget === "apps" ? { ...r, area: "s" } : r));
+    const placed = boardRows({ ...home, layout: { sections: rows, areas: [{ id: "s", title: "Start here" }] } }, widgets).filter((w) => !w.hidden);
+    expect(order(withPlace(rows, placed, "greeting", 1))).toEqual(["favorites", "apps", "greeting", "clock"]);
+    expect(withPlace(rows, placed, "favorites", 0)).toBe(rows);
+    expect(order(withPlace(rows, placed, "favorites", 2))).toEqual(["greeting", "apps", "favorites", "clock"]);
   });
 });
 
@@ -87,6 +101,8 @@ describe("the words for a row", () => {
     expect(rowLine(row("apps"), "Applications", shownElsewhere("apps", [home, media], "home"))).toBe("Full width · also on Media");
     // Left out on phones alone (#828).
     expect(rowLine(row("greeting"), "Greeting", [], undefined, null, true)).toBe("Two thirds width · not on phones");
+    // And its section (#829).
+    expect(rowLine(row("apps"), "Applications", ["Media"], undefined, null, false, "Start here")).toBe("Full width · in Start here · also on Media");
   });
 
   // #1165's try-out: "Plex 2" and "Plex 3" read the same until opened.

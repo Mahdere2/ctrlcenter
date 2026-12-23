@@ -5,6 +5,7 @@ import type { z } from "zod";
 import type { BoardTemplateId } from "../board-templates";
 import { onlyOn } from "../board-widgets";
 import { planBoard } from "../board-template-plan";
+import { areasUsed, inKnownAreas } from "../areas";
 import { withoutWidgets } from "../layout";
 import {
   MAX_BOARDS,
@@ -24,8 +25,8 @@ import { mutate } from "./store";
 // stored one stays (the editor's board menu doesn't send icons); "" removes it.
 // Its theme (#337) the same way, and its audience (#423): left out it
 // stays, null or empty clears it. Its kiosk view (#649) too: left out it
-// stays, and only ambient is stored. And the phone's arrangement (#828), in a
-// layout sent without it.
+// stays, and only ambient is stored. And the phone's arrangement (#828) and the
+// sections (#829), in a layout sent without them.
 export async function replaceBoards(input: BoardsUpdate): Promise<Board[]> {
   return mutate((config) => {
     const stored = new Map(config.boards.map((b) => [b.id, b]));
@@ -50,10 +51,20 @@ export async function replaceBoards(input: BoardsUpdate): Promise<Board[]> {
 }
 
 // A board's arrangement as sent, over the one stored: what's left out stays,
-// and null (or an empty one) takes a phone's list away.
-function arranged({ sections, phone }: Pick<z.infer<typeof boardLayoutUpdateSchema>, "sections" | "phone">, stored: Board["layout"] | undefined): Board["layout"] {
+// and null (or an empty one) takes a phone's list, or the sections, away. A
+// section with no card left goes, and a card naming one that isn't there is
+// in none. Sent without the rows, the sections were only named or set to start
+// closed: one made meanwhile in another tab, which this one hasn't heard of,
+// stays with its cards.
+function arranged({ sections, phone, areas }: Pick<z.infer<typeof boardLayoutUpdateSchema>, "sections" | "phone" | "areas">, stored: Board["layout"] | undefined): Board["layout"] {
   const kept = phone === undefined ? stored?.phone : phone;
-  return { sections: sections ?? stored?.sections ?? [], ...(kept && kept.length > 0 ? { phone: kept.map((r) => (r.hidden ? r : { widget: r.widget })) } : {}) };
+  const rows = sections ?? stored?.sections ?? [];
+  const used = areasUsed(areas === undefined ? stored?.areas : areas && !sections ? [...areas, ...(stored?.areas ?? [])] : areas, rows);
+  return {
+    sections: inKnownAreas(rows, used),
+    ...(kept && kept.length > 0 ? { phone: kept.map((r) => (r.hidden ? r : { widget: r.widget })) } : {}),
+    ...(used ? { areas: used.map(({ id, title, collapsed }) => (collapsed ? { id, title, collapsed } : { id, title })) } : {}),
+  };
 }
 
 export class CantAddBoardError extends Error {}
@@ -117,12 +128,12 @@ export class UnknownBoardError extends Error {}
 // alongside it (scale and spacing are site-wide, in settings.layout).
 export async function updateBoardLayout(
   id: string,
-  { sections, phone, ...page }: z.infer<typeof boardLayoutUpdateSchema>
+  { sections, phone, areas, ...page }: z.infer<typeof boardLayoutUpdateSchema>
 ): Promise<void> {
   await mutate((config) => {
     const board = config.boards.find((b) => b.id === id);
     if (!board) throw new UnknownBoardError(id);
-    board.layout = arranged({ sections, phone }, board.layout);
+    board.layout = arranged({ sections, phone, areas }, board.layout);
     config.settings.layout = { ...config.settings.layout, ...page };
   });
 }

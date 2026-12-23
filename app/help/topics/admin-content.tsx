@@ -727,7 +727,8 @@ export function Boards() {
             <strong>The More menu</strong> in a card&apos;s toolbar adds{" "}
             <strong>space on any side</strong> (above, below, or beside a
             card sharing its row), sets <strong>cards per row</strong> for
-            the app and bookmark grids, and hides a section&apos;s heading.
+            the app and bookmark grids, hides the card&apos;s heading, and
+            puts it in a section (see <strong>Sections</strong>, below).
           </li>
           <li>
             <strong>Toolbar controls</strong> set the{" "}
@@ -785,6 +786,64 @@ export function Boards() {
           takes it away from every board with its content.
         </P>
       </Part>
+      <Part title="Sections">
+        <ol className={STEPS_CLASS}>
+          <li>
+            Open the board and choose <strong>Edit this dashboard</strong>.
+          </li>
+          <li>
+            Select a card, or several (<Kbd>Shift</Kbd> and press the
+            others).
+          </li>
+          <li>
+            Press <strong>More</strong>, or <strong>Section</strong> with
+            several selected, then <strong>New section</strong>.
+          </li>
+          <li>
+            Type its title and press <strong>Done</strong>.
+          </li>
+        </ol>
+        <P>
+          A section is a title over some of a board&apos;s cards, such as
+          Films or The lab. Press the title on the board to fold its cards
+          away, and again to have them back. Each device remembers which you
+          left open.
+        </P>
+        <ul className={LIST_CLASS}>
+          <li>
+            <strong>Moving it.</strong> Drag it by the bar its title is in, or
+            use the arrows there, and its cards go with it. It&apos;s always
+            as wide as the board, so a card beside it moves above or below.
+          </li>
+          <li>
+            <strong>Cards in and out.</strong> Drag a card into the section
+            or out of it. From the keyboard, or for several,
+            choose where under <strong>Section</strong>, in the same menu.
+            Arrow keys move a card within its section. A section goes when
+            its last card leaves.
+          </li>
+          <li>
+            <strong>Starts closed.</strong> Turn this on and only the title
+            shows until someone opens it. On a kiosk every section stays
+            open, and an ambient view, which draws panels of its own, has
+            none.
+          </li>
+          <li>
+            <strong>Hide</strong> takes the whole section off the board, and{" "}
+            <strong>Show section</strong> in the tray puts it back.{" "}
+            <strong>Ungroup</strong> takes away the title and leaves the
+            cards.
+          </li>
+          <li>
+            <strong>On a phone.</strong> A section stays together, wherever a
+            phone&apos;s own layout has it.
+          </li>
+          <li>
+            <strong>Who sees it.</strong> Anyone who can see at least one of
+            its cards sees its title.
+          </li>
+        </ul>
+      </Part>
       <Part title="A phone's own layout">
         <ol className={STEPS_CLASS}>
           <li>
@@ -818,7 +877,7 @@ export function Boards() {
           </li>
           <li>
             <strong>What stays shared.</strong> A card&apos;s height, the
-            space around it and its heading are the same everywhere. A card
+            space around it, its heading and its section are the same everywhere. A card
             you hide under <strong>Wide screen</strong> is on neither, and a
             new card goes on both.
           </li>

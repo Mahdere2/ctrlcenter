@@ -1,3 +1,4 @@
+import { areasUsed, gathered, type Area } from "./areas";
 import { sameValue } from "./same-value";
 import { WIDGET_DEFS, WIDGET_IDS, widgetsWith, type WidgetDef } from "./widgets/defs";
 
@@ -106,6 +107,8 @@ export type LayoutWidget = {
   hideLabel?: boolean;
   height?: number;
   space?: WidgetSpace;
+  // The section it's in (#829), by its id.
+  area?: string;
 };
 
 // A layout row as stored and sent: the instance by id, and the placement.
@@ -137,6 +140,21 @@ export const DEFAULT_SECTIONS: LayoutSectionRow[] = (WIDGET_DEFS as readonly Wid
   span: d.span,
   hidden: d.hidden,
 }));
+
+// Where something the board's full width can go among cards of these widths
+// without parting two that are side by side: before the first of each row, and
+// at the end. As indexes into them.
+export function betweenRows(widgets: readonly { span: number }[], columns: number = GRID_COLUMNS): number[] {
+  const at: number[] = [];
+  let col = 0;
+  widgets.forEach((w, i) => {
+    const span = Math.min(columns, Math.max(1, w.span));
+    if (col + span > columns) col = 0; // doesn't fit — wraps to a new row
+    if (col === 0) at.push(i);
+    col = (col + span) % columns;
+  });
+  return [...at, widgets.length];
+}
 
 // The span that makes the widget at `index` fill to the end of its row — its
 // current span plus any dead space trailing it. Walks the list in flow order
@@ -185,11 +203,15 @@ function coerceSpace(v: unknown): WidgetSpace | undefined {
 // instance that's gone, or one already placed, is skipped. A bad span falls
 // back to the type's default; a missing or bad `hidden` means shown, not the
 // type's default, since the row places it (only a hand-edited file has such
-// a row); the other placement values are left out when bad. Pure.
+// a row); the other placement values are left out when bad. A section's cards
+// (#829) come together, and one naming a section that isn't there is a card
+// like any other. Pure.
 export function resolveLayout(
   sections: readonly Partial<Record<keyof LayoutSectionRow, unknown>>[] | undefined,
-  instances: readonly { id: string; type: WidgetType }[]
+  instances: readonly { id: string; type: WidgetType }[],
+  areas: readonly Area[] = []
 ): LayoutWidget[] {
+  const known = new Set<unknown>(areas.map((a) => a.id));
   const typeOf = new Map(instances.map((i) => [i.id, i.type]));
   const placed = new Set<string>();
   const out: LayoutWidget[] = [];
@@ -209,12 +231,13 @@ export function resolveLayout(
       ...(typeof row.hideLabel === "boolean" ? { hideLabel: row.hideLabel } : {}),
       ...(isInt(row.height, MIN_WIDGET_HEIGHT, MAX_WIDGET_HEIGHT) ? { height: row.height } : {}),
       ...(space ? { space } : {}),
+      ...(known.has(row.area) ? { area: row.area as string } : {}),
     });
   }
   for (const { id, type } of instances) {
     if (!placed.has(id)) out.push({ id, type, span: defaultSpanFor(type), hidden: true });
   }
-  return out;
+  return gathered(out);
 }
 
 // The cards of a board as a phone has them (#828): the ones the board shows,
@@ -222,7 +245,8 @@ export function resolveLayout(
 // the list doesn't name (added to the board since) comes after those it does;
 // one it names that the board doesn't show isn't on a phone either, so what a
 // phone gets is never more than the board has. Without a list, the board's
-// own order. Pure.
+// own order. A section (#829) is one there too, where the phone has the first
+// of its cards. Pure.
 export function phoneWidgets(widgets: readonly LayoutWidget[], phone: readonly PhoneRow[] | undefined): LayoutWidget[] {
   const shown = new Map(widgets.filter((w) => !w.hidden).map((w) => [w.id, w]));
   const out: LayoutWidget[] = [];
@@ -232,7 +256,7 @@ export function phoneWidgets(widgets: readonly LayoutWidget[], phone: readonly P
     shown.delete(row.widget);
     out.push(row.hidden ? { ...w, hidden: true } : w);
   }
-  return [...out, ...shown.values()];
+  return gathered([...out, ...shown.values()]);
 }
 
 // The list to store once a phone's cards have been arranged, `next` as
@@ -266,13 +290,19 @@ export function phoneFor(phone: PhoneRow[] | undefined, given: ReadonlySet<strin
 }
 
 // A board's arrangement without some cards, deleted for good: neither its
-// rows nor the phone's list names them any more.
-export function withoutWidgets<L extends { sections: { widget: string }[]; phone?: PhoneRow[] }>(layout: L, gone: ReadonlySet<string>): L {
+// rows nor the phone's list names them any more, and a section with none left
+// goes with them.
+export function withoutWidgets<L extends { sections: { widget: string; area?: string }[]; phone?: PhoneRow[]; areas?: Area[] }>(layout: L, gone: ReadonlySet<string>): L {
   const kept = { ...layout, sections: layout.sections.filter((r) => !gone.has(r.widget)) };
   if (layout.phone) {
     const phone = layout.phone.filter((r) => !gone.has(r.widget));
     if (phone.length > 0) kept.phone = phone;
     else delete kept.phone;
+  }
+  if (layout.areas) {
+    const areas = areasUsed(layout.areas, kept.sections);
+    if (areas) kept.areas = areas;
+    else delete kept.areas;
   }
   return kept;
 }
@@ -286,25 +316,28 @@ export function toSections(widgets: readonly LayoutWidget[]): LayoutSectionRow[]
 }
 
 // The layout editor's save for one board (#396): of its rows, the phone's
-// list (#828; null for none) and the site-wide scale, gap and top gap, only
-// what differs from what the editor loaded. A tab opened before a phone had
-// its own would take it away with its next save, and a card moved on phones
-// put back the wide screen another tab had changed. The editor used to send
-// its snapshot of all three page-level values with every board save, so
+// list (#828) and its sections (#829), each null for none, and the site-wide
+// scale, gap and top gap, only what differs from what the editor loaded. A
+// tab opened before a phone had its own would take it away with its next
+// save, and a card moved on phones put back the wide screen another tab had
+// changed. The editor used to send its snapshot of all three page-level
+// values with every board save, so
 // switching boards inside the debounce of a Scale change had the next
 // board's editor write the old scale back. `unsure` is sent whether or not it
 // differs: what a save that failed held, which may have been stored all the
 // same and only its answer lost.
-type EditorLayout = { sections: unknown; phone?: PhoneRow[]; scale: number; gap: number; topGap: number };
+type EditorLayout = { sections: unknown; phone?: PhoneRow[]; areas?: Area[]; scale: number; gap: number; topGap: number };
+type LayoutPatch<L extends EditorLayout> = Partial<Pick<L, "sections" | "scale" | "gap" | "topGap">> & { phone?: PhoneRow[] | null; areas?: Area[] | null };
 export function boardLayoutPatch<L extends EditorLayout>(
   loaded: EditorLayout,
   layout: L,
   unsure: ReadonlySet<string> = new Set()
-): Partial<Pick<L, "sections" | "scale" | "gap" | "topGap">> & { phone?: PhoneRow[] | null } {
-  const out: Partial<Pick<L, "sections" | "scale" | "gap" | "topGap">> & { phone?: PhoneRow[] | null } = {};
+): LayoutPatch<L> {
+  const out: LayoutPatch<L> = {};
   const goes = (key: keyof EditorLayout) => unsure.has(key) || !sameValue(layout[key], loaded[key]);
   if (goes("sections")) out.sections = layout.sections;
   if (goes("phone")) out.phone = layout.phone ?? null;
+  if (goes("areas")) out.areas = layout.areas ?? null;
   for (const key of ["scale", "gap", "topGap"] as const) {
     if (goes(key)) out[key] = layout[key];
   }

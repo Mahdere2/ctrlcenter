@@ -13,7 +13,9 @@ import {
   DEFAULT_GRID_GAP,
   DEFAULT_TOP_GAP,
   CARD_WIDGET_TYPES,
+  GRID_COLUMNS,
   WIDGET_LABELS,
+  betweenRows,
   fillSpan,
   phoneWidgets,
   type LayoutWidget,
@@ -30,9 +32,9 @@ import { focusSiteMenu, handFocus } from "./handFocus";
 import { CardHide, CustomizeBanner, HiddenLine, appsOn, cardHideable, hiddenAppsOn, hiddenCardsOn, hiddenGroupsOn, useCustomize } from "./Customize";
 import { ConfirmProvider } from "./admin/Confirm";
 import { reorder } from "./admin/useReorder";
-import { WidgetFrame, EditToolbar } from "./LayoutEditor";
+import { WidgetFrame, EditToolbar, toolBtn } from "./LayoutEditor";
 import { DragGhost } from "./DragGhost";
-import { usePointerReorder } from "./usePointerReorder";
+import { usePointerReorder, type CardDrag } from "./usePointerReorder";
 import WidgetPalette from "./WidgetPalette";
 import BoardsMenu, { type EditorBoard, type PackChoice } from "./BoardsMenu";
 import ViewAsVisitor from "./ViewAsVisitor";
@@ -41,6 +43,10 @@ import { VISITOR_ID } from "@/lib/what-they-see";
 import { createWidget, deleteWidget, duplicateWidget } from "./admin/settingsApi";
 import { forWhom } from "./admin/boards/boardView";
 import { gatherAt, placeAmong, stepTogether } from "./moveTogether";
+import { MAX_AREAS, flowOf, gathered, type Area, type FlowItem } from "@/lib/areas";
+import { AreaFrame } from "./AreaFrame";
+import { BoardSection } from "./BoardSection";
+import { FOLDS_KEY, foldKey, setFold, useFolds } from "./areaFolds";
 
 // The widget settings panel (#303) loads only when the admin opens it, so
 // visitors never download the editors.
@@ -48,7 +54,7 @@ const WidgetPanel = dynamic(() => import("./WidgetPanel"), { ssr: false });
 import { useGridLayout } from "./useGridLayout";
 import { prepackScript } from "./packGrid";
 import { useAnnouncer } from "./useAnnouncer";
-import { useLayoutEditor, type Device } from "./useLayoutEditor";
+import { inArea, useLayoutEditor, type Device } from "./useLayoutEditor";
 import { UndoGestureContext } from "./useUndoHistory";
 import { emptyReason as widgetEmptyReason, widgetDef } from "@/lib/widgets/defs";
 import type { HomeData } from "@/lib/widgets/data";
@@ -125,6 +131,7 @@ export default function Dashboard({
   notOffered,
   widgets,
   phone,
+  areas,
   scale = DEFAULT_UI_SCALE,
   gap = DEFAULT_GRID_GAP,
   topGap = DEFAULT_TOP_GAP,
@@ -132,6 +139,7 @@ export default function Dashboard({
   empty = "add",
   forOthers = null,
   here = "/",
+  kiosk = false,
   nonce,
 }: {
   // The page's script nonce, for the grid's first layout (#957).
@@ -159,6 +167,8 @@ export default function Dashboard({
   widgets: LayoutWidget[];
   // A phone's own arrangement of it (#828), of the cards above alone.
   phone?: PhoneRow[];
+  // Its sections (#829) that have one of them.
+  areas?: Area[];
   // The saved UI scale (percent); SSR already renders it on <html>, this seeds
   // the editor's stepper.
   scale?: number;
@@ -177,6 +187,8 @@ export default function Dashboard({
   forOthers?: ForOthers;
   // This board's address, where Sign in comes back to.
   here?: string;
+  // On a wall (#548): its sections stay open (#829).
+  kiosk?: boolean;
 }) {
   // Search is the site bar's now (#640), not a widget on the board.
   const { apps, bookmarks, statusEnabled, labels } = data;
@@ -196,6 +208,10 @@ export default function Dashboard({
     cards,
     resetPhone,
     placeNew,
+    setCardsArea,
+    makeArea,
+    editArea,
+    dropArea,
     canUndo,
     canRedo,
     undoLast,
@@ -229,7 +245,7 @@ export default function Dashboard({
   } = useLayoutEditor({
     boardId,
     isHome,
-    initial: { sections: widgets, phone, scale, gap, topGap },
+    initial: { sections: widgets, phone, areas, scale, gap, topGap },
     editing,
     setEditing,
     gridRef,
@@ -256,15 +272,24 @@ export default function Dashboard({
     gridRef,
     trayRef,
     oneColumn: phoneView,
-    onMove: (id, from, to) => {
-      moveVisible(from, to, true);
+    areaAttr: "data-area-id",
+    // What a section holds is the board's, on every screen (#829).
+    keepArea: phoneView,
+    onMove: (id, from, to, area) => {
+      dropAt(from, to, area);
       if (!selection.includes(id)) select(id);
     },
-    onHide: (id) => showOrHide(id),
-    onPlace: (id, to) => placeFromTray(id, to),
+    onMoveArea: (id, _from, to) => dropAreaAt(id, to),
+    onHide: (id, kind) => (kind === "area" ? showOrHideArea(id, true) : showOrHide(id)),
+    onPlace: (id, to, area) => placeFromTray(id, to, area),
     dragging,
   });
   const cardDrag = pointer.drag;
+  // Which sections are open on this device (#829).
+  const isOpen = useFolds(boardId);
+  // Every card is there while someone customizes, and on a wall screen, where
+  // there may be nobody to open one.
+  const allOpen = customizing || kiosk;
   // Drives the grid's vertical layout: deterministic masonry packing on lg+ (in
   // both the editor and the live page, so the preview matches), single-column
   // flow below lg — honoring the grid gap, per-widget heights and per-side
@@ -275,9 +300,11 @@ export default function Dashboard({
     (editing ? cards : isLarge ? layout.sections : phoneCards)
       .map((w) => {
         const s = w.space ?? {};
-        return `${w.id}:${w.span}:${w.hidden ? 1 : 0}:${w.height ?? ""}:${s.top ?? ""}.${s.right ?? ""}.${s.bottom ?? ""}.${s.left ?? ""}`;
+        return `${w.area ?? ""}/${w.id}:${w.span}:${w.hidden ? 1 : 0}:${w.height ?? ""}:${s.top ?? ""}.${s.right ?? ""}.${s.bottom ?? ""}.${s.left ?? ""}`;
       })
-      .join(",");
+      .join(",") +
+    // And a section folded or opened (#829).
+    `|${allOpen ? "" : (layout.areas ?? []).map((a) => (isOpen(a) ? 1 : 0)).join("")}`;
   useGridLayout(gridRef, layout.gap, gridSignature, phoneView);
 
 
@@ -375,30 +402,172 @@ export default function Dashboard({
   // One of several selected takes the others with it (#830).
   const isSelected = (w: LayoutWidget) => selection.includes(w.id);
   const together = (w: LayoutWidget | undefined) => (w && isSelected(w) ? liveWidgets.filter(isSelected).length : 1);
-  // `dropped`: let go of there, and so there it goes, not a step along.
-  function moveVisible(fromV: number, toV: number, dropped = false) {
-    const count = together(liveWidgets[fromV]);
-    if (count > 1) {
-      const far = dropped || Math.abs(toV - fromV) > 1 && liveWidgets[toV] && !isSelected(liveWidgets[toV]);
-      const next = far ? gatherAt(liveWidgets, isSelected, fromV, toV) : stepTogether(liveWidgets, isSelected, toV < fromV ? -1 : 1);
-      const at = next.findIndex(isSelected) + 1;
-      if (next.every((w, i) => w === liveWidgets[i])) {
-        announce(`${count} cards are already at the ${toV < fromV ? "start" : "end"}`);
-        return;
-      }
-      announce(`${count} cards moved to positions ${at} to ${at + count - 1} of ${liveCells.length}`);
-      mutateSections(placeAmong(cards, next, isSelected));
+  // What the board has one after another on this screen: cards, and sections
+  // with theirs (#829), each of which is one place among them.
+  const flow = flowOf(liveWidgets, (w) => w);
+  // How wide one is: a section has a row of its own.
+  const spanOf = (i: FlowItem<LayoutWidget>) => ({ span: i.area === null ? i.cards[0].span : GRID_COLUMNS });
+  const areaOf = new Map((layout.areas ?? []).map((a) => [a.id, a]));
+  const titleOf = (area: string) => areaOf.get(area)?.title ?? "";
+  // The places a card can step between: its section's, or the board's own.
+  const placesIn = (area: string | null | undefined): FlowItem<LayoutWidget>[] =>
+    area ? (flow.find((i) => i.area === area)?.cards ?? []).map((w) => ({ area: null, cards: [w] })) : flow;
+  // Those places in a new order, `moved` telling the cards that went anywhere.
+  function arrange(places: FlowItem<LayoutWidget>[], area: string | null | undefined, moved: (w: LayoutWidget) => boolean) {
+    const order = area ? flow.flatMap((i) => (i.area === area ? places : [i])) : places;
+    mutateSections(withTheirs(placeAmong(cards, order.flatMap((i) => i.cards), moved)));
+  }
+  // A list with each section's cards together, where the first one drawn is:
+  // one with nothing to show, up in the tray, would hold the section where
+  // it was.
+  const withTheirs = (list: LayoutWidget[]) => gathered(list, (w) => ({ area: w.area, hidden: w.hidden || emptyIds.has(w.id) }));
+  // A card's own controls and keys: a place or more along where it is, by its
+  // index there. One in a section stays in it, and one that isn't steps over
+  // a section whole.
+  function moveCard(card: LayoutWidget, from: number, to: number) {
+    const places = placesIn(card.area);
+    const where = card.area ? ` in ${titleOf(card.area)}` : "";
+    const count = together(card);
+    if (count === 1) {
+      if (to < 0 || to >= places.length) return;
+      announce(`${labelFor(card)} moved to position ${to + 1} of ${places.length}${where}`);
+      arrange(reorder(places, from, to), card.area, (w) => w === card);
       return;
     }
-    if (toV < 0 || toV >= liveCells.length) return;
-    announce(`${labelFor(liveWidgets[fromV])} moved to position ${toV + 1} of ${liveCells.length}`);
-    const moved = liveWidgets[fromV];
-    mutateSections(placeAmong(cards, reorder(liveWidgets, fromV, toV), (w) => w === moved));
+    const mine = (i: FlowItem<LayoutWidget>) => i.area === null && isSelected(i.cards[0]);
+    const back = to < from;
+    // Some in a section and some not come together first, where this one is.
+    if (places.filter(mine).length < count) {
+      if (phoneView) return moveWithSections(count, back, Math.abs(to - from) > 1);
+      const at = liveWidgets.indexOf(card);
+      dropAt(at, at, card.area ?? null);
+      return;
+    }
+    const far = Math.abs(to - from) > 1 && places[to] && !mine(places[to]);
+    const next = far ? gatherAt(places, mine, from, to) : stepTogether(places, mine, back ? -1 : 1);
+    if (next.every((i, at) => i === places[at])) {
+      announce(`${count} cards are already at the ${back ? "start" : "end"}${where}`);
+      return;
+    }
+    const at = next.findIndex(mine) + 1;
+    announce(`${count} cards moved to positions ${at} to ${at + count - 1} of ${places.length}${where}`);
+    arrange(next, card.area, isSelected);
+  }
+  // On a phone they can't come together, as what's in a section is the
+  // board's to say: each section with one of them goes along whole.
+  function moveWithSections(count: number, back: boolean, far: boolean) {
+    const mine = (i: FlowItem<LayoutWidget>) => i.cards.some(isSelected);
+    const next = far ? gatherAt(flow, mine, flow.findIndex(mine), back ? 0 : flow.length - 1) : stepTogether(flow, mine, back ? -1 : 1);
+    if (next.every((i, at) => i === flow[at])) {
+      announce(`${count} cards are already at the ${back ? "start" : "end"}, with their sections`);
+      return;
+    }
+    announce(`${count} cards moved ${back ? "up" : "down"}, with their sections`);
+    const going = new Set(flow.filter(mine).flatMap((i) => i.cards));
+    arrange(next, null, (w) => going.has(w));
+  }
+  // Which section it's in is the board's to say: a phone's view keeps it.
+  const putIn = (w: LayoutWidget, area: string | null) => (phoneView ? w : inArea(w, area));
+  // A card let go of among the others, in a section or in none, and any
+  // selected with it.
+  function dropAt(from: number, to: number, area: string | null) {
+    const held = liveWidgets[from];
+    const count = together(held);
+    const moved = (w: LayoutWidget) => (count > 1 ? isSelected(w) : w === held);
+    const next = gatherAt(liveWidgets, moved, from, to);
+    const after = (list: LayoutWidget[]) => withTheirs(list.map((w) => (moved(w) ? putIn(w, area) : w)));
+    const places = flowOf(after(next), (w) => w).flatMap((i) => (area === null ? [i] : i.area === area ? i.cards.map((w) => ({ area: null, cards: [w] })) : []));
+    const at = places.findIndex((i) => i.cards.some((w) => (count > 1 ? isSelected(w) : w.id === held.id))) + 1;
+    const all = after(placeAmong(cards, next, moved));
+    const who = count > 1 ? `${count} cards` : labelFor(held);
+    const place = count > 1 ? `positions ${at} to ${at + count - 1} of ${places.length}` : `position ${at} of ${places.length}`;
+    const home = held.area ?? null;
+    const gone = (layout.areas ?? []).filter((a) => !all.some((w) => w.area === a.id));
+    announce(
+      (area === home || phoneView
+        ? `${who} moved to ${place}${area ? ` in ${titleOf(area)}` : ""}`
+        : area
+          ? `${who} moved into ${titleOf(area)}, ${place}`
+          : `${who} moved out of ${titleOf(home!)}, to ${place}`) + wentWith(gone)
+    );
+    mutateSections(all);
+  }
+  // The sections with no card but these.
+  const leftEmpty = (ids: readonly string[]) => (layout.areas ?? []).filter((a) => !cards.some((w) => w.area === a.id && !ids.includes(w.id)));
+  const wentWith = (gone: Area[]) => (gone.length === 0 ? "" : `. ${gone.map((a) => a.title).join(" and ")} had no other card, and is gone`);
+  // A whole section, by its own buttons or let go of.
+  function moveArea(id: string, from: number, to: number) {
+    if (to < 0 || to >= flow.length) return;
+    announce(`${titleOf(id)} moved to position ${to + 1} of ${flow.length}`);
+    arrange(reorder(flow, from, to), null, (w) => w.area === id);
+  }
+  // By its buttons: past a whole row where cards are side by side, as one put
+  // between them leaves a hole over it.
+  function stepArea(id: string, from: number, to: number) {
+    const rows = isLarge && !phoneView ? betweenRows(flow.filter((i) => i.area !== id).map(spanOf)) : [];
+    moveArea(id, from, (to < from ? rows.findLast((at) => at < from) : rows.find((at) => at > from)) ?? to);
+  }
+  function dropAreaAt(id: string, to: number) {
+    const from = flow.findIndex((i) => i.area === id);
+    // `to` counts the cards that aren't its own, which are before it then.
+    let before = to;
+    const at = flow.filter((i) => i.area !== id).findIndex((i) => (before -= i.cards.length) < 0);
+    moveArea(id, from, at < 0 ? flow.length - 1 : at);
+  }
+  // The section just made, whose title takes the keyboard.
+  const [naming, setNaming] = useState<string | null>(null);
+  const named = useCallback(() => setNaming(null), []);
+  function groupCards(ids: readonly string[]) {
+    // A section is the board's on every screen, and named on the wide one.
+    if (phoneView) flushSync(() => setDevice("wide"));
+    announce(`New section with ${ids.length === 1 ? "1 card" : `${ids.length} cards`}${phoneView ? ", under Wide screen" : ""}${wentWith(leftEmpty(ids))}`);
+    setAdding(false);
+    select(null);
+    setNaming(makeArea(ids));
+  }
+  function sendTo(ids: readonly string[], area: string | null) {
+    const from = cards.filter((w) => ids.includes(w.id) && (w.area ?? null) !== area);
+    if (from.length === 0) return;
+    const who = ids.length > 1 ? `${ids.length} cards` : labelFor(from[0]);
+    const gone = leftEmpty(ids).filter((a) => a.id !== area);
+    announce((area ? `${who} moved into ${titleOf(area)}` : `${who} moved out of ${[...new Set(from.map((w) => titleOf(w.area!)))].join(" and ")}`) + wentWith(gone));
+    setCardsArea(ids, area);
+    // The card's in the page anew, so the keyboard's given back to it.
+    landingSeq.current += 1;
+    setLanded({ id: ids.at(-1)!, seq: landingSeq.current });
+  }
+  function ungroup(id: string) {
+    const first = flow.find((i) => i.area === id)?.cards[0] ?? cards.find((w) => w.area === id);
+    announce(`${titleOf(id)} taken apart. Its cards keep their order`);
+    dropArea(id);
+    if (!first) return;
+    landingSeq.current += 1;
+    setLanded({ id: first.id, seq: landingSeq.current });
+  }
+  // Its cards with it, whichever were hidden before.
+  function showOrHideArea(id: string, hide: boolean) {
+    const count = cards.filter((w) => w.area === id).length;
+    announce(`${titleOf(id)} ${hide ? "hidden" : "shown"}${phoneView ? " on phones" : ""}, with its ${count === 1 ? "card" : `${count} cards`}`);
+    setAdding(false);
+    select(null);
+    mutateSections((list) => list.map((w) => (w.area === id ? { ...w, hidden: hide } : w)));
+    // Hidden on a phone, the tray is far below: on with what's next here.
+    if (hide && !isLarge) {
+      const at = flow.findIndex((i) => i.area === id);
+      const next = (flow[at + 1] ?? flow[at - 1])?.cards[0];
+      requestAnimationFrame(() => {
+        const card = next && gridRef.current?.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(next.id)}"]`);
+        (card || document.querySelector<HTMLElement>("[data-editor-tools]"))?.focus({ preventScroll: true });
+      });
+      return;
+    }
+    landingSeq.current += 1;
+    setLanded({ id, area: true, seq: landingSeq.current });
   }
 
   // Put a tray widget on the page at a visible index (a drag from the tray,
   // #312): shown and placed in one change, so one undo step.
-  function placeFromTray(id: string, toV: number) {
+  function placeFromTray(id: string, toV: number, area: string | null) {
     const widget = cards.find((w) => w.id === id);
     if (!widget) return;
     const rest = cards.filter((w) => w.id !== id);
@@ -409,9 +578,13 @@ export default function Dashboard({
       : last
         ? rest.findIndex((w) => w.id === last.id) + 1
         : rest.length;
-    rest.splice(at, 0, { ...widget, hidden: false });
-    announce(`${labelFor(widget)} placed at position ${toV + 1} of ${liveWidgets.length + 1}`);
-    mutateSections(rest);
+    rest.splice(at, 0, { ...putIn(widget, area), hidden: false });
+    const inIt = area ? rest.filter((w) => w.area === area && !w.hidden && !emptyIds.has(w.id)) : [];
+    announce(
+      `${labelFor(widget)} placed ${area ? `in ${titleOf(area)}, ` : ""}at position ${area ? inIt.findIndex((w) => w.id === id) + 1 : toV + 1} of ${area ? inIt.length : liveWidgets.length + 1}` +
+        wentWith(phoneView ? [] : leftEmpty([id]).filter((a) => a.id !== area))
+    );
+    mutateSections(withTheirs(rest));
     select(id);
     landingSeq.current += 1;
     setLanded({ id, seq: landingSeq.current });
@@ -422,25 +595,38 @@ export default function Dashboard({
   // in) as an invisible placeholder in its slot.
   let displayCells = editing ? liveCells : pageCells;
   if (cardDrag && cardDrag.to !== null) {
-    if (cardDrag.from !== null) {
-      displayCells = reorder(liveCells, cardDrag.from, cardDrag.to);
+    if (cardDrag.kind === "area") {
+      const mine = (c: (typeof cells)[number]) => c.widget.area === cardDrag.id;
+      const others = liveCells.filter((c) => !mine(c));
+      displayCells = [...others.slice(0, cardDrag.to), ...liveCells.filter(mine), ...others.slice(cardDrag.to)];
+    } else if (cardDrag.from !== null) {
+      displayCells = reorder(liveCells, cardDrag.from, cardDrag.to).map((c) => (c.widget.id === cardDrag.id ? { ...c, widget: putIn(c.widget, cardDrag.area) } : c));
     } else {
       const incoming = cells.find((c) => c.widget.id === cardDrag.id);
       if (incoming?.node)
         displayCells = [
           ...liveCells.slice(0, cardDrag.to),
-          { widget: { ...incoming.widget, hidden: false }, node: incoming.node },
+          { widget: { ...putIn(incoming.widget, cardDrag.area), hidden: false }, node: incoming.node },
           ...liveCells.slice(cardDrag.to),
         ];
     }
   }
-  const displayWidgets = displayCells.map(({ widget }) => widget);
-  const draggedCell = cardDrag ? cells.find((c) => c.widget.id === cardDrag.id) : undefined;
+  const displayFlow = flowOf(displayCells, (c) => c.widget);
+  const draggedCell = cardDrag?.kind === "card" ? cells.find((c) => c.widget.id === cardDrag.id) : undefined;
+  // A card held over somewhere its own cell isn't: in another section, or out
+  // of one (#829).
+  const away = draggedCell && cardDrag?.from !== null && cardDrag?.area !== cardDrag?.home ? draggedCell : undefined;
+  // A section whose only card it was stands empty until it's let go of.
+  if (away && cardDrag?.home && !displayFlow.some((i) => i.area === cardDrag.home)) {
+    const at = flow.findIndex((i) => i.area === cardDrag.home);
+    const held = displayFlow.findIndex((i) => i.area === null && i.cards[0].widget.id === cardDrag.id);
+    displayFlow.splice(held >= 0 && held <= at ? at + 1 : at, 0, { area: cardDrag.home, cards: [] });
+  }
   // The other cards glide to their new places as the preview changes
   // (FLIP), measured in page coordinates so auto-scroll isn't mistaken for
   // movement.
   const flipRects = useRef(new Map<string, { x: number; y: number }>());
-  const flipKey = cardDrag ? `${cardDrag.id}:${cardDrag.to}` : "";
+  const flipKey = cardDrag ? `${cardDrag.id}:${cardDrag.to}:${cardDrag.area ?? ""}` : "";
   const flipPrevKey = useRef("");
   useLayoutEffect(() => {
     // Only between two previews of one drag: the positions from before it
@@ -451,13 +637,18 @@ export default function Dashboard({
     if (!grid) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const next = new Map<string, { x: number; y: number }>();
-    for (const el of grid.querySelectorAll<HTMLElement>(":scope > [data-widget-id]")) {
-      const id = el.dataset.widgetId!;
+    // A section (#829) glides with its cards in it, so each of those only by
+    // how far it goes within.
+    for (const el of grid.querySelectorAll<HTMLElement>("[data-widget-id], [data-area-id]")) {
+      // A section may have the id of a card.
+      const id = el.dataset.widgetId === undefined ? `area ${el.dataset.areaId}` : `card ${el.dataset.widgetId}`;
       const r = el.getBoundingClientRect();
-      const at = { x: r.left + window.scrollX, y: r.top + window.scrollY };
+      const inside = el.parentElement?.closest<HTMLElement>("[data-area-id]");
+      const from = inside?.getBoundingClientRect();
+      const at = from ? { x: r.left - from.left, y: r.top - from.top } : { x: r.left + window.scrollX, y: r.top + window.scrollY };
       next.set(id, at);
       const prev = flipRects.current.get(id);
-      if (!animate || reduce || !prev || id === cardDrag?.id) continue;
+      if (!animate || reduce || !prev || id === `${cardDrag?.kind} ${cardDrag?.id}`) continue;
       const dx = prev.x - at.x;
       const dy = prev.y - at.y;
       if (dx || dy)
@@ -617,7 +808,7 @@ export default function Dashboard({
       return;
     }
     handFocus(
-      gridRef.current?.querySelector<HTMLElement>(":scope > [data-widget-id]") ??
+      gridRef.current?.querySelector<HTMLElement>("[data-widget-id]") ??
         document.querySelector<HTMLElement>("[data-widget-palette-button]")
     );
   }, [editing]);
@@ -672,7 +863,7 @@ export default function Dashboard({
   // just went away. A widget shown while still empty stays in the tray.
   // `seq` makes a repeat on the same widget a new landing.
   const landingSeq = useRef(0);
-  const [landed, setLanded] = useState<{ id: string; seq: number } | null>(null);
+  const [landed, setLanded] = useState<{ id: string; area?: boolean; seq: number } | null>(null);
   function showOrHide(id: string) {
     // A shown widget comes back selected, ready to place; a hidden one
     // leaves the selection.
@@ -700,14 +891,15 @@ export default function Dashboard({
   }
   useEffect(() => {
     if (!landed) return;
-    const selector = `[data-widget-id="${CSS.escape(landed.id)}"]`;
+    const selector = `[data-${landed.area ? "area" : "widget"}-id="${CSS.escape(landed.id)}"]`;
     const target =
       gridRef.current?.querySelector<HTMLElement>(selector) ??
       trayRef.current?.querySelector<HTMLElement>(selector);
     if (target) {
       const folded = target.closest("details");
       if (folded) folded.open = true;
-      bringIntoSight(target, true);
+      // A section may be taller than the screen: its title is.
+      bringIntoSight(target.querySelector<HTMLElement>("[data-area-header]") ?? target, true);
       target.focus({ preventScroll: true });
     }
     const timer = window.setTimeout(() => setLanded(null), 1600);
@@ -735,7 +927,38 @@ export default function Dashboard({
 
   // A widget not on the live page, in the tray. One that's only on another
   // board says which (#1182): "Hidden" read as hidden here.
-  const trayEntry = ({ widget, node }: (typeof cells)[number]) => {
+  const hasLanded = (id: string, area = false) => landed?.id === id && !!landed.area === area;
+  const isHeld = (id: string, kind: CardDrag["kind"] = "card") => cardDrag?.kind === kind && cardDrag.id === id;
+  const anyHidden = (area: string) => cards.some((w) => w.area === area && w.hidden);
+  const trayArea = (id: string) => (
+    <div
+      key={id}
+      data-area-id={id}
+      role="group"
+      aria-label={`${titleOf(id)}, ${anyHidden(id) ? "hidden section" : "section with nothing to show"}`}
+      tabIndex={-1}
+      className={`flex w-full flex-col gap-2 rounded-xl border p-2.5 outline-none transition-colors ${hasLanded(id, true) ? "border-violet-400 ring-2 ring-violet-400/60" : "border-fg/15"}`}
+    >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-60">
+        <span className="min-w-0 text-sm font-medium text-ink-80 [overflow-wrap:anywhere]">{titleOf(id)}</span>
+        <span className="rounded bg-fg/10 px-1.5 py-0.5 text-[10px] text-ink-60">Section</span>
+        <span className="ml-auto flex flex-wrap gap-1">
+          {!phoneView && (
+            <button type="button" onClick={() => ungroup(id)} aria-label={`Ungroup ${titleOf(id)}`} title={`Take ${titleOf(id)} apart: its cards stay, in their order`} className={buttonClasses("ghost", "sm")}>
+              Ungroup
+            </button>
+          )}
+          {anyHidden(id) && (
+            <button type="button" onClick={() => showOrHideArea(id, false)} aria-label={`Show ${titleOf(id)} and its cards`} className={buttonClasses("ghost", "sm")}>
+              Show section
+            </button>
+          )}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-start gap-2">{trayCells.filter(({ widget }) => widget.area === id).map(trayEntry)}</div>
+    </div>
+  );
+  function trayEntry({ widget, node }: (typeof cells)[number]) {
     const label = labelFor(widget);
     // A hidden widget with content can be dragged onto the page.
     const draggable = widget.hidden && node !== null;
@@ -744,17 +967,17 @@ export default function Dashboard({
         key={widget.id}
         data-widget-id={widget.id}
         tabIndex={-1}
-        onPointerDown={draggable ? (e) => pointer.begin(e, widget.id, null) : undefined}
+        onPointerDown={draggable ? (e) => pointer.begin(e, widget.id, null, null, { home: phoneView ? (widget.area ?? null) : null }) : undefined}
         onContextMenu={draggable ? (e) => e.preventDefault() : undefined}
         className={`flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-fg/5 px-2.5 py-1.5 text-xs text-ink-60 outline-none transition-colors select-none sm:max-w-md ${
-          landed?.id === widget.id ? "border-violet-400 ring-2 ring-violet-400/60" : "border-fg/10"
-        } ${draggable ? "cursor-grab" : ""} ${cardDrag?.id === widget.id ? "opacity-40" : ""}`}
+          hasLanded(widget.id) ? "border-violet-400 ring-2 ring-violet-400/60" : "border-fg/10"
+        } ${draggable ? "cursor-grab" : ""} ${isHeld(widget.id) ? "opacity-40" : ""}`}
       >
         <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{label}</span>
           {/* Two tiles of one service, told apart as Boards & widgets does. */}
           {forWhom(data.instances[widget.id]) && <span>{forWhom(data.instances[widget.id])}</span>}
         <span className="rounded bg-fg/10 px-1.5 py-0.5 text-[10px] text-ink-60">
-          {!widget.hidden ? "Empty" : phoneView ? "Wide screens only" : (elsewhere[widget.id]?.length ?? 0) > 0 ? `On ${elsewhere[widget.id].join(", ")}` : "Hidden"}
+          {!widget.hidden ? "Empty" : widget.area && !trayAreas.includes(widget.area) ? `Hidden in ${titleOf(widget.area)}` : phoneView ? "Wide screens only" : (elsewhere[widget.id]?.length ?? 0) > 0 ? `On ${elsewhere[widget.id].join(", ")}` : "Hidden"}
         </span>
         <span className="ml-auto flex gap-1">
           <button
@@ -784,15 +1007,246 @@ export default function Dashboard({
         )}
       </div>
     );
-  };
-  const isElsewhere = (w: LayoutWidget) => !phoneView && w.hidden && (elsewhere[w.id]?.length ?? 0) > 0;
+  }
+  // The sections with none of their cards on show (#829), which come back
+  // whole; their cards are listed with them. A phone's are the ones it leaves
+  // out.
+  const trayAreas = (layout.areas ?? []).map((a) => a.id).filter((id) => !flow.some((i) => i.area === id) && trayCells.some(({ widget }) => widget.area === id && (widget.hidden || !phoneView)));
+  const inTrayArea = (w: LayoutWidget) => w.area !== undefined && trayAreas.includes(w.area);
+  // One of a section of this board's is this board's, whatever others show it.
+  const isElsewhere = (w: LayoutWidget) => !phoneView && w.hidden && !w.area && (elsewhere[w.id]?.length ?? 0) > 0;
   // A phone's tray is what it leaves out. A card with nothing to show, which
   // no screen has, is under the wide screen's words for it.
-  const trayHere = trayCells.filter(({ widget }) => (phoneView ? widget.hidden : !isElsewhere(widget)));
-  const trayEmpty = phoneView ? trayCells.filter(({ widget }) => !widget.hidden) : [];
+  const trayHere = trayCells.filter(({ widget }) => !inTrayArea(widget) && (phoneView ? widget.hidden : !isElsewhere(widget)));
+  const trayEmpty = phoneView ? trayCells.filter(({ widget }) => !widget.hidden && !inTrayArea(widget)) : [];
   const offBoard = phoneView ? layout.sections.filter((w) => w.hidden).length : 0;
   const trayElsewhere = trayCells.filter(({ widget }) => isElsewhere(widget));
 
+  // The ways into a section and out of it (#829), for a card's menu, or for
+  // several selected. A phone's view doesn't say what a section holds, so
+  // it only has the way to a new one.
+  const sectionMenu = (widget: LayoutWidget) => {
+    if (isSelected(widget) && selectedId !== widget.id) return undefined;
+    const ids = together(widget) > 1 ? selectedLive.map((w) => w.id) : [widget.id];
+    const areas = layout.areas ?? [];
+    const allIn = (area: string | null) => cards.every((w) => !ids.includes(w.id) || (w.area ?? null) === area);
+    return (
+      <div role="group" aria-label="Section" className="flex flex-col gap-1.5">
+        <span className="text-[10px] tracking-wide text-ink-60 section-label">Section</span>
+        {phoneView && <p className="text-xs text-ink-70">Sections are the same on every screen, so they&apos;re made under Wide screen.</p>}
+        <div className="flex flex-wrap gap-1.5">
+          {(phoneView ? [] : [{ id: null, title: "None" }, ...areas]).map((a) => (
+            <button key={a.id} type="button" aria-pressed={allIn(a.id)} onClick={() => sendTo(ids, a.id)} className={`max-w-full truncate aria-pressed:bg-fg/10 aria-pressed:text-fg ${toolBtn}`}>
+              {a.title}
+            </button>
+          ))}
+          {areas.length < MAX_AREAS && (
+            <button type="button" onClick={() => groupCards(ids)} title={`Put ${ids.length > 1 ? "them" : "it"} under a title of ${ids.length > 1 ? "their" : "its"} own, to move, hide and fold as one`} className={toolBtn}>
+              New section
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  // Favorites with none pinned: a row on a phone, saying how to pin some, and
+  // nothing on a larger screen, but for the strip that hides it.
+  const noPins = (widget: LayoutWidget) => !editing && widget.type === "favorites" && favoriteApps.length === 0 && !renderContext.viewAs;
+  const onlyOnPhones = (widget: LayoutWidget) => noPins(widget) && !(customizing && cardHideable(widget.type, ownHome));
+  // One card, on the page or in the editor, among those `beside` it: the
+  // board's, or its section's. `gone`: held over somewhere else, where it's
+  // drawn too.
+  const drawCell = ({ widget, node }: (typeof cells)[number], at: number, beside: readonly { span: number }[], gone = false) => {
+    // Favorites with none pinned shows nothing on a larger screen, so a
+    // height or space set for the pins isn't kept for it (#1206): it
+    // was a gap for everyone without any.
+    const none = noPins(widget);
+    const cellClass = `${phoneView ? "" : COL_SPAN[widget.span]} ${widgetDef(widget.type).align ?? ""}${own && !editing ? ` lg:order-(--wide-order) ${onPhone.get(widget.id)?.hidden ? "max-lg:hidden" : "max-lg:order-(--phone-order)"}` : ""}`;
+    // An explicit height sizes the cell exactly (widgets/sizing.ts, #353):
+    // the content widgets keep their heading and scroll the rest, the
+    // others center their content in it.
+    const { className: heightClass, style: heightStyle, clip, scrolls } = cellSizing(none ? { type: widget.type } : widget, data.instances[widget.id], phoneView);
+    // Its place among the cards on each width, where a phone has an order
+    // of its own (#828).
+    const place = own && !editing ? ({ "--wide-order": liveIds.indexOf(widget.id), "--phone-order": onPhone.get(widget.id)?.at } as React.CSSProperties) : undefined;
+    // A centred widget's content sits in a clip box that stands off the
+    // cell (#354); a scrolling one's cell watches its box for keyboard
+    // reach (#355).
+    const content = clip ? <div className="widget-clip">{node}</div> : node;
+    if (!editing) {
+      const Cell = scrolls ? SizedCell : "div";
+      const around = none ? undefined : widget.space;
+      const space = {
+        "data-space-top": around?.top || undefined,
+        "data-space-right": around?.right || undefined,
+        "data-space-bottom": around?.bottom || undefined,
+        "data-space-left": around?.left || undefined,
+      };
+      // Customizing a home board (#716): the card under a strip with
+      // its Hide or Show, the pair one cell of the grid; faded while
+      // hidden, as a hidden app is.
+      if (customizing && cardHideable(widget.type, ownHome)) {
+        return (
+          <div key={widget.id} className={`${cellClass} flex flex-col gap-2`} style={place} {...space} suppressHydrationWarning>
+            <CardHide id={widget.id} name={data.names[widget.id] ?? labelFor(widget)} />
+            <Cell className={`${heightClass} ${cardHidden(widget) ? "opacity-50" : ""}`} style={heightStyle}>
+              {content}
+            </Cell>
+          </div>
+        );
+      }
+      return (
+        // Its span and margins may come from the grid's first layout,
+        // before React (#957): their style isn't React's to compare.
+        <Cell key={widget.id} className={`${cellClass} ${heightClass}`} style={place ? { ...place, ...heightStyle } : heightStyle} {...space} suppressHydrationWarning>
+          {content}
+        </Cell>
+      );
+    }
+    return (
+      <WidgetFrame
+        key={widget.id}
+        widget={widget}
+        label={labelFor(widget)}
+        index={at}
+        count={beside.length}
+        cellClass={cellClass}
+        node={node}
+        effectiveCards={
+          CARD_WIDGET_TYPES.includes(widget.type)
+            ? cardsFor(widget)
+            : undefined
+        }
+        fillTo={fillSpan(beside, at)}
+        titled={hasHeading(widget.type, data.instances[widget.id])}
+        sizedOnPhones={sizedOnPhones(widget.type, data.instances[widget.id])}
+        onPhone={phoneView}
+        offPhone={!phoneView && onPhone.get(widget.id)?.hidden}
+        yours={
+          widget.type === "favorites" ? (
+            <>
+              <span>
+                These are your pins; everyone has their own.{" "}
+                {phoneView ? "Someone with none has this row too, saying how to pin some." : "For someone with none, only a phone has this row, and the cards below can move to other columns."}
+              </span>
+              {/* On a phone the Board menu, just below, has it. */}
+              {openToVisitors && (
+                <span className="max-lg:hidden">
+                  <ViewAsVisitor boardId={boardId} save={saveStatus} saveNow={saveNow} onLeave={keepSession} />
+                </span>
+              )}
+            </>
+          ) : undefined
+        }
+        previewStyle={heightStyle}
+        previewClass={heightClass}
+        previewClip={!!clip}
+        onMove={(from, to) => moveCard(widget, from, to)}
+        onSpan={setWidgetSpan}
+        onCards={setWidgetCards}
+        onHeight={setWidgetHeight}
+        onSpace={setWidgetSpace}
+        onToggleHidden={showOrHide}
+        onToggleLabel={toggleWidgetLabel}
+        onConfigure={configure}
+        landed={hasLanded(widget.id)}
+        selected={isSelected(widget)}
+        together={together(widget)}
+        lead={selectedId === widget.id}
+        adding={adding}
+        onAdding={startAdding}
+        mixed={selection.length > 1 ? mixed : undefined}
+        onStep={(kind, dir) => stepSelected(kind, dir, heightOf)}
+        copying={copying}
+        onSelect={selectCard}
+        onDuplicate={(id) => void duplicate(id)}
+        cantCopy={full?.[widget.type]}
+        problem={copyError?.id === widget.id ? copyError.why : undefined}
+        onAnnounce={announce}
+        onGrab={(e) => pointer.begin(e, widget.id, liveIds.indexOf(widget.id), null, { home: widget.area ?? null })}
+        clickEndsDrag={pointer.clickEndsDrag}
+        placeholder={isHeld(widget.id)}
+        moving={cardDrag !== null}
+        away={gone}
+        sections={gone ? undefined : sectionMenu(widget)}
+      />
+    );
+  };
+  // Where a phone with its own order (#828) has something; before the rest
+  // when it leaves it out.
+  const placeOnPhone = (item: FlowItem<(typeof cells)[number]>) =>
+    Math.max(...item.cards.map(({ widget }) => (onPhone.get(widget.id)?.hidden ? -1 : (onPhone.get(widget.id)?.at ?? -1))));
+  const drawSection = (item: FlowItem<(typeof cells)[number]>, at: number) => {
+    const area = areaOf.get(item.area!)!;
+    const spans = item.cards.map(({ widget }) => widget);
+    // One list, so React keeps the frame of a card held over somewhere else,
+    // which has the finger's press.
+    const inside = item.cards.map((c, i) => drawCell(c, i, spans));
+    if (away && cardDrag?.home === area.id) inside.push(drawCell(away, item.cards.length, spans, true));
+    // A phone with its own order has the section where its first card is, and
+    // not at all when it leaves every card of it out (#828).
+    const there = item.cards.map(({ widget }) => onPhone.get(widget.id)).filter((p) => p !== undefined);
+    const onIt = there.filter((p) => !p.hidden);
+    const cellClass = `${phoneView ? "" : COL_SPAN[GRID_COLUMNS]}${own && !editing ? ` lg:order-(--wide-order) ${onIt.length === 0 ? "max-lg:hidden" : "max-lg:order-(--phone-order)"}` : ""}`;
+    if (editing)
+      return (
+        <AreaFrame
+          // A section may have the id of a card.
+          key={`area ${area.id}`}
+          area={area}
+          index={at}
+          count={displayFlow.length}
+          cards={item.cards.length}
+          cellClass={cellClass}
+          onPhone={phoneView}
+          naming={naming === area.id}
+          onNamed={named}
+          onTitle={(title) => {
+            announce(`Section named ${title}`);
+            editArea(area.id, (x) => ({ ...x, title }));
+          }}
+          onMove={(from, to) => stepArea(area.id, from, to)}
+          onCollapsed={(on) => {
+            announce(`${area.title} starts ${on ? "closed" : "open"}`);
+            // Here too, where it may have been opened or folded before.
+            setFold(foldKey(boardId, area.id), null);
+            editArea(area.id, ({ id, title }) => (on ? { id, title, collapsed: true } : { id, title }));
+          }}
+          onHide={() => showOrHideArea(area.id, true)}
+          onUngroup={() => ungroup(area.id)}
+          onGrab={(e, frame) => pointer.begin(e, area.id, liveWidgets.findIndex((w) => w.area === area.id), frame, { kind: "area" })}
+          landed={hasLanded(area.id, true)}
+          placeholder={isHeld(area.id, "area")}
+          over={cardDrag?.kind === "card" && cardDrag.to !== null && cardDrag.area === area.id && cardDrag.home !== area.id}
+        >
+          {inside}
+        </AreaFrame>
+      );
+    const open = allOpen || isOpen(area);
+    const place = own ? ({ "--wide-order": liveIds.indexOf(item.cards[0].widget.id), "--phone-order": Math.min(...there.map((p) => p.at)) } as React.CSSProperties) : undefined;
+    return (
+      <BoardSection
+        key={`area ${area.id}`}
+        area={area}
+        fold={foldKey(boardId, area.id)}
+        open={open}
+        onToggle={allOpen ? undefined : () => setFold(foldKey(boardId, area.id), !open)}
+        count={own && !isLarge ? onIt.length : item.cards.length}
+        lastWide={displayFlow.slice(at + 1).every((i) => i.cards.every(({ widget }) => onlyOnPhones(widget)))}
+        lastSmall={own ? displayFlow.every((i) => i === item || placeOnPhone(i) < placeOnPhone(item)) : at === displayFlow.length - 1}
+        className={`${cellClass} ${item.cards.every(({ widget }) => onlyOnPhones(widget)) ? "off-phone:hidden" : ""}`}
+        style={place}
+      >
+        {inside}
+      </BoardSection>
+    );
+  };
+
+  // How wide each thing on the board is, a section taking a row of its own.
+  const flowSpans = displayFlow.map((i) => ({ span: i.area === null ? i.cards[0].widget.span : GRID_COLUMNS }));
+  const drawn = displayFlow.map((item, at) => (item.area === null ? drawCell(item.cards[0], at, flowSpans) : drawSection(item, at)));
+  if (away && cardDrag?.home === null) drawn.push(drawCell(away, displayFlow.length, flowSpans, true));
   // Vertical layout (row-gap, per-cell row-span and margins) is driven by
   // useGridLayout, not this class — the gap-y here is only a pre-hydration
   // fallback. Sparse (non-dense) flow keeps cards in the order they're
@@ -809,120 +1263,7 @@ export default function Dashboard({
       // fade) reach past its edge: the row gap, capped (#353).
       style={{ "--cell-bleed": cellBleed(layout.gap) } as React.CSSProperties}
     >
-      {displayCells.map(({ widget, node }, vIndex) => {
-        // Favorites with none pinned shows nothing on a larger screen, so a
-        // height or space set for the pins isn't kept for it (#1206): it
-        // was a gap for everyone without any.
-        const none = !editing && widget.type === "favorites" && favoriteApps.length === 0 && !renderContext.viewAs;
-        const cellClass = `${phoneView ? "" : COL_SPAN[widget.span]} ${widgetDef(widget.type).align ?? ""}${own && !editing ? ` lg:order-(--wide-order) ${onPhone.get(widget.id)?.hidden ? "max-lg:hidden" : "max-lg:order-(--phone-order)"}` : ""}`;
-        // An explicit height sizes the cell exactly (widgets/sizing.ts, #353):
-        // the content widgets keep their heading and scroll the rest, the
-        // others center their content in it.
-        const { className: heightClass, style: heightStyle, clip, scrolls } = cellSizing(none ? { type: widget.type } : widget, data.instances[widget.id], phoneView);
-        // Its place among the cards on each width, where a phone has an order
-        // of its own (#828).
-        const place = own && !editing ? ({ "--wide-order": liveIds.indexOf(widget.id), "--phone-order": onPhone.get(widget.id)?.at } as React.CSSProperties) : undefined;
-        // A centred widget's content sits in a clip box that stands off the
-        // cell (#354); a scrolling one's cell watches its box for keyboard
-        // reach (#355).
-        const content = clip ? <div className="widget-clip">{node}</div> : node;
-        if (!editing) {
-          const Cell = scrolls ? SizedCell : "div";
-          const around = none ? undefined : widget.space;
-          const space = {
-            "data-space-top": around?.top || undefined,
-            "data-space-right": around?.right || undefined,
-            "data-space-bottom": around?.bottom || undefined,
-            "data-space-left": around?.left || undefined,
-          };
-          // Customizing a home board (#716): the card under a strip with
-          // its Hide or Show, the pair one cell of the grid; faded while
-          // hidden, as a hidden app is.
-          if (customizing && cardHideable(widget.type, ownHome)) {
-            return (
-              <div key={widget.id} className={`${cellClass} flex flex-col gap-2`} style={place} {...space} suppressHydrationWarning>
-                <CardHide id={widget.id} name={data.names[widget.id] ?? labelFor(widget)} />
-                <Cell className={`${heightClass} ${cardHidden(widget) ? "opacity-50" : ""}`} style={heightStyle}>
-                  {content}
-                </Cell>
-              </div>
-            );
-          }
-          return (
-            // Its span and margins may come from the grid's first layout,
-            // before React (#957): their style isn't React's to compare.
-            <Cell key={widget.id} className={`${cellClass} ${heightClass}`} style={place ? { ...place, ...heightStyle } : heightStyle} {...space} suppressHydrationWarning>
-              {content}
-            </Cell>
-          );
-        }
-        return (
-          <WidgetFrame
-            key={widget.id}
-            widget={widget}
-            label={labelFor(widget)}
-            index={vIndex}
-            count={liveCells.length}
-            cellClass={cellClass}
-            node={node}
-            effectiveCards={
-              CARD_WIDGET_TYPES.includes(widget.type)
-                ? cardsFor(widget)
-                : undefined
-            }
-            fillTo={fillSpan(displayWidgets, vIndex)}
-            titled={hasHeading(widget.type, data.instances[widget.id])}
-            sizedOnPhones={sizedOnPhones(widget.type, data.instances[widget.id])}
-            onPhone={phoneView}
-            offPhone={!phoneView && onPhone.get(widget.id)?.hidden}
-            yours={
-              widget.type === "favorites" ? (
-                <>
-                  <span>
-                    These are your pins; everyone has their own.{" "}
-                    {phoneView ? "Someone with none has this row too, saying how to pin some." : "For someone with none, only a phone has this row, and the cards below can move to other columns."}
-                  </span>
-                  {/* On a phone the Board menu, just below, has it. */}
-                  {openToVisitors && (
-                    <span className="max-lg:hidden">
-                      <ViewAsVisitor boardId={boardId} save={saveStatus} saveNow={saveNow} onLeave={keepSession} />
-                    </span>
-                  )}
-                </>
-              ) : undefined
-            }
-            previewStyle={heightStyle}
-            previewClass={heightClass}
-            previewClip={!!clip}
-            onMove={moveVisible}
-            onSpan={setWidgetSpan}
-            onCards={setWidgetCards}
-            onHeight={setWidgetHeight}
-            onSpace={setWidgetSpace}
-            onToggleHidden={showOrHide}
-            onToggleLabel={toggleWidgetLabel}
-            onConfigure={configure}
-            landed={landed?.id === widget.id}
-            selected={isSelected(widget)}
-            together={together(widget)}
-            lead={selectedId === widget.id}
-            adding={adding}
-            onAdding={startAdding}
-            mixed={selection.length > 1 ? mixed : undefined}
-            onStep={(kind, dir) => stepSelected(kind, dir, heightOf)}
-            copying={copying}
-            onSelect={selectCard}
-            onDuplicate={(id) => void duplicate(id)}
-            cantCopy={full?.[widget.type]}
-            problem={copyError?.id === widget.id ? copyError.why : undefined}
-            onAnnounce={announce}
-            onGrab={(e) => pointer.begin(e, widget.id, vIndex)}
-            clickEndsDrag={pointer.clickEndsDrag}
-            placeholder={cardDrag?.id === widget.id}
-            moving={cardDrag !== null}
-          />
-        );
-      })}
+      {drawn}
     </div>
   );
 
@@ -938,7 +1279,7 @@ export default function Dashboard({
       </p>
       <p className="mt-0.5 max-w-prose text-xs text-ink-55">
         {phoneView ? (
-          trayHere.length === 0 ? (
+          trayHere.length + trayAreas.length === 0 ? (
             "Hide a card, or drag it here, and phones and most upright tablets leave it out. A wide screen still has it."
           ) : (
             "Phones and most upright tablets leave these out; a wide screen still has them. Show one, or drag it into place."
@@ -952,7 +1293,12 @@ export default function Dashboard({
           </>
         )}
       </p>
-      {trayHere.length > 0 && <div className="mt-3 flex flex-wrap items-start gap-2">{trayHere.map(trayEntry)}</div>}
+      {trayAreas.length + trayHere.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-start gap-2">
+          {trayAreas.map(trayArea)}
+          {trayHere.map(trayEntry)}
+        </div>
+      )}
       {trayEmpty.length > 0 && (
         <>
           <p className="mt-4 text-xs font-medium text-ink-70">Not on the live page</p>
@@ -1067,7 +1413,7 @@ export default function Dashboard({
           <div className="md:mx-auto md:w-[390px] md:shrink-0 md:rounded-[2.5rem] md:border md:border-fg/20 md:px-6 md:py-8 lg:mx-0">
             {displayCells.length === 0 && (
               <p className="text-sm text-ink-60">
-                {trayHere.length > 0 ? "Phones have no cards from this board. Show one, or drag it here." : "This board has no cards to show. Add a widget, or show one under Wide screen."}
+                {trayHere.length + trayAreas.length > 0 ? "Phones have no cards from this board. Show one, or drag it here." : "This board has no cards to show. Add a widget, or show one under Wide screen."}
               </p>
             )}
             {grid}
@@ -1082,7 +1428,7 @@ export default function Dashboard({
           they're painted where they'll stay rather than in source order
           until this has loaded (#957). It runs only from the server's page:
           React doesn't run a script it renders, so a later render is inert. */}
-      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prepackScript(layout.gap) }} />
+      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prepackScript(layout.gap, !kiosk && (layout.areas?.length ?? 0) > 0 ? FOLDS_KEY : undefined) }} />
 
       {/* A phone with every card left out (#828) was a blank page. */}
       {!editing && noneOnPhone && (
@@ -1161,6 +1507,9 @@ export default function Dashboard({
         </ConfirmProvider>
       )}
 
+      {cardDrag?.kind === "area" && (
+        <DragGhost drag={cardDrag} label={`${titleOf(cardDrag.id)} · ${(flow.find((i) => i.area === cardDrag.id)?.cards.length ?? 0) === 1 ? "1 card" : `${flow.find((i) => i.area === cardDrag.id)?.cards.length ?? 0} cards`}`} />
+      )}
       {cardDrag && draggedCell && (
         <DragGhost drag={cardDrag} phoneView={phoneView} label={labelFor(draggedCell.widget)} count={cardDrag.from === null ? 1 : together(draggedCell.widget)} node={draggedCell.node} />
       )}
@@ -1232,13 +1581,18 @@ export default function Dashboard({
             canRedo={canRedo}
             onRedo={redoLast}
             onRevert={() => {
+              announce("The layout is as it was when you started editing");
               revertLayout();
               dropCopies({ sections: layout.sections.map((w) => (copies.current.has(w.id) ? { ...w, hidden: true } : w)) });
             }}
             onPhone={phoneView}
-            onReset={resetLayout}
+            onReset={() => {
+              announce(isHome ? "The layout is back to its defaults" : "The board is cleared. Its cards are in the tray");
+              resetLayout();
+            }}
             resetsToEmpty={!isHome}
             phoneToo={own}
+            sectionsToo={(layout.areas ?? []).length > 0}
             onDone={doneEditing}
             leading={
               <>

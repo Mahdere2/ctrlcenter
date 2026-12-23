@@ -26,6 +26,7 @@ here.
 - **Start a board from a template** (#827): Media, Lab, Family or Office, with cards made and laid out from your own integrations, apps and bookmarks, ready to change in the layout editor. Your other boards stay as they are.
 - **Duplicate a card, and select several at once** (#830): in the layout editor, More has Duplicate, which puts a copy with the same settings right after a card. Shift-click others, or Select more on a touch screen, to move, resize or hide them together, undone in one go.
 - **Phones can have their own arrangement of a board** (#828): while editing a dashboard, press Phone to see it as a phone shows it, and move or hide cards there. Most upright tablets follow it too. Wide screens stay as they were.
+- **Group a board's cards into sections** (#829): while editing a dashboard, select cards and choose New section, under More. A section has a title, and its cards move, hide and fold away together. It can start closed, and each device remembers what was opened on it.
 
 ### Changed
 
@@ -41,6 +42,7 @@ here.
 
 ### Fixed
 
+- **Dragging a tall card down a long board no longer jumps back up** (#1320), and the dashed box always shows where a card will land, however fast it got there.
 - **Arranging a board on a phone, the card you pick stays in sight** (#1312): its controls opened over it when it was low on the screen.
 - **The calendar fits a phone and a small tablet**: a long place name no longer widens its top cards past the screen, and in the month a word isn't broken a letter short of its end and the forecast stays inside its day (#1301).
 - **Edit is there whatever the site's look** (#1285): with a look the admin made themselves, My account's Look tab had no Edit button until you picked another theme.
@@ -53,6 +55,7 @@ here.
 - **Hide heading works on calendar and feed cards**: it was saved, but the heading stayed (#1202).
 - **My account names only cards you can see**: one you hid that has since been set for others is no longer listed under Hidden, and an integration's card goes by the integration's name there too (#1202).
 - **Undo and Redo in the board editor say what they did** ("Undid: Media at position 6 of 13"), and the focus stays on the bar when one runs out (#1209).
+- **The board editor says more to a screen reader**: what Undo, Reset and Revert did, and Hide heading no longer reads as pressed while the heading is on show.
 - **The board editor's bar is one key away**: its first Tab stop skips to Add widget, past every card (#1213).
 - **Customize says where cards are moved**: signed in, its bar points to My board for moving and resizing cards, and the welcome and the Help say favorites are put in order on My account (#1218).
 - **The board editor says where a new empty card waits**: Add widget says a card with nothing in it yet waits under Not on the live page, and its line there points to the settings beside it (#1210).

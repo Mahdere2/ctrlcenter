@@ -19,6 +19,7 @@ import {
   type PhoneRow,
   type WidgetSpace,
 } from "../layout";
+import { MAX_AREA_ID, MAX_AREA_TITLE, NEW_AREA_TITLE } from "../areas";
 import { lenientArray } from "./shared";
 
 // A board's widget arrangement: an ordered list of placed widget instances
@@ -79,6 +80,8 @@ export const layoutSectionSchema = z
       .optional()
       .catch(undefined),
     space: lenientSpaceSchema.optional().catch(undefined),
+    // The section it's in (#829), one of the board's `areas`.
+    area: z.string().min(1).max(MAX_AREA_ID).optional().catch(undefined),
   })
   .transform(({ space, ...row }) => {
     const resolvedSpace = cleanSpace(space);
@@ -135,9 +138,18 @@ export type LayoutConfig = z.infer<typeof layoutSchema>;
 export const phoneRowSchema = z
   .object({ widget: z.string().min(1), hidden: z.boolean().optional().catch(undefined) })
   .transform(({ widget, hidden }): PhoneRow => (hidden ? { widget, hidden } : { widget }));
+// A section (#829): a title over the cards whose rows name it. One written
+// into the file with no title has a new one's, and a long one is cut. YAML
+// has a year as a number.
+export const areaSchema = z.object({
+  id: z.string().min(1).max(MAX_AREA_ID),
+  title: z.preprocess((v) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, MAX_AREA_TITLE) : "") || NEW_AREA_TITLE, z.string()),
+  collapsed: z.boolean().optional().catch(undefined),
+});
 export const boardLayoutSchema = z.object({
   sections: lenientArray(layoutSectionSchema).default([]),
   phone: lenientArray(phoneRowSchema).optional(),
+  areas: lenientArray(areaSchema).optional(),
 });
 export type BoardLayout = z.infer<typeof boardLayoutSchema>;
 
@@ -160,6 +172,7 @@ export const layoutRowInputSchema = z.object({
   hideLabel: z.boolean().optional(),
   height: z.number().int().min(MIN_WIDGET_HEIGHT).max(MAX_WIDGET_HEIGHT).optional(),
   space: widgetSpaceSchema.optional(),
+  area: z.string().min(1).max(MAX_AREA_ID).optional(),
 });
 
 // A row of the phone's arrangement, as admin input.
@@ -168,14 +181,25 @@ export const phoneRowInputSchema = z.object({
   hidden: z.boolean().optional(),
 });
 
+// A section, as admin input.
+export const areaInputSchema = z.object({
+  id: z.string().min(1).max(MAX_AREA_ID),
+  title: z.string().trim().min(1).max(MAX_AREA_TITLE),
+  collapsed: z.boolean().optional(),
+});
 // How many rows one board can hold: every instance once, with room to spare.
 export const MAX_BOARD_ROWS = 128;
+// A section has a card, so there are never more of them than rows. The editor
+// stops well before (MAX_AREAS), but a config.yaml with more is still saved.
+export const areasInputSchema = z.array(areaInputSchema).max(MAX_BOARD_ROWS).nullable();
 
 // The layout editor's save (PUT /api/boards/<id>/layout): the board's rows,
 // and the page-level values the editor's toolbar tunes alongside them.
 export const boardLayoutUpdateSchema = layoutUpdateSchema.extend({
   // Left out, the stored ones stay: only what changed is sent. A phone's list
-  // as null, and a phone follows the rows again.
+  // as null, and a phone follows the rows again; the sections (#829) as null,
+  // and there are none.
   sections: z.array(layoutRowInputSchema).max(MAX_BOARD_ROWS).optional(),
   phone: z.array(phoneRowInputSchema).max(MAX_BOARD_ROWS).nullable().optional(),
+  areas: areasInputSchema.optional(),
 });

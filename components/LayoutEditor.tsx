@@ -236,15 +236,28 @@ const SIDE_META: Record<SpaceSide, { arrow: string; name: string }> = {
 // click and Escape. Without them the menu only closes by re-clicking its own
 // summary, so several can pile up and an open one overlaps the card beside it
 // (#100).
-function MoreMenu({ children, up = false }: { children: ReactNode; up?: boolean }) {
+export function MoreMenu({ children, up = false, label = "More" }: { children: ReactNode; up?: boolean; label?: string }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   // Upwards there's as much room as there is over the editor's bar, which on
-  // a phone held sideways is less than the menu's height: it scrolls.
+  // a phone held sideways is less than the menu's height: it scrolls. One that
+  // opens under its button goes over it where the editor's bar would cover
+  // its end, if there's more room there.
   useLayoutEffect(() => {
     const menu = menuRef.current;
-    if (open && up && menu) menu.style.maxHeight = `${Math.max(96, menu.getBoundingClientRect().bottom - 8)}px`;
+    if (!open || !menu) return;
+    if (up) {
+      menu.style.maxHeight = `${Math.max(96, menu.getBoundingClientRect().bottom - 8)}px`;
+      return;
+    }
+    menu.style.maxHeight = "";
+    const button = ref.current!.getBoundingClientRect();
+    const under = (document.querySelector("[data-editor-bar]")?.getBoundingClientRect().top ?? window.innerHeight) - button.bottom - 12;
+    const over = button.top - 12;
+    const fits = menu.offsetHeight <= under;
+    menu.dataset.over = String(!fits && over > under);
+    if (!fits) menu.style.maxHeight = `${Math.max(96, over, under)}px`;
   });
   useEffect(() => {
     if (!open) return;
@@ -274,12 +287,13 @@ function MoreMenu({ children, up = false }: { children: ReactNode; up?: boolean 
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className="flex cursor-pointer list-none items-center rounded-lg border border-fg/10 px-2 py-1 text-ink-60 transition-colors hover:bg-fg/10 hover:text-fg max-lg:pointer-coarse:py-3.5 [&::-webkit-details-marker]:hidden">
-        More
+        {label}
       </summary>
       <div
         ref={menuRef}
-        className={`absolute z-10 flex w-56 flex-col gap-3 rounded-xl border border-fg/10 bg-[var(--background)] p-3 shadow-lg ${
-          up ? "right-3 bottom-full mb-1 overflow-y-auto overscroll-contain" : "top-full right-0 mt-1"
+        // Over the names of the cards it opens across.
+        className={`absolute z-30 flex w-56 flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl border border-fg/10 bg-[var(--background)] p-3 shadow-lg ${
+          up ? "right-3 bottom-full mb-1" : "top-full right-0 mt-1 data-[over=true]:top-auto data-[over=true]:bottom-full data-[over=true]:mt-0 data-[over=true]:mb-1"
         }`}
       >
         {children}
@@ -299,7 +313,7 @@ export const SELECTION_SLOT_ID = "layout-selection-slot";
 // and that's the card before or after. Without a layout to read (a test's
 // document), one place in the order.
 export function cardAcross(frame: HTMLElement, index: number, dir: 1 | -1): number | undefined {
-  const cards = frame.parentElement ? [...frame.parentElement.querySelectorAll<HTMLElement>(":scope > [data-widget-id]")] : [];
+  const cards = frame.parentElement ? [...frame.parentElement.querySelectorAll<HTMLElement>(":scope > [data-widget-id], :scope > [data-area-id]")] : [];
   const r = frame.getBoundingClientRect();
   if (r.width === 0 && r.height === 0) return index + dir;
   let best: { at: number; gap: number; across: number; overlaps: boolean } | undefined;
@@ -374,8 +388,10 @@ export function WidgetFrame({
   onGrab,
   clickEndsDrag,
   placeholder = false,
+  away = false,
   moving = false,
   landed = false,
+  sections,
 }: {
   widget: LayoutWidget;
   // Display name for this entry — the instance's title, else its type's
@@ -453,10 +469,17 @@ export function WidgetFrame({
   // The slot this card would land in while it's being dragged: the card,
   // invisible but holding its exact size, inside a dashed outline.
   placeholder?: boolean;
+  // Being dragged somewhere its cell isn't (another section, #829), where a
+  // placeholder of its own stands: this one stays in the page unseen, as a
+  // finger's drag ends when what it pressed is taken away.
+  away?: boolean;
   // Some card is being dragged: toolbars and handles stand down.
   moving?: boolean;
   // Just shown from the tray (#315): outlined for a moment.
   landed?: boolean;
+  // The ways into a section and out of one (#829), for its menu, or its own
+  // when it's several cards'.
+  sections?: ReactNode;
 }) {
   const key = widget.id;
   const many = together > 1;
@@ -548,7 +571,11 @@ export function WidgetFrame({
       const vertical = e.key === "ArrowUp" || e.key === "ArrowDown";
       const to = vertical && frameRef.current ? cardAcross(frameRef.current, index, dir) : index + dir;
       // One of several at the end of the page: the others may still move.
-      if (to === undefined || to === index || (!many && (to < 0 || to >= count))) return;
+      if (!many && (to === undefined || to < 0 || to >= count)) {
+        onAnnounce(`${label} can’t go further ${e.key.slice("Arrow".length).toLowerCase()}${widget.area ? " in its section" : ""}`);
+        return;
+      }
+      if (to === undefined || to === index) return;
       refocus.current = true;
       onMove(index, to);
       return;
@@ -664,6 +691,11 @@ export function WidgetFrame({
         </button>
       )}
       {sizes && heightStepper}
+      {many && sections && (
+        <MoreMenu up={!isLarge} label="Section">
+          {sections}
+        </MoreMenu>
+      )}
       {!many && (
       <MoreMenu up={!isLarge}>
         <div className="flex gap-1.5">
@@ -727,10 +759,12 @@ export function WidgetFrame({
           </div>
         )}
         {!onPhone && titled && (
-          <button type="button" aria-pressed={!widget.hideLabel} onClick={() => onToggleLabel(key)} className={toolBtn}>
+          // It says what it does, so it isn't pressed as well.
+          <button type="button" onClick={() => onToggleLabel(key)} className={toolBtn}>
             {widget.hideLabel ? "Show heading" : "Hide heading"}
           </button>
         )}
+        {sections}
       </MoreMenu>
       )}
       {!many && (
@@ -776,7 +810,8 @@ export function WidgetFrame({
       ref={frameRef}
       // The grid's first layout may set its span before React (#957).
       suppressHydrationWarning
-      data-widget-id={key}
+      data-widget-id={away ? undefined : key}
+      data-away={away || undefined}
       data-selected={selected || undefined}
       data-editor-resizing={drag ? "" : undefined}
       role="group"
@@ -807,7 +842,7 @@ export function WidgetFrame({
           : selected || landed
             ? "outline-2 outline-solid outline-violet-400"
             : "outline-1 outline-dashed outline-fg/25 hover:outline-fg/50"
-      } ${cellClass}`}
+      } ${cellClass} ${away ? "hidden" : ""}`}
     >
       {/* The live card, as visitors get it. Inert: the editor owns every
           click and Tab stop here. */}
@@ -1030,11 +1065,15 @@ function ResizeFeedback({ drag }: { drag: NonNullable<ResizeDrag> }) {
   );
 }
 
-const toolBtn =
+export const toolBtn =
   "shrink-0 rounded-lg border border-fg/10 px-2 py-1 text-ink-60 transition-colors hover:bg-fg/10 hover:text-fg pointer-coarse:py-2 max-lg:pointer-coarse:py-3.5";
 
+// A button that stays on, said by more than its shade.
+export const toggleBtn = `${toolBtn} aria-pressed:border-fg/40 aria-pressed:bg-fg/10 aria-pressed:text-fg`;
+
 // The selected card's toolbar. On large screens it floats over the page just
-// above the card — below it when there's no room above — and lines up with
+// above the card — below it when there's no room above, and in the first row
+// of a section, whose own bar is there (#829) — and lines up with
 // the card's right edge when it would run off the screen. On small screens it
 // docks into the bottom editor bar instead.
 function FrameToolbar({
@@ -1076,7 +1115,14 @@ function FrameToolbar({
     }
     Object.assign(bar.style, { position: "", top: "", bottom: "", margin: "" });
     const f = frame.getBoundingClientRect();
-    bar.dataset.below = f.top - b.height - 24 < 0 ? "true" : "false";
+    const top = f.top - b.height - 24;
+    const header = frame.closest("[data-area-id]")?.querySelector("[data-area-header]")?.getBoundingClientRect();
+    // Below is where it's seen: a card that goes on past the editor's own bar
+    // has it over the section's.
+    const fits = f.bottom + b.height + 40 < (document.querySelector("[data-editor-bar]")?.getBoundingClientRect().top ?? window.innerHeight);
+    const over = header !== undefined && top < header.bottom;
+    bar.dataset.below = top < 0 || (over && fits) ? "true" : "false";
+    if (over && !fits && header.top - b.height - 12 >= 0) bar.style.marginBottom = `${f.top - header.top + 12}px`;
     // By the card's right edge where it would run off the right, and never
     // off the left: a tablet's is wider than a card in the middle leaves.
     // With room for Fill row, which a new width can bring: pushed along by
@@ -1121,7 +1167,7 @@ function FrameToolbar({
       className={
         docked
           ? "flex flex-col gap-1.5 text-xs text-ink-60"
-          : "absolute bottom-full left-0 z-30 mb-6 flex w-max flex-col gap-1.5 rounded-xl border border-fg/10 bg-[var(--background)] p-1.5 text-xs text-ink-60 shadow-lg data-[below=true]:top-full data-[below=true]:bottom-auto data-[below=true]:mt-3 data-[below=true]:mb-0"
+          : "absolute bottom-full left-0 z-30 mb-6 flex w-max flex-col gap-1.5 rounded-xl border border-fg/10 bg-[var(--background)] p-1.5 text-xs text-ink-60 shadow-lg data-[below=true]:top-full data-[below=true]:bottom-auto data-[below=true]:mt-3 data-[below=true]:mb-0 data-[below=true]:group-focus-visible/frame:mt-9"
       }
     >
       {/* As wide as the controls and no wider, wrapping within that: on one
@@ -1305,6 +1351,7 @@ export function EditToolbar({
   onReset,
   resetsToEmpty,
   phoneToo = false,
+  sectionsToo = false,
   onDone,
   leading,
 }: {
@@ -1329,6 +1376,8 @@ export function EditToolbar({
   resetsToEmpty: boolean;
   // A phone's own arrangement goes with it (#828).
   phoneToo?: boolean;
+  // The board has sections, which Reset takes apart.
+  sectionsToo?: boolean;
   onDone: () => void;
   // The board menu and the add-widget palette (#303): first after the title
   // on large screens, first in the scrolling row on small ones.
@@ -1401,7 +1450,7 @@ export function EditToolbar({
         <button
           type="button"
           onClick={async () => {
-            const and = phoneToo ? " A phone's own order goes too." : "";
+            const and = `${sectionsToo ? " Its sections are taken apart." : ""}${phoneToo ? " A phone's own order goes too." : ""}`;
             const ok = await confirm({
               title: resetsToEmpty ? "Clear this board?" : "Reset the layout to its defaults?",
               message: resetsToEmpty

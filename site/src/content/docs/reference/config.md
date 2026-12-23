@@ -164,6 +164,10 @@ boards:
       sections:
         - { widget: todo, span: 12, height: 320 }
         - { widget: apps, span: 24, cards: 3 }
+        - { widget: jobs, span: 12, area: later }
+        - { widget: dates, span: 12, area: later }
+      areas:
+        - { id: later, title: For later, collapsed: true }
       phone:
         - { widget: apps }
         - { widget: todo, hidden: true }
@@ -175,6 +179,7 @@ Cards fill each row from left to right. A row is 24 columns wide.
 | --- | --- |
 | `theme` | A theme from the gallery, just for this board |
 | `layout.sections` | Its cards, in order |
+| `layout.areas` | Optional: its [sections](/guide/boards/#sections), each with an `id`, a `title` and, to start closed, `collapsed: true`. A card is in one when its row's `area` is that `id`. A section with no card isn't kept |
 | `layout.phone` | Optional: the order on a screen under 1024 pixels wide, where cards are in one column. Each row is a card's `widget`, with `hidden: true` to leave it out there. Cards it doesn't list come after. Without it, a phone follows `sections`. A kiosk always does |
 | `kiosk` | `ambient` makes it a screen to read from across a room when opened [as a kiosk](/guide/boards/#a-board-as-a-kiosk): a large clock, the week as seven days, and the rest of the board in panels that take turns |
 
@@ -186,6 +191,7 @@ Cards fill each row from left to right. A row is 24 columns wide.
 | `cards` | How many tiles fit across it, 1 to 4 |
 | `hidden` | `true` keeps it off the page |
 | `hideLabel` | `true` hides its heading |
+| `area` | The `id` of the section it's in, from the board's `areas` |
 | `space` | Extra space around it, in pixels: `{ top: 20, left: 10 }` |
 
 ## Widgets

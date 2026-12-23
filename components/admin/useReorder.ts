@@ -38,7 +38,7 @@ export function dropIndicatorClass(
 // `handlers(index)` onto each row and `grip(index)` onto that row's drag handle
 // (e.g. a ⠿ grip), then uses `dragIndex`/`overIndex`/`dropEdge` for visual
 // feedback. On a successful drop, `onCommit` receives the reordered array (the
-// caller persists it).
+// caller persists it), and the move that made it.
 //
 // A row is draggable only while the pointer is held down on its grip, so
 // selecting/copying text elsewhere in the row still works (dragging the whole
@@ -49,7 +49,7 @@ export function dropIndicatorClass(
 //
 // Drag-and-drop is mouse-only, so `move(from, to)` is also exposed for the
 // keyboard- and touch-accessible up/down buttons that wrap it.
-export function useReorder<T>(items: T[], onCommit: (next: T[]) => void) {
+export function useReorder<T>(items: T[], onCommit: (next: T[], from: number, to: number) => void) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const [armedIndex, setArmedIndex] = useState<number | null>(null);
@@ -72,7 +72,7 @@ export function useReorder<T>(items: T[], onCommit: (next: T[]) => void) {
 
   function move(from: number, to: number) {
     if (from === to || to < 0 || to >= items.length) return;
-    onCommit(reorder(items, from, to));
+    onCommit(reorder(items, from, to), from, to);
   }
 
   // The dropped item lands AT the hovered row's index, so relative to that row it
@@ -104,7 +104,7 @@ export function useReorder<T>(items: T[], onCommit: (next: T[]) => void) {
         }
         const next = reorder(items, dragIndex, index);
         reset();
-        onCommit(next);
+        onCommit(next, dragIndex, index);
       },
     };
   }

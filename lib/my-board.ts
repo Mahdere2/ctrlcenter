@@ -36,7 +36,7 @@ export function myBoardChoices(source: Source, viewer: Viewing | null, apps: rea
 // What a board has on show for this person: what they may hide there with
 // Customize (#642, #716), and all My account may name of it.
 export function shownOn(board: Pick<Board, "layout">, source: Omit<Source, "boards">, apps: readonly { private: boolean }[], who: Who): LayoutWidget[] {
-  return rowsFor(resolveLayout(board.layout.sections, source.widgets), source.widgets, apps, who, source.mediaCards).filter((w) => !w.hidden);
+  return rowsFor(resolveLayout(board.layout.sections, source.widgets, board.layout.areas), source.widgets, apps, who, source.mediaCards).filter((w) => !w.hidden);
 }
 
 // My board's rows: the site's greeting and favorites across the top, when

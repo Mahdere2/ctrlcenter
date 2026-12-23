@@ -118,6 +118,13 @@ export function populatedConfig(base) {
   // The home board, with the calendar and the news a household keeps there.
   const rows = config.boards[0].layout.sections;
   rows.splice(rows.findIndex((r) => r.widget === "favorites") + 1, 0, { widget: "family", span: 12 }, { widget: "news", span: 12 });
+  // One of everything, with two sections (#829): one open, and one that
+  // starts closed, of kinds that are on show elsewhere.
+  const areas = [
+    { id: "media", title: "Media" },
+    { id: "ahead", title: "The days ahead", collapsed: true },
+  ];
+  const areaOf = { "added-lately": "media", episodes: "media", films: "media", "plex-tile": "media", "sonarr-tile": "media", forecast: "ahead", sky: "ahead" };
   config.boards.push(
     // A wall tablet's board, opened with ?kiosk as its ambient view.
     {
@@ -136,7 +143,12 @@ export function populatedConfig(base) {
       name: "Everything",
       visibility: "public",
       layout: {
-        sections: config.widgets.map((w) => ({ widget: w.id, span: w.type === "mediaAdded" || w.id === "forecast" ? 24 : w.id === "uptime" ? 12 : 8 })),
+        sections: config.widgets.map((w) => ({
+          widget: w.id,
+          span: w.type === "mediaAdded" || w.id === "forecast" ? 24 : w.id === "uptime" ? 12 : 8,
+          ...(areaOf[w.id] ? { area: areaOf[w.id] } : {}),
+        })),
+        areas,
         phone: [{ widget: "greeting" }, { widget: "family" }, { widget: "this-week" }, { widget: "bookmarks", hidden: true }],
       },
     },

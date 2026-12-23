@@ -27,6 +27,7 @@ import {
   type PhoneRow,
   type SpaceSide,
 } from "@/lib/layout";
+import { NEW_AREA_TITLE, areasUsed, gathered, inKnownAreas, joinedOnPhone, newAreaId, type Area } from "@/lib/areas";
 import { sameValue } from "@/lib/same-value";
 import { isLargeNow, isPhoneNow, useIsLarge, useIsPhone } from "./useIsLarge";
 import { useAutosave, type SaveOptions } from "./admin/useAutosave";
@@ -35,12 +36,13 @@ import { dropEditorSession, keepEditorSession, takeEditorSession } from "./edito
 import { useUndoHistory } from "./useUndoHistory";
 
 // What the layout editor edits and autosaves as one unit: the board's widget
-// list, the phone's own arrangement of it (#828) when it has one, plus the
-// site-wide UI scale, the grid's vertical gap, and the page's top gap (one
+// list, the phone's own arrangement of it (#828) when it has one, its
+// sections (#829), plus the site-wide UI scale, the grid's vertical gap, and the page's top gap (one
 // undo stack and one save for everything its toolbar touches).
 export type EditableLayout = {
   sections: LayoutWidget[];
   phone?: PhoneRow[];
+  areas?: Area[];
   scale: number;
   gap: number;
   topGap: number;
@@ -53,6 +55,38 @@ export type Device = "wide" | "phone";
 // The board's cards as that screen has them: a phone's in its own order, with
 // `hidden` for one it leaves out, and none the board doesn't show.
 const cardsOn = (device: Device, l: EditableLayout): LayoutWidget[] => (device === "phone" ? phoneWidgets(l.sections, l.phone) : l.sections);
+
+// A layout after a change, as it's kept (#829): each section's cards together,
+// and none without a card. On a phone with an arrangement of its own, a card
+// that joined a section goes beside the section's others there.
+function settled(prev: EditableLayout, next: EditableLayout): EditableLayout {
+  const sections = gathered(next.sections);
+  const areas = areasUsed(next.areas, sections);
+  let phone = next.phone;
+  if (phone && phone === prev.phone && next.sections !== prev.sections) {
+    const was = new Map(prev.sections.map((w) => [w.id, w.area]));
+    for (const { id } of areas ?? []) {
+      const inIt = sections.filter((w) => w.area === id);
+      const joining = new Set(inIt.filter((w) => was.has(w.id) && was.get(w.id) !== id).map((w) => w.id));
+      if (joining.size > 0) phone = joinedOnPhone(phone, joining, new Set(inIt.filter((w) => !joining.has(w.id)).map((w) => w.id)));
+    }
+  }
+  const { areas: _areas, ...rest } = next;
+  void _areas;
+  return {
+    ...rest,
+    sections: inKnownAreas(sections, areas),
+    ...(areas ? { areas } : {}),
+    ...(phone ? { phone } : {}),
+  };
+}
+
+// A card in a section, or, for null, in none.
+export function inArea(w: LayoutWidget, area: string | null): LayoutWidget {
+  const { area: _was, ...rest } = w;
+  void _was;
+  return area ? { ...rest, area } : rest;
+}
 
 const samePhone = (a: EditableLayout, b: EditableLayout) => sameValue(a.phone, b.phone);
 const sameRows = (a: EditableLayout, b: EditableLayout) => sameValue(a.sections, b.sections);
@@ -221,13 +255,15 @@ export function useLayoutEditor({
     return () => cancelAnimationFrame(frame);
   }, [editing]);
   type Update<T> = T | ((prev: T) => T);
-  function mutateLayout(update: Update<EditableLayout>) {
+  // `asItWas`: back to one there was, a phone's own order included.
+  function mutateLayout(update: Update<EditableLayout>, asItWas = false) {
     const prev = latestRef.current;
-    const next = typeof update === "function" ? update(prev) : update;
+    const to = typeof update === "function" ? update(prev) : update;
+    const next = asItWas ? to : settled(prev, to);
     // A change that changes nothing (End on a card already 24 columns wide,
     // Revert with nothing to revert) is no undo step, and must not take the
     // redo stack with it (#400).
-    if (next === prev || JSON.stringify(next) === JSON.stringify(prev)) return;
+    if (sameValue(next, prev)) return;
     history.record(prev);
     dirtyRef.current = true;
     latestRef.current = next;
@@ -261,14 +297,15 @@ export function useLayoutEditor({
     // As when it's picked.
     setSelection([]);
   }, [device, keepShown]);
-  // The card with the focus can go to the tray, or with its screen, by a step
-  // back: the focus stays with it, or else goes to the screen shown.
+  // The card or section with the focus can go to the tray, or with its screen,
+  // by a step back: the focus stays with it, or else goes to the screen shown.
   const keepFocus = useCallback(() => {
-    const id = document.activeElement?.closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
-    if (!id) return;
+    const at = document.activeElement?.closest<HTMLElement>("[data-widget-id], [data-area-id]")?.dataset;
+    const its = at?.widgetId !== undefined ? `[data-widget-id="${CSS.escape(at.widgetId)}"]` : at?.areaId !== undefined ? `[data-area-id="${CSS.escape(at.areaId)}"]` : null;
+    if (!its) return;
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
-      const el = document.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>('[data-editor-device] [aria-pressed="true"]');
+      const el = document.querySelector<HTMLElement>(its) ?? document.querySelector<HTMLElement>('[data-editor-device] [aria-pressed="true"]');
       el?.focus({ preventScroll: true });
     });
   }, []);
@@ -297,7 +334,7 @@ export function useLayoutEditor({
   // Revert and Reset are their own undo steps, so Ctrl+Z can take either
   // back.
   function revertLayout() {
-    mutateLayout(entryRef.current);
+    mutateLayout(entryRef.current, true);
     keepShown(entryRef.current);
   }
   function resetLayout() {
@@ -321,9 +358,38 @@ export function useLayoutEditor({
     if (device === "phone") setPicked("phone");
     mutateLayout((prev) => {
       const next = typeof update === "function" ? update(cardsOn(device, prev)) : update;
-      return device === "phone" ? { ...prev, phone: phoneRows(prev.sections, prev.phone, next) } : { ...prev, sections: next };
+      return device === "phone" ? { ...prev, phone: phoneRows(prev.sections, prev.phone, gathered(next)) } : { ...prev, sections: next };
     });
   };
+  // Cards into a section (#829), after those it has, or out of theirs to right
+  // after it: the section stays where it was.
+  const setCardsArea = (ids: readonly string[], area: string | null) =>
+    mutateLayout((prev) => {
+      const list = [...prev.sections];
+      const moving = list.filter((w) => ids.includes(w.id) && (w.area ?? null) !== area);
+      for (const w of area ? moving : moving.toReversed()) {
+        const from = list.indexOf(w);
+        list.splice(from, 1);
+        const beside = (x: LayoutWidget) => x.area === (area ?? w.area);
+        const shown = list.findLastIndex((x) => beside(x) && !x.hidden);
+        const last = shown < 0 ? list.findLastIndex(beside) : shown;
+        list.splice(last < 0 ? from : last + 1, 0, inArea(w, area));
+      }
+      return { ...prev, sections: list };
+    });
+  // A new section of these cards, where the first of them is.
+  const makeArea = (ids: readonly string[]): string => {
+    const id = newAreaId(latestRef.current.areas);
+    mutateLayout((prev) => ({
+      ...prev,
+      areas: [...(prev.areas ?? []), { id, title: NEW_AREA_TITLE }],
+      sections: prev.sections.map((w) => (ids.includes(w.id) ? inArea(w, id) : w)),
+    }));
+    return id;
+  };
+  const editArea = (id: string, edit: (a: Area) => Area) => mutateLayout((prev) => ({ ...prev, areas: prev.areas?.map((a) => (a.id === id ? edit(a) : a)) }));
+  // The section gone, and its cards where they were.
+  const dropArea = (id: string) => mutateLayout((prev) => ({ ...prev, sections: prev.sections.map((w) => (w.area === id ? inArea(w, null) : w)) }));
   // A phone back to the board's own order, with every card.
   const resetPhone = () => {
     setPicked("phone");
@@ -337,7 +403,8 @@ export function useLayoutEditor({
       const put = <T,>(list: T[], at: number, item: T) => [...list.slice(0, at), item, ...list.slice(at)];
       const rest = prev.sections.filter((w) => w.id !== row.id);
       const at = rest.findIndex((w) => w.id === after);
-      const next = { ...prev, sections: put(rest, at < 0 ? rest.length : at + 1, { ...row, hidden: false }) };
+      // After a card of a section it's in the section too (#829).
+      const next = { ...prev, sections: put(rest, at < 0 ? rest.length : at + 1, inArea({ ...row, hidden: false }, rest[at]?.area ?? null)) };
       const there = (prev.phone ?? []).findIndex((r) => r.widget === after);
       if (prev.phone && there >= 0) next.phone = put(prev.phone, there + 1, copy ? { ...prev.phone[there], widget: row.id } : { widget: row.id });
       return next;
@@ -452,7 +519,8 @@ export function useLayoutEditor({
     (id: string) => {
       const without = (l: EditableLayout): EditableLayout => {
         const phone = l.phone?.filter((r) => r.widget !== id);
-        return { ...l, sections: l.sections.filter((w) => w.id !== id), phone: phone?.length ? phone : undefined };
+        const sections = l.sections.filter((w) => w.id !== id);
+        return { ...l, sections, phone: phone?.length ? phone : undefined, areas: areasUsed(l.areas, sections) };
       };
       // The server's list has lost it too.
       loadedRef.current = without(loadedRef.current);
@@ -476,10 +544,12 @@ export function useLayoutEditor({
   // one.
   const adoptWidget = useCallback(
     (row: LayoutWidget) => {
+      // In its section (#829) where there is one: a step back can be to before
+      // it was made.
       const withRow = (l: EditableLayout) =>
         l.sections.some((w) => w.id === row.id)
           ? l
-          : { ...l, sections: [...l.sections, { ...row, hidden: true }] };
+          : { ...l, sections: [...l.sections, { ...inArea(row, l.areas?.some((a) => a.id === row.area) ? row.area! : null), hidden: true }] };
       const next = withRow(latestRef.current);
       latestRef.current = next;
       entryRef.current = withRow(entryRef.current);
@@ -550,6 +620,8 @@ export function useLayoutEditor({
         )
           return;
         if (document.querySelector('[role="alertdialog"]')) return;
+        // A section's title half typed (#829) goes back to what it was.
+        if (e.target instanceof Element && e.target.matches("[data-typed]")) return;
         const selected = selectedRef.current;
         if (selected) {
           e.preventDefault();
@@ -578,6 +650,10 @@ export function useLayoutEditor({
     cards: cardsOn(device, layout),
     resetPhone,
     placeNew,
+    setCardsArea,
+    makeArea,
+    editArea,
+    dropArea,
     canUndo,
     canRedo,
     undoLast,

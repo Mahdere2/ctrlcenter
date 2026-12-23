@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { resolveLayout, toSections, fillSpan, DEFAULT_SECTIONS, boardLayoutPatch, phoneFor, phoneRows, phoneWidgets, withoutWidgets, type LayoutWidget } from "./layout";
+import { MAX_AREA_TITLE } from "./areas";
+import { resolveLayout, toSections, betweenRows, fillSpan, DEFAULT_SECTIONS, boardLayoutPatch, phoneFor, phoneRows, phoneWidgets, withoutWidgets, type LayoutWidget } from "./layout";
 import {
   settingsSchema,
   configSchema,
@@ -324,5 +325,68 @@ describe("a phone's own arrangement (#828)", () => {
   it("is taken strictly from the editor", () => {
     expect(boardLayoutUpdateSchema.safeParse({ sections: [], phone: [{ widget: "a", hidden: "yes" }] }).success).toBe(false);
     expect(boardLayoutUpdateSchema.safeParse({ sections: [], phone: null }).success).toBe(true);
+  });
+});
+
+describe("a board's sections (#829)", () => {
+  const instances = ["a", "b", "c", "d"].map((id) => ({ id, type: "notes" as const }));
+  const rows = [{ widget: "a", area: "s" }, { widget: "b" }, { widget: "c", area: "s" }, { widget: "d", area: "gone" }];
+  const areas = [{ id: "s", title: "Films" }];
+
+  it("come together where the first card is, and one that isn't there holds nothing", () => {
+    const cards = resolveLayout(rows, instances, areas);
+    expect(cards.map((w) => [w.id, w.area])).toEqual([["a", "s"], ["c", "s"], ["b", undefined], ["d", undefined]]);
+    expect(toSections(cards)[0]).toMatchObject({ widget: "a", area: "s" });
+    // A board with none is as it always was.
+    expect(resolveLayout(rows, instances).map((w) => [w.id, w.area])).toEqual(["a", "b", "c", "d"].map((id) => [id, undefined]));
+  });
+
+  it("stay whole on a phone with an order of its own, at the first of their cards there", () => {
+    const cards = resolveLayout(rows, instances, areas);
+    const ids = (phone: { widget: string; hidden?: true }[]) => phoneWidgets(cards, phone).filter((w) => !w.hidden).map((w) => w.id).join("");
+    expect(ids([{ widget: "b" }, { widget: "c" }, { widget: "d" }, { widget: "a" }])).toBe("bcad");
+    expect(ids([{ widget: "a", hidden: true }, { widget: "b" }, { widget: "d" }, { widget: "c" }])).toBe("bdc");
+  });
+
+  it("go with their last card, and are sent only when changed", () => {
+    const layout = { sections: [{ widget: "a", area: "s" }, { widget: "b" }], areas };
+    expect(withoutWidgets(layout, new Set(["b"]))).toEqual({ sections: [{ widget: "a", area: "s" }], areas });
+    expect(withoutWidgets(layout, new Set(["a"]))).toEqual({ sections: [{ widget: "b" }] });
+    const page = { sections: [], scale: 100, gap: 32, topGap: 64 };
+    expect(boardLayoutPatch({ ...page, areas }, { ...page, areas: [{ id: "s", title: "Films" }] })).toEqual({});
+    expect(boardLayoutPatch({ ...page, areas }, { ...page, areas: [{ id: "s", title: "Cinema" }] })).toEqual({ areas: [{ id: "s", title: "Cinema" }] });
+    expect(boardLayoutPatch({ ...page, areas }, page)).toEqual({ areas: null });
+  });
+
+  it("are read leniently from the file, and taken strictly from the editor", () => {
+    const read = (list: unknown) => boardLayoutSchema.parse({ sections: [], areas: list }).areas;
+    expect(read([{ id: "a", title: "  Films " }, { id: "b" }, { title: "No id" }, { id: "c", title: "x".repeat(99), collapsed: "yes" }, { id: "d", title: "D", collapsed: true }])).toEqual([
+      { id: "a", title: "Films" },
+      { id: "b", title: "New section" },
+      { id: "c", title: "x".repeat(MAX_AREA_TITLE) },
+      { id: "d", title: "D", collapsed: true },
+    ]);
+    expect(read([{ id: "y", title: 2026 }, { id: "n", title: null }, { id: "l".repeat(65), title: "Too long an id to save" }])).toEqual([
+      { id: "y", title: "2026" },
+      { id: "n", title: "New section" },
+    ]);
+    expect(read("Films")).toEqual([]);
+    expect(read(undefined)).toBeUndefined();
+    const takes = (list: unknown) => boardLayoutUpdateSchema.safeParse({ areas: list }).success;
+    expect([[{ id: "a", title: " " }], [{ id: "a", title: "x".repeat(99) }], [{ title: "A" }], Array.from({ length: 129 }, (_, i) => ({ id: `${i}`, title: "A" }))].map(takes)).toEqual([false, false, false, false]);
+    // More than the editor makes, as a config.yaml can have, is still saved.
+    expect([[{ id: "a", title: "A", collapsed: true }], null, Array.from({ length: 40 }, (_, i) => ({ id: `${i}`, title: "A" }))].map(takes)).toEqual([true, true, true]);
+  });
+});
+
+describe("betweenRows", () => {
+  const at = (...spans: number[]) => betweenRows(spans.map((span) => ({ span })));
+  it("is before each row's first, and at the end", () => {
+    expect(at()).toEqual([0]);
+    expect(at(8, 8, 8, 24, 12, 12)).toEqual([0, 3, 4, 6]);
+    // Two that don't fill their row, and one that's too wide for what's left.
+    expect(at(8, 8, 12)).toEqual([0, 2, 3]);
+    expect(at(8)).toEqual([0, 1]);
+    expect(at(30, 0)).toEqual([0, 1, 2]);
   });
 });

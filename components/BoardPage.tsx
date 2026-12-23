@@ -5,6 +5,7 @@ import Dashboard from "@/components/Dashboard";
 import BoardKeys from "@/components/BoardKeys";
 import { StatusProvider } from "@/components/StatusProvider";
 import { EditModeProvider } from "@/components/EditMode";
+import { areasUsed, inKnownAreas } from "@/lib/areas";
 import { phoneFor, phoneWidgets, resolveLayout, smallScreenTopGap } from "@/lib/layout";
 import { anyoneSignedIn, readConfigAs, readPublicConfig, type PublicConfig } from "@/lib/api-auth";
 import { emptyNote, forOthers, visibleTo } from "@/lib/visibility";
@@ -15,7 +16,7 @@ import { boardLayoutSchema, boardName, capReached, monitoredApps, type Board } f
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
 import { loadHomeData } from "@/lib/widgets/load";
 import { ambientOffered, loadAmbient } from "@/lib/widgets/ambient-load";
-import { rowsFor } from "@/lib/board-rows";
+import { hasSomeOf, rowsFor } from "@/lib/board-rows";
 import { MEDIA_CARD_TYPES } from "@/lib/media-access";
 import { boardDefaultTheme } from "@/lib/board-theme";
 import { packKey, resolveThemeGallery } from "@/lib/theme";
@@ -111,7 +112,7 @@ export default async function BoardPage({
   // that's hidden (system stats on a guest render). A guest gets only what's
   // on show: the hidden rows, and the instances behind them (a notes card
   // placed only on a private board, say), never reach the page.
-  const resolved = resolveLayout(board.layout.sections, config.widgets);
+  const resolved = resolveLayout(board.layout.sections, config.widgets, board.layout.areas);
   // The rows with something for this viewer (lib/board-rows.ts): a member
   // gets the "Private Applications" widget when an app is shared with them
   // (#451), a guest never does. My board is never edited, so it has only
@@ -131,6 +132,11 @@ export default async function BoardPage({
   // kiosk is a screen on a wall, however narrow it hangs.
   const phone = kiosk ? undefined : phoneFor(board.layout.phone, onShow);
   const editable = isAdmin && !mine && !kiosk;
+  // Its sections (#829) with a card that has something for this viewer: the
+  // title of one without says what they can't see. The editor has them all.
+  const byId = new Map(config.widgets.map((w) => [w.id, w]));
+  const withSome = editable ? widgets : widgets.filter((w) => !w.hidden && hasSomeOf(byId.get(w.id)!, apps, bookmarks));
+  const areas = areasUsed(board.layout.areas, withSome);
   const waiting = isAdmin ? setupWaiting(config) : null;
   const nav = navPages(config, viewer, start, Boolean(dashboard?.mine));
   // The site's address of this board; under View as, at its own (#948).
@@ -194,7 +200,7 @@ export default async function BoardPage({
           name: boardName(b),
           offered:
             b.kiosk === "ambient"
-              ? ambientOffered(rowsFor(resolveLayout(b.layout.sections, config.widgets), config.widgets, visitorApps, "visitor", config.mediaCards), config.widgets, visitorApps)
+              ? ambientOffered(rowsFor(resolveLayout(b.layout.sections, config.widgets, b.layout.areas), config.widgets, visitorApps, "visitor", config.mediaCards), config.widgets, visitorApps)
               : [],
         }));
 
@@ -276,8 +282,10 @@ export default async function BoardPage({
         isHome={!mine && board.id === config.boards[0].id}
         ownHome={!viewing && here === "/"}
         boardName={boardName(board)}
-        widgets={widgets}
+        widgets={inKnownAreas(widgets, areas)}
         phone={phone}
+        areas={areas}
+        kiosk={kiosk}
         scale={scale}
         gap={gap}
         topGap={topGap}

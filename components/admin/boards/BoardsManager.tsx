@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { MAX_BOARDS, MAX_BOARD_NAME, MEMBERS, boardName, capReached, monitoredApps, newBoardId, type KioskView, type WidgetInstance } from "@/lib/schema";
 import { ambientPlan } from "@/lib/ambient";
 import { BOARD_TEMPLATES, nameForTemplate, templateOf, type BoardTemplateId } from "@/lib/board-templates";
@@ -31,7 +31,7 @@ import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
-import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, statusShows, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
+import { WIDTHS, boardRows, landing, rowLine, shownElsewhere, typeLabel, statusShows, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
 
 // The Boards & widgets page (#588): a board at a time, as a small picture of
 // its layout over its widgets in page order. A widget's row opens into the
@@ -126,21 +126,10 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
 
   const setShown = (w: LayoutWidget, on: boolean) => updateBoardRows(board.id, (list) => withShown(list, w.id, w.type, on));
   const place = (id: string, to: number) =>
-    updateBoardRows(board.id, (list) =>
-      withPlace(
-        list,
-        shown.map((s) => s.id),
-        id,
-        to
-      )
-    );
-  const { handlers, grip, dragIndex, overIndex, dropEdge } = useReorder(shown, (next) => {
-    const order = next.map((n) => n.id);
-    updateBoardRows(board.id, (list) => {
-      const byId = new Map(list.map((r) => [r.widget, r]));
-      return [...order.flatMap((id) => byId.get(id) ?? []), ...list.filter((r) => !order.includes(r.widget))];
-    });
-  });
+    updateBoardRows(board.id, (list) => withPlace(list, shown, id, to));
+  const { handlers, grip, dragIndex, overIndex, dropEdge } = useReorder(shown, (_next, from, to) => place(shown[from].id, to));
+  // A section (#829) has an end of its own, where its widgets stop.
+  const canMove = (index: number, to: number) => to >= 0 && to < shown.length && landing(shown, index, to) !== index;
 
   async function add(type: WidgetType) {
     try {
@@ -239,7 +228,8 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
       shownElsewhere(w.id, boards, board.id),
       visibilityOf(instance, mediaCards),
       weatherAhead(instance) ?? statusShows(instance, groupsState.groups),
-      board.layout.phone?.some((r) => r.widget === w.id && r.hidden)
+      board.layout.phone?.some((r) => r.widget === w.id && r.hidden),
+      board.layout.areas?.find((a) => a.id === w.area)?.title
     );
   };
   // What the board's ambient view makes of each widget it shows (#847), for
@@ -386,7 +376,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                     onChange={(span) => updateBoardRows(board.id, (list) => withSpan(list, row.id, row.type, Number(span)))}
                   />
                   <Hint>
-                    {custom ? `${widthLabel(row.span)}, set on the board. ` : ""}For its exact size, height and place, use{" "}
+                    {custom ? `${widthLabel(row.span)}, set on the board. ` : ""}For its exact size, height, place and section, use{" "}
                     <Link href={`${href}?edit=1`} className="underline underline-offset-2 hover:text-ink-80">
                       Arrange on the board
                     </Link>
@@ -732,21 +722,29 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
           <p className="px-1 py-3 text-sm text-ink-50">Nothing is shown on this board yet.</p>
         ) : (
           <div className="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-1.5">
-            {shown.map((w) => (
-              <button
-                key={w.id}
-                type="button"
-                data-block={w.id}
-                onClick={(e) => open({ kind: "item", id: w.id }, e.currentTarget)}
-                style={{ gridColumn: `span ${w.span} / span ${w.span}` }}
-                className={`flex h-9 min-w-0 items-center rounded-lg border px-2 text-left text-xs transition-colors ${
-                  w.id === openId ? "border-[color-mix(in_srgb,var(--accent-from)_55%,transparent)] bg-fg/10" : "border-fg/10 bg-fg/[0.04] hover:bg-fg/10"
-                }`}
-              >
-                <span className="truncate font-medium text-ink-90">
-                  <span className="sr-only">Edit</span> {widgetLabels[w.id]}
-                </span>
-              </button>
+            {shown.map((w, i) => (
+              <Fragment key={w.id}>
+                {/* A section's title (#829), which each of its rows below has. */}
+                {w.area && w.area !== shown[i - 1]?.area && (
+                  <span aria-hidden data-block-area className="col-span-full truncate px-1 pt-1 text-xs text-ink-60">
+                    {board.layout.areas?.find((a) => a.id === w.area)?.title}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  data-block={w.id}
+                  onClick={(e) => open({ kind: "item", id: w.id }, e.currentTarget)}
+                  // A section (#829) has rows of its own.
+                  style={{ gridColumn: `${i > 0 && w.area !== shown[i - 1].area ? 1 : `span ${w.span}`} / span ${w.span}` }}
+                  className={`flex h-9 min-w-0 items-center rounded-lg border px-2 text-left text-xs transition-colors ${
+                    w.id === openId ? "border-[color-mix(in_srgb,var(--accent-from)_55%,transparent)] bg-fg/10" : "border-fg/10 bg-fg/[0.04] hover:bg-fg/10"
+                  }`}
+                >
+                  <span className="truncate font-medium text-ink-90">
+                    <span className="sr-only">Edit</span> {widgetLabels[w.id]}
+                  </span>
+                </button>
+              </Fragment>
             ))}
           </div>
         )}
@@ -774,10 +772,10 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
               onShown={(on) => setShown(w, on)}
               actions={[
                 { label: "Edit", onSelect: () => open({ kind: "item", id: w.id }) },
-                { label: "Move up", onSelect: () => place(w.id, index - 1), disabled: editing || index === 0 },
-                { label: "Move down", onSelect: () => place(w.id, index + 1), disabled: editing || index === shown.length - 1 },
-                { label: "Move to top", onSelect: () => place(w.id, 0), disabled: editing || index === 0 },
-                { label: "Move to end", onSelect: () => place(w.id, shown.length - 1), disabled: editing || index === shown.length - 1 },
+                { label: "Move up", onSelect: () => place(w.id, index - 1), disabled: editing || !canMove(index, index - 1) },
+                { label: "Move down", onSelect: () => place(w.id, index + 1), disabled: editing || !canMove(index, index + 1) },
+                { label: "Move to top", onSelect: () => place(w.id, 0), disabled: editing || !canMove(index, 0) },
+                { label: "Move to end", onSelect: () => place(w.id, shown.length - 1), disabled: editing || !canMove(index, shown.length - 1) },
                 { label: "Remove widget", onSelect: () => void remove(w.id), danger: true },
               ]}
             />

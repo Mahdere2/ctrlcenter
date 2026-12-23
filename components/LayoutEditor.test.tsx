@@ -119,10 +119,12 @@ describe("EditToolbar", () => {
 
   it("words Reset as clearing on a board other than the home board", async () => {
     const user = userEvent.setup();
-    const { props } = setup({ resetsToEmpty: true });
+    const { props } = setup({ resetsToEmpty: true, sectionsToo: true });
     await user.click(screen.getByRole("button", { name: "Reset" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText("Clear this board?")).toBeTruthy();
+    // Its sections go with its cards, where it has any (#829).
+    expect(within(dialog).getByText(/Its sections are taken apart\./)).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Clear board" }));
     expect(props.onReset).toHaveBeenCalledOnce();
   });
