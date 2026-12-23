@@ -803,6 +803,10 @@
   --color-status-warning-mark: var(--status-warning-mark);
   --color-status-info: var(--status-info);
   --font-sans: var(--font-jakarta);
+  /* 44px, a finger's target, is what these sizes are for (min-h-11, h-11,
+     w-11): a compact page brings the rest closer, not a button under a
+     finger's size (#1297). */
+  --spacing-11: max(2.75rem, calc(var(--spacing) * 11));
 }
 
 /* One source of truth for the max content width every page's <main> wrapper

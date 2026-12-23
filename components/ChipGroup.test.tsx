@@ -96,7 +96,7 @@ describe("ChipGroup", () => {
   // chip it stood in for the width of its words, so chips sharing a row
   // shrank under them and overlapped (the review's 5).
   it("makes each chip a finger's target on a phone, across as well as down, and no narrower than its words", () => {
-    const PAD: Record<string, number> = { "px-2.5": 10, "px-3": 12, "px-4": 16 };
+    const PAD: Record<string, number> = { "px-2.5": 2.5, "px-3": 3, "px-4": 4 };
     for (const size of ["2xs", "xs", "sm", "md", "lg"] as const) {
       const { unmount } = render(
         <ChipGroup label="Mode" size={size} equal options={[{ value: "a", label: "1h" }, { value: "b", label: "Standard" }]} value="a" onChange={() => {}} />
@@ -109,8 +109,8 @@ describe("ChipGroup", () => {
         const label = chip.firstElementChild as HTMLElement;
         expect(label.textContent).toBe(chip.textContent);
         const pad = PAD[chip.className.match(/\bpx-[\d.]+/)![0]];
-        const floor = Number(label.className.match(/(?:^|\s)min-w-(\d+)/)![1]) * 4;
-        expect(2 * pad + floor).toBe(44);
+        // 44px less the padding as it is, which a compact page has less of.
+        expect(label.className).toContain(`min-w-[calc(2.75rem-var(--spacing)*${2 * pad})]`);
         expect(label.className).toMatch(/\bmd:min-w-0\b/);
       }
       unmount();

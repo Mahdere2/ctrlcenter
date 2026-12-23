@@ -3986,15 +3986,34 @@ async function phonePhase(run) {
   await signIn(admin);
   const api = (method, pathname, data) => admin.request[method](`${base}${pathname}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
   const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
-  // A tap target smaller than 44px each way (WCAG 2.5.5), by its name.
-  const small = (page, selector) =>
-    page.locator(selector).evaluateAll((els) =>
-      els
-        .filter((el) => el.getClientRects().length > 0)
-        .map((el) => ({ name: el.getAttribute("aria-label") || el.textContent.trim(), box: el.getBoundingClientRect() }))
-        .filter(({ box }) => box.width < 43.5 || box.height < 43.5)
-        .map(({ name, box }) => `"${name}" ${Math.round(box.width)}x${Math.round(box.height)}`)
-    );
+  // A tap target smaller than 44px each way (WCAG 2.5.5), by its name: in
+  // the page as it is, and in a compact one, which a theme can bring to
+  // everyone (#1297) and which took them all to 37px.
+  const small = async (page, selector) => {
+    const measure = (where) =>
+      page.locator(selector).evaluateAll(
+        (els, at) =>
+          els
+            .filter((el) => el.getClientRects().length > 0)
+            .map((el) => ({ name: el.getAttribute("aria-label") || el.textContent.trim(), box: el.getBoundingClientRect() }))
+            .filter(({ box }) => box.width < 43.5 || box.height < 43.5)
+            .map(({ name, box }) => `"${name}" ${Math.round(box.width)}x${Math.round(box.height)}${at}`),
+        where
+      );
+    const density = (v) =>
+      page.evaluate((value) => {
+        const { style } = document.documentElement;
+        const was = style.getPropertyValue("--density");
+        if (value) style.setProperty("--density", value);
+        else style.removeProperty("--density");
+        return was;
+      }, v);
+    const found = await measure("");
+    const was = await density("0.85");
+    found.push(...(await measure(" (compact)")));
+    await density(was);
+    return found;
+  };
   const sideways = async (page, address) => {
     const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (spill > 0) failures.push(`${address} at 390px: the page scrolls ${spill}px sideways`);
@@ -4065,7 +4084,7 @@ async function phonePhase(run) {
         await ctx.close();
       }
     }
-    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets in the bottom bar, its sheet, the pins, a board's links and My account's choices");
+    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets, in a compact page too, in the bottom bar, its sheet, the pins, a board's links and My account's choices");
   } catch (e) {
     failures.push(`phone: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
