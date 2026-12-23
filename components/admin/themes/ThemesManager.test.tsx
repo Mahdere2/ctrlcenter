@@ -6,7 +6,7 @@ import { resolveThemeGallery } from "@/lib/theme";
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
-  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null }),
+  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable" }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -263,6 +263,25 @@ describe("Themes: fonts and type settings per look (#1265, #824)", () => {
   }, 30_000);
 });
 
+describe("Themes: a theme's density (#1297)", () => {
+  it("is the site's own until it's set, and can be left to the site again", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    const editor = editorOf("Edit Outrun");
+    await user.click(within(editor).getByRole("tab", { name: /^Fine-tune/ }));
+    const choice = within(editor).getByRole<HTMLSelectElement>("combobox", { name: /^Density/ });
+    expect(choice.selectedOptions[0].textContent).toBe("The site's own");
+    await user.selectOptions(choice, "Compact");
+    within(editor).getByRole("tab", { name: /^Fine-tune\s*Compact/ });
+    // The preview is drawn at it.
+    expect(within(editor).getByTestId("pack-preview").style.getPropertyValue("--spacing")).toBe("0.2125rem");
+    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === "Outrun")?.density).toBe("compact"), { timeout: 4000 });
+    await user.selectOptions(choice, "The site's own");
+    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === "Outrun")?.density).toBeUndefined(), { timeout: 4000 });
+  });
+});
+
 // #1268, and #824's try-out: on a phone the default theme's tag stood where
 // its name should, and at large text its menu hung out of the card.
 describe("Themes: a tile's row on a phone", () => {
@@ -341,7 +360,7 @@ describe("Themes: deleting the site's default theme (#1289)", () => {
     await user.click(screen.getByRole("button", { name: "More for Harbour" }));
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = screen.getByRole("alertdialog");
-    expect(dialog.textContent).toContain("It's the site's default theme. The site keeps the look it took from it, its fonts and text settings too, until you choose another");
+    expect(dialog.textContent).toContain("It's the site's default theme. The site keeps the look it took from it, its fonts, text settings and density too, until you choose another");
     expect(dialog.textContent).not.toContain("keeps its colors");
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await screen.findByText("Deleted “Harbour”");

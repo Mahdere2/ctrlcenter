@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { act, render, renderHook, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { settingsSchema, themeInputSchema, type Settings } from "@/lib/schema";
 import { siteThemeFromCustomTheme } from "@/lib/prefs";
 import { THEME_PACKS, type ThemePack } from "@/lib/theme";
@@ -296,6 +296,82 @@ describe("site default theme: light fonts and type settings (#1265, #824)", () =
   });
 });
 
+// A theme can bring a density (#1297), which leaves with it as its fonts do.
+// Choosing a default theme used to put the site back to comfortable.
+describe("site default theme: density (#1297)", () => {
+  const compact: ThemePack = { ...THEME_PACKS[0], name: "Compact", density: "compact" };
+  const draft = (theme: Partial<Settings["theme"]>) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const base = settingsSchema.parse({});
+    return renderHook(() => useSettingsDraft({ ...base, theme: { ...base.theme, ...theme } }, [], [], [], [plain, typeset, compact]));
+  };
+  // Saved and read again: what's sent is checked, what's stored is parsed.
+  const reload = (theme: Settings["theme"]) => draft(settingsSchema.parse({ theme: themeInputSchema.parse(JSON.parse(JSON.stringify(theme))) }).theme);
+  const air = (t: Settings["theme"]) => [t.density, t.densityLight];
+
+  it("keeps the site's under a theme with none, takes the theme's, and gives the site's back after a reload", () => {
+    const first = draft({ preset: "Plain", density: "spacious" });
+    act(() => first.result.current.applyDefaultTheme("Typeset"));
+    expect(air(first.result.current.settings.theme)).toEqual(["spacious", undefined]);
+    act(() => first.result.current.applyDefaultTheme("Compact"));
+    expect(air(first.result.current.settings.theme)).toEqual(["compact", undefined]);
+    expect(first.result.current.settings.theme.ownType).toMatchObject({ density: "spacious" });
+    const { result } = reload(first.result.current.settings.theme);
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(air(result.current.settings.theme)).toEqual(["spacious", undefined]);
+    expect("ownType" in result.current.settings.theme).toBe(false);
+  });
+
+  it("leaves nothing of a theme's behind on a site that set none", () => {
+    const first = draft({ preset: "Plain" });
+    act(() => first.result.current.applyDefaultTheme("Compact"));
+    const { result } = reload(first.result.current.settings.theme);
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(air(result.current.settings.theme)).toEqual([undefined, undefined]);
+  });
+
+  it("gives light mode its own theme's, and the site's own where that has none", () => {
+    const { result } = draft({ preset: "Plain" });
+    act(() => result.current.applyLightDefault("Compact"));
+    expect(air(result.current.settings.theme)).toEqual([undefined, "compact"]);
+    act(() => result.current.applyLightDefault(""));
+    expect(air(result.current.settings.theme)).toEqual([undefined, undefined]);
+    // Under a compact dark theme, light says it's the site's.
+    act(() => result.current.applyDefaultTheme("Compact"));
+    act(() => result.current.applyLightDefault("Plain"));
+    expect(air(result.current.settings.theme)).toEqual(["compact", "comfortable"]);
+    act(() => result.current.applyLightDefault(""));
+    expect(air(result.current.settings.theme)).toEqual(["compact", undefined]);
+  });
+
+  it("counts one set on Site look as the site's own, in both modes", () => {
+    const { result } = draft({ preset: "Plain" });
+    act(() => result.current.applyDefaultTheme("Compact"));
+    act(() => result.current.applyLightDefault("Plain"));
+    act(() => result.current.updateTheme({ density: "spacious", densityLight: undefined }));
+    expect(air(result.current.settings.theme)).toEqual(["spacious", undefined]);
+    act(() => result.current.applyDefaultTheme("Typeset"));
+    expect(air(result.current.settings.theme)).toEqual(["spacious", undefined]);
+  });
+
+  it("follows an edit to the default theme, and goes back to the site's when the theme drops it", () => {
+    const { result } = draft({ preset: "Plain", density: "spacious" });
+    act(() => result.current.followDefaultTheme(plain, { ...plain, density: "compact" }));
+    expect(air(result.current.settings.theme)).toEqual(["compact", undefined]);
+    act(() => result.current.followDefaultTheme({ ...plain, density: "compact" }, plain));
+    expect(air(result.current.settings.theme)).toEqual(["spacious", undefined]);
+  });
+
+  it("keeps the site's own where the default theme is given the very same one", () => {
+    const { result } = draft({ preset: "Plain", density: "compact" });
+    act(() => result.current.followDefaultTheme(plain, { ...plain, density: "compact" }));
+    expect(result.current.settings.theme.ownType).toMatchObject({ density: "compact" });
+    const again = reload(result.current.settings.theme);
+    act(() => again.result.current.applyDefaultTheme("Typeset"));
+    expect(air(again.result.current.settings.theme)).toEqual(["compact", undefined]);
+  });
+});
+
 // #1289's second try-out: the site's own fonts and type settings were
 // worked out by comparing what it wore with what its default theme carried,
 // and three ordinary things left nothing to compare, or made the theme's
@@ -317,7 +393,7 @@ describe("the site's own fonts and type settings, recorded (#1289)", () => {
   it("gives the admin's own fonts back after a reload, not the shipped ones", () => {
     const first = draft({ preset: "Plain", font: "inter", headingFont: "lora", typography: { headingCase: "normal" } });
     act(() => first.result.current.applyDefaultTheme("Terminal"));
-    expect(first.result.current.settings.theme.ownType).toEqual({ font: "inter", headingFont: "lora", typography: { headingCase: "normal" } });
+    expect(first.result.current.settings.theme.ownType).toEqual({ font: "inter", headingFont: "lora", typography: { headingCase: "normal" }, density: "comfortable" });
     const { result } = reload(first.result.current.settings.theme);
     expect(result.current.settings.theme).toMatchObject({ font: "jetbrains", headingFont: "oswald" });
     act(() => result.current.applyDefaultTheme("Plain"));
@@ -358,7 +434,7 @@ describe("the site's own fonts and type settings, recorded (#1289)", () => {
     // Stored at once, before the theme goes, not left to the next autosave.
     const sent = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "PUT");
     expect(sent).toHaveLength(1);
-    expect(JSON.parse(String(sent[0][1]!.body)).theme.ownType).toEqual({ font: "jakarta" });
+    expect(JSON.parse(String(sent[0][1]!.body)).theme.ownType).toEqual({ font: "jakarta", density: "comfortable" });
     // The site keeps the look, and notes what's its own of it.
     expect(first.result.current.settings.theme).toMatchObject({ font: "jetbrains", headingFont: "oswald", ownType: { font: "jakarta" } });
     const gone = [plain, typeset];
@@ -378,7 +454,7 @@ describe("the site's own fonts and type settings, recorded (#1289)", () => {
     // Text size to Standard, as Site look sends it: the whole object, less that part.
     act(() => first.result.current.updateTheme({ typography: { numberFont: "spacemono", headingWeight: "light" } }));
     expect(first.result.current.settings.theme.typography).toEqual({ numberFont: "spacemono", headingWeight: "light" });
-    expect(first.result.current.settings.theme.ownType).toEqual({ font: "jakarta" });
+    expect(first.result.current.settings.theme.ownType).toEqual({ font: "jakarta", density: "comfortable" });
     const { result } = reload(first.result.current.settings.theme);
     act(() => result.current.applyDefaultTheme("Plain"));
     // Standard text, as the admin set, and none of the theme's number font or headings.
@@ -421,7 +497,7 @@ describe("the site's own fonts and type settings, recorded (#1289)", () => {
     const { result } = draft({ preset: "Plain", font: "lora", headingFont: "poppins" });
     act(() => result.current.applyDefaultTheme("Typeset"));
     // Worn and own are the same, and a config without the record would take them for Typeset's.
-    expect(result.current.settings.theme.ownType).toEqual({ font: "lora", headingFont: "poppins" });
+    expect(result.current.settings.theme.ownType).toEqual({ font: "lora", headingFont: "poppins", density: "comfortable" });
     const again = reload(result.current.settings.theme);
     act(() => again.result.current.applyDefaultTheme("Plain"));
     expect(again.result.current.settings.theme).toMatchObject({ font: "lora", headingFont: "poppins" });
@@ -542,6 +618,18 @@ describe("site default theme by pack key (#446)", () => {
     render(<Picker theme={{ preset: "Mine", presetLight: "Night" }} packs={[mine, night]} />);
     expect(selected("Default theme")).toBe("Mine");
     expect(selected("Light mode look")).toBe("Night");
+  });
+
+  // The density jumped as a theme was chosen, and nothing said why (#1297).
+  it("says which theme brought the density, and what the site's own is", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<Picker theme={{ density: "spacious" }} packs={[mine, { ...night, density: "compact" }]} />);
+    expect(screen.queryByText(/brings this one/)).toBeNull();
+    const pick = screen.getByRole("combobox", { name: /^Default theme/ });
+    fireEvent.change(pick, { target: { value: "custom-cd56ef78" } });
+    expect(screen.getByText(/Night brings this one\. The site's own, spacious, is back with a theme that sets none\./)).toBeTruthy();
+    fireEvent.change(pick, { target: { value: "custom-ab12cd34" } });
+    expect(screen.queryByText(/brings this one/)).toBeNull();
   });
 });
 

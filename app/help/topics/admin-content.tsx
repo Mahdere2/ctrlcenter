@@ -931,7 +931,7 @@ export function Themes() {
           every change: <strong>Look</strong> (name, design, scene and
           colors, for the Dark or the Light look picked in its header),{" "}
           <strong>Fonts</strong>, <strong>Fine-tune</strong> (the
-          design&apos;s sliders and a wallpaper) and{" "}
+          design&apos;s sliders, the density and a wallpaper) and{" "}
           <strong>Gallery</strong> (whether visitors are offered it, and
           whether it is the site default). Changes save as you make them.
           Reset a built-in to its original, duplicate a theme as a starting
@@ -970,7 +970,9 @@ export function Themes() {
           own text is large. The site&apos;s own are Site look&apos;s, apart from
           the ones its default theme brought: those are that theme&apos;s
           until you change them there, and leave with it when another
-          becomes the default. Its <em>Day and
+          becomes the default. The editor&apos;s <em>Fine-tune</em> has the
+          theme&apos;s <em>Density</em>, for both looks, which works the
+          same way. Site look&apos;s <em>Day and
           night</em> card switches the site between two gallery themes
           by time of day: at sunrise and sunset, worked out for the weather
           location with no network, or at fixed times in the site&apos;s
@@ -980,6 +982,16 @@ export function Themes() {
           <em>Wallpaper</em> card, <em>Uploaded wallpapers</em> lists every wallpaper uploaded to the site, says
           which theme uses it, and deletes the ones you no longer need; the
           bundled patterns ship with the app, so they are not listed there.
+        </P>
+        <P>
+          Three of the built-in themes are made for an office, and are
+          plainer than the rest: <em>Ledger</em> is squared paper in grey
+          and teal, <em>Letterhead</em> navy with serif headings,
+          and <em>Envelope</em> a warm brown paper. Each is light first,
+          with a dark side: solid cards, easy-to-read type and a background
+          that never moves, set compact to fit more on the screen. Make
+          one the <em>Default theme</em> on Site look, or pin one on a
+          board of its own, such as one started from the Office template.
         </P>
       </Part>
     </>

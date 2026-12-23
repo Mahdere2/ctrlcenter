@@ -21,6 +21,8 @@ here.
 - **Times can read 21:00 rather than 9:00 PM** (#1225): choose a 24-hour clock for the site on General, and anyone can choose their own in Preferences. Every page, a kiosk and what's sent follow it. The clock cards can leave the seconds out. Nothing changes until you do.
 - **Fifteen more color palettes** (#835): quiet ones for an office, such as Steel and Navy, earthy ones such as Olive and Rust, and two in high contrast, Ink and Beacon. The builder's Colors tab sorts all 36 by kind. Small text is stronger in any pure black-and-white look.
 - **Four still backgrounds** in the theme builder's Scene tab: Vellum, a sheet of paper lit from one corner; Wash, a soft wash of the accent; Graph paper; and Noise, a fine grain. Nothing in them moves, and each is quiet enough to read over (#836).
+- **Three looks for an office** (#826): Ledger, Letterhead and Envelope join the themes, in setup, in Look and on the admin's Themes page. Each is light first with a dark side: quiet colors, solid cards, easy-to-read type, a compact page and a still paper background.
+- **A theme can set its density** (#1297): compact, comfortable or spacious, under Fine-tune in the admin's theme editor. Choose a theme that doesn't set one, and your own density is back.
 - **Start a board from a template** (#827): Media, Lab, Family or Office, with cards made and laid out from your own integrations, apps and bookmarks, ready to change in the layout editor. Your other boards stay as they are.
 - **Duplicate a card, and select several at once** (#830): in the layout editor, More has Duplicate, which puts a copy with the same settings right after a card. Shift-click others, or Select more on a touch screen, to move, resize or hide them together, undone in one go.
 
@@ -67,6 +69,9 @@ here.
 - **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
 - **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
 - **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.
+- **Default's and Mariana's pictures are their own again**: in the lists of themes they took on the card of the theme you were using (#1299).
+- **Choosing a default theme leaves the site's density alone**: it went back to comfortable each time (#1297).
+- **A compact page no longer shrinks the buttons made for a finger on a phone**: on boards, in the menus and in Look they went from 44px to about 37px (#1297).
 - **The default theme shows its name in Admin, Themes on a phone**: its "Site default" tag stood where the name should (#1268).
 - **The header card's clock stays inside it in a monospaced font**: on a phone about 402 to 416px wide it ran past the card's edge.
 - **Editing the default theme's light look leaves light mode alone when that's another theme's**: its status colors, wallpaper and fonts could be written over.

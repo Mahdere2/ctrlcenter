@@ -648,13 +648,14 @@ async function runShards(count) {
 // no-flash script — which also proves that script runs in the production
 // build: it marks <html data-theme-boot>, and a serialization slip in
 // lib/theme-paint.ts would otherwise die silently in its try/catch (#325).
-// A pack's wallpaper and font are seeded the way applying the pack stores
+// A pack's wallpaper and fonts are seeded the way applying the pack stores
 // them, so a bundled background is fetched and audited and a pack's font is
-// the one on the page (#348). Then every scene no pack showcases is rendered
-// once, and every canvas scene runs once at full motion, since the matrix
-// stills everything and the animation loops would otherwise never run in CI.
-// Last, the type settings at their extremes (#824): large text in the
-// widest face, on a phone and a desktop, and small text, on a few pages.
+// the one on the page (#348), its headings' too (#826). Then every scene no
+// pack showcases is rendered once, and every canvas scene runs once at full
+// motion, since the matrix stills everything and the animation loops would
+// otherwise never run in CI. Last, the type settings at their extremes
+// (#824): large text in the widest face, on a phone and a desktop, and small
+// text, on a few pages.
 // lib/theme.ts imports nothing, so Node loads it as-is (type stripping).
 async function themeMatrixPhase(run) {
   const { THEME_PACKS, BASE_THEMES, SCENES } = await import("../lib/theme.ts");
@@ -688,6 +689,8 @@ async function themeMatrixPhase(run) {
       entries["ctrlcenter:scene-fx"] = JSON.stringify({ dark: fx, light: fx });
     }
     if (look.font) entries["ctrlcenter:font"] = JSON.stringify({ dark: look.font, light: look.font });
+    if (look.headingFont) entries["ctrlcenter:heading"] = JSON.stringify({ dark: look.headingFont, light: look.headingFont });
+    if (look.density) entries["ctrlcenter:density"] = JSON.stringify({ dark: look.density, light: look.density });
     Object.assign(entries, stored);
     await ctx.addInitScript((entries) => {
       for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
@@ -3986,15 +3989,34 @@ async function phonePhase(run) {
   await signIn(admin);
   const api = (method, pathname, data) => admin.request[method](`${base}${pathname}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
   const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
-  // A tap target smaller than 44px each way (WCAG 2.5.5), by its name.
-  const small = (page, selector) =>
-    page.locator(selector).evaluateAll((els) =>
-      els
-        .filter((el) => el.getClientRects().length > 0)
-        .map((el) => ({ name: el.getAttribute("aria-label") || el.textContent.trim(), box: el.getBoundingClientRect() }))
-        .filter(({ box }) => box.width < 43.5 || box.height < 43.5)
-        .map(({ name, box }) => `"${name}" ${Math.round(box.width)}x${Math.round(box.height)}`)
-    );
+  // A tap target smaller than 44px each way (WCAG 2.5.5), by its name: in
+  // the page as it is, and in a compact one, which a theme can bring to
+  // everyone (#1297) and which took them all to 37px.
+  const small = async (page, selector) => {
+    const measure = (where) =>
+      page.locator(selector).evaluateAll(
+        (els, at) =>
+          els
+            .filter((el) => el.getClientRects().length > 0)
+            .map((el) => ({ name: el.getAttribute("aria-label") || el.textContent.trim(), box: el.getBoundingClientRect() }))
+            .filter(({ box }) => box.width < 43.5 || box.height < 43.5)
+            .map(({ name, box }) => `"${name}" ${Math.round(box.width)}x${Math.round(box.height)}${at}`),
+        where
+      );
+    const density = (v) =>
+      page.evaluate((value) => {
+        const { style } = document.documentElement;
+        const was = style.getPropertyValue("--density");
+        if (value) style.setProperty("--density", value);
+        else style.removeProperty("--density");
+        return was;
+      }, v);
+    const found = await measure("");
+    const was = await density("0.85");
+    found.push(...(await measure(" (compact)")));
+    await density(was);
+    return found;
+  };
   const sideways = async (page, address) => {
     const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (spill > 0) failures.push(`${address} at 390px: the page scrolls ${spill}px sideways`);
@@ -4065,7 +4087,7 @@ async function phonePhase(run) {
         await ctx.close();
       }
     }
-    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets in the bottom bar, its sheet, the pins, a board's links and My account's choices");
+    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets, in a compact page too, in the bottom bar, its sheet, the pins, a board's links and My account's choices");
   } catch (e) {
     failures.push(`phone: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {

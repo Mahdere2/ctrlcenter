@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, within, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
@@ -30,11 +30,11 @@ beforeEach(() => {
   window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
 });
 
-const mount = (policy: "all" | "packs" = "all", defaultTheme = DEFAULT_THEME) =>
+const mount = (policy: "all" | "packs" = "all", defaultTheme = DEFAULT_THEME, packs = THEME_PACKS) =>
   render(
     <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={defaultTheme}>
       <ConfirmProvider>
-        <ThemeBuilder packs={THEME_PACKS} policy={policy} />
+        <ThemeBuilder packs={packs} policy={policy} />
       </ConfirmProvider>
     </PrefsProvider>
   );
@@ -172,6 +172,55 @@ async function makeOwnLook(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(editor).getByRole("button", { name: "Close the editor" }));
 }
 
+describe("ThemeBuilder: a theme with a density of its own (#1297)", () => {
+  const ledger = THEME_PACKS.find((p) => p.name === "Ledger")!;
+  const roomy = { ...ledger, name: "Roomy", key: "custom-roomy", density: "spacious" as const };
+  const tile = (name: string) => within(site()).getByRole("button", { name: new RegExp(`^${name}`) });
+  const pressed = (name: string) => tile(name).getAttribute("aria-pressed");
+
+  it("offers Undo once the density is changed, and goes back to the theme's", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(tile("Ledger"));
+    await user.click(screen.getByRole("button", { name: "Edit Ledger" }));
+    const editor = screen.getByRole("region", { name: "Editing Ledger" });
+    within(editor).getByText("As the site has it");
+    await user.click(within(editor).getByRole("tab", { name: "Font" }));
+    const density = within(editor).getByRole("group", { name: /density/i });
+    await user.click(within(density).getByRole("button", { name: "Spacious" }));
+    within(editor).getByText("Changed");
+    // Still the theme that's on: there's no look to lose, so none is asked about.
+    expect(pressed("Ledger")).toBe("true");
+    await user.click(within(editor).getByRole("button", { name: "Undo the changes" }));
+    within(editor).getByText("As the site has it");
+    expect(document.documentElement.style.getPropertyValue("--density")).toBe("0.85");
+  });
+
+  it("keeps the tile where it was pressed as the page above it changes height", async () => {
+    const user = userEvent.setup();
+    const scrolled = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    // Compact draws what's above the tile 200px shorter.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const top = document.documentElement.style.getPropertyValue("--density") === "0.85" ? 500 : 700;
+      return new DOMRect(0, this.dataset.themeTile ? top : 0, 100, 60);
+    });
+    mount();
+    await user.click(tile("Ledger"));
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ top: -200, behavior: "instant" }));
+    vi.restoreAllMocks();
+  });
+
+  it("tells two themes apart that differ by it alone", async () => {
+    const user = userEvent.setup();
+    mount("all", DEFAULT_THEME, [...THEME_PACKS, roomy]);
+    await user.click(tile("Roomy"));
+    expect([pressed("Ledger"), pressed("Roomy")]).toEqual(["false", "true"]);
+    screen.getByRole("button", { name: "Edit Roomy" });
+    await user.click(tile("Ledger"));
+    expect([pressed("Ledger"), pressed("Roomy")]).toEqual(["true", "false"]);
+  });
+});
+
 describe("ThemeBuilder: your own look (#760)", () => {
   // #824: the editor's preview is drawn with the page's own settings, and
   // the page is at the reader's own text size where they have one.
@@ -232,7 +281,7 @@ describe("ThemeBuilder: your own look (#760)", () => {
     await user.click(screen.getByRole("button", { name: "Use the site's theme" }));
     const ask = await screen.findByRole("alertdialog");
     expect(ask.textContent).toContain("colors, design, scene and fonts");
-    expect(ask.textContent).toContain("the look's text size, headings and number font");
+    expect(ask.textContent).toContain("the look's density, text size, headings and number font");
     await user.click(within(ask).getByRole("button", { name: "Use the site's theme" }));
     expect(window.localStorage.getItem("ctrlcenter:typography")).toBeNull();
   });

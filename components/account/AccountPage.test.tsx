@@ -530,7 +530,7 @@ describe("My account: one page for your own settings (#638)", () => {
     // Gradient's end; none by default.
     expect(band).toContain("var(--surface-band-image)");
     const token = (selector: string) => css.match(new RegExp(`${selector} \\{[^}]*?--surface-band-image: ([^;]*);`))?.[1];
-    expect(token(":root")).toBe("none");
+    expect(token(":root,\\n\\.design-preview")).toBe("none");
     expect(token("\\.design-console")).toBe("var(--surface-bg-image)");
     expect(token("\\.design-gradient")).toContain("var(--accent-to)");
   });

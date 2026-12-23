@@ -114,6 +114,7 @@ describe("the theme gallery", () => {
     expect(typed({ typography: { textSize: "large" }, typographyLight: {} }, "light")).toBe("Standard text and headings");
     expect(typed({ typography: { textSize: "large" } }, "light")).toBe("Large text");
     expect(s.tune).toBe("As the design ships");
+    expect(themeSummaries({ pack: { ...mariana.pack, density: "compact" }, hidden: false }, "dark", false).tune).toBe("Compact");
     expect(s.gallery).toBe("Site default · Shown to visitors");
     expect(themeSummaries({ ...draftOfTheme(mariana), hidden: true }, "light", false).gallery).toBe("Hidden from visitors");
   });

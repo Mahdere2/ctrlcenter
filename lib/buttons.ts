@@ -31,15 +31,15 @@ export function buttonClasses(
   const geometry =
     size === "sm"
       ? // 44px tall on a phone, a fair target (#1082), by padding rather
-        // than min-height, so a link and a truncated label size alike;
-        // compact from md up.
-        "px-3 py-3.5 text-xs md:py-1.5"
+        // than min-height, so a link and a truncated label size alike, which
+        // a compact page doesn't take below that (#1297); compact from md up.
+        "px-3 py-[max(0.875rem,calc(var(--spacing)*3.5))] text-xs md:py-1.5"
       : size === "icon"
         ? "inline-flex h-11 w-11 shrink-0 items-center justify-center"
         : size === "wall"
           ? "inline-flex min-h-[clamp(3rem,7vmin,4.5rem)] shrink-0 items-center justify-center px-[clamp(1.1rem,2.6vmin,1.9rem)] text-[length:clamp(1.05rem,2.4vmin,1.6rem)] leading-none font-semibold"
           : tall
-            ? "px-4 py-3 text-sm font-medium md:py-2"
+            ? "px-4 py-[max(0.75rem,calc(var(--spacing)*3))] text-sm font-medium md:py-2"
             : "px-4 py-2 text-sm font-medium";
   const base = `rounded-[var(--control-radius)] ${geometry} transition-colors disabled:opacity-50 disabled:cursor-not-allowed`;
   const variants: Record<ButtonVariant, string> = {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useMemo, useState, type DragEvent } from "react";
 import {
+  DENSITIES,
   DESIGNS,
   SCENES,
   DEFAULT_THEME_NAME,
@@ -14,6 +15,7 @@ import {
   packTypography,
   resolveThemeGallery,
   type ColorSet,
+  type Density,
   type DesignId,
   type ResolvedThemeEntry,
   type SceneId,
@@ -166,7 +168,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       // colors" left out the design, the scene, the fonts and how the
       // type is set, all of which stay until another theme is chosen.
       message: named
-        ? `It's ${named}. The site keeps the look it took from it, its fonts and text settings too, until you choose another, but no longer names it. Visitors who applied it keep their copy.`
+        ? `It's ${named}. The site keeps the look it took from it, its fonts, text settings and density too, until you choose another, but no longer names it. Visitors who applied it keep their copy.`
         : "Visitors who applied it keep their copy.",
       confirmLabel: "Delete",
       danger: true,
@@ -440,6 +442,21 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
               <>
                 {/* The pack's fine-tune over its design (#326), both modes. */}
                 <TuneFields value={pack.tune ?? null} onChange={(tune) => field({ tune: tune ?? undefined })} idPrefix={idBase} compact />
+                {/* Its density (#1297), both modes too. A list, as the design's
+                    is: four chips took a second line on a phone. */}
+                <SelectField
+                  label="Density"
+                  hint="How much room there is around everything, in both looks."
+                  value={pack.density ?? ""}
+                  onChange={(e) => field({ density: (e.target.value || undefined) as Density | undefined })}
+                >
+                  <option value="">The site&apos;s own</option>
+                  {DENSITIES.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </SelectField>
                 {/* The pack's wallpaper (#333), per mode. */}
                 <div className="flex flex-col gap-2">
                   <span className={fieldLabelClasses}>Wallpaper of the {mode} look</span>

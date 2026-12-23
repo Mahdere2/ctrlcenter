@@ -337,7 +337,8 @@ export function YourSettings() {
           </li>
           <li>
             <strong>Density.</strong> Compact, comfortable or spacious: how
-            much room there is around everything, in both modes.
+            much room there is around everything, in both modes. A theme can
+            set it too; choose one that doesn&apos;t and yours is back.
           </li>
           <li>
             <strong>Text size.</strong> <em>As themed</em>, small, standard
@@ -470,6 +471,13 @@ export function YourSettings() {
             the density: compact, comfortable or spacious.
           </li>
         </ul>
+        <P>
+          Three of the themes that come with CtrlCenter are made for an
+          office: <em>Ledger</em>, <em>Letterhead</em> and{" "}
+          <em>Envelope</em>. Each is light first, with a dark side: quiet
+          colors, solid cards, easy-to-read type, a compact page, and a
+          paper background that never moves.
+        </P>
         <P>
           Light and dark can carry wholly independent looks. Like the rest of
           your preferences, everything stays on your device, so each visitor

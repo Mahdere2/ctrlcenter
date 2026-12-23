@@ -16,6 +16,7 @@ const colors = {
 };
 const PLAIN: ThemePack = { name: "Plain", design: "flat", scene: "none", ...colors };
 const FONTED: ThemePack = { name: "Fonted", design: "paper", scene: "none", font: "inter", headingFont: "playfair", typography: { headingCase: "normal" }, ...colors };
+const COMPACT: ThemePack = { name: "Compact", design: "flat", scene: "none", density: "compact", ...colors };
 // The site's default theme brought Lora, Poppins and Large; its own are the shipped ones.
 const SITE: DefaultTheme = {
   mode: "dark",
@@ -31,12 +32,15 @@ const SITE: DefaultTheme = {
 const IDS: PaintIds = { design: DESIGN_IDS, scene: SCENE_IDS, font: FONT_IDS, density: DENSITY_IDS };
 
 function Look() {
-  const { applyPack, setSceneFx, fontFor, headingFontFor, typographyFor } = useLookPrefs();
+  const { applyPack, setSceneFx, setDensity, densityFor, fontFor, headingFontFor, typographyFor } = useLookPrefs();
   return (
     <>
       <button onClick={() => applyPack(PLAIN, "dark")}>plain</button>
       <button onClick={() => applyPack(FONTED, "dark")}>fonted</button>
       <button onClick={() => setSceneFx(null, "dark")}>fx back</button>
+      <button onClick={() => applyPack(COMPACT, "dark")}>wear compact</button>
+      <button onClick={() => (setDensity("spacious", "dark"), setDensity("spacious", "light"))}>choose spacious</button>
+      <output data-testid="density">{densityFor("dark")}</output>
       <output data-testid="look">{JSON.stringify([fontFor("dark"), headingFontFor("dark"), typographyFor("dark")])}</output>
     </>
   );
@@ -48,7 +52,7 @@ const show = (site: DefaultTheme, policy: "all" | "packs" = "all") =>
       weatherEnabled={false}
       defaultTheme={site}
       visitorTheming={policy}
-      packs={[PLAIN, FONTED]}
+      packs={[PLAIN, FONTED, COMPACT]}
     >
       <Look />
     </PrefsProvider>
@@ -56,7 +60,7 @@ const show = (site: DefaultTheme, policy: "all" | "packs" = "all") =>
 const look = () => JSON.parse(screen.getByTestId("look").textContent!);
 const stored = (key: string) => JSON.parse(window.localStorage.getItem(`ctrlcenter:${key}`) ?? "null");
 const script = (site: DefaultTheme, policy: string) =>
-  themePaint.readStored(window.localStorage, { ...site, policy, packs: [PLAIN, FONTED].map((p) => ({ ...p, key: packKey(p) })) } as PaintDefaults, IDS, true);
+  themePaint.readStored(window.localStorage, { ...site, policy, packs: [PLAIN, FONTED, COMPACT].map((p) => ({ ...p, key: packKey(p) })) } as PaintDefaults, IDS, true);
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -127,5 +131,60 @@ describe("a theme without fonts or type settings of its own (#1289)", () => {
     show(SITE, "packs");
     expect(look()).toEqual(["jakarta", null, null]);
     expect(script(SITE, "packs")).toMatchObject({ font: "jakarta", headingFont: null, typography: null });
+  });
+});
+
+// #1297: a theme can set the density, and it leaves with the theme.
+describe("a theme's density", () => {
+  const density = () => screen.getByTestId("density").textContent;
+  const painted = () => document.documentElement.style.getPropertyValue("--density");
+
+  it("is worn with the theme, and the reader's own is back with one that has none", () => {
+    show(SITE);
+    act(() => screen.getByText("choose spacious").click());
+    act(() => screen.getByText("wear compact").click());
+    expect([density(), painted()]).toEqual(["compact", "0.85"]);
+    expect(stored("density")).toEqual({ dark: "compact", light: "spacious", before: { dark: "spacious" } });
+    expect(script(SITE, "all").density).toBe("compact");
+    // Pressed twice, it's still theirs that waits.
+    act(() => screen.getByText("wear compact").click());
+    act(() => screen.getByText("plain").click());
+    expect([density(), painted()]).toEqual(["spacious", "1.15"]);
+    expect(stored("density")).toEqual({ dark: "spacious", light: "spacious" });
+  });
+
+  it("leaves the site's own for someone who never chose one", () => {
+    show({ ...SITE, density: "compact", own: { font: "jakarta", density: "spacious" } });
+    expect(density()).toBe("compact");
+    act(() => screen.getByText("plain").click());
+    // Not the density the site's default theme brought.
+    expect(density()).toBe("spacious");
+    act(() => screen.getByText("wear compact").click());
+    expect(density()).toBe("compact");
+    act(() => screen.getByText("plain").click());
+    expect(density()).toBe("spacious");
+    expect(stored("density")).toBeNull();
+    expect(script({ ...SITE, density: "compact", own: { font: "jakarta", density: "spacious" } }, "all").density).toBe("spacious");
+  });
+
+  it("gives way to one chosen by hand, which stays with the next theme that has none", () => {
+    show(SITE);
+    act(() => screen.getByText("wear compact").click());
+    act(() => screen.getByText("choose spacious").click());
+    expect(stored("density")).toEqual({ dark: "spacious", light: "spacious" });
+    act(() => screen.getByText("plain").click());
+    expect(density()).toBe("spacious");
+  });
+
+  it("is worn under \"Themes only\", by the page and by the no-flash script alike", () => {
+    window.localStorage.setItem("ctrlcenter:density", JSON.stringify({ dark: "spacious", light: "spacious" }));
+    window.localStorage.setItem("ctrlcenter:pack", JSON.stringify({ dark: packKey(COMPACT), light: null }));
+    show(SITE, "packs");
+    expect(density()).toBe("compact");
+    expect(script(SITE, "packs").density).toBe("compact");
+    // Their own isn't read under it, so without a theme's it's the site's.
+    act(() => screen.getByText("plain").click());
+    expect(density()).toBe("comfortable");
+    expect(script(SITE, "packs").density).toBe("comfortable");
   });
 });

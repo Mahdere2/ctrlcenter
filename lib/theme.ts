@@ -729,6 +729,9 @@ export type ThemePack = {
   headingFontLight?: FontId;
   typography?: Typography;
   typographyLight?: Typography;
+  // How much air its layout has (#1297), in both modes; absent = the
+  // site's own, or the visitor's.
+  density?: Density;
   // Its own semantic colors per mode (#331); absent = the stylesheet's.
   status?: SemanticColors;
   statusLight?: SemanticColors;
@@ -803,6 +806,13 @@ export function packLightAccents(pack: ThemePack): { accentFromLight?: string; a
 // The built-in theme that mirrors the app's stock appearance (first in the list,
 // badged in the builder).
 export const DEFAULT_THEME_NAME = "Default";
+
+// A palette's colors, for a theme built on one (#826): the two stay the same,
+// and the Colors tab marks the palette while the theme is worn.
+const paletteColors = (name: string): ModeColors => {
+  const p = BASE_THEMES.find((b) => b.name === name)!;
+  return { dark: p.dark, light: p.light };
+};
 
 export const THEME_PACKS: ThemePack[] = [
   {
@@ -949,6 +959,46 @@ export const THEME_PACKS: ThemePack[] = [
     dark: { background: "#030805", foreground: "#c8f5d0", accentFrom: "#22c55e", accentTo: "#4ade80" },
     light: { background: "#e9f5ec", foreground: "#0b2a16", accentFrom: "#15803d", accentTo: "#166534" },
   },
+  // Three looks for an office (#826), after the rest and never the default.
+  // Each is made for light first, with a dark side: a muted palette of #835
+  // on a solid card, over a still sheet of #836, in a plain face of #823.
+  // Each is compact, as a page of work is. None carries a tune, so its tile
+  // shows the card it gives.
+  {
+    // A ledger's squared paper: pencil grey and white with quiet teal, Flat
+    // cards over Graph paper, in IBM Plex Sans, whose figures keep their
+    // columns.
+    name: "Ledger",
+    design: "flat",
+    scene: "graph",
+    font: "plex",
+    density: "compact",
+    ...paletteColors("Pewter"),
+  },
+  {
+    // Headed paper: navy on cool white, a rule across the top of each card
+    // (Stripe) on a sheet of Vellum, with headings in Source Serif 4 over
+    // Source Sans 3. The Navy palette's surfaces, in blues alone: its brass
+    // met the navy in a muddy grey halfway across a gradient.
+    name: "Letterhead",
+    design: "stripe",
+    scene: "vellum",
+    font: "sourcesans",
+    headingFont: "sourceserif",
+    density: "compact",
+    dark: { ...paletteColors("Navy").dark, accentTo: "#c3cff0" },
+    light: { ...paletteColors("Navy").light, accentTo: "#3f66ab" },
+  },
+  {
+    // A brown paper envelope: warm greige with mulberry, Flat cards on an
+    // even grain (Noise), in Inter.
+    name: "Envelope",
+    design: "flat",
+    scene: "noise",
+    font: "inter",
+    density: "compact",
+    ...paletteColors("Taupe"),
+  },
 ];
 
 // The admin's theme gallery (#334): the `themes:` list in config.yaml. Each
@@ -962,7 +1012,7 @@ export const THEME_PACKS: ThemePack[] = [
 // A built-in entry with no pack fields is the built-in as shipped (so it can
 // be hidden or reordered while later versions' tweaks to it still show).
 // One that carries any field other than `name` is an edited copy: its own
-// optional parts (tune, fonts, status, wallpaper) apply, so clearing one
+// optional parts (tune, fonts, density, status, wallpaper) apply, so clearing one
 // sticks, and only the required parts fall back to the built-in when
 // missing. A rename alone keeps everything else as shipped.
 export type ThemeEntry = Partial<ThemePack> & {
@@ -988,6 +1038,7 @@ export const PACK_FIELDS = [
   "headingFontLight",
   "typography",
   "typographyLight",
+  "density",
   "status",
   "statusLight",
   "wallpaper",
@@ -1096,6 +1147,7 @@ const OPTIONAL_FIELDS = [
   "headingFontLight",
   "typography",
   "typographyLight",
+  "density",
   "status",
   "statusLight",
   "wallpaper",

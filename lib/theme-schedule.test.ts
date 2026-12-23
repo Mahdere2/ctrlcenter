@@ -231,21 +231,22 @@ describe("the site's own fonts and type settings (#1289)", () => {
   it("are recorded while the site wears type that isn't its own, and not while it wears its own", () => {
     const own = { font: "outfit" as const, typography: { textSize: "small" as const } };
     const wearing = recordOwnType(site, own, worn, undefined);
-    expect(wearing.ownType).toEqual(own);
+    // The density by name, the standard too (#1297).
+    expect(wearing.ownType).toEqual({ ...own, density: "comfortable" });
     expect(wearing).toMatchObject({ font: "lora", typography: { textSize: "large" } });
     // Under a theme without any, the site wears its own: nothing to say.
     const mine = { ...base, preset: "Plain", font: "outfit" as const, typography: { textSize: "small" as const }, ownType: own };
     expect("ownType" in recordOwnType(mine, own, plain, undefined)).toBe(false);
     // The shipped ones under a theme with its own would be worked out the
     // same, and are kept all the same: the theme can change, or go.
-    expect(recordOwnType(site, { font: "jakarta" }, worn, undefined).ownType).toEqual({ font: "jakarta" });
+    expect(recordOwnType(site, { font: "jakarta" }, worn, undefined).ownType).toEqual({ font: "jakarta", density: "comfortable" });
   });
 
   it("are recorded where the site's own font is the very one its theme carries, which working it out would take for the theme's", () => {
     const lora = { ...base, preset: "Dark only", font: "rubik" as const, headingFont: "bebas" as const, typography: darkOnly.typography };
     const own = { font: "rubik" as const, headingFont: "bebas" as const, typography: { headingWeight: "bold" as const } };
     expect(siteOwnType(lora, packs)).toMatchObject({ font: "jakarta" });
-    expect(recordOwnType(lora, own, darkOnly, undefined).ownType).toEqual(own);
+    expect(recordOwnType(lora, own, darkOnly, undefined).ownType).toEqual({ ...own, density: "comfortable" });
     expect(siteOwnType(recordOwnType(lora, own, darkOnly, undefined), packs)).toEqual(own);
   });
 
@@ -281,6 +282,29 @@ describe("the site's own fonts and type settings (#1289)", () => {
     // A light theme's own light look, whole, named even where dark wears the same.
     expect(lightPackType(own, worn, dark)).toEqual({ fontLight: "inter", headingFontLight: "oswald", typographyLight: { headingCase: "normal" } });
     expect(lightPackType(own, { ...plain, font: "lora" }, dark).fontLight).toBe("lora");
+  });
+
+  it("have the site's density with them, a theme's leaving with it (#1297)", () => {
+    const airy: ThemePack = { ...plain, name: "Airy", density: "spacious" };
+    const gallery = [...packs, airy];
+    const own = { ...base, preset: "Plain", density: "compact" as const };
+    expect(packType(own, airy)).toMatchObject({ density: "spacious", densityLight: undefined });
+    expect(packType(own, plain).density).toBe("compact");
+    // For a phase and a board's theme, and what a theme put on over those is worn in.
+    const phase = themeWithPack(withOwnType(own, gallery), airy);
+    expect(phase).toMatchObject({ density: "spacious", own: { density: "compact" } });
+    expect(themeWithPack(phase, plain).density).toBe("compact");
+    // A config with no record: the density its default theme carries is the theme's.
+    expect(siteOwnType({ ...base, preset: "Airy", density: "spacious" as const }, gallery).density).toBeUndefined();
+    expect(siteOwnType({ ...base, preset: "Airy", density: "compact" as const }, gallery).density).toBe("compact");
+    expect(siteOwnType({ ...base, preset: "Plain", presetLight: "Airy", densityLight: "spacious" as const }, gallery).densityLight).toBeUndefined();
+    // A record from before a theme could set it doesn't name it: one set by
+    // hand is the site's own, not lost for the standard.
+    const older = { ...base, preset: "Worn", font: "lora" as const, density: "compact" as const, ownType: { font: "outfit" as const } };
+    expect(siteOwnType(older, gallery)).toMatchObject({ font: "outfit", density: "compact" });
+    expect(siteOwnType({ ...older, ownType: { font: "outfit" as const, density: "comfortable" as const } }, gallery).density).toBeUndefined();
+    // The site sends its own along where the density is all that differs.
+    expect(withOwnType({ ...base, preset: "Airy", density: "spacious" as const }, gallery).own).toEqual({ font: base.font });
   });
 
   it("ride along with the site theme only where they aren't the ones it has", () => {

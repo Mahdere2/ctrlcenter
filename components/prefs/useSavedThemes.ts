@@ -9,7 +9,10 @@ import {
   saveTune,
   saveSceneFx,
   saveHeadingFont,
+  loadDensity,
+  loadDensityBefore,
   saveDensity,
+  wearDensity,
   saveTypography,
   saveStatusColors,
   saveWallpaper,
@@ -264,10 +267,13 @@ export function useSavedThemes({
         dark: t.headingFont ?? "body",
         light: t.headingFontLight ?? "body",
       };
-      const densities: ModePair<Density | null> = {
+      // As a site theme's is put on (#1297): what was there before comes
+      // back with a theme that has none.
+      const worn = wearDensity(loadDensity(), loadDensityBefore(), {
         dark: t.density ?? "comfortable",
         light: t.densityLight ?? "comfortable",
-      };
+      });
+      const densities: ModePair<Density | null> = worn.pair;
       const typographies: ModePair<TypographyChoice | null> = {
         dark: t.typography ?? "none",
         light: t.typographyLight ?? "none",
@@ -287,7 +293,7 @@ export function useSavedThemes({
       saveTune(tunes);
       saveSceneFx(sceneFxs);
       saveHeadingFont(headings);
-      saveDensity(densities);
+      saveDensity(densities, worn.before);
       saveTypography(typographies);
       saveStatusColors(statuses);
       saveWallpaper(wallpapers);

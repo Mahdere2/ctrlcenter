@@ -15,12 +15,13 @@ type ChipSize = "2xs" | "xs" | "sm" | "md" | "lg";
 // minimum on a chip takes the place of the one it has by itself, its
 // words' width, so chips sharing a row shrank under their words and never
 // took a second line (the heading choices at 320px with large text).
+// The padding is taken off as it is, less in a compact page (#1297).
 const CHIP_LABEL_MIN: Record<ChipSize, string> = {
-  "2xs": "min-w-6",
-  xs: "min-w-6",
-  sm: "min-w-5",
-  md: "min-w-5",
-  lg: "min-w-3",
+  "2xs": "min-w-[calc(2.75rem-var(--spacing)*5)]",
+  xs: "min-w-[calc(2.75rem-var(--spacing)*5)]",
+  sm: "min-w-[calc(2.75rem-var(--spacing)*6)]",
+  md: "min-w-[calc(2.75rem-var(--spacing)*6)]",
+  lg: "min-w-[calc(2.75rem-var(--spacing)*8)]",
 };
 
 // The padding/text size of each chip. The selected/muted colors and the border
