@@ -79,6 +79,7 @@ here.
 - **A compact page no longer shrinks the buttons made for a finger on a phone**: on boards, in the menus and in Look they went from 44px to about 37px (#1297).
 - **The default theme shows its name in Admin, Themes on a phone**: its "Site default" tag stood where the name should (#1268).
 - **The header card's clock stays inside it in a monospaced font**: on a phone about 402 to 416px wide it ran past the card's edge.
+- **The header card shows its whole focus ring** when you reach its weather or its status line with the keyboard: the card's edge cut it off.
 - **Editing the default theme's light look leaves light mode alone when that's another theme's**: its status colors, wallpaper and fonts could be written over.
 - **Trying a default theme that brings its own fonts no longer loses the site's**, and a long count in the admin's menu no longer covers a page's name (#823).
 - **The board editor says which board a widget is on**: those on your other boards are folded away and named by board, and two tiles of one service say who each is for. An empty board no longer tells an admin its cards are for others (#1182).

@@ -189,7 +189,7 @@ const SUMMARY_VARIANTS: Record<"row" | "card", string> = {
   // 33rem past 36rem, under the weather and clock (#1027). Its height is a
   // line of text and its padding, 45px, which a theme's small text would
   // take under the 44 a finger needs (#824): it's 44 at least.
-  row: "group flex min-h-11 items-center gap-2 border-t border-fg/10 px-6 py-3 text-sm text-ink-70 transition-colors hover:bg-fg/[0.03] hover:text-fg @max-[16rem]:block @max-[16rem]:px-4 @max-[16rem]:text-right @min-[36rem]:px-[calc(50%-16.5rem)]",
+  row: "group flex min-h-11 items-center gap-2 border-t border-fg/10 px-6 py-3 text-sm text-ink-70 transition-colors hover:bg-fg/[0.03] hover:text-fg focus-visible:-outline-offset-2 @max-[16rem]:block @max-[16rem]:px-4 @max-[16rem]:text-right @min-[36rem]:px-[calc(50%-16.5rem)]",
   card: "group glass-card flex w-full items-center gap-2 px-6 py-4 text-sm text-ink-70 transition-colors hover:text-fg off-small:w-auto",
 };
 

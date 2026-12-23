@@ -164,7 +164,8 @@ export default function TimeWeather({
     <SiteLink
       href="/weather"
       title="View forecast"
-      className={`${row} transition-colors hover:bg-fg/[0.03]`}
+      // Its ring inside it: the card is cut off at its edge.
+      className={`${row} transition-colors hover:bg-fg/[0.03] focus-visible:-outline-offset-2`}
     >
       {inner}
     </SiteLink>
