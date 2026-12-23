@@ -457,6 +457,7 @@ describe("what the read can't take (#885)", () => {
         "    scene: Star field # the typo",
         "    font: inter",
         "    density: roomy",
+        "    typography: { textSize: large, numberFont: Mono }",
         "    wallpaper: { src: /backgrounds/linen.svg, blur: 400 }",
         "themes:",
         "  - { key: Tide, builtin: Tide, scene: wave }",
@@ -472,12 +473,13 @@ describe("what the read can't take (#885)", () => {
       "settings.theme.design",
       "settings.theme.scene",
       "settings.theme.density",
+      "settings.theme.typography.numberFont",
       "settings.theme.wallpaper",
       'themes "Tide".scene',
     ]);
     expect(unread[1].why).toMatch(/^it isn't one of none, aurora, .*starfield, /);
     expect(unread[1].why).not.toContain("Star field");
-    expect(unread[3].why).toMatch(/^blur: /);
+    expect(unread[4].why).toMatch(/^blur: /);
     await config.updateSettings(settingsInput({ title: "Renamed" }));
     const after = await fs.readFile(configPath, "utf8");
     expect(after).toContain("title: Renamed");

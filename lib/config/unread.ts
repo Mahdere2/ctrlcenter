@@ -158,11 +158,16 @@ function walk(schema: z.ZodType, value: unknown, where: string, out: UnreadEntry
 // and nothing else here hears of it. Only a theme's, as the other settings
 // and rows with one aren't said yet.
 function lookReplaced(schema: z.ZodType, value: unknown, where: string, out: UnreadEntry[]): void {
-  if (!isPlainObject(value)) return;
-  for (const [key, field] of Object.entries((peel(schema) as z.ZodObject).shape as Record<string, z.ZodType>)) {
+  const s = peel(schema);
+  if (!isPlainObject(value) || !(s instanceof z.ZodObject)) return;
+  for (const [key, field] of Object.entries(s.shape as Record<string, z.ZodType>)) {
     if (value[key] === undefined) continue;
     const parsed = peel(field).safeParse(value[key]);
-    if (parsed.success) continue;
+    if (parsed.success) {
+      // Its own parts may each fall back too: the text settings (#824).
+      lookReplaced(field, value[key], `${where}.${key}`, out);
+      continue;
+    }
     // The names that work as a plain list: zod's own runs them together,
     // which breaks mid-name on a phone.
     const issue = parsed.error.issues[0];
