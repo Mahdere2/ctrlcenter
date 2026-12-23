@@ -12,11 +12,14 @@ export function TuneFields({
   onChange,
   idPrefix,
   compact = false,
+  notes,
 }: {
   value: Tune | null;
   onChange: (tune: Tune | null) => void;
   idPrefix: string;
   compact?: boolean;
+  // What to say under a slider in place of its description.
+  notes?: Partial<Record<TuneKey, string>>;
 }) {
   const tune = value ?? DEFAULT_TUNE;
   const set = (key: TuneKey, v: number) => {
@@ -50,7 +53,7 @@ export function TuneFields({
             />
             {!compact && (
               <p id={`${id}-desc`} className="text-[10px] text-ink-40">
-                {f.description}
+                {notes?.[f.key] ?? f.description}
               </p>
             )}
           </div>

@@ -214,6 +214,36 @@ describe("an option grid is one Tab stop, with the arrows inside it", () => {
     expect(draft!.sceneFxFor("dark")?.motion).toBe("calm");
   });
 
+  // A still sheet is as faint as the text over it needs already, and at 30%
+  // it was gone, with nothing to say why (#836).
+  it("leaves a still sheet its strength under a high contrast palette", async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    let draft: ThemeDraft | null = null;
+    renderTab((d) => {
+      draft = d;
+      return <ColorsTab d={d} />;
+    });
+    const press = (name: string) => user.click(screen.getByRole("button", { name }));
+    const fx = () => (["dark", "light"] as const).map((m) => draft!.sceneFxFor(m)?.intensity ?? 100);
+    act(() => draft!.setScene("graph", "dark"));
+    await press("Ink");
+    expect(fx()).toEqual([100, 30]);
+    // Chosen under it, a sheet has its strength back; any other is turned down.
+    act(() => draft!.setScene("vellum", "light"));
+    expect(fx()).toEqual([100, 100]);
+    act(() => draft!.setScene("noise", "light"));
+    expect(fx()).toEqual([100, 100]);
+    act(() => draft!.setScene("aurora", "dark"));
+    expect(fx()).toEqual([30, 100]);
+    // One set by hand is left alone.
+    act(() => draft!.setSceneFx({ intensity: 60, motion: "normal" }, "dark"));
+    act(() => draft!.setScene("wash", "dark"));
+    expect(fx()).toEqual([60, 100]);
+    await press("Navy");
+    expect(fx()).toEqual([60, 100]);
+  });
+
   it("goes up and down by the rows on screen", async () => {
     const user = userEvent.setup();
     render(

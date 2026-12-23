@@ -1,4 +1,17 @@
 import type { SceneId } from "@/lib/theme";
+import { grainTile, paperTile } from "../scenes/texture";
+
+// Noise's swatch: two tiles of its grain.
+const SPECKS = {
+  white: grainTile({ size: 120, seed: 3, from: 0.5, to: 1.7, ink: "white" }),
+  black: grainTile({ size: 120, seed: 17, from: 0.5, to: 1.7 }),
+};
+
+// Vellum's: its fibres, white ones for a dark page and black for a light one.
+const FIBRES = {
+  white: paperTile({ size: 120, seed: 5, fibres: 20, ink: { color: "white", opacity: 0.42 } }),
+  black: paperTile({ size: 120, seed: 8, fibres: 16, ink: { color: "black", opacity: 0.22 } }),
+};
 
 // The accent pair a swatch is painted in, plus the helpers every swatch
 // shares: the live surface as its base (`var(--background)`, so every swatch
@@ -80,6 +93,37 @@ const SCENE_SWATCHES: Record<SceneId, (s: Swatch) => string> = {
       `repeating-linear-gradient(0deg, ${mix(from, 50)} 0 2px, transparent 2px 5px) 34% 0 / 2px 85% no-repeat`,
       `repeating-linear-gradient(0deg, ${mix(from, 60)} 0 2px, transparent 2px 5px) 58% 0 / 2px 45% no-repeat`,
       `repeating-linear-gradient(0deg, ${mix(from, 55)} 0 2px, transparent 2px 5px) 82% 0 / 2px 72% no-repeat`,
+      bg,
+    ].join(", "),
+  // The still sheets (#836), each a little louder than the scene so it reads
+  // at this size. Vellum: its own fibres, lit from the top left corner and
+  // shaded in the far one, white and black so either mode shows both.
+  vellum: ({ bg }) =>
+    [
+      `${FIBRES.white.image} 0 0 / ${FIBRES.white.size}px ${FIBRES.white.size}px`,
+      `${FIBRES.black.image} 0 0 / ${FIBRES.black.size}px ${FIBRES.black.size}px`,
+      `radial-gradient(120% 150% at 0% 0%, rgb(255 255 255 / 0.18), transparent 70%)`,
+      `radial-gradient(110% 150% at 100% 100%, rgb(0 0 0 / 0.1), transparent 70%)`,
+      bg,
+    ].join(", "),
+  wash: ({ from, to, bg, mix }) =>
+    `linear-gradient(155deg, ${mix(from, 24)}, transparent 55%, ${mix(to, 14)}), ${bg}`,
+  // Squares half the size of Blueprint's, a heavier line every fifth, no marks.
+  graph: ({ from, bg, mix }) =>
+    [
+      `repeating-linear-gradient(90deg, ${mix(from, 26)} 0 1px, transparent 1px 20px)`,
+      `repeating-linear-gradient(0deg, ${mix(from, 26)} 0 1px, transparent 1px 20px)`,
+      `repeating-linear-gradient(90deg, ${mix(from, 10)} 0 1px, transparent 1px 4px)`,
+      `repeating-linear-gradient(0deg, ${mix(from, 10)} 0 1px, transparent 1px 4px)`,
+      bg,
+    ].join(", "),
+  // The scene's own grain, drawn rather than masked: white specks, which
+  // show on a dark page, over black ones, which show on a light one.
+  noise: ({ from, bg, mix }) =>
+    [
+      `${SPECKS.white.image} 0 0 / ${SPECKS.white.size}px ${SPECKS.white.size}px`,
+      `${SPECKS.black.image} 0 0 / ${SPECKS.black.size}px ${SPECKS.black.size}px`,
+      `linear-gradient(${mix(from, 6)}, ${mix(from, 6)})`,
       bg,
     ].join(", "),
 };

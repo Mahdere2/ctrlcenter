@@ -1,11 +1,11 @@
 import { SCENES, type SceneId } from "@/lib/theme";
 
 // How the Scene tab lays the scenes out: in families, one labelled row each,
-// so twenty-five tiles read as five short rows instead of one long grid.
+// so twenty-nine tiles read as six short rows instead of one long grid.
 // Typed over every SceneId — a new scene with no family fails `npm run
 // typecheck`, the same guard as the swatch record (scenePreview.ts). "none"
 // is no tile at all: the current-scene panel turns the backdrop off.
-export type SceneFamilyId = "glow" | "sky" | "water" | "land" | "lines";
+export type SceneFamilyId = "glow" | "sky" | "water" | "land" | "lines" | "paper";
 
 export const SCENE_FAMILIES: { id: SceneFamilyId; name: string; description: string }[] = [
   { id: "glow", name: "Light & glow", description: "Soft washes and beams of accent light" },
@@ -13,6 +13,7 @@ export const SCENE_FAMILIES: { id: SceneFamilyId; name: string; description: str
   { id: "water", name: "Water & weather", description: "Waves, rain, snow and the deep" },
   { id: "land", name: "Land & nature", description: "Ridgelines, contours, petals and sparks" },
   { id: "lines", name: "Lines & geometry", description: "Grids, traces, shards and glyphs" },
+  { id: "paper", name: "Paper & texture", description: "Quiet, still sheets: fibers, a wash, squares and grain" },
 ];
 
 const SCENE_FAMILY: Record<SceneId, SceneFamilyId | null> = {
@@ -42,7 +43,16 @@ const SCENE_FAMILY: Record<SceneId, SceneFamilyId | null> = {
   dots: "lines",
   prisms: "lines",
   glyphs: "lines",
+  vellum: "paper",
+  wash: "paper",
+  graph: "paper",
+  noise: "paper",
 };
+
+// A still sheet of paper or texture (#836). Each is already as faint as the
+// text over it needs, on any palette, so a high contrast one has no reason
+// to turn it down, and none of them glows.
+export const isSheet = (id: SceneId) => SCENE_FAMILY[id] === "paper";
 
 // Each family with its scenes in registry order.
 export const SCENE_ROWS = SCENE_FAMILIES.map((f) => ({

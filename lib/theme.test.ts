@@ -34,9 +34,9 @@ import {
 } from "./theme";
 
 describe("catalog sizes", () => {
-  it("ships 18 designs, 25 scenes plus None, 36 palettes, 16 themes", () => {
+  it("ships 18 designs, 29 scenes plus None, 36 palettes, 16 themes", () => {
     expect(DESIGNS).toHaveLength(18);
-    expect(SCENES).toHaveLength(26);
+    expect(SCENES).toHaveLength(30);
     expect(SCENES[0].id).toBe("none");
     expect(BASE_THEMES).toHaveLength(36);
     expect(THEME_PACKS).toHaveLength(16);

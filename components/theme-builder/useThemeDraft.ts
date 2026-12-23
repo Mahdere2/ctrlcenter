@@ -14,7 +14,7 @@ import {
   uniquePackName,
 } from "@/lib/theme";
 import { derivePalette } from "@/lib/color";
-import type { ModeColors, Palette, ThemePack } from "@/lib/theme";
+import type { ModeColors, Palette, SceneId, ThemePack } from "@/lib/theme";
 import {
   decodeThemeCode,
   encodeThemeCode,
@@ -32,6 +32,7 @@ import type { ThemeEntryConfig } from "@/lib/schema";
 import { downloadJson } from "@/lib/download";
 import { deepenForLight } from "../scenes/color";
 import { DEFAULT_DRAFT, MODE_DEFAULTS } from "./constants";
+import { isSheet } from "./sceneFamilies";
 import { wearsPack, wearsSaved, wornTheme } from "./wornTheme";
 
 // The theme builder's state: the visitor-prefs actions it edits through, the
@@ -126,19 +127,30 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
 
   // A palette recolors both modes. A high contrast one turns the scene down
   // too, to no more than its own intensity; the next palette gives back what
-  // that one took, unless it's been changed since (#835).
+  // that one took, unless it's been changed since (#835). A still sheet
+  // needs no turning down (isSheet), and would be gone at 30%: it keeps its
+  // strength under such a palette, and one chosen under it gets it back.
+  function fitIntensity(mode: Mode, scene: SceneId, cap: number | undefined, took: number | undefined) {
+    const fx = sceneFxFor(mode) ?? DEFAULT_SCENE_FX;
+    if (cap !== undefined && !isSheet(scene)) {
+      if (fx.intensity > cap) setSceneFx({ ...fx, intensity: cap }, mode);
+    } else if (took === fx.intensity) {
+      // Back to the site's own, unless the motion is one you chose.
+      setSceneFx(fx.motion === DEFAULT_SCENE_FX.motion ? null : { ...fx, intensity: DEFAULT_SCENE_FX.intensity }, mode);
+    }
+  }
   function applyPalette(p: Palette) {
     const worn = BASE_THEMES.find(paletteActive);
     applyThemeColors(p);
-    for (const mode of ["dark", "light"] as const) {
-      const fx = sceneFxFor(mode) ?? DEFAULT_SCENE_FX;
-      if (p.intensity !== undefined) {
-        if (fx.intensity > p.intensity) setSceneFx({ ...fx, intensity: p.intensity }, mode);
-      } else if (worn?.intensity === fx.intensity) {
-        // Back to the site's own, unless the motion is one you chose.
-        setSceneFx(fx.motion === DEFAULT_SCENE_FX.motion ? null : { ...fx, intensity: DEFAULT_SCENE_FX.intensity }, mode);
-      }
-    }
+    for (const mode of ["dark", "light"] as const) fitIntensity(mode, sceneFor(mode), p.intensity, worn?.intensity);
+  }
+  function chooseScene(scene: SceneId, mode: Mode) {
+    const cap = BASE_THEMES.find(paletteActive)?.intensity;
+    // Only between a sheet and a scene that isn't one: from one scene to
+    // another, the strength is as it was left.
+    const turns = isSheet(scene) !== isSheet(sceneFor(mode));
+    setScene(scene, mode);
+    if (cap !== undefined && turns) fitIntensity(mode, scene, cap, cap);
   }
 
   // The theme last applied from a tile (this visit), so the builder can say
@@ -523,7 +535,7 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
     designFor,
     setDesign,
     sceneFor,
-    setScene,
+    setScene: chooseScene,
     fontFor,
     defaultFontFor,
     setFont,

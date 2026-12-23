@@ -95,7 +95,11 @@ export type SceneId =
   | "bokeh"
   | "beams"
   | "bubbles"
-  | "glyphs";
+  | "glyphs"
+  | "vellum"
+  | "wash"
+  | "graph"
+  | "noise";
 
 // `still` marks a scene that never moves (badged "Still" in the pickers; the
 // motion controls have nothing to do for it).
@@ -126,6 +130,10 @@ export const SCENES: { id: SceneId; name: string; description: string; still?: t
   { id: "beams", name: "Beams", description: "Diagonal bars of light sweeping slowly" },
   { id: "bubbles", name: "Bubbles", description: "Rings rising, wobbling and popping" },
   { id: "glyphs", name: "Glyphs", description: "Terminal glyphs raining down, lit by the accent" },
+  { id: "vellum", name: "Vellum", description: "A sheet of paper: faint fibers, lit from one corner", still: true },
+  { id: "wash", name: "Wash", description: "One soft wash of the accent, thinning into the page", still: true },
+  { id: "graph", name: "Graph paper", description: "Fine squared paper, every fifth line heavier", still: true },
+  { id: "noise", name: "Noise", description: "An even, fine grain and nothing else", still: true },
 ];
 
 export const SCENE_IDS = SCENES.map((s) => s.id) as [SceneId, ...SceneId[]];

@@ -62,7 +62,7 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
           saved with the theme. */}
       <section aria-labelledby="tb-scene-current" className="space-y-3">
         <SectionHeading id="tb-scene-current" eyebrow="Scene">
-          The animated backdrop behind your {editMode} theme.
+          The backdrop behind your {editMode} theme, moving or still.
         </SectionHeading>
         <div className="grid gap-x-6 gap-y-3 rounded-lg border border-fg/10 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
           <div className="flex min-w-0 items-center gap-3">
@@ -114,7 +114,7 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
               <div className="space-y-1">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-[11px] font-medium text-ink-55">Motion</span>
-                  {!isDefaultSceneFx(sceneFxFor(editMode)) && (
+                  {!isDefaultSceneFx(sceneFxFor(editMode)) && !(current.still && fx.intensity === DEFAULT_SCENE_FX.intensity) && (
                     <button
                       type="button"
                       onClick={() => setSceneFx("none", editMode)}
@@ -138,8 +138,8 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
                 )}
                 <p className="text-[10px] text-ink-40">
                   {current.still
-                    ? "Your Reduce motion preference stills every other scene regardless."
-                    : `${MOTION_LEVELS.find((m) => m.id === fx.motion)?.description}. Your Reduce motion preference stills every scene regardless.`}
+                    ? "Motion set to Reduced, in your look, stills every other scene regardless."
+                    : `${MOTION_LEVELS.find((m) => m.id === fx.motion)?.description}. Motion set to Reduced, in your look, stills every scene regardless.`}
                 </p>
               </div>
             </div>
@@ -151,7 +151,7 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
           be scanned by kind, each row in registry order. */}
       <section aria-labelledby="tb-scene-pick" className="space-y-4">
         <SectionHeading id="tb-scene-pick" eyebrow="Choose a scene">
-          Every scene recolours with your palette. Still scenes never move.
+          Every scene takes your palette&apos;s colors. Still scenes never move.
         </SectionHeading>
         {SCENE_ROWS.map((row) => {
           const labelId = `tb-scene-family-${row.id}`;

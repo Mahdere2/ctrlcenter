@@ -151,7 +151,7 @@ how work flows here.
 - [`lib/calendar-fetch.ts`](lib/calendar-fetch.ts) reads the iCal and CalDAV
   feeds on the server, and [`lib/calendar.ts`](lib/calendar.ts) parses them,
   repeats included.
-- `components/scenes/` are the animated backdrops, and
+- `components/scenes/` are the backdrops, moving and still, and
   [`lib/theme-paint.ts`](lib/theme-paint.ts) is the one theme resolver: the
   root layout's no-flash script is its source, run in the browser.
 - [`app/help/`](app/help/) is the Help, and the documentation site's Guide is
