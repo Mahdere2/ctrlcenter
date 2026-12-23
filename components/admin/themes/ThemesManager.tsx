@@ -18,7 +18,6 @@ import {
   type SceneId,
   type ThemePack,
 } from "@/lib/theme";
-import { FONTS, fontVar, type FontId } from "@/lib/fonts";
 import { buttonClasses } from "@/lib/buttons";
 import { ChipGroup } from "@/components/ChipGroup";
 import { useViewerZone } from "@/components/PrefsProvider";
@@ -31,6 +30,7 @@ import { useConfirm } from "../Confirm";
 import { useToast } from "../Toast";
 import { Hint, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
 import InPlaceEditor from "../editor/InPlaceEditor";
+import { FontField } from "../FontField";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
@@ -324,33 +324,20 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
               <>
                 {/* Fonts a pack may carry (#330); "Visitor's choice" leaves
                     them alone. */}
-                <div className="grid gap-4 @[520px]:grid-cols-2">
-                  <SelectField
+                <div className="grid gap-4">
+                  <FontField
+                    text
                     label="Font"
-                    value={pack.font ?? ""}
-                    onChange={(e) => field({ font: (e.target.value || undefined) as FontId | undefined })}
-                    style={pack.font ? { fontFamily: fontVar(pack.font) } : undefined}
-                  >
-                    <option value="">Visitor&apos;s choice</option>
-                    {FONTS.map((f) => (
-                      <option key={f.id} value={f.id} style={{ fontFamily: fontVar(f.id) }}>
-                        {f.name}
-                      </option>
-                    ))}
-                  </SelectField>
-                  <SelectField
+                    value={pack.font}
+                    onChange={(font) => field({ font })}
+                    none={{ name: "Visitor's choice", hint: "The theme sets no font" }}
+                  />
+                  <FontField
                     label="Heading font"
-                    value={pack.headingFont ?? ""}
-                    onChange={(e) => field({ headingFont: (e.target.value || undefined) as FontId | undefined })}
-                    style={pack.headingFont ? { fontFamily: fontVar(pack.headingFont) } : undefined}
-                  >
-                    <option value="">Visitor&apos;s choice</option>
-                    {FONTS.map((f) => (
-                      <option key={f.id} value={f.id} style={{ fontFamily: fontVar(f.id) }}>
-                        {f.name}
-                      </option>
-                    ))}
-                  </SelectField>
+                    value={pack.headingFont}
+                    onChange={(headingFont) => field({ headingFont })}
+                    none={{ name: "Visitor's choice", hint: "The theme sets no heading font" }}
+                  />
                 </div>
                 <Hint>A theme without fonts of its own keeps whichever the visitor, or the site, has chosen.</Hint>
               </>

@@ -8,14 +8,8 @@ import { useConfirm } from "../admin/Confirm";
 import {
   colorSetsEqual,
   newThemeEntryKey,
-  packDesign,
-  packScene,
   resolveThemeGallery,
-  sceneFxEqual,
-  semanticEqual,
-  tunesEqual,
   uniquePackName,
-  wallpaperEqual,
 } from "@/lib/theme";
 import { derivePalette } from "@/lib/color";
 import type { ModeColors, ThemePack } from "@/lib/theme";
@@ -36,6 +30,7 @@ import type { ThemeEntryConfig } from "@/lib/schema";
 import { downloadJson } from "@/lib/download";
 import { deepenForLight } from "../scenes/color";
 import { DEFAULT_DRAFT, MODE_DEFAULTS } from "./constants";
+import { wearsPack, wearsSaved, wornTheme } from "./wornTheme";
 
 // The theme builder's state: the visitor-prefs actions it edits through, the
 // color draft behind the pickers, the save/rename/import/promote flows and
@@ -44,6 +39,7 @@ import { DEFAULT_DRAFT, MODE_DEFAULTS } from "./constants";
 //
 // `promote` is only passed for an admin session (see ThemeBuilder).
 export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" }) {
+  const look = useLookPrefs();
   const {
     designFor,
     setDesign,
@@ -51,7 +47,6 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
     setScene,
     fontFor,
     defaultFontFor,
-    defaultHeadingFontFor,
     setFont,
     tuneFor,
     setTune,
@@ -87,7 +82,7 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
     hydrated,
     chosenFor,
     visitorTheming,
-  } = useLookPrefs();
+  } = look;
   const confirm = useConfirm();
 
   // Always edit the mode that's actually on screen, so what you tweak is what you
@@ -118,35 +113,12 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
   });
   useEffect(() => () => dropPreview.current(null), []);
 
-  // Which theme a mode matches exactly — design, scene, colors, tune and
-  // scene effects — so the tiles can show an active state (#328). A pack is
-  // per mode (it carries no font); a saved theme is both modes, font included.
-  const packActive = (p: ThemePack, mode: Mode) =>
-    designFor(mode) === packDesign(p, mode === "dark") &&
-    sceneFor(mode) === packScene(p, mode === "dark") &&
-    colorSetsEqual(colorsFor(mode), p[mode]) &&
-    tunesEqual(tuneFor(mode), p.tune ?? null) &&
-    sceneFxEqual(sceneFxFor(mode), null) &&
-    fontFor(mode) === (p.font ?? defaultFontFor(mode)) &&
-    headingFontFor(mode) === (p.headingFont ?? defaultHeadingFontFor(mode)) &&
-    semanticEqual(statusFor(mode), (mode === "dark" ? p.status : p.statusLight ?? p.status) ?? null) &&
-    wallpaperEqual(wallpaperFor(mode), (mode === "dark" ? p.wallpaper : p.wallpaperLight ?? p.wallpaper) ?? null);
-  // Both modes, or with `only`, that one: the line that says what each mode
-  // wears names a saved theme for a mode still wearing it (#660).
-  const savedActive = (t: CustomTheme, only?: Mode) =>
-    (only ? [only] : (["dark", "light"] as const)).every(
-      (mode) =>
-        designFor(mode) === (mode === "dark" ? t.design : t.designLight) &&
-        sceneFor(mode) === (mode === "dark" ? t.scene : t.sceneLight) &&
-        fontFor(mode) === (mode === "dark" ? t.font : t.fontLight) &&
-        colorSetsEqual(colorsFor(mode), t[mode]) &&
-        tunesEqual(tuneFor(mode), mode === "dark" ? t.tune : t.tuneLight) &&
-        sceneFxEqual(sceneFxFor(mode), mode === "dark" ? t.sceneFx : t.sceneFxLight) &&
-        headingFontFor(mode) === ((mode === "dark" ? t.headingFont : t.headingFontLight) ?? null) &&
-        densityFor(mode) === ((mode === "dark" ? t.density : t.densityLight) ?? "comfortable") &&
-        semanticEqual(statusFor(mode), (mode === "dark" ? t.status : t.statusLight) ?? null) &&
-        wallpaperEqual(wallpaperFor(mode), (mode === "dark" ? t.wallpaper : t.wallpaperLight) ?? null)
-    );
+  // Which theme a mode matches, so the tiles can show an active state
+  // (#328). A pack is per mode; a saved theme is both, or with `only`, that
+  // one: the line that says what each mode wears names a saved theme for a
+  // mode still wearing it (#660).
+  const packActive = (p: ThemePack, mode: Mode) => wearsPack(look, p, mode);
+  const savedActive = (t: CustomTheme, only?: Mode) => (only ? [only] : (["dark", "light"] as const)).every((mode) => wearsSaved(look, t, mode));
   const paletteActive = (p: ModeColors) =>
     colorSetsEqual(colorsFor("dark"), p.dark) && colorSetsEqual(colorsFor("light"), p.light);
 
@@ -534,6 +506,7 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
     sceneFor,
     setScene,
     fontFor,
+    defaultFontFor,
     setFont,
     tuneFor,
     setTune,
@@ -557,6 +530,7 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
     saveNamedTheme,
     renameNamedTheme,
     packActive,
+    wornTheme: (packs: ThemePack[], mode: Mode) => wornTheme(look, packs, mode),
     savedActive,
     // The saved theme a mode wears that another browser keeps (#1051).
     nameFromElsewhere: (mode: Mode) => nameFromElsewhere(lookNames, mode, customThemes),

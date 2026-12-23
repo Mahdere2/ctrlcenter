@@ -40,15 +40,10 @@ function ForMode({ hydrated, mode, render }: { hydrated: boolean; mode: Mode; re
   );
 }
 
-// Which theme a mode is wearing: a site theme, one of yours (kept here, or
-// in another browser, #1051), your own colors, or the site's look where
-// it's none of its themes.
+// Which theme a mode is wearing, your own look, or the site's where that's
+// none of its themes.
 function wornName(d: ThemeDraft, packs: ThemePack[], mode: Mode): string {
-  return (
-    packs.find((p) => d.packActive(p, mode))?.name ??
-    d.customThemes.find((t) => d.savedActive(t, mode))?.name ??
-    (d.chosenFor(mode) ? (d.nameFromElsewhere(mode) ?? "your own look") : "the site's look")
-  );
+  return d.wornTheme(packs, mode) ?? (d.chosenFor(mode) ? "your own look" : "the site's look");
 }
 
 export default function ThemeBuilder({

@@ -433,7 +433,7 @@ settings:
 | `scene` | What's behind them: `aurora`, `abyss`, `nebula`, `grid`, `starfield`, `waves`, `rays`, `traces`, `dots`, `horizon`, `orbit`, `peaks`, `rain`, `fireflies`, `blueprint`, `prisms`, `petals`, `comets`, `topography`, `snow`, `embers`, `bokeh`, `beams`, `bubbles`, `glyphs` or `none` |
 | `sceneIntensity`, `sceneMotion` | How strong the scene is (0 to 100), and how it moves: `normal`, `calm` or `off` |
 | `wallpaper` | A picture: its `src`, then `blur` (0 to 40), `dim` (0 to 100) and `fit` (`cover`, `contain` or `tile`). A value out of range leaves the whole wallpaper out. `src` is a web address, a pattern (`/backgrounds/` and `linen.svg`, `hatch.svg`, `honeycomb.svg`, `grain.svg` or `vignette.svg`), or one you've uploaded (`/api/icons/` and its name in the `uploads` folder). |
-| `font`, `headingFont` | `jakarta`, `inter`, `poppins`, `nunito`, `lora`, `jetbrains`, `outfit`, `grotesk`, `manrope`, `rubik`, `playfair` or `quicksand` |
+| `font`, `headingFont` | The typeface of the text, and of the headings when they have one of their own: one of [the fonts](#fonts) below |
 | `accentFrom`, `accentTo` | The accent colors. The same one twice is a solid color. |
 | `background`, `foreground` | The page and its text. Set both. |
 | `status` | Colors for `up`, `down`, `warning` and `info`. Set all four. |
@@ -443,6 +443,20 @@ settings:
 Light mode can differ. Add `Light` to the name of any of these but `mode`: `sceneLight`, `backgroundLight`.
 
 In `themeSchedule`, `dayStart` and `nightStart` are times such as `"07:00"`, and `dayMode` and `nightMode` can be `light`, `dark` or `system` (the viewer's own).
+
+#### Fonts
+
+`font` and `headingFont` each take one of these. Without a `headingFont`, the headings are in the text's font.
+
+| Kind | Fonts |
+| --- | --- |
+| Sans | `atkinson` (Atkinson Hyperlegible Next), `dmsans` (DM Sans), `figtree` (Figtree), `plex` (IBM Plex Sans), `inter` (Inter), `lexend` (Lexend), `manrope` (Manrope), `outfit` (Outfit), `jakarta` (Plus Jakarta Sans), `poppins` (Poppins), `publicsans` (Public Sans), `rubik` (Rubik), `sourcesans` (Source Sans 3), `grotesk` (Space Grotesk), `worksans` (Work Sans) |
+| Serif | `crimson` (Crimson Pro), `garamond` (EB Garamond), `fraunces` (Fraunces), `lora` (Lora), `merriweather` (Merriweather), `playfair` (Playfair Display), `sourceserif` (Source Serif 4) |
+| Rounded | `comfortaa` (Comfortaa), `fredoka` (Fredoka), `nunito` (Nunito), `quicksand` (Quicksand) |
+| Mono | `firacode` (Fira Code), `plexmono` (IBM Plex Mono), `jetbrains` (JetBrains Mono), `sourcecode` (Source Code Pro), `spacemono` (Space Mono) |
+| Display | `bebas` (Bebas Neue), `dmserif` (DM Serif Display), `orbitron` (Orbitron), `oswald` (Oswald), `righteous` (Righteous) |
+
+A display font is made for headings: Bebas Neue has capitals only, and it, DM Serif Display and Righteous have one weight. The fonts have the letters of Western European languages, but Orbitron lacks Ø, Ð and Þ. Others, such as the Polish Ł or Cyrillic, and the ones a font lacks, come from a font on the device. A font this release doesn't have, such as one from a newer release's file, is read as `jakarta` in `font`, and as not set in `fontLight` or `headingFont`.
 
 ### Set up in the admin
 

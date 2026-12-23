@@ -677,8 +677,8 @@ function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[]
           return [
             tile,
             <div key="preview" data-setup-preview className="col-span-2 grid gap-2 sm:order-first sm:col-span-3 sm:mb-2 sm:grid-cols-2">
-              <PackPreview pack={picked} mode="dark" />
-              <PackPreview pack={picked} mode="light" />
+              <PackPreview pack={picked} mode="dark" fresh />
+              <PackPreview pack={picked} mode="light" fresh />
             </div>,
           ];
         })}

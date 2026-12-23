@@ -4,16 +4,17 @@ import { useEffect, useState } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import { greetingFor, hourIn } from "@/lib/datetime";
 import { useViewerZone } from "../PrefsProvider";
+import { HEADING_FACE } from "@/lib/fonts";
 import type { Mode } from "../prefs/themeApply";
 
 // A miniature of the dashboard for the mode being edited (#328): the greeting
-// with its accent mark, a section label, an app card drawn with the real
-// `glass-card` surface (so the design, tune and colors show as they will), a
+// with its accent mark and a section label, both in the heading font, an app
+// card drawn with the real `glass-card` surface (so the design, tune and
+// colors show as they will), a
 // status dot, a primary and a ghost button, and text at each ink level. It
 // paints with the live CSS variables — the builder previews the edited mode
-// on the whole page — so it needs no props beyond the mode's name. Pinned
-// beside the tabs on wide screens and above them on a phone, where the live
-// page is off-screen while editing.
+// on the whole page — so it needs no props beyond the mode's name. Beside
+// the tabs where there's room for it (ThemeEditor), and left out on a phone.
 export function PreviewCard({ mode }: { mode: Mode }) {
   const greeting = useGreeting();
   return (
@@ -28,11 +29,13 @@ export function PreviewCard({ mode }: { mode: Mode }) {
         </span>
         <span className="text-[10px] text-ink-40">live</span>
       </div>
-      <p className="mt-2 text-xl leading-tight font-bold tracking-tight text-fg">
+      {/* The greeting and a section's name are headings on the dashboard,
+          so here they're in the theme's heading font too (#823). */}
+      <p className="mt-2 text-xl leading-tight font-bold tracking-tight text-fg" style={HEADING_FACE}>
         <span suppressHydrationWarning>{greeting}</span>
         <span className="gradient-text">!</span>
       </p>
-      <p className="accent-label mt-2 text-[10px] font-semibold tracking-[0.2em] uppercase">
+      <p className="accent-label mt-2 text-[10px] font-semibold tracking-[0.2em] uppercase" style={HEADING_FACE}>
         Applications
       </p>
       <div className="glass-card mt-2 flex items-center gap-3 px-3 py-2.5">
