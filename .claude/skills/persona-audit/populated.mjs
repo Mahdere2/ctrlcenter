@@ -87,7 +87,9 @@ export function populatedConfig(base) {
 
   // The widgets the screenshots do without.
   config.widgets.push(
-    { id: "clock", type: "clock" },
+    // Each with a look of its own (#831): a clock on the backdrop itself, and
+    // a server in a color of its own.
+    { id: "clock", type: "clock", look: { fill: "none", border: "none", accent: "sky" } },
     { id: "weather", type: "weather", show: "days" },
     // Wide on the board below: the hours and the days side by side (#1226).
     { id: "forecast", type: "weather", show: "hours", hours: 12, days: 7 },
@@ -98,7 +100,7 @@ export function populatedConfig(base) {
     { id: "uptime", type: "status", title: "Uptime", view: "list", range: "d7" },
     { id: "family", type: "calendar", url: sources.calendar.ordinary },
     { id: "news", type: "feed", title: "Local news", urls: [sources.news.ordinary], pictures: true },
-    { id: "server", type: "systemStats", title: "This server" },
+    { id: "server", type: "systemStats", title: "This server", look: { accent: "emerald", title: "large" } },
     { id: "sonarr-tile", type: "integration", integration: "sonarr", visibility: "public" },
     // What's playing, for anyone signed in (#1165).
     { id: "plex-tile", type: "integration", integration: "plex", visibility: "members" },

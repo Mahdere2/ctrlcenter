@@ -172,7 +172,7 @@ describe("Boards & widgets: a widget's editor (#588)", () => {
     const editor = editorOf("Edit Notes");
     expect(screen.getByRole("region", { name: "Widgets" }).contains(editor)).toBe(true);
     expect(rows()).not.toContain("notes");
-    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["SettingsWhat it shows", "PlacementA third width"]);
+    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["SettingsWhat it shows", "LookAs themed", "PlacementA third width"]);
     expect(window.location.search).toBe("?edit=notes");
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("region", { name: "Edit Notes" })).toBeNull();
@@ -298,6 +298,31 @@ describe("Boards & widgets: what a board shows (#588)", () => {
     await waitFor(() => expect(savedRows("home")?.find((r) => r.widget === "apps")?.span).toBe(12), { timeout: 2000 });
     // The other board's own width for it stays.
     expect(savedRows("media")).toBeUndefined();
+  });
+
+  // #831: its look is the widget's own, on every board; its heading is this
+  // board's to hide.
+  it("sets a widget's look, and hides its heading on this board", async () => {
+    const user = userEvent.setup();
+    mount("apps");
+    const editor = editorOf("Edit Applications");
+    await user.click(within(editor).getByRole("tab", { name: /^Look/ }));
+    await user.click(within(within(editor).getByRole("group", { name: "Accent" })).getByRole("button", { name: "Rose" }));
+    expect(within(editor).getByRole("tab", { name: /^Look/ }).textContent).toContain("Rose");
+    await waitFor(() => expect(to("/api/widgets/apps").at(-1)?.body).toMatchObject({ id: "apps", look: { accent: "rose" } }), { timeout: 2000 });
+    expect(to("/api/boards")).toHaveLength(0);
+    await user.click(within(within(editor).getByRole("group", { name: "Heading" })).getByRole("button", { name: "Hidden" }));
+    await waitFor(() => expect(savedRows("home")?.find((r) => r.widget === "apps")).toMatchObject({ hideLabel: true }), { timeout: 2000 });
+    expect(savedRows("media")).toBeUndefined();
+  });
+
+  it("offers no hiding of a heading on a board the widget isn't on", async () => {
+    const user = userEvent.setup();
+    mount("calendar");
+    const editor = screen.getByRole("region", { name: /^Edit / });
+    await user.click(within(editor).getByRole("tab", { name: /^Look/ }));
+    const heading = within(editor).getByRole("group", { name: "Heading" });
+    expect(within(heading).getAllByRole("button").map((b) => b.textContent)).toEqual(["As themed", "Small", "Large"]);
   });
 
   it("moves a row from its menu, to the top and to the end", async () => {

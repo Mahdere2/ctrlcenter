@@ -17,10 +17,10 @@ const set = (selector: string) => {
 
 describe("a picture of a design", () => {
   it("starts from the defaults for everything any design sets, and its design comes after them", () => {
-    const base = set(":root,\n.design-preview");
+    const base = set(":root,\n.design-preview,\n.card-look");
     for (const { id } of DESIGNS) {
       if (id === "glass") continue;
-      const own = set(`.design-${id}`);
+      const own = set(`.design-${id},\n.design-${id} .card-look`);
       expect(own.at, id).toBeGreaterThan(base.at);
       expect([...own.tokens].filter((t) => !base.tokens.has(t)), id).toEqual([]);
     }

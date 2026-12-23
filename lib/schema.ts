@@ -25,6 +25,7 @@ export * from "./schema/webhooks";
 export * from "./schema/widgets";
 export * from "./schema/calendar-page";
 export * from "./schema/feeds";
+export * from "./schema/look";
 export * from "./schema/instances";
 export * from "./schema/integrations";
 export * from "./schema/announcements";

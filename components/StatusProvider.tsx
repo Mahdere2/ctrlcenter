@@ -150,7 +150,7 @@ export function StatusDot({ id }: { id: string }) {
 
   return (
     <span
-      className="absolute top-3 right-3 flex h-2.5 w-2.5"
+      className="app-dot absolute top-3 right-3 flex h-2.5 w-2.5"
       title={title}
       role="img"
       aria-label={label}
@@ -189,7 +189,7 @@ const SUMMARY_VARIANTS: Record<"row" | "card", string> = {
   // 33rem past 36rem, under the weather and clock (#1027). Its height is a
   // line of text and its padding, 45px, which a theme's small text would
   // take under the 44 a finger needs (#824): it's 44 at least.
-  row: "group flex min-h-11 items-center gap-2 border-t border-fg/10 px-6 py-3 text-sm text-ink-70 transition-colors hover:bg-fg/[0.03] hover:text-fg focus-visible:-outline-offset-2 @max-[16rem]:block @max-[16rem]:px-4 @max-[16rem]:text-right @min-[36rem]:px-[calc(50%-16.5rem)]",
+  row: "card-part card-wash group flex min-h-11 items-center gap-2 border-t border-fg/10 px-6 py-3 text-sm text-ink-70 transition-colors hover:bg-fg/[0.03] hover:text-fg focus-visible:-outline-offset-2 @max-[16rem]:block @max-[16rem]:px-4 @max-[16rem]:text-right [--card-center:calc(50%_-_16.5rem)] @min-[36rem]:px-(--card-center)",
   card: "group glass-card flex w-full items-center gap-2 px-6 py-4 text-sm text-ink-70 transition-colors hover:text-fg off-small:w-auto",
 };
 

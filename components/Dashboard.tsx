@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { useFavorites, useMyDashboard } from "./PrefsProvider";
-import { boardApps, type AppItem } from "@/lib/schema";
+import { boardApps, type AppItem, type CardLook } from "@/lib/schema";
 import {
   DEFAULT_UI_SCALE,
   DEFAULT_GRID_GAP,
@@ -60,6 +60,7 @@ import { emptyReason as widgetEmptyReason, widgetDef } from "@/lib/widgets/defs"
 import type { HomeData } from "@/lib/widgets/data";
 import { WIDGET_RENDERERS, cardsFor, type WidgetRenderContext } from "./widgets/registry";
 import { cellBleed, cellSizing, hasHeading, sizedOnPhones } from "./widgets/sizing";
+import { lookClass } from "./widgets/look";
 import SizedCell from "./widgets/SizedCell";
 import type { EmptyNote, ForOthers } from "@/lib/visibility";
 
@@ -671,8 +672,17 @@ export default function Dashboard({
   const redraw = useCallback(() => router.refresh(), [router]);
   useLiveTiles(editing || customizing ? null : livePace(layout.sections.filter((w) => !w.hidden).map((w) => w.type)), redraw);
   const [panelId, setPanelId] = useState<string | null>(null);
+  // The look being chosen there (#831), which the card wears at once, before
+  // the choice is saved and the page's data comes back with it. One that
+  // couldn't be saved goes with the panel, as what it says of it does.
+  const [choosing, setChoosing] = useState<{ id: string; look: CardLook | undefined; failed?: boolean } | null>(null);
+  const lookOf = (widget: LayoutWidget) =>
+    editing && choosing?.id === widget.id && !(choosing.failed && panelId !== widget.id)
+      ? lookClass(widget.type, data.instances[widget.id], choosing.look ?? {})
+      : lookClass(widget.type, data.instances[widget.id]);
   const configure = (id: string) => {
     copies.current.delete(id);
+    setChoosing(null);
     setPanelId(id);
     select(id);
   };
@@ -1067,6 +1077,8 @@ export default function Dashboard({
     // the content widgets keep their heading and scroll the rest, the
     // others center their content in it.
     const { className: heightClass, style: heightStyle, clip, scrolls } = cellSizing(none ? { type: widget.type } : widget, data.instances[widget.id], phoneView);
+    // With the classes of its own look, if it has one (#831).
+    const cardClass = `${heightClass} ${lookOf(widget)}`.trim();
     // Its place among the cards on each width, where a phone has an order
     // of its own (#828).
     const place = own && !editing ? ({ "--wide-order": liveIds.indexOf(widget.id), "--phone-order": onPhone.get(widget.id)?.at } as React.CSSProperties) : undefined;
@@ -1090,7 +1102,7 @@ export default function Dashboard({
         return (
           <div key={widget.id} className={`${cellClass} flex flex-col gap-2`} style={place} {...space} suppressHydrationWarning>
             <CardHide id={widget.id} name={data.names[widget.id] ?? labelFor(widget)} />
-            <Cell className={`${heightClass} ${cardHidden(widget) ? "opacity-50" : ""}`} style={heightStyle}>
+            <Cell className={`${cardClass} ${cardHidden(widget) ? "opacity-50" : ""}`} style={heightStyle}>
               {content}
             </Cell>
           </div>
@@ -1099,7 +1111,7 @@ export default function Dashboard({
       return (
         // Its span and margins may come from the grid's first layout,
         // before React (#957): their style isn't React's to compare.
-        <Cell key={widget.id} className={`${cellClass} ${heightClass}`} style={place ? { ...place, ...heightStyle } : heightStyle} {...space} suppressHydrationWarning>
+        <Cell key={widget.id} className={`${cellClass} ${cardClass}`} style={place ? { ...place, ...heightStyle } : heightStyle} {...space} suppressHydrationWarning>
           {content}
         </Cell>
       );
@@ -1140,7 +1152,7 @@ export default function Dashboard({
           ) : undefined
         }
         previewStyle={heightStyle}
-        previewClass={heightClass}
+        previewClass={cardClass}
         previewClip={!!clip}
         onMove={(from, to) => moveCard(widget, from, to)}
         onSpan={setWidgetSpan}
@@ -1500,7 +1512,25 @@ export default function Dashboard({
                 ?.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(panelWidget.id)}"]`)
                 ?.focus({ preventScroll: true });
             }}
-            onSaved={() => router.refresh()}
+            onSaved={() => {
+              setChoosing((c) => c && { ...c, failed: false });
+              router.refresh();
+            }}
+            onSaveFailed={() => setChoosing((c) => c && { ...c, failed: true })}
+            heading={
+              panelWidget.hidden
+                ? undefined
+                : {
+                    hidden: Boolean(panelWidget.hideLabel),
+                    // A phone's view (#828) only says which cards, and in what order.
+                    setHidden: phoneView
+                      ? undefined
+                      : (hidden) => {
+                          if (hidden !== Boolean(panelWidget.hideLabel)) toggleWidgetLabel(panelWidget.id);
+                        },
+                  }
+            }
+            onLook={(look) => setChoosing({ id: panelWidget.id, look })}
             onRemoved={() => removed(panelWidget)}
             onPhone={phoneView}
           />
@@ -1511,7 +1541,7 @@ export default function Dashboard({
         <DragGhost drag={cardDrag} label={`${titleOf(cardDrag.id)} · ${(flow.find((i) => i.area === cardDrag.id)?.cards.length ?? 0) === 1 ? "1 card" : `${flow.find((i) => i.area === cardDrag.id)?.cards.length ?? 0} cards`}`} />
       )}
       {cardDrag && draggedCell && (
-        <DragGhost drag={cardDrag} phoneView={phoneView} label={labelFor(draggedCell.widget)} count={cardDrag.from === null ? 1 : together(draggedCell.widget)} node={draggedCell.node} />
+        <DragGhost drag={cardDrag} phoneView={phoneView} label={labelFor(draggedCell.widget)} count={cardDrag.from === null ? 1 : together(draggedCell.widget)} look={lookOf(draggedCell.widget)} node={draggedCell.node} />
       )}
 
       {!editing && !hasAnyContent && !forOthers && (

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { configSchema, newInstance, type Board } from "@/lib/schema";
-import { WIDTHS, boardRows, landing, rowLine, shownElsewhere, statusShows, typeLabel, visibilityOf, weatherAhead, widthLabel, withPlace, withShown, withSpan } from "./boardView";
+import { WIDTHS, boardRows, landing, rowLine, shownElsewhere, statusShows, typeLabel, visibilityOf, weatherAhead, widthLabel, withHeading, withPlace, withShown, withSpan } from "./boardView";
 
 // A board as the Boards & widgets page lists it (#588).
 const config = configSchema.parse({});
@@ -40,6 +40,16 @@ describe("withShown", () => {
     const next = withShown(home.layout.sections, "rules", "notes", true);
     expect(next.at(-1)).toEqual({ widget: "rules", span: 8, hidden: false });
     expect(next).toHaveLength(5);
+  });
+});
+
+// A card's Look offers it beside the heading's sizes (#831).
+describe("withHeading", () => {
+  it("hides one widget's heading, and keeps nothing once it's shown again", () => {
+    const hidden = withHeading(home.layout.sections, "apps", false);
+    expect(hidden.find((r) => r.widget === "apps")).toEqual({ widget: "apps", span: 24, hidden: false, hideLabel: true });
+    expect(hidden.filter((r) => r.widget !== "apps")).toEqual(home.layout.sections.filter((r) => r.widget !== "apps"));
+    expect(withHeading(hidden, "apps", true)).toEqual(home.layout.sections);
   });
 });
 

@@ -12,7 +12,7 @@
 // good, off every board (DELETE /api/widgets/[id], #318).
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import type { WidgetInstance } from "@/lib/schema";
+import type { CardLook, WidgetInstance } from "@/lib/schema";
 import type { WidgetEditContext } from "@/lib/config/widgets";
 import { deleteWidget, fetchWidgetForEditing, saveWidget } from "./admin/settingsApi";
 import { buttonClasses } from "@/lib/buttons";
@@ -21,6 +21,7 @@ import ReauthDialog from "./admin/ReauthDialog";
 import { keptOnceSaved, useAutosave, SaveStatus } from "./admin/useAutosave";
 import { useFeedHealth } from "./admin/FeedHealth";
 import { INSTANCE_GROUPS } from "./admin/settings/widgets";
+import CardLookSettings, { type HeadingOnBoard } from "./admin/settings/widgets/CardLookSettings";
 import { applyInstancePatch, type InstancePatch } from "./admin/settings/instancePatch";
 import { Hint } from "./admin/ui";
 
@@ -39,16 +40,27 @@ const widgetSettings = (id: string) => `/admin/boards?edit=${encodeURIComponent(
 export default function WidgetPanel({
   id,
   label,
+  heading,
+  onLook,
   onClose,
   onSaved,
+  onSaveFailed,
   onRemoved,
   onPhone = false,
 }: {
   id: string;
   label: string;
+  // Whether this board shows its heading, which is the board's to change
+  // (#831).
+  heading?: HeadingOnBoard;
+  // The look being chosen (#831), for the card on the board to wear before
+  // it's saved.
+  onLook?: (look: CardLook | undefined) => void;
   onClose: () => void;
   // A save landed: refresh the page's data.
   onSaved: () => void;
+  // One didn't: what's chosen here isn't the card's.
+  onSaveFailed?: () => void;
   // The widget was deleted: drop it from the editor and close.
   onRemoved: () => void;
   // It's open beside a phone's view, where Hide is for phones alone (#828).
@@ -134,7 +146,7 @@ export default function WidgetPanel({
             <p className="text-sm text-ink-55">Loading…</p>
           ) : (
             <>
-              <WidgetEditor key={context.widget.id} context={context} label={label} onSaved={onSaved} />
+              <WidgetEditor key={context.widget.id} context={context} label={label} heading={heading} onLook={onLook} onSaved={onSaved} onSaveFailed={onSaveFailed} />
               <RemoveWidget id={id} label={label} boards={context.boards} onRemoved={onRemoved} onPhone={onPhone} />
             </>
           )}
@@ -156,55 +168,79 @@ export default function WidgetPanel({
 function WidgetEditor({
   context,
   label,
+  heading,
+  onLook,
   onSaved,
+  onSaveFailed,
 }: {
   context: WidgetEditContext;
   label: string;
+  heading?: HeadingOnBoard;
+  onLook?: (look: CardLook | undefined) => void;
   onSaved: () => void;
+  onSaveFailed?: () => void;
 }) {
   const [widget, setWidget] = useState<WidgetInstance>(context.widget);
   const { status, error, saveNow, canSaveNow } = useAutosave(widget, async (next, opts) => {
-    await saveWidget(next, { keepalive: opts?.keepalive });
+    try {
+      await saveWidget(next, { keepalive: opts?.keepalive });
+    } catch (e) {
+      onSaveFailed?.();
+      throw e;
+    }
     onSaved();
   });
   const feedHealth = useFeedHealth(widget.type === "feed");
   const group = INSTANCE_GROUPS.find((g) => g.type === widget.type);
-
-  if (!group) {
-    const siteWide = SITE_WIDE[widget.type];
-    return (
-      <div className="flex flex-col gap-2">
-        <Hint>
-          {siteWide ? `${siteWide.text}.` : "This widget has nothing to set up — it shows what it shows."} Its size,
-          place and heading are set right here on the page.
-        </Hint>
-        {siteWide?.link && (
-          <Link href={siteWide.href ?? widgetSettings(widget.id)} className="text-sm text-ink-70 underline hover:text-ink-90">
-            {siteWide.link}
-          </Link>
-        )}
-      </div>
-    );
-  }
-  const { Editor, intro } = group;
+  const siteWide = SITE_WIDE[widget.type];
   return (
     // Its fields save as they're typed: kept once saved, so a load of the
     // page to show another device's change loses nothing (reloadWhenFree.ts).
     <div data-text-kept={keptOnceSaved(status)} className="flex flex-col gap-4">
-      <Hint>{intro}</Hint>
-      <Editor
-        w={widget as never}
-        label={label}
-        onChange={(patch) => setWidget((w) => applyInstancePatch(w, patch as InstancePatch<WidgetInstance>))}
-        feedHealth={feedHealth}
-        groups={context.groups}
-        tags={context.tags}
-        apps={context.apps}
-        checksOn={context.checksOn}
-        holidaysOn={context.holidaysOn}
-        integrations={context.integrations}
-        boards={context.boards}
-      />
+      {group ? (
+        <>
+          <Hint>{group.intro}</Hint>
+          <group.Editor
+            w={widget as never}
+            label={label}
+            onChange={(patch) => setWidget((w) => applyInstancePatch(w, patch as InstancePatch<WidgetInstance>))}
+            feedHealth={feedHealth}
+            groups={context.groups}
+            tags={context.tags}
+            apps={context.apps}
+            checksOn={context.checksOn}
+            holidaysOn={context.holidaysOn}
+            integrations={context.integrations}
+            boards={context.boards}
+          />
+        </>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <Hint>
+            {siteWide ? `${siteWide.text}.` : "It has nothing to set up but its look: it shows what it shows."} Its size and place are set right
+            here on the page.
+          </Hint>
+          {siteWide?.link && (
+            <Link href={siteWide.href ?? widgetSettings(widget.id)} className="text-sm text-ink-70 underline hover:text-ink-90">
+              {siteWide.link}
+            </Link>
+          )}
+        </div>
+      )}
+      {/* Its own look (#831), for every kind of card. */}
+      <section aria-labelledby="widget-panel-look" className="flex flex-col gap-4 border-t border-fg/10 pt-4">
+        <h3 id="widget-panel-look" className="text-sm font-semibold">
+          Look
+        </h3>
+        <CardLookSettings
+          w={widget}
+          heading={heading}
+          onChange={(look) => {
+            setWidget((w) => ({ ...w, look }));
+            onLook?.(look);
+          }}
+        />
+      </section>
       {/* The manual option beside the autosave, as on the admin's pages
           (#589). */}
       <div className="flex min-h-8 items-center justify-between gap-3 text-xs">

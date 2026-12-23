@@ -18,7 +18,8 @@ const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]:not([tab
 // Measured whenever the box or its content changes, like TilesBox (#494): a
 // card at a fixed height keeps its size while its content grows, shrinks or
 // gains a link. Re-checked on every render too, which also finds a box the
-// widget swapped.
+// widget swapped. A card is marked while it overflows, for the fade one with
+// neither fill nor border has at its ends (#831).
 export default function SizedCell({
   className,
   style,
@@ -44,7 +45,10 @@ export default function SizedCell({
     if (!cell || !box) return;
     const measure = () => {
       const heading = cell.querySelector("section h2, section h3")?.textContent?.trim();
-      const scrolls = box.scrollHeight > box.clientHeight + 1 && !box.querySelector(FOCUSABLE);
+      const overflows = box.scrollHeight > box.clientHeight + 1;
+      // A tile grid's box says so itself (TilesBox).
+      if (box.matches(".glass-card")) box.toggleAttribute("data-overflow", overflows);
+      const scrolls = overflows && !box.querySelector(FOCUSABLE);
       if (scrolls) {
         box.setAttribute("tabindex", "0");
         box.setAttribute("role", "region");

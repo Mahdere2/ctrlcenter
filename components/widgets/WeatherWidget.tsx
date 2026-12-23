@@ -56,13 +56,13 @@ export default function WeatherWidget({
     // (.widget-sized); what's in it fills one taller than it needs.
     <section>
       <div className="glass-card @container flex w-full flex-col">
-        <div className={`relative flex shrink-0 grow flex-col justify-center gap-4 px-4 pt-3 pb-4 @min-[22rem]:px-5 ${ahead && six ? "@min-[64rem]:grid @min-[64rem]:grid-cols-[minmax(17rem,1fr)_minmax(0,3fr)] @min-[64rem]:content-center @min-[64rem]:items-center @min-[64rem]:gap-6" : ""}`}>
+        <div className={`card-part relative flex shrink-0 grow flex-col justify-center gap-4 px-4 pt-3 pb-4 @min-[22rem]:px-5 ${ahead && six ? "@min-[64rem]:grid @min-[64rem]:grid-cols-[minmax(17rem,1fr)_minmax(0,3fr)] @min-[64rem]:content-center @min-[64rem]:items-center @min-[64rem]:gap-6" : ""}`}>
           {/* The link covers the card, so the whole of it opens the page, and
               is named by the weather now alone. */}
           <SiteLink
             href="/weather"
             title="View forecast"
-            className="flex flex-col gap-2 outline-none after:absolute after:inset-0 after:rounded-[var(--surface-radius)] after:transition-colors hover:after:bg-fg/[0.03] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[color:var(--scene-from)]"
+            className="card-wash flex flex-col gap-2 outline-none after:absolute after:inset-0 after:rounded-[var(--surface-radius)] after:transition-colors hover:after:bg-fg/[0.03] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[color:var(--scene-from)]"
           >
             {place && (
               <span className="flex max-w-full min-w-0 items-center gap-1 text-xs leading-4 tracking-wide text-ink-50" title={placeLine(location)}>
@@ -128,7 +128,7 @@ function Now({ temperature, humidity, code, isDay, feelsLike, today, unit, besid
           {weatherCodeToIcon(code, isDay)}
         </span>
         <span className="flex min-w-0 flex-col">
-          <span className="text-2xl leading-tight font-semibold tabular-nums">
+          <span className="card-lead text-2xl leading-tight font-semibold tabular-nums">
             {Math.round(temperature)}
             {unit}
           </span>

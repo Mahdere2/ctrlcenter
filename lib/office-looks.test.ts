@@ -26,7 +26,8 @@ const css = fs.readFileSync(path.join(process.cwd(), "app", "globals.css"), "utf
 // its fill mixes into the page's, at rest, when the fill is opaque (it ends
 // in the page's color, not in `transparent`), and whether it blurs.
 function card(design: DesignId): { fill: number | null; blur: string | undefined } {
-  const block = new RegExp(`^\\.design-${design} \\{([^}]*)\\}`, "m").exec(css)?.[1] ?? "";
+  // Said again on a card with a look of its own (#831), so its selector is one of a list.
+  const block = new RegExp(`^\\.design-${design}(?:,[^{}]*)? \\{([^}]*)\\}`, "m").exec(css)?.[1] ?? "";
   const fill = /--surface-bg: color-mix\(in srgb, var\(--fg\) (\d+)%, var\(--background\)\);/.exec(block);
   return { fill: fill ? Number(fill[1]) / 100 : null, blur: /--surface-blur: ([^;]+);/.exec(block)?.[1] };
 }

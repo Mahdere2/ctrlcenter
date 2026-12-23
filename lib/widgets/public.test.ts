@@ -33,6 +33,15 @@ describe("publicInstance", () => {
     expect(publicInstance(apps)).toEqual(apps);
   });
 
+  it("keeps a card's own look for every type, and nothing with it (#831)", () => {
+    const look = { fill: "none", border: "none", accent: "sky", title: "large" } as const;
+    for (const type of WIDGET_IDS as readonly WidgetInstanceType[]) {
+      const out = publicInstance({ ...newInstance(type, "w"), look });
+      expect(out.look, type).toEqual(look);
+      expect(Object.keys(out).sort(), type).toEqual(["id", "look", "type", ...PUBLIC_FIELDS[type]].sort());
+    }
+  });
+
   it("is what the renderers are typed against", () => {
     // Compile-time: a renderer can't read a field the page doesn't carry.
     const cal = publicInstance(newInstance("calendar", "c")) as PublicInstanceOf<"calendar">;
