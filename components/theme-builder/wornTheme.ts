@@ -41,6 +41,33 @@ export function wearsPack(look: LookValue, p: ThemePack, mode: Mode): boolean {
   );
 }
 
+// Whether a mode has the density of a site theme that sets one (#1297). Not
+// part of wearing it: a density chosen beside a theme stays when another
+// theme is picked, so there's no look to lose, and the theme is still the
+// one that's on. It's what tells two themes apart that differ by it alone,
+// and a change that Undo takes back.
+export const atPackDensity = (look: LookValue, p: ThemePack, mode: Mode): boolean =>
+  p.density === undefined || look.densityFor(mode) === p.density;
+
+// The site themes a mode is wearing: more than one where they're the same,
+// and those at its density before others. A theme of your own that differs
+// from a site theme by its density alone is the one worn, not both.
+export function wornPacks(look: LookValue, packs: readonly ThemePack[], mode: Mode): ThemePack[] {
+  const worn = packs.filter((p) => wearsPack(look, p, mode));
+  const exact = worn.filter((p) => atPackDensity(look, p, mode));
+  if (exact.length > 0) return exact;
+  return worn.length > 0 && look.customThemes.some((t) => wearsSaved(look, t, mode)) ? [] : worn;
+}
+
+// The name of the theme a mode's density is from (#1297): a site theme that
+// sets one, or one of your own. Null where it's the site's, or chosen by
+// itself.
+export function densitySetBy(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
+  const worn = wornPacks(look, packs, mode);
+  if (worn.length > 0) return worn.find((p) => p.density && atPackDensity(look, p, mode))?.name ?? null;
+  return look.customThemes.find((t) => wearsSaved(look, t, mode))?.name ?? null;
+}
+
 // The same of a theme of your own, which has every part, the density and
 // the type settings too.
 export function wearsSaved(look: LookValue, t: CustomTheme, mode: Mode): boolean {
@@ -64,7 +91,7 @@ export function wearsSaved(look: LookValue, t: CustomTheme, mode: Mode): boolean
 // here, or in another browser, #1051), or null where it's none of them.
 export function wornTheme(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
   return (
-    packs.find((p) => wearsPack(look, p, mode))?.name ??
+    wornPacks(look, packs, mode)[0]?.name ??
     look.customThemes.find((t) => wearsSaved(look, t, mode))?.name ??
     (look.chosenFor(mode) ? nameFromElsewhere(look.lookNames, mode, look.customThemes) : null)
   );

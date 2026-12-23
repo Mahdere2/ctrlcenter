@@ -3,6 +3,7 @@
 import { useLookPrefs } from "@/components/PrefsProvider";
 import { ChipGroup } from "@/components/ChipGroup";
 import ThemeBuilder from "@/components/ThemeBuilder";
+import { densitySetBy } from "@/components/theme-builder/wornTheme";
 import { DENSITIES, type ThemePack, type VisitorTheming } from "@/lib/theme";
 import type { Promote } from "@/lib/prefs";
 import { TEXT_SIZES, type TextSize } from "@/lib/typography";
@@ -21,8 +22,12 @@ export default function LookSection({
   policy: VisitorTheming;
   promote?: Promote;
 }) {
-  const { theme, setTheme, reduceMotion, setReduceMotion, textSize, setTextSize, themeSchedule, resolvedMode, densityFor, setDensity } = useLookPrefs();
+  const look = useLookPrefs();
+  const { theme, setTheme, reduceMotion, setReduceMotion, textSize, setTextSize, themeSchedule, resolvedMode, densityFor, setDensity } = look;
   const density = densityFor(resolvedMode);
+  // The theme the density is from, where the one worn has its own (#1297).
+  const setBy = densitySetBy(look, packs, resolvedMode);
+  const inBoth = setBy === densitySetBy(look, packs, resolvedMode === "dark" ? "light" : "dark");
   return (
     <>
       {policy !== "none" && (
@@ -88,7 +93,14 @@ export default function LookSection({
         </Row>
       )}
       {policy === "all" && (
-        <Row label="Density" hint="How much room there is around everything, in both modes. Compact fits more on a phone.">
+        <Row
+          label="Density"
+          hint={
+            setBy
+              ? `How much room there is around everything. ${setBy} sets it${inBoth ? "" : ` in ${resolvedMode} mode`}; choose one here to have your own in both modes.`
+              : "How much room there is around everything, in both modes. Compact fits more on a phone."
+          }
+        >
           <ChipGroup
             label="Density"
             size="md"

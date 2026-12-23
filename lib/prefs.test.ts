@@ -389,6 +389,9 @@ describe("a saved theme's type settings (#824)", () => {
     const pack = packFromCustomTheme(t);
     expect(pack).toMatchObject({ font: "inter", fontLight: "lora", headingFont: "playfair", headingFontLight: "outfit", typography: { numberFont: "jetbrains" }, typographyLight: {} });
     expect(themeEntrySchema.safeParse({ key: "custom-1", ...pack }).success).toBe(true);
+    // One density, where both modes have the same (#1297).
+    const airy = (density?: string, densityLight?: string) => packFromCustomTheme(sanitizeCustomTheme({ name: "Airy", dark: valid, light, density, densityLight })!).density;
+    expect([airy("compact", "compact"), airy("compact"), airy("compact", "spacious"), airy()]).toEqual(["compact", undefined, undefined, undefined]);
     // The same fonts in both modes need no light ones of their own.
     const one = packFromCustomTheme(sanitizeCustomTheme({ name: "One", dark: valid, light, font: "inter", fontLight: "inter", headingFont: "lora", headingFontLight: "lora" })!);
     expect(one.fontLight).toBeUndefined();

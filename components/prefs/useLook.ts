@@ -38,7 +38,9 @@ import {
   loadHeadingFont,
   saveHeadingFont,
   loadDensity,
+  loadDensityBefore,
   saveDensity,
+  wearDensity,
   loadTypography,
   saveTypography,
   loadStatusColors,
@@ -169,12 +171,13 @@ export type LookValue = {
   // none chosen (#373), the site's own under a whole theme (restOf).
   defaultFontFor: (mode: Mode) => FontId;
   defaultHeadingFontFor: (mode: Mode) => FontId | null;
-  // The site's own font, heading font and type settings (#1289): the
+  // The site's own font, heading font, type settings and density (#1289): the
   // default's, unless its default theme brought those. A theme with none
   // of its own is worn, previewed and recognised in these.
   ownFontFor: (mode: Mode) => FontId;
   ownHeadingFontFor: (mode: Mode) => FontId | null;
   ownTypographyFor: (mode: Mode) => Typography | null;
+  ownDensityFor: (mode: Mode) => Density;
   // The effective fine-tune for a mode (visitor's, else the admin default),
   // or null when the design is untouched (#326).
   tuneFor: (mode: Mode) => Tune | null;
@@ -310,7 +313,7 @@ function defHeading(dt: DefaultTheme, dark: boolean): FontId | null {
 function defDensity(dt: DefaultTheme, dark: boolean): Density {
   return (dark ? dt.density : dt.densityLight ?? dt.density) ?? "comfortable";
 }
-// The site default with its own fonts and type settings in place of the
+// The site default with its own fonts, type settings and density in place of the
 // ones its default theme brought (#1289). `own` stands whole: a part it
 // leaves out is none, not the default's.
 function ownOf(dt: DefaultTheme): DefaultTheme {
@@ -324,10 +327,12 @@ function ownOf(dt: DefaultTheme): DefaultTheme {
     headingFontLight: own.headingFontLight,
     typography: own.typography,
     typographyLight: own.typographyLight,
+    density: own.density,
+    densityLight: own.densityLight,
   };
 }
-// The site default a mode's font, heading font and type settings fall back
-// to where it chose none (#1289). Wearing a whole theme, that's the site's
+// The site default a mode's font, heading font, type settings and density
+// (#1297) fall back to where it chose none (#1289). Wearing a whole theme, that's the site's
 // own: a theme picked before leaves its fonts to the site, and isn't given
 // the fonts of whichever theme becomes the default later. Otherwise it's
 // the default as it is, its theme's fonts included, for someone who changed
@@ -551,8 +556,8 @@ export function useLook(
     [headings, rest]
   );
   const resolveDensity = useCallback(
-    (dark: boolean): Density => forMode(densities, dark) ?? defDensity(site, dark),
-    [densities, site]
+    (dark: boolean): Density => forMode(densities, dark) ?? defDensity(rest(dark), dark),
+    [densities, rest]
   );
   const resolveTypography = useCallback(
     (dark: boolean): Typography | null => typographyOf(typographies, rest(dark), dark),
@@ -591,7 +596,7 @@ export function useLook(
       sceneFx: sceneFxOf(s.sceneFxs, dt, dark),
       reduceMotion: s.reduceMotion,
       textSize: s.textSize,
-      density: forMode(s.densities, dark) ?? defDensity(dt, dark),
+      density: forMode(s.densities, dark) ?? defDensity(restOf(s, dt, dark), dark),
       typography: typographyOf(s.typographies, restOf(s, dt, dark), dark),
       status: statusOf(s.statuses, dt, dark),
       wallpaper: wallpaperOf(s.wallpapers, dt, dark),
@@ -795,10 +800,27 @@ export function useLook(
     (next: Density | null, mode: Mode) => {
       forgetName(mode);
       const { densities } = update((s) => ({ densities: { ...s.densities, [mode]: next } }));
-      saveDensity(densities);
+      // Chosen by hand, so there's nothing to go back to in this mode.
+      const before = loadDensityBefore();
+      delete before[mode];
+      saveDensity(densities, before);
       if (onScreen(mode)) paintLook();
     },
     [forgetName, update, onScreen, paintLook]
+  );
+
+  // A theme's density put on for a mode (#1297), or null for a theme that
+  // has none: back to the one the mode had before a theme brought its own.
+  // Under "themes only" a density of the visitor's own isn't read, so it's
+  // the site's, and what's stored is kept for when it is.
+  const wearPackDensity = useCallback(
+    (density: Density | null, mode: Mode) => {
+      const worn = wearDensity(loadDensity(), loadDensityBefore(), { [mode]: density });
+      saveDensity(worn.pair, worn.before);
+      update((s) => ({ densities: { ...s.densities, [mode]: policy === "packs" ? density : worn.pair[mode] } }));
+      if (onScreen(mode)) paintLook();
+    },
+    [policy, update, onScreen, paintLook]
   );
 
   // Set one mode's type settings, like setTune ("none" = all standard).
@@ -898,6 +920,7 @@ export function useLook(
         setFont(worn.font, mode);
         setHeadingFont(worn.headingFont, mode);
         setTypography(worn.typography, mode);
+        wearPackDensity(pack.density ?? null, mode);
         setStatusColors(status, mode);
         setWallpaper(wallpaper, mode);
         applyThemeColors({ dark: pack.dark, light: pack.light }, mode);
@@ -918,6 +941,7 @@ export function useLook(
       setFont,
       setHeadingFont,
       setTypography,
+      wearPackDensity,
       setStatusColors,
       setWallpaper,
       applyThemeColors,
@@ -1177,7 +1201,7 @@ export function useLook(
     const storedScenes = gated ? fromPacks(packScene) : loadScene();
     const storedFonts = gated ? fromPacks((p, dark) => wornType(p, dark).font) : loadFont();
     // A chosen pack lands exactly as applyPack lands it (#395): the parts
-    // it doesn't carry cleared, the fonts and the density the site's.
+    // it doesn't carry cleared, the fonts and the density the site's own.
     const storedTunes: ModePair<TuneChoice | null> = gated ? fromPacks((p) => p.tune ?? "none") : loadTune();
     const storedFx: ModePair<SceneFxChoice | null> = gated ? fromPacks(() => "none") : loadSceneFx();
     const storedReduce = loadReduceMotion();
@@ -1185,7 +1209,7 @@ export function useLook(
     const storedHeadings: ModePair<HeadingChoice | null> = gated
       ? fromPacks((p, dark) => wornType(p, dark).headingFont)
       : loadHeadingFont();
-    const storedDensities: ModePair<Density | null> = gated ? { dark: null, light: null } : loadDensity();
+    const storedDensities: ModePair<Density | null> = gated ? fromPacks((p) => p.density ?? null) : loadDensity();
     const storedTypographies: ModePair<TypographyChoice | null> = gated
       ? fromPacks((p, dark) => wornType(p, dark).typography)
       : loadTypography();
@@ -1294,6 +1318,7 @@ export function useLook(
       ownFontFor: (mode: Mode) => defFont(ownOf(site), mode === "dark"),
       ownHeadingFontFor: (mode: Mode) => defHeading(ownOf(site), mode === "dark"),
       ownTypographyFor: (mode: Mode) => defTypography(ownOf(site), mode === "dark"),
+      ownDensityFor: (mode: Mode) => defDensity(ownOf(site), mode === "dark"),
       tuneFor: (mode: Mode) => resolveTune(mode === "dark"),
       sceneFxFor: (mode: Mode) => resolveSceneFx(mode === "dark"),
       headingFontFor: (mode: Mode) => resolveHeading(mode === "dark"),

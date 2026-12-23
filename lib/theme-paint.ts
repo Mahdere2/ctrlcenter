@@ -55,7 +55,7 @@ export type PaintDefaults = {
   // Type settings (#824), per mode: light falls back to dark's.
   typography?: PaintTypography;
   typographyLight?: PaintTypography;
-  // The site's own fonts and type settings (#1289), where they aren't the
+  // The site's own fonts, type settings and density (#1289, #1297), where they aren't the
   // ones above because its default theme brought those: what a theme with
   // none of its own is worn in (siteOwnType in lib/theme-schedule.ts).
   own?: {
@@ -65,6 +65,8 @@ export type PaintDefaults = {
     headingFontLight?: string;
     typography?: PaintTypography;
     typographyLight?: PaintTypography;
+    density?: string;
+    densityLight?: string;
   };
   // Semantic colors (#331), per mode: { up, down, warning, info } hex.
   status?: PaintSemantic;
@@ -104,6 +106,8 @@ export type PaintPack = {
   headingFontLight?: string;
   typography?: PaintTypography;
   typographyLight?: PaintTypography;
+  // Its density, for both modes (#1297).
+  density?: string;
   status?: PaintSemantic;
   statusLight?: PaintSemantic;
   wallpaper?: PaintWallpaper;
@@ -549,7 +553,7 @@ export function makeThemePaint() {
     // wallpaper. What a pack doesn't carry of the type is the site's own
     // (#1289: not what its default theme brought): its fonts (#373) and
     // type settings (#824), each with light's own where the pack has one
-    // (#1265). And the density stays the site's, which no pack has.
+    // (#1265), and its density (#1297).
     // The choice is the pack's key, or its name for one saved before keys
     // were stored.
     if (policy === "packs" && dt.packs) {
@@ -578,7 +582,7 @@ export function makeThemePaint() {
           headingFont:
             (dark ? pack.headingFont : pack.headingFontLight || pack.headingFont) ||
             (dark ? own.headingFont : own.headingFontLight || own.headingFont),
-          density: dark ? dt.density : dt.densityLight || dt.density,
+          density: pack.density || (dark ? own.density : own.densityLight || own.density),
           typography:
             (dark ? pack.typography : pack.typographyLight || pack.typography) ||
             (dark ? own.typography : own.typographyLight || own.typography),
@@ -818,7 +822,7 @@ export function makeThemePaint() {
       scene: pick("ctrlcenter:scene", ids.scene, dt.scene, dt.sceneLight),
       font: pick("ctrlcenter:font", ids.font, rest.font, rest.fontLight),
       headingFont: headingFont,
-      density: pick("ctrlcenter:density", ids.density, dt.density || "comfortable", dt.densityLight),
+      density: pick("ctrlcenter:density", ids.density, rest.density || "comfortable", rest.densityLight),
       typography: typography,
       status: status,
       wallpaper: wallpaper,

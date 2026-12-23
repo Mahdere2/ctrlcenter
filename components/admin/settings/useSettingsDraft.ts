@@ -9,7 +9,7 @@ import {
   newBoardId,
   integrationSchema,
 } from "@/lib/schema";
-import { packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
+import { DEFAULT_DENSITY, packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
 import { typographyEqual, type Typography } from "@/lib/typography";
 import { OWN_TYPE_KEYS, editedOwnType, lightPackType, packType, recordOwnType, siteOwnType, siteOwnTypeFrom, type OwnType } from "@/lib/theme-schedule";
 import { newThemeId } from "@/lib/prefs";
@@ -401,6 +401,7 @@ export function useSettingsDraft(
         // own light ones stand, though a separate light theme's go with it.
         // Its type settings the same (#824). One rule with the theme
         // schedule's (packType in lib/theme-schedule.ts).
+        // And its density (#1297), else the site's own.
         ...packType(own, pack),
         status: pack.status,
         statusLight: pack.statusLight,
@@ -431,6 +432,7 @@ export function useSettingsDraft(
     "fontLight",
     "headingFontLight",
     "typographyLight",
+    "densityLight",
   ]);
   function followDefaultTheme(prev: ThemePack, next: ThemePack) {
     const fromPack = (pack: ThemePack, own: OwnType): Record<string, unknown> => ({
@@ -483,9 +485,13 @@ export function useSettingsDraft(
         if ("font" in patch && t.fontLight === undefined) patch.fontLight = t.font;
         if (("headingFont" in patch || "font" in patch) && t.headingFontLight === undefined) patch.headingFontLight = t.headingFont ?? t.fontLight ?? t.font;
         if ("typography" in patch && t.typographyLight === undefined) patch.typographyLight = t.typography ?? {};
+        if ("density" in patch && t.densityLight === undefined) patch.densityLight = t.density ?? DEFAULT_DENSITY;
       }
-      if (Object.keys(patch).length === 0) return s;
-      return { ...s, theme: recordOwnType({ ...s.theme, ...patch }, own, next, light) };
+      // Recorded even where the site looks the same: given the very density
+      // or font the site has as its own, the theme would be taken to have
+      // brought it (#1297).
+      const theme = recordOwnType({ ...s.theme, ...patch }, own, next, light);
+      return Object.keys(patch).length === 0 && JSON.stringify(theme.ownType) === JSON.stringify(s.theme.ownType) ? s : { ...s, theme };
     });
   }
 
@@ -523,7 +529,7 @@ export function useSettingsDraft(
         // its own light ones or the site's. Under a look that names no
         // theme, light follows the look's dark ones where those aren't the
         // site's own, and has the site's own light ones where they are.
-        const light: Pick<OwnType, "fontLight" | "headingFontLight" | "typographyLight"> = darkPack ? packType(own, darkPack) : t.ownType ? {} : own;
+        const light: Pick<OwnType, "fontLight" | "headingFontLight" | "typographyLight" | "densityLight"> = darkPack ? packType(own, darkPack) : t.ownType ? {} : own;
         const next: Settings["theme"] = {
           ...t,
           presetLight: undefined,
@@ -539,7 +545,7 @@ export function useSettingsDraft(
           fontLight: light.fontLight,
           headingFontLight: light.headingFontLight,
           typographyLight: light.typographyLight,
-          densityLight: undefined,
+          densityLight: light.densityLight,
           statusLight: darkPack?.statusLight,
           wallpaperLight: darkPack?.wallpaperLight,
         };
@@ -564,7 +570,6 @@ export function useSettingsDraft(
         // where it has none (#1289): not the default theme's, which light
         // took by following dark.
         ...lightPackType(own, pack, t),
-        densityLight: undefined,
         statusLight: pack.statusLight ?? pack.status,
         wallpaperLight: pack.wallpaperLight ?? pack.wallpaper,
       };

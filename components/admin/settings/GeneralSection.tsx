@@ -4,7 +4,8 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { ThemePack } from "@/lib/theme";
 import { TIME_FORMATS, TIME_FORMAT_NAMES } from "@/lib/datetime";
-import { DENSITIES, VISITOR_THEMING, packByRef, packKey, type Density } from "@/lib/theme";
+import { DEFAULT_DENSITY, DENSITIES, VISITOR_THEMING, packByRef, packKey, type Density } from "@/lib/theme";
+import { siteOwnType } from "@/lib/theme-schedule";
 import { Card, ControlRow, SelectField, TextField, controlClasses, fieldLabelClasses } from "../ui";
 import { ChipGroup } from "@/components/ChipGroup";
 import IconField from "../IconField";
@@ -103,6 +104,11 @@ export default function GeneralSection({
   const setType = (patch: Typography) => updateTheme({ typography: withTypography(type, patch) ?? undefined });
   const ownLight = theme.typographyLight !== undefined;
   const typeLight = theme.typographyLight ?? {};
+  // The density the site has and its own, and the default theme where it's
+  // that theme's (#1297).
+  const ownDensity = siteOwnType(theme, themePacks).density ?? DEFAULT_DENSITY;
+  const defaultPack = theme.preset ? packByRef(themePacks, theme.preset) : undefined;
+  const broughtDensity = ownDensity !== (theme.density ?? DEFAULT_DENSITY) && defaultPack?.density === theme.density ? defaultPack : undefined;
   const setTypeLight = (patch: Typography) => updateTheme({ typographyLight: withTypography(typeLight, patch) ?? {} });
   return (
     <>
@@ -193,7 +199,7 @@ export default function GeneralSection({
           onChange={(e) => applyLightDefault(e.target.value)}
           hint={
             <>
-              Give light mode another theme: its design, scene, colors and fonts. Leave on{" "}
+              Give light mode another theme: its design, scene, colors, fonts and density. Leave on{" "}
               <span className="text-ink-60">Same as default</span> to mirror
               the theme above.
             </>
@@ -235,14 +241,20 @@ export default function GeneralSection({
           />
         </ControlRow>
 
-        <ControlRow label="Density">
+        <ControlRow label="Density" hint={`${
+          broughtDensity ? `${broughtDensity.name} brings this one. The site's own, ${ownDensity}, is back with a theme that sets none.` : "A default theme can bring its own, which goes with it."
+        }${
+          // One control for both modes, and it shows dark's.
+          theme.densityLight && theme.densityLight !== (theme.density ?? "comfortable") ? ` Light mode is ${theme.densityLight}, as its look has it.` : ""
+        }`}>
           <ChipGroup
             label="Density"
             shrink
             options={DENSITIES.map((d) => ({ value: d.id, label: d.name }))}
             value={(theme.density ?? "comfortable") as Density}
             onChange={(density) =>
-              updateTheme({ density: density === "comfortable" ? undefined : density })
+              // For both modes, a light theme's own included.
+              updateTheme({ density: density === "comfortable" ? undefined : density, densityLight: undefined })
             }
           />
         </ControlRow>

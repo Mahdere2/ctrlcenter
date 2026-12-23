@@ -729,6 +729,9 @@ export type ThemePack = {
   headingFontLight?: FontId;
   typography?: Typography;
   typographyLight?: Typography;
+  // How much air its layout has (#1297), in both modes; absent = the
+  // site's own, or the visitor's.
+  density?: Density;
   // Its own semantic colors per mode (#331); absent = the stylesheet's.
   status?: SemanticColors;
   statusLight?: SemanticColors;
@@ -962,7 +965,7 @@ export const THEME_PACKS: ThemePack[] = [
 // A built-in entry with no pack fields is the built-in as shipped (so it can
 // be hidden or reordered while later versions' tweaks to it still show).
 // One that carries any field other than `name` is an edited copy: its own
-// optional parts (tune, fonts, status, wallpaper) apply, so clearing one
+// optional parts (tune, fonts, density, status, wallpaper) apply, so clearing one
 // sticks, and only the required parts fall back to the built-in when
 // missing. A rename alone keeps everything else as shipped.
 export type ThemeEntry = Partial<ThemePack> & {
@@ -988,6 +991,7 @@ export const PACK_FIELDS = [
   "headingFontLight",
   "typography",
   "typographyLight",
+  "density",
   "status",
   "statusLight",
   "wallpaper",
@@ -1096,6 +1100,7 @@ const OPTIONAL_FIELDS = [
   "headingFontLight",
   "typography",
   "typographyLight",
+  "density",
   "status",
   "statusLight",
   "wallpaper",

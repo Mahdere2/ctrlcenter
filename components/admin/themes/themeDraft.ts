@@ -3,6 +3,7 @@ import { clockLabel } from "@/lib/quiet-hours";
 import type { Settings, ThemeEntryConfig } from "@/lib/schema";
 import {
   DEFAULT_THEME_NAME,
+  DENSITIES,
   DESIGNS,
   SCENES,
   VISITOR_THEMING,
@@ -130,7 +131,7 @@ export function themeSummaries(d: ThemeDraft, mode: Mode, isDefault: boolean) {
   const type = own && set.length === 0 ? ["Standard text and headings"] : set;
   const fonts = [...faces, ...type].join(" · ") || "The site's own";
   const wallpaper = dark ? d.pack.wallpaper : d.pack.wallpaperLight;
-  const tune = [d.pack.tune ? "Adjusted" : null, wallpaper ? "Wallpaper" : null].filter(Boolean).join(" · ") || "As the design ships";
+  const tune = [d.pack.tune ? "Adjusted" : null, d.pack.density ? nameOf(DENSITIES, d.pack.density) : null, wallpaper ? "Wallpaper" : null].filter(Boolean).join(" · ") || "As the design ships";
   const gallery = [isDefault ? "Site default" : null, d.hidden ? "Hidden from visitors" : "Shown to visitors"].filter(Boolean).join(" · ");
   return { look, fonts, tune, gallery };
 }

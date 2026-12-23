@@ -67,6 +67,8 @@ export const ownTypeSchema = z.object({
   headingFontLight: z.enum(FONT_IDS).optional().catch(undefined),
   typography: typographySchema.optional().catch(undefined),
   typographyLight: typographySchema.optional().catch(undefined),
+  density: z.enum(DENSITY_IDS).optional().catch(undefined),
+  densityLight: z.enum(DENSITY_IDS).optional().catch(undefined),
 });
 
 // The site-wide default theme. Visitors can override every part of this in
@@ -132,8 +134,8 @@ export const themeSchema = z.object({
   // none of its own, and `{}` there is light set standard while dark isn't.
   typography: typographySchema.optional().catch(undefined),
   typographyLight: typographySchema.optional().catch(undefined),
-  // The site's own fonts and type settings, while the ones above are a
-  // theme's (#1289). One that can't be read is dropped, and they're worked
+  // The site's own fonts, type settings and density (#1297), while the ones
+  // above are a theme's (#1289). One that can't be read is dropped, and they're worked
   // out as they were before it was kept.
   ownType: ownTypeSchema.optional().catch(undefined),
   // Optional semantic colors (#331), per mode (light falls back to dark).
@@ -177,6 +179,8 @@ const packFieldsShape = {
   headingFontLight: z.enum(FONT_IDS).optional().catch(undefined),
   typography: typographySchema.optional().catch(undefined),
   typographyLight: typographySchema.optional().catch(undefined),
+  // And a density (#1297), for both modes.
+  density: z.enum(DENSITY_IDS).optional().catch(undefined),
   status: semanticSchema.optional().catch(undefined),
   statusLight: semanticSchema.optional().catch(undefined),
   wallpaper: wallpaperSchema.optional().catch(undefined),
@@ -287,6 +291,8 @@ export const themeInputSchema = z.object({
       headingFontLight: z.enum(FONT_IDS).optional(),
       typography: typographyInputSchema.optional(),
       typographyLight: typographyInputSchema.optional(),
+      density: z.enum(DENSITY_IDS).optional(),
+      densityLight: z.enum(DENSITY_IDS).optional(),
     })
     .optional(),
   status: semanticSchema.optional(),

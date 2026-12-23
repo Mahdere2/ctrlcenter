@@ -33,7 +33,7 @@ import { downloadJson } from "@/lib/download";
 import { deepenForLight } from "../scenes/color";
 import { DEFAULT_DRAFT, MODE_DEFAULTS } from "./constants";
 import { isSheet } from "./sceneFamilies";
-import { wearsPack, wearsSaved, wornTheme } from "./wornTheme";
+import { atPackDensity, wearsPack, wearsSaved, wornPacks, wornTheme } from "./wornTheme";
 
 // The theme builder's state: the visitor-prefs actions it edits through, the
 // color draft behind the pickers, the save/rename/import/promote flows and
@@ -123,7 +123,7 @@ export function useThemeDraft(promote?: Promote) {
   // (#328). A pack is per mode; a saved theme is both, or with `only`, that
   // one: the line that says what each mode wears names a saved theme for a
   // mode still wearing it (#660).
-  const packActive = (p: ThemePack, mode: Mode) => wearsPack(look, p, mode);
+  const packActive = (p: ThemePack, mode: Mode) => wearsPack(look, p, mode) && atPackDensity(look, p, mode);
   const savedActive = (t: CustomTheme, only?: Mode) => (only ? [only] : (["dark", "light"] as const)).every((mode) => wearsSaved(look, t, mode));
   const paletteActive = (p: ModeColors) =>
     colorSetsEqual(colorsFor("dark"), p.dark) && colorSetsEqual(colorsFor("light"), p.light);
@@ -567,6 +567,7 @@ export function useThemeDraft(promote?: Promote) {
     saveNamedTheme,
     renameNamedTheme,
     packActive,
+    wornPacks: (packs: ThemePack[], mode: Mode) => wornPacks(look, packs, mode),
     wornTheme: (packs: ThemePack[], mode: Mode) => wornTheme(look, packs, mode),
     savedActive,
     // The saved theme a mode wears that another browser keeps (#1051).

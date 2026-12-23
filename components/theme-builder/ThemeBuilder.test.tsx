@@ -30,11 +30,11 @@ beforeEach(() => {
   window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
 });
 
-const mount = (policy: "all" | "packs" = "all", defaultTheme = DEFAULT_THEME) =>
+const mount = (policy: "all" | "packs" = "all", defaultTheme = DEFAULT_THEME, packs = THEME_PACKS) =>
   render(
     <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={defaultTheme}>
       <ConfirmProvider>
-        <ThemeBuilder packs={THEME_PACKS} policy={policy} />
+        <ThemeBuilder packs={packs} policy={policy} />
       </ConfirmProvider>
     </PrefsProvider>
   );
@@ -232,7 +232,7 @@ describe("ThemeBuilder: your own look (#760)", () => {
     await user.click(screen.getByRole("button", { name: "Use the site's theme" }));
     const ask = await screen.findByRole("alertdialog");
     expect(ask.textContent).toContain("colors, design, scene and fonts");
-    expect(ask.textContent).toContain("the look's text size, headings and number font");
+    expect(ask.textContent).toContain("the look's density, text size, headings and number font");
     await user.click(within(ask).getByRole("button", { name: "Use the site's theme" }));
     expect(window.localStorage.getItem("ctrlcenter:typography")).toBeNull();
   });

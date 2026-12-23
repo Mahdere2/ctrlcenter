@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
-import { DEFAULT_THEME_NAME, packDesign, packKey, packScene, type ThemePack, type VisitorTheming } from "@/lib/theme";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { DEFAULT_THEME_NAME, DENSITIES, packDesign, packKey, packScene, type ThemePack, type VisitorTheming } from "@/lib/theme";
 import type { CustomTheme, Promote } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
 import { DESIGN_NAMES } from "./theme-builder/constants";
@@ -24,6 +24,29 @@ import type { Mode } from "./prefs/themeApply";
 
 // `own` is the look on screen when no theme holds it (#760).
 type Open = { kind: "pack"; key: string } | { kind: "saved"; id: string } | { kind: "own" };
+const tileKey = (o: Open) => (o.kind === "pack" ? `pack:${o.key}` : o.kind === "saved" ? `saved:${o.id}` : "own");
+
+// Keeps `el` where it is on the screen through a change to the page about to
+// be made (#826): a theme with a density of its own draws what's above its
+// tile shorter or taller, which moved the tile by up to 240px on a phone.
+// Once the change is drawn, and again once a font it brought has loaded,
+// unless the page has been scrolled in between.
+function holdInPlace(el: HTMLElement) {
+  const top = el.getBoundingClientRect().top;
+  const hold = () => {
+    const moved = el.getBoundingClientRect().top - top;
+    if (el.isConnected && Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: "instant" });
+  };
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      hold();
+      const at = window.scrollY;
+      void document.fonts?.ready.then(() => {
+        if (window.scrollY === at) hold();
+      });
+    })
+  );
+}
 
 // A tile's preview, in the mode a theme goes on (#745). Before the look has
 // hydrated React doesn't know that mode, but the inline theme script has
@@ -62,6 +85,7 @@ export default function ThemeBuilder({
   // A site theme saved as one of yours: its editor follows it once the list
   // holds it.
   const [justSaved, setJustSaved] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const editorId = useId();
   const packsLabel = useId();
   const savedLabel = useId();
@@ -99,7 +123,8 @@ export default function ThemeBuilder({
       : o.kind === "saved"
         ? customThemes.find((t) => t.id === o.id)?.name
         : lookName(d, editMode);
-  const wornPack = packs.find((p) => d.packActive(p, editMode));
+  const wornPacks = d.wornPacks(packs, editMode);
+  const wornPack = wornPacks.at(0);
   const wornSaved = wornPack ? undefined : customThemes.find((t) => d.savedActive(t, editMode));
   // A look of your own that no theme holds: once replaced it can't be
   // recovered (#121). The site's look, chosen by no one here, always can.
@@ -151,6 +176,8 @@ export default function ThemeBuilder({
       }))
     )
       return;
+    const tile = [...(root.current?.querySelectorAll<HTMLElement>("[data-theme-tile]") ?? [])].find((el) => el.dataset.themeTile === tileKey(o));
+    if (tile) holdInPlace(tile);
     apply();
     if (!packsOnly && open && !isOpen(o)) setOpen(o);
   };
@@ -158,7 +185,7 @@ export default function ThemeBuilder({
   const grid = "grid grid-flow-row-dense grid-cols-2 gap-2 @[28rem]:grid-cols-3 @[40rem]:grid-cols-4 @[56rem]:grid-cols-5";
 
   return (
-    <div className="@container flex flex-col gap-5 text-sm">
+    <div ref={root} className="@container flex flex-col gap-5 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 flex-[1_1_16rem] space-y-1">
           <h2 className="text-sm font-semibold text-ink-90">Theme</h2>
@@ -209,13 +236,14 @@ export default function ThemeBuilder({
             const o: Open = { kind: "pack", key: packKey(p) };
             return (
               <Fragment key={o.key}>
-                <li className="list-none">
+                <li className="list-none" data-theme-tile={tileKey(o)}>
                   <OptionCard
                     onClick={() => press(o, () => d.applyPack(p, editMode))}
                     // What's worn is known once the stored look has loaded.
-                    selected={d.hydrated && d.packActive(p, editMode)}
+                    selected={d.hydrated && wornPacks.includes(p)}
                     name={p.name}
-                    title={`${p.name} · ${DESIGN_NAMES[packDesign(p, editMode === "dark")]}`}
+                    // Its density too, where it sets one: no preview shows it.
+                    title={[p.name, DESIGN_NAMES[packDesign(p, editMode === "dark")], DENSITIES.find((x) => x.id === p.density)?.name].filter(Boolean).join(" · ")}
                     badge={(p.builtin ?? p.name) === DEFAULT_THEME_NAME ? "Default" : undefined}
                   >
                     <ForMode
@@ -245,7 +273,7 @@ export default function ThemeBuilder({
               await d.confirm({
                 title: "Use the site's theme?",
                 message:
-                  "Returns the colors, design, scene and fonts to the site's, in both modes, and the look's text size, headings and number font with them. A look you haven't saved as a theme can't be recovered.",
+                  "Returns the colors, design, scene and fonts to the site's, in both modes, and the look's density, text size, headings and number font with them. A look you haven't saved as a theme can't be recovered.",
                 confirmLabel: "Use the site's theme",
                 danger: true,
               })
@@ -318,7 +346,7 @@ function YourThemes({
             const o: Open = { kind: "saved", id: t.id };
             return (
               <Fragment key={t.id}>
-                <li className="list-none">
+                <li className="list-none" data-theme-tile={tileKey(o)}>
                   <OptionCard
                     onClick={() => press(o, () => applyNamedTheme(t.id))}
                     selected={savedActive(t)}

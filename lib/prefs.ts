@@ -484,6 +484,9 @@ export function packFromCustomTheme(t: CustomTheme): ThemePack {
     pack.typography = type ?? {};
     if (!typographyEqual(typeLight, type)) pack.typographyLight = typeLight ?? {};
   }
+  // A theme has one density for both modes (#1297), so a look with two
+  // leaves it to the site, as one at the standard does.
+  if (t.density && t.density === t.densityLight) pack.density = t.density;
   if (t.status) pack.status = t.status;
   if (t.statusLight) pack.statusLight = t.statusLight;
   if (t.wallpaper) pack.wallpaper = t.wallpaper;
@@ -1097,15 +1100,68 @@ export function saveTypography(pair: ModePair<TypographyChoice | null> | null): 
   }
 }
 
-// The layout density (#330), per mode.
+// The layout density (#330), per mode. While a theme with a density of its
+// own is worn (#1297), that's the one stored, and `before` beside it holds
+// what each mode had until then (null: the site's), for when the theme
+// goes. It's in the same key, so the no-flash script and an older copy of
+// the app read the density as they always have.
 export const DENSITY_KEY = "ctrlcenter:density";
+
+export type DensityBefore = Partial<ModePair<Density | null>>;
 
 export function loadDensity(): ModePair<Density | null> {
   return loadModePair(DENSITY_KEY, isDensity);
 }
 
-export function saveDensity(pair: ModePair<Density | null> | null): void {
-  saveModePair(DENSITY_KEY, pair);
+export function loadDensityBefore(): DensityBefore {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw: unknown = JSON.parse(window.localStorage.getItem(DENSITY_KEY) ?? "null");
+    const before = raw && typeof raw === "object" ? (raw as Record<string, unknown>).before : null;
+    if (!before || typeof before !== "object") return {};
+    const out: DensityBefore = {};
+    for (const mode of ["dark", "light"] as const) {
+      const v = (before as Record<string, unknown>)[mode];
+      if (v === null || isDensity(v)) out[mode] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function saveDensity(pair: ModePair<Density | null> | null, before: DensityBefore = {}): void {
+  if (!pair || Object.keys(before).length === 0) return saveModePair(DENSITY_KEY, pair);
+  try {
+    window.localStorage.setItem(DENSITY_KEY, JSON.stringify({ dark: pair.dark, light: pair.light, before }));
+  } catch {
+    // ignore
+  }
+}
+
+// A theme's density put on for some modes, over what's stored: its own, with
+// what was there kept for when it goes; or, from a theme that has none
+// (null), back to what was there before the last that had. A density chosen
+// by hand in between is what's kept: choosing one drops `before` for it.
+export function wearDensity(
+  stored: ModePair<Density | null>,
+  before: DensityBefore,
+  worn: Partial<ModePair<Density | null>>
+): { pair: ModePair<Density | null>; before: DensityBefore } {
+  const pair = { ...stored };
+  const kept = { ...before };
+  for (const mode of ["dark", "light"] as const) {
+    const next = worn[mode];
+    if (next === undefined) continue;
+    if (next !== null) {
+      if (kept[mode] === undefined) kept[mode] = pair[mode];
+      pair[mode] = next;
+    } else if (kept[mode] !== undefined) {
+      pair[mode] = kept[mode];
+      delete kept[mode];
+    }
+  }
+  return { pair, before: kept };
 }
 
 // The visitor's day/night schedule switch (#336): "off" keeps the site's

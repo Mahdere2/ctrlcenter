@@ -5,8 +5,8 @@
 // same answer.
 import { sunTimes } from "./solar";
 import { DEFAULT_FONT, type FontId } from "./fonts";
-import type { ThemePack } from "./theme";
-import { packByRef, packDesign, packFont, packHeadingFont, packKey, packLightAccents, packScene, packTypography } from "./theme";
+import type { Density, ThemePack } from "./theme";
+import { DEFAULT_DENSITY, packByRef, packDesign, packFont, packHeadingFont, packKey, packLightAccents, packScene, packTypography } from "./theme";
 import { normalizeTypography, sanitizeTypography, typographyEqual, withTypography, TYPOGRAPHY_KEYS, type Typography } from "./typography";
 
 export type ThemeSchedule = {
@@ -188,15 +188,19 @@ export type OwnType = {
   headingFontLight?: FontId;
   typography?: Typography;
   typographyLight?: Typography;
+  // The density goes with them (#1297): a theme can bring one, and it leaves
+  // with the theme as its type does.
+  density?: Density;
+  densityLight?: Density;
 };
 
-export const OWN_TYPE_KEYS = ["font", "fontLight", "headingFont", "headingFontLight", "typography", "typographyLight"] as const;
+export const OWN_TYPE_KEYS = ["font", "fontLight", "headingFont", "headingFontLight", "typography", "typographyLight", "density", "densityLight"] as const;
 
 // A site theme, as far as its type goes: what it wears, the themes it
 // names and its record of its own.
 export type SiteType = OwnType & { preset?: string; presetLight?: string; ownType?: OwnType };
 
-// Just the six, without what's left out, as the record is kept.
+// Just these, without what's left out, as the record is kept.
 function ownTypeOf(t: OwnType): OwnType {
   const out: OwnType = { font: t.font ?? DEFAULT_FONT };
   if (t.fontLight) out.fontLight = t.fontLight;
@@ -204,12 +208,14 @@ function ownTypeOf(t: OwnType): OwnType {
   if (t.headingFontLight) out.headingFontLight = t.headingFontLight;
   if (t.typography) out.typography = t.typography;
   if (t.typographyLight) out.typographyLight = t.typographyLight;
+  if (t.density) out.density = t.density;
+  if (t.densityLight) out.densityLight = t.densityLight;
   return out;
 }
 
 // Whether two come to the same type in both modes: a light font left out
 // is dark's, a heading font left out is the text's, and light's type
-// settings left out are dark's. So a look that names its light font is the
+// settings and density left out are dark's. So a look that names its light font is the
 // same as a site whose light mode follows dark's, where the fonts agree.
 export function ownTypeEqual(a: OwnType, b: OwnType): boolean {
   const faces = (t: OwnType) => {
@@ -218,7 +224,8 @@ export function ownTypeEqual(a: OwnType, b: OwnType): boolean {
   };
   const x = faces(a);
   const y = faces(b);
-  return x.every((f, i) => f === y[i]) && typographyEqual(a.typography, b.typography) && typographyEqual(a.typographyLight ?? a.typography, b.typographyLight ?? b.typography);
+  const air = (t: OwnType) => [t.density ?? DEFAULT_DENSITY, t.densityLight ?? t.density ?? DEFAULT_DENSITY];
+  return x.every((f, i) => f === y[i]) && air(a).every((d, i) => d === air(b)[i]) && typographyEqual(a.typography, b.typography) && typographyEqual(a.typographyLight ?? a.typography, b.typographyLight ?? b.typography);
 }
 
 // The site's own, worked out from what it wears and what its themes carry:
@@ -237,6 +244,7 @@ function workedOutOwnType(theme: OwnType, dark: ThemePack | undefined, light: Th
   const fontLight = lit(light && packFont(light, false), dark?.fontLight, dark?.font);
   const headingFontLight = lit(light && packHeadingFont(light, false), dark?.headingFontLight, dark?.headingFont);
   const typographyLight = lit(light && packTypography(light, false), dark?.typographyLight, dark?.typography);
+  const densityLight = lit(light?.density, undefined, dark?.density);
   return {
     font: own("font", dark?.font !== undefined, dark?.font as FontId, is) ?? DEFAULT_FONT,
     headingFont: own("headingFont", dark?.headingFont !== undefined, dark?.headingFont, is),
@@ -244,6 +252,8 @@ function workedOutOwnType(theme: OwnType, dark: ThemePack | undefined, light: Th
     fontLight: own("fontLight", fontLight[0], fontLight[1], is),
     headingFontLight: own("headingFontLight", headingFontLight[0], headingFontLight[1], is),
     typographyLight: own("typographyLight", typographyLight[0], typographyLight[1], type),
+    density: own("density", dark?.density !== undefined, dark?.density, is),
+    densityLight: own("densityLight", densityLight[0], densityLight[1], is),
   };
 }
 
@@ -252,7 +262,12 @@ function workedOutOwnType(theme: OwnType, dark: ThemePack | undefined, light: Th
 // where the gallery doesn't any more: a theme as it was before an edit to
 // it, or before it was deleted.
 export function siteOwnTypeFrom(theme: SiteType, dark: ThemePack | undefined, light: ThemePack | undefined): OwnType {
-  return theme.ownType ? ownTypeOf(theme.ownType) : workedOutOwnType(theme, dark, light);
+  if (!theme.ownType) return workedOutOwnType(theme, dark, light);
+  const { density, densityLight, ...own } = ownTypeOf(theme.ownType);
+  // A record from before a theme could set the density (#1297) says nothing
+  // of it, so it's worked out; one since then names it, the standard too.
+  const air = density ? { density, densityLight } : workedOutOwnType(theme, dark, light);
+  return { ...own, density: air.density === DEFAULT_DENSITY ? undefined : air.density, densityLight: air.densityLight };
 }
 
 export function siteOwnType(theme: SiteType, packs: readonly ThemePack[]): OwnType {
@@ -270,7 +285,7 @@ export function recordOwnType<T extends SiteType>(theme: T, own: OwnType, dark: 
   delete bare.ownType;
   const kept = ownTypeOf(own);
   const same = ownTypeEqual(kept, bare) && ownTypeEqual(workedOutOwnType(bare, dark, light), kept);
-  return same ? bare : { ...bare, ownType: kept };
+  return same ? bare : { ...bare, ownType: { ...kept, density: kept.density ?? DEFAULT_DENSITY } };
 }
 
 // The site's own after an edit on Site look, which changes one setting in
@@ -298,6 +313,13 @@ export function editedOwnType(own: OwnType, before: OwnType, after: OwnType): Ow
     const light = parts(before.typographyLight ?? before.typography, after.typographyLight);
     if (light || before.typographyLight === undefined) out.typographyLight = withTypography(own.typographyLight ?? own.typography, light ?? {}) ?? {};
   }
+  // Site look has one Density for both modes. Pressing the one it shows
+  // changes nothing, however that one is written.
+  const air = (t: OwnType) => t.density ?? DEFAULT_DENSITY;
+  if (air(after) !== air(before) || (after.densityLight ?? air(after)) !== (before.densityLight ?? air(before))) {
+    out.density = after.density;
+    out.densityLight = after.densityLight;
+  }
   return out;
 }
 
@@ -306,21 +328,23 @@ export function editedOwnType(own: OwnType, before: OwnType, after: OwnType): Ow
 // a visitor putting it on their light mode gets (wornType). The site's own
 // are written the way a site theme holds light's: left out where light
 // then has what dark wears, the text's font named for the headings where
-// dark's heading font would otherwise stand in, and `{}` for standard
-// under a dark mode that isn't.
+// dark's heading font would otherwise stand in, `{}` for standard under a
+// dark mode that isn't, and the standard density named under another.
 export function lightPackType(
   own: OwnType,
   pack: ThemePack,
-  dark: { font: FontId; headingFont?: FontId; typography?: Typography }
-): Pick<OwnType, "fontLight" | "headingFontLight" | "typographyLight"> {
+  dark: { font: FontId; headingFont?: FontId; typography?: Typography; density?: Density }
+): Pick<OwnType, "fontLight" | "headingFontLight" | "typographyLight" | "densityLight"> {
   const font = own.fontLight ?? own.font;
   const heading = own.headingFontLight ?? own.headingFont;
   const type = own.typographyLight ?? own.typography;
   const fontLight = packFont(pack, false) ?? (font === dark.font ? undefined : font);
+  const density = pack.density ?? own.densityLight ?? own.density ?? DEFAULT_DENSITY;
   return {
     fontLight,
     headingFontLight: packHeadingFont(pack, false) ?? (heading === dark.headingFont ? undefined : (heading ?? fontLight ?? dark.font)),
     typographyLight: packTypography(pack, false) ?? (typographyEqual(type, dark.typography) ? undefined : (type ?? {})),
+    densityLight: density === (dark.density ?? DEFAULT_DENSITY) ? undefined : density,
   };
 }
 
@@ -350,7 +374,8 @@ export function wornType(pack: ThemePack, dark: boolean): { font: FontId | null;
 // A site theme's fonts and type settings with a pack's over them (#373,
 // #824, #1265): the pack's own where it carries them, with light mode's
 // where it has those; what it leaves out is the site's own (siteOwnType),
-// light mode's too. A pack that sets dark's alone has light follow it.
+// light mode's too. A pack that sets dark's alone has light follow it. And
+// its density (#1297), which is for both.
 export function packType(theme: OwnType, pack: ThemePack) {
   return {
     font: pack.font ?? theme.font,
@@ -359,13 +384,15 @@ export function packType(theme: OwnType, pack: ThemePack) {
     headingFontLight: pack.headingFontLight ?? (pack.headingFont ? undefined : theme.headingFontLight),
     typography: pack.typography ?? theme.typography,
     typographyLight: pack.typographyLight ?? (pack.typography ? undefined : theme.typographyLight),
+    density: pack.density ?? theme.density,
+    densityLight: pack.density ? undefined : theme.densityLight,
   };
 }
 
 // The site theme with a gallery pack applied for a phase (#336): the pack's
 // design, scene, colors and parts for both modes, over the rest of the site
-// theme (density, scene effects…), and a mode for the phase when set. A pack
-// without fonts or type settings of its own takes the site's own (siteOwnType),
+// theme (scene effects…), and a mode for the phase when set. A pack without
+// fonts, type settings or a density of its own takes the site's own (siteOwnType),
 // as a visitor applying it does (#373, #395, #824). An unknown pack leaves the
 // theme as it is.
 export function themeWithPack<
@@ -379,6 +406,8 @@ export function themeWithPack<
     headingFontLight?: string;
     typography?: Typography;
     typographyLight?: Typography;
+    density?: string;
+    densityLight?: string;
     accentFrom: string;
     accentTo: string;
     own?: OwnType;
@@ -396,6 +425,8 @@ export function themeWithPack<
     headingFontLight: t.headingFontLight,
     typography: t.typography,
     typographyLight: t.typographyLight,
+    density: t.density,
+    densityLight: t.densityLight,
   };
   return {
     ...theme,
