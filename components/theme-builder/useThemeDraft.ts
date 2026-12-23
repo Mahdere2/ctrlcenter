@@ -6,13 +6,15 @@ import { useLookPrefs } from "../PrefsProvider";
 import type { Mode } from "../prefs/themeApply";
 import { useConfirm } from "../admin/Confirm";
 import {
+  BASE_THEMES,
+  DEFAULT_SCENE_FX,
   colorSetsEqual,
   newThemeEntryKey,
   resolveThemeGallery,
   uniquePackName,
 } from "@/lib/theme";
 import { derivePalette } from "@/lib/color";
-import type { ModeColors, ThemePack } from "@/lib/theme";
+import type { ModeColors, Palette, ThemePack } from "@/lib/theme";
 import {
   decodeThemeCode,
   encodeThemeCode,
@@ -121,6 +123,23 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
   const savedActive = (t: CustomTheme, only?: Mode) => (only ? [only] : (["dark", "light"] as const)).every((mode) => wearsSaved(look, t, mode));
   const paletteActive = (p: ModeColors) =>
     colorSetsEqual(colorsFor("dark"), p.dark) && colorSetsEqual(colorsFor("light"), p.light);
+
+  // A palette recolors both modes. A high contrast one turns the scene down
+  // too, to no more than its own intensity; the next palette gives back what
+  // that one took, unless it's been changed since (#835).
+  function applyPalette(p: Palette) {
+    const worn = BASE_THEMES.find(paletteActive);
+    applyThemeColors(p);
+    for (const mode of ["dark", "light"] as const) {
+      const fx = sceneFxFor(mode) ?? DEFAULT_SCENE_FX;
+      if (p.intensity !== undefined) {
+        if (fx.intensity > p.intensity) setSceneFx({ ...fx, intensity: p.intensity }, mode);
+      } else if (worn?.intensity === fx.intensity) {
+        // Back to the site's own, unless the motion is one you chose.
+        setSceneFx(fx.motion === DEFAULT_SCENE_FX.motion ? null : { ...fx, intensity: DEFAULT_SCENE_FX.intensity }, mode);
+      }
+    }
+  }
 
   // The theme last applied from a tile (this visit), so the builder can say
   // what the look is based on and offer to go back to it once it's been
@@ -535,6 +554,7 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
     // The saved theme a mode wears that another browser keeps (#1051).
     nameFromElsewhere: (mode: Mode) => nameFromElsewhere(lookNames, mode, customThemes),
     paletteActive,
+    applyPalette,
     appliedName,
     modified,
     revertToApplied,

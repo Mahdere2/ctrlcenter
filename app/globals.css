@@ -717,7 +717,8 @@
      the near-black surfaces (3.8–4.49 measured). These are the per-mode FLOORS,
      tuned for the default colors; whenever a look (a palette, theme or custom
      colors) is applied, the theme resolver sets --ink-lift on <html> to the
-     smallest value at which that look's /40 ink clears 4.5:1 (#322). */
+     smallest value at which that look's /40 ink clears 4.5:1 (#322), or 7:1
+     when the look is pure black and white (#835). */
   --ink-lift: 0.15;
 }
 .theme-light {

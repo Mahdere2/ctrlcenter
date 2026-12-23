@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
-import { BASE_THEMES, BUNDLED_BACKGROUNDS, DESIGNS, THEME_PACKS } from "@/lib/theme";
+import { BASE_THEMES, BUNDLED_BACKGROUNDS, DESIGNS, PALETTE_ROWS, THEME_PACKS } from "@/lib/theme";
 import { FONTS, FONT_ROWS } from "@/lib/fonts";
 import { THEMES_KEY } from "@/lib/prefs";
 import { useThemeDraft, type ThemeDraft } from "./useThemeDraft";
@@ -98,11 +98,15 @@ describe("the theme builder's option grids are named groups (#350)", () => {
     expect(within(headings).getByRole("button", { name: /^Same as the text/ })).toBeTruthy();
   });
 
-  it("names the palette tiles by their heading", () => {
+  // #835: 36 palettes, in a named group for each kind inside the one group.
+  it("names the palette tiles by their heading, and each kind by its name", () => {
     renderTab((d) => <ColorsTab d={d} />);
     const group = screen.getByRole("group", { name: "Palettes" });
     expect(tiles(group)).toHaveLength(BASE_THEMES.length);
-    expect(within(group).getByRole("button", { name: "Mono" })).toBeTruthy();
+    for (const row of PALETTE_ROWS) {
+      const kind = within(group).getByRole("group", { name: row.name });
+      expect(tiles(kind).map((b) => b.title)).toEqual(row.palettes.map((p) => p.name));
+    }
   });
 
   // #435: the color wells under Custom and Status colors weren't grouped.
@@ -164,6 +168,50 @@ describe("an option grid is one Tab stop, with the arrows inside it", () => {
     expect(document.activeElement).toBe(all[all.length - 1]);
     await user.keyboard("{Enter}");
     expect(all[all.length - 1].getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps the palettes one stop across their groups, on the one worn (#835)", async () => {
+    const user = userEvent.setup();
+    renderTab((d) => <ColorsTab d={d} />);
+    const all = tiles(screen.getByRole("group", { name: "Palettes" }));
+    expect(all.filter((b) => b.tabIndex === 0)).toEqual([all[0]]);
+    // From the last of the first group to the first of the next.
+    const end = PALETTE_ROWS[0].palettes.length - 1;
+    all[end].focus();
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(all[end + 1]);
+    expect(all[end + 1].getAttribute("aria-pressed")).toBe("false");
+    await user.keyboard("{Enter}");
+    expect(all.filter((b) => b.getAttribute("aria-pressed") === "true")).toEqual([all[end + 1]]);
+    expect(all.filter((b) => b.tabIndex === 0)).toEqual([all[end + 1]]);
+  });
+
+  // The try-out of #835: at full strength the scene's glow made fog of black
+  // and white.
+  it("turns the scene down for a high contrast palette, and back for the next", async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    let draft: ThemeDraft | null = null;
+    renderTab((d) => {
+      draft = d;
+      return <ColorsTab d={d} />;
+    });
+    const press = (name: string) => user.click(screen.getByRole("button", { name }));
+    const fx = () => (["dark", "light"] as const).map((m) => draft!.sceneFxFor(m)?.intensity ?? 100);
+    await press("Ink");
+    expect(fx()).toEqual([30, 30]);
+    await press("Beacon");
+    expect(fx()).toEqual([30, 30]);
+    await press("Navy");
+    expect(fx()).toEqual([100, 100]);
+    // One already lower stays, and one set since is yours.
+    act(() => draft!.setSceneFx({ intensity: 10, motion: "calm" }, "dark"));
+    await press("Ink");
+    expect(fx()).toEqual([10, 30]);
+    act(() => draft!.setSceneFx({ intensity: 60, motion: "normal" }, "light"));
+    await press("Sage");
+    expect(fx()).toEqual([10, 60]);
+    expect(draft!.sceneFxFor("dark")?.motion).toBe("calm");
   });
 
   it("goes up and down by the rows on screen", async () => {

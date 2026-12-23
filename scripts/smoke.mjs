@@ -109,7 +109,9 @@ const SHARDS = Math.max(1, Number(process.env.SMOKE_SHARDS) || Math.min(4, Math.
 // seconds.
 const UNIT_SECONDS = {
   "admin-light": 166,
-  "theme-matrix": 114,
+  // With 36 palettes, three looks at a time (#835): an estimate until a CI
+  // run times it. On one machine it took 109s, and 194 one look at a time.
+  "theme-matrix": 90,
   "admin-dark": 108,
   // With the status cards (#1227), an estimate until a CI run times it.
   status: 80,
@@ -678,6 +680,10 @@ async function themeMatrixPhase(run) {
         light: look.wallpaperLight ?? look.wallpaper ?? null,
       });
     }
+    if (look.intensity !== undefined) {
+      const fx = { intensity: look.intensity, motion: "normal" };
+      entries["ctrlcenter:scene-fx"] = JSON.stringify({ dark: fx, light: fx });
+    }
     if (look.font) entries["ctrlcenter:font"] = JSON.stringify({ dark: look.font, light: look.font });
     await ctx.addInitScript((entries) => {
       for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
@@ -693,12 +699,30 @@ async function themeMatrixPhase(run) {
     await ctx.close();
   };
 
-  for (const look of looks) {
+  // Three at a time: each look is a browser context of its own, and a page
+  // spends most of its time waiting for its requests to go quiet, so the 36
+  // palettes (#835) take less than the 21 did one by one, checked as before.
+  const queue = looks.flatMap((look) => {
     const slug = look.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    for (const scheme of ["dark", "light"]) {
-      await render(look, scheme, `${look.kind}-${slug}-${scheme}`);
+    return ["dark", "light"].map((scheme) => [look, scheme, `${look.kind}-${slug}-${scheme}`]);
+  });
+  // A look that can't be loaded stops its worker, and is named: with three at
+  // once, the last line printed doesn't say which it was.
+  const gaveUp = [];
+  const worker = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      try {
+        await render(...next);
+      } catch (err) {
+        gaveUp.push(`${next[2]}: ${String(err?.message ?? err).split("\n")[0]}`);
+        return;
+      }
     }
-  }
+  };
+  // All three to their end, so none is still at work on the browser when the
+  // next unit starts.
+  await Promise.all([worker(), worker(), worker()]);
+  if (gaveUp.length) throw new Error(gaveUp.join("; "));
   console.log(`ok    ${looks.length} built-in looks audited in both schemes`);
 
   // The scenes no theme showcases, once each on the stock look (dark), so a

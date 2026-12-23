@@ -286,11 +286,14 @@ export function makeThemePaint() {
   // against a card's fill rather than the bare page: every design tints its
   // surface a little toward the ink (Glass 4%, Paper 10%), which costs
   // contrast, so a 10% fill stands in for the heaviest common case. A pair
-  // that can't reach 4.5:1 even opaque gets the full lift.
+  // that can't reach 4.5:1 even opaque gets the full lift. Black on white, or
+  // white on black, is asked for its contrast (the high-contrast palettes,
+  // #835), so there the target is 7:1, WCAG's enhanced level, for the quiet
+  // text too.
   function inkLift(background: string, foreground: string, dark: boolean): number {
     const floor = dark ? 0.15 : 0.4;
     const step = 0.4;
-    const target = 4.5;
+    const target = contrast(background, foreground) > 20.9 ? 7 : 4.5;
     const surface = blend(background, foreground, CARD_FILL);
     if (contrast(surface, foreground) < target) return 1;
     // Binary-search the alpha that just clears the target.
