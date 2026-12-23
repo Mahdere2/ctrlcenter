@@ -429,6 +429,9 @@ describe("Favorites in the layout editor", () => {
   });
 
   it("has View as a visitor wait for the layout to be saved, from the Board menu too", async () => {
+    // On a busy machine the save was done before the press.
+    const { saveBoardLayout } = await import("./admin/settingsApi");
+    vi.mocked(saveBoardLayout).mockImplementationOnce(() => new Promise(() => {}));
     const { user, bar } = await edit("public");
     await user.click(within(bar).getByRole("button", { name: "Narrow Favorites" }));
     await user.click(screen.getByRole("button", { name: "Board: Home" }));
