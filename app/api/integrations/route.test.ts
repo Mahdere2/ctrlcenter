@@ -42,6 +42,26 @@ describe("PUT /api/integrations", () => {
     expect((await readConfigInternal()).integrations.map((i) => i.id)).toEqual(["sonarr", "sonarr-4k"]);
   });
 
+  it("takes a disconnected one's tiles off every board, and leaves the others' (#1138)", async () => {
+    const { readConfigInternal } = await import("@/lib/config");
+    const { mutate } = await import("@/lib/config/store");
+    const { boardSchema, newInstance } = await import("@/lib/schema");
+    await put([sonarr("one"), sonarr("two")]);
+    const before = await readConfigInternal();
+    await mutate((c) => {
+      c.widgets.push({ ...newInstance("integration", "t1"), integration: "one" }, { ...newInstance("integration", "t2"), integration: "two" }, newInstance("integration", "none"));
+      c.boards.push(boardSchema.parse({ id: "x", name: "X", layout: { sections: [{ widget: "t1" }, { widget: "t2" }, { widget: "none" }] } }));
+    });
+    expect((await put({ remove: ["one"] })).status).toBe(200);
+    const now = await readConfigInternal();
+    expect(now.widgets.slice(before.widgets.length).map((w) => w.id)).toEqual(["t2", "none"]);
+    expect(now.boards.at(-1)!.layout.sections.map((r) => r.widget)).toEqual(["t2", "none"]);
+    await mutate((c) => {
+      c.widgets = before.widgets;
+      c.boards = before.boards;
+    });
+  });
+
   it("credits a credential change to the admin who made it (#457)", async () => {
     const ada = await otherAdminSession("ada");
     const res = await route.PUT(

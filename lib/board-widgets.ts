@@ -1,5 +1,5 @@
 // Which boards a widget is on, for the server and the page alike. Pure.
-import { boardName, type Board } from "./schema";
+import { boardName, type Board, type WidgetInstance } from "./schema";
 
 // The other boards that show a widget, by name.
 export function shownElsewhere(id: string, boards: readonly Board[], except: string): string[] {
@@ -13,3 +13,7 @@ export function shownElsewhere(id: string, boards: readonly Board[], except: str
 export function onlyOn(board: Board, boards: readonly Board[]): string[] {
   return board.layout.sections.filter((r) => !r.hidden && shownElsewhere(r.widget, boards, board.id).length === 0).map((r) => r.widget);
 }
+
+// The board tiles of any of these integrations.
+export const tilesOfAny = (widgets: readonly WidgetInstance[], integrations: ReadonlySet<string>): Set<string> =>
+  new Set(widgets.filter((w) => w.type === "integration" && integrations.has(w.integration)).map((w) => w.id));

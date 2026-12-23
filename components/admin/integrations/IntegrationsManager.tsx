@@ -1,5 +1,6 @@
 "use client";
 
+import { tilesOfAny } from "@/lib/board-widgets";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { integrationDoc } from "@/lib/docs-site";
@@ -514,12 +515,14 @@ export default function IntegrationsManager({
 
   async function disconnect(id: string) {
     const label = labels[id] ?? "this service";
+    const tiles = tilesOfAny(settings.widgets, new Set([id]));
+    const onBoards = tiles.size > 0 ? " Its tile goes from your boards." : "";
     const ok = await confirm({
       title: `Disconnect ${label}?`,
       // Its own inbound webhook goes too (#801).
       message: integrations.find((i) => i.id === id)?.webhook?.enabled
-        ? "Its connection settings go with it, and so does its inbound webhook: the address pasted into it stops working. The service itself isn't touched."
-        : "Its connection settings go with it. The service itself isn't touched.",
+        ? `Its connection settings go with it, and so does its inbound webhook: the address pasted into it stops working.${onBoards} The service itself isn't touched.`
+        : `Its connection settings go with it.${onBoards} The service itself isn't touched.`,
       confirmLabel: "Disconnect",
       danger: true,
     });
@@ -532,6 +535,9 @@ export default function IntegrationsManager({
     }
     editor.dropIfOpen(id);
     adoptIntegrations((list) => list.filter((i) => i.id !== id));
+    // The server took its tiles off every board with it.
+    settings.adoptWidgets((list) => list.filter((w) => !tiles.has(w.id)));
+    settings.adoptBoards((list) => list.map((b) => ({ ...b, layout: { ...b.layout, sections: b.layout.sections.filter((r) => !tiles.has(r.widget)) } })));
     void refresh();
     toast(`${label} disconnected`);
   }
