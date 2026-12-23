@@ -155,7 +155,7 @@ export default function TimeWeather({
   // (`type-fit`, #824), every phone's card, and grows the figures from
   // there, where they have the room at 1.15. When
   // weather is on, the row links to the full forecast.
-  const row = `card-part type-fit flex flex-col items-end gap-3 px-4 ${place ? "pt-[11px] pb-4" : "py-4"} @min-[16rem]:grid @min-[16rem]:items-center @min-[16rem]:gap-x-2 ${
+  const row = `type-fit card-part flex flex-col items-end gap-3 px-4 ${place ? "pt-[11px] pb-4" : "py-4"} @min-[16rem]:grid @min-[16rem]:items-center @min-[16rem]:gap-x-2 ${
     place ? "@min-[16rem]:gap-y-[13px]" : ""
   } @min-[16rem]:px-3 @min-[19rem]:gap-x-2.5 @min-[19rem]:px-4 @min-[20rem]:gap-x-3 @min-[22rem]:gap-x-1.5 @min-[22rem]:px-5 @sm:px-6 @min-[26rem]:gap-x-5 ${
     paired ? "@min-[16rem]:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]" : "@min-[16rem]:justify-items-center"

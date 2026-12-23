@@ -126,7 +126,7 @@ describe("a look's rules", () => {
     // The parts that hold a card's padding for it, and an app card's.
     for (const [file, part] of [["TimeWeather", "card-part"], ["StatusProvider", "card-part"], ["widgets/WeatherWidget", "card-part"], ["StatusProvider", "app-dot"], ["AppCard", "app-name"]]) {
       expect(rules.some((r) => r.selectors.includes(`${bare} .${part}`)), part).toBe(true);
-      expect(readFileSync(`components/${file}.tsx`, "utf8"), file).toMatch(new RegExp(`["\`]${part} `));
+      expect(readFileSync(`components/${file}.tsx`, "utf8"), file).toMatch(new RegExp(`["\` ]${part} `));
     }
     // At a set height it scrolls in the open, so it fades at its ends.
     const fade = rules.find((r) => r.body.includes("mask-image") && r.selectors.some((s) => s.includes(".widget-tiles[data-overflow]")))!;
