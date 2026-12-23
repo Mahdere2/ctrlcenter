@@ -759,7 +759,8 @@ export function WidgetFrame({
           </div>
         )}
         {!onPhone && titled && (
-          <button type="button" aria-pressed={!widget.hideLabel} onClick={() => onToggleLabel(key)} className={toolBtn}>
+          // It says what it does, so it isn't pressed as well.
+          <button type="button" onClick={() => onToggleLabel(key)} className={toolBtn}>
             {widget.hideLabel ? "Show heading" : "Hide heading"}
           </button>
         )}

@@ -1581,11 +1581,15 @@ export default function Dashboard({
             canRedo={canRedo}
             onRedo={redoLast}
             onRevert={() => {
+              announce("The layout is as it was when you started editing");
               revertLayout();
               dropCopies({ sections: layout.sections.map((w) => (copies.current.has(w.id) ? { ...w, hidden: true } : w)) });
             }}
             onPhone={phoneView}
-            onReset={resetLayout}
+            onReset={() => {
+              announce(isHome ? "The layout is back to its defaults" : "The board is cleared. Its cards are in the tray");
+              resetLayout();
+            }}
             resetsToEmpty={!isHome}
             phoneToo={own}
             sectionsToo={(layout.areas ?? []).length > 0}

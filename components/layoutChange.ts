@@ -6,9 +6,11 @@ import type { EditableLayout } from "./useLayoutEditor";
 // What an Undo or Redo in the layout editor did, in words for a screen
 // reader (#1209): the layout it left set beside the one it made. A move,
 // a resize, a card shown or hidden, or a spacing; else, plainly, "the last
-// change". Positions count the cards on the live page, as moves are said.
-// `onPage` says which cards the live page shows (not hidden, and not empty
-// for want of content), as the editor's own counts go.
+// change". It's what the layout now is, which it was before: "Undid: Media
+// hidden", after Show, read as the opposite of what had been done. Positions
+// count the cards on the live page, as moves are said. `onPage` says which
+// cards the live page shows (not hidden, and not empty for want of content),
+// as the editor's own counts go.
 export function describeChange(
   before: EditableLayout,
   after: EditableLayout,
@@ -61,7 +63,15 @@ export function describeChange(
     return to ? `${who} in ${to.title}` : `${who} out of ${had.get(was.get(other[0].id)?.area ?? "")?.title ?? "a section"}`;
   }
   const flipped = several((old, w) => old.hidden !== w.hidden);
-  if (flipped.length > 1 && flipped.every((w) => w.hidden === flipped[0].hidden)) return `${flipped.length} cards ${flipped[0].hidden ? "hidden" : "shown"}`;
+  // "Now", as a copy taken back had never been hidden before.
+  const flip = (hidden: boolean, one = true) => (hidden ? `${one ? "is" : "are"} hidden now` : "shown again");
+  if (flipped.length > 0 && flipped.every((w) => w.hidden === flipped[0].hidden)) {
+    // A whole section, hidden or shown as one.
+    const area = has.get(flipped[0].area ?? "");
+    const all = after.sections.filter((w) => w.area === flipped[0].area);
+    if (area && all.length === flipped.length) return `${area.title} ${flip(flipped[0].hidden)}, with its ${all.length === 1 ? "card" : `${all.length} cards`}`;
+    if (flipped.length > 1) return `${flipped.length} cards ${flip(flipped[0].hidden, false)}`;
+  }
   const wider = several((old, w) => old.span !== w.span);
   if (wider.length > 1) return `${wider.length} cards' width`;
   const taller = several((old, w) => old.height !== w.height);
@@ -69,7 +79,7 @@ export function describeChange(
   for (const w of after.sections) {
     const old = was.get(w.id);
     if (!old) return `${labelFor(w)} added`;
-    if (old.hidden !== w.hidden) return `${labelFor(w)} ${w.hidden ? "hidden" : "shown"}`;
+    if (old.hidden !== w.hidden) return `${labelFor(w)} ${flip(w.hidden)}`;
     if (old.span !== w.span) return `${labelFor(w)} width ${w.span} of ${GRID_COLUMNS} columns`;
     if (old.height !== w.height) return w.height === undefined ? `${labelFor(w)} height automatic` : `${labelFor(w)} height ${w.height} pixels`;
   }

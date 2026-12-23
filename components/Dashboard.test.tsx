@@ -1191,6 +1191,14 @@ describe("sections (#829)", () => {
       expect(read()).toBe("abc[d]");
     });
 
+    it("says what its heading's button does, and no more", () => {
+      render(ui({ editing: true }));
+      pick("a");
+      fireEvent.click(screen.getByRole("button", { name: "Hide heading" }));
+      const button = screen.getByRole("button", { name: "Show heading" });
+      expect(button.hasAttribute("aria-pressed")).toBe(false);
+    });
+
     it("says when an arrow key has nowhere to take a card", () => {
       render(ui({ editing: true }));
       pick("c");
