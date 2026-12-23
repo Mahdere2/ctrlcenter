@@ -5,6 +5,7 @@ import type { z } from "zod";
 import type { BoardTemplateId } from "../board-templates";
 import { onlyOn } from "../board-widgets";
 import { planBoard } from "../board-template-plan";
+import { withoutWidgets } from "../layout";
 import {
   MAX_BOARDS,
   WIDGET_TOTAL_CAP,
@@ -23,7 +24,8 @@ import { mutate } from "./store";
 // stored one stays (the editor's board menu doesn't send icons); "" removes it.
 // Its theme (#337) the same way, and its audience (#423): left out it
 // stays, null or empty clears it. Its kiosk view (#649) too: left out it
-// stays, and only ambient is stored.
+// stays, and only ambient is stored. And the phone's arrangement (#828), in a
+// layout sent without it.
 export async function replaceBoards(input: BoardsUpdate): Promise<Board[]> {
   return mutate((config) => {
     const stored = new Map(config.boards.map((b) => [b.id, b]));
@@ -39,12 +41,19 @@ export async function replaceBoards(input: BoardsUpdate): Promise<Board[]> {
         ...(audienceEmpty(keptAudience) ? {} : { audience: keptAudience }),
         ...(keptKiosk === "ambient" ? { kiosk: keptKiosk } : {}),
         layout: layout
-          ? { sections: layout.sections }
+          ? arranged(layout, stored.get(meta.id)?.layout)
           : (stored.get(meta.id)?.layout ?? { sections: [] }),
       };
     });
     return config.boards;
   });
+}
+
+// A board's arrangement as sent, over the one stored: what's left out stays,
+// and null (or an empty one) takes a phone's list away.
+function arranged({ sections, phone }: Pick<z.infer<typeof boardLayoutUpdateSchema>, "sections" | "phone">, stored: Board["layout"] | undefined): Board["layout"] {
+  const kept = phone === undefined ? stored?.phone : phone;
+  return { sections: sections ?? stored?.sections ?? [], ...(kept && kept.length > 0 ? { phone: kept.map((r) => (r.hidden ? r : { widget: r.widget })) } : {}) };
 }
 
 export class CantAddBoardError extends Error {}
@@ -97,7 +106,7 @@ export async function deleteBoard(id: string, withCards: boolean): Promise<strin
     config.widgets = config.widgets.filter((w) => !own.has(w.id));
     config.boards = config.boards
       .filter((b) => b.id !== id)
-      .map((b) => ({ ...b, layout: { ...b.layout, sections: b.layout.sections.filter((r) => !own.has(r.widget)) } }));
+      .map((b) => ({ ...b, layout: withoutWidgets(b.layout, own) }));
     return [...own];
   });
 }
@@ -108,12 +117,12 @@ export class UnknownBoardError extends Error {}
 // alongside it (scale and spacing are site-wide, in settings.layout).
 export async function updateBoardLayout(
   id: string,
-  { sections, ...page }: z.infer<typeof boardLayoutUpdateSchema>
+  { sections, phone, ...page }: z.infer<typeof boardLayoutUpdateSchema>
 ): Promise<void> {
   await mutate((config) => {
     const board = config.boards.find((b) => b.id === id);
     if (!board) throw new UnknownBoardError(id);
-    board.layout = { sections };
+    board.layout = arranged({ sections, phone }, board.layout);
     config.settings.layout = { ...config.settings.layout, ...page };
   });
 }

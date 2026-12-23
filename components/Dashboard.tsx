@@ -5,6 +5,7 @@ import { buttonClasses } from "@/lib/buttons";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
 import { useFavorites, useMyDashboard } from "./PrefsProvider";
 import { boardApps, type AppItem } from "@/lib/schema";
 import {
@@ -14,9 +15,13 @@ import {
   CARD_WIDGET_TYPES,
   WIDGET_LABELS,
   fillSpan,
+  phoneWidgets,
   type LayoutWidget,
+  type PhoneRow,
   type WidgetType,
 } from "@/lib/layout";
+import { useIsLarge } from "./useIsLarge";
+import { ChipGroup } from "./ChipGroup";
 import { useEditMode } from "./EditMode";
 import { livePace, useLiveTiles } from "./useLiveTiles";
 import { describeChange } from "./layoutChange";
@@ -34,7 +39,7 @@ import { useViewingAs } from "./SiteHref";
 import { VISITOR_ID } from "@/lib/what-they-see";
 import { createWidget, deleteWidget, duplicateWidget } from "./admin/settingsApi";
 import { forWhom } from "./admin/boards/boardView";
-import { gatherAt, stepTogether } from "./moveTogether";
+import { gatherAt, placeAmong, stepTogether } from "./moveTogether";
 
 // The widget settings panel (#303) loads only when the admin opens it, so
 // visitors never download the editors.
@@ -42,7 +47,7 @@ const WidgetPanel = dynamic(() => import("./WidgetPanel"), { ssr: false });
 import { useGridLayout } from "./useGridLayout";
 import { prepackScript } from "./packGrid";
 import { useAnnouncer } from "./useAnnouncer";
-import { useLayoutEditor } from "./useLayoutEditor";
+import { useLayoutEditor, type Device } from "./useLayoutEditor";
 import { UndoGestureContext } from "./useUndoHistory";
 import { emptyReason as widgetEmptyReason, widgetDef } from "@/lib/widgets/defs";
 import type { HomeData } from "@/lib/widgets/data";
@@ -102,6 +107,11 @@ function SignInHere({ here, className }: { here: string; className: string }) {
 
 const NOWHERE: Record<string, string[]> = {};
 
+const DEVICES: { value: Device; label: string }[] = [
+  { value: "wide", label: "Wide screen" },
+  { value: "phone", label: "Phone" },
+];
+
 export default function Dashboard({
   boardId,
   isHome,
@@ -113,6 +123,7 @@ export default function Dashboard({
   full,
   notOffered,
   widgets,
+  phone,
   scale = DEFAULT_UI_SCALE,
   gap = DEFAULT_GRID_GAP,
   topGap = DEFAULT_TOP_GAP,
@@ -145,6 +156,8 @@ export default function Dashboard({
   notOffered?: readonly string[];
   // The board's resolved widget arrangement (order + span + hidden).
   widgets: LayoutWidget[];
+  // A phone's own arrangement of it (#828), of the cards above alone.
+  phone?: PhoneRow[];
   // The saved UI scale (percent); SSR already renders it on <html>, this seeds
   // the editor's stepper.
   scale?: number;
@@ -177,6 +190,11 @@ export default function Dashboard({
 
   const {
     layout,
+    device,
+    setDevice,
+    cards,
+    resetPhone,
+    placeNew,
     canUndo,
     canRedo,
     undoLast,
@@ -210,7 +228,7 @@ export default function Dashboard({
   } = useLayoutEditor({
     boardId,
     isHome,
-    initial: { sections: widgets, scale, gap, topGap },
+    initial: { sections: widgets, phone, scale, gap, topGap },
     editing,
     setEditing,
     gridRef,
@@ -221,11 +239,22 @@ export default function Dashboard({
       if (kind === "undo") dropCopies(after);
     },
   });
+  // Below lg the board is one column, in a phone's own order where it has one
+  // (#828). The server's page is drawn in that order, as phones are what most
+  // people open it on, and a wide screen's put right with CSS until this has
+  // loaded: from then on the order of the page is the one on screen, for a
+  // screen reader and the Tab key.
+  const own = (layout.phone?.length ?? 0) > 0;
+  const isLarge = useIsLarge(!own);
+  const phoneCards = phoneWidgets(layout.sections, layout.phone);
+  // The editor's picture of a phone, a phone's width wide on a larger screen.
+  const phoneView = editing && device === "phone";
   // Moving cards by dragging them (#312): nothing changes until the drop.
   const pointer = usePointerReorder({
     enabled: editing,
     gridRef,
     trayRef,
+    oneColumn: phoneView,
     onMove: (id, from, to) => {
       moveVisible(from, to, true);
       if (!selection.includes(id)) select(id);
@@ -241,14 +270,14 @@ export default function Dashboard({
   // space. The signature (which includes edit mode, since the editor's frames
   // are taller than live cards) re-runs it when any of those change.
   const gridSignature =
-    `${layout.gap}|${editing ? 1 : 0}|` +
-    layout.sections
+    `${layout.gap}|${editing ? device : 0}|` +
+    (editing ? cards : isLarge ? layout.sections : phoneCards)
       .map((w) => {
         const s = w.space ?? {};
         return `${w.id}:${w.span}:${w.hidden ? 1 : 0}:${w.height ?? ""}:${s.top ?? ""}.${s.right ?? ""}.${s.bottom ?? ""}.${s.left ?? ""}`;
       })
       .join(",");
-  useGridLayout(gridRef, layout.gap, gridSignature);
+  useGridLayout(gridRef, layout.gap, gridSignature, phoneView);
 
 
   // An instance's label (its title, else the type's) for the editor frame/tray.
@@ -276,10 +305,11 @@ export default function Dashboard({
   // On a phone the first apps widget starts unfolded (#642), the first
   // this member hasn't hidden (#643).
   const firstAppsId =
-    layout.sections.find((w) => w.type === "apps" && !w.hidden && (customizing || !hiddenGroups.has(w.id)))?.id ?? null;
+    phoneCards.find((w) => w.type === "apps" && !w.hidden && (customizing || !hiddenGroups.has(w.id)))?.id ?? null;
   const renderContext: WidgetRenderContext = {
     data,
     editing,
+    phoneView,
     favoriteApps,
     // Pinning is offered where there's an app to pin: on this board (#819:
     // a board with none said "Press Customize, then the star on an app").
@@ -319,13 +349,21 @@ export default function Dashboard({
   // (a fresh install always has some) the editor's height and row structure
   // stopped matching the live page (#98). They collapse into the tray below
   // the grid instead.
-  const cells = layout.sections.map((widget) => ({
+  // The editor's are the cards of the screen it arranges; the page has every
+  // card the board shows, as a tablet turned on its side is a wide screen.
+  const cells = (editing ? cards : layout.sections).map((widget) => ({
     widget,
     node: blockFor(widget),
   }));
   const liveCells = cells.filter(({ widget, node }) => !widget.hidden && node !== null);
   const trayCells = cells.filter(({ widget, node }) => widget.hidden || node === null);
   const liveWidgets = liveCells.map(({ widget }) => widget);
+  // Which of them a phone has, and in what order; and the page's own order
+  // for this screen.
+  const onPhone = new Map(phoneCards.map((w, i) => [w.id, { at: i, hidden: w.hidden }]));
+  const pageCells = own && !isLarge ? liveCells.toSorted((a, b) => onPhone.get(a.widget.id)!.at - onPhone.get(b.widget.id)!.at) : liveCells;
+  const liveIds = liveWidgets.map((w) => w.id);
+  const noneOnPhone = own && liveCells.length > 0 && liveCells.every(({ widget }) => onPhone.get(widget.id)?.hidden);
   // Those with nothing to show, which the live page leaves out.
   const emptyIds = new Set(cells.filter(({ node }) => node === null).map(({ widget }) => widget.id));
 
@@ -348,29 +386,21 @@ export default function Dashboard({
         return;
       }
       announce(`${count} cards moved to positions ${at} to ${at + count - 1} of ${liveCells.length}`);
-      placeVisible(next);
+      mutateSections(placeAmong(cards, next, isSelected));
       return;
     }
     if (toV < 0 || toV >= liveCells.length) return;
     announce(`${labelFor(liveWidgets[fromV])} moved to position ${toV + 1} of ${liveCells.length}`);
-    placeVisible(reorder(liveWidgets, fromV, toV));
-  }
-  function placeVisible(nextVisible: LayoutWidget[]) {
-    const liveKeys = new Set(liveWidgets.map((w) => w.id));
-    let vi = 0;
-    mutateSections(
-      layout.sections.map((w) =>
-        liveKeys.has(w.id) ? nextVisible[vi++] : w
-      )
-    );
+    const moved = liveWidgets[fromV];
+    mutateSections(placeAmong(cards, reorder(liveWidgets, fromV, toV), (w) => w === moved));
   }
 
   // Put a tray widget on the page at a visible index (a drag from the tray,
   // #312): shown and placed in one change, so one undo step.
   function placeFromTray(id: string, toV: number) {
-    const widget = layout.sections.find((w) => w.id === id);
+    const widget = cards.find((w) => w.id === id);
     if (!widget) return;
-    const rest = layout.sections.filter((w) => w.id !== id);
+    const rest = cards.filter((w) => w.id !== id);
     const anchor = liveWidgets[toV];
     const last = liveWidgets[liveWidgets.length - 1];
     const at = anchor
@@ -389,7 +419,7 @@ export default function Dashboard({
   // While a card is dragged the grid shows the result (#312): the order a
   // drop would leave, with the dragged card (or the tray widget on its way
   // in) as an invisible placeholder in its slot.
-  let displayCells = liveCells;
+  let displayCells = editing ? liveCells : pageCells;
   if (cardDrag && cardDrag.to !== null) {
     if (cardDrag.from !== null) {
       displayCells = reorder(liveCells, cardDrag.from, cardDrag.to);
@@ -480,12 +510,7 @@ export default function Dashboard({
     // takes back only the placement and leaves the widget where it can be
     // reached (#400).
     adoptWidget(row);
-    mutateSections((sections) => {
-      const rest = sections.filter((w) => w.id !== row.id);
-      const after = selectedId ? rest.findIndex((w) => w.id === selectedId) : -1;
-      rest.splice(after >= 0 ? after + 1 : rest.length, 0, { ...row, hidden: false });
-      return rest;
-    });
+    placeNew(row, selectedId);
     announce(`${widgetDef(type).label} added`);
     configure(created.id);
     router.refresh();
@@ -513,11 +538,7 @@ export default function Dashboard({
     setCopyError(null);
     const row: LayoutWidget = { ...from, id: made.id };
     adoptWidget(row);
-    mutateSections((sections) => {
-      const rest = sections.filter((w) => w.id !== row.id);
-      rest.splice(rest.findIndex((w) => w.id === id) + 1, 0, { ...row, hidden: false });
-      return rest;
-    });
+    placeNew(row, id, true);
     announce(`Copy of ${labelFor(from)} added after it`);
     setAdding(false);
     select(row.id);
@@ -546,8 +567,8 @@ export default function Dashboard({
   // editor bar's Add widget when there's none).
   function removed(widget: LayoutWidget) {
     // The cards after it, then those before it, nearest first.
-    const at = layout.sections.findIndex((w) => w.id === widget.id);
-    const near = [...layout.sections.slice(at + 1), ...layout.sections.slice(0, Math.max(at, 0)).reverse()];
+    const at = cards.findIndex((w) => w.id === widget.id);
+    const near = [...cards.slice(at + 1), ...cards.slice(0, Math.max(at, 0)).reverse()];
     setPanelId(null);
     forgetWidget(widget.id);
     announce(`${labelFor(widget)} removed`);
@@ -654,12 +675,25 @@ export default function Dashboard({
   function showOrHide(id: string) {
     // A shown widget comes back selected, ready to place; a hidden one
     // leaves the selection.
-    const wasHidden = layout.sections.find((w) => w.id === id)?.hidden;
-    const count = together(liveWidgets.find((w) => w.id === id));
-    if (count > 1) announce(`${count} cards hidden`);
+    const wasHidden = cards.find((w) => w.id === id)?.hidden;
+    const at = liveWidgets.findIndex((w) => w.id === id);
+    const count = together(liveWidgets[at]);
+    const what = count > 1 ? `${count} cards` : labelFor(cards.find((w) => w.id === id)!);
+    announce(`${what} ${wasHidden ? "shown" : "hidden"}${phoneView ? " on phones" : ""}`);
     setAdding(false);
     select(wasHidden ? id : null);
     toggleWidgetHidden(id);
+    // On a phone the tray is at the foot of a long page. Hiding a card stays
+    // where the next one to hide is, with the focus on the card after it.
+    if (at >= 0 && !isLarge) {
+      const stays = (w: LayoutWidget) => w.id !== id && !(count > 1 && isSelected(w));
+      const next = liveWidgets.slice(at + 1).find(stays) ?? liveWidgets.slice(0, Math.max(at, 0)).findLast(stays);
+      requestAnimationFrame(() => {
+        const card = next && gridRef.current?.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(next.id)}"]`);
+        (card || document.querySelector<HTMLElement>("[data-editor-tools]"))?.focus({ preventScroll: true });
+      });
+      return;
+    }
     landingSeq.current += 1;
     setLanded({ id, seq: landingSeq.current });
   }
@@ -709,7 +743,7 @@ export default function Dashboard({
           {/* Two tiles of one service, told apart as Boards & widgets does. */}
           {forWhom(data.instances[widget.id]) && <span>{forWhom(data.instances[widget.id])}</span>}
         <span className="rounded bg-fg/10 px-1.5 py-0.5 text-[10px] text-ink-60">
-          {!widget.hidden ? "Empty" : (elsewhere[widget.id]?.length ?? 0) > 0 ? `On ${elsewhere[widget.id].join(", ")}` : "Hidden"}
+          {!widget.hidden ? "Empty" : phoneView ? "Wide screens only" : (elsewhere[widget.id]?.length ?? 0) > 0 ? `On ${elsewhere[widget.id].join(", ")}` : "Hidden"}
         </span>
         <span className="ml-auto flex gap-1">
           <button
@@ -740,9 +774,208 @@ export default function Dashboard({
       </div>
     );
   };
-  const isElsewhere = (w: LayoutWidget) => w.hidden && (elsewhere[w.id]?.length ?? 0) > 0;
-  const trayHere = trayCells.filter(({ widget }) => !isElsewhere(widget));
+  const isElsewhere = (w: LayoutWidget) => !phoneView && w.hidden && (elsewhere[w.id]?.length ?? 0) > 0;
+  // A phone's tray is what it leaves out. A card with nothing to show, which
+  // no screen has, is under the wide screen's words for it.
+  const trayHere = trayCells.filter(({ widget }) => (phoneView ? widget.hidden : !isElsewhere(widget)));
+  const trayEmpty = phoneView ? trayCells.filter(({ widget }) => !widget.hidden) : [];
+  const offBoard = phoneView ? layout.sections.filter((w) => w.hidden).length : 0;
   const trayElsewhere = trayCells.filter(({ widget }) => isElsewhere(widget));
+
+  // Vertical layout (row-gap, per-cell row-span and margins) is driven by
+  // useGridLayout, not this class — the gap-y here is only a pre-hydration
+  // fallback. Sparse (non-dense) flow keeps cards in the order they're
+  // placed while still packing them up their columns, so the arrangement is
+  // deterministic, and the editor's the same as the page's.
+  const grid = (
+    <div
+      ref={gridRef}
+      // The grid's first layout sets its rows before React (#957).
+      suppressHydrationWarning
+      data-phone-view={phoneView || undefined}
+      className={`grid grid-cols-1 gap-x-8 gap-y-8 ${phoneView ? "" : "lg:grid-cols-24 lg:items-start"}`}
+      // How far a sized cell may let its cards' shadows (and a cut-off row's
+      // fade) reach past its edge: the row gap, capped (#353).
+      style={{ "--cell-bleed": cellBleed(layout.gap) } as React.CSSProperties}
+    >
+      {displayCells.map(({ widget, node }, vIndex) => {
+        // Favorites with none pinned shows nothing on a larger screen, so a
+        // height or space set for the pins isn't kept for it (#1206): it
+        // was a gap for everyone without any.
+        const none = !editing && widget.type === "favorites" && favoriteApps.length === 0 && !renderContext.viewAs;
+        const cellClass = `${phoneView ? "" : COL_SPAN[widget.span]} ${widgetDef(widget.type).align ?? ""}${own && !editing ? ` lg:order-(--wide-order) ${onPhone.get(widget.id)?.hidden ? "max-lg:hidden" : "max-lg:order-(--phone-order)"}` : ""}`;
+        // An explicit height sizes the cell exactly (widgets/sizing.ts, #353):
+        // the content widgets keep their heading and scroll the rest, the
+        // others center their content in it.
+        const { className: heightClass, style: heightStyle, clip, scrolls } = cellSizing(none ? { type: widget.type } : widget, data.instances[widget.id], phoneView);
+        // Its place among the cards on each width, where a phone has an order
+        // of its own (#828).
+        const place = own && !editing ? ({ "--wide-order": liveIds.indexOf(widget.id), "--phone-order": onPhone.get(widget.id)?.at } as React.CSSProperties) : undefined;
+        // A centred widget's content sits in a clip box that stands off the
+        // cell (#354); a scrolling one's cell watches its box for keyboard
+        // reach (#355).
+        const content = clip ? <div className="widget-clip">{node}</div> : node;
+        if (!editing) {
+          const Cell = scrolls ? SizedCell : "div";
+          const around = none ? undefined : widget.space;
+          const space = {
+            "data-space-top": around?.top || undefined,
+            "data-space-right": around?.right || undefined,
+            "data-space-bottom": around?.bottom || undefined,
+            "data-space-left": around?.left || undefined,
+          };
+          // Customizing a home board (#716): the card under a strip with
+          // its Hide or Show, the pair one cell of the grid; faded while
+          // hidden, as a hidden app is.
+          if (customizing && cardHideable(widget.type, ownHome)) {
+            return (
+              <div key={widget.id} className={`${cellClass} flex flex-col gap-2`} style={place} {...space} suppressHydrationWarning>
+                <CardHide id={widget.id} name={data.names[widget.id] ?? labelFor(widget)} />
+                <Cell className={`${heightClass} ${cardHidden(widget) ? "opacity-50" : ""}`} style={heightStyle}>
+                  {content}
+                </Cell>
+              </div>
+            );
+          }
+          return (
+            // Its span and margins may come from the grid's first layout,
+            // before React (#957): their style isn't React's to compare.
+            <Cell key={widget.id} className={`${cellClass} ${heightClass}`} style={place ? { ...place, ...heightStyle } : heightStyle} {...space} suppressHydrationWarning>
+              {content}
+            </Cell>
+          );
+        }
+        return (
+          <WidgetFrame
+            key={widget.id}
+            widget={widget}
+            label={labelFor(widget)}
+            index={vIndex}
+            count={liveCells.length}
+            cellClass={cellClass}
+            node={node}
+            effectiveCards={
+              CARD_WIDGET_TYPES.includes(widget.type)
+                ? cardsFor(widget)
+                : undefined
+            }
+            fillTo={fillSpan(displayWidgets, vIndex)}
+            titled={hasHeading(widget.type, data.instances[widget.id])}
+            sizedOnPhones={sizedOnPhones(widget.type, data.instances[widget.id])}
+            onPhone={phoneView}
+            offPhone={!phoneView && onPhone.get(widget.id)?.hidden}
+            yours={
+              widget.type === "favorites" ? (
+                <>
+                  <span>
+                    These are your pins; everyone has their own.{" "}
+                    {phoneView ? "Someone with none has this row too, saying how to pin some." : "For someone with none, only a phone has this row, and the cards below can move to other columns."}
+                  </span>
+                  {/* On a phone the Board menu, just below, has it. */}
+                  {openToVisitors && (
+                    <span className="max-lg:hidden">
+                      <ViewAsVisitor boardId={boardId} save={saveStatus} saveNow={saveNow} onLeave={keepSession} />
+                    </span>
+                  )}
+                </>
+              ) : undefined
+            }
+            previewStyle={heightStyle}
+            previewClass={heightClass}
+            previewClip={!!clip}
+            onMove={moveVisible}
+            onSpan={setWidgetSpan}
+            onCards={setWidgetCards}
+            onHeight={setWidgetHeight}
+            onSpace={setWidgetSpace}
+            onToggleHidden={showOrHide}
+            onToggleLabel={toggleWidgetLabel}
+            onConfigure={configure}
+            landed={landed?.id === widget.id}
+            selected={isSelected(widget)}
+            together={together(widget)}
+            lead={selectedId === widget.id}
+            adding={adding}
+            onAdding={startAdding}
+            mixed={selection.length > 1 ? mixed : undefined}
+            onStep={(kind, dir) => stepSelected(kind, dir, heightOf)}
+            copying={copying}
+            onSelect={selectCard}
+            onDuplicate={(id) => void duplicate(id)}
+            cantCopy={full?.[widget.type]}
+            problem={copyError?.id === widget.id ? copyError.why : undefined}
+            onAnnounce={announce}
+            onGrab={(e) => pointer.begin(e, widget.id, vIndex)}
+            clickEndsDrag={pointer.clickEndsDrag}
+            placeholder={cardDrag?.id === widget.id}
+            moving={cardDrag !== null}
+          />
+        );
+      })}
+    </div>
+  );
+
+  const tray = (
+    <div
+      ref={trayRef}
+      className={`rounded-2xl border border-dashed p-4 transition-colors ${
+        cardDrag?.overTray && cardDrag.from !== null ? "border-violet-400 bg-violet-400/10" : "border-fg/15"
+      }`}
+    >
+      <p className="text-xs font-medium text-ink-70">
+        {cardDrag && cardDrag.from !== null ? (phoneView ? "Drop here to leave it out on phones" : "Drop here to hide it") : phoneView ? "Not on phones" : "Not on the live page"}
+      </p>
+      <p className="mt-0.5 max-w-prose text-xs text-ink-55">
+        {phoneView ? (
+          trayHere.length === 0 ? (
+            "Hide a card, or drag it here, and phones and most upright tablets leave it out. A wide screen still has it."
+          ) : (
+            "Phones and most upright tablets leave these out; a wide screen still has them. Show one, or drag it into place."
+          )
+        ) : (
+          <>
+            These widgets don&apos;t render for visitors right now — hidden ones
+            by choice, empty ones until they have something to show. The grid
+            above packs as your own page does. Show a hidden widget, or
+            drag it into place.
+          </>
+        )}
+      </p>
+      {trayHere.length > 0 && <div className="mt-3 flex flex-wrap items-start gap-2">{trayHere.map(trayEntry)}</div>}
+      {trayEmpty.length > 0 && (
+        <>
+          <p className="mt-4 text-xs font-medium text-ink-70">Not on the live page</p>
+          <p className="mt-0.5 max-w-prose text-xs text-ink-55">On every screen once there&apos;s something to show.</p>
+          <div className="mt-3 flex flex-wrap items-start gap-2">{trayEmpty.map(trayEntry)}</div>
+        </>
+      )}
+      {offBoard > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="text-xs text-ink-60">{offBoard === 1 ? "1 card isn’t" : `${offBoard} cards aren’t`} on this board on any screen.</p>
+          <button
+            type="button"
+            onClick={() => {
+              announce("Arranging the wide screen");
+              flushSync(() => setDevice("wide"));
+              // The first of them, or what they're folded under.
+              trayRef.current?.querySelector<HTMLElement>("[data-widget-id], summary")?.focus();
+            }}
+            className={buttonClasses("ghost", "sm")}
+          >
+            Show {offBoard === 1 ? "it" : "them"} under Wide screen
+          </button>
+        </div>
+      )}
+      {trayElsewhere.length > 0 && (
+        <details className="mt-3" open={othersOpen} onToggle={(e) => setOthersOpen(e.currentTarget.open)}>
+          <summary className="cursor-pointer text-xs text-ink-70 hover:text-fg pointer-coarse:py-3">
+            {trayElsewhere.length === 1 ? "1 widget on another board" : `${trayElsewhere.length} widgets on your other boards`}
+          </summary>
+          <div className="mt-2 flex flex-wrap items-start gap-2">{trayElsewhere.map(trayEntry)}</div>
+        </details>
+      )}
+    </div>
+  );
 
   return (
     <UndoGestureContext.Provider value={gesture}>
@@ -772,132 +1005,89 @@ export default function Dashboard({
           <span className="absolute inset-x-0 top-1/2 -z-[1] border-t border-dashed border-[color-mix(in_srgb,var(--accent-from)_55%,transparent)]" />
         </div>
       )}
-      {/* Vertical layout (row-gap, per-cell row-span and margins) is driven by
-          useGridLayout, not this class — the gap-y here is only a pre-hydration
-          fallback. Sparse (non-dense) flow keeps cards in the order they're
-          placed while still packing them up their columns, so the arrangement is
-          deterministic, and the editor's the same as the page's. */}
-      <div
-        ref={gridRef}
-        // The grid's first layout sets its rows before React (#957).
-        suppressHydrationWarning
-        className="grid grid-cols-1 gap-x-8 gap-y-8 lg:grid-cols-24 lg:items-start"
-        // How far a sized cell may let its cards' shadows (and a cut-off row's
-        // fade) reach past its edge: the row gap, capped (#353).
-        style={{ "--cell-bleed": cellBleed(layout.gap) } as React.CSSProperties}
-      >
-        {displayCells.map(({ widget, node }, vIndex) => {
-          // Favorites with none pinned shows nothing on a larger screen, so a
-          // height or space set for the pins isn't kept for it (#1206): it
-          // was a gap for everyone without any.
-          const none = !editing && widget.type === "favorites" && favoriteApps.length === 0 && !renderContext.viewAs;
-          const cellClass = `${COL_SPAN[widget.span]} ${widgetDef(widget.type).align ?? ""}`;
-          // An explicit height sizes the cell exactly (widgets/sizing.ts, #353):
-          // the content widgets keep their heading and scroll the rest, the
-          // others center their content in it.
-          const { className: heightClass, style: heightStyle, clip, scrolls } = cellSizing(none ? { type: widget.type } : widget, data.instances[widget.id]);
-          // A centred widget's content sits in a clip box that stands off the
-          // cell (#354); a scrolling one's cell watches its box for keyboard
-          // reach (#355).
-          const content = clip ? <div className="widget-clip">{node}</div> : node;
-          if (!editing) {
-            const Cell = scrolls ? SizedCell : "div";
-            const around = none ? undefined : widget.space;
-            const space = {
-              "data-space-top": around?.top || undefined,
-              "data-space-right": around?.right || undefined,
-              "data-space-bottom": around?.bottom || undefined,
-              "data-space-left": around?.left || undefined,
-            };
-            // Customizing a home board (#716): the card under a strip with
-            // its Hide or Show, the pair one cell of the grid; faded while
-            // hidden, as a hidden app is.
-            if (customizing && cardHideable(widget.type, ownHome)) {
-              return (
-                <div key={widget.id} className={`${cellClass} flex flex-col gap-2`} {...space} suppressHydrationWarning>
-                  <CardHide id={widget.id} name={data.names[widget.id] ?? labelFor(widget)} />
-                  <Cell className={`${heightClass} ${cardHidden(widget) ? "opacity-50" : ""}`} style={heightStyle}>
-                    {content}
-                  </Cell>
-                </div>
-              );
-            }
-            return (
-              // Its span and margins may come from the grid's first layout,
-              // before React (#957): their style isn't React's to compare.
-              <Cell key={widget.id} className={`${cellClass} ${heightClass}`} style={heightStyle} {...space} suppressHydrationWarning>
-                {content}
-              </Cell>
-            );
-          }
-          return (
-            <WidgetFrame
-              key={widget.id}
-              widget={widget}
-              label={labelFor(widget)}
-              index={vIndex}
-              count={liveCells.length}
-              cellClass={cellClass}
-              node={node}
-              effectiveCards={
-                CARD_WIDGET_TYPES.includes(widget.type)
-                  ? cardsFor(widget)
-                  : undefined
-              }
-              fillTo={fillSpan(displayWidgets, vIndex)}
-              titled={hasHeading(widget.type, data.instances[widget.id])}
-              sizedOnPhones={sizedOnPhones(widget.type, data.instances[widget.id])}
-              yours={
-                widget.type === "favorites" ? (
-                  <>
-                    <span>These are your pins; everyone has their own. For someone with none, only a phone has this row, and the cards below can move to other columns.</span>
-                    {/* On a phone the Board menu, just below, has it. */}
-                    {openToVisitors && (
-                      <span className="max-lg:hidden">
-                        <ViewAsVisitor boardId={boardId} save={saveStatus} saveNow={saveNow} onLeave={keepSession} />
-                      </span>
-                    )}
-                  </>
-                ) : undefined
-              }
-              previewStyle={heightStyle}
-              previewClass={heightClass}
-              previewClip={!!clip}
-              onMove={moveVisible}
-              onSpan={setWidgetSpan}
-              onCards={setWidgetCards}
-              onHeight={setWidgetHeight}
-              onSpace={setWidgetSpace}
-              onToggleHidden={showOrHide}
-              onToggleLabel={toggleWidgetLabel}
-              onConfigure={configure}
-              landed={landed?.id === widget.id}
-              selected={isSelected(widget)}
-              together={together(widget)}
-              lead={selectedId === widget.id}
-              adding={adding}
-              onAdding={startAdding}
-              mixed={selection.length > 1 ? mixed : undefined}
-              onStep={(kind, dir) => stepSelected(kind, dir, heightOf)}
-              copying={copying}
-              onSelect={selectCard}
-              onDuplicate={(id) => void duplicate(id)}
-              cantCopy={full?.[widget.type]}
-              problem={copyError?.id === widget.id ? copyError.why : undefined}
-              onAnnounce={announce}
-              onGrab={(e) => pointer.begin(e, widget.id, vIndex)}
-              clickEndsDrag={pointer.clickEndsDrag}
-              placeholder={cardDrag?.id === widget.id}
-              moving={cardDrag !== null}
-            />
-          );
-        })}
-      </div>
+      {/* Which screen is being arranged (#828). */}
+      {editing && (
+        <div data-editor-keep data-editor-device className="-mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <ChipGroup
+            label="Screen to arrange"
+            size="md"
+            fit
+            options={DEVICES}
+            value={device}
+            onChange={(next) => {
+              if (next === device) return;
+              setAdding(false);
+              setDevice(next);
+              announce(next === "phone" ? "Arranging the phone view" : "Arranging the wide screen");
+            }}
+          />
+          <p className="max-w-prose min-w-0 text-sm text-ink-70">
+            {phoneView
+              ? own
+                ? "Phones and most upright tablets have their own order here."
+                : "Phones and most upright tablets follow the wide screen. Move or hide a card here to give them their own order."
+              : own
+                ? "Phones and most upright tablets have their own order, so moving a card here doesn’t move it there."
+                : isLarge
+                  ? "Phones and most upright tablets follow this order until you give them their own."
+                  : "Moving a card here moves it on every screen. Pick Phone to move it on phones only."}
+          </p>
+          {phoneView && own && (
+            <button
+              type="button"
+              onClick={(e) => {
+                const chips = e.currentTarget.parentElement;
+                announce("Phones follow the wide screen again");
+                flushSync(resetPhone);
+                // The button goes with it: the keyboard's left on the screen picked.
+                chips?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+              }}
+              className={buttonClasses("ghost", "sm")}
+            >
+              Reset phone layout
+            </button>
+          )}
+        </div>
+      )}
+      {phoneView ? (
+        // A phone, with what it leaves out beside it, in reach however far
+        // down the board is scrolled.
+        <div className="flex flex-col gap-12 lg:flex-row lg:items-start lg:justify-center lg:gap-10">
+          <div className="md:mx-auto md:w-[390px] md:shrink-0 md:rounded-[2.5rem] md:border md:border-fg/20 md:px-6 md:py-8 lg:mx-0">
+            {displayCells.length === 0 && (
+              <p className="text-sm text-ink-60">
+                {trayHere.length > 0 ? "Phones have no cards from this board. Show one, or drag it here." : "This board has no cards to show. Add a widget, or show one under Wide screen."}
+              </p>
+            )}
+            {grid}
+          </div>
+          {/* A long one scrolls, clear of the editor's bar. */}
+          <div className="lg:sticky lg:top-6 lg:max-h-[calc(100dvh-8rem)] lg:w-80 lg:overflow-y-auto lg:overscroll-contain">{tray}</div>
+        </div>
+      ) : (
+        grid
+      )}
       {/* The grid's first layout, as soon as its cards are in the page, so
           they're painted where they'll stay rather than in source order
           until this has loaded (#957). It runs only from the server's page:
           React doesn't run a script it renders, so a later render is inert. */}
       <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prepackScript(layout.gap) }} />
+
+      {/* A phone with every card left out (#828) was a blank page. */}
+      {!editing && noneOnPhone && (
+        <p className="text-ink-60 lg:hidden">
+          Every card on {boardName || "this board"} is left out on a screen this narrow.
+          {canEdit && (
+            <>
+              {" "}
+              <button type="button" onClick={() => setEditing(true)} className="underline underline-offset-2 hover:text-ink-80">
+                Edit this dashboard
+              </button>{" "}
+              to show some.
+            </>
+          )}
+        </p>
+      )}
 
       {!editing && <HiddenLine apps={hiddenAppCount} groups={hiddenGroupCount} cards={hiddenCardCount} />}
 
@@ -937,33 +1127,7 @@ export default function Dashboard({
       {/* Widgets the live page doesn't render, kept discoverable while editing:
           hidden ones can be shown (then placed in the grid above), empty ones
           say what would give them content. */}
-      {editing && trayCells.length > 0 && (
-        <div
-          ref={trayRef}
-          className={`rounded-2xl border border-dashed p-4 transition-colors ${
-            cardDrag?.overTray && cardDrag.from !== null ? "border-violet-400 bg-violet-400/10" : "border-fg/15"
-          }`}
-        >
-          <p className="text-xs font-medium text-ink-70">
-            {cardDrag && cardDrag.from !== null ? "Drop here to hide it" : "Not on the live page"}
-          </p>
-          <p className="mt-0.5 max-w-prose text-xs text-ink-55">
-            These widgets don&apos;t render for visitors right now — hidden ones
-            by choice, empty ones until they have something to show. The grid
-            above packs as your own page does. Show a hidden widget, or
-            drag it into place.
-          </p>
-          {trayHere.length > 0 && <div className="mt-3 flex flex-wrap items-start gap-2">{trayHere.map(trayEntry)}</div>}
-          {trayElsewhere.length > 0 && (
-            <details className="mt-3" open={othersOpen} onToggle={(e) => setOthersOpen(e.currentTarget.open)}>
-              <summary className="cursor-pointer text-xs text-ink-70 hover:text-fg pointer-coarse:py-3">
-                {trayElsewhere.length === 1 ? "1 widget on another board" : `${trayElsewhere.length} widgets on your other boards`}
-              </summary>
-              <div className="mt-2 flex flex-wrap items-start gap-2">{trayElsewhere.map(trayEntry)}</div>
-            </details>
-          )}
-        </div>
-      )}
+      {editing && !phoneView && trayCells.length > 0 && tray}
 
       {editing && panelWidget && (
         <ConfirmProvider>
@@ -981,12 +1145,13 @@ export default function Dashboard({
             }}
             onSaved={() => router.refresh()}
             onRemoved={() => removed(panelWidget)}
+            onPhone={phoneView}
           />
         </ConfirmProvider>
       )}
 
       {cardDrag && draggedCell && (
-        <DragGhost drag={cardDrag} label={labelFor(draggedCell.widget)} count={cardDrag.from === null ? 1 : together(draggedCell.widget)} node={draggedCell.node} />
+        <DragGhost drag={cardDrag} phoneView={phoneView} label={labelFor(draggedCell.widget)} count={cardDrag.from === null ? 1 : together(draggedCell.widget)} node={draggedCell.node} />
       )}
 
       {!editing && !hasAnyContent && !forOthers && (
@@ -1059,8 +1224,10 @@ export default function Dashboard({
               revertLayout();
               dropCopies({ sections: layout.sections.map((w) => (copies.current.has(w.id) ? { ...w, hidden: true } : w)) });
             }}
+            onPhone={phoneView}
             onReset={resetLayout}
             resetsToEmpty={!isHome}
+            phoneToo={own}
             onDone={doneEditing}
             leading={
               <>

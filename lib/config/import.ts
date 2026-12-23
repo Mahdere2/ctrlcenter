@@ -190,7 +190,14 @@ function layOutByGroup(config: Config, groupNames: string[]): LayoutResult {
     config.widgets.push({ ...newInstance("apps", id), title: name, filter: { group, tag: "", private: privacy } });
     return { ...placed, widget: id } as LayoutSection;
   });
-  rows.splice(at, replace, ...added);
+  const [given] = rows.splice(at, replace, ...added);
+  // A phone's own arrangement (#828) has them where the one they replace was.
+  const phone = board.layout.phone;
+  const there = given ? (phone ?? []).findIndex((r) => r.widget === given.widget) : -1;
+  if (phone && there >= 0) {
+    const named = new Set(phone.map((r) => r.widget));
+    phone.splice(there, 1, ...added.filter((r) => !named.has(r.widget)).map((r) => ({ ...phone[there], widget: r.widget })));
+  }
   return { cards: added.length };
 }
 

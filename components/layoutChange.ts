@@ -1,4 +1,4 @@
-import { GRID_COLUMNS, type LayoutWidget } from "@/lib/layout";
+import { GRID_COLUMNS, phoneWidgets, type LayoutWidget } from "@/lib/layout";
 import type { EditableLayout } from "./useLayoutEditor";
 
 // What an Undo or Redo in the layout editor did, in words for a screen
@@ -18,6 +18,18 @@ export function describeChange(
   if (after.scale !== before.scale) return `scale ${after.scale}%`;
   if (after.gap !== before.gap) return `card gap ${after.gap}px`;
   if (after.topGap !== before.topGap) return `top gap ${after.topGap}px`;
+  // A phone's own arrangement alone (#828): the same, of the cards it has.
+  if (JSON.stringify(after.phone ?? null) !== JSON.stringify(before.phone ?? null) && JSON.stringify(after.sections) === JSON.stringify(before.sections)) {
+    const onPhone = (l: EditableLayout): EditableLayout => ({ ...l, sections: phoneWidgets(l.sections, l.phone), phone: undefined });
+    if (!after.phone) return "phones follow the wide screen again";
+    // A whole arrangement back after Reset phone layout, not the one card
+    // that comes first.
+    const [was, now] = [onPhone(before).sections, onPhone(after).sections];
+    const flips = now.filter((w) => was.find((x) => x.id === w.id)?.hidden !== w.hidden).length;
+    const sorted = was.every((w, i) => w.id === now[i]?.id);
+    if (!before.phone && flips + (sorted ? 0 : 1) > 1) return "phones have their own arrangement again";
+    return `on phones, ${describeChange(onPhone(before), onPhone(after), labelFor, onPage, group)}`;
+  }
   const was = new Map(before.sections.map((w) => [w.id, w]));
   const live = after.sections.filter(onPage);
   const liveBefore = before.sections.filter(onPage).map((w) => w.id);

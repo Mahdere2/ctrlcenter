@@ -193,10 +193,10 @@ describe("a feed's entries on a phone", () => {
       />
     );
     const [linked, plain] = [...container.querySelectorAll("li")];
-    expect(linked.className).toContain("max-md:py-0");
-    expect(linked.querySelector("a")!.className).toContain("max-md:py-1");
+    expect(linked.className).toContain("on-phone:py-0");
+    expect(linked.querySelector("a")!.className).toContain("on-phone:py-1");
     expect(plain.querySelector("a")).toBeNull();
-    expect(plain.className).not.toContain("max-md:py-0");
+    expect(plain.className).not.toContain("on-phone:py-0");
     expect(plain.className).toContain("py-2");
   });
 });

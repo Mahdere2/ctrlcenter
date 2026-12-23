@@ -25,6 +25,7 @@ here.
 - **A theme can set its density** (#1297): compact, comfortable or spacious, under Fine-tune in the admin's theme editor. Choose a theme that doesn't set one, and your own density is back.
 - **Start a board from a template** (#827): Media, Lab, Family or Office, with cards made and laid out from your own integrations, apps and bookmarks, ready to change in the layout editor. Your other boards stay as they are.
 - **Duplicate a card, and select several at once** (#830): in the layout editor, More has Duplicate, which puts a copy with the same settings right after a card. Shift-click others, or Select more on a touch screen, to move, resize or hide them together, undone in one go.
+- **Phones can have their own arrangement of a board** (#828): while editing a dashboard, press Phone to see it as a phone shows it, and move or hide cards there. Most upright tablets follow it too. Wide screens stay as they were.
 
 ### Changed
 

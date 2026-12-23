@@ -28,7 +28,9 @@ export function useGridLayout(
   gap: number,
   // Bumps whenever gap / heights / per-side space / edit mode / the cell set
   // change, so the layout is recomputed for the new values.
-  signature: string
+  signature: string,
+  // One column, whatever the screen: the editor's picture of a phone (#828).
+  linear = false
 ) {
   useEffect(() => {
     const grid = ref.current;
@@ -39,7 +41,7 @@ export function useGridLayout(
     let frame = 0;
 
     const cells = () => Array.from(grid.children) as HTMLElement[];
-    const layout = () => packGrid(grid, gap, mq.matches);
+    const layout = () => packGrid(grid, gap, mq.matches && !linear);
     // The inline script's passes before this took over (#957) stop here.
     (grid as HTMLElement & { __prepack?: ResizeObserver }).__prepack?.disconnect();
 
@@ -72,7 +74,7 @@ export function useGridLayout(
       mo?.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [ref, gap, signature]);
+  }, [ref, gap, signature, linear]);
 
   // Leave the grid as React rendered it once this hook is gone.
   useEffect(() => {

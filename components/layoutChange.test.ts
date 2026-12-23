@@ -35,6 +35,14 @@ describe("describeChange", () => {
     expect(describeChange(four, at([w("b"), w("c"), w("d"), w("a")]), name)).toBe("A at position 4 of 4");
     expect(describeChange(four, at([w("b"), w("c"), w("d"), w("a")]), name, undefined, ["b", "c", "d"])).toBe("3 cards' places");
   });
+  it("says a change to phones alone is on phones (#828)", () => {
+    const on = (phone?: EditableLayout["phone"]) => at(base.sections, { phone });
+    expect(describeChange(on(), on([{ widget: "clock", hidden: true }, { widget: "media" }, { widget: "news" }]), name)).toBe("on phones, Clock hidden");
+    expect(describeChange(on([{ widget: "clock", hidden: true }]), on([{ widget: "clock" }, { widget: "news" }]), name)).toBe("on phones, Clock shown");
+    expect(describeChange(on([{ widget: "news" }]), on(), name)).toBe("phones follow the wide screen again");
+    // A whole arrangement, back by undoing its reset.
+    expect(describeChange(on(), on([{ widget: "news" }, { widget: "clock", hidden: true }]), name)).toBe("phones have their own arrangement again");
+  });
   it("names a spacing or a scale, and says plainly what it can't name", () => {
     expect(describeChange(base, at(base.sections, { gap: 36 }), name)).toBe("card gap 36px");
     expect(describeChange(base, at(base.sections, { topGap: 48 }), name)).toBe("top gap 48px");

@@ -5,7 +5,7 @@ import Dashboard from "@/components/Dashboard";
 import BoardKeys from "@/components/BoardKeys";
 import { StatusProvider } from "@/components/StatusProvider";
 import { EditModeProvider } from "@/components/EditMode";
-import { resolveLayout, smallScreenTopGap } from "@/lib/layout";
+import { phoneFor, phoneWidgets, resolveLayout, smallScreenTopGap } from "@/lib/layout";
 import { anyoneSignedIn, readConfigAs, readPublicConfig, type PublicConfig } from "@/lib/api-auth";
 import { emptyNote, forOthers, visibleTo } from "@/lib/visibility";
 import { homeBoard, navPages, pickBoard, visibleBoards } from "@/lib/nav";
@@ -127,6 +127,9 @@ export default async function BoardPage({
     who === "visitor" && rowsFor(resolved, config.widgets, apps, "member", config.mediaCards).length > 0
   );
   const onShow = new Set(widgets.map((w) => w.id));
+  // A phone's own order of them (#828), naming no card they aren't given. A
+  // kiosk is a screen on a wall, however narrow it hangs.
+  const phone = kiosk ? undefined : phoneFor(board.layout.phone, onShow);
   const editable = isAdmin && !mine && !kiosk;
   const waiting = isAdmin ? setupWaiting(config) : null;
   const nav = navPages(config, viewer, start, Boolean(dashboard?.mine));
@@ -138,6 +141,8 @@ export default async function BoardPage({
   // The greeting is the page's heading; a board without one still names
   // itself to screen readers.
   const hasGreeting = widgets.some((w) => w.type === "greeting" && !w.hidden);
+  // Left out on phones, it leaves the heading to the board's name there.
+  const greetingOnPhones = phoneWidgets(widgets, phone).some((w) => w.type === "greeting" && !w.hidden);
 
   // The gap above the first row of widgets, tunable from the layout editor
   // (Dashboard keeps these variables live while editing). The stored value
@@ -225,8 +230,8 @@ export default async function BoardPage({
       {/* A board other than the first shows its name where the greeting
           would (#819: on a phone, Kitchen looked like Home without its
           greeting); the first, and a kiosk, name it to a screen reader. */}
-      {!hasGreeting && (
-        <h1 className={(!mine && board.id === config.boards[0].id) || kiosk ? "sr-only" : "text-4xl font-bold tracking-tight sm:text-5xl"}>{boardName(board)}</h1>
+      {!greetingOnPhones && (
+        <h1 className={`${(!mine && board.id === config.boards[0].id) || kiosk ? "sr-only" : "text-4xl font-bold tracking-tight sm:text-5xl"} ${hasGreeting ? "lg:hidden" : ""}`}>{boardName(board)}</h1>
       )}
       {/* On the admin's home page until its Got it (#761); not while a
           setup is waiting again, where it said the dashboard was ready
@@ -272,6 +277,7 @@ export default async function BoardPage({
         ownHome={!viewing && here === "/"}
         boardName={boardName(board)}
         widgets={widgets}
+        phone={phone}
         scale={scale}
         gap={gap}
         topGap={topGap}

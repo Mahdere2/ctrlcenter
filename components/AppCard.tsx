@@ -24,7 +24,7 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
     <div
       // A compact tile on a phone, two across (#642): the icon, the name,
       // what it's for and the status dot.
-      className={`glass-card group relative flex items-center gap-4 px-5 py-4 max-md:min-h-14 max-md:gap-2.5 max-md:px-3 max-md:py-2 ${
+      className={`glass-card group relative flex items-center gap-4 px-5 py-4 on-phone:min-h-14 on-phone:gap-2.5 on-phone:px-3 on-phone:py-2 ${
         top ? "outline-2 outline-offset-2 outline-[color:var(--scene-from)]" : ""
       } ${hidden ? "border-dashed" : ""}`}
       data-hidden={hidden || undefined}
@@ -48,7 +48,7 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
       )}
       {/* While customizing, the pin takes the status dot's corner (#642). */}
       {!customizing && <StatusDot id={app.id} />}
-      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10 max-md:h-8 max-md:w-8 max-md:rounded-lg ${hidden ? "opacity-40" : ""}`}>
+      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10 on-phone:h-8 on-phone:w-8 on-phone:rounded-lg ${hidden ? "opacity-40" : ""}`}>
         <Icon icon={app.icon} name={app.name} size={26} />
       </div>
       <div className={`min-w-0 flex-1 ${hidden ? "opacity-50" : ""}`}>
@@ -70,20 +70,20 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
               toggleFavorite(app.id);
             }
           }}
-          className="line-clamp-2 break-words font-semibold text-ink-90 outline-none max-md:text-sm after:absolute after:inset-0 after:rounded-[var(--surface-radius)] group-hover:text-fg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-[color:var(--scene-from)]"
+          className="line-clamp-2 break-words font-semibold text-ink-90 outline-none on-phone:text-sm after:absolute after:inset-0 after:rounded-[var(--surface-radius)] group-hover:text-fg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-[color:var(--scene-from)]"
         >
           {app.name}
         </a>
         {/* On a phone too, smaller and on one line (#819: "Photos" was
             left off a phone's tile, and Immich was found only by searching). */}
         {app.subtitle && (
-          <p className="truncate text-sm text-ink-55 type-wrap max-md:text-xs">{app.subtitle}</p>
+          <p className="truncate text-sm text-ink-55 type-wrap on-phone:text-xs">{app.subtitle}</p>
         )}
       </div>
       {/* Nothing to pin in a read-only View as (#786), but its room is kept,
           so a name wraps there where it does for them (#1206). */}
       {!hidden && locked && (
-        <span aria-hidden className="shrink-0 p-1 max-md:hidden">
+        <span aria-hidden className="shrink-0 p-1 on-phone:hidden">
           <span className="block w-[18px]" />
         </span>
       )}
@@ -106,8 +106,8 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
             customizing
               ? `-my-2 -mr-2 inline-flex h-11 w-11 items-center justify-center opacity-100 ${favorited ? "" : "text-ink-60"}`
               : favorited
-                ? "p-1 opacity-100 max-md:hidden"
-                : "p-1 text-ink-35 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-ink-70 max-md:hidden"
+                ? "p-1 opacity-100 on-phone:hidden"
+                : "p-1 text-ink-35 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-ink-70 on-phone:hidden"
           }`}
         >
           <svg

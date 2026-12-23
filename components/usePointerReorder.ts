@@ -104,6 +104,7 @@ export function usePointerReorder({
   onHide = () => {},
   onPlace = () => {},
   dragging,
+  oneColumn = false,
 }: {
   // Edit mode is on.
   enabled: boolean;
@@ -116,6 +117,9 @@ export function usePointerReorder({
   // Set while a card is being dragged, from activation to the drop or
   // cancel, so the editor's Escape stands down (useLayoutEditor, #400).
   dragging?: React.RefObject<boolean>;
+  // The cards are one under another whatever the screen (the layout editor's
+  // picture of a phone, #828).
+  oneColumn?: boolean;
   // A grid card dropped somewhere else in the grid.
   onMove: (id: string, from: number, to: number) => void;
   // A grid card dropped on the tray.
@@ -161,8 +165,10 @@ export function usePointerReorder({
     const grid = gridRef.current;
     if (!grid) return { ...d, overTray };
     const gridRect = grid.getBoundingClientRect();
-    // A tray widget joins the grid once the pointer comes near it.
-    if (d.from === null && d.to === null && (overTray || pointer.y > gridRect.bottom + 48)) {
+    // A tray widget joins the grid once the pointer comes near it, from
+    // below or, where the tray's beside it (#828), from the side.
+    const near = pointer.y <= gridRect.bottom + 48 && pointer.x >= gridRect.left - 48 && pointer.x <= gridRect.right + 48;
+    if (d.from === null && d.to === null && (overTray || !near)) {
       return { ...d, overTray };
     }
     const cells = Array.from(grid.querySelectorAll<HTMLElement>(`:scope > [${cellAttr}]`));
@@ -176,10 +182,10 @@ export function usePointerReorder({
       }),
       placeholder: placeholder ? toRect(placeholder.getBoundingClientRect()) : null,
       current: d.to ?? others.length,
-      sideBySide: window.matchMedia("(min-width: 1024px)").matches,
+      sideBySide: !oneColumn && window.matchMedia("(min-width: 1024px)").matches,
     });
     return { ...d, overTray, to: overTray && d.from === null ? d.to : to };
-  }, [gridRef, trayRef, cellAttr]);
+  }, [gridRef, trayRef, cellAttr, oneColumn]);
 
   // Start tracking a press on a card (from = its visible index) or a tray
   // chip (from = null). Becomes a drag past the slop, or after a long press

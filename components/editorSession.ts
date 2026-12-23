@@ -5,7 +5,7 @@
 // board's editor next opens on the very layout it was left with; after a
 // change made anywhere else, it's let go.
 import { toSections } from "@/lib/layout";
-import type { EditableLayout } from "./useLayoutEditor";
+import type { Device, EditableLayout } from "./useLayoutEditor";
 
 export type EditorSession = {
   // What Revert goes back to.
@@ -14,14 +14,16 @@ export type EditorSession = {
   redo: EditableLayout[];
   selected: string | null;
   scroll: number;
+  // Which screen was being arranged (#828).
+  device?: Device;
 };
 
 const KEY = "ctrlcenter:editor-session";
 
 // A layout as text, whichever order its values are listed in: the page
 // builds a row's from what's stored, the editor in the order they were set.
-function sameAs({ sections, scale, gap, topGap }: EditableLayout): string {
-  return JSON.stringify([toSections(sections), scale, gap, topGap], (_key, value: unknown) =>
+function sameAs({ sections, phone, scale, gap, topGap }: EditableLayout): string {
+  return JSON.stringify([toSections(sections), phone ?? null, scale, gap, topGap], (_key, value: unknown) =>
     value !== null && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
       : value

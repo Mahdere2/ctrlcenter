@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MAX_BOARDS, MAX_BOARD_NAME, MEMBERS, boardName, capReached, monitoredApps, newBoardId, type KioskView, type WidgetInstance } from "@/lib/schema";
 import { ambientPlan } from "@/lib/ambient";
 import { BOARD_TEMPLATES, nameForTemplate, templateOf, type BoardTemplateId } from "@/lib/board-templates";
-import { defaultSpanFor, type LayoutWidget, type WidgetType } from "@/lib/layout";
+import { defaultSpanFor, withoutWidgets, type LayoutWidget, type WidgetType } from "@/lib/layout";
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
 import { isMediaCard, mediaCardAudiences } from "@/lib/media-access";
 import { instanceLabels } from "@/lib/widgets/labels";
@@ -176,7 +176,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
     editor.dropIfOpen(id);
     adoptWidgets((list) => list.filter((w) => w.id !== id));
     // The server took it off every board with it.
-    adoptBoards((list) => list.map((b) => ({ ...b, layout: { ...b.layout, sections: b.layout.sections.filter((r) => r.widget !== id) } })));
+    adoptBoards((list) => list.map((b) => ({ ...b, layout: withoutWidgets(b.layout, new Set([id])) })));
     toast(`Removed ${label}`);
   }
 
@@ -238,7 +238,8 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
       widgetLabels[w.id] ?? typeLabel(w.type),
       shownElsewhere(w.id, boards, board.id),
       visibilityOf(instance, mediaCards),
-      weatherAhead(instance) ?? statusShows(instance, groupsState.groups)
+      weatherAhead(instance) ?? statusShows(instance, groupsState.groups),
+      board.layout.phone?.some((r) => r.widget === w.id && r.hidden)
     );
   };
   // What the board's ambient view makes of each widget it shows (#847), for
@@ -748,6 +749,9 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
               </button>
             ))}
           </div>
+        )}
+        {(board.layout.phone?.length ?? 0) > 0 && shown.length > 0 && (
+          <p className="text-xs text-ink-60">Phones and most upright tablets have their own order: press Arrange on the board, then Phone.</p>
         )}
       </section>
 

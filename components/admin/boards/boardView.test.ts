@@ -85,6 +85,8 @@ describe("the words for a row", () => {
   it("says how a shown widget sits, and where else it is", () => {
     expect(rowLine(row("greeting"), "Greeting")).toBe("Two thirds width");
     expect(rowLine(row("apps"), "Applications", shownElsewhere("apps", [home, media], "home"))).toBe("Full width · also on Media");
+    // Left out on phones alone (#828).
+    expect(rowLine(row("greeting"), "Greeting", [], undefined, null, true)).toBe("Two thirds width · not on phones");
   });
 
   // #1165's try-out: "Plex 2" and "Plex 3" read the same until opened.

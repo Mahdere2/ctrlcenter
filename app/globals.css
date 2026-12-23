@@ -858,6 +858,12 @@ body {
     margin-top: calc(0.75rem - var(--cell-bleed, 0px));
   }
 }
+/* And in the layout editor's picture of a phone (#828), each in its frame. */
+[data-phone-view]
+  > div:has(> [inert] > section > [data-phone-fold="closed"])
+  + div:has(> [inert] > section > [data-phone-fold="closed"]) {
+  margin-top: calc(0.75rem - var(--cell-bleed, 0px));
+}
 
 /* Native <select> dropdown lists are OS-rendered and otherwise inherit the
    control's translucent fill + near-white ink, which reads as light-on-light.
@@ -1995,6 +2001,51 @@ html[data-kiosk] .skip-link:focus {
    one on its side, where the week runs across as seven columns, and
    `wall-tall:` one upright, where it runs down as seven rows. */
 @custom-variant wall (@media (min-width: 768px) and (min-height: 480px));
+/* What a card on a board looks like on a phone, and past one: Tailwind's
+   max-md and md (max-sm, sm and lg), and true as well of the layout editor's
+   picture of a phone (data-phone-view, #828), whatever the screen it's on.
+   Every card that can sit on a board uses these in place of Tailwind's. */
+@custom-variant on-phone {
+  @media (width < 48rem) {
+    @slot;
+  }
+  @media (width >= 48rem) {
+    &:where([data-phone-view] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant on-small {
+  @media (width < 40rem) {
+    @slot;
+  }
+  @media (width >= 40rem) {
+    &:where([data-phone-view] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant off-small {
+  @media (width >= 40rem) {
+    &:where(:not([data-phone-view] *)) {
+      @slot;
+    }
+  }
+}
+@custom-variant off-phone {
+  @media (width >= 48rem) {
+    &:where(:not([data-phone-view] *)) {
+      @slot;
+    }
+  }
+}
+@custom-variant off-tablet {
+  @media (width >= 64rem) {
+    &:where(:not([data-phone-view] *)) {
+      @slot;
+    }
+  }
+}
 @custom-variant wall-wide (@media (min-width: 768px) and (min-height: 480px) and (min-aspect-ratio: 5/4));
 @custom-variant wall-tall (@media (min-width: 768px) and (min-height: 480px) and (max-aspect-ratio: 1249/1000));
 

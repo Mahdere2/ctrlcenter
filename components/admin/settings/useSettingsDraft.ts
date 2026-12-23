@@ -20,6 +20,7 @@ import { settingsPatch } from "../settingsPatch";
 import { deleteBoardAndCards, saveBoards, saveIntegrations, saveSettingsPatch } from "../settingsApi";
 import { alsoTheirCards, onlyOn } from "../boards/boardView";
 import { diffList } from "@/lib/list-patch";
+import { withoutWidgets } from "@/lib/layout";
 import { remapWidgetGroups } from "@/lib/groups";
 import type { GroupMerges } from "../useGroups";
 import type { ServiceId } from "@/lib/services/ids";
@@ -315,7 +316,7 @@ export function useSettingsDraft(
       const gone = new Set(await deleteBoardAndCards(id));
       setWidgets((ws) => ws.filter((w) => !gone.has(w.id)));
       adoptBoards((list) =>
-        list.filter((b) => b.id !== id).map((b) => ({ ...b, layout: { ...b.layout, sections: b.layout.sections.filter((r) => !gone.has(r.widget)) } }))
+        list.filter((b) => b.id !== id).map((b) => ({ ...b, layout: withoutWidgets(b.layout, gone) }))
       );
       return [...gone];
     }

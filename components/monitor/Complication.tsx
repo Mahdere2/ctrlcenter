@@ -83,7 +83,7 @@ export default function Complication({
     ? "w-full"
     : dim
       ? "grow-0 basis-60"
-      : "grow basis-full sm:basis-[calc(50%-0.375rem)] lg:basis-[calc(33.333%-0.5rem)]";
+      : "grow basis-full off-small:basis-[calc(50%-0.375rem)] off-tablet:basis-[calc(33.333%-0.5rem)]";
   // Bare, it fills the card's height, so the card's Open and Configure sit
   // at its foot and line up across a row whatever the cards beside it hold
   // (#878).
@@ -138,7 +138,7 @@ export default function Complication({
             // status page's address, …/st…" ended there, with the rest only
             // in a tooltip).
             className={`${
-              state === "unreachable" ? "[overflow-wrap:anywhere]" : "max-sm:line-clamp-2 max-sm:[overflow-wrap:anywhere] sm:truncate"
+              state === "unreachable" ? "[overflow-wrap:anywhere]" : "on-small:line-clamp-2 on-small:[overflow-wrap:anywhere] off-small:truncate"
             } ${i === 0 ? "text-sm font-semibold text-ink-90" : "text-xs text-ink-45"}`}
             title={text}
           >

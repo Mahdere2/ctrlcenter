@@ -164,6 +164,9 @@ boards:
       sections:
         - { widget: todo, span: 12, height: 320 }
         - { widget: apps, span: 24, cards: 3 }
+      phone:
+        - { widget: apps }
+        - { widget: todo, hidden: true }
 ```
 
 Cards fill each row from left to right. A row is 24 columns wide.
@@ -171,6 +174,8 @@ Cards fill each row from left to right. A row is 24 columns wide.
 | On a board | What it does |
 | --- | --- |
 | `theme` | A theme from the gallery, just for this board |
+| `layout.sections` | Its cards, in order |
+| `layout.phone` | Optional: the order on a screen under 1024 pixels wide, where cards are in one column. Each row is a card's `widget`, with `hidden: true` to leave it out there. Cards it doesn't list come after. Without it, a phone follows `sections`. A kiosk always does |
 | `kiosk` | `ambient` makes it a screen to read from across a room when opened [as a kiosk](/guide/boards/#a-board-as-a-kiosk): a large clock, the week as seven days, and the rest of the board in panels that take turns |
 
 | On a card | What it does |

@@ -21,3 +21,19 @@ export function stepTogether<T>(list: readonly T[], isMember: (item: T) => boole
   const at = Math.min(rest.length, Math.max(0, before + dir));
   return [...rest.slice(0, at), ...members, ...rest.slice(at)];
 }
+
+// A whole list after the moved ones took new places among those on show:
+// each goes right before the shown one now after it, or after the last. The
+// rest stay where they are, so a hidden one comes back where it was left.
+export function placeAmong<T>(all: readonly T[], shown: readonly T[], isMoved: (item: T) => boolean): T[] {
+  const moved = shown.filter(isMoved);
+  const still = shown.filter((x) => !isMoved(x));
+  const out = all.filter((x) => !moved.includes(x));
+  for (let i = shown.length - 1; i >= 0; i--) {
+    if (!isMoved(shown[i])) continue;
+    const next = shown[i + 1];
+    const last = still.at(-1);
+    out.splice(next !== undefined ? out.indexOf(next) : last !== undefined ? out.indexOf(last) + 1 : out.length, 0, shown[i]);
+  }
+  return out;
+}

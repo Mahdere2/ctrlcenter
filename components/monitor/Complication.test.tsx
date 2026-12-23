@@ -174,6 +174,6 @@ describe("Complication", () => {
 
   it("still keeps a live tile's lines to their room", () => {
     render(<Complication label="Sonarr" state="live" center="14" caption="this week" lines={["Severance"]} />);
-    expect(screen.getByText("Severance").className).toMatch(/\bsm:truncate\b/);
+    expect(screen.getByText("Severance").className).toMatch(/\boff-small:truncate\b/);
   });
 });
