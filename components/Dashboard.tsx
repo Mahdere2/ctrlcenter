@@ -20,6 +20,7 @@ import {
   type PhoneRow,
   type WidgetType,
 } from "@/lib/layout";
+import { bringIntoSight } from "./inSight";
 import { useIsLarge } from "./useIsLarge";
 import { ChipGroup } from "./ChipGroup";
 import { useEditMode } from "./EditMode";
@@ -706,13 +707,19 @@ export default function Dashboard({
     if (target) {
       const folded = target.closest("details");
       if (folded) folded.open = true;
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      target.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+      bringIntoSight(target, true);
       target.focus({ preventScroll: true });
     }
     const timer = window.setTimeout(() => setLanded(null), 1600);
     return () => window.clearTimeout(timer);
   }, [landed]);
+  // A card picked low on a phone's screen would be behind its own controls,
+  // which dock there (#1312).
+  useEffect(() => {
+    if (!editing || isLarge || !selectedId) return;
+    const card = gridRef.current?.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(selectedId)}"]`);
+    if (card) bringIntoSight(card, true);
+  }, [editing, isLarge, selectedId]);
   // A copy just made (#830) lands as a shown one does.
   const copyDrawn = copied !== null && data.instances[copied] !== undefined;
   useEffect(() => {

@@ -41,6 +41,7 @@ here.
 
 ### Fixed
 
+- **Arranging a board on a phone, the card you pick stays in sight** (#1312): its controls opened over it when it was low on the screen.
 - **The calendar fits a phone and a small tablet**: a long place name no longer widens its top cards past the screen, and in the month a word isn't broken a letter short of its end and the forecast stays inside its day (#1301).
 - **Edit is there whatever the site's look** (#1285): with a look the admin made themselves, My account's Look tab had no Edit button until you picked another theme.
 - **Escape closes only "Confirm it's you"** and leaves your password form open with its fields intact (#865). Thanks, @kekubhai.

@@ -3257,6 +3257,21 @@ async function phoneLayout(ctx) {
     if (off.length) throw new Error(`a phone's cards aren't as the editor drew them: ${got} for ${drawn}`);
     const spill = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (spill > 0) throw new Error(`the phone's page scrolls ${spill}px sideways`);
+    // The editor on a phone opens on its own view, and a card picked at the
+    // foot of the screen comes above the controls that open there (#1312).
+    await p.goto(`${base}/?edit=1`);
+    await p.locator('[data-editor-device] [aria-pressed="true"]', { hasText: "Phone" }).waitFor({ timeout: 10_000 });
+    const low = p.locator("[data-phone-view] > [data-widget-id]").nth(2);
+    const bar = p.locator("[data-editor-bar]");
+    const top = async (l) => (await l.boundingBox()).y;
+    await p.evaluate((dy) => window.scrollBy(0, dy), (await top(low)) - (await top(bar)) + 60);
+    await p.waitForTimeout(200);
+    await low.tap({ position: { x: 20, y: 20 } });
+    await p.waitForTimeout(900);
+    const { y, height } = await low.boundingBox();
+    const foot = await top(bar);
+    // All of it, or from its top where it's taller than the room there is.
+    if (y + height > foot && y > 110) throw new Error(`a card picked low on a phone is behind its controls: ${Math.round(y)} to ${Math.round(y + height)}px, over ${Math.round(foot)}`);
     await wide.reload();
     await wide.waitForTimeout(500);
     const after = await boxes(wide);

@@ -755,6 +755,9 @@ describe("a phone's own arrangement (#828)", () => {
       render(ui(undefined, { editing: true }));
       fireEvent.click(screen.getByRole("button", { name: "Phone" }));
       fireEvent.click(screen.getByRole("group", { name: "Card a" }));
+      // Picked, it's brought above its controls (#1312).
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      scrolled.mockClear();
       fireEvent.click(screen.getByRole("button", { name: "Hide on phones" }));
       act(() => vi.advanceTimersByTime(50));
       expect(scrolled).not.toHaveBeenCalled();
