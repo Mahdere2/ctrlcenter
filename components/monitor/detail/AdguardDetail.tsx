@@ -85,7 +85,7 @@ function TrendChart({
             </span>
           )}
         </span>
-        <span className="tabular-nums">
+        <span className="even-figures">
           peak {formatCount(peak)}
           {windowLabel && <> · {windowLabel}</>}
         </span>

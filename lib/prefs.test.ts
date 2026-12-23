@@ -165,12 +165,25 @@ describe("siteThemeFromCustomTheme", () => {
     // field this mapping omits silently resets for every visitor. If this
     // fails after adding a theme field, extend siteThemeFromCustomTheme (or
     // add the field to the deliberate omissions here).
-    const omittedOnPurpose = ["preset", "presetLight"];
+    // `ownType` isn't the look's: it's the site's own fonts and type
+    // settings, kept beside the look's where they differ (below).
+    const omittedOnPurpose = ["preset", "presetLight", "ownType"];
     const mapped = Object.keys(siteThemeFromCustomTheme(saved, "dark")).sort();
     const schemaKeys = Object.keys(themeInputSchema.shape)
       .filter((k) => !omittedOnPurpose.includes(k))
       .sort();
     expect(mapped).toEqual(schemaKeys);
+  });
+
+  // #1289: the look names no theme, so nothing but a record could say its
+  // fonts weren't the site's own once another default theme was chosen.
+  it("keeps the site's own fonts and type settings beside the look's, where they differ", () => {
+    const own = { font: "inter" as const, headingFont: "lora" as const, typography: { textSize: "small" as const } };
+    const set = themeInputSchema.parse(siteThemeFromCustomTheme({ ...saved, font: "orbitron", fontLight: "orbitron" }, "system", own));
+    expect(set).toMatchObject({ font: "orbitron", ownType: own });
+    // A look in the site's own type has nothing to keep, and neither has one set without knowing them.
+    expect("ownType" in siteThemeFromCustomTheme(saved, "system", { font: "jakarta" })).toBe(false);
+    expect("ownType" in siteThemeFromCustomTheme({ ...saved, font: "orbitron" }, "system")).toBe(false);
   });
 });
 
@@ -308,6 +321,99 @@ describe("sanitizeCustomTheme typography (#330)", () => {
     const site = themeInputSchema.parse(siteThemeFromCustomTheme(t, "dark"));
     expect(site.headingFont).toBe("playfair");
     expect(site.density).toBe("compact");
+  });
+});
+
+describe("a saved theme's type settings (#824)", () => {
+  const light = { ...valid, background: "#eceef3", foreground: "#181b24" };
+
+  it("keeps each mode's, without what's standard or unknown", () => {
+    const t = sanitizeCustomTheme({
+      name: "Set",
+      dark: valid,
+      light,
+      typography: { textSize: "large", headingWeight: "standard", numberFont: "jetbrains", headingCase: "title" },
+      typographyLight: { textSize: "standard" },
+    })!;
+    expect(t.typography).toEqual({ textSize: "large", numberFont: "jetbrains" });
+    expect(t.typographyLight).toBeUndefined();
+  });
+
+  it("reads a theme from before them as it always was: none, in either mode", () => {
+    const t = sanitizeCustomTheme({ name: "Old", dark: valid, light, font: "inter", headingFont: "lora" })!;
+    expect("typography" in t).toBe(false);
+    expect("typographyLight" in t).toBe(false);
+    const site = siteThemeFromCustomTheme(t, "dark");
+    expect(site.typography).toBeUndefined();
+    expect(site.typographyLight).toBeUndefined();
+    const pack = packFromCustomTheme(t);
+    expect("typography" in pack).toBe(false);
+    expect("typographyLight" in pack).toBe(false);
+  });
+
+  it("round-trips through a theme code", () => {
+    const t = sanitizeCustomTheme({ name: "Set", dark: valid, light, typography: { headingCase: "smallcaps" }, typographyLight: { textSize: "small" } })!;
+    const back = decodeThemeCode(encodeThemeCode(t))!;
+    expect(back.typography).toEqual({ headingCase: "smallcaps" });
+    expect(back.typographyLight).toEqual({ textSize: "small" });
+  });
+
+  it("promotes them to the site theme, light's own only where it differs", () => {
+    const same = sanitizeCustomTheme({ name: "Same", dark: valid, light, typography: { textSize: "large" }, typographyLight: { textSize: "large" } })!;
+    const site = themeInputSchema.parse(siteThemeFromCustomTheme(same, "dark"));
+    expect(site.typography).toEqual({ textSize: "large" });
+    expect(site.typographyLight).toBeUndefined();
+    const own = sanitizeCustomTheme({ name: "Own", dark: valid, light, typography: { textSize: "large" }, typographyLight: { headingWeight: "bold" } })!;
+    expect(themeInputSchema.parse(siteThemeFromCustomTheme(own, "dark")).typographyLight).toEqual({ headingWeight: "bold" });
+    // A light mode with no heading font under a dark one with one keeps
+    // its text's font for them (#1265).
+    const heading = sanitizeCustomTheme({ name: "Heading", dark: valid, light, font: "inter", fontLight: "lora", headingFont: "playfair" })!;
+    expect(themeInputSchema.parse(siteThemeFromCustomTheme(heading, "dark"))).toMatchObject({ headingFont: "playfair", headingFontLight: "lora" });
+    expect(siteThemeFromCustomTheme(same, "dark").headingFontLight).toBeUndefined();
+    // Light standard under a dark that isn't: said, or light would follow dark.
+    const plain = sanitizeCustomTheme({ name: "Plain light", dark: valid, light, typography: { textSize: "large" } })!;
+    expect(themeInputSchema.parse(siteThemeFromCustomTheme(plain, "dark")).typographyLight).toEqual({});
+  });
+
+  it("goes to the site's themes with them, and with light mode's fonts (#1265)", () => {
+    const t = sanitizeCustomTheme({
+      name: "Shore",
+      dark: valid,
+      light,
+      font: "inter",
+      fontLight: "lora",
+      headingFont: "playfair",
+      headingFontLight: "outfit",
+      typography: { numberFont: "jetbrains" },
+    })!;
+    const pack = packFromCustomTheme(t);
+    expect(pack).toMatchObject({ font: "inter", fontLight: "lora", headingFont: "playfair", headingFontLight: "outfit", typography: { numberFont: "jetbrains" }, typographyLight: {} });
+    expect(themeEntrySchema.safeParse({ key: "custom-1", ...pack }).success).toBe(true);
+    // The same fonts in both modes need no light ones of their own.
+    const one = packFromCustomTheme(sanitizeCustomTheme({ name: "One", dark: valid, light, font: "inter", fontLight: "inter", headingFont: "lora", headingFontLight: "lora" })!);
+    expect(one.fontLight).toBeUndefined();
+    expect(one.headingFontLight).toBeUndefined();
+    // A light mode in the default font under a dark one that isn't keeps it.
+    const def = packFromCustomTheme(sanitizeCustomTheme({ name: "Default light", dark: valid, light, font: "inter", fontLight: "jakarta" })!);
+    expect(def).toMatchObject({ font: "inter", fontLight: "jakarta" });
+    // And a light heading in the text's font, under a dark heading font, says so.
+    const body = packFromCustomTheme(sanitizeCustomTheme({ name: "Body light", dark: valid, light, font: "inter", fontLight: "inter", headingFont: "lora" })!);
+    expect(body).toMatchObject({ headingFont: "lora", headingFontLight: "inter" });
+  });
+
+  // The review of #824: a dark look that's standard, beside a light one
+  // that isn't, went to the site's themes with no dark settings at all, so
+  // on a site set to Large it came out Large.
+  it("says a dark look is standard when its light look isn't, as a site theme", () => {
+    const t = sanitizeCustomTheme({ name: "Light only", dark: valid, light, typographyLight: { headingCase: "smallcaps" } })!;
+    const pack = packFromCustomTheme(t);
+    expect(pack.typography).toEqual({});
+    expect(pack.typographyLight).toEqual({ headingCase: "smallcaps" });
+    expect(themeEntrySchema.parse({ key: "custom-1", ...pack })).toMatchObject({ typography: {}, typographyLight: { headingCase: "smallcaps" } });
+    // Standard in both modes, it carries none, and the site's stand.
+    const none = packFromCustomTheme(sanitizeCustomTheme({ name: "None", dark: valid, light })!);
+    expect("typography" in none).toBe(false);
+    expect("typographyLight" in none).toBe(false);
   });
 });
 

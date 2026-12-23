@@ -162,15 +162,24 @@ export const HEADING_FACE = { fontFamily: "var(--font-heading), system-ui, sans-
 
 // What's worth knowing of a font set as the text, that its tile can't say: a
 // face made for headings, and figures that move as they change. The theme
-// builder and the admin's font fields both say it (#823).
-export function asTextNote(id: FontId): string | null {
+// builder and the admin's font fields both say it (#823). The figures are
+// the text's only while the numbers have no font of their own (#824).
+const FIGURES = "figures aren't all one width, so a clock shifts sideways as it ticks";
+export function asTextNote(id: FontId, numberFont?: FontId | null): string | null {
   const f = fontById(id);
-  const figures = "figures aren't all one width, so a clock shifts sideways as it ticks";
+  const uneven = !f.tabular && !numberFont;
   if (f.group === "display") {
     const why = f.capsOnly ? "it has capitals only" : f.oneWeight ? "it has one weight, so bold text looks like the rest" : "small text in it is hard to read";
-    return `${f.name} is made for headings: ${why}.${f.tabular ? "" : ` Its ${figures}.`}`;
+    return `${f.name} is made for headings: ${why}.${uneven ? ` Its ${FIGURES}.` : ""}`;
   }
-  return f.tabular ? null : `${f.name}'s ${figures}.`;
+  return uneven ? `${f.name}'s ${FIGURES}.` : null;
+}
+
+// And of one set for the numbers: the same of its figures, which are what
+// a font for the numbers is chosen for.
+export function asNumbersNote(id: FontId): string | null {
+  const f = fontById(id);
+  return f.tabular ? null : `${f.name}'s ${FIGURES}.`;
 }
 
 // Whether a search finds a font: by its name, its kind ("mono", "sans

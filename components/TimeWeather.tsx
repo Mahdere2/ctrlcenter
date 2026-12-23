@@ -86,7 +86,7 @@ export default function TimeWeather({
               {weatherCodeToIcon(weather.code, weather.isDay)}
             </span>
             <div>
-              <p className="text-base leading-tight font-semibold @min-[19rem]:text-lg @min-[20rem]:text-xl @min-[22rem]:text-2xl">
+              <p className="numbers text-base leading-tight font-semibold @min-[19rem]:text-lg @min-[20rem]:text-xl @min-[22rem]:text-2xl">
                 {Math.round(weather.temperature)}
                 {unitSymbol(units)}
               </p>
@@ -141,15 +141,23 @@ export default function TimeWeather({
   // a 13-inch laptop at 250% scaling), and a step roomier again from 24rem.
   // A half never shrinks below its content, so should the widest content
   // (100°F, 100% humidity, 12:55:13 PM) or a wider font outgrow it, the
-  // divider gives way off center rather than clip. The place sits 11px under
+  // divider gives way off center rather than clip. The gap is only the least
+  // room each side of the divider (the halves hug the card's edges), and
+  // from 22rem to 26rem it's 6px: at 16 and 20px, full-size figures in a
+  // monospaced font ran up to 14px past a 354px card, a 402px phone's, and
+  // the default font's widest ate 7px of its padding (#824's review). The
+  // place sits 11px under
   // the card's edge and 13px over the figures, nearer them than the edge so
   // it reads as theirs. Stacked, on a card under 16rem, everything sits at the
   // right edge, the status line below too (StatusSummary), at the 16rem
   // sizes: the smallest the figures get is where they start, and each step
-  // grows them. When weather is on, the row links to the full forecast.
-  const row = `flex flex-col items-end gap-3 px-4 ${place ? "pt-[11px] pb-4" : "py-4"} @min-[16rem]:grid @min-[16rem]:items-center @min-[16rem]:gap-x-2 ${
+  // grows them. Those steps are what fits, so large text holds under 28rem
+  // (`type-fit`, #824), every phone's card, and grows the figures from
+  // there, where they have the room at 1.15. When
+  // weather is on, the row links to the full forecast.
+  const row = `type-fit flex flex-col items-end gap-3 px-4 ${place ? "pt-[11px] pb-4" : "py-4"} @min-[16rem]:grid @min-[16rem]:items-center @min-[16rem]:gap-x-2 ${
     place ? "@min-[16rem]:gap-y-[13px]" : ""
-  } @min-[16rem]:px-3 @min-[19rem]:gap-x-2.5 @min-[19rem]:px-4 @min-[20rem]:gap-x-3 @min-[22rem]:gap-x-4 @min-[22rem]:px-5 @sm:gap-x-5 @sm:px-6 ${
+  } @min-[16rem]:px-3 @min-[19rem]:gap-x-2.5 @min-[19rem]:px-4 @min-[20rem]:gap-x-3 @min-[22rem]:gap-x-1.5 @min-[22rem]:px-5 @sm:px-6 @min-[26rem]:gap-x-5 ${
     paired ? "@min-[16rem]:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]" : "@min-[16rem]:justify-items-center"
   }${centered ? " @min-[36rem]:px-[calc(50%-16.5rem)]" : ""}`;
   return weatherEnabled ? (

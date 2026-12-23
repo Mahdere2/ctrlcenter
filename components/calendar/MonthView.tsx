@@ -78,7 +78,7 @@ export default function MonthView({
         tabIndex={-1}
         onClick={() => open(e)}
         title={[e.title, e.detail].filter(Boolean).join(", ")}
-        className="flex w-full min-w-0 items-start gap-1.5 rounded px-1.5 py-0.5 text-left text-xs leading-tight text-ink-80 transition-colors hover:bg-fg/10"
+        className="flex w-full min-w-0 items-start gap-1.5 rounded px-1.5 py-0.5 text-left text-xs leading-tight text-ink-80 transition-colors hover:bg-fg/10 @max-[5.5rem]:gap-1 @max-[5.5rem]:px-0"
       >
         {/* Two lines before a title is cut: a tablet's cells are a few
             words wide (#1150). A word is broken only when it can't fit a
@@ -91,7 +91,7 @@ export default function MonthView({
   );
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <div ref={grid} className="glass-card p-2 sm:p-4 xl:self-start">
         <div role="group" aria-label={formatDay(month, { month: "long", year: "numeric" })} {...rove.props} onKeyDown={onKeyDown} className="grid grid-cols-7 sm:gap-1">
           {rove.hint}
@@ -109,11 +109,11 @@ export default function MonthView({
             return (
               <div
                 key={day}
-                className={`relative flex min-w-0 flex-col gap-1 rounded-lg max-sm:aspect-square sm:min-h-[6.5rem] sm:border sm:p-1.5 ${
+                className={`relative flex min-w-0 flex-col gap-1 rounded-lg max-sm:aspect-square sm:@container sm:min-h-[6.5rem] sm:border sm:p-1.5 ${
                   within ? "sm:border-fg/5 sm:bg-fg/[0.03]" : "sm:border-transparent"
                 } ${isSelected ? "sm:border-fg/30 sm:bg-fg/[0.07]" : ""}`}
               >
-                <div className="flex items-center justify-between gap-1 max-sm:h-full">
+                <div className="flex items-center justify-between gap-1 max-sm:h-full type-cell">
                   <button
                     type="button"
                     data-rove-item
@@ -148,8 +148,11 @@ export default function MonthView({
                       {entries.slice(0, CELL_LISTED).map((e) => <SourceDot key={e.id} source={sources.get(e.source)} className="h-1.5 w-1.5" />)}
                     </span>
                   </button>
+                  {/* A small tablet's cell has no room for both: the forecast
+                      stays, and the moon's phase is in the day in full. The
+                      smallest, a phone's on its side, keep its degrees. */}
                   {within && (
-                    <span className="hidden items-center gap-1.5 text-[0.7rem] sm:flex">
+                    <span className="hidden items-center gap-1.5 text-[0.7rem] sm:flex @max-[5.5rem]:[&>:not(:last-child)]:hidden @max-[4rem]:[&_.wx-icon]:hidden">
                       <MoonMark day={day} size={13} />
                       <DayForecast day={day} />
                     </span>
@@ -158,11 +161,11 @@ export default function MonthView({
                 {/* The days either side of the month have theirs too: New
                     Year's Day isn't blank at December's end (#1150). */}
                 {entries.length > 0 && (
-                  <ul className="hidden min-w-0 flex-col gap-0.5 sm:flex" suppressHydrationWarning>
+                  <ul className="hidden min-w-0 flex-col gap-0.5 sm:flex type-cell" suppressHydrationWarning>
                     {entries.slice(0, CELL_LISTED).map(chip)}
                     {/* Past the last month there is, a day can't be opened. */}
                     {entries.length > CELL_LISTED && !within && !canTurn(day) && (
-                      <li className="px-1.5 py-0.5 text-xs text-ink-60">+{entries.length - CELL_LISTED} more</li>
+                      <li className="px-1.5 py-0.5 text-xs text-ink-60 @max-[5.5rem]:px-0">+{entries.length - CELL_LISTED} more</li>
                     )}
                     {entries.length > CELL_LISTED && (within || canTurn(day)) && (
                       <li>
@@ -175,7 +178,7 @@ export default function MonthView({
                             flushSync(() => onPick(day));
                             panel.current?.querySelector<HTMLElement>("[data-day-heading]")?.focus();
                           }}
-                          className="rounded px-1.5 py-0.5 text-xs text-ink-60 hover:bg-fg/10 hover:text-ink-90"
+                          className="rounded px-1.5 py-0.5 text-xs text-ink-60 hover:bg-fg/10 hover:text-ink-90 @max-[5.5rem]:px-0"
                         >
                           +{entries.length - CELL_LISTED} more
                         </button>

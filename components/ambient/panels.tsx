@@ -155,7 +155,7 @@ export function SkyPanel({ id, label, title, parts, sky, now, timezone, timeForm
         <li key={`${h.date}-${h.name}`} className={item} data-starts={above && i === 0 ? "" : undefined}>
           <p className={name}>{h.name}</p>
           <p className={detail}>
-            <span className="font-semibold text-ink-90 tabular-nums">{inDays(h.days)}</span> · {h.when}
+            <span className="font-semibold text-ink-90 even-figures">{inDays(h.days)}</span> · {h.when}
           </p>
         </li>
       ))}
@@ -200,7 +200,7 @@ export function ComingUpPanel({
             {c.detail && <span className="text-ink-60">, {c.detail}</span>}
           </p>
           <p className={`mt-[0.1em] ${under}`}>
-            <span className="font-semibold text-ink-90 tabular-nums">{inDays(c.days)}</span> · {c.date}
+            <span className="font-semibold text-ink-90 even-figures">{inDays(c.days)}</span> · {c.date}
           </p>
         </li>
       ))}
@@ -268,7 +268,7 @@ function noteRows(blocks: MarkdownBlock[], titled: boolean) {
       case "list":
         return block.items.map((tokens, i) => (
           <p key={`${b}-${i}`} className={`${row} mb-[0.45em] flex gap-[0.6em]`}>
-            <span aria-hidden={!block.ordered} className="shrink-0 text-ink-60 tabular-nums">
+            <span aria-hidden={!block.ordered} className="shrink-0 text-ink-60 even-figures">
               {block.ordered ? `${i + 1}.` : "•"}
             </span>
             <span className="min-w-0">

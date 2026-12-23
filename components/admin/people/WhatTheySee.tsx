@@ -132,7 +132,7 @@ function ByGroup({ title, share }: { title: string; share: Share }) {
           {theirs.map((g) => (
             <li key={g.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
               <span className="truncate text-ink-90">{g.name}</span>
-              <span className="text-right text-ink-80 tabular-nums">{g.shown === g.total ? `all ${g.total}` : `${g.shown} of ${g.total}`}</span>
+              <span className="text-right text-ink-80 even-figures">{g.shown === g.total ? `all ${g.total}` : `${g.shown} of ${g.total}`}</span>
               {/* What they don't get, by name (#786's try-out), and who
                   it's for instead (#958). */}
               {g.hidden.length > 0 && <span className="col-span-2 text-xs text-ink-50">Not {hiddenLine(g.hidden)}</span>}

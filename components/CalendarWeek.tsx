@@ -42,7 +42,7 @@ export default function CalendarWeek({ entries, sources, now, quiet = true }: { 
             <span className={`text-sm font-semibold ${i === 0 ? "text-ink-90" : "text-ink-70"}`} suppressHydrationWarning>
               {i === 0 ? "Today" : formatDay(day, { weekday: "short" })}
             </span>
-            <span className="text-xs text-ink-55 tabular-nums" suppressHydrationWarning>
+            <span className="text-xs text-ink-55 even-figures" suppressHydrationWarning>
               {formatDay(day, { month: "short", day: "numeric" })}
             </span>
           </p>

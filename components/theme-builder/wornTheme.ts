@@ -1,13 +1,17 @@
 import {
   colorSetsEqual,
   packDesign,
+  packFont,
+  packHeadingFont,
   packScene,
+  packTypography,
   sceneFxEqual,
   semanticEqual,
   tunesEqual,
   wallpaperEqual,
   type ThemePack,
 } from "@/lib/theme";
+import { typographyEqual } from "@/lib/typography";
 import { nameFromElsewhere, type CustomTheme } from "@/lib/prefs";
 import type { LookValue } from "../prefs/useLook";
 import type { Mode } from "../prefs/themeApply";
@@ -18,8 +22,9 @@ import type { Mode } from "../prefs/themeApply";
 // the name of the one it was made from (#823).
 
 // Whether a mode matches a site theme exactly: design, scene, colors, tune,
-// fonts, status colors and wallpaper (#328). What the theme leaves out is
-// the site's.
+// fonts, type settings, status colors and wallpaper (#328, #824), light
+// mode by the theme's own fonts and type where it has them (#1265). What
+// the theme leaves out is the site's own (#1289), as when it's put on.
 export function wearsPack(look: LookValue, p: ThemePack, mode: Mode): boolean {
   const dark = mode === "dark";
   return (
@@ -28,14 +33,16 @@ export function wearsPack(look: LookValue, p: ThemePack, mode: Mode): boolean {
     colorSetsEqual(look.colorsFor(mode), p[mode]) &&
     tunesEqual(look.tuneFor(mode), p.tune ?? null) &&
     sceneFxEqual(look.sceneFxFor(mode), null) &&
-    look.fontFor(mode) === (p.font ?? look.defaultFontFor(mode)) &&
-    look.headingFontFor(mode) === (p.headingFont ?? look.defaultHeadingFontFor(mode)) &&
+    look.fontFor(mode) === (packFont(p, dark) ?? look.ownFontFor(mode)) &&
+    look.headingFontFor(mode) === (packHeadingFont(p, dark) ?? look.ownHeadingFontFor(mode)) &&
+    typographyEqual(look.typographyFor(mode), packTypography(p, dark) ?? look.ownTypographyFor(mode)) &&
     semanticEqual(look.statusFor(mode), (dark ? p.status : p.statusLight ?? p.status) ?? null) &&
     wallpaperEqual(look.wallpaperFor(mode), (dark ? p.wallpaper : p.wallpaperLight ?? p.wallpaper) ?? null)
   );
 }
 
-// The same of a theme of your own, which has every part, the density too.
+// The same of a theme of your own, which has every part, the density and
+// the type settings too.
 export function wearsSaved(look: LookValue, t: CustomTheme, mode: Mode): boolean {
   const dark = mode === "dark";
   return (
@@ -47,6 +54,7 @@ export function wearsSaved(look: LookValue, t: CustomTheme, mode: Mode): boolean
     sceneFxEqual(look.sceneFxFor(mode), dark ? t.sceneFx : t.sceneFxLight) &&
     look.headingFontFor(mode) === ((dark ? t.headingFont : t.headingFontLight) ?? null) &&
     look.densityFor(mode) === ((dark ? t.density : t.densityLight) ?? "comfortable") &&
+    typographyEqual(look.typographyFor(mode), dark ? t.typography : t.typographyLight) &&
     semanticEqual(look.statusFor(mode), (dark ? t.status : t.statusLight) ?? null) &&
     wallpaperEqual(look.wallpaperFor(mode), (dark ? t.wallpaper : t.wallpaperLight) ?? null)
   );

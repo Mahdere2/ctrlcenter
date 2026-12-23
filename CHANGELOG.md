@@ -17,6 +17,7 @@ here.
 - **With the Media page on, its rows go on any board as cards** (#1202): Added lately, This week's episodes and Films coming. A wide card is a row of posters, a narrow one a list. Only those who may open the page see them, a kiosk while that's everyone.
 - **View a board as a visitor** (#1206): the layout editor's Board menu opens it as someone who isn't signed in gets it, read-only. Your favorites there are now marked as your own: others have theirs, or no row at all, and what's below moves.
 - **A card for the sun, the moon and the next holidays** (#1229): sunrise, sunset and the day's length, the moon's phase, and the next three public holidays of the country chosen on General. It needs no calendar, which suits a wall tablet.
+- **Text size, heading style and a font for numbers** (#824): a theme can set its text small or large, its headings' weight, spacing and case, and the clock and stats in their own font. A text size of your own, in My account, holds whatever the theme.
 - **Times can read 21:00 rather than 9:00 PM** (#1225): choose a 24-hour clock for the site on General, and anyone can choose their own in Preferences. Every page, a kiosk and what's sent follow it. The clock cards can leave the seconds out. Nothing changes until you do.
 - **Fifteen more color palettes** (#835): quiet ones for an office, such as Steel and Navy, earthy ones such as Olive and Rust, and two in high contrast, Ink and Beacon. The builder's Colors tab sorts all 36 by kind. Small text is stronger in any pure black-and-white look.
 - **Four still backgrounds** in the theme builder's Scene tab: Vellum, a sheet of paper lit from one corner; Wash, a soft wash of the accent; Graph paper; and Noise, a fine grain. Nothing in them moves, and each is quiet enough to read over (#836).
@@ -37,6 +38,7 @@ here.
 
 ### Fixed
 
+- **The calendar fits a phone and a small tablet**: a long place name no longer widens its top cards past the screen, and in the month a word isn't broken a letter short of its end and the forecast stays inside its day (#1301).
 - **Edit is there whatever the site's look** (#1285): with a look the admin made themselves, My account's Look tab had no Edit button until you picked another theme.
 - **A board left open keeps its cards current**: the weather, the calendar, a feed, the server's figures and API cards are drawn again every minute or so, not only when an integration tile is on it (#1203).
 - **Undoing a spacing or scale change in the board editor sticks**: undoing it, or Revert, used to come back after a reload (#1204).
@@ -60,6 +62,13 @@ here.
 - **A calendar event that ends at midnight says its day once** in its details: 9:00 PM – 12:00 AM, not both dates in full (#1225).
 - **The board editor's controls**: on a phone, a card's height buttons are whole and a tap on a short card's lower half selects it. Escape puts back a size you're dragging, a card's name no longer covers its link, and Auto keeps the keyboard's place (#1208, #1211, #1254).
 - **Fonts show where they're set**: a theme's preview uses its text font, a phone's app group titles the heading font, and Site look has light mode's heading font. My account names a look by its fonts too (#823).
+- **A 320px phone cuts less**: the status page's 90d, the calendar's day number and a day's moon and forecast stay inside their cards, in a wide font too, and Reading's date no longer runs into its story count (#1267).
+- **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
+- **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
+- **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.
+- **The default theme shows its name in Admin, Themes on a phone**: its "Site default" tag stood where the name should (#1268).
+- **The header card's clock stays inside it in a monospaced font**: on a phone about 402 to 416px wide it ran past the card's edge.
+- **Editing the default theme's light look leaves light mode alone when that's another theme's**: its status colors, wallpaper and fonts could be written over.
 - **Trying a default theme that brings its own fonts no longer loses the site's**, and a long count in the admin's menu no longer covers a page's name (#823).
 - **The board editor says which board a widget is on**: those on your other boards are folded away and named by board, and two tiles of one service say who each is for. An empty board no longer tells an admin its cards are for others (#1182).
 - **A site can have 100 widgets, up from 64**, and Add widget says the limit is for all its boards together. On Boards & widgets, the arrow keys move between the boards' tabs (#1174).

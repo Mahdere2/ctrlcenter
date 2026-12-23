@@ -77,7 +77,7 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
         {/* On a phone too, smaller and on one line (#819: "Photos" was
             left off a phone's tile, and Immich was found only by searching). */}
         {app.subtitle && (
-          <p className="truncate text-sm text-ink-55 max-md:text-xs">{app.subtitle}</p>
+          <p className="truncate text-sm text-ink-55 type-wrap max-md:text-xs">{app.subtitle}</p>
         )}
       </div>
       {/* Nothing to pin in a read-only View as (#786), but its room is kept,

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import type { ThemePack } from "@/lib/theme";
 import { TIME_FORMATS, TIME_FORMAT_NAMES } from "@/lib/datetime";
 import { DENSITIES, VISITOR_THEMING, packByRef, packKey, type Density } from "@/lib/theme";
@@ -8,35 +9,59 @@ import { Card, ControlRow, SelectField, TextField, controlClasses, fieldLabelCla
 import { ChipGroup } from "@/components/ChipGroup";
 import IconField from "../IconField";
 import { FontField } from "../FontField";
-import { fontVar, type FontId } from "@/lib/fonts";
+import { HEADING_FACE, fontVar } from "@/lib/fonts";
+import { typeScope } from "@/lib/theme-paint";
+import { typographyEqual, withTypography, type Typography } from "@/lib/typography";
+import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { WallpaperLibrary } from "./WallpaperLibrary";
 import type { SettingsDraft } from "./useSettingsDraft";
 
-// The site's fonts as they go together: the page around the fields keeps the
-// ones it was drawn with until it's loaded again. Two samples only where
-// light mode's differ.
+// The site's fonts as they go together, set as the site sets its type
+// (#824): a section's label and a greeting as headings are, the text at its
+// size, the numbers in their font. The page around the fields keeps what it
+// was drawn with until it's loaded again. Two samples only where light
+// mode's differ.
 function FontSample({ theme }: { theme: SettingsDraft["theme"] }) {
   const faces = {
-    dark: { text: theme.font, heading: theme.headingFont ?? theme.font },
-    light: { text: theme.fontLight ?? theme.font, heading: theme.headingFontLight ?? theme.headingFont ?? theme.fontLight ?? theme.font },
+    dark: { text: theme.font, heading: theme.headingFont ?? theme.font, type: theme.typography },
+    light: {
+      text: theme.fontLight ?? theme.font,
+      heading: theme.headingFontLight ?? theme.headingFont ?? theme.fontLight ?? theme.font,
+      type: theme.typographyLight ?? theme.typography,
+    },
   };
-  const one = faces.dark.text === faces.light.text && faces.dark.heading === faces.light.heading;
-  const family = (id: FontId) => ({ fontFamily: `${fontVar(id)}, system-ui, sans-serif` });
+  const one =
+    faces.dark.text === faces.light.text && faces.dark.heading === faces.light.heading && typographyEqual(faces.dark.type, faces.light.type);
+  const n = (figure: string) => <span className="tabular-nums">{figure}</span>;
   return (
     // For the eye: each field says its font's name.
     <div aria-hidden data-font-sample className={`grid gap-2 ${one ? "" : "sm:grid-cols-2"}`}>
-      {(one ? (["dark"] as const) : (["dark", "light"] as const)).map((m) => (
-        <div key={m} className="min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2.5 [overflow-wrap:anywhere]">
-          {!one && <p className="mb-1 text-xs text-ink-60">{m === "dark" ? "Dark mode" : "Light mode"}</p>}
-          <p className="text-lg font-semibold text-ink-90" style={family(faces[m].heading)}>
-            Good evening
-          </p>
-          <p className="text-sm text-ink-70" style={family(faces[m].text)}>
-            Clear, 24° until 7:45 PM. 16 of 17 apps are up.
-          </p>
-        </div>
-      ))}
+      {(one ? (["dark"] as const) : (["dark", "light"] as const)).map((m) => {
+        // The fonts and the type settings on the sample itself, so the
+        // page's own don't reach inside it (lib/theme-paint.ts typeScope).
+        const type = typeScope(faces[m].type);
+        const style = {
+          "--font-sans": fontVar(faces[m].text),
+          "--font-heading": fontVar(faces[m].heading),
+          ...type.style,
+          fontFamily: "var(--font-sans), system-ui, sans-serif",
+        } as CSSProperties;
+        return (
+          <div key={m} {...type.attrs} style={style} className="type-scope min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2.5 [overflow-wrap:anywhere]">
+            {!one && <p className="mb-1 text-xs text-ink-60">{m === "dark" ? "Dark mode" : "Light mode"}</p>}
+            <p className="section-label text-xs font-semibold tracking-[0.2em] text-ink-60" style={HEADING_FACE}>
+              Favorites
+            </p>
+            <p className="type-heading text-lg font-semibold text-ink-90" style={HEADING_FACE}>
+              Good evening
+            </p>
+            <p className="text-sm text-ink-70">
+              Clear, {n("24°")} until {n("7:45 PM")}. {n("16")} of {n("17")} apps are up.
+            </p>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -71,6 +96,14 @@ export default function GeneralSection({
     return pack ? packKey(pack) : "";
   };
   const modeOptions = (["system", "light", "dark"] as const).map((m) => ({ value: m, label: m }));
+  // How the type is set (#824). Light mode follows the default's until it
+  // has its own, which is every part of it at once: `{}` there is light set
+  // standard under a default that isn't.
+  const type = theme.typography ?? {};
+  const setType = (patch: Typography) => updateTheme({ typography: withTypography(type, patch) ?? undefined });
+  const ownLight = theme.typographyLight !== undefined;
+  const typeLight = theme.typographyLight ?? {};
+  const setTypeLight = (patch: Typography) => updateTheme({ typographyLight: withTypography(typeLight, patch) ?? {} });
   return (
     <>
       {only === "site" && (
@@ -160,7 +193,7 @@ export default function GeneralSection({
           onChange={(e) => applyLightDefault(e.target.value)}
           hint={
             <>
-              Give light mode its own design, scene &amp; colors — leave on{" "}
+              Give light mode another theme: its design, scene, colors and fonts. Leave on{" "}
               <span className="text-ink-60">Same as default</span> to mirror
               the theme above.
             </>
@@ -240,15 +273,16 @@ export default function GeneralSection({
 
       <Card
         title="Fonts"
-        intro="The site's typefaces until a visitor picks their own. Open one to see them all, each in its own face."
+        intro="The site's typefaces and how its type is set, until a visitor picks their own. Open a font to see them all, each in its own face."
       >
         <FontSample theme={theme} />
         {/* A pack may carry fonts (#330) but most don't, so the default font
             is its own control beside the pack selects above. */}
-        <FontField text label="Default font" value={theme.font} onChange={(font) => font && updateTheme({ font })} />
+        <FontField text numberFont={type.numberFont} label="Default font" value={theme.font} onChange={(font) => font && updateTheme({ font })} />
 
         <FontField
           text
+          numberFont={(theme.typographyLight ?? type).numberFont}
           label="Light mode font"
           value={theme.fontLight}
           onChange={(fontLight) => updateTheme({ fontLight })}
@@ -271,6 +305,54 @@ export default function GeneralSection({
           onChange={(headingFontLight) => updateTheme({ headingFontLight })}
           none={{ name: "Same as the heading font", hint: "Light mode follows the heading font above" }}
         />
+
+        {/* How the type is set (#824): a font for the numbers, the text's
+            size and the headings, with the fonts they go with. */}
+        <FontField
+          numbers
+          label="Number font"
+          value={type.numberFont}
+          onChange={(numberFont) => setType({ numberFont })}
+          none={{ name: "Same as the text", hint: "The clock, stats and counts in the text's font" }}
+        />
+        <ControlRow label="Text size" hint="For the text alone. The UI scale, in a board's layout editor, sizes everything.">
+          <TextSizeField value={type} onChange={setType} />
+        </ControlRow>
+        <OwnTextSizeNote />
+        <div className="flex flex-col gap-1.5 text-sm">
+          <span className={fieldLabelClasses}>Headings</span>
+          <HeadingFields value={type} onChange={setType} />
+        </div>
+        <ControlRow label="In light mode" hint="The number font, text size and headings of light mode.">
+          <ChipGroup
+            label="Light mode's number font, text size and headings"
+            shrink
+            options={[
+              { value: "same", label: "Same as default" },
+              { value: "own", label: "Its own" },
+            ]}
+            value={ownLight ? "own" : "same"}
+            onChange={(v) => updateTheme({ typographyLight: v === "own" ? type : undefined })}
+          />
+        </ControlRow>
+        {ownLight && (
+          <>
+            <FontField
+              numbers
+              label="Light mode number font"
+              value={typeLight.numberFont}
+              onChange={(numberFont) => setTypeLight({ numberFont })}
+              none={{ name: "Same as the text", hint: "Light mode's numbers in its text's font" }}
+            />
+            <ControlRow label="Light mode text size">
+              <TextSizeField value={typeLight} onChange={setTypeLight} label="Light mode text size" />
+            </ControlRow>
+            <div className="flex flex-col gap-1.5 text-sm">
+              <span className={fieldLabelClasses}>Light mode headings</span>
+              <HeadingFields value={typeLight} onChange={setTypeLight} prefix="Light mode" />
+            </div>
+          </>
+        )}
       </Card>
 
       {/* The site wallpaper (#333): behind every visitor's scene, for both

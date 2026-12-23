@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import type { Settings } from "@/lib/schema";
 import { alertChannelSchema, ALERT_TYPES, type AlertType } from "@/lib/schema";
 import { DEFAULT_THEME_NAME, packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
+import { packType, recordOwnType, siteOwnType } from "@/lib/theme-schedule";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
 import { SETUP_STEPS, appNameFromUrl, parsePasted } from "@/lib/setup";
@@ -185,7 +186,7 @@ export default function SetupWizard({
 
       <section aria-labelledby="setup-step-title" className="glass-card flex flex-col gap-5 p-6">
         <div>
-          <p className="text-xs font-medium tracking-wide text-ink-55 uppercase">
+          <p className="text-xs font-medium tracking-wide text-ink-55 section-label">
             Step {step + 1} of {STEPS.length}
           </p>
           <h2 id="setup-step-title" ref={headingRef} tabIndex={-1} className="mt-1 text-xl font-semibold outline-none">
@@ -600,10 +601,14 @@ function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[]
         // undo the admin's own touches to it.
         if (!pack || chosen === current) return void onSave(async () => {});
         // As the admin's Site look page applies a pack: both modes from it.
+        // Its fonts and type settings go over the site's own, which are
+        // kept beside them where they differ (#1289): a first run can come
+        // after a config.yaml with fonts of its own.
+        const own = siteOwnType(settings.theme, packs);
         return void onSave(() =>
           saveSettingsPatch(
             {
-              theme: {
+              theme: recordOwnType({
                 ...settings.theme,
                 preset: packKey(pack),
                 design: pack.design,
@@ -624,16 +629,17 @@ function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[]
                 sceneMotion: undefined,
                 sceneIntensityLight: undefined,
                 sceneMotionLight: undefined,
-                font: pack.font ?? settings.theme.font,
-                headingFont: pack.headingFont,
-                headingFontLight: undefined,
+                // The theme's fonts and how its type is set, light mode's
+                // too, where it has them (#1265, #824); the site's own
+                // where it doesn't, by the rule Site look goes by.
+                ...packType(own, pack),
                 density: undefined,
                 densityLight: undefined,
                 status: pack.status,
                 statusLight: pack.statusLight,
                 wallpaper: pack.wallpaper,
                 wallpaperLight: pack.wallpaperLight,
-              },
+              }, own, pack, undefined),
             },
             { fallback: "Couldn't save the theme" }
           )

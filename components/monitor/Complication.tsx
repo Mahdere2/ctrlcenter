@@ -108,24 +108,24 @@ export default function Complication({
               aria-hidden
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${red ? TONE_DOT.down : amber ? TONE_DOT.warn : STATE_DOT[state]}`}
             />
-            <span id={labelId} title={label} className="truncate text-[11px] font-medium tracking-wide text-ink-40 uppercase">
+            <span id={labelId} title={label} className="truncate text-[11px] font-medium tracking-wide text-ink-40 section-label">
               {label}
             </span>
           </span>
           {/* The dot's amber alone doesn't say it (#518). */}
           {state === "stale" && (
-            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-warning uppercase">
+            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-warning section-label">
               · Stale
             </span>
           )}
           {amber && (
-            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-warning uppercase">
+            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-warning section-label">
               · Worth a look
             </span>
           )}
           {/* Nor the red one, in the Monitor's word for it (#1173). */}
           {red && (
-            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-down uppercase">
+            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-down section-label">
               · Needs fixing
             </span>
           )}
@@ -215,7 +215,9 @@ function Gauge({
       ? "text-status-warning"
       : "text-[var(--accent-from)]";
   return (
-    <span className="flex w-16 shrink-0 flex-col items-center">
+    // A 64px column, which a theme's large text would be cut by: the
+    // figure and its caption hold their sizes (`type-hold`, #824).
+    <span className="type-hold flex w-16 shrink-0 flex-col items-center">
       <span className="relative inline-flex h-16 w-16 items-center justify-center">
         {/* Drawn only: its number and caption are read out (#1168). */}
         <svg aria-hidden viewBox="0 0 36 36" className="absolute inset-0 h-full w-full -rotate-90">
@@ -260,10 +262,13 @@ function NumberBadge({
   alert?: boolean;
 }) {
   // A longer figure is set smaller, so it fits the badge whole: four wide
-  // digits at the full size overran it ("6318" read "63…", #1131).
+  // digits at the full size overran it ("6318" read "63…", #1131). Those
+  // sizes are worked out for the text's font, so the figure stays in it
+  // under a theme with a font for numbers (#824), as the ring's does: a
+  // wide one cut "58k" to "5…".
   const size = center.length >= 5 ? "text-xl" : center.length === 4 ? "text-2xl" : "text-3xl";
   return (
-    <span className="flex h-16 w-16 shrink-0 flex-col items-center justify-center leading-none">
+    <span className="type-hold flex h-16 w-16 shrink-0 flex-col items-center justify-center leading-none">
       <span
         className={`max-w-full truncate ${size} font-bold ${alert ? "text-status-down" : "text-ink-90"}`}
       >

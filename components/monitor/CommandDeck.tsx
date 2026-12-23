@@ -129,7 +129,7 @@ function StatusCore({
           {online}
           {n > 0 && <span className="text-base font-semibold text-ink-45 sm:text-lg">/{n}</span>}
         </span>
-        <span className="mt-1.5 text-[10px] font-semibold tracking-[0.18em] text-ink-50 uppercase">
+        <span className="mt-1.5 text-[10px] font-semibold tracking-[0.18em] text-ink-50 section-label">
           {n > 0 ? "online" : "connected"}
         </span>
       </div>
@@ -666,7 +666,7 @@ export default function CommandDeck({
         <div className="contents sm:flex sm:min-w-0 sm:flex-col sm:gap-6">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold tracking-[0.18em] text-ink-50 uppercase">System status</p>
+              <p className="text-[10px] font-semibold tracking-[0.18em] text-ink-50 section-label">System status</p>
               <h2 className={`mt-1 text-2xl font-bold tracking-tight sm:text-3xl ${tone === "muted" ? "text-ink-90" : TONE_TEXT[tone]}`}>
                 {verdict}
               </h2>
@@ -678,7 +678,7 @@ export default function CommandDeck({
                   count > 0 && (
                     <li key={state} className="inline-flex items-center gap-1.5">
                       <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${STATE_DOT[state]}`} />
-                      <span className="tabular-nums">
+                      <span className="even-figures">
                         {count} {STATE_WORD[state]}
                       </span>
                     </li>
@@ -687,13 +687,13 @@ export default function CommandDeck({
               {red > 0 && (
                 <li className="inline-flex items-center gap-1.5">
                   <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-status-down" />
-                  <span className="tabular-nums">{red} need fixing</span>
+                  <span className="even-figures">{red} need fixing</span>
                 </li>
               )}
               {amber > 0 && (
                 <li className="inline-flex items-center gap-1.5">
                   <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-status-warning-mark" />
-                  <span className="tabular-nums">{amber} worth a look</span>
+                  <span className="even-figures">{amber} worth a look</span>
                 </li>
               )}
             </ul>
@@ -706,7 +706,7 @@ export default function CommandDeck({
                   "block h-full w-full rounded-[var(--control-radius)] border-l-2 border-[color-mix(in_srgb,var(--accent-from)_55%,transparent)] bg-fg/[0.04] px-3.5 py-2.5 text-left transition-colors hover:bg-fg/[0.08]";
                 const body = (
                   <>
-                    <span className="block truncate text-[10px] font-semibold tracking-[0.14em] text-ink-50 uppercase">
+                    <span className="block truncate text-[10px] font-semibold tracking-[0.14em] text-ink-50 section-label">
                       {v.label}
                     </span>
                     {/* Two lines on a phone's narrow tiles, not one cut short (#772). */}

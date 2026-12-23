@@ -1,6 +1,7 @@
 // Type-only: lib/theme.ts must stay free of runtime imports, since the smoke
 // run loads it straight into Node (scripts/smoke.mjs).
 import type { FontId } from "./fonts";
+import type { Typography } from "./typography";
 
 // The built-in default accent gradient (page heading, primary buttons, focus
 // rings, background glow), used when neither the admin nor the visitor has
@@ -709,8 +710,10 @@ export function sceneFxEqual(a: SceneFx | null | undefined, b: SceneFx | null | 
 // design. Applying one sets all of it at once (a pack without a tune resets
 // the tune); the visitor can still tweak each part afterward. (Surfaced as "Themes"
 // in the builder, alongside the visitor's saved CustomThemes.)
-// A pack may also carry a body font and a heading font (#330); without them
-// the visitor's (or the site default's) fonts stay as they are.
+// A pack may also carry a body font and a heading font (#330), and how its
+// type is set (#824); without them the visitor's (or the site default's)
+// stay as they are. Each has a light mode's of its own (#1265); absent,
+// light follows dark.
 export type ThemePack = {
   name: string;
   design: DesignId;
@@ -721,7 +724,11 @@ export type ThemePack = {
   sceneLight?: SceneId;
   tune?: Tune;
   font?: FontId;
+  fontLight?: FontId;
   headingFont?: FontId;
+  headingFontLight?: FontId;
+  typography?: Typography;
+  typographyLight?: Typography;
   // Its own semantic colors per mode (#331); absent = the stylesheet's.
   status?: SemanticColors;
   statusLight?: SemanticColors;
@@ -770,6 +777,18 @@ export function packDesign(pack: ThemePack, dark: boolean): DesignId {
 }
 export function packScene(pack: ThemePack, dark: boolean): SceneId {
   return dark ? pack.scene : pack.sceneLight ?? pack.scene;
+}
+// The pack's fonts and type settings for a mode (#1265, #824): light's own,
+// else dark's; undefined where the pack carries none, and the visitor's or
+// the site's stay.
+export function packFont(pack: ThemePack, dark: boolean): FontId | undefined {
+  return dark ? pack.font : pack.fontLight ?? pack.font;
+}
+export function packHeadingFont(pack: ThemePack, dark: boolean): FontId | undefined {
+  return dark ? pack.headingFont : pack.headingFontLight ?? pack.headingFont;
+}
+export function packTypography(pack: ThemePack, dark: boolean): Typography | undefined {
+  return dark ? pack.typography : pack.typographyLight ?? pack.typography;
 }
 // The light accent a site theme stores for a pack (#725): the pack's own,
 // where it differs from the dark one; else none, and light follows dark.
@@ -964,7 +983,11 @@ export const PACK_FIELDS = [
   "sceneLight",
   "tune",
   "font",
+  "fontLight",
   "headingFont",
+  "headingFontLight",
+  "typography",
+  "typographyLight",
   "status",
   "statusLight",
   "wallpaper",
@@ -1068,7 +1091,11 @@ const OPTIONAL_FIELDS = [
   "sceneLight",
   "tune",
   "font",
+  "fontLight",
   "headingFont",
+  "headingFontLight",
+  "typography",
+  "typographyLight",
   "status",
   "statusLight",
   "wallpaper",

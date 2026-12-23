@@ -193,7 +193,7 @@ export default function IconPicker({
   );
   // Named apart from your own icons, when they're shown above.
   const libraryHeading = shownUploaded.length > 0 && (
-    <span className="text-xs font-medium tracking-wide text-ink-45 uppercase">Icon library</span>
+    <span className="text-xs font-medium tracking-wide text-ink-45 section-label">Icon library</span>
   );
 
   // Portaled to <body> so the overlay escapes the admin settings card's stacking
@@ -297,7 +297,7 @@ export default function IconPicker({
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
           {shownUploaded.length > 0 && (
             <div className="flex flex-col gap-2">
-              <span className="text-xs font-medium tracking-wide text-ink-45 uppercase">
+              <span className="text-xs font-medium tracking-wide text-ink-45 section-label">
                 Your icons
               </span>
               {/* A tile's Delete is in the grid too, after its icon. */}

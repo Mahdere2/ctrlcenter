@@ -29,7 +29,10 @@ export default function IconField({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-end gap-3">
-        <div className="flex-1">
+        {/* min-w-0: a text field is as wide as twenty of its letters unless
+            told otherwise, which large text in a wide font made wider than
+            a 320px phone's card (#824). */}
+        <div className="min-w-0 flex-1">
           <TextField
             label={label}
             placeholder="e.g. nextcloud"

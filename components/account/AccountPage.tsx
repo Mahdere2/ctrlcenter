@@ -15,7 +15,7 @@ import { signOut } from "@/lib/sign-out";
 import { secondFactorSummary } from "@/lib/sign-in-summary";
 import { flushAccountPrefs, keepsOwnPrefs } from "@/lib/account-prefs-client";
 import { DASHBOARD_KEYS, MODE_KEY, type ReplacedChoices } from "@/lib/account-prefs-keys";
-import { DASHBOARD_KEY, DENSITY_KEY, FAVORITES_KEY, MOTION_KEY, PREFS_KEY, SCHEDULE_KEY, THEMES_KEY } from "@/lib/prefs";
+import { DASHBOARD_KEY, DENSITY_KEY, FAVORITES_KEY, MOTION_KEY, PREFS_KEY, SCHEDULE_KEY, TEXT_SIZE_KEY, THEMES_KEY, type Promote } from "@/lib/prefs";
 import { useLookLine } from "./useLookLine";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import LookSection from "./LookSection";
@@ -73,7 +73,7 @@ export default function AccountPage(props: {
   // What its bell tells it about (#635); null while an admin has members'
   // notifications off.
   notifications?: NotificationChoices | null;
-  theme: { packs: ThemePack[]; policy: VisitorTheming; promote?: { siteMode: "system" | "light" | "dark" } };
+  theme: { packs: ThemePack[]; policy: VisitorTheming; promote?: Promote };
 }) {
   return (
     <ToastProvider>
@@ -224,7 +224,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
       label: "Look",
       summary: lookLine,
       title: "Look",
-      blurb: `Mode, theme, motion and density, ${kept}.`,
+      blurb: `${lookParts(theme.policy)}, ${kept}.`,
       saves: true,
       body: <LookSection packs={theme.packs} policy={theme.policy} promote={theme.promote} />,
     },
@@ -501,6 +501,12 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
   );
 }
 
+// What the Look page holds, by what the site lets visitors change (#335):
+// motion and the text size are always the reader's own; the mode and the
+// theme come with "Themes only", the density with full theming alone.
+export const lookParts = (policy: VisitorTheming) =>
+  policy === "none" ? "Motion and text size" : policy === "packs" ? "Mode, theme, motion and text size" : "Mode, theme, motion, text size and density";
+
 // What a change made here that wasn't kept was to (#1024, #1055, #1056): a
 // setting by its name where one key is one, else the part of the page, in
 // the page's order. The rest of the look's keys are the theme's.
@@ -509,6 +515,7 @@ const DASHBOARD_NAME = "your dashboard";
 const REPLACED_NAMES: [string | null, string][] = [
   [MODE_KEY, "Mode"],
   [MOTION_KEY, "Motion"],
+  [TEXT_SIZE_KEY, "Text size"],
   [SCHEDULE_KEY, "Day and night"],
   [DENSITY_KEY, "Density"],
   [null, THEME_NAME],

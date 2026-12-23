@@ -25,7 +25,7 @@ import {
   sharedThemeHosts,
   siteThemeFromCustomTheme,
 } from "@/lib/prefs";
-import type { CustomTheme, ThemeColors } from "@/lib/prefs";
+import type { CustomTheme, Promote, ThemeColors } from "@/lib/prefs";
 import { saveSettingsPatch } from "../admin/settingsApi";
 import { apiErrorMessage } from "../admin/apiError";
 import type { ThemeEntryConfig } from "@/lib/schema";
@@ -41,7 +41,7 @@ import { wearsPack, wearsSaved, wornTheme } from "./wornTheme";
 // is its own component under ./theme-builder taking the result as `d`.
 //
 // `promote` is only passed for an admin session (see ThemeBuilder).
-export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" }) {
+export function useThemeDraft(promote?: Promote) {
   const look = useLookPrefs();
   const {
     designFor,
@@ -60,6 +60,9 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
     setHeadingFont,
     densityFor,
     setDensity,
+    typographyFor,
+    defaultTypographyFor,
+    setTypography,
     statusFor,
     setStatusColors,
     wallpaperFor,
@@ -429,7 +432,7 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
     setPromoting(true);
     try {
       await saveSettingsPatch(
-        { theme: siteThemeFromCustomTheme(t, promote.siteMode) },
+        { theme: siteThemeFromCustomTheme(t, promote.siteMode, promote.own) },
         { fallback: "Couldn't set the site theme." }
       );
       setPromoteStatus(`“${t.name}” is now the site theme.`);
@@ -548,6 +551,9 @@ export function useThemeDraft(promote?: { siteMode: "system" | "light" | "dark" 
     setHeadingFont,
     densityFor,
     setDensity,
+    typographyFor,
+    defaultTypographyFor,
+    setTypography,
     statusFor,
     setStatusColors,
     wallpaperFor,

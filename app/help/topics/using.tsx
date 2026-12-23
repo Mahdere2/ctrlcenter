@@ -121,7 +121,7 @@ export function Search() {
           unrecognized bang falls back to a web search of your text.
         </P>
         <div>
-          <p className="mb-1.5 text-xs tracking-wide text-ink-45 uppercase">
+          <p className="mb-1.5 text-xs tracking-wide text-ink-45 section-label">
             Built-in
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -340,6 +340,19 @@ export function YourSettings() {
             much room there is around everything, in both modes.
           </li>
           <li>
+            <strong>Text size.</strong> <em>As themed</em>, small, standard
+            or large. It&apos;s yours, as Motion is: your pages are at the
+            size you choose in both modes, whatever a theme, the site, a
+            board or the time of day sets, and no theme changes with it.{" "}
+            <em>As themed</em> leaves it to the theme. The text changes
+            size and the paddings and icons keep
+            theirs. What&apos;s fitted to its place doesn&apos;t grow: the
+            header card where it&apos;s narrow, the bar at a phone&apos;s
+            foot, the calendar&apos;s month where its days are narrow, a
+            tile&apos;s dial and its big figure, and a wall screen&apos;s kiosk view,
+            which sizes its text by the screen.
+          </li>
+          <li>
             <strong>Favorites.</strong> The apps you pinned, in the order
             they show; move one up or down, unpin it, or add one without
             going to the dashboard.
@@ -435,14 +448,26 @@ export function YourSettings() {
             for both modes, with contrast checked.
           </li>
           <li>
-            <strong>Font.</strong> Choose what to set, the <em>Text</em>{" "}
-            or the <em>Headings</em>, then one of {FONTS.length} typefaces,
-            each shown in its own face and sorted by kind: sans, serif,
-            rounded, mono and display. Search finds one by its name or its
-            kind. The headings are in the text&apos;s font until you give
-            them their own. A display face is made for headings, and the
-            tab says so when you put the text in one. Below is the density:
-            compact, comfortable or spacious.
+            <strong>Font.</strong> Choose what to set, the <em>Text</em>,
+            the <em>Headings</em> or the <em>Numbers</em>, then one of{" "}
+            {FONTS.length} typefaces, each shown in its own face and sorted
+            by kind: sans, serif, rounded, mono and display. Search finds
+            one by its name or its kind. The headings and the numbers are
+            in the text&apos;s font until you give them their own. A
+            display face is made for headings, and the tab says so when you
+            put the text in one. Each has its settings with it. The text:
+            its <em>size</em>, small, standard or large, which is the
+            theme&apos;s: where you&apos;ve chosen a Text size of your own,
+            above, your pages use yours, and the tab says so. The headings:
+            their <em>weight</em>, their <em>letter spacing</em>, and
+            whether section labels such as FAVORITES are in capitals, as
+            written or in small capitals. The numbers&apos; font is for the
+            clock, stats, uptimes and counts, with figures of one width
+            where the font has them, so a ticking clock stays put. A
+            tile&apos;s dial and its big figure stay in the text&apos;s
+            font, as they keep their size: each sits in a box of a set
+            size, which a wider font would be cut by. Below is
+            the density: compact, comfortable or spacious.
           </li>
         </ul>
         <P>
@@ -451,6 +476,7 @@ export function YourSettings() {
           gets their own, and a signed-in account keeps them with it. A
           site&apos;s admin may limit this to picking one of the site&apos;s
           themes, or lock the theme altogether; Look says so when they have.
+          Motion and Text size stay yours either way.
           A site that switches its theme by time of day shows a{" "}
           <em>Day and night</em> switch in Look, to follow it or keep the
           usual theme. To carry a look elsewhere, <em>Copy as code</em> in

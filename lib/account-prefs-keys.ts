@@ -21,8 +21,10 @@ import {
   SCENE_KEY,
   SCHEDULE_KEY,
   STATUS_KEY,
+  TEXT_SIZE_KEY,
   THEMES_KEY,
   TUNE_KEY,
+  TYPOGRAPHY_KEY,
   WALLPAPER_KEY,
 } from "./prefs";
 import { droppedChoices, mergeDashboardPref } from "./account-prefs-merge";
@@ -48,6 +50,7 @@ export const ACCOUNT_PREF_KEYS = [
   TUNE_KEY,
   SCENE_FX_KEY,
   MOTION_KEY,
+  TEXT_SIZE_KEY,
   HEADING_KEY,
   STATUS_KEY,
   WALLPAPER_KEY,
@@ -55,6 +58,7 @@ export const ACCOUNT_PREF_KEYS = [
   SCHEDULE_KEY,
   PACK_KEY,
   FONT_KEY,
+  TYPOGRAPHY_KEY,
 ] as const;
 export type AccountPrefKey = (typeof ACCOUNT_PREF_KEYS)[number];
 export type AccountPrefs = Partial<Record<AccountPrefKey, string>>;

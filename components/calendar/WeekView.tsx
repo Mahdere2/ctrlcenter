@@ -33,7 +33,7 @@ export default function WeekView({ day }: { day: string }) {
           Earlier this week
         </button>
       )}
-      <ol id={listId} className="grid gap-3 lg:grid-cols-7 lg:gap-2 xl:gap-3">
+      <ol id={listId} className="grid grid-cols-1 gap-3 lg:grid-cols-7 lg:gap-2 xl:gap-3">
         {week.map((d) => {
           const entries = byDay.get(d) ?? [];
           const isToday = d === today;
@@ -91,7 +91,7 @@ export default function WeekView({ day }: { day: string }) {
               </div>
               {/* Said in full: "Sun 7:10 AM" under a day reads as Sunday. */}
               {times && (
-                <p className="flex flex-wrap gap-x-2 self-start px-2 text-xs tabular-nums text-ink-55 lg:max-xl:px-1">
+                <p className="flex flex-wrap gap-x-2 self-start px-2 text-xs even-figures text-ink-55 lg:max-xl:px-1">
                   <span className="whitespace-nowrap">Sunrise {times.rise}</span>
                   <span className="whitespace-nowrap">
                     <span className="sr-only">, </span>Sunset {times.set}

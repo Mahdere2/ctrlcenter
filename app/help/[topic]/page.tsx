@@ -113,7 +113,7 @@ export default async function HelpTopicPage({ params }: Params) {
 
           {parts.length > 1 && (
             <nav aria-label="On this page" className="hidden flex-col gap-2 text-sm xl:sticky xl:top-8 xl:flex xl:w-52 xl:shrink-0">
-              <p className="mb-1 text-[11px] font-semibold tracking-[0.15em] text-ink-60 uppercase">On this page</p>
+              <p className="mb-1 text-[11px] font-semibold tracking-[0.15em] text-ink-60 section-label">On this page</p>
               {parts.map((p) => (
                 <a key={p.id} href={`#${p.id}`} className="text-ink-70 hover:text-fg hover:underline">
                   {p.title}

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { act, render, renderHook, screen } from "@testing-library/react";
-import { settingsSchema, type Settings } from "@/lib/schema";
+import { act, render, renderHook, screen, within } from "@testing-library/react";
+import { settingsSchema, themeInputSchema, type Settings } from "@/lib/schema";
+import { siteThemeFromCustomTheme } from "@/lib/prefs";
 import { THEME_PACKS, type ThemePack } from "@/lib/theme";
 import { useSettingsDraft } from "./useSettingsDraft";
 import GeneralSection from "./GeneralSection";
@@ -58,10 +59,56 @@ describe("site default theme fonts (#471)", () => {
     expect(fonts()).toEqual(["rubik", "jetbrains"]);
   });
 
-  it("clears light mode's font when a new dark default is applied", () => {
+  // #1289: light mode's font is the site's own unless a theme gave it, as
+  // its other fonts are. Under a theme with fonts of its own it follows
+  // that theme's, and a separate light theme's goes with it (#471).
+  it("keeps the site's own light font under a new default with no fonts, and clears a theme's", () => {
     const { result } = setup({ fontLight: "nunito" });
     act(() => result.current.applyDefaultTheme("Plain"));
+    expect(result.current.settings.theme.fontLight).toBe("nunito");
+    act(() => result.current.applyDefaultTheme("Typeset"));
     expect(result.current.settings.theme.fontLight).toBeUndefined();
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(result.current.settings.theme.fontLight).toBe("nunito");
+    act(() => result.current.applyLightDefault("Typeset"));
+    expect(result.current.settings.theme.fontLight).toBe("lora");
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(result.current.settings.theme).toMatchObject({ font: "jakarta", fontLight: "nunito" });
+  });
+
+  // #1289: the visit's memory was all that said which fonts were a
+  // theme's, so after a reload they stayed for good.
+  it("gives back the shipped fonts and type after a reload, when the theme that brought them stops being the default", () => {
+    const worn: ThemePack = { ...typeset, name: "Worn", fontLight: "inter", headingFontLight: "oswald", typography: { textSize: "large" }, typographyLight: { headingCase: "normal" } };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const base = settingsSchema.parse({});
+    // As saved with Worn the default: its fonts and type are the site's.
+    const saved = {
+      ...base,
+      theme: { ...base.theme, preset: "Worn", font: "lora" as const, fontLight: "inter" as const, headingFont: "poppins" as const, headingFontLight: "oswald" as const, typography: worn.typography, typographyLight: worn.typographyLight },
+    };
+    const { result } = renderHook(() => useSettingsDraft(saved, [], [], [], [plain, typeset, worn]));
+    act(() => result.current.applyDefaultTheme("Plain"));
+    const t = result.current.settings.theme;
+    expect([t.font, t.fontLight, t.headingFont, t.headingFontLight, t.typography, t.typographyLight]).toEqual(["jakarta", undefined, undefined, undefined, undefined, undefined]);
+  });
+
+  it("keeps what the site set itself after a reload, beside what its theme brought", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const base = settingsSchema.parse({});
+    // Typeset the default (lora, poppins), the text font since changed on Site look.
+    const saved = { ...base, theme: { ...base.theme, preset: "Typeset", font: "rubik" as const, headingFont: "poppins" as const, typography: { headingWeight: "bold" as const } } };
+    const { result } = renderHook(() => useSettingsDraft(saved, [], [], [], [plain, typeset]));
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(result.current.settings.theme).toMatchObject({ font: "rubik", typography: { headingWeight: "bold" } });
+    expect(result.current.settings.theme.headingFont).toBeUndefined();
+  });
+
+  it("puts the shipped font back when the default theme stops carrying one", () => {
+    const { result } = setup({ preset: "Typeset", font: "lora", headingFont: "poppins" });
+    act(() => result.current.followDefaultTheme(typeset, { ...typeset, font: undefined, headingFont: undefined }));
+    expect(result.current.settings.theme.font).toBe("jakarta");
+    expect(result.current.settings.theme.headingFont).toBeUndefined();
   });
 
   it("clears light mode's font when light goes back to following dark", () => {
@@ -71,6 +118,385 @@ describe("site default theme fonts (#471)", () => {
     act(() => result.current.applyLightDefault(""));
     expect(result.current.settings.theme.fontLight).toBeUndefined();
     expect(result.current.settings.theme.headingFontLight).toBeUndefined();
+  });
+});
+
+// #1265: a site theme has light mode's fonts now, and #824 its type settings
+// per mode. As the site's default it brings both; what it leaves out stays
+// the site's own, as its fonts do.
+describe("site default theme: light fonts and type settings (#1265, #824)", () => {
+  const twoFaced: ThemePack = {
+    ...THEME_PACKS[0],
+    name: "Two-faced",
+    font: "lora",
+    fontLight: "inter",
+    headingFont: "poppins",
+    headingFontLight: "oswald",
+    typography: { textSize: "large", numberFont: "jetbrains" },
+    typographyLight: { headingCase: "smallcaps" },
+  };
+  const setup2 = (theme: Partial<Settings["theme"]> = {}) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const base = settingsSchema.parse({});
+    const darkOnly: ThemePack = { ...plain, name: "Dark only", typography: { textSize: "large" } };
+    return renderHook(() => useSettingsDraft({ ...base, theme: { ...base.theme, ...theme } }, [], [], [], [plain, typeset, twoFaced, darkOnly]));
+  };
+
+  it("takes the theme's light fonts and its type settings for each mode", () => {
+    const { result } = setup2({ fontLight: "nunito", typography: { headingWeight: "bold" } });
+    act(() => result.current.applyDefaultTheme("Two-faced"));
+    expect(result.current.settings.theme).toMatchObject({
+      font: "lora",
+      fontLight: "inter",
+      headingFont: "poppins",
+      headingFontLight: "oswald",
+      typography: { textSize: "large", numberFont: "jetbrains" },
+      typographyLight: { headingCase: "smallcaps" },
+    });
+  });
+
+  it("keeps the site's type settings under a theme without any, and gives them back after one that brought some", () => {
+    const { result } = setup2({ preset: "Plain", typography: { headingWeight: "bold" } });
+    act(() => result.current.applyDefaultTheme("Typeset"));
+    expect(result.current.settings.theme.typography).toEqual({ headingWeight: "bold" });
+    act(() => result.current.applyDefaultTheme("Two-faced"));
+    expect(result.current.settings.theme.typography).toEqual({ textSize: "large", numberFont: "jetbrains" });
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(result.current.settings.theme.typography).toEqual({ headingWeight: "bold" });
+    // Light mode's went with the theme that had them.
+    expect(result.current.settings.theme.typographyLight).toBeUndefined();
+    expect(result.current.settings.theme.fontLight).toBeUndefined();
+  });
+
+  it("gives a separate light theme its light look's fonts and type, and the dark theme's own back after", () => {
+    const { result } = setup2();
+    act(() => result.current.applyDefaultTheme("Two-faced"));
+    act(() => result.current.applyLightDefault("Typeset"));
+    expect(result.current.settings.theme).toMatchObject({ fontLight: "lora", headingFontLight: "poppins" });
+    // It has no type settings: light mode is in the site's own, standard
+    // here, not the default theme's large text and number font (#1289).
+    expect(result.current.settings.theme.typographyLight).toEqual({});
+    act(() => result.current.applyLightDefault(""));
+    expect(result.current.settings.theme).toMatchObject({ fontLight: "inter", headingFontLight: "oswald", typographyLight: { headingCase: "smallcaps" } });
+    // As a light theme, it's its light look that's worn.
+    act(() => result.current.applyDefaultTheme("Plain"));
+    act(() => result.current.applyLightDefault("Two-faced"));
+    expect(result.current.settings.theme).toMatchObject({ fontLight: "inter", headingFontLight: "oswald", typographyLight: { headingCase: "smallcaps" } });
+  });
+
+  it("has the site's default follow an edit to its theme's light fonts and type settings", () => {
+    const { result } = setup2();
+    act(() => result.current.applyDefaultTheme("Two-faced"));
+    act(() =>
+      result.current.followDefaultTheme(twoFaced, { ...twoFaced, fontLight: "rubik", typography: { textSize: "small" }, typographyLight: undefined })
+    );
+    expect(result.current.settings.theme).toMatchObject({ fontLight: "rubik", typography: { textSize: "small" } });
+    expect(result.current.settings.theme.typographyLight).toBeUndefined();
+  });
+
+  // The review of #824: Standard in the theme editor, or Reset to original,
+  // cleared the theme and left the site in its old type settings.
+  it("puts the site back to standard when its default theme's type settings are set standard", () => {
+    const { result } = setup2({ preset: "Plain" });
+    const large = { ...plain, typography: { textSize: "large" as const, headingWeight: "bold" as const } };
+    act(() => result.current.followDefaultTheme(plain, large));
+    expect(result.current.settings.theme.typography).toEqual({ textSize: "large", headingWeight: "bold" });
+    // One setting back to standard, then all of them.
+    act(() => result.current.followDefaultTheme(large, { ...plain, typography: { headingWeight: "bold" } }));
+    expect(result.current.settings.theme.typography).toEqual({ headingWeight: "bold" });
+    act(() => result.current.followDefaultTheme({ ...plain, typography: { headingWeight: "bold" } }, plain));
+    expect(result.current.settings.theme.typography).toBeUndefined();
+    // Light mode's too.
+    act(() => result.current.followDefaultTheme(plain, { ...plain, typographyLight: { headingCase: "normal" } }));
+    expect(result.current.settings.theme.typographyLight).toEqual({ headingCase: "normal" });
+    act(() => result.current.followDefaultTheme({ ...plain, typographyLight: { headingCase: "normal" } }, plain));
+    expect(result.current.settings.theme.typographyLight).toBeUndefined();
+  });
+
+  it("gives the site its own type settings back when the theme that brought some drops them, and leaves ones set since", () => {
+    const { result } = setup2({ preset: "Plain", typography: { headingWeight: "bold" } });
+    act(() => result.current.applyDefaultTheme("Two-faced"));
+    expect(result.current.settings.theme.typography).toEqual({ textSize: "large", numberFont: "jetbrains" });
+    act(() => result.current.followDefaultTheme(twoFaced, { ...twoFaced, typography: undefined }));
+    expect(result.current.settings.theme.typography).toEqual({ headingWeight: "bold" });
+    // Set on Site look since: the site's own, whatever the theme does.
+    act(() => result.current.applyDefaultTheme("Two-faced"));
+    act(() => result.current.updateTheme({ typography: { textSize: "small" } }));
+    act(() => result.current.followDefaultTheme(twoFaced, { ...twoFaced, typography: undefined }));
+    expect(result.current.settings.theme.typography).toEqual({ textSize: "small" });
+  });
+
+  // The review of #824: with light mode another theme's, an edit to the
+  // default theme's light look wrote over it wherever neither theme had
+  // anything (undefined equals undefined).
+  it("leaves light mode alone when it's another theme's and the default theme's light look is edited", () => {
+    const { result } = setup2();
+    act(() => result.current.applyDefaultTheme("Typeset"));
+    act(() => result.current.applyLightDefault("Plain"));
+    const light = () => {
+      const t = result.current.settings.theme;
+      return {
+        designLight: t.designLight,
+        sceneLight: t.sceneLight,
+        backgroundLight: t.backgroundLight,
+        foregroundLight: t.foregroundLight,
+        fontLight: t.fontLight,
+        headingFontLight: t.headingFontLight,
+        typographyLight: t.typographyLight,
+        statusLight: t.statusLight,
+        wallpaperLight: t.wallpaperLight,
+      };
+    };
+    const before = light();
+    expect(result.current.settings.theme.presetLight).toBe("Plain");
+    expect(before).toMatchObject({ typographyLight: undefined, statusLight: undefined, wallpaperLight: undefined });
+    act(() =>
+      result.current.followDefaultTheme(typeset, {
+        ...typeset,
+        typography: { textSize: "large" },
+        typographyLight: { textSize: "small" },
+        fontLight: "rubik",
+        headingFontLight: "oswald",
+        statusLight: { up: "#11aa77", down: "#cc3344", warning: "#ddaa00", info: "#2299dd" },
+        wallpaperLight: { src: "/backgrounds/linen.svg", blur: 0, dim: 0, fit: "tile" },
+      })
+    );
+    // Its type settings were left out while they were dark's too: named
+    // now, so light mode stays standard under a dark one gone large.
+    expect(light()).toEqual({ ...before, typographyLight: {} });
+    // Dark mode's still follow.
+    expect(result.current.settings.theme.typography).toEqual({ textSize: "large" });
+    // Light following dark again, the theme's light look is followed.
+    act(() => result.current.applyLightDefault(""));
+    act(() => result.current.followDefaultTheme(typeset, { ...typeset, typographyLight: { textSize: "small" } }));
+    expect(result.current.settings.theme.typographyLight).toEqual({ textSize: "small" });
+  });
+
+  // The review of #824: a default theme with no type settings dropped the
+  // site's own for light mode, which the theme schedule keeps.
+  it("keeps the site's own light type settings under a theme without any, and gives them back after one that brought some", () => {
+    const { result } = setup2({ preset: "Plain", typography: { headingWeight: "bold" }, typographyLight: { textSize: "small" } });
+    const type = () => [result.current.settings.theme.typography, result.current.settings.theme.typographyLight];
+    act(() => result.current.applyDefaultTheme("Typeset"));
+    expect(type()).toEqual([{ headingWeight: "bold" }, { textSize: "small" }]);
+    act(() => result.current.applyDefaultTheme("Two-faced"));
+    expect(type()).toEqual([{ textSize: "large", numberFont: "jetbrains" }, { headingCase: "smallcaps" }]);
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(type()).toEqual([{ headingWeight: "bold" }, { textSize: "small" }]);
+    // A theme with dark's alone: light follows them, and the site's own come back after.
+    act(() => result.current.applyDefaultTheme("Dark only"));
+    expect(type()).toEqual([{ textSize: "large" }, undefined]);
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(type()).toEqual([{ headingWeight: "bold" }, { textSize: "small" }]);
+    // A separate light theme's are its own, not the site's: they go with it.
+    act(() => result.current.applyLightDefault("Two-faced"));
+    expect(type()).toEqual([{ headingWeight: "bold" }, { headingCase: "smallcaps" }]);
+    act(() => result.current.applyDefaultTheme("Typeset"));
+    expect(type()).toEqual([{ headingWeight: "bold" }, { textSize: "small" }]);
+  });
+});
+
+// #1289's second try-out: the site's own fonts and type settings were
+// worked out by comparing what it wore with what its default theme carried,
+// and three ordinary things left nothing to compare, or made the theme's
+// the site's. They're recorded now (`ownType`), and each case holds across
+// a reload: the theme as the admin sends it, read back as the config is.
+describe("the site's own fonts and type settings, recorded (#1289)", () => {
+  const terminal: ThemePack = { ...THEME_PACKS[0], name: "Terminal", font: "jetbrains", headingFont: "oswald", typography: { textSize: "large", numberFont: "spacemono", headingWeight: "light" } };
+  const packs = [plain, typeset, terminal];
+  const draft = (theme: Partial<Settings["theme"]>, gallery: ThemePack[] = packs) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const base = settingsSchema.parse({});
+    return renderHook(() => useSettingsDraft({ ...base, theme: { ...base.theme, ...theme } }, [], [], [], gallery));
+  };
+  // Saved and read again: what's sent is checked, what's stored is parsed.
+  const reload = (theme: Settings["theme"], gallery: ThemePack[] = packs) =>
+    draft(settingsSchema.parse({ theme: themeInputSchema.parse(JSON.parse(JSON.stringify(theme))) }).theme, gallery);
+  const type = (t: Settings["theme"]) => [t.font, t.fontLight, t.headingFont, t.headingFontLight, t.typography, t.typographyLight];
+
+  it("gives the admin's own fonts back after a reload, not the shipped ones", () => {
+    const first = draft({ preset: "Plain", font: "inter", headingFont: "lora", typography: { headingCase: "normal" } });
+    act(() => first.result.current.applyDefaultTheme("Terminal"));
+    expect(first.result.current.settings.theme.ownType).toEqual({ font: "inter", headingFont: "lora", typography: { headingCase: "normal" } });
+    const { result } = reload(first.result.current.settings.theme);
+    expect(result.current.settings.theme).toMatchObject({ font: "jetbrains", headingFont: "oswald" });
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(type(result.current.settings.theme)).toEqual(["inter", undefined, "lora", undefined, { headingCase: "normal" }, undefined]);
+    // In its own type again, the site has nothing to record.
+    expect("ownType" in result.current.settings.theme).toBe(false);
+  });
+
+  it("has a look set as the site theme leave with the next default theme, its fonts and type settings too", () => {
+    const look = {
+      id: "t1",
+      name: "Lava",
+      dark: { background: "#1a0b0b", foreground: "#ffe8d6", accentFrom: "#ff5722", accentTo: "#ffc107" },
+      light: { background: "#fff3ec", foreground: "#3b1d12", accentFrom: "#c2185b", accentTo: "#7b1fa2" },
+      design: "bold" as const,
+      scene: "rays" as const,
+      font: "orbitron" as const,
+      designLight: "paper" as const,
+      sceneLight: "dots" as const,
+      fontLight: "orbitron" as const,
+      headingFont: "bebas" as const,
+      typography: { textSize: "large" as const },
+    };
+    // The site's own before it: Inter, set on Site look.
+    const own = { font: "inter" as const };
+    const set = siteThemeFromCustomTheme(look, "system", own);
+    expect(set).toMatchObject({ font: "orbitron", headingFont: "bebas", typography: { textSize: "large" }, ownType: { font: "inter" } });
+    const { result } = reload(set as Settings["theme"]);
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(type(result.current.settings.theme)).toEqual(["inter", undefined, undefined, undefined, undefined, undefined]);
+    // A look in the site's own fonts records nothing.
+    expect("ownType" in siteThemeFromCustomTheme({ ...look, font: "inter", fontLight: "inter", headingFont: undefined, typography: undefined }, "system", own)).toBe(false);
+  });
+
+  it("has a deleted default theme's fonts and type settings leave with the next one", async () => {
+    const first = draft({ preset: "Terminal", font: "jetbrains", headingFont: "oswald", typography: terminal.typography });
+    await act(() => first.result.current.forgetTheme(terminal));
+    // Stored at once, before the theme goes, not left to the next autosave.
+    const sent = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "PUT");
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(String(sent[0][1]!.body)).theme.ownType).toEqual({ font: "jakarta" });
+    // The site keeps the look, and notes what's its own of it.
+    expect(first.result.current.settings.theme).toMatchObject({ font: "jetbrains", headingFont: "oswald", ownType: { font: "jakarta" } });
+    const gone = [plain, typeset];
+    const { result } = reload(first.result.current.settings.theme, gone);
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(type(result.current.settings.theme)).toEqual(["jakarta", undefined, undefined, undefined, undefined, undefined]);
+    // A theme the site doesn't name changes nothing.
+    const other = draft({ preset: "Terminal", font: "jetbrains" });
+    const before = other.result.current.settings;
+    await act(() => other.result.current.forgetTheme(typeset));
+    expect(other.result.current.settings).toBe(before);
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(0);
+  });
+
+  it("keeps the one type setting changed on Site look, and lets the theme's others leave with it", () => {
+    const first = draft({ preset: "Terminal", font: "jetbrains", headingFont: "oswald", typography: terminal.typography });
+    // Text size to Standard, as Site look sends it: the whole object, less that part.
+    act(() => first.result.current.updateTheme({ typography: { numberFont: "spacemono", headingWeight: "light" } }));
+    expect(first.result.current.settings.theme.typography).toEqual({ numberFont: "spacemono", headingWeight: "light" });
+    expect(first.result.current.settings.theme.ownType).toEqual({ font: "jakarta" });
+    const { result } = reload(first.result.current.settings.theme);
+    act(() => result.current.applyDefaultTheme("Plain"));
+    // Standard text, as the admin set, and none of the theme's number font or headings.
+    expect(type(result.current.settings.theme)).toEqual(["jakarta", undefined, undefined, undefined, undefined, undefined]);
+
+    // To Small: that's the site's own, and stays under the next theme.
+    const second = draft({ preset: "Terminal", font: "jetbrains", headingFont: "oswald", typography: terminal.typography });
+    act(() => second.result.current.updateTheme({ typography: { ...terminal.typography, textSize: "small" } }));
+    const again = reload(second.result.current.settings.theme);
+    act(() => again.result.current.applyDefaultTheme("Plain"));
+    expect(type(again.result.current.settings.theme)).toEqual(["jakarta", undefined, undefined, undefined, { textSize: "small" }, undefined]);
+    // And a theme with type settings of its own is worn in its own, whole.
+    act(() => again.result.current.applyDefaultTheme("Terminal"));
+    expect(again.result.current.settings.theme.typography).toEqual(terminal.typography);
+  });
+
+  it("has a default theme's first font take effect, and go again", () => {
+    const { result } = draft({ preset: "Plain", font: "inter" });
+    act(() => result.current.followDefaultTheme(plain, { ...plain, font: "lora", headingFont: "bebas" }));
+    expect(result.current.settings.theme).toMatchObject({ font: "lora", headingFont: "bebas", ownType: { font: "inter" } });
+    act(() => result.current.followDefaultTheme({ ...plain, font: "lora", headingFont: "bebas" }, plain));
+    expect(type(result.current.settings.theme)).toEqual(["inter", undefined, undefined, undefined, undefined, undefined]);
+    expect("ownType" in result.current.settings.theme).toBe(false);
+    // One the admin set on Site look since is theirs: the theme's new font doesn't take its place.
+    act(() => result.current.followDefaultTheme(plain, { ...plain, font: "lora" }));
+    act(() => result.current.updateTheme({ font: "rubik" }));
+    act(() => result.current.followDefaultTheme({ ...plain, font: "lora" }, { ...plain, font: "nunito" }));
+    expect(result.current.settings.theme.font).toBe("rubik");
+  });
+
+  it("reads a config from before the record as it did: the theme's fonts are the theme's", () => {
+    // 3.8.0, with Terminal the default and the heading font changed on Site look.
+    const { result } = draft({ preset: "Terminal", font: "jetbrains", headingFont: "poppins", typography: terminal.typography });
+    expect("ownType" in result.current.settings.theme).toBe(false);
+    act(() => result.current.applyDefaultTheme("Plain"));
+    expect(type(result.current.settings.theme)).toEqual(["jakarta", undefined, "poppins", undefined, undefined, undefined]);
+  });
+
+  it("records a font of the site's own that is the very one its theme carries", () => {
+    const { result } = draft({ preset: "Plain", font: "lora", headingFont: "poppins" });
+    act(() => result.current.applyDefaultTheme("Typeset"));
+    // Worn and own are the same, and a config without the record would take them for Typeset's.
+    expect(result.current.settings.theme.ownType).toEqual({ font: "lora", headingFont: "poppins" });
+    const again = reload(result.current.settings.theme);
+    act(() => again.result.current.applyDefaultTheme("Plain"));
+    expect(again.result.current.settings.theme).toMatchObject({ font: "lora", headingFont: "poppins" });
+  });
+
+  it("gives light mode back what the default theme gives it over the site's own, when its own look is cleared", () => {
+    const { result } = draft({ preset: "Plain", font: "inter", fontLight: "nunito", typographyLight: { textSize: "small" } });
+    act(() => result.current.applyLightDefault("Terminal"));
+    expect(result.current.settings.theme).toMatchObject({ fontLight: "jetbrains", headingFontLight: "oswald", typographyLight: terminal.typography });
+    const again = reload(result.current.settings.theme);
+    act(() => again.result.current.applyLightDefault(""));
+    expect(type(again.result.current.settings.theme)).toEqual(["inter", "nunito", undefined, undefined, undefined, { textSize: "small" }]);
+    // A light theme without fonts is worn in the site's own, not the default theme's.
+    const under = draft({ preset: "Plain", font: "inter" });
+    act(() => under.result.current.applyDefaultTheme("Terminal"));
+    act(() => under.result.current.applyLightDefault("Plain"));
+    expect(under.result.current.settings.theme).toMatchObject({ font: "jetbrains", fontLight: "inter", headingFontLight: "inter", typographyLight: {} });
+  });
+});
+
+// The Fonts card on Site look (#824): how the type is set sits with the
+// fonts it's set in, and the sample shows it.
+describe("Site look's Fonts card (#824)", () => {
+  function Look({ theme }: { theme: Partial<Settings["theme"]> }) {
+    const base = settingsSchema.parse({});
+    const d = useSettingsDraft({ ...base, theme: { ...base.theme, ...theme } }, [], [], [], [plain]);
+    return (
+      <>
+        <GeneralSection d={d} themePacks={[plain]} only="look" />
+        <output data-testid="theme">{JSON.stringify({ typography: d.settings.theme.typography, typographyLight: d.settings.theme.typographyLight })}</output>
+      </>
+    );
+  }
+  const theme = () => JSON.parse(screen.getByTestId("theme").textContent!);
+  const press = (group: string, name: string) => act(() => within(screen.getByRole("group", { name: group })).getByRole("button", { name }).click());
+  const sample = () => [...document.querySelectorAll<HTMLElement>("[data-font-sample] > div")];
+
+  it("sets the text size and the headings, the sample set the same way", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<Look theme={{}} />);
+    expect(theme()).toEqual({});
+    expect(sample()).toHaveLength(1);
+    expect(sample()[0].style.getPropertyValue("--text-size")).toBe("1");
+    press("Text size", "Large");
+    press("Heading weight", "Bold");
+    press("Case of section labels", "Small caps");
+    expect(theme()).toEqual({ typography: { textSize: "large", headingWeight: "bold", headingCase: "smallcaps" } });
+    const one = sample()[0];
+    expect(one.className).toContain("type-scope");
+    expect(one.style.getPropertyValue("--text-size")).toBe("1.15");
+    expect(one.style.getPropertyValue("--heading-weight")).toBe("700");
+    expect(one.style.getPropertyValue("--label-caps")).toBe("small-caps");
+    // Standard again leaves nothing stored.
+    press("Text size", "Standard");
+    press("Heading weight", "Standard");
+    press("Case of section labels", "Capitals");
+    expect(theme()).toEqual({});
+  });
+
+  it("gives light mode its own only when asked, starting from the default's", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<Look theme={{ typography: { textSize: "large", numberFont: "jetbrains" } }} />);
+    expect(screen.queryByRole("group", { name: "Light mode text size" })).toBeNull();
+    press("Light mode's number font, text size and headings", "Its own");
+    expect(theme().typographyLight).toEqual({ textSize: "large", numberFont: "jetbrains" });
+    press("Light mode text size", "Standard");
+    expect(theme()).toEqual({ typography: { textSize: "large", numberFont: "jetbrains" }, typographyLight: { numberFont: "jetbrains" } });
+    // Two samples now, each mode's own.
+    expect(sample().map((el) => [el.style.getPropertyValue("--text-size"), el.getAttribute("data-numbers")])).toEqual([
+      ["1.15", "jetbrains"],
+      ["1", "jetbrains"],
+    ]);
+    press("Light mode's number font, text size and headings", "Same as default");
+    expect(theme()).toEqual({ typography: { textSize: "large", numberFont: "jetbrains" } });
+    expect(sample()).toHaveLength(1);
   });
 });
 

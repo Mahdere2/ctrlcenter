@@ -83,6 +83,8 @@ describe("Ambient", () => {
     render(<Ambient data={data()} apps={APPS} />);
     expect(screen.getByText("10:00")).toBeTruthy();
     expect(screen.getByText("AM")).toBeTruthy();
+    // Part of the time: in the font for numbers with it (#824).
+    expect(screen.getByText("AM").className).toMatch(/(^|\s)numbers(\s|$)/);
     expect(screen.getByText("Saturday, December 5")).toBeTruthy();
   });
 

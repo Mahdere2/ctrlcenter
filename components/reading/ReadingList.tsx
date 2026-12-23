@@ -269,7 +269,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
                     {(freshIn.get(f.id) ?? 0) > 0 && (
                       <>
                         <span className="sr-only">, </span>
-                        <span className="shrink-0 rounded-full bg-fg/10 px-1.5 text-[11px] leading-4 font-medium text-ink-80 tabular-nums">{freshIn.get(f.id)} new</span>
+                        <span className="shrink-0 rounded-full bg-fg/10 px-1.5 text-[11px] leading-4 font-medium text-ink-80 even-figures">{freshIn.get(f.id)} new</span>
                       </>
                     )}
                   </>
@@ -346,7 +346,11 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
                         {heading.name}
                         {heading.date && <span className="sr-only">,</span>}
                       </span>
-                      {heading.date && <span className="font-normal whitespace-nowrap text-ink-60">{heading.date}</span>}
+                      {/* As wide as it is whole (w-max), which is what the heading counts
+                          as its narrowest, and broken only when that's wider than the card
+                          (max-w-full): large text in a wide font ran it past a 320px
+                          card's edge (#824). */}
+                      {heading.date && <span className="w-max max-w-full font-normal text-ink-60">{heading.date}</span>}
                     </>
                   )}
                 </GroupHeading>

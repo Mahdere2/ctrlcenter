@@ -691,7 +691,7 @@ export function WidgetFrame({
           )}
         </div>
         <div className="flex flex-col gap-1.5">
-          <span className="text-[10px] tracking-wide text-ink-60 uppercase">Space around card</span>
+          <span className="text-[10px] tracking-wide text-ink-60 section-label">Space around card</span>
           <div className="grid grid-cols-2 gap-1.5">
             {SPACE_SIDES.map((side) => (
               <StepGroup
@@ -718,7 +718,7 @@ export function WidgetFrame({
         </div>
         {effectiveCards !== undefined && (
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] tracking-wide text-ink-60 uppercase">Cards / row</span>
+            <span className="text-[10px] tracking-wide text-ink-60 section-label">Cards / row</span>
             <StepGroup
               display={widget.cards !== undefined ? `${widget.cards}×` : "Auto"}
               decLabel={`Fewer cards per row in ${label}`}
@@ -1018,7 +1018,7 @@ function ResizeFeedback({ drag }: { drag: NonNullable<ResizeDrag> }) {
       )}
       <span
         aria-hidden
-        className="pointer-events-none fixed z-[60] rounded-md bg-violet-600 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums shadow"
+        className="pointer-events-none fixed z-[60] rounded-md bg-violet-600 px-1.5 py-0.5 text-[11px] font-medium text-white even-figures shadow"
         style={{ left: drag.x + 16, top: drag.y + 16 }}
       >
         {parts.join(" · ")}
@@ -1171,7 +1171,7 @@ function ToolbarStepper({
     >
       {/* flex-1: stacked in the Size and spacing popover (#746), the
           steppers line up at the right; inline it has no room to take. */}
-      <span className="flex-1 pl-2.5 text-[10px] font-medium tracking-wide text-ink-60 uppercase">
+      <span className="flex-1 pl-2.5 text-[10px] font-medium tracking-wide text-ink-60 section-label">
         {label}
       </span>
       <button

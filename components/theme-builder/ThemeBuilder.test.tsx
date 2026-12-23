@@ -173,6 +173,23 @@ async function makeOwnLook(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("ThemeBuilder: your own look (#760)", () => {
+  // #824: the editor's preview is drawn with the page's own settings, and
+  // the page is at the reader's own text size where they have one.
+  it("shows the theme's text size in the editor's preview where the reader has their own", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("ctrlcenter:text-size", "large");
+    window.localStorage.setItem("ctrlcenter:typography", JSON.stringify({ dark: { textSize: "small" }, light: null }));
+    mount();
+    await user.click(screen.getByRole("button", { name: /^Edit / }));
+    const card = screen.getByLabelText("Preview of the dark theme");
+    expect(document.documentElement.style.getPropertyValue("--text-size")).toBe("1.15");
+    expect([card.classList.contains("type-scope"), card.style.getPropertyValue("--text-size")]).toEqual([true, "0.9"]);
+    // Saved as a theme, the theme has its own size, not the reader's.
+    const editor = screen.getByRole("region", { name: /^Editing/ });
+    await user.click(within(editor).getByRole("button", { name: "Save as my theme" }));
+    expect(JSON.parse(window.localStorage.getItem("ctrlcenter:themes")!)[0].typography).toEqual({ textSize: "small" });
+  });
+
   it("offers Edit for a look no theme holds, and saves it as a theme", async () => {
     const user = userEvent.setup();
     mount();
@@ -196,12 +213,28 @@ describe("ThemeBuilder: your own look (#760)", () => {
     await user.click(mariana);
     const ask = await screen.findByRole("alertdialog");
     within(ask).getByText(/can't be recovered once replaced/);
+    // It may be its fonts or its type alone that are its own, not its colors.
+    expect(ask.textContent).not.toMatch(/colors of your own/);
     await user.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(mariana.getAttribute("aria-pressed")).toBe("false");
     screen.getByText(/^Dark: your own look/);
     await user.click(mariana);
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use Mariana" }));
     expect(mariana.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  // #824's second try-out: the question listed what goes back to the
+  // site's and left out the text size, the headings and the number font.
+  it("says all that goes back to the site's before Use the site's theme", async () => {
+    const user = userEvent.setup();
+    mount();
+    window.localStorage.setItem("ctrlcenter:typography", JSON.stringify({ dark: { textSize: "large", numberFont: "jetbrains" }, light: null }));
+    await user.click(screen.getByRole("button", { name: "Use the site's theme" }));
+    const ask = await screen.findByRole("alertdialog");
+    expect(ask.textContent).toContain("colors, design, scene and fonts");
+    expect(ask.textContent).toContain("the look's text size, headings and number font");
+    await user.click(within(ask).getByRole("button", { name: "Use the site's theme" }));
+    expect(window.localStorage.getItem("ctrlcenter:typography")).toBeNull();
   });
 
   // #1051: a look from a theme only another browser keeps arrived as

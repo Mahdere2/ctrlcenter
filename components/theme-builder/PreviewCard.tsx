@@ -6,36 +6,42 @@ import { greetingFor, hourIn } from "@/lib/datetime";
 import { useViewerZone } from "../PrefsProvider";
 import { HEADING_FACE } from "@/lib/fonts";
 import type { Mode } from "../prefs/themeApply";
+import { TEXT_SIZES, type TextSize } from "@/lib/typography";
 
 // A miniature of the dashboard for the mode being edited (#328): the greeting
-// with its accent mark and a section label, both in the heading font, an app
-// card drawn with the real `glass-card` surface (so the design, tune and
-// colors show as they will), a
-// status dot, a primary and a ghost button, and text at each ink level. It
+// with its accent mark and a section label, both in the heading font and
+// set as the theme sets its headings (#824), an app card drawn with the
+// real `glass-card` surface (so the design, tune and colors show as they
+// will) with an uptime in the font for numbers, a status dot, a primary and
+// a ghost button, and text at each ink level, all at the theme's text size. It
 // paints with the live CSS variables — the builder previews the edited mode
 // on the whole page — so it needs no props beyond the mode's name. Beside
 // the tabs where there's room for it (ThemeEditor), and left out on a phone.
-export function PreviewCard({ mode }: { mode: Mode }) {
+// The one thing the page may not show is the theme's text size, when the
+// reader has their own (#824): given it (`textSize`), the card is drawn at
+// the theme's, so it still shows what the theme sets.
+export function PreviewCard({ mode, textSize }: { mode: Mode; textSize?: TextSize }) {
   const greeting = useGreeting();
+  const factor = textSize && TEXT_SIZES.find((x) => x.id === textSize)?.factor;
   return (
     <div
       aria-label={`Preview of the ${mode} theme`}
-      className="rounded-lg border border-fg/10 p-3"
-      style={{ background: "color-mix(in srgb, var(--background) 92%, transparent)" }}
+      className={`rounded-lg border border-fg/10 p-3 ${factor ? "type-scope" : ""}`}
+      style={{ background: "color-mix(in srgb, var(--background) 92%, transparent)", ...(factor ? { "--text-size": String(factor) } : {}) } as React.CSSProperties}
     >
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 uppercase">
+        <span className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 section-label">
           Preview · {mode}
         </span>
         <span className="text-[10px] text-ink-40">live</span>
       </div>
       {/* The greeting and a section's name are headings on the dashboard,
           so here they're in the theme's heading font too (#823). */}
-      <p className="mt-2 text-xl leading-tight font-bold tracking-tight text-fg" style={HEADING_FACE}>
+      <p className="type-heading mt-2 text-xl leading-tight font-bold tracking-tight text-fg" style={HEADING_FACE}>
         <span suppressHydrationWarning>{greeting}</span>
         <span className="gradient-text">!</span>
       </p>
-      <p className="accent-label mt-2 text-[10px] font-semibold tracking-[0.2em] uppercase" style={HEADING_FACE}>
+      <p className="accent-label mt-2 text-[10px] font-semibold tracking-[0.2em] section-label" style={HEADING_FACE}>
         Applications
       </p>
       <div className="glass-card mt-2 flex items-center gap-3 px-3 py-2.5">
@@ -55,9 +61,14 @@ export function PreviewCard({ mode }: { mode: Mode }) {
           />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-ink-90">Media Server</span>
+          {/* On two lines where one doesn't hold it: a theme's large
+              text cut it to "Media Ser…" (#824). */}
+          <span className="block text-sm leading-tight font-semibold text-ink-90">Media Server</span>
           <span className="block truncate text-xs text-ink-55">Jellyfin</span>
         </span>
+        {/* A number, as a stat is one: in the theme's font for numbers
+            (#824). */}
+        <span className="shrink-0 text-sm font-semibold text-ink-80 tabular-nums">99.98%</span>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
         <span className={`${buttonClasses("primary", "sm")} pointer-events-none`}>Save</span>

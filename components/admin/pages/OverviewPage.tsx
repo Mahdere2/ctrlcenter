@@ -49,8 +49,10 @@ function Dot({ level, className = "" }: { level: keyof typeof DOT; className?: s
 function Stat({ stat }: { stat: OverviewStat }) {
   return (
     <Link href={stat.href} data-stat={stat.id} className="glass-card flex min-w-0 flex-col gap-1 px-[18px] py-4">
-      <span className="text-[11px] font-semibold tracking-wider text-ink-50 uppercase">{stat.label}</span>
-      <span className="text-2xl font-bold tracking-tight text-ink-90">{stat.value}</span>
+      <span className="text-[11px] font-semibold tracking-wider text-ink-50 section-label">{stat.label}</span>
+      {/* Words with figures in them ("6 of 7 healthy", "3 accounts"), so
+          in the text's font, not the theme's font for numbers (#824). */}
+      <span className="even-figures text-2xl font-bold tracking-tight text-ink-90">{stat.value}</span>
       <span className="flex items-start gap-2 text-[13px] text-ink-60">
         <Dot level={stat.level} className="mt-[5px] h-2 w-2" />
         <span className="min-w-0 break-words">{stat.detail}</span>

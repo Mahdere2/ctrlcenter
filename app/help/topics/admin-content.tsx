@@ -952,7 +952,25 @@ export function Themes() {
           <em>Default font</em> and a <em>Heading font</em> for titles and
           section headings, or the body&apos;s, each with one of its own
           for light mode if you like; press one to see every font in its
-          own face, by kind, and search them. Its <em>Day and
+          own face, by kind, and search them. The same card sets how the
+          type is set: a <em>Number font</em> for the clock, stats and
+          counts, the <em>Text size</em> (small, standard or large; the
+          text alone, where the board editor&apos;s UI scale sizes
+          everything), and the headings&apos; weight, letter spacing and
+          the case of section labels. Light mode has the same until{" "}
+          <em>In light mode</em> is set to <em>Its own</em>. A theme can
+          carry all of this too: its editor&apos;s <strong>Fonts</strong>{" "}
+          are those of the Dark or the Light look picked in its header,
+          and the light look follows the dark one until it&apos;s given
+          its own. A theme without a font, or without a heading font, is
+          worn in the site&apos;s own. Its number font, text size and
+          headings go together: as <em>The site&apos;s own</em> the theme
+          is worn in the site&apos;s, and as <em>Its own</em> in what you
+          set there, standard where you set nothing, even on a site whose
+          own text is large. The site&apos;s own are Site look&apos;s, apart from
+          the ones its default theme brought: those are that theme&apos;s
+          until you change them there, and leave with it when another
+          becomes the default. Its <em>Day and
           night</em> card switches the site between two gallery themes
           by time of day: at sunrise and sunset, worked out for the weather
           location with no network, or at fixed times in the site&apos;s

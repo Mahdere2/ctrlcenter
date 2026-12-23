@@ -14,7 +14,7 @@ export function SectionHeading({
 }) {
   return (
     <div>
-      <span id={id} className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 uppercase">
+      <span id={id} className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 section-label">
         {eyebrow}
       </span>
       <p className="text-xs text-ink-40">{children}</p>

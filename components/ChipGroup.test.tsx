@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { ChipGroup, ChipToggles } from "./ChipGroup";
@@ -80,6 +80,41 @@ describe("ChipGroup", () => {
     render(<Mode initial="hourly" />);
     const tabbable = screen.getAllByRole("button").filter((b) => b.tabIndex === 0).map((b) => b.textContent);
     expect(tabbable).toEqual(["Before", "System", "After"]);
+  });
+
+  // #824: at 320px with large text the last chip was cut off by the row.
+  it("lets the chips take a second line, and stays within what it's in", () => {
+    const { unmount } = render(<Mode />);
+    expect(screen.getByRole("group", { name: "Mode" }).className).toMatch(/\bflex-wrap\b/);
+    unmount();
+    render(<ChipGroup label="Mode" shrink options={[{ value: "a", label: "A" }]} value="a" onChange={() => {}} />);
+    expect(screen.getByRole("group", { name: "Mode" }).className).toMatch(/\bmax-w-full shrink-0\b/);
+  });
+
+  // #824: "1h" was 31px across on a phone, and small text narrowed more.
+  // The width is held by the label, 44px with the chip's padding: on the
+  // chip it stood in for the width of its words, so chips sharing a row
+  // shrank under them and overlapped (the review's 5).
+  it("makes each chip a finger's target on a phone, across as well as down, and no narrower than its words", () => {
+    const PAD: Record<string, number> = { "px-2.5": 10, "px-3": 12, "px-4": 16 };
+    for (const size of ["2xs", "xs", "sm", "md", "lg"] as const) {
+      const { unmount } = render(
+        <ChipGroup label="Mode" size={size} equal options={[{ value: "a", label: "1h" }, { value: "b", label: "Standard" }]} value="a" onChange={() => {}} />
+      );
+      for (const chip of within(screen.getByRole("group", { name: "Mode" })).getAllByRole("button")) {
+        expect(chip.className).toMatch(/\bmin-h-11\b/);
+        expect(chip.className).toMatch(/\bmd:min-h-0\b/);
+        // No minimum of its own across: its words are it.
+        expect(chip.className).not.toMatch(/(^|\s)(md:)?min-w-/);
+        const label = chip.firstElementChild as HTMLElement;
+        expect(label.textContent).toBe(chip.textContent);
+        const pad = PAD[chip.className.match(/\bpx-[\d.]+/)![0]];
+        const floor = Number(label.className.match(/(?:^|\s)min-w-(\d+)/)![1]) * 4;
+        expect(2 * pad + floor).toBe(44);
+        expect(label.className).toMatch(/\bmd:min-w-0\b/);
+      }
+      unmount();
+    }
   });
 
   it("says the arrows move between the chips", () => {

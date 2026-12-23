@@ -144,6 +144,15 @@ describe("OverviewPage", () => {
     expect(main().getByText("NAS firmware").closest("li")?.textContent).toContain("Sat, Jul 11, 10:00 AM – 12:00 PM Berlin");
   });
 
+  // #824's try-out: "healthy" and "accounts" were set in the theme's font
+  // for numbers. They're words with figures in them, in the text's font.
+  it("keeps a stat's words out of the font for numbers", () => {
+    open(buildOverview(facts()));
+    const value = [...document.querySelectorAll<HTMLElement>("[data-stat] span")].find((s) => s.textContent === "1 of 1 healthy")!;
+    expect(value.className).toMatch(/\beven-figures\b/);
+    expect(value.className).not.toMatch(/(^|\s)(numbers|tabular-nums)(\s|$)/);
+  });
+
   it("says all is clear when nothing needs attention", () => {
     open(buildOverview(facts()));
     main().getByRole("heading", { level: 1, name: "Overview" });

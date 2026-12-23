@@ -47,11 +47,13 @@ export default function AgendaList({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 text-ink-90">
-                  {/* Which it's from, where there's more than the calendar. */}
-                  {sources.length > 1 && <SourceDot source={by.get(e.source)} />}
-                  <span className="truncate">{e.title}</span>
+                  {/* Which it's from, where there's more than the calendar:
+                      beside the title's first line, which the day beside it
+                      is level with, where large text gives it two. */}
+                  {sources.length > 1 && <SourceDot source={by.get(e.source)} className="mt-[calc(0.5lh-0.25rem)] h-2 w-2 self-start" />}
+                  <span className="self-baseline truncate type-wrap">{e.title}</span>
                 </p>
-                {said && <p className={`truncate text-xs text-ink-45 ${sources.length > 1 ? "pl-4" : ""}`}>{said}</p>}
+                {said && <p className={`truncate text-xs text-ink-45 type-wrap ${sources.length > 1 ? "pl-4" : ""}`}>{said}</p>}
               </div>
             </li>
           );

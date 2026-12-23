@@ -22,6 +22,9 @@ export type EditorSection = {
   label: string;
   // One line on what the section holds as it stands.
   summary: string;
+  // The summary on as many lines as it needs, where it lists several
+  // things and its end matters as much as its start (a theme's fonts).
+  summaryWraps?: boolean;
   // A dot beside the label, for a section with a state of its own.
   dot?: string;
   content: ReactNode;
@@ -245,7 +248,7 @@ export default function InPlaceEditor({
               >
                 <span className="flex min-w-0 flex-col">
                   <span>{s.label}</span>
-                  <span className="hidden truncate text-xs font-normal text-ink-50 @[680px]:block">{s.summary}</span>
+                  <span className={`hidden text-xs font-normal text-ink-50 @[680px]:block ${s.summaryWraps ? "[overflow-wrap:anywhere]" : "truncate"}`}>{s.summary}</span>
                 </span>
                 {s.dot && <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${s.dot}`} />}
               </button>

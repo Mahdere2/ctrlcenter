@@ -276,7 +276,7 @@ themes:
     light: { background: "#eceef3", foreground: "#181b24", accentFrom: "#15803d", accentTo: "#0e7490" }
 ```
 
-One of your own needs a `key` no other has, a `name`, and the colors for `dark` and `light`. It can also take `design`, `scene`, `wallpaper`, `status`, `font`, `headingFont` and `tune`, as in [a theme's settings](#theme).
+One of your own needs a `key` no other has, a `name`, and the colors for `dark` and `light`. It can also take `design`, `scene`, `wallpaper`, `status`, `font`, `headingFont`, `typography` and `tune`, as in [a theme's settings](#theme), and `fontLight`, `headingFontLight` and `typographyLight` for its light look. A theme without a `font`, or without a `headingFont`, is worn in the site's own. The type settings go together: a theme with no `typography` is worn in the site's own, and one with it has standard whatever it leaves out, so `typography: {}` is a theme in standard type on a site that isn't. The site's own are the ones under `settings.theme`, or under its `ownType` while its default theme's are in their place.
 
 ## Settings
 
@@ -438,7 +438,9 @@ settings:
 | `background`, `foreground` | The page and its text. Set both. |
 | `status` | Colors for `up`, `down`, `warning` and `info`. Set all four. |
 | `density` | `compact`, `comfortable` or `spacious` |
+| `typography` | How the type is set, [below](#type-settings): `{ textSize: large, headingWeight: bold, headingSpacing: wide, headingCase: smallcaps, numberFont: jetbrains }`. Leave out what you don't change. |
 | `tune` | Changes to the design, as a percentage of its own: `{ radius: 100, border: 100, blur: 100, shadow: 100, fill: 100, glow: 100 }`. Set all six. `radius`, `blur` and `shadow` go up to 200, `border`, `fill` and `glow` to 300. |
+| `ownType` | Written by CtrlCenter, not by hand: the site's own `font`, `headingFont` and `typography`, light mode's too, while a theme's are in their place above. They come back when another theme is chosen. It's absent when the site wears its own. |
 
 Light mode can differ. Add `Light` to the name of any of these but `mode`: `sceneLight`, `backgroundLight`.
 
@@ -457,6 +459,29 @@ In `themeSchedule`, `dayStart` and `nightStart` are times such as `"07:00"`, and
 | Display | `bebas` (Bebas Neue), `dmserif` (DM Serif Display), `orbitron` (Orbitron), `oswald` (Oswald), `righteous` (Righteous) |
 
 A display font is made for headings: Bebas Neue has capitals only, and it, DM Serif Display and Righteous have one weight. The fonts have the letters of Western European languages, but Orbitron lacks Ø, Ð and Þ. Others, such as the Polish Ł or Cyrillic, and the ones a font lacks, come from a font on the device. A font this release doesn't have, such as one from a newer release's file, is read as `jakarta` in `font`, and as not set in `fontLight` or `headingFont`.
+
+#### Type settings
+
+`typography` sets the type beyond its fonts. Each part is optional, and one left out is as the app is drawn.
+
+```yaml title="config.yaml"
+settings:
+  theme:
+    typography:
+      textSize: large
+      headingCase: smallcaps
+      numberFont: jetbrains
+```
+
+| In `typography` | What it does |
+| --- | --- |
+| `textSize` | `small`, `standard` or `large`: the size of the text alone. Paddings and icons keep theirs, and a kiosk's ambient view sizes its text by the screen. Someone who chose a text size of their own, under My account, sees theirs in its place. |
+| `headingWeight` | `light`, `regular`, `standard` or `bold`, for titles, section names and labels. `standard` leaves each at the weight it's drawn in. |
+| `headingSpacing` | Their letter spacing: `tight`, `standard` or `wide` |
+| `headingCase` | Section labels such as FAVORITES: `uppercase`, `normal` (as written) or `smallcaps` |
+| `numberFont` | One of [the fonts](#fonts) for the clock, stats, uptimes and counts, with figures of one width where the font has them. Without it they're in the text's font, as a tile's dial and big figure always are. |
+
+`typographyLight` is light mode's, as a whole: without it light mode has the same as dark, and `typographyLight: {}` sets light mode standard while dark isn't. A part this release doesn't know is read as not set.
 
 ### Set up in the admin
 

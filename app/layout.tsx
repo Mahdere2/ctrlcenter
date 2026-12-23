@@ -23,7 +23,7 @@ import { inlineThemeScript } from "@/lib/theme-paint";
 import { accountPrefsScript } from "@/lib/account-prefs-keys";
 import { firstPrefsOf } from "@/lib/prefs";
 import { readStoredPrefs, startBoardOf } from "@/lib/account-prefs";
-import { scheduleState, themeWithPack } from "@/lib/theme-schedule";
+import { scheduleState, themeWithPack, withOwnType } from "@/lib/theme-schedule";
 import { boardDefaultTheme, boardForPath } from "@/lib/board-theme";
 import { viewAsPath } from "@/lib/what-they-see";
 import type { ScheduleProps } from "@/components/prefs/useScheduledTheme";
@@ -61,11 +61,14 @@ function resolveSchedule(settings: Settings, packs: ThemePack[]): ScheduleProps 
   const location = { latitude: settings.weather.latitude, longitude: settings.weather.longitude };
   // Each phase names its pack by gallery key (#395), or by name for a
   // schedule saved before keys were stored.
+  // The site's own fonts and type settings ride along (#1289): a phase's
+  // theme without its own is worn in them, not in the default theme's.
+  const base = withOwnType(settings.theme, packs);
   return {
     config: sched,
-    base: settings.theme,
-    day: themeWithPack(settings.theme, packByRef(packs, sched.day), sched.dayMode),
-    night: themeWithPack(settings.theme, packByRef(packs, sched.night), sched.nightMode),
+    base,
+    day: themeWithPack(base, packByRef(packs, sched.day), sched.dayMode),
+    night: themeWithPack(base, packByRef(packs, sched.night), sched.nightMode),
     phase: scheduleState(sched, location, timeZone, Date.now()).phase,
     location,
     timeZone,
@@ -96,7 +99,7 @@ export default async function RootLayout({
   // look), so it resolves against the whole gallery.
   const gallery = resolveThemeGallery(config.themes).map((r) => r.pack);
   const schedule = resolveSchedule(settings, gallery);
-  const siteTheme = schedule ? (schedule.phase === "day" ? schedule.day : schedule.night) : settings.theme;
+  const siteTheme = schedule ? (schedule.phase === "day" ? schedule.day : schedule.night) : withOwnType(settings.theme, gallery);
   // A board's own theme (#337), when the request shows a board that pins
   // one: it stands in for the site theme on that page, schedule included
   // (the pin is the board's whole look). The proxy passes the path along.

@@ -19,7 +19,7 @@ export default function BookmarkGroup({
   return (
     <div className="glass-card px-5 py-4">
       <h3
-        className={`mb-3 flex items-center gap-2 text-xs font-semibold tracking-[0.18em] uppercase ${
+        className={`mb-3 flex items-center gap-2 text-xs font-semibold tracking-[0.18em] section-label ${
           color ? `group-color-${color}` : ""
         }`}
       >

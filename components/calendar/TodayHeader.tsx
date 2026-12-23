@@ -37,7 +37,10 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
   const nextMoonDay = new Intl.DateTimeFormat("en-US", { timeZone: data.placeZone, weekday: "long", month: "long", day: "numeric" }).format(new Date(nextMoon.at));
 
   return (
-    <section aria-labelledby={headingId} className="grid gap-4 lg:grid-cols-3">
+    // One column that keeps the page's width: left to itself it grew to its
+    // longest line, the place's name, and took both cards past a phone's
+    // edge instead of cutting the name short.
+    <section aria-labelledby={headingId} className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="glass-card relative overflow-hidden p-6 lg:col-span-2">
         {/* A wash of the theme's accent behind the date, as the weather
             page's hero has behind the temperature. */}
@@ -55,7 +58,10 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
               <span className="text-lg font-medium text-ink-70" suppressHydrationWarning>
                 {formatDay(today, { weekday: "long" })}
               </span>
-              <span className="flex items-baseline gap-3">
+              {/* The numeral goes under its month where they don't fit
+                  side by side: a 320px phone with large text or a wide
+                  font, where it ran past the card (#824, #1267). */}
+              <span className="flex flex-wrap items-baseline gap-x-3">
                 <span className="text-2xl leading-tight font-semibold" suppressHydrationWarning>
                   {formatDay(today, { month: "long" })}
                 </span>
@@ -135,12 +141,14 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
           <div className="min-w-0 flex-1 text-sm">
             {times ? (
               // Each keeps its line: a narrow card wrapped "PM" by itself.
-              <p className="flex flex-wrap gap-x-4 tabular-nums">
+              // The times are numbers, in the theme's font for them, as
+              // they are in the day's panel (#824); their names are words.
+              <p className="flex flex-wrap gap-x-4 even-figures">
                 <span className="whitespace-nowrap">
-                  <span className="text-ink-55">Sunrise</span> <span className="font-medium">{times.rise}</span>
+                  <span className="text-ink-55">Sunrise</span> <span className="font-medium tabular-nums">{times.rise}</span>
                 </span>{" "}
                 <span className="whitespace-nowrap">
-                  <span className="text-ink-55">Sunset</span> <span className="font-medium">{times.set}</span>
+                  <span className="text-ink-55">Sunset</span> <span className="font-medium tabular-nums">{times.set}</span>
                 </span>
               </p>
             ) : null}

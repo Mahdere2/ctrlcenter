@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { settingsSchema } from "@/lib/schema";
+import { configSchema, settingsSchema, themesInputSchema } from "@/lib/schema";
 import { resolveThemeGallery } from "@/lib/theme";
 import {
   draftOfTheme,
   newThemeDraft,
   siteLookLine,
+  storedTheme,
   themeSummaries,
   validateTheme,
   withCopy,
@@ -36,6 +37,26 @@ describe("the theme gallery", () => {
     expect(after.pack.dark).toEqual(mariana.pack.dark);
     // Every other theme is there, in the gallery's order.
     expect(names(edited)).toEqual(shipped.map((r) => (r.key === mariana.key ? "Mariana Deep" : r.pack.name)));
+  });
+
+  // #824: type settings of a theme's own that are all standard are `{}`,
+  // and that's an edit, kept: the theme asks for standard on a site that isn't.
+  it("keeps a theme's own type settings where they're all standard", () => {
+    const draft = draftOfTheme(mariana);
+    const standard = { ...draft, pack: { ...draft.pack, typography: {} } };
+    expect(JSON.stringify(storedTheme(standard))).not.toBe(JSON.stringify(storedTheme(draft)));
+    const saved = withTheme([], mariana.key, standard);
+    expect(saved.find((e) => e.key === mariana.key)).toMatchObject({ builtin: mariana.builtin, typography: {} });
+    // Through the save's check, the config file and back.
+    const stored = configSchema.parse(JSON.parse(JSON.stringify({ themes: themesInputSchema.parse(saved) }))).themes;
+    const back = resolveThemeGallery(stored).find((r) => r.key === mariana.key)!;
+    expect(back).toMatchObject({ edited: true });
+    expect(back.pack.typography).toEqual({});
+    expect(back.pack.typographyLight).toBeUndefined();
+    // A copy keeps it, and so does the light look's alone.
+    expect(withCopy(stored, mariana.key, back.pack).list.find((e) => e.name === "Mariana copy")?.typography).toEqual({});
+    const light = withTheme([], mariana.key, { ...draft, pack: { ...draft.pack, typographyLight: {} } });
+    expect(resolveThemeGallery(configSchema.parse({ themes: themesInputSchema.parse(light) }).themes).find((r) => r.key === mariana.key)!.pack).toMatchObject({ typographyLight: {} });
   });
 
   it("adds a new theme at the end, under a name of its own", () => {
@@ -82,7 +103,16 @@ describe("the theme gallery", () => {
   it("gives each section a line on what it holds", () => {
     const s = themeSummaries(draftOfTheme(mariana), "dark", true);
     expect(s.look).toMatch(/ · /);
-    expect(s.fonts).toBe("Visitor's choice");
+    // A theme with no fonts or type settings of its own is worn in the site's.
+    expect(s.fonts).toBe("The site's own");
+    const typed = (pack: Partial<typeof mariana.pack>, mode: "dark" | "light" = "dark") => themeSummaries({ pack: { ...mariana.pack, ...pack }, hidden: false }, mode, false).fonts;
+    expect(typed({ font: "lora", typography: { textSize: "large" } })).toBe("Lora · Large text");
+    // Its own type settings, all standard, aren't the site's: the line says which.
+    expect(typed({ typography: {} })).toBe("Standard text and headings");
+    expect(typed({ font: "lora", typography: {} })).toBe("Lora · Standard text and headings");
+    // The light look's, where it has its own, else dark's.
+    expect(typed({ typography: { textSize: "large" }, typographyLight: {} }, "light")).toBe("Standard text and headings");
+    expect(typed({ typography: { textSize: "large" } }, "light")).toBe("Large text");
     expect(s.tune).toBe("As the design ships");
     expect(s.gallery).toBe("Site default · Shown to visitors");
     expect(themeSummaries({ ...draftOfTheme(mariana), hidden: true }, "light", false).gallery).toBe("Hidden from visitors");

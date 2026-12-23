@@ -6,6 +6,7 @@ import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 import { FONTS, FONT_ROWS } from "@/lib/fonts";
 import { FontPicker } from "./FontPicker";
 import FontTab from "./FontTab";
+import { OwnTextSizeNote } from "./TypeFields";
 import { useThemeDraft, type ThemeDraft } from "./useThemeDraft";
 
 // The font picker (#823): 36 fonts in their groups, searched, one Tab stop,
@@ -218,6 +219,115 @@ describe("the Font tab", () => {
   it("keeps Enter in the search to itself", () => {
     mount();
     expect(fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" })).toBe(false);
+  });
+
+  // #824: a font for the numbers, one more of the row and not one more grid.
+  it("sets a font for the numbers with the same picker, and says when its figures won't line up", async () => {
+    const user = userEvent.setup();
+    mount();
+    const root = document.documentElement;
+    expect(part(/^Numbers/).textContent).toBe("NumbersPlus Jakarta SansSame as the text");
+    await user.click(part(/^Numbers/));
+    const fonts = screen.getByRole("group", { name: "Fonts for the numbers" });
+    expect(within(fonts).getByRole("button", { name: /^Same as the text/ }).getAttribute("aria-pressed")).toBe("true");
+    await user.click(within(fonts).getByRole("button", { name: "JetBrains Mono" }));
+    expect(root.getAttribute("data-numbers")).toBe("jetbrains");
+    expect(root.style.getPropertyValue("--font-numbers")).toBe("var(--font-jetbrains)");
+    // The text and the headings keep theirs.
+    expect(html()).toEqual([]);
+    expect(called(part(/^Numbers/))).toBe("NumbersJetBrains Mono");
+    expect(screen.queryByText(/aren't all one width/)).toBeNull();
+    await user.click(within(fonts).getByRole("button", { name: "Poppins" }));
+    screen.getByText("Poppins's figures aren't all one width, so a clock shifts sideways as it ticks.");
+    await user.click(within(fonts).getByRole("button", { name: /^Same as the text/ }));
+    expect(root.hasAttribute("data-numbers")).toBe(false);
+    expect(root.style.getPropertyValue("--font-numbers")).toBe("");
+    // Standard, as the site's are: no choice of them is left stored.
+    expect(window.localStorage.getItem("ctrlcenter:typography")).toBeNull();
+  });
+
+  it("sets the text's size with the text's font", async () => {
+    const user = userEvent.setup();
+    mount();
+    const size = screen.getByRole("group", { name: "Text size" });
+    expect(within(size).getAllByRole("button").map((b) => `${b.textContent}${b.getAttribute("aria-pressed") === "true" ? "*" : ""}`)).toEqual(["Small", "Standard*", "Large"]);
+    await user.click(within(size).getByRole("button", { name: "Large" }));
+    expect(document.documentElement.style.getPropertyValue("--text-size")).toBe("1.15");
+    expect(JSON.parse(window.localStorage.getItem("ctrlcenter:typography")!)).toEqual({ dark: { textSize: "large" }, light: null });
+    await user.click(within(size).getByRole("button", { name: "Small" }));
+    expect(document.documentElement.style.getPropertyValue("--text-size")).toBe("0.9");
+    // It's the text's: the headings' and the numbers' panels don't have it.
+    await user.click(part(/^Headings/));
+    expect(screen.queryByRole("group", { name: "Text size" })).toBeNull();
+  });
+
+  // The try-out: text size in My account is the reader's own, so the
+  // theme's, set here, changes nothing on the page they're looking at.
+  it("says so where the reader's own text size is used in the theme's place, and still sets the theme's", async () => {
+    const user = userEvent.setup();
+    const { unmount } = mount();
+    expect(screen.queryByText(/^Your own text size/)).toBeNull();
+    unmount();
+    window.localStorage.setItem("ctrlcenter:text-size", "large");
+    mount();
+    // Theirs is a row further up this page, and a phone shows no preview
+    // to point at (the second try-out): the note sends them nowhere.
+    screen.getByText("Your own text size (Large), set above, is used in its place on the pages you see.");
+    const size = screen.getByRole("group", { name: "Text size" });
+    await user.click(within(size).getByRole("button", { name: "Small" }));
+    expect(JSON.parse(window.localStorage.getItem("ctrlcenter:typography")!)).toEqual({ dark: { textSize: "small" }, light: null });
+    expect(within(size).getByRole("button", { name: "Small" }).getAttribute("aria-pressed")).toBe("true");
+    expect(document.documentElement.style.getPropertyValue("--text-size")).toBe("1.15");
+    expect(window.localStorage.getItem("ctrlcenter:text-size")).toBe("large");
+    // In the admin, where a preview shows the theme's and theirs is set elsewhere, it says both.
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <OwnTextSizeNote />
+      </PrefsProvider>
+    );
+    screen.getByText("Your own text size (Large) is used in its place on the pages you see, and the preview shows the theme’s. Yours is set in My account, under Look.");
+  });
+
+  it("sets the headings' weight, letter spacing and case with their font, keeping the rest", async () => {
+    const user = userEvent.setup();
+    mount();
+    const root = document.documentElement;
+    await user.click(within(screen.getByRole("group", { name: "Text size" })).getByRole("button", { name: "Large" }));
+    expect(screen.queryByRole("group", { name: "Heading weight" })).toBeNull();
+    await user.click(part(/^Headings/));
+    const press = (group: string, name: string) => user.click(within(screen.getByRole("group", { name: group })).getByRole("button", { name }));
+    await press("Heading weight", "Bold");
+    await press("Heading letter spacing", "Wide");
+    await press("Case of section labels", "Small caps");
+    expect(root.style.getPropertyValue("--heading-weight")).toBe("700");
+    expect(root.style.getPropertyValue("--heading-spacing")).toBe("0.05em");
+    expect(root.getAttribute("data-heading-spacing")).toBe("wide");
+    expect(root.style.getPropertyValue("--label-transform")).toBe("none");
+    expect(root.style.getPropertyValue("--label-caps")).toBe("small-caps");
+    expect(root.style.getPropertyValue("--text-size")).toBe("1.15");
+    expect(JSON.parse(window.localStorage.getItem("ctrlcenter:typography")!).dark).toEqual({
+      textSize: "large",
+      headingWeight: "bold",
+      headingSpacing: "wide",
+      headingCase: "smallcaps",
+    });
+    await press("Case of section labels", "As written");
+    expect(root.style.getPropertyValue("--label-transform")).toBe("none");
+    expect(root.style.getPropertyValue("--label-caps")).toBe("");
+    await press("Case of section labels", "Capitals");
+    expect(root.style.getPropertyValue("--label-transform")).toBe("");
+  });
+
+  // The figures are the number font's once there is one.
+  it("stops saying the text's figures won't line up once the numbers have a font", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "DM Sans" }));
+    screen.getByText(/^DM Sans's figures aren't all one width/);
+    await user.click(part(/^Numbers/));
+    await user.click(within(screen.getByRole("group", { name: "Fonts for the numbers" })).getByRole("button", { name: "Inter" }));
+    await user.click(part(/^Text/));
+    expect(screen.queryByText(/aren't all one width/)).toBeNull();
   });
 
   it("says when the text's figures won't line up", async () => {

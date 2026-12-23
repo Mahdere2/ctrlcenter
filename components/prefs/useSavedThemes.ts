@@ -10,6 +10,7 @@ import {
   saveSceneFx,
   saveHeadingFont,
   saveDensity,
+  saveTypography,
   saveStatusColors,
   saveWallpaper,
   newThemeId,
@@ -19,6 +20,7 @@ import {
   type TuneChoice,
   type SceneFxChoice,
   type StatusChoice,
+  type TypographyChoice,
   type CustomTheme,
   type AccentOverrides,
   type ModePair,
@@ -35,6 +37,7 @@ import type {
   Wallpaper,
 } from "@/lib/theme";
 import type { FontId } from "@/lib/fonts";
+import type { Typography } from "@/lib/typography";
 import { overrideFor, resolveAccent, type Accent, type Mode } from "./themeApply";
 import type { UpdateLook } from "./lookState";
 
@@ -61,11 +64,18 @@ function themeKey(t: CustomTheme): string {
     t.headingFontLight ?? null,
     t.density ?? null,
     t.densityLight ?? null,
+    typographyKey(t.typography),
+    typographyKey(t.typographyLight),
     t.status ?? null,
     t.statusLight ?? null,
     t.wallpaper ?? null,
     t.wallpaperLight ?? null,
   ]);
+}
+
+// A mode's type settings, part by part in one order (see themeKey).
+function typographyKey(t: Typography | undefined) {
+  return t ? [t.textSize ?? null, t.headingWeight ?? null, t.headingSpacing ?? null, t.headingCase ?? null, t.numberFont ?? null] : null;
 }
 
 // The visitor's saved (named) themes: the list itself and its CRUD — save the
@@ -88,6 +98,7 @@ export function useSavedThemes({
   renameLook,
   resolveHeading,
   resolveDensity,
+  resolveTypography,
   resolveStatus,
   resolveWallpaper,
 }: {
@@ -110,6 +121,7 @@ export function useSavedThemes({
   renameLook: (from: string, to: string | null) => void;
   resolveHeading: (dark: boolean) => FontId | null;
   resolveDensity: (dark: boolean) => Density;
+  resolveTypography: (dark: boolean) => Typography | null;
   resolveStatus: (dark: boolean) => SemanticColors | null;
   resolveWallpaper: (dark: boolean) => Wallpaper | null;
 }) {
@@ -177,6 +189,11 @@ export function useSavedThemes({
       const densityLight = resolveDensity(false);
       if (density !== "comfortable") entry.density = density;
       if (densityLight !== "comfortable") entry.densityLight = densityLight;
+      // Type settings (#824), when a mode's aren't all standard.
+      const typography = resolveTypography(true);
+      const typographyLight = resolveTypography(false);
+      if (typography) entry.typography = typography;
+      if (typographyLight) entry.typographyLight = typographyLight;
       // Semantic colors (#331), when a mode has its own.
       const status = resolveStatus(true);
       const statusLight = resolveStatus(false);
@@ -201,6 +218,7 @@ export function useSavedThemes({
       resolveSceneFx,
       resolveHeading,
       resolveDensity,
+      resolveTypography,
       resolveStatus,
       resolveWallpaper,
     ]
@@ -229,8 +247,8 @@ export function useSavedThemes({
   // this render's, which would re-apply the old chrome, tune and effects
   // until a mode toggle or reload (#120, #329, #429). A theme restores
   // exactly as it was captured: a part it doesn't carry was the design as
-  // drawn, the scene as designed, the standard status colors, the body font
-  // or no wallpaper when it was saved, so each is cleared outright with its
+  // drawn, the scene as designed, the standard status colors, the body font,
+  // type as the app sets it or no wallpaper when it was saved, so each is cleared outright with its
   // sentinel rather than left to the site default (#395).
   const applyTheme = useCallback(
     (t: CustomTheme) => {
@@ -250,6 +268,10 @@ export function useSavedThemes({
         dark: t.density ?? "comfortable",
         light: t.densityLight ?? "comfortable",
       };
+      const typographies: ModePair<TypographyChoice | null> = {
+        dark: t.typography ?? "none",
+        light: t.typographyLight ?? "none",
+      };
       const statuses: ModePair<StatusChoice | null> = {
         dark: t.status ?? "none",
         light: t.statusLight ?? "none",
@@ -258,7 +280,7 @@ export function useSavedThemes({
         dark: t.wallpaper ?? "none",
         light: t.wallpaperLight ?? "none",
       };
-      update({ designs, scenes, fonts, tunes, sceneFxs, headings, densities, statuses, wallpapers });
+      update({ designs, scenes, fonts, tunes, sceneFxs, headings, densities, typographies, statuses, wallpapers });
       saveDesign(designs);
       saveScene(scenes);
       saveFont(fonts);
@@ -266,6 +288,7 @@ export function useSavedThemes({
       saveSceneFx(sceneFxs);
       saveHeadingFont(headings);
       saveDensity(densities);
+      saveTypography(typographies);
       saveStatusColors(statuses);
       saveWallpaper(wallpapers);
       // With its name, for a device it isn't kept on (#1051).

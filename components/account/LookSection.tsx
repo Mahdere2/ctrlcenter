@@ -4,11 +4,14 @@ import { useLookPrefs } from "@/components/PrefsProvider";
 import { ChipGroup } from "@/components/ChipGroup";
 import ThemeBuilder from "@/components/ThemeBuilder";
 import { DENSITIES, type ThemePack, type VisitorTheming } from "@/lib/theme";
+import type { Promote } from "@/lib/prefs";
+import { TEXT_SIZES, type TextSize } from "@/lib/typography";
 import { Row } from "./Row";
 
-// Your look (#638): the mode, motion and density at the top, then the
-// theme. What may be changed follows the site's theming policy (#335): an
-// admin, anything.
+// Your look (#638): the mode, motion, text size (#824) and density at the
+// top, then the theme. What may be changed follows the site's theming
+// policy (#335): an admin, anything. Motion and the text size are the
+// reader's own whatever the theme, so they're offered under every policy.
 export default function LookSection({
   packs,
   policy,
@@ -16,9 +19,9 @@ export default function LookSection({
 }: {
   packs: ThemePack[];
   policy: VisitorTheming;
-  promote?: { siteMode: "system" | "light" | "dark" };
+  promote?: Promote;
 }) {
-  const { theme, setTheme, reduceMotion, setReduceMotion, themeSchedule, resolvedMode, densityFor, setDensity } = useLookPrefs();
+  const { theme, setTheme, reduceMotion, setReduceMotion, textSize, setTextSize, themeSchedule, resolvedMode, densityFor, setDensity } = useLookPrefs();
   const density = densityFor(resolvedMode);
   return (
     <>
@@ -49,6 +52,19 @@ export default function LookSection({
           ]}
           value={reduceMotion ? "reduce" : "theme"}
           onChange={(v) => setReduceMotion(v === "reduce")}
+        />
+      </Row>
+      {/* The text's size (#824): the reader's own, as Motion is. It's used
+          whatever the theme, in both modes, and is no part of one, so
+          choosing it changes no theme. */}
+      <Row label="Text size" hint="How large the text is on your pages, whatever the theme says. Paddings and icons keep their size.">
+        <ChipGroup<TextSize | "theme">
+          label="Text size"
+          size="md"
+          fit
+          options={[{ value: "theme", label: "As themed" }, ...TEXT_SIZES.map((x) => ({ value: x.id, label: x.name }))]}
+          value={textSize ?? "theme"}
+          onChange={(v) => setTextSize(v === "theme" ? null : v)}
         />
       </Row>
       {/* The site's day/night schedule (#336): follow it, or keep the

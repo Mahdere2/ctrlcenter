@@ -241,7 +241,7 @@ export function Donut({
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center leading-none">
           <span className="text-2xl font-bold tracking-tight tabular-nums text-ink-90">{center}</span>
-          <span className="mt-1.5 text-[10px] font-semibold tracking-[0.14em] text-ink-50 uppercase">{caption}</span>
+          <span className="mt-1.5 text-[10px] font-semibold tracking-[0.14em] text-ink-50 section-label">{caption}</span>
         </div>
       </div>
       <div className="min-w-[11rem] flex-1">

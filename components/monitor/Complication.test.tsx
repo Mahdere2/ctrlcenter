@@ -62,6 +62,32 @@ describe("Complication", () => {
     expect(container.querySelector("svg")!.parentElement!.textContent).toBe("2");
   });
 
+  // #824: a theme's large text would be cut by the 64px column, so the
+  // figure and its caption hold their sizes there ("downloading" was cut).
+  it("holds the sizes of a ring's and a badge's text at large text", () => {
+    const { unmount } = render(<Complication label="qBittorrent" state="live" center="2" caption="downloading" ring={0.6} lines={["↓ 17 MB/s"]} />);
+    expect(screen.getByText("downloading").closest(".type-hold")).not.toBeNull();
+    expect(screen.getByText("2").closest(".type-hold")).not.toBeNull();
+    // The name and the lines beside it follow the text's size.
+    expect(screen.getByText("↓ 17 MB/s").closest(".type-hold")).toBeNull();
+    unmount();
+    render(<Complication label="Komga" state="live" center="412" caption="books" lines={["Series 412"]} />);
+    expect(screen.getByText("412").closest(".type-hold")).not.toBeNull();
+    expect(screen.getByText("books").closest(".type-hold")).not.toBeNull();
+  });
+
+  // #824: a wide font for numbers cut a badge's "58k" to "5…", while the
+  // ring's figure beside it stayed in the text's font. Both sit in a box
+  // of a set size, so both stay in the text's font.
+  it("keeps a ring's and a badge's figure in the text's font, under a theme with a font for numbers", () => {
+    const marked = (el: HTMLElement) => /(^|\s)(numbers|tabular-nums)(\s|$)/.test(el.className);
+    const { unmount } = render(<Complication label="qBittorrent" state="live" center="2" caption="downloading" ring={0.6} lines={["↓ 17 MB/s"]} />);
+    expect(marked(screen.getByText("2"))).toBe(false);
+    unmount();
+    render(<Complication label="Sonarr" state="live" center="58k" caption="episodes" lines={["Series 412"]} />);
+    expect(marked(screen.getByText("58k"))).toBe(false);
+  });
+
   // #1131: Komga's 6,318 books read "63…".
   it("sets a longer figure smaller, so the badge holds it whole", () => {
     const size = (center: string) => {

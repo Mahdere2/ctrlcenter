@@ -25,7 +25,7 @@ export function TopicList({ isAdmin, current }: { isAdmin: boolean; current?: st
         if (inGroup.length === 0) return null;
         return (
           <div key={g.id} className="flex flex-col gap-0.5">
-            <p className="mb-1 text-[11px] font-semibold tracking-[0.15em] text-ink-60 uppercase">{g.title}</p>
+            <p className="mb-1 text-[11px] font-semibold tracking-[0.15em] text-ink-60 section-label">{g.title}</p>
             {inGroup.map((t) =>
               t.id === current ? (
                 <span key={t.id} aria-current="page" className="-mx-2.5 rounded-lg bg-fg/10 px-2.5 py-1.5 font-semibold text-fg">

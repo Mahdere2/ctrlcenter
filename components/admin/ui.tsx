@@ -646,9 +646,12 @@ export function MoveButtons({
   // Side by side, each a 24 px target (WCAG 2.5.8): stacked, two that size
   // would stand taller than the row they sit in (#626). On coarse pointers
   // these are the ONLY reorder path (HTML5 drag needs a mouse), so there
-  // they are the full 44 px a fingertip wants (#102).
+  // they are the full 44 px a fingertip wants (#102). The small size is
+  // under a variant as the large one is, with the theme's text size
+  // written in: a bare `text-[10px]` is restated in app/globals.css for
+  // it, over any variant's.
   const btn =
-    "flex h-6 w-6 items-center justify-center rounded text-[10px] leading-none text-ink-55 select-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-20 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:text-sm";
+    "flex h-6 w-6 items-center justify-center rounded not-pointer-coarse:text-[length:calc(10px*var(--text-grow))] leading-none text-ink-55 select-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-20 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:text-sm";
   const prevLabel = flow ? `Move ${label} earlier` : `Move ${label} up`;
   const nextLabel = flow ? `Move ${label} later` : `Move ${label} down`;
   return (

@@ -120,6 +120,12 @@
   --font-heading: var(--font-sans);
   --density: 1;
   --spacing: calc(0.25rem * var(--density));
+  /* Type settings (#824), set on <html> by the theme resolver, which sets
+     only the ones that aren't standard. The text's size is a factor on
+     Tailwind's text sizes (see .type-scope below), as the density is on its
+     spacing: paddings, gaps and icons keep theirs, and the admin's UI
+     scale, the root font size, still sizes everything. */
+  --text-size: 1;
 
   /* Semantic colors (#331): up, down, warning and info, and the five group
      hues, as theme tokens. These are the dark-surface defaults (the pale
@@ -851,6 +857,227 @@ select option,
 select optgroup {
   background-color: var(--background);
   color: var(--foreground);
+}
+
+/* The text's size (#824). Tailwind sets every `text-sm` from a --text-*
+   token, so the tokens are restated here as multiples of --text-size and
+   every size follows it; their line heights are ratios, and follow by
+   themselves. On :root, and on .type-scope: a custom property is worked out
+   where it's declared, so a preview that sets --text-size of its own (a
+   site theme's, Site look's sample) restates them for what's inside it.
+   --text-grow is the factor for the smallest labels, which grow with large
+   text and hold at small: 10px is as small as they read. --text-hold is
+   the other way about, for text sized to fit a place that doesn't grow
+   with it (.type-hold and .type-fit below): it shrinks with small text
+   and holds at large. */
+:root,
+.type-scope {
+  --text-hold: min(1, var(--text-size));
+}
+:root,
+.type-scope,
+.type-hold,
+.type-fit,
+.type-cell {
+  --text-grow: max(1, var(--text-size));
+  --text-xs: calc(0.75rem * var(--text-size));
+  --text-sm: calc(0.875rem * var(--text-size));
+  --text-base: calc(1rem * var(--text-size));
+  --text-lg: calc(1.125rem * var(--text-size));
+  --text-xl: calc(1.25rem * var(--text-size));
+  --text-2xl: calc(1.5rem * var(--text-size));
+  --text-3xl: calc(1.875rem * var(--text-size));
+  --text-4xl: calc(2.25rem * var(--text-size));
+  --text-5xl: calc(3rem * var(--text-size));
+  --text-6xl: calc(3.75rem * var(--text-size));
+  --text-7xl: calc(4.5rem * var(--text-size));
+  --text-8xl: calc(6rem * var(--text-size));
+  --text-9xl: calc(8rem * var(--text-size));
+}
+/* Text in a box of a set size, which larger text would be cut by: a dial
+   and its caption in their 64px column (Complication). It holds. */
+.type-hold {
+  --text-size: var(--text-hold);
+}
+/* Text sized, step by step, to the width of the card it's in: the header
+   card's weather and clock (TimeWeather), whose widest line just fits each
+   step. Larger text would run past the card's edge, so it holds until the
+   card has the room for it: 28rem, where 100°F beside 12:55:13 PM at 1.15
+   is inside the card's padding in the widest fonts there are, a monospaced
+   one for the text or the numbers (measured from a 390px phone to 520px).
+   At 22rem, where the steps end, it was 27px past the edge in the default
+   font, and it was cut on every phone from 402 to 430px. */
+@container (width < 28rem) {
+  .type-fit {
+    --text-size: var(--text-hold);
+  }
+}
+/* And a day's cell in the calendar's month: under 7rem, a tablet's held
+   upright and a small laptop's, larger text broke words in two and pushed the forecast
+   out of the cell. */
+@container (width < 7rem) {
+  .type-cell {
+    --text-size: var(--text-hold);
+  }
+}
+/* A line that's cut at its end gets a second one at large text. Someone who
+   needs the text larger lost more words to it than anyone: a phone's
+   headlines were down to about four each. */
+[data-text-size="large"] .type-wrap {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+/* A field's text doesn't shrink with small text on a phone. iOS zooms the
+   page into a field whose text is under 16px, so the ones set at 16px for
+   that (the font search) must not fall to 14.4px, and the rest don't get
+   further under. They still grow with large text. A field with a size
+   class reads these tokens; one without takes the size around it, put
+   back to what it is at the standard size (in the base layer, so a size
+   class still wins). */
+@media (width < 48rem) {
+  input,
+  select,
+  textarea {
+    --text-xs: calc(0.75rem * var(--text-grow));
+    --text-sm: calc(0.875rem * var(--text-grow));
+    --text-base: calc(1rem * var(--text-grow));
+    --text-lg: calc(1.125rem * var(--text-grow));
+  }
+  @layer base {
+    input,
+    select,
+    textarea {
+      font-size: calc(1em / var(--text-hold));
+    }
+  }
+}
+/* Text with no size of its own is the body's. In the base layer, so a size
+   class on either still wins. */
+@layer base {
+  body,
+  .type-scope {
+    font-size: var(--text-base);
+  }
+}
+/* A size written out (`text-[11px]`) reads no token, so each is restated
+   here, by the class that sets it: under 12px it grows with large text and
+   holds at small; from 12px it follows both ways, as `text-xs` does. A size
+   in em follows the text it's in. lib/typography.test.ts fails on a size
+   written out that isn't in this list. Unlayered, so these win over the
+   utility they restate, and over a variant's size on the same element:
+   there, put both under a variant, the factor written into the one that's
+   written out (`sm:text-[length:calc(11px*var(--text-grow))]`). One that
+   must stay as it is, whatever the text's size, says so the same way
+   (`text-[length:11px]`: the phone's bar, whose five labels each have a
+   fifth of the screen). */
+[class~="text-[9px]"] {
+  font-size: calc(9px * var(--text-grow));
+}
+[class~="text-[10px]"] {
+  font-size: calc(10px * var(--text-grow));
+}
+[class~="text-[11px]"] {
+  font-size: calc(11px * var(--text-grow));
+}
+[class~="text-[0.65rem]"] {
+  font-size: calc(0.65rem * var(--text-grow));
+}
+[class~="text-[0.6875rem]"] {
+  font-size: calc(0.6875rem * var(--text-grow));
+}
+[class~="text-[0.7rem]"] {
+  font-size: calc(0.7rem * var(--text-grow));
+}
+[class~="text-[12px]"] {
+  font-size: calc(12px * var(--text-size));
+}
+[class~="text-[13px]"] {
+  font-size: calc(13px * var(--text-size));
+}
+[class~="text-[15px]"] {
+  font-size: calc(15px * var(--text-size));
+}
+[class~="text-[0.8125rem]"] {
+  font-size: calc(0.8125rem * var(--text-size));
+}
+[class~="text-[0.95rem]"] {
+  font-size: calc(0.95rem * var(--text-size));
+}
+
+/* Headings (#824): a theme's weight and letter spacing for h1 to h3 and
+   section labels, and the labels' case. Each is as it's drawn until the
+   theme says otherwise: the weight falls back to the element's own
+   (Tailwind keeps a `font-semibold` in --tw-font-weight), and the spacing
+   is added to its own tracking, so a label stays wider set than a title.
+   Unlayered, so they win over the utilities they read.
+
+   .section-label is the small label that names what follows it: a section,
+   a group, a stat, a column ("FAVORITES", "MEDIA", "HUMIDITY"). It stands
+   in for `uppercase` on those, keeping their own size, tracking and
+   weight; a theme can set them as written, or in small capitals. A tag, a
+   unit or a button's text in capitals isn't one, and keeps `uppercase`.
+   .type-heading is what's a heading to look at but not an h1 to h3, with
+   the heading font from HEADING_FACE (lib/fonts.ts). */
+h1,
+h2,
+h3,
+.section-label,
+.type-heading {
+  font-weight: var(--heading-weight, var(--tw-font-weight, inherit));
+}
+/* A label's letters are set wide because it's in capitals. As written they
+   were "U p c o m i n g", so they stand as text does, and the spacing
+   chosen goes on from there. */
+[data-label-case="normal"] .section-label {
+  --tw-tracking: 0.02em;
+  letter-spacing: 0.02em;
+}
+[data-heading-spacing] :is(h1, h2, h3, .section-label, .type-heading) {
+  letter-spacing: calc(var(--tw-tracking, 0em) + var(--heading-spacing, 0em));
+}
+[data-heading-spacing] .section-label {
+  /* A label's letters never close up past touching: one with little
+     tracking of its own went under none with tight spacing. */
+  letter-spacing: max(0em, calc(var(--tw-tracking, 0em) + var(--heading-spacing, 0em)));
+}
+/* And its words keep their distance: tight spacing takes as much from the
+   space between words as between letters, and ran a label's words
+   together ("WORTHALOOK"). */
+[data-heading-spacing="tight"] .section-label {
+  word-spacing: 0.15em;
+}
+.section-label {
+  text-transform: var(--label-transform, uppercase);
+  font-variant-caps: var(--label-caps, normal);
+  /* In small capitals a label is set larger (--label-size, from the
+     resolver), so they stand about as tall as the capitals they replace:
+     at a label's 10 or 11px they were too small to read. Its size is one
+     of these tokens or a size written out, which reads --text-grow. */
+  --text-grow: calc(max(1, var(--text-size)) * var(--label-size, 1));
+  --text-xs: calc(0.75rem * var(--text-size) * var(--label-size, 1));
+  --text-sm: calc(0.875rem * var(--text-size) * var(--label-size, 1));
+}
+
+/* A font for the numbers (#824): the clock, stats, uptimes, speeds and
+   counts, which are what `tabular-nums` marks, and .numbers a number that
+   had no need of it. Only under a theme that sets one (data-numbers, from
+   the resolver): without, a number is in the font it always was, a
+   monospaced one included. Its figures are set to one width, where the
+   font has them. */
+[data-numbers] :is(.tabular-nums, .numbers) {
+  font-family: var(--font-numbers), var(--font-sans), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+/* So `tabular-nums` is for a figure that stands by itself, with its unit
+   ("54°F", "99.98%", "8:52 PM"). A line of words with figures in it ("in 3
+   days", "Dec 22", "Feels like 52°", "3 new") and a code take
+   `even-figures`: its figures hold their places too, in the font the words
+   are in. */
+@utility even-figures {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Font presets: a `font-<id>` class on <html> repoints --font-sans (the default,
@@ -1786,6 +2013,10 @@ html[data-kiosk] .skip-link:focus {
    (--amb-week-share); a favorite's name, at a size to read from a step away (#905: 13px on a small tablet); and a dot
    of the rows that say which page is on, with the gap between two. */
 .ambient {
+  /* Every size here is the screen's, to fill it and be read from across a
+     room: a theme's text size (#824), which is for pages read up close,
+     isn't added to it, in what has a size or in what takes the page's. */
+  font-size: 1rem;
   --amb-gap: 2.5vmin;
   --amb-text: max(2.5vmin, 1.0625rem);
   --amb-text-most: calc(var(--amb-text) * 1.3);
