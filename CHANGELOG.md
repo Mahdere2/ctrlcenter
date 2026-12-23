@@ -67,6 +67,7 @@ here.
 - **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
 - **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
 - **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.
+- **Choosing a default theme leaves the site's density alone**: it went back to comfortable each time (#1297).
 - **A compact page no longer shrinks the buttons made for a finger on a phone**: on boards, in the menus and in Look they went from 44px to about 37px (#1297).
 - **The default theme shows its name in Admin, Themes on a phone**: its "Site default" tag stood where the name should (#1268).
 - **The header card's clock stays inside it in a monospaced font**: on a phone about 402 to 416px wide it ran past the card's edge.

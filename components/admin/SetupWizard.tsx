@@ -633,8 +633,6 @@ function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[]
                 // too, where it has them (#1265, #824); the site's own
                 // where it doesn't, by the rule Site look goes by.
                 ...packType(own, pack),
-                density: undefined,
-                densityLight: undefined,
                 status: pack.status,
                 statusLight: pack.statusLight,
                 wallpaper: pack.wallpaper,

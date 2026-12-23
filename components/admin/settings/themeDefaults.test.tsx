@@ -296,6 +296,21 @@ describe("site default theme: light fonts and type settings (#1265, #824)", () =
   });
 });
 
+// Choosing a default theme used to put the site back to comfortable.
+describe("site default theme: density (#1297)", () => {
+  const draft = (theme: Partial<Settings["theme"]>) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const base = settingsSchema.parse({});
+    return renderHook(() => useSettingsDraft({ ...base, theme: { ...base.theme, ...theme } }, [], [], [], [plain, typeset]));
+  };
+
+  it("keeps the site's", () => {
+    const { result } = draft({ preset: "Plain", density: "spacious" });
+    act(() => result.current.applyDefaultTheme("Typeset"));
+    expect(result.current.settings.theme.density).toBe("spacious");
+  });
+});
+
 // #1289's second try-out: the site's own fonts and type settings were
 // worked out by comparing what it wore with what its default theme carried,
 // and three ordinary things left nothing to compare, or made the theme's

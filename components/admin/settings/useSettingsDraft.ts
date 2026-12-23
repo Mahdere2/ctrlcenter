@@ -402,8 +402,6 @@ export function useSettingsDraft(
         // Its type settings the same (#824). One rule with the theme
         // schedule's (packType in lib/theme-schedule.ts).
         ...packType(own, pack),
-        density: undefined,
-        densityLight: undefined,
         status: pack.status,
         statusLight: pack.statusLight,
         wallpaper: pack.wallpaper,
