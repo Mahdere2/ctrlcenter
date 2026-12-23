@@ -35,7 +35,7 @@ export default function DesignTab({ d }: { d: ThemeDraft }) {
             title={d.description}
           >
             <span
-              className={`pointer-events-none block ${d.id === "glass" ? "" : `design-${d.id}`}`}
+              className={`design-preview pointer-events-none block ${d.id === "glass" ? "" : `design-${d.id}`}`}
             >
               <span className="glass-card flex h-10 w-full items-center justify-center">
                 <span

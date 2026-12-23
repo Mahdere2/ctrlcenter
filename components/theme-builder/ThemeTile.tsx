@@ -44,7 +44,7 @@ export function ThemeTile({
       style={vars}
       aria-hidden
     >
-      <span className={`${design === "glass" ? "" : `design-${design} `}block h-full`}>
+      <span className={`design-preview ${design === "glass" ? "" : `design-${design} `}block h-full`}>
         <span className="glass-card flex h-full items-center gap-1.5 px-2">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: colors.foreground, opacity: 0.6 }} />
           <span
