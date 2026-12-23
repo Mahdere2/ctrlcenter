@@ -172,8 +172,9 @@ that day, #1010 to #1018):
 - **Steering**: everything the runs should know lives in the repository.
   Scheduled prompts are short fixed pointers (docs/RUNS.md), and one-off
   steering goes here, never in a prompt or a run's memory notes.
-- **Outside contributors**: a daily review run, at about 3:17 PM in New
-  York, four pull requests a day, oldest first. Someone holds at most
+- **Outside contributors**: a review run every three hours, up to two pull
+  requests each, longest waiting first, so nobody waits on us past four
+  hours (2026-12-23, #1306; it was once a day). Someone holds at most
   five issues at once, ten once two of their pull requests have shipped;
   findings become `good first issue` a day after they're filed, never on
   a release day. First-time contributors' CI stays held until it's read.

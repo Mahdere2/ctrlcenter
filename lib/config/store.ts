@@ -326,15 +326,15 @@ async function writeConfig(config: Config, previous?: { raw: string; changed?: b
     // What the file holds that the read couldn't take stays in it (#885),
     // unless this write is also the file's shape migration, whose rows
     // aren't the file's own.
-    const keepUnread = !previous.changed;
-    text = updateYamlText(previous.raw, onDisk, readConfigText, before, { keepUnread });
-    if (text === null && keepUnread && read.unread.length > 0) {
+    const keep = { keepUnread: !previous.changed, unreadAt: read.unread.flatMap((e) => (e.at ? [e.at] : [])) };
+    text = updateYamlText(previous.raw, onDisk, readConfigText, before, keep);
+    if (text === null && keep.keepUnread && read.unread.length > 0) {
       // The file can't be edited in place (anchors, merge keys), and a plain
       // dump would erase what couldn't be read. Its comments go, as with any
       // such file, but the entries stay: the same edit, applied to the file
       // with its anchors and merges spelled out.
       const plain = YAML.dump(parseConfigYaml(previous.raw), { lineWidth: 100, noRefs: true });
-      text = updateYamlText(plain, onDisk, readConfigText, before, { keepUnread });
+      text = updateYamlText(plain, onDisk, readConfigText, before, keep);
       if (text === null) {
         log.warn(
           `config.yaml was saved without what CtrlCenter couldn't read in it: ${read.unread.map(unreadLine).join("; ")}. The copy before the save is in ${path.basename(CONFIG_BAK)}.`

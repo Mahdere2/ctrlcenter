@@ -44,23 +44,20 @@ End every comment with the Claude Code footer CLAUDE.md asks for.
 ## Which
 
 Someone outside the project is anyone whose `author_association` isn't
-`OWNER`, `MEMBER` or `COLLABORATOR`, and who isn't a bot. Look at three
-things, over the last three hours (the runs are two hours apart, so they
-overlap and nothing falls between them; what already has a reply is
-skipped, so nothing is answered twice), and at two of our own to tend,
-whatever their age (Ours to tend, below):
+`OWNER`, `MEMBER` or `COLLABORATOR`, and who isn't a bot. Nobody waits on
+us past four hours (CLAUDE.md, Outside contributors), so start from what
+does, whatever its age, and then look at new issues and at our own to tend
+(Ours to tend, below):
 
 ```sh
 R=repos/boostctrl/ctrlcenter
-SINCE=$(date -u -d '3 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+# What outside people wait on an answer for, longest first.
+node scripts/claims.mjs --waiting reply
 OUTSIDE='select(.user.type != "Bot" and ((.author_association | IN("OWNER","MEMBER","COLLABORATOR")) | not))'
 # Issues opened with no milestone yet (pull requests are listed here too: skip them).
 gh api "$R/issues?state=open&milestone=none&per_page=100" --jq '.[] | select(.pull_request | not) | "\(.number) \(.user.login) \(.title)"'
-# Outside contributors' open pull requests.
+# Outside contributors' open pull requests, whose CI may wait to be started.
 gh api "$R/pulls?state=open&per_page=100" --jq ".[] | $OUTSIDE | \"\(.number) \(.user.login) \(.title)\""
-# What outside people wrote on issues and pull requests, and in review threads.
-gh api "$R/issues/comments?since=$SINCE&per_page=100" --jq ".[] | $OUTSIDE | \"\(.issue_url | split(\"/\") | last) \(.user.login) \(.created_at)\""
-gh api "$R/pulls/comments?since=$SINCE&per_page=100" --jq ".[] | $OUTSIDE | \"\(.pull_request_url | split(\"/\") | last) \(.user.login) \(.created_at) \(.html_url)\""
 # Ours to tend: pull requests waiting their turn, and findings waiting a day for contributors.
 gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:pr is:open label:"claim limit"' --jq '.items[] | "\(.number) \(.user.login) \(.created_at)"'
 gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:issue is:open label:"later: good first issue"' --jq '.items[] | "\(.number) \(.created_at) \(.title)"'
@@ -68,18 +65,25 @@ gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:issue is:open lab
 gh api "$R/actions/runs?per_page=30" --jq '.workflow_runs[] | select((.name == "Release" or .name == "Docs") and (.conclusion == "failure" or .conclusion == "cancelled")) | "\(.id) \(.name) \(.head_branch) \(.conclusion) \(.updated_at)"'
 ```
 
-- A comment that's only `/assign` or `/unassign` is answered by the Assign
-  workflow: skip it.
-- Skip a comment that `boostctrl` has answered since: a later comment of
-  ours that replies to it, not just any later one (a run's report on the
-  same issue doesn't answer a question).
-- Skip a pull request labelled `needs-maintainer`: it waits for the
-  maintainer, whatever its CI.
-- Skip a pull request we've already looked at in its current state: our
-  last first-look or review comment names its head commit, and that's
-  still `head.sha`. So name the head commit (its first seven characters)
-  in every first look. A new push changes `head.sha`, and it's looked at
-  again.
+- **Everything the first command lists gets an answer in this run**
+  (#1306). A contributor who has answered us waits on us again, even with
+  no new commit: #1288's waited six hours for word on what they'd been
+  asked, because its commit had been looked at. A run's report or a
+  try-out's result on the same issue answers nobody, so the list leaves
+  those out.
+- One that needs no words (a thank-you, "I'm on it") gets a thumbs up,
+  which takes it off the list:
+  `gh api -X POST $R/issues/comments/<id>/reactions -f content=+1`
+  (`pulls/comments` for one in a review thread).
+- A pull request labelled `needs-maintainer` waits for the maintainer,
+  whatever its CI, but its author still gets an answer: say what it
+  waits for.
+- Name the head commit (its first seven characters) in every first look:
+  that's how the list knows a push has been looked at.
+- A pull request that conflicts with `develop`: say which files, and
+  that we'll sort it out ourselves once it's approved if it's the
+  changelog alone (the contributions skill); otherwise ask them to merge
+  `develop` in.
 
 If nothing is left, stop at once and report one line: "Nothing to
 triage."
@@ -167,9 +171,8 @@ pull request GitHub refuses, is always this: it's a setting.
      them to tick **Allow edits by maintainers** on the pull request, so
      it can be kept up to date with `develop` while it waits.
   4. **What comes next**: the thorough review, the approval and the merge
-     come in the daily review run, each afternoon in New York, the oldest
-     pull requests first, up to four a day (the contributions skill). Say
-     so, and offer to make the small fixes (a changelog entry, a closing
+     come in the review run, every three hours, the longest waiting first
+     (the contributions skill). Say so, and offer to make the small fixes (a changelog entry, a closing
      keyword) ourselves.
 
   If it touches security, the workflows, the Dockerfile or the

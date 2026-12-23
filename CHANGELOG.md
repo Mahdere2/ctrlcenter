@@ -40,6 +40,7 @@ here.
 
 - **The calendar fits a phone and a small tablet**: a long place name no longer widens its top cards past the screen, and in the month a word isn't broken a letter short of its end and the forecast stays inside its day (#1301).
 - **Edit is there whatever the site's look** (#1285): with a look the admin made themselves, My account's Look tab had no Edit button until you picked another theme.
+- **Escape closes only "Confirm it's you"** and leaves your password form open with its fields intact (#865). Thanks, @kekubhai.
 - **A board left open keeps its cards current**: the weather, the calendar, a feed, the server's figures and API cards are drawn again every minute or so, not only when an integration tile is on it (#1203).
 - **Undoing a spacing or scale change in the board editor sticks**: undoing it, or Revert, used to come back after a reload (#1204).
 - **An empty Favorites no longer hides in the board editor**: with nothing pinned it's listed under Not on the live page, saying why, rather than sitting on the grid as an unseen Tab stop (#1205).
@@ -77,6 +78,7 @@ here.
 - **An integration's tile that leads nowhere no longer rises under the pointer** as if it could be pressed, as members and visitors see it (#1169).
 - **Disconnecting a service takes its tile off your boards**, where it stayed as a card with no name that showed nothing (#1138).
 - **Long names stay on a phone's screen**: a card's title in the board editor and a long board name on My account no longer make the page wider than the phone, and a long title wraps rather than run over the next card (#1110, #1295).
+- **A design, scene or font misspelled in `config.yaml` is said** (#1286): the site still shows the default in its place, and Overview and the log now name what is wrong and the names that work, in your default theme and the gallery's. Saving keeps them in the file. Thanks, @kekubhai.
 
 ## [3.8.0] - 2026-12-20
 

@@ -167,10 +167,10 @@ change people can see, add screenshots (light and dark, and at a phone's
 width if phones open the page). The template's checklist helps if you see
 it; opened from the command line, a pull request doesn't show it, and CI
 checks those rules anyway. Tick **Allow edits by maintainers** so we can
-keep it up to date. You'll get a first reply within a couple of
-hours, and a thorough review, which runs your change, within about a day:
-each afternoon (New York time), the four that have waited longest get
-theirs.
+keep it up to date. You'll get a first reply, and an answer
+whenever you write, within a couple of hours, and a thorough review, which
+runs your change, within about four, unless many arrive at once: those that
+have waited longest get theirs first.
 Until a pull request of yours has been merged here, GitHub holds the CI of
 each push until we start it, which we do once we've read the change, usually
 within two hours. Like most of
