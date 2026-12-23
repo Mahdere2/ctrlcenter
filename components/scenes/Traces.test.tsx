@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render } from "@testing-library/react";
 import type { MotionLevel } from "@/lib/theme";
+import { looksFor } from "./looks.fixture";
 import Traces from "./Traces";
 
 // A 2D context that keeps every fill with the glow (shadowBlur) it was drawn
@@ -26,7 +27,7 @@ function recordFills() {
 }
 
 const draw = (motion: MotionLevel) =>
-  render(<Traces light={false} motion={motion} accentFrom="#7c3aed" accentTo="#06b6d4" />);
+  render(<Traces light={false} motion={motion} accentFrom="#7c3aed" accentTo="#06b6d4" looks={looksFor()} />);
 
 describe("Traces scene", () => {
   afterEach(() => {

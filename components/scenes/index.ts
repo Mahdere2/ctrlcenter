@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { MotionLevel, SceneId } from "@/lib/theme";
+import type { Mode } from "../prefs/themeApply";
 import Aurora from "./Aurora";
 import { AbyssBackdrop } from "./Abyss";
 import Nebula from "./Nebula";
@@ -25,6 +26,10 @@ import Bokeh from "./Bokeh";
 import Beams from "./Beams";
 import Bubbles from "./Bubbles";
 import Glyphs from "./Glyphs";
+import Vellum from "./Vellum";
+import Wash from "./Wash";
+import Graph from "./Graph";
+import Noise from "./Noise";
 
 // Scenes render a different treatment for light vs dark surfaces, so each
 // backdrop receives the resolved surface lightness, and the motion level it
@@ -35,8 +40,29 @@ import Glyphs from "./Glyphs";
 // usePrefersReducedMotion in the canvas scenes (#395). The accent pair on
 // screen comes along as a dependency: a canvas scene reads its colors from
 // the painted --accent-* vars when its effect runs, so an accent change
-// re-runs it and recolours the field (#395).
-export type SceneProps = { light: boolean; motion: MotionLevel; accentFrom: string; accentTo: string };
+// re-runs it and recolours the field (#395). `looks` is each mode's page, for
+// a scene that is as strong as the text over it can spare (the still sheets,
+// #836): both, because the server draws the page before anyone knows which
+// mode this visitor's device asks for, and the stylesheet picks.
+export type SceneProps = {
+  light: boolean;
+  motion: MotionLevel;
+  accentFrom: string;
+  accentTo: string;
+  looks: Record<Mode, SceneLook>;
+};
+
+export type SceneLook = {
+  mode: Mode;
+  // Whether its page is light: a theme may have a light page in dark mode.
+  light: boolean;
+  pageColor: string;
+  inkColor: string;
+  accentFrom: string;
+  accentTo: string;
+  // Whether a wallpaper lies under the scene, for it to leave in sight.
+  wallpaper: boolean;
+};
 
 // The None scene: a plain surface, nothing drawn.
 function None() {
@@ -74,4 +100,8 @@ export const SCENE_REGISTRY: Record<SceneId, ComponentType<SceneProps>> = {
   beams: Beams,
   bubbles: Bubbles,
   glyphs: Glyphs,
+  vellum: Vellum,
+  wash: Wash,
+  graph: Graph,
+  noise: Noise,
 };

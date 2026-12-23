@@ -192,6 +192,50 @@
   filter: saturate(calc(1 + 0.3 * (var(--glow-boost, 1) - 1)))
     brightness(calc(1 + 0.25 * (var(--glow-boost, 1) - 1)));
 }
+/* A still sheet (#836) isn't a glow, so the Scene glow knob, which brightens
+   the others above 100%, leaves it alone: it bleached the wash to white. */
+.scene-still {
+  filter: none;
+}
+/* A still sheet's texture (#836, components/scenes/texture.ts): a layer of
+   one colour, shown through a small picture repeated from the top left
+   corner. The picture and its size come from the layer's own style. */
+.scene-tile {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: var(--tile);
+  mask-image: var(--tile);
+  -webkit-mask-size: var(--tile-size) var(--tile-size);
+  mask-size: var(--tile-size) var(--tile-size);
+  background-color: var(--on-dark);
+}
+/* A still sheet's light (#836): as tall as the screen at its tallest, from
+   the top. The scene's own box grows when a phone's address bar hides, and
+   a gradient sized to it would stretch: this one only shows more of itself. */
+.scene-sheet {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: 100lvh;
+  background-image: var(--on-dark, none);
+}
+/* A sheet's strength is worked out for a page, so each layer carries the
+   dark mode's paint and the light one's, and the class the no-flash script
+   sets picks: the server can't know which this visitor gets. */
+.theme-light .scene-tile {
+  background-color: var(--on-light);
+}
+.theme-light .scene-sheet {
+  background-image: var(--on-light, none);
+}
+/* The page's colour over the scene on a light page (SceneLayer), picked the
+   same way. */
+.scene-veil {
+  display: var(--on-dark);
+}
+.theme-light .scene-veil {
+  display: var(--on-light);
+}
 /* The wallpaper (#333): an image behind the scene (z below the scene layers),
    from variables the theme resolver sets on <html>; with none set the layer
    is an empty fixed box. Blurred edges are hidden by overscanning the box by

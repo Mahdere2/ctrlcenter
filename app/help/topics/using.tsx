@@ -402,15 +402,18 @@ export function YourSettings() {
             <strong>Tune.</strong> Sliders over the chosen design: corner
             radius, border weight, blur, shadow depth, card opacity and the
             scene glow, each as a percentage of the design&apos;s own value.
+            The paper scenes don&apos;t glow, so that one leaves them be.
           </li>
           <li>
-            <strong>Scene.</strong> The animated backdrop: Aurora,
-            Starfield, Petals, Comets, and more ({SCENES.length - 1} in all), or none. The
-            tab opens on the scene in use, with how strongly it shows,
-            whether it moves at full speed, calmly or not at all, and a
-            way to turn it off; below it the scenes sit in rows by kind —
-            light, sky, water, land, lines — with the still ones marked.
-            Put a wallpaper behind it, blurred and dimmed to taste: one of
+            <strong>Scene.</strong> The background, behind everything:
+            Aurora, Starfield, Petals, Comets, and more ({SCENES.length - 1}{" "}
+            in all), or none. The tab opens on the scene in use, with how
+            strongly it shows, whether it moves at full speed, calmly or
+            not at all, and a way to turn it off; below it the scenes sit
+            in rows by kind — light, sky, water, land, lines, paper — with
+            the still ones marked. The paper row is for a calm page:
+            Vellum, Wash, Graph paper and Noise never move, and stay quiet
+            behind what you read. Put a wallpaper behind it, blurred and dimmed to taste: one of
             the bundled patterns (linen, hatch, honeycomb, grain or a
             vignette), a photo by its web address, or an upload if you are
             the admin; <em>None</em> in the same row takes it away again.
@@ -423,7 +426,8 @@ export function YourSettings() {
             Pressing one recolors dark and light at once, and leaves the
             design, the scene, the font and the status colors as they are.
             For the easiest reading, the high contrast ones are black and
-            white, and turn the scene&apos;s Intensity down with them. Under
+            white, and turn the scene&apos;s Intensity down with them, a
+            paper scene&apos;s aside. Under
             them you can pick each color yourself: the accent
             gradient, the surface, and the status colors (up, down,
             warning and info) for the dots, errors and notices. Or pick
