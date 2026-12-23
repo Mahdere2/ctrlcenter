@@ -113,7 +113,7 @@ export default function MonthView({
                   within ? "sm:border-fg/5 sm:bg-fg/[0.03]" : "sm:border-transparent"
                 } ${isSelected ? "sm:border-fg/30 sm:bg-fg/[0.07]" : ""}`}
               >
-                <div className="flex items-center justify-between gap-1 max-sm:h-full">
+                <div className="flex items-center justify-between gap-1 max-sm:h-full type-cell">
                   <button
                     type="button"
                     data-rove-item
@@ -161,7 +161,7 @@ export default function MonthView({
                 {/* The days either side of the month have theirs too: New
                     Year's Day isn't blank at December's end (#1150). */}
                 {entries.length > 0 && (
-                  <ul className="hidden min-w-0 flex-col gap-0.5 sm:flex" suppressHydrationWarning>
+                  <ul className="hidden min-w-0 flex-col gap-0.5 sm:flex type-cell" suppressHydrationWarning>
                     {entries.slice(0, CELL_LISTED).map(chip)}
                     {/* Past the last month there is, a day can't be opened. */}
                     {entries.length > CELL_LISTED && !within && !canTurn(day) && (

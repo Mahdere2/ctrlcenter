@@ -118,7 +118,7 @@ export function FontPicker({
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   {/* A heading, in the heading font: what a pick for the
                       headings does is seen where it's made. */}
-                  <span id={rowLabel} className="text-sm font-semibold text-ink-70" style={HEADING_FACE}>
+                  <span id={rowLabel} className="type-heading text-sm font-semibold text-ink-70" style={HEADING_FACE}>
                     {row.name}
                   </span>
                   <span className="text-[10px] text-ink-40">{row.description}</span>

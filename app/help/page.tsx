@@ -130,7 +130,7 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
                 <div className="glass-card grid gap-6 p-6 sm:grid-cols-2 lg:grid-cols-3">
                   {HELP_GROUPS.filter((g) => g.forAdmins).map((g) => (
                     <div key={g.id} className="flex flex-col gap-2">
-                      <h3 className="text-[11px] font-semibold tracking-[0.15em] text-ink-60 uppercase">{g.title}</h3>
+                      <h3 className="text-[11px] font-semibold tracking-[0.15em] text-ink-60 section-label">{g.title}</h3>
                       <ul className="flex flex-col gap-2">
                         {topics
                           .filter((t) => t.group === g.id)

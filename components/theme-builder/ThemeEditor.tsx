@@ -15,6 +15,7 @@ import TuneTab from "./TuneTab";
 import SceneTab from "./SceneTab";
 import FontTab from "./FontTab";
 import { PreviewCard } from "./PreviewCard";
+import { useLookPrefs } from "../PrefsProvider";
 
 // A theme's editor, under its tile's row (#639): which theme, whether the
 // look still is it, Dark and Light, the parts of the theme as tabs that wrap
@@ -95,6 +96,7 @@ export default function ThemeEditor({
   // Neither: the look on screen, colors of your own that no theme holds
   // (#760), to be saved as a theme, or the site's look before you change it.
   const own = !pack && !theme;
+  const { textSize: ownTextSize } = useLookPrefs();
   const [tab, setTab] = useState<EditTab>("colors");
   // Cut as a saved theme's name is, between words (#1032).
   const [saveName, setSaveName] = useState(() => (pack ? themeName(`My ${pack.name}`) : own ? "My look" : ""));
@@ -233,7 +235,9 @@ export default function ThemeEditor({
         {/* The look as it stands, beside the controls where there's room;
             on a phone the page itself is the preview. */}
         <div className="hidden @[44rem]:sticky @[44rem]:top-4 @[44rem]:block">
-          <PreviewCard mode={d.editMode} />
+          {/* At the theme's text size where the reader has their own
+              (#824), which the page is drawn at. */}
+          <PreviewCard mode={d.editMode} textSize={ownTextSize ? (d.typographyFor(d.editMode)?.textSize ?? "standard") : undefined} />
         </div>
       </div>
 

@@ -206,11 +206,14 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
           <div className="sm:w-fit">
             <ChipGroup label="Calendar view" size="lg" equal options={CALENDAR_VIEWS.map((v) => ({ value: v, label: VIEW_NAMES[v] }))} value={view} onChange={setView} />
           </div>
-          <div className="flex min-w-0 items-center gap-2">
+          {/* On a phone the buttons go under what's showing once its
+              longest word has no room beside them (320px with a theme's
+              large text, #824: "December" ran into the first button). */}
+          <div className="flex min-w-0 items-center gap-2 max-sm:flex-wrap">
             <h2
               data-view-heading
               tabIndex={-1}
-              className="on-page min-w-0 flex-1 text-base leading-tight font-semibold sm:flex-none sm:text-lg"
+              className="on-page min-w-0 flex-1 text-base leading-tight font-semibold max-sm:min-w-min sm:flex-none sm:text-lg"
               aria-live="polite"
               suppressHydrationWarning
             >

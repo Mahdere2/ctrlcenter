@@ -137,7 +137,7 @@ function Now({ temperature, humidity, code, isDay, feelsLike, today, unit, besid
       </span>
       {/* In a line where it's wide, but for beside what's ahead. */}
       <span
-        className={`flex flex-none flex-col text-xs text-ink-60 tabular-nums @min-[16rem]:text-right @min-[42rem]:flex-row @min-[42rem]:gap-8 @min-[42rem]:text-sm ${
+        className={`flex flex-none flex-col text-xs text-ink-60 even-figures @min-[16rem]:text-right @min-[42rem]:flex-row @min-[42rem]:gap-8 @min-[42rem]:text-sm ${
           beside ? "@min-[64rem]:flex-col @min-[64rem]:gap-0 @min-[64rem]:text-xs" : ""
         }`}
       >
@@ -165,7 +165,10 @@ function Hour({ time, temperature, code, isDay, precipProbability }: HourPoint) 
       <span className="text-sm font-medium tabular-nums">{Math.round(temperature)}°</span>
       {precipProbability > 0 && (
         // Smaller where six share a narrow row: "100%" ran into the next.
-        <span className="flex items-center gap-0.5 text-[11px] tabular-nums text-ink-55 @max-[17rem]:gap-px @max-[17rem]:text-[10px]">
+        // Each size under a variant, with the theme's text size written in
+        // (#824): a bare `text-[11px]` is restated in app/globals.css over
+        // any variant's.
+        <span className="flex items-center gap-0.5 tabular-nums text-ink-55 @max-[17rem]:gap-px @max-[17rem]:text-[length:calc(10px*var(--text-grow))] @min-[17rem]:text-[length:calc(11px*var(--text-grow))]">
           <svg className="size-[9px] flex-none fill-sky-600 @max-[17rem]:size-[7px]" viewBox="0 0 24 24" aria-hidden>
             <path d="M12 2s7.5 8.6 7.5 13a7.5 7.5 0 0 1-15 0C4.5 10.6 12 2 12 2z" />
           </svg>

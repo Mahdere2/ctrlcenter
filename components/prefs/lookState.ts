@@ -16,10 +16,12 @@ import {
   type SceneFxChoice,
   type StatusChoice,
   type TuneChoice,
+  type TypographyChoice,
   type WallpaperChoice,
 } from "@/lib/prefs";
 import type { Density, DesignId, ModeColors, SceneId } from "@/lib/theme";
 import type { FontId } from "@/lib/fonts";
+import type { TextSize } from "@/lib/typography";
 import type { Mode, Theme } from "./themeApply";
 
 // Everything a paint reads: the saved mode and a builder preview of another,
@@ -36,8 +38,11 @@ export type LookState = {
   tunes: ModePair<TuneChoice | null>;
   sceneFxs: ModePair<SceneFxChoice | null>;
   reduceMotion: boolean;
+  // The reader's own text size (#824), or null for the theme's.
+  textSize: TextSize | null;
   headings: ModePair<HeadingChoice | null>;
   densities: ModePair<Density | null>;
+  typographies: ModePair<TypographyChoice | null>;
   statuses: ModePair<StatusChoice | null>;
   wallpapers: ModePair<WallpaperChoice | null>;
   activeLook: ModeColors | null;
@@ -61,8 +66,10 @@ export function initialLookState(mode: Theme): LookState {
     tunes: NO_CHOICE,
     sceneFxs: NO_CHOICE,
     reduceMotion: false,
+    textSize: null,
     headings: NO_CHOICE,
     densities: NO_CHOICE,
+    typographies: NO_CHOICE,
     statuses: NO_CHOICE,
     wallpapers: NO_CHOICE,
     activeLook: null,

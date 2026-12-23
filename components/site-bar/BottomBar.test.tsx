@@ -73,6 +73,17 @@ describe("the bottom bar (#641)", () => {
     expect(within(bar()).getByRole("link", { name: "My account" }).getAttribute("href")).toBe("/account");
   });
 
+  // #824: the labels stay 11px at a theme's large text. A size larger,
+  // "My account" took a second line in a wide font and lifted the bar. The
+  // size is written as a length, which the text size's rules don't restate.
+  it("keeps its labels' size whatever the text size", () => {
+    render(<SiteBarClient {...props} />);
+    for (const tab of bar().querySelectorAll("a, button")) {
+      expect(tab.className).toContain("text-[length:11px]");
+      expect(tab.className).not.toMatch(/(^|\s)text-\[11px\]/);
+    }
+  });
+
   it("opens a sheet of the boards and pages from Menu, which a choice or Escape closes", async () => {
     const user = userEvent.setup();
     render(<SiteBarClient {...props} />);

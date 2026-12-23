@@ -15,7 +15,7 @@ export function feedDateLabel(ms: number, timeZone: string): string {
 export default function FeedDate({ ms }: { ms: number }) {
   const { timezone } = useViewerZone();
   return (
-    <span className="shrink-0 text-xs text-ink-40 tabular-nums" suppressHydrationWarning>
+    <span className="shrink-0 text-xs text-ink-40 even-figures" suppressHydrationWarning>
       {feedDateLabel(ms, timezone)}
     </span>
   );

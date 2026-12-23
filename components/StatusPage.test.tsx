@@ -113,7 +113,18 @@ describe("the status page for the household (#803)", () => {
     expect(down.previousElementSibling?.textContent).toBe("nas.test");
     // No latency in the range: its place is kept from lg up all the same.
     const figures = within(cards[0]).getAllByText("87.3%")[0].parentElement!;
-    expect(figures.lastElementChild?.className).toContain("lg:w-[5.75rem]");
+    // Sized by the text (em) and a least width, so a theme's large text
+    // and a wide font for numbers don't run past it (#824: at 5.75rem
+    // "avg 208 ms" did).
+    expect(figures.lastElementChild?.className).toContain("lg:min-w-[7.667em]");
+    expect(figures.lastElementChild?.className).toMatch(/\btext-xs\b/);
+    expect(figures.lastElementChild?.className).not.toMatch(/lg:w-\[/);
+    // Their column grows with them: at a fixed 10rem, large text pushed
+    // the % out of its left edge, into the uptime bars.
+    const column = figures.parentElement!;
+    expect(column.className).toContain("lg:min-w-[calc(10rem*var(--text-size))]");
+    expect(column.className).toMatch(/\blg:w-auto\b/);
+    expect(column.className).not.toMatch(/\blg:w-40\b/);
   });
 });
 
@@ -194,5 +205,17 @@ describe("the status page's summary", () => {
     const named = [app("wiki", "Wiki", "Tools"), app("plex", "Plex", "Media"), app("nas", "Home Assistant", "Media"), app("misc", "Nextcloud", "Other")];
     render(<StatusPage apps={named} defaultRange="d1" announcements={[]} />);
     expect(await screen.findByText("Home Assistant and Nextcloud are down")).toBeTruthy();
+  });
+});
+
+// #824: on a 320px phone with large text in a wide font, Refresh ran past
+// the card's edge.
+describe("the status page's summary", () => {
+  it("lets Refresh go under the message when the two don't fit side by side", async () => {
+    render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} />);
+    const refresh = await screen.findByRole("button", { name: "Refresh" });
+    expect(refresh.parentElement?.className).toMatch(/\bflex-wrap\b/);
+    expect(refresh.previousElementSibling?.className).toMatch(/\bmin-w-min flex-1\b/);
+    expect(refresh.className).toMatch(/\bshrink-0\b/);
   });
 });

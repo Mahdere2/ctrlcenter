@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { asTextNote, fontById, fontVar, type FontId } from "@/lib/fonts";
+import { asNumbersNote, asTextNote, fontById, fontVar, type FontId } from "@/lib/fonts";
 import { FontPicker } from "@/components/theme-builder/FontPicker";
 import { Hint, controlClasses, fieldLabelClasses, subCardClasses } from "./ui";
 
@@ -11,26 +11,32 @@ import { Hint, controlClasses, fieldLabelClasses, subCardClasses } from "./ui";
 // option in its face had the browser fetch them all. `none` is the choice
 // that's no font: a theme that leaves it to the visitor, headings that
 // follow the text. `text` is for one that sets the text, to say what a face
-// made for headings lacks there. A pick leaves the list open, to try the
-// next one; the field's button or Escape closes it.
+// made for headings lacks there, with the font the numbers are in beside it
+// where they have one (#824): its figures aren't the text's to worry about
+// then. `numbers` is for the one that sets theirs. A pick leaves the list
+// open, to try the next one; the field's button or Escape closes it.
 export function FontField({
   label,
   value,
   onChange,
   none,
   text = false,
+  numbers = false,
+  numberFont,
 }: {
   label: string;
   value: FontId | undefined;
   onChange: (font: FontId | undefined) => void;
   none?: { name: string; hint: string };
   text?: boolean;
+  numbers?: boolean;
+  numberFont?: FontId;
 }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const labelId = useId();
   const panelId = useId();
-  const said = text && value ? asTextNote(value) : null;
+  const said = !value ? null : text ? asTextNote(value, numberFont) : numbers ? asNumbersNote(value) : null;
   return (
     <div
       className="flex flex-col gap-1.5 text-sm"

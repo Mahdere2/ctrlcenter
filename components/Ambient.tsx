@@ -278,7 +278,9 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
             >
               <p className={`flex shrink-0 items-baseline gap-[calc(1.5*var(--amb-cu))] leading-none font-semibold tracking-tight ${stage ? "" : "justify-center"}`}>
                 <span className="text-[length:clamp(4.5rem,calc(13*var(--amb-cu)),calc(10rem*var(--amb-most)))] tabular-nums">{time}</span>
-                {period && <span className="text-[length:clamp(1.25rem,calc(4.5*var(--amb-cu)),calc(2.75rem*var(--amb-most)))] font-medium text-ink-60">{period}</span>}
+                {/* Part of the time, so in the font for numbers with it,
+                    as the world clocks' is (#824). */}
+                {period && <span className="numbers text-[length:clamp(1.25rem,calc(4.5*var(--amb-cu)),calc(2.75rem*var(--amb-most)))] font-medium text-ink-60">{period}</span>}
               </p>
               <div className={lone ? "wall:min-w-0 wall:text-right" : ""}>
                 <p
@@ -394,14 +396,18 @@ function WorldClocks({ clocks, now, home, timeFormat }: { clocks: AmbientData["c
         return (
           <li key={i} className="flex min-w-0 items-baseline justify-between gap-[calc(2.5*var(--amb-u))]">
             <span className="max-w-[9em] min-w-0 truncate text-ink-70">{clock.label}</span>
-            <span className="shrink-0 font-semibold tabular-nums">
-              {time}
-              {period && (
-                <>
-                  {" "}
-                  <span className="text-[0.8em] font-medium text-ink-60">{period}</span>
-                </>
-              )}
+            <span className="shrink-0 font-semibold">
+              {/* The time is a number, in the theme's font for them (#824);
+                  the day after it is a word, in the text's. */}
+              <span className="tabular-nums">
+                {time}
+                {period && (
+                  <>
+                    {" "}
+                    <span className="text-[0.8em] font-medium text-ink-60">{period}</span>
+                  </>
+                )}
+              </span>
               {/* A space before the day, which its margin drew and a screen
                   reader didn't have (#819's second try-out: "3:44 AMFri"). */}
               {elsewhere && (

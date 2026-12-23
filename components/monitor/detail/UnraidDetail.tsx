@@ -545,7 +545,7 @@ export default function UnraidDetail({
               {(["parity", "data", "cache"] as const).map((kind) =>
                 byKind(kind).length === 0 && !listUnread(kind) ? null : (
                   <div key={kind}>
-                    <h3 className="bg-fg/[0.02] px-5 py-1.5 text-[11px] font-medium tracking-wide text-ink-50 uppercase">{KIND_HEADINGS[kind]}</h3>
+                    <h3 className="bg-fg/[0.02] px-5 py-1.5 text-[11px] font-medium tracking-wide text-ink-50 section-label">{KIND_HEADINGS[kind]}</h3>
                     {byKind(kind).length > 0 && (
                       <List>
                         {byKind(kind).map((d) => (

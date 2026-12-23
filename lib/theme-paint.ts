@@ -52,6 +52,9 @@ export type PaintDefaults = {
   headingFontLight?: string;
   density?: string;
   densityLight?: string;
+  // Type settings (#824), per mode: light falls back to dark's.
+  typography?: PaintTypography;
+  typographyLight?: PaintTypography;
   // Semantic colors (#331), per mode: { up, down, warning, info } hex.
   status?: PaintSemantic;
   statusLight?: PaintSemantic;
@@ -83,8 +86,13 @@ export type PaintPack = {
   dark: PaintColorSet;
   light: PaintColorSet;
   tune?: PaintTune;
+  // Its fonts and type settings, with light's own (#1265, #824).
   font?: string;
+  fontLight?: string;
   headingFont?: string;
+  headingFontLight?: string;
+  typography?: PaintTypography;
+  typographyLight?: PaintTypography;
   status?: PaintSemantic;
   statusLight?: PaintSemantic;
   wallpaper?: PaintWallpaper;
@@ -92,6 +100,17 @@ export type PaintPack = {
 };
 
 export type PaintWallpaper = { src: string; blur: number; dim: number; fit: string };
+
+// A mode's type settings (lib/typography.ts Typography): the text's size,
+// the headings' weight, spacing and case, a font for the numbers. A part
+// left out is standard.
+export type PaintTypography = {
+  textSize?: string;
+  headingWeight?: string;
+  headingSpacing?: string;
+  headingCase?: string;
+  numberFont?: string;
+};
 
 export type PaintSemantic = Record<string, string>;
 
@@ -120,12 +139,18 @@ export type PaintInput = {
   // switch, which stills every scene whatever the effects say (#327).
   sceneFx?: { intensity: number; motion: string } | null;
   reduceMotion?: boolean;
+  // The reader's own text size (#824): "small", "standard" or "large",
+  // used in place of the type settings' whatever the theme. Absent or
+  // null is "As themed".
+  textSize?: string | null;
   design?: string;
   scene?: string;
   font?: string;
   // The heading font (null = the body font) and the density (#330).
   headingFont?: string | null;
   density?: string | null;
+  // The type settings (#824; null = all standard).
+  typography?: PaintTypography | null;
   // The theme's semantic colors (null = the stylesheet's defaults).
   status?: PaintSemantic | null;
   // The wallpaper behind the scene (null = none).
@@ -137,7 +162,9 @@ export type PaintInput = {
 export type Paint = {
   dark: boolean;
   vars: Record<string, string | null>;
-  // Attributes on <html> (null = remove): data-motion for the stylesheet.
+  // Attributes on <html> (null = remove), for the stylesheet: data-motion,
+  // and the type settings that are a rule to turn on, not a value alone
+  // (data-numbers, data-heading-spacing, data-text-size, #824).
   attrs: Record<string, string | null>;
   design?: string;
   scene?: string;
@@ -162,6 +189,16 @@ export function makeThemePaint() {
   const TUNE = ["radius", "border", "blur", "shadow", "fill", "glow"];
   // The density factors, by id (lib/theme.ts DENSITIES).
   const DENSITY: Record<string, number> = { compact: 0.85, comfortable: 1, spacious: 1.15 };
+  // The type settings (#824), by id (lib/typography.ts): the text's size as
+  // a factor, the headings' weight, and their letter spacing in ems.
+  const TEXT_SIZE: Record<string, number> = { small: 0.9, large: 1.15 };
+  const HEADING_WEIGHT: Record<string, number> = { light: 300, regular: 400, bold: 700 };
+  const HEADING_SPACING: Record<string, number> = { tight: -0.025, wide: 0.05 };
+  // How much larger a label in small capitals is set, so they stand about
+  // as tall as the capitals they replace.
+  const SMALL_CAPS_SIZE = 1.4;
+  // A font's id, as it goes into a var() name.
+  const FONT_ID = /^[a-z0-9]+$/;
   // The semantic color keys, each painted as --status-<key>.
   const SEMANTIC = ["up", "down", "warning", "info"];
   // A wallpaper source: http(s) or a same-origin path, nothing that could
@@ -338,6 +375,35 @@ export function makeThemePaint() {
     attrs["data-motion"] = motion === "normal" ? null : motion;
     const factor = input.density ? DENSITY[input.density] : undefined;
     vars["--density"] = factor !== undefined && factor !== 1 ? String(factor) : null;
+    // The type settings (#824): each a token the stylesheet reads, absent
+    // when it's standard. The two that are a rule to turn on rather than a
+    // value to read get an attribute as well (see app/globals.css).
+    const ty = input.typography;
+    const own = (table: Record<string, number>, id: unknown): number | null =>
+      typeof id === "string" && Object.prototype.hasOwnProperty.call(table, id) ? table[id] : null;
+    // The reader's own size where they chose one, their "standard" too;
+    // else the theme's.
+    const mine = input.textSize;
+    const sized = mine === "standard" || own(TEXT_SIZE, mine) !== null;
+    const size = sized ? own(TEXT_SIZE, mine) : ty ? own(TEXT_SIZE, ty.textSize) : null;
+    vars["--text-size"] = size !== null ? String(size) : null;
+    // For what has to be laid out otherwise at that size (.type-wrap).
+    attrs["data-text-size"] = size === null ? null : size > 1 ? "large" : "small";
+    const weight = ty ? own(HEADING_WEIGHT, ty.headingWeight) : null;
+    vars["--heading-weight"] = weight !== null ? String(weight) : null;
+    const spacing = ty ? own(HEADING_SPACING, ty.headingSpacing) : null;
+    vars["--heading-spacing"] = spacing !== null ? spacing + "em" : null;
+    attrs["data-heading-spacing"] = spacing !== null && ty ? String(ty.headingSpacing) : null;
+    const labelCase = ty ? ty.headingCase : undefined;
+    vars["--label-transform"] = labelCase === "normal" || labelCase === "smallcaps" ? "none" : null;
+    vars["--label-caps"] = labelCase === "smallcaps" ? "small-caps" : null;
+    // A small capital is drawn at about 0.7 of a capital, so a label in
+    // them is set that much larger (app/globals.css): at 10px they were
+    // too small to read.
+    vars["--label-size"] = labelCase === "smallcaps" ? String(SMALL_CAPS_SIZE) : null;
+    const numbers = ty && typeof ty.numberFont === "string" && FONT_ID.test(ty.numberFont) ? ty.numberFont : null;
+    vars["--font-numbers"] = numbers ? "var(--font-" + numbers + ")" : null;
+    attrs["data-numbers"] = numbers;
     for (let i = 0; i < SEMANTIC.length; i++) {
       const k = SEMANTIC[i];
       const v = input.status ? input.status[k] : undefined;
@@ -415,16 +481,17 @@ export function makeThemePaint() {
     prefersDark: boolean
   ): PaintInput {
     // What this visitor may change (#335): under "packs" only the mode, the
-    // Reduce motion switch and the chosen pack's name are read; under "none"
-    // only the switch. Everything else stored is left be, unread — so a
-    // browser customized before the policy changed falls back at once.
+    // Reduce motion switch, their own text size (#824) and the chosen
+    // pack's name are read; under "none" only the switch and the size.
+    // Everything else stored is left be, unread — so a browser customized
+    // before the policy changed falls back at once.
     const policy = dt.policy === "packs" || dt.policy === "none" ? dt.policy : "all";
     const allowed =
       policy === "all"
         ? null
         : policy === "packs"
-          ? ["ctrlcenter:theme", "ctrlcenter:motion", "ctrlcenter:pack", "ctrlcenter:schedule"]
-          : ["ctrlcenter:motion"];
+          ? ["ctrlcenter:theme", "ctrlcenter:motion", "ctrlcenter:text-size", "ctrlcenter:pack", "ctrlcenter:schedule"]
+          : ["ctrlcenter:motion", "ctrlcenter:text-size"];
     const storage = allowed
       ? { getItem: (key: string) => (allowed.indexOf(key) >= 0 ? source.getItem(key) : null) }
       : source;
@@ -465,9 +532,11 @@ export function makeThemePaint() {
     // the way applying it in the builder sets them (#395): a pack is a whole
     // look, so without a tune the design is as drawn, without status colors
     // the stylesheet's apply, the scene runs as designed and there is no
-    // wallpaper. Only what a pack never carries stays the site's: the fonts
-    // (#373) and the density. The choice is the pack's key, or its name for
-    // one saved before keys were stored.
+    // wallpaper. What a pack doesn't carry of the type stays the site's:
+    // its fonts (#373) and type settings (#824), each with light's own
+    // where the pack has one (#1265), and the density, which no pack has.
+    // The choice is the pack's key, or its name for one saved before keys
+    // were stored.
     if (policy === "packs" && dt.packs) {
       const choice = get("ctrlcenter:pack");
       const ref = isObj(choice) ? (dark ? choice.dark : choice.light) : null;
@@ -484,14 +553,19 @@ export function makeThemePaint() {
           mode: dt.mode,
           design: dark ? pack.design : pack.designLight || pack.design,
           scene: dark ? pack.scene : pack.sceneLight || pack.scene,
-          font: pack.font || (dark ? dt.font : dt.fontLight || dt.font),
+          font: (dark ? pack.font : pack.fontLight || pack.font) || (dark ? dt.font : dt.fontLight || dt.font),
           accentFrom: pcs.accentFrom,
           accentTo: pcs.accentTo,
           background: pcs.background,
           foreground: pcs.foreground,
           tune: pack.tune,
-          headingFont: pack.headingFont || (dark ? dt.headingFont : dt.headingFontLight || dt.headingFont),
+          headingFont:
+            (dark ? pack.headingFont : pack.headingFontLight || pack.headingFont) ||
+            (dark ? dt.headingFont : dt.headingFontLight || dt.headingFont),
           density: dark ? dt.density : dt.densityLight || dt.density,
+          typography:
+            (dark ? pack.typography : pack.typographyLight || pack.typography) ||
+            (dark ? dt.typography : dt.typographyLight || dt.typography),
           status: dark ? pack.status : pack.statusLight || pack.status,
           wallpaper: dark ? pack.wallpaper : pack.wallpaperLight || pack.wallpaper,
         };
@@ -606,8 +680,13 @@ export function makeThemePaint() {
       }
     }
     let reduceMotion = false;
+    // The reader's own text size (#824), as the switch is theirs: a plain
+    // string, read under every policy.
+    let textSize: string | null = null;
     try {
       reduceMotion = storage.getItem("ctrlcenter:motion") === "reduce";
+      const size = storage.getItem("ctrlcenter:text-size");
+      if (size === "small" || size === "standard" || size === "large") textSize = size;
     } catch {
       // ignore
     }
@@ -673,6 +752,28 @@ export function makeThemePaint() {
       if (typeof dh === "string" && ids.font.indexOf(dh) >= 0) headingFont = dh;
     }
 
+    // The type settings (#824): the stored per-mode ones, else the admin
+    // default for the mode (light falls back to dark's). A stored "none" is
+    // type as the app is drawn, over any default. A number font this build
+    // doesn't know is left out.
+    const typeOf = (o: unknown): PaintTypography | null => {
+      if (!isObj(o)) return null;
+      const out: PaintTypography = {};
+      if (typeof o.textSize === "string") out.textSize = o.textSize;
+      if (typeof o.headingWeight === "string") out.headingWeight = o.headingWeight;
+      if (typeof o.headingSpacing === "string") out.headingSpacing = o.headingSpacing;
+      if (typeof o.headingCase === "string") out.headingCase = o.headingCase;
+      if (typeof o.numberFont === "string" && ids.font.indexOf(o.numberFont) >= 0) out.numberFont = o.numberFont;
+      return out;
+    };
+    const storedType = get("ctrlcenter:typography");
+    const typeRaw = isObj(storedType) ? (dark ? storedType.dark : storedType.light) : null;
+    let typography: PaintTypography | null = null;
+    if (typeRaw !== "none") {
+      typography = typeOf(typeRaw);
+      if (!typography) typography = typeOf(dark ? dt.typography : dt.typographyLight || dt.typography);
+    }
+
     return {
       dark: dark,
       background: cs ? cs.background : null,
@@ -682,11 +783,13 @@ export function makeThemePaint() {
       tune: tune,
       sceneFx: sceneFx,
       reduceMotion: reduceMotion,
+      textSize: textSize,
       design: pick("ctrlcenter:design", ids.design, dt.design, dt.designLight),
       scene: pick("ctrlcenter:scene", ids.scene, dt.scene, dt.sceneLight),
       font: pick("ctrlcenter:font", ids.font, dt.font, dt.fontLight),
       headingFont: headingFont,
       density: pick("ctrlcenter:density", ids.density, dt.density || "comfortable", dt.densityLight),
+      typography: typography,
       status: status,
       wallpaper: wallpaper,
     };
@@ -708,6 +811,46 @@ export function makeThemePaint() {
 
 // The app's instance — the same code the inline script runs.
 export const themePaint = makeThemePaint();
+
+// A theme's type settings (#824) for an element rather than the page: a
+// preview of a site theme, Site look's sample. The resolver's own tokens for
+// them, with each one it would leave off <html> set to what it stands for
+// there, so the page's own settings don't reach inside; and the attributes
+// that turn a rule on. The element takes the `type-scope` class, which
+// restates the text sizes for it (app/globals.css).
+const TYPE_STANDARD: Record<string, string> = {
+  "--text-size": "1",
+  "--heading-weight": "initial",
+  "--heading-spacing": "0em",
+  "--label-transform": "initial",
+  "--label-caps": "initial",
+  "--label-size": "1",
+  // The numbers in the text's font, whatever the page's are in.
+  "--font-numbers": "var(--font-sans)",
+};
+const TYPE_ATTRS = ["data-numbers", "data-heading-spacing", "data-text-size"];
+
+export function typeScope(typography: PaintTypography | null | undefined): {
+  style: Record<string, string>;
+  attrs: Record<string, string>;
+} {
+  const paint = themePaint.computePaint({
+    dark: true,
+    background: null,
+    foreground: null,
+    accentFrom: "#000000",
+    accentTo: "#000000",
+    typography: typography ?? null,
+  });
+  const style: Record<string, string> = {};
+  for (const name of Object.keys(TYPE_STANDARD)) style[name] = paint.vars[name] ?? TYPE_STANDARD[name];
+  const attrs: Record<string, string> = {};
+  for (const name of TYPE_ATTRS) {
+    const v = paint.attrs[name];
+    if (v) attrs[name] = v;
+  }
+  return { style, attrs };
+}
 
 // The no-flash script for app/layout.tsx: the factory's own source, called in
 // the browser against localStorage and the serialized site default. Must stay

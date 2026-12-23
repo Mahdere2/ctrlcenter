@@ -12,6 +12,7 @@ import {
   isWallpaperSrc,
 } from "../theme";
 import { FONT_IDS, DEFAULT_FONT } from "../fonts";
+import { HEADING_CASE_IDS, HEADING_SPACING_IDS, HEADING_WEIGHT_IDS, TEXT_SIZE_IDS } from "../typography";
 import { THEME_PACKS } from "../theme";
 import { hexColor } from "./shared";
 
@@ -40,6 +41,18 @@ export const wallpaperSchema = z.object({
   blur: z.number().int().min(0).max(MAX_WALLPAPER_BLUR).default(0),
   dim: z.number().int().min(0).max(100).default(0),
   fit: z.enum(WALLPAPER_FIT_IDS).default("cover"),
+});
+
+// Type settings (#824): the text's size, the headings' weight, letter spacing
+// and case, and a font for the numbers. Every part is optional, and one
+// this copy doesn't know is dropped, not a failed read: a part left out is
+// standard, so `{}` is type as the app is drawn.
+export const typographySchema = z.object({
+  textSize: z.enum(TEXT_SIZE_IDS).optional().catch(undefined),
+  headingWeight: z.enum(HEADING_WEIGHT_IDS).optional().catch(undefined),
+  headingSpacing: z.enum(HEADING_SPACING_IDS).optional().catch(undefined),
+  headingCase: z.enum(HEADING_CASE_IDS).optional().catch(undefined),
+  numberFont: z.enum(FONT_IDS).optional().catch(undefined),
 });
 
 // The site-wide default theme. Visitors can override every part of this in
@@ -101,6 +114,10 @@ export const themeSchema = z.object({
   headingFontLight: z.enum(FONT_IDS).optional().catch(undefined),
   density: z.enum(DENSITY_IDS).optional().catch(undefined),
   densityLight: z.enum(DENSITY_IDS).optional().catch(undefined),
+  // Type settings (#824), per mode: light falls back to dark's when it has
+  // none of its own, and `{}` there is light set standard while dark isn't.
+  typography: typographySchema.optional().catch(undefined),
+  typographyLight: typographySchema.optional().catch(undefined),
   // Optional semantic colors (#331), per mode (light falls back to dark).
   status: semanticSchema.optional().catch(undefined),
   statusLight: semanticSchema.optional().catch(undefined),
@@ -132,10 +149,16 @@ const packFieldsShape = {
   designLight: z.enum(DESIGN_IDS).optional().catch(undefined),
   sceneLight: z.enum(SCENE_IDS).optional().catch(undefined),
   // A pack may ship a tune over its design (#326), fonts (#330), its own
-  // status colors (#331) and wallpapers (#333).
+  // status colors (#331) and wallpapers (#333), and how its type is set
+  // (#824). The fonts and the type settings have a light mode's of their
+  // own (#1265), which follows dark's when it's left out.
   tune: tuneSchema.optional(),
   font: z.enum(FONT_IDS).optional().catch(undefined),
+  fontLight: z.enum(FONT_IDS).optional().catch(undefined),
   headingFont: z.enum(FONT_IDS).optional().catch(undefined),
+  headingFontLight: z.enum(FONT_IDS).optional().catch(undefined),
+  typography: typographySchema.optional().catch(undefined),
+  typographyLight: typographySchema.optional().catch(undefined),
   status: semanticSchema.optional().catch(undefined),
   statusLight: semanticSchema.optional().catch(undefined),
   wallpaper: wallpaperSchema.optional().catch(undefined),
@@ -196,6 +219,15 @@ export const themesInputSchema = z.array(themeEntrySchema).max(100);
 
 export type ThemeEntryConfig = z.infer<typeof themeEntrySchema>;
 
+// What the admin sends of them is checked, not forgiven.
+const typographyInputSchema = z.object({
+  textSize: z.enum(TEXT_SIZE_IDS).optional(),
+  headingWeight: z.enum(HEADING_WEIGHT_IDS).optional(),
+  headingSpacing: z.enum(HEADING_SPACING_IDS).optional(),
+  headingCase: z.enum(HEADING_CASE_IDS).optional(),
+  numberFont: z.enum(FONT_IDS).optional(),
+});
+
 // The admin sends the whole theme object (not a partial), so updateSettings
 // replaces it wholesale — that's how clearing the optional custom colors works
 // (omit them and they're gone). Required fields keep a saved theme well-formed.
@@ -227,6 +259,8 @@ export const themeInputSchema = z.object({
   headingFontLight: z.enum(FONT_IDS).optional(),
   density: z.enum(DENSITY_IDS).optional(),
   densityLight: z.enum(DENSITY_IDS).optional(),
+  typography: typographyInputSchema.optional(),
+  typographyLight: typographyInputSchema.optional(),
   status: semanticSchema.optional(),
   statusLight: semanticSchema.optional(),
   wallpaper: wallpaperSchema.optional(),

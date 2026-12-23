@@ -94,6 +94,43 @@ describe("My account's line about the look (#637)", () => {
     expect(await line({ ...worn, themes: [lora], heading: { dark: "bebas", light: null } })).toBe("Your own look");
   });
 
+  // #824: and by how the type is set, each part of it.
+  it("goes by the text size, the headings and the number font too", async () => {
+    for (const part of [{ textSize: "large" }, { headingWeight: "bold" }, { headingSpacing: "wide" }, { headingCase: "smallcaps" }, { numberFont: "jetbrains" }]) {
+      expect(await line({ typography: { dark: part, light: null } })).toBe("Your own look");
+    }
+    // Standard over the site's is a choice as well: the stock theme's look
+    // where the site's is standard too, and your own where it isn't.
+    expect(await line({ typography: { dark: "none", light: null } })).toBe(stock.name);
+    expect(await line({ typography: { dark: "none", light: null } }, { dt: { typography: { textSize: "large" } } })).toBe("Your own look");
+    const large = saved({ name: "My Large", typography: { textSize: "large", numberFont: "jetbrains" } });
+    const worn = { activeTheme: { dark: stock.dark, light: stock.light }, typography: { dark: { textSize: "large", numberFont: "jetbrains" }, light: null } };
+    expect(await line({ ...worn, themes: [large] })).toBe("My Large");
+    expect(await line({ ...worn, themes: [large], typography: { dark: { textSize: "large" }, light: null } })).toBe("Your own look");
+    // A site theme's own are part of wearing it.
+    const set = { ...bloom, typography: { headingCase: "smallcaps" as const } };
+    const bloomed = {
+      activeTheme: { dark: bloom.dark, light: stock.light },
+      design: { dark: bloom.design, light: null },
+      scene: { dark: bloom.scene, light: null },
+    };
+    const lineWith = async (values: Record<string, unknown>) => {
+      cleanup();
+      localStorage.clear();
+      for (const [k, v] of Object.entries(values)) localStorage.setItem(`ctrlcenter:${k}`, JSON.stringify(v));
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={site} packs={[stock, set]}>
+          {children}
+        </PrefsProvider>
+      );
+      const { result } = renderHook(() => useLookLine([stock, set]), { wrapper });
+      await waitFor(() => expect(result.current).not.toBe(""));
+      return result.current;
+    };
+    expect(await lineWith(bloomed)).toBe("Your own look");
+    expect(await lineWith({ ...bloomed, typography: { dark: { headingCase: "smallcaps" }, light: null } })).toBe("Bloom");
+  });
+
   it("names a theme of your own kept in another browser (#1051), until the look is changed", async () => {
     const carried = { activeTheme: { ...harbor, names: { dark: "Harbor", light: "Harbor" } } };
     expect(await line(carried)).toBe("Harbor");

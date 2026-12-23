@@ -24,6 +24,7 @@ import {
   type Tune,
 } from "./theme";
 import { DEFAULT_FONT, isFontId, type FontId } from "./fonts";
+import { TEXT_SIZE_IDS, sanitizeTypography, typographyEqual, type TextSize, type Typography } from "./typography";
 import { TIME_FORMATS, isValidTimeZone, type TimeFormat } from "./datetime";
 
 // A value chosen independently per resolved mode. Light and dark each carry their
@@ -310,6 +311,9 @@ export type CustomTheme = ModeColors & {
   headingFontLight?: FontId;
   density?: Density;
   densityLight?: Density;
+  // Type settings (#824), per mode; absent = all standard.
+  typography?: Typography;
+  typographyLight?: Typography;
   // Semantic colors (#331), per mode; absent = the stylesheet's.
   status?: SemanticColors;
   statusLight?: SemanticColors;
@@ -446,8 +450,11 @@ export function saveActiveTheme(colors: ModeColors | null, names: LookNames = {}
 // pins this mapping against the settings schema's key list, so a new theme
 // field can't be silently dropped from promotion.
 // A saved theme as a gallery pack (#334), for "Add to site themes": both
-// modes' design, scene and colors, and its optional parts. A pack has one
-// body font, so the dark theme's is taken.
+// modes' design, scene and colors, and its optional parts, light mode's
+// fonts and type settings among them where they differ from dark's (#1265,
+// #824): the theme looks the same in both modes once it's the site's. A
+// saved theme always has a font, so a pack made from one does too, unless
+// it's the app's own in both modes.
 export function packFromCustomTheme(t: CustomTheme): ThemePack {
   const pack: ThemePack = {
     name: t.name,
@@ -459,8 +466,23 @@ export function packFromCustomTheme(t: CustomTheme): ThemePack {
   if (t.designLight !== t.design) pack.designLight = t.designLight;
   if (t.sceneLight !== t.scene) pack.sceneLight = t.sceneLight;
   if (t.tune) pack.tune = t.tune;
-  if (t.font !== DEFAULT_FONT) pack.font = t.font;
+  if (t.font !== DEFAULT_FONT || t.fontLight !== t.font) pack.font = t.font;
+  if (t.fontLight !== t.font) pack.fontLight = t.fontLight;
+  // Light follows dark where it has none of its own, so a light mode whose
+  // headings are in its text's font, under a dark one with a heading font,
+  // names that font.
   if (t.headingFont) pack.headingFont = t.headingFont;
+  if (t.headingFontLight !== t.headingFont) pack.headingFontLight = t.headingFontLight ?? t.fontLight;
+  // A saved theme's type settings are each mode's own, so a mode that's
+  // standard beside one that isn't says so (`{}`): left out, dark would
+  // take the site's own under this theme, and come out Large on a site
+  // set to Large. Standard in both modes, the theme carries none.
+  const type = sanitizeTypography(t.typography);
+  const typeLight = sanitizeTypography(t.typographyLight);
+  if (type || typeLight) {
+    pack.typography = type ?? {};
+    if (!typographyEqual(typeLight, type)) pack.typographyLight = typeLight ?? {};
+  }
   if (t.status) pack.status = t.status;
   if (t.statusLight) pack.statusLight = t.statusLight;
   if (t.wallpaper) pack.wallpaper = t.wallpaper;
@@ -495,9 +517,16 @@ export function siteThemeFromCustomTheme(
     sceneIntensityLight: theme.sceneFxLight?.intensity,
     sceneMotionLight: theme.sceneFxLight?.motion,
     headingFont: theme.headingFont,
-    headingFontLight: theme.headingFontLight,
+    // A light mode with no heading font, under a dark one that has one,
+    // says so with its text's font: left out, light would take dark's
+    // (#1265).
+    headingFontLight: theme.headingFontLight ?? (theme.headingFont ? theme.fontLight : undefined),
     density: theme.density,
     densityLight: theme.densityLight,
+    // Light follows dark's where it has none: `{}` is light set standard
+    // under a dark mode that isn't.
+    typography: theme.typography,
+    typographyLight: typographyEqual(theme.typographyLight, theme.typography) ? undefined : (theme.typographyLight ?? {}),
     status: theme.status,
     statusLight: theme.statusLight,
     wallpaper: theme.wallpaper,
@@ -533,6 +562,10 @@ export function sanitizeCustomTheme(input: unknown): CustomTheme | null {
   const wallpaperLight = sanitizeWallpaper(t.wallpaperLight);
   const density = isDensity(t.density) && t.density !== "comfortable" ? t.density : undefined;
   const densityLight = isDensity(t.densityLight) && t.densityLight !== "comfortable" ? t.densityLight : undefined;
+  // Each mode's own, as the rest of a saved theme is: one from before type
+  // settings (#824) has neither, and is standard in both.
+  const typography = sanitizeTypography(t.typography);
+  const typographyLight = sanitizeTypography(t.typographyLight);
   return {
     id: typeof t.id === "string" ? t.id : newThemeId(),
     // A code or file can bring a name that's empty or only spaces; a card
@@ -552,6 +585,8 @@ export function sanitizeCustomTheme(input: unknown): CustomTheme | null {
     ...(headingFontLight ? { headingFontLight } : {}),
     ...(density ? { density } : {}),
     ...(densityLight ? { densityLight } : {}),
+    ...(typography ? { typography } : {}),
+    ...(typographyLight ? { typographyLight } : {}),
     ...(status ? { status } : {}),
     ...(statusLight ? { statusLight } : {}),
     ...(wallpaper ? { wallpaper } : {}),
@@ -901,6 +936,32 @@ export function saveReduceMotion(reduce: boolean): void {
   }
 }
 
+// The reader's own text size (#824): theirs as Reduce motion is, not a
+// part of a look. It's used whatever the theme, the site's, a board's and
+// the schedule's included, in both modes, and is offered under every
+// policy. Null is "As themed": the theme's own size.
+export const TEXT_SIZE_KEY = "ctrlcenter:text-size";
+
+export function loadTextSize(): TextSize | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(TEXT_SIZE_KEY);
+    return (TEXT_SIZE_IDS as readonly (string | null)[]).includes(raw) ? (raw as TextSize) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTextSize(size: TextSize | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (size) window.localStorage.setItem(TEXT_SIZE_KEY, size);
+    else window.localStorage.removeItem(TEXT_SIZE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 // The heading typeface (#330), per mode: a FontId, "body" (the visitor chose
 // to follow the body font, overriding an admin default heading face), or null
 // (not chosen). Stored as a `{dark,light}` pair like the font.
@@ -977,6 +1038,41 @@ export function saveWallpaper(pair: ModePair<WallpaperChoice | null> | null): vo
       window.localStorage.setItem(WALLPAPER_KEY, JSON.stringify({ dark: enc(pair.dark), light: enc(pair.light) }));
     } else {
       window.localStorage.removeItem(WALLPAPER_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+// Type settings (#824), per mode: the settings that aren't standard, "none"
+// (type as the app is drawn, even over an admin default's, as a tune's
+// "none" is the design as drawn), or null (not chosen: the admin default).
+// Stored as a `{dark,light}` pair; the no-flash script reads the same.
+export const TYPOGRAPHY_KEY = "ctrlcenter:typography";
+
+export type TypographyChoice = Typography | "none";
+
+// Any object is a choice, as the no-flash script reads it (typeOf in
+// lib/theme-paint.ts): one with nothing this copy knows in it, `{}`
+// included, is a mode set standard ("none"), which a theme whose light
+// look is standard stores. Read as "not chosen", it came back as the
+// site's default on the next load, after a flash of the standard the
+// script had painted.
+const isTypographyChoice = (v: unknown): v is TypographyChoice => v === "none" || (!!v && typeof v === "object");
+
+export function loadTypography(): ModePair<TypographyChoice | null> {
+  const pair = loadModePair(TYPOGRAPHY_KEY, isTypographyChoice);
+  const read = (v: TypographyChoice | null): TypographyChoice | null => (v === "none" || v === null ? v : (sanitizeTypography(v) ?? "none"));
+  return { dark: read(pair.dark), light: read(pair.light) };
+}
+
+export function saveTypography(pair: ModePair<TypographyChoice | null> | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (pair && (pair.dark || pair.light)) {
+      window.localStorage.setItem(TYPOGRAPHY_KEY, JSON.stringify({ dark: pair.dark, light: pair.light }));
+    } else {
+      window.localStorage.removeItem(TYPOGRAPHY_KEY);
     }
   } catch {
     // ignore

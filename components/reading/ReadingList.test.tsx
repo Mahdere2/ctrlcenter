@@ -305,3 +305,19 @@ describe("ReadingList, worth opening (#1147)", () => {
     expect(screen.getByRole("link", { name: "Boards & widgets" }).getAttribute("href")).toBe("/admin/boards");
   });
 });
+
+// #824, #1267: on a 320px phone "Tuesday, December 22" ran into "6 more
+// stories", and large text in a wide font ran it past the card's edge.
+describe("ReadingList's day heading on a narrow phone", () => {
+  it("lets the count go under the heading, and the date break only when it's wider than the card", () => {
+    draw();
+    const today = screen.getByRole("region", { name: /^Today/ });
+    const heading = within(today).getByRole("heading", { level: 2 });
+    expect(heading.className).toMatch(/\bmin-w-0 grow basis-\[min-content\]/);
+    expect(heading.parentElement?.className).toMatch(/\bflex-wrap\b/);
+    const date = heading.querySelector("span.text-ink-60");
+    expect(date?.className).toMatch(/\bw-max max-w-full\b/);
+    expect(date?.className).not.toMatch(/whitespace-nowrap/);
+    expect(within(today).getByText("1 more story").className).toMatch(/\bshrink-0\b/);
+  });
+});

@@ -42,7 +42,7 @@ export function Stat({
 }) {
   return (
     <div className={`${SURFACE} flex min-w-0 flex-col gap-1 p-4`}>
-      <span className="truncate text-[11px] font-medium tracking-wide text-ink-50 uppercase">{label}</span>
+      <span className="truncate text-[11px] font-medium tracking-wide text-ink-50 section-label">{label}</span>
       <span className={`flex items-baseline gap-1 text-2xl font-semibold tracking-tight tabular-nums ${tone ? TONE_TEXT[tone] : "text-ink-90"}`}>
         {value}
         {unit && <span className="text-sm font-medium text-ink-50">{unit}</span>}
@@ -157,7 +157,7 @@ export function Row({
           {secondary && <p className={`mt-0.5 text-xs text-ink-50 ${fit}`}>{secondary}</p>}
         </div>
         {trailing && (
-          <div className="flex shrink-0 flex-col items-end gap-1 text-right text-xs tabular-nums text-ink-55">
+          <div className="flex shrink-0 flex-col items-end gap-1 text-right text-xs even-figures text-ink-55">
             {trailing}
           </div>
         )}

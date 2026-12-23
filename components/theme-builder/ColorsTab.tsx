@@ -74,7 +74,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
         <div>
           <span
             id="tb-colors-palettes"
-            className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 uppercase"
+            className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 section-label"
           >
             Palettes
           </span>
@@ -116,7 +116,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
 
       <div className="space-y-3 border-t border-fg/10 pt-4">
         <div>
-          <span className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 uppercase">
+          <span className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 section-label">
             Custom
           </span>
           <p className="text-xs text-ink-40">
@@ -271,7 +271,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
           <div>
             <span
               id="tb-colors-status"
-              className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 uppercase"
+              className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 section-label"
             >
               Status colors — {editMode} theme only
             </span>

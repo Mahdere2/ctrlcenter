@@ -418,7 +418,7 @@ export default function BookmarksManager({
           <div
             data-steps-aside
             aria-hidden
-            className="flex items-center gap-3 border-b border-fg/10 px-2 pt-1 pb-2 text-[11px] font-semibold tracking-wider text-ink-50 uppercase"
+            className="flex items-center gap-3 border-b border-fg/10 px-2 pt-1 pb-2 text-[11px] font-semibold tracking-wider text-ink-50 section-label"
           >
             {selecting && <span className="w-4 shrink-0 pointer-coarse:w-5" />}
             <span className="w-5 shrink-0" />
@@ -462,11 +462,11 @@ export default function BookmarksManager({
                     label={`Rename group ${name}`}
                     onCommit={(v) => void commitRename(id, v)}
                     onCancel={() => setRenamingGroup(null)}
-                    className="accent-focus min-w-0 rounded-md border border-fg/15 bg-fg/5 px-1.5 py-0.5 text-xs font-semibold tracking-[0.18em] text-fg uppercase outline-none"
+                    className="accent-focus min-w-0 rounded-md border border-fg/15 bg-fg/5 px-1.5 py-0.5 text-xs font-semibold tracking-[0.18em] text-fg section-label outline-none"
                   />
                 ) : (
                   <>
-                    <h3 className="text-xs font-semibold tracking-[0.18em] text-ink-50 uppercase">{name}</h3>
+                    <h3 className="text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">{name}</h3>
                     {movable && (
                       <RenameButton
                         label={`Rename group ${name}`}

@@ -501,7 +501,7 @@ export default function AppsManager({
           <div
             data-steps-aside
             aria-hidden
-            className="flex items-center gap-3 border-b border-fg/10 px-2 pt-1 pb-2 text-[11px] font-semibold tracking-wider text-ink-50 uppercase"
+            className="flex items-center gap-3 border-b border-fg/10 px-2 pt-1 pb-2 text-[11px] font-semibold tracking-wider text-ink-50 section-label"
           >
             {selecting && <span className="w-4 shrink-0 pointer-coarse:w-5" />}
             <span className="w-5 shrink-0" />

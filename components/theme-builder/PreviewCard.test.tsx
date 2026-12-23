@@ -14,6 +14,24 @@ describe("PreviewCard", () => {
     expect(await screen.findByText("Good night")).toBeTruthy();
   });
 
+  // #824: the page is drawn at the reader's own text size where they have
+  // one, so the card is given the theme's and drawn at that.
+  it("is drawn at the theme's text size when given it, and at the page's otherwise", () => {
+    const { rerender } = render(<PreviewCard mode="dark" />);
+    const card = screen.getByLabelText("Preview of the dark theme");
+    expect([card.classList.contains("type-scope"), card.style.getPropertyValue("--text-size")]).toEqual([false, ""]);
+    rerender(<PreviewCard mode="dark" textSize="small" />);
+    expect([card.classList.contains("type-scope"), card.style.getPropertyValue("--text-size")]).toEqual([true, "0.9"]);
+    rerender(<PreviewCard mode="dark" textSize="standard" />);
+    expect([card.classList.contains("type-scope"), card.style.getPropertyValue("--text-size")]).toEqual([true, "1"]);
+  });
+
+  // #824's try-out: at a theme's large text the app's name read "Media Ser…".
+  it("shows the app's name whole, on two lines if need be", () => {
+    render(<PreviewCard mode="dark" />);
+    expect(screen.getByText("Media Server").className).not.toMatch(/\btruncate\b/);
+  });
+
   it("says good morning in the morning", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 11, 14, 9, 0));

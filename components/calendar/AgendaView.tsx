@@ -53,8 +53,13 @@ export default function AgendaView({ from }: { from: string }) {
           const rest = above ? entries.filter((e) => !header.includes(e)) : entries;
           return (
             <li key={d} className="glass-card p-4 md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:gap-x-6 lg:grid-cols-[17rem_minmax(0,1fr)]" suppressHydrationWarning>
-              <div className="flex items-baseline justify-between gap-x-3 gap-y-1.5 px-2 pb-1 md:flex-col md:justify-start md:pt-2">
-                <h3 data-day-heading={d} tabIndex={-1} className="text-sm font-semibold" suppressHydrationWarning>
+              {/* The day's name gives way first, down to a word a line.
+                  Past that the moon and the forecast go under it, rather
+                  than push the page sideways (320px, large text in a wide
+                  font: #824): the name counts for its narrowest when the
+                  row decides, and takes what's left beside them. */}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5 px-2 pb-1 md:flex-col md:flex-nowrap md:justify-start md:pt-2">
+                <h3 data-day-heading={d} tabIndex={-1} className="text-sm font-semibold max-md:min-w-min max-md:flex-1" suppressHydrationWarning>
                   {near ? (
                     <>
                       {beside}
@@ -64,7 +69,7 @@ export default function AgendaView({ from }: { from: string }) {
                     formatDay(d)
                   )}
                 </h3>
-                <span className="flex shrink-0 items-center gap-2 text-xs empty:hidden">
+                <span className="flex max-w-full shrink-0 flex-wrap items-center gap-x-2 text-xs empty:hidden">
                   <MoonMark day={d} named />
                   <DayForecast day={d} low />
                 </span>

@@ -20,6 +20,7 @@ import {
 } from "@/lib/theme";
 import { DENSITY_IDS } from "@/lib/theme";
 import { FONT_IDS, type FontId } from "@/lib/fonts";
+import type { TextSize, Typography } from "@/lib/typography";
 import { themePaint, type PaintIds } from "@/lib/theme-paint";
 
 export type Theme = "system" | "light" | "dark";
@@ -124,7 +125,9 @@ export function applyAll(opts: {
   tune?: Tune | null;
   sceneFx?: SceneFx | null;
   reduceMotion?: boolean;
+  textSize?: TextSize | null;
   density?: Density | null;
+  typography?: Typography | null;
   status?: SemanticColors | null;
   wallpaper?: Wallpaper | null;
 }): void {
@@ -143,7 +146,9 @@ export function applyAll(opts: {
       tune: opts.tune ?? null,
       sceneFx: opts.sceneFx ?? null,
       reduceMotion: opts.reduceMotion ?? false,
+      textSize: opts.textSize ?? null,
       density: opts.density ?? null,
+      typography: opts.typography ?? null,
       status: opts.status ?? null,
       wallpaper: opts.wallpaper ?? null,
     }),

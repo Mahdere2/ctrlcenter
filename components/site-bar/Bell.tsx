@@ -65,7 +65,7 @@ export function NotificationsItem({ unread, current }: { unread: number; current
       </span>
       <span className="flex-1">Notifications</span>
       {unread > 0 && (
-        <span className="rounded-full bg-fg/[0.09] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-ink-80">{unreadWords(unread)}</span>
+        <span className="rounded-full bg-fg/[0.09] px-2 py-0.5 text-[11px] font-semibold even-figures text-ink-80">{unreadWords(unread)}</span>
       )}
     </Link>
   );

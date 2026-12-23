@@ -3,6 +3,7 @@ import {
   inlineThemeScript,
   makeThemePaint,
   themePaint,
+  typeScope,
   type PaintDefaults,
   type PaintIds,
 } from "./theme-paint";
@@ -245,6 +246,27 @@ describe("computePaint scene effects (#327)", () => {
     expect(paint.attrs["data-motion"]).toBeNull();
   });
 
+  // #824: the reader's own text size, theirs as the switch is.
+  it("draws the text at the reader's own size, whatever the theme's, their Standard included", () => {
+    const size = (textSize: string | null | undefined, theme?: string) =>
+      themePaint.computePaint({ ...base, textSize, typography: theme ? { textSize: theme } : null }).vars["--text-size"];
+    expect([size("large"), size("small"), size("standard")]).toEqual(["1.15", "0.9", null]);
+    expect([size("large", "small"), size("small", "large"), size("standard", "large")]).toEqual(["1.15", "0.9", null]);
+    // As themed, and a value it doesn't know: the theme's.
+    expect([size(null, "large"), size(undefined, "small"), size("huge", "large"), size("constructor", "small")]).toEqual(["1.15", "0.9", "1.15", "0.9"]);
+  });
+
+  it("reads the reader's own text size under every policy, as the switch", () => {
+    const stored = storage({ "ctrlcenter:typography": { dark: { textSize: "small" }, light: null } });
+    const read = (policy: string, size: string | null) => {
+      const s = { getItem: (k: string) => (k === "ctrlcenter:text-size" ? size : stored.getItem(k)) };
+      return themePaint.readStored(s, { ...DT, policy, typography: { textSize: "small" } }, IDS, true).textSize;
+    };
+    for (const policy of ["all", "packs", "none"]) {
+      expect([read(policy, "large"), read(policy, "standard"), read(policy, null), read(policy, "huge")]).toEqual(["large", "standard", null, null]);
+    }
+  });
+
   it("stills everything for the Reduce motion switch, whatever the effects say", () => {
     const paint = themePaint.computePaint({ ...base, sceneFx: { intensity: 100, motion: "normal" }, reduceMotion: true });
     expect(paint.attrs["data-motion"]).toBe("off");
@@ -267,6 +289,125 @@ describe("typography (#330)", () => {
     const s = storage({ "ctrlcenter:heading": { dark: "body", light: "inter" }, "ctrlcenter:density": { dark: "compact", light: "nope" } });
     expect(themePaint.readStored(s, dt, IDS, true)).toMatchObject({ headingFont: null, density: "compact" });
     expect(themePaint.readStored(s, { ...dt, mode: "light" }, IDS, true)).toMatchObject({ headingFont: "inter", density: "spacious" });
+  });
+});
+
+describe("type settings (#824)", () => {
+  const base = { dark: true, background: null, foreground: null, accentFrom: "#a78bfa", accentTo: "#22d3ee" };
+  const TOKENS = ["--text-size", "--heading-weight", "--heading-spacing", "--label-transform", "--label-caps", "--font-numbers"];
+  const ATTRS = ["data-heading-spacing", "data-numbers", "data-text-size"];
+
+  it("paints nothing with none set, so a page without them is as it was", () => {
+    for (const typography of [undefined, null, {}, { textSize: "standard", headingWeight: "standard", headingSpacing: "standard", headingCase: "uppercase" }]) {
+      const paint = themePaint.computePaint({ ...base, typography });
+      for (const t of TOKENS) expect(paint.vars[t]).toBeNull();
+      for (const a of ATTRS) expect(paint.attrs[a]).toBeNull();
+    }
+  });
+
+  it("paints each as the token the stylesheet reads", () => {
+    const paint = themePaint.computePaint({
+      ...base,
+      typography: { textSize: "large", headingWeight: "bold", headingSpacing: "wide", headingCase: "smallcaps", numberFont: "jetbrains" },
+    });
+    expect(paint.vars).toMatchObject({
+      "--text-size": "1.15",
+      "--heading-weight": "700",
+      "--heading-spacing": "0.05em",
+      "--label-transform": "none",
+      "--label-caps": "small-caps",
+      "--font-numbers": "var(--font-jetbrains)",
+    });
+    expect(paint.attrs).toMatchObject({ "data-heading-spacing": "wide", "data-numbers": "jetbrains" });
+    const small = themePaint.computePaint({ ...base, typography: { textSize: "small", headingSpacing: "tight", headingCase: "normal" } });
+    // What's laid out otherwise at a size knows it, the reader's own included.
+    expect([paint, small].map((p) => p.attrs["data-text-size"])).toEqual(["large", "small"]);
+    expect(themePaint.computePaint({ ...base, typography: { textSize: "small" }, textSize: "large" }).attrs["data-text-size"]).toBe("large");
+    expect(themePaint.computePaint({ ...base, typography: { textSize: "large" }, textSize: "standard" }).attrs["data-text-size"]).toBeNull();
+    expect(small.vars).toMatchObject({ "--text-size": "0.9", "--heading-spacing": "-0.025em", "--label-transform": "none", "--label-caps": null });
+  });
+
+  it("leaves out what it doesn't know, a name on Object's prototype included", () => {
+    const paint = themePaint.computePaint({
+      ...base,
+      typography: { textSize: "constructor", headingWeight: "toString", headingSpacing: "__proto__", headingCase: "title", numberFont: "x); color: red" },
+    });
+    for (const t of TOKENS) expect(paint.vars[t]).toBeNull();
+    for (const a of ATTRS) expect(paint.attrs[a]).toBeNull();
+  });
+
+  it("reads the stored mode's, else the site's, light following dark until it has its own", () => {
+    const dt: PaintDefaults = { ...DT, typography: { textSize: "large", numberFont: "jetbrains" } };
+    expect(themePaint.readStored(storage({}), dt, IDS, true).typography).toEqual({ textSize: "large", numberFont: "jetbrains" });
+    expect(themePaint.readStored(storage({}), { ...dt, mode: "light" }, IDS, true).typography).toEqual({ textSize: "large", numberFont: "jetbrains" });
+    // Light's own stands in whole: its text is standard here.
+    const own: PaintDefaults = { ...dt, mode: "light", typographyLight: { headingCase: "normal" } };
+    expect(themePaint.readStored(storage({}), own, IDS, true).typography).toEqual({ headingCase: "normal" });
+    // And `{}` is light set standard under a default that isn't.
+    expect(themePaint.readStored(storage({}), { ...dt, mode: "light", typographyLight: {} }, IDS, true).typography).toEqual({});
+    const s = storage({ "ctrlcenter:typography": { dark: { textSize: "small" }, light: null } });
+    expect(themePaint.readStored(s, dt, IDS, true).typography).toEqual({ textSize: "small" });
+    expect(themePaint.readStored(s, { ...dt, mode: "light" }, IDS, true).typography).toEqual({ textSize: "large", numberFont: "jetbrains" });
+  });
+
+  it("reads a stored \"none\" as standard over the site's, and drops a font it doesn't know", () => {
+    const dt: PaintDefaults = { ...DT, typography: { textSize: "large" } };
+    const s = storage({ "ctrlcenter:typography": { dark: "none", light: { numberFont: "comic", headingWeight: "bold" } } });
+    expect(themePaint.readStored(s, dt, IDS, true).typography).toBeNull();
+    expect(themePaint.readStored(s, { ...dt, mode: "light" }, IDS, true).typography).toEqual({ headingWeight: "bold" });
+  });
+
+  it("is the chosen theme's under \"themes only\", with its light look's own, else the site's (#1265)", () => {
+    const colors = { background: "#000011", foreground: "#ffffff", accentFrom: "#123456", accentTo: "#654321" };
+    const packs = [
+      { name: "Plain", design: "flat", scene: "none", dark: colors, light: colors },
+      {
+        name: "Set",
+        design: "flat",
+        scene: "none",
+        dark: colors,
+        light: colors,
+        font: "inter",
+        fontLight: "lora",
+        headingFont: "playfair",
+        headingFontLight: "outfit",
+        typography: { textSize: "large" },
+        typographyLight: { numberFont: "jetbrains" },
+      },
+      { name: "Dark only", design: "flat", scene: "none", dark: colors, light: colors, font: "inter", headingFont: "playfair", typography: { textSize: "small" } },
+    ];
+    const dt: PaintDefaults = { ...DT, policy: "packs", packs, typography: { headingCase: "normal" }, fontLight: "outfit" };
+    const read = (name: string, mode: "dark" | "light") =>
+      themePaint.readStored(
+        // What a visitor stored before the policy isn't read.
+        storage({ "ctrlcenter:pack": { dark: name, light: name }, "ctrlcenter:theme": mode, "ctrlcenter:typography": { dark: { textSize: "small" }, light: { textSize: "small" } } }),
+        dt,
+        IDS,
+        true
+      );
+    expect(read("Plain", "dark")).toMatchObject({ font: "jakarta", headingFont: null, typography: { headingCase: "normal" } });
+    expect(read("Plain", "light")).toMatchObject({ font: "outfit", typography: { headingCase: "normal" } });
+    expect(read("Set", "dark")).toMatchObject({ font: "inter", headingFont: "playfair", typography: { textSize: "large" } });
+    expect(read("Set", "light")).toMatchObject({ font: "lora", headingFont: "outfit", typography: { numberFont: "jetbrains" } });
+    expect(read("Dark only", "light")).toMatchObject({ font: "inter", headingFont: "playfair", typography: { textSize: "small" } });
+  });
+
+  it("scopes a theme's to an element, each one it leaves out set to what it stands for", () => {
+    expect(typeScope(null)).toEqual({
+      style: {
+        "--text-size": "1",
+        "--heading-weight": "initial",
+        "--heading-spacing": "0em",
+        "--label-transform": "initial",
+        "--label-caps": "initial",
+        "--label-size": "1",
+        "--font-numbers": "var(--font-sans)",
+      },
+      attrs: {},
+    });
+    const scope = typeScope({ textSize: "large", headingSpacing: "wide", numberFont: "inter" });
+    expect(scope.style).toMatchObject({ "--text-size": "1.15", "--heading-spacing": "0.05em", "--font-numbers": "var(--font-inter)", "--heading-weight": "initial" });
+    expect(scope.attrs).toEqual({ "data-heading-spacing": "wide", "data-numbers": "inter", "data-text-size": "large" });
   });
 });
 
@@ -527,11 +668,13 @@ describe("readStored (the no-flash path)", () => {
       tune: null,
       sceneFx: null,
       reduceMotion: false,
+      textSize: null,
       design: "glass",
       scene: "aurora",
       font: "jakarta",
       headingFont: null,
       density: "comfortable",
+      typography: null,
       status: null,
       wallpaper: null,
     });

@@ -66,7 +66,9 @@ function StatTile({
 }) {
   return (
     <div className="glass-card flex flex-col gap-1 p-4">
-      <span className="text-xs tracking-wide text-ink-45 uppercase">{label}</span>
+      {/* It wraps between words, and a word wider than the tile ends in
+          "…" ("Precipitation" at 320px with large text, #824). */}
+      <span className="overflow-hidden text-xs tracking-wide text-ellipsis text-ink-45 section-label">{label}</span>
       <span className="text-lg font-semibold tabular-nums">{value}</span>
       {sub != null && <span className="text-xs text-ink-45">{sub}</span>}
     </div>
@@ -117,7 +119,7 @@ function SunArc({
 
   return (
     <div className="glass-card flex flex-col p-5">
-      <span className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 uppercase">
+      <span className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">
         Sun
       </span>
       {/* Drawn past its box: the sun's glow at either end of the arc was cut
@@ -315,7 +317,7 @@ function Details({
       {/* Next 24 hours */}
       {hourly.length > 0 && (
         <div className="glass-card p-5">
-          <h2 className="mb-3 text-xs font-semibold tracking-[0.18em] text-ink-50 uppercase">
+          <h2 className="mb-3 text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">
             Hourly forecast
           </h2>
           {/* On a phone the hours run past the edge: the strip is then a
@@ -357,7 +359,7 @@ function Details({
       {/* 7-day */}
       {daily.length > 0 && (
         <div className="glass-card p-5">
-          <h2 className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 uppercase">
+          <h2 className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">
             7-day forecast
           </h2>
           <ul className="divide-y divide-fg/10">
@@ -366,13 +368,15 @@ function Details({
               const hi = ((d.max - weekMin) / span) * 100;
               return (
                 <li key={d.date} className="flex items-center gap-3 py-2.5 text-sm">
-                  <span className="w-12 shrink-0 text-ink-70">
+                  {/* The columns' widths follow a theme's text size, as
+                      what's in them does (#824). */}
+                  <span className="w-[calc(3rem*var(--text-size))] shrink-0 text-ink-70">
                     {dayLabel(d.date, i)}
                   </span>
-                  <span className="wx-icon w-6 shrink-0 text-center text-lg" aria-hidden>
+                  <span className="wx-icon w-[calc(1.5rem*var(--text-size))] shrink-0 text-center text-lg" aria-hidden>
                     {weatherCodeToIcon(d.code)}
                   </span>
-                  <span className="hidden w-10 shrink-0 text-right text-xs tabular-nums text-ink-45 sm:block">
+                  <span className="hidden w-[calc(2.5rem*var(--text-size))] shrink-0 text-right text-xs tabular-nums text-ink-45 sm:block">
                     {d.precipProbabilityMax > 0 ? `${d.precipProbabilityMax}%` : ""}
                   </span>
                   <span className="shrink-0 text-right tabular-nums text-ink-40">

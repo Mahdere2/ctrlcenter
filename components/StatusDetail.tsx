@@ -179,7 +179,7 @@ function OutageRow({
           )}
         </span>
         <span
-          className={`text-sm tabular-nums ${
+          className={`text-sm even-figures ${
             ongoing ? "text-status-down" : "text-ink-55"
           }`}
         >
@@ -403,6 +403,8 @@ export default function StatusDetail({
             <div key={r.key} className="glass-card px-4 py-3">
               <p className="text-xs text-ink-45">{r.label}</p>
               <p className="text-lg font-semibold tabular-nums">{uptimeWords(pct)}</p>
+              {/* Figures with their units, in the theme's font for
+                  numbers as the list's "avg 175 ms" is (#824). */}
               <p className="text-xs text-ink-45 tabular-nums">
                 {lat ? `avg ${lat.avg}\u00a0ms · max ${lat.max}\u00a0ms` : " "}
               </p>
@@ -513,7 +515,7 @@ export default function StatusDetail({
             {(check.type === "http" || check.type === "keyword" || check.type === "json") && (
               <>
                 <dt className="text-ink-45">Expected status</dt>
-                <dd className="tabular-nums text-ink-80">
+                <dd className="even-figures text-ink-80">
                   {check.expectStatus.trim() === ""
                     ? "Any response counts as up"
                     : check.expectStatus}

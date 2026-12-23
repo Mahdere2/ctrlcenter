@@ -21,6 +21,9 @@ import {
   saveSceneFx,
   loadStatusColors,
   saveStatusColors,
+  loadTypography,
+  saveTypography,
+  TYPOGRAPHY_KEY,
   TUNE_KEY,
   SCENE_FX_KEY,
   STATUS_KEY,
@@ -167,6 +170,43 @@ describe("tune, scene effects and status storage with an explicit none (#395)", 
     expect(loadStatusColors()).toEqual({ dark: "none", light: null });
     saveTune({ dark: null, light: null });
     expect(store.raw(TUNE_KEY)).toBeNull();
+  });
+});
+
+describe("type settings storage (#824)", () => {
+  it("round-trips a mode's settings, and \"none\" for standard over the site's", () => {
+    saveTypography({ dark: { textSize: "large", numberFont: "jetbrains" }, light: "none" });
+    expect(loadTypography()).toEqual({ dark: { textSize: "large", numberFont: "jetbrains" }, light: "none" });
+    expect(JSON.parse(store.raw(TYPOGRAPHY_KEY)!)).toEqual({ dark: { textSize: "large", numberFont: "jetbrains" }, light: "none" });
+  });
+
+  it("reads nothing stored as no choice, in both modes", () => {
+    expect(loadTypography()).toEqual({ dark: null, light: null });
+  });
+
+  it("drops what it doesn't know, per mode and per part", () => {
+    store.setItem(TYPOGRAPHY_KEY, JSON.stringify({ dark: { textSize: "huge", headingWeight: "bold" }, light: { numberFont: "comic" } }));
+    // A mode with nothing known in it is a mode set standard, as the
+    // no-flash script reads it, not one with no choice made.
+    expect(loadTypography()).toEqual({ dark: { headingWeight: "bold" }, light: "none" });
+    store.setItem(TYPOGRAPHY_KEY, JSON.stringify({ dark: {}, light: null }));
+    expect(loadTypography()).toEqual({ dark: "none", light: null });
+    store.setItem(TYPOGRAPHY_KEY, JSON.stringify({ dark: "large", light: 5 }));
+    expect(loadTypography()).toEqual({ dark: null, light: null });
+    store.setItem(TYPOGRAPHY_KEY, JSON.stringify("large"));
+    expect(loadTypography()).toEqual({ dark: null, light: null });
+    store.setItem(TYPOGRAPHY_KEY, "{not json");
+    expect(loadTypography()).toEqual({ dark: null, light: null });
+  });
+
+  it("clears the key for null or an all-null pair", () => {
+    saveTypography({ dark: { textSize: "small" }, light: null });
+    expect(store.raw(TYPOGRAPHY_KEY)).not.toBeNull();
+    saveTypography({ dark: null, light: null });
+    expect(store.raw(TYPOGRAPHY_KEY)).toBeNull();
+    saveTypography({ dark: "none", light: null });
+    saveTypography(null);
+    expect(store.raw(TYPOGRAPHY_KEY)).toBeNull();
   });
 });
 

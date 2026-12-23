@@ -152,9 +152,14 @@ export default function StatusPage({
 
   return (
     <div className="space-y-4">
-      {/* Summary banner */}
-      <div className="glass-card flex items-center justify-between gap-4 px-5 py-4">
-        <div className="flex items-center gap-3">
+      {/* Summary banner. Refresh goes under the message when the two don't
+          fit side by side at the message's narrowest, as on a 320px phone
+          with large text in a wide font, where it ran past the card's edge
+          (#824): the message takes the room there is (flex-1) and is never
+          narrower than its longest word (min-w-min), so the row wraps then
+          and only then. */}
+      <div className="glass-card flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-4">
+        <div className="flex min-w-min flex-1 items-center gap-3">
           <span
             // Round however the message wraps on a narrow phone (#645).
             className={`h-3 w-3 shrink-0 rounded-full ${TONE_DOT[polled ? summary.tone : "checking"]}`}
@@ -198,9 +203,12 @@ export default function StatusPage({
         <>
           <div className="flex items-center justify-between gap-2 px-1">
             <span className="text-xs text-ink-40">Uptime over {rangeLabel}</span>
+            {/* The words beside it give way first: they wrap, and the
+                chips stay a row (#824: "90d" was cut at 320px). */}
             <ChipGroup
               label="Uptime range"
               size="xs"
+              shrink
               options={STATUS_RANGES.map((r) => ({
                 value: r.key,
                 label: r.label,
@@ -218,7 +226,7 @@ export default function StatusPage({
           <div className="space-y-6 max-sm:hidden">
             {groupApps(apps, groups).map((g) => (
               <section key={g.name} aria-label={g.name || undefined} className="space-y-3">
-                {g.name && <h2 className="px-1 text-xs font-bold tracking-[0.16em] text-ink-70 uppercase">{g.name}</h2>}
+                {g.name && <h2 className="px-1 text-xs font-bold tracking-[0.16em] text-ink-70 section-label">{g.name}</h2>}
                 {g.apps.map((app) => {
                   const s = statuses.get(app.id);
                   const h = history.get(app.id);
@@ -263,18 +271,22 @@ export default function StatusPage({
                           anchors it in semibold, the latency trails muted. From
                           lg up they share a line, the latency in a fixed width
                           so every row's % lines up (#917: "· avg 89 ms" moved
-                          it by its width); below, the latency takes a line of
+                          it by its width). The width is in em, 92px at the
+                          text's standard size, so it grows with a theme's
+                          large text, and it's a least width, so a wide font
+                          for numbers widens it: at 5.75rem "avg 208 ms" ran
+                          past it (#824). Below lg, the latency takes a line of
                           its own under the %, both right-aligned. Latency
                           renders only when the range has a sample, so a range
                           with no latency data shows nothing (not a dash). */}
                       <p className="flex flex-col items-end tabular-nums lg:flex-row lg:items-baseline lg:justify-end lg:gap-x-1">
                         <span className="font-semibold">{uptimeWords(uptime)}</span>
                         {latency ? (
-                          <span className="text-xs whitespace-nowrap text-ink-45 lg:w-[5.75rem] lg:text-left">
+                          <span className="text-xs whitespace-nowrap text-ink-45 lg:min-w-[7.667em] lg:text-left">
                             <span className="max-lg:hidden">· </span>avg {latency.avg} ms
                           </span>
                         ) : (
-                          <span className="hidden lg:block lg:w-[5.75rem]" aria-hidden />
+                          <span className="hidden text-xs lg:block lg:min-w-[7.667em]" aria-hidden />
                         )}
                       </p>
                       {/* How far back the data actually reaches, shown only when the
@@ -412,8 +424,11 @@ export default function StatusPage({
                             and the name gets the full width (#110). From lg up the
                             column has room for "100.0% · avg 116 ms" on one line,
                             so rows don't wrap by how many digits their latency
-                            has. */}
-                        <div className="hidden w-32 shrink-0 text-right sm:block lg:w-40">
+                            has. Its width there is a least one that grows with
+                            the text's size: at a fixed 10rem, large text
+                            pushed the % out of its left edge, into the bars
+                            (#824). */}
+                        <div className="hidden w-32 shrink-0 text-right sm:block lg:w-auto lg:min-w-[calc(10rem*var(--text-size))]">
                           {figures}
                         </div>
                       </div>
@@ -493,7 +508,7 @@ function PhoneList({
     <div className="flex flex-col gap-5 sm:hidden">
       {groups.map((g) => (
         <section key={g.name} aria-label={g.name}>
-          <h2 className="mb-2 px-1 text-xs font-bold tracking-[0.16em] text-ink-70 uppercase">{g.name}</h2>
+          <h2 className="mb-2 px-1 text-xs font-bold tracking-[0.16em] text-ink-70 section-label">{g.name}</h2>
           <ul className="glass-card divide-y divide-fg/10 overflow-hidden p-0">
             {g.apps.map((app) => {
               const s = statuses.get(app.id);
@@ -518,11 +533,12 @@ function PhoneList({
                         row's width even on a 320px phone. */}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium text-ink-90">{app.name}</span>
-                      <span className={`block text-xs tabular-nums ${tone}`} title={s?.warning}>
+                      <span className={`block text-xs even-figures ${tone}`} title={s?.warning}>
                         {!s && loaded ? WAITING_WORDS : isAdmin ? lastAnswer(s) : inPlainWords(s)}
                       </span>
                     </span>
-                    <span className="w-14 shrink-0 text-right text-sm font-semibold tabular-nums text-ink-90">
+                    {/* As wide as a theme's text size makes its figure (#824). */}
+                    <span className="w-[calc(3.5rem*var(--text-size))] shrink-0 text-right text-sm font-semibold tabular-nums text-ink-90">
                       {uptimeWords(uptime)}
                     </span>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="-mr-1 shrink-0 text-ink-40">

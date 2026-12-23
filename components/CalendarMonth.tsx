@@ -50,7 +50,7 @@ export function MiniMonth({
         {WEEKDAYS.map((d) => (
           <div
             key={d}
-            className="text-center text-[0.65rem] font-medium tracking-wide text-ink-45 uppercase"
+            className="text-center text-[0.65rem] font-medium tracking-wide text-ink-45 section-label"
           >
             {d[0]}
           </div>

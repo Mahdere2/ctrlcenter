@@ -31,6 +31,29 @@ describe("TimeWeather place", () => {
     expect(place.parentElement!.firstElementChild).toBe(place);
   });
 
+  // #824: the figures are stepped to what fits the card, so on a card
+  // under 28rem they hold at a theme's large text (`type-fit`).
+  it("marks the row as sized to fit its card", () => {
+    render(<TimeWeather initialDate="Wed, Dec 2" weatherEnabled initial={weather} />);
+    const row = screen.getByText("Wed, Dec 2").closest(".type-fit");
+    expect(row).not.toBeNull();
+    expect(row!.textContent).toContain("Chicago, Illinois, US");
+    expect(row!.textContent).toContain("44");
+  });
+
+  // The review of #824: at full size (from 22rem) the least gap each side
+  // of the divider was 16px, then 20, and a monospaced font's clock ran
+  // past a 402px phone's card. The gap is what gives.
+  it("keeps only a small least gap by the divider where full-size figures are tightest", () => {
+    render(<TimeWeather initialDate="Wed, Dec 2" weatherEnabled initial={weather} />);
+    const row = screen.getByText("Wed, Dec 2").closest(".type-fit")!;
+    expect(row.className).toContain("@min-[22rem]:gap-x-1.5");
+    expect(row.className).toContain("@min-[26rem]:gap-x-5");
+    expect(row.className).not.toMatch(/@min-\[22rem\]:gap-x-4|@sm:gap-x-5/);
+    // The halves never shrink under their content, so the gap is all there is to give.
+    expect(row.className).toContain("grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]");
+  });
+
   it("heads the weather alone when the clock is hidden", () => {
     render(<TimeWeather initialDate="Wed, Dec 2" weatherEnabled showClock={false} initial={weather} />);
     expect(screen.getByTitle("Chicago, Illinois, US").textContent).toBe("Chicago, Illinois, US");

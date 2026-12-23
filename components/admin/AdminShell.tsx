@@ -309,7 +309,7 @@ function NavList({
             </div>
             {ADMIN_NAV.map((group) => (
               <div key={group.title} className="flex flex-col gap-px">
-                <p className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-ink-50 uppercase">{group.title}</p>
+                <p className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-ink-50 section-label">{group.title}</p>
                 {group.pages.map((p) => (
                   <NavItem key={p.id} page={p} current={current?.id === p.id} roomy={roomy} badge={badges[p.id]} onNavigate={onNavigate} onFollow={onFollow} />
                 ))}

@@ -41,7 +41,7 @@ export default function StatusAnnouncements({
     <section aria-labelledby="status-announcements-heading" className="space-y-3">
       <h2
         id="status-announcements-heading"
-        className="text-xs font-semibold tracking-[0.15em] text-ink-45 uppercase"
+        className="text-xs font-semibold tracking-[0.15em] text-ink-45 section-label"
       >
         Announcements
       </h2>

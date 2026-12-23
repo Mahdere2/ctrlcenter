@@ -11,6 +11,7 @@ import {
   packDesign,
   packKey,
   packScene,
+  packTypography,
   resolveThemeGallery,
   type ColorSet,
   type DesignId,
@@ -19,9 +20,11 @@ import {
   type ThemePack,
 } from "@/lib/theme";
 import { buttonClasses } from "@/lib/buttons";
+import { withTypography, type Typography } from "@/lib/typography";
 import { ChipGroup } from "@/components/ChipGroup";
 import { useViewerZone } from "@/components/PrefsProvider";
 import { TuneFields } from "@/components/theme-builder/TuneFields";
+import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
@@ -31,6 +34,7 @@ import { useToast } from "../Toast";
 import { Hint, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
 import InPlaceEditor from "../editor/InPlaceEditor";
 import { FontField } from "../FontField";
+import { fontById, type FontId } from "@/lib/fonts";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
@@ -194,6 +198,22 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     const siteDefault = !isNew && isDefault(pack);
     const summaries = themeSummaries(draft, mode, siteDefault);
     const wallpaper = (dark ? pack.wallpaper : pack.wallpaperLight) ?? null;
+    // The look being edited's type settings (#824). A theme has its own
+    // or leaves them to the site, as it does a font: the dark look says
+    // which, and the light look has dark's until it's given its own. Its
+    // own with everything standard is `{}`, which isn't none: that theme
+    // is worn in standard type on a site set large.
+    const type = packTypography(pack, dark) ?? {};
+    const ownType = (dark ? pack.typography : pack.typographyLight) !== undefined;
+    const setType = (patch: Typography) => {
+      const next = withTypography(type, patch) ?? {};
+      field(dark ? { typography: next } : { typographyLight: next });
+    };
+    // What a font left to the theme's other look says, in light.
+    const asDark = (what: string, font: FontId | undefined) => ({
+      name: font ? `Same as dark (${fontById(font).name})` : "Same as dark",
+      hint: `The light look's ${what} follows the dark look's`,
+    });
     const idBase = `theme-${(openKey ?? "new").replace(/\W+/g, "-")}`;
     const r = openEntry;
     return (
@@ -320,26 +340,85 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
             id: "fonts",
             label: "Fonts",
             summary: summaries.fonts,
+            // Three or more things set were cut at the second.
+            summaryWraps: true,
             content: (
               <>
-                {/* Fonts a pack may carry (#330); "Visitor's choice" leaves
-                    them alone. */}
+                {/* Fonts a pack may carry (#330), for the look being edited
+                    (#1265): one left to the site is worn in the site's own
+                    (not the visitor's, as this once said), and the light
+                    look follows the dark one until it has its own. */}
                 <div className="grid gap-4">
                   <FontField
+                    key={`${mode}-font`}
                     text
+                    numberFont={type.numberFont}
                     label="Font"
-                    value={pack.font}
-                    onChange={(font) => field({ font })}
-                    none={{ name: "Visitor's choice", hint: "The theme sets no font" }}
+                    value={dark ? pack.font : pack.fontLight}
+                    onChange={(font) => field(dark ? { font } : { fontLight: font === pack.font ? undefined : font })}
+                    none={dark ? { name: "The site's own", hint: "The theme is worn in the site's font" } : asDark("font", pack.font)}
                   />
                   <FontField
+                    key={`${mode}-heading`}
                     label="Heading font"
-                    value={pack.headingFont}
-                    onChange={(headingFont) => field({ headingFont })}
-                    none={{ name: "Visitor's choice", hint: "The theme sets no heading font" }}
+                    value={dark ? pack.headingFont : pack.headingFontLight}
+                    onChange={(headingFont) => field(dark ? { headingFont } : { headingFontLight: headingFont === pack.headingFont ? undefined : headingFont })}
+                    none={dark ? { name: "The site's own", hint: "The theme is worn in the site's heading font" } : asDark("heading font", pack.headingFont)}
                   />
+                  {/* And how the type is set (#824): a font for the
+                      numbers, the text's size, the headings. They go
+                      together, the site's own or the theme's, and the
+                      choice is said: the controls read Standard beside a
+                      preview in the site's large text, and one heading
+                      setting dropped the site's number font. The light
+                      look has the dark one's until it's given its own, as
+                      on Site look. Left to the site or to dark, the
+                      controls are away: they'd show what isn't worn. */}
+                  <div className="flex flex-col gap-1.5 text-sm">
+                    <span className={fieldLabelClasses}>Number font, text size and headings</span>
+                    <ChipGroup
+                      key={`${mode}-type`}
+                      label={`The ${mode} look's number font, text size and headings`}
+                      fit
+                      options={[
+                        { value: "same", label: dark ? "The site's own" : "Same as dark" },
+                        { value: "own", label: "Its own" },
+                      ]}
+                      value={ownType ? "own" : "same"}
+                      onChange={(v) => {
+                        // Its own starts from what it had: dark's for the
+                        // light look, standard for the dark one.
+                        const own = v === "own" ? (dark ? {} : (pack.typography ?? {})) : undefined;
+                        field(dark ? { typography: own } : { typographyLight: own });
+                      }}
+                    />
+                  </div>
+                  {ownType && (
+                    <>
+                      <FontField
+                        key={`${mode}-numbers`}
+                        numbers
+                        label="Number font"
+                        value={type.numberFont}
+                        onChange={(numberFont) => setType({ numberFont })}
+                        none={{ name: "Same as the text", hint: "The clock, stats and counts in the text's font" }}
+                      />
+                      <div className="flex flex-col gap-1.5 text-sm">
+                        <span className={fieldLabelClasses}>Text size</span>
+                        <TextSizeField value={type} onChange={setType} />
+                        <OwnTextSizeNote />
+                      </div>
+                      <div className="flex flex-col gap-1.5 text-sm">
+                        <span className={fieldLabelClasses}>Headings</span>
+                        <HeadingFields value={type} onChange={setType} />
+                      </div>
+                    </>
+                  )}
                 </div>
-                <Hint>A theme without fonts of its own keeps whichever the visitor, or the site, has chosen.</Hint>
+                <Hint>
+                  These are the {mode} look&apos;s. What a theme leaves to the site is put on in the site&apos;s own, in place of whichever the
+                  visitor had.
+                </Hint>
               </>
             ),
           },
@@ -450,7 +529,14 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                     <ThemeTile tall design={packDesign(pack, true)} scene={packScene(pack, true)} colors={pack.dark} mode="dark" />
                     <ThemeTile tall design={packDesign(pack, false)} scene={packScene(pack, false)} colors={pack.light} mode="light" />
                   </div>
-                  <div className="flex min-w-0 items-center gap-1.5 pl-1">
+                  {/* On a phone's two columns the name has a line to itself,
+                      over the handle and the menu, and the tags a line
+                      under those: beside them
+                      "Site default" took the name's place (#1268), and at
+                      large text the menu hung out of the card and
+                      "Mariana" was cut (#824). Keyed to the list's width,
+                      which is what makes the cards narrow. */}
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 pl-1">
                     {!editing && (
                       <span
                         draggable
@@ -474,18 +560,24 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                       aria-label={isOpen ? `Close ${pack.name}` : `Edit ${pack.name}`}
                       aria-expanded={isOpen}
                       onClick={(e) => (isOpen ? editor.requestClose() : open({ kind: "item", id: r.key }, e.currentTarget.closest("[data-card]")))}
-                      className="row-open min-w-0 flex-1 truncate text-left text-sm font-medium"
+                      className="row-open min-w-0 flex-1 truncate text-left text-sm font-medium @max-[27rem]:order-first @max-[27rem]:basis-full"
                     >
                       {pack.name}
                     </button>
-                    {isDefault(r.pack) && <span className={badge}>Site default</span>}
-                    {hidden && <span className={badge}>Hidden</span>}
+                    {(isDefault(r.pack) || hidden) && (
+                      // Under the handle and the menu where the cards are
+                      // narrow: beside them the menu took a line of its own.
+                      <span data-tags className="flex min-w-0 flex-wrap gap-1.5 @max-[27rem]:order-last @max-[27rem]:basis-full">
+                        {isDefault(r.pack) && <span className={badge}>Site default</span>}
+                        {hidden && <span className={badge}>Hidden</span>}
+                      </span>
+                    )}
                     {editor.flashId === r.key && (
                       <span role="status" className="saved-tag shrink-0 text-xs font-semibold text-status-up">
                         Saved
                       </span>
                     )}
-                    <span className="relative z-10 -my-1.5">
+                    <span className="relative z-10 -my-1.5 @max-[27rem]:ml-auto">
                       <RowMenu
                         label={`More for ${pack.name}`}
                         actions={[

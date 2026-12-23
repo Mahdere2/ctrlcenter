@@ -9,13 +9,17 @@ import {
   newThemeEntryKey,
   packDesign,
   packFields,
+  packFont,
+  packHeadingFont,
   packScene,
+  packTypography,
   resolveThemeGallery,
   uniquePackName,
   type ResolvedThemeEntry,
   type ThemePack,
 } from "@/lib/theme";
-import { FONTS } from "@/lib/fonts";
+import { FONTS, fontById } from "@/lib/fonts";
+import { typographySummary } from "@/lib/typography";
 
 // A theme as its in-place editor holds it (#587): the pack, and whether
 // visitors are offered it. Plain functions around the stored gallery, tested
@@ -116,9 +120,15 @@ const nameOf = <T extends { id: string; name: string }>(list: readonly T[], id: 
 export function themeSummaries(d: ThemeDraft, mode: Mode, isDefault: boolean) {
   const dark = mode === "dark";
   const look = `${nameOf(DESIGNS, packDesign(d.pack, dark))} · ${nameOf(SCENES, packScene(d.pack, dark))}`;
-  const fonts = d.pack.font || d.pack.headingFont
-    ? [d.pack.font, d.pack.headingFont].filter(Boolean).map((f) => nameOf(FONTS, f as string)).join(" · ")
-    : "Visitor's choice";
+  // The fonts of the look being edited (#1265), then how its type is set
+  // (#824): the settings that aren't standard, or that it's standard where
+  // that's the theme's own and not left to the site. With nothing of its
+  // own, the theme is worn in the site's: not the visitor's, as this said.
+  const faces = [packFont(d.pack, dark), packHeadingFont(d.pack, dark)].filter(Boolean).map((f) => nameOf(FONTS, f as string));
+  const own = packTypography(d.pack, dark);
+  const set = typographySummary(own, (id) => fontById(id).name);
+  const type = own && set.length === 0 ? ["Standard text and headings"] : set;
+  const fonts = [...faces, ...type].join(" · ") || "The site's own";
   const wallpaper = dark ? d.pack.wallpaper : d.pack.wallpaperLight;
   const tune = [d.pack.tune ? "Adjusted" : null, wallpaper ? "Wallpaper" : null].filter(Boolean).join(" · ") || "As the design ships";
   const gallery = [isDefault ? "Site default" : null, d.hidden ? "Hidden from visitors" : "Shown to visitors"].filter(Boolean).join(" · ");

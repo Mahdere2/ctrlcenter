@@ -104,14 +104,13 @@ const SHARDS = Math.max(1, Number(process.env.SMOKE_SHARDS) || Math.min(4, Math.
 // slow calendar's, which waits for it and for a turn, #904, and then holds
 // the screen past another, #905), so the
 // shards come out even (shardOf): the longest first, each to the shard with
-// the least so far. A unit not listed counts as a minute. admin-light, the
-// longest, sets the floor: four shards come to 166, 163, 155 and 161
-// seconds.
+// the least so far. A unit not listed counts as a minute. By these figures
+// four shards come to 196, 196, 200 and 202 seconds.
 const UNIT_SECONDS = {
   "admin-light": 166,
-  // With 36 palettes, three looks at a time (#835): an estimate until a CI
-  // run times it. On one machine it took 109s, and 194 one look at a time.
-  "theme-matrix": 90,
+  // With 36 palettes, three looks at a time (#835), and the type settings'
+  // extremes (#824): an estimate until a CI run times it.
+  "theme-matrix": 110,
   "admin-dark": 108,
   // With the status cards (#1227), an estimate until a CI run times it.
   status: 80,
@@ -654,6 +653,8 @@ async function runShards(count) {
 // the one on the page (#348). Then every scene no pack showcases is rendered
 // once, and every canvas scene runs once at full motion, since the matrix
 // stills everything and the animation loops would otherwise never run in CI.
+// Last, the type settings at their extremes (#824): large text in the
+// widest face, on a phone and a desktop, and small text, on a few pages.
 // lib/theme.ts imports nothing, so Node loads it as-is (type stripping).
 async function themeMatrixPhase(run) {
   const { THEME_PACKS, BASE_THEMES, SCENES } = await import("../lib/theme.ts");
@@ -661,10 +662,12 @@ async function themeMatrixPhase(run) {
     ...THEME_PACKS.map((p) => ({ ...p, kind: "theme" })),
     ...BASE_THEMES.map((p) => ({ ...p, design: "glass", scene: "aurora", kind: "palette" })),
   ];
-  // One look on the home page, stored as a visitor's choice of it would be.
-  const render = async (look, scheme, shot, { motion = "reduce", before } = {}) => {
+  // One look on the home page (or `at` another), stored as a visitor's
+  // choice of it would be, with whatever else `stored` holds.
+  const render = async (look, scheme, shot, { motion = "reduce", before, at = "/", device, stored } = {}) => {
     const ctx = await browser.newContext({
       viewport: { width: 1280, height: 800 },
+      ...device,
       colorScheme: scheme,
       reducedMotion: motion,
     });
@@ -685,17 +688,18 @@ async function themeMatrixPhase(run) {
       entries["ctrlcenter:scene-fx"] = JSON.stringify({ dark: fx, light: fx });
     }
     if (look.font) entries["ctrlcenter:font"] = JSON.stringify({ dark: look.font, light: look.font });
+    Object.assign(entries, stored);
     await ctx.addInitScript((entries) => {
       for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
     }, entries);
     let booted = false;
-    await run(ctx, "/", shot, async (page) => {
+    await run(ctx, at, shot, async (page) => {
       if (before) await before(page);
       booted = await page.evaluate(
         () => document.documentElement.getAttribute("data-theme-boot") === "1"
       );
     });
-    if (!booted) failures.push(`/ (${shot}): the no-flash theme script didn't run`);
+    if (!booted) failures.push(`${at} (${shot}): the no-flash theme script didn't run`);
     await ctx.close();
   };
 
@@ -763,6 +767,87 @@ async function themeMatrixPhase(run) {
   }
   if (moved === 0) failures.push("no canvas scene was rendered at full motion");
   console.log(`ok    ${moved} canvas scenes rendered at full motion`);
+
+  // The type settings at their extremes (#824), on the stock look in both
+  // schemes. Large text in the widest face there is (Orbitron, made for
+  // headings) for the text, the headings and the numbers, the headings
+  // bold, set wide and in small capitals: on a phone, where it must not
+  // scroll sideways, and on a desktop. And small text, where less of the
+  // page counts as large text for its contrast. A few pages each, audited
+  // as every page is; the settings are a visitor's stored choice, so this
+  // is also the no-flash script reading them in the production build.
+  const wide = { textSize: "large", headingWeight: "bold", headingSpacing: "wide", headingCase: "smallcaps", numberFont: "orbitron" };
+  const typeOf = (type, font) => ({
+    "ctrlcenter:typography": JSON.stringify({ dark: type, light: type }),
+    ...(font ? { "ctrlcenter:font": JSON.stringify({ dark: font, light: font }), "ctrlcenter:heading": JSON.stringify({ dark: font, light: font }) } : {}),
+  });
+  const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+  const set = (shot, at, size, phone) => async (page) => {
+    const on = await page.evaluate(() => document.documentElement.style.getPropertyValue("--text-size"));
+    if (on !== size) failures.push(`${at} (${shot}): the text size on the page is "${on}", not ${size}`);
+    if (!phone) return;
+    const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (spill > 0) failures.push(`${at} (${shot}): at ${phone}px, with large text in a wide face, the page scrolls ${spill}px sideways`);
+    // The two places sized to what fits, which hold at large text: the
+    // header card's weather and clock stay inside it, and the bar's labels
+    // on one line (a second lifts the bar over the page's last row).
+    const fit = await page.evaluate(() => {
+      const out = [];
+      const row = document.querySelector(".type-fit");
+      const card = row?.closest(".glass-card")?.getBoundingClientRect();
+      for (const el of row?.querySelectorAll("p, span") ?? []) {
+        if (el.children.length || !el.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getBoundingClientRect();
+        if (r.width && (r.right > card.right + 1 || r.left < card.left - 1)) out.push(`"${el.textContent.trim()}" runs past the header card`);
+      }
+      const tabs = [...document.querySelectorAll("[data-bottom-bar] a, [data-bottom-bar] button")].map((el) => el.getBoundingClientRect().height);
+      if (tabs.some((h) => h > 57)) out.push(`the bar's tabs are ${Math.round(Math.max(...tabs))}px tall, a label on two lines`);
+      return { out, row: Boolean(row), tabs: tabs.length };
+    });
+    for (const f of fit.out) failures.push(`${at} (${shot}): at ${phone}px, with large text in a wide face, ${f}`);
+    if (at === "/" && !fit.row) failures.push(`${at} (${shot}): the header card's row wasn't found, so nothing checked that it fits`);
+    if (!fit.tabs) failures.push(`${at} (${shot}): the phone's bar wasn't found, so nothing checked its labels`);
+  };
+  const stock = THEME_PACKS[0];
+  let typed = 0;
+  for (const scheme of ["dark", "light"]) {
+    for (const [at, name] of [["/", "home"], ["/weather", "weather"], ["/calendar", "calendar"]]) {
+      const shot = `type-large-phone-${name}-${scheme}`;
+      await render(stock, scheme, shot, { at, device: PHONE, stored: typeOf(wide, "orbitron"), before: set(shot, at, "1.15", 390) });
+      typed++;
+    }
+    if (scheme === "dark") {
+      // A wider phone: the header card's figures step up to their full
+      // size at 22rem, a 402px phone's card, and large text had no room
+      // there, so the clock was cut from 402 to about 430px. It holds until
+      // the card is 28rem, and the gap by the divider gives for the widest
+      // font we ship, a monospaced one, which was cut there at any size.
+      const wider = "type-large-phone402-home-dark";
+      await render(stock, scheme, wider, {
+        at: "/",
+        device: { viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true },
+        stored: typeOf(wide, "spacemono"),
+        before: set(wider, "/", "1.15", 402),
+      });
+      typed++;
+      // The reader's own text size, kept beside Motion's: it's used in
+      // place of the theme's, and the no-flash script reads it.
+      const own = "type-own-small-home-dark";
+      await render(stock, scheme, own, { stored: { ...typeOf(wide, "orbitron"), "ctrlcenter:text-size": "small" }, before: set(own, "/", "0.9", false) });
+      typed++;
+    }
+    for (const [at, name] of [["/", "home"], ["/calendar", "calendar"]]) {
+      const shot = `type-large-${name}-${scheme}`;
+      await render(stock, scheme, shot, { at, stored: typeOf(wide, "orbitron"), before: set(shot, at, "1.15", false) });
+      typed++;
+    }
+    const shot = `type-small-home-${scheme}`;
+    await render(stock, scheme, shot, { stored: typeOf({ textSize: "small", headingWeight: "light", headingCase: "normal" }), before: set(shot, "/", "0.9", false) });
+    typed++;
+  }
+  console.log(`ok    ${typed} pages audited with the type settings at their extremes`);
 }
 
 // The addresses the admin had before each subject got a page of its own
@@ -1591,6 +1676,23 @@ async function statusCards(run, apps) {
       if (spill > 0) failures.push(`/b/smoke-uptime at 390px: it scrolls ${spill}px sideways`);
       const low = await page.locator("[data-status-list] a").evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height < 43.5).map((e) => e.textContent));
       if (low.length) failures.push(`/b/smoke-uptime at 390px: links under 44px tall: ${low.join(", ")}`);
+    });
+    // The status page's ranges and Refresh on a phone (#979, #1042), here
+    // where status checks are on: the phone unit's page says they're off,
+    // so its measure of them found nothing to measure, and "1h" was 31px
+    // across (#824).
+    await run(phone, "/status", `phone-status-page-${scheme}`, async (page) => {
+      const targets = page.locator('[role="group"][aria-label="Uptime range"] > button, button:text-is("Refresh")');
+      if ((await targets.count()) < 5) failures.push(`/status at 390px (${scheme}): the ranges and Refresh aren't all there to measure`);
+      const tiny = await targets.evaluateAll((els) =>
+        els
+          .map((el) => ({ name: el.textContent.trim(), box: el.getBoundingClientRect() }))
+          .filter(({ box }) => box.width < 43.5 || box.height < 43.5)
+          .map(({ name, box }) => `"${name}" ${Math.round(box.width)}x${Math.round(box.height)}`)
+      );
+      if (tiny.length) failures.push(`/status at 390px (${scheme}): tap targets under 44px: ${tiny.join(", ")}`);
+      const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (spill > 0) failures.push(`/status at 390px (${scheme}): it scrolls ${spill}px sideways`);
     });
     await phone.close();
   }
@@ -3934,8 +4036,10 @@ async function phonePhase(run) {
             if (tiny.length) failures.push(`${address} at 390px (${who}): tap targets under 44px: ${tiny.join(", ")}`);
           });
         }
-        // My account's choices and its way back to the list, and the status
-        // page's ranges and Refresh (#979, #1042).
+        // My account's choices and its way back to the list (#979, #1042).
+        // The status page has nothing of the kind to measure here, where
+        // status checks are off: its ranges and Refresh are measured in the
+        // status unit, where they're on (#824).
         for (const [address, name] of [["/account?section=preferences", "account"], ["/status", "status"]]) {
           await run(ctx, address, `phone-targets-${name}-${who}-${scheme}`, async (page) => {
             const tiny = await small(
@@ -3948,7 +4052,7 @@ async function phonePhase(run) {
         await ctx.close();
       }
     }
-    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets in the bottom bar, its sheet, the pins, a board's links, My account's choices and the status page's");
+    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets in the bottom bar, its sheet, the pins, a board's links and My account's choices");
   } catch (e) {
     failures.push(`phone: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {

@@ -11,7 +11,7 @@ export default function DayChip({ days }: { days: number }) {
   const highlight = days === 0 || days === 1;
   return (
     <span
-      className={`shrink-0 rounded-full px-2 py-0.5 text-xs tabular-nums ${highlight ? "font-medium" : days < 0 ? "text-ink-45" : "bg-fg/10 text-ink-60"}`}
+      className={`shrink-0 rounded-full px-2 py-0.5 text-xs even-figures ${highlight ? "font-medium" : days < 0 ? "text-ink-45" : "bg-fg/10 text-ink-60"}`}
       style={highlight ? { background: "color-mix(in srgb, var(--accent-from) 22%, transparent)", color: "var(--fg)" } : undefined}
     >
       {chipText(days)}

@@ -74,7 +74,7 @@ function Meta({ time, from, fresh, read }: Pick<StoryProps, "time" | "from" | "f
             </span>
           )}
           {time && (
-            <span className={`tabular-nums ${read ? "" : "text-ink-80"}`} suppressHydrationWarning>
+            <span className={`even-figures ${read ? "" : "text-ink-80"}`} suppressHydrationWarning>
               {time}
               {from && <span className="sr-only">,</span>}
             </span>
@@ -224,12 +224,19 @@ export function Row({ item, time, from, read, fresh, onMark }: StoryProps) {
 
 // A heading for a group of stories, with what's said beside it.
 export function GroupHeading({ id, children, aside }: { id: string; children: ReactNode; aside?: ReactNode }) {
+  // The count goes under the heading when the two don't fit side by side
+  // with the heading's parts each whole: on a 320px phone "Tuesday,
+  // December 22" ran into "6 more stories" (#824, #1267). The heading
+  // starts from its narrowest (basis-[min-content], which counts a part
+  // set to its whole width, as the day's date is) and takes the room there is;
+  // alone on a line it can still narrow (min-w-0), so a part wider than the
+  // card breaks rather than running past its edge.
   return (
-    <div className="flex items-baseline justify-between gap-4 pb-3">
-      <h2 id={id} className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-base font-semibold" suppressHydrationWarning>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pb-3">
+      <h2 id={id} className="flex min-w-0 grow basis-[min-content] flex-wrap items-baseline gap-x-2 text-base font-semibold" suppressHydrationWarning>
         {children}
       </h2>
-      {aside && <span className="shrink-0 text-xs text-ink-60 tabular-nums">{aside}</span>}
+      {aside && <span className="shrink-0 text-xs text-ink-60 even-figures">{aside}</span>}
     </div>
   );
 }

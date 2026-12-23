@@ -31,7 +31,7 @@ export default function FeedStory({ story, pictures }: { story: CardStory; pictu
       <span className="min-w-0 flex-1">
         {/* `relative` holds the unseen word in the line: past a cut title's
             end it made the card scroll sideways. */}
-        <span className={`relative block truncate text-sm ${pictures ? "@sm:line-clamp-2 @sm:whitespace-normal" : ""} ${read ? "text-ink-55" : "text-ink-80"}`}>
+        <span className={`relative block truncate text-sm type-wrap ${pictures ? "@sm:line-clamp-2 @sm:whitespace-normal" : ""} ${read ? "text-ink-55" : "text-ink-80"}`}>
           {story.title}
           {read && <span className="sr-only">, read</span>}
         </span>

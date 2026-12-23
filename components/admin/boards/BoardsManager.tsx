@@ -724,7 +724,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
           A block opens that widget's row below. */}
       <section data-steps-aside aria-label="Layout preview" className="glass-card flex flex-col gap-2 p-3 [--surface-lift:0px]">
         <p className="flex flex-wrap items-baseline justify-between gap-x-4 text-xs text-ink-50">
-          <span className="font-semibold tracking-wider text-ink-70 uppercase">Layout preview</span>
+          <span className="font-semibold tracking-wider text-ink-70 section-label">Layout preview</span>
           <span>Press a widget to open it below.</span>
         </p>
         {shown.length === 0 ? (
@@ -780,7 +780,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
           )
         )}
         {rest.length > 0 && (
-          <h2 data-steps-aside className="px-2 pt-4 pb-1 text-xs font-semibold tracking-[0.18em] text-ink-50 uppercase">
+          <h2 data-steps-aside className="px-2 pt-4 pb-1 text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">
             Not on this board
           </h2>
         )}

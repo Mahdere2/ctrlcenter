@@ -648,7 +648,7 @@ export function Panel({
           // The same size on every card, whatever size its text is set at.
           // It stops short of the dots beside it, where its list has pages.
           <h2
-            className={`truncate text-[length:max(calc(0.72*var(--amb-text)),0.75rem)] leading-tight font-bold tracking-[0.16em] text-ink-60 uppercase ${
+            className={`truncate text-[length:max(calc(0.72*var(--amb-text)),0.75rem)] leading-tight font-bold tracking-[0.16em] text-ink-60 section-label ${
               pages > 1 ? "wall:mr-[calc(var(--dots)*var(--amb-dot)+(var(--dots)-1)*var(--amb-dot-gap)+1.2vmin)]" : ""
             }`}
             style={{ "--dots": Math.min(pages, 8) } as CSSProperties}

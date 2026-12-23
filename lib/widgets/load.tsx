@@ -390,7 +390,7 @@ function PendingTile({ label }: { label: string }) {
     <div role="group" aria-label={label} aria-busy="true" className="glass-card flex min-h-[7rem] w-full items-center gap-4 p-4">
       <span aria-hidden className="h-16 w-16 shrink-0 rounded-full border-[2.5px] border-fg/10" />
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-[11px] font-medium tracking-wide text-ink-40 uppercase">{label}</span>
+        <span className="truncate text-[11px] font-medium tracking-wide text-ink-40 section-label">{label}</span>
         <span className="text-sm text-ink-50">Loading…</span>
       </span>
     </div>

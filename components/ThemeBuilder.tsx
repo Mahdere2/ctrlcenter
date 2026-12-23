@@ -90,7 +90,7 @@ export default function ThemeBuilder({
 
   const line = `Dark: ${wornName(d, packs, "dark")} · Light: ${wornName(d, packs, "light")}.`;
   // What Edit is for: the theme whose editor is open, else the tile the
-  // look being edited is wearing, else, colors of your own that no tile
+  // look being edited is wearing, else, a look of your own that no tile
   // holds, that look itself (#760), to save as a theme. The site's look is
   // one too where the admin made it, so nobody's left without Edit (#1285).
   const nameOf = (o: Open) =>
@@ -144,7 +144,7 @@ export default function ThemeBuilder({
         message: `${
           elsewhere
             ? `Your ${editMode} look is ${elsewhere}, a theme saved in another browser, not this one, so here it can't be recovered once replaced.`
-            : `Your ${editMode} look is colors of your own, not saved as a theme, and can't be recovered once replaced.`
+            : `Your ${editMode} look is your own, not saved as a theme, and can't be recovered once replaced.`
         }${packsOnly ? "" : " To keep it, close this, then Edit your own look and Save as my theme."}`,
         confirmLabel: `Use ${nameOf(o) ?? "this theme"}`,
         danger: true,
@@ -198,7 +198,7 @@ export default function ThemeBuilder({
       {open?.kind === "own" && editorFor(open)}
 
       <div className="flex flex-col gap-2">
-        <span id={packsLabel} className="text-[10px] font-semibold tracking-[0.15em] text-ink-50 uppercase">
+        <span id={packsLabel} className="text-[10px] font-semibold tracking-[0.15em] text-ink-50 section-label">
           The site&apos;s themes
         </span>
         {/* A named group around a plain list: the group's role on the list
@@ -244,7 +244,8 @@ export default function ThemeBuilder({
             if (
               await d.confirm({
                 title: "Use the site's theme?",
-                message: "Returns colors, design, scene and font to the site's, in both modes. A look you haven't saved as a theme can't be recovered.",
+                message:
+                  "Returns the colors, design, scene and fonts to the site's, in both modes, and the look's text size, headings and number font with them. A look you haven't saved as a theme can't be recovered.",
                 confirmLabel: "Use the site's theme",
                 danger: true,
               })
@@ -303,7 +304,7 @@ function YourThemes({
   const statuses = [codeStatus, importStatus, promoteStatus, galleryStatus].filter(Boolean);
   return (
     <div className="flex flex-col gap-2">
-      <span id={labelId} className="text-[10px] font-semibold tracking-[0.15em] text-ink-50 uppercase">
+      <span id={labelId} className="text-[10px] font-semibold tracking-[0.15em] text-ink-50 section-label">
         Your themes
       </span>
       {customThemes.length === 0 ? (

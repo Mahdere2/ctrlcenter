@@ -137,6 +137,9 @@ export function EntryRow({ entry, day, narrow = false }: { entry: CalendarEntry;
   const source = sources.get(entry.source);
   const over = entryOver(entry, now, timezone);
   const time = entryTimeOn(entry, day, timezone, timeFormat);
+  // A time is a number, in the theme's font for them (#824); "All day"
+  // is words, and keeps the text's.
+  const figures = /\d/.test(time) ? "tabular-nums" : "";
   // One that's over is set back a step, in inks that still read (#273):
   // fading the row whole took its smaller words under AA.
   const title = over ? "text-ink-60" : "text-ink-90";
@@ -151,13 +154,13 @@ export function EntryRow({ entry, day, narrow = false }: { entry: CalendarEntry;
       <span className="sr-only" suppressHydrationWarning>
         {time},{" "}
       </span>
-      <span aria-hidden className={`w-[4.25rem] shrink-0 pt-0.5 text-xs tabular-nums ${small} ${narrow ? "lg:hidden" : ""}`} suppressHydrationWarning>
+      <span aria-hidden className={`w-[4.25rem] shrink-0 pt-0.5 text-xs ${figures} ${small} ${narrow ? "lg:hidden" : ""}`} suppressHydrationWarning>
         {time}
       </span>
       <span aria-hidden className={`w-1 shrink-0 rounded-full ${over ? "opacity-50" : ""}`} style={{ background: sourceColor(source) }} />
       <span className="min-w-0 flex-1">
         {narrow && (
-          <span className={`hidden text-xs tabular-nums lg:block ${small}`} aria-hidden suppressHydrationWarning>
+          <span className={`hidden text-xs lg:block ${figures} ${small}`} aria-hidden suppressHydrationWarning>
             {time}
           </span>
         )}
@@ -177,7 +180,7 @@ export function EntryRow({ entry, day, narrow = false }: { entry: CalendarEntry;
 // A heading for a card's part, in the page's one small-heading style.
 export function PartHeading({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <h3 id={id} className="text-xs font-semibold tracking-[0.16em] text-ink-55 uppercase">
+    <h3 id={id} className="text-xs font-semibold tracking-[0.16em] text-ink-55 section-label">
       {children}
     </h3>
   );

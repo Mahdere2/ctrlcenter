@@ -329,8 +329,11 @@ export default function TwoFactor({
                   aria-label={`Your ${recoveryCodes.length} recovery codes`}
                   className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg border border-fg/10 bg-fg/5 p-4 font-mono text-sm"
                 >
+                  {/* A code, not a number: it stays in the monospaced face
+                      under a theme's font for numbers (#824), which is put
+                      on what `tabular-nums` marks. */}
                   {recoveryCodes.map((rc) => (
-                    <li key={rc} className="select-all tabular-nums">
+                    <li key={rc} className="even-figures select-all">
                       {rc}
                     </li>
                   ))}

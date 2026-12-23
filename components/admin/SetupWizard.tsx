@@ -185,7 +185,7 @@ export default function SetupWizard({
 
       <section aria-labelledby="setup-step-title" className="glass-card flex flex-col gap-5 p-6">
         <div>
-          <p className="text-xs font-medium tracking-wide text-ink-55 uppercase">
+          <p className="text-xs font-medium tracking-wide text-ink-55 section-label">
             Step {step + 1} of {STEPS.length}
           </p>
           <h2 id="setup-step-title" ref={headingRef} tabIndex={-1} className="mt-1 text-xl font-semibold outline-none">
@@ -626,7 +626,12 @@ function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[]
                 sceneMotionLight: undefined,
                 font: pack.font ?? settings.theme.font,
                 headingFont: pack.headingFont,
-                headingFontLight: undefined,
+                // Light mode's own fonts, and how the type is set, where
+                // the theme has them (#1265, #824).
+                fontLight: pack.fontLight,
+                headingFontLight: pack.headingFontLight,
+                typography: pack.typography,
+                typographyLight: pack.typographyLight,
                 density: undefined,
                 densityLight: undefined,
                 status: pack.status,

@@ -9,7 +9,8 @@ import {
   newBoardId,
   integrationSchema,
 } from "@/lib/schema";
-import { packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
+import { packByRef, packDesign, packFont, packHeadingFont, packKey, packLightAccents, packScene, packTypography, type ThemePack } from "@/lib/theme";
+import { typographyEqual } from "@/lib/typography";
 import { newThemeId } from "@/lib/prefs";
 import { instanceLabels } from "@/lib/widgets/labels";
 import { useConfirm } from "../Confirm";
@@ -337,7 +338,7 @@ export function useSettingsDraft(
   const updateBang = (i: number, patch: Partial<Settings["search"]["bangs"][number]>) =>
     setBangs((list) => list.map((b, idx) => (idx === i ? { ...b, ...patch } : b)));
 
-  const ownFonts = useRef<Pick<Settings["theme"], "font" | "headingFont"> | null>(null);
+  const ownFonts = useRef<Pick<Settings["theme"], "font" | "headingFont" | "typography" | "typographyLight"> | null>(null);
   // Apply a theme pack as the site default: record it as the preset and copy its
   // concrete design/scene/colors into the theme fields the layout actually reads.
   // This seeds BOTH modes from the one pack (dark parts + the pack's own light
@@ -352,9 +353,23 @@ export function useSettingsDraft(
     // look at a theme with fonts and back left the site in that theme's.
     const before = packByRef(themePacks, theme.preset);
     const kept = ownFonts.current;
+    // Light mode's type settings are the site's own unless a theme gave
+    // them: a separate light theme (its light look's), or the theme before
+    // this where it carried type settings (its light ones, or none, light
+    // following its dark ones).
+    const lightBefore = theme.presetLight ? packByRef(themePacks, theme.presetLight) : undefined;
+    const beforeHadType = !!before && (before.typography !== undefined || before.typographyLight !== undefined);
     const own = {
       font: kept && before?.font && theme.font === before.font ? kept.font : theme.font,
       headingFont: kept && before?.headingFont && theme.headingFont === before.headingFont ? kept.headingFont : theme.headingFont,
+      typography: kept && before?.typography && typographyEqual(theme.typography, before.typography) ? kept.typography : theme.typography,
+      typographyLight: lightBefore
+        ? typographyEqual(theme.typographyLight, packTypography(lightBefore, false))
+          ? kept?.typographyLight
+          : theme.typographyLight
+        : kept && beforeHadType && typographyEqual(theme.typographyLight, before?.typographyLight)
+          ? kept.typographyLight
+          : theme.typographyLight,
     };
     ownFonts.current = own;
     updateTheme({
@@ -379,12 +394,19 @@ export function useSettingsDraft(
       sceneIntensityLight: undefined,
       sceneMotionLight: undefined,
       // A pack's fonts when it carries them (#330); else the site's own stay,
-      // the heading font as well as the body font (#471). Light mode's own
-      // fonts are cleared, so light follows dark as the rest does.
+      // the heading font as well as the body font (#471). Light mode's are
+      // the pack's own where it has them (#1265), else cleared, so light
+      // follows dark as the rest does. Its type settings (#824) are the
+      // pack's where it carries them, light following its dark ones where
+      // it has no light ones; under a pack without any the site's own
+      // stay, light mode's too, as the theme schedule has it (packType in
+      // lib/theme-schedule.ts).
       font: pack.font ?? own.font,
       headingFont: pack.headingFont ?? own.headingFont,
-      fontLight: undefined,
-      headingFontLight: undefined,
+      fontLight: pack.fontLight,
+      headingFontLight: pack.headingFontLight,
+      typography: pack.typography ?? own.typography,
+      typographyLight: pack.typographyLight ?? (pack.typography ? undefined : own.typographyLight),
       density: undefined,
       densityLight: undefined,
       status: pack.status,
@@ -399,6 +421,22 @@ export function useSettingsDraft(
   // A field since set differently on Site look (a light-mode look of its
   // own, another font) is left as it is. Takes the theme before and after
   // the edit, so it doesn't depend on which gallery this render saw.
+  // Light mode's fields are left alone while light mode is another theme's
+  // (presetLight): they're that theme's, and where neither theme has one
+  // (status colours, a wallpaper, light fonts, type settings) the site's
+  // empty field equals this theme's old empty one, and an edit to this
+  // theme's light look would write over the other's (#824).
+  const LIGHT_FIELDS = new Set([
+    "designLight",
+    "sceneLight",
+    "backgroundLight",
+    "foregroundLight",
+    "statusLight",
+    "wallpaperLight",
+    "fontLight",
+    "headingFontLight",
+    "typographyLight",
+  ]);
   function followDefaultTheme(prev: ThemePack, next: ThemePack) {
     const fromPack = (pack: ThemePack): Record<string, unknown> => ({
       design: pack.design,
@@ -418,6 +456,10 @@ export function useSettingsDraft(
       wallpaperLight: pack.wallpaperLight,
       font: pack.font,
       headingFont: pack.headingFont,
+      fontLight: pack.fontLight,
+      headingFontLight: pack.headingFontLight,
+      typography: pack.typography,
+      typographyLight: pack.typographyLight,
     });
     const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
     setSettings((s) => {
@@ -427,9 +469,15 @@ export function useSettingsDraft(
       const held = s.theme as Record<string, unknown>;
       const patch: Record<string, unknown> = {};
       for (const k of Object.keys(now)) {
+        if (s.theme.presetLight && LIGHT_FIELDS.has(k)) continue;
         // A font the theme doesn't carry leaves the site's own in place.
         if ((k === "font" || k === "headingFont") && now[k] === undefined) continue;
-        if (same(held[k], was[k]) && !same(now[k], was[k])) patch[k] = now[k];
+        if (!same(held[k], was[k]) || same(now[k], was[k])) continue;
+        // Type settings the theme carried and no longer does (Standard,
+        // Reset to original): the site goes back to its own, the ones it
+        // had before a theme brought some, as it does under a theme
+        // without any. It stayed in the theme's old ones (#824).
+        patch[k] = k === "typography" && now[k] === undefined ? ownFonts.current?.typography : now[k];
       }
       return Object.keys(patch).length > 0 ? { ...s, theme: { ...s.theme, ...patch } } : s;
     });
@@ -453,9 +501,11 @@ export function useSettingsDraft(
         sceneIntensityLight: undefined,
         sceneMotionLight: undefined,
         // A light pack's font goes too, or light keeps it rather than
-        // following the dark font (#471).
-        fontLight: undefined,
-        headingFontLight: undefined,
+        // following the dark font (#471): back to the dark theme's own
+        // light fonts and type settings, where it has them (#1265, #824).
+        fontLight: darkPack?.fontLight,
+        headingFontLight: darkPack?.headingFontLight,
+        typographyLight: darkPack?.typographyLight,
         densityLight: undefined,
         statusLight: darkPack?.statusLight,
         wallpaperLight: darkPack?.wallpaperLight,
@@ -476,8 +526,9 @@ export function useSettingsDraft(
       tuneLight: pack.tune,
       sceneIntensityLight: undefined,
       sceneMotionLight: undefined,
-      fontLight: pack.font,
-      headingFontLight: pack.headingFont,
+      fontLight: packFont(pack, false),
+      headingFontLight: packHeadingFont(pack, false),
+      typographyLight: packTypography(pack, false),
       densityLight: undefined,
       statusLight: pack.statusLight ?? pack.status,
       wallpaperLight: pack.wallpaperLight ?? pack.wallpaper,

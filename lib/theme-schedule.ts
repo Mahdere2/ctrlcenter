@@ -6,6 +6,7 @@
 import { sunTimes } from "./solar";
 import type { ThemePack } from "./theme";
 import { packDesign, packKey, packLightAccents, packScene } from "./theme";
+import type { Typography } from "./typography";
 
 export type ThemeSchedule = {
   enabled: boolean;
@@ -163,8 +164,33 @@ export function scheduleState(
 // design, scene, colors and parts for both modes, over the rest of the site
 // theme (density, scene effects…), and a mode for the phase when set. A pack
 // without fonts keeps the site's body and heading fonts for both modes, as
-// a visitor applying it does (#373, #395). An unknown pack leaves the theme
-// as it is.
+// a visitor applying it does (#373, #395), and one without type settings
+// the site's (#824); a pack's own come with light mode's where it has them
+// (#1265). An unknown pack leaves the theme as it is.
+// A site theme's fonts and type settings with a pack's over them (#373,
+// #824, #1265): the pack's own where it carries them, with light mode's
+// where it has those; what it leaves out stays the site's, light mode's
+// too. A pack that sets dark's alone has light follow it.
+function packType(
+  theme: { font: string; fontLight?: string; headingFont?: string; headingFontLight?: string; typography?: Typography; typographyLight?: Typography },
+  pack: ThemePack
+) {
+  return {
+    font: pack.font ?? theme.font,
+    fontLight: pack.fontLight ?? (pack.font ? undefined : theme.fontLight),
+    headingFont: pack.headingFont ?? theme.headingFont,
+    headingFontLight: pack.headingFontLight ?? (pack.headingFont ? undefined : theme.headingFontLight),
+    typography: pack.typography ?? theme.typography,
+    typographyLight: pack.typographyLight ?? (pack.typography ? undefined : theme.typographyLight),
+  };
+}
+
+// The site theme with a gallery pack applied for a phase (#336): the pack's
+// design, scene, colors and parts for both modes, over the rest of the site
+// theme (density, scene effects…), and a mode for the phase when set. A pack
+// without fonts or type settings of its own takes the site's own (siteOwnType),
+// as a visitor applying it does (#373, #395, #824). An unknown pack leaves the
+// theme as it is.
 export function themeWithPack<
   T extends {
     mode: "system" | "light" | "dark";
@@ -174,6 +200,8 @@ export function themeWithPack<
     fontLight?: string;
     headingFont?: string;
     headingFontLight?: string;
+    typography?: Typography;
+    typographyLight?: Typography;
     accentFrom: string;
     accentTo: string;
   },
@@ -198,10 +226,7 @@ export function themeWithPack<
     foregroundLight: pack.light.foreground,
     tune: pack.tune,
     tuneLight: undefined,
-    font: pack.font ?? theme.font,
-    fontLight: pack.font ? undefined : theme.fontLight,
-    headingFont: pack.headingFont ?? theme.headingFont,
-    headingFontLight: pack.headingFont ? undefined : theme.headingFontLight,
+    ...packType(theme, pack),
     status: pack.status,
     statusLight: pack.statusLight,
     wallpaper: pack.wallpaper,

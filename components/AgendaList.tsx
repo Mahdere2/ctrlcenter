@@ -49,9 +49,9 @@ export default function AgendaList({
                 <p className="flex items-center gap-2 text-ink-90">
                   {/* Which it's from, where there's more than the calendar. */}
                   {sources.length > 1 && <SourceDot source={by.get(e.source)} />}
-                  <span className="truncate">{e.title}</span>
+                  <span className="truncate type-wrap">{e.title}</span>
                 </p>
-                {said && <p className={`truncate text-xs text-ink-45 ${sources.length > 1 ? "pl-4" : ""}`}>{said}</p>}
+                {said && <p className={`truncate text-xs text-ink-45 type-wrap ${sources.length > 1 ? "pl-4" : ""}`}>{said}</p>}
               </div>
             </li>
           );

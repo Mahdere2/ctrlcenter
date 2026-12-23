@@ -138,6 +138,29 @@ describe("themeWithPack (#336)", () => {
     expect(own.headingFont).toBe("jetbrains");
     expect(own.headingFontLight).toBeUndefined();
   });
+
+  it("brings a pack's light fonts with it (#1265)", () => {
+    const fonted = { ...theme, font: "inter" as const, fontLight: "lora" as const, headingFontLight: "inter" as const };
+    const tide = THEME_PACKS.find((p) => p.name === "Tide")!;
+    const t = themeWithPack(fonted, { ...tide, font: "jetbrains", fontLight: "outfit", headingFont: "playfair", headingFontLight: "lora" });
+    expect(t).toMatchObject({ font: "jetbrains", fontLight: "outfit", headingFont: "playfair", headingFontLight: "lora" });
+    expect(themeInputSchema.safeParse(t).success).toBe(true);
+    // One that sets light mode's font alone leaves the site's for dark.
+    expect(themeWithPack(fonted, { ...tide, fontLight: "outfit" })).toMatchObject({ font: "inter", fontLight: "outfit" });
+  });
+
+  it("keeps the site's type settings under a pack without its own, and takes a pack's per mode (#824)", () => {
+    const set = { ...theme, typography: { textSize: "large" as const }, typographyLight: { numberFont: "inter" as const } };
+    const tide = THEME_PACKS.find((p) => p.name === "Tide")!;
+    expect(themeWithPack(set, tide)).toMatchObject({ typography: { textSize: "large" }, typographyLight: { numberFont: "inter" } });
+    // A pack's dark settings alone: light follows them, not the site's.
+    const dark = themeWithPack(set, { ...tide, typography: { headingCase: "smallcaps" } });
+    expect(dark.typography).toEqual({ headingCase: "smallcaps" });
+    expect(dark.typographyLight).toBeUndefined();
+    const both = themeWithPack(set, { ...tide, typography: { headingCase: "smallcaps" }, typographyLight: {} });
+    expect(both.typographyLight).toEqual({});
+    expect(themeInputSchema.safeParse(both).success).toBe(true);
+  });
 });
 
 describe("themeSchedule settings (#336)", () => {
