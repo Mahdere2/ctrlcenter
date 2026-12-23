@@ -91,7 +91,7 @@ export default function MonthView({
   );
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <div ref={grid} className="glass-card p-2 sm:p-4 xl:self-start">
         <div role="group" aria-label={formatDay(month, { month: "long", year: "numeric" })} {...rove.props} onKeyDown={onKeyDown} className="grid grid-cols-7 sm:gap-1">
           {rove.hint}

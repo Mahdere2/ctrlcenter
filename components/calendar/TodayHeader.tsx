@@ -37,7 +37,10 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
   const nextMoonDay = new Intl.DateTimeFormat("en-US", { timeZone: data.placeZone, weekday: "long", month: "long", day: "numeric" }).format(new Date(nextMoon.at));
 
   return (
-    <section aria-labelledby={headingId} className="grid gap-4 lg:grid-cols-3">
+    // One column that keeps the page's width: left to itself it grew to its
+    // longest line, the place's name, and took both cards past a phone's
+    // edge instead of cutting the name short.
+    <section aria-labelledby={headingId} className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="glass-card relative overflow-hidden p-6 lg:col-span-2">
         {/* A wash of the theme's accent behind the date, as the weather
             page's hero has behind the temperature. */}

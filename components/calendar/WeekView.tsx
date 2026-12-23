@@ -33,7 +33,7 @@ export default function WeekView({ day }: { day: string }) {
           Earlier this week
         </button>
       )}
-      <ol id={listId} className="grid gap-3 lg:grid-cols-7 lg:gap-2 xl:gap-3">
+      <ol id={listId} className="grid grid-cols-1 gap-3 lg:grid-cols-7 lg:gap-2 xl:gap-3">
         {week.map((d) => {
           const entries = byDay.get(d) ?? [];
           const isToday = d === today;

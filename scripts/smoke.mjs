@@ -802,6 +802,19 @@ async function themeMatrixPhase(run) {
         const r = range.getBoundingClientRect();
         if (r.width && (r.right > card.right + 1 || r.left < card.left - 1)) out.push(`"${el.textContent.trim()}" runs past the header card`);
       }
+      // No card is wider than the page's column. Its edge can pass the
+      // others' and still stop at the screen's, where nothing scrolls: the
+      // calendar's top cards did, by a few pixels more or less of a font.
+      const main = document.querySelector("main");
+      const edge = main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight);
+      const scrolls = (el) => {
+        for (let up = el.parentElement; up && up !== main; up = up.parentElement) if (getComputedStyle(up).overflowX !== "visible") return true;
+        return false;
+      };
+      for (const el of main.querySelectorAll(".glass-card")) {
+        const over = Math.round(el.getBoundingClientRect().right - edge);
+        if (over > 1 && !scrolls(el)) out.push(`a card is ${over}px wider than the page's column ("${el.innerText.trim().replace(/\s+/g, " ").slice(0, 40)}")`);
+      }
       const tabs = [...document.querySelectorAll("[data-bottom-bar] a, [data-bottom-bar] button")].map((el) => el.getBoundingClientRect().height);
       if (tabs.some((h) => h > 57)) out.push(`the bar's tabs are ${Math.round(Math.max(...tabs))}px tall, a label on two lines`);
       return { out, row: Boolean(row), tabs: tabs.length };
