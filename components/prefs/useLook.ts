@@ -165,8 +165,8 @@ export type LookValue = {
   designFor: (mode: Mode) => DesignId;
   sceneFor: (mode: Mode) => SceneId;
   fontFor: (mode: Mode) => FontId;
-  // The site default font and heading font for a mode: what a theme without
-  // its own falls back to (#373).
+  // The site's font and heading font for a mode: what it falls back to with
+  // none chosen (#373), the site's own under a whole theme (restOf).
   defaultFontFor: (mode: Mode) => FontId;
   defaultHeadingFontFor: (mode: Mode) => FontId | null;
   // The site's own font, heading font and type settings (#1289): the
@@ -190,8 +190,8 @@ export type LookValue = {
   headingFontFor: (mode: Mode) => FontId | null;
   densityFor: (mode: Mode) => Density;
   // The effective type settings for a mode, or null when they're all
-  // standard (#824), and the site default's: what a theme without its own
-  // falls back to.
+  // standard (#824), and the site's: what the mode falls back to with none
+  // chosen, as the fonts above.
   typographyFor: (mode: Mode) => Typography | null;
   defaultTypographyFor: (mode: Mode) => Typography | null;
   // The effective semantic colors for a mode, or null for the stylesheet's
@@ -325,6 +325,18 @@ function ownOf(dt: DefaultTheme): DefaultTheme {
     typography: own.typography,
     typographyLight: own.typographyLight,
   };
+}
+// The site default a mode's font, heading font and type settings fall back
+// to where it chose none (#1289). Wearing a whole theme, that's the site's
+// own: a theme picked before leaves its fonts to the site, and isn't given
+// the fonts of whichever theme becomes the default later. Otherwise it's
+// the default as it is, its theme's fonts included, for someone who changed
+// a color. Putting a theme on stores every other part of the look, "none"
+// included, which changing one doesn't: that's how the two are told apart,
+// for themes picked before this too. themePaint.readStored goes by the same.
+function restOf(s: Pick<LookState, "designs" | "scenes" | "tunes" | "sceneFxs" | "statuses" | "wallpapers">, dt: DefaultTheme, dark: boolean): DefaultTheme {
+  const whole = [s.designs, s.scenes, s.tunes, s.sceneFxs, s.statuses, s.wallpapers].every((pair) => forMode<unknown>(pair, dark) !== null);
+  return whole ? ownOf(dt) : dt;
 }
 // Null when the mode's are all standard: light's own, else dark's.
 function defTypography(dt: DefaultTheme, dark: boolean): Typography | null {
@@ -518,9 +530,14 @@ export function useLook(
     (dark: boolean): SceneId => forMode(scenes, dark) ?? defScene(site, dark),
     [scenes, site]
   );
+  // What a mode's type falls back to: see restOf.
+  const rest = useCallback(
+    (dark: boolean) => restOf({ designs, scenes, tunes, sceneFxs, statuses, wallpapers }, site, dark),
+    [designs, scenes, tunes, sceneFxs, statuses, wallpapers, site]
+  );
   const resolveFont = useCallback(
-    (dark: boolean): FontId => forMode(fonts, dark) ?? defFont(site, dark),
-    [fonts, site]
+    (dark: boolean): FontId => forMode(fonts, dark) ?? defFont(rest(dark), dark),
+    [fonts, rest]
   );
   const resolveTune = useCallback((dark: boolean): Tune | null => tuneOf(tunes, site, dark), [tunes, site]);
   const resolveSceneFx = useCallback(
@@ -528,16 +545,16 @@ export function useLook(
     [sceneFxs, site]
   );
   const resolveHeading = useCallback(
-    (dark: boolean): FontId | null => headingOf(headings, site, dark),
-    [headings, site]
+    (dark: boolean): FontId | null => headingOf(headings, rest(dark), dark),
+    [headings, rest]
   );
   const resolveDensity = useCallback(
     (dark: boolean): Density => forMode(densities, dark) ?? defDensity(site, dark),
     [densities, site]
   );
   const resolveTypography = useCallback(
-    (dark: boolean): Typography | null => typographyOf(typographies, site, dark),
-    [typographies, site]
+    (dark: boolean): Typography | null => typographyOf(typographies, rest(dark), dark),
+    [typographies, rest]
   );
   const resolveStatus = useCallback(
     (dark: boolean): SemanticColors | null => statusOf(statuses, site, dark),
@@ -573,7 +590,7 @@ export function useLook(
       reduceMotion: s.reduceMotion,
       textSize: s.textSize,
       density: forMode(s.densities, dark) ?? defDensity(dt, dark),
-      typography: typographyOf(s.typographies, dt, dark),
+      typography: typographyOf(s.typographies, restOf(s, dt, dark), dark),
       status: statusOf(s.statuses, dt, dark),
       wallpaper: wallpaperOf(s.wallpapers, dt, dark),
     });
@@ -584,8 +601,9 @@ export function useLook(
     const dark = resolveDark(s.previewMode ?? s.theme);
     applyDesign(forMode(s.designs, dark) ?? defDesign(dt, dark));
     applyScene(forMode(s.scenes, dark) ?? defScene(dt, dark));
-    applyFont(forMode(s.fonts, dark) ?? defFont(dt, dark));
-    applyHeadingFont(headingOf(s.headings, dt, dark));
+    const rest = restOf(s, dt, dark);
+    applyFont(forMode(s.fonts, dark) ?? defFont(rest, dark));
+    applyHeadingFont(headingOf(s.headings, rest, dark));
   }, [latest, siteOf]);
 
   // A setter asks for a paint; it runs at once, or, inside `batch`, once
@@ -1269,8 +1287,8 @@ export function useLook(
       designFor: (mode: Mode) => resolveDesign(mode === "dark"),
       sceneFor: (mode: Mode) => resolveScene(mode === "dark"),
       fontFor: (mode: Mode) => resolveFont(mode === "dark"),
-      defaultFontFor: (mode: Mode) => defFont(site, mode === "dark"),
-      defaultHeadingFontFor: (mode: Mode) => defHeading(site, mode === "dark"),
+      defaultFontFor: (mode: Mode) => defFont(rest(mode === "dark"), mode === "dark"),
+      defaultHeadingFontFor: (mode: Mode) => defHeading(rest(mode === "dark"), mode === "dark"),
       ownFontFor: (mode: Mode) => defFont(ownOf(site), mode === "dark"),
       ownHeadingFontFor: (mode: Mode) => defHeading(ownOf(site), mode === "dark"),
       ownTypographyFor: (mode: Mode) => defTypography(ownOf(site), mode === "dark"),
@@ -1279,7 +1297,7 @@ export function useLook(
       headingFontFor: (mode: Mode) => resolveHeading(mode === "dark"),
       densityFor: (mode: Mode) => resolveDensity(mode === "dark"),
       typographyFor: (mode: Mode) => resolveTypography(mode === "dark"),
-      defaultTypographyFor: (mode: Mode) => defTypography(site, mode === "dark"),
+      defaultTypographyFor: (mode: Mode) => defTypography(rest(mode === "dark"), mode === "dark"),
       statusFor: (mode: Mode) => resolveStatus(mode === "dark"),
       wallpaperFor: (mode: Mode) => resolveWallpaper(mode === "dark"),
       visitorTheming: policy,
@@ -1351,6 +1369,7 @@ export function useLook(
     displayTheme,
     resolveDesign,
     resolveScene,
+    rest,
     resolveFont,
     resolveTune,
     resolveSceneFx,

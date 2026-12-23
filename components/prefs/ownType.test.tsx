@@ -64,6 +64,33 @@ beforeEach(() => {
 });
 
 describe("a theme without fonts or type settings of its own (#1289)", () => {
+  // #824's third try-out: Bloom, picked while the site was plain, was worn
+  // in the fonts of the theme the admin made the default a day later.
+  it("stays in the site's own when another theme becomes the default after it was picked", () => {
+    const plainSite: DefaultTheme = { mode: "dark", design: "glass", scene: "aurora", font: "jakarta", accentFrom: "#a5f3fc", accentTo: "#4ade80" };
+    const first = show(plainSite);
+    act(() => screen.getByText("plain").click());
+    first.unmount();
+    // Nothing of the site's was stored as the visitor's: it follows the site.
+    expect([stored("font")?.dark ?? null, stored("heading")?.dark ?? null, stored("typography")?.dark ?? null]).toEqual([null, null, null]);
+    show(SITE);
+    expect(look()).toEqual(["jakarta", null, null]);
+    expect(document.documentElement.style.getPropertyValue("--text-size")).toBe("");
+    expect(script(SITE, "all")).toMatchObject({ font: "jakarta", headingFont: null, typography: null });
+    // The site's own font changed is the one it's worn in.
+    expect(script({ ...SITE, own: { font: "outfit", headingFont: "oswald" } }, "all")).toMatchObject({ font: "outfit", headingFont: "oswald", typography: null });
+    // The other mode, where nothing was picked, has the default as it is.
+    expect(themePaint.readStored(window.localStorage, { ...SITE, mode: "light", policy: "all" } as PaintDefaults, IDS, false)).toMatchObject({ font: "lora", headingFont: "poppins" });
+  });
+
+  it("isn't what someone who only changed a color wears: they have the default, its fonts included", () => {
+    window.localStorage.setItem("ctrlcenter:activeTheme", JSON.stringify(colors));
+    window.localStorage.setItem("ctrlcenter:tune", JSON.stringify({ dark: { radius: 50 }, light: null }));
+    show(SITE);
+    expect(look()).toEqual(["lora", "poppins", { textSize: "large" }]);
+    expect(script(SITE, "all")).toMatchObject({ font: "lora", headingFont: "poppins", typography: { textSize: "large" } });
+  });
+
   it("is put on in the site's own, not in the ones the site's default theme brought", () => {
     show(SITE);
     expect(look()).toEqual(["lora", "poppins", { textSize: "large" }]);

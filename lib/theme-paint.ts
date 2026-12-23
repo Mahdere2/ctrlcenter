@@ -753,6 +753,19 @@ export function makeThemePaint() {
       if (!wallpaper) wallpaper = wpOf(dark ? dt.wallpaper : dt.wallpaperLight || dt.wallpaper);
     }
 
+    // What the type below falls back to where the mode chose none (#1289):
+    // the site's own under a whole theme, which leaves its fonts to the site
+    // and isn't given those of a theme that became the default later; else
+    // the default as it is. A whole theme stored every other part of the
+    // look, "none" included, as useLook's restOf has it.
+    const chose = (key: string): boolean => {
+      const o = get(key);
+      const v = isObj(o) ? (dark ? o.dark : o.light) : null;
+      return v !== null && v !== undefined;
+    };
+    const whole = chose("ctrlcenter:design") && chose("ctrlcenter:scene") && tuneRaw && fxRaw && statusRaw && wpRaw;
+    const rest: PaintDefaults | NonNullable<PaintDefaults["own"]> = whole && dt.own ? dt.own : dt;
+
     // The heading font: stored pair, else the admin default (light falls
     // back to dark); none means the body font. The visitor's stored "body"
     // sentinel clears the admin default.
@@ -761,7 +774,7 @@ export function makeThemePaint() {
     let headingFont: string | null = null;
     if (typeof headingRaw === "string" && ids.font.indexOf(headingRaw) >= 0) headingFont = headingRaw;
     else if (headingRaw !== "body") {
-      const dh = dark ? dt.headingFont : dt.headingFontLight || dt.headingFont;
+      const dh = dark ? rest.headingFont : rest.headingFontLight || rest.headingFont;
       if (typeof dh === "string" && ids.font.indexOf(dh) >= 0) headingFont = dh;
     }
 
@@ -784,7 +797,7 @@ export function makeThemePaint() {
     let typography: PaintTypography | null = null;
     if (typeRaw !== "none") {
       typography = typeOf(typeRaw);
-      if (!typography) typography = typeOf(dark ? dt.typography : dt.typographyLight || dt.typography);
+      if (!typography) typography = typeOf(dark ? rest.typography : rest.typographyLight || rest.typography);
     }
 
     return {
@@ -799,7 +812,7 @@ export function makeThemePaint() {
       textSize: textSize,
       design: pick("ctrlcenter:design", ids.design, dt.design, dt.designLight),
       scene: pick("ctrlcenter:scene", ids.scene, dt.scene, dt.sceneLight),
-      font: pick("ctrlcenter:font", ids.font, dt.font, dt.fontLight),
+      font: pick("ctrlcenter:font", ids.font, rest.font, rest.fontLight),
       headingFont: headingFont,
       density: pick("ctrlcenter:density", ids.density, dt.density || "comfortable", dt.densityLight),
       typography: typography,
