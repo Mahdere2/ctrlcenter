@@ -62,7 +62,7 @@ import {
   type LookNames,
   type ModePair,
 } from "@/lib/prefs";
-import { colorSetsEqual, packByRef, packDesign, packFont, packHeadingFont, packKey, packScene, packTypography } from "@/lib/theme";
+import { colorSetsEqual, packByRef, packDesign, packKey, packScene } from "@/lib/theme";
 import type {
   ColorSet,
   Density,
@@ -79,6 +79,7 @@ import type {
 } from "@/lib/theme";
 import type { FontId } from "@/lib/fonts";
 import { sanitizeTypography, type TextSize, type Typography } from "@/lib/typography";
+import { wornType, type OwnType } from "@/lib/theme-schedule";
 import {
   applyAll as paintAll,
   applyDesign,
@@ -138,6 +139,9 @@ export type DefaultTheme = {
   // The site default's type settings, per mode (#824).
   typography?: Typography;
   typographyLight?: Typography;
+  // The site's own fonts and type settings (#1289), where the ones above
+  // are its default theme's: what a theme with none of its own is worn in.
+  own?: OwnType;
   // The site default's semantic colors, per mode (#331).
   status?: SemanticColors;
   statusLight?: SemanticColors;
@@ -165,6 +169,12 @@ export type LookValue = {
   // its own falls back to (#373).
   defaultFontFor: (mode: Mode) => FontId;
   defaultHeadingFontFor: (mode: Mode) => FontId | null;
+  // The site's own font, heading font and type settings (#1289): the
+  // default's, unless its default theme brought those. A theme with none
+  // of its own is worn, previewed and recognised in these.
+  ownFontFor: (mode: Mode) => FontId;
+  ownHeadingFontFor: (mode: Mode) => FontId | null;
+  ownTypographyFor: (mode: Mode) => Typography | null;
   // The effective fine-tune for a mode (visitor's, else the admin default),
   // or null when the design is untouched (#326).
   tuneFor: (mode: Mode) => Tune | null;
@@ -299,6 +309,22 @@ function defHeading(dt: DefaultTheme, dark: boolean): FontId | null {
 }
 function defDensity(dt: DefaultTheme, dark: boolean): Density {
   return (dark ? dt.density : dt.densityLight ?? dt.density) ?? "comfortable";
+}
+// The site default with its own fonts and type settings in place of the
+// ones its default theme brought (#1289). `own` stands whole: a part it
+// leaves out is none, not the default's.
+function ownOf(dt: DefaultTheme): DefaultTheme {
+  const own = dt.own;
+  if (!own) return dt;
+  return {
+    ...dt,
+    font: own.font,
+    fontLight: own.fontLight,
+    headingFont: own.headingFont,
+    headingFontLight: own.headingFontLight,
+    typography: own.typography,
+    typographyLight: own.typographyLight,
+  };
 }
 // Null when the mode's are all standard: light's own, else dark's.
 function defTypography(dt: DefaultTheme, dark: boolean): Typography | null {
@@ -845,9 +871,12 @@ export function useLook(
         setScene(packScene(pack, dark), mode);
         setTune(pack.tune ?? "none", mode);
         setSceneFx("none", mode);
-        setFont(packFont(pack, dark) ?? null, mode);
-        setHeadingFont(packHeadingFont(pack, dark) ?? null, mode);
-        setTypography(packTypography(pack, dark) ?? null, mode);
+        // Its own fonts and type settings, else the site's own (#1289),
+        // not the ones the site's default theme brought.
+        const worn = wornType(pack, site, dark);
+        setFont(worn.font, mode);
+        setHeadingFont(worn.headingFont, mode);
+        setTypography(worn.typography, mode);
         setStatusColors(status, mode);
         setWallpaper(wallpaper, mode);
         applyThemeColors({ dark: pack.dark, light: pack.light }, mode);
@@ -871,6 +900,7 @@ export function useLook(
       setStatusColors,
       setWallpaper,
       applyThemeColors,
+      site,
     ]
   );
 
@@ -1125,7 +1155,7 @@ export function useLook(
     const overrideAccent = gated ? NO_ACCENT_OVERRIDES : loadAccentOverride();
     const storedDesigns = gated ? fromPacks(packDesign) : loadDesign();
     const storedScenes = gated ? fromPacks(packScene) : loadScene();
-    const storedFonts = gated ? fromPacks((p, dark) => packFont(p, dark) ?? null) : loadFont();
+    const storedFonts = gated ? fromPacks((p, dark) => wornType(p, dt, dark).font) : loadFont();
     // A chosen pack lands exactly as applyPack lands it (#395): the parts
     // it doesn't carry cleared, the fonts and the density the site's.
     const storedTunes: ModePair<TuneChoice | null> = gated ? fromPacks((p) => p.tune ?? "none") : loadTune();
@@ -1133,11 +1163,11 @@ export function useLook(
     const storedReduce = loadReduceMotion();
     const storedTextSize = loadTextSize();
     const storedHeadings: ModePair<HeadingChoice | null> = gated
-      ? fromPacks((p, dark) => packHeadingFont(p, dark) ?? null)
+      ? fromPacks((p, dark) => wornType(p, dt, dark).headingFont)
       : loadHeadingFont();
     const storedDensities: ModePair<Density | null> = gated ? { dark: null, light: null } : loadDensity();
     const storedTypographies: ModePair<TypographyChoice | null> = gated
-      ? fromPacks((p, dark) => packTypography(p, dark) ?? null)
+      ? fromPacks((p, dark) => wornType(p, dt, dark).typography)
       : loadTypography();
     const storedStatuses: ModePair<StatusChoice | null> = gated
       ? fromPacks((p, dark) => (dark ? p.status : p.statusLight ?? p.status) ?? "none")
@@ -1241,6 +1271,9 @@ export function useLook(
       fontFor: (mode: Mode) => resolveFont(mode === "dark"),
       defaultFontFor: (mode: Mode) => defFont(site, mode === "dark"),
       defaultHeadingFontFor: (mode: Mode) => defHeading(site, mode === "dark"),
+      ownFontFor: (mode: Mode) => defFont(ownOf(site), mode === "dark"),
+      ownHeadingFontFor: (mode: Mode) => defHeading(ownOf(site), mode === "dark"),
+      ownTypographyFor: (mode: Mode) => defTypography(ownOf(site), mode === "dark"),
       tuneFor: (mode: Mode) => resolveTune(mode === "dark"),
       sceneFxFor: (mode: Mode) => resolveSceneFx(mode === "dark"),
       headingFontFor: (mode: Mode) => resolveHeading(mode === "dark"),

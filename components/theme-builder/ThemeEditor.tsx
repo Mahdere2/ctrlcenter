@@ -5,7 +5,7 @@ import { ChipGroup } from "../ChipGroup";
 import { RenameField } from "../InlineRename";
 import { buttonClasses } from "@/lib/buttons";
 import type { ThemePack } from "@/lib/theme";
-import { themeName, type CustomTheme } from "@/lib/prefs";
+import { themeName, type CustomTheme, type Promote } from "@/lib/prefs";
 import type { Mode } from "../prefs/themeApply";
 import { TABS } from "./constants";
 import type { ThemeDraft } from "./useThemeDraft";
@@ -88,7 +88,7 @@ export default function ThemeEditor({
   d: ThemeDraft;
   pack?: ThemePack;
   theme?: CustomTheme;
-  promote?: { siteMode: "system" | "light" | "dark" };
+  promote?: Promote;
   onClose: () => void;
   // A site theme saved as one of yours, by the name it was saved under.
   onSaved: (name: string) => void;

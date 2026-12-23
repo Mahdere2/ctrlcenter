@@ -36,6 +36,15 @@ describe("a theme's preview", () => {
     expect(shown({ font: "inter" }, site, { fresh: true })).toEqual(["inter", "inter"]);
   });
 
+  // #1289: the site's fonts are its default theme's here, and its own the
+  // shipped one: a theme without fonts is worn, and shown, in that.
+  it("takes what the theme leaves out from the site's own, not from its default theme", () => {
+    const site = { font: "lora", headingFont: "playfair", own: { font: "jakarta", fontLight: "outfit" } } as const;
+    expect(shown({}, site)).toEqual(["jakarta", "jakarta"]);
+    expect(shown({}, site, { mode: "light" })).toEqual(["outfit", "outfit"]);
+    expect(shown({ headingFont: "bebas" }, site)).toEqual(["jakarta", "bebas"]);
+  });
+
   // #1265: a theme has light mode's fonts of its own.
   it("is in the light look's fonts where the theme has them, else its dark ones", () => {
     const fonts = { font: "inter", fontLight: "lora", headingFont: "playfair", headingFontLight: "oswald" } as const;

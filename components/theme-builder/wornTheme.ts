@@ -24,7 +24,7 @@ import type { Mode } from "../prefs/themeApply";
 // Whether a mode matches a site theme exactly: design, scene, colors, tune,
 // fonts, type settings, status colors and wallpaper (#328, #824), light
 // mode by the theme's own fonts and type where it has them (#1265). What
-// the theme leaves out is the site's.
+// the theme leaves out is the site's own (#1289), as when it's put on.
 export function wearsPack(look: LookValue, p: ThemePack, mode: Mode): boolean {
   const dark = mode === "dark";
   return (
@@ -33,9 +33,9 @@ export function wearsPack(look: LookValue, p: ThemePack, mode: Mode): boolean {
     colorSetsEqual(look.colorsFor(mode), p[mode]) &&
     tunesEqual(look.tuneFor(mode), p.tune ?? null) &&
     sceneFxEqual(look.sceneFxFor(mode), null) &&
-    look.fontFor(mode) === (packFont(p, dark) ?? look.defaultFontFor(mode)) &&
-    look.headingFontFor(mode) === (packHeadingFont(p, dark) ?? look.defaultHeadingFontFor(mode)) &&
-    typographyEqual(look.typographyFor(mode), packTypography(p, dark) ?? look.defaultTypographyFor(mode)) &&
+    look.fontFor(mode) === (packFont(p, dark) ?? look.ownFontFor(mode)) &&
+    look.headingFontFor(mode) === (packHeadingFont(p, dark) ?? look.ownHeadingFontFor(mode)) &&
+    typographyEqual(look.typographyFor(mode), packTypography(p, dark) ?? look.ownTypographyFor(mode)) &&
     semanticEqual(look.statusFor(mode), (dark ? p.status : p.statusLight ?? p.status) ?? null) &&
     wallpaperEqual(look.wallpaperFor(mode), (dark ? p.wallpaper : p.wallpaperLight ?? p.wallpaper) ?? null)
   );

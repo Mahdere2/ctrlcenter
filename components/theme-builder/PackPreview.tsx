@@ -20,7 +20,7 @@ import { scenePreview } from "./scenePreview";
 // that becomes the site's own, clearing its heading font, as the first run's
 // pick does.
 export function PackPreview({ pack, mode, fresh = false }: { pack: ThemePack; mode: Mode; fresh?: boolean }) {
-  const { defaultFontFor, defaultHeadingFontFor, defaultTypographyFor } = useLookPrefs();
+  const { ownFontFor, ownHeadingFontFor, ownTypographyFor } = useLookPrefs();
   const dark = mode === "dark";
   const cs = dark ? pack.dark : pack.light;
   const paint = themePaint.computePaint({
@@ -38,15 +38,15 @@ export function PackPreview({ pack, mode, fresh = false }: { pack: ThemePack; mo
   const to = dark ? cs.accentTo : `rgb(${deepenForLight(cs.accentTo)})`;
   // Set here, not by the classes the page has on <html>: what's inside an
   // element with one of those follows the page's own fonts, or the stock
-  // one. What the theme leaves out is the site's, as when it's put on, not
+  // one. What the theme leaves out is the site's own (#1289), as when it's put on, not
   // what the admin looking at it chose; without a heading font there either,
   // headings are in the text's.
-  const text = packFont(pack, dark) ?? defaultFontFor(mode);
-  const heading = packHeadingFont(pack, dark) ?? (fresh ? null : defaultHeadingFontFor(mode)) ?? text;
+  const text = packFont(pack, dark) ?? ownFontFor(mode);
+  const heading = packHeadingFont(pack, dark) ?? (fresh ? null : ownHeadingFontFor(mode)) ?? text;
   style["--font-sans"] = fontVar(text);
   style["--font-heading"] = fontVar(heading);
   // And its type settings, the same way: the site's where it has none.
-  const type = typeScope(packTypography(pack, dark) ?? (fresh ? null : defaultTypographyFor(mode)));
+  const type = typeScope(packTypography(pack, dark) ?? (fresh ? null : ownTypographyFor(mode)));
   Object.assign(style, type.style);
   const design = packDesign(pack, dark);
   const scene = packScene(pack, dark);

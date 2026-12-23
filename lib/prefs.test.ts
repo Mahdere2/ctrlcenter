@@ -165,12 +165,25 @@ describe("siteThemeFromCustomTheme", () => {
     // field this mapping omits silently resets for every visitor. If this
     // fails after adding a theme field, extend siteThemeFromCustomTheme (or
     // add the field to the deliberate omissions here).
-    const omittedOnPurpose = ["preset", "presetLight"];
+    // `ownType` isn't the look's: it's the site's own fonts and type
+    // settings, kept beside the look's where they differ (below).
+    const omittedOnPurpose = ["preset", "presetLight", "ownType"];
     const mapped = Object.keys(siteThemeFromCustomTheme(saved, "dark")).sort();
     const schemaKeys = Object.keys(themeInputSchema.shape)
       .filter((k) => !omittedOnPurpose.includes(k))
       .sort();
     expect(mapped).toEqual(schemaKeys);
+  });
+
+  // #1289: the look names no theme, so nothing but a record could say its
+  // fonts weren't the site's own once another default theme was chosen.
+  it("keeps the site's own fonts and type settings beside the look's, where they differ", () => {
+    const own = { font: "inter" as const, headingFont: "lora" as const, typography: { textSize: "small" as const } };
+    const set = themeInputSchema.parse(siteThemeFromCustomTheme({ ...saved, font: "orbitron", fontLight: "orbitron" }, "system", own));
+    expect(set).toMatchObject({ font: "orbitron", ownType: own });
+    // A look in the site's own type has nothing to keep, and neither has one set without knowing them.
+    expect("ownType" in siteThemeFromCustomTheme(saved, "system", { font: "jakarta" })).toBe(false);
+    expect("ownType" in siteThemeFromCustomTheme({ ...saved, font: "orbitron" }, "system")).toBe(false);
   });
 });
 

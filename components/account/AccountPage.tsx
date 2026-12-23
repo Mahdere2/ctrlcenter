@@ -15,7 +15,7 @@ import { signOut } from "@/lib/sign-out";
 import { secondFactorSummary } from "@/lib/sign-in-summary";
 import { flushAccountPrefs, keepsOwnPrefs } from "@/lib/account-prefs-client";
 import { DASHBOARD_KEYS, MODE_KEY, type ReplacedChoices } from "@/lib/account-prefs-keys";
-import { DASHBOARD_KEY, DENSITY_KEY, FAVORITES_KEY, MOTION_KEY, PREFS_KEY, SCHEDULE_KEY, TEXT_SIZE_KEY, THEMES_KEY } from "@/lib/prefs";
+import { DASHBOARD_KEY, DENSITY_KEY, FAVORITES_KEY, MOTION_KEY, PREFS_KEY, SCHEDULE_KEY, TEXT_SIZE_KEY, THEMES_KEY, type Promote } from "@/lib/prefs";
 import { useLookLine } from "./useLookLine";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import LookSection from "./LookSection";
@@ -73,7 +73,7 @@ export default function AccountPage(props: {
   // What its bell tells it about (#635); null while an admin has members'
   // notifications off.
   notifications?: NotificationChoices | null;
-  theme: { packs: ThemePack[]; policy: VisitorTheming; promote?: { siteMode: "system" | "light" | "dark" } };
+  theme: { packs: ThemePack[]; policy: VisitorTheming; promote?: Promote };
 }) {
   return (
     <ToastProvider>

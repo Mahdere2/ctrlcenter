@@ -25,6 +25,7 @@ import {
 } from "./theme";
 import { DEFAULT_FONT, isFontId, type FontId } from "./fonts";
 import { TEXT_SIZE_IDS, sanitizeTypography, typographyEqual, type TextSize, type Typography } from "./typography";
+import { recordOwnType, type OwnType } from "./theme-schedule";
 import { TIME_FORMATS, isValidTimeZone, type TimeFormat } from "./datetime";
 
 // A value chosen independently per resolved mode. Light and dark each carry their
@@ -490,10 +491,27 @@ export function packFromCustomTheme(t: CustomTheme): ThemePack {
   return pack;
 }
 
+// What an admin's My account needs to set a look as the site theme: the
+// site's mode, which the look doesn't carry, and its own fonts and type
+// settings, which the look's then stand in for.
+export type Promote = { siteMode: "system" | "light" | "dark"; own?: OwnType };
+
+// A saved theme as the site's theme (#142): the look every visitor starts
+// from. Its fonts and type settings are the look's, not the site's own
+// (#1289): `own` is the site's own before it, kept beside them wherever
+// they differ, so a theme without fonts is still worn in the site's, and
+// they come back when another default theme is chosen. The look names no
+// theme, so nothing else could say which were which.
 export function siteThemeFromCustomTheme(
   theme: CustomTheme,
-  mode: "system" | "light" | "dark"
+  mode: "system" | "light" | "dark",
+  own?: OwnType
 ) {
+  const site = siteLookFromCustomTheme(theme, mode);
+  return own ? recordOwnType(site, own, undefined, undefined) : site;
+}
+
+function siteLookFromCustomTheme(theme: CustomTheme, mode: "system" | "light" | "dark") {
   return {
     mode,
     design: theme.design,

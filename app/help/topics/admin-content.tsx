@@ -968,8 +968,9 @@ export function Themes() {
           is worn in the site&apos;s, and as <em>Its own</em> in what you
           set there, standard where you set nothing, even on a site whose
           own text is large. The site&apos;s own are Site look&apos;s, apart from
-          the ones its default theme brought: those are that theme&apos;s,
-          and leave with it when another becomes the default. Its <em>Day and
+          the ones its default theme brought: those are that theme&apos;s
+          until you change them there, and leave with it when another
+          becomes the default. Its <em>Day and
           night</em> card switches the site between two gallery themes
           by time of day: at sunrise and sunset, worked out for the weather
           location with no network, or at fixed times in the site&apos;s

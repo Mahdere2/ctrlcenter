@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
 import { DEFAULT_THEME_NAME, packDesign, packKey, packScene, type ThemePack, type VisitorTheming } from "@/lib/theme";
-import type { CustomTheme } from "@/lib/prefs";
+import type { CustomTheme, Promote } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
 import { DESIGN_NAMES } from "./theme-builder/constants";
 import { useThemeDraft, type ThemeDraft } from "./theme-builder/useThemeDraft";
@@ -53,7 +53,7 @@ export default function ThemeBuilder({
 }: {
   packs: ThemePack[];
   policy?: Exclude<VisitorTheming, "none">;
-  promote?: { siteMode: "system" | "light" | "dark" };
+  promote?: Promote;
 }) {
   const packsOnly = policy === "packs";
   const d = useThemeDraft(promote);

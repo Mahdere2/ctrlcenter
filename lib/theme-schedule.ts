@@ -4,9 +4,10 @@
 // resolves the first paint and the browser the switches after it, with the
 // same answer.
 import { sunTimes } from "./solar";
+import { DEFAULT_FONT, type FontId } from "./fonts";
 import type { ThemePack } from "./theme";
-import { packDesign, packKey, packLightAccents, packScene } from "./theme";
-import type { Typography } from "./typography";
+import { packByRef, packDesign, packFont, packHeadingFont, packKey, packLightAccents, packScene, packTypography } from "./theme";
+import { normalizeTypography, sanitizeTypography, typographyEqual, withTypography, TYPOGRAPHY_KEYS, type Typography } from "./typography";
 
 export type ThemeSchedule = {
   enabled: boolean;
@@ -160,21 +161,210 @@ export function scheduleState(
   return { phase, nextSwitch };
 }
 
-// The site theme with a gallery pack applied for a phase (#336): the pack's
-// design, scene, colors and parts for both modes, over the rest of the site
-// theme (density, scene effects…), and a mode for the phase when set. A pack
-// without fonts keeps the site's body and heading fonts for both modes, as
-// a visitor applying it does (#373, #395), and one without type settings
-// the site's (#824); a pack's own come with light mode's where it has them
-// (#1265). An unknown pack leaves the theme as it is.
+// The site's own fonts and type settings (#1289): what a theme that
+// carries none of its own is worn in. The site's default theme brings its
+// fonts and type settings into the site's, a look set as the site theme
+// its own, and they leave with it. Which are the site's own is recorded
+// beside what it wears (`ownType` in the site's theme), by every place
+// that puts a look on the site or edits its type. Comparing the site's
+// values with its theme's couldn't tell: not once the theme was deleted,
+// nor a look that names no theme, nor one type setting changed in Site
+// look, which made the theme's others the site's too.
+// A config from before has no record, and neither has a site that wears
+// its own: there it's worked out as it was. Where the site's value is the
+// one its default theme carries (or, for light mode, a separate light
+// theme's), it's that theme's, and the site's own is the shipped one;
+// where it differs, it's the site's own.
+// Every place a theme is put on goes by this: Site look and the theme
+// editor (useSettingsDraft), the first run (SetupWizard), a look set as
+// the site theme (siteThemeFromCustomTheme), the theme schedule and a
+// board's theme (themeWithPack), a visitor putting one on (useLook), the
+// no-flash script under "Themes only" (the `own` the layout sends it), My
+// account's name for a look (wornTheme) and a theme's preview (PackPreview).
+export type OwnType = {
+  font: FontId;
+  fontLight?: FontId;
+  headingFont?: FontId;
+  headingFontLight?: FontId;
+  typography?: Typography;
+  typographyLight?: Typography;
+};
+
+export const OWN_TYPE_KEYS = ["font", "fontLight", "headingFont", "headingFontLight", "typography", "typographyLight"] as const;
+
+// A site theme, as far as its type goes: what it wears, the themes it
+// names and its record of its own.
+export type SiteType = OwnType & { preset?: string; presetLight?: string; ownType?: OwnType };
+
+// Just the six, without what's left out, as the record is kept.
+function ownTypeOf(t: OwnType): OwnType {
+  const out: OwnType = { font: t.font ?? DEFAULT_FONT };
+  if (t.fontLight) out.fontLight = t.fontLight;
+  if (t.headingFont) out.headingFont = t.headingFont;
+  if (t.headingFontLight) out.headingFontLight = t.headingFontLight;
+  if (t.typography) out.typography = t.typography;
+  if (t.typographyLight) out.typographyLight = t.typographyLight;
+  return out;
+}
+
+// Whether two come to the same type in both modes: a light font left out
+// is dark's, a heading font left out is the text's, and light's type
+// settings left out are dark's. So a look that names its light font is the
+// same as a site whose light mode follows dark's, where the fonts agree.
+export function ownTypeEqual(a: OwnType, b: OwnType): boolean {
+  const faces = (t: OwnType) => {
+    const light = t.fontLight ?? t.font;
+    return [t.font, light, t.headingFont ?? t.font, t.headingFontLight ?? t.headingFont ?? light];
+  };
+  const x = faces(a);
+  const y = faces(b);
+  return x.every((f, i) => f === y[i]) && typographyEqual(a.typography, b.typography) && typographyEqual(a.typographyLight ?? a.typography, b.typographyLight ?? b.typography);
+}
+
+// The site's own, worked out from what it wears and what its themes carry:
+// all there is to go by without a record.
+function workedOutOwnType(theme: OwnType, dark: ThemePack | undefined, light: ThemePack | undefined): OwnType {
+  // A value the themes gave is theirs, and the site's own is the shipped
+  // one. What they gave light mode: a separate light theme's light look
+  // whole; else the default theme's own light one, or none where it has a
+  // dark one alone, light following that.
+  const own = <K extends keyof OwnType>(k: K, given: boolean, theirs: OwnType[K], same: (a: OwnType[K], b: OwnType[K]) => boolean): OwnType[K] | undefined =>
+    given && same(theme[k], theirs) ? undefined : theme[k];
+  const is = <T>(a: T, b: T) => a === b;
+  const type = (a: Typography | undefined, b: Typography | undefined) => typographyEqual(a, b);
+  const lit = <T>(lightOne: T | undefined, own: T | undefined, darkOne: T | undefined): [boolean, T | undefined] =>
+    light ? [true, lightOne] : [own !== undefined || darkOne !== undefined, own];
+  const fontLight = lit(light && packFont(light, false), dark?.fontLight, dark?.font);
+  const headingFontLight = lit(light && packHeadingFont(light, false), dark?.headingFontLight, dark?.headingFont);
+  const typographyLight = lit(light && packTypography(light, false), dark?.typographyLight, dark?.typography);
+  return {
+    font: own("font", dark?.font !== undefined, dark?.font as FontId, is) ?? DEFAULT_FONT,
+    headingFont: own("headingFont", dark?.headingFont !== undefined, dark?.headingFont, is),
+    typography: own("typography", dark?.typography !== undefined, dark?.typography, type),
+    fontLight: own("fontLight", fontLight[0], fontLight[1], is),
+    headingFontLight: own("headingFontLight", headingFontLight[0], headingFontLight[1], is),
+    typographyLight: own("typographyLight", typographyLight[0], typographyLight[1], type),
+  };
+}
+
+// The site's own fonts and type settings: its record of them, else worked
+// out against the themes it names. `dark` and `light` say which those are
+// where the gallery doesn't any more: a theme as it was before an edit to
+// it, or before it was deleted.
+export function siteOwnTypeFrom(theme: SiteType, dark: ThemePack | undefined, light: ThemePack | undefined): OwnType {
+  return theme.ownType ? ownTypeOf(theme.ownType) : workedOutOwnType(theme, dark, light);
+}
+
+export function siteOwnType(theme: SiteType, packs: readonly ThemePack[]): OwnType {
+  return siteOwnTypeFrom(theme, theme.preset ? packByRef(packs, theme.preset) : undefined, theme.presetLight ? packByRef(packs, theme.presetLight) : undefined);
+}
+
+// A site theme with its record of its own fonts and type settings set, or
+// taken off. It's kept while the site wears type that isn't its own, and
+// also where a config without it would be read otherwise: a site whose own
+// font is the very one its default theme carries, which working it out
+// would take for the theme's. Else it's left out, so a site in its own
+// type says nothing more. `dark` and `light` are the themes it names.
+export function recordOwnType<T extends SiteType>(theme: T, own: OwnType, dark: ThemePack | undefined, light: ThemePack | undefined): T {
+  const bare = { ...theme };
+  delete bare.ownType;
+  const kept = ownTypeOf(own);
+  const same = ownTypeEqual(kept, bare) && ownTypeEqual(workedOutOwnType(bare, dark, light), kept);
+  return same ? bare : { ...bare, ownType: kept };
+}
+
+// The site's own after an edit on Site look, which changes one setting in
+// both: what the site wears (`before` to `after`) and its own. A font is
+// the one field; of the type settings it's the one part (the text size, a
+// heading setting, the number font), so a theme's other parts stay the
+// theme's, and leave with it. Light mode's parting from dark's, or
+// following it again, is the own's too.
+export function editedOwnType(own: OwnType, before: OwnType, after: OwnType): OwnType {
+  const out: OwnType = { ...own };
+  if (after.font !== before.font) out.font = after.font;
+  for (const k of ["fontLight", "headingFont", "headingFontLight"] as const) if (after[k] !== before[k]) out[k] = after[k];
+  const parts = (was: Typography | undefined, now: Typography | undefined): Typography | null => {
+    const a = normalizeTypography(was);
+    const b = normalizeTypography(now);
+    const patch: Record<string, unknown> = {};
+    for (const k of TYPOGRAPHY_KEYS) if (a[k] !== b[k]) patch[k] = b[k];
+    return Object.keys(patch).length > 0 ? (patch as Typography) : null;
+  };
+  const dark = parts(before.typography, after.typography);
+  if (dark) out.typography = withTypography(own.typography, dark) ?? undefined;
+  if (after.typographyLight === undefined) {
+    if (before.typographyLight !== undefined) out.typographyLight = undefined;
+  } else {
+    const light = parts(before.typographyLight ?? before.typography, after.typographyLight);
+    if (light || before.typographyLight === undefined) out.typographyLight = withTypography(own.typographyLight ?? own.typography, light ?? {}) ?? {};
+  }
+  return out;
+}
+
+// What a separate light theme gives light mode, over the site's own: its
+// light look's fonts and type settings, else the site's own for light, as
+// a visitor putting it on their light mode gets (wornType). The site's own
+// are written the way a site theme holds light's: left out where light
+// then has what dark wears, the text's font named for the headings where
+// dark's heading font would otherwise stand in, and `{}` for standard
+// under a dark mode that isn't.
+export function lightPackType(
+  own: OwnType,
+  pack: ThemePack,
+  dark: { font: FontId; headingFont?: FontId; typography?: Typography }
+): Pick<OwnType, "fontLight" | "headingFontLight" | "typographyLight"> {
+  const font = own.fontLight ?? own.font;
+  const heading = own.headingFontLight ?? own.headingFont;
+  const type = own.typographyLight ?? own.typography;
+  const fontLight = packFont(pack, false) ?? (font === dark.font ? undefined : font);
+  return {
+    fontLight,
+    headingFontLight: packHeadingFont(pack, false) ?? (heading === dark.headingFont ? undefined : (heading ?? fontLight ?? dark.font)),
+    typographyLight: packTypography(pack, false) ?? (typographyEqual(type, dark.typography) ? undefined : (type ?? {})),
+  };
+}
+
+// The site theme with its own fonts and type settings beside it (`own`),
+// where they aren't the ones it has: the page and the no-flash script wear
+// a theme without its own in them. Left out where they're the same, so a
+// site whose fonts are its own sends nothing more.
+export function withOwnType<T extends SiteType>(theme: T, packs: readonly ThemePack[]): T & { own?: OwnType } {
+  const own = siteOwnType(theme, packs);
+  return ownTypeEqual(own, theme) ? theme : { ...theme, own };
+}
+
+// What putting a theme on sets for a mode's fonts and type settings: its
+// own, else the site's own. Null where the site's default already gives
+// that, so the choice goes on following the site; "body" and "none" where
+// the site's own is none and its default has one.
+export function wornType(
+  pack: ThemePack,
+  site: OwnType & { own?: OwnType },
+  dark: boolean
+): { font: FontId | null; headingFont: FontId | "body" | null; typography: Typography | "none" | null } {
+  const own = site.own ?? site;
+  const of = <T>(t: OwnType, pick: (t: OwnType) => [T | undefined, T | undefined]) => {
+    const [d, l] = pick(t);
+    return dark ? d : (l ?? d);
+  };
+  const font = (t: OwnType) => of(t, (x) => [x.font, x.fontLight]);
+  const heading = (t: OwnType) => of(t, (x) => [x.headingFont, x.headingFontLight]);
+  const type = (t: OwnType) => sanitizeTypography(of(t, (x) => [x.typography, x.typographyLight]));
+  // A theme's own type settings can be all standard (`{}`): that's a
+  // choice of standard, "none", not one left to the site.
+  const theirs = packTypography(pack, dark);
+  return {
+    font: packFont(pack, dark) ?? (font(own) === font(site) ? null : (font(own) ?? null)),
+    headingFont: packHeadingFont(pack, dark) ?? (heading(own) === heading(site) ? null : (heading(own) ?? "body")),
+    typography: theirs ? (sanitizeTypography(theirs) ?? "none") : typographyEqual(type(own), type(site)) ? null : (type(own) ?? "none"),
+  };
+}
+
 // A site theme's fonts and type settings with a pack's over them (#373,
 // #824, #1265): the pack's own where it carries them, with light mode's
-// where it has those; what it leaves out stays the site's, light mode's
-// too. A pack that sets dark's alone has light follow it.
-function packType(
-  theme: { font: string; fontLight?: string; headingFont?: string; headingFontLight?: string; typography?: Typography; typographyLight?: Typography },
-  pack: ThemePack
-) {
+// where it has those; what it leaves out is the site's own (siteOwnType),
+// light mode's too. A pack that sets dark's alone has light follow it.
+export function packType(theme: OwnType, pack: ThemePack) {
   return {
     font: pack.font ?? theme.font,
     fontLight: pack.fontLight ?? (pack.font ? undefined : theme.fontLight),
@@ -204,12 +394,25 @@ export function themeWithPack<
     typographyLight?: Typography;
     accentFrom: string;
     accentTo: string;
+    own?: OwnType;
   },
->(theme: T, pack: ThemePack | undefined, mode?: "system" | "light" | "dark"): T {
+>(theme: T, pack: ThemePack | undefined, mode?: "system" | "light" | "dark"): T & { own?: OwnType } {
   if (!pack) return mode && mode !== theme.mode ? { ...theme, mode } : theme;
   const sameLight = (a: string, b: string) => (a === b ? undefined : b);
+  // The site's own fonts and type settings go along (`own`), so a theme a
+  // visitor puts on over this one is worn in them, not in this pack's.
+  const t = theme as unknown as OwnType;
+  const own: OwnType = theme.own ?? {
+    font: t.font,
+    fontLight: t.fontLight,
+    headingFont: t.headingFont,
+    headingFontLight: t.headingFontLight,
+    typography: t.typography,
+    typographyLight: t.typographyLight,
+  };
   return {
     ...theme,
+    own,
     mode: mode ?? theme.mode,
     preset: packKey(pack),
     presetLight: undefined,
@@ -226,7 +429,7 @@ export function themeWithPack<
     foregroundLight: pack.light.foreground,
     tune: pack.tune,
     tuneLight: undefined,
-    ...packType(theme, pack),
+    ...packType(own, pack),
     status: pack.status,
     statusLight: pack.statusLight,
     wallpaper: pack.wallpaper,

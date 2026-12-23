@@ -6,7 +6,7 @@ import { resolveThemeGallery } from "@/lib/theme";
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
-  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null }),
+  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -22,8 +22,8 @@ const { default: ThemesPage } = await import("../pages/ThemesPage");
 const shipped = resolveThemeGallery([]);
 const mariana = shipped.find((r) => r.pack.name === "Mariana")!;
 
-function mount(themes: ThemeEntryConfig[] = [], preset = mariana.key) {
-  const config = configSchema.parse({ settings: { theme: { preset } } });
+function mount(themes: ThemeEntryConfig[] = [], preset = mariana.key, theme: Record<string, unknown> = {}) {
+  const config = configSchema.parse({ settings: { theme: { preset, ...theme } } });
   return render(
     <AdminShell
       initial={{
@@ -325,6 +325,43 @@ describe("Themes: the site default (#587)", () => {
     await user.selectOptions(within(editorOf("Edit Outrun")).getByLabelText("Design"), "flat");
     await waitFor(() => expect(lists()).toHaveLength(1), { timeout: 2000 });
     await new Promise((r) => setTimeout(r, 800));
+    expect(settingsSaves()).toHaveLength(0);
+  });
+});
+
+// #1289's second try-out: with the default theme deleted, nothing was left
+// to say its font wasn't the site's own, and the next default was worn in it.
+describe("Themes: deleting the site's default theme (#1289)", () => {
+  // A theme of the admin's own: only those can be deleted.
+  const harbour: ThemeEntryConfig = { ...mariana.pack, builtin: undefined, key: "t-harbour", name: "Harbour", font: "lora", typography: { textSize: "large" } };
+
+  it("says what the site keeps of it, and records which fonts and type settings are the site's own", async () => {
+    const user = userEvent.setup();
+    mount([harbour], "t-harbour", { font: "lora", typography: { textSize: "large" } });
+    await user.click(screen.getByRole("button", { name: "More for Harbour" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("It's the site's default theme. The site keeps the look it took from it, its fonts and text settings too, until you choose another");
+    expect(dialog.textContent).not.toContain("keeps its colors");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await screen.findByText("Deleted “Harbour”");
+    // The site still wears the theme's, with its own (the shipped ones) noted beside them.
+    expect(settingsSaves().at(-1)?.theme).toMatchObject({ font: "lora", typography: { textSize: "large" }, ownType: { font: "jakarta" } });
+    // Noted before the theme went: after it, nothing could say which were which.
+    const sent = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "PUT").map(([url]) => url);
+    expect(sent).toEqual(["/api/settings", "/api/themes"]);
+  });
+
+  it("says only that visitors keep their copy for a theme the site doesn't name, and leaves the site alone", async () => {
+    const user = userEvent.setup();
+    mount([harbour]);
+    await user.click(screen.getByRole("button", { name: "More for Harbour" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("Visitors who applied it keep their copy.");
+    expect(dialog.textContent).not.toContain("the site's default theme");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await screen.findByText("Deleted “Harbour”");
     expect(settingsSaves()).toHaveLength(0);
   });
 });

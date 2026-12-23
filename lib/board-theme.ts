@@ -7,7 +7,7 @@ import type { Viewing } from "./visibility";
 import type { Board } from "./schema";
 import { packByRef, type ThemePack } from "./theme";
 import { pickBoard } from "./nav";
-import { themeWithPack } from "./theme-schedule";
+import { themeWithPack, withOwnType, type OwnType } from "./theme-schedule";
 
 // The board a request path shows, if it is a board page: `/` is this
 // visitor's home board (the first they can open, or their start board,
@@ -57,5 +57,7 @@ export function boardDefaultTheme<
 >(theme: T, board: Pick<Board, "theme"> | null, gallery: readonly ThemePack[]): T {
   if (!board?.theme) return theme;
   const pack = packByRef(gallery, board.theme);
-  return pack ? themeWithPack(theme, pack) : theme;
+  // Over the site's own fonts and type settings (#1289), not the ones its
+  // default theme brought.
+  return pack ? themeWithPack(withOwnType(theme as T & OwnType, gallery), pack) : theme;
 }

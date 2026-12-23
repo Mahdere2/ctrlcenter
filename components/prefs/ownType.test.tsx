@@ -1,0 +1,93 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { PrefsProvider, useLookPrefs, type DefaultTheme } from "@/components/PrefsProvider";
+import { themePaint, type PaintDefaults, type PaintIds } from "@/lib/theme-paint";
+import { DENSITY_IDS, DESIGN_IDS, SCENE_IDS, packKey, type ThemePack } from "@/lib/theme";
+import { FONT_IDS } from "@/lib/fonts";
+
+// #1289: while a theme with fonts and type settings is the site's default,
+// every theme without its own was worn in that theme's, the plain Default
+// included. It's worn in the site's own, which the layout sends along
+// (`own`) where they aren't the ones the site has.
+
+const colors = {
+  dark: { background: "#171512", foreground: "#ebe5d8", accentFrom: "#e8b04b", accentTo: "#d9674f" },
+  light: { background: "#f4efe4", foreground: "#2a2521", accentFrom: "#b7791f", accentTo: "#b4473a" },
+};
+const PLAIN: ThemePack = { name: "Plain", design: "flat", scene: "none", ...colors };
+const FONTED: ThemePack = { name: "Fonted", design: "paper", scene: "none", font: "inter", headingFont: "playfair", typography: { headingCase: "normal" }, ...colors };
+// The site's default theme brought Lora, Poppins and Large; its own are the shipped ones.
+const SITE: DefaultTheme = {
+  mode: "dark",
+  design: "glass",
+  scene: "aurora",
+  font: "lora",
+  headingFont: "poppins",
+  typography: { textSize: "large" },
+  accentFrom: "#a5f3fc",
+  accentTo: "#4ade80",
+  own: { font: "jakarta" },
+};
+const IDS: PaintIds = { design: DESIGN_IDS, scene: SCENE_IDS, font: FONT_IDS, density: DENSITY_IDS };
+
+function Look() {
+  const { applyPack, fontFor, headingFontFor, typographyFor } = useLookPrefs();
+  return (
+    <>
+      <button onClick={() => applyPack(PLAIN, "dark")}>plain</button>
+      <button onClick={() => applyPack(FONTED, "dark")}>fonted</button>
+      <output data-testid="look">{JSON.stringify([fontFor("dark"), headingFontFor("dark"), typographyFor("dark")])}</output>
+    </>
+  );
+}
+const show = (site: DefaultTheme, policy: "all" | "packs" = "all") =>
+  render(
+    <PrefsProvider
+      defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }}
+      weatherEnabled={false}
+      defaultTheme={site}
+      visitorTheming={policy}
+      packs={[PLAIN, FONTED]}
+    >
+      <Look />
+    </PrefsProvider>
+  );
+const look = () => JSON.parse(screen.getByTestId("look").textContent!);
+const stored = (key: string) => JSON.parse(window.localStorage.getItem(`ctrlcenter:${key}`) ?? "null");
+const script = (site: DefaultTheme, policy: string) =>
+  themePaint.readStored(window.localStorage, { ...site, policy, packs: [PLAIN, FONTED].map((p) => ({ ...p, key: packKey(p) })) } as PaintDefaults, IDS, true);
+
+beforeEach(() => {
+  window.localStorage.clear();
+  document.documentElement.removeAttribute("style");
+  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+});
+
+describe("a theme without fonts or type settings of its own (#1289)", () => {
+  it("is put on in the site's own, not in the ones the site's default theme brought", () => {
+    show(SITE);
+    expect(look()).toEqual(["lora", "poppins", { textSize: "large" }]);
+    act(() => screen.getByText("plain").click());
+    expect(look()).toEqual(["jakarta", null, null]);
+    expect(document.documentElement.style.getPropertyValue("--text-size")).toBe("");
+    expect([stored("font").dark, stored("heading").dark, stored("typography").dark]).toEqual(["jakarta", "body", "none"]);
+    // And the no-flash script paints the same from what was stored.
+    expect(script(SITE, "all")).toMatchObject({ font: "jakarta", headingFont: null, typography: null });
+    act(() => screen.getByText("fonted").click());
+    expect(look()).toEqual(["inter", "playfair", { headingCase: "normal" }]);
+  });
+
+  it("stores nothing where the site's fonts and type are its own, so the choice follows the site", () => {
+    show({ ...SITE, own: undefined });
+    act(() => screen.getByText("plain").click());
+    expect(look()).toEqual(["lora", "poppins", { textSize: "large" }]);
+    expect([stored("font"), stored("heading"), stored("typography")]).toEqual([null, null, null]);
+  });
+
+  it("is worn in the site's own under \"Themes only\", by the page and by the no-flash script alike", () => {
+    window.localStorage.setItem("ctrlcenter:pack", JSON.stringify({ dark: packKey(PLAIN), light: packKey(PLAIN) }));
+    show(SITE, "packs");
+    expect(look()).toEqual(["jakarta", null, null]);
+    expect(script(SITE, "packs")).toMatchObject({ font: "jakarta", headingFont: null, typography: null });
+  });
+});

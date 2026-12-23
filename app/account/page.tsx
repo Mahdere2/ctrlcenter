@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { readPublicConfig } from "@/lib/api-auth";
-import { resolveThemePacks } from "@/lib/theme";
+import { resolveThemeGallery, resolveThemePacks } from "@/lib/theme";
+import { siteOwnType } from "@/lib/theme-schedule";
 import { providerName } from "@/lib/oidc";
 import { sessionNeedsTwoFactor, usesEnvPassword } from "@/lib/accounts";
 import { listTokens } from "@/lib/api-tokens";
@@ -129,7 +130,13 @@ export default async function Account({ searchParams }: { searchParams: Promise<
             packs: resolveThemePacks(config.themes),
             // What this visitor may change (#335); an admin, everything.
             policy: isAdmin ? "all" : settings.visitorTheming,
-            promote: isAdmin ? { siteMode: settings.theme.mode } : undefined,
+            // The site's own fonts and type settings go with it (#1289): a
+            // look set as the site theme stands in for them, and they're
+            // kept beside it. Against the whole gallery, since the default
+            // theme may be one hidden from visitors.
+            promote: isAdmin
+              ? { siteMode: settings.theme.mode, own: siteOwnType(settings.theme, resolveThemeGallery(config.themes).map((r) => r.pack)) }
+              : undefined,
           }}
         />
       </main>

@@ -94,6 +94,21 @@ describe("My account's line about the look (#637)", () => {
     expect(await line({ ...worn, themes: [lora], heading: { dark: "bebas", light: null } })).toBe("Your own look");
   });
 
+  // #1289: a theme without fonts is worn in the site's own, not in the
+  // ones the site's default theme brought, and is known by them.
+  it("knows a theme without fonts by the site's own, under a default theme with some", async () => {
+    const dt = { font: "lora", headingFont: "playfair", typography: { textSize: "large" }, own: { font: "jakarta" } } as const;
+    const worn = {
+      activeTheme: { dark: stock.dark, light: stock.light },
+      font: { dark: "jakarta", light: "jakarta" },
+      heading: { dark: "body", light: "body" },
+      typography: { dark: "none", light: "none" },
+    };
+    expect(await line(worn, { dt })).toBe(stock.name);
+    // In another font it's a look of its own.
+    expect(await line({ ...worn, font: { dark: "rubik", light: "rubik" } }, { dt })).toBe("Your own look");
+  });
+
   // #824: and by how the type is set, each part of it.
   it("goes by the text size, the headings and the number font too", async () => {
     for (const part of [{ textSize: "large" }, { headingWeight: "bold" }, { headingSpacing: "wide" }, { headingCase: "smallcaps" }, { numberFont: "jetbrains" }]) {

@@ -55,6 +55,17 @@ export type PaintDefaults = {
   // Type settings (#824), per mode: light falls back to dark's.
   typography?: PaintTypography;
   typographyLight?: PaintTypography;
+  // The site's own fonts and type settings (#1289), where they aren't the
+  // ones above because its default theme brought those: what a theme with
+  // none of its own is worn in (siteOwnType in lib/theme-schedule.ts).
+  own?: {
+    font: string;
+    fontLight?: string;
+    headingFont?: string;
+    headingFontLight?: string;
+    typography?: PaintTypography;
+    typographyLight?: PaintTypography;
+  };
   // Semantic colors (#331), per mode: { up, down, warning, info } hex.
   status?: PaintSemantic;
   statusLight?: PaintSemantic;
@@ -532,9 +543,10 @@ export function makeThemePaint() {
     // the way applying it in the builder sets them (#395): a pack is a whole
     // look, so without a tune the design is as drawn, without status colors
     // the stylesheet's apply, the scene runs as designed and there is no
-    // wallpaper. What a pack doesn't carry of the type stays the site's:
-    // its fonts (#373) and type settings (#824), each with light's own
-    // where the pack has one (#1265), and the density, which no pack has.
+    // wallpaper. What a pack doesn't carry of the type is the site's own
+    // (#1289: not what its default theme brought): its fonts (#373) and
+    // type settings (#824), each with light's own where the pack has one
+    // (#1265). And the density stays the site's, which no pack has.
     // The choice is the pack's key, or its name for one saved before keys
     // were stored.
     if (policy === "packs" && dt.packs) {
@@ -549,11 +561,12 @@ export function makeThemePaint() {
       }
       if (pack) {
         const pcs = dark ? pack.dark : pack.light;
+        const own = dt.own || dt;
         const pd: PaintDefaults = {
           mode: dt.mode,
           design: dark ? pack.design : pack.designLight || pack.design,
           scene: dark ? pack.scene : pack.sceneLight || pack.scene,
-          font: (dark ? pack.font : pack.fontLight || pack.font) || (dark ? dt.font : dt.fontLight || dt.font),
+          font: (dark ? pack.font : pack.fontLight || pack.font) || (dark ? own.font : own.fontLight || own.font),
           accentFrom: pcs.accentFrom,
           accentTo: pcs.accentTo,
           background: pcs.background,
@@ -561,11 +574,11 @@ export function makeThemePaint() {
           tune: pack.tune,
           headingFont:
             (dark ? pack.headingFont : pack.headingFontLight || pack.headingFont) ||
-            (dark ? dt.headingFont : dt.headingFontLight || dt.headingFont),
+            (dark ? own.headingFont : own.headingFontLight || own.headingFont),
           density: dark ? dt.density : dt.densityLight || dt.density,
           typography:
             (dark ? pack.typography : pack.typographyLight || pack.typography) ||
-            (dark ? dt.typography : dt.typographyLight || dt.typography),
+            (dark ? own.typography : own.typographyLight || own.typography),
           status: dark ? pack.status : pack.statusLight || pack.status,
           wallpaper: dark ? pack.wallpaper : pack.wallpaperLight || pack.wallpaper,
         };

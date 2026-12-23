@@ -390,6 +390,16 @@ describe("type settings (#824)", () => {
     expect(read("Set", "dark")).toMatchObject({ font: "inter", headingFont: "playfair", typography: { textSize: "large" } });
     expect(read("Set", "light")).toMatchObject({ font: "lora", headingFont: "outfit", typography: { numberFont: "jetbrains" } });
     expect(read("Dark only", "light")).toMatchObject({ font: "inter", headingFont: "playfair", typography: { textSize: "small" } });
+    // #1289: where the site's fonts and type are its default theme's, a
+    // theme without its own is worn in the site's own, which ride along.
+    const worn: PaintDefaults = { ...dt, font: "lora", headingFont: "poppins", own: { font: "jakarta", fontLight: "outfit" } };
+    const readOwn = (name: string, mode: string) =>
+      themePaint.readStored(storage({ "ctrlcenter:pack": { dark: name, light: name }, "ctrlcenter:theme": mode }), worn, IDS, true);
+    expect(readOwn("Plain", "dark")).toMatchObject({ font: "jakarta", headingFont: null, typography: null });
+    expect(readOwn("Plain", "light")).toMatchObject({ font: "outfit", headingFont: null, typography: null });
+    expect(readOwn("Set", "dark")).toMatchObject({ font: "inter", headingFont: "playfair", typography: { textSize: "large" } });
+    // No theme chosen: the site's default as it is, its theme's fonts with it.
+    expect(themePaint.readStored(storage({ "ctrlcenter:theme": "dark" }), worn, IDS, true)).toMatchObject({ font: "lora", headingFont: "poppins" });
   });
 
   it("scopes a theme's to an element, each one it leaves out set to what it stands for", () => {

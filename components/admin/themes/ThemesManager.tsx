@@ -158,15 +158,26 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   }
 
   async function remove(r: ResolvedThemeEntry) {
+    const lightPack = packByRef(themePacks, site.settings.theme.presetLight);
+    const named = isDefault(r.pack) ? "the site's default theme" : lightPack && packKey(lightPack) === packKey(r.pack) ? "the site's light mode look" : null;
     const ok = await confirm({
       title: `Delete “${r.pack.name}”?`,
-      message:
-        "Visitors who applied it keep their copy; the site's default theme, if it was this one, keeps its colors but no longer names it.",
+      // What the site keeps of it, said where it's the site's: "keeps its
+      // colors" left out the design, the scene, the fonts and how the
+      // type is set, all of which stay until another theme is chosen.
+      message: named
+        ? `It's ${named}. The site keeps the look it took from it, its fonts and text settings too, until you choose another, but no longer names it. Visitors who applied it keep their copy.`
+        : "Visitors who applied it keep their copy.",
       confirmLabel: "Delete",
       danger: true,
     });
     if (!ok) return;
     try {
+      // First the site, where it names this theme, notes which of the
+      // fonts and type settings it wears are its own (#1289): with the
+      // theme gone, nothing else could say, and the theme's would stay
+      // the site's for good.
+      await site.forgetTheme(r.pack);
       await commit((list) => list.filter((e) => e.key !== r.key));
     } catch (e) {
       failed(e, "Couldn't delete it");

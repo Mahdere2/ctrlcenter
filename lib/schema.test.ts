@@ -301,6 +301,24 @@ describe("configSchema defaults", () => {
     expect(settingsInputSchema.safeParse({ theme: { ...theme, typography: { textSize: "small" }, typographyLight: {} } }).success).toBe(true);
   });
 
+  it("keeps the site's own fonts and type settings where they're recorded, through an export and back (#1289)", () => {
+    expect("ownType" in configSchema.parse({}).settings.theme).toBe(false);
+    const ownType = { font: "inter", headingFont: "lora", typography: { textSize: "small" }, typographyLight: {} };
+    const theme = configSchema.parse({ settings: { theme: { preset: "Mariana", font: "jetbrains", ownType } } }).settings.theme;
+    expect(theme.ownType).toEqual(ownType);
+    // What an export writes is what an import reads, and what Site look sends back.
+    expect(configSchema.parse(JSON.parse(JSON.stringify({ settings: { theme } }))).settings.theme.ownType).toEqual(ownType);
+    expect(settingsInputSchema.parse({ theme }).theme?.ownType).toEqual(ownType);
+    // One that can't be read is dropped, and the rest of the theme loads:
+    // the site's own are then worked out as they were before the record.
+    const broken = configSchema.parse({ settings: { theme: { font: "jetbrains", ownType: "inter" } } }).settings.theme;
+    expect(broken.font).toBe("jetbrains");
+    expect(broken.ownType).toBeUndefined();
+    expect(configSchema.parse({ settings: { theme: { ownType: { font: "comic", typography: { textSize: "huge" } } } } }).settings.theme.ownType).toEqual({ font: "jakarta", typography: {} });
+    // What the admin's pages send is checked, not forgiven.
+    expect(settingsInputSchema.safeParse({ theme: { ...theme, ownType: { font: "comic" } } }).success).toBe(false);
+  });
+
   it("coerces a retired design/scene in the default theme instead of failing", () => {
     // A pre-1.4 config whose admin default used a since-removed scene must
     // still load (the whole settings parse would otherwise 500 every page).

@@ -245,6 +245,40 @@ describe("SetupWizard", () => {
     expect(theme).toMatchObject({ accentFrom: observatory.dark.accentFrom, accentFromLight: observatory.light.accentFrom, accentToLight: observatory.light.accentTo });
   });
 
+  // #1289: a first run can come after a config.yaml with fonts of its own.
+  // A picked theme's go over them, and they're kept for when it's changed.
+  it("wears the picked theme's fonts over the site's own, and keeps those beside them", async () => {
+    const user = userEvent.setup();
+    const saved: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/settings" && init?.method === "PUT") saved.push(JSON.parse(String(init.body)));
+        return Response.json({});
+      })
+    );
+    const { resolveThemeGallery } = await import("@/lib/theme");
+    const packs = resolveThemeGallery([]).map((r) => r.pack);
+    const [plain, typed] = [
+      { ...packs[1], name: "Plain", key: "t-plain", font: undefined, headingFont: undefined, typography: undefined },
+      { ...packs[2], name: "Typed", key: "t-typed", font: "lora" as const, typography: { textSize: "large" as const } },
+    ];
+    const own = { ...settings, setupStep: 4, theme: { ...settings.theme, font: "inter" as const, headingFont: "oswald" as const } };
+    const { unmount } = render(<SetupWizard settings={own} packs={[...packs, plain, typed]} twoFactorEnabled={false} />, { wrapper: Page });
+    await user.click(screen.getByRole("radio", { name: "Typed" }));
+    await user.click(screen.getByRole("button", { name: "Save and finish" }));
+    expect(saved.find((b) => b.theme)?.theme).toMatchObject({ font: "lora", headingFont: "oswald", typography: { textSize: "large" }, ownType: { font: "inter", headingFont: "oswald" } });
+    // One without fonts is worn in the site's own, with nothing to keep.
+    unmount();
+    saved.length = 0;
+    render(<SetupWizard settings={own} packs={[...packs, plain, typed]} twoFactorEnabled={false} />, { wrapper: Page });
+    await user.click(screen.getByRole("radio", { name: "Plain" }));
+    await user.click(screen.getByRole("button", { name: "Save and finish" }));
+    const theme = saved.find((b) => b.theme)?.theme as Record<string, unknown>;
+    expect(theme).toMatchObject({ font: "inter", headingFont: "oswald" });
+    expect("ownType" in theme).toBe(false);
+  });
+
   // #681: leaving partway lost the steps after the apps.
   it("records each step it moves on to, and resumes at the furthest", async () => {
     const user = userEvent.setup();

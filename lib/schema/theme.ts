@@ -55,6 +55,20 @@ export const typographySchema = z.object({
   numberFont: z.enum(FONT_IDS).optional().catch(undefined),
 });
 
+// The site's own fonts and type settings (#1289), kept by the app beside
+// the ones the site wears while those are a theme's or a look's: what a
+// theme without its own is worn in, and what comes back when the theme
+// that brought the others stops being the default (siteOwnType in
+// lib/theme-schedule.ts). Nobody sets it by hand.
+export const ownTypeSchema = z.object({
+  font: z.enum(FONT_IDS).catch(DEFAULT_FONT).default(DEFAULT_FONT),
+  fontLight: z.enum(FONT_IDS).optional().catch(undefined),
+  headingFont: z.enum(FONT_IDS).optional().catch(undefined),
+  headingFontLight: z.enum(FONT_IDS).optional().catch(undefined),
+  typography: typographySchema.optional().catch(undefined),
+  typographyLight: typographySchema.optional().catch(undefined),
+});
+
 // The site-wide default theme. Visitors can override every part of this in
 // their own browser (the theme builder / settings page); these values are the
 // baseline an un-customized visitor sees. `background`/`foreground` are optional
@@ -118,6 +132,10 @@ export const themeSchema = z.object({
   // none of its own, and `{}` there is light set standard while dark isn't.
   typography: typographySchema.optional().catch(undefined),
   typographyLight: typographySchema.optional().catch(undefined),
+  // The site's own fonts and type settings, while the ones above are a
+  // theme's (#1289). One that can't be read is dropped, and they're worked
+  // out as they were before it was kept.
+  ownType: ownTypeSchema.optional().catch(undefined),
   // Optional semantic colors (#331), per mode (light falls back to dark).
   status: semanticSchema.optional().catch(undefined),
   statusLight: semanticSchema.optional().catch(undefined),
@@ -261,6 +279,16 @@ export const themeInputSchema = z.object({
   densityLight: z.enum(DENSITY_IDS).optional(),
   typography: typographyInputSchema.optional(),
   typographyLight: typographyInputSchema.optional(),
+  ownType: z
+    .object({
+      font: z.enum(FONT_IDS),
+      fontLight: z.enum(FONT_IDS).optional(),
+      headingFont: z.enum(FONT_IDS).optional(),
+      headingFontLight: z.enum(FONT_IDS).optional(),
+      typography: typographyInputSchema.optional(),
+      typographyLight: typographyInputSchema.optional(),
+    })
+    .optional(),
   status: semanticSchema.optional(),
   statusLight: semanticSchema.optional(),
   wallpaper: wallpaperSchema.optional(),
