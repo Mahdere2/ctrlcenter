@@ -128,7 +128,7 @@ With `R=repos/boostctrl/ctrlcenter`:
    `node scripts/real-service.mjs <id>` here to see what, then fix the
    definition or file it.
 7. **Outside contributors' pull requests** are the contributions skill's,
-   which reviews and merges them every afternoon on its own (#1014). This
+   which reviews and merges them every three hours on its own (#1014). This
    run reviews and merges none.
 8. **Leftover `wip/` and `gate/` branches.** A cloud session can't delete
    a branch (its GitHub proxy refuses), so the Branches workflow
