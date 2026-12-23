@@ -1536,6 +1536,9 @@ describe("readConfigInternal stays off public surfaces", () => {
     // `auth` for the recent confirmation saving a calendar's address takes
     // (#378). Answers with the board's name it went on.
     "app/api/calendar/route.ts",
+    // Which push checks there are, for their last pings (#1192): an admin's
+    // alone, and it answers with times.
+    "app/api/apps/pushes/route.ts",
   ];
 
   it("only allowlisted files under app/ and the site's pages use the unfiltered read", async () => {

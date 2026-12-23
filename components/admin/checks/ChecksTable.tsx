@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import type { AppItem } from "@/lib/schema";
+import type { PushReading } from "@/lib/push";
 import { isOutage, passingOnGateway, type AppStatus } from "@/lib/status";
+import { useNow } from "@/components/useNow";
+import { PushTimes } from "../apps/PushTimes";
 import { StateDot } from "@/components/StatusTimeline";
 import { stateDetail, stateWord } from "../apps/appDraft";
 import { checkHref, everyText as everyWords, intervalOf, methodLabel, upRule } from "./checksView";
@@ -14,6 +17,7 @@ export default function ChecksTable({
   apps,
   statuses,
   loaded,
+  pushes = {},
   checksOn,
   siteInterval,
 }: {
@@ -21,9 +25,12 @@ export default function ChecksTable({
   statuses: Map<string, AppStatus>;
   // Whether the statuses have come (#1074).
   loaded: boolean;
+  // When each push check was last pinged and is next due (#1192).
+  pushes?: Record<string, PushReading>;
   checksOn: boolean;
   siteInterval: number;
 }) {
+  const now = useNow(15_000);
   const checked = apps.filter((a) => a.monitor);
   const down = checked.filter((a) => {
     const s = statuses.get(a.id);
@@ -140,6 +147,8 @@ export default function ChecksTable({
                         {stateDetail(status) && (
                           <span className="text-xs text-ink-50 [overflow-wrap:anywhere] @[46rem]:pl-[1.125rem]">{stateDetail(status)}</span>
                         )}
+                        {/* Under why it's down, as its editor has it. */}
+                        {pushes[app.id] && <PushTimes reading={pushes[app.id]} now={now} className="flex-col @[46rem]:pl-[1.125rem]" />}
                       </span>
                     )}
                   </td>

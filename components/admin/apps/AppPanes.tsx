@@ -16,6 +16,9 @@ import { Hint, SelectField, TextField, ToggleRow, controlClasses, fieldLabelClas
 import IconField from "../IconField";
 import { CopyUrlField, useOrigin } from "../CopyUrlField";
 import { AddressField, GroupField } from "../editor/fields";
+import { useNow } from "@/components/useNow";
+import { PushTimes } from "./PushTimes";
+import { usePushReadings } from "./usePushReadings";
 import { expectForMode, isHttps, stateDetail, stateWord, watchesCert, type AppDraft } from "./appDraft";
 
 // The sections of an app's in-place editor (#585). Each edits the draft it
@@ -170,6 +173,8 @@ function pingNextStep(reason: string | undefined): string | null {
 // last 30 days as the status page draws them.
 function Uptime({ id, status, loaded, checkType }: { id: string; status: AppStatus | undefined; loaded: boolean; checkType: CheckType }) {
   const { timezone, zoneTag } = useLocalePrefs();
+  const ping = usePushReadings(checkType === "push")[id];
+  const now = useNow(15_000);
   const [history, setHistory] = useState<{ points: BarPoint[]; uptime: number | null; since: number | null } | null>(null);
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -206,6 +211,7 @@ function Uptime({ id, status, loaded, checkType }: { id: string; status: AppStat
           {history?.uptime != null ? `${history.uptime.toFixed(history.uptime === 100 ? 0 : 2)}% up over 30 days` : "Last 30 days"}
         </span>
       </div>
+      {ping && <PushTimes reading={ping} now={now} className="flex-wrap gap-x-4" />}
       {/* A name CtrlCenter's server can't resolve, though a browser may
           (#666). A DNS check's own failure is about the server it tests. */}
       {status && !status.up && status.reason && DNS_REASONS.has(status.reason) && checkType !== "dns" && (

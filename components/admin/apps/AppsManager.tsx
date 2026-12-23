@@ -80,7 +80,7 @@ export default function AppsManager({
   const confirm = useConfirm();
 
   // Each app's live state, for its row and its editor.
-  const { statuses, loaded: statusesLoaded, recheck } = useLiveAppStatuses(statusChecksEnabled);
+  const { statuses, loaded: statusesLoaded, recheck } = useLiveAppStatuses(statusChecksEnabled, apps.some((a) => a.monitor && a.checkType === "push"));
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
   // The app last opened or added stays in the list whatever the filter says

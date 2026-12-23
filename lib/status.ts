@@ -640,6 +640,29 @@ export function sinceWhen(from: number, now: number, zone: string, { short = fal
   return formatInZone(new Date(from), timeZone, { month: "short", day: "numeric" }).replace(/\s/g, "\u00a0");
 }
 
+// When something's due, the other way: the time today, the day and the time
+// in the week ahead, else the date and the time.
+function dueWhen(at: number, now: number, zone: string, format: TimeFormat): string {
+  const timeZone = isValidTimeZone(zone) ? zone : "UTC";
+  const time = formatInZone(new Date(at), timeZone, timeOpts(format)).replace(/\s/g, "\u00a0");
+  const days = daysBetween(now, at, timeZone);
+  if (days === 0) return time;
+  const day = days > 0 && days < 7 ? formatInZone(new Date(at), timeZone, { weekday: "long" }) : formatInZone(new Date(at), timeZone, { month: "short", day: "numeric" }).replace(/\s/g, "\u00a0");
+  return `${day}, ${time}`;
+}
+
+// A push check's last ping and the next, for an admin (#1192): "Last ping
+// 2:00 AM" and "Next due Thursday, 2:00 AM", or once it's overdue, "Was due".
+export function pushWords(
+  { last, due }: { last: number; due: number },
+  now: number,
+  zone: string,
+  format: TimeFormat = "12h"
+): { last: string; next: string; late: boolean } {
+  const late = due < now;
+  return { last: `Last ping ${dueWhen(last, now, zone, format)}`, next: `${late ? "Was due" : "Next due"} ${dueWhen(due, now, zone, format)}`, late };
+}
+
 // The wall's line under the ring's words (#819): "since 6:17 AM", "since
 // Wed 11:59 PM".
 export function downSinceWords(from: number, now: number, timeZone: string, format: TimeFormat = "12h"): string {
