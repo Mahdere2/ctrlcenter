@@ -14,6 +14,7 @@ here.
 
 ### Added
 
+- **A site theme can take a palette** (#937): *Palette*, in a theme's Look in Admin → Themes, sets its dark and light colors at once, to change from there.
 - **With the Media page on, its rows go on any board as cards** (#1202): Added lately, This week's episodes and Films coming. A wide card is a row of posters, a narrow one a list. Only those who may open the page see them, a kiosk while that's everyone.
 - **View a board as a visitor** (#1206): the layout editor's Board menu opens it as someone who isn't signed in gets it, read-only. Your favorites there are now marked as your own: others have theirs, or no row at all, and what's below moves.
 - **A card for the sun, the moon and the next holidays** (#1229): sunrise, sunset and the day's length, the moon's phase, and the next three public holidays of the country chosen on General. It needs no calendar, which suits a wall tablet.

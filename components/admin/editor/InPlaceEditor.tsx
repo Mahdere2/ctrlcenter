@@ -267,7 +267,7 @@ export default function InPlaceEditor({
         >
           {current.content}
         </div>
-        {aside && <div className="order-first shrink-0 @[900px]:order-none @[900px]:w-72">{aside}</div>}
+        {aside && <div className="order-first shrink-0 @[900px]:sticky @[900px]:top-4 @[900px]:order-none @[900px]:w-72 @[900px]:self-start">{aside}</div>}
       </div>
 
       {state.asking ? (

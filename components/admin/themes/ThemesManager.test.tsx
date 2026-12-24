@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { configSchema, type ThemeEntryConfig } from "@/lib/schema";
-import { resolveThemeGallery } from "@/lib/theme";
+import { BASE_THEMES, resolveThemeGallery } from "@/lib/theme";
 import { followGallery, galleryPacks } from "@/lib/site-theme";
 import type { IconStyle } from "@/lib/icon-style";
 
@@ -151,6 +151,285 @@ describe("Themes: the gallery (#587)", () => {
     await waitFor(() => expect(lists()).toHaveLength(1), { timeout: 2000 });
     // Light diverges; dark keeps its design.
     expect(lists()[0].find((e) => e.key === mariana.key)).toMatchObject({ designLight: "flat", design: mariana.pack.design });
+  });
+
+  // The try-out of #937: a choice saves at once, and a reload, or a look at
+  // another page, left nothing to go back to.
+  it("has a theme's own colors to go back to after a reload, and a built-in's original ones at least", async () => {
+    const user = userEvent.setup();
+    const palette = (name: string) => BASE_THEMES.find((p) => p.name === name)!;
+    const open = async (theme: string) => {
+      await user.click(screen.getByRole("button", { name: `Edit ${theme}` }));
+      const editor = within(editorOf(`Edit ${theme}`));
+      await user.click(editor.getByRole("button", { name: /^Palette / }));
+      return { editor, tile: (name: string) => within(editor.getByRole("group", { name: "Palette" })).queryByRole("button", { name }) };
+    };
+    const saved = (name: string) => lists().at(-1)?.find((t) => t.name === name);
+    const den: ThemeEntryConfig = { ...mariana.pack, builtin: undefined, key: "t-den", name: "Den", dark: { ...mariana.pack.dark, accentFrom: "#ff0055" } };
+    const first = mount([den]);
+    await user.click((await open("Den")).tile("Navy")!);
+    await waitFor(() => expect(saved("Den")?.dark).toEqual(palette("Navy").dark), { timeout: 2000 });
+    first.unmount();
+
+    // As the server has it now, and Outrun as another browser recolored it.
+    const outrun = shipped.find((r) => r.pack.name === "Outrun")!.pack;
+    mount([{ ...den, dark: palette("Navy").dark, light: palette("Navy").light }, { builtin: "Outrun", key: "Outrun", dark: palette("Fjord").dark, light: palette("Fjord").light }]);
+    const again = await open("Den");
+    expect(again.tile("Original colors")).toBeNull();
+    await user.click(again.tile("Its own colors")!);
+    await waitFor(() => expect(saved("Den")).toMatchObject({ dark: den.dark, light: den.light }), { timeout: 2000 });
+    // Escape closes the tiles, and the editor only once they're closed.
+    await user.keyboard("{Escape}");
+    expect(again.editor.queryByRole("group", { name: "Palette" })).toBeNull();
+    expect(document.activeElement).toBe(again.editor.getByRole("button", { name: /^Palette / }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Edit Den" })).toBeNull();
+
+    const other = await open("Outrun");
+    expect(other.tile("Its own colors")).toBeNull();
+    await user.click(other.tile("Original colors")!);
+    await waitFor(() => expect(resolveThemeGallery(lists().at(-1)!).find((r) => r.pack.name === "Outrun")!.pack).toMatchObject({ dark: outrun.dark, light: outrun.light }), { timeout: 2000 });
+  }, 20_000);
+
+  // The review of #937: what was kept outlived a reset and a theme never
+  // added, and wasn't there at all where the browser refused to store it.
+  it("keeps a theme's own colors where the browser won't, and forgets them with a reset or a theme left unadded", async () => {
+    const user = userEvent.setup();
+    const palettes = async (region: string) => {
+      const editor = within(editorOf(region));
+      await user.click(editor.getByRole("button", { name: /^Palette / }));
+      return (name: string) => within(editor.getByRole("group", { name: "Palette" })).queryByRole("button", { name });
+    };
+    // Pewter, a palette, is what Ledger ships in.
+    mount([{ builtin: "Ledger", key: "Ledger", dark: { ...shipped.find((r) => r.pack.name === "Ledger")!.pack.dark, accentFrom: "#ff0055" } }]);
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await user.click(screen.getByRole("button", { name: "Edit Ledger" }));
+    await user.click((await palettes("Edit Ledger"))("Navy")!);
+    const toggle = within(editorOf("Edit Ledger")).getByRole("button", { name: /^Palette / });
+    await user.click(toggle);
+    const tile = await palettes("Edit Ledger");
+    expect(tile("Its own colors")).not.toBeNull();
+    full.mockRestore();
+    await user.click(within(editorOf("Edit Ledger")).getByRole("button", { name: "Reset to original" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Reset" }));
+    await waitFor(() => expect(tile("Pewter")?.getAttribute("aria-pressed")).toBe("true"));
+    expect(tile("Its own colors")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Close Ledger" }));
+
+    for (const started of [1, 2]) {
+      await user.click(screen.getByRole("button", { name: "New theme" }));
+      expect(localStorage.getItem("ctrlcenter:theme-own-colors")).toBeNull();
+      if (started === 2) break;
+      await user.click((await palettes("New theme"))("Navy")!);
+      expect(localStorage.getItem("ctrlcenter:theme-own-colors")).toContain('"new"');
+      await user.click(within(editorOf("New theme")).getByRole("button", { name: "Cancel" }));
+      const discard = screen.queryByRole("button", { name: /^Discard/ });
+      if (discard) await user.click(discard);
+    }
+  }, 20_000);
+
+  // #937: a palette was only in the theme builder of My account.
+  it("takes a palette's colors for both looks, and says when they're changed", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    let editor = within(editorOf("Edit Outrun"));
+    const outrun = shipped.find((r) => r.pack.name === "Outrun")!.pack;
+    const saved = () => lists().at(-1)?.find((t) => t.name === "Outrun");
+    const field = () => editor.getByRole("button", { name: /^Palette / });
+    const tile = (name: string) => within(editor.getByRole("group", { name: "Palette" })).getByRole("button", { name });
+    expect(field().textContent).toContain("Original colors");
+    expect(field().getAttribute("aria-expanded")).toBe("false");
+    await user.click(field());
+    expect(tile("Original colors").getAttribute("aria-pressed")).toBe("true");
+    // The scene is the theme's own here: a palette doesn't turn it down.
+    expect(editor.queryByText(/scene turned down/)).toBeNull();
+    await user.click(tile("Ink"));
+    const ink = BASE_THEMES.find((p) => p.name === "Ink")!;
+    await waitFor(() => expect(saved()).toMatchObject({ dark: ink.dark, light: ink.light, scene: outrun.scene }), { timeout: 2000 });
+    expect(field().textContent).toContain("Ink");
+    expect(tile("Ink").getAttribute("aria-pressed")).toBe("true");
+    editor.getByText(/Black and white read best over a Paper & texture scene, or none\./);
+    // Those are a group of the Scene list.
+    expect([...editor.getByLabelText<HTMLSelectElement>("Scene").querySelectorAll("optgroup")].map((g) => g.label)).toContain("Paper & texture");
+    await user.click(tile("Navy"));
+    expect(editor.queryByText(/Black and white read best/)).toBeNull();
+    // The ones it came with are still there to go back to, however many are
+    // tried, and once the editor's been closed.
+    await waitFor(() => expect(saved()).toMatchObject({ scene: outrun.scene, dark: BASE_THEMES.find((p) => p.name === "Navy")!.dark }), { timeout: 2000 });
+    await user.click(editor.getAllByRole("button", { name: "Close" })[0]);
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    editor = within(editorOf("Edit Outrun"));
+    expect(field().textContent).toContain("Navy");
+    await user.click(field());
+    await user.click(tile("Original colors"));
+    // As shipped again, and stored as that.
+    await waitFor(() => expect(lists().at(-1)!.find((t) => t.key === "Outrun")).toEqual({ key: "Outrun", builtin: "Outrun" }), { timeout: 2000 });
+    expect(field().textContent).toContain("Original colors");
+    // Changed by hand, a palette's are its own.
+    await user.click(tile("Navy"));
+    fireEvent.change(editor.getByLabelText("Background"), { target: { value: "#123456" } });
+    expect(field().textContent).toContain("Its own colors");
+    await user.click(tile("Ink"));
+    await user.click(tile("Its own colors"));
+    expect(editor.getByLabelText<HTMLInputElement>("Background").value).toBe("#123456");
+    // Beside the original ones, which don't take their place.
+    await user.click(tile("Original colors"));
+    await user.click(tile("Ink"));
+    expect(tile("Original colors").getAttribute("aria-pressed")).toBe("false");
+    await user.click(tile("Its own colors"));
+    expect(editor.getByLabelText<HTMLInputElement>("Background").value).toBe("#123456");
+    // A copy has them too.
+    await user.click(tile("Ink"));
+    await user.click(editor.getByRole("button", { name: "Duplicate" }));
+    await screen.findByText("Added “Outrun copy”");
+    const copy = lists().at(-1)!.find((t) => t.name === "Outrun copy")!.key!;
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:theme-own-colors")!)[copy].dark.background).toBe("#123456");
+  }, 15_000);
+});
+
+// #1265: the Fonts section set the dark look's fonts whichever look the
+// switch named, and a theme had none for light. #824: how the type is set is
+// with them, per look as well.
+describe("Themes: fonts and type settings per look (#1265, #824)", () => {
+  const pick = async (user: ReturnType<typeof userEvent.setup>, editor: HTMLElement, field: RegExp, font: string) => {
+    await user.click(within(editor).getByRole("button", { name: field }));
+    const fonts = within(editor).getByRole("group", { name: /^Fonts: / });
+    await user.click(within(fonts).getByRole("button", { name: font }));
+    await user.click(within(editor).getByRole("button", { name: field, expanded: true }));
+  };
+
+  it("sets the fonts of the look the header switch names, light following dark until it has its own", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
+    const editor = editorOf("Edit Mariana");
+    await user.click(within(editor).getByRole("tab", { name: /^Fonts/ }));
+    // A font it leaves out is the site's, not the visitor's: that's what it's worn in.
+    within(editor).getByRole("button", { name: "Font The site's own" });
+    within(editor).getByRole("button", { name: "Heading font The site's own" });
+    expect(within(editor).getByRole("tab", { name: /^Fonts/ }).textContent).toContain("The site's own");
+    expect(editor.textContent).not.toContain("Visitor's choice");
+    await pick(user, editor, /^Font /, "Inter");
+    await user.click(within(editor).getByRole("button", { name: "light" }));
+    // Light says whose font it has until it's given one.
+    within(editor).getByRole("button", { name: "Font Same as dark (Inter)" });
+    within(editor).getByRole("button", { name: "Heading font Same as dark" });
+    await pick(user, editor, /^Font /, "Lora");
+    await pick(user, editor, /^Heading font /, "Oswald");
+    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === mariana.key)).toMatchObject({ font: "inter", fontLight: "lora", headingFontLight: "oswald" }), {
+      timeout: 3000,
+    });
+    expect(lists().at(-1)!.find((e) => e.key === mariana.key)!.headingFont).toBeUndefined();
+    // Dark's font again in light is light following dark.
+    await pick(user, editor, /^Font /, "Inter");
+    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === mariana.key)?.fontLight).toBeUndefined(), { timeout: 3000 });
+    // The site's default look, which came from this theme, follows light
+    // mode's too.
+    await waitFor(
+      () => {
+        expect(siteLook()).toMatchObject({ headingFontLight: "oswald" });
+        expect(siteLook().fontLight).toBeUndefined();
+      },
+      { timeout: 3000 }
+    );
+  }, 30_000);
+
+  it("sets the text size, the headings and a number font with them, for the look shown", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
+    const editor = editorOf("Edit Mariana");
+    await user.click(within(editor).getByRole("tab", { name: /^Fonts/ }));
+    const press = (group: string, name: string) => user.click(within(within(editor).getByRole("group", { name: group })).getByRole("button", { name }));
+    const entry = () => lists().at(-1)?.find((e) => e.key === mariana.key);
+    const preview = () => document.querySelector<HTMLElement>("[data-testid='pack-preview']")!;
+    // The dark look leaves them to the site until it's given its own, and
+    // says so: the controls aren't there to read Standard beside a preview
+    // in the site's own (the second try-out).
+    const whose = () => within(editor).getByRole("group", { name: "The dark look's number font, text size and headings" });
+    expect(within(whose()).getByRole("button", { name: "The site's own" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(editor).queryByRole("group", { name: "Text size" })).toBeNull();
+    expect(within(editor).queryByRole("button", { name: /^Number font / })).toBeNull();
+    // Its own starts standard, and is kept as that: a theme can ask for
+    // standard type on a site set large.
+    await user.click(within(whose()).getByRole("button", { name: "Its own" }));
+    expect(within(within(editor).getByRole("group", { name: "Text size" })).getByRole("button", { name: "Standard" }).getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(entry()?.typography).toEqual({}), { timeout: 3000 });
+    expect(within(editor).getByRole("tab", { name: /^Fonts/ }).textContent).toContain("Standard text and headings");
+    expect(preview().style.getPropertyValue("--text-size")).toBe("1");
+    // A setting made and unmade leaves it its own, still standard.
+    await press("Heading weight", "Light");
+    await press("Heading weight", "Standard");
+    await waitFor(() => expect(entry()?.typography).toEqual({}), { timeout: 3000 });
+    expect(within(whose()).getByRole("button", { name: "Its own" }).getAttribute("aria-pressed")).toBe("true");
+    // Back to the site's own, the fields go and nothing is kept.
+    await user.click(within(whose()).getByRole("button", { name: "The site's own" }));
+    expect(within(editor).queryByRole("group", { name: "Text size" })).toBeNull();
+    await waitFor(() => expect(entry() && "typography" in entry()!).toBe(false), { timeout: 3000 });
+    await user.click(within(whose()).getByRole("button", { name: "Its own" }));
+    await press("Text size", "Large");
+    await press("Heading weight", "Bold");
+    await pick(user, editor, /^Number font /, "JetBrains Mono");
+    await waitFor(
+      () => expect(lists().at(-1)?.find((e) => e.key === mariana.key)?.typography).toEqual({ textSize: "large", headingWeight: "bold", numberFont: "jetbrains" }),
+      { timeout: 3000 }
+    );
+    expect(lists().at(-1)!.find((e) => e.key === mariana.key)!.typographyLight).toBeUndefined();
+    // The preview is set the way the theme is.
+    expect(preview().style.getPropertyValue("--text-size")).toBe("1.15");
+    expect(preview().getAttribute("data-numbers")).toBe("jetbrains");
+    // The tab's summary names them all, on as many lines as that takes:
+    // three or more were cut short.
+    const summary = within(editor).getByRole("tab", { name: /^Fonts/ }).querySelector("span > span:last-child")!;
+    expect(summary.textContent).toMatch(/JetBrains Mono/);
+    expect(summary.className).not.toMatch(/\btruncate\b/);
+    expect(within(editor).getByRole("tab", { name: /^Fine-tune/ }).querySelector("span > span:last-child")!.className).toMatch(/\btruncate\b/);
+    // The light look has dark's until it's given its own, and says so
+    // (the try-out: it parted from dark's at the first change, unsaid).
+    await user.click(within(editor).getByRole("button", { name: "light" }));
+    const which = () => within(editor).getByRole("group", { name: "The light look's number font, text size and headings" });
+    expect(within(which()).getByRole("button", { name: "Same as dark" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(editor).queryByRole("group", { name: "Text size" })).toBeNull();
+    expect(within(editor).queryByRole("group", { name: "Heading weight" })).toBeNull();
+    // Its own starts from dark's, and what's set there is light's alone.
+    await user.click(within(which()).getByRole("button", { name: "Its own" }));
+    expect(within(within(editor).getByRole("group", { name: "Text size" })).getByRole("button", { name: "Large" }).getAttribute("aria-pressed")).toBe("true");
+    await press("Text size", "Standard");
+    await waitFor(
+      () => expect(lists().at(-1)?.find((e) => e.key === mariana.key)).toMatchObject({ typography: { textSize: "large" }, typographyLight: { headingWeight: "bold", numberFont: "jetbrains" } }),
+      { timeout: 3000 }
+    );
+    // Set as dark's are again, it's still its own: nothing folds it back unasked.
+    await press("Text size", "Large");
+    expect(within(which()).getByRole("button", { name: "Its own" }).getAttribute("aria-pressed")).toBe("true");
+    within(editor).getByRole("group", { name: "Text size" });
+    // Same as dark puts it back, and the light look's fields go.
+    await user.click(within(which()).getByRole("button", { name: "Same as dark" }));
+    expect(within(editor).queryByRole("group", { name: "Text size" })).toBeNull();
+    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === mariana.key)?.typographyLight).toBeUndefined(), { timeout: 3000 });
+    await waitFor(() => expect(siteLook().typography).toEqual({ textSize: "large", headingWeight: "bold", numberFont: "jetbrains" }), { timeout: 3000 });
+  }, 30_000);
+});
+
+describe("Themes: a theme's density (#1297)", () => {
+  it("is the site's own until it's set, and can be left to the site again", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    const editor = editorOf("Edit Outrun");
+    await user.click(within(editor).getByRole("tab", { name: /^Fine-tune/ }));
+    const choice = within(editor).getByRole<HTMLSelectElement>("combobox", { name: /^Density/ });
+    expect(choice.selectedOptions[0].textContent).toBe("The site's own");
+    await user.selectOptions(choice, "Compact");
+    within(editor).getByRole("tab", { name: /^Fine-tune\s*Compact/ });
+    // The preview is drawn at it.
+    expect(within(editor).getByTestId("pack-preview").style.getPropertyValue("--spacing")).toBe("0.2125rem");
+    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === "Outrun")?.density).toBe("compact"), { timeout: 4000 });
+    await user.selectOptions(choice, "The site's own");
+    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === "Outrun")?.density).toBeUndefined(), { timeout: 4000 });
   });
 });
 

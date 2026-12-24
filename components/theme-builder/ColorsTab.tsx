@@ -2,51 +2,11 @@
 
 import { useState } from "react";
 import { ChipGroup } from "../ChipGroup";
-import { DEFAULT_SEMANTIC, PALETTE_ROWS, SAFE_SEMANTIC, SEMANTIC_FIELDS, semanticEqual } from "@/lib/theme";
-import type { ModeColors } from "@/lib/theme";
-import { HEADING_FACE } from "@/lib/fonts";
+import { DEFAULT_SEMANTIC, SAFE_SEMANTIC, SEMANTIC_FIELDS, semanticEqual } from "@/lib/theme";
 import { buttonClasses } from "@/lib/buttons";
 import { BASE_FIELDS } from "./constants";
-import { OptionCard, OptionGrid } from "./OptionCard";
+import { PaletteTiles } from "./PaletteTiles";
 import type { ThemeDraft } from "./useThemeDraft";
-
-// Palettes recolor BOTH modes at once, so their swatch shows both halves —
-// dark surface left, light surface right, each with its ink — over an accent
-// strip that blends from the dark half's accent pair into the light half's.
-function PaletteSwatch({ look }: { look: ModeColors }) {
-  return (
-    <span
-      className="relative block h-10 w-full overflow-hidden rounded-md ring-1 ring-fg/10"
-      aria-hidden
-    >
-      {(
-        [
-          ["dark", "left-0"],
-          ["light", "right-0"],
-        ] as const
-      ).map(([m, side]) => (
-        <span
-          key={m}
-          className={`absolute inset-y-0 ${side} w-1/2`}
-          style={{ background: look[m].background }}
-        >
-          <span
-            className="absolute top-1.5 left-1/2 -translate-x-1/2 text-[10px] leading-none font-semibold"
-            style={{ color: look[m].foreground }}
-          >
-            A
-          </span>
-        </span>
-      ))}
-      <span
-        className="absolute inset-x-0 bottom-0 h-2.5"
-        style={{
-          backgroundImage: `linear-gradient(to right, ${look.dark.accentFrom}, ${look.dark.accentTo} 48%, ${look.light.accentFrom} 52%, ${look.light.accentTo})`,
-        }}
-      />
-    </span>
-  );
-}
 
 export default function ColorsTab({ d }: { d: ThemeDraft }) {
   const {
@@ -96,31 +56,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
         {/* A named group, so a screen reader hears "Palettes" before the
             tiles (#350), with a named group inside it for each kind (#835).
             One Tab stop for the lot: the arrows go across the groups. */}
-        <OptionGrid labelledBy="tb-colors-palettes" className="space-y-4">
-          {PALETTE_ROWS.map((row) => (
-            <div key={row.id} role="group" aria-labelledby={`tb-palettes-${row.id}`} className="space-y-1.5">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <span id={`tb-palettes-${row.id}`} className="text-sm font-semibold text-ink-70" style={HEADING_FACE}>
-                  {row.name}
-                </span>
-                <span className="text-[10px] text-ink-40">{row.description}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-7">
-                {row.palettes.map((t) => (
-                  <OptionCard
-                    key={t.name}
-                    onClick={() => applyPalette(t)}
-                    selected={paletteActive(t)}
-                    name={t.name}
-                    title={t.name}
-                  >
-                    <PaletteSwatch look={asWorn(t)} />
-                  </OptionCard>
-                ))}
-              </div>
-            </div>
-          ))}
-        </OptionGrid>
+        <PaletteTiles id="tb" labelledBy="tb-colors-palettes" selected={paletteActive} onPick={applyPalette} look={asWorn} />
       </div>
 
       <div className="space-y-3 border-t border-fg/10 pt-4">

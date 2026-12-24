@@ -6,6 +6,7 @@ import {
   DENSITIES,
   DESIGN_ROWS,
   SCENES,
+  THEME_PACKS,
   DEFAULT_THEME_NAME,
   newThemeEntryKey,
   packByRef,
@@ -32,7 +33,10 @@ import { PackPreview } from "@/components/theme-builder/PackPreview";
 import { siteThemePack } from "@/lib/site-theme";
 import type { SaveOptions } from "../useAutosave";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
+import { SCENE_ROWS, isSheet } from "@/components/theme-builder/sceneFamilies";
 import { useAdmin } from "../AdminContext";
+import { PaletteField, paletteWith } from "./PaletteField";
+import { copyOwnColors, dropOwnColors } from "./ownColors";
 import { useConfirm } from "../Confirm";
 import { useToast } from "../Toast";
 import { Hint, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
@@ -75,6 +79,9 @@ const COLOR_FIELDS: { key: keyof ColorSet; label: string }[] = [
   { key: "accentTo", label: "Accent end" },
 ];
 
+// The scenes with no glow to dull black and white.
+const PLAIN = new Set(SCENES.filter((s) => s.id === "none" || isSheet(s.id)).map((s) => s.id));
+
 const badge = "shrink-0 rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase";
 
 export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit?: string; initialAdd?: string }) {
@@ -105,7 +112,11 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     // ?add= (#735): a new theme's editor opens.
     initialAdd: initialAdd ? {} : undefined,
     draftOf: (target) => {
-      if (target.kind === "new") return newThemeDraft(gallery);
+      if (target.kind === "new") {
+        // What the last one had isn't this one's.
+        dropOwnColors("new");
+        return newThemeDraft(gallery);
+      }
       const r = gallery.find((x) => x.key === target.id);
       return r ? draftOfTheme(r) : null;
     },
@@ -115,6 +126,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     add: async (d) => {
       const key = newThemeEntryKey();
       await commit((list) => withNewTheme(list, key, d));
+      copyOwnColors("new", key);
       toast("Theme added");
       return { id: key };
     },
@@ -134,6 +146,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       return made.list;
     }).then(
       () => {
+        copyOwnColors(r.key, copy.key);
         toast(`Added “${copy.name}”`);
       },
       (e) => failed(e, "Couldn't duplicate it")
@@ -158,6 +171,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       failed(e, "Couldn't reset it");
       return;
     }
+    dropOwnColors(r.key);
     if (shipped && openKey === r.key) editor.adopt(draftOfTheme(shipped));
     toast(`Reset “${r.pack.name}”`);
   }
@@ -187,6 +201,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       failed(e, "Couldn't delete it");
       return;
     }
+    dropOwnColors(r.key);
     editor.dropIfOpen(r.key);
     toast(`Deleted “${r.pack.name}”`);
   }
@@ -210,6 +225,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     const dark = mode === "dark";
     const cs = pack[mode];
     const field = (patch: Partial<ThemePack>) => set({ ...draft, pack: { ...pack, ...patch } });
+    const palette = paletteWith(pack);
     const siteDefault = !isNew && isDefault(pack);
     const summaries = themeSummaries(draft, mode, siteDefault ? "Site default" : !isNew && isLight(pack) ? "Light mode look" : null, fontName);
     const wallpaper = (dark ? pack.wallpaper : pack.wallpaperLight) ?? null;
@@ -326,18 +342,38 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                       field(dark ? { scene } : { sceneLight: scene === pack.scene ? undefined : scene });
                     }}
                   >
-                    {SCENES.map((s) => (
+                    {SCENES.filter((s) => s.id === "none").map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
                       </option>
                     ))}
+                    {SCENE_ROWS.map((row) => (
+                      <optgroup key={row.id} label={row.name}>
+                        {row.scenes.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </SelectField>
                 </div>
+                {/* The builder's palettes (#937): a site theme's colors
+                    could only be picked one by one, or made in your own
+                    look and added from there. */}
+                <PaletteField
+                  key={idBase}
+                  theme={openKey ?? "new"}
+                  colors={pack}
+                  shipped={r?.builtin === undefined ? undefined : THEME_PACKS.find((p) => p.name === r.builtin)}
+                  onPick={(colors) => field(colors)}
+                  note={palette?.intensity !== undefined && !PLAIN.has(packScene(pack, dark)) ? "Black and white read best over a Paper & texture scene, or none." : undefined}
+                />
                 <div role="group" aria-labelledby={`${idBase}-colors`} className="flex flex-col gap-2">
                   <span id={`${idBase}-colors`} className={fieldLabelClasses}>
                     Colors of the {mode} look
                   </span>
-                  <div className="grid grid-cols-2 gap-2 @[520px]:grid-cols-4">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
                     {COLOR_FIELDS.map((f) => (
                       <label key={f.key} className="flex items-center gap-2 text-xs">
                         <input
@@ -487,6 +523,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
             id: "gallery",
             label: "Gallery",
             summary: summaries.gallery,
+            summaryWraps: true,
             content: (
               <>
                 <ToggleRow
