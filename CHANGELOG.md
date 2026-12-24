@@ -125,6 +125,7 @@ here.
 - **A lighter integration's card keeps its figures beside a problem** (#1159): Prometheus's targets and Healthchecks' paused checks were pushed off by it, and "1 server is down" had "Servers down 1" under it.
 - **The Integrations page puts what can't wait first** (#1136, #1138): a failing drive or a critical alert comes before a service out of reach, alerts name their server when there are two, and DNS queries say they're the last 24 hours, Pi-hole's included.
 - **A wall screen shows an integration's problem in red** (#1138): "5 problems" stood in gray under "5 guests running", and UniFi's devices down weren't said.
+- **Open on a second Pi-hole no longer goes to the first** (#1136): an app at another integration's address, or named only for the kind where there are two, isn't taken for its own.
 
 ## [3.8.0] - 2026-12-20
 

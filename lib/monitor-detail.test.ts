@@ -95,6 +95,28 @@ describe("a lite integration", () => {
     const two = [...byName, { name: "pihole", url: "https://dns2.home.lan" }];
     expect(liteIntegrationTarget("dns", [{ ...pihole, url: "http://pihole:80" }], two)).toBe("http://pihole");
   });
+  // #1136: a second one's Open went to the app that was the first's.
+  it("leaves an app that's another integration's to it, whatever it's named", () => {
+    const second = integrationSchema.parse({ id: "dns2", type: "pihole", name: "Pi-hole 2", url: "http://10.0.0.6:8080", apiKey: "k" });
+    const unnamed = { ...second, name: "Pi-hole" };
+    const app = [{ name: "Pi-hole", url: "http://pi.hole/admin/" }];
+    expect(liteIntegrationTarget("dns", [pihole, second], app)).toBe("http://pi.hole/admin/");
+    expect(liteIntegrationTarget("dns2", [pihole, second], app)).toBe("http://10.0.0.6:8080");
+    expect(liteIntegrationTarget("dns2", [pihole, unnamed], app)).toBe("http://10.0.0.6:8080");
+    // Its kind's name says nothing where there are two of the kind.
+    const proxied = [{ name: "Pi-hole", url: "https://dns.home.lan/admin" }];
+    expect(liteIntegrationTarget("dns2", [pihole, second], proxied)).toBe("http://10.0.0.6:8080");
+    expect(liteIntegrationTarget("dns2", [pihole, second], [{ name: "Pi-hole 2", url: "https://dns2.home.lan" }])).toBe("https://dns2.home.lan");
+  });
+
+  it("tells services that share a host by their paths", () => {
+    const at = (id: string, type: string, url: string) => integrationSchema.parse({ id, type, url });
+    const subs = [at("bazarr", "bazarr", "http://bazarr:6767"), at("sonarr", "sonarr", "https://home.lan/sonarr"), at("lidarr", "lidarr", "https://home.lan/lidarr/")];
+    const apps = ["Bazarr", "Sonarr", "Lidarr"].map((name) => ({ name, url: `https://home.lan/${name.toLowerCase()}` }));
+    // Another's host, but not its place.
+    expect(liteIntegrationTarget("bazarr", subs, apps)).toBe("https://home.lan/bazarr");
+    expect(liteIntegrationTarget("lidarr", subs, apps)).toBe("https://home.lan/lidarr");
+  });
   // #818's try-out: Traefik's dashboard is a 404 without its slash.
   it("keeps the slash a page's address ends in", () => {
     const traefik = integrationSchema.parse({ id: "edge", type: "traefik", url: "http://traefik:8080/" });

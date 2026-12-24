@@ -65,7 +65,12 @@ export function liteIntegrationTarget(
   const integration = integrations.find((i) => i.id === id);
   if (!integration || !SERVICE_META[integration.type].lite) return undefined;
   const url = resolveIntegration(integration).url;
-  const app = appFor(url, [integration.name, SERVICE_META[integration.type].label], apps);
+  // Its kind's name is its own only while it's the one of its kind, and an
+  // app at another integration's address is that one's (#1136: a second
+  // Pi-hole's Open went to the first).
+  const others = integrations.filter((i) => i.id !== id);
+  const names = [integration.name, ...(others.some((i) => i.type === integration.type) ? [] : [SERVICE_META[integration.type].label])];
+  const app = appFor(url, names, apps, others.map((i) => resolveIntegration(i).url));
   // One with no page of its own (a node exporter) isn't sent to its metrics.
   const own = SERVICE_META[integration.type].noWebUi ? null : openUrlOf(url);
   return (app && openUrlOf(app.url)) ?? own ?? `${INTEGRATIONS_PATH}?edit=${encodeURIComponent(id)}`;
@@ -80,15 +85,28 @@ const hostOf = (url: string): string | null => {
     return null;
   }
 };
+// Whether two addresses are one place: the host and port, and where services
+// share those behind a proxy, a path in both (home.lan/sonarr isn't
+// home.lan/bazarr's).
+const samePlace = (a: string, b: string): boolean => {
+  const host = hostOf(a);
+  if (host === null || host !== hostOf(b)) return false;
+  const [x, y] = [a, b].map((url) => `${new URL(url.trim()).pathname.replace(/\/+$/, "")}/`);
+  return x.startsWith(y) || y.startsWith(x);
+};
 const nameKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-// The one app at the integration's host and port, or else the one named
-// as it is.
-function appFor<A extends { name: string; url: string }>(url: string, names: string[], apps: A[]): A | undefined {
+// The one app at the integration's address, or at its host and port, or else
+// the one named as it is, of those not at another's.
+function appFor<A extends { name: string; url: string }>(url: string, names: string[], apps: A[], others: string[]): A | undefined {
   const host = hostOf(url);
   const one = (list: A[]) => (list.length === 1 ? list[0] : undefined);
   const keys = names.map(nameKey).filter(Boolean);
-  return (host ? one(apps.filter((a) => hostOf(a.url) === host)) : undefined) ?? one(apps.filter((a) => keys.includes(nameKey(a.name))));
+  return (
+    one(apps.filter((a) => samePlace(a.url, url))) ??
+    (host ? one(apps.filter((a) => hostOf(a.url) === host)) : undefined) ??
+    one(apps.filter((a) => keys.includes(nameKey(a.name)) && !others.some((o) => samePlace(a.url, o))))
+  );
 }
 
 function openUrlOf(url: string): string | null {
