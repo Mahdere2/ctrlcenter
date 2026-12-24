@@ -4,6 +4,7 @@ import * as YAML from "js-yaml";
 import { NextRequest } from "next/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TEST_ORIGIN, adminSession, memberSession, params, request, useScratchConfig } from "@/lib/testing/routes";
+import { FILE_POLICY } from "@/lib/csp";
 import { MAX_FONT_BYTES } from "@/lib/upload-limits";
 
 // Uploading a font (#825), through the real handlers: who may, what's taken,
@@ -81,7 +82,7 @@ describe("/api/fonts", () => {
     expect(Object.fromEntries(res.headers)).toMatchObject({
       "content-type": "font/woff2",
       "x-content-type-options": "nosniff",
-      "content-security-policy": "default-src 'none'",
+      "content-security-policy": FILE_POLICY,
       "cache-control": "public, max-age=31536000, immutable",
     });
   });

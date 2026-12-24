@@ -131,6 +131,7 @@ const UNIT_SECONDS = {
   sections: 40,
   fonts: 12,
   backup: 6,
+  files: 4,
 };
 
 if (!fs.existsSync(path.join(STANDALONE, "server.js"))) {
@@ -311,6 +312,7 @@ function chromiumUnits(run) {
     ["sections", () => sectionsPhase(run)],
     ["fonts", () => fontsPhase(run)],
     ["backup", () => backupPhase()],
+    ["files", () => filesPhase()],
     ["setup-upgrade", async () => {
       await setupPhase(run);
       await upgradePhase(run);
@@ -5120,6 +5122,37 @@ async function backupPhase() {
     failures.push(`backup: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
     for (const { name } of wallpapers) await admin.request.delete(`${base}/api/icons?name=${name}`, { headers: { Origin: base } }).catch(() => {});
+    await admin.close();
+  }
+}
+
+// The policy a file is sent with (#1339), which only the built server can
+// say: a route's own was replaced by the page's on its way out. And an
+// uploaded SVG opened at its own address, where it's a document: it's drawn
+// in its own styles, and its script doesn't run.
+async function filesPhase() {
+  const admin = await browser.newContext();
+  await signIn(admin);
+  let name = null;
+  try {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><style>rect{fill:rgb(1,2,3)}</style><rect width="9" height="9"/><script>document.documentElement.dataset.ran = "yes"</script></svg>`;
+    const saved = await admin.request.post(`${base}/api/icons`, { headers: { Origin: base }, multipart: { file: { name: "smoke.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) } } });
+    if (!saved.ok()) throw new Error(`uploading an icon failed: HTTP ${saved.status()}`);
+    ({ name } = await saved.json());
+    // The last three are for things this home hasn't got: a 404 is held to it too.
+    for (const at of [`/api/icons/${name}`, "/api/icons/cdn/plex", "/api/status/badge/none.svg", "/api/media/poster/none", "/api/fonts/uploadffffffff"]) {
+      const policies = (await fetch(`${base}${at}`)).headers.get("content-security-policy") ?? "";
+      if (!policies.startsWith("default-src 'none'; ") || policies.includes("default-src 'self'")) failures.push(`${at} is sent with the policy ${JSON.stringify(policies.slice(0, 60))}, not a file's own`);
+    }
+    const page = await admin.newPage();
+    await page.goto(`${base}/api/icons/${name}`);
+    const drawn = await page.evaluate(() => ({ fill: getComputedStyle(document.querySelector("rect")).fill, ran: document.documentElement.dataset.ran ?? null }));
+    if (drawn.fill !== "rgb(1, 2, 3)" || drawn.ran) failures.push(`an uploaded SVG at its own address: ${JSON.stringify(drawn)}`);
+    console.log("ok    a file at its own address is held to its own policy, and an uploaded SVG's script doesn't run");
+  } catch (e) {
+    failures.push(`files: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  } finally {
+    if (name) await admin.request.delete(`${base}/api/icons?name=${name}`, { headers: { Origin: base } }).catch(() => {});
     await admin.close();
   }
 }

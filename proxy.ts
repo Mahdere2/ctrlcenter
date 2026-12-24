@@ -6,7 +6,7 @@ import { noteUnreadable } from "@/lib/unreadable-config";
 import { allowedBeforeTwoFactor, TWO_FACTOR_SETUP_PAGE } from "@/lib/two-factor-gate";
 import { SIGNED_OUT_COOKIE, forwardIdentity, shouldSignInFromHeaders } from "@/lib/forward-auth";
 import { bearerOf, tokenAllowed } from "@/lib/token-routes";
-import { contentSecurityPolicy } from "@/lib/csp";
+import { contentSecurityPolicy, filePolicy } from "@/lib/csp";
 
 // Run on every routed request (HTML + API), excluding Next internals and the
 // static files in public/, so the per-request CSP nonce is applied
@@ -74,6 +74,9 @@ function needsAuth(pathname: string): boolean {
 export async function proxy(request: NextRequest) {
   const nonce = crypto.randomUUID();
   const csp = contentSecurityPolicy(nonce, process.env.NODE_ENV !== "production");
+  // A file that isn't a page has a stricter one (#1339), which has to be said
+  // here: this header takes the place of the route's.
+  const sent = filePolicy(request.nextUrl.pathname) ?? csp;
 
   // Pass the nonce down to the app (and let Next nonce its own scripts via the
   // CSP request header), and set the CSP on every response we return.
@@ -89,7 +92,7 @@ export async function proxy(request: NextRequest) {
   // where the header would be ignored at best.
   const hsts = process.env.HSTS === "1" && isHttps(request);
   const withCsp = (res: NextResponse) => {
-    res.headers.set("content-security-policy", csp);
+    res.headers.set("content-security-policy", sent);
     if (hsts) res.headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
     return res;
   };

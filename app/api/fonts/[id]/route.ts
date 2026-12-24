@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/api-auth";
 import { FontRefusedError, NotFoundError, removeFont, renameFont } from "@/lib/config";
+import { FILE_POLICY } from "@/lib/csp";
 import { isUploadedFontId } from "@/lib/fonts";
 import { fontNameSchema } from "@/lib/schema";
 import { deleteFontFile, readFontFile } from "@/lib/uploads";
@@ -10,9 +11,8 @@ type Params = { params: Promise<{ id: string }> };
 const notFound = () => NextResponse.json({ error: "Not found" }, { status: 404 });
 
 // Public: a font the admin uploaded (#825), for the pages set in it, a
-// signed-out visitor's among them. Its type is said and not guessed at. The
-// policy is for the file opened by itself; the site's own goes out in its
-// place for now (#1339).
+// signed-out visitor's among them. Its type is said and not guessed at, and
+// opened by itself it can load and run nothing.
 export async function GET(_request: NextRequest, { params }: Params) {
   const { id } = await params;
   const file = await readFontFile(id);
@@ -23,7 +23,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
       // An id is one file's for good, so the browser asks once.
       "Cache-Control": "public, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'",
+      "Content-Security-Policy": FILE_POLICY,
     },
   });
 }
