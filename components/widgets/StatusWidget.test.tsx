@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { ANSWER_MS, StatusProvider } from "../StatusProvider";
 import StatusWidget from "./StatusWidget";
 import type { AppStatus, StatusUptime } from "@/lib/status";
+import type { BoardStatusStyle } from "@/lib/status-style";
 
 // A board's status card (#1227).
 const HOUR = 3_600_000;
@@ -21,7 +22,7 @@ function show(
   results: (AppStatus & { id: string })[],
   uptime: StatusUptime["apps"],
   props: Partial<Parameters<typeof StatusWidget>[0]> = {},
-  { incident }: { incident?: string } = {}
+  { incident, style }: { incident?: string; style?: BoardStatusStyle } = {}
 ) {
   const asked: string[] = [];
   vi.stubGlobal(
@@ -35,7 +36,7 @@ function show(
   );
   const incidents = incident ? [{ id: "i", title: incident, body: "", kind: "incident" as const, startsAt: "", endsAt: "", apps: [] }] : [];
   render(
-    <StatusProvider incidents={incidents}>
+    <StatusProvider incidents={incidents} style={style}>
       <StatusWidget apps={results.map(({ id }) => ({ id, name: id }))} title="" view="list" range="d1" {...props} />
     </StatusProvider>
   );
@@ -56,13 +57,55 @@ describe("a status card's list", () => {
     expect(lines).toEqual([
       "WikiDown for 2h 5muptime 71.2%",
       "BackupsUnder maintenanceuptime 98.0%",
-      "NASNeeds a lookuptime 100.0%23 ms",
+      "NASneeds a look, Certificate expires in 5 daysuptime 100.0%23 ms",
       "Plexupuptime 99.9%23 ms",
       "Pushup—no uptime yet",
     ]);
     expect(within(rows()[0]).getByRole("link").getAttribute("href")).toBe("/status/Wiki");
     expect(screen.getByRole("heading", { name: "Status" })).toBeTruthy();
     expect(screen.getByText("Uptime over 24 hours, last response time")).toBeTruthy();
+  });
+
+  // #833: the boards' style, as far as a row can wear it.
+  it("has a pill or a bar where the boards do, and its dots with the rest", async () => {
+    const results = [
+      up("Plex"),
+      up("NAS", { warning: "Certificate expires in 5 days" }),
+      down("Wiki", { downSince: NOW - 2 * HOUR - 5 * 60_000 }),
+      down("Files"),
+      down("Backups", { maintenance: true }),
+      up("Later", { pending: true, up: false }),
+    ];
+    const seen = (row: HTMLElement) => {
+      const copy = row.cloneNode(true) as HTMLElement;
+      for (const hidden of copy.querySelectorAll(".sr-only")) hidden.remove();
+      return words(copy).replace("—", "");
+    };
+    show(results, [], {}, { style: "pill" });
+    await screen.findByText("Down for 2h 5m");
+    // The word once: under it is what more there is to say.
+    expect(rows().map(seen)).toEqual([
+      "WikiDownDown for 2h 5m",
+      "FilesDown",
+      "BackupsMaintenance",
+      "NASNeeds a lookCertificate expires in 5 days23 ms",
+      "PlexUp23 ms",
+      "LaterWaiting for its first check",
+    ]);
+    // And all of it in words to a screen reader, to which a pill is nothing.
+    expect(within(rows()[1]).getByText("Down", { selector: ".sr-only" })).toBeTruthy();
+    expect(within(rows()[2]).getByText("Under maintenance", { selector: ".sr-only" })).toBeTruthy();
+    cleanup();
+
+    show(results, [], {}, { style: "bar" });
+    await screen.findByText("Down for 2h 5m");
+    expect(rows().map((r) => /state-is-(\w+)/.exec(within(r).getByRole("link").className)?.[1])).toEqual(["down", "down", "maintenance", "warning", "up", undefined]);
+    cleanup();
+
+    show(results, [], {}, { style: "border" });
+    await screen.findByText("Down for 2h 5m");
+    expect(document.querySelectorAll("[class*='state-is-']")).toHaveLength(0);
+    expect(rows()[0].querySelector(".rounded-full.bg-status-down")).toBeTruthy();
   });
 
   it("holds twelve, with what's down among them however far down the site's list, and says how many more", async () => {

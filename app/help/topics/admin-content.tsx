@@ -1100,7 +1100,9 @@ export function Themes() {
           goes for the icons of apps, bookmarks and integrations on the
           boards, in search, on the Status page and heading an
           integration&apos;s own page; the admin&apos;s lists show them as
-          they come. Site look&apos;s <em>Day and
+          they come. Its <em>App status</em> card is{" "}
+          <A href="/help/checks#how-status-shows">how it shows that an app is up or
+          down</A>. Site look&apos;s <em>Day and
           night</em> card switches the site between two gallery themes
           by time of day: at sunrise and sunset, worked out for the weather
           location with no network, or at fixed times in the site&apos;s

@@ -1386,7 +1386,7 @@ export default function IntegrationsManager({
                   data-steps-aside
                   className={`glass-card flex flex-col [--surface-lift:0px] ${
                     isOpen ? "border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)]" : ""
-                  } ${dim ? "[--surface-bg:transparent] [--surface-border-style:dashed] [--surface-shadow:none]" : ""} ${
+                  } ${dim ? "[--surface-bg:transparent] [--surface-border-style:dashed] [--surface-shadow:0_0_transparent]" : ""} ${
                     drag?.id === i.id ? "opacity-40" : ""
                   }`}
                 >

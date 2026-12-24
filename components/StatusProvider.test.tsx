@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { ANSWER_MS, StatusDot, StatusProvider, StatusSummary, useStatusHealth } from "./StatusProvider";
+import { ANSWER_MS, StatusProvider, StatusSummary, TileMark, useAppMark, useStatusHealth } from "./StatusProvider";
+
+function StatusDot({ id }: { id: string }) {
+  const mark = useAppMark(id);
+  return mark && <TileMark mark={mark} />;
+}
+
+function Said({ id }: { id: string }) {
+  const mark = useAppMark(id);
+  return mark && <p>{`${mark.label} | ${mark.title}`}</p>;
+}
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,6 +46,38 @@ describe("an app tile's status dot", () => {
     expect(screen.getByRole("img", { name: "Working, Certificate expires in 5 days" })).toBeTruthy();
     expect(screen.queryByRole("img", { name: /Online|Offline/ })).toBeNull();
   });
+});
+
+// The try-out of #833: a tile said "Down" where its tooltip and its label said
+// "Unreachable", and "Needs a look" where they said "Working".
+it("any style but the dot says one word for a state, to see, to hear and to point at", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        checkedAt: Date.now(),
+        results: [
+          { id: "plex", up: true, status: 200, ms: 20 },
+          { id: "wiki", up: false, status: null, ms: 3, reason: "Connection refused" },
+          { id: "nas", up: false, status: 500, ms: 3 },
+          { id: "db", up: true, status: 200, ms: 9, warning: "Certificate expires in 5 days" },
+          { id: "job", up: false, status: null, ms: 0, maintenance: true },
+        ],
+      })
+    )
+  );
+  render(
+    <StatusProvider style="border">
+      {["plex", "wiki", "nas", "db", "job"].map((id) => (
+        <Said key={id} id={id} />
+      ))}
+    </StatusProvider>
+  );
+  await screen.findByText("Up | Up · HTTP 200 · 20ms");
+  screen.getByText("Down: Unreachable | Down · Unreachable · Connection refused");
+  screen.getByText("Down | Down · HTTP 500");
+  screen.getByText("Needs a look: Certificate expires in 5 days | Needs a look · Certificate expires in 5 days");
+  screen.getByText("Maintenance | Maintenance");
 });
 
 // #1071 put a keyword or JSON check's miss in the dot's tooltip, over the
@@ -123,6 +165,30 @@ describe("a board's status line", () => {
       </StatusProvider>
     );
     expect((await screen.findByRole("link")).textContent).toMatch(/^Old NAS is down(Uptime|$)/);
+  });
+
+  // #833: a status card's line is marked as a tile is, by the styles that are
+  // drawn on a card; the header card's, one part of a card, keeps its dot.
+  it("takes the boards' style on a card of its own", async () => {
+    answer([{ id: "nas", up: false, status: null, ms: 3 }]);
+    for (const [style, variant, marked] of [
+      ["border", "card", true],
+      ["bar", "card", true],
+      ["pill", "card", false],
+      ["ring", "card", false],
+      ["border", "row", false],
+    ] as const) {
+      const { unmount } = render(
+        <StatusProvider style={style}>
+          <StatusSummary apps={APPS} variant={variant} />
+        </StatusProvider>
+      );
+      const line = await screen.findByRole("link");
+      expect(line.classList.contains(`state-${style}`), `${style} ${variant}`).toBe(marked);
+      expect(line.classList.contains("state-is-down"), `${style} ${variant}`).toBe(marked);
+      expect(line.querySelector(":scope > .rounded-full, :scope > span")!.classList.contains("hidden"), `${style} ${variant}`).toBe(marked);
+      unmount();
+    }
   });
 
   // #819's second try-out: with only a warning, the line said "All systems

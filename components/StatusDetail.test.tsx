@@ -133,3 +133,33 @@ describe("status detail's figures", () => {
     }
   });
 });
+
+// #833: as the Status page's rows, and never the boards' own style.
+describe("status detail in the Status page's style", () => {
+  const show = async (style?: "dot" | "pill" | "bar") => {
+    vi.doUnmock("./usePolling");
+    vi.resetModules();
+    const { default: Detail } = await import("./StatusDetail");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.startsWith("/api/status/history") ? Response.json({ apps: [] }) : Response.json({ checkedAt: Date.now(), results: [{ id: "nas", up: false, status: null, ms: null }] })
+      )
+    );
+    const { container } = render(
+      <Detail app={{ id: "nas", name: "NAS", icon: "", subtitle: "", url: "http://nas.lan" }} check={{ type: "http", port: null, expectStatus: "" }} defaultRange="d1" isAdmin={false} style={style} />
+    );
+    await screen.findByText(/Not working/);
+    return container;
+  };
+  it("has a word, a bar, or the dot", async () => {
+    expect((await show("pill")).querySelector(".state-word.state-is-down")?.textContent).toBe("Down");
+    cleanup();
+    const bar = await show("bar");
+    expect(bar.querySelector(".state-bar.state-is-down")).not.toBeNull();
+    expect(bar.querySelector(".state-word")).toBeNull();
+    cleanup();
+    expect((await show()).querySelector(".state-is-down")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+});

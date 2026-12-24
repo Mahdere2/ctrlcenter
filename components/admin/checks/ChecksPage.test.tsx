@@ -94,7 +94,7 @@ describe("Checks: every app's check (#589)", () => {
     expect(cells("nas")).toEqual(["TCP port", "Port 22 accepts a connection", "Every 1 min", "Down"]);
     expect(cells("db").at(-1)).toContain("Warning");
     // One that isn't checked says so across the row.
-    expect(cells("wiki")).toEqual(["Not checked: no status dot, no row on the status page, no alerts.", "Off"]);
+    expect(cells("wiki")).toEqual(["Not checked: no status on the boards, no row on the status page, no alerts.", "Off"]);
     // The count over the table follows.
     screen.getByText("4 apps · 3 checked · 1 down");
   });

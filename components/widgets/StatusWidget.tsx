@@ -2,7 +2,9 @@
 
 import SectionTitle from "../SectionTitle";
 import { SiteLink } from "../SiteHref";
-import { StatusSummary, useActiveIncidents, useStatusHealth, useStatuses } from "../StatusProvider";
+import StateWord from "../StateWord";
+import { StatusSummary, useActiveIncidents, useBoardStatusStyle, useStatusHealth, useStatuses } from "../StatusProvider";
+import { rowStyle, stateOf } from "@/lib/status-style";
 import { StateDot, TONE_DOT, UptimeStrip, downDuration } from "../StatusTimeline";
 import { useNow } from "../useNow";
 import { useUptime } from "../useUptime";
@@ -56,6 +58,8 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
   const statuses = useStatuses();
   const health = useStatusHealth();
   const incidents = useActiveIncidents();
+  // How the boards show a status (#833), as a row can.
+  const style = rowStyle(useBoardStatusStyle());
   const { uptime, failed } = useUptime(range);
   const now = useNow(60_000);
   const { timezone, zoneTag, timeFormat } = useViewerZone();
@@ -97,19 +101,23 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
             const s = statuses?.get(app.id);
             const h = history.get(app.id);
             const short = shortOf(app.id);
+            const state = stateOf(s);
             return (
               <li key={app.id} className="min-w-0">
                 <SiteLink
                   href={`/status/${app.id}`}
                   // On the narrowest card the figures go under the name.
-                  className="accent-focus -mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 outline-none hover:bg-fg/[0.04] off-phone:min-h-9 @max-[11rem]:flex-wrap @max-[11rem]:gap-y-0"
+                  className={`accent-focus relative -mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 outline-none hover:bg-fg/[0.04] off-phone:min-h-9 @max-[11rem]:flex-wrap @max-[11rem]:gap-y-0 ${style === "bar" ? `pl-4 [--state-bar-at:0.125rem] ${state ? `state-bar state-is-${state}` : ""}` : ""}`}
                 >
-                  <StateDot status={s} />
+                  {style === "dot" && <StateDot status={s} />}
                   <span className="min-w-0 flex-1">
-                    <span title={app.name} className="line-clamp-2 text-sm font-medium text-ink-90 [overflow-wrap:anywhere]">
-                      {app.name}
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span title={app.name} className="line-clamp-2 text-sm font-medium text-ink-90 [overflow-wrap:anywhere]">
+                        {app.name}
+                      </span>
+                      {style === "pill" && state && <StateWord state={state} />}
                     </span>
-                    <Notes status={s} answered={health.at !== null} now={now} since={allSince || short === null ? null : sinceWords(short)} />
+                    <Notes pill={style === "pill"} status={s} answered={health.at !== null} now={now} since={allSince || short === null ? null : sinceWords(short)} />
                   </span>
                   {uptime && h ? (
                     <UptimeStrip
@@ -126,7 +134,7 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
                   )}
                   {/* The uptime over how fast it last answered, side by side
                       where there's room, each its own column. */}
-                  <span className="flex shrink-0 flex-col items-end tabular-nums @max-[11rem]:w-full @max-[11rem]:flex-row @max-[11rem]:flex-wrap @max-[11rem]:items-baseline @max-[11rem]:gap-x-2 @max-[11rem]:pl-5.5 @2xs:flex-row @2xs:items-baseline @2xs:gap-x-1.5">
+                  <span className={`flex shrink-0 flex-col items-end tabular-nums @max-[11rem]:w-full @max-[11rem]:flex-row @max-[11rem]:flex-wrap @max-[11rem]:items-baseline @max-[11rem]:gap-x-2 @2xs:flex-row @2xs:items-baseline @2xs:gap-x-1.5 ${style === "dot" ? "@max-[11rem]:pl-5.5" : ""}`}>
                     <span className="text-right text-sm font-semibold text-ink-90 @2xs:min-w-[calc(3.5rem*var(--text-grow))]">
                       {h && h.uptime !== null ? (
                         <>
@@ -165,15 +173,20 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
 }
 
 // What a row says under the app's name, when it has more to say than its
-// figures: that it isn't simply up, in words, as the dot is only a colour,
+// figures: that it isn't simply up, in words, as the dot is only a colour (what
+// needs a look, as the Status page has it),
 // and since when it's been checked. "Up" is for a screen reader, the dot
 // saying it to the rest.
 function Notes({
+  pill,
   status: s,
   answered,
   now,
   since,
 }: {
+  // The pill beside the name (#833) has the word, so the line under it says
+  // only what more there is.
+  pill: boolean;
   status: AppStatus | undefined;
   // The statuses have come: an app with none is waiting for its first check.
   answered: boolean;
@@ -188,20 +201,22 @@ function Notes({
         : s.maintenance
           ? ["Under maintenance", "text-status-info"]
           : s.warning
-            ? ["Needs a look", "text-status-warning"]
+            ? [s.warning, "text-status-warning"]
             : [null, ""];
+  const quiet = pill && (words === "Down" || words === "Under maintenance");
   return (
     <>
       {!words && s && <span className="sr-only">up</span>}
       {(words || since) && (
         <span className="block text-xs text-ink-60">
           {words && (
-            <span className={tone} title={s?.warning}>
+            <span className={quiet ? "sr-only" : tone} title={s?.warning}>
+              {tone && words === s?.warning && <span className="sr-only">needs a look, </span>}
               {words}
             </span>
           )}
-          {words && since && " · "}
-          {since && `${words ? "checked" : "Checked"} since ${since}`}
+          {words && since && (quiet ? <span className="sr-only"> · </span> : " · ")}
+          {since && `${words && !quiet ? "checked" : "Checked"} since ${since}`}
         </span>
       )}
     </>

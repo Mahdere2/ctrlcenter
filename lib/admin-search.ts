@@ -81,6 +81,7 @@ const SETTINGS: Row[] = [
   ["Theme by time of day", "look", "Day and night", "switch day night schedule sunrise sunset"],
   ["Density", "look", "Theme", "compact comfortable spacing"],
   ["Icons", "look", "Icons", "icon style monochrome mono accent color shape circle rounded squircle size app icons"],
+  ["App status", "look", "App status", "how status shows up down dot border ring pill bar glow online offline color style color-blind colorblind"],
   ["What visitors can change", "look", "Theme", "lock theme picker"],
   ["Add an account", "people", null, "new user member admin invite one-time link", ADD],
   ["Account groups", "people", null, "who sees what sharing audience"],

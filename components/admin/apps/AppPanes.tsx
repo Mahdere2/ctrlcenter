@@ -283,7 +283,7 @@ export function AppMonitoring({
     <>
       <ToggleRow
         label="Monitor this app"
-        hint="Check it with the status checks: a status dot, a row on the status page, and alerts. Off for things that don't need watching."
+        hint="Check it with the status checks: whether it's up on the boards, a row on the status page, and alerts. Off for things that don't need watching."
         checked={d.monitor}
         onChange={(monitor) => set({ ...d, monitor })}
       />

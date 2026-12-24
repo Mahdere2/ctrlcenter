@@ -38,6 +38,8 @@ import {
   uptimeWords,
 } from "@/lib/status";
 import type { StatusAnnouncement } from "@/lib/schema";
+import { pastWord, STATE_WORDS, stateOf, type PageStatusStyle, type State } from "@/lib/status-style";
+import StateWord from "./StateWord";
 import { activeIncidents } from "@/lib/status-announcements";
 
 export type StatusAppMeta = {
@@ -58,6 +60,7 @@ export default function StatusPage({
   announcements,
   groups = [],
   isAdmin = false,
+  style = "dot",
 }: {
   apps: StatusAppMeta[];
   defaultRange: StatusRangeKey;
@@ -67,6 +70,8 @@ export default function StatusPage({
   // An admin reads each check's code and reason; everyone else plain words
   // (#803).
   isAdmin?: boolean;
+  // How each app's status shows (#833).
+  style?: PageStatusStyle;
 }) {
   const [statuses, setStatuses] = useState<Map<string, AppStatus>>(new Map());
   const [history, setHistory] = useState<Map<string, AppHistory>>(new Map());
@@ -219,7 +224,7 @@ export default function StatusPage({
           </div>
 
           {/* A phone's list (#645): a row an app, by group. */}
-          <PhoneList apps={apps} order={groups} statuses={statuses} loaded={checkedAt !== null} history={history} range={range} isAdmin={isAdmin} />
+          <PhoneList apps={apps} order={groups} statuses={statuses} loaded={checkedAt !== null} history={history} range={range} isAdmin={isAdmin} style={style} />
 
           {/* From sm up the cards, by the same groups as a phone's list
               (#782), each under its name. */}
@@ -229,6 +234,7 @@ export default function StatusPage({
                 {g.name && <h2 className="px-1 text-xs font-bold tracking-[0.16em] text-ink-70 section-label">{g.name}</h2>}
                 {g.apps.map((app) => {
                   const s = statuses.get(app.id);
+                  const live = stateOf(s);
                   const h = history.get(app.id);
                   const uptime = h ? h.uptime[range as keyof UptimeWindows] : null;
                   // The selected range's average latency, keyed exactly like uptime
@@ -312,12 +318,15 @@ export default function StatusPage({
                   // household reads the one plain word its phone does
                   // (#803). Loaded with no reading, a push app waiting for
                   // its first ping says so as everywhere else (#873).
+                  const word = style === "pill" ? live : null;
                   const state = (
                     <>
                       {!s ? (
                         checkedAt !== null && <p className="text-xs text-ink-55">{WAITING_WORDS}</p>
                       ) : s.maintenance ? (
-                        <p className="text-xs text-status-info">Under maintenance</p>
+                        <p className="text-xs text-status-info">
+                          <Answer beside={word} text="Under maintenance" />
+                        </p>
                       ) : isOutage(s) ? (
                         <p
                           // Absolute outage start on hover, in the visitor's zone,
@@ -331,12 +340,19 @@ export default function StatusPage({
                           }
                           className="text-xs text-status-down"
                         >
-                          {isAdmin
-                            ? `${dur ? `Down for ${dur}` : "Down"}${s.reason ? ` · ${s.reason}` : s.status ? ` · HTTP ${s.status}` : ""}`
-                            : inPlainWords(s)}
+                          <Answer
+                            beside={word}
+                            text={
+                              isAdmin
+                                ? `${dur ? `Down for ${dur}` : "Down"}${s.reason ? ` · ${s.reason}` : s.status ? ` · HTTP ${s.status}` : ""}`
+                                : inPlainWords(s)
+                            }
+                          />
                         </p>
                       ) : (
-                        <p className="text-xs text-ink-55">{isAdmin ? lastAnswer(s) : inPlainWords(s)}</p>
+                        <p className="text-xs text-ink-55">
+                          <Answer beside={word} text={isAdmin ? lastAnswer(s) : inPlainWords(s)} />
+                        </p>
                       )}
                       {s?.up && s.warning && (
                         <p className="text-xs text-status-warning">{s.warning}</p>
@@ -369,10 +385,10 @@ export default function StatusPage({
                             : s?.warning
                               ? "ring-1 ring-status-warning/30"
                               : ""
-                      }`}
+                      } ${style === "bar" && live ? `state-bar state-is-${live}` : ""}`}
                     >
                       <div className="flex items-center gap-4">
-                        <StateDot status={s} />
+                        {style === "dot" && <StateDot status={s} />}
                         <IconTile icon={app.icon} name={app.name} className="[--glyph:24px] [--tile-radius:0.75rem] [--tile:calc(var(--spacing)*10)]" />
                         <div className="min-w-0 flex-1">
                           {/* The whole card opens the per-service detail view
@@ -386,15 +402,19 @@ export default function StatusPage({
                               underlines from the link's own hover — which the
                               overlay extends to the whole card — not the card's,
                               so it stays quiet while a visitor works the strip. */}
-                          <SiteLink
-                            href={`/status/${app.id}`}
-                            aria-label={`${app.name} — uptime details`}
-                            className="group/name accent-focus rounded-sm outline-none after:absolute after:inset-0"
-                          >
-                            <p className="truncate font-semibold text-ink-90 underline-offset-4 group-hover/name:underline group-focus-visible/name:underline">
-                              {app.name}
-                            </p>
-                          </SiteLink>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <SiteLink
+                              href={`/status/${app.id}`}
+                              aria-label={`${app.name} — uptime details`}
+                              className="group/name accent-focus min-w-0 rounded-sm outline-none after:absolute after:inset-0"
+                            >
+                              <p className="truncate font-semibold text-ink-90 underline-offset-4 group-hover/name:underline group-focus-visible/name:underline">
+                                {app.name}
+                              </p>
+                            </SiteLink>
+                            {/* Beside the link, whose name is the app's alone. */}
+                            {style === "pill" && live && <StateWord state={live} />}
+                          </div>
                           <p className="truncate text-sm text-ink-55">
                             {app.subtitle
                               ? `${app.subtitle} · ${host(app.url)}`
@@ -459,6 +479,19 @@ export function lastAnswer(s: AppStatus | undefined): string {
   return s.status ? `${state} · HTTP ${s.status}` : state;
 }
 
+// A check's answer under an app's name: all of it, or beside a pill (#833),
+// whose word a screen reader hears from here, what it says past that word.
+function Answer({ beside, text }: { beside: State | null; text: string }) {
+  if (!beside) return text;
+  const rest = pastWord(text);
+  return (
+    <>
+      <span className="sr-only">{rest ? `${STATE_WORDS[beside]}: ` : STATE_WORDS[beside]}</span>
+      {rest}
+    </>
+  );
+}
+
 // The apps by group (#645, #782): the groups in the site's order, then any
 // it doesn't list (the apps in none); the apps in the site's order within
 // each.
@@ -490,6 +523,7 @@ function PhoneList({
   history,
   range,
   isAdmin,
+  style,
 }: {
   apps: StatusAppMeta[];
   order: string[];
@@ -500,6 +534,7 @@ function PhoneList({
   history: Map<string, AppHistory>;
   range: StatusRangeKey;
   isAdmin: boolean;
+  style: PageStatusStyle;
 }) {
   const groups = groupApps(apps, order);
   return (
@@ -510,6 +545,7 @@ function PhoneList({
           <ul className="glass-card divide-y divide-fg/10 overflow-hidden p-0">
             {g.apps.map((app) => {
               const s = statuses.get(app.id);
+              const live = stateOf(s);
               const uptime = history.get(app.id)?.uptime[range as keyof UptimeWindows] ?? null;
               const tone = !s || s.pending
                 ? "text-ink-50"
@@ -524,15 +560,29 @@ function PhoneList({
                 <li key={app.id}>
                   <SiteLink
                     href={`/status/${app.id}`}
-                    className="accent-focus flex min-h-13 items-center gap-3 px-4 py-2 outline-none hover:bg-fg/[0.04]"
+                    className={`accent-focus relative flex min-h-13 items-center gap-3 px-4 py-2 outline-none hover:bg-fg/[0.04] ${style === "bar" && live ? `[--state-bar-at:0.3125rem] state-bar state-is-${live}` : ""}`}
                   >
-                    <StateDot status={s} />
+                    {style === "dot" && <StateDot status={s} />}
                     {/* The answer under the name, so the name has the
                         row's width even on a 320px phone. */}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium text-ink-90">{app.name}</span>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="block truncate font-medium text-ink-90">{app.name}</span>
+                        {style === "pill" && live && <StateWord state={live} />}
+                      </span>
                       <span className={`block text-xs even-figures ${tone}`} title={s?.warning}>
-                        {!s && loaded ? WAITING_WORDS : isAdmin ? lastAnswer(s) : inPlainWords(s)}
+                        {/* Up with something to fix says what (#833), as the
+                            wide page does: amber alone said nothing of why. */}
+                        {s?.up && s.warning ? (
+                          <>
+                            <span className="sr-only">{style === "pill" ? "Needs a look: " : "Up, "}</span>
+                            {s.warning}
+                          </>
+                        ) : !s && loaded ? (
+                          WAITING_WORDS
+                        ) : (
+                          <Answer beside={style === "pill" ? live : null} text={isAdmin ? lastAnswer(s) : inPlainWords(s)} />
+                        )}
                       </span>
                     </span>
                     {/* As wide as a theme's text size makes its figure (#824). */}

@@ -76,6 +76,25 @@ const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, (c) => " ".repeat(c.length)).
 }));
 const rule = (selector: string) => rules.find((r) => r.selectors.includes(selector));
 
+// A card's shadow is drawn in one list with the line its status takes (#833),
+// and "none" in a list makes all of it invalid.
+it("no design or card says a shadow is none", () => {
+  const classes = ["components/admin/integrations/IntegrationsManager.tsx", "components/monitor/Complication.tsx"].map((f) => readFileSync(f, "utf8"));
+  for (const text of [css, ...classes]) expect(text).not.toMatch(/--surface-(shadow|edge)[a-z-]*:\s*none/);
+});
+
+// A green stripe beside a red border said a card that's down is up (the
+// try-out of #833).
+it("a design's own line in the accent takes the state's color on a marked card", () => {
+  const drawn = rules.filter((r) => /--surface-edge:[^;]*\s0 var\(--(accent|scene)-from\)/.test(r.body)).flatMap((r) => r.selectors);
+  const designs = new Set(drawn.map((s) => /design-(\w+)/.exec(s)?.[1]));
+  expect([...designs].sort()).toEqual(["bold", "console", "stripe"]);
+  for (const design of designs) {
+    const own = rules.find((r) => r.selectors.some((s) => s.startsWith(`.design-${design} .glass-card:is(.state-border, .state-glow`)));
+    expect(own?.body, design).toMatch(/--surface-edge:[^;]*var\(--state\)/);
+  }
+});
+
 describe("a look's rules", () => {
   // A token drawn from the accent is worked out where it's set: without this
   // a card with its own accent kept the page's in its edges and shadows.
@@ -163,6 +182,7 @@ describe("a look's rules", () => {
   it("lift a bare card's red words and an accent's heading on a kiosk at night", () => {
     expect(rule("html[data-kiosk][data-night] .card-look.look-fill-none .text-status-down")?.body).toMatch(/var\(--status-down\) 55%, var\(--fg\)/);
     expect(rule("html[data-kiosk][data-night] .card-look.look-accent :is(.card-title, .card-lead)")?.body).toMatch(/var\(--accent-from\) 75%, var\(--fg\)/);
+    expect(rule("html[data-kiosk][data-night] .state-word")?.body).toMatch(/var\(--state-text\) 40%, var\(--foreground\)/);
   });
 
   // A design that draws a line as a shadow keeps it apart from the shadow

@@ -77,6 +77,50 @@ describe("the status page on a phone (#645)", () => {
   });
 });
 
+// #833: the Status page's own choice, in the forms that suit a row.
+describe("the status page's style", () => {
+  const states = () => [...document.querySelectorAll("[class*='state-is-']")].map((e) => /state-is-(\w+)/.exec(e.className)![1]);
+
+  it("is a dot, a pill or a bar, on a phone and from sm up, with the answer in words beside any", async () => {
+    for (const style of ["dot", "pill", "bar"] as const) {
+      const { unmount } = render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} style={style} />);
+      await screen.findAllByText(style === "pill" ? "Down" : "Not working");
+      // The phone's rows, then the cards: Plex, NAS, Wiki and Misc in each.
+      const each = ["up", "down", "maintenance", "up"];
+      expect(states(), style).toEqual(style === "dot" ? [] : [...each, ...each]);
+      // The pill has the word, so under the name there's only what's past it,
+      // with the word again for a screen reader, which the pill is hidden from.
+      expect(screen.queryAllByText("Down", { selector: ".state-word" }), style).toHaveLength(style === "pill" ? 2 : 0);
+      expect(screen.queryAllByText("Down", { selector: ".sr-only" }), style).toHaveLength(style === "pill" ? 2 : 0);
+      expect(screen.queryAllByText(/^(Not working|Working|Under maintenance)$/), style).toHaveLength(style === "pill" ? 0 : 6);
+      unmount();
+    }
+  });
+});
+
+// #833: amber with "Working" under it said nothing of what was wrong.
+describe("an app that's up with something to fix", () => {
+  it("says what on a phone's row, to an admin and to the household", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        Response.json(
+          url.startsWith("/api/status/history")
+            ? { apps: [] }
+            : { checkedAt: Date.now(), results: [{ id: "plex", up: true, status: 200, ms: 20, warning: "Certificate expires in 5 days" }] }
+        )
+      )
+    );
+    for (const isAdmin of [true, false]) {
+      const { unmount } = render(<StatusPage apps={[APPS[1]]} defaultRange="d1" announcements={[]} isAdmin={isAdmin} />);
+      await screen.findAllByText(/Certificate expires in 5 days/);
+      const row = screen.getAllByRole("link").find((l) => l.closest(".sm\\:hidden") && l.getAttribute("href") === "/status/plex")!;
+      expect(row.textContent).toBe("PlexUp, Certificate expires in 5 days—");
+      unmount();
+    }
+  });
+});
+
 describe("the status page for the household (#803)", () => {
   it("says each answer in plain words, on a phone and from sm up", async () => {
     render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} />);

@@ -227,6 +227,7 @@ describe("a settings page's cards (#670)", () => {
       "Theme",
       "Fonts",
       "Icons",
+      "App status",
       "Wallpaper",
       "Day and night",
       "Site bar",

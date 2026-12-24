@@ -114,6 +114,48 @@ export function Checks() {
           back on.
         </P>
       </Part>
+      <Part title="How status shows">
+        <P>
+          An app&apos;s tile has a dot in its corner. <em>App status</em>, on{" "}
+          <strong>Admin → Site look</strong>, changes that on every board:
+        </P>
+        <ul className={LIST_CLASS}>
+          <li>
+            <strong>Border.</strong> The tile&apos;s own border takes the
+            color, so it needs no room for a dot.
+          </li>
+          <li>
+            <strong>Ring.</strong> A ring around the app&apos;s icon.
+          </li>
+          <li>
+            <strong>Pill.</strong> The word on the tile&apos;s top edge:{" "}
+            <em>Up</em>, <em>Down</em>, <em>Needs a look</em> (a certificate
+            about to expire, say) or <em>Maintenance</em>.
+          </li>
+          <li>
+            <strong>Bar.</strong> A bar along the tile&apos;s left edge.
+          </li>
+          <li>
+            <strong>Glow.</strong> A glow around the tile.
+          </li>
+        </ul>
+        <P>
+          With any of them, an app that isn&apos;t simply up has that word on
+          its tile, and all but the pill are heavier when it&apos;s down, so
+          you never have to go by the color. Point at a tile to read what the
+          check got. A card with one line on how everything is takes the
+          border, the bar or the glow; a card that lists your apps takes the
+          pill or the bar. Otherwise they keep their dots, as the header card
+          does. A kiosk&apos;s ambient view has marks of its own.
+        </P>
+        <P>
+          The <A href="/status">Status page</A> has a choice of its own, the
+          dot, the pill or the bar, and stays on the dot whatever the boards
+          have. No theme changes either. The colors are the theme&apos;s: in
+          the theme builder, <em>Color-blind safe</em>, under Colors, sets
+          four easier to tell apart with any kind of color vision.
+        </P>
+      </Part>
       <Part title="Checks and your DNS">
         <P>
           A check looks its app&apos;s name up afresh each time, through the

@@ -29,6 +29,7 @@ here.
 - **Group a board's cards into sections** (#829): while editing a dashboard, select cards and choose New section, under More. A section has a title, and its cards move, hide and fold away together. It can start closed, and each device remembers what was opened on it.
 - **Give one card its own look** (#831): its fill, border, accent and heading size, under Look in its settings. A clock can float on the backdrop with no card around it, still easy to read. What you leave alone follows the theme.
 - **A theme can restyle your icons** (#832): in their own colors, in one color or in the theme's accent, with a circle, a rounded square or nothing behind them, small or large. It covers apps, bookmarks, search and the Status page.
+- **Choose how it shows that an app is up or down** (#833): the dot as now, or the card's border, a ring, a pill with the word, a bar or a glow, in Site look. The Status page has its own choice. The theme builder has color-blind safe status colors.
 
 ### Changed
 
@@ -76,6 +77,7 @@ here.
 - **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
 - **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
 - **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.
+- **On a phone, the Status page says why an app is amber**: "Certificate expires in 5 days", say, where its row read "Working" (#833).
 - **Default's and Mariana's pictures are their own again**: in the lists of themes they took on the card of the theme you were using (#1299).
 - **Choosing a default theme leaves the site's density alone**: it went back to comfortable each time (#1297).
 - **A compact page no longer shrinks the buttons made for a finger on a phone**: on boards, in the menus and in Look they went from 44px to about 37px (#1297).

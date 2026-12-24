@@ -40,6 +40,7 @@ export default async function StatusRoutePage({ pub, bar }: { pub: PublicConfig;
             groups={config.groups.map((g) => g.name)}
             announcements={settings.statusAnnouncements}
             isAdmin={pub.isAdmin}
+            style={settings.statusStyle.page}
           />
         ) : (
           <>

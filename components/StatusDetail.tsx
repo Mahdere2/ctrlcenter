@@ -39,6 +39,8 @@ import {
   uptimeWords,
 } from "@/lib/status";
 import type { StatusAppMeta } from "./StatusPage";
+import { stateOf, type PageStatusStyle } from "@/lib/status-style";
+import StateWord from "./StateWord";
 
 const POLL_MS = 30_000;
 
@@ -234,6 +236,7 @@ export default function StatusDetail({
   check,
   defaultRange,
   isAdmin,
+  style = "dot",
 }: {
   app: StatusAppMeta;
   // Read-only check context: how this app's reachability is measured.
@@ -243,6 +246,8 @@ export default function StatusDetail({
   // Unlocks the incident-note editor on the outage log (#176). Presentation-
   // only trust decided server-side; the note API re-checks every write.
   isAdmin: boolean;
+  // How its status shows, as on the page that lists it (#833).
+  style?: PageStatusStyle;
 }) {
   const [detail, setDetail] = useState<AppDetail | null>(null);
   const [live, setLive] = useState<AppStatus | undefined>(undefined);
@@ -330,6 +335,7 @@ export default function StatusDetail({
     const why = live.reason ? ` · ${live.reason}` : live.status ? ` · HTTP ${live.status}` : "";
     return dur && since ? `Down since ${since}, for ${dur}${why}` : `Down${why}`;
   })();
+  const state = stateOf(live);
   const rangeLabel = STATUS_RANGES.find((r) => r.key === range)!.label;
   const checkTypeLabel =
     CHECK_TYPES.find((c) => c.key === check.type)?.label ?? check.type;
@@ -346,9 +352,9 @@ export default function StatusDetail({
               : live?.warning
                 ? "ring-1 ring-status-warning/30"
                 : ""
-        }`}
+        } ${style === "bar" && state ? `state-bar state-is-${state}` : ""}`}
       >
-        <StateDot status={live} />
+        {style === "dot" && <StateDot status={live} />}
         <IconTile icon={app.icon} name={app.name} className="[--glyph:24px] [--tile-radius:0.75rem] [--tile:calc(var(--spacing)*10)]" />
         <div className="min-w-0 flex-1">
           {/* The address is the admin's: to the household "127.0.0.1:9"
@@ -377,6 +383,7 @@ export default function StatusDetail({
             <p className="mt-0.5 text-xs text-ink-40 sm:hidden">Updated {relativeTime(checkedAt, now)}</p>
           )}
         </div>
+        {style === "pill" && state && <StateWord state={state} />}
         {checkedAt !== null && (
           <p className="shrink-0 text-xs text-ink-40 max-sm:hidden">
             Updated {relativeTime(checkedAt, now)}

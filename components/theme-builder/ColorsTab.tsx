@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { ChipGroup } from "../ChipGroup";
-import { DEFAULT_SEMANTIC, PALETTE_ROWS, SEMANTIC_FIELDS } from "@/lib/theme";
+import { DEFAULT_SEMANTIC, PALETTE_ROWS, SAFE_SEMANTIC, SEMANTIC_FIELDS, semanticEqual } from "@/lib/theme";
 import type { ModeColors } from "@/lib/theme";
 import { HEADING_FACE } from "@/lib/fonts";
 import { buttonClasses } from "@/lib/buttons";
@@ -63,6 +64,13 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
   } = d;
   const status = statusFor(editMode);
   const statusShown = status ?? DEFAULT_SEMANTIC[editMode];
+  const safe = (["dark", "light"] as const).every((m) => semanticEqual(statusFor(m), SAFE_SEMANTIC[m]));
+  // What the safe set took the place of, which a second press brings back.
+  const [own, setOwn] = useState<Record<"dark" | "light", ReturnType<typeof statusFor>> | null>(null);
+  const toggleSafe = () => {
+    if (!safe) setOwn({ dark: statusFor("dark"), light: statusFor("light") });
+    for (const m of ["dark", "light"] as const) setStatusColors(safe ? own?.[m] ?? "none" : SAFE_SEMANTIC[m], m);
+  };
   return (
     <div
       role="tabpanel"
@@ -276,7 +284,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
               Status colors — {editMode} theme only
             </span>
             <p className="text-xs text-ink-40">
-              Up, down, warning and info: the dots, errors, badges and notices.
+              Up, down, warning and info: how apps are doing, errors, badges and notices.
             </p>
           </div>
           {/* "none": the stylesheet's standard colors, even when the site
@@ -308,10 +316,30 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
               />
               <span className="min-w-0">
                 <span className="block truncate text-xs text-ink-75">{f.label}</span>
-                <span className="block truncate text-[10px] text-ink-40">{f.description}</span>
+                <span className="block text-[10px] text-ink-40">{f.description}</span>
               </span>
             </label>
           ))}
+        </div>
+        {/* A set that every kind of color vision tells apart (#833): both
+            modes at once, as whoever needs it needs it in both. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button
+            type="button"
+            aria-pressed={safe}
+            onClick={toggleSafe}
+            className={`${buttonClasses("ghost", "sm")} aria-pressed:bg-fg/15 aria-pressed:text-fg aria-pressed:ring-1 aria-pressed:ring-fg/40`}
+          >
+            {safe && (
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="mr-1.5 inline-block">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+            )}
+            Color-blind safe
+          </button>
+          <p className="min-w-0 flex-1 basis-56 text-xs text-ink-60">
+            Four colors easier to tell apart with any kind of color vision, in dark and light at once.
+          </p>
         </div>
       </div>
     </div>

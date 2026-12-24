@@ -17,7 +17,7 @@ export default function MonitoringSection({ d, only }: { d: SettingsDraft; only:
       {only === "checks" && (
       <Card
         title="Status checks"
-        intro="Show an online/offline dot on each app and record its uptime. The server pings every app URL, so leave off if your apps aren't reachable from it."
+        intro="Show whether each app is up, on the boards and the Status page, and record its uptime. The server pings every app URL, so leave off if your apps aren't reachable from it."
         toggle={{
           checked: settings.statusChecks,
           onChange: (statusChecks) =>
@@ -31,7 +31,7 @@ export default function MonitoringSection({ d, only }: { d: SettingsDraft; only:
                 control never reads as "nothing selected". */}
             <ControlRow
               label="Uptime check interval"
-              hint="How often the server checks each app. The dashboard's status dots, the status page and its 90-day history all show these checks."
+              hint="How often the server checks each app. The boards, the Status page and its 90-day history all show these checks. How they show it is Site look's to say, under App status."
             >
               <ChipGroup
                 label="Uptime check interval"
