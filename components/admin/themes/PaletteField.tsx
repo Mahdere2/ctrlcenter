@@ -36,7 +36,7 @@ export function PaletteField({
   // The tiles before the palettes: the theme's own, as last changed by hand,
   // and what a built-in ships with, unless that's a palette, or the same.
   const isShipped = (c: ModeColors) => !!shipped && same(c, shipped);
-  const own = palette ? kept : colors;
+  const own = palette || isShipped(colors) ? kept : colors;
   const firsts = [
     ...(own && !isShipped(own) ? [{ name: "Its own colors", look: own }] : []),
     ...(shipped ? [{ name: "Original colors", look: shipped }] : []),
@@ -65,15 +65,16 @@ export function PaletteField({
         type="button"
         aria-expanded={open}
         aria-controls={`${id}-tiles`}
-        aria-labelledby={`${id}-label ${id}-name`}
         onClick={() => setOpen(!open)}
         className="accent-focus flex min-h-11 w-full items-center gap-3 rounded-lg border border-fg/10 bg-fg/5 px-3 py-1.5 text-left text-fg transition-colors outline-none hover:border-fg/25"
       >
         <span className="w-16 shrink-0">
           <PaletteSwatch look={colors} />
         </span>
-        <span id={`${id}-name`} className="min-w-0 flex-1 truncate">
-          {name}
+        {/* Its name by its words: put together from the label and this one, it
+            left out the swatch's letters, which are on show. */}
+        <span className="min-w-0 flex-1 truncate">
+          <span className="sr-only">Palette</span> {name}
         </span>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 text-fg/50 transition-transform ${open ? "rotate-180" : ""}`}>
           <path d="m6 9 6 6 6-6" />

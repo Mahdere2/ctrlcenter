@@ -277,6 +277,7 @@ describe("Themes: the gallery (#587)", () => {
     expect(editor.getByLabelText<HTMLInputElement>("Background").value).toBe("#123456");
     // Beside the original ones, which don't take their place.
     await user.click(tile("Original colors"));
+    expect(tile("Its own colors").getAttribute("aria-pressed")).toBe("false");
     await user.click(tile("Ink"));
     expect(tile("Original colors").getAttribute("aria-pressed")).toBe("false");
     await user.click(tile("Its own colors"));
