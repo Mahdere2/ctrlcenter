@@ -664,12 +664,15 @@ function siteLookFromCustomTheme(theme: CustomTheme, mode: "system" | "light" | 
 // unusable. Carries the load-time migrations: flat colors wrap into both modes
 // (sanitizeModeColors), pre-designs/scenes themes default to Glass/Aurora, and
 // pre-independent themes fall back to their dark-mode design/scene/font for
-// light. One relaxation over a strict parse — a missing/non-string id is minted
-// rather than dropping the whole entry, so an import that omits ids still lands.
+// light. Two relaxations over a strict parse — a missing/non-string id is minted
+// rather than dropping the whole entry, so an import that omits ids still
+// lands, and so does one with no name, or a number for one, which was left out
+// of an import without a word (#1197).
 export function sanitizeCustomTheme(input: unknown): CustomTheme | null {
   const colors = sanitizeModeColors(input);
   const t = input as Record<string, unknown> | null;
-  if (!colors || !t || typeof t.name !== "string") return null;
+  if (!colors || !t) return null;
+  const name = typeof t.name === "string" || typeof t.name === "number" ? String(t.name) : "";
   const design = isDesignId(t.design) ? t.design : DEFAULT_DESIGN;
   const scene = isSceneId(t.scene) ? t.scene : DEFAULT_SCENE;
   const font = isFontId(t.font) ? t.font : DEFAULT_FONT;
@@ -698,7 +701,7 @@ export function sanitizeCustomTheme(input: unknown): CustomTheme | null {
     id: typeof t.id === "string" ? t.id : newThemeId(),
     // A code or file can bring a name that's empty or only spaces; a card
     // with no name can't be told from the rest.
-    name: themeName(t.name) || "Untitled theme",
+    name: themeName(name) || "Untitled theme",
     design,
     scene,
     font,
@@ -744,8 +747,9 @@ export function loadThemes(): CustomTheme[] {
 // shape: a bare array of themes (what our own export writes), a single theme
 // object, or an object with a `themes` array. Every id is re-minted — ids from a
 // file can collide with themes already in this browser's list, and the importer
-// de-dupes on content, not id. Returns [] for anything unusable.
-export function parseThemesExport(input: unknown): CustomTheme[] {
+// de-dupes on content, not id. `unreadable`: how many entries of a list
+// weren't themes, for the import to say (#1197).
+export function parseThemesExport(input: unknown): { themes: CustomTheme[]; unreadable: number } {
   const obj = input && typeof input === "object" ? (input as Record<string, unknown>) : null;
   const list: unknown[] = Array.isArray(input)
     ? input
@@ -754,10 +758,12 @@ export function parseThemesExport(input: unknown): CustomTheme[] {
       : obj
         ? [obj]
         : [];
-  return list.flatMap((t) => {
+  const themes = list.flatMap((t) => {
     const theme = sanitizeCustomTheme(t);
     return theme ? [{ ...theme, id: newThemeId() }] : [];
   });
+  const many = Array.isArray(input) || Array.isArray(obj?.themes);
+  return { themes, unreadable: many ? list.length - themes.length : 0 };
 }
 
 // Returns whether the write landed, so the theme builder can tell the visitor
@@ -804,12 +810,20 @@ export function encodeThemeCode(theme: CustomTheme): string {
   return CODE_PREFIX + bytesToBase64Url(new TextEncoder().encode(JSON.stringify(rest)));
 }
 
-// The theme in a code (whitespace around it is ignored), or null when it
-// isn't one. Accepts the bare code or a full /account#theme=<code> link.
+// The code in what was pasted or followed: the bare code or a full
+// /account#theme=<code> link, with any whitespace taken out, as a mail that
+// wrapped it left some in the middle.
+function codeIn(input: string): string {
+  const hash = input.indexOf("#theme=");
+  return (hash >= 0 ? input.slice(hash + "#theme=".length) : input).replace(/\s+/g, "");
+}
+// Whether it's a theme code at all: one that can't be read is damaged, which
+// is another thing to say than that it isn't one (#1197).
+export const isThemeCode = (input: string): boolean => codeIn(input).startsWith(CODE_PREFIX);
+
+// The theme in a code, or null when it can't be read as one.
 export function decodeThemeCode(input: string): CustomTheme | null {
-  let text = input.trim();
-  const hash = text.indexOf("#theme=");
-  if (hash >= 0) text = text.slice(hash + "#theme=".length);
+  const text = codeIn(input);
   if (!text.startsWith(CODE_PREFIX)) return null;
   const bytes = base64UrlToBytes(text.slice(CODE_PREFIX.length));
   if (!bytes) return null;

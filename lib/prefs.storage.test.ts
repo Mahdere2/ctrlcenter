@@ -401,34 +401,40 @@ describe("sanitizeCustomTheme", () => {
 describe("parseThemesExport", () => {
   it("accepts a bare array of themes", () => {
     const out = parseThemesExport([validEntry]);
-    expect(out).toHaveLength(1);
-    expect(out[0].name).toBe("Mine");
+    expect(out.themes.map((t) => t.name)).toEqual(["Mine"]);
+    expect(out.unreadable).toBe(0);
   });
 
   it("accepts a single theme object", () => {
-    expect(parseThemesExport(validEntry)).toHaveLength(1);
+    expect(parseThemesExport(validEntry).themes).toHaveLength(1);
   });
 
   it("accepts a { themes: [...] } wrapper", () => {
-    expect(parseThemesExport({ themes: [validEntry, validEntry] })).toHaveLength(2);
+    expect(parseThemesExport({ themes: [validEntry, validEntry] }).themes).toHaveLength(2);
   });
 
-  it("returns [] for empty wrappers, garbage, and non-objects", () => {
-    expect(parseThemesExport({ themes: [] })).toEqual([]);
-    expect(parseThemesExport("nope")).toEqual([]);
-    expect(parseThemesExport(null)).toEqual([]);
-    expect(parseThemesExport(42)).toEqual([]);
+  it("has no themes for empty wrappers, garbage, and non-objects, nor any to say it left out", () => {
+    for (const input of [{ themes: [] }, "nope", null, 42, { colors: "none" }]) expect(parseThemesExport(input)).toEqual({ themes: [], unreadable: 0 });
   });
 
-  it("drops invalid entries but keeps the valid ones", () => {
-    const out = parseThemesExport([validEntry, { name: "no colors" }]);
-    expect(out).toHaveLength(1);
+  it("drops invalid entries but keeps the valid ones, and counts what it dropped", () => {
+    const out = parseThemesExport([validEntry, { name: "no colors" }, null]);
+    expect([out.themes.length, out.unreadable]).toEqual([1, 2]);
+  });
+
+  // #1197: left out of an import of 40, which said it had 38.
+  it("takes a theme with no name, or a number for one", () => {
+    const { name: _name, ...nameless } = validEntry;
+    void _name;
+    const out = parseThemesExport([nameless, { ...validEntry, name: null }, { ...validEntry, name: 2024 }]);
+    expect(out.themes.map((t) => t.name)).toEqual(["Untitled theme", "Untitled theme", "2024"]);
+    expect(out.unreadable).toBe(0);
   });
 
   it("re-mints every id, so an import can't collide with the saved list", () => {
-    const [one] = parseThemesExport([validEntry]);
+    const [one] = parseThemesExport([validEntry]).themes;
     expect(one.id).not.toBe(validEntry.id);
-    const [a, b] = parseThemesExport([validEntry, validEntry]);
+    const [a, b] = parseThemesExport([validEntry, validEntry]).themes;
     expect(a.id).not.toBe(b.id);
   });
 });

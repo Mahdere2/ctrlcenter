@@ -10,6 +10,7 @@ import {
   packFromCustomTheme,
   encodeThemeCode,
   decodeThemeCode,
+  isThemeCode,
   sharedThemeHosts,
   underOf,
   type CustomTheme,
@@ -301,6 +302,18 @@ describe("theme codes (#329)", () => {
     expect(decodeThemeCode("ctc1.not base64!!")).toBeNull();
     expect(decodeThemeCode("hello")).toBeNull();
     expect(decodeThemeCode("ctc1." + Buffer.from("{\"name\":1}").toString("base64url"))).toBeNull();
+  });
+
+  it("reads one a mail wrapped, and tells a damaged code from what isn't one (#1197)", () => {
+    const code = encodeThemeCode(theme);
+    const wrapped = code.replace(/(.{64})/g, "$1\r\n ");
+    expect(wrapped).toContain("\n");
+    expect(decodeThemeCode(`https://home.lan/account#theme=${wrapped}`)?.name).toBe("Pêche nuit");
+    for (const cut of [code.slice(0, -20), `https://home.lan/account#theme=${code.slice(0, 40)}`]) {
+      expect(decodeThemeCode(cut)).toBeNull();
+      expect(isThemeCode(cut)).toBe(true);
+    }
+    for (const other of ["hello", "https://home.lan/account#theme=hello", ""]) expect(isThemeCode(other)).toBe(false);
   });
 });
 

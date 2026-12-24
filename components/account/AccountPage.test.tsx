@@ -474,7 +474,7 @@ describe("My account: one page for your own settings (#638)", () => {
     const zone = within(panel("Preferences")).getByRole("combobox", { name: "Time zone" });
     await user.clear(zone);
     await user.type(zone, "Europe/Berlin");
-    await waitFor(() => bar.getByText("You're offline: a change to Preferences is kept in this browser, and sent when you're back"), {
+    await waitFor(() => bar.getByText("You're offline: a change to Preferences is kept in this browser, and sent when you're back."), {
       timeout: 3000,
     });
     screen.getByText("Offline · kept here for now");
@@ -503,7 +503,7 @@ describe("My account: one page for your own settings (#638)", () => {
     await user.click(within(line()).getByRole("button", { name: "Save now" }));
     await waitFor(() =>
       expect(within(line()).getByRole("status").textContent).toBe(
-        "Couldn't save just now: a change to Preferences is kept in this browser, and sent when it can be"
+        "Couldn't save just now: a change to Preferences is kept in this browser, and sent when it can be."
       )
     );
     // Once it's saved, a moment's word, and back to the foot.
@@ -562,7 +562,7 @@ describe("My account: one page for your own settings (#638)", () => {
     const bar = within(document.getElementById("you-panel-preferences")!);
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Unauthorized" }, { status: 401 })));
     await user.type(within(panel("Preferences")).getByRole("combobox", { name: "Time zone" }), "Asia/Tokyo");
-    await waitFor(() => expect(bar.getByRole("status").textContent).toBe("Not saved: you've been signed out here. Sign in again, and it's sent"), {
+    await waitFor(() => expect(bar.getByRole("status").textContent).toBe("Not saved: you've been signed out here. Sign in again, and it's sent."), {
       timeout: 3000,
     });
     expect(bar.getByRole("link", { name: "Sign in again" }).getAttribute("href")).toBe("/login");
@@ -808,7 +808,7 @@ describe("My account: one page for your own settings (#638)", () => {
     await user.selectOptions(dash.getByRole("combobox", { name: "Widget to add to My board" }), "Media");
     await user.click(dash.getAllByRole("button", { name: "Add" }).at(-1)!);
     await waitFor(() =>
-      expect(dash.getByRole("status").textContent).toBe("Not saved to your account yet: a change to your dashboard, kept in this browser, and sent when it can be")
+      expect(dash.getByRole("status").textContent).toBe("Not saved to your account yet: a change to your dashboard, kept in this browser, and sent when it can be.")
     );
     expect(dash.queryByRole("alert")).toBeNull();
     vi.mocked(fetch).mockImplementation(async () => Response.json({ ok: true }));
@@ -1005,7 +1005,7 @@ describe("My account: a display name that can't reach the account", () => {
     online(false);
     const profile = within(panel("Profile"));
     await user.type(profile.getByRole("textbox", { name: /^Display name/ }), " P");
-    await profile.findByText("You're offline: kept in this browser, and sent when you're back", undefined, { timeout: 2000 });
+    await profile.findByText("You're offline: kept in this browser, and sent when you're back.", undefined, { timeout: 2000 });
     expect(screen.queryByText(/Failed to fetch/)).toBeNull();
     // The badge by the name says so too, where it said "Saved to your account".
     await screen.findByText("Offline · kept here for now");

@@ -560,10 +560,10 @@ const SYNC_SAID: Record<AccountSyncState, string> = {
   checking: "",
   saved: "Saved to your account · follows you to every device",
   saving: "Saving to your account…",
-  unsent: "Not saved to your account yet: kept in this browser, and sent when it can be",
-  "too-large": "Some of it is more than an account keeps, so it stays in this browser",
-  off: "Not syncing with your account on this page: load it again to try once more",
-  "signed-out": "Not saved: you've been signed out here. Sign in again, and it's sent",
+  unsent: "Not saved to your account yet: kept in this browser, and sent when it can be.",
+  "too-large": "Some of it is more than an account keeps, so it stays in this browser.",
+  off: "Not syncing with your account on this page: load it again to try once more.",
+  "signed-out": "Not saved: you've been signed out here. Sign in again, and it's sent.",
   replaced: replacedWords([]),
 };
 // The badge by the name says the same, shorter.
@@ -679,14 +679,14 @@ function SaveBar({
               ? "Saved to your account just now"
               : failed
                 ? offline()
-                  ? `Couldn't save just now, as you're offline: ${left.keys.length ? `${pending.words} ${isAre}` : "it's"} kept in this browser, and sent when you're back`
-                  : `Couldn't save just now: ${left.keys.length ? `${pending.words} ${isAre}` : "it's"} kept in this browser, and sent when it can be`
+                  ? `Couldn't save just now, as you're offline: ${left.keys.length ? `${pending.words} ${isAre}` : "it's"} kept in this browser, and sent when you're back.`
+                  : `Couldn't save just now: ${left.keys.length ? `${pending.words} ${isAre}` : "it's"} kept in this browser, and sent when it can be.`
               : state === "unsent" && offline()
                 ? left.keys.length
-                  ? `You're offline: ${pending.words} ${isAre} kept in this browser, and sent when you're back`
-                  : "You're offline: kept in this browser, and sent when you're back"
+                  ? `You're offline: ${pending.words} ${isAre} kept in this browser, and sent when you're back.`
+                  : "You're offline: kept in this browser, and sent when you're back."
                 : state === "unsent" && left.keys.length
-                  ? `Not saved to your account yet: ${pending.words}, kept in this browser, and sent when it can be`
+                  ? `Not saved to your account yet: ${pending.words}, kept in this browser, and sent when it can be.`
                   : state === "too-large" && tooLarge
                   ? left.kept.length
                     ? `Saved to your account, all but ${kept.words}, which ${kept.many ? "are" : "is"} too big and ${kept.many ? "stay" : "stays"} in this browser. ${tooLarge}`
@@ -698,7 +698,7 @@ function SaveBar({
                           <a href="/login" className="underline underline-offset-2">
                             Sign in again
                           </a>
-                          , and it&apos;s sent
+                          , and it&apos;s sent.
                         </>
                       )
                     : state === "replaced"

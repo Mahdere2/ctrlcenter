@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChipGroup } from "../ChipGroup";
 import { RenameField } from "../InlineRename";
 import { buttonClasses } from "@/lib/buttons";
@@ -109,6 +109,8 @@ export default function ThemeEditor({
   // Cut as a saved theme's name is, between words (#1032).
   const [saveName, setSaveName] = useState(() => (pack ? themeName(`My ${pack.name}`) : own ? "My look" : ""));
   const [renaming, setRenaming] = useState(false);
+  // What a rename came to, where it isn't what was typed.
+  const [renamed, setRenamed] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const name = theme?.name ?? pack?.name ?? lookName(d, d.editMode);
   // Whether the look on screen is still the theme as it is.
@@ -119,7 +121,23 @@ export default function ThemeEditor({
   const mine = theme ?? pack;
   const palette = changed && !(mine && colorSetsEqual(d.colorsFor(d.editMode), mine[d.editMode])) ? d.paletteOn(d.editMode) : null;
   const how = palette ? `In ${palette.name} colors` : "Changed";
+  // How the look on screen stands with the theme.
+  const standing = own
+    ? d.chosenFor(d.editMode)
+      ? palette
+        ? `${how}, not saved as a theme yet`
+        : "Not saved as a theme yet"
+      : "As the site has it"
+    : same
+      ? theme
+        ? "As you saved it"
+        : "As the site has it"
+      : theme
+        ? `${how}, not saved yet`
+        : how;
   const nameField = useRef<HTMLInputElement>(null);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const noName = useId();
   const bar = useRef<HTMLDivElement>(null);
   useClearOfFocus(bar, changed);
 
@@ -195,6 +213,13 @@ export default function ThemeEditor({
     <section
       id={id}
       aria-label={`Editing ${name}`}
+      // As the admin's editors do (#1197). Not a dialog's own, opened from in
+      // here but drawn elsewhere, nor one already answered.
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented || !(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+        e.preventDefault();
+        onClose();
+      }}
       className="@container flex flex-col gap-4 rounded-2xl border border-[color-mix(in_srgb,var(--accent-from)_35%,transparent)] bg-[color-mix(in_srgb,var(--accent-from)_6%,transparent)] p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -205,28 +230,18 @@ export default function ThemeEditor({
               label={`Rename ${theme.name}`}
               onCommit={(v) => {
                 if (v) setSaveFailed(!d.renameNamedTheme(theme.id, v));
+                setRenamed(v ? null : `A name can't be blank, so it's still “${theme.name}”.`);
                 setRenaming(false);
               }}
               onCancel={() => setRenaming(false)}
+              back={() => renameButton.current}
               className="accent-focus w-full rounded-md border border-fg/15 bg-fg/5 px-2 py-1 text-base font-bold text-fg outline-none"
             />
           ) : (
             <h3 className="truncate text-base font-bold">Editing {name}</h3>
           )}
           <p className="text-xs text-ink-60" role="status">
-            {own
-              ? d.chosenFor(d.editMode)
-                ? palette
-                  ? `${how}, not saved as a theme yet`
-                  : "Not saved as a theme yet"
-                : "As the site has it"
-              : same
-                ? theme
-                  ? "As you saved it"
-                  : "As the site has it"
-                : theme
-                  ? `${how}, not saved yet`
-                  : how}
+            {renamed && !changed ? renamed : standing}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -337,18 +352,32 @@ export default function ThemeEditor({
                 if (e.key === "Enter") void saveAsMine();
               }}
               aria-label="Name for your theme"
+              aria-describedby={saveName.trim() ? undefined : noName}
               className="accent-focus min-w-0 flex-1 basis-48 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-fg outline-none transition-colors"
             />
             <button type="button" onClick={() => void saveAsMine()} disabled={!saveName.trim()} className={buttonClasses("primary", "sm")}>
               Save as my theme
             </button>
+            {!saveName.trim() && (
+              <p id={noName} className="w-full text-xs text-ink-60">
+                Give it a name to save it.
+              </p>
+            )}
           </>
         ) : theme ? (
           <>
             <button type="button" onClick={() => void d.copyCode(theme)} className={buttonClasses("ghost", "sm")}>
               Copy as code
             </button>
-            <button type="button" onClick={() => setRenaming(true)} className={buttonClasses("ghost", "sm")}>
+            <button
+              ref={renameButton}
+              type="button"
+              onClick={() => {
+                setRenamed(null);
+                setRenaming(true);
+              }}
+              className={buttonClasses("ghost", "sm")}
+            >
               Rename
             </button>
             {promote && (

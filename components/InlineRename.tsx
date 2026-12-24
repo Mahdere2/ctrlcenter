@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { focusWhereLost } from "./focusWhereLost";
 
 // The pencil that swaps a label for an inline rename field. Callers position it
 // (absolute over a card, inline beside a heading) via `className`; sharing the
@@ -18,6 +19,7 @@ export function RenameButton({
   return (
     <button
       type="button"
+      data-rename
       onClick={onClick}
       aria-label={label}
       className={`inline-flex min-h-6 min-w-6 items-center justify-center ${className ?? ""}`}
@@ -43,7 +45,9 @@ export function RenameButton({
 // The inline rename input. Enter (or blur) commits the trimmed value; Escape
 // cancels, leaving the name untouched. It owns the cancel bookkeeping — the
 // blur that follows an Escape-driven unmount must not fire a commit — so callers
-// only say what commit and cancel do. No preventDefault dance is needed even
+// only say what commit and cancel do. Ended from the keyboard, it hands focus
+// back (#1197): to `back`'s element, or else to the pencil that takes its
+// place; it was left on nothing. No preventDefault dance is needed even
 // when a commit opens a confirm dialog (a group merge): the dialog ignores
 // the keystroke that opened it (#146).
 export function RenameField({
@@ -54,6 +58,7 @@ export function RenameField({
   className,
   maxLength,
   placeholder,
+  back,
 }: {
   initialValue: string;
   onCommit: (value: string) => void;
@@ -62,8 +67,13 @@ export function RenameField({
   className?: string;
   maxLength?: number;
   placeholder?: string;
+  back?: () => HTMLElement | null | undefined;
 }) {
   const cancelled = useRef(false);
+  const handBack = (field: HTMLElement) => {
+    const place = field.parentElement;
+    focusWhereLost(() => back?.() ?? place?.querySelector<HTMLElement>("[data-rename]"));
+  };
   return (
     <input
       autoFocus
@@ -72,9 +82,15 @@ export function RenameField({
       placeholder={placeholder}
       aria-label={label}
       onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        else if (e.key === "Escape") {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") {
+          handBack(e.currentTarget);
+          e.currentTarget.blur();
+        } else if (e.key === "Escape") {
+          // Its own, not also the editor's it's in, which would close.
+          e.preventDefault();
           cancelled.current = true;
+          handBack(e.currentTarget);
           onCancel();
         }
       }}
