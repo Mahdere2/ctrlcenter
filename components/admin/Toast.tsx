@@ -33,9 +33,10 @@ const ACTION_DURATION_MS = 8000;
 // Where the list sits (#1074): bottom right, it sat over the rows a change
 // was made on ("Changed who sees 3 bookmarks" over the first row's
 // "Everyone"), and on a phone over the bottom bar's tabs. On a phone it's
-// now above the bottom bar, and on a larger screen at the top right, under
-// the site bar. A toast with nothing to press lets a press through to what's
-// under it.
+// now above the bottom bar. On a larger screen it's over the site bar, in
+// the middle (#1144): under the bar at the right, it covered whatever the
+// page had there, a field of Alerts' or a card's Open and Configure. A toast
+// with nothing to press lets a press through to what's under it.
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
@@ -78,7 +79,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         data-toasts
-        className="pointer-events-none fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-end gap-2 md:inset-x-auto md:top-16 md:right-6 md:bottom-auto"
+        className="pointer-events-none fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-end gap-2 md:top-1.5 md:bottom-auto md:items-center"
       >
         {toasts.map((t) => (
           <div
