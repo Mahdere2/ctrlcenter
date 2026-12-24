@@ -532,7 +532,20 @@ function PhoneList({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium text-ink-90">{app.name}</span>
                       <span className={`block text-xs even-figures ${tone}`} title={s?.warning}>
-                        {!s && loaded ? WAITING_WORDS : isAdmin ? lastAnswer(s) : inPlainWords(s)}
+                        {/* Up with something to fix says what (#833), as the
+                            wide page does: amber alone said nothing of why. */}
+                        {s?.up && s.warning ? (
+                          <>
+                            <span className="sr-only">Up, </span>
+                            {s.warning}
+                          </>
+                        ) : !s && loaded ? (
+                          WAITING_WORDS
+                        ) : isAdmin ? (
+                          lastAnswer(s)
+                        ) : (
+                          inPlainWords(s)
+                        )}
                       </span>
                     </span>
                     {/* As wide as a theme's text size makes its figure (#824). */}
