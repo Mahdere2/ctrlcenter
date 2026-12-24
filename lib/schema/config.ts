@@ -4,6 +4,7 @@ import { lenientArray } from "./shared";
 import { settingsSchema } from "./settings";
 import { appItemSchema, bookmarkItemSchema } from "./apps-bookmarks";
 import { themeEntrySchema } from "./theme";
+import { uploadedFontSchema, uploadedFontsSchema, uploadedFontsUpdateSchema } from "./fonts";
 import { authSchema, userSchema } from "./auth";
 import { widgetInstanceSchema, widgetInstancesSchema, widgetInstancesUpdateSchema } from "./instances";
 import { boardSchema, boardsSchema, boardsUpdateSchema } from "./boards";
@@ -36,6 +37,8 @@ export const configSchema = z.object({
   // or reordered, and the admin's own (see resolveThemeGallery). Empty = the
   // built-ins as shipped.
   themes: z.array(themeEntrySchema).default([]),
+  // The fonts the admin uploaded (#825); their files are in uploads/.
+  fonts: uploadedFontsSchema,
   auth: authSchema.default(authSchema.parse({})),
 });
 
@@ -59,7 +62,7 @@ export const configReadSchema = configSchema.extend({
 export type Config = z.infer<typeof configSchema>;
 
 // The lists `configSchema` itself reads leniently, and the rules an import
-// holds them to (#403). boards, widgets, groups and integrations are stored
+// holds them to (#403). boards, widgets, groups, integrations and fonts are stored
 // that way — a row that won't parse is dropped, a repeated id keeps its first
 // row, a list past its cap is cut — which suits a hand-edited file on disk
 // and not a restore: the admin chose this file, so a row it would lose is
@@ -75,6 +78,7 @@ const IMPORT_LISTS = [
   { key: "widgets", label: "widget", item: widgetInstanceSchema, list: widgetInstancesUpdateSchema },
   { key: "groups", label: "group", item: groupSchema, list: groupsUpdateSchema },
   { key: "integrations", label: "integration", item: integrationSchema, list: integrationsUpdateSchema },
+  { key: "fonts", label: "font", item: uploadedFontSchema, list: uploadedFontsUpdateSchema },
 ] as const;
 
 type Issue = z.core.$ZodIssue;

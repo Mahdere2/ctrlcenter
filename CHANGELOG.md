@@ -31,6 +31,7 @@ here.
 - **A theme can restyle your icons** (#832): in their own colors, in one color or in the theme's accent, with a circle, a rounded square or nothing behind them, small or large. It covers apps, bookmarks, search and the Status page.
 - **Choose how it shows that an app is up or down** (#833): the dot as now, or the card's border, a ring, a pill with the word, a bar or a glow, in Site look. The Status page has its own choice. The theme builder has color-blind safe status colors.
 - **Eight more card designs** (#834): Poster, Press, Frame, Corners, Bevel, Stack, Leaf and Metal. The theme builder's Design tab sorts all 26 into glass, solid, lines, raised and materials.
+- **Upload a font of your own** (#825): a .woff2 file, on Site look, by a name you give it. It joins the built-in fonts for the text, the headings and the numbers, in the theme builder and the admin's themes. Backups carry it.
 
 ### Changed
 

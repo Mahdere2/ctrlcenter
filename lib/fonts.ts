@@ -26,7 +26,10 @@
 // exported theme files. One this copy doesn't know, from a newer or an older
 // one, is read as no choice and the default shows (lib/schema/theme.ts,
 // lib/prefs.ts, lib/theme-paint.ts).
-export type FontId =
+//
+// An admin can upload fonts of their own beside these (#825): see
+// UploadedFont below.
+export type BundledFontId =
   | "jakarta"
   | "inter"
   | "poppins"
@@ -64,6 +67,19 @@ export type FontId =
   | "oswald"
   | "righteous";
 
+// A font the admin uploaded (#825), by an id made for it: "upload" and eight
+// hex digits, which no bundled font's id is. It's a file's name, a CSS
+// variable, a class and a word in config.yaml, so it's this shape or it's no
+// font. The name someone gave the font is only ever shown, never any of those.
+export type UploadedFontId = `upload${string}`;
+export const UPLOADED_FONT_ID = /^upload[0-9a-f]{8}$/;
+
+export type FontId = BundledFontId | UploadedFontId;
+
+// What a page is told of one: its styles come from the layout's own
+// stylesheet (lib/uploaded-fonts.ts).
+export type UploadedFont = { id: UploadedFontId; name: string };
+
 // The kinds of face, in the order the picker shows them.
 export type FontGroupId = "sans" | "serif" | "rounded" | "mono" | "display";
 
@@ -76,7 +92,7 @@ export const FONT_GROUPS: { id: FontGroupId; name: string; description: string }
 ];
 
 export type FontDef = {
-  id: FontId;
+  id: BundledFontId;
   name: string;
   group: FontGroupId;
   // Its figures can share one width, by themselves or by the font's `tnum`
@@ -134,16 +150,42 @@ export const FONTS: FontDef[] = [
   { id: "righteous", name: "Righteous", group: "display", tabular: false, oneWeight: true },
 ];
 
-export const FONT_IDS = FONTS.map((f) => f.id) as [FontId, ...FontId[]];
+export const FONT_IDS = FONTS.map((f) => f.id) as [BundledFontId, ...BundledFontId[]];
 
-export const DEFAULT_FONT: FontId = "jakarta";
+export const DEFAULT_FONT: BundledFontId = "jakarta";
 
-export function isFontId(v: unknown): v is FontId {
-  return typeof v === "string" && (FONT_IDS as string[]).includes(v);
+export function isUploadedFontId(v: unknown): v is UploadedFontId {
+  return typeof v === "string" && UPLOADED_FONT_ID.test(v);
 }
 
-export function fontById(id: FontId): FontDef {
+// An uploaded font's id is one whether or not the font is still here: a
+// theme that names a deleted one keeps it, shows the default, and has it
+// back when a backup brings it.
+export function isFontId(v: unknown): v is FontId {
+  return typeof v === "string" && ((FONT_IDS as string[]).includes(v) || isUploadedFontId(v));
+}
+
+export function fontById(id: BundledFontId): FontDef {
   return FONTS.find((f) => f.id === id) ?? FONTS.find((f) => f.id === DEFAULT_FONT)!;
+}
+
+// A font's name, given the ones uploaded here.
+export function fontName(id: FontId, uploaded: readonly UploadedFont[]): string {
+  if (!isUploadedFontId(id)) return fontById(id).name;
+  return uploaded.find((f) => f.id === id)?.name ?? "A font that isn't here";
+}
+
+// What to say of a font chosen that isn't here any more: deleted, or in a
+// theme brought from another CtrlCenter, which names its font and doesn't
+// carry it.
+export function goneFontNote(id: FontId | null | undefined, uploaded: readonly UploadedFont[]): string | null {
+  if (!id || !isUploadedFontId(id) || uploaded.some((f) => f.id === id)) return null;
+  return "This font was uploaded and isn't here now, so it can't be shown. Choose another.";
+}
+
+// A face made for headings. What an uploaded one is made for isn't known.
+export function isDisplayFont(id: FontId): boolean {
+  return !isUploadedFontId(id) && fontById(id).group === "display";
 }
 
 // Each group with its fonts, in the list's order.
@@ -152,9 +194,17 @@ export const FONT_ROWS = FONT_GROUPS.map((g) => ({ ...g, fonts: FONTS.filter((f)
 // The CSS variable a font id maps to (set by next/font in app/fonts.ts). Text
 // set in it makes the browser fetch the face, so use it for a font that's in
 // use or just chosen, not to list them all: the picker draws each name from
-// components/theme-builder/fontSpecimens.json instead.
+// components/theme-builder/fontSpecimens.json instead. An uploaded one that's
+// been deleted has no variable, and shows the default.
 export function fontVar(id: FontId): string {
-  return `var(--font-${id})`;
+  return isUploadedFontId(id) ? `var(--font-${id}, var(--font-${DEFAULT_FONT}))` : `var(--font-${id})`;
+}
+
+// The same for a font chosen for the headings or the numbers themselves. An
+// uploaded one is there as it's drawn, not thickened (lib/uploaded-fonts.ts),
+// and one that's been deleted leaves them in the text's.
+export function displayFontVar(id: FontId): string {
+  return isUploadedFontId(id) ? `var(--font-${id}-drawn, var(--font-sans))` : `var(--font-${id})`;
 }
 
 // The heading font, for what's a heading to look at but not an h1 to h3.
@@ -166,6 +216,7 @@ export const HEADING_FACE = { fontFamily: "var(--font-heading), system-ui, sans-
 // the text's only while the numbers have no font of their own (#824).
 const FIGURES = "figures aren't all one width, so a clock shifts sideways as it ticks";
 export function asTextNote(id: FontId, numberFont?: FontId | null): string | null {
+  if (isUploadedFontId(id)) return null;
   const f = fontById(id);
   const uneven = !f.tabular && !numberFont;
   if (f.group === "display") {
@@ -178,6 +229,7 @@ export function asTextNote(id: FontId, numberFont?: FontId | null): string | nul
 // And of one set for the numbers: the same of its figures, which are what
 // a font for the numbers is chosen for.
 export function asNumbersNote(id: FontId): string | null {
+  if (isUploadedFontId(id)) return null;
   const f = fontById(id);
   return f.tabular ? null : `${f.name}'s ${FIGURES}.`;
 }
@@ -198,4 +250,10 @@ export function fontMatches(font: FontDef, query: string): boolean {
   // Punctuation alone is in no font's name.
   if (!q) return false;
   return [font.name, font.id].some((s) => plain(s).includes(q)) || KIND_WORDS[font.group].some((w) => w.startsWith(q));
+}
+
+// And one of the uploaded: by its name, or all of them by "uploaded".
+export function uploadedMatches(font: UploadedFont, query: string): boolean {
+  const q = plain(query);
+  return !!q && (plain(font.name).includes(q) || "uploaded".startsWith(q));
 }

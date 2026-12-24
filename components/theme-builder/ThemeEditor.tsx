@@ -231,7 +231,7 @@ export default function ThemeEditor({
           {tab === "design" && <DesignTab d={d} />}
           {tab === "tune" && <TuneTab d={d} />}
           {tab === "scene" && <SceneTab d={d} canUpload={!!promote} />}
-          {tab === "font" && <FontTab d={d} />}
+          {tab === "font" && <FontTab d={d} canUpload={!!promote} />}
           {tab === "icons" && <IconsTab d={d} />}
         </div>
         {/* The look as it stands, beside the controls where there's room;

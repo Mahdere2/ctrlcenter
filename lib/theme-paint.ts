@@ -232,6 +232,12 @@ export function makeThemePaint() {
   const ICON_TINT = 0.22;
   // A font's id, as it goes into a var() name.
   const FONT_ID = /^[a-z0-9]+$/;
+  // The id of a font the admin uploaded (#825, lib/fonts.ts). It's taken by
+  // its shape: one deleted since has no rules for its class to find, so the
+  // default shows, and one uploaded since this page loaded works at once.
+  const UPLOADED_FONT = /^upload[0-9a-f]{8}$/;
+  const isFont = (v: unknown, ids: PaintIds): v is string =>
+    typeof v === "string" && (ids.font.indexOf(v) >= 0 || UPLOADED_FONT.test(v));
   // The semantic color keys, each painted as --status-<key>.
   const SEMANTIC = ["up", "down", "warning", "info"];
   // A wallpaper source: http(s) or a same-origin path, nothing that could
@@ -471,7 +477,8 @@ export function makeThemePaint() {
     // too small to read.
     vars["--label-size"] = labelCase === "smallcaps" ? String(SMALL_CAPS_SIZE) : null;
     const numbers = ty && typeof ty.numberFont === "string" && FONT_ID.test(ty.numberFont) ? ty.numberFont : null;
-    vars["--font-numbers"] = numbers ? "var(--font-" + numbers + ")" : null;
+    // An uploaded font (#825) as it's drawn (lib/fonts.ts displayFontVar).
+    vars["--font-numbers"] = numbers ? "var(--font-" + numbers + (numbers.indexOf("upload") === 0 ? "-drawn)" : ")") : null;
     attrs["data-numbers"] = numbers;
     // The icon styles (#832): the color is a filter the stylesheet turns on;
     // the shape and the size are values it works a tile out from
@@ -521,6 +528,15 @@ export function makeThemePaint() {
     return paint;
   }
 
+  // Take off the class of an uploaded font, whichever it is.
+  function dropUploaded(el: HTMLElement, prefix: string): void {
+    const worn: string[] = [];
+    el.classList.forEach((c) => {
+      if (c.indexOf(prefix + "upload") === 0) worn.push(c);
+    });
+    for (let i = 0; i < worn.length; i++) el.classList.remove(worn[i]);
+  }
+
   // Paint onto <html>. The mode class ALWAYS tracks the resolved mode; vars are
   // set or removed; the design/scene/font classes are swapped only when the
   // paint carries that part (the defaults carry no class).
@@ -551,7 +567,9 @@ export function makeThemePaint() {
       if (value === undefined) continue;
       const valid = parts[i][2];
       for (let j = 0; j < valid.length; j++) el.classList.remove(prefix + valid[j]);
-      if (value !== parts[i][3] && valid.indexOf(value) >= 0) el.classList.add(prefix + value);
+      const fonts = valid === ids.font;
+      if (fonts) dropUploaded(el, prefix);
+      if (value !== parts[i][3] && (fonts ? isFont(value, ids) : valid.indexOf(value) >= 0)) el.classList.add(prefix + value);
     }
   }
 
@@ -784,7 +802,7 @@ export function makeThemePaint() {
     const pick = (key: string, valid: readonly string[], dd: string, dl: string | undefined): string => {
       const o = get(key);
       const v = isObj(o) ? (dark ? o.dark : o.light) : null;
-      if (typeof v === "string" && valid.indexOf(v) >= 0) return v;
+      if (typeof v === "string" && (valid === ids.font ? isFont(v, ids) : valid.indexOf(v) >= 0)) return v;
       return dark ? dd : dl || dd;
     };
     // Semantic colors: the stored per-mode set, else the admin default for
@@ -848,10 +866,10 @@ export function makeThemePaint() {
     const headingStored = get("ctrlcenter:heading");
     const headingRaw = isObj(headingStored) ? (dark ? headingStored.dark : headingStored.light) : null;
     let headingFont: string | null = null;
-    if (typeof headingRaw === "string" && ids.font.indexOf(headingRaw) >= 0) headingFont = headingRaw;
+    if (isFont(headingRaw, ids)) headingFont = headingRaw;
     else if (headingRaw !== "body") {
       const dh = dark ? rest.headingFont : rest.headingFontLight || rest.headingFont;
-      if (typeof dh === "string" && ids.font.indexOf(dh) >= 0) headingFont = dh;
+      if (isFont(dh, ids)) headingFont = dh;
     }
 
     // The type settings (#824): the stored per-mode ones, else the admin
@@ -865,7 +883,7 @@ export function makeThemePaint() {
       if (typeof o.headingWeight === "string") out.headingWeight = o.headingWeight;
       if (typeof o.headingSpacing === "string") out.headingSpacing = o.headingSpacing;
       if (typeof o.headingCase === "string") out.headingCase = o.headingCase;
-      if (typeof o.numberFont === "string" && ids.font.indexOf(o.numberFont) >= 0) out.numberFont = o.numberFont;
+      if (isFont(o.numberFont, ids)) out.numberFont = o.numberFont;
       return out;
     };
     const storedType = get("ctrlcenter:typography");
@@ -915,6 +933,7 @@ export function makeThemePaint() {
     inkLift: inkLift,
     computePaint: computePaint,
     apply: apply,
+    dropUploaded: dropUploaded,
     readStored: readStored,
   };
 }

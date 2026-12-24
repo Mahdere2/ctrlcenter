@@ -36,7 +36,8 @@ import { useToast } from "../Toast";
 import { Hint, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
 import InPlaceEditor from "../editor/InPlaceEditor";
 import { FontField } from "../FontField";
-import { fontById, type FontId } from "@/lib/fonts";
+import type { FontId } from "@/lib/fonts";
+import { useFontName } from "@/components/UploadedFonts";
 import { ThemeIcons } from "./ThemeIcons";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
@@ -79,6 +80,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   const { entries, commit } = themes;
   const { timeFormat } = useViewerZone();
   const confirm = useConfirm();
+  const fontName = useFontName();
   const toast = useToast();
   const gallery = useMemo(() => resolveThemeGallery(entries), [entries]);
   // Which look the open editor edits and previews.
@@ -210,7 +212,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     const cs = pack[mode];
     const field = (patch: Partial<ThemePack>) => set({ ...draft, pack: { ...pack, ...patch } });
     const siteDefault = !isNew && isDefault(pack);
-    const summaries = themeSummaries(draft, mode, siteDefault);
+    const summaries = themeSummaries(draft, mode, siteDefault, fontName);
     const wallpaper = (dark ? pack.wallpaper : pack.wallpaperLight) ?? null;
     // The look being edited's type settings (#824). A theme has its own
     // or leaves them to the site, as it does a font: the dark look says
@@ -225,7 +227,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     };
     // What a font left to the theme's other look says, in light.
     const asDark = (what: string, font: FontId | undefined) => ({
-      name: font ? `Same as dark (${fontById(font).name})` : "Same as dark",
+      name: font ? `Same as dark (${fontName(font)})` : "Same as dark",
       hint: `The light look's ${what} follows the dark look's`,
     });
     const idBase = `theme-${(openKey ?? "new").replace(/\W+/g, "-")}`;

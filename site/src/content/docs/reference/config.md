@@ -34,6 +34,7 @@ boards:            # the dashboards, and which cards are on each
         - { widget: apps, span: 24 }
 integrations: []   # connections to your services
 themes: []         # changes to the theme gallery
+fonts: []          # the fonts you uploaded
 ```
 
 Leave out any section and CtrlCenter uses its default. There's also `auth:`, which holds accounts. CtrlCenter writes that one, so [manage accounts in the admin](/guide/accounts/).
@@ -496,6 +497,15 @@ In `themeSchedule`, `dayStart` and `nightStart` are times such as `"07:00"`, and
 | Display | `bebas` (Bebas Neue), `dmserif` (DM Serif Display), `orbitron` (Orbitron), `oswald` (Oswald), `righteous` (Righteous) |
 
 A display font is made for headings: Bebas Neue has capitals only, and it, DM Serif Display and Righteous have one weight. The fonts have the letters of Western European languages, but Orbitron lacks Ø, Ð and Þ. Others, such as the Polish Ł or Cyrillic, and the ones a font lacks, come from a font on the device. A font this release doesn't have, such as one from a newer release's file, is read as `jakarta` in `font`, and as not set in `fontLight` or `headingFont`.
+
+The fonts you upload, on **Admin → Site look**, are listed under `fonts:`, and each can be chosen by its `id` wherever a font is:
+
+```yaml title="config.yaml"
+fonts:
+  - { id: upload1a2b3c4d, name: Our font, weight: 300, weightMax: 700 }
+```
+
+CtrlCenter writes these with the upload, and `name` is the one part to change by hand. The `id` is also the name of its file, `uploads/upload1a2b3c4d.woff2`. `weight` is the weight the font is drawn in, or with `weightMax` the lightest and the heaviest of a variable font. A font that's chosen but isn't there any more shows as `jakarta` in the text, and as the text's font in headings and numbers.
 
 #### Type settings
 

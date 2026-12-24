@@ -123,7 +123,7 @@ export default function Backup({ checksOn = true, alertsOn = true }: { checksOn?
     <>
       <Card
         title="Export"
-        intro="Apps, bookmarks, boards, settings, announcements, themes, accounts and their preferences, incident notes, and uploaded icons and wallpapers, as one JSON file."
+        intro="Apps, bookmarks, boards, settings, announcements, themes, accounts and their preferences, incident notes, and uploaded icons, wallpapers and fonts, as one JSON file."
       >
         <form onSubmit={handleExport} className="flex flex-col gap-4">
           <Hint>

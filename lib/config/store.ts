@@ -15,6 +15,7 @@ import { writeFileAtomic } from "./files";
 import { noteKeptBefore, type KeptBefore } from "./kept-before";
 import { restoreImportSecrets, mergeImportedAccounts } from "./redact";
 import { withGroups } from "../account-groups";
+import { freeFontName } from "../font-use";
 import { beginKeyRotation, decryptConfig, encryptConfig, finishKeyRotation } from "../config-crypto";
 import { globalSingleton } from "../singleton";
 import { settleSettings, unreadLine, unreadRows, type UnreadEntry } from "./unread";
@@ -437,6 +438,12 @@ export async function replaceConfig(input: unknown): Promise<Config> {
       users: mergeImportedAccounts(current.auth, validated.auth.users),
       groups: withGroups(current.auth.groups, validated.auth.groups),
     };
+    // The fonts uploaded here (#825) stay beside the ones it brings, as
+    // uploaded icons and wallpapers do: their files are still here, and only
+    // this list has them on a page and lets an admin delete them.
+    // One with the name of a font it brings gets a number, as no two here
+    // may have the same.
+    for (const f of current.fonts) if (!validated.fonts.some((g) => g.id === f.id)) validated.fonts.push({ ...f, name: freeFontName(f.name, validated.fonts) });
     // A backup exported without secrets (#366) carries blanks where the
     // credentials were; fill them from what this instance holds, by id, so
     // restoring it doesn't wipe them. A file with its own secrets keeps them.

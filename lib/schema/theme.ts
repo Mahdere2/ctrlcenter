@@ -11,10 +11,11 @@ import {
   WALLPAPER_FIT_IDS,
   isWallpaperSrc,
 } from "../theme";
-import { FONT_IDS, DEFAULT_FONT } from "../fonts";
+import { DEFAULT_FONT } from "../fonts";
 import { HEADING_CASE_IDS, HEADING_SPACING_IDS, HEADING_WEIGHT_IDS, TEXT_SIZE_IDS } from "../typography";
 import { ICON_COLOR_IDS, ICON_SHAPE_IDS, ICON_SIZE_IDS } from "../icon-style";
 import { THEME_PACKS } from "../theme";
+import { fontIdSchema } from "./fonts";
 import { hexColor } from "./shared";
 
 // A fine-tune over the design (#326): each knob a whole percentage of the
@@ -53,7 +54,7 @@ export const typographySchema = z.object({
   headingWeight: z.enum(HEADING_WEIGHT_IDS).optional().catch(undefined),
   headingSpacing: z.enum(HEADING_SPACING_IDS).optional().catch(undefined),
   headingCase: z.enum(HEADING_CASE_IDS).optional().catch(undefined),
-  numberFont: z.enum(FONT_IDS).optional().catch(undefined),
+  numberFont: fontIdSchema.optional().catch(undefined),
 });
 
 // Icon styles (#832): the icons' color, the shape behind them and their size,
@@ -71,10 +72,10 @@ export const iconStyleSchema = z.object({
 // that brought the others stops being the default (siteOwnType in
 // lib/theme-schedule.ts). Nobody sets it by hand.
 export const ownTypeSchema = z.object({
-  font: z.enum(FONT_IDS).catch(DEFAULT_FONT).default(DEFAULT_FONT),
-  fontLight: z.enum(FONT_IDS).optional().catch(undefined),
-  headingFont: z.enum(FONT_IDS).optional().catch(undefined),
-  headingFontLight: z.enum(FONT_IDS).optional().catch(undefined),
+  font: fontIdSchema.catch(DEFAULT_FONT).default(DEFAULT_FONT),
+  fontLight: fontIdSchema.optional().catch(undefined),
+  headingFont: fontIdSchema.optional().catch(undefined),
+  headingFontLight: fontIdSchema.optional().catch(undefined),
   typography: typographySchema.optional().catch(undefined),
   typographyLight: typographySchema.optional().catch(undefined),
   density: z.enum(DENSITY_IDS).optional().catch(undefined),
@@ -103,13 +104,13 @@ export const themeSchema = z.object({
   // rewritten by the 3.0 migration, #305.)
   design: z.enum(DESIGN_IDS).catch("glass").default("glass"),
   scene: z.enum(SCENE_IDS).catch("aurora").default("aurora"),
-  font: z.enum(FONT_IDS).catch(DEFAULT_FONT).default(DEFAULT_FONT),
+  font: fontIdSchema.catch(DEFAULT_FONT).default(DEFAULT_FONT),
   // Optional light-mode design/scene/font. When set, light mode uses a wholly
   // independent look; when omitted it falls back to the dark-mode values above.
   // `.catch` drops an unknown id, like the defaults above.
   designLight: z.enum(DESIGN_IDS).optional().catch(undefined),
   sceneLight: z.enum(SCENE_IDS).optional().catch(undefined),
-  fontLight: z.enum(FONT_IDS).optional().catch(undefined),
+  fontLight: fontIdSchema.optional().catch(undefined),
   accentFrom: hexColor.default("#a78bfa"),
   accentTo: hexColor.default("#22d3ee"),
   // Optional light-mode accent pair. Only honored on the custom-colors path
@@ -137,8 +138,8 @@ export const themeSchema = z.object({
   sceneMotionLight: z.enum(MOTION_IDS).optional(),
   // Typography (#330): a heading font (absent = the body font) and the
   // layout density, per mode (light falls back to dark).
-  headingFont: z.enum(FONT_IDS).optional().catch(undefined),
-  headingFontLight: z.enum(FONT_IDS).optional().catch(undefined),
+  headingFont: fontIdSchema.optional().catch(undefined),
+  headingFontLight: fontIdSchema.optional().catch(undefined),
   density: z.enum(DENSITY_IDS).optional().catch(undefined),
   densityLight: z.enum(DENSITY_IDS).optional().catch(undefined),
   // Type settings (#824), per mode: light falls back to dark's when it has
@@ -186,10 +187,10 @@ const packFieldsShape = {
   // (#824). The fonts and the type settings have a light mode's of their
   // own (#1265), which follows dark's when it's left out.
   tune: tuneSchema.optional(),
-  font: z.enum(FONT_IDS).optional().catch(undefined),
-  fontLight: z.enum(FONT_IDS).optional().catch(undefined),
-  headingFont: z.enum(FONT_IDS).optional().catch(undefined),
-  headingFontLight: z.enum(FONT_IDS).optional().catch(undefined),
+  font: fontIdSchema.optional().catch(undefined),
+  fontLight: fontIdSchema.optional().catch(undefined),
+  headingFont: fontIdSchema.optional().catch(undefined),
+  headingFontLight: fontIdSchema.optional().catch(undefined),
   typography: typographySchema.optional().catch(undefined),
   typographyLight: typographySchema.optional().catch(undefined),
   // And a density (#1297), for both modes.
@@ -262,7 +263,7 @@ const typographyInputSchema = z.object({
   headingWeight: z.enum(HEADING_WEIGHT_IDS).optional(),
   headingSpacing: z.enum(HEADING_SPACING_IDS).optional(),
   headingCase: z.enum(HEADING_CASE_IDS).optional(),
-  numberFont: z.enum(FONT_IDS).optional(),
+  numberFont: fontIdSchema.optional(),
 });
 
 const iconStyleInputSchema = z.object({
@@ -280,10 +281,10 @@ export const themeInputSchema = z.object({
   presetLight: z.string().optional(),
   design: z.enum(DESIGN_IDS),
   scene: z.enum(SCENE_IDS),
-  font: z.enum(FONT_IDS),
+  font: fontIdSchema,
   designLight: z.enum(DESIGN_IDS).optional(),
   sceneLight: z.enum(SCENE_IDS).optional(),
-  fontLight: z.enum(FONT_IDS).optional(),
+  fontLight: fontIdSchema.optional(),
   accentFrom: hexColor,
   accentTo: hexColor,
   accentFromLight: hexColor.optional(),
@@ -298,8 +299,8 @@ export const themeInputSchema = z.object({
   sceneMotion: z.enum(MOTION_IDS).optional(),
   sceneIntensityLight: z.number().int().min(0).max(100).optional(),
   sceneMotionLight: z.enum(MOTION_IDS).optional(),
-  headingFont: z.enum(FONT_IDS).optional(),
-  headingFontLight: z.enum(FONT_IDS).optional(),
+  headingFont: fontIdSchema.optional(),
+  headingFontLight: fontIdSchema.optional(),
   density: z.enum(DENSITY_IDS).optional(),
   densityLight: z.enum(DENSITY_IDS).optional(),
   typography: typographyInputSchema.optional(),
@@ -307,10 +308,10 @@ export const themeInputSchema = z.object({
   icons: iconStyleInputSchema.optional(),
   ownType: z
     .object({
-      font: z.enum(FONT_IDS),
-      fontLight: z.enum(FONT_IDS).optional(),
-      headingFont: z.enum(FONT_IDS).optional(),
-      headingFontLight: z.enum(FONT_IDS).optional(),
+      font: fontIdSchema,
+      fontLight: fontIdSchema.optional(),
+      headingFont: fontIdSchema.optional(),
+      headingFontLight: fontIdSchema.optional(),
       typography: typographyInputSchema.optional(),
       typographyLight: typographyInputSchema.optional(),
       density: z.enum(DENSITY_IDS).optional(),

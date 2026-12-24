@@ -10,7 +10,7 @@ import { Card, ControlRow, SelectField, TextField, controlClasses, fieldLabelCla
 import { ChipGroup } from "@/components/ChipGroup";
 import IconField from "../IconField";
 import { FontField } from "../FontField";
-import { HEADING_FACE, fontVar } from "@/lib/fonts";
+import { HEADING_FACE, displayFontVar, fontVar } from "@/lib/fonts";
 import { typeScope } from "@/lib/theme-paint";
 import { iconsEqual, iconsSummary, withIcons } from "@/lib/icon-style";
 import { typographyEqual, withTypography, type Typography } from "@/lib/typography";
@@ -18,6 +18,7 @@ import { IconFields, LookIcons } from "@/components/theme-builder/IconFields";
 import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { WallpaperLibrary } from "./WallpaperLibrary";
+import { FontLibrary } from "./FontLibrary";
 import StatusStyleCard from "./StatusStyleCard";
 import type { SettingsDraft } from "./useSettingsDraft";
 
@@ -28,10 +29,10 @@ import type { SettingsDraft } from "./useSettingsDraft";
 // mode's differ.
 function FontSample({ theme }: { theme: SettingsDraft["theme"] }) {
   const faces = {
-    dark: { text: theme.font, heading: theme.headingFont ?? theme.font, type: theme.typography },
+    dark: { text: theme.font, heading: theme.headingFont, type: theme.typography },
     light: {
       text: theme.fontLight ?? theme.font,
-      heading: theme.headingFontLight ?? theme.headingFont ?? theme.fontLight ?? theme.font,
+      heading: theme.headingFontLight ?? theme.headingFont,
       type: theme.typographyLight ?? theme.typography,
     },
   };
@@ -47,7 +48,7 @@ function FontSample({ theme }: { theme: SettingsDraft["theme"] }) {
         const type = typeScope(faces[m].type);
         const style = {
           "--font-sans": fontVar(faces[m].text),
-          "--font-heading": fontVar(faces[m].heading),
+          "--font-heading": faces[m].heading ? displayFontVar(faces[m].heading) : "var(--font-sans)",
           ...type.style,
           fontFamily: "var(--font-sans), system-ui, sans-serif",
         } as CSSProperties;
@@ -371,6 +372,14 @@ export default function GeneralSection({
             </div>
           </>
         )}
+      </Card>
+
+      {/* Fonts of the admin's own (#825), under the ones they join. */}
+      <Card
+        title="Uploaded fonts"
+        intro="Fonts of your own, beside the built-in ones wherever a font is chosen: in the card above, in the themes, and in the theme builder."
+      >
+        <FontLibrary theme={theme} themePacks={themePacks} />
       </Card>
 
       {/* How icons are drawn (#832), one set for both modes. */}

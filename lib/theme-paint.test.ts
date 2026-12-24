@@ -75,6 +75,7 @@ describe("makeThemePaint is self-contained", () => {
         toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)),
         add: (c: string) => classes.add(c),
         remove: (c: string) => classes.delete(c),
+        forEach: (f: (c: string) => void) => [...classes].forEach(f),
       },
       style: { setProperty: (k: string, v: string) => vars.set(k, v), removeProperty: (k: string) => vars.delete(k) },
       setAttribute: (k: string, v: string) => attrs.set(k, v),
@@ -87,6 +88,29 @@ describe("makeThemePaint is self-contained", () => {
     expect(vars.get("--accent-from")).toBe("#a78bfa");
     isolated.apply(el, isolated.computePaint({ ...input, dark: false, design: "cyber", scene: "grid", font: "inter", headingFont: "lora" }), IDS);
     expect([...classes].sort()).toEqual(["design-cyber", "font-inter", "heading-lora", "scene-grid", "theme-light"]);
+    // Fonts the admin uploaded (#825), which no list here names: on, changed
+    // for another, and off again, with nothing left behind.
+    const wear = (font: string, headingFont: string | null) => isolated.apply(el, isolated.computePaint({ ...input, font, headingFont }), IDS);
+    wear("upload0a1b2c3d", "uploadffffffff");
+    expect([...classes].sort()).toEqual(["font-upload0a1b2c3d", "heading-uploadffffffff"]);
+    wear("uploadffffffff", null);
+    expect([...classes].sort()).toEqual(["font-uploadffffffff"]);
+    wear("jakarta", "lora");
+    expect([...classes].sort()).toEqual(["heading-lora"]);
+    // And nothing that only starts like one.
+    wear("upload0a1b2c3d x", "uploadthis");
+    expect([...classes].sort()).toEqual([]);
+  });
+
+  it("takes an uploaded font from a browser's own choices and the site's (#825)", () => {
+    const stored = storage({
+      "ctrlcenter:font": JSON.stringify({ dark: "upload0a1b2c3d" }),
+      "ctrlcenter:heading": JSON.stringify({ dark: "upload0a1b2c3d}" }),
+      "ctrlcenter:typography": JSON.stringify({ dark: { numberFont: "upload0a1b2c3d" } }),
+    });
+    const input = themePaint.readStored(stored, { ...DT, headingFont: "uploadffffffff" }, IDS, true);
+    expect(input).toMatchObject({ font: "upload0a1b2c3d", headingFont: "uploadffffffff", typography: { numberFont: "upload0a1b2c3d" } });
+    expect(themePaint.computePaint(input).vars["--font-numbers"]).toBe("var(--font-upload0a1b2c3d-drawn)");
   });
 
   it("builds an inline script that is one statement, escaped for HTML", () => {

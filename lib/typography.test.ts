@@ -12,7 +12,7 @@ import {
   typographySummary,
   withTypography,
 } from "./typography";
-import { fontById } from "./fonts";
+import { fontById, fontName, type FontId } from "./fonts";
 import { themePaint, typeScope } from "./theme-paint";
 
 describe("type settings (#824)", () => {
@@ -48,7 +48,7 @@ describe("type settings (#824)", () => {
   });
 
   it("names them in a few words", () => {
-    const name = (id: Parameters<typeof fontById>[0]) => fontById(id).name;
+    const name = (id: FontId) => fontName(id, []);
     expect(typographySummary(null, name)).toEqual([]);
     expect(typographySummary({ textSize: "large", headingWeight: "bold", headingCase: "smallcaps", numberFont: "jetbrains" }, name)).toEqual([
       "Large text",

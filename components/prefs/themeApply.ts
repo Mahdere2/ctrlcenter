@@ -65,6 +65,7 @@ export function applyFont(font: FontId): void {
   if (typeof document === "undefined") return;
   const el = document.documentElement;
   FONT_IDS.forEach((f) => el.classList.remove(`font-${f}`));
+  themePaint.dropUploaded(el, "font-");
   if (font !== "jakarta") el.classList.add(`font-${font}`);
 }
 
@@ -74,6 +75,7 @@ export function applyHeadingFont(font: FontId | null): void {
   if (typeof document === "undefined") return;
   const el = document.documentElement;
   FONT_IDS.forEach((f) => el.classList.remove(`heading-${f}`));
+  themePaint.dropUploaded(el, "heading-");
   if (font) el.classList.add(`heading-${font}`);
 }
 

@@ -21,6 +21,7 @@ export * from "./settings";
 export * from "./items";
 export * from "./auth";
 export * from "./themes";
+export * from "./fonts";
 export * from "./widgets";
 export * from "./boards";
 export * from "./groups";
