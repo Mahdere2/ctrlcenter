@@ -276,10 +276,12 @@ export function Integrations() {
           (or Ctrl/⌘+S) or <strong>Close</strong>, and closing the tab
           before then asks first. A stored key or password is never shown
           again: leave the field blank to keep it, or type to replace it. A
-          new one is tried against the service as it&apos;s saved. One the
-          service turns down isn&apos;t saved: the one before stays in use,
-          and the form says so, with <strong>Put back the key before</strong>{" "}
-          and <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
+          new one is tried against the service as it&apos;s saved, and so is
+          a new username or address. One the service turns down, or an
+          address something else answers at, isn&apos;t saved: the one before
+          stays in use, and the form says so, with{" "}
+          <strong>Put back the key before</strong> and{" "}
+          <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
           narrows the cards to the red and amber ones, under a heading
           that says how many of how many with <strong>Show all</strong>;
           it stays in the page&apos;s address, so a reload keeps it. The cards start

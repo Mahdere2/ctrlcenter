@@ -594,6 +594,139 @@ describe("Integrations: configuring (#586)", () => {
     });
   });
 
+  // #1099: AdGuard's user "fake-usr" saved, "Saved" beside a red "Login
+  // failed"; #1159: another service's address did too.
+  describe("a new user or address around the stored key", () => {
+    type Asked = { url: string; username: string; apiKey: string };
+    let checks: Asked[];
+    const answer = (says: (b: Asked) => Response) => {
+      checks = [];
+      const fetchMock = vi.mocked(fetch);
+      const old = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url, init) => {
+        if (url !== "/api/monitor/test") return old(url, init);
+        checks.push(JSON.parse(String(init?.body)));
+        return says(checks.at(-1)!);
+      });
+    };
+    const refusing = (b: Asked) => Response.json(b.username === "fake-usr" ? { ok: false, error: "Login failed — check the username and API key" } : { ok: true });
+    const open = async (user: ReturnType<typeof userEvent.setup>, integrations?: Integration[]) => {
+      const view = mount(integrations);
+      await user.click(screen.getByRole("button", { name: "Configure NAS" }));
+      return { view, editor: editorOf("Configure NAS") };
+    };
+    const retype = async (user: ReturnType<typeof userEvent.setup>, field: HTMLElement, text: string) => {
+      await user.clear(field);
+      await user.type(field, text);
+    };
+    const saveNow = (user: ReturnType<typeof userEvent.setup>, editor: HTMLElement) => user.click(within(editor).getByRole("button", { name: "Save now" }));
+
+    it("doesn't save a user it turns down, saves a rename beside it, and puts back the one before", async () => {
+      const user = userEvent.setup();
+      answer(refusing);
+      const { editor } = await open(user, [sonarr, { ...nas, username: "truenas_admin" }]);
+      const who = within(editor).getByLabelText<HTMLInputElement>(/^(Key's user|User)/);
+      await retype(user, who, "fake-usr");
+      await saveNow(user, editor);
+      const alert = await within(editor).findByRole("alert", {}, { timeout: 2000 });
+      expect(alert.textContent).toMatch(/^NAS refused the new .*: Login failed — check the username and API key\. It isn't saved, so NAS is still read as the .* before\./);
+      expect(checks).toEqual([expect.objectContaining({ username: "fake-usr", apiKey: SECRET_PLACEHOLDER })]);
+      expect(saves).toEqual([]);
+      // Not sent again, and not in a rename's way.
+      await user.type(within(editor).getByLabelText("Name"), " 2");
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ name: "NAS 2", username: "truenas_admin" }), { timeout: 2000 });
+      expect(checks).toHaveLength(1);
+      await user.click(within(alert).getByRole("button", { name: /^Put back the .* before$/ }));
+      expect(who.value).toBe("truenas_admin");
+      expect(document.activeElement).toBe(who);
+      expect(within(editor).queryByRole("alert")).toBeNull();
+    });
+
+    it("doesn't save an address something else answers at, unless told to", async () => {
+      const user = userEvent.setup();
+      answer((b) => Response.json(b.url.includes(":3000") ? { ok: false, error: "Is the URL a TrueNAS?" } : { ok: true }));
+      const { editor } = await open(user);
+      await retype(user, within(editor).getByLabelText("URL"), "http://nas.lan:3000");
+      await saveNow(user, editor);
+      const alert = await within(editor).findByRole("alert", {}, { timeout: 2000 });
+      expect(alert.textContent).toMatch(/^Something else answers at the new address: Is the URL a TrueNAS\? It isn't saved, so NAS is still read at the address before\./);
+      expect(saves).toEqual([]);
+      await user.click(within(alert).getByRole("button", { name: "Save it anyway" }));
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ url: "http://nas.lan:3000", apiKey: SECRET_PLACEHOLDER }));
+      expect(checks).toHaveLength(1);
+      expect(within(editor).queryByRole("alert")).toBeNull();
+    });
+
+    it("saves nothing of a key typed with another service's address", async () => {
+      const user = userEvent.setup();
+      answer(() => Response.json({ ok: false, error: "Is the URL a TrueNAS?" }));
+      const { editor } = await open(user);
+      await retype(user, within(editor).getByLabelText("URL"), "http://nas.lan:3000");
+      await user.type(within(editor).getByLabelText(/^API key/), "other-key");
+      await saveNow(user, editor);
+      await within(editor).findByRole("alert", {}, { timeout: 2000 });
+      await user.type(within(editor).getByLabelText("Name"), " 2");
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ name: "NAS 2", url: nas.url, apiKey: SECRET_PLACEHOLDER }), { timeout: 2000 });
+      expect(checks).toHaveLength(1);
+    });
+
+    // It may be off, or not moved yet.
+    it("saves one that can't be reached, or whose key only the saved address gets", async () => {
+      const user = userEvent.setup();
+      answer((b) => Response.json({ ok: false, error: b.url.includes("off") ? "Couldn't connect" : "Invalid API key" }));
+      const { editor } = await open(user, [sonarr, { ...nas, apiKey: "${NAS_KEY}" }]);
+      const url = within(editor).getByLabelText("URL");
+      for (const next of ["http://off.lan", "http://moved.lan"]) {
+        await retype(user, url, next);
+        await saveNow(user, editor);
+        await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ url: next }), { timeout: 2000 });
+      }
+    });
+
+    it("doesn't ask to confirm it's you a second time once that's closed", async () => {
+      const user = userEvent.setup();
+      answer(() => Response.json({ error: "Confirm it's you to continue", reauthRequired: true }, { status: 403 }));
+      const { editor } = await open(user);
+      await retype(user, within(editor).getByLabelText("URL"), "http://nas2.lan");
+      await saveNow(user, editor);
+      const dialog = await screen.findByRole("dialog", { name: /Confirm it.s you/ }, { timeout: 2000 });
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await within(editor).findByText(/^Couldn't save: Confirm it's you to continue/, {}, { timeout: 2000 });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(saves).toEqual([]);
+    });
+
+    it("saves it as typed when the page is left before it's asked", async () => {
+      const user = userEvent.setup();
+      answer(refusing);
+      const { view, editor } = await open(user);
+      await retype(user, within(editor).getByLabelText("URL"), "http://nas2.lan");
+      view.unmount();
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ url: "http://nas2.lan" }));
+      expect(checks).toEqual([]);
+    });
+  });
+
+  // A new user typed with a mistyped key was saved beside the key before,
+  // which had it turned down from then on.
+  it("keeps the user before with the key before", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.mocked(fetch);
+    const old = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url, init) => (url === "/api/monitor/test" ? Response.json({ ok: false, error: "Invalid API key" }) : old(url, init)));
+    mount([sonarr, { ...nas, username: "truenas_admin" }]);
+    await user.click(screen.getByRole("button", { name: "Configure NAS" }));
+    const editor = editorOf("Configure NAS");
+    const who = within(editor).getByLabelText<HTMLInputElement>(/^(Key's user|User)/);
+    await user.clear(who);
+    await user.type(who, "backup");
+    await user.type(within(editor).getByLabelText(/^API key/), "typo-key");
+    await user.type(within(editor).getByLabelText("Name"), " 2");
+    await user.click(within(editor).getByRole("button", { name: "Save now" }));
+    await within(editor).findByRole("alert", {}, { timeout: 2000 });
+    expect(saves.at(-1)?.upsert![0]).toMatchObject({ name: "NAS 2", username: "truenas_admin", apiKey: SECRET_PLACEHOLDER });
+  });
+
   // #916: renaming the first of two Audiobookshelfs made the second
   // "Audiobookshelf", and a second rename meant for it hit the first.
   it("keeps another's numbered name when a rename would shift it", async () => {
