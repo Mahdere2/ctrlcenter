@@ -69,6 +69,7 @@ here.
 - **An integration's charts no longer skip a minute** now and then while the service is answering (#1138).
 - **An integration that couldn't be read whole is worth a look**, not a green "Live": Unraid's disks or notifications, TrueNAS's alerts, Sonarr's and Radarr's health. Its card and page say what's missing (#1138).
 - **Unraid's page raises a VM that crashed** at its top, and says about how long a running parity check has left (#1138).
+- **Search says which server an action is on**, however long the container's name: beside a long one "Tower · Up 3 days" had shrunk to a stray "…", and the question before stopping it was cut short (#1138).
 - **An integration's page opened during an outage** shows what it had when it was last open, and how old that is, rather than only "Can't reach …" (#1138).
 - **Long lists of containers are quick to get through** on Docker's, Portainer's and Unraid's pages: the first 20 show, with any in trouble, a filter and the rest a press away, and a phone's rows are half as tall. An action says when it's done, qBittorrent's too (#1138).
 - **Site look asks before a theme replaces a look of the site's own** (#1299), which it dropped without a word.

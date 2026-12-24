@@ -321,6 +321,22 @@ describe("the palette's actions (#546)", () => {
     await screen.findByText("Done: Restart plex.");
   });
 
+  // #1138: beside a long container's name, what it's on shrank to a stray
+  // "…", and the question lost its "on Portainer?".
+  it("puts what an action is on under a name too long to sit beside, and cuts nothing off the question", async () => {
+    const user = userEvent.setup();
+    render(<SiteBarClient {...admin} />);
+    await user.type(field(), "restart plex");
+    await screen.findByRole("option", { name: /Restart plex/ });
+    const meta = screen.getByText("Portainer · Up 2 hours");
+    expect(meta.parentElement!.className).toMatch(/\bflex-wrap\b/);
+    expect(meta.className).not.toMatch(/\bshrink-\[/);
+    await user.keyboard("{Enter}");
+    const question = screen.getByText("Restart plex on Portainer?");
+    expect(question.className).not.toMatch(/\btruncate\b/);
+    expect(question.className).toContain("[overflow-wrap:anywhere]");
+  });
+
   it("runs an action once, however many times Enter is pressed while it runs (#656)", async () => {
     const user = userEvent.setup();
     let finish!: () => void;
