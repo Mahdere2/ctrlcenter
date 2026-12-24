@@ -108,6 +108,33 @@ describe("a refused action", () => {
   });
 });
 
+// #1138: one that worked only changed the row's pill, and a torrent deleted
+// was gone without a word.
+describe("an action that worked", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is said in its row, and to a screen reader", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+    mount();
+    const pause = screen.getByRole("button", { name: "Pause Severance.S02E07.1080p" });
+    await user.click(pause);
+    expect(await within(pause.closest("li")!).findByText(/^Paused/)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Paused Severance.S02E07.1080p");
+  });
+
+  it("is said over the list once its torrent has gone from it", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+    const page = (d: QbittorrentDetailData) => <QbittorrentDetail data={d} actionsAllowed />;
+    const { rerender } = render(page(data));
+    await user.click(screen.getByRole("button", { name: "Delete Severance.S02E07.1080p" }));
+    await user.click(screen.getByRole("button", { name: "Remove torrent, keep files" }));
+    rerender(page({ ...data, torrents: data.torrents.filter((t) => t.name !== "Severance.S02E07.1080p") }));
+    expect(await screen.findAllByText("Removed Severance.S02E07.1080p")).toHaveLength(2);
+  });
+});
+
 // #988: read-only, the page said nothing of where its actions are turned on.
 describe("QbittorrentDetail with actions off", () => {
   afterEach(() => vi.unstubAllGlobals());

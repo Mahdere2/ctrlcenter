@@ -137,10 +137,13 @@ function torrentLine(t: QbittorrentTorrent): string {
 
 function TorrentRow({
   torrent,
+  did,
   error,
   actions,
 }: {
   torrent: QbittorrentTorrent;
+  // What was just done to it, "Paused" (#1138).
+  did?: string;
   // What its last action didn't do, said in its row (#869).
   error?: string | null;
   actions?: {
@@ -157,7 +160,12 @@ function TorrentRow({
       leading={<GlyphBubble name={state.glyph} tone={state.tone} />}
       primary={breakableName(torrent.name)}
       title={torrent.name}
-      secondary={torrentLine(torrent)}
+      secondary={
+        <>
+          {did && <span className="font-medium text-status-up">{did} · </span>}
+          {torrentLine(torrent)}
+        </>
+      }
       trailing={
         <>
           <Pill tone={state.tone}>{state.label}</Pill>
@@ -286,7 +294,7 @@ export default function QbittorrentDetail({
   actionsAllowed: boolean;
   onActed?: () => void;
 }) {
-  const { busy, error: actionError, failed, run } = useMonitorAction(onActed);
+  const { busy, error: actionError, failed, done, run } = useMonitorAction(onActed);
   const [pendingDelete, setPendingDelete] = useState<QbittorrentTorrent | null>(null);
   const [sortBy, setSortBy] = useState<SortKey>("activity");
   // One Tab stop for the sort, on the one in use, and the arrows within it
@@ -322,9 +330,10 @@ export default function QbittorrentDetail({
   const c = data.counts;
   const sorted = sortTorrents(data.torrents, sortBy);
   const listed = all ? sorted : sorted.slice(0, SHOWN);
-  // A failure is said in the row it was for, or here when that row isn't
-  // on show.
+  // What an action did, or didn't, is said in the row it was for, or here
+  // when that row isn't on show: deleted, or past "Show all".
   const failedListed = listed.some((t) => t.hash === failed);
+  const doneListed = listed.some((t) => t.hash === done?.key);
   return (
     <div className="flex flex-col gap-6">
       <StatGrid>
@@ -408,6 +417,8 @@ export default function QbittorrentDetail({
             <span role="alert" className="text-status-down">
               {actionError}
             </span>
+          ) : done && !doneListed ? (
+            <span className="font-medium text-status-up">{done.said}</span>
           ) : !actionsAllowed && data.torrents.length > 0 ? (
             // It said nothing of its actions while they were off (#988).
             <TurnOnActions>to pause, resume, recheck or delete torrents here.</TurnOnActions>
@@ -436,10 +447,19 @@ export default function QbittorrentDetail({
         }
         flush
       >
+        <p role="status" className="sr-only">
+          {done?.said}
+        </p>
         {sorted.length > 0 ? (
           <List>
             {listed.map((t, i) => (
-              <TorrentRow key={`${t.hash}-${i}`} torrent={t} actions={actions} error={t.hash === failed ? actionError : null} />
+              <TorrentRow
+                key={`${t.hash}-${i}`}
+                torrent={t}
+                actions={actions}
+                did={t.hash === done?.key ? done.did : undefined}
+                error={t.hash === failed ? actionError : null}
+              />
             ))}
           </List>
         ) : (

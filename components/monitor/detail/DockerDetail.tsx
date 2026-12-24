@@ -2,12 +2,12 @@
 
 import { useRef, useState } from "react";
 import type { DockerContainer, DockerDetail as DockerDetailData } from "@/lib/services/docker";
-import { Button } from "@/components/admin/ui";
 import { useConfirm } from "@/components/admin/Confirm";
-import { BUSY, fetchDockerLogs, useMonitorAction, useMonitorIntegration } from "../actions";
-import { Dot, EmptyRow, Section, Stat, StatGrid, TurnOnActions, UsageBar, type Tone } from "../kit";
+import { fetchDockerLogs, useMonitorAction, useMonitorIntegration } from "../actions";
+import { Section, Stat, StatGrid, TurnOnActions, UsageBar } from "../kit";
 import { HistoryCharts } from "../kit/timeline";
-import { containerTone, LogModal } from "./PortainerDetail";
+import Containers, { type ContainerAction } from "./Containers";
+import { LogModal } from "./PortainerDetail";
 
 const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
@@ -16,67 +16,6 @@ const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 // started, stopped or restarted (stop and restart confirmed) and its logs
 // read. When the socket proxy refuses one, the error under the container
 // names the setting that allows it.
-
-const tone = (c: DockerContainer): Tone => (c.health === "unhealthy" ? "down" : containerTone(c.state));
-
-function ContainerRow({
-  container: c,
-  actionsAllowed,
-  busy,
-  error,
-  onAction,
-  onLogs,
-}: {
-  container: DockerContainer;
-  actionsAllowed: boolean;
-  busy: boolean;
-  error: string | null;
-  onAction: (action: "start" | "stop" | "restart", c: DockerContainer) => void;
-  onLogs: (c: DockerContainer) => void;
-}) {
-  const running = c.state === "running";
-  return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
-      <Dot tone={tone(c)} />
-      {/* Wide enough for a name and its status on a phone: the buttons wrap
-          under it there, rather than cutting "(unhealthy)" off. */}
-      <div className="min-w-[13rem] flex-1">
-        <p className="truncate text-sm text-ink-85" title={c.name}>
-          {c.name}
-        </p>
-        <p className="truncate text-xs text-ink-50" title={c.image || undefined}>
-          {[c.project, c.status || c.state].filter(Boolean).join(" · ")}
-        </p>
-      </div>
-      {actionsAllowed && c.id && (
-        <span className="ml-auto flex shrink-0 gap-2">
-          {running ? (
-            <>
-              <Button aria-label={`Restart ${c.name}`} variant="ghost" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("restart", c)}>
-                Restart
-              </Button>
-              <Button aria-label={`Stop ${c.name}`} variant="danger" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("stop", c)}>
-                Stop
-              </Button>
-            </>
-          ) : (
-            <Button aria-label={`Start ${c.name}`} variant="ghost" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("start", c)}>
-              Start
-            </Button>
-          )}
-          <Button aria-label={`Logs for ${c.name}`} variant="ghost" size="sm" onClick={() => onLogs(c)}>
-            Logs
-          </Button>
-        </span>
-      )}
-      {error && (
-        <p role="alert" className="basis-full pl-5 text-xs text-status-down">
-          {error}
-        </p>
-      )}
-    </li>
-  );
-}
 
 export default function DockerDetail({
   data,
@@ -88,7 +27,7 @@ export default function DockerDetail({
   onActed?: () => void;
 }) {
   const confirm = useConfirm();
-  const { busy, error, failed, run } = useMonitorAction(onActed);
+  const { run, ...acting } = useMonitorAction(onActed);
   const integration = useMonitorIntegration();
   const [logTarget, setLogTarget] = useState<DockerContainer | null>(null);
   const [logs, setLogs] = useState("");
@@ -97,8 +36,8 @@ export default function DockerDetail({
   // A slow log lands only while it's still the one asked for last (#463).
   const logSeq = useRef(0);
 
-  const onAction = async (action: "start" | "stop" | "restart", c: DockerContainer) => {
-    if (busy === c.id) return;
+  const onAction = async (action: ContainerAction, c: DockerContainer) => {
+    if (acting.busy === c.id) return;
     if (action !== "start") {
       const verb = action === "stop" ? "Stop" : "Restart";
       const ok = await confirm({
@@ -127,8 +66,6 @@ export default function DockerDetail({
 
   const t = data.totals;
   const projects = new Set(data.containers.map((c) => c.project).filter(Boolean)).size;
-  // One failing its health check first; the rest stay in name order.
-  const rows = [...data.containers].sort((a, b) => Number(b.health === "unhealthy") - Number(a.health === "unhealthy"));
   return (
     <div className="flex flex-col gap-6">
       <StatGrid>
@@ -176,30 +113,13 @@ export default function DockerDetail({
         }
         flush
       >
-        {rows.length > 0 ? (
-          <>
-            <ul className="divide-y divide-fg/[0.07]">
-              {rows.map((c) => (
-                <ContainerRow
-                  key={c.id || c.name}
-                  container={c}
-                  actionsAllowed={actionsAllowed}
-                  busy={busy === c.id}
-                  error={failed === c.id ? error : null}
-                  onAction={onAction}
-                  onLogs={openLogs}
-                />
-              ))}
-            </ul>
-            {t.total > rows.length && (
-              <p className="border-t border-fg/[0.07] px-5 py-3 text-xs text-ink-50">
-                The first {rows.length} of {t.total}, by name.
-              </p>
-            )}
-          </>
-        ) : (
-          <EmptyRow>No containers.</EmptyRow>
-        )}
+        <Containers
+          containers={data.containers}
+          total={t.total}
+          acting={acting}
+          onAction={actionsAllowed ? onAction : undefined}
+          onLogs={actionsAllowed ? openLogs : undefined}
+        />
       </Section>
 
       {logTarget && (

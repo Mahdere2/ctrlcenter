@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { PortainerContainer } from "@/lib/services/portainer";
 import { fetchWithReauth } from "@/components/admin/reauth";
 import { SERVICE_META } from "@/lib/services/ids";
@@ -66,6 +66,25 @@ export function actionFailure(label: string, doing: string, reason: string | und
   const what = `${label} didn't ${doing}`;
   return !reason || reason === GENERIC ? `${what}.` : `${what}: ${reasonInWords(reason)}`;
 }
+
+// What an action did, once it has (#1138): "Restarted plex" for "restart
+// plex". A recheck has only begun.
+const DONE: Record<string, string> = {
+  start: "Started",
+  stop: "Stopped",
+  restart: "Restarted",
+  pause: "Paused",
+  resume: "Resumed",
+  recheck: "Rechecking",
+  delete: "Deleted",
+  remove: "Removed",
+  approve: "Approved",
+  decline: "Declined",
+};
+export const actionDone = (doing: string): string => doing.replace(/^\w+/, (verb) => DONE[verb] ?? verb);
+
+// How long a page says so.
+const DONE_MS = 8_000;
 
 // A control whose action is under way says so with aria-disabled, not
 // `disabled`: a disabled button lets go of the keyboard's focus, which fell
@@ -152,13 +171,20 @@ export async function fetchDockerLogs(integration: string, container: string): P
 // snapshot refetch) on success so the card reflects the change promptly rather
 // than waiting for the next poll. A failure is said in words, naming the
 // service and what didn't happen (#869); `failed` is the key it was for, so
-// the card can say it in that row.
+// the card can say it in that row. `done` is what the last one did, for a
+// moment and by its key too: "Restarted", and all of it, "Restarted plex".
 export function useMonitorAction(onActed?: () => void) {
   const integration = useMonitorIntegration();
   const named = useContext(MonitorLabelContext);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [done, setDone] = useState<{ key: string; did: string; said: string } | null>(null);
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setDone(null), DONE_MS);
+    return () => clearTimeout(timer);
+  }, [done]);
   // What's under way, so a second press of a busy control does nothing.
   const running = useRef(new Set<string>());
 
@@ -169,11 +195,15 @@ export function useMonitorAction(onActed?: () => void) {
       setBusy(key);
       setError(null);
       setFailed(null);
+      setDone(null);
       const res = await runMonitorAction({ ...body, integration });
       running.current.delete(key);
       setBusy(null);
-      if (res.ok) onActed?.();
-      else {
+      if (res.ok) {
+        const said = actionDone(doing);
+        setDone({ key, did: said.split(" ")[0], said });
+        onActed?.();
+      } else {
         setError(actionFailure(named || SERVICE_META[body.service].label, doing, res.error));
         setFailed(key);
       }
@@ -182,5 +212,5 @@ export function useMonitorAction(onActed?: () => void) {
     [onActed, integration, named]
   );
 
-  return { busy, error, failed, run };
+  return { busy, error, failed, done, run };
 }

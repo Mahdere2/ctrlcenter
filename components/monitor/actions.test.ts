@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { actionFailure } from "./actions";
+import { actionDone, actionFailure } from "./actions";
 
 // #869: a refused action read as a bare "HTTP 404".
 describe("actionFailure", () => {
@@ -16,5 +16,15 @@ describe("actionFailure", () => {
     );
     expect(actionFailure("Portainer", "restart plex", "Action failed")).toBe("Portainer didn't restart plex.");
     expect(actionFailure("Portainer", "restart plex", undefined)).toBe("Portainer didn't restart plex.");
+  });
+});
+
+// #1138: once it had worked, only the status line under a name changed.
+describe("actionDone", () => {
+  it("says what was done, by the action's own words", () => {
+    expect(actionDone("restart plex")).toBe("Restarted plex");
+    expect(actionDone("stop start-page")).toBe("Stopped start-page");
+    expect(actionDone("delete Aftersun and its files")).toBe("Deleted Aftersun and its files");
+    expect(actionDone("recheck Aftersun")).toBe("Rechecking Aftersun");
   });
 });

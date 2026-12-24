@@ -32,7 +32,7 @@ const mount = () =>
 const opened = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) }).getAttribute("aria-expanded");
 
 const box = (name: string): PortainerContainer => ({
-  id: name, name, state: "running", status: "Up 2 hours",
+  id: name, name, state: "running", status: "Up 2 hours", health: "ok",
 });
 
 // Each request waits until the test answers it, by a key from its URL.
@@ -133,5 +133,43 @@ describe("PortainerDetail's refused action", () => {
     await user.click(screen.getByRole("button", { name: /^slow-env/ }));
     expect(screen.queryByText("plex")).toBeNull();
     expect(screen.getByRole("alert").textContent).toBe(said);
+  });
+});
+
+// #1138: the list was read again after each action, and went back to
+// "Loading…" and its first containers while it was.
+describe("PortainerDetail after an action", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the list, and what was looked for in it, while it's read again", async () => {
+    const user = userEvent.setup();
+    const containers = [
+      ...Array.from({ length: 30 }, (_, i) => box(`app-${i + 1}`)),
+      { ...box("web"), status: "Up 1 hour (unhealthy)", health: "unhealthy" as const },
+      { ...box("plex"), state: "exited", status: "Exited (0)", health: "other" as const },
+    ];
+    let again: (r: Response) => void = () => {};
+    let lists = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url.includes("/containers?") && lists++ > 0
+          ? new Promise<Response>((r) => (again = r))
+          : Promise.resolve(Response.json(url.includes("/containers?") ? { containers } : { ok: true }))
+      )
+    );
+    mount();
+    // One failing its health check is first, and red.
+    const first = (await screen.findByText("web")).closest("li")!;
+    expect(first.parentElement!.firstElementChild).toBe(first);
+    expect(first.querySelector(".bg-status-down")).not.toBeNull();
+    const search = screen.getByRole("searchbox", { name: "Filter containers" });
+    await user.type(search, "plex");
+    await user.click(screen.getByRole("button", { name: "Start plex" }));
+    expect(await screen.findByText("Started ·")).toBeTruthy();
+    expect(search.isConnected).toBe(true);
+    await act(async () => again(Response.json({ containers: containers.map((c) => (c.name === "plex" ? { ...box("plex") } : c)) })));
+    expect(screen.getByRole("button", { name: "Stop plex" })).toBeTruthy();
+    expect((search as HTMLInputElement).value).toBe("plex");
   });
 });
