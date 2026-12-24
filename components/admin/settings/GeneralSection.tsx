@@ -204,7 +204,7 @@ export default function GeneralSection({
           onChange={(e) => applyLightDefault(e.target.value)}
           hint={
             <>
-              Give light mode another theme: its design, scene, colors, fonts and density. Leave on{" "}
+              Give light mode another theme: its design, scene, colors, fonts and density. Icons are one set for both modes, the default theme&apos;s. Leave on{" "}
               <span className="text-ink-60">Same as default</span> to mirror
               the theme above.
             </>

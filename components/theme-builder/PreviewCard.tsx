@@ -53,7 +53,7 @@ export function PreviewCard({ mode, textSize, icons, tones }: { mode: Mode; text
           <span className="absolute inline-flex h-full w-full rounded-full bg-status-up/60" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-status-up" />
         </span>
-        <SampleIcon name="play" icons={icons} tones={tones} className="[--glyph:1.25rem] [--tile-radius:0.5rem] [--tile:2rem]" />
+        <SampleIcon name="play" icons={icons} tones={tones} className="[--glyph:1.25rem] [--tile-radius:0.5rem] [--tile:calc(var(--spacing)*8)]" />
         <span className="min-w-0 flex-1">
           {/* On two lines where one doesn't hold it: a theme's large
               text cut it to "Media Ser…" (#824). */}

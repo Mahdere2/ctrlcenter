@@ -373,7 +373,7 @@ export default function StatusPage({
                     >
                       <div className="flex items-center gap-4">
                         <StateDot status={s} />
-                        <IconTile icon={app.icon} name={app.name} className="[--glyph:24px] [--tile-radius:0.75rem] [--tile:2.5rem]" />
+                        <IconTile icon={app.icon} name={app.name} className="[--glyph:24px] [--tile-radius:0.75rem] [--tile:calc(var(--spacing)*10)]" />
                         <div className="min-w-0 flex-1">
                           {/* The whole card opens the per-service detail view
                               (#150/#181): the name link stays the single tab stop

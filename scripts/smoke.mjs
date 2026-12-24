@@ -472,7 +472,18 @@ async function adminPhase(scheme, run) {
       ["/help/alerts", "help-alerts"],
       ["/help?q=quiet+hours", "help-search-admin"],
     ]) {
-      await run(ctx, p, `${shot}-${scheme}`);
+      // The card behind the icon at an integration's head (#832): a layer
+      // of its own, which was once a sliver beside the icon.
+      const plated = async (page) => {
+        const [plate, tile] = await page.locator("main .icon-plate, main .icon-tile-plated").evaluateAll((els) =>
+          els.map((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return [x, y, width, height].map(Math.round).join();
+          })
+        );
+        if (!plate || plate !== tile || !plate.endsWith(",56,56")) failures.push(`${p} (${scheme}): the card behind the icon is at ${plate}, the icon's tile at ${tile}`);
+      };
+      await run(ctx, p, `${shot}-${scheme}`, /^\/admin\/integrations\/sonarr/.test(p) ? plated : undefined);
     }
     if (scheme === "light") await adminAddresses(ctx);
     // The in-place editor (#585), open on an app and on a bookmark, and a new
@@ -923,7 +934,6 @@ async function themeMatrixPhase(run) {
   for (const scheme of ["dark", "light"]) {
     for (const [at, name, device, icons] of [
       ["/", "large-phone-home", PHONE, { color: "accent", shape: "squircle", size: "large" }],
-      ["/status", "large-phone-status", PHONE, { color: "accent", shape: "circle", size: "large" }],
       ["/", "bare-home", undefined, { color: "mono", shape: "none" }],
     ]) {
       const shot = `icons-${name}-${scheme}`;
@@ -942,7 +952,8 @@ async function themeMatrixPhase(run) {
 // an app's: on a dark page its white half takes the strong tone and its
 // black half the soft one, and on a light page the other way about. Then the
 // tones change on the page, as they do when a theme is put on, and the icon
-// follows without a reload.
+// follows without a reload. Last, it's put in a card with an accent of its
+// own (#831), whose tones it takes.
 async function iconStyles() {
   const HALVES = "data:image/svg+xml," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' width='20' height='20'><path fill='#fff' d='M0 0h10v20H0z'/><path fill='#000' d='M10 0h10v20H10z'/></svg>");
   for (const scheme of ["dark", "light"]) {
@@ -988,8 +999,24 @@ async function iconStyles() {
         document.documentElement.style.setProperty("--icon-tone", "#d02020");
         document.documentElement.style.setProperty("--icon-tone-soft", "#2060c0");
       });
-      const then = await eventually(page, read, right, 5_000);
+      const then = await eventually(page, read, (s) => near(s.strong, [208, 32, 32]) && right(s), 5_000);
       if (!then.ok) throw new Error(`the icon kept its old tones when the page's changed: ${JSON.stringify(then.state)}`);
+      await tile.evaluate((el) => {
+        const card = Object.assign(document.createElement("div"), { className: "card-look look-accent-rose" });
+        el.replaceWith(card);
+        card.append(el);
+      });
+      const rose = await page.evaluate(() => {
+        // As rgb(…), or as color(srgb …) where it's a mix.
+        const flood = (part) => {
+          const said = getComputedStyle(document.querySelector(`#icon-rose .tone-${part}`)).floodColor;
+          const parts = said.match(/[\d.]+/g).slice(0, 3).map(Number);
+          return said.startsWith("color(") ? parts.map((v) => v * 255) : parts;
+        };
+        return { white: flood("light"), black: flood("dark") };
+      });
+      const own = await eventually(page, read, (s) => near(s.white, rose.white) && near(s.black, rose.black), 5_000);
+      if (!own.ok) throw new Error(`in a card with a rose accent, the icon isn't in its tones, ${JSON.stringify(rose)}: ${JSON.stringify(own.state)}`);
       console.log(`ok    / (icon tones, ${scheme}, ${BROWSER})`);
     } catch (e) {
       await page.screenshot({ path: path.join(OUT, BROWSER === "webkit" ? `webkit-icon-tones-${scheme}.png` : `icon-tones-${scheme}.png`) }).catch(() => {});
@@ -1844,6 +1871,30 @@ async function statusCards(run, apps) {
       const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (spill > 0) failures.push(`/status at 390px (${scheme}): it scrolls ${spill}px sideways`);
     });
+    // Icons restyled (#832), large and on a circle, in both places Status has
+    // them: the wide page's cards, as a phone's rows have none, and the top
+    // of an app's own page. On a compact page, whose tiles are 34px and not
+    // 40px before they're a quarter larger.
+    for (const [device, at, shot] of [
+      [{ viewport: { width: 1440, height: 900 } }, "/status", "status-icons"],
+      [{ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, "/status/smoke-down", "phone-status-app-icons"],
+    ]) {
+      const styled = await browser.newContext({ ...device, colorScheme: scheme });
+      await styled.addInitScript(() => {
+        const icons = { color: "accent", shape: "circle", size: "large" };
+        localStorage.setItem("ctrlcenter:icons", JSON.stringify({ dark: icons, light: icons }));
+        localStorage.setItem("ctrlcenter:density", JSON.stringify({ dark: "compact", light: "compact" }));
+      });
+      await run(styled, at, `${shot}-${scheme}`, async (page) => {
+        const tile = page.locator("main .icon-tile").first();
+        await tile.waitFor({ timeout: 5_000 });
+        const { width } = await tile.boundingBox();
+        if (Math.abs(width - 42.5) > 0.5) failures.push(`${at} (${shot}, ${scheme}): a large icon's tile is ${width}px on a compact page, not 42.5px`);
+        const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (spill > 0) failures.push(`${at} (${shot}, ${scheme}): with its icons large, it scrolls ${spill}px sideways`);
+      });
+      await styled.close();
+    }
     await phone.close();
   }
 }

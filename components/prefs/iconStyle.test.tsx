@@ -31,6 +31,7 @@ function Probe() {
           {p.name}
         </button>
       ))}
+      <button onClick={() => look.applyPack(MONO, "light")}>Mono light</button>
       <button onClick={() => look.setIconPart({ size: "large" })}>large</button>
       <button onClick={() => look.setIconPart({ color: "original", shape: undefined, size: "standard" })}>as drawn</button>
       <button onClick={() => look.saveNamedTheme("Kept")}>save</button>
@@ -38,6 +39,7 @@ function Probe() {
       <button onClick={() => look.resetTheme()}>reset</button>
       <output data-testid="icons">{JSON.stringify({ dark: look.iconsFor("dark"), light: look.iconsFor("light") })}</output>
       <output data-testid="active">{wornPacks(look, PACKS, "dark").map((p) => p.name).join()}</output>
+      <output data-testid="active light">{wornPacks(look, PACKS, "light").map((p) => p.name).join()}</output>
       <output data-testid="saved">{JSON.stringify(look.customThemes.map(({ icons, iconsLight }) => ({ icons, iconsLight })))}</output>
     </>
   );
@@ -95,6 +97,32 @@ describe("the icons of a look (#832)", () => {
     expect(stored()).toBeNull();
     expect(document.documentElement.dataset.iconColor).toBeUndefined();
     expect(document.documentElement.style.getPropertyValue("--icon-radius")).toBe("");
+    // The one that's on, not its twin with other icons too. (Stock icons
+    // has the same here: a site whose own are as the app draws them.)
+    expect(screen.getByTestId("active").textContent).toBe("Plain,Stock icons");
+  });
+
+  // A theme and a copy of it given icons: each is only itself, in both modes.
+  it("tell a theme from its copy with other icons", () => {
+    // Put on, then set back to how the app draws them: Mono no longer.
+    show(BASE);
+    for (const mode of ["", " light"]) {
+      click(`Mono${mode}`);
+      expect(screen.getByTestId(`active${mode}`).textContent).toBe("Mono");
+      click("as drawn");
+      expect(screen.getByTestId(`active${mode}`).textContent).toBe("Plain,Stock icons");
+    }
+  });
+
+  it("name the site's default theme, and the light one it has beside it, whose icons it doesn't take", () => {
+    const mono: DefaultTheme = { ...BASE, design: "flat", scene: "none", ...colors.dark, backgroundLight: colors.light.background, foregroundLight: colors.light.foreground, accentFromLight: colors.light.accentFrom, accentToLight: colors.light.accentTo, icons: MONO.icons, own: { font: "jakarta" } };
+    const { unmount } = show(mono);
+    expect([screen.getByTestId("active").textContent, screen.getByTestId("active light").textContent]).toEqual(["Mono", "Mono"]);
+    unmount();
+    // Light in a theme with none of these icons, which are the default's.
+    show({ ...mono, icons: { size: "small" } });
+    expect(screen.getByTestId("active").textContent).toBe("");
+    expect(screen.getByTestId("active light").textContent).toContain("Plain");
   });
 
   it("are the site's own under a theme that has none, not the ones its default theme brought", () => {

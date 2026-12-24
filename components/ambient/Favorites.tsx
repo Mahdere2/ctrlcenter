@@ -289,7 +289,7 @@ export default function Foot({
                             <IconTile
                               icon={app.icon}
                               name={app.name}
-                              className="[--glyph:calc(var(--amb-fav-icon)*0.58)] [--icon-scale:1] [--tile-radius:28%] [--tile:var(--amb-fav-icon)]"
+                              className={`[--glyph:calc(var(--amb-fav-icon)*0.58)] [--glyph-max:calc(var(--amb-fav-icon)*0.58)] [--icon-scale:1] [--tile-radius:28%] [--tile:var(--amb-fav-icon)] ${state ? "[--tile-line:0%]" : ""}`}
                               iconClassName={state === "down" ? "opacity-60 grayscale" : ""}
                             />
                           </span>

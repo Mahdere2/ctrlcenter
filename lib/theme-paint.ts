@@ -190,7 +190,7 @@ export type Paint = {
   // Attributes on <html> (null = remove), for the stylesheet: data-motion,
   // and the type and icon settings that are a rule to turn on, not a value
   // alone (data-numbers, data-heading-spacing, data-label-case,
-  // data-text-size, #824; data-icon-color, data-icon-shape, #832).
+  // data-text-size, #824; data-icon-color, #832).
   attrs: Record<string, string | null>;
   design?: string;
   scene?: string;
@@ -480,7 +480,6 @@ export function makeThemePaint() {
     attrs["data-icon-color"] = ic && (ic.color === "mono" || ic.color === "accent") ? ic.color : null;
     const radius = ic && typeof ic.shape === "string" && Object.prototype.hasOwnProperty.call(ICON_RADIUS, ic.shape) ? ICON_RADIUS[ic.shape] : null;
     const bare = !!ic && ic.shape === "none";
-    attrs["data-icon-shape"] = ic && (bare || radius !== null) ? String(ic.shape) : null;
     vars["--icon-shaped"] = radius !== null ? "1" : null;
     vars["--icon-bare"] = bare ? "1" : null;
     vars["--icon-radius"] = radius;

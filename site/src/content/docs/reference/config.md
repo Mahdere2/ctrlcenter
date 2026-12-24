@@ -475,7 +475,7 @@ settings:
 | `tune` | Changes to the design, as a percentage of its own: `{ radius: 100, border: 100, blur: 100, shadow: 100, fill: 100, glow: 100 }`. Set all six. `radius`, `blur` and `shadow` go up to 200, `border`, `fill` and `glow` to 300. |
 | `ownType` | Written by CtrlCenter, not by hand: the site's own `font`, `headingFont`, `typography` and `density`, light mode's too, and its `icons`, while a theme's are in their place above. They come back when another theme is chosen. It's absent when the site wears its own. |
 
-Light mode can differ. Add `Light` to the name of any of these but `mode`: `sceneLight`, `backgroundLight`.
+Light mode can differ. Add `Light` to the name of any of these but `mode` and `icons`: `sceneLight`, `backgroundLight`.
 
 In `themeSchedule`, `dayStart` and `nightStart` are times such as `"07:00"`, and `dayMode` and `nightMode` can be `light`, `dark` or `system` (the viewer's own).
 

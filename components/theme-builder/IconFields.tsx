@@ -73,7 +73,7 @@ export type SampleName = "play" | "house" | "dark" | "pale";
 const SAMPLES: Record<SampleName, React.ReactNode> = {
   play: (
     <>
-      <rect width="24" height="24" rx="5" fill="#e5484d" />
+      <rect width="24" height="24" rx="5" fill="#12a594" />
       <path d="M9.5 7.2v9.6L17 12z" fill="#ffffff" />
     </>
   ),

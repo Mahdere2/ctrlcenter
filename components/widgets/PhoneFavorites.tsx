@@ -26,7 +26,7 @@ export default function PhoneFavorites({ apps, showTitle }: { apps: AppItem[]; s
             <li key={app.id}>
               <a href={app.url} target="_blank" rel="noreferrer" className="flex flex-col items-center gap-1.5 rounded-xl py-1.5 text-center text-xs font-semibold text-ink-90">
                 {/* No wider than its column on the narrowest phone. */}
-                <IconTile icon={app.icon} name={app.name} className="[--glyph:30px] [--tile-max:21vw] [--tile-radius:1rem] [--tile:3.5rem]" />
+                <IconTile icon={app.icon} name={app.name} className="[--glyph:30px] [--tile-max:21vw] [--tile-radius:1rem] [--tile:calc(var(--spacing)*14)]" />
                 <span className="line-clamp-1 w-full break-all">{app.name}</span>
               </a>
             </li>

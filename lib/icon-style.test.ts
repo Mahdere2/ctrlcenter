@@ -38,15 +38,14 @@ describe("icon styles (#832)", () => {
   it("are painted as attributes and tokens, and nothing when they're as the app draws them", () => {
     const plain = themePaint.computePaint({ ...base, icons: {} });
     for (const k of ["--icon-scale", "--icon-shaped", "--icon-bare", "--icon-radius", "--icon-mask"]) expect(plain.vars[k]).toBeNull();
-    expect([plain.attrs["data-icon-color"], plain.attrs["data-icon-shape"]]).toEqual([null, null]);
+    expect(plain.attrs["data-icon-color"]).toBeNull();
     const { vars, attrs } = themePaint.computePaint({ ...base, icons: { color: "accent", shape: "squircle", size: "small" } });
-    expect(attrs).toMatchObject({ "data-icon-color": "accent", "data-icon-shape": "squircle" });
+    expect(attrs).toMatchObject({ "data-icon-color": "accent" });
     expect(vars).toMatchObject({ "--icon-scale": "0.8", "--icon-shaped": "1", "--icon-bare": null, "--icon-mask": "var(--squircle)" });
     expect(themePaint.computePaint({ ...base, icons: { shape: "none" } }).vars).toMatchObject({ "--icon-shaped": null, "--icon-bare": "1", "--icon-radius": null });
     // What a hand or a newer copy could have left there paints as nothing.
     const odd = themePaint.computePaint({ ...base, icons: { color: "constructor", shape: "toString", size: "__proto__" } });
     expect(odd.attrs["data-icon-color"]).toBeNull();
-    expect(odd.attrs["data-icon-shape"]).toBeNull();
     expect([odd.vars["--icon-shaped"], odd.vars["--icon-scale"]]).toEqual([null, null]);
   });
 
@@ -78,14 +77,43 @@ describe("icon styles (#832)", () => {
     expect(themePaint.computePaint({ ...base, icons: { shape: "circle" } }).vars["--icon-tone"]).toBeNull();
   });
 
+  // A card's own accent (#831) isn't measured on the page: its two tones are
+  // the stylesheet's, so they're measured here. An icon that's all white on
+  // a light page, or all black on a dark one, is drawn in the quieter alone.
+  it("have two tones that read in the accent a card can have of its own, on a card and in a shape", () => {
+    const { contrast, blend } = themePaint;
+    const mixes = [...css.matchAll(/--tone-soft: color-mix\(in srgb, var\(--tone\) calc\((\d+)% \+ (\d+)% \* var\(--icon-shaped, 0\)\)/g)].map((m) => [Number(m[1]) / 100, Number(m[2]) / 100]);
+    expect(mixes).toHaveLength(2);
+    const ink = Number(/--tone-strong: color-mix\(in srgb, var\(--tone\) calc\(100% - (\d+)% \* var\(--icon-shaped, 0\)\), var\(--fg\)\)/.exec(css)![1]) / 100;
+    for (const accent of ["violet", "sky", "emerald", "amber", "rose"]) {
+      const colors = [...css.matchAll(new RegExp(`^  --group-${accent}: (#[0-9a-f]{6});`, "gm"))].map((m) => m[1]);
+      expect(colors, accent).toHaveLength(2);
+      [
+        { background: "#06070d", foreground: "#f4f4f6" },
+        { background: "#eceef3", foreground: "#181b24" },
+      ].forEach(({ background, foreground }, i) => {
+        const card = blend(background, foreground, 0.1);
+        for (const shaped of [0, 1]) {
+          const on = shaped ? blend(card, colors[i], 0.22) : card;
+          const soft = blend(background, colors[i], mixes[i][0] + mixes[i][1] * shaped);
+          const strong = blend(colors[i], foreground, i === 1 && shaped ? ink : 0);
+          const where = `${accent} ${shaped ? "in a shape" : "on a card"} on ${background}`;
+          expect(contrast(on, soft), where).toBeGreaterThanOrEqual(3);
+          expect(contrast(on, strong), where).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(on, strong) / contrast(on, soft), where).toBeGreaterThan(1.25);
+        }
+      });
+    }
+  });
+
   // The resolver is one self-contained function, so it has its own copy.
   it("have the same sizes and shapes in the resolver as in the list", () => {
     for (const { id, factor } of ICON_SIZES)
       expect(themePaint.computePaint({ ...base, icons: { size: id } }).vars["--icon-scale"]).toBe(factor === 1 ? null : String(factor));
     for (const { id } of ICON_SHAPES) {
-      const { vars, attrs } = themePaint.computePaint({ ...base, icons: { shape: id } });
-      expect(attrs["data-icon-shape"]).toBe(id);
+      const { vars } = themePaint.computePaint({ ...base, icons: { shape: id } });
       expect(vars["--icon-shaped"] === "1").toBe(id !== "none");
+      expect(vars["--icon-bare"] === "1").toBe(id === "none");
     }
   });
 

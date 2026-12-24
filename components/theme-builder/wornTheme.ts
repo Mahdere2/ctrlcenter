@@ -38,12 +38,14 @@ export function wearsPack(look: LookValue, p: ThemePack, mode: Mode): boolean {
     look.headingFontFor(mode) === (packHeadingFont(p, dark) ?? look.ownHeadingFontFor(mode)) &&
     typographyEqual(look.typographyFor(mode), packTypography(p, dark) ?? look.ownTypographyFor(mode)) &&
     // The site's icons are one set for both modes (#832), its default
-    // theme's: a separate light theme is still the one light mode wears.
-    (iconsEqual(look.iconsFor(mode), p.icons ?? look.ownIconsFor(mode)) || !look.iconsChosenFor(mode)) &&
+    // theme's: a separate light theme is still the one its light mode wears.
+    (hasPackIcons(look, p, mode) || (!dark && look.iconsFromSite(mode))) &&
     semanticEqual(look.statusFor(mode), (dark ? p.status : p.statusLight ?? p.status) ?? null) &&
     wallpaperEqual(look.wallpaperFor(mode), (dark ? p.wallpaper : p.wallpaperLight ?? p.wallpaper) ?? null)
   );
 }
+
+const hasPackIcons = (look: LookValue, p: ThemePack, mode: Mode) => iconsEqual(look.iconsFor(mode), p.icons ?? look.ownIconsFor(mode));
 
 // Whether a mode has the density of a site theme that sets one (#1297). Not
 // part of wearing it: a density chosen beside a theme stays when another
@@ -54,10 +56,12 @@ export const atPackDensity = (look: LookValue, p: ThemePack, mode: Mode): boolea
   p.density === undefined || look.densityFor(mode) === p.density;
 
 // The site themes a mode is wearing: more than one where they're the same,
-// and those at its density before others. A theme of your own that differs
+// and those with its icons, then those at its density, before others. A theme of your own that differs
 // from a site theme by its density alone is the one worn, not both.
 export function wornPacks(look: LookValue, packs: readonly ThemePack[], mode: Mode): ThemePack[] {
-  const worn = packs.filter((p) => wearsPack(look, p, mode));
+  const alike = packs.filter((p) => wearsPack(look, p, mode));
+  const drawn = alike.filter((p) => hasPackIcons(look, p, mode));
+  const worn = drawn.length > 0 ? drawn : alike;
   const exact = worn.filter((p) => atPackDensity(look, p, mode));
   if (exact.length > 0) return exact;
   return worn.length > 0 && look.customThemes.some((t) => wearsSaved(look, t, mode)) ? [] : worn;

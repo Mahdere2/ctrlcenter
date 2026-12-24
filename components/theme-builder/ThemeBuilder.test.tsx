@@ -280,7 +280,7 @@ describe("ThemeBuilder: your own look (#760)", () => {
     window.localStorage.setItem("ctrlcenter:typography", JSON.stringify({ dark: { textSize: "large", numberFont: "jetbrains" }, light: null }));
     await user.click(screen.getByRole("button", { name: "Use the site's theme" }));
     const ask = await screen.findByRole("alertdialog");
-    expect(ask.textContent).toContain("colors, design, scene and fonts");
+    expect(ask.textContent).toContain("colors, design, scene, fonts and icons");
     expect(ask.textContent).toContain("the look's density, text size, headings and number font");
     await user.click(within(ask).getByRole("button", { name: "Use the site's theme" }));
     expect(window.localStorage.getItem("ctrlcenter:typography")).toBeNull();

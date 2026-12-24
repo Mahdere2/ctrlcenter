@@ -349,7 +349,7 @@ export default function StatusDetail({
         }`}
       >
         <StateDot status={live} />
-        <IconTile icon={app.icon} name={app.name} className="[--glyph:24px] [--tile-radius:0.75rem] [--tile:2.5rem]" />
+        <IconTile icon={app.icon} name={app.name} className="[--glyph:24px] [--tile-radius:0.75rem] [--tile:calc(var(--spacing)*10)]" />
         <div className="min-w-0 flex-1">
           {/* The address is the admin's: to the household "127.0.0.1:9"
               means nothing (#982), so it gets the subtitle alone. */}

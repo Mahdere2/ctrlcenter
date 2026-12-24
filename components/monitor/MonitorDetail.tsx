@@ -207,8 +207,8 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 items-center gap-4">
             <span className="relative flex shrink-0">
-              <span aria-hidden className="glass-card icon-plate absolute inset-0 [--surface-lift:0px]" />
-              <IconTile icon={meta.icon} name={meta.label} className="icon-tile-plated [--glyph:30px] [--tile:3.5rem]" />
+              <span aria-hidden className="glass-card icon-plate absolute! inset-0 [--surface-lift:0px]" />
+              <IconTile icon={meta.icon} name={meta.label} className="icon-tile-plated [--glyph:30px] [--tile:calc(var(--spacing)*14)]" />
             </span>
             <div className="min-w-0">
               <h1 className="truncate text-3xl font-bold tracking-tight">{result.label}</h1>

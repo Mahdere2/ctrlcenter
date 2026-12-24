@@ -253,6 +253,7 @@ export function ResultsList({
                   ) : (
                     <span className={`icon-tile text-ink-80 ${TILE}`} aria-hidden>
                       <Glyph
+                        className="icon-glyph"
                         name={
                           r.kind === "board"
                             ? "board"

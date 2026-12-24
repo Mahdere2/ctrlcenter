@@ -205,9 +205,10 @@ export type LookValue = {
   typographyFor: (mode: Mode) => Typography | null;
   defaultTypographyFor: (mode: Mode) => Typography | null;
   // How icons are drawn in a mode (#832), or null for as the app draws
-  // them, and whether that was chosen here or is the site's.
+  // them, and whether that's the site's look's: not chosen here, nor left to
+  // the site by a theme that was.
   iconsFor: (mode: Mode) => IconStyle | null;
-  iconsChosenFor: (mode: Mode) => boolean;
+  iconsFromSite: (mode: Mode) => boolean;
   // The effective semantic colors for a mode, or null for the stylesheet's
   // defaults (#331).
   statusFor: (mode: Mode) => SemanticColors | null;
@@ -355,9 +356,10 @@ function ownOf(dt: DefaultTheme): DefaultTheme {
 // for themes picked before this too. The scene effects aren't asked after:
 // a palette that turned the scene down clears them as it goes.
 // themePaint.readStored goes by the same.
-function restOf(s: Pick<LookState, "designs" | "scenes" | "tunes" | "statuses" | "wallpapers">, dt: DefaultTheme, dark: boolean): DefaultTheme {
-  const whole = [s.designs, s.scenes, s.tunes, s.statuses, s.wallpapers].every((pair) => forMode<unknown>(pair, dark) !== null);
-  return whole ? ownOf(dt) : dt;
+type ThemeParts = Pick<LookState, "designs" | "scenes" | "tunes" | "statuses" | "wallpapers">;
+const wearsWhole = (s: ThemeParts, dark: boolean) => [s.designs, s.scenes, s.tunes, s.statuses, s.wallpapers].every((pair) => forMode<unknown>(pair, dark) !== null);
+function restOf(s: ThemeParts, dt: DefaultTheme, dark: boolean): DefaultTheme {
+  return wearsWhole(s, dark) ? ownOf(dt) : dt;
 }
 // Null when the mode's are all standard: light's own, else dark's.
 function defTypography(dt: DefaultTheme, dark: boolean): Typography | null {
@@ -1398,7 +1400,7 @@ export function useLook(
       typographyFor: (mode: Mode) => resolveTypography(mode === "dark"),
       defaultTypographyFor: (mode: Mode) => defTypography(rest(mode === "dark"), mode === "dark"),
       iconsFor: (mode: Mode) => resolveIcons(mode === "dark"),
-      iconsChosenFor: (mode: Mode) => icons[mode] !== null,
+      iconsFromSite: (mode: Mode) => icons[mode] === null && !wearsWhole({ designs, scenes, tunes, statuses, wallpapers }, mode === "dark"),
       statusFor: (mode: Mode) => resolveStatus(mode === "dark"),
       wallpaperFor: (mode: Mode) => resolveWallpaper(mode === "dark"),
       visitorTheming: policy,

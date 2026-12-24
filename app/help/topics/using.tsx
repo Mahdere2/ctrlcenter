@@ -401,7 +401,7 @@ export function YourSettings() {
           dashboard yours. The site&apos;s themes and your own are tiles;
           press one to put it on, and <em>Edit</em> opens its editor under
           its row, with <em>Dark</em> and <em>Light</em> in its header and the parts of
-          the theme as tabs: Colors, Design, Tune, Scene and Font. Everything
+          the theme as tabs: Colors, Design, Tune, Scene, Font and Icons. Everything
           applies live, and the theme in use is marked. A site theme is kept
           as it is: change it and <em>Save as my theme</em> keeps your
           version among your own, where <em>Save</em> updates it, and{" "}
@@ -478,8 +478,8 @@ export function YourSettings() {
             <em>behind them</em>: a circle, a rounded square or a squircle
             in the accent behind every one, nothing at all, or as standard, a
             gray tile on an app&apos;s card and nothing beside a bookmark.
-            And their <em>size</em>. A card with an accent of its own draws
-            its icons in that.
+            And their <em>size</em>. In the accent, the icons of a card that
+            has an accent of its own are in that one.
           </li>
         </ul>
         <P>

@@ -273,7 +273,7 @@ export default function ThemeBuilder({
               await d.confirm({
                 title: "Use the site's theme?",
                 message:
-                  "Returns the colors, design, scene and fonts to the site's, in both modes, and the look's density, text size, headings and number font with them. A look you haven't saved as a theme can't be recovered.",
+                  "Returns the colors, design, scene, fonts and icons to the site's, in both modes, and the look's density, text size, headings and number font with them. A look you haven't saved as a theme can't be recovered.",
                 confirmLabel: "Use the site's theme",
                 danger: true,
               })
