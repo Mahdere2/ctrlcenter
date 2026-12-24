@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { DENSITIES, packDesign, packKey, packScene, type ThemePack, type VisitorTheming } from "@/lib/theme";
 import type { CustomTheme, Promote } from "@/lib/prefs";
@@ -223,7 +223,7 @@ export default function ThemeBuilder({
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 flex-[1_1_16rem] space-y-1">
           <h2 className="text-sm font-semibold text-ink-90">Theme</h2>
-          <p className="text-[0.8125rem] leading-relaxed text-ink-60">
+          <p className="text-[0.8125rem] leading-relaxed [overflow-wrap:anywhere] text-ink-60">
             {bothLooks ? "Press a theme to use it, in light and dark alike. My account can give each its own." : <>{line} {packsOnly ? `Press a theme to use it for your ${editMode} look.` : "Press a theme to use it, and Edit to change it."}</>}
           </p>
         </div>
@@ -243,9 +243,10 @@ export default function ThemeBuilder({
               setOpen(worn.open);
               toEditor();
             }}
-            className={`${buttonClasses("ghost", "sm")} shrink-0`}
+            className={`${buttonClasses("ghost", "sm")} max-w-full`}
           >
-            Edit {worn.name}
+            {/* The line beside it has the name whole. */}
+            <span className="inline-block max-w-56 truncate align-bottom">Edit {worn.name}</span>
           </button>
         )}
       </div>
@@ -362,6 +363,12 @@ function YourThemes({
     handleImportFile,
     status,
   } = d;
+  // Brought into view as it's said: on a phone it was under the page's own
+  // bar, or below a long list.
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (status.n) line.current?.scrollIntoView?.({ block: "nearest" });
+  }, [status.n]);
   return (
     <div className="flex flex-col gap-2">
       <span id={labelId} className="text-[10px] font-semibold tracking-[0.15em] text-ink-50 section-label">
@@ -445,7 +452,7 @@ function YourThemes({
         </form>
       )}
       {/* Always there, so what's put in it is read out. */}
-      <p role="status" className="text-xs text-ink-60 empty:-mt-2">
+      <p ref={line} role="status" className="text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
         {status.text && <span key={status.n}>{status.text}</span>}
       </p>
     </div>

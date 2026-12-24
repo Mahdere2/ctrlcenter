@@ -22,6 +22,7 @@ import {
   type SceneId,
   type ThemePack,
   type Tune,
+  cutName,
 } from "./theme";
 import { DEFAULT_FONT, isFontId, type FontId } from "./fonts";
 import { iconsEqual, sanitizeIcons, type IconStyle } from "./icon-style";
@@ -353,29 +354,22 @@ export function sanitizeColors(input: unknown): ColorSet | null {
   return null;
 }
 
-// A saved theme's name, at most 40 characters: one longer is cut between
-// words where it can be, and ends with an ellipsis with no space before it
-// ("…hallway wall…", not "…wall tabl …", #1032). Between words is at any
-// space, a no-break one too; and a character is never cut in two, as an
-// emoji's two halves were. 40 as the gallery and a look's name count them
-// (UTF-16), so a name kept here fits there whole.
+// A saved theme's name as it's kept: whole (#1094), up to a length nobody
+// comes to by naming a theme, past which it's cut between words and ends with
+// "…". 3.8.0 and before kept 40 characters of it, and read one of these that
+// way. On one line, with its spaces as they're drawn, and with nothing in it
+// that isn't: a file or a code can bring characters that turn the words
+// around it back to front, or a name of nothing but blanks, which is "".
+export const THEME_NAME_MAX = 120;
 export function themeName(name: string): string {
-  const t = name.trim();
-  if (t.length <= 40) return t;
-  // Whole characters to 39, leaving the ellipsis its one.
-  const head: string[] = [];
-  let length = 0;
-  for (const c of t) {
-    if (length + c.length > 39) break;
-    head.push(c);
-    length += c.length;
-  }
-  // A word that ends with them is whole; otherwise, cut at the last space.
-  // (A space is one UTF-16 unit, never half an emoji.)
-  const space = (c: string) => /\s/.test(c);
-  const at = space(t[length]) ? head.length : head.findLastIndex(space);
-  return `${(at > 20 ? head.slice(0, at) : head).join("").trimEnd()}…`;
+  const tidy = name.replace(UNSEEN, "").replace(/\s+/g, " ").trim();
+  return SEEN.test(tidy) ? cutName(tidy, THEME_NAME_MAX) : "";
 }
+// Control characters but the ones that are space, zero-width spaces, and the
+// marks that set the direction of what follows. Not the joiners an emoji and
+// some scripts are written with.
+const UNSEEN = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u200b\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+const SEEN = /[\p{L}\p{N}\p{P}\p{S}]/u;
 
 // Parse a light+dark pair. Back-compat: a value saved before looks were
 // mode-aware is a single color set — wrap it as both modes so the look still
@@ -413,7 +407,8 @@ export function lookNamesOf(input: unknown): LookNames {
   const out: LookNames = {};
   for (const m of ["dark", "light"] as const) {
     const v = (n as Record<string, unknown>)[m];
-    if (typeof v === "string" && v.trim()) out[m] = v.slice(0, 40);
+    const name = typeof v === "string" && themeName(v);
+    if (name) out[m] = name;
   }
   return out;
 }
@@ -499,7 +494,7 @@ export function underOf(input: unknown): UnderPalettes {
   const parts = (v: unknown): ColorParts | null => {
     const p = obj(v);
     if (!p) return null;
-    const name = typeof p.name === "string" && p.name.trim() ? p.name.slice(0, 40) : undefined;
+    const name = typeof p.name === "string" && themeName(p.name);
     return { colors: sanitizeColors(p.colors), accent: sanitizeAccent(p.accent), ...(name ? { name } : {}), sceneFx: effects(p.sceneFx), status: p.status === "none" ? "none" : sanitizeSemantic(p.status) };
   };
   const all = obj(obj(input)?.under);

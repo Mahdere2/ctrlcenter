@@ -488,26 +488,33 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // does, with the name made unique among the packs.
   async function addToGallery(t: CustomTheme) {
     if (!promote || addingToGallery) return;
-    const ok = await confirm({
-      title: `Add “${t.name}” to the site's themes?`,
-      message:
-        "Every visitor can then pick it in their theme builder, and it can be " +
-        "edited in Admin → Themes. It's a copy — later edits to this saved " +
-        "theme won't follow.",
-      confirmLabel: "Add to site themes",
-    });
-    if (!ok) return;
-    setAddingToGallery(true);
-    try {
+    const readGallery = async () => {
       const res = await fetch("/api/themes");
       if (!res.ok) throw new Error("Couldn't read the site's themes.");
-      const entries = (await res.json()) as ThemeEntryConfig[];
-      const gallery = resolveThemeGallery(entries);
+      const gallery = resolveThemeGallery((await res.json()) as ThemeEntryConfig[]);
+      return { gallery, name: uniquePackName(t.name, gallery.map((r) => r.pack.name)) };
+    };
+    setAddingToGallery(true);
+    try {
+      // Read first, so the question can say what it'll be called (#1094).
+      const asked = await readGallery();
+      const why = uniquePackName(t.name, []) === t.name ? "one there has its name already" : "a site theme's name has 40 characters at most";
+      const ok = await confirm({
+        title: `Add “${t.name}” to the site's themes?`,
+        message:
+          (asked.name === t.name ? "" : `It'll be called “${asked.name}” there, as ${why}. `) +
+          "Every visitor can then pick it in their theme builder, and it can be " +
+          "edited in Admin → Themes. It's a copy — later edits to this saved " +
+          "theme won't follow.",
+        confirmLabel: "Add to site themes",
+      });
+      if (!ok) return;
+      // And again, for what's been added or changed while it was asked.
+      const { gallery, name } = await readGallery();
       const stored: ThemeEntryConfig[] = gallery.map((r) =>
         r.entry ? { ...r.entry, key: r.key, builtin: r.builtin } : { key: r.key, builtin: r.builtin }
       );
       const pack = packFromCustomTheme(t);
-      const name = uniquePackName(pack.name, gallery.map((r) => r.pack.name));
       stored.push({ key: newThemeEntryKey(), ...pack, name });
       const put = await fetch("/api/themes", {
         method: "PUT",
@@ -518,11 +525,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
         const data = await put.json().catch(() => null);
         throw new Error(apiErrorMessage(data, "Couldn't add it to the site's themes."));
       }
-      say(
-        name === pack.name
-          ? `“${name}” is now one of the site's themes.`
-          : `Added as “${name}” (a site theme already had that name).`
-      );
+      say(`“${name}” is now one of the site's themes.`);
       // The site's themes are the page's, from the server: it showed the new
       // one only once it was reloaded (#1197).
       siteChanged();

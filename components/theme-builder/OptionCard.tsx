@@ -96,8 +96,10 @@ export function OptionCard({
             {label}
           </>
         ) : (
+          // Whole, on as many lines as it takes (#1094): cut, two alike
+          // couldn't be told apart, and a phone has no tooltip to say.
           <span
-            className={`block truncate text-xs ${
+            className={`block text-xs [overflow-wrap:anywhere] ${
               selected ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
             }`}
           >

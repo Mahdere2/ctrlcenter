@@ -629,14 +629,15 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                         ⋮⋮
                       </span>
                     )}
-                    {/* The name is the button, stretched over the tile. */}
+                    {/* The name is the button, stretched over the tile: whole,
+                        on as many lines as it takes (#1094). */}
                     <button
                       type="button"
                       data-row-open
                       aria-label={isOpen ? `Close ${pack.name}` : `Edit ${pack.name}`}
                       aria-expanded={isOpen}
                       onClick={(e) => (isOpen ? editor.requestClose() : open({ kind: "item", id: r.key }, e.currentTarget.closest("[data-card]")))}
-                      className="row-open min-w-0 flex-1 truncate text-left text-sm font-medium @max-[27rem]:order-first @max-[27rem]:basis-full"
+                      className="row-open min-w-0 flex-1 text-left text-sm font-medium [overflow-wrap:anywhere] @max-[27rem]:order-first @max-[27rem]:basis-full"
                     >
                       {pack.name}
                     </button>

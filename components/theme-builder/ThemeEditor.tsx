@@ -5,7 +5,7 @@ import { ChipGroup } from "../ChipGroup";
 import { RenameField } from "../InlineRename";
 import { buttonClasses } from "@/lib/buttons";
 import { colorSetsEqual, type ThemePack } from "@/lib/theme";
-import { themeName, type CustomTheme, type Promote } from "@/lib/prefs";
+import { THEME_NAME_MAX, themeName, type CustomTheme, type Promote } from "@/lib/prefs";
 import type { Mode } from "../prefs/themeApply";
 import { TABS } from "./constants";
 import type { ThemeDraft } from "./useThemeDraft";
@@ -77,6 +77,10 @@ export function ModeSwitch({ d, label, hint }: { d: ThemeDraft; label: string; h
 // haven't chosen one.
 export const lookName = (d: ThemeDraft, mode: ThemeDraft["editMode"]) => (d.chosenFor(mode) ? "your own look" : "the site's look");
 
+// A name longer than is kept, said rather than cut in silence.
+const tooLong = (typed: string) =>
+  typed.replace(/\s+/g, " ").trim().length > THEME_NAME_MAX ? `A name is kept up to ${THEME_NAME_MAX} characters, so the end of this one is cut.` : null;
+
 const SaveFailed = () => (
   <p role="status" className="w-full text-xs text-status-down">
     Couldn&apos;t save it: your browser is blocking storage (private mode, or full).
@@ -106,7 +110,6 @@ export default function ThemeEditor({
   const own = !pack && !theme;
   const { textSize: ownTextSize } = useLookPrefs();
   const [tab, setTab] = useState<EditTab>("colors");
-  // Cut as a saved theme's name is, between words (#1032).
   const [saveName, setSaveName] = useState(() => (pack ? themeName(`My ${pack.name}`) : own ? "My look" : ""));
   const [renaming, setRenaming] = useState(false);
   // What a rename came to, where it isn't what was typed.
@@ -135,9 +138,13 @@ export default function ThemeEditor({
       : theme
         ? `${how}, not saved yet`
         : how;
-  const nameField = useRef<HTMLInputElement>(null);
+  const nameField = useRef<HTMLTextAreaElement>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
-  const noName = useId();
+  // What's kept of the name, where that isn't what's typed: said as it is,
+  // not once it's saved.
+  const kept = themeName(saveName);
+  const nameNote = kept ? tooLong(saveName) : "Give it a name to save it.";
+  const nameNoteId = useId();
   const bar = useRef<HTMLDivElement>(null);
   useClearOfFocus(bar, changed);
 
@@ -159,9 +166,7 @@ export default function ThemeEditor({
   }
 
   async function saveAsMine() {
-    // The name as it's kept: one too long is cut between words here, not
-    // mid-word as it's typed (#1032).
-    const n = themeName(saveName);
+    const n = kept;
     if (!n) return;
     // A name you already use updates that theme, once confirmed, rather
     // than adding a second under the same name.
@@ -229,18 +234,20 @@ export default function ThemeEditor({
               initialValue={theme.name}
               label={`Rename ${theme.name}`}
               onCommit={(v) => {
-                if (v) setSaveFailed(!d.renameNamedTheme(theme.id, v));
-                setRenamed(v ? null : `A name can't be blank, so it's still “${theme.name}”.`);
+                const blank = !themeName(v);
+                if (!blank) setSaveFailed(!d.renameNamedTheme(theme.id, v));
+                setRenamed(blank ? `A name can't be blank, so it's still “${theme.name}”.` : tooLong(v));
                 setRenaming(false);
               }}
               onCancel={() => setRenaming(false)}
               back={() => renameButton.current}
+              wraps
               className="accent-focus w-full rounded-md border border-fg/15 bg-fg/5 px-2 py-1 text-base font-bold text-fg outline-none"
             />
           ) : (
-            <h3 className="truncate text-base font-bold">Editing {name}</h3>
+            <h3 className="text-base font-bold [overflow-wrap:anywhere]">Editing {name}</h3>
           )}
-          <p className="text-xs text-ink-60" role="status">
+          <p className="text-xs [overflow-wrap:anywhere] text-ink-60" role="status">
             {renamed && !changed ? renamed : standing}
           </p>
         </div>
@@ -344,23 +351,27 @@ export default function ThemeEditor({
                 ? "A site theme is kept as it is: your changes become a theme of your own, both modes."
                 : "Save it to keep it: a theme of your own, both modes, to put back on whenever you like."}
             </p>
-            <input
+            {/* On as many lines as the name takes, as Rename is. */}
+            <textarea
               ref={nameField}
+              rows={1}
               value={saveName}
               onChange={(e) => setSaveName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") void saveAsMine();
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                void saveAsMine();
               }}
               aria-label="Name for your theme"
-              aria-describedby={saveName.trim() ? undefined : noName}
-              className="accent-focus min-w-0 flex-1 basis-48 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-fg outline-none transition-colors"
+              aria-describedby={nameNote ? nameNoteId : undefined}
+              className="accent-focus field-sizing-content min-w-0 flex-1 resize-none basis-48 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-fg outline-none transition-colors"
             />
-            <button type="button" onClick={() => void saveAsMine()} disabled={!saveName.trim()} className={buttonClasses("primary", "sm")}>
+            <button type="button" onClick={() => void saveAsMine()} disabled={!kept} className={buttonClasses("primary", "sm")}>
               Save as my theme
             </button>
-            {!saveName.trim() && (
-              <p id={noName} className="w-full text-xs text-ink-60">
-                Give it a name to save it.
+            {nameNote && (
+              <p id={nameNoteId} className="w-full text-xs text-ink-60">
+                {nameNote}
               </p>
             )}
           </>
@@ -380,12 +391,13 @@ export default function ThemeEditor({
             >
               Rename
             </button>
+            {/* Not disabled while they're at it: that takes focus off them. */}
             {promote && (
               <>
-                <button type="button" onClick={() => void d.addToGallery(theme)} disabled={d.addingToGallery} className={buttonClasses("ghost", "sm")}>
+                <button type="button" onClick={() => void d.addToGallery(theme)} aria-disabled={d.addingToGallery} className={`${buttonClasses("ghost", "sm")} aria-disabled:opacity-60`}>
                   Add to site themes
                 </button>
-                <button type="button" onClick={() => void d.promoteTheme(theme)} disabled={d.promoting} className={buttonClasses("ghost", "sm")}>
+                <button type="button" onClick={() => void d.promoteTheme(theme)} aria-disabled={d.promoting} className={`${buttonClasses("ghost", "sm")} aria-disabled:opacity-60`}>
                   Set as site theme
                 </button>
               </>

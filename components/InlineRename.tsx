@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type FocusEvent, type KeyboardEvent } from "react";
 import { focusWhereLost } from "./focusWhereLost";
 
 // The pencil that swaps a label for an inline rename field. Callers position it
@@ -59,6 +59,7 @@ export function RenameField({
   maxLength,
   placeholder,
   back,
+  wraps = false,
 }: {
   initialValue: string;
   onCommit: (value: string) => void;
@@ -68,22 +69,29 @@ export function RenameField({
   maxLength?: number;
   placeholder?: string;
   back?: () => HTMLElement | null | undefined;
+  // On as many lines as what's in it takes, where that can be long: a
+  // browser that can't size it so scrolls it, as one line does.
+  wraps?: boolean;
 }) {
   const cancelled = useRef(false);
+  const Field = wraps ? "textarea" : "input";
   const handBack = (field: HTMLElement) => {
     const place = field.parentElement;
     focusWhereLost(() => back?.() ?? place?.querySelector<HTMLElement>("[data-rename]"));
   };
   return (
-    <input
+    <Field
+      {...(wraps ? { rows: 1 } : {})}
       autoFocus
       defaultValue={initialValue}
       maxLength={maxLength}
       placeholder={placeholder}
       aria-label={label}
-      onKeyDown={(e) => {
+      onKeyDown={(e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         if (e.nativeEvent.isComposing) return;
         if (e.key === "Enter") {
+          // Not a line of its own, in one that wraps.
+          e.preventDefault();
           handBack(e.currentTarget);
           e.currentTarget.blur();
         } else if (e.key === "Escape") {
@@ -94,14 +102,14 @@ export function RenameField({
           onCancel();
         }
       }}
-      onBlur={(e) => {
+      onBlur={(e: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         if (cancelled.current) {
           cancelled.current = false;
           return;
         }
         onCommit(e.target.value.trim());
       }}
-      className={className}
+      className={wraps ? `field-sizing-content resize-none ${className ?? ""}` : className}
     />
   );
 }

@@ -407,6 +407,7 @@ export function YourSettings() {
           version among your own, where <em>Save</em> updates it, and{" "}
           <em>Undo the changes</em> goes back to the theme as it was. Both
           stay in sight at the foot of the editor once something is changed.
+          A theme of yours keeps its name whole, up to 120 characters.
         </P>
         <ul className={LIST_CLASS}>
           <li>
@@ -516,7 +517,9 @@ export function YourSettings() {
           list as a file. A signed-in admin&apos;s own themes have two more:{" "}
           <em>Set as site theme</em> makes that look the default every
           visitor starts from, and <em>Add to site themes</em> puts it in the
-          gallery for every visitor to pick. Both are copies, so editing your
+          gallery for every visitor to pick, asking first and saying what
+          it&apos;ll be called there: a site theme&apos;s name has 40
+          characters at most, and no two are the same. Both are copies, so editing your
           theme later doesn&apos;t change the site.
         </P>
       </Part>

@@ -116,11 +116,11 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               className="glass-card space-y-4 p-5 [--surface-lift:0px]"
               onMouseDown={(e) => e.stopPropagation()}
             >
-              <h2 id={titleId} className="font-semibold">
+              <h2 id={titleId} className="font-semibold [overflow-wrap:anywhere]">
                 {pending.title}
               </h2>
               {pending.message && (
-                <p id={messageId} className="text-sm text-ink-75">
+                <p id={messageId} className="text-sm [overflow-wrap:anywhere] text-ink-75">
                   {pending.message}
                 </p>
               )}

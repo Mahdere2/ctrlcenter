@@ -392,9 +392,9 @@ describe("sanitizeCustomTheme", () => {
     expect(out?.name).toBe("Mine");
   });
 
-  it("slices an over-long name to 40 characters", () => {
-    const out = sanitizeCustomTheme({ ...validEntry, name: "x".repeat(60) });
-    expect(out?.name).toHaveLength(40);
+  it("keeps a long name whole, and cuts one past 120 characters", () => {
+    expect(sanitizeCustomTheme({ ...validEntry, name: "x".repeat(60) })?.name).toBe("x".repeat(60));
+    expect(sanitizeCustomTheme({ ...validEntry, name: "x".repeat(600) })?.name).toHaveLength(120);
   });
 });
 
