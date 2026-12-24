@@ -147,7 +147,8 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
           </span>
         }
         title={isNew ? ch.name.trim() || `New ${channelKind(ch)} channel` : name}
-        statusLine={<span className={line.warn ? "text-status-warning" : undefined}>{line.text}</span>}
+        statusLine={line.text}
+        statusWarn={line.warn}
         listName="Alerts"
         noun="channel"
         deleteLabel="Remove channel"
@@ -268,9 +269,13 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
                     </span>
                   )}
                 </span>
-                <span className={`block truncate text-xs ${line.warn ? "text-status-warning" : "text-ink-50"}`}>{line.text}</span>
+                {/* What's wrong is told whole, on as many lines as it takes:
+                    a phone cut it off before the reason (#1144). */}
+                <span className={`block text-xs ${line.warn ? "text-status-warning" : "truncate text-ink-50"}`}>{line.text}</span>
                 {delivered && (
-                  <span className={`block truncate text-xs ${delivered.warn ? "text-status-warning" : "text-ink-50"}`}>{delivered.text}</span>
+                  <span className={`block text-xs ${delivered.warn ? "[overflow-wrap:anywhere] text-status-warning" : "truncate text-ink-50"}`}>
+                    {delivered.text}
+                  </span>
                 )}
               </span>
             </div>

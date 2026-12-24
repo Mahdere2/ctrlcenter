@@ -970,7 +970,23 @@ describe("sendSampleNotification", () => {
     const cause = Object.assign(new Error("getaddrinfo ENOTFOUND hooks.example.com"), { code: "ENOTFOUND" });
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(Object.assign(new TypeError("fetch failed"), { cause })));
     const { results } = await sendSampleNotification(settings({ alerts: { channels: [channel({ id: "hook" })] } }), "sonarr-health");
-    expect(results).toEqual([{ id: "hook", label: "Webhook", ok: false, detail: expect.stringMatching(/^[\w.-]+: name not found$/) }]);
+    expect(results).toEqual([{ id: "hook", label: "Webhook", ok: false, detail: expect.stringMatching(/^Name not found \([\w.-]+\)$/) }]);
+  });
+
+  // #1144: mail's read "getaddrinfo ENOTFOUND smtp.example.com". The errors
+  // are as nodemailer hands them over: its own code, with the system's kept.
+  it.each([
+    [{ message: "getaddrinfo ENOTFOUND smtp.example.com", code: "EDNS", originalCode: "ENOTFOUND" }, "Name not found (smtp.example.com:587)"],
+    [{ message: "connect ECONNREFUSED 10.0.0.2:587", code: "ESOCKET", originalCode: "ECONNREFUSED" }, "Connection refused (smtp.example.com:587)"],
+    [{ message: "Connection timeout", code: "ETIMEDOUT", timeoutType: "CONNECT_TIMEOUT" }, "Timed out connecting (smtp.example.com:587)"],
+    [{ message: "Greeting never received", code: "ETIMEDOUT", timeoutType: "GREETING_TIMEOUT" }, "Timed out waiting for an answer (smtp.example.com:587)"],
+    // What the server said is told as it said it.
+    [{ message: "Invalid login: 535 Authentication failed", code: "EAUTH", responseCode: 535 }, "Invalid login: 535 Authentication failed"],
+  ])("says why mail didn't reach its server: %o", async ({ message, ...rest }, detail) => {
+    sendMailMock.mockRejectedValue(Object.assign(new Error(message), rest));
+    const mail = channel({ id: "mail", type: "email", smtp: { host: "smtp.example.com", port: 587, from: "a@x", to: "b@y" } });
+    const { results } = await sendSampleNotification(settings({ alerts: { channels: [mail] } }), "sonarr-health");
+    expect(results).toEqual([{ id: "mail", label: "Email (SMTP)", ok: false, detail }]);
   });
 });
 
@@ -1992,10 +2008,10 @@ describe("trying failed deliveries again (#565)", () => {
     expect(await pendingDeliveries()).toEqual([]);
     expect(warn.mock.calls[0][1]).not.toHaveProperty("then");
     // The reason stays plain, and the advice is in the channel's own detail:
-    // the address with the port in it is the one this reader can change (#974).
+    // the URL with the port in it is the one this reader can change (#974).
     const [record] = (await deliveryLogs(["hook"])).hook?.recent ?? [];
     expect(record?.outcome).toBe("failed");
-    expect(record?.detail).toBe("127.0.0.1:9: port not allowed for web requests: change the port in the address");
+    expect(record?.detail).toBe("Port not allowed for web requests (127.0.0.1:9). Enter its URL again, with another port.");
   });
 
   it("gives up an hour after it was first meant to go out, saying so", async () => {

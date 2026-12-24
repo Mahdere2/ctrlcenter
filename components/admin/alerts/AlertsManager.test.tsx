@@ -289,10 +289,35 @@ describe("Alerts: each channel's recent deliveries (#567)", () => {
     deliveries = { channels: { "hook-a": log, chat: { recent: [{ ...log.recent[1] }], skipped: [] } } };
     mount(CHANNELS);
     const row = (id: string) => document.querySelector(`[data-row="${id}"]`)!;
-    await waitFor(() => expect(row("hook-a").textContent).toMatch(/Trying again since .+: HTTP 503/));
+    await waitFor(() => expect(row("hook-a").textContent).toMatch(/Trying again since .+ · HTTP 503/));
     expect(row("chat").textContent).toMatch(/Last sent /);
     // A channel that has been sent nothing says nothing more.
     expect(row("hook-b").textContent).not.toMatch(/Last|Trying/);
+  });
+
+  // #1144: a phone's row ended "Last failed Dec 17, 1:11 AM: 127.0…", before
+  // the reason and what to do about it.
+  it("tells what went wrong whole on the row, and cuts only what went right", async () => {
+    const detail = "Port not allowed for web requests (127.0.0.1:9). Enter its URL again, with another port.";
+    deliveries = { channels: { "hook-a": { recent: [{ at, what: "Test alert", outcome: "failed", detail }], skipped: [] }, chat: { recent: [log.recent[1]], skipped: [] } } };
+    mount(CHANNELS);
+    const failed = await screen.findByText((text) => text.startsWith("Last failed") && text.endsWith(` · ${detail}`));
+    expect(failed.className).not.toContain("truncate");
+    expect(screen.getByText(/^Needs a/).className).not.toContain("truncate");
+    expect(screen.getByText(/^Last sent/).className).toContain("truncate");
+  });
+
+  // #1144: on a phone it was cut mid-word ("about every"), with no ellipsis.
+  it("wraps the open editor's line on a phone, a problem's too", async () => {
+    const user = userEvent.setup();
+    mount(CHANNELS, "chat");
+    const line = within(editorOf("Edit Chat")).getByText("Webhook · Every kind of event, about everything");
+    expect(line.className).toContain("max-sm:line-clamp-2");
+    await user.click(within(editorOf("Edit Chat")).getAllByRole("button", { name: /^Close/ })[0]);
+    await user.click(screen.getByRole("button", { name: "Edit Webhook 2" }));
+    const problem = within(editorOf("Edit Webhook 2")).getAllByText(/^Needs a/)[0];
+    expect(problem.className).toContain("max-sm:line-clamp-2");
+    expect(problem.className).toContain("text-status-warning");
   });
 
   it("lists its deliveries and its skips, each with what became of it", async () => {

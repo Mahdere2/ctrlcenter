@@ -124,12 +124,12 @@ describe("a channel's last delivery", () => {
 
   it("warns, saying why, when it is being tried again, waiting, failed or dropped", () => {
     expect(lastDelivery(one("retrying", "HTTP 503; trying again for up to an hour"), "UTC")).toEqual({
-      text: "Trying again since Dec 2, 4:07 PM: HTTP 503",
+      text: "Trying again since Dec 2, 4:07 PM · HTTP 503",
       warn: true,
     });
     expect(lastDelivery(one("waiting", "behind earlier ones"), "UTC")?.warn).toBe(true);
-    expect(lastDelivery(one("failed", "HTTP 404"), "UTC")).toEqual({ text: "Last failed Dec 2, 4:07 PM: HTTP 404", warn: true });
-    expect(lastDelivery(one("dropped", "after an hour: HTTP 503"), "UTC")?.text).toBe("Last dropped Dec 2, 4:07 PM: after an hour: HTTP 503");
+    expect(lastDelivery(one("failed", "HTTP 404"), "UTC")).toEqual({ text: "Last failed Dec 2, 4:07 PM · HTTP 404", warn: true });
+    expect(lastDelivery(one("dropped", "after an hour: HTTP 503"), "UTC")?.text).toBe("Last dropped Dec 2, 4:07 PM · after an hour: HTTP 503");
     expect(lastDelivery(one("held", "quiet hours"), "UTC")).toEqual({ text: "Last held for quiet hours Dec 2, 4:07 PM", warn: false });
   });
 });

@@ -949,7 +949,10 @@ export function Alerts() {
           alerts it skipped and the reason, such as switched off, not one of
           the events it sends, or narrowed to other apps. A test or a
           sample is listed too. Its row in the list says how its last
-          delivery went. The last 20 deliveries and the last 10 skips are
+          delivery went, and what stopped it when it failed: a name that
+          can&apos;t be found, or a port web requests refuse, such as 25 or
+          6000. For a refused port, enter the channel&apos;s URL again with
+          another one. The last 20 deliveries and the last 10 skips are
           kept, across restarts.
         </P>
         <P>

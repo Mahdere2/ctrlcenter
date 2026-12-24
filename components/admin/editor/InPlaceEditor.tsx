@@ -42,6 +42,7 @@ export default function InPlaceEditor({
   icon,
   title,
   statusLine,
+  statusWarn = false,
   // What the back button on a phone says: the list's name.
   listName,
   sections,
@@ -66,6 +67,8 @@ export default function InPlaceEditor({
   icon: ReactNode;
   title: string;
   statusLine: ReactNode;
+  // A line of words that says what's wrong, in the warning's color.
+  statusWarn?: boolean;
   listName: string;
   sections: EditorSection[];
   section: string;
@@ -206,7 +209,7 @@ export default function InPlaceEditor({
                 stopping mid-list ("Integration · for members · a third
                 width ·", #1173), and ends in an ellipsis where it's cut. */}
             {typeof statusLine === "string" ? (
-              <span className="min-w-0 max-sm:line-clamp-2 max-sm:whitespace-normal sm:truncate">{statusLine}</span>
+              <span className={`min-w-0 max-sm:line-clamp-2 max-sm:whitespace-normal sm:truncate ${statusWarn ? "text-status-warning" : ""}`}>{statusLine}</span>
             ) : (
               statusLine
             )}
