@@ -322,6 +322,9 @@ settings:
   statusChecks: true
   statusInterval: 5
   statusDefaultRange: d1
+  statusStyle:
+    boards: border
+    page: pill
 ```
 
 | Setting | What it does |
@@ -334,6 +337,7 @@ settings:
 | `statusChecks` | `true` checks your apps |
 | `statusInterval` | Minutes between checks, 1 to 60 |
 | `statusDefaultRange` | What the status page opens on: `h1`, `d1`, `d30` or `d90` |
+| `statusStyle` | How it shows that an app is up or down. `boards`: `dot` (unless you say), `border`, `ring`, `pill`, `bar` or `glow`. `page`, for the Status page: `dot` (unless you say), `pill` or `bar` |
 | `visitorTheming` | What people can change about the look: `all`, `packs` (pick a theme) or `none` |
 | `siteBar` | The bar at the top: `backdrop` (`fade` or `toolbar`) and `searchAlign` (`left`, `center` or `right`) |
 | `layout` | For every board: `scale` (70 to 150 percent), `gap` and `topGap` (pixels) |

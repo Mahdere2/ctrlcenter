@@ -1,7 +1,8 @@
 "use client";
 
 import IconTile from "./IconTile";
-import { StatusDot } from "./StatusProvider";
+import { TileMark, useAppMark } from "./StatusProvider";
+import { stateCard } from "@/lib/status-style";
 import { useFavorites, useMyDashboard } from "./PrefsProvider";
 import { useCustomize } from "./Customize";
 import type { AppItem } from "@/lib/schema";
@@ -16,6 +17,10 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
   const favorited = favorites.includes(app.id);
   // Only Customize shows a hidden app (#643), faded, to show it again.
   const hidden = hideable && hiddenApps.has(app.id);
+  // How the site shows its status (#833). While customizing there's none: the
+  // pin takes the dot's corner (#642), and a dashed line is a hidden app's.
+  const status = useAppMark(app.id);
+  const mark = customizing ? null : status;
 
   return (
     // The whole card is clickable via a "stretched link" (the name's <a> with an
@@ -24,10 +29,13 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
     <div
       // A compact tile on a phone, two across (#642): the icon, the name,
       // what it's for and the status dot.
-      className={`glass-card group relative flex [--app-icon:calc(var(--tile)*var(--icon-scale,1))] [--tile:2.75rem] on-phone:[--tile:2rem] items-center gap-4 px-5 py-4 on-phone:min-h-14 on-phone:gap-2.5 on-phone:px-3 on-phone:py-2 ${
+      className={`glass-card group relative flex [--app-icon:calc(var(--tile)*var(--icon-scale,1))] [--app-text:calc(var(--app-icon)+var(--spacing)*4)] on-phone:[--app-text:calc(var(--app-icon)+var(--spacing)*2.5)] [--tile:2.75rem] on-phone:[--tile:2rem] on-phone:[--state-bar-at:0.25rem] on-phone:[--state-bar-width:0.1875rem] items-center gap-4 px-5 py-4 on-phone:min-h-14 on-phone:gap-2.5 on-phone:px-3 on-phone:py-2 ${
         top ? "outline-2 outline-offset-2 outline-[color:var(--scene-from)]" : ""
-      } ${hidden ? "border-dashed" : ""}`}
+      } ${hidden ? "border-dashed" : ""} ${mark ? stateCard(mark.style, mark.state) : ""}`}
       data-hidden={hidden || undefined}
+      // What the dot says under a pointer, from anywhere on the tile where
+      // there's no dot to point at.
+      title={mark && mark.style !== "dot" ? mark.title : undefined}
     >
       {/* Customize's corner badge for a member (#643): − hides the app from
           their dashboard, + on a hidden one shows it again. Small on the
@@ -46,9 +54,12 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
           </svg>
         </button>
       )}
-      {/* While customizing, the pin takes the status dot's corner (#642). */}
-      {!customizing && <StatusDot id={app.id} />}
-      <IconTile icon={app.icon} name={app.name} className={`[--glyph:26px] [--tile-radius:0.75rem] on-phone:[--tile-radius:0.5rem] ${hidden ? "opacity-40" : ""}`} />
+      {mark && <TileMark mark={mark} />}
+      <IconTile
+        icon={app.icon}
+        name={app.name}
+        className={`[--glyph:26px] [--tile-radius:0.75rem] on-phone:[--tile-radius:0.5rem] ${mark?.style === "ring" ? `state-ring state-is-${mark.state}` : ""} ${hidden ? "opacity-40" : ""}`}
+      />
       <div className={`app-name min-w-0 flex-1 ${hidden ? "opacity-50" : ""}`}>
         {/* Two lines before ellipsizing: the column ladder keeps tiles wide
             enough for most names, and wrapping absorbs the rest, so a name

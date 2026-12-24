@@ -18,6 +18,7 @@ import { IconFields, LookIcons } from "@/components/theme-builder/IconFields";
 import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { WallpaperLibrary } from "./WallpaperLibrary";
+import StatusStyleCard from "./StatusStyleCard";
 import type { SettingsDraft } from "./useSettingsDraft";
 
 // The site's fonts as they go together, set as the site sets its type
@@ -394,6 +395,8 @@ export default function GeneralSection({
             : "A default theme can bring its own, which go with it."}
         </p>
       </Card>
+
+      <StatusStyleCard d={d} />
 
       {/* The site wallpaper (#333): behind every visitor's scene, for both
           modes unless the light look has one of its own. */}

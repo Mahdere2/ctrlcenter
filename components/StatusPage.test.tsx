@@ -77,6 +77,23 @@ describe("the status page on a phone (#645)", () => {
   });
 });
 
+// #833: the Status page's own choice, in the forms that suit a row.
+describe("the status page's style", () => {
+  const states = () => [...document.querySelectorAll("[class*='state-is-']")].map((e) => /state-is-(\w+)/.exec(e.className)![1]);
+
+  it("is a dot, a pill or a bar, on a phone and from sm up, with the answer in words beside any", async () => {
+    for (const style of ["dot", "pill", "bar"] as const) {
+      const { unmount } = render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} style={style} />);
+      expect((await screen.findAllByText("Not working")).length, style).toBeGreaterThan(1);
+      // The phone's rows, then the cards: Plex, NAS, Wiki and Misc in each.
+      const each = ["up", "down", "maintenance", "up"];
+      expect(states(), style).toEqual(style === "dot" ? [] : [...each, ...each]);
+      expect(screen.queryAllByText("Down"), style).toHaveLength(style === "pill" ? 2 : 0);
+      unmount();
+    }
+  });
+});
+
 // #833: amber with "Working" under it said nothing of what was wrong.
 describe("an app that's up with something to fix", () => {
   it("says what on a phone's row, to an admin and to the household", async () => {

@@ -305,7 +305,7 @@ export default async function BoardPage({
   );
 
   return (
-    <StatusProvider enabled={statusEnabled} incidents={incidents} isAdmin={isAdmin}>
+    <StatusProvider enabled={statusEnabled} incidents={incidents} isAdmin={isAdmin} style={settings.statusStyle.boards}>
       <EditModeProvider isAdmin={editable} initialEditing={editable && edit}>
         {/* Your own changes to the board, which only you see (#642): its
             menus turn Customize on too (#643). */}

@@ -545,8 +545,8 @@ export type SemanticKey = "up" | "down" | "warning" | "info";
 export type SemanticColors = Record<SemanticKey, string>;
 
 export const SEMANTIC_FIELDS: { key: SemanticKey; label: string; description: string }[] = [
-  { key: "up", label: "Up", description: "Online dots, success, recovered" },
-  { key: "down", label: "Down", description: "Offline dots, errors, danger buttons" },
+  { key: "up", label: "Up", description: "Online, success, recovered" },
+  { key: "down", label: "Down", description: "Offline, errors, danger buttons" },
   { key: "warning", label: "Warning", description: "Certificates near expiry, cautions" },
   { key: "info", label: "Info", description: "Maintenance, notices" },
 ];
@@ -557,6 +557,17 @@ export const SEMANTIC_KEYS = SEMANTIC_FIELDS.map((f) => f.key) as [SemanticKey, 
 export const DEFAULT_SEMANTIC: Record<"dark" | "light", SemanticColors> = {
   dark: { up: "#00d294", down: "#ff6568", warning: "#fcbb00", info: "#00bcfe" },
   light: { up: "#007956", down: "#bf000f", warning: "#953d00", info: "#0069a4" },
+};
+
+// The same four for eyes that tell red from green, or blue from yellow, poorly
+// (#833): blue, orange-red, yellow and pink on dark, and their deep likes on
+// light. Picked by simulating each kind of color vision and keeping the
+// closest two as far apart as these hues go: over twice as far as the standard
+// ones, whose light red and amber are all but one color to some
+// (lib/status-style.test.ts).
+export const SAFE_SEMANTIC: Record<"dark" | "light", SemanticColors> = {
+  dark: { up: "#5b96fa", down: "#ed7059", warning: "#fae58e", info: "#eea7d3" },
+  light: { up: "#0e509d", down: "#8a0509", warning: "#805b08", info: "#3d1b52" },
 };
 
 const HEX6 = /^#[0-9a-fA-F]{6}$/;

@@ -1853,6 +1853,68 @@ async function statusPhase(run) {
     await ctx.close();
   }
   await statusCards(run, apps);
+  await statusStyles(run, apps);
+}
+
+// How a status shows (#833): each style on the home page's tiles, the Status
+// page's own on its rows, audited in both schemes with an app in each state.
+// Anything but up has its word, clear of the app's name and on the page, and
+// a border is heavier the worse things are, so neither needs the color.
+async function statusStyles(run, apps) {
+  const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+  const down = apps.filter((a) => a.id !== "smoke-up").length;
+  const set = (style) => {
+    const config = YAML.load(fs.readFileSync(configPath, "utf8"));
+    config.settings.statusStyle = style;
+    fs.writeFileSync(configPath, YAML.dump(config));
+  };
+  let looked = 0;
+  for (const style of ["border", "ring", "pill", "bar", "glow"]) {
+    set({ boards: style, page: style === "bar" ? "bar" : "pill" });
+    for (const [scheme, device] of [["light", undefined], ["dark", PHONE]]) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...device, colorScheme: scheme, reducedMotion: "reduce" });
+      const shot = `status-style-${style}-${scheme}`;
+      await run(ctx, "/", shot, async (page) => {
+        const tile = page.locator(".glass-card").filter({ has: page.getByRole("link", { name: "Smoke Down", exact: true }) }).first();
+        await tile.locator(".state-word").waitFor({ timeout: 10_000 });
+        const seen = await page.evaluate(() => {
+          const line = (name) => {
+            const card = [...document.querySelectorAll(".widget-tiles .glass-card")].find((c) => c.querySelector("a")?.textContent.trim() === name);
+            if (!card) return null;
+            // The border, and as much again inside it as makes its weight.
+            const css = getComputedStyle(card);
+            const inset = Math.max(0, ...[...css.boxShadow.matchAll(/0px 0px 0px ([\d.]+)px inset/g)].map((m) => Number(m[1])));
+            return parseFloat(css.borderTopWidth) + inset;
+          };
+          const words = [...document.querySelectorAll(".widget-tiles .state-word")].map((w) => {
+            const box = w.getBoundingClientRect();
+            const text = document.createRange();
+            text.selectNodeContents(w.closest(".glass-card").querySelector("a"));
+            const covers = [...text.getClientRects()].some((r) => r.left < box.right - 1 && r.right > box.left + 1 && r.top + 4 < box.bottom && r.bottom > box.top);
+            return { word: w.textContent, off: box.left < 0 || box.right > innerWidth, covers };
+          });
+          return { words, up: line("Smoke Up"), down: line("Smoke Down"), dots: document.querySelectorAll(".app-dot").length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        });
+        const states = new Set(seen.words.map((w) => w.word));
+        if (states.size !== down + (style === "pill" ? 1 : 0)) throw new Error(`the tiles say ${[...states].join(", ") || "nothing"}`);
+        const bad = seen.words.filter((w) => w.off || w.covers);
+        if (bad.length > 0) throw new Error(`a word is off the page or over the app's name: ${JSON.stringify(bad)}`);
+        if (style === "border" && !(seen.down >= seen.up + 1.5)) throw new Error(`down's border isn't heavier than up's: ${seen.down} and ${seen.up}`);
+        if (seen.dots > 0) throw new Error(`${seen.dots} tiles still have their dot`);
+        if (seen.over > 0) throw new Error(`the page scrolls ${seen.over}px sideways`);
+      });
+      looked++;
+      if (style === "pill" || style === "bar") {
+        await run(ctx, "/status", `${shot}-page`, async (page) => {
+          await page.locator(".state-is-down:visible").first().waitFor({ timeout: 10_000 });
+        });
+        looked++;
+      }
+      await ctx.close();
+    }
+  }
+  set(undefined);
+  console.log(`ok    ${looked} pages audited with a status style chosen`);
 }
 
 // The status cards (#1227) on their own board: a list's order, its history

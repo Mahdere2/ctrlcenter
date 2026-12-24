@@ -319,8 +319,8 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 3%, transparent);
   --surface-bg-image: none;
   --surface-blur: 0px;
-  --surface-shadow: none;
-  --surface-shadow-hover: none;
+  --surface-shadow: 0 0 transparent;
+  --surface-shadow-hover: 0 0 transparent;
   --glass-tint: color-mix(in srgb, var(--fg) 5%, transparent);
   --surface-lift: 0px;
   --design-glow: 0;
@@ -477,7 +477,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--accent-from) 6%, transparent);
   --surface-bg-image: none;
   --surface-blur: 0px;
-  --surface-shadow: none;
+  --surface-shadow: 0 0 transparent;
   --surface-edge-hover: 0 0 0 1px color-mix(in srgb, var(--accent-to) calc(30% * var(--tune-shadow)), transparent);
   --surface-shadow-hover: var(--surface-edge-hover);
   --glass-tint: color-mix(in srgb, var(--fg) 5%, transparent);
@@ -650,8 +650,8 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 5%, transparent);
   --surface-bg-image: none;
   --surface-blur: 0px;
-  --surface-shadow: none;
-  --surface-shadow-hover: none;
+  --surface-shadow: 0 0 transparent;
+  --surface-shadow-hover: 0 0 transparent;
   --glass-tint: color-mix(in srgb, var(--fg) 5%, transparent);
   --surface-lift: 0px;
   --design-glow: 0.15;
@@ -1090,6 +1090,133 @@
 .icon-tile > .app-letter {
   font-size: calc(var(--glyph-size) * (0.5 + 0.25 * (var(--icon-shaped, 0) + var(--icon-bare, 0))));
   background: color-mix(in srgb, var(--fg) calc(10% * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0))), transparent);
+}
+
+/* How an app's status shows (#833, lib/status-style.ts): the state's color, and
+   what each style draws with it. --state-weight is how heavy its line is: down
+   is the heaviest, so it differs by more than its color. All of it is inside
+   the card, clear of the outline the keyboard's focus and a search's top
+   result put around one. */
+.state-is-up {
+  --state: var(--status-up);
+  --state-text: var(--status-up);
+  --state-weight: 2px;
+}
+.state-is-warning {
+  --state: var(--status-warning-mark);
+  --state-text: var(--status-warning);
+  --state-weight: 3px;
+}
+.state-is-maintenance {
+  --state: var(--status-info);
+  --state-text: var(--status-info);
+  --state-weight: 3px;
+}
+.state-is-down {
+  --state: var(--status-down);
+  --state-text: var(--status-down);
+  --state-weight: 4px;
+}
+/* The card's own border in the color, and as much inside it as makes the line
+   its weight, whatever the design's border is: a hairline, none, or none
+   because the card is set so (#831). Solid on Sketch too, whose own dashes an
+   app that isn't checked keeps. */
+.glass-card.state-border,
+.glass-card.state-border:hover {
+  border-style: solid;
+  border-color: var(--state);
+  --state-line: inset 0 0 0 max(0px, var(--state-weight) - var(--surface-border-width) * var(--tune-border)) var(--state);
+}
+.glass-card.state-glow,
+.glass-card.state-glow:hover {
+  --state-edge: color-mix(in srgb, var(--state) 55%, transparent);
+  border-color: var(--state-edge);
+  --state-line: 0 0 1rem 0 color-mix(in srgb, var(--state) 45%, transparent),
+    inset 0 0 0 max(0px, 1px - var(--surface-border-width) * var(--tune-border)) var(--state-edge);
+}
+.glass-card.state-glow:not(.state-is-up) {
+  --state-edge: var(--state);
+  --state-line: 0 0 1.25rem 0.1875rem color-mix(in srgb, var(--state) 70%, transparent),
+    inset 0 0 0 max(0px, 2px - var(--surface-border-width) * var(--tune-border)) var(--state-edge);
+}
+/* Inside the card's left edge, clear of its corners and of a design's own rule
+   there (Console's): most of its height, or all of it when it's not up. A
+   phone's tile has less room before its icon. */
+.state-bar {
+  position: relative;
+}
+.state-bar::before {
+  content: "";
+  position: absolute;
+  inset-block: 22%;
+  left: var(--state-bar-at, 0.4375rem);
+  width: var(--state-bar-width, 0.25rem);
+  border-radius: 999px;
+  background: var(--state);
+  forced-color-adjust: none;
+}
+.state-bar:not(.state-is-up)::before {
+  inset-block: 0.5rem;
+  width: calc(var(--state-bar-width, 0.25rem) + 0.125rem);
+}
+/* On a card with neither fill nor border there's no edge to keep clear of, and
+   the icon is where the card's padding ends. */
+.card-look.look-fill-none.look-borderless .glass-card.state-bar {
+  --state-bar-at: 0px;
+}
+.state-ring {
+  border-radius: var(--icon-radius, var(--tile-radius, 0.5rem));
+  outline: var(--state-weight) solid var(--state);
+  outline-offset: 2px;
+}
+/* A word in the state's color, on its tint: the text leans toward the
+   foreground, as the sidebar's counts do (.nav-count-bad), to hold 4.5:1. */
+.state-word {
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--state) 55%, var(--background));
+  border-radius: 999px;
+  padding: 0.125rem 0.4375rem;
+  background: color-mix(in srgb, var(--state) 15%, var(--background));
+  color: color-mix(in srgb, var(--state-text) 75%, var(--foreground));
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.state-word-tag {
+  position: absolute;
+  z-index: 10;
+  top: calc(-1 * var(--surface-border-width) * var(--tune-border));
+  right: 0.75rem;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+/* In a scroll box whose first row fades into the box's edge (.widget-tiles,
+   below), inside the card. */
+.widget-tiles[data-overflow] .state-word-tag {
+  transform: translateY(0.125rem);
+}
+/* With neither fill nor border there's no edge for it to sit on: over the
+   start of the app's name, in the room above it. */
+.card-look.look-fill-none.look-borderless .glass-card:not(.state-border, .state-glow) > .state-word-tag {
+  right: auto;
+  left: calc(var(--card-pad) + var(--app-text, 0px) - 0.25rem);
+  transform: translateY(-60%);
+}
+/* What's in a card with no fill has the page's color around it, and so would a
+   glow, over the next card's: it goes inward there. And such a card with no
+   border reaches into the gap beside it: one that's drawn a line keeps clear
+   of the next. */
+.card-look.look-fill-none .glass-card.state-glow {
+  --state-line: inset 0 0 0.75rem 0 color-mix(in srgb, var(--state) 45%, transparent),
+    inset 0 0 0 max(0px, 1px - var(--surface-border-width) * var(--tune-border)) var(--state-edge);
+}
+.card-look.look-fill-none .glass-card.state-glow:not(.state-is-up) {
+  --state-line: inset 0 0 1rem 0.125rem color-mix(in srgb, var(--state) 60%, transparent),
+    inset 0 0 0 max(0px, 2px - var(--surface-border-width) * var(--tune-border)) var(--state-edge);
+}
+.card-look.look-fill-none.look-borderless .widget-tiles .glass-card:is(.state-border, .state-glow) {
+  margin-inline-end: var(--card-pad);
 }
 
 /* The icons' two tones (components/IconTones.tsx): one color, and the same
@@ -1779,7 +1906,7 @@ h3,
       var(--surface-border-style, solid) var(--surface-border);
     background-color: color-mix(in srgb, var(--surface-bg) calc(100% * var(--fill-share)), transparent);
     background-image: var(--surface-bg-image), linear-gradient(var(--surface-under), var(--surface-under));
-    box-shadow: var(--surface-shadow);
+    box-shadow: var(--state-line, 0 0 transparent), var(--surface-shadow);
     /* The frost goes with the opacity (#444): a clear card blurs nothing. */
     -webkit-backdrop-filter: blur(calc(var(--surface-blur) * var(--tune-blur) * var(--fill-share)));
     backdrop-filter: blur(calc(var(--surface-blur) * var(--tune-blur) * var(--fill-share)));
@@ -1789,7 +1916,7 @@ h3,
     transform: translateY(var(--surface-lift));
     border-color: var(--surface-border-hover);
     background-color: color-mix(in srgb, var(--surface-bg-hover) calc(100% * var(--fill-share)), transparent);
-    box-shadow: var(--surface-shadow-hover);
+    box-shadow: var(--state-line, 0 0 transparent), var(--surface-shadow-hover);
   }
   /* A band of a card that stays in sight over what scrolls under it (My
      account's save line, stuck to the foot of the screen): the card's own

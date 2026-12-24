@@ -53,6 +53,7 @@ export default function StatusDetailPage({ pub, app, bar }: { pub: PublicConfig;
             }}
             defaultRange={settings.statusDefaultRange}
             isAdmin={isAdmin}
+            style={settings.statusStyle.page}
           />
         ) : (
           // Turning checks on is an admin's to do; a visitor is told only

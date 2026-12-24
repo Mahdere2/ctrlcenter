@@ -29,6 +29,7 @@ here.
 - **Group a board's cards into sections** (#829): while editing a dashboard, select cards and choose New section, under More. A section has a title, and its cards move, hide and fold away together. It can start closed, and each device remembers what was opened on it.
 - **Give one card its own look** (#831): its fill, border, accent and heading size, under Look in its settings. A clock can float on the backdrop with no card around it, still easy to read. What you leave alone follows the theme.
 - **A theme can restyle your icons** (#832): in their own colors, in one color or in the theme's accent, with a circle, a rounded square or nothing behind them, small or large. It covers apps, bookmarks, search and the Status page.
+- **Choose how it shows that an app is up or down** (#833): the dot as now, or the card's border, a ring, the word itself, a bar or a glow, in Site look. The Status page has its own choice. The theme builder also has color-blind safe status colors.
 
 ### Changed
 

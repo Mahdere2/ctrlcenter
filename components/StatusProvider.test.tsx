@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { ANSWER_MS, StatusDot, StatusProvider, StatusSummary, useStatusHealth } from "./StatusProvider";
+import { ANSWER_MS, StatusProvider, StatusSummary, TileMark, useAppMark, useStatusHealth } from "./StatusProvider";
+
+function StatusDot({ id }: { id: string }) {
+  const mark = useAppMark(id);
+  return mark && <TileMark mark={mark} />;
+}
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -123,6 +128,30 @@ describe("a board's status line", () => {
       </StatusProvider>
     );
     expect((await screen.findByRole("link")).textContent).toMatch(/^Old NAS is down(Uptime|$)/);
+  });
+
+  // #833: a status card's line is marked as a tile is, by the styles that are
+  // drawn on a card; the header card's, one part of a card, keeps its dot.
+  it("takes the boards' style on a card of its own", async () => {
+    answer([{ id: "nas", up: false, status: null, ms: 3 }]);
+    for (const [style, variant, marked] of [
+      ["border", "card", true],
+      ["bar", "card", true],
+      ["pill", "card", false],
+      ["ring", "card", false],
+      ["border", "row", false],
+    ] as const) {
+      const { unmount } = render(
+        <StatusProvider style={style}>
+          <StatusSummary apps={APPS} variant={variant} />
+        </StatusProvider>
+      );
+      const line = await screen.findByRole("link");
+      expect(line.classList.contains(`state-${style}`), `${style} ${variant}`).toBe(marked);
+      expect(line.classList.contains("state-is-down"), `${style} ${variant}`).toBe(marked);
+      expect(line.querySelector(":scope > .rounded-full, :scope > span")!.classList.contains("hidden"), `${style} ${variant}`).toBe(marked);
+      unmount();
+    }
   });
 
   // #819's second try-out: with only a warning, the line said "All systems
