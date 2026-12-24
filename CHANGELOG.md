@@ -53,6 +53,8 @@ here.
 
 ### Fixed
 
+- **Small gray text reads wherever the background glows** (#1273): dates and notes on a card, such as "62% humidity", keep a contrast of 4.5:1 over every scene in every theme. In Frostbite and Daybreak, whose scenes are the brightest, less of them shows through a card.
+- **"Saved", "Up" and other colored words are easier to read** (#1305): in light mode the green and blue were too pale for small text on a card, as red was in a few dark themes, Moss and Fjord among them. Dots and bars keep their colors.
 - **What you've just added in Admin stays** (#1336): if the page saved an earlier change at that same moment, it could take the new integration, board or setting away again.
 - **The site keeps up with the theme it wears** (#937): an edit reaches your pages without a reload, light accent colors and one you leave the page straight after included. A *Light mode look* of its own keeps up too, and so does a new install when you change Default.
 - **Admin shows what's stored after a quick reload, and when you come Back to it** (#937): the page had the old values, and the next edit there could store those again.

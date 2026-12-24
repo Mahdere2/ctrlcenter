@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import {
   inlineThemeScript,
@@ -7,7 +8,7 @@ import {
   type PaintDefaults,
   type PaintIds,
 } from "./theme-paint";
-import { BASE_THEMES, DENSITY_IDS, DESIGN_IDS, SCENE_IDS, THEME_PACKS } from "./theme";
+import { BASE_THEMES, DEFAULT_SEMANTIC, DENSITY_IDS, DESIGN_IDS, SCENE_IDS, THEME_PACKS } from "./theme";
 import { FONT_IDS } from "./fonts";
 import { serializeForScript } from "./serialize";
 
@@ -228,6 +229,80 @@ describe("computePaint", () => {
     expect(paint.vars["--scene-from"]).toBe(`rgb(${themePaint.deepenForLight("#a78bfa")})`);
     expect(paint.vars["--fg"]).toBe("#181b24");
     expect(Number(paint.vars["--ink-lift"])).toBeGreaterThanOrEqual(0.4);
+  });
+});
+
+// What quiet text is lifted by where a scene shows through a card (#1273).
+describe("computePaint over a scene's light (#1273)", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  const LIT = ["--ink-lift-lit", "--lit-most", "--ink-worth"];
+  const stock = (mode: "dark" | "light") => ({
+    dark: mode === "dark",
+    background: null,
+    foreground: null,
+    accentFrom: "#a78bfa",
+    accentTo: "#22d3ee",
+  });
+
+  it("clears 4.5:1 over as much of the accent as it says, in every look", () => {
+    for (const look of [...BASE_THEMES, ...THEME_PACKS]) {
+      for (const mode of ["dark", "light"] as const) {
+        const { background, foreground, accentFrom, accentTo } = look[mode];
+        const { vars } = themePaint.computePaint({ dark: mode === "dark", background, foreground, accentFrom, accentTo });
+        const [lift, most] = LIT.map((k) => Number(vars[k]));
+        expect(lift, look.name).toBeGreaterThanOrEqual(Number(vars["--ink-lift"]));
+        expect(most, `${look.name} ${mode}: next to no scene could show through`).toBeGreaterThanOrEqual(0.12);
+        for (const accent of [accentFrom, accentTo]) {
+          const light = mode === "dark" ? accent : `#${themePaint.deepenForLight(accent).split(",").map((v) => Number(v).toString(16).padStart(2, "0")).join("")}`;
+          const lit = themePaint.blend(background, light, most);
+          expect(themePaint.contrast(lit, themePaint.blend(lit, foreground, 1 - 0.6 * (1 - lift))), `${look.name} ${mode}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it("is worked out for an accent alone, and is the stylesheet's own for the stock ones", () => {
+    const pale = themePaint.computePaint({ ...stock("dark"), accentFrom: "#ffffff" });
+    expect(Number(pale.vars["--lit-most"])).toBeLessThan(0.45);
+    for (const mode of ["dark", "light"] as const) {
+      const { vars } = themePaint.computePaint(stock(mode));
+      const rule = css.slice(css.indexOf(mode === "dark" ? ":root,\n.theme-dark {\n  /* A small lift" : ".theme-light {\n  --ink-lift:"));
+      for (const k of LIT) expect(rule.slice(0, rule.indexOf("\n}")), `${mode} ${k}`).toContain(`${k}: ${vars[k]};`);
+    }
+  });
+});
+
+// A status color as words: "up" on a card in a light theme was 3.7:1 (#1305).
+// lib/designs.test.ts reads them on every design's card.
+describe("computePaint status words (#1305)", () => {
+  it("are the color itself where that reads at 4.5:1 on a card, and the least that does where not", () => {
+    for (const look of [...BASE_THEMES, ...THEME_PACKS]) {
+      for (const mode of ["dark", "light"] as const) {
+        const { vars } = themePaint.computePaint({ dark: mode === "dark", ...look[mode], status: null });
+        const card = themePaint.blend(look[mode].background, look[mode].foreground, 0.13);
+        for (const [kind, color] of Object.entries(DEFAULT_SEMANTIC[mode])) {
+          const words = String(vars[`--status-${kind}-text`]);
+          expect(themePaint.contrast(card, words), `${look.name} ${mode} ${kind}`).toBeGreaterThanOrEqual(4.5);
+          if (themePaint.contrast(card, color) >= 4.5) expect(words.toLowerCase(), `${look.name} ${mode} ${kind}`).toBe(color.toLowerCase());
+          else expect(themePaint.contrast(card, words), `${look.name} ${mode} ${kind}`).toBeLessThan(4.7);
+        }
+      }
+    }
+  });
+
+  it("follow a theme's own status colors, and leave the stylesheet's alone without a look", () => {
+    const input = { dark: true, background: null, foreground: null, accentFrom: "#a78bfa", accentTo: "#22d3ee" };
+    expect(themePaint.computePaint(input).vars["--status-up-text"]).toBeNull();
+    const own = themePaint.computePaint({ ...input, status: { ...DEFAULT_SEMANTIC.dark, up: "#00ff88" } }).vars;
+    expect([own["--status-up"], own["--status-up-text"]]).toEqual(["#00ff88", "#00ff88"]);
+  });
+
+  it("are what the stylesheet has for the default colors", () => {
+    const css = readFileSync("app/globals.css", "utf8");
+    const light = css.slice(css.indexOf("\n.theme-light {\n  --status-up"));
+    const { vars } = themePaint.computePaint({ dark: false, background: "#eceef3", foreground: "#181b24", accentFrom: "#a78bfa", accentTo: "#22d3ee" });
+    for (const kind of ["up", "down", "info"]) expect(light.slice(0, light.indexOf("\n}")), kind).toContain(`--status-${kind}-text: ${vars[`--status-${kind}-text`]};`);
+    expect(vars["--status-warning-text"]).toBe(DEFAULT_SEMANTIC.light.warning);
   });
 });
 

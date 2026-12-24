@@ -63,8 +63,7 @@ function TrendChart({
           <path
             d={seriesPath(blockedSeries, max, false)}
             fill="none"
-            className="text-status-down"
-            stroke="currentColor"
+            className="stroke-status-down"
             strokeOpacity="0.7"
             strokeWidth="1.5"
             strokeLinejoin="round"

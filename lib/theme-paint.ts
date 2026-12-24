@@ -209,8 +209,23 @@ export function makeThemePaint() {
   const DEFAULT_SCENE_ID = "aurora";
   const DEFAULT_FONT_ID = "jakarta";
   const HEX = /^#?([0-9a-fA-F]{6})$/;
+  // The stylesheet's own page and text (--fg, --foreground), dark then light.
+  const STOCK = [
+    ["#06070d", "#ffffff", "#f4f4f6"],
+    ["#eceef3", "#1a1d27", "#181b24"],
+  ];
   // The heaviest common card fill (ink over the page), see inkLift.
   const CARD_FILL = 0.1;
+  // The heaviest of all, Frost's 12%, with a little to spare: see statusText.
+  const STATUS_FILL = 0.13;
+  // See litLift: the most of a scene's light quiet text is lifted for, in
+  // hundredths; the most it's lifted, so it stays quieter than the words
+  // around it (a look that needs near that much anyway goes halfway from
+  // there to full); and the fill of a card that shows a scene (Glass 4%,
+  // Gradient 5%, Aero 6%).
+  const LIT_MOST = 45;
+  const LIT_LIFT = 0.75;
+  const LIT_FILL = 0.05;
   // The tune knobs, each painted as --tune-<key> (a multiplier; 100% = 1).
   const TUNE = ["radius", "border", "blur", "shadow", "fill", "glow"];
   // The density factors, by id (lib/theme.ts DENSITIES).
@@ -240,6 +255,11 @@ export function makeThemePaint() {
     typeof v === "string" && (ids.font.indexOf(v) >= 0 || UPLOADED_FONT.test(v));
   // The semantic color keys, each painted as --status-<key>.
   const SEMANTIC = ["up", "down", "warning", "info"];
+  // The stylesheet's own, in that order, dark then light.
+  const STATUS = [
+    ["#00d294", "#ff6568", "#fcbb00", "#00bcfe"],
+    ["#007956", "#bf000f", "#953d00", "#0069a4"],
+  ];
   // A wallpaper source: http(s) or a same-origin path, nothing that could
   // break out of a quoted CSS url().
   const WALLPAPER_SRC = /^(https?:\/\/[^\s\x00-\x1f"'()\\]+|\/(?!\/)[^\s\x00-\x1f"'()\\]*)$/;
@@ -339,6 +359,14 @@ export function makeThemePaint() {
     return dark ? accent : "rgb(" + deepenForLight(accent) + ")";
   }
 
+  // The same as "#rrggbb", to work with.
+  function sceneHex(accent: string, dark: boolean): string {
+    if (dark && hexToRgb(accent)) return blend("#000000", accent, 1);
+    let out = "#";
+    deepenForLight(accent).split(", ").forEach((v) => (out += (Number(v) < 16 ? "0" : "") + Number(v).toString(16)));
+    return out;
+  }
+
   // Alpha-composite `fg` over `bg` at `alpha`, as "#rrggbb".
   function blend(bg: string, fg: string, alpha: number): string {
     const a = hexToRgb(bg);
@@ -368,9 +396,19 @@ export function makeThemePaint() {
   // text too.
   function inkLift(background: string, foreground: string, dark: boolean): number {
     const floor = dark ? 0.15 : 0.4;
+    const lift = liftOn(blend(background, foreground, CARD_FILL), foreground, quietTarget(background, foreground));
+    return lift < floor ? floor : lift;
+  }
+
+  // The contrast the quietest text is owed in a look.
+  function quietTarget(background: string, foreground: string): number {
+    return contrast(background, foreground) > 20.9 ? 7 : 4.5;
+  }
+
+  // The least lift at which /40 ink reaches a contrast on a surface: 1 where
+  // it can't.
+  function liftOn(surface: string, foreground: string, target: number): number {
     const step = 0.4;
-    const target = contrast(background, foreground) > 20.9 ? 7 : 4.5;
-    const surface = blend(background, foreground, CARD_FILL);
     if (contrast(surface, foreground) < target) return 1;
     // Binary-search the alpha that just clears the target.
     let lo = 0;
@@ -381,9 +419,50 @@ export function makeThemePaint() {
       else lo = mid;
     }
     // alpha = 1 - (1 - step) * (1 - lift)  ⇒  lift = 1 - (1 - alpha) / (1 - step)
-    const lift = 1 - (1 - hi) / (1 - step);
-    const rounded = Math.ceil(lift * 100) / 100;
-    return rounded < floor ? floor : rounded > 1 ? 1 : rounded;
+    const rounded = Math.ceil((1 - (1 - hi) / (1 - step)) * 100) / 100;
+    return rounded < 0 ? 0 : rounded;
+  }
+
+  // The same where the scene glows behind the words (#1273). A scene is the
+  // accent laid over the page, so its light is a share of that: how much of it
+  // a look's quiet text can be read over, and the lift it takes there. The
+  // stylesheet works out how much there is (--lit) and lifts by as much of
+  // this as that asks; what's over the most, it keeps from behind the card. A
+  // pale ink on a middling page has little room, so there the most is less.
+  // Last, what a card's own fill counts for (--fill-ink): the share of the
+  // accent that's as far from the page as the same share of ink. Worked out on
+  // the default colors too, for an accent someone picked alone.
+  function litLift(input: PaintInput): [number, number, number] {
+    const stock = STOCK[input.dark ? 0 : 1];
+    const [bg, ink] = input.background && input.foreground ? [input.background, input.foreground] : stock;
+    // The accent that's further from the page at the share it's laid on.
+    const from = sceneHex(input.accentFrom, input.dark);
+    const to = sceneHex(input.accentTo, input.dark);
+    const seen = (accent: string) => contrast(bg, blend(bg, accent, LIT_MOST / 100));
+    const light = seen(from) > seen(to) ? from : to;
+    const still = inkLift(bg, ink, input.dark);
+    const target = quietTarget(bg, ink);
+    const fill = contrast(bg, blend(bg, ink, 0.15));
+    let worth = 0;
+    while (worth < 45 && contrast(bg, blend(bg, light, worth / 100)) < fill) worth++;
+    worth = Math.round((worth / 15) * 100) / 100;
+    const cap = Math.max(LIT_LIFT, (still + 1) / 2);
+    for (let most = LIT_MOST; most >= 5; most--) {
+      const lift = Math.max(still, liftOn(blend(blend(bg, light, most / 100), ink, LIT_FILL), ink, target));
+      if (lift <= cap) return [most / 100, lift, worth];
+    }
+    return [0.05, 1, worth];
+  }
+
+  // A status color as words (#1305): taken toward the ink as far as reading it
+  // at 4.5:1 asks on the heaviest card there is, which is often not at all.
+  function statusText(color: string, input: PaintInput): string {
+    const bg = input.background || STOCK[input.dark ? 0 : 1][0];
+    const ink = input.foreground || STOCK[input.dark ? 0 : 1][2];
+    const card = blend(bg, ink, STATUS_FILL);
+    let share = 0;
+    while (share < 100 && contrast(card, blend(color, ink, share / 100)) < 4.5) share++;
+    return blend(color, ink, share / 100);
   }
 
   // The two tones an icon is drawn in (#832), strong and soft. A theme's
@@ -393,8 +472,8 @@ export function makeThemePaint() {
   // at 3:1, WCAG's for a graphic (7:1 and 4.5:1 for the high-contrast
   // palettes).
   function iconTones(color: string, input: PaintInput, shaped: boolean): [string, string] {
-    const bg = input.background || (input.dark ? "#06070d" : "#eceef3");
-    const ink = input.foreground || (input.dark ? "#f4f4f6" : "#181b24");
+    const bg = input.background || STOCK[input.dark ? 0 : 1][0];
+    const ink = input.foreground || STOCK[input.dark ? 0 : 1][2];
     const card = blend(bg, ink, CARD_FILL);
     const surface = shaped ? blend(card, input.accentFrom, ICON_TINT) : card;
     // How far from one color toward another keeps a contrast: the least that
@@ -412,10 +491,7 @@ export function makeThemePaint() {
     const quiet = contrast(bg, ink) > 20.9 ? 4.5 : 3;
     let strong = ink;
     if (color === "accent") {
-      const rgb = input.dark ? hexToRgb(input.accentFrom) : null;
-      const deep = rgb || (deepenForLight(input.accentFrom).split(", ").map(Number) as [number, number, number]);
-      const base = blend("#000000", "#" + deep.map((v) => (v < 16 ? "0" : "") + v.toString(16)).join(""), 1);
-      strong = search(base, ink, (c) => contrast(surface, c) >= quiet + 2.5, 1, true);
+      strong = search(sceneHex(input.accentFrom, input.dark), ink, (c) => contrast(surface, c) >= quiet + 2.5, 1, true);
     }
     return [strong, search(strong, bg, (c) => contrast(surface, c) >= quiet, 0.55, false)];
   }
@@ -430,6 +506,10 @@ export function makeThemePaint() {
     vars["--ink-lift"] = hasLook
       ? String(inkLift(input.background as string, input.foreground as string, input.dark))
       : null;
+    const lit = litLift(input);
+    vars["--lit-most"] = String(lit[0]);
+    vars["--ink-lift-lit"] = String(lit[1]);
+    vars["--ink-worth"] = String(lit[2]);
     vars["--accent-from"] = input.accentFrom;
     vars["--accent-to"] = input.accentTo;
     vars["--accent-fg"] = accentInk(input.accentFrom);
@@ -499,7 +579,9 @@ export function makeThemePaint() {
     for (let i = 0; i < SEMANTIC.length; i++) {
       const k = SEMANTIC[i];
       const v = input.status ? input.status[k] : undefined;
-      vars["--status-" + k] = typeof v === "string" && HEX.test(v) ? v : null;
+      const own = typeof v === "string" && HEX.test(v) ? v : null;
+      vars["--status-" + k] = own;
+      vars["--status-" + k + "-text"] = own || hasLook ? statusText(own || STATUS[input.dark ? 0 : 1][i], input) : null;
     }
     // A theme's own amber is its marks' too (#936), in either mode.
     vars["--status-warning-mark"] = vars["--status-warning"];

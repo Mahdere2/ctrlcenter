@@ -31,9 +31,9 @@ import { useViewerZone } from "@/components/PrefsProvider";
 const page = integrationPath;
 
 const STATE_ARC: Record<ServiceState, string> = {
-  live: "text-status-up",
-  stale: "text-status-warning-mark",
-  unreachable: "text-status-down",
+  live: "stroke-status-up",
+  stale: "stroke-status-warning-mark",
+  unreachable: "stroke-status-down",
   disabled: "text-fg/25",
   unconfigured: "text-fg/15",
 };
@@ -118,7 +118,7 @@ function StatusCore({
                 strokeDashoffset={(-(i * slot) - gap / 2).toFixed(2)}
                 // Red where its tile's gauge is: answering, but with trouble;
                 // amber where its trouble is all worth a look (#804).
-                className={`chart-motion ${e.alert ? "text-status-down" : e.warn ? "text-status-warning-mark" : STATE_ARC[e.state]}`}
+                className={`chart-motion ${e.alert ? "stroke-status-down" : e.warn ? "stroke-status-warning-mark" : STATE_ARC[e.state]}`}
               />
             ))
           )}

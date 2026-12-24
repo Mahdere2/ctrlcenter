@@ -25,23 +25,6 @@
   --scene-from: var(--accent-from);
   --scene-to: var(--accent-to);
 
-  /* The scene glow's strength is a design token (--design-glow, 0–1) shifted
-     by the visitor's tune (#445): below 100% the design's own dims toward off,
-     above it the scene is first brought to full strength (a design that hides
-     the glow can be asked to show it) and then boosted: --glow-boost
-     multiplies every CSS scene's own light (components/scenes/color.ts
-     glowMix, Aurora's blob opacities), and .scene-root, which every scene
-     sits in, canvas ones included, is saturated and brightened with it, so
-     the knob shows everywhere without greying the glow the way brightness
-     alone did. Opacity alone could not exceed 1, which is why raising the
-     knob used to do nothing on Glass. The CSS scenes read --glow-opacity. */
-  --glow-opacity: clamp(
-    0,
-    calc(var(--design-glow) * min(1, var(--tune-glow)) + max(0, var(--tune-glow) - 1)),
-    1
-  );
-  --glow-boost: max(1, var(--tune-glow));
-
   /* Fine-tune multipliers (#326), 1 = the design untouched. The design tokens
      above and below multiply these in, so one slider in the theme builder
      scales every design's radius, border, blur, shadow, fill or glow without
@@ -53,19 +36,6 @@
   --tune-shadow: 1;
   --tune-fill: 1;
   --tune-glow: 1;
-  /* Card opacity (#444): how much of the backdrop shows through a card. At
-     0% a card is clear glass: .glass-card fades the design's tint, its
-     texture (the --surface-bg-image gradients below multiply --fill-share
-     into their stops) and its frost (the backdrop blur) all to nothing, so
-     the scene or wallpaper shows through as it is. 100% is the design's own
-     look, the Blur knob setting the frost on its own. Above 100% the card
-     builds a layer of a solid card color up under its fill until it is
-     solid at 300%. That color sits a shade apart from the page
-     (--surface-solid), so a solid card is plainly a card: the page color
-     itself, which it used to build, left a 300% card on a dark page looking
-     exactly like glass. A design whose fill is solid already and has a color
-     of its own builds that. */
-  --fill-share: min(1, var(--tune-fill));
 
   /* Scene effects (#327), set on <html> by the theme resolver: the backdrop's
      opacity, and the motion level as data-motion ("calm" slows every CSS
@@ -118,6 +88,13 @@
      same here, a brighter amber on the light surface below. */
   --status-warning-mark: var(--status-warning);
   --status-info: #00bcfe;
+  /* Each as words (#1305): the same color, taken only as far toward the text's
+     own as it needs to read at 4.5:1 on any design's card. The theme resolver
+     works it out for a look; these are the default colors'. */
+  --status-up-text: var(--status-up);
+  --status-down-text: var(--status-down);
+  --status-warning-text: var(--status-warning);
+  --status-info-text: var(--status-info);
   /* The Monitor's chart series (#522 stage E): five hues in a fixed order,
      checked for color-blind separation against this surface; a legend
      always names them, so color is never the only cue. */
@@ -223,18 +200,195 @@
   --glass-tint: transparent;
   --solid-under: color-mix(in srgb, var(--fg) 6%, var(--background));
   --design-glow: 1;
+  /* How much of what's behind a card its fill lets through: all of it on
+     glass, none through a solid one. And what the fill itself takes from the
+     words over it, past the 10% of ink every look is lifted for, counted as
+     a scene's light is (--lit, below). */
+  --surface-clear: 1;
+  --fill-lit: 0;
+  --fill-ink: 0;
+  --glass-ink: 0;
+  --wash: 1;
+}
+/* What a scene puts behind the words (#1273). Its light is the accent laid
+   over the page, so it's given as a share of the accent: the brightest there
+   is behind a card, on a dark page and on a light one, as
+   `node scripts/scene-light.mjs` measures it. Aurora's is here, as it has no
+   class on <html>, and every other scene's follows. --scene-lit is what's left
+   of it once the design, the theme's scene settings and the visitor's have had
+   their say; the canvas scenes and a few others don't dim with the design. */
+:root,
+.design-preview {
+  --scene-on-dark: 0.3;
+  --scene-on-light: 0.21;
+  --scene-light: var(--scene-on-dark);
+  --scene-dims: var(--glow-opacity);
+  /* The scene glow's strength is a design token (--design-glow, 0–1) shifted
+     by the visitor's tune (#445): below 100% the design's own dims toward off,
+     above it the scene is first brought to full strength (a design that hides
+     the glow can be asked to show it) and then boosted: --glow-boost
+     multiplies every CSS scene's own light (components/scenes/color.ts
+     glowMix, Aurora's blob opacities), and .scene-root, which every scene
+     sits in, canvas ones included, is saturated and brightened with it, so
+     the knob shows everywhere without greying the glow the way brightness
+     alone did. Opacity alone could not exceed 1, which is why raising the
+     knob used to do nothing on Glass. The CSS scenes read --glow-opacity. */
+  --glow-opacity: clamp(
+    0,
+    calc(var(--design-glow) * min(1, var(--tune-glow)) + max(0, var(--tune-glow) - 1)),
+    1
+  );
+  --glow-boost: max(1, var(--tune-glow));
+  --scene-lit: calc(var(--scene-light) * var(--scene-dims) * var(--scene-opacity) * var(--glow-boost));
+  /* Card opacity (#444): how much of the backdrop shows through a card. At
+     0% a card is clear glass: .glass-card fades the design's tint, its
+     texture (the --surface-bg-image gradients below multiply --fill-share
+     into their stops) and its frost (the backdrop blur) all to nothing, so
+     the scene or wallpaper shows through as it is. 100% is the design's own
+     look, the Blur knob setting the frost on its own. Above 100% the card
+     builds a layer of a solid card color up under its fill until it is
+     solid at 300%. That color sits a shade apart from the page
+     (--surface-solid), so a solid card is plainly a card: the page color
+     itself, which it used to build, left a 300% card on a dark page looking
+     exactly like glass. A design whose fill is solid already and has a color
+     of its own builds that. */
+  --fill-share: min(1, var(--tune-fill));
+}
+.theme-light:where(:root, .design-preview) {
+  --scene-light: var(--scene-on-light);
+}
+.scene-horizon {
+  --scene-on-dark: 0.94;
+  --scene-on-light: 0.5;
+}
+.scene-nebula {
+  --scene-on-dark: 0.88;
+  --scene-on-light: 0.44;
+}
+.scene-peaks {
+  --scene-on-dark: 0.64;
+  --scene-on-light: 0.31;
+}
+.scene-waves {
+  --scene-on-dark: 0.42;
+  --scene-on-light: 0.34;
+}
+.scene-bokeh {
+  --scene-on-dark: 0.41;
+  --scene-on-light: 0.31;
+}
+.scene-rays {
+  --scene-on-dark: 0.28;
+  --scene-on-light: 0.1;
+}
+.scene-beams {
+  --scene-on-dark: 0.26;
+  --scene-on-light: 0.21;
+}
+.scene-grid {
+  --scene-on-dark: 0.2;
+  --scene-on-light: 0.01;
+}
+.scene-embers {
+  --scene-on-dark: 0.2;
+  --scene-on-light: 0.15;
+}
+.scene-orbit {
+  --scene-on-dark: 0.17;
+  --scene-on-light: 0.09;
+}
+.scene-abyss {
+  --scene-on-dark: 0.15;
+  --scene-on-light: 0.11;
+}
+.scene-rain {
+  --scene-on-dark: 0.11;
+  --scene-on-light: 0.06;
+}
+.scene-prisms {
+  --scene-on-dark: 0.08;
+  --scene-on-light: 0.04;
+}
+.scene-topography {
+  --scene-on-dark: 0.06;
+  --scene-on-light: 0.04;
+}
+.scene-vellum {
+  --scene-on-dark: 0.06;
+  --scene-on-light: 0.02;
+}
+.scene-wash {
+  --scene-on-dark: 0.06;
+  --scene-on-light: 0.02;
+}
+.scene-fireflies {
+  --scene-on-dark: 0.05;
+  --scene-on-light: 0.02;
+}
+/* Too little of theirs comes through a card to count (0.03 at most). */
+.scene-none,
+.scene-dots,
+.scene-graph,
+.scene-starfield,
+.scene-petals,
+.scene-blueprint,
+.scene-glyphs,
+.scene-noise,
+.scene-bubbles,
+.scene-traces,
+.scene-snow,
+.scene-comets {
+  --scene-on-dark: 0;
+  --scene-on-light: 0;
+}
+/* These shine as they are, whatever the design makes of a glow. */
+:is(.scene-abyss, .scene-embers, .scene-fireflies, .scene-grid, .scene-prisms, .scene-rain, .scene-topography, .scene-vellum, .scene-wash, .scene-waves) {
+  --scene-dims: 1;
+}
+/* How much of it is behind a card's words (--lit-through), with what the
+   card's own fill adds (--lit-fill: a design's tint, --fill-lit, and its share
+   of ink, --fill-ink): quiet text is lifted by it (text-ink-*), slowly at
+   first, as a little light asks for little. A look's text takes only so much
+   (--lit-most, from the theme resolver), and a few scenes are brighter than
+   that: Nebula, Horizon's sun and Peaks in most looks, and others in a look
+   that takes little or a design with a heavy fill. What's over it is kept
+   from behind the card by the page's own color (--veil, how much of that),
+   which .glass-card lays under its fill. Card opacity takes the veil away
+   with the fill, and a fill that's over the most by itself lifts the text
+   further. On a panel or bar of the page's own color there's no scene, so
+   quiet text stays quieter: the open tab is told from the others. */
+[class~="bg-[var(--background)]"] {
+  --scene-lit: 0;
+}
+:root,
+.design-preview,
+.card-look,
+[class~="bg-[var(--background)]"] {
+  --lit-through: calc(var(--scene-lit) * (1 - var(--fill-share) * (1 - var(--surface-clear))));
+  --lit-fill: calc((var(--fill-lit) + var(--fill-ink) * var(--ink-worth)) * var(--fill-share) + var(--glass-ink) * var(--ink-worth));
+  --lit: calc(var(--lit-through) + var(--lit-fill));
+  --lit-share: max(min(1, var(--lit) / var(--lit-most)), var(--lit-fill) / var(--lit-most));
+  --ink-lit: calc(var(--lit-share) * (0.2 + 0.8 * var(--lit-share)));
+  --veil: calc(
+    max(0, var(--lit-through) - max(0, var(--lit-most) - var(--lit-fill))) / max(var(--lit-through), 0.001) * var(--veil-share)
+  );
+  --veil-share: var(--fill-share);
 }
 [data-motion="calm"] {
   --motion-scale: 2.5;
 }
 /* Text set straight on the page, outside any card (#1028): a halo of the
    page's own colour, so a scene's stripes, lines or glyphs behind it don't
-   run through the letters. On a plain page it can't be seen. */
+   run through the letters. On a plain page it can't be seen. It's thickest
+   close to them, where Horizon's sun left a heading 2.8:1 (#1273). */
 .on-page {
   text-shadow:
     0 0 2px var(--background),
+    0 0 2px var(--background),
+    0 0 4px var(--background),
     0 0 6px var(--background),
-    0 0 12px var(--background);
+    0 0 9px var(--background),
+    0 0 14px var(--background);
 }
 /* Every scene's root layer (components/scenes); scenes that already gate on
    --glow-opacity fold --scene-opacity into that inline value instead. */
@@ -324,6 +478,7 @@
   --surface-shadow: 0 1px 2px rgba(var(--shadow-tint), calc(0.2 * var(--tune-shadow)));
   --surface-shadow-hover: 0 2px 6px rgba(var(--shadow-tint), calc(0.25 * var(--tune-shadow)));
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: -1px;
   --design-glow: 0;
@@ -348,6 +503,7 @@
   --glass-tint: color-mix(in srgb, var(--fg) 5%, transparent);
   --surface-lift: 0px;
   --design-glow: 0;
+  --surface-clear: 0.2;
 }
 
 .design-bold,
@@ -366,6 +522,7 @@
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: -1px;
   --design-glow: 0;
@@ -386,6 +543,7 @@
   --surface-shadow-hover: 0 16px 40px rgba(var(--shadow-tint), calc(0.28 * var(--tune-shadow))),
     0 4px 12px rgba(var(--shadow-tint), calc(0.18 * var(--tune-shadow)));
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: -3px;
   --design-glow: 0.4;
@@ -409,9 +567,11 @@
   --surface-shadow-hover: var(--surface-edge-hover),
     0 0 26px color-mix(in srgb, var(--accent-to) calc(28% * var(--tune-shadow)), transparent);
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: 0px;
   --design-glow: 0.8;
+  --fill-ink: 0.09;
 }
 
 .design-clay,
@@ -435,6 +595,7 @@
     inset 3px 5px 8px -2px color-mix(in srgb, var(--fg) calc(30% * var(--tune-shadow)), transparent),
     inset -4px -7px 10px -2px rgba(var(--shadow-tint), calc(0.55 * var(--tune-shadow)));
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: -3px;
   --design-glow: 0.3;
@@ -463,6 +624,8 @@
   --glass-blur: 16px;
   --surface-lift: -2px;
   --design-glow: 0.7;
+  --fill-ink: 0.15;
+  --fill-lit: 0.02;
 }
 
 .design-frost,
@@ -489,6 +652,8 @@
   --glass-blur: 48px;
   --surface-lift: -2px;
   --design-glow: 0.9;
+  --fill-ink: 0.18;
+  --fill-lit: 0.02;
 }
 
 .design-outline,
@@ -533,6 +698,7 @@
   --surface-shadow-hover: 0 1px 2px rgba(var(--shadow-tint), calc(0.32 * var(--tune-shadow))),
     0 16px 18px -10px rgba(var(--shadow-tint), calc(0.65 * var(--tune-shadow)));
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: -2px;
   --design-glow: 0;
@@ -551,16 +717,19 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 8%, transparent);
   --surface-bg-image: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--accent-from) calc(30% * var(--fill-share)), transparent),
-    color-mix(in srgb, var(--accent-to) calc(18% * var(--fill-share)), transparent)
+    color-mix(in srgb, var(--accent-from) calc(30% * var(--fill-share) * var(--wash)), transparent),
+    color-mix(in srgb, var(--accent-to) calc(18% * var(--fill-share) * var(--wash)), transparent)
   );
   /* The wash's lower half, across: the whole sweep across a band alone was
      a stripe of its own. */
   --surface-band-image: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--accent-from) calc(24% * var(--fill-share)), transparent),
-    color-mix(in srgb, var(--accent-to) calc(18% * var(--fill-share)), transparent)
+    color-mix(in srgb, var(--accent-from) calc(24% * var(--fill-share) * var(--wash)), transparent),
+    color-mix(in srgb, var(--accent-to) calc(18% * var(--fill-share) * var(--wash)), transparent)
   );
+  /* It's 28% accent where a card's first words stand, or as much as the look's
+     text can take (#1273), which in a few is less. */
+  --wash: min(1, var(--lit-most) / 0.28);
   --surface-blur: 14px;
   --surface-shadow: 0 8px 28px rgba(var(--shadow-tint), calc(0.3 * var(--tune-shadow)));
   --surface-shadow-hover: 0 12px 36px
@@ -568,6 +737,7 @@
   --glass-blur: 14px;
   --surface-lift: -2px;
   --design-glow: 0.7;
+  --fill-lit: calc(0.29 * var(--wash));
 }
 
 .design-aura,
@@ -589,6 +759,7 @@
       color-mix(in srgb, var(--accent-from) calc(38% * var(--tune-shadow)), transparent),
     0 0 12px color-mix(in srgb, var(--accent-to) calc(24% * var(--tune-shadow)), transparent);
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: -1px;
   --design-glow: 0.6;
@@ -618,6 +789,7 @@
     -7px -7px 16px color-mix(in srgb, var(--fg) calc(15% * var(--tune-shadow)), transparent),
     8px 8px 18px rgba(var(--shadow-tint), calc(0.85 * var(--tune-shadow)));
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: -1px;
   --design-glow: 0.25;
@@ -641,9 +813,11 @@
   --surface-shadow: inset 0 2px 6px rgba(var(--shadow-tint), calc(0.4 * var(--tune-shadow))), var(--surface-edge);
   --surface-shadow-hover: inset 0 2px 6px rgba(var(--shadow-tint), calc(0.45 * var(--tune-shadow))), var(--surface-edge-hover);
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: 0px;
   --design-glow: 0.3;
+  --fill-ink: 0.07;
 }
 
 .design-stripe,
@@ -667,9 +841,11 @@
   --surface-shadow-hover: var(--surface-edge-hover),
     0 6px 18px rgba(var(--shadow-tint), calc(0.24 * var(--tune-shadow)));
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: -1px;
   --design-glow: 0;
+  --fill-ink: 0.05;
 }
 
 .design-sketch,
@@ -718,6 +894,7 @@
   --surface-shadow-hover: var(--surface-edge-hover),
     0 0 16px color-mix(in srgb, var(--accent-from) calc(15% * var(--tune-shadow)), transparent);
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: 0px;
   --design-glow: 0.35;
@@ -748,6 +925,7 @@
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: 0px;
   --design-glow: 0.4;
@@ -776,6 +954,7 @@
   --solid-under: var(--background);
   --surface-lift: 0px;
   --design-glow: 0.3;
+  --surface-clear: 0.2;
 }
 
 .design-frame,
@@ -794,6 +973,7 @@
   --surface-shadow: 0 0 transparent;
   --surface-shadow-hover: 0 4px 18px rgba(var(--shadow-tint), calc(0.22 * var(--tune-shadow)));
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: 0px;
   --design-glow: 0.3;
@@ -842,6 +1022,7 @@
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: 0px;
   --design-glow: 0.3;
@@ -871,6 +1052,7 @@
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: -1px;
   --design-glow: 0.3;
@@ -894,6 +1076,7 @@
   --surface-shadow: 0 6px 18px rgba(var(--shadow-tint), calc(0.2 * var(--tune-shadow)));
   --surface-shadow-hover: 0 10px 26px rgba(var(--shadow-tint), calc(0.26 * var(--tune-shadow)));
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: -2px;
   --design-glow: 0.4;
@@ -927,6 +1110,7 @@
   --surface-shadow: var(--surface-edge), 0 3px 8px rgba(var(--shadow-tint), calc(0.4 * var(--tune-shadow)));
   --surface-shadow-hover: var(--surface-edge-hover), 0 5px 14px rgba(var(--shadow-tint), calc(0.45 * var(--tune-shadow)));
   --glass-share: 0.55;
+  --surface-clear: 0;
   --solid-under: transparent;
   --surface-lift: -1px;
   --design-glow: 0.4;
@@ -962,6 +1146,10 @@
      reads as amber beside it. */
   --status-warning-mark: #d97706;
   --status-info: #0069a4;
+  --status-up-text: #04684d;
+  --status-down-text: #ba0110;
+  --status-info-text: #035f93;
+  --status-warning-text: var(--status-warning);
   --chart-1: #2a78d6;
   --chart-2: #eb6834;
   --chart-3: #1baf7a;
@@ -1214,13 +1402,22 @@
 :root .card-look.look-fill-solid {
   --fill-share: 1;
   --surface-under: var(--solid-under);
+  --surface-clear: 0;
   --surface-blur: 0px;
 }
 :root .card-look.look-fill-glass {
   --fill-share: var(--glass-share);
   --surface-under: var(--glass-tint);
+  --veil-share: 1;
+  /* What a solid design's fill still counts for, over the scene. */
+  --glass-ink: 0.03;
   /* The frost goes with the fill's share (.glass-card), so it's worked back. */
   --surface-blur: calc(var(--glass-blur) / var(--glass-share));
+}
+
+/* With the tint some have as glass (--glass-tint). */
+:root:is(.design-minimal, .design-outline, .design-sketch, .design-corners) .card-look.look-fill-glass {
+  --glass-ink: 0.05;
 }
 
 /* No fill: the card's border stays, if it has one, and what's in the card
@@ -1233,6 +1430,10 @@
   --surface-blur: 0px;
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
+  --surface-clear: 1;
+  --fill-lit: 0;
+  --fill-ink: 0;
+  --veil-share: 0;
 }
 /* Emboss's lit edge is part of its relief, not a line: alone it was half an
    outline. */
@@ -1440,22 +1641,22 @@
    put around one, which is drawn over a glow. */
 .state-is-up {
   --state: var(--status-up);
-  --state-text: var(--status-up);
+  --state-text: var(--status-up-text);
   --state-weight: 2px;
 }
 .state-is-warning {
   --state: var(--status-warning-mark);
-  --state-text: var(--status-warning);
+  --state-text: var(--status-warning-text);
   --state-weight: 3px;
 }
 .state-is-maintenance {
   --state: var(--status-info);
-  --state-text: var(--status-info);
+  --state-text: var(--status-info-text);
   --state-weight: 3px;
 }
 .state-is-down {
   --state: var(--status-down);
-  --state-text: var(--status-down);
+  --state-text: var(--status-down-text);
   --state-weight: 4px;
 }
 /* The card's own border in the color, and as much inside it as makes the line
@@ -1750,14 +1951,27 @@
      smallest value at which that look's /40 ink clears 4.5:1 (#322), or 7:1
      when the look is pure black and white (#835). */
   --ink-lift: 0.15;
+  /* The same where the scene glows behind the words (#1273): the lift that
+     clears it over the most light a look is lifted for, how much that is, and
+     what a card's own fill counts for beside it. */
+  --ink-lift-lit: 0.66;
+  --lit-most: 0.45;
+  --ink-worth: 1.4;
 }
 .theme-light {
-  --ink-lift: 0.4;
+  --ink-lift: 0.42;
+  --ink-lift-lit: 0.75;
+  --lit-most: 0.4;
+  --ink-worth: 1;
 }
 @utility text-ink-* {
   color: color-mix(
     in oklab,
-    var(--fg) calc(100% - (100% - --value(integer) * 1%) * (1 - max(var(--ink-lift), var(--ink-floor, 0)))),
+    var(--fg)
+      calc(
+        100% - (100% - --value(integer) * 1%) *
+          (1 - min(1, max(var(--ink-lift) + (var(--ink-lift-lit) - var(--ink-lift)) * var(--ink-lit), var(--ink-floor, 0))))
+      ),
     transparent
   );
 }
@@ -1782,6 +1996,10 @@
   --color-status-warning: var(--status-warning);
   --color-status-warning-mark: var(--status-warning-mark);
   --color-status-info: var(--status-info);
+  --text-color-status-up: var(--status-up-text);
+  --text-color-status-down: var(--status-down-text);
+  --text-color-status-warning: var(--status-warning-text);
+  --text-color-status-info: var(--status-info-text);
   --font-sans: var(--font-jakarta);
   /* 44px, a finger's target, is what these sizes are for (min-h-11, h-11,
      w-11): a compact page brings the rest closer, not a button under a
@@ -2320,10 +2538,19 @@ h3,
     border: calc(var(--surface-border-width) * var(--tune-border))
       var(--surface-border-style, solid) var(--surface-border);
     background-color: color-mix(in srgb, var(--surface-bg) calc(100% * var(--fill-share)), transparent);
-    background-image: var(--surface-bg-image), linear-gradient(var(--surface-under), var(--surface-under));
-    background-position: var(--surface-bg-position), 0 0;
-    background-size: var(--surface-bg-size), auto;
-    background-repeat: var(--surface-bg-repeat), repeat;
+    /* The page's color over what shows through (--veil, above) lies over the
+       fill as well, a color being drawn under any picture, so what it hides of
+       the fill is laid on it again. */
+    --refill: color-mix(in srgb, var(--surface-bg) calc(100% * var(--fill-share) * var(--veil)), transparent);
+    --veiled: linear-gradient(var(--refill), var(--refill)),
+      linear-gradient(
+        color-mix(in srgb, var(--background) calc(100% * var(--veil)), transparent),
+        color-mix(in srgb, var(--background) calc(100% * var(--veil)), transparent)
+      );
+    background-image: var(--surface-bg-image), linear-gradient(var(--surface-under), var(--surface-under)), var(--veiled);
+    background-position: var(--surface-bg-position), 0 0, 0 0, 0 0;
+    background-size: var(--surface-bg-size), auto, auto, auto;
+    background-repeat: var(--surface-bg-repeat), repeat, repeat, repeat;
     box-shadow: var(--state-line, 0 0 transparent), var(--surface-shadow);
     /* The frost goes with the opacity (#444): a clear card blurs nothing. */
     -webkit-backdrop-filter: blur(calc(var(--surface-blur) * var(--tune-blur) * var(--fill-share)));
@@ -2331,6 +2558,7 @@ h3,
     transition: all 0.3s ease;
   }
   .glass-card:hover {
+    --refill: color-mix(in srgb, var(--surface-bg-hover) calc(100% * var(--fill-share) * var(--veil)), transparent);
     transform: translateY(var(--surface-lift));
     border-color: var(--surface-border-hover);
     background-color: color-mix(in srgb, var(--surface-bg-hover) calc(100% * var(--fill-share)), transparent);
@@ -2350,10 +2578,11 @@ h3,
       conic-gradient(from 180deg at calc(100% - var(--mark-weight)) var(--mark-weight), transparent 25%, var(--mark) 0),
       conic-gradient(from 0deg at var(--mark-weight) calc(100% - var(--mark-weight)), transparent 25%, var(--mark) 0),
       conic-gradient(from 270deg at calc(100% - var(--mark-weight)) calc(100% - var(--mark-weight)), transparent 25%, var(--mark) 0),
-      linear-gradient(var(--surface-under), var(--surface-under));
-    background-position: 0 0, 100% 0, 0 100%, 100% 100%, 0 0;
-    background-size: 14px 14px, 14px 14px, 14px 14px, 14px 14px, auto;
-    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+      linear-gradient(var(--surface-under), var(--surface-under)),
+      var(--veiled, none);
+    background-position: 0 0, 100% 0, 0 100%, 100% 100%, 0 0, 0 0, 0 0;
+    background-size: 14px 14px, 14px 14px, 14px 14px, 14px 14px, auto, auto, auto;
+    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat, repeat;
   }
   .design-corners .glass-card:hover,
   .design-corners .glass-card:hover > .glass-card-solid::after {
@@ -2363,6 +2592,9 @@ h3,
      under them. */
   .design-poster .glass-card[data-overflow] {
     --surface-bg-image: none;
+    --surface-bg-position: 0 0;
+    --surface-bg-size: auto;
+    --surface-bg-repeat: repeat;
   }
   /* A band of a card that stays in sight over what scrolls under it (My
      account's save line, stuck to the foot of the screen): the card's own
@@ -2375,6 +2607,7 @@ h3,
      rule down the edge (Console's) is drawn inside the card, under what's
      in it, and would stop at the band. */
   .glass-card-solid {
+    --veiled: none;
     clip-path: inset(0 4px);
     background-color: var(--background);
     background-image: var(--surface-band-image), linear-gradient(var(--surface-under), var(--surface-under)),
