@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { NumberField, TextField } from "./ui";
+import { Hint, NumberField, NumberRow, SelectField, TextArea, TextField } from "./ui";
 
 function Harness({ clampOnInput = false }: { clampOnInput?: boolean }) {
   const [value, setValue] = useState(10);
@@ -99,8 +99,44 @@ describe("TextField with a limit", () => {
   });
 
   it("is a plain labelled field without one", () => {
-    const { container } = render(<TextField label="Name" value="" onChange={() => {}} />);
-    expect(container.firstElementChild!.tagName).toBe("LABEL");
+    render(<TextField label="Name" value="" onChange={() => {}} />);
     expect(screen.getByRole("textbox", { name: "Name" }).hasAttribute("aria-describedby")).toBe(false);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+// #1144: a hint inside the label was read out as part of what the field is
+// called: Connect's Service was named by its service's whole description,
+// and Confirmations before down by a paragraph.
+describe("A field's hint", () => {
+  const hint = "What it's for, in a sentence or two.";
+  const noop = () => {};
+  it.each([
+    ["TextField", "textbox", <TextField key="t" label="Field" hint={hint} value="" onChange={noop} />],
+    ["TextArea", "textbox", <TextArea key="a" label="Field" hint={hint} value="" onChange={noop} />],
+    [
+      "SelectField",
+      "combobox",
+      <SelectField key="s" label="Field" hint={hint} value="a" onChange={noop}>
+        <option value="a">A</option>
+      </SelectField>,
+    ],
+    ["NumberField", "spinbutton", <NumberField key="n" label="Field" hint={hint} value={2} min={1} max={5} onChange={noop} />],
+    ["NumberRow", "spinbutton", <NumberRow key="r" label="Field" hint={hint} value={2} min={1} max={5} onChange={noop} />],
+  ])("describes a %s and isn't part of its name", (_name, role, field) => {
+    render(field);
+    const control = screen.getByRole(role, { name: "Field" });
+    expect(document.getElementById(control.getAttribute("aria-describedby")!)!.textContent).toBe(hint);
+  });
+
+  it("can describe a field it stands apart from", () => {
+    render(
+      <>
+        <TextField label="Field" aria-describedby="shared" value="" onChange={noop} />
+        <Hint id="shared">{hint}</Hint>
+      </>
+    );
+    const field = screen.getByRole("textbox", { name: "Field" });
+    expect(document.getElementById(field.getAttribute("aria-describedby")!)!.textContent).toBe(hint);
   });
 });
