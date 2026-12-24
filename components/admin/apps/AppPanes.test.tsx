@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { AppMonitoring } from "./AppPanes";
-import { BLANK_APP } from "./appDraft";
+import { BLANK_APP, type AppDraft } from "./appDraft";
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
@@ -19,6 +20,7 @@ const mount = (status: { up: boolean; status: number | null; ms: number }, expec
       pushToken=""
       checksOn
       defaultInterval={5}
+      confirmations={2}
       advancedOpen={false}
       onAdvancedOpen={() => {}}
     />
@@ -40,24 +42,73 @@ describe("the app editor's check, on a proxy's error", () => {
 
 // #966: Retries are quick tries inside one check, and Confirmations count whole
 // checks, so a reader coming from Kuma can tell how many failures an alert takes.
+// #1144: for the settings in the fields, not an example's.
 describe("the app editor's check, on retries and confirmations", () => {
-  it("says a retry happens inside one check", () => {
-    render(
+  const Editor = ({ start = {}, confirmations = 2 }: { start?: Partial<AppDraft>; confirmations?: number | null }) => {
+    const [d, set] = useState<AppDraft>({ ...BLANK_APP, name: "Kuma import", url: "https://kuma.lan", monitor: true, ...start });
+    return (
       <AppMonitoring
-        d={{ ...BLANK_APP, name: "Kuma import", url: "https://kuma.lan", monitor: true, checkType: "http", upMode: "ok", retries: "2" }}
-        set={() => {}}
+        d={d}
+        set={set}
         id={null}
-        status={{ up: true, status: 200, ms: 9 }}
+        status={undefined}
         statusLoaded
         pushToken=""
         checksOn
         defaultInterval={5}
+        confirmations={confirmations}
         advancedOpen
         onAdvancedOpen={() => {}}
       />
     );
-    // With the sum worked out, as Confirmations' hint has it (#966's try-out).
-    expect(screen.getByText(/one try plus its Retries.*Retries 2 with Confirmations 2 is six failed tries/)).toBeTruthy();
+  };
+  const field = (name: string) => screen.getByRole("spinbutton", { name });
+  const describedBy = (el: HTMLElement) =>
+    (el.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent);
+  const heard = () => screen.getByText(/^As set, /).textContent;
+
+  it("says how long the app is down before an alert, as the fields stand", () => {
+    render(<Editor />);
+    expect(heard()).toBe(
+      "As set, it can be down for 5 to 10 minutes before an alert goes out: 2 checks in a row have to fail. Confirmations before down, on Alerts, sets how many."
+    );
+    fireEvent.change(field("Retries"), { target: { value: "2" } });
+    fireEvent.change(field("Interval (min)"), { target: { value: "15" } });
+    expect(heard()).toMatch(/down for 15 to 30 minutes before an alert goes out: 2 checks in a row have to fail, all 3 tries of each\./);
+  });
+
+  it("says it for a push check from when its job was due", () => {
+    render(<Editor start={{ checkType: "push", interval: "1440" }} />);
+    expect(heard()).toMatch(/^As set, an alert goes out 6 to 11 minutes after a missed run was due: 2 checks in a row have to fail\./);
+  });
+
+  it("says nothing of an alert with alerts off", () => {
+    render(<Editor confirmations={null} />);
+    expect(screen.queryByText(/^As set, /)).toBeNull();
+  });
+
+  it("describes each field by its own hint", () => {
+    render(<Editor />);
+    expect(describedBy(field("Interval (min)"))).toEqual(["How often it's checked."]);
+    expect(describedBy(field("Timeout (s)"))).toEqual(["How long a try waits for an answer."]);
+    expect(describedBy(field("Retries"))).toEqual(["Quick extra tries before a check fails."]);
+  });
+
+  it("marks a number out of range, and says so by the field", () => {
+    render(<Editor />);
+    const retries = field("Retries");
+    fireEvent.change(retries, { target: { value: "9" } });
+    expect(retries.getAttribute("aria-invalid")).toBe("true");
+    expect(describedBy(retries)).toContain("Enter a whole number from 0 to 5.");
+    fireEvent.change(retries, { target: { value: "3" } });
+    expect(retries.hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("marks a push check's interval of days once another kind of check has it", () => {
+    render(<Editor start={{ checkType: "push", interval: "1440" }} />);
+    expect(field("Interval (min)").hasAttribute("aria-invalid")).toBe(false);
+    fireEvent.change(screen.getByRole("combobox", { name: "Check method" }), { target: { value: "http" } });
+    expect(describedBy(field("Interval (min)"))).toContain("Enter a whole number from 1 to 60.");
   });
 });
 
@@ -78,6 +129,7 @@ describe("the app editor's check, on a name not found", () => {
         pushToken=""
         checksOn
         defaultInterval={5}
+        confirmations={2}
         advancedOpen={false}
         onAdvancedOpen={() => {}}
       />
@@ -114,6 +166,7 @@ describe("the app editor's push check", () => {
         pushToken={pushToken}
         checksOn
         defaultInterval={5}
+        confirmations={2}
         advancedOpen
         onAdvancedOpen={() => {}}
       />
@@ -151,6 +204,7 @@ describe("the app editor's ping check, when it fails", () => {
         pushToken=""
         checksOn
         defaultInterval={5}
+        confirmations={2}
         advancedOpen={false}
         onAdvancedOpen={() => {}}
       />
@@ -185,6 +239,7 @@ describe("the app editor's web check, on a port it won't ask", () => {
         pushToken=""
         checksOn
         defaultInterval={5}
+        confirmations={2}
         advancedOpen={false}
         onAdvancedOpen={() => {}}
       />

@@ -128,6 +128,7 @@ here.
 - **Open on a second Pi-hole no longer goes to the first** (#1136): an app at another integration's address, or named only for the kind where there are two, isn't taken for its own.
 - **A mistyped username, or another service's address, no longer takes an integration down** (#1099, #1159): it's tried when you save, as a new key is, and one that's turned down isn't saved. The one before stays in use, and *Save it anyway* is there.
 - **A screen reader says a field's name in Admin, then what it's for** (#1144): the explanation was part of the name, a paragraph of it for *Confirmations before down*. The outline around a link in a sentence no longer runs over the next word.
+- **An app's check settings say when you'd hear** (#1144): how long it can be down before an alert goes out, for the interval, retries and confirmations you've set. Each field has its own hint, and a number out of range is marked where you typed it.
 
 ## [3.8.0] - 2026-12-20
 

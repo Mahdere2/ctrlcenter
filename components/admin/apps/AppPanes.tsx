@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { CHECK_MAX_MINUTES, PUSH_MAX_MINUTES, type Group } from "@/lib/schema";
+import { alertDelay, delayWords, failuresNeeded } from "@/lib/alert-delay";
 import { countsFrom, CHECK_TYPES, DNS_PROBE_NAME, dnsNameProblem, isDnsName, passingOnGateway, type AppStatus, type BarPoint, type CheckType } from "@/lib/status";
 import { DOCS_PLACES } from "@/lib/docs-site";
 import { DNS_REASONS, PING_REASONS, PORT_REFUSED } from "@/lib/check-failure";
@@ -12,7 +13,7 @@ import { useLocalePrefs } from "@/components/PrefsProvider";
 import { usePolling } from "@/components/usePolling";
 import { guessCheckType, withHttpScheme } from "@/lib/urls";
 import { parseJsonQuery } from "@/lib/json-query";
-import { Hint, SelectField, TextField, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
+import { Hint, NumberField, SelectField, TextField, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
 import IconField from "../IconField";
 import { CopyUrlField, useOrigin } from "../CopyUrlField";
 import { AddressField, GroupField } from "../editor/fields";
@@ -25,6 +26,58 @@ import { expectForMode, isHttps, stateDetail, stateWord, watchesCert, type AppDr
 // is handed; the editor decides when that is stored.
 
 type PaneProps = { d: AppDraft; set: (next: AppDraft) => void };
+
+// The draft holds a check's numbers as typed, "" for the default.
+const numberOf = (v: string) => (v.trim() ? Number(v) : undefined);
+
+// One of them. Out of its range it says so under itself, and isn't taken
+// (#1144): that was only at the editor's foot, as Not saved.
+function DraftNumber({
+  d,
+  set,
+  field,
+  ...props
+}: PaneProps & {
+  field: "port" | "certWarnDays" | "interval" | "timeout" | "retries";
+  label: string;
+  hint?: string;
+  placeholder: string;
+  min: number;
+  max: number;
+}) {
+  return (
+    <NumberField
+      {...props}
+      optional
+      value={numberOf(d[field]) ?? null}
+      onChange={(n: number | null) => set({ ...d, [field]: n === null ? "" : String(n) })}
+    />
+  );
+}
+
+// How long the app can be down before anyone hears, for the settings as they
+// stand (#1144).
+function HeardAfter({ d, defaultInterval, confirmations }: { d: AppDraft; defaultInterval: number; confirmations: number }) {
+  const check = {
+    checkType: d.checkType,
+    interval: numberOf(d.interval),
+    timeout: numberOf(d.timeout),
+    retries: numberOf(d.retries),
+  };
+  const delay = delayWords(alertDelay(check, { interval: defaultInterval, confirmations }));
+  return (
+    <Hint>
+      {d.checkType === "push"
+        ? `As set, an alert goes out ${delay} after a missed run was due: `
+        : `As set, it can be down for ${delay} before an alert goes out: `}
+      {failuresNeeded(check, confirmations)}. Confirmations before down, on{" "}
+      <Link href="/admin/alerts" className="underline underline-offset-2 hover:text-ink-80">
+        Alerts
+      </Link>
+      , sets how many.
+    </Hint>
+  );
+}
 
 export function AppDetails({ d, set, groups, tags }: PaneProps & { groups: Group[]; tags: string[] }) {
   return (
@@ -264,6 +317,7 @@ export function AppMonitoring({
   pushToken,
   checksOn,
   defaultInterval,
+  confirmations,
   advancedOpen,
   onAdvancedOpen,
 }: PaneProps & {
@@ -277,6 +331,8 @@ export function AppMonitoring({
   // Whether status checks are on at all, and their interval (minutes).
   checksOn: boolean;
   defaultInterval: number;
+  // How many failed checks in a row send an alert, or null with alerts off.
+  confirmations: number | null;
   // Held by the editor, so clearing a field doesn't snap the panel shut
   // (#495).
   advancedOpen: boolean;
@@ -319,14 +375,14 @@ export function AppMonitoring({
           </SelectField>
 
           {(d.checkType === "tcp" || d.checkType === "dns") && (
-            <TextField
+            <DraftNumber
+              d={d}
+              set={set}
+              field="port"
               label="Port"
-              type="number"
               min={1}
               max={65535}
               placeholder={d.checkType === "dns" ? "53" : "Defaults to the URL's port (or 443/80)"}
-              value={d.port}
-              onChange={(e) => set({ ...d, port: e.target.value })}
             />
           )}
 
@@ -354,14 +410,14 @@ export function AppMonitoring({
           )}
 
           {d.checkType === "tls" && (
-            <TextField
+            <DraftNumber
+              d={d}
+              set={set}
+              field="certWarnDays"
               label="Warn before expiry (days)"
-              type="number"
               min={1}
               max={365}
               placeholder="14 (default)"
-              value={d.certWarnDays}
-              onChange={(e) => set({ ...d, certWarnDays: e.target.value })}
               hint="The app shows a warning this many days before its certificate expires. Uses the URL's port, or 443."
             />
           )}
@@ -440,60 +496,70 @@ export function AppMonitoring({
             onToggle={(e) => onAdvancedOpen(e.currentTarget.open)}
           >
             <summary className="cursor-pointer text-sm text-ink-70 select-none">Advanced check settings</summary>
-            <div className="mt-3 grid gap-3 @[520px]:grid-cols-3">
-              <TextField
-                label="Interval (min)"
-                type="number"
-                min={1}
-                max={d.checkType === "push" ? PUSH_MAX_MINUTES : CHECK_MAX_MINUTES}
-                placeholder={`${defaultInterval} (default)`}
-                value={d.interval}
-                onChange={(e) => set({ ...d, interval: e.target.value })}
-              />
-              {/* A push check sends nothing, so it has nothing to time or
-                  retry (#873). */}
-              {d.checkType !== "push" && (
-                <>
-                  <TextField
+            <div className="mt-3 mb-1 flex flex-col gap-3">
+              {d.checkType === "push" ? (
+                // A push check sends nothing, so it has nothing to time or
+                // retry (#873).
+                <DraftNumber
+                  d={d}
+                  set={set}
+                  field="interval"
+                  label="Interval (min)"
+                  min={1}
+                  max={PUSH_MAX_MINUTES}
+                  placeholder={`${defaultInterval} (default)`}
+                  hint="How often your job runs, in minutes, up to a week (1440 for once a day): a run missed by more than a minute counts as down. Leave blank to use the site's interval."
+                />
+              ) : (
+                <div className="grid gap-3 @[520px]:grid-cols-3">
+                  <DraftNumber
+                    d={d}
+                    set={set}
+                    field="interval"
+                    label="Interval (min)"
+                    min={1}
+                    max={CHECK_MAX_MINUTES}
+                    placeholder={`${defaultInterval} (default)`}
+                    hint="How often it's checked."
+                  />
+                  <DraftNumber
+                    d={d}
+                    set={set}
+                    field="timeout"
                     label="Timeout (s)"
-                    type="number"
                     min={1}
                     max={60}
                     placeholder="5 (default)"
-                    value={d.timeout}
-                    onChange={(e) => set({ ...d, timeout: e.target.value })}
+                    hint="How long a try waits for an answer."
                   />
-                  <TextField
+                  <DraftNumber
+                    d={d}
+                    set={set}
+                    field="retries"
                     label="Retries"
-                    type="number"
                     min={0}
                     max={5}
                     placeholder="0 (default)"
-                    value={d.retries}
-                    onChange={(e) => set({ ...d, retries: e.target.value })}
+                    hint="Quick extra tries before a check fails."
                   />
-                </>
+                </div>
               )}
-            </div>
-            <Hint>
-              {d.checkType === "push"
-                ? "How often your job runs, in minutes, up to a week (1440 for once a day): a run missed by more than a minute counts as down. Leave blank to use the site's interval."
-                : "How often this app is checked, how long a check may take, and how many quick retries a failed check gets. A check makes one try plus its Retries, and Confirmations before down, under Admin → Alerts, counts whole checks, so they multiply: Retries 2 with Confirmations 2 is six failed tries before the alert. Leave blank to use the defaults."}
-            </Hint>
-            {watchesCert(d.checkType) && isHttps(d.url) && (
-              <div className="mt-3">
-                <TextField
+              {checksOn && confirmations !== null && (
+                <HeardAfter d={d} defaultInterval={defaultInterval} confirmations={confirmations} />
+              )}
+              {watchesCert(d.checkType) && isHttps(d.url) && (
+                <DraftNumber
+                  d={d}
+                  set={set}
+                  field="certWarnDays"
                   label="Certificate warning (days)"
-                  type="number"
                   min={1}
                   max={365}
                   placeholder="Off"
-                  value={d.certWarnDays}
-                  onChange={(e) => set({ ...d, certWarnDays: e.target.value })}
                   hint="Also watch this site's TLS certificate, and show a warning this many days before it expires."
                 />
-              </div>
-            )}
+              )}
+            </div>
           </details>
         </>
       )}

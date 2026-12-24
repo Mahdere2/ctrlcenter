@@ -115,7 +115,8 @@ export function Checks() {
           <strong>Confirmations before down</strong>, on{" "}
           <strong>Admin → Alerts</strong>, counts whole checks: Retries 2 makes
           each check try three times, and Confirmations 2 needs two such checks
-          in a row, so six failed tries before an alert fires.
+          in a row, so six failed tries before an alert fires. Both places
+          say how long an app can be down before you hear, as they&apos;re set.
           Switch off <strong>Monitor this app</strong> for anything that
           doesn&apos;t need watching; its history is kept for when it&apos;s
           back on.

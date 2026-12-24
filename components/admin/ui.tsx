@@ -277,7 +277,10 @@ function useNumberInput(props: NumberProps) {
   const [draft, setDraft] = useState<{ text: string; value: number | null } | null>(null);
   const typing = draft !== null && draft.value === value;
   const text = typing ? draft.text : value === null ? "" : String(value);
-  const typed = typing ? readNumber(draft.text) : null;
+  // The stored value too: one the field no longer takes, as when a push
+  // check's interval of days meets another kind of check, is marked where it
+  // is (#1144).
+  const typed = typing ? readNumber(draft.text) : value;
   const error =
     typed !== null && (Number.isNaN(typed) || !accepts(typed, spec)) ? rangeMessage(spec) : null;
 

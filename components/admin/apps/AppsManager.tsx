@@ -49,6 +49,7 @@ export default function AppsManager({
   groupsState,
   statusChecksEnabled,
   statusInterval,
+  confirmations,
   widgets = [],
   integrations = [],
   initialEdit,
@@ -62,6 +63,8 @@ export default function AppsManager({
   // an app's own interval overrides.
   statusChecksEnabled: boolean;
   statusInterval: number;
+  // How many failed checks in a row send an alert, or null with alerts off.
+  confirmations: number | null;
   // For the groups' usage counts under Manage groups (#398).
   widgets?: WidgetInstance[];
   // The integrations set up, so the services found aren't offered one twice
@@ -369,6 +372,7 @@ export default function AppsManager({
                 pushToken={openApp?.pushToken ?? ""}
                 checksOn={statusChecksEnabled}
                 defaultInterval={statusInterval}
+                confirmations={confirmations}
                 advancedOpen={advancedOpen}
                 onAdvancedOpen={setAdvancedOpen}
               />
