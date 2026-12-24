@@ -1,7 +1,18 @@
 "use client";
 
 import type { UnraidContainer, UnraidDetail as UnraidDetailData, UnraidDisk, UnraidDiskKind, UnraidParity, UnraidVm } from "@/lib/services/unraid";
-import { OPERATION_NAMES, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, parityIssue, unraidProblemList } from "@/lib/services/unraid-health";
+import {
+  OPERATION_NAMES,
+  arraySetUp,
+  arrayStateWords,
+  crashedVms,
+  diskIssue,
+  diskState,
+  grouped,
+  parityIssue,
+  parityTimeLeft,
+  unraidProblemList,
+} from "@/lib/services/unraid-health";
 import { formatBytes } from "@/lib/format";
 import { useNow } from "@/components/useNow";
 import { useConfirm } from "@/components/admin/Confirm";
@@ -200,6 +211,10 @@ export default function UnraidDetail({
   const pill = noParity ? { tone: "muted" as Tone, label: "None" } : parityPill(p);
   const issue = parityIssue(p);
   const operation = OPERATION_NAMES[p.operation];
+  const left = parityTimeLeft(p, data.disks)?.replaceAll(" ", NBSP) ?? null;
+  const crashed = crashedVms(data);
+  // One that crashed first, then as Unraid lists them.
+  const vms = [...(data.vms ?? [])].sort((x, y) => Number(crashed.includes(y)) - Number(crashed.includes(x)));
   // Space by data disk: the five fullest by name, the rest together, and
   // what's free across them all.
   const filled = dataDisks.filter((d) => d.fsUsed !== null && d.fsSize);
@@ -250,7 +265,7 @@ export default function UnraidDetail({
             noParity && !(p.running || p.paused)
               ? "No parity disk protects the array"
               : p.running
-                ? [p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.errors ? plural(p.errors, "error") + " so far" : null].filter(Boolean).join(" · ") || "Running"
+                ? [left, p.errors ? plural(p.errors, "error") + " so far" : null, p.speed !== null ? `${p.speed}${NBSP}MB/s` : null].filter(Boolean).join(" · ") || "Running"
                 : p.paused
                   ? "Paused"
                   : stoppedAt(p)
@@ -311,6 +326,14 @@ export default function UnraidDetail({
           }
         />
       </StatGrid>
+
+      {/* Before the charts, as no number above counts it: in its list it was
+          only a red chip, at the page's foot (#1138). */}
+      {crashed.length > 0 && (
+        <Section title="Crashed VMs" count={crashed.length} flush>
+          <Notices items={crashed.map((v) => ({ tone: "down", label: "Crashed", message: `${v.name} crashed`, detail: "Start it again in Unraid, whose log for it may say why." }))} />
+        </Section>
+      )}
 
       <HistoryCharts
         charts={[
@@ -410,7 +433,7 @@ export default function UnraidDetail({
               primary={p.running || p.paused ? operation : "Parity check"}
               secondary={
                 p.running || p.paused
-                  ? [`${p.progress ?? 0}% done`, p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.startedAt !== null && now !== null ? `started ${since(p.startedAt, now)}` : null, p.errors ? `${plural(p.errors, "error")} so far` : null]
+                  ? [`${p.progress ?? 0}% done`, left, p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.startedAt !== null && now !== null ? `started ${since(p.startedAt, now)}` : null, p.errors ? `${plural(p.errors, "error")} so far` : null]
                       .filter(Boolean)
                       .join(" · ")
                   : noParity
@@ -546,9 +569,9 @@ export default function UnraidDetail({
                   ? "Unraid didn't list its VMs: the VM Manager may be off, or the API key can't read them."
                   : "VMs start with the array: start the array to run them."}
               </EmptyRow>
-            ) : data.vms.length > 0 ? (
+            ) : vms.length > 0 ? (
               <List>
-                {data.vms.map((v) => {
+                {vms.map((v) => {
                   const s = vmState(v);
                   return <Row key={v.id} leading={<Dot tone={s.tone} />} primary={v.name} title={v.name} trailing={<Pill tone={s.tone}>{s.label}</Pill>} />;
                 })}

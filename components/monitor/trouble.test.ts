@@ -161,8 +161,8 @@ describe("Proxmox VE's backups not all read", () => {
 describe("a part that wasn't read", () => {
   const entry = (type: string, data: Record<string, unknown>) =>
     ({ id: "x", type, label: "X", configured: true, enabled: true, urlSet: true, actionsAllowed: false, error: null, at: 0, data }) as unknown as MonitorEntry;
-  const page = (e: MonitorEntry) =>
-    detailLevel({ id: e.id, service: e.type, label: e.label, actionsAllowed: false, openUrl: null, data: e.data, error: null } as never, 0);
+  const page = (e: MonitorEntry, more: Record<string, unknown> = {}) =>
+    detailLevel({ id: e.id, service: e.type, label: e.label, actionsAllowed: false, openUrl: null, data: { ...e.data, ...more }, error: null } as never, 0);
   const unraid = (over: Record<string, unknown>) =>
     entry("unraid", {
       array: { state: "STARTED", started: true, size: 10, used: 6, free: 4, usedRatio: 0.6 },
@@ -200,5 +200,13 @@ describe("a part that wasn't read", () => {
 
   it("is counted, not named, on a member's tile", () => {
     expect(amberCounts(unraid({ unread: ["notifications"], refused: { notifications: "x" } }), 0)).toBe("1 problem");
+  });
+
+  // Only the page reads the VMs.
+  it("leaves a crashed VM to Unraid's page, which needs fixing", () => {
+    const vm = (state: string) => ({ vms: [{ id: "v", name: "Ubuntu", state, running: false }] });
+    expect(page(unraid({}), vm("CRASHED"))).toBe("down");
+    expect(page(unraid({}), vm("SHUTOFF"))).toBeNull();
+    expect(page(unraid({}), { vms: null })).toBeNull();
   });
 });

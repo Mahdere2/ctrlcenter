@@ -3,7 +3,7 @@
 // page, the deck and the alerts say the same thing in the same words. Each
 // problem comes as a sentence, for the deck's list, the Overview and the
 // alerts, and as a line short enough for a card (34 characters).
-import type { UnraidArray, UnraidDisk, UnraidDiskKind, UnraidParity, UnraidSnapshot } from "./unraid";
+import type { UnraidArray, UnraidDetail, UnraidDisk, UnraidDiskKind, UnraidParity, UnraidSnapshot } from "./unraid";
 
 // Past this share used, the array is nearly full: red on its card, as a
 // TrueNAS pool is. The array's share, not a disk's: Unraid fills its data
@@ -222,4 +222,22 @@ export function unraidPartsNotRead(d: Pick<UnraidSnapshot, "unread" | "refused">
       line: missed.length === 1 ? cut(`Couldn't read ${WATCHED[missed[0]].short}`) : `${missed.length} parts not read`,
     });
   return out;
+}
+
+// The VMs that crashed, which the page alone reads.
+export const crashedVms = (d: Pick<UnraidDetail, "vms">) => (d.vms ?? []).filter((v) => v.state === "CRASHED");
+
+// About how long a running parity check or sync has left (#1138), in words:
+// what's left of the largest parity disk, which it reads end to end, at the
+// speed it's going. Null for a rebuild or a clear, which go by their own
+// disk. As rough as its percent, which is whole: to the hour, or to ten
+// minutes near the end.
+export function parityTimeLeft(p: UnraidParity, disks: readonly Pick<UnraidDisk, "kind" | "size">[]): string | null {
+  if (!p.running || (p.operation !== "check" && p.operation !== "sync") || p.progress === null || !p.speed) return null;
+  const size = Math.max(0, ...disks.filter((d) => d.kind === "parity").map((d) => d.size ?? 0));
+  if (size === 0) return null;
+  const minutes = (size * (1 - p.progress / 100)) / (p.speed * 1e6) / 60;
+  if (minutes < 10) return "under 10m left";
+  if (minutes < 115) return `about ${Math.round(minutes / 10) * 10}m left`;
+  return `about ${Math.round(minutes / 60)}h left`;
 }

@@ -515,7 +515,8 @@ export function Integrations() {
           raises an alert you haven&apos;t read; a warning you haven&apos;t
           read is worth a look. Archive a notification in Unraid once
           it&apos;s dealt with, and the card lets it go. A server with no
-          array set up yet isn&apos;t red. The deck&apos;s{" "}
+          array set up yet isn&apos;t red. A VM that crashed is raised at
+          the top of the page alone, as the card doesn&apos;t read the VMs. The deck&apos;s{" "}
           <strong>Storage</strong> and <strong>Containers</strong> totals
           count its free space and its containers.
         </P>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { unraidPartsNotRead } from "./unraid-health";
+import type { UnraidParity } from "./unraid";
+import { parityTimeLeft, unraidPartsNotRead } from "./unraid-health";
 
-// #1138: what wasn't read.
+// #1138: what wasn't read, and a running parity check's time left.
 
 const LINE = 34;
 
@@ -39,5 +40,40 @@ describe("Unraid's parts not read", () => {
           expect(line).not.toContain("…");
         }
     }
+  });
+});
+
+describe("a parity check's time left", () => {
+  const TB = 1e12;
+  const disks = [
+    { kind: "parity" as const, size: 16 * TB },
+    { kind: "data" as const, size: 20 * TB },
+  ];
+  const check = (over: Partial<UnraidParity> = {}): UnraidParity => ({
+    status: "RUNNING",
+    running: true,
+    paused: false,
+    operation: "check",
+    progress: 63,
+    errors: 0,
+    startedAt: null,
+    duration: null,
+    speed: 187,
+    ...over,
+  });
+
+  it("is what's left of the parity disk at the speed it's going", () => {
+    expect(parityTimeLeft(check(), disks)).toBe("about 9h left");
+    expect(parityTimeLeft(check({ operation: "sync", progress: 95 }), disks)).toBe("about 70m left");
+    expect(parityTimeLeft(check({ progress: 100 }), disks)).toBe("under 10m left");
+  });
+
+  it("isn't said of one it can't tell: paused, a rebuild, no speed, no parity disk's size", () => {
+    expect(parityTimeLeft(check({ running: false, paused: true, speed: null }), disks)).toBeNull();
+    expect(parityTimeLeft(check({ operation: "rebuild" }), disks)).toBeNull();
+    expect(parityTimeLeft(check({ operation: "clear" }), disks)).toBeNull();
+    expect(parityTimeLeft(check({ speed: null }), disks)).toBeNull();
+    expect(parityTimeLeft(check({ progress: null }), disks)).toBeNull();
+    expect(parityTimeLeft(check(), [{ kind: "parity", size: null }])).toBeNull();
   });
 });

@@ -14,7 +14,7 @@ import { LITE_IDS, type LiteServiceId } from "@/lib/services/catalog";
 import { SERVICE_META } from "@/lib/services/ids";
 import { proxmoxBackupsUnsure, proxmoxPartsNotRead } from "@/lib/services/proxmox-health";
 import { haProblemList } from "@/lib/services/homeassistant-health";
-import { unraidPartsNotRead } from "@/lib/services/unraid-health";
+import { crashedVms, unraidPartsNotRead } from "@/lib/services/unraid-health";
 
 // Why it's on the list, which orders it there: a tripped VPN guard first,
 // then a service's own alerts (TrueNAS's, the notifications Unraid raised
@@ -146,6 +146,9 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
 // the errored ones; they're named from the list.
 export function detailLevel(result: DetailResult, now: number | null): "down" | "warn" | null {
   if (result.data === null) return null;
+  // A VM that crashed (#1138): only the page reads Unraid's VMs, so the card
+  // and the deck don't know of it.
+  if (result.service === "unraid" && crashedVms(result.data).length > 0) return "down";
   const data =
     result.service === "qbittorrent"
       ? {
