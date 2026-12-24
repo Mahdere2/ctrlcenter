@@ -467,6 +467,9 @@ export function loadPutOn(): PutOn {
 
 export const packRef = (key: string) => `pack:${key}`;
 export const savedRef = (id: string) => `saved:${id}`;
+// A look whose theme has been deleted: it stays as it is, and isn't another
+// theme that happens to look the same.
+export const GONE_REF = "gone";
 
 // The parts of a mode's look that a palette changes, as they're stored: null
 // where nothing was chosen, so the site's shows (#937).

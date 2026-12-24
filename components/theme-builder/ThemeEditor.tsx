@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { ChipGroup } from "../ChipGroup";
 import { RenameField } from "../InlineRename";
 import { buttonClasses } from "@/lib/buttons";
@@ -142,7 +142,10 @@ export default function ThemeEditor({
   if (renamed && renamed.over !== standing) setRenamed(null);
   const nameField = useRef<HTMLTextAreaElement>(null);
   const pressed = useRef(false);
-  const renameButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // The part last used, which is just before the strip for someone at the
+  // keyboard.
+  const lastAt = useRef<HTMLElement | null>(null);
   // What's kept of the name, where that isn't what's typed: said as it is,
   // not once it's saved.
   const kept = themeName(saveName);
@@ -152,11 +155,16 @@ export default function ThemeEditor({
   useClearOfFocus(bar, changed);
 
   // The strip goes once there's nothing changed, and focus with it: to the
-  // tab it was in.
-  const backToTab = () => document.getElementById(`tb-tab-${tab}`)?.focus({ preventScroll: true });
+  // tab it was in. Pressed from the keyboard (a click of no count), back to
+  // the part it came from, in sight: the tab was above the screen.
+  function leaveStrip(e: MouseEvent) {
+    const part = e.detail === 0 && lastAt.current?.isConnected ? lastAt.current : null;
+    if (part) part.focus();
+    else document.getElementById(`tb-tab-${tab}`)?.focus({ preventScroll: true });
+  }
 
-  function revert() {
-    backToTab();
+  function revert(e: MouseEvent) {
+    leaveStrip(e);
     // A palette goes on dark and light at once, and comes off both, leaving
     // each as it was before it. More than that changed, the theme goes back
     // on.
@@ -188,11 +196,11 @@ export default function ThemeEditor({
     if (saved) onSaved(saved);
   }
 
-  function saveOver() {
+  function saveOver(e: MouseEvent) {
     if (!theme) return;
     const ok = d.saveNamedTheme(theme.name, theme.id);
     setSaveFailed(!ok);
-    if (ok) backToTab();
+    if (ok) leaveStrip(e);
   }
 
   async function remove() {
@@ -205,6 +213,7 @@ export default function ThemeEditor({
     });
     if (!ok) return;
     d.deleteNamedTheme(theme.id);
+    d.say(`Deleted “${theme.name}”.`);
     onClose();
   }
 
@@ -246,12 +255,14 @@ export default function ThemeEditor({
                 setRenaming(false);
               }}
               onCancel={() => setRenaming(false)}
-              back={() => renameButton.current}
+              // To the name, where it was: Rename is a screen or more below,
+              // and what came of it is said here.
+              back={() => heading.current}
               wraps
               className="accent-focus w-full rounded-md border border-fg/15 bg-fg/5 px-2 py-1 text-base font-bold text-fg outline-none"
             />
           ) : (
-            <h3 className="text-base font-bold [overflow-wrap:anywhere]">Editing {name}</h3>
+            <h3 ref={heading} tabIndex={-1} className="text-base font-bold [overflow-wrap:anywhere] outline-none">Editing {name}</h3>
           )}
           <p className="text-xs [overflow-wrap:anywhere] text-ink-60" role="status">
             {renamed?.text ?? standing}
@@ -296,7 +307,7 @@ export default function ThemeEditor({
       </div>
 
       <div className="grid gap-5 @[44rem]:grid-cols-[minmax(0,1fr)_15rem] @[44rem]:items-start">
-        <div className="min-w-0">
+        <div className="min-w-0" onFocus={(e) => (lastAt.current = e.target)}>
           {tab === "colors" && <ColorsTab d={d} />}
           {tab === "design" && <DesignTab d={d} />}
           {tab === "tune" && <TuneTab d={d} />}
@@ -394,7 +405,6 @@ export default function ThemeEditor({
               Copy as code
             </button>
             <button
-              ref={renameButton}
               type="button"
               onClick={() => {
                 setRenamed(null);
@@ -407,10 +417,10 @@ export default function ThemeEditor({
             {/* Not disabled while they're at it: that takes focus off them. */}
             {promote && (
               <>
-                <button type="button" onClick={() => void d.addToGallery(theme)} aria-disabled={d.addingToGallery} className={`${buttonClasses("ghost", "sm")} aria-disabled:opacity-60`}>
+                <button type="button" onClick={() => void d.addToGallery(theme, changed)} aria-disabled={d.addingToGallery} className={`${buttonClasses("ghost", "sm")} aria-disabled:opacity-60`}>
                   Add to site themes
                 </button>
-                <button type="button" onClick={() => void d.promoteTheme(theme)} aria-disabled={d.promoting} className={`${buttonClasses("ghost", "sm")} aria-disabled:opacity-60`}>
+                <button type="button" onClick={() => void d.promoteTheme(theme, changed)} aria-disabled={d.promoting} className={`${buttonClasses("ghost", "sm")} aria-disabled:opacity-60`}>
                   Set as site theme
                 </button>
               </>

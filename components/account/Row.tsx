@@ -30,7 +30,7 @@ export function Row({
         <p id={id} className="text-sm font-semibold text-ink-90">
           {label}
         </p>
-        {hint && <p className="text-[0.8125rem] leading-relaxed text-ink-60">{hint}</p>}
+        {hint && <p className="text-[0.8125rem] leading-relaxed [overflow-wrap:anywhere] text-ink-60">{hint}</p>}
       </div>
       {children && <div className="min-w-0 max-w-full">{children}</div>}
     </div>

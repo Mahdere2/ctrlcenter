@@ -426,7 +426,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
               } border-transparent hover:bg-fg/5 max-md:border-fg/10 max-md:bg-fg/[0.03]`}
             >
               <span>{s.label}</span>
-              <span className="flex min-h-[1.25rem] items-center gap-1.5 text-[0.8125rem] font-normal text-ink-60">
+              <span className="flex min-h-[1.25rem] items-center gap-1.5 text-[0.8125rem] font-normal [overflow-wrap:anywhere] text-ink-60">
                 {(s.warn || notSaved.has(s.id)) && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-status-warning-mark" />}
                 {/* One piece of text for a screen reader, the summary and
                     what's not saved: a part of its own in this row was read

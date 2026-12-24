@@ -337,8 +337,9 @@ export function YourSettings() {
           </li>
           <li>
             <strong>Density.</strong> Compact, comfortable or spacious: how
-            much room there is around everything, in both modes. A theme can
-            set it too; choose one that doesn&apos;t and yours is back.
+            much room there is around everything, in both modes. A site theme
+            can set it too; choose one that doesn&apos;t and yours is back.
+            A theme of your own has the density it was saved with.
           </li>
           <li>
             <strong>Text size.</strong> <em>As themed</em>, small, standard

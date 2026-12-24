@@ -188,23 +188,13 @@ export default function ThemeBuilder({
   // looks, so the one not on screen counts too, and so does a pasted code's
   // (#1197): each was lost without a word.
   const askFirst = async (name: string, both: boolean): Promise<boolean> => {
-    const lost: Mode[] = d.hydrated ? (both ? (["dark", "light"] as const) : [editMode]).filter((m) => d.ownLook(m)) : [];
-    if (lost.length === 0) return true;
-    // A theme another browser keeps (#1051) isn't one this browser can put
-    // back either. Both looks are said as one where they're the same.
-    const from = lost.map(d.nameFromElsewhere);
-    const is = from.map((name) => (name ? `${name}, a theme saved in another browser, not this one,` : "your own, not saved as a theme,"));
-    const one = is.every((x) => x === is[0]);
-    const which = lost.length === 2 ? "" : `${lost[0]} `;
+    const risk = d.wouldLose(both ? ["dark", "light"] : [editMode]);
+    if (!risk) return true;
+    const { lost, one, says } = risk;
+    const over = lost.includes(editMode) ? "" : `switch to ${lost[0] === "dark" ? "Dark" : "Light"}, `;
     return d.confirm({
       title: `Use ${name}?`,
-      message: `${
-        one
-          ? `Your ${which}look is ${is[0]} ${from[0] ? "so here it" : "and"} can't be recovered once replaced.`
-          : `Your ${lost[0]} look is ${is[0]} and your ${lost[1]} look is ${is[1]} so here they can't be recovered once replaced.`
-      }${
-        packsOnly ? "" : ` To keep ${one ? "it" : "them"}, close this, ${lost.some((m) => m === editMode) ? "" : `switch to ${lost[0] === "dark" ? "Dark" : "Light"}, `}then Edit your own look and Save as my theme.`
-      }`,
+      message: says + (packsOnly ? "" : ` To keep ${one ? "it" : "them"}, close this, ${over}then ${open ? "save" : "press Edit and save"} ${one ? "it" : "them"} as a theme.`),
       confirmLabel: "Use it",
       danger: true,
     });

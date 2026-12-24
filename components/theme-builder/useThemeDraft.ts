@@ -38,7 +38,7 @@ import { downloadJson } from "@/lib/download";
 import { deepenForLight } from "../scenes/color";
 import { DEFAULT_DRAFT, MODE_DEFAULTS } from "./constants";
 import { isSheet } from "./sceneFamilies";
-import { atPackDensity, lookLabel, paletteOf, recolored, refUnder, sceneFxUnder, solidRef, themeRef, wearsPack, wearsSaved, worn } from "./wornTheme";
+import { atPackDensity, heldByAny, lookLabel, paletteOf, recolored, refUnder, sceneFxUnder, solidRef, themeRef, wearsPack, wearsSaved, worn } from "./wornTheme";
 
 // The theme builder's state: the visitor-prefs actions it edits through, the
 // color draft behind the pickers, the save/rename/import/promote flows and
@@ -270,6 +270,29 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     else setSceneFx(sceneFx, mode);
   }
 
+  // Whether a mode's look is one that's lost once another is put over it:
+  // yours, and no theme's here, on screen or under a palette that Undo
+  // takes off (#937).
+  const ownLook = (mode: Mode) =>
+    chosenFor(mode) && (under[mode]?.theme === null || (themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode)));
+  // Which of these modes' looks would be lost, and that said, or null where
+  // none would. A theme another browser keeps (#1051) isn't one this browser
+  // can put back either. Both looks are said as one where they're the same.
+  function wouldLose(modes: readonly Mode[]): { lost: Mode[]; one: boolean; says: string } | null {
+    const lost = hydrated ? modes.filter(ownLook) : [];
+    if (lost.length === 0) return null;
+    const from = lost.map((mode) => nameFromElsewhere(lookNames, mode, customThemes));
+    const is = from.map((name) => (name ? `${name}, a theme saved in another browser, not this one,` : "your own, not saved as a theme,"));
+    const one = is.every((x) => x === is[0]);
+    return {
+      lost,
+      one,
+      says: one
+        ? `Your ${lost.length === 2 ? "" : `${lost[0]} `}look is ${is[0]} ${from[0] ? "so here it" : "and"} can't be recovered once replaced.`
+        : `Your ${lost[0]} look is ${is[0]} and your ${lost[1]} look is ${is[1]} so here they can't be recovered once replaced.`,
+    };
+  }
+
   const [draft, setDraft] = useState<ThemeColors>(DEFAULT_DRAFT);
   // What came of the last thing done with your themes: a code copied or
   // pasted, a link, an import, or an admin's "set as site theme" and "add to
@@ -374,8 +397,10 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       return;
     }
     const hosts = sharedThemeHosts(theme, window.location.host);
+    const risk = wouldLose(BOTH);
     const message =
       "It will be saved to your themes and applied in this browser, replacing your current look." +
+      (risk ? ` ${risk.says}` : "") +
       (hosts.length > 0
         ? ` It uses a wallpaper hosted at ${hosts.join(" and ")}, which will see this browser load it on every page.`
         : "");
@@ -383,6 +408,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       title: `Apply the theme “${theme.name}” from this link?`,
       message,
       confirmLabel: "Apply and save",
+      danger: risk !== null,
     }).then((ok) => {
       if (ok) takeThemeRef.current(theme, hash);
       else say("Left your look as it was.");
@@ -451,13 +477,15 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // The field mapping lives in lib/prefs.ts (siteThemeFromCustomTheme), where
   // a test pins it against the settings schema. The API is admin-gated; the
   // button only renders when the server said this session is an admin.
-  async function promoteTheme(t: CustomTheme) {
+  // `changed`: it's on, and changed since it was saved, here as in Add to
+  // site themes.
+  async function promoteTheme(t: CustomTheme, changed = false) {
     if (!promote || promoting) return;
     const ok = await confirm({
       title: `Make “${t.name}” the site theme?`,
       message:
         "This look becomes the default every visitor sees, in both light " +
-        "and dark. It's a copy — later edits to this saved theme won't " +
+        `and dark${changed ? ", as you last saved it, without the changes since" : ""}. It's a copy — later edits to this saved theme won't ` +
         "follow — and visitors' own customizations still apply on top. " +
         "Site look calls it “Custom”: for it to keep its name, use Add to " +
         "site themes, then choose it there." +
@@ -488,17 +516,19 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // edits to the saved theme don't follow; the Themes tab edits the gallery
   // one. The whole gallery is read and written back, as the admin Themes tab
   // does, with the name made unique among the packs.
-  async function addToGallery(t: CustomTheme) {
+  async function addToGallery(t: CustomTheme, changed = false) {
     if (!promote || addingToGallery) return;
     // What it'll be called there (#1094), by the themes on the page: asked at
     // the press, as a question that waited for an answer from the site could
     // open over something else.
     const told = uniquePackName(t.name, packs.map((p) => p.name));
-    const why = uniquePackName(t.name, []) === t.name ? "one there has its name already" : "a site theme's name has 40 characters at most";
+    const short = uniquePackName(t.name, []);
+    const why = [short !== t.name && "a site theme's name has 40 characters at most", told !== short && `one there has ${short === t.name ? "its" : "that"} name already`].filter(Boolean).join(", and ");
     const ok = await confirm({
       title: `Add “${t.name}” to the site's themes?`,
       message:
         (told === t.name ? "" : `It'll be called “${told}” there, as ${why}. `) +
+        (changed ? "It's added as you last saved it, without the changes since. " : "") +
         "Every visitor can then pick it in their theme builder, and it can be " +
         "edited in Admin → Themes. It's a copy — later edits to this saved " +
         "theme won't follow.",
@@ -506,6 +536,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     });
     if (!ok) return;
     setAddingToGallery(true);
+    say(`Adding “${t.name}” to the site's themes…`);
     try {
       const res = await fetch("/api/themes");
       if (!res.ok) throw new Error("Couldn't read the site's themes.");
@@ -531,7 +562,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       // one only once it was reloaded (#1197).
       siteChanged();
     } catch (e) {
-      say(e instanceof Error ? e.message : "Couldn't add it to the site's themes.");
+      // The browser's own words for no answer are "Failed to fetch".
+      say(e instanceof TypeError ? `Couldn't reach the server, so “${t.name}” isn't added. Try again.` : e instanceof Error ? e.message : "Couldn't add it to the site's themes.");
     } finally {
       setAddingToGallery(false);
     }
@@ -572,7 +604,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     // What was left out, and why: "Imported 38 themes." of 40 said neither.
     const { added, renamed } = taken;
     const had = themes.length - added - renamed;
-    const left = [had && `${had} you already have`, unreadable && `${unreadable} that can't be read`].filter(Boolean).join(" and ");
+    const left = [had && `${had} already in your themes`, unreadable && `${unreadable} that can't be read`].filter(Boolean).join(" and ");
     const said = [
       added > 0 && `Imported ${added} theme${added === 1 ? "" : "s"}.`,
       renamed > 0 && `Gave ${renamed} you already have ${renamed === 1 ? "its whole name" : "their whole names"}.`,
@@ -627,10 +659,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     // The theme a mode is, in a palette's colors (#937), and what the look
     // goes by: a theme, one in a palette's colors, or null.
     recolored: recoloredIn,
-    // Whether a mode's look is one that's lost once another is put over it:
-    // yours, and no theme's here, on screen or under a palette that Undo
-    // takes off (#937).
-    ownLook: (mode: Mode) => chosenFor(mode) && (under[mode]?.theme === null || (themeRef(look, packs, mode) === null && recoloredIn(mode) === null)),
+    ownLook,
+    wouldLose,
     takeOffPalette,
     onlyPalette,
     // Whether Undo can put back a mode's look as it was before a palette, and
@@ -640,8 +670,6 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     asWorn,
     lookLabel: (mode: Mode) => lookLabel(look, packs, mode),
     savedActive,
-    // The saved theme a mode wears that another browser keeps (#1051).
-    nameFromElsewhere: (mode: Mode) => nameFromElsewhere(lookNames, mode, customThemes),
     paletteActive,
     applyPalette,
     resetTheme,
@@ -652,6 +680,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     sceneTo,
     draft,
     status,
+    say,
     promoting,
     addingToGallery,
     pasteOpen,

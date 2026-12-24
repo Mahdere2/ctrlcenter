@@ -30,6 +30,7 @@ import {
   type CustomTheme,
   type AccentOverrides,
   type ModePair,
+  GONE_REF,
   savedRef,
 } from "@/lib/prefs";
 import type {
@@ -388,7 +389,7 @@ export function useSavedThemes({
       const ref = savedRef(id);
       // Written only where it was on: another tab may have a newer look.
       const { dark, light } = update({}).putOn;
-      if (dark === ref || light === ref) storeLook(update({ putOn: { dark: dark === ref ? undefined : dark, light: light === ref ? undefined : light } }));
+      if (dark === ref || light === ref) storeLook(update({ putOn: { dark: dark === ref ? GONE_REF : dark, light: light === ref ? GONE_REF : light } }));
     },
     [customThemes, followName, update]
   );

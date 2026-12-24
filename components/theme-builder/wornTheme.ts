@@ -21,7 +21,7 @@ import {
 } from "@/lib/theme";
 import { iconsEqual } from "@/lib/icon-style";
 import { typographyEqual } from "@/lib/typography";
-import { nameFromElsewhere, packRef, savedRef, themeIcons, type CustomTheme } from "@/lib/prefs";
+import { GONE_REF, nameFromElsewhere, packRef, savedRef, themeIcons, type CustomTheme } from "@/lib/prefs";
 import type { LookValue } from "../prefs/useLook";
 import type { Mode } from "../prefs/themeApply";
 import { isSheet } from "./sceneFamilies";
@@ -88,9 +88,11 @@ const asSaved = (theme: CustomTheme) => ({ kind: "saved" as const, theme });
 // on; for a look from before that was kept, one of yours by the name it was
 // put on under, or else the first, the site's before yours. All of them were
 // marked as in use, and Edit opened the first: a site copy of a theme of
-// yours, where yours couldn't be reached at all.
+// yours, where yours couldn't be reached at all. None, once the one put on
+// has been deleted.
 function theOne<T extends { pack?: ThemePack; theme?: CustomTheme }>(look: LookValue, found: readonly T[], mode: Mode): T | null {
   const ref = look.putOn[mode];
+  if (ref === GONE_REF) return null;
   const name = look.lookNames[mode];
   return (
     found.find((f) => (f.pack ? packRef(packKey(f.pack)) === ref : f.theme && savedRef(f.theme.id) === ref)) ??
@@ -104,6 +106,10 @@ function theOne<T extends { pack?: ThemePack; theme?: CustomTheme }>(look: LookV
 export function worn(look: LookValue, packs: readonly ThemePack[], mode: Mode): Worn | null {
   return theOne<Worn>(look, [...packsAlike(look, packs, mode).map(asPack), ...look.customThemes.filter((t) => wearsSaved(look, t, mode)).map(asSaved)], mode);
 }
+
+// Whether any theme here has a mode's look, worn or not: one press has it back.
+export const heldByAny = (look: LookValue, packs: readonly ThemePack[], mode: Mode): boolean =>
+  packs.some((p) => wearsPack(look, p, mode)) || look.customThemes.some((t) => wearsSaved(look, t, mode));
 
 // The name of the theme a mode's density is from (#1297): a site theme that
 // sets one, or one of your own. Null where it's the site's, or chosen by
