@@ -142,6 +142,8 @@ export function AdminProvider({ initial, children }: { initial: AdminInitial; ch
     // both kept the old one until they were loaded again (#937).
     (settings) => showSiteLook(siteLookOf(settings, themes.stored()))
   );
+  // Read after the look this page was drawn in (app/admin/(portal)/layout.tsx).
+  useEffect(() => showSiteLook(siteLookOf(initial.settings, initial.themes)), [showSiteLook, initial.settings, initial.themes]);
   const monitored = useMemo(() => monitoredApps(items.apps).map(({ id, name }) => ({ id, name })), [items.apps]);
 
   // Whether this admin may run dashboard actions (#384, #367): their own

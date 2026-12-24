@@ -156,8 +156,14 @@ export function useAutosave<T>(
         .catch(() => undefined);
     };
     const onPageHide = () => flush(true);
+    // Before the next page is asked for, where the browser says so (#937): by
+    // the time this one is taken away the next is drawn, without the edit.
+    // Should the page stay after all, the pause ends as usual, with nothing
+    // left to store.
+    window.addEventListener("beforeunload", onPageHide);
     window.addEventListener("pagehide", onPageHide);
     return () => {
+      window.removeEventListener("beforeunload", onPageHide);
       window.removeEventListener("pagehide", onPageHide);
       flush(false);
     };

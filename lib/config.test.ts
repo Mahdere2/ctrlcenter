@@ -134,6 +134,18 @@ describe("readConfigInternal", () => {
     expect(onDisk).toBeTruthy();
   });
 
+  // #937: an admin page asked for as its last edit was being stored.
+  it("waits for the writes in line where it's asked to", async () => {
+    await config.readConfigInternal();
+    const saving = config.updateSettings(settingsInput({ title: "Just typed" }));
+    expect((await config.readConfigSettled()).settings.title).toBe("Just typed");
+    await saving;
+    // One that fails doesn't keep the page from being drawn.
+    const failing = config.updateSettings({ title: 4 } as never).catch(() => "failed");
+    expect((await config.readConfigSettled()).settings.title).toBe("Just typed");
+    expect(await failing).toBe("failed");
+  });
+
   it("creates it whole when several read it first at once, and leaves nothing beside it (#923)", async () => {
     const results = await Promise.all(Array.from({ length: 8 }, () => config.readConfigInternal()));
     expect(results.every((r) => r.settings.title === "Home")).toBe(true);
@@ -1534,7 +1546,8 @@ describe("spendTotpRecoveryCode", () => {
 
 // Structural guard for #147: private apps/bookmarks are pre-filtered by
 // readPublicConfig (lib/api-auth.ts), so the raw read must stay off public
-// surfaces. Every file under app/ that touches readConfigInternal has to be
+// surfaces. Every file under app/ that touches readConfigInternal, or
+// readConfigSettled, which is the same once the saves in line have landed, is
 // pinned here; a new public page or endpoint reaching for it fails this test
 // and gets pointed at the safe accessor instead.
 describe("readConfigInternal stays off public surfaces", () => {
@@ -1700,7 +1713,7 @@ describe("readConfigInternal stays off public surfaces", () => {
         // Tests aren't served, so they're no surface.
         else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
           const source = await fs.readFile(full, "utf8");
-          if (source.includes("readConfigInternal")) {
+          if (/readConfig(Internal|Settled)/.test(source)) {
             found.push(path.relative(path.join(__dirname, ".."), full));
           }
         }

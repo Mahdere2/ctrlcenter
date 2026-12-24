@@ -259,6 +259,13 @@ export async function readConfigInternal(): Promise<Config> {
   return config;
 }
 
+// The same, once the writes in line have landed: for a page whose copy is
+// saved back (#937). Never from inside the queue, which would wait on itself.
+export async function readConfigSettled(): Promise<Config> {
+  await writes.queue;
+  return readConfigInternal();
+}
+
 // Rewrite a pre-2.0 config file to the current shape, once. Deliberately does
 // NOT launder the file through the schemas: only the legacy keys are rewritten,
 // so unknown fields and rows the lenient read drops survive on disk — an

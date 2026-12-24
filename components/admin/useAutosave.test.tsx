@@ -163,4 +163,17 @@ describe("the flush's keepalive (#399)", () => {
     expect(calls[1]).toEqual(["leaving", { keepalive: true }]);
     b.unmount();
   });
+
+  it("sends an edit before the next page is asked for, and once (#937)", async () => {
+    const save = vi.fn(async () => undefined);
+    const { rerender, unmount } = renderHook(({ value }) => useAutosave(value, save, 600), { initialProps: { value: "initial" } });
+    rerender({ value: "edited" });
+    act(() => void window.dispatchEvent(new Event("beforeunload")));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(save.mock.calls).toEqual([["edited", { keepalive: true }]]);
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(save).toHaveBeenCalledTimes(1);
+    unmount();
+  });
 });

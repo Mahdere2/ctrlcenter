@@ -6,6 +6,7 @@ export {
   CONFIG_DIR,
   parseConfigYaml,
   readConfigInternal,
+  readConfigSettled,
   readConfigOnDisk,
   rotateConfigKey,
   resaveConfig,

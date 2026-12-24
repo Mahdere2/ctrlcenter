@@ -495,14 +495,23 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       if (!orHeld && heldOf(d)) return null;
       return { id: st.open.id, draft: d };
     };
+    let sent = "";
+    const store = () => {
+      const s = storable();
+      if (!s || sent === keyOf(s.draft)) return;
+      sent = keyOf(s.draft);
+      void opts.current.save(s.id, s.draft, { keepalive: true, leaving: true }).catch(() => (sent = ""));
+    };
+    // Stored before the next page is asked for (#937). As this one is taken
+    // away the next is already drawn: a reload straight after an edit showed
+    // the page without it, and the next edit there stored it so.
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       const st = stateRef.current;
       if (st.open && st.dirty && !storable()) e.preventDefault();
+      else store();
     };
-    const onPageHide = () => {
-      const s = storable();
-      if (s) void opts.current.save(s.id, s.draft, { keepalive: true, leaving: true }).catch(() => undefined);
-    };
+    // Where the browser doesn't say so beforehand (iOS).
+    const onPageHide = store;
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("pagehide", onPageHide);
     return () => {
