@@ -435,12 +435,73 @@ export function loadActiveThemeNames(): LookNames {
   }
 }
 
-export function saveActiveTheme(colors: ModeColors | null, names: LookNames = {}): void {
+// The parts of a mode's look that a palette changes, as they're stored: null
+// where nothing was chosen, so the site's shows (#937).
+export type ColorParts = {
+  colors: ColorSet | null;
+  accent: AccentColors | null;
+  // The saved theme the colors came from (LookNames).
+  name?: string;
+  sceneFx: SceneFxChoice | null;
+  status: StatusChoice | null;
+};
+
+// What a mode wore when a palette went on over it, for the way back and to
+// name the look by (#937). Kept beside the colors it's under, as the names
+// are, so it's there after a reload and on another device, and goes with
+// them.
+export type UnderPalette = {
+  was: ColorParts;
+  // The theme it was, by themeRef: null for a look no theme holds.
+  theme: string | null;
+  // The scene's effects before any palette turned the scene down.
+  full: SceneFxChoice | null;
+  // What the palette put on, to tell a part changed by hand since.
+  put: ColorParts;
+};
+export type UnderPalettes = { dark?: UnderPalette; light?: UnderPalette };
+
+export function underOf(input: unknown): UnderPalettes {
+  const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : null);
+  const effects = (v: unknown): SceneFxChoice | null => (v === "none" ? v : sanitizeSceneFx(v));
+  const parts = (v: unknown): ColorParts | null => {
+    const p = obj(v);
+    if (!p) return null;
+    const name = typeof p.name === "string" && p.name.trim() ? p.name.slice(0, 40) : undefined;
+    return { colors: sanitizeColors(p.colors), accent: sanitizeAccent(p.accent), ...(name ? { name } : {}), sceneFx: effects(p.sceneFx), status: p.status === "none" ? "none" : sanitizeSemantic(p.status) };
+  };
+  const all = obj(obj(input)?.under);
+  const out: UnderPalettes = {};
+  for (const m of ["dark", "light"] as const) {
+    const u = obj(all?.[m]);
+    const [was, put] = [parts(u?.was), parts(u?.put)];
+    if (!u || !was || !put?.colors) continue;
+    out[m] = { was, put, full: effects(u.full), theme: typeof u.theme === "string" ? u.theme.slice(0, 200) : null };
+  }
+  return out;
+}
+
+export function loadUnderPalettes(): UnderPalettes {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_THEME_KEY);
+    return raw ? underOf(JSON.parse(raw)) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveActiveTheme(colors: ModeColors | null, names: LookNames = {}, under: UnderPalettes = {}): void {
   if (typeof window === "undefined") return;
   try {
     if (colors) {
       const kept = lookNamesOf({ names });
-      const value = Object.keys(kept).length ? { dark: colors.dark, light: colors.light, names: kept } : { dark: colors.dark, light: colors.light };
+      const value = {
+        dark: colors.dark,
+        light: colors.light,
+        ...(Object.keys(kept).length ? { names: kept } : {}),
+        ...(under.dark || under.light ? { under } : {}),
+      };
       window.localStorage.setItem(ACTIVE_THEME_KEY, JSON.stringify(value));
     } else {
       window.localStorage.removeItem(ACTIVE_THEME_KEY);

@@ -397,15 +397,16 @@ export function YourSettings() {
       </Part>
       <Part title="Themes and looks">
         <P>
-          Your themes, under <A href="/account?section=look">Look</A>, make the
-          dashboard yours. The site&apos;s themes and your own are tiles;
+          The theme builder, under <A href="/account?section=look">Look</A>, makes
+          the dashboard yours. The site&apos;s themes and your own are tiles;
           press one to put it on, and <em>Edit</em> opens its editor under
           its row, with <em>Dark</em> and <em>Light</em> in its header and the parts of
           the theme as tabs: Colors, Design, Tune, Scene, Font and Icons. Everything
           applies live, and the theme in use is marked. A site theme is kept
           as it is: change it and <em>Save as my theme</em> keeps your
           version among your own, where <em>Save</em> updates it, and{" "}
-          <em>Undo the changes</em> goes back to the theme as it was.
+          <em>Undo the changes</em> goes back to the theme as it was. Both
+          stay in sight at the foot of the editor once something is changed.
         </P>
         <ul className={LIST_CLASS}>
           <li>
@@ -439,7 +440,10 @@ export function YourSettings() {
             accents, in rows by kind:{" "}
             {PALETTE_GROUPS.map((g) => g.name.toLowerCase()).join(", ")}.
             Pressing one recolors dark and light at once, and leaves the
-            design, the scene, the font and the status colors as they are.
+            design, the scene, the font and the status colors as they are;
+            a <em>Solid</em> accent stays one color. Your look then goes by
+            both names, such as &ldquo;Mariana in Fjord colors&rdquo;, until
+            you save it as a theme.
             For the easiest reading, the high contrast ones are black and
             white, and turn the scene&apos;s Intensity down with them, a
             paper scene&apos;s aside. Under

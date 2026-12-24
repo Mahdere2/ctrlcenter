@@ -17,10 +17,12 @@ export default function LookSection({
   packs,
   policy,
   promote,
+  siteTheme,
 }: {
   packs: ThemePack[];
   policy: VisitorTheming;
   promote?: Promote;
+  siteTheme?: string;
 }) {
   const look = useLookPrefs();
   const { theme, setTheme, reduceMotion, setReduceMotion, textSize, setTextSize, themeSchedule, resolvedMode, densityFor, setDensity } = look;
@@ -121,7 +123,7 @@ export default function LookSection({
         // theme" on saved themes; the current default's mode rides along so
         // promotion keeps it.
         <Row>
-          <ThemeBuilder packs={packs} policy={policy} promote={promote} />
+          <ThemeBuilder packs={packs} policy={policy} promote={promote} siteTheme={siteTheme} />
         </Row>
       )}
     </>

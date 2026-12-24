@@ -84,6 +84,16 @@ describe("My account's line about the look (#637)", () => {
     expect(await line({ ...worn, scene: { dark: "aurora", light: null } })).toBe("Your own look");
   });
 
+  // #937: a palette over a theme read as a look no theme holds.
+  it("names the theme and the palette it's in", async () => {
+    const { dark, light } = BASE_THEMES.find((p) => p.name === "Fjord")!;
+    const worn = { activeTheme: { dark, light }, theme: "dark" };
+    expect(await line(worn)).toBe(`${stock.name} in Fjord colors, dark`);
+    expect(await line(worn, { dt: { accentFrom: "#112233" } })).toBe("The site's look in Fjord colors, dark");
+    expect(await line({ ...worn, design: { dark: bloom.design, light: null }, scene: { dark: bloom.scene, light: null } })).toBe("Bloom in Fjord colors, dark");
+    expect(await line({ ...worn, scene: { dark: "aurora", light: null }, design: { dark: bloom.design, light: null } })).toBe("Your own look, dark");
+  });
+
   // #823: with only a font chosen it said the site's theme, and a theme of
   // your own that differs by its font went by the name of the one under it.
   it("goes by the font too", async () => {

@@ -8,9 +8,10 @@ import { useConfirm } from "../admin/Confirm";
 import {
   BASE_THEMES,
   DEFAULT_SCENE_FX,
-  colorSetsEqual,
   newThemeEntryKey,
   resolveThemeGallery,
+  colorSetsEqual,
+  sceneFxEqual,
   uniquePackName,
 } from "@/lib/theme";
 import { derivePalette } from "@/lib/color";
@@ -27,7 +28,7 @@ import {
   sharedThemeHosts,
   siteThemeFromCustomTheme,
 } from "@/lib/prefs";
-import type { CustomTheme, Promote, ThemeColors } from "@/lib/prefs";
+import type { ColorParts, CustomTheme, Promote, SceneFxChoice, StatusChoice, ThemeColors, UnderPalettes } from "@/lib/prefs";
 import { saveSettingsPatch } from "../admin/settingsApi";
 import { apiErrorMessage } from "../admin/apiError";
 import type { ThemeEntryConfig } from "@/lib/schema";
@@ -35,15 +36,19 @@ import { downloadJson } from "@/lib/download";
 import { deepenForLight } from "../scenes/color";
 import { DEFAULT_DRAFT, MODE_DEFAULTS } from "./constants";
 import { isSheet } from "./sceneFamilies";
-import { atPackDensity, wearsPack, wearsSaved, wornPacks, wornTheme } from "./wornTheme";
+import { atPackDensity, lookLabel, paletteOf, recolored, refUnder, sceneFxUnder, solidRef, themeRef, wearsPack, wearsSaved, wornPacks, wornTheme } from "./wornTheme";
 
 // The theme builder's state: the visitor-prefs actions it edits through, the
 // color draft behind the pickers, the save/rename/import/promote flows and
 // their status lines. One hook so every tab shares a single draft; each tab
 // is its own component under ./theme-builder taking the result as `d`.
 //
-// `promote` is only passed for an admin session (see ThemeBuilder).
-export function useThemeDraft(promote?: Promote) {
+// `promote` is only passed for an admin session (see ThemeBuilder). `packs`
+// are the site's themes, which a look in a palette's colors is one of.
+const BOTH: readonly Mode[] = ["dark", "light"];
+const alike = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = []) {
   const look = useLookPrefs();
   const uploaded = useUploadedFonts();
   const {
@@ -77,7 +82,10 @@ export function useThemeDraft(promote?: Promote) {
     activeLook,
     lookNames,
     activeAccent,
-    applyThemeColors,
+    under,
+    colorPartsFor,
+    wearColorParts,
+    sceneFxAs,
     setBaseColors,
     setAccentOverride,
     saveNamedTheme,
@@ -130,64 +138,135 @@ export function useThemeDraft(promote?: Promote) {
   // mode still wearing it (#660).
   const packActive = (p: ThemePack, mode: Mode) => wearsPack(look, p, mode) && atPackDensity(look, p, mode);
   const savedActive = (t: CustomTheme, only?: Mode) => (only ? [only] : (["dark", "light"] as const)).every((mode) => wearsSaved(look, t, mode));
-  const paletteActive = (p: ModeColors) =>
-    colorSetsEqual(colorsFor("dark"), p.dark) && colorSetsEqual(colorsFor("light"), p.light);
+  const paletteActive = (p: Palette) => BOTH.every((mode) => paletteOf(colorsFor(mode), mode) === p);
+  // The accent Gradient was asked for on while it was one color, whose second
+  // is still to be picked.
+  const accentKey = (mode: Mode, from: string, to: string) => `${mode} ${from} ${to}`.toLowerCase();
+  const [asGradient, setAsGradient] = useState<string | null>(null);
+  // Whether a mode's accent is one color, by choice or by its theme: a
+  // palette with one accent of its own says nothing of that.
+  const solidIn = (mode: Mode) => {
+    const cs = colorsFor(mode);
+    const worn = paletteOf(cs, mode)?.[mode];
+    return cs.accentFrom.toLowerCase() === cs.accentTo.toLowerCase() && asGradient !== accentKey(mode, cs.accentFrom, cs.accentTo) && !(worn && worn.accentFrom === worn.accentTo);
+  };
+  // A palette as it goes on: with a Solid accent, of its first accent alone
+  // (#937). It turned Solid back to Gradient without a word.
+  const asWorn = (p: Palette): ModeColors => {
+    const side = (mode: Mode) => (solidIn(mode) ? { ...p[mode], accentTo: p[mode].accentFrom } : p[mode]);
+    return { dark: side("dark"), light: side("light") };
+  };
 
-  // A palette recolors both modes. A high contrast one turns the scene down
-  // too, to no more than its own intensity; the next palette gives back what
-  // that one took, unless it's been changed since (#835). A still sheet
-  // needs no turning down (isSheet), and would be gone at 30%: it keeps its
-  // strength under such a palette, and one chosen under it gets it back.
-  function fitIntensity(mode: Mode, scene: SceneId, cap: number | undefined, took: number | undefined) {
-    const fx = sceneFxFor(mode) ?? DEFAULT_SCENE_FX;
-    if (cap !== undefined && !isSheet(scene)) {
-      if (fx.intensity > cap) setSceneFx({ ...fx, intensity: cap }, mode);
-    } else if (took === fx.intensity) {
-      // Back to the site's own, unless the motion is one you chose.
-      setSceneFx(fx.motion === DEFAULT_SCENE_FX.motion ? null : { ...fx, intensity: DEFAULT_SCENE_FX.intensity }, mode);
+  // The theme a palette is on, in a mode, for its name and for Undo (#937).
+  const recoloredIn = (mode: Mode) => recolored(look, packs, mode);
+
+  // What Undo puts back in a mode, and what the next palette goes over: what
+  // was on when the palette was pressed, or after a reload, the theme it's
+  // recognised as. A part no palette touched is left as it is now, as it may
+  // have been changed by hand since. Null where there's no palette to undo.
+  type Beneath = { was: ColorParts; theme: string | null; full: SceneFxChoice | null };
+  function beneath(mode: Mode): Beneath | null {
+    const now = colorPartsFor(mode);
+    const known = under[mode];
+    if (known) {
+      const { was, put, theme } = known;
+      return {
+        theme,
+        was: { ...was, sceneFx: alike(put.sceneFx, was.sceneFx) ? now.sceneFx : was.sceneFx, status: alike(put.status, was.status) ? now.status : was.status },
+        // Set by hand since, it's what the next palette starts from.
+        full: alike(now.sceneFx, put.sceneFx) ? known.full : now.sceneFx,
+      };
     }
+    const r = recoloredIn(mode);
+    if (!r) return null;
+    const fx = r.kind === "site" ? null : (r.sceneFx ?? "none");
+    return {
+      theme: refUnder(r),
+      was: { colors: r.kind === "site" ? null : r.colors, accent: null, name: r.kind === "saved" ? r.name : undefined, sceneFx: fx, status: now.status },
+      full: fx,
+    };
   }
-  function applyPalette(p: Palette) {
-    const worn = BASE_THEMES.find(paletteActive);
-    applyThemeColors(p);
-    for (const mode of ["dark", "light"] as const) fitIntensity(mode, sceneFor(mode), p.intensity, worn?.intensity);
+  // The scene's effects for a mode as they'd be with no palette. One that's
+  // at just what the palette on it allows was turned down by it (#835).
+  function fullFx(mode: Mode, scene: SceneId): SceneFxChoice | null {
+    const known = beneath(mode);
+    if (known) return known.full;
+    const now = colorPartsFor(mode).sceneFx;
+    const fx = sceneFxFor(mode);
+    if (!fx || isSheet(scene) || paletteOf(colorsFor(mode), mode)?.intensity !== fx.intensity) return now;
+    // Back to the site's own, unless the motion is one you chose.
+    return fx.motion === DEFAULT_SCENE_FX.motion ? null : { ...fx, intensity: DEFAULT_SCENE_FX.intensity };
   }
+  // A high contrast palette turns the scene down too, to no more than its own
+  // intensity, and the next one gives that back (#835). A still sheet needs
+  // no turning down (isSheet), and would be gone at 30%: it keeps its
+  // strength under such a palette, and one chosen under it gets it back.
+  function fxUnder(full: SceneFxChoice | null, mode: Mode, scene: SceneId, p?: Palette): SceneFxChoice | null {
+    const fx = sceneFxAs(full, mode);
+    const turned = sceneFxUnder(fx, scene, p);
+    return sceneFxEqual(turned, fx) ? full : (turned ?? "none");
+  }
+  // Colors for both modes at once, a palette's or one built from an accent,
+  // over what each mode wears.
+  function wearPalette(colors: ModeColors, p?: Palette, status?: Record<Mode, StatusChoice>) {
+    const parts: Partial<Record<Mode, ColorParts>> = {};
+    const over: UnderPalettes = {};
+    for (const mode of BOTH) {
+      const now = colorPartsFor(mode);
+      const known = under[mode];
+      // Colors changed by hand since the last palette are a look of their
+      // own, which this one is over.
+      const byHand = known && !(alike(now.colors, known.put.colors) && alike(now.accent, known.put.accent));
+      const full = fullFx(mode, sceneFor(mode));
+      const { was, theme } = (!byHand && beneath(mode)) || { was: now, theme: themeRef(look, packs, mode) ?? solidRef(look, packs, mode) };
+      const put: ColorParts = { colors: colors[mode], accent: null, sceneFx: fxUnder(full, mode, sceneFor(mode), p), status: status?.[mode] ?? now.status };
+      parts[mode] = put;
+      over[mode] = { was, theme, full, put };
+    }
+    wearColorParts(parts, over);
+  }
+  const applyPalette = (p: Palette) => wearPalette(asWorn(p), p);
+  // The modes a palette comes off with `mode`'s: it went on both at once, so
+  // the other too, unless that one has been changed since.
+  const wearsPalette = (mode: Mode) => {
+    const known = under[mode];
+    return known ? alike(colorPartsFor(mode).colors, known.put.colors) : recoloredIn(mode) !== null;
+  };
+  const canUndoPalette = (mode: Mode) => {
+    const b = beneath(mode);
+    return !!b && !alike(colorPartsFor(mode), b.was);
+  };
+  // Takes a palette off again: the colors, the scene's strength and the
+  // status colors as they were. `others` alone: the other mode's, where this
+  // one is being put back whole.
+  function takeOffPalette(mode: Mode, others = false) {
+    if (!canUndoPalette(mode)) return;
+    const parts: Partial<Record<Mode, ColorParts>> = {};
+    for (const m of BOTH) {
+      const b = (m === mode ? !others : wearsPalette(m)) ? beneath(m) : null;
+      if (b) parts[m] = b.was;
+    }
+    wearColorParts(parts);
+  }
+  // Whether the palette is the only thing between a mode and this theme, so
+  // taking it off has the theme back as it was, chosen or the site's.
+  const onlyPalette = (t: ThemePack | CustomTheme, mode: Mode) => {
+    const r = recoloredIn(mode);
+    if (!r || !colorSetsEqual(r.colors, t[mode])) return false;
+    return "id" in t ? wearsSaved(look, t, mode, r.palette) : wearsPack(look, t, mode, r.palette) && atPackDensity(look, t, mode);
+  };
   function chooseScene(scene: SceneId, mode: Mode) {
-    const cap = BASE_THEMES.find(paletteActive)?.intensity;
+    const p = BASE_THEMES.find(paletteActive);
     // Only between a sheet and a scene that isn't one: from one scene to
     // another, the strength is as it was left.
-    const turns = isSheet(scene) !== isSheet(sceneFor(mode));
+    const turns = p?.intensity !== undefined && isSheet(scene) !== isSheet(sceneFor(mode));
+    const full = turns ? fullFx(mode, sceneFor(mode)) : null;
     setScene(scene, mode);
-    if (cap !== undefined && turns) fitIntensity(mode, scene, cap, cap);
-  }
-
-  // The theme last applied from a tile (this visit), so the builder can say
-  // what the look is based on and offer to go back to it once it's been
-  // tweaked. A pack applies to one mode; a saved theme to both.
-  type Applied = { kind: "pack"; pack: ThemePack; mode: Mode } | { kind: "saved"; id: string };
-  const [applied, setApplied] = useState<Applied | null>(null);
-  const appliedTheme = applied?.kind === "saved" ? customThemes.find((t) => t.id === applied.id) : undefined;
-  const appliedName = applied?.kind === "pack" ? applied.pack.name : appliedTheme?.name;
-  const appliedActive =
-    applied?.kind === "pack"
-      ? packActive(applied.pack, applied.mode)
-      : appliedTheme
-        ? savedActive(appliedTheme)
-        : false;
-  // Modified: a theme was applied and the look no longer matches it.
-  const modified = !!appliedName && !appliedActive;
-  function applyPackTracked(p: ThemePack, mode: Mode) {
-    applyPack(p, mode);
-    setApplied({ kind: "pack", pack: p, mode });
-  }
-  function applyNamedThemeTracked(id: string) {
-    applyNamedTheme(id);
-    setApplied({ kind: "saved", id });
-  }
-  function revertToApplied() {
-    if (!applied) return;
-    if (applied.kind === "pack") applyPack(applied.pack, applied.mode);
-    else applyNamedTheme(applied.id);
+    if (!turns) return;
+    const sceneFx = fxUnder(full, mode, scene, p);
+    const known = under[mode];
+    if (known) wearColorParts({ [mode]: { ...colorPartsFor(mode), sceneFx } }, { [mode]: { ...known, full, put: { ...known.put, sceneFx } } });
+    else setSceneFx(sceneFx, mode);
   }
 
   const [draft, setDraft] = useState<ThemeColors>(DEFAULT_DRAFT);
@@ -208,12 +287,11 @@ export function useThemeDraft(promote?: Promote) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Whether the accent editor shows one color well or a from→to pair. Solid is
   // just a gradient with two equal stops, so this is purely a UI simplification
-  // for the common "I want one color" case.
-  const [accentStyle, setAccentStyle] = useState<"gradient" | "solid">(() =>
-    activeAccent.from.toLowerCase() === activeAccent.to.toLowerCase()
-      ? "solid"
-      : "gradient"
-  );
+  // for the common "I want one color" case: read off the accent, which a
+  // reload brings in after the first draw (#937: it said Gradient, with two
+  // of the same color), unless Gradient was asked for on that very accent.
+  const accentStyle: "gradient" | "solid" =
+    activeAccent.from.toLowerCase() === activeAccent.to.toLowerCase() && asGradient !== accentKey(editMode, activeAccent.from, activeAccent.to) ? "solid" : "gradient";
 
   // Keep the pickers in sync with the edit mode's colorset. Background/text come
   // from the active look's chosen-mode variant (or that mode's defaults when
@@ -236,11 +314,7 @@ export function useThemeDraft(promote?: Promote) {
   // palette tile so it's one undoable step.
   function autoPair(hueShift?: number) {
     const derived = derivePalette(draft.accentFrom, hueShift === undefined ? {} : { hueShift });
-    // Each setter paints from the latest state (#429), so the last paint
-    // carries the colors and both status sets whatever the order.
-    applyThemeColors({ dark: derived.dark, light: derived.light });
-    setStatusColors(derived.status, "dark");
-    setStatusColors(derived.statusLight, "light");
+    wearPalette({ dark: derived.dark, light: derived.light }, undefined, { dark: derived.status, light: derived.statusLight });
   }
 
   // Sharing as text (#329): the current look as a code on the clipboard, a
@@ -341,15 +415,6 @@ export function useThemeDraft(promote?: Promote) {
     offerLinkRef.current(hash);
   }, [hydrated, visitorTheming]);
 
-  // A palette or saved theme can bring in a two-color accent the Solid editor
-  // can't represent — flip back to the gradient editor when that happens.
-  useEffect(() => {
-    if (draft.accentFrom.toLowerCase() !== draft.accentTo.toLowerCase()) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setAccentStyle("gradient");
-    }
-  }, [draft.accentFrom, draft.accentTo]);
-
   function updateBase(key: "background" | "foreground", value: string) {
     const next = { ...draft, [key]: value };
     setDraft(next);
@@ -362,13 +427,20 @@ export function useThemeDraft(promote?: Promote) {
         ? { ...draft, accentFrom: value, accentTo: value }
         : { ...draft, [key]: value };
     setDraft(next);
+    // Two ends that meet while one is being picked are still two.
+    if (accentStyle === "gradient") setAsGradient(accentKey(editMode, next.accentFrom, next.accentTo));
     setAccentOverride({ from: next.accentFrom, to: next.accentTo }, editMode);
   }
 
   function chooseAccentStyle(style: "gradient" | "solid") {
-    setAccentStyle(style);
-    // Collapsing to solid keeps the start color; going back to gradient changes
-    // nothing until an end color is picked.
+    setAsGradient(style === "gradient" ? accentKey(editMode, activeAccent.from, activeAccent.to) : null);
+    // Collapsing to solid keeps the start color; going back to gradient brings
+    // a palette's second color back, and else changes nothing until an end
+    // color is picked.
+    if (style === "gradient" && solidIn(editMode)) {
+      const p = paletteOf(colorsFor(editMode), editMode)?.[editMode];
+      if (p) setAccentOverride({ from: p.accentFrom, to: p.accentTo }, editMode);
+    }
     if (style === "solid" && draft.accentFrom !== draft.accentTo) {
       const next = { ...draft, accentTo: draft.accentFrom };
       setDraft(next);
@@ -567,25 +639,36 @@ export function useThemeDraft(promote?: Promote) {
     setStatusColors,
     wallpaperFor,
     setWallpaper,
-    applyPack: applyPackTracked,
+    applyPack,
     customThemes,
     activeAccent,
-    applyThemeColors,
-    applyNamedTheme: applyNamedThemeTracked,
+    applyNamedTheme,
     deleteNamedTheme,
     saveNamedTheme,
     renameNamedTheme,
     packActive,
-    wornPacks: (packs: ThemePack[], mode: Mode) => wornPacks(look, packs, mode),
-    wornTheme: (packs: ThemePack[], mode: Mode) => wornTheme(look, packs, mode),
+    wornPacks: (mode: Mode) => wornPacks(look, packs, mode),
+    wornTheme: (mode: Mode) => wornTheme(look, packs, mode),
+    // The theme a mode is, in a palette's colors (#937), and what the look
+    // goes by: a theme, one in a palette's colors, or null.
+    recolored: recoloredIn,
+    // Whether a mode's look is one that's lost once another is put over it:
+    // yours, and no theme's here, on screen or under a palette that Undo
+    // takes off (#937).
+    ownLook: (mode: Mode) => chosenFor(mode) && (under[mode]?.theme === null || (themeRef(look, packs, mode) === null && recoloredIn(mode) === null)),
+    takeOffPalette,
+    onlyPalette,
+    // Whether Undo can put back a mode's look as it was before a palette, and
+    // the palette its colors are.
+    canUndoPalette,
+    paletteOn: (mode: Mode) => paletteOf(colorsFor(mode), mode),
+    asWorn,
+    lookLabel: (mode: Mode) => lookLabel(look, packs, mode),
     savedActive,
     // The saved theme a mode wears that another browser keeps (#1051).
     nameFromElsewhere: (mode: Mode) => nameFromElsewhere(lookNames, mode, customThemes),
     paletteActive,
     applyPalette,
-    appliedName,
-    modified,
-    revertToApplied,
     resetTheme,
     setPreviewMode,
     confirm,

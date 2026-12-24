@@ -112,8 +112,19 @@ describe("useItemEditor, a held draft", () => {
     const quiet = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(quiet);
     expect(quiet.defaultPrevented).toBe(false);
-    window.dispatchEvent(new Event("pagehide"));
+    // Before the next page is asked for (#937), and once.
     expect(calls).toEqual([{ draft: { name: "Plex 2" }, keepalive: true, leaving: true }]);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(calls).toHaveLength(1);
+    // Changed again as the browser gave no such word, it goes as the page does.
+    act(() => hook.result.current.update({ name: "Plex 3" }));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(calls.at(-1)).toEqual({ draft: { name: "Plex 3" }, keepalive: true, leaving: true });
+    // And back to one that was sent before, where the page stayed after all.
+    act(() => hook.result.current.update({ name: "Plex 4" }));
+    act(() => hook.result.current.update({ name: "Plex 3" }));
+    window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(calls).toHaveLength(3);
     hook.unmount();
   });
 

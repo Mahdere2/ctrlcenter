@@ -30,6 +30,7 @@ import {
   type CustomTheme,
   type AccentOverrides,
   type ModePair,
+  saveActiveTheme,
 } from "@/lib/prefs";
 import type {
   ColorSet,
@@ -257,9 +258,12 @@ export function useSavedThemes({
       const next = existing ? customThemes.map((t) => (t.id === existing.id ? entry : t)) : [...customThemes, entry];
       if (!commitThemes(next)) return false;
       if (existing) followName(existing.name, next, entry.name);
+      // The look on screen is the theme now, with nothing under it (#937).
+      const s = update({ under: {} });
+      saveActiveTheme(s.activeLook, s.lookNames);
       return true;
     },
-    [customThemes, commitThemes, captureTheme, followName]
+    [customThemes, commitThemes, captureTheme, followName, update]
   );
 
   // Restore a saved theme: both modes' parts, then the colors (which paint

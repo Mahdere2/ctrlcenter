@@ -17,6 +17,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   loadActiveTheme,
   loadActiveThemeNames,
+  loadUnderPalettes,
+  type ColorParts,
+  type UnderPalettes,
   saveActiveTheme,
   loadThemes,
   loadAccentOverride,
@@ -232,6 +235,9 @@ export type LookValue = {
   // site's look as it is. A look of your own that no theme holds is lost
   // when a theme goes on over it, so the builder asks first (#760).
   chosenFor: (mode: Mode) => boolean;
+  // The site's own colors and scene effects for a mode, where those are all
+  // that was changed here, or null (#937): a palette over the site's look.
+  siteUnder: (mode: Mode) => { colors: ColorSet; sceneFx: SceneFx | null } | null;
   // Whether the effective background reads as light (for theme-aware icons).
   surfaceIsLight: boolean;
   customThemes: CustomTheme[];
@@ -274,6 +280,14 @@ export type LookValue = {
   setWallpaper: (wallpaper: WallpaperChoice | null, mode: Mode) => void;
   applyPack: (pack: ThemePack, mode: Mode) => void;
   applyThemeColors: (colors: ModeColors, mode?: Mode, name?: string) => void;
+  // What each mode wore under the palette on it (#937), the parts a palette
+  // changes as a mode has them stored, and the setter for them: a palette
+  // put on, with what it goes over, or taken off, with nothing under it.
+  under: UnderPalettes;
+  colorPartsFor: (mode: Mode) => ColorParts;
+  wearColorParts: (parts: Partial<Record<Mode, ColorParts>>, under?: UnderPalettes) => void;
+  // A mode's scene effects as chosen, or the site's where they're not.
+  sceneFxAs: (choice: SceneFxChoice | null, mode: Mode) => SceneFx | null;
   setBaseColors: (
     background: string,
     foreground: string,
@@ -526,6 +540,7 @@ export function useLook(
     activeLook,
     lookNames,
     accentOverride,
+    under,
     followSchedule,
   } = state;
   // The site default in force for a state: the page's, or the site's usual
@@ -731,7 +746,7 @@ export function useLook(
       const lookNames = { ...s.lookNames };
       delete lookNames[mode];
       update({ lookNames });
-      saveActiveTheme(s.activeLook, lookNames);
+      saveActiveTheme(s.activeLook, lookNames, s.under);
     },
     [latest, update]
   );
@@ -789,16 +804,59 @@ export function useLook(
         ? { ...s.accentOverride, [mode]: null }
         : NO_ACCENT_OVERRIDES;
       const lookNames: LookNames = mode ? { ...s.lookNames } : {};
+      // A whole theme's colors, with no palette over them (#937).
+      const under: UnderPalettes = mode ? { ...s.under } : {};
       for (const m of mode ? [mode] : (["dark", "light"] as const)) {
         if (name) lookNames[m] = name;
         else delete lookNames[m];
+        delete under[m];
       }
-      update({ activeLook: look, lookNames, accentOverride });
-      saveActiveTheme(look, lookNames);
+      update({ activeLook: look, lookNames, accentOverride, under });
+      saveActiveTheme(look, lookNames, under);
       saveAccentOverride(accentOverride);
       paintLook();
     },
     [latest, seedLook, update, paintLook]
+  );
+
+  // A palette on or off (#937): the parts it changes, all at once and as
+  // stored, so what a mode had not chosen is not chosen again once it's off,
+  // and follows the site as before. Colors are stored as a pair: a mode with
+  // none beside one that has some is given the site's.
+  const wearColorParts = useCallback(
+    (parts: Partial<Record<Mode, ColorParts>>, put: UnderPalettes = {}) => {
+      const s = latest();
+      const dt = siteOf(s);
+      const lookNames = { ...s.lookNames };
+      const under = { ...s.under };
+      const accentOverride = { ...s.accentOverride };
+      const sceneFxs = { ...s.sceneFxs };
+      const statuses = { ...s.statuses };
+      const colors: Record<Mode, ColorSet | null> = { dark: s.activeLook?.dark ?? null, light: s.activeLook?.light ?? null };
+      for (const m of ["dark", "light"] as const) {
+        const next = parts[m];
+        if (!next) continue;
+        colors[m] = next.colors;
+        accentOverride[m] = next.accent;
+        sceneFxs[m] = next.sceneFx;
+        statuses[m] = next.status;
+        if (next.name) lookNames[m] = next.name;
+        else delete lookNames[m];
+        if (put[m]) under[m] = put[m];
+        else delete under[m];
+      }
+      const activeLook =
+        colors.dark || colors.light
+          ? { dark: colors.dark ?? seedFor(accentOverride, dt, true), light: colors.light ?? seedFor(accentOverride, dt, false) }
+          : null;
+      update({ activeLook, lookNames, accentOverride, sceneFxs, statuses, under });
+      saveActiveTheme(activeLook, lookNames, under);
+      saveAccentOverride(accentOverride);
+      saveSceneFx(sceneFxs);
+      saveStatusColors(statuses);
+      paintLook();
+    },
+    [latest, siteOf, update, paintLook]
   );
 
   // Set one mode's fine-tune over its design ("none" = the design as drawn,
@@ -1041,7 +1099,7 @@ export function useLook(
       const lookNames = { ...s.lookNames };
       delete lookNames[dark ? "dark" : "light"];
       update({ activeLook: next, lookNames });
-      saveActiveTheme(next, lookNames);
+      saveActiveTheme(next, lookNames, s.under);
       // Display follows the on-screen mode (the saved `theme`, or a live builder
       // preview), so editing the previewed mode shows immediately.
       paintLook();
@@ -1069,16 +1127,23 @@ export function useLook(
     (from: string, to: string | null) => {
       const s = latest();
       const lookNames = { ...s.lookNames };
+      const under = { ...s.under };
       let changed = false;
       for (const m of ["dark", "light"] as const) {
+        // Under a palette too (#937), for when it comes off.
+        const beneath = under[m];
+        if (beneath?.was.name === from) {
+          under[m] = { ...beneath, was: { ...beneath.was, name: to ?? undefined } };
+          changed = true;
+        }
         if (lookNames[m] !== from) continue;
         if (to) lookNames[m] = to;
         else delete lookNames[m];
         changed = true;
       }
+      update({ lookNames, under });
       if (!changed) return;
-      update({ lookNames });
-      saveActiveTheme(s.activeLook, lookNames);
+      saveActiveTheme(s.activeLook, lookNames, under);
     },
     [latest, update]
   );
@@ -1116,7 +1181,7 @@ export function useLook(
   });
 
   const clearCustomTheme = useCallback(() => {
-    update({ activeLook: null, lookNames: {}, accentOverride: NO_ACCENT_OVERRIDES });
+    update({ activeLook: null, lookNames: {}, accentOverride: NO_ACCENT_OVERRIDES, under: {} });
     saveActiveTheme(null);
     saveAccentOverride(null);
     paintLook();
@@ -1129,6 +1194,7 @@ export function useLook(
       activeLook: null,
       lookNames: {},
       accentOverride: NO_ACCENT_OVERRIDES,
+      under: {},
       designs: NO_CHOICE,
       scenes: NO_CHOICE,
       fonts: NO_CHOICE,
@@ -1306,6 +1372,7 @@ export function useLook(
       wallpapers: storedWallpapers,
       activeLook: active,
       lookNames: gated ? {} : loadActiveThemeNames(),
+      under: gated ? {} : loadUnderPalettes(),
       accentOverride: overrideAccent,
     });
     /* eslint-disable react-hooks/set-state-in-effect */
@@ -1423,6 +1490,20 @@ export function useLook(
           [designs, scenes, fonts, tunes, sceneFxs, headings, densities, typographies, icons, statuses, wallpapers].some((pair) => pair[mode] !== null)
         );
       },
+      siteUnder: (mode: Mode) => {
+        const dark = mode === "dark";
+        if ([designs, scenes, fonts, tunes, headings, densities, typographies, icons, statuses, wallpapers].some((pair) => pair[mode] !== null)) return null;
+        return { colors: seedFor(NO_ACCENT_OVERRIDES, site, dark), sceneFx: sceneFxOf({ dark: null, light: null }, site, dark) };
+      },
+      under,
+      colorPartsFor: (mode: Mode) => ({
+        colors: activeLook?.[mode] ?? null,
+        accent: accentOverride[mode],
+        name: lookNames[mode],
+        sceneFx: sceneFxs[mode],
+        status: statuses[mode],
+      }),
+      sceneFxAs: (choice: SceneFxChoice | null, mode: Mode) => sceneFxOf({ dark: choice, light: choice }, site, mode === "dark"),
       surfaceIsLight,
       customThemes,
       activeLook,
@@ -1450,6 +1531,7 @@ export function useLook(
       setWallpaper,
       applyPack,
       applyThemeColors,
+      wearColorParts,
       setBaseColors,
       setAccentOverride,
       saveNamedTheme,
@@ -1502,6 +1584,7 @@ export function useLook(
     activeLook,
     lookNames,
     accentOverride,
+    under,
     setTheme,
     setPreviewMode,
     setDesign,
@@ -1518,6 +1601,7 @@ export function useLook(
     setWallpaper,
     applyPack,
     applyThemeColors,
+    wearColorParts,
     setBaseColors,
     setAccentOverride,
     saveNamedTheme,

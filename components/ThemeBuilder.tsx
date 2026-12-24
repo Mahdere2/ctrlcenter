@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_THEME_NAME, DENSITIES, packDesign, packKey, packScene, type ThemePack, type VisitorTheming } from "@/lib/theme";
+import { DENSITIES, packDesign, packKey, packScene, type ThemePack, type VisitorTheming } from "@/lib/theme";
 import type { CustomTheme, Promote } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
 import { DESIGN_NAMES } from "./theme-builder/constants";
@@ -63,27 +63,28 @@ function ForMode({ hydrated, mode, render }: { hydrated: boolean; mode: Mode; re
   );
 }
 
-// Which theme a mode is wearing, your own look, or the site's where that's
-// none of its themes.
-function wornName(d: ThemeDraft, packs: ThemePack[], mode: Mode): string {
-  return d.wornTheme(packs, mode) ?? lookName(d, mode);
-}
+// Which theme a mode is wearing, and in which palette's colors (#937), your
+// own look, or the site's where that's none of its themes.
+const wornName = (d: ThemeDraft, mode: Mode): string => d.lookLabel(mode) ?? lookName(d, mode);
 
 export default function ThemeBuilder({
   packs,
   policy = "all",
   promote,
+  siteTheme,
   bothLooks = false,
 }: {
   packs: ThemePack[];
   policy?: Exclude<VisitorTheming, "none">;
   promote?: Promote;
+  // The gallery key of the theme the site gives everyone, tagged on its tile.
+  siteTheme?: string;
   // A theme goes on both looks, dark and light, with no switch for which
   // (#980): in the welcome, where someone picks one look for everything.
   bothLooks?: boolean;
 }) {
   const packsOnly = policy === "packs";
-  const d = useThemeDraft(promote);
+  const d = useThemeDraft(promote, packs);
   const { editMode, customThemes } = d;
   const [open, setOpen] = useState<Open | null>(null);
   // A site theme saved as one of yours: its editor follows it once the list
@@ -116,7 +117,7 @@ export default function ThemeBuilder({
         ? open.kind === "saved" && open.id === o.id
         : open.kind === "own");
 
-  const line = `Dark: ${wornName(d, packs, "dark")} · Light: ${wornName(d, packs, "light")}.`;
+  const line = `Dark: ${wornName(d, "dark")} · Light: ${wornName(d, "light")}.`;
   // What Edit is for: the theme whose editor is open, else the tile the
   // look being edited is wearing, else, a look of your own that no tile
   // holds, that look itself (#760), to save as a theme. The site's look is
@@ -127,24 +128,32 @@ export default function ThemeBuilder({
       : o.kind === "saved"
         ? customThemes.find((t) => t.id === o.id)?.name
         : lookName(d, editMode);
-  const wornPacks = d.wornPacks(packs, editMode);
+  const wornPacks = d.wornPacks(editMode);
   const wornPack = wornPacks.at(0);
   const wornSaved = wornPack ? undefined : customThemes.find((t) => d.savedActive(t, editMode));
   // A look of your own that no theme holds: once replaced it can't be
-  // recovered (#121). The site's look, chosen by no one here, always can.
-  const ownIn = (mode: Mode) => d.chosenFor(mode) && !d.wornTheme(packs, mode);
-  const ownLook = d.hydrated && (bothLooks ? ownIn("dark") || ownIn("light") : d.chosenFor(editMode) && !wornPack && !wornSaved);
+  // recovered (#121). The site's look, chosen by no one here, always can,
+  // and so can a theme in a palette's colors, by pressing the two (#937).
+  const recolored = d.recolored(editMode);
+  // One under a palette is lost with the palette's way back.
+  const ownLook = d.hydrated && (bothLooks ? d.ownLook("dark") || d.ownLook("light") : d.ownLook(editMode));
   const openName = open ? nameOf(open) : undefined;
   const worn: { open: Open; name: string } | null =
     open && openName
       ? { open, name: openName }
-      : wornPack
-        ? { open: { kind: "pack", key: packKey(wornPack) }, name: wornPack.name }
-        : wornSaved
-          ? { open: { kind: "saved", id: wornSaved.id }, name: wornSaved.name }
-          : d.hydrated
-            ? { open: { kind: "own" }, name: lookName(d, editMode) }
-            : null;
+      : d.hydrated && d.ownLook(editMode)
+        ? { open: { kind: "own" }, name: lookName(d, editMode) }
+        : wornPack
+          ? { open: { kind: "pack", key: packKey(wornPack) }, name: wornPack.name }
+          : wornSaved
+            ? { open: { kind: "saved", id: wornSaved.id }, name: wornSaved.name }
+            : recolored?.pack
+              ? { open: { kind: "pack", key: packKey(recolored.pack) }, name: recolored.name }
+              : recolored?.theme
+                ? { open: { kind: "saved", id: recolored.theme.id }, name: recolored.name }
+                : d.hydrated
+                  ? { open: { kind: "own" }, name: lookName(d, editMode) }
+                  : null;
 
   const editorFor = (o: Open) => {
     if (packsOnly) return null;
@@ -255,7 +264,7 @@ export default function ThemeBuilder({
                     name={p.name}
                     // Its density too, where it sets one: no preview shows it.
                     title={[p.name, DESIGN_NAMES[packDesign(p, editMode === "dark")], DENSITIES.find((x) => x.id === p.density)?.name].filter(Boolean).join(" · ")}
-                    badge={(p.builtin ?? p.name) === DEFAULT_THEME_NAME ? "Default" : undefined}
+                    badge={siteTheme !== undefined && packKey(p) === siteTheme ? "Site default" : undefined}
                   >
                     <ForMode
                       hydrated={d.hydrated}

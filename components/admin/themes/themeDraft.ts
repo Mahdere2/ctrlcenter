@@ -6,6 +6,7 @@ import {
   DENSITIES,
   DESIGNS,
   SCENES,
+  THEME_PACKS,
   VISITOR_THEMING,
   newThemeEntryKey,
   packDesign,
@@ -48,16 +49,17 @@ export function validateTheme(d: ThemeDraft): string | null {
 
 const samePack = (a: ThemePack, b: ThemePack) => JSON.stringify(packFields(a)) === JSON.stringify(packFields(b));
 
-// The gallery with one theme's draft written into it. A built-in still as
-// shipped, and not changed by the draft either, stays a bare reference (so it
-// keeps following the shipped pack); otherwise the entry is the whole pack.
+// The gallery with one theme's draft written into it. A built-in as shipped,
+// not changed by the draft or changed back by it, is a bare reference (so it
+// follows the shipped pack); otherwise the entry is the whole pack.
 export function withTheme(list: ThemeEntryConfig[], key: string, d: ThemeDraft): ThemeEntryConfig[] {
   const gallery = resolveThemeGallery(list);
   return materialize(gallery).map((e, i) => {
     if (e.key !== key) return e;
     const r = gallery[i];
     const hidden = d.hidden ? { hidden: true as const } : {};
-    if (!r.edited && samePack(r.pack, d.pack)) return { key: e.key, builtin: e.builtin, ...hidden };
+    const base = THEME_PACKS.find((p) => p.name === e.builtin);
+    if ((!r.edited && samePack(r.pack, d.pack)) || (base && samePack(base, d.pack))) return { key: e.key, builtin: e.builtin, ...hidden };
     return { key: e.key, builtin: e.builtin, ...packFields(d.pack), name: d.pack.name.trim(), ...hidden };
   });
 }
@@ -80,13 +82,13 @@ export function withNewTheme(list: ThemeEntryConfig[], key: string, d: ThemeDraf
 }
 
 // A copy of `pack` as a theme of the admin's own, right after `key`.
-export function withCopy(list: ThemeEntryConfig[], key: string, pack: ThemePack): { list: ThemeEntryConfig[]; name: string } {
+export function withCopy(list: ThemeEntryConfig[], key: string, pack: ThemePack): { list: ThemeEntryConfig[]; name: string; key: string } {
   const gallery = resolveThemeGallery(list);
   const entries = materialize(gallery);
   const at = entries.findIndex((e) => e.key === key);
   const name = uniquePackName(`${pack.name} copy`, gallery.map((x) => x.pack.name));
-  const copy: ThemeEntryConfig = { key: newThemeEntryKey(), ...packFields(pack), name };
-  return { list: [...entries.slice(0, at + 1), copy, ...entries.slice(at + 1)], name };
+  const copy = { key: newThemeEntryKey(), ...packFields(pack), name };
+  return { list: [...entries.slice(0, at + 1), copy, ...entries.slice(at + 1)], name, key: copy.key };
 }
 
 // A built-in back to what it shipped as, keeping its place and whether it is
@@ -120,7 +122,8 @@ const nameOf = <T extends { id: string; name: string }>(list: readonly T[], id: 
 
 // The line under each section's name. `nameOfFont` knows the fonts uploaded
 // here (#825).
-export function themeSummaries(d: ThemeDraft, mode: Mode, isDefault: boolean, nameOfFont: (id: FontId) => string = (id) => fontName(id, [])) {
+// `role` is what the site uses it as, if anything.
+export function themeSummaries(d: ThemeDraft, mode: Mode, role: string | null, nameOfFont: (id: FontId) => string = (id) => fontName(id, [])) {
   const dark = mode === "dark";
   const look = `${nameOf(DESIGNS, packDesign(d.pack, dark))} · ${nameOf(SCENES, packScene(d.pack, dark))}`;
   // The fonts of the look being edited (#1265), then how its type is set
@@ -135,13 +138,13 @@ export function themeSummaries(d: ThemeDraft, mode: Mode, isDefault: boolean, na
   const fonts = [...new Set([...faces, ...type])].join(" · ") || "The site's own";
   const wallpaper = dark ? d.pack.wallpaper : d.pack.wallpaperLight;
   const tune = [d.pack.tune ? "Adjusted" : null, d.pack.density ? nameOf(DENSITIES, d.pack.density) : null, wallpaper ? "Wallpaper" : null].filter(Boolean).join(" · ") || "As the design ships";
-  const gallery = [isDefault ? "Site default" : null, d.hidden ? "Hidden from visitors" : "Shown to visitors"].filter(Boolean).join(" · ");
+  const gallery = [role, d.hidden ? "Hidden from visitors" : "Shown to visitors"].filter(Boolean).join(" · ");
   const icons = d.pack.icons ? iconsSummary(d.pack.icons).join(" · ") || "Standard icons" : "The site's own";
   return { look, fonts, tune, icons, gallery };
 }
 
 // One line on the site's default look, for the strip above the gallery.
-export function siteLookLine(settings: Settings, defaultName: string | null, format: TimeFormat = "12h"): string[] {
+export function siteLookLine(settings: Settings, theme: { name?: string; light?: string }, format: TimeFormat = "12h"): string[] {
   const mode = settings.theme.mode === "system" ? "follows the device" : `${settings.theme.mode} mode`;
   const schedule = settings.themeSchedule;
   const dayNight = !schedule.enabled
@@ -150,5 +153,5 @@ export function siteLookLine(settings: Settings, defaultName: string | null, for
       ? "Day and night: by sunrise and sunset"
       : `Day and night: ${clockLabel(schedule.dayStart, format)} and ${clockLabel(schedule.nightStart, format)}`;
   const visitors = `Visitors can change: ${(VISITOR_THEMING.find((v) => v.id === settings.visitorTheming)?.name ?? "everything").toLowerCase()}`;
-  return [`Site default: ${defaultName ?? "a custom look"}, ${mode}`, dayNight, visitors];
+  return [`Site default: ${theme.name ?? "a custom look"}${theme.light ? ` (${theme.light} in light mode)` : ""}, ${mode}`, dayNight, visitors];
 }

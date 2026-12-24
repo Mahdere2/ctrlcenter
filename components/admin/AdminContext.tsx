@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRouter } from "next/navigation";
 import {
   monitoredApps,
   type AppItem,
@@ -14,6 +15,8 @@ import {
 } from "@/lib/schema";
 import { resolveThemeGallery, type ThemePack } from "@/lib/theme";
 import { isOverview, type Overview } from "@/lib/admin-overview";
+import { useShowSiteLook } from "../PrefsProvider";
+import { siteLookOf } from "../prefs/siteLook";
 import { usePolling } from "../usePolling";
 import { useGroups, type GroupMerges, type GroupsState } from "./useGroups";
 import { useItems, useThemeGallery, type ItemsState, type ThemeGalleryState } from "./useAdminData";
@@ -74,6 +77,8 @@ export type AdminState = {
   // set by the page that holds one, asked by the frame before a link is
   // followed. See useLeaveGuard.
   leaveGuardRef: RefObject<LeaveGuard | null>;
+  // Back into Admin, until what's stored has been read again.
+  rereading: boolean;
 };
 
 // Asked with the address a link leads to. True lets the link go; false holds
@@ -109,7 +114,31 @@ export function useLeaveGuard(guard: LeaveGuard) {
   }, [leaveGuardRef]);
 }
 
+// Each copy of what the layout read that has been on the page. Back into Admin
+// brings one of them again, out of Next's history and without a word to the
+// server: every form had the values from before the last edits, the page went
+// back to the look from then, and an edit to a theme stored the old gallery
+// over the new one (#937).
+const shown = new WeakSet<AdminInitial>();
+
 export function AdminProvider({ initial, children }: { initial: AdminInitial; children: ReactNode }) {
+  const router = useRouter();
+  const [old] = useState(() => (shown.has(initial) ? initial : null));
+  // One that's been shown holds the page's place, and its scroll, until the
+  // server's answer takes over. Nothing on it can be changed meanwhile.
+  const rereading = initial === old;
+  useEffect(() => {
+    shown.add(initial);
+    if (rereading) router.refresh();
+  }, [initial, rereading, router]);
+  return (
+    <AdminData key={rereading ? "old" : "read"} initial={initial} rereading={rereading}>
+      {children}
+    </AdminData>
+  );
+}
+
+function AdminData({ initial, rereading, children }: { initial: AdminInitial; rereading: boolean; children: ReactNode }) {
   // The groups (#299) and the apps and bookmarks (#317), shared by every
   // page that shows or filters by them.
   const items = useItems(initial.apps, initial.bookmarks);
@@ -125,6 +154,7 @@ export function AdminProvider({ initial, children }: { initial: AdminInitial; ch
   // The theme gallery, edited on Themes and offered on Site look and the
   // boards: hidden packs included, since the site default may well be one
   // visitors can't pick themselves.
+  const showSiteLook = useShowSiteLook();
   const themes = useThemeGallery(initial.themes);
   const themesSave = themes.save;
   const themePacks = useMemo(() => resolveThemeGallery(themes.entries).map((r) => r.pack), [themes.entries]);
@@ -134,8 +164,15 @@ export function AdminProvider({ initial, children }: { initial: AdminInitial; ch
     initial.boards,
     initial.integrations,
     themePacks,
-    groupMerges
+    groupMerges,
+    // This page wears the site's look too, and so does the one gone to next:
+    // both kept the old one until they were loaded again (#937).
+    (settings) => showSiteLook(siteLookOf(settings, themes.stored()))
   );
+  // Read after the look this page was drawn in (app/admin/(portal)/layout.tsx).
+  useEffect(() => {
+    if (!rereading) showSiteLook(siteLookOf(initial.settings, initial.themes));
+  }, [showSiteLook, rereading, initial.settings, initial.themes]);
   const monitored = useMemo(() => monitoredApps(items.apps).map(({ id, name }) => ({ id, name })), [items.apps]);
 
   // Whether this admin may run dashboard actions (#384, #367): their own
@@ -177,6 +214,7 @@ export function AdminProvider({ initial, children }: { initial: AdminInitial; ch
         overview,
         refreshOverview,
         leaveGuardRef,
+        rereading,
       }}
     >
       {children}

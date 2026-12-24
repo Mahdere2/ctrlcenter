@@ -7,7 +7,7 @@ import type { ThemePack } from "@/lib/theme";
 import { TIME_FORMATS, TIME_FORMAT_NAMES } from "@/lib/datetime";
 import { DEFAULT_DENSITY, DENSITIES, VISITOR_THEMING, packByRef, packKey, type Density } from "@/lib/theme";
 import { siteOwnType } from "@/lib/theme-schedule";
-import { settingsSchema } from "@/lib/schema";
+import { isShippedLook, siteThemeKey } from "@/lib/site-theme";
 import { Card, ControlRow, SelectField, TextField, controlClasses, fieldLabelClasses } from "../ui";
 import { ChipGroup } from "@/components/ChipGroup";
 import IconField from "../IconField";
@@ -73,15 +73,6 @@ function FontSample({ theme }: { theme: SettingsDraft["theme"] }) {
   );
 }
 
-// What a theme replaces of the site's look, its type, density and icons
-// aside, which are the site's own and come back (siteOwnType).
-const SHIPPED = settingsSchema.parse({}).theme;
-const LOOK_PARTS = [
-  "design", "designLight", "scene", "sceneLight", "accentFrom", "accentTo", "accentFromLight", "accentToLight",
-  "background", "foreground", "backgroundLight", "foregroundLight", "tune", "tuneLight", "sceneIntensity", "sceneMotion",
-  "sceneIntensityLight", "sceneMotionLight", "status", "statusLight", "wallpaper", "wallpaperLight",
-] as const;
-
 // Its two cards are two pages now (#584): General (the site's identity)
 // and Site look (the default appearance). `only` says which this one is.
 export default function GeneralSection({
@@ -106,7 +97,7 @@ export default function GeneralSection({
   // theme takes its place it's gone (#1299), so it asks first, as My account
   // does (#760). Light mode's half is the same, unless a theme has it.
   // The look a new install starts in names none either, and is no one's.
-  const custom = !packByRef(themePacks, theme.preset) && LOOK_PARTS.some((k) => JSON.stringify(theme[k]) !== JSON.stringify(SHIPPED[k]));
+  const custom = !packByRef(themePacks, theme.preset) && !isShippedLook(theme);
   const over = async (ref: string, light: boolean, apply: () => void) => {
     const name = packByRef(themePacks, ref)?.name;
     if (
@@ -133,6 +124,9 @@ export default function GeneralSection({
     const pack = packByRef(themePacks, ref);
     return pack ? packKey(pack) : "";
   };
+  // The site's theme by the name Themes gives it: Default on a new install,
+  // which names none (#937: Custom, here).
+  const wornKey = siteThemeKey(theme, themePacks) ?? "";
   const modeOptions = (["system", "light", "dark"] as const).map((m) => ({ value: m, label: m }));
   // How the type is set (#824). Light mode follows the default's until it
   // has its own, which is every part of it at once: `{}` there is light set
@@ -218,13 +212,13 @@ export default function GeneralSection({
       >
         <SelectField
           label="Default theme"
-          value={phasePackKey(theme.preset ?? "")}
+          value={wornKey}
           onChange={(e) => {
             const ref = e.target.value;
             void over(ref, false, () => applyDefaultTheme(ref));
           }}
         >
-          {!packByRef(themePacks, theme.preset) && (
+          {!wornKey && (
             <option value="" disabled>
               Custom
             </option>
@@ -312,12 +306,13 @@ export default function GeneralSection({
               m === "light"
                 ? theme.backgroundLight ?? "#eceef3"
                 : theme.background ?? "#06070d";
+            const accent = (m === "light" && theme.accentFromLight) || theme.accentFrom;
             return (
               <div
                 key={m}
                 className="flex h-12 items-end justify-start overflow-hidden rounded-lg p-1.5 ring-1 ring-fg/10"
                 style={{
-                  background: `radial-gradient(120% 100% at 50% -10%, ${theme.accentFrom}, transparent 60%), ${bg}`,
+                  background: `radial-gradient(120% 100% at 50% -10%, ${accent}, transparent 60%), ${bg}`,
                 }}
               >
                 <span className="rounded bg-black/60 px-1 text-[9px] text-white capitalize">

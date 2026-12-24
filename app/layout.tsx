@@ -9,24 +9,19 @@ import {
   DENSITY_IDS,
   DESIGN_IDS,
   SCENE_IDS,
-  packByRef,
   packFields,
   packKey,
   resolveThemeGallery,
-  resolveThemePacks,
-  type ThemePack,
   type VisitorTheming,
 } from "@/lib/theme";
-import type { Settings } from "@/lib/schema";
 import { weatherPlace } from "@/lib/schema/widgets";
 import { inlineThemeScript } from "@/lib/theme-paint";
 import { accountPrefsScript } from "@/lib/account-prefs-keys";
 import { firstPrefsOf } from "@/lib/prefs";
 import { readStoredPrefs, startBoardOf } from "@/lib/account-prefs";
-import { scheduleState, themeWithPack, withOwnType } from "@/lib/theme-schedule";
 import { boardDefaultTheme, boardForPath } from "@/lib/board-theme";
 import { viewAsPath } from "@/lib/what-they-see";
-import type { ScheduleProps } from "@/components/prefs/useScheduledTheme";
+import { siteLookOf } from "@/components/prefs/siteLook";
 import { FONT_IDS } from "@/lib/fonts";
 import { uploadedFontCss, uploadedFontNames } from "@/lib/uploaded-fonts";
 import { PrefsProvider } from "@/components/PrefsProvider";
@@ -54,30 +49,6 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-// The day/night schedule (#336) resolved for this request: the site theme
-// for each phase, and the phase at this moment (read here, outside the
-// component, which must stay pure).
-function resolveSchedule(settings: Settings, packs: ThemePack[]): ScheduleProps | null {
-  const sched = settings.themeSchedule;
-  if (!sched.enabled) return null;
-  const timeZone = settings.timezone || "UTC";
-  const location = { latitude: settings.weather.latitude, longitude: settings.weather.longitude };
-  // Each phase names its pack by gallery key (#395), or by name for a
-  // schedule saved before keys were stored.
-  // The site's own fonts and type settings ride along (#1289): a phase's
-  // theme without its own is worn in them, not in the default theme's.
-  const base = withOwnType(settings.theme, packs);
-  return {
-    config: sched,
-    base,
-    day: themeWithPack(base, packByRef(packs, sched.day), sched.dayMode),
-    night: themeWithPack(base, packByRef(packs, sched.night), sched.nightMode),
-    phase: scheduleState(sched, location, timeZone, Date.now()).phase,
-    location,
-    timeZone,
-  };
-}
-
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -90,19 +61,14 @@ export default async function RootLayout({
   const settings = config.settings;
   const weather = settings.weather;
   const visitorTheming: VisitorTheming = isAdmin ? "all" : settings.visitorTheming;
-  const packs = resolveThemePacks(config.themes);
+  const { defaultTheme: siteTheme, schedule, packs } = siteLookOf(settings, config.themes);
   // Per-request CSP nonce from the proxy, so our inline theme script is allowed
   // without script-src 'unsafe-inline'. Reading headers() also opts pages into
   // dynamic rendering, which is required for a per-request nonce to match.
   const requestHeaders = await headers();
   const nonce = requestHeaders.get("x-nonce") ?? undefined;
-  // The day/night schedule (#336): the site theme for each phase and the
-  // phase now, so the first paint is right; PrefsProvider flips it live.
-  // The schedule may name a pack hidden from visitors (a kiosk's night
-  // look), so it resolves against the whole gallery.
+  // A hidden pack can be a board's too.
   const gallery = resolveThemeGallery(config.themes).map((r) => r.pack);
-  const schedule = resolveSchedule(settings, gallery);
-  const siteTheme = schedule ? (schedule.phase === "day" ? schedule.day : schedule.night) : withOwnType(settings.theme, gallery);
   // A board's own theme (#337), when the request shows a board that pins
   // one: it stands in for the site theme on that page, schedule included
   // (the pin is the board's whole look). The proxy passes the path along.

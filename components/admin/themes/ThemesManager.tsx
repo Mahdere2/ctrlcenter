@@ -6,6 +6,7 @@ import {
   DENSITIES,
   DESIGN_ROWS,
   SCENES,
+  THEME_PACKS,
   DEFAULT_THEME_NAME,
   newThemeEntryKey,
   packByRef,
@@ -29,8 +30,13 @@ import { TuneFields } from "@/components/theme-builder/TuneFields";
 import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
+import { siteThemePack } from "@/lib/site-theme";
+import type { SaveOptions } from "../useAutosave";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
+import { SCENE_ROWS, isSheet } from "@/components/theme-builder/sceneFamilies";
 import { useAdmin } from "../AdminContext";
+import { PaletteField, paletteWith } from "./PaletteField";
+import { copyOwnColors, dropOwnColors } from "./ownColors";
 import { useConfirm } from "../Confirm";
 import { useToast } from "../Toast";
 import { Hint, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
@@ -73,11 +79,15 @@ const COLOR_FIELDS: { key: keyof ColorSet; label: string }[] = [
   { key: "accentTo", label: "Accent end" },
 ];
 
+// The scenes with no glow to dull black and white.
+const PLAIN = new Set(SCENES.filter((s) => s.id === "none" || isSheet(s.id)).map((s) => s.id));
+
 const badge = "shrink-0 rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase";
 
 export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit?: string; initialAdd?: string }) {
   const { themes, themePacks, draft: site } = useAdmin();
-  const { entries, commit } = themes;
+  const { entries } = themes;
+  const commit = (change: Parameters<typeof themes.commit>[0], opts?: SaveOptions) => site.storeGallery(() => themes.commit(change, opts), opts);
   const { timeFormat } = useViewerZone();
   const confirm = useConfirm();
   const fontName = useFontName();
@@ -87,9 +97,12 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   const [mode, setMode] = useState<Mode>("dark");
   const [dragKey, setDragKey] = useState<string | null>(null);
 
-  // The theme the site's default look was taken from, if it still names one.
-  const defaultPack = packByRef(themePacks, site.settings.theme.preset);
+  // The theme the site's default look was taken from, if it still is one.
+  const defaultPack = siteThemePack(site.settings.theme, themePacks);
   const isDefault = (pack: ThemePack) => !!defaultPack && packKey(defaultPack) === packKey(pack);
+  // The one light mode has of its own, where it isn't the default's.
+  const lightPack = packByRef(themePacks, site.settings.theme.presetLight);
+  const isLight = (pack: ThemePack) => !!lightPack && !isDefault(pack) && packKey(lightPack) === packKey(pack);
 
   const failed = (e: unknown, what: string) => toast(e instanceof Error ? e.message : what, "error");
 
@@ -99,21 +112,21 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     // ?add= (#735): a new theme's editor opens.
     initialAdd: initialAdd ? {} : undefined,
     draftOf: (target) => {
-      if (target.kind === "new") return newThemeDraft(gallery);
+      if (target.kind === "new") {
+        // What the last one had isn't this one's.
+        dropOwnColors("new");
+        return newThemeDraft(gallery);
+      }
       const r = gallery.find((x) => x.key === target.id);
       return r ? draftOfTheme(r) : null;
     },
     stored: storedTheme,
     validate: validateTheme,
-    save: async (key, d, opts) => {
-      const before = gallery.find((x) => x.key === key);
-      await commit((list) => withTheme(list, key, d), opts);
-      // The site's own copy of its default theme follows the edit.
-      if (before) site.followDefaultTheme(before.pack, { ...d.pack, key: before.pack.key });
-    },
+    save: (key, d, opts) => commit((list) => withTheme(list, key, d), opts),
     add: async (d) => {
       const key = newThemeEntryKey();
       await commit((list) => withNewTheme(list, key, d));
+      copyOwnColors("new", key);
       toast("Theme added");
       return { id: key };
     },
@@ -126,13 +139,16 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   const move = (key: string, to: number) => void commit((list) => withMove(list, key, to)).catch((e) => failed(e, "Couldn't save the order"));
 
   function duplicate(r: ResolvedThemeEntry, pack: ThemePack) {
-    let name = "";
+    let copy = { name: "", key: "" };
     void commit((list) => {
-      const copy = withCopy(list, r.key, pack);
-      name = copy.name;
-      return copy.list;
+      const made = withCopy(list, r.key, pack);
+      copy = made;
+      return made.list;
     }).then(
-      () => toast(`Added “${name}”`),
+      () => {
+        copyOwnColors(r.key, copy.key);
+        toast(`Added “${copy.name}”`);
+      },
       (e) => failed(e, "Couldn't duplicate it")
     );
   }
@@ -155,16 +171,13 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       failed(e, "Couldn't reset it");
       return;
     }
-    if (shipped) {
-      if (openKey === r.key) editor.adopt(draftOfTheme(shipped));
-      site.followDefaultTheme(r.pack, shipped.pack);
-    }
+    dropOwnColors(r.key);
+    if (shipped && openKey === r.key) editor.adopt(draftOfTheme(shipped));
     toast(`Reset “${r.pack.name}”`);
   }
 
   async function remove(r: ResolvedThemeEntry) {
-    const lightPack = packByRef(themePacks, site.settings.theme.presetLight);
-    const named = isDefault(r.pack) ? "the site's default theme" : lightPack && packKey(lightPack) === packKey(r.pack) ? "the site's light mode look" : null;
+    const named = isDefault(r.pack) ? "the site's default theme" : isLight(r.pack) ? "the site's light mode look" : null;
     const ok = await confirm({
       title: `Delete “${r.pack.name}”?`,
       // What the site keeps of it, said where it's the site's: "keeps its
@@ -188,6 +201,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       failed(e, "Couldn't delete it");
       return;
     }
+    dropOwnColors(r.key);
     editor.dropIfOpen(r.key);
     toast(`Deleted “${r.pack.name}”`);
   }
@@ -211,8 +225,9 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     const dark = mode === "dark";
     const cs = pack[mode];
     const field = (patch: Partial<ThemePack>) => set({ ...draft, pack: { ...pack, ...patch } });
+    const palette = paletteWith(pack);
     const siteDefault = !isNew && isDefault(pack);
-    const summaries = themeSummaries(draft, mode, siteDefault, fontName);
+    const summaries = themeSummaries(draft, mode, siteDefault ? "Site default" : !isNew && isLight(pack) ? "Light mode look" : null, fontName);
     const wallpaper = (dark ? pack.wallpaper : pack.wallpaperLight) ?? null;
     // The look being edited's type settings (#824). A theme has its own
     // or leaves them to the site, as it does a font: the dark look says
@@ -327,18 +342,38 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                       field(dark ? { scene } : { sceneLight: scene === pack.scene ? undefined : scene });
                     }}
                   >
-                    {SCENES.map((s) => (
+                    {SCENES.filter((s) => s.id === "none").map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
                       </option>
                     ))}
+                    {SCENE_ROWS.map((row) => (
+                      <optgroup key={row.id} label={row.name}>
+                        {row.scenes.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </SelectField>
                 </div>
+                {/* The builder's palettes (#937): a site theme's colors
+                    could only be picked one by one, or made in your own
+                    look and added from there. */}
+                <PaletteField
+                  key={idBase}
+                  theme={openKey ?? "new"}
+                  colors={pack}
+                  shipped={r?.builtin === undefined ? undefined : THEME_PACKS.find((p) => p.name === r.builtin)}
+                  onPick={(colors) => field(colors)}
+                  note={palette?.intensity !== undefined && !PLAIN.has(packScene(pack, dark)) ? "Black and white read best over a Paper & texture scene, or none." : undefined}
+                />
                 <div role="group" aria-labelledby={`${idBase}-colors`} className="flex flex-col gap-2">
                   <span id={`${idBase}-colors`} className={fieldLabelClasses}>
                     Colors of the {mode} look
                   </span>
-                  <div className="grid grid-cols-2 gap-2 @[520px]:grid-cols-4">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
                     {COLOR_FIELDS.map((f) => (
                       <label key={f.key} className="flex items-center gap-2 text-xs">
                         <input
@@ -488,6 +523,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
             id: "gallery",
             label: "Gallery",
             summary: summaries.gallery,
+            summaryWraps: true,
             content: (
               <>
                 <ToggleRow
@@ -531,7 +567,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       <div data-steps-aside className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {/* How the site uses the gallery, at a glance. */}
         <p className="min-w-0 flex-1 basis-80 text-sm text-ink-70">
-          {siteLookLine(site.settings, defaultPack?.name ?? null, timeFormat).join(" · ")}.{" "}
+          {siteLookLine(site.settings, { name: defaultPack?.name, light: lightPack && !isDefault(lightPack) ? lightPack.name : undefined }, timeFormat).join(" · ")}.{" "}
           <Link href="/admin/look" className="underline underline-offset-2 hover:text-fg">
             Site look
           </Link>
@@ -570,11 +606,11 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                     <ThemeTile tall design={packDesign(pack, false)} scene={packScene(pack, false)} colors={pack.light} mode="light" />
                   </div>
                   {/* On a phone's two columns the name has a line to itself,
-                      over the handle and the menu, and the tags a line
-                      under those: beside them
-                      "Site default" took the name's place (#1268), and at
-                      large text the menu hung out of the card and
-                      "Mariana" was cut (#824). Keyed to the list's width,
+                      over the handle and the menu: beside them, at
+                      large text, the menu hung out of the card and
+                      "Mariana" was cut (#824). The tags have a line under
+                      those at any width, level with the name: beside it,
+                      "Site default" left "Def…" of it (#1268). Keyed to the list's width,
                       which is what makes the cards narrow. */}
                   <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 pl-1">
                     {!editing && (
@@ -604,11 +640,10 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                     >
                       {pack.name}
                     </button>
-                    {(isDefault(r.pack) || hidden) && (
-                      // Under the handle and the menu where the cards are
-                      // narrow: beside them the menu took a line of its own.
-                      <span data-tags className="flex min-w-0 flex-wrap gap-1.5 @max-[27rem]:order-last @max-[27rem]:basis-full">
+                    {(isDefault(r.pack) || isLight(r.pack) || hidden) && (
+                      <span data-tags className={`order-last flex min-w-0 basis-full flex-wrap gap-1.5 ${editing ? "" : "@[27rem]:pl-[2.375rem]"}`}>
                         {isDefault(r.pack) && <span className={badge}>Site default</span>}
+                        {isLight(r.pack) && <span className={badge}>Light mode look</span>}
                         {hidden && <span className={badge}>Hidden</span>}
                       </span>
                     )}

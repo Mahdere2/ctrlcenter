@@ -1055,7 +1055,9 @@ export function Themes() {
           theme, with its dark and light looks side by side. Click a tile
           and its editor opens under that row, with a preview that follows
           every change: <strong>Look</strong> (name, design, scene and
-          colors, for the Dark or the Light look picked in its header),{" "}
+          colors, for the Dark or the Light look picked in its header, with
+          a <em>Palette</em> that colors both at once; the colors the theme
+          had stay the first of them in this browser, to go back to),{" "}
           <strong>Fonts</strong>, <strong>Fine-tune</strong> (the
           design&apos;s sliders, the density and a wallpaper),{" "}
           <strong>Icons</strong> (how it draws them, in both looks) and{" "}
@@ -1064,7 +1066,10 @@ export function Themes() {
           Reset a built-in to its original, duplicate a theme as a starting
           point, add one of your own with <strong>New theme</strong>, and
           drag a tile by its handle, or use its menu, to reorder. The site
-          default follows edits to the theme it was taken from. In your own
+          follows edits to the theme it wears, as its default or as its
+          light mode look. Someone who had put that theme on themselves keeps
+          it as it was until they press it again, unless visitors can choose
+          a theme and nothing more. In your own
           theme builder, a saved theme
           can be added to the gallery from its card. <em>Visitors can
           change</em>, on Admin → Site look&apos;s <em>Theme</em> card,

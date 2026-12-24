@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChipGroup } from "../ChipGroup";
 import { RenameField } from "../InlineRename";
 import { buttonClasses } from "@/lib/buttons";
-import type { ThemePack } from "@/lib/theme";
+import { colorSetsEqual, type ThemePack } from "@/lib/theme";
 import { themeName, type CustomTheme, type Promote } from "@/lib/prefs";
 import type { Mode } from "../prefs/themeApply";
 import { TABS } from "./constants";
@@ -17,6 +17,7 @@ import FontTab from "./FontTab";
 import IconsTab from "./IconsTab";
 import { PreviewCard } from "./PreviewCard";
 import { useLookPrefs } from "../PrefsProvider";
+import { useClearOfFocus } from "../useClearOfFocus";
 
 // A theme's editor, under its tile's row (#639): which theme, whether the
 // look still is it, Dark and Light, the parts of the theme as tabs that wrap
@@ -76,6 +77,12 @@ export function ModeSwitch({ d, label, hint }: { d: ThemeDraft; label: string; h
 // haven't chosen one.
 export const lookName = (d: ThemeDraft, mode: ThemeDraft["editMode"]) => (d.chosenFor(mode) ? "your own look" : "the site's look");
 
+const SaveFailed = () => (
+  <p role="status" className="w-full text-xs text-status-down">
+    Couldn&apos;t save it: your browser is blocking storage (private mode, or full).
+  </p>
+);
+
 export default function ThemeEditor({
   id,
   d,
@@ -106,10 +113,31 @@ export default function ThemeEditor({
   const name = theme?.name ?? pack?.name ?? lookName(d, d.editMode);
   // Whether the look on screen is still the theme as it is.
   const same = theme ? d.savedActive(theme) : pack ? d.packActive(pack, d.editMode) : true;
+  // Over a look that's no theme, a palette is the only change there is to
+  // undo (#937). It's named where it's not the theme's own colors.
+  const changed = own ? d.canUndoPalette(d.editMode) : !same;
+  const mine = theme ?? pack;
+  const palette = changed && !(mine && colorSetsEqual(d.colorsFor(d.editMode), mine[d.editMode])) ? d.paletteOn(d.editMode) : null;
+  const how = palette ? `In ${palette.name} colors` : "Changed";
+  const nameField = useRef<HTMLInputElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  useClearOfFocus(bar, changed);
+
+  // The strip goes once there's nothing changed, and focus with it: to the
+  // tab it was in.
+  const backToTab = () => document.getElementById(`tb-tab-${tab}`)?.focus({ preventScroll: true });
 
   function revert() {
-    if (theme) d.applyNamedTheme(theme.id);
-    else if (pack) d.applyPack(pack, d.editMode);
+    backToTab();
+    // A palette goes on dark and light at once, and comes off both, leaving
+    // each as it was before it. More than that changed, the theme goes back
+    // on.
+    if (!mine || d.onlyPalette(mine, d.editMode)) d.takeOffPalette(d.editMode);
+    else if (theme) d.applyNamedTheme(theme.id);
+    else if (pack) {
+      d.takeOffPalette(d.editMode, true);
+      d.applyPack(pack, d.editMode);
+    }
   }
 
   async function saveAsMine() {
@@ -132,6 +160,13 @@ export default function ThemeEditor({
     const ok = d.saveNamedTheme(n, existing?.id);
     setSaveFailed(!ok);
     if (ok) onSaved(n);
+  }
+
+  function saveOver() {
+    if (!theme) return;
+    const ok = d.saveNamedTheme(theme.name, theme.id);
+    setSaveFailed(!ok);
+    if (ok) backToTab();
   }
 
   async function remove() {
@@ -178,13 +213,20 @@ export default function ThemeEditor({
           ) : (
             <h3 className="truncate text-base font-bold">Editing {name}</h3>
           )}
-          <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-60" role="status">
-            {own ? (d.chosenFor(d.editMode) ? "Not saved as a theme yet" : "As the site has it") : same ? (theme ? "As you saved it" : "As the site has it") : theme ? "Changed, not saved yet" : "Changed"}
-            {!same && (
-              <button type="button" onClick={revert} className="underline underline-offset-2 hover:text-ink-90">
-                Undo the changes
-              </button>
-            )}
+          <p className="text-xs text-ink-60" role="status">
+            {own
+              ? d.chosenFor(d.editMode)
+                ? palette
+                  ? `${how}, not saved as a theme yet`
+                  : "Not saved as a theme yet"
+                : "As the site has it"
+              : same
+                ? theme
+                  ? "As you saved it"
+                  : "As the site has it"
+                : theme
+                  ? `${how}, not saved yet`
+                  : how}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -243,6 +285,42 @@ export default function ThemeEditor({
         </div>
       </div>
 
+      {/* What's changed is on your pages at once, so it's said here, with the
+          way back and the way to keep it (#937): in sight wherever the tab
+          is scrolled to, where Undo was a screen above a palette on a phone
+          and Save two below it. */}
+      {changed && (
+        <div
+          ref={bar}
+          data-changed-bar
+          className="glass-card-solid sticky bottom-[var(--stuck-line,0px)] z-[5] -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-fg/10 px-4 py-2.5 max-md:bottom-[calc(4rem+env(safe-area-inset-bottom)+var(--stuck-line,0px))] sm:-mx-5 sm:px-5"
+        >
+          <p className="min-w-0 flex-1 basis-40 text-xs text-ink-70">
+            {how}, on your pages now. {theme ? "Not saved in the theme." : "Not saved as a theme."}
+          </p>
+          <button type="button" onClick={revert} className={buttonClasses("ghost", "sm")}>
+            Undo the changes
+          </button>
+          {theme ? (
+            <button type="button" onClick={saveOver} className={buttonClasses("primary", "sm")}>
+              Save
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                nameField.current?.scrollIntoView?.({ block: "center" });
+                nameField.current?.focus({ preventScroll: true });
+              }}
+              className={buttonClasses("primary", "sm")}
+            >
+              Name and save
+            </button>
+          )}
+          {theme && saveFailed && <SaveFailed />}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2 border-t border-fg/10 pt-4">
         {pack || own ? (
           <>
@@ -252,6 +330,7 @@ export default function ThemeEditor({
                 : "Save it to keep it: a theme of your own, both modes, to put back on whenever you like."}
             </p>
             <input
+              ref={nameField}
               value={saveName}
               onChange={(e) => setSaveName(e.target.value)}
               onKeyDown={(e) => {
@@ -266,14 +345,6 @@ export default function ThemeEditor({
           </>
         ) : theme ? (
           <>
-            <button
-              type="button"
-              onClick={() => setSaveFailed(!d.saveNamedTheme(theme.name, theme.id))}
-              disabled={same}
-              className={buttonClasses("primary", "sm")}
-            >
-              Save
-            </button>
             <button type="button" onClick={() => void d.copyCode(theme)} className={buttonClasses("ghost", "sm")}>
               Copy as code
             </button>
@@ -296,11 +367,7 @@ export default function ThemeEditor({
             </button>
           </>
         ) : null}
-        {saveFailed && (
-          <p role="status" className="w-full text-xs text-status-down">
-            Couldn&apos;t save it: your browser is blocking storage (private mode, or full).
-          </p>
-        )}
+        {saveFailed && !(theme && changed) && <SaveFailed />}
       </div>
     </section>
   );

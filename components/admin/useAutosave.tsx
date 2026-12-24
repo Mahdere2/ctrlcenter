@@ -35,11 +35,18 @@ export type SaveOptions = { keepalive?: boolean };
 // `saveNow` is the manual option every autosaving page has (#585, #589): it
 // sends an edit still waiting out the pause at once, and tries a save that
 // failed again. `canSaveNow` says whether either is there to do.
+//
+// `rebase` is for a change the caller has just stored another way: it makes it
+// in every save still to go out, which would otherwise undo it (#1336). A save
+// is of the value as last drawn, so one whose pause ended between the change
+// and the page being drawn again sent the value without it, and an integration
+// just added was removed. `queue` runs such a change in line with the saves,
+// so neither lands over the other.
 export function useAutosave<T>(
   value: T,
   save: (value: T, opts?: SaveOptions) => Promise<void>,
   delay = 600
-): { status: SaveState; error: string | null; saveNow: () => void; canSaveNow: boolean } {
+): { status: SaveState; error: string | null; saveNow: () => void; canSaveNow: boolean; rebase: (change: (value: T) => T) => void; queue: <R>(task: () => Promise<R>) => Promise<R> } {
   const [status, setStatus] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   // Only real content changes should trigger a save (and identical re-renders
@@ -62,6 +69,9 @@ export function useAutosave<T>(
   // The edit still waiting out the debounce, if any, so it can be flushed when
   // the component unmounts or the page unloads instead of being dropped (#103).
   const pending = useRef<{ value: T } | null>(null);
+  // Every save still to go out: that one, one in line behind another, and one
+  // that failed.
+  const unsent = useRef(new Set<{ value: T }>());
   // Runs the save that is waiting out the pause, now; and the last save that
   // failed, for Save now to try again.
   const fire = useRef<(() => void) | null>(null);
@@ -76,7 +86,11 @@ export function useAutosave<T>(
     savedKey.current = key;
     let cancelled = false;
     const seq = ++latestSeq.current;
-    pending.current = { value };
+    const held = { value };
+    const saves = unsent.current;
+    saves.add(held);
+    let queued = false;
+    pending.current = held;
     setStatus("saving");
     setError(null);
     const run = () => {
@@ -84,14 +98,18 @@ export function useAutosave<T>(
       pending.current = null;
       fire.current = null;
       failed.current = null;
+      queued = true;
       // `.catch` first so a prior failed save never blocks the next one, then run
       // this save after the previous one has fully settled (preserving order).
       chain.current = chain.current.catch(() => undefined).then(async () => {
         try {
-          await saveRef.current(value);
+          saves.delete(held);
+          await saveRef.current(held.value);
           if (!cancelled && seq === latestSeq.current) setStatus("saved");
         } catch (e) {
           if (!cancelled && seq === latestSeq.current) {
+            queued = false;
+            saves.add(held);
             setStatus("error");
             setError(e instanceof Error ? e.message : "Couldn't save");
             failed.current = () => {
@@ -112,6 +130,7 @@ export function useAutosave<T>(
       // A newer edit takes over: its own save carries this one's changes.
       cancelled = true;
       clearTimeout(t);
+      if (!queued) saves.delete(held);
     };
     // `save`/`value`/`delay` are intentionally read via closure; `key` captures
     // value changes and the save fns are stable (module-level).
@@ -137,15 +156,27 @@ export function useAutosave<T>(
         .catch(() => undefined);
     };
     const onPageHide = () => flush(true);
+    // Before the next page is asked for, where the browser says so (#937): by
+    // the time this one is taken away the next is drawn, without the edit.
+    // Should the page stay after all, the pause ends as usual, with nothing
+    // left to store.
+    window.addEventListener("beforeunload", onPageHide);
     window.addEventListener("pagehide", onPageHide);
     return () => {
+      window.removeEventListener("beforeunload", onPageHide);
       window.removeEventListener("pagehide", onPageHide);
       flush(false);
     };
   }, []);
 
   const saveNow = () => (fire.current ?? failed.current)?.();
-  return { status, error, saveNow, canSaveNow: status === "saving" || status === "error" };
+  const rebase = (change: (value: T) => T) => unsent.current.forEach((held) => (held.value = change(held.value)));
+  const queue = <R,>(task: () => Promise<R>): Promise<R> => {
+    const run = chain.current.catch(() => undefined).then(task);
+    chain.current = run;
+    return run;
+  };
+  return { status, error, saveNow, canSaveNow: status === "saving" || status === "error", rebase, queue };
 }
 
 // A subtle inline indicator for the autosave state.
