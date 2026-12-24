@@ -96,6 +96,7 @@ describe("the look's name following its theme (#1051)", () => {
     expect(stored().names).toEqual({ dark: "Harbour", light: "Harbour" });
     act(() => screen.getByText("delete").click());
     expect(names()).toEqual({});
-    expect(stored()).toEqual(colors);
+    // Its theme is gone, so it's none that happens to look the same (#1197).
+    expect(stored()).toEqual({ ...colors, from: { dark: "gone", light: "gone" } });
   });
 });

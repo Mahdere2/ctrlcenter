@@ -520,8 +520,9 @@ export function YourSettings() {
           visitor starts from, and <em>Add to site themes</em> puts it in the
           gallery for every visitor to pick, asking first and saying what
           it&apos;ll be called there: a site theme&apos;s name has 40
-          characters at most, and no two are the same. Both are copies, so editing your
-          theme later doesn&apos;t change the site.
+          characters at most, and one that&apos;s taken gets a number. Both
+          are copies, so editing your theme later doesn&apos;t change the
+          site.
         </P>
       </Part>
     </>
