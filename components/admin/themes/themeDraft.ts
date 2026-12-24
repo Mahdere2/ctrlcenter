@@ -20,6 +20,7 @@ import {
   type ThemePack,
 } from "@/lib/theme";
 import { FONTS, fontById } from "@/lib/fonts";
+import { iconsSummary } from "@/lib/icon-style";
 import { typographySummary } from "@/lib/typography";
 
 // A theme as its in-place editor holds it (#587): the pack, and whether
@@ -133,7 +134,8 @@ export function themeSummaries(d: ThemeDraft, mode: Mode, isDefault: boolean) {
   const wallpaper = dark ? d.pack.wallpaper : d.pack.wallpaperLight;
   const tune = [d.pack.tune ? "Adjusted" : null, d.pack.density ? nameOf(DENSITIES, d.pack.density) : null, wallpaper ? "Wallpaper" : null].filter(Boolean).join(" · ") || "As the design ships";
   const gallery = [isDefault ? "Site default" : null, d.hidden ? "Hidden from visitors" : "Shown to visitors"].filter(Boolean).join(" · ");
-  return { look, fonts, tune, gallery };
+  const icons = d.pack.icons ? iconsSummary(d.pack.icons).join(" · ") || "Standard icons" : "The site's own";
+  return { look, fonts, tune, icons, gallery };
 }
 
 // One line on the site's default look, for the strip above the gallery.

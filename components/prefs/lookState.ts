@@ -17,6 +17,7 @@ import {
   type StatusChoice,
   type TuneChoice,
   type TypographyChoice,
+  type IconsChoice,
   type WallpaperChoice,
 } from "@/lib/prefs";
 import type { Density, DesignId, ModeColors, SceneId } from "@/lib/theme";
@@ -43,6 +44,7 @@ export type LookState = {
   headings: ModePair<HeadingChoice | null>;
   densities: ModePair<Density | null>;
   typographies: ModePair<TypographyChoice | null>;
+  icons: ModePair<IconsChoice | null>;
   statuses: ModePair<StatusChoice | null>;
   wallpapers: ModePair<WallpaperChoice | null>;
   activeLook: ModeColors | null;
@@ -70,6 +72,7 @@ export function initialLookState(mode: Theme): LookState {
     headings: NO_CHOICE,
     densities: NO_CHOICE,
     typographies: NO_CHOICE,
+    icons: NO_CHOICE,
     statuses: NO_CHOICE,
     wallpapers: NO_CHOICE,
     activeLook: null,

@@ -5,7 +5,9 @@ import { buttonClasses } from "@/lib/buttons";
 import { greetingFor, hourIn } from "@/lib/datetime";
 import { useViewerZone } from "../PrefsProvider";
 import { HEADING_FACE } from "@/lib/fonts";
+import type { IconStyle } from "@/lib/icon-style";
 import type { Mode } from "../prefs/themeApply";
+import { SampleIcon } from "./IconFields";
 import { TEXT_SIZES, type TextSize } from "@/lib/typography";
 
 // A miniature of the dashboard for the mode being edited (#328): the greeting
@@ -19,8 +21,10 @@ import { TEXT_SIZES, type TextSize } from "@/lib/typography";
 // the tabs where there's room for it (ThemeEditor), and left out on a phone.
 // The one thing the page may not show is the theme's text size, when the
 // reader has their own (#824): given it (`textSize`), the card is drawn at
-// the theme's, so it still shows what the theme sets.
-export function PreviewCard({ mode, textSize }: { mode: Mode; textSize?: TextSize }) {
+// the theme's, so it still shows what the theme sets. The app's icon is in
+// the page's style, or in the one it's given with the id of its filters
+// (#832), for a theme that isn't the page's.
+export function PreviewCard({ mode, textSize, icons, tones }: { mode: Mode; textSize?: TextSize; icons?: IconStyle | null; tones?: string }) {
   const greeting = useGreeting();
   const factor = textSize && TEXT_SIZES.find((x) => x.id === textSize)?.factor;
   return (
@@ -49,17 +53,7 @@ export function PreviewCard({ mode, textSize }: { mode: Mode; textSize?: TextSiz
           <span className="absolute inline-flex h-full w-full rounded-full bg-status-up/60" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-status-up" />
         </span>
-        <span
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fg/5 ring-1 ring-fg/10"
-          aria-hidden
-        >
-          <span
-            className="h-4 w-4 rounded-sm"
-            style={{
-              backgroundImage: "linear-gradient(135deg, var(--accent-from), var(--accent-to))",
-            }}
-          />
-        </span>
+        <SampleIcon name="play" icons={icons} tones={tones} className="[--glyph:1.25rem] [--tile-radius:0.5rem] [--tile:calc(var(--spacing)*8)]" />
         <span className="min-w-0 flex-1">
           {/* On two lines where one doesn't hold it: a theme's large
               text cut it to "Media Ser…" (#824). */}

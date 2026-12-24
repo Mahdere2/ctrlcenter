@@ -1,6 +1,6 @@
 "use client";
 
-import Icon from "./Icon";
+import IconTile from "./IconTile";
 import { StatusDot } from "./StatusProvider";
 import { useFavorites, useMyDashboard } from "./PrefsProvider";
 import { useCustomize } from "./Customize";
@@ -24,7 +24,7 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
     <div
       // A compact tile on a phone, two across (#642): the icon, the name,
       // what it's for and the status dot.
-      className={`glass-card group relative flex [--app-icon:2.75rem] on-phone:[--app-icon:2rem] items-center gap-4 px-5 py-4 on-phone:min-h-14 on-phone:gap-2.5 on-phone:px-3 on-phone:py-2 ${
+      className={`glass-card group relative flex [--app-icon:calc(var(--tile)*var(--icon-scale,1))] [--tile:2.75rem] on-phone:[--tile:2rem] items-center gap-4 px-5 py-4 on-phone:min-h-14 on-phone:gap-2.5 on-phone:px-3 on-phone:py-2 ${
         top ? "outline-2 outline-offset-2 outline-[color:var(--scene-from)]" : ""
       } ${hidden ? "border-dashed" : ""}`}
       data-hidden={hidden || undefined}
@@ -48,9 +48,7 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
       )}
       {/* While customizing, the pin takes the status dot's corner (#642). */}
       {!customizing && <StatusDot id={app.id} />}
-      <div className={`flex size-(--app-icon) shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10 on-phone:rounded-lg ${hidden ? "opacity-40" : ""}`}>
-        <Icon icon={app.icon} name={app.name} size={26} />
-      </div>
+      <IconTile icon={app.icon} name={app.name} className={`[--glyph:26px] [--tile-radius:0.75rem] on-phone:[--tile-radius:0.5rem] ${hidden ? "opacity-40" : ""}`} />
       <div className={`app-name min-w-0 flex-1 ${hidden ? "opacity-50" : ""}`}>
         {/* Two lines before ellipsizing: the column ladder keeps tiles wide
             enough for most names, and wrapping absorbs the rest, so a name

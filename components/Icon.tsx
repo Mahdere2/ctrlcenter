@@ -14,6 +14,9 @@ type IconProps = {
   name: string;
   size?: number;
   className?: string;
+  /** A preview's own filter, in place of the one the page's theme draws its
+      icons with (#832). */
+  filter?: string;
   /** Told when the icon couldn't be loaded and its letter shows instead. */
   onMissing?: () => void;
 };
@@ -22,7 +25,7 @@ type IconProps = {
 // it across every Icon so they don't each refetch.
 let sharedMetadata: IconMetadata | null = null;
 
-export default function Icon({ icon, name, size = 28, className = "", onMissing }: IconProps) {
+export default function Icon({ icon, name, size = 28, className = "", filter, onMissing }: IconProps) {
   const { surfaceIsLight } = useLookPrefs();
   const [metadata, setMetadata] = useState<IconMetadata | null>(sharedMetadata);
   // Track the URLs that failed rather than a boolean, so when the icon changes
@@ -78,8 +81,8 @@ export default function Icon({ icon, name, size = 28, className = "", onMissing 
   if (!url) {
     return (
       <div
-        className={`flex items-center justify-center rounded-lg bg-fg/10 text-ink-70 ${className}`}
-        style={{ width: size, height: size, fontSize: size * 0.5 }}
+        className={`app-letter flex items-center justify-center rounded-lg bg-fg/10 text-ink-70 ${className}`}
+        style={{ "--letter": `${size}px`, filter } as React.CSSProperties}
         aria-hidden
       >
         {name.charAt(0).toUpperCase() || "?"}
@@ -95,7 +98,8 @@ export default function Icon({ icon, name, size = 28, className = "", onMissing 
       alt=""
       width={size}
       height={size}
-      className={`object-contain ${className}`}
+      className={`app-icon object-contain ${className}`}
+      style={filter ? { filter } : undefined}
       onError={() => fail(url)}
     />
   );

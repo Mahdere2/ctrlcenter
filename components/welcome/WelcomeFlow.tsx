@@ -329,7 +329,7 @@ function Pins({ apps }: { apps: WelcomeApp[] }) {
                     : "border-fg/10 bg-fg/[0.03] text-ink-80 hover:bg-fg/[0.06]"
                 }`}
               >
-                <Icon icon={app.icon} name={app.name} size={28} />
+                <Icon icon={app.icon} name={app.name} size={28} className="icon-toned" />
                 {/* Broken between words only, and a word too long for its
                     line ends in an ellipsis: on a phone's two columns a name
                     broken mid-word read as two (#709). */}

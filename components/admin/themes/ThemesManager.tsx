@@ -37,6 +37,7 @@ import { Hint, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../u
 import InPlaceEditor from "../editor/InPlaceEditor";
 import { FontField } from "../FontField";
 import { fontById, type FontId } from "@/lib/fonts";
+import { ThemeIcons } from "./ThemeIcons";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
@@ -168,7 +169,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       // colors" left out the design, the scene, the fonts and how the
       // type is set, all of which stay until another theme is chosen.
       message: named
-        ? `It's ${named}. The site keeps the look it took from it, its fonts, text settings and density too, until you choose another, but no longer names it. Visitors who applied it keep their copy.`
+        ? `It's ${named}. The site keeps the look it took from it, its fonts, text settings, density and icons too, until you choose another, but no longer names it. Visitors who applied it keep their copy.`
         : "Visitors who applied it keep their copy.",
       confirmLabel: "Delete",
       danger: true,
@@ -470,6 +471,12 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                 </div>
               </>
             ),
+          },
+          {
+            id: "icons",
+            label: "Icons",
+            summary: summaries.icons,
+            content: <ThemeIcons key={idBase} pack={pack} mode={mode} onChange={(icons) => field({ icons })} />,
           },
           {
             id: "gallery",

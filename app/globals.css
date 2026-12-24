@@ -987,6 +987,205 @@
   --ink-floor: 0.5;
 }
 
+/* Icon styles (#832): an icon and what's behind it (components/IconTile.tsx).
+   Where it's used says how large the tile and the icon in it are as the app
+   draws them (--tile, --glyph, --tile-radius); the theme says the rest, on
+   <html> (lib/theme-paint.ts) or on a preview (iconScope): the size as a
+   factor (--icon-scale), 1 where there's a shape behind every icon
+   (--icon-shaped) or nothing at all (--icon-bare), and the shape's corners
+   and mask. All of it is worked out on the tile, so a preview inside a page
+   whose theme has a style of its own keeps to its own. */
+:root {
+  /* A square with superellipse corners, as a phone's app icons have. */
+  --squircle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 0C88 0 100 12 100 50S88 100 50 100 0 88 0 50 12 0 50 0Z'/%3E%3C/svg%3E");
+}
+.icon-tile {
+  --tile-size: min(var(--tile) * var(--icon-scale, 1), var(--tile-max, 100vw));
+  /* In a shape, small enough that a square icon keeps its corners inside a
+     circle; with nothing behind it, most of the tile's room. */
+  --glyph-size: calc(
+    var(--glyph) * var(--icon-scale, 1) * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0)) +
+      min(var(--glyph) * var(--icon-scale, 1), var(--tile-size) * 0.62) * var(--icon-shaped, 0) + var(--tile-size) *
+      0.82 * var(--icon-bare, 0)
+  );
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--tile-size);
+  height: var(--tile-size);
+}
+/* The tile as the app draws it, and a theme's shape, in the accent of the
+   page or of the card it's on: one shows, or neither. */
+.icon-tile::before,
+.icon-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.icon-tile::before {
+  border-radius: var(--tile-radius, 0.5rem);
+  background: color-mix(in srgb, var(--fg) var(--tile-fill, 5%), transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) var(--tile-line, 10%), transparent);
+  opacity: calc(1 - var(--icon-shaped, 0) - var(--icon-bare, 0));
+}
+.icon-tile::after {
+  border-radius: var(--icon-radius, 0);
+  background: color-mix(in srgb, var(--accent-from) 22%, transparent); /* ICON_TINT in lib/theme-paint.ts */
+  -webkit-mask: var(--icon-mask, none) center / 100% 100% no-repeat;
+  mask: var(--icon-mask, none) center / 100% 100% no-repeat;
+  opacity: var(--icon-shaped, 0);
+}
+/* Where the app draws no tile, as beside a bookmark: the icon alone, or in
+   the shape, which hangs over the line it's on so the row stays its height. */
+.icon-tile-bare {
+  --glyph-size: calc(
+    var(--glyph) * var(--icon-scale, 1) * (1 - var(--icon-shaped, 0)) +
+      min(var(--glyph) * var(--icon-scale, 1), var(--tile-size) * 0.62) * var(--icon-shaped, 0)
+  );
+  --tile-size: calc(
+    var(--glyph) * var(--icon-scale, 1) * (1 - var(--icon-shaped, 0)) + var(--tile) * var(--icon-scale, 1) *
+      var(--icon-shaped, 0)
+  );
+  margin-block: calc((var(--glyph) * var(--icon-scale, 1) - var(--tile-size)) / 2);
+}
+.icon-tile-bare::before,
+.icon-tile-plated::before {
+  display: none;
+}
+/* An integration's page has its icon on a card's surface in place of a tile
+   (.icon-tile-plated), which goes as the tile does. */
+.icon-plate {
+  opacity: calc(1 - var(--icon-shaped, 0) - var(--icon-bare, 0));
+}
+.app-letter {
+  width: var(--letter);
+  height: var(--letter);
+  font-size: calc(var(--letter) * 0.5);
+}
+.icon-tile > :is(.app-icon, .app-letter) {
+  width: var(--glyph-size);
+  height: var(--glyph-size);
+}
+/* One taller than it's wide (Portainer's) stands as tall as it comes, but
+   fits the square in a shape, or alone, or where that's asked for
+   (--glyph-max). */
+.icon-tile > .app-icon {
+  height: auto;
+  max-height: calc(
+    var(--glyph-max, 100rem) * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0)) + var(--glyph-size) *
+      (var(--icon-shaped, 0) + var(--icon-bare, 0))
+  );
+}
+/* The line drawing of a search result that isn't an app, sized with them. */
+.icon-tile > .icon-glyph {
+  width: calc(1rem * var(--icon-scale, 1));
+  height: calc(1rem * var(--icon-scale, 1));
+}
+/* An app with no icon has its first letter, on a gray square of its own: in
+   a shape, or with nothing behind the icons, the letter alone, larger. */
+.icon-tile > .app-letter {
+  font-size: calc(var(--glyph-size) * (0.5 + 0.25 * (var(--icon-shaped, 0) + var(--icon-bare, 0))));
+  background: color-mix(in srgb, var(--fg) calc(10% * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0))), transparent);
+}
+
+/* The icons' two tones (components/IconTones.tsx): one color, and the same
+   color nearer the page. An icon's light parts take the stronger on a dark
+   page, and its dark parts on a light one, so both read on either. The
+   theme's are measured against its cards (lib/theme-paint.ts iconTones). A
+   card's own accent is a color that reads on one already, and its quieter
+   tone keeps enough of it for 3:1, more of it in a shape, whose tint takes
+   some away. On a light page that leaves the two alike in a shape, so the
+   stronger has some of the text's color there (lib/icon-style.test.ts). */
+.icon-tones {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.icon-tones .tone-mono {
+  --tone: var(--fg);
+}
+.icon-tones .tone-violet {
+  --tone: var(--group-violet);
+}
+.icon-tones .tone-sky {
+  --tone: var(--group-sky);
+}
+.icon-tones .tone-emerald {
+  --tone: var(--group-emerald);
+}
+.icon-tones .tone-amber {
+  --tone: var(--group-amber);
+}
+.icon-tones .tone-rose {
+  --tone: var(--group-rose);
+}
+.icon-tones filter {
+  --tone-strong: var(--tone);
+  --tone-soft: color-mix(in srgb, var(--tone) calc(62% + 16% * var(--icon-shaped, 0)), var(--background));
+}
+.theme-light .icon-tones filter:not(.tone-theme) {
+  --tone-strong: color-mix(in srgb, var(--tone) calc(100% - 25% * var(--icon-shaped, 0)), var(--fg));
+  --tone-soft: color-mix(in srgb, var(--tone) calc(78% + 14% * var(--icon-shaped, 0)), var(--background));
+}
+.icon-tones .tone-theme {
+  --tone: var(--icon-tone, var(--fg));
+  --tone-soft: var(--icon-tone-soft, var(--fg));
+}
+.icon-tones .tone-light,
+.theme-light .icon-tones-dark .tone-light,
+.theme-light .icon-tones:not(.icon-tones-dark) .tone-dark {
+  flood-color: var(--tone-strong);
+}
+.icon-tones .tone-dark,
+.theme-light .icon-tones-dark .tone-dark,
+.theme-light .icon-tones:not(.icon-tones-dark) .tone-light {
+  flood-color: var(--tone-soft);
+}
+/* What takes them: the icons in a tile, and a few small ones that have none
+   (.icon-toned). An icon in a card with an accent of its own takes that. */
+[data-icon-color] :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
+  filter: url("#icon-theme");
+}
+[data-icon-color="accent"] .look-accent-violet :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
+  filter: url("#icon-violet");
+}
+[data-icon-color="accent"] .look-accent-sky :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
+  filter: url("#icon-sky");
+}
+[data-icon-color="accent"] .look-accent-emerald :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
+  filter: url("#icon-emerald");
+}
+[data-icon-color="accent"] .look-accent-amber :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
+  filter: url("#icon-amber");
+}
+[data-icon-color="accent"] .look-accent-rose :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
+  filter: url("#icon-rose");
+}
+/* A letter in a tone has the whole of it: in the quieter ink it's drawn in
+   otherwise, it was lost in a pale one. */
+[data-icon-color] .icon-tile > .app-letter {
+  color: var(--fg);
+}
+/* One that's down on a kiosk is gray, whatever the rest are. */
+[data-icon-color] .icon-tile > .grayscale {
+  filter: url("#icon-mono");
+}
+
+/* In a contrast theme of the system's the page's colors are the system's, and
+   a filter's aren't: a pale tone would be on a white page. */
+@media (forced-colors: active) {
+  :is(.app-icon, .app-letter, .icon-toned) {
+    filter: none !important;
+  }
+  .icon-tile > .grayscale {
+    filter: grayscale(1) !important;
+  }
+}
+
 /* Weather emoji: white glyphs (☁️, 🌫️, ❄️) vanish on the pale light surface, so
    give them a soft slate outline in light mode only (#270). */
 .theme-light .wx-icon {
@@ -2368,7 +2567,7 @@ html[data-kiosk] .skip-link:focus {
   --amb-fav: clamp(6rem, 29vw, 9rem);
   --amb-fav-least: 6rem;
   --amb-fav-gap: min(2.2vmin, 1.6vw);
-  --amb-fav-icon: clamp(3.5rem, 9vmin, 5.5rem);
+  --amb-fav-icon: calc(clamp(3.5rem, 9vmin, 5.5rem) * var(--icon-scale, 1));
   --amb-fav-name: clamp(0.95rem, 2.1vmin, 1.3rem);
   --amb-fav-row: calc(0.5rem + var(--amb-fav-icon) + 0.8vmin + 2.5 * var(--amb-fav-name));
   --amb-hold: clamp(3rem, 7vmin, 4.5rem);

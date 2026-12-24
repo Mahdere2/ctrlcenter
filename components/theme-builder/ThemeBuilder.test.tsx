@@ -61,7 +61,7 @@ describe("ThemeBuilder (#639)", () => {
     expect(mariana.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     within(editor).getByText("As the site has it");
     // Every part of the theme is a tab, and Dark and Light sit in its header.
-    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Colors", "Design", "Tune", "Scene", "Font"]);
+    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Colors", "Design", "Tune", "Scene", "Font", "Icons"]);
     // Named on screen, beside a mode's own Light and Dark (#730).
     within(editor).getByRole("group", { name: /^Editing: which look/ });
     within(editor).getByText("Editing");
@@ -280,7 +280,7 @@ describe("ThemeBuilder: your own look (#760)", () => {
     window.localStorage.setItem("ctrlcenter:typography", JSON.stringify({ dark: { textSize: "large", numberFont: "jetbrains" }, light: null }));
     await user.click(screen.getByRole("button", { name: "Use the site's theme" }));
     const ask = await screen.findByRole("alertdialog");
-    expect(ask.textContent).toContain("colors, design, scene and fonts");
+    expect(ask.textContent).toContain("colors, design, scene, fonts and icons");
     expect(ask.textContent).toContain("the look's density, text size, headings and number font");
     await user.click(within(ask).getByRole("button", { name: "Use the site's theme" }));
     expect(window.localStorage.getItem("ctrlcenter:typography")).toBeNull();

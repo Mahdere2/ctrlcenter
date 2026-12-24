@@ -684,6 +684,7 @@ describe("readStored (the no-flash path)", () => {
       scene: "aurora",
       font: "jakarta",
       headingFont: null,
+      icons: null,
       density: "comfortable",
       typography: null,
       status: null,

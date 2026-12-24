@@ -10,6 +10,7 @@ import {
   integrationSchema,
 } from "@/lib/schema";
 import { DEFAULT_DENSITY, packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
+import { iconsEqual, type IconStyle } from "@/lib/icon-style";
 import { typographyEqual, type Typography } from "@/lib/typography";
 import { OWN_TYPE_KEYS, editedOwnType, lightPackType, packType, recordOwnType, siteOwnType, siteOwnTypeFrom, type OwnType } from "@/lib/theme-schedule";
 import { newThemeId } from "@/lib/prefs";
@@ -462,7 +463,9 @@ export function useSettingsDraft(
     const same = (k: string, a: unknown, b: unknown) =>
       k === "typography" || k === "typographyLight"
         ? (k === "typography" || (a === undefined) === (b === undefined)) && typographyEqual(a as Typography | undefined, b as Typography | undefined)
-        : JSON.stringify(a) === JSON.stringify(b);
+        : k === "icons"
+          ? iconsEqual(a as IconStyle | undefined, b as IconStyle | undefined)
+          : JSON.stringify(a) === JSON.stringify(b);
     setSettings((s) => {
       if (s.theme.preset !== packKey(prev) && s.theme.preset !== prev.name) return s;
       const light = named(s.theme)[1];

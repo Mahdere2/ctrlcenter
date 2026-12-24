@@ -52,6 +52,8 @@ export type PaintDefaults = {
   headingFontLight?: string;
   density?: string;
   densityLight?: string;
+  // How icons are drawn (#832), in both modes.
+  icons?: PaintIcons;
   // Type settings (#824), per mode: light falls back to dark's.
   typography?: PaintTypography;
   typographyLight?: PaintTypography;
@@ -67,6 +69,7 @@ export type PaintDefaults = {
     typographyLight?: PaintTypography;
     density?: string;
     densityLight?: string;
+    icons?: PaintIcons;
   };
   // Semantic colors (#331), per mode: { up, down, warning, info } hex.
   status?: PaintSemantic;
@@ -106,8 +109,9 @@ export type PaintPack = {
   headingFontLight?: string;
   typography?: PaintTypography;
   typographyLight?: PaintTypography;
-  // Its density, for both modes (#1297).
+  // Its density (#1297) and its icons (#832), for both modes.
   density?: string;
+  icons?: PaintIcons;
   status?: PaintSemantic;
   statusLight?: PaintSemantic;
   wallpaper?: PaintWallpaper;
@@ -126,6 +130,10 @@ export type PaintTypography = {
   headingCase?: string;
   numberFont?: string;
 };
+
+// How icons are drawn (lib/icon-style.ts IconStyle): their color, the shape
+// behind them and their size. A part left out is as the app draws them.
+export type PaintIcons = { color?: string; shape?: string; size?: string };
 
 export type PaintSemantic = Record<string, string>;
 
@@ -166,6 +174,8 @@ export type PaintInput = {
   density?: string | null;
   // The type settings (#824; null = all standard).
   typography?: PaintTypography | null;
+  // The icon styles (#832; null = as the app draws them).
+  icons?: PaintIcons | null;
   // The theme's semantic colors (null = the stylesheet's defaults).
   status?: PaintSemantic | null;
   // The wallpaper behind the scene (null = none).
@@ -178,9 +188,9 @@ export type Paint = {
   dark: boolean;
   vars: Record<string, string | null>;
   // Attributes on <html> (null = remove), for the stylesheet: data-motion,
-  // and the type settings that are a rule to turn on, not a value alone
-  // (data-numbers, data-heading-spacing, data-label-case, data-text-size,
-  // #824).
+  // and the type and icon settings that are a rule to turn on, not a value
+  // alone (data-numbers, data-heading-spacing, data-label-case,
+  // data-text-size, #824; data-icon-color, #832).
   attrs: Record<string, string | null>;
   design?: string;
   scene?: string;
@@ -213,6 +223,13 @@ export function makeThemePaint() {
   // How much larger a label in small capitals is set, so they stand about
   // as tall as the capitals they replace.
   const SMALL_CAPS_SIZE = 1.4;
+  // The icon styles (#832), by id (lib/icon-style.ts): the corners of a shape
+  // behind an icon, and the size as a factor. A squircle is a mask, over
+  // corners rounded far enough to stay outside it where there's none.
+  const ICON_RADIUS: Record<string, string> = { circle: "50%", rounded: "20%", squircle: "42%" };
+  const ICON_SIZE: Record<string, number> = { small: 0.8, large: 1.25 };
+  // How much of the accent a shape is filled with (.icon-tile::after).
+  const ICON_TINT = 0.22;
   // A font's id, as it goes into a var() name.
   const FONT_ID = /^[a-z0-9]+$/;
   // The semantic color keys, each painted as --status-<key>.
@@ -363,6 +380,40 @@ export function makeThemePaint() {
     return rounded < floor ? floor : rounded > 1 ? 1 : rounded;
   }
 
+  // The two tones an icon is drawn in (#832), strong and soft. A theme's
+  // accent can be any color, so they're measured: on the card or the shape
+  // it's in, the strong one reads at 5.5:1, stepping toward the ink where the
+  // accent doesn't by itself, and the soft one, a step toward the page, still
+  // at 3:1, WCAG's for a graphic (7:1 and 4.5:1 for the high-contrast
+  // palettes).
+  function iconTones(color: string, input: PaintInput, shaped: boolean): [string, string] {
+    const bg = input.background || (input.dark ? "#06070d" : "#eceef3");
+    const ink = input.foreground || (input.dark ? "#f4f4f6" : "#181b24");
+    const card = blend(bg, ink, CARD_FILL);
+    const surface = shaped ? blend(card, input.accentFrom, ICON_TINT) : card;
+    // How far from one color toward another keeps a contrast: the least that
+    // reaches it, or the most that still has it.
+    const search = (from: string, to: string, ok: (c: string) => boolean, most: number, least: boolean) => {
+      let lo = 0;
+      let hi = most;
+      for (let i = 0; i < 16; i++) {
+        const mid = (lo + hi) / 2;
+        if (ok(blend(from, to, mid)) === least) hi = mid;
+        else lo = mid;
+      }
+      return blend(from, to, least ? hi : lo);
+    };
+    const quiet = contrast(bg, ink) > 20.9 ? 4.5 : 3;
+    let strong = ink;
+    if (color === "accent") {
+      const rgb = input.dark ? hexToRgb(input.accentFrom) : null;
+      const deep = rgb || (deepenForLight(input.accentFrom).split(", ").map(Number) as [number, number, number]);
+      const base = blend("#000000", "#" + deep.map((v) => (v < 16 ? "0" : "") + v.toString(16)).join(""), 1);
+      strong = search(base, ink, (c) => contrast(surface, c) >= quiet + 2.5, 1, true);
+    }
+    return [strong, search(strong, bg, (c) => contrast(surface, c) >= quiet, 0.55, false)];
+  }
+
   // Everything to paint for a resolved state.
   function computePaint(input: PaintInput): Paint {
     const vars: Record<string, string | null> = {};
@@ -422,6 +473,22 @@ export function makeThemePaint() {
     const numbers = ty && typeof ty.numberFont === "string" && FONT_ID.test(ty.numberFont) ? ty.numberFont : null;
     vars["--font-numbers"] = numbers ? "var(--font-" + numbers + ")" : null;
     attrs["data-numbers"] = numbers;
+    // The icon styles (#832): the color is a filter the stylesheet turns on;
+    // the shape and the size are values it works a tile out from
+    // (.icon-tile).
+    const ic = input.icons;
+    attrs["data-icon-color"] = ic && (ic.color === "mono" || ic.color === "accent") ? ic.color : null;
+    const radius = ic && typeof ic.shape === "string" && Object.prototype.hasOwnProperty.call(ICON_RADIUS, ic.shape) ? ICON_RADIUS[ic.shape] : null;
+    const bare = !!ic && ic.shape === "none";
+    vars["--icon-shaped"] = radius !== null ? "1" : null;
+    vars["--icon-bare"] = bare ? "1" : null;
+    vars["--icon-radius"] = radius;
+    vars["--icon-mask"] = ic && ic.shape === "squircle" ? "var(--squircle)" : null;
+    const tones = attrs["data-icon-color"] ? iconTones(attrs["data-icon-color"], input, radius !== null) : null;
+    vars["--icon-tone"] = tones && tones[0];
+    vars["--icon-tone-soft"] = tones && tones[1];
+    const drawn = ic ? own(ICON_SIZE, ic.size) : null;
+    vars["--icon-scale"] = drawn !== null ? String(drawn) : null;
     for (let i = 0; i < SEMANTIC.length; i++) {
       const k = SEMANTIC[i];
       const v = input.status ? input.status[k] : undefined;
@@ -553,7 +620,7 @@ export function makeThemePaint() {
     // wallpaper. What a pack doesn't carry of the type is the site's own
     // (#1289: not what its default theme brought): its fonts (#373) and
     // type settings (#824), each with light's own where the pack has one
-    // (#1265), and its density (#1297).
+    // (#1265), its density (#1297) and its icons (#832).
     // The choice is the pack's key, or its name for one saved before keys
     // were stored.
     if (policy === "packs" && dt.packs) {
@@ -586,6 +653,7 @@ export function makeThemePaint() {
           typography:
             (dark ? pack.typography : pack.typographyLight || pack.typography) ||
             (dark ? own.typography : own.typographyLight || own.typography),
+          icons: pack.icons || own.icons,
           status: dark ? pack.status : pack.statusLight || pack.status,
           wallpaper: dark ? pack.wallpaper : pack.wallpaperLight || pack.wallpaper,
         };
@@ -808,6 +876,12 @@ export function makeThemePaint() {
       if (!typography) typography = typeOf(dark ? rest.typography : rest.typographyLight || rest.typography);
     }
 
+    // The icon styles (#832), the same way: the stored ones for the mode, or
+    // the site's, which are for both.
+    const storedIcons = get("ctrlcenter:icons");
+    const iconsRaw = isObj(storedIcons) ? (dark ? storedIcons.dark : storedIcons.light) : null;
+    const icons = iconsRaw === "none" ? null : ((isObj(iconsRaw) ? iconsRaw : rest.icons || null) as PaintIcons | null);
+
     return {
       dark: dark,
       background: cs ? cs.background : null,
@@ -824,6 +898,7 @@ export function makeThemePaint() {
       headingFont: headingFont,
       density: pick("ctrlcenter:density", ids.density, rest.density || "comfortable", rest.densityLight),
       typography: typography,
+      icons: icons,
       status: status,
       wallpaper: wallpaper,
     };
@@ -834,6 +909,7 @@ export function makeThemePaint() {
     luminance: luminance,
     relativeLuminance: relativeLuminance,
     contrast: contrast,
+    blend: blend,
     accentInk: accentInk,
     deepenForLight: deepenForLight,
     inkLift: inkLift,
@@ -884,6 +960,29 @@ export function typeScope(typography: PaintTypography | null | undefined): {
     if (v) attrs[name] = v;
   }
   return { style, attrs };
+}
+
+// How a theme draws its icons (#832), for an element rather than the page: a
+// preview's icon tile. The resolver's own tokens, with each one it would
+// leave off <html> set back, so the page's own style doesn't reach inside.
+// The color is a filter, which the preview brings with it (IconTones), in the
+// two tones computePaint works out from the preview's own colors.
+export function iconScope(icons: PaintIcons | null | undefined): Record<string, string> {
+  const { vars } = themePaint.computePaint({
+    dark: true,
+    background: null,
+    foreground: null,
+    accentFrom: "#000000",
+    accentTo: "#000000",
+    icons: icons ?? null,
+  });
+  return {
+    "--icon-shaped": vars["--icon-shaped"] ?? "0",
+    "--icon-bare": vars["--icon-bare"] ?? "0",
+    "--icon-radius": vars["--icon-radius"] ?? "initial",
+    "--icon-mask": vars["--icon-mask"] ?? "none",
+    "--icon-scale": vars["--icon-scale"] ?? "1",
+  };
 }
 
 // The no-flash script for app/layout.tsx: the factory's own source, called in

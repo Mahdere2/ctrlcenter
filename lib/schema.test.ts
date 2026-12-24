@@ -298,6 +298,12 @@ describe("configSchema defaults", () => {
     expect(theme.typographyLight).toBeUndefined();
     // What the admin's pages send is checked, not forgiven.
     expect(settingsInputSchema.safeParse({ theme: { ...theme, typography: { textSize: "enormous" } } }).success).toBe(false);
+    // Icon styles (#832): a part it doesn't know is left out of a file, and refused from a form.
+    const drawn = configSchema.parse({ settings: { theme: { icons: { color: "mono", shape: "star", size: "large" } } } }).settings.theme;
+    expect(drawn.icons).toEqual({ color: "mono", size: "large" });
+    expect(configSchema.parse({ settings: { theme: { icons: "mono" } } }).settings.theme.icons).toBeUndefined();
+    expect(settingsInputSchema.safeParse({ theme: { ...drawn, icons: { shape: "star" } } }).success).toBe(false);
+    expect(settingsInputSchema.safeParse({ theme: { ...drawn, icons: { shape: "squircle" } } }).success).toBe(true);
     expect(settingsInputSchema.safeParse({ theme: { ...theme, typography: { textSize: "small" }, typographyLight: {} } }).success).toBe(true);
   });
 

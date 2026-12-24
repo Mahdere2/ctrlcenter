@@ -43,6 +43,8 @@ import {
   wearDensity,
   loadTypography,
   saveTypography,
+  loadIcons,
+  saveIcons,
   loadStatusColors,
   saveStatusColors,
   loadWallpaper,
@@ -58,6 +60,7 @@ import {
   type SceneFxChoice,
   type StatusChoice,
   type TypographyChoice,
+  type IconsChoice,
   type CustomTheme,
   type AccentColors,
   type AccentOverrides,
@@ -80,6 +83,7 @@ import type {
   Wallpaper,
 } from "@/lib/theme";
 import type { FontId } from "@/lib/fonts";
+import { sanitizeIcons, withIcons, type IconStyle } from "@/lib/icon-style";
 import { sanitizeTypography, type TextSize, type Typography } from "@/lib/typography";
 import { wornType, type OwnType } from "@/lib/theme-schedule";
 import {
@@ -141,6 +145,8 @@ export type DefaultTheme = {
   // The site default's type settings, per mode (#824).
   typography?: Typography;
   typographyLight?: Typography;
+  // How the site default draws icons (#832), in both modes.
+  icons?: IconStyle;
   // The site's own fonts and type settings (#1289), where the ones above
   // are its default theme's: what a theme with none of its own is worn in.
   own?: OwnType;
@@ -178,6 +184,7 @@ export type LookValue = {
   ownHeadingFontFor: (mode: Mode) => FontId | null;
   ownTypographyFor: (mode: Mode) => Typography | null;
   ownDensityFor: (mode: Mode) => Density;
+  ownIconsFor: (mode: Mode) => IconStyle | null;
   // The effective fine-tune for a mode (visitor's, else the admin default),
   // or null when the design is untouched (#326).
   tuneFor: (mode: Mode) => Tune | null;
@@ -197,6 +204,11 @@ export type LookValue = {
   // chosen, as the fonts above.
   typographyFor: (mode: Mode) => Typography | null;
   defaultTypographyFor: (mode: Mode) => Typography | null;
+  // How icons are drawn in a mode (#832), or null for as the app draws
+  // them, and whether that's the site's look's: not chosen here, nor left to
+  // the site by a theme that was.
+  iconsFor: (mode: Mode) => IconStyle | null;
+  iconsFromSite: (mode: Mode) => boolean;
   // The effective semantic colors for a mode, or null for the stylesheet's
   // defaults (#331).
   statusFor: (mode: Mode) => SemanticColors | null;
@@ -254,6 +266,8 @@ export type LookValue = {
   // A mode's type settings: the ones that aren't standard, "none" (all
   // standard, even over an admin default's), or null (not chosen).
   setTypography: (typography: TypographyChoice | null, mode: Mode) => void;
+  // One part of how a mode's icons are drawn, which the other's then are too (#832).
+  setIconPart: (patch: IconStyle, mode: Mode) => void;
   setStatusColors: (status: StatusChoice | null, mode: Mode) => void;
   // A wallpaper for a mode: an image, "none" (no wallpaper, even over an
   // admin default), or null (not chosen).
@@ -329,6 +343,7 @@ function ownOf(dt: DefaultTheme): DefaultTheme {
     typographyLight: own.typographyLight,
     density: own.density,
     densityLight: own.densityLight,
+    icons: own.icons,
   };
 }
 // The site default a mode's font, heading font, type settings and density
@@ -341,13 +356,18 @@ function ownOf(dt: DefaultTheme): DefaultTheme {
 // for themes picked before this too. The scene effects aren't asked after:
 // a palette that turned the scene down clears them as it goes.
 // themePaint.readStored goes by the same.
-function restOf(s: Pick<LookState, "designs" | "scenes" | "tunes" | "statuses" | "wallpapers">, dt: DefaultTheme, dark: boolean): DefaultTheme {
-  const whole = [s.designs, s.scenes, s.tunes, s.statuses, s.wallpapers].every((pair) => forMode<unknown>(pair, dark) !== null);
-  return whole ? ownOf(dt) : dt;
+type ThemeParts = Pick<LookState, "designs" | "scenes" | "tunes" | "statuses" | "wallpapers">;
+const wearsWhole = (s: ThemeParts, dark: boolean) => [s.designs, s.scenes, s.tunes, s.statuses, s.wallpapers].every((pair) => forMode<unknown>(pair, dark) !== null);
+function restOf(s: ThemeParts, dt: DefaultTheme, dark: boolean): DefaultTheme {
+  return wearsWhole(s, dark) ? ownOf(dt) : dt;
 }
 // Null when the mode's are all standard: light's own, else dark's.
 function defTypography(dt: DefaultTheme, dark: boolean): Typography | null {
   return sanitizeTypography(dark ? dt.typography : dt.typographyLight ?? dt.typography);
+}
+// Null when they're as the app draws them.
+function defIcons(dt: DefaultTheme): IconStyle | null {
+  return sanitizeIcons(dt.icons);
 }
 function defStatus(dt: DefaultTheme, dark: boolean): SemanticColors | null {
   return (dark ? dt.status : dt.statusLight ?? dt.status) ?? null;
@@ -415,6 +435,11 @@ function typographyOf(pair: ModePair<TypographyChoice | null>, dt: DefaultTheme,
   const v = forMode(pair, dark);
   if (v === "none") return null;
   return v ?? defTypography(dt, dark);
+}
+function iconsOf(pair: ModePair<IconsChoice | null>, dt: DefaultTheme, dark: boolean): IconStyle | null {
+  const v = forMode(pair, dark);
+  if (v === "none") return null;
+  return v ?? defIcons(dt);
 }
 function wallpaperOf(pair: ModePair<WallpaperChoice | null>, dt: DefaultTheme, dark: boolean): Wallpaper | null {
   const v = forMode(pair, dark);
@@ -495,6 +520,7 @@ export function useLook(
     headings,
     densities,
     typographies,
+    icons,
     statuses,
     wallpapers,
     activeLook,
@@ -563,6 +589,10 @@ export function useLook(
     (dark: boolean): Typography | null => typographyOf(typographies, rest(dark), dark),
     [typographies, rest]
   );
+  const resolveIcons = useCallback(
+    (dark: boolean): IconStyle | null => iconsOf(icons, rest(dark), dark),
+    [icons, rest]
+  );
   const resolveStatus = useCallback(
     (dark: boolean): SemanticColors | null => statusOf(statuses, site, dark),
     [statuses, site]
@@ -598,6 +628,7 @@ export function useLook(
       textSize: s.textSize,
       density: forMode(s.densities, dark) ?? defDensity(restOf(s, dt, dark), dark),
       typography: typographyOf(s.typographies, restOf(s, dt, dark), dark),
+      icons: iconsOf(s.icons, restOf(s, dt, dark), dark),
       status: statusOf(s.statuses, dt, dark),
       wallpaper: wallpaperOf(s.wallpapers, dt, dark),
     });
@@ -834,6 +865,35 @@ export function useLook(
     [forgetName, update, onScreen, paintLook]
   );
 
+  // Set one mode's icons, like setTypography ("none" = as the app draws
+  // them).
+  const setIcons = useCallback(
+    (next: IconsChoice | null, mode: Mode) => {
+      forgetName(mode);
+      const { icons } = update((s) => ({ icons: { ...s.icons, [mode]: next } }));
+      saveIcons(icons);
+      if (onScreen(mode)) paintLook();
+    },
+    [forgetName, update, onScreen, paintLook]
+  );
+
+  // Change one part of how icons are drawn, in the mode being edited, and
+  // give the other mode the same (#832): they're one set for light and dark,
+  // and two site themes can have made them differ. Once that leaves them as
+  // the app draws them it's "none", which holds over a site default's; where
+  // the site's are too, it's no choice at all.
+  const setIconPart = useCallback(
+    (patch: IconStyle, edited: Mode) => {
+      const s = latest();
+      const dt = siteOf(s);
+      const next = withIcons(iconsOf(s.icons, restOf(s, dt, edited === "dark"), edited === "dark"), patch);
+      batch(() => {
+        for (const mode of ["dark", "light"] as const) setIcons(next ?? (defIcons(restOf(s, dt, mode === "dark")) ? "none" : null), mode);
+      });
+    },
+    [latest, siteOf, batch, setIcons]
+  );
+
   // Set one mode's semantic colors, like setTune ("none" = the standard
   // colors).
   const setStatusColors = useCallback(
@@ -920,6 +980,8 @@ export function useLook(
         setFont(worn.font, mode);
         setHeadingFont(worn.headingFont, mode);
         setTypography(worn.typography, mode);
+        // Its icons too (#832): `{}` is a theme's choice of the app's own.
+        setIcons(pack.icons ? (sanitizeIcons(pack.icons) ?? "none") : null, mode);
         wearPackDensity(pack.density ?? null, mode);
         setStatusColors(status, mode);
         setWallpaper(wallpaper, mode);
@@ -941,6 +1003,7 @@ export function useLook(
       setFont,
       setHeadingFont,
       setTypography,
+      setIcons,
       wearPackDensity,
       setStatusColors,
       setWallpaper,
@@ -1047,6 +1110,7 @@ export function useLook(
     resolveHeading,
     resolveDensity,
     resolveTypography,
+    resolveIcons,
     resolveStatus,
     resolveWallpaper,
   });
@@ -1073,6 +1137,7 @@ export function useLook(
       headings: NO_CHOICE,
       densities: NO_CHOICE,
       typographies: NO_CHOICE,
+      icons: NO_CHOICE,
       statuses: NO_CHOICE,
       wallpapers: NO_CHOICE,
     });
@@ -1086,6 +1151,7 @@ export function useLook(
     saveHeadingFont(null);
     saveDensity(null);
     saveTypography(null);
+    saveIcons(null);
     saveStatusColors(null);
     saveWallpaper(null);
     savePackChoice(null);
@@ -1213,6 +1279,9 @@ export function useLook(
     const storedTypographies: ModePair<TypographyChoice | null> = gated
       ? fromPacks((p, dark) => wornType(p, dark).typography)
       : loadTypography();
+    const storedIcons: ModePair<IconsChoice | null> = gated
+      ? fromPacks((p) => (p.icons ? (sanitizeIcons(p.icons) ?? "none") : null))
+      : loadIcons();
     const storedStatuses: ModePair<StatusChoice | null> = gated
       ? fromPacks((p, dark) => (dark ? p.status : p.statusLight ?? p.status) ?? "none")
       : loadStatusColors();
@@ -1232,6 +1301,7 @@ export function useLook(
       headings: storedHeadings,
       densities: storedDensities,
       typographies: storedTypographies,
+      icons: storedIcons,
       statuses: storedStatuses,
       wallpapers: storedWallpapers,
       activeLook: active,
@@ -1319,12 +1389,15 @@ export function useLook(
       ownHeadingFontFor: (mode: Mode) => defHeading(ownOf(site), mode === "dark"),
       ownTypographyFor: (mode: Mode) => defTypography(ownOf(site), mode === "dark"),
       ownDensityFor: (mode: Mode) => defDensity(ownOf(site), mode === "dark"),
+      ownIconsFor: () => defIcons(ownOf(site)),
       tuneFor: (mode: Mode) => resolveTune(mode === "dark"),
       sceneFxFor: (mode: Mode) => resolveSceneFx(mode === "dark"),
       headingFontFor: (mode: Mode) => resolveHeading(mode === "dark"),
       densityFor: (mode: Mode) => resolveDensity(mode === "dark"),
       typographyFor: (mode: Mode) => resolveTypography(mode === "dark"),
       defaultTypographyFor: (mode: Mode) => defTypography(rest(mode === "dark"), mode === "dark"),
+      iconsFor: (mode: Mode) => resolveIcons(mode === "dark"),
+      iconsFromSite: (mode: Mode) => icons[mode] === null && !wearsWhole({ designs, scenes, tunes, statuses, wallpapers }, mode === "dark"),
       statusFor: (mode: Mode) => resolveStatus(mode === "dark"),
       wallpaperFor: (mode: Mode) => resolveWallpaper(mode === "dark"),
       visitorTheming: policy,
@@ -1347,7 +1420,7 @@ export function useLook(
         return (
           (colors !== null && !colorSetsEqual(colors, seedColorSet(dark))) ||
           overrideFor(accentOverride, dark) !== null ||
-          [designs, scenes, fonts, tunes, sceneFxs, headings, densities, typographies, statuses, wallpapers].some((pair) => pair[mode] !== null)
+          [designs, scenes, fonts, tunes, sceneFxs, headings, densities, typographies, icons, statuses, wallpapers].some((pair) => pair[mode] !== null)
         );
       },
       surfaceIsLight,
@@ -1372,6 +1445,7 @@ export function useLook(
       setHeadingFont,
       setDensity,
       setTypography,
+      setIconPart,
       setStatusColors,
       setWallpaper,
       applyPack,
@@ -1406,6 +1480,7 @@ export function useLook(
     resolveHeading,
     resolveDensity,
     resolveTypography,
+    resolveIcons,
     resolveStatus,
     resolveWallpaper,
     policy,
@@ -1418,6 +1493,7 @@ export function useLook(
     headings,
     densities,
     typographies,
+    icons,
     statuses,
     wallpapers,
     seedColorSet,
@@ -1437,6 +1513,7 @@ export function useLook(
     setHeadingFont,
     setDensity,
     setTypography,
+    setIconPart,
     setStatusColors,
     setWallpaper,
     applyPack,

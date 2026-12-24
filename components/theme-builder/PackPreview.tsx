@@ -1,17 +1,18 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useId, type CSSProperties } from "react";
 import { DENSITIES, packDesign, packFont, packHeadingFont, packScene, packTypography, type ThemePack } from "@/lib/theme";
 import { fontVar } from "@/lib/fonts";
 import { themePaint, typeScope } from "@/lib/theme-paint";
 import { useLookPrefs } from "../PrefsProvider";
 import type { Mode } from "../prefs/themeApply";
+import IconTones from "../IconTones";
 import { deepenForLight } from "../scenes/color";
 import { PreviewCard } from "./PreviewCard";
 import { scenePreview } from "./scenePreview";
 
 // A pack rendered as the builder's preview card (#334), in its own design,
-// scene, colors, tune, fonts, type settings (#824), density (#1297) and
+// scene, colors, tune, fonts, type settings (#824), density (#1297), icons (#832) and
 // status colors for one mode, light mode's own fonts and type where it has them (#1265),
 // without touching the page: the resolver computes the same variables it paints on <html>,
 // and they're set on a wrapper instead, with the design and mode classes the
@@ -20,11 +21,15 @@ import { scenePreview } from "./scenePreview";
 // that becomes the site's own, clearing its heading font, as the first run's
 // pick does.
 export function PackPreview({ pack, mode, fresh = false }: { pack: ThemePack; mode: Mode; fresh?: boolean }) {
-  const { ownFontFor, ownHeadingFontFor, ownTypographyFor, ownDensityFor } = useLookPrefs();
+  const { ownFontFor, ownHeadingFontFor, ownTypographyFor, ownDensityFor, ownIconsFor } = useLookPrefs();
+  const tones = useId().replace(/[^\w-]/g, "");
   const dark = mode === "dark";
   const cs = dark ? pack.dark : pack.light;
+  // How it draws icons (#832): the site's own where it has none.
+  const icons = pack.icons ?? ownIconsFor(mode);
   const paint = themePaint.computePaint({
     dark,
+    icons,
     background: cs.background,
     foreground: cs.foreground,
     accentFrom: cs.accentFrom,
@@ -68,7 +73,8 @@ export function PackPreview({ pack, mode, fresh = false }: { pack: ThemePack; mo
       data-testid="pack-preview"
       {...type.attrs}
     >
-      <PreviewCard mode={mode} />
+      <IconTones id={tones} mode={mode} />
+      <PreviewCard mode={mode} icons={icons} tones={tones} />
     </div>
   );
 }

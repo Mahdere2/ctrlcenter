@@ -14,6 +14,8 @@ import {
   saveDensity,
   wearDensity,
   saveTypography,
+  saveIcons,
+  themeIcons,
   saveStatusColors,
   saveWallpaper,
   newThemeId,
@@ -24,6 +26,7 @@ import {
   type SceneFxChoice,
   type StatusChoice,
   type TypographyChoice,
+  type IconsChoice,
   type CustomTheme,
   type AccentOverrides,
   type ModePair,
@@ -40,6 +43,7 @@ import type {
   Wallpaper,
 } from "@/lib/theme";
 import type { FontId } from "@/lib/fonts";
+import { iconsEqual, type IconStyle } from "@/lib/icon-style";
 import type { Typography } from "@/lib/typography";
 import { overrideFor, resolveAccent, type Accent, type Mode } from "./themeApply";
 import type { UpdateLook } from "./lookState";
@@ -69,6 +73,8 @@ function themeKey(t: CustomTheme): string {
     t.densityLight ?? null,
     typographyKey(t.typography),
     typographyKey(t.typographyLight),
+    iconsKey(t.icons),
+    iconsKey(t.iconsLight),
     t.status ?? null,
     t.statusLight ?? null,
     t.wallpaper ?? null,
@@ -79,6 +85,10 @@ function themeKey(t: CustomTheme): string {
 // A mode's type settings, part by part in one order (see themeKey).
 function typographyKey(t: Typography | undefined) {
   return t ? [t.textSize ?? null, t.headingWeight ?? null, t.headingSpacing ?? null, t.headingCase ?? null, t.numberFont ?? null] : null;
+}
+
+function iconsKey(s: IconStyle | undefined) {
+  return s ? [s.color ?? null, s.shape ?? null, s.size ?? null] : null;
 }
 
 // The visitor's saved (named) themes: the list itself and its CRUD — save the
@@ -102,6 +112,7 @@ export function useSavedThemes({
   resolveHeading,
   resolveDensity,
   resolveTypography,
+  resolveIcons,
   resolveStatus,
   resolveWallpaper,
 }: {
@@ -125,6 +136,7 @@ export function useSavedThemes({
   resolveHeading: (dark: boolean) => FontId | null;
   resolveDensity: (dark: boolean) => Density;
   resolveTypography: (dark: boolean) => Typography | null;
+  resolveIcons: (dark: boolean) => IconStyle | null;
   resolveStatus: (dark: boolean) => SemanticColors | null;
   resolveWallpaper: (dark: boolean) => Wallpaper | null;
 }) {
@@ -197,6 +209,11 @@ export function useSavedThemes({
       const typographyLight = resolveTypography(false);
       if (typography) entry.typography = typography;
       if (typographyLight) entry.typographyLight = typographyLight;
+      // How icons are drawn (#832): one set, unless the modes wear two.
+      const icons = resolveIcons(true);
+      const iconsLight = resolveIcons(false);
+      if (icons) entry.icons = icons;
+      if (!iconsEqual(icons, iconsLight)) entry.iconsLight = iconsLight ?? {};
       // Semantic colors (#331), when a mode has its own.
       const status = resolveStatus(true);
       const statusLight = resolveStatus(false);
@@ -222,6 +239,7 @@ export function useSavedThemes({
       resolveHeading,
       resolveDensity,
       resolveTypography,
+      resolveIcons,
       resolveStatus,
       resolveWallpaper,
     ]
@@ -278,6 +296,10 @@ export function useSavedThemes({
         dark: t.typography ?? "none",
         light: t.typographyLight ?? "none",
       };
+      const icons: ModePair<IconsChoice | null> = {
+        dark: themeIcons(t, true) ?? "none",
+        light: themeIcons(t, false) ?? "none",
+      };
       const statuses: ModePair<StatusChoice | null> = {
         dark: t.status ?? "none",
         light: t.statusLight ?? "none",
@@ -286,7 +308,7 @@ export function useSavedThemes({
         dark: t.wallpaper ?? "none",
         light: t.wallpaperLight ?? "none",
       };
-      update({ designs, scenes, fonts, tunes, sceneFxs, headings, densities, typographies, statuses, wallpapers });
+      update({ designs, scenes, fonts, tunes, sceneFxs, headings, densities, typographies, icons, statuses, wallpapers });
       saveDesign(designs);
       saveScene(scenes);
       saveFont(fonts);
@@ -295,6 +317,7 @@ export function useSavedThemes({
       saveHeadingFont(headings);
       saveDensity(densities, worn.before);
       saveTypography(typographies);
+      saveIcons(icons);
       saveStatusColors(statuses);
       saveWallpaper(wallpapers);
       // With its name, for a device it isn't kept on (#1051).

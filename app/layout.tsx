@@ -29,6 +29,7 @@ import { viewAsPath } from "@/lib/what-they-see";
 import type { ScheduleProps } from "@/components/prefs/useScheduledTheme";
 import { FONT_IDS } from "@/lib/fonts";
 import { PrefsProvider } from "@/components/PrefsProvider";
+import IconTones from "@/components/IconTones";
 import SceneLayer from "@/components/scenes/SceneLayer";
 import AnnouncementBanner from "@/components/AnnouncementBanner";
 import { fontVariables } from "./fonts";
@@ -195,6 +196,7 @@ export default async function RootLayout({
       <body className="relative min-h-full overflow-x-hidden antialiased">
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: prefsScript }} />
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <IconTones />
         {/* First Tab stop on every page (#274); every page's <main> carries
             id="main-content", and tabIndex -1 so the focus moves there
             (#947). Visible only while focused. On a kiosk it's tucked into

@@ -307,6 +307,37 @@ describe("the site's own fonts and type settings (#1289)", () => {
     expect(withOwnType({ ...base, preset: "Airy", density: "spacious" as const }, gallery).own).toEqual({ font: base.font });
   });
 
+  it("have the site's icons with them, one set for both modes (#832)", () => {
+    const mono: ThemePack = { ...plain, name: "Mono", icons: { color: "mono" } };
+    const stock: ThemePack = { ...plain, name: "Stock", icons: {} };
+    const gallery = [...packs, mono, stock];
+    const own = { ...base, preset: "Plain", icons: { size: "large" as const } };
+    expect(packType(own, mono).icons).toEqual({ color: "mono" });
+    expect(packType(own, plain).icons).toEqual({ size: "large" });
+    expect(packType(own, stock).icons).toEqual({});
+    // A separate light theme's icons aren't light mode's: the site has one set.
+    expect("icons" in lightPackType(own, mono, own)).toBe(false);
+    const phase = themeWithPack(withOwnType(own, gallery), mono);
+    expect(phase).toMatchObject({ icons: { color: "mono" }, own: { icons: { size: "large" } } });
+    expect(themeWithPack(phase, plain).icons).toEqual({ size: "large" });
+    // With no record, the ones its default theme carries are the theme's.
+    expect(siteOwnType({ ...base, preset: "Mono", icons: { color: "mono" as const } }, gallery).icons).toBeUndefined();
+    expect(siteOwnType({ ...base, preset: "Mono", icons: { color: "accent" as const } }, gallery).icons).toEqual({ color: "accent" });
+    // Recorded while the site wears others, those as the app draws them too,
+    // which isn't a record from before there were any.
+    const wearing = { ...base, preset: "Mono", icons: { color: "mono" as const } };
+    expect(recordOwnType(wearing, { font: "jakarta" }, mono, undefined).ownType).toEqual({ font: "jakarta", density: "comfortable", icons: {} });
+    expect(siteOwnType(recordOwnType(wearing, { font: "jakarta" }, mono, undefined), gallery).icons).toBeUndefined();
+    const older = { ...base, preset: "Worn", font: "lora" as const, icons: { size: "small" as const }, ownType: { font: "outfit" as const } };
+    expect(siteOwnType(older, gallery).icons).toEqual({ size: "small" });
+    // Nothing about icons is written where there are none on either side.
+    expect("icons" in recordOwnType(site, { font: "jakarta" }, worn, undefined).ownType!).toBe(false);
+    // An edit takes the one part to the site's own.
+    const wears = { font: "jakarta" as const, icons: { color: "mono" as const, shape: "circle" as const } };
+    expect(editedOwnType({ font: "jakarta", icons: { size: "large" } }, wears, { ...wears, icons: { color: "mono", shape: "squircle" } }).icons).toEqual({ shape: "squircle", size: "large" });
+    expect(editedOwnType({ font: "jakarta", icons: { size: "large" } }, wears, wears).icons).toEqual({ size: "large" });
+  });
+
   it("ride along with the site theme only where they aren't the ones it has", () => {
     expect(withOwnType(site, packs).own).toEqual(siteOwnType(site, packs));
     expect("own" in withOwnType({ ...base, preset: "Plain" }, packs)).toBe(false);

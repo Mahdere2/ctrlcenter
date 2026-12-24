@@ -6,7 +6,7 @@ import { configSchema, integrationSchema, type AppItem, type Integration } from 
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
-  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable" }),
+  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable", ownIconsFor: () => null }),
 }));
 // The logo decodes its image after mount, which jsdom can't.
 vi.mock("@/components/Icon", () => ({ default: () => null }));
@@ -226,12 +226,14 @@ describe("a settings page's cards (#670)", () => {
     expect(main.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Theme",
       "Fonts",
+      "Icons",
       "Wallpaper",
       "Day and night",
       "Site bar",
     ]);
     within(main.getByRole("region", { name: "Theme" })).getByRole("combobox", { name: "Default theme" });
     within(main.getByRole("region", { name: "Fonts" })).getByRole("button", { name: "Heading font Same as the body font" });
+    within(main.getByRole("region", { name: "Icons" })).getByRole("group", { name: "Icon color" });
     within(main.getByRole("region", { name: "Wallpaper" })).getByText("Uploaded wallpapers");
     within(main.getByRole("region", { name: "Site bar" })).getByRole("group", { name: "Search field" });
   });

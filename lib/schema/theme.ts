@@ -13,6 +13,7 @@ import {
 } from "../theme";
 import { FONT_IDS, DEFAULT_FONT } from "../fonts";
 import { HEADING_CASE_IDS, HEADING_SPACING_IDS, HEADING_WEIGHT_IDS, TEXT_SIZE_IDS } from "../typography";
+import { ICON_COLOR_IDS, ICON_SHAPE_IDS, ICON_SIZE_IDS } from "../icon-style";
 import { THEME_PACKS } from "../theme";
 import { hexColor } from "./shared";
 
@@ -55,6 +56,15 @@ export const typographySchema = z.object({
   numberFont: z.enum(FONT_IDS).optional().catch(undefined),
 });
 
+// Icon styles (#832): the icons' color, the shape behind them and their size,
+// one set for light and dark. A part left out, or one this copy doesn't know,
+// is as the app draws them.
+export const iconStyleSchema = z.object({
+  color: z.enum(ICON_COLOR_IDS).optional().catch(undefined),
+  shape: z.enum(ICON_SHAPE_IDS).optional().catch(undefined),
+  size: z.enum(ICON_SIZE_IDS).optional().catch(undefined),
+});
+
 // The site's own fonts and type settings (#1289), kept by the app beside
 // the ones the site wears while those are a theme's or a look's: what a
 // theme without its own is worn in, and what comes back when the theme
@@ -69,6 +79,7 @@ export const ownTypeSchema = z.object({
   typographyLight: typographySchema.optional().catch(undefined),
   density: z.enum(DENSITY_IDS).optional().catch(undefined),
   densityLight: z.enum(DENSITY_IDS).optional().catch(undefined),
+  icons: iconStyleSchema.optional().catch(undefined),
 });
 
 // The site-wide default theme. Visitors can override every part of this in
@@ -134,7 +145,9 @@ export const themeSchema = z.object({
   // none of its own, and `{}` there is light set standard while dark isn't.
   typography: typographySchema.optional().catch(undefined),
   typographyLight: typographySchema.optional().catch(undefined),
-  // The site's own fonts, type settings and density (#1297), while the ones
+  // How icons are drawn (#832), in both modes.
+  icons: iconStyleSchema.optional().catch(undefined),
+  // The site's own fonts, type settings, density (#1297) and icons, while the ones
   // above are a theme's (#1289). One that can't be read is dropped, and they're worked
   // out as they were before it was kept.
   ownType: ownTypeSchema.optional().catch(undefined),
@@ -181,6 +194,8 @@ const packFieldsShape = {
   typographyLight: typographySchema.optional().catch(undefined),
   // And a density (#1297), for both modes.
   density: z.enum(DENSITY_IDS).optional().catch(undefined),
+  // And how it draws icons (#832), for both too.
+  icons: iconStyleSchema.optional().catch(undefined),
   status: semanticSchema.optional().catch(undefined),
   statusLight: semanticSchema.optional().catch(undefined),
   wallpaper: wallpaperSchema.optional().catch(undefined),
@@ -250,6 +265,12 @@ const typographyInputSchema = z.object({
   numberFont: z.enum(FONT_IDS).optional(),
 });
 
+const iconStyleInputSchema = z.object({
+  color: z.enum(ICON_COLOR_IDS).optional(),
+  shape: z.enum(ICON_SHAPE_IDS).optional(),
+  size: z.enum(ICON_SIZE_IDS).optional(),
+});
+
 // The admin sends the whole theme object (not a partial), so updateSettings
 // replaces it wholesale — that's how clearing the optional custom colors works
 // (omit them and they're gone). Required fields keep a saved theme well-formed.
@@ -283,6 +304,7 @@ export const themeInputSchema = z.object({
   densityLight: z.enum(DENSITY_IDS).optional(),
   typography: typographyInputSchema.optional(),
   typographyLight: typographyInputSchema.optional(),
+  icons: iconStyleInputSchema.optional(),
   ownType: z
     .object({
       font: z.enum(FONT_IDS),
@@ -293,6 +315,7 @@ export const themeInputSchema = z.object({
       typographyLight: typographyInputSchema.optional(),
       density: z.enum(DENSITY_IDS).optional(),
       densityLight: z.enum(DENSITY_IDS).optional(),
+      icons: iconStyleInputSchema.optional(),
     })
     .optional(),
   status: semanticSchema.optional(),

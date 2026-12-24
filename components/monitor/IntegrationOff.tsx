@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Icon from "@/components/Icon";
+import IconTile from "@/components/IconTile";
 import { buttonClasses } from "@/lib/buttons";
 import { INTEGRATIONS_PATH } from "@/lib/admin-nav";
 import { SERVICE_META, type ServiceId } from "@/lib/services/ids";
@@ -67,8 +67,9 @@ function IntegrationHead({ label, service }: { label: string; service: ServiceId
         </span>
       </nav>
       <div className="flex min-w-0 items-center gap-4">
-        <span className="glass-card flex h-14 w-14 shrink-0 items-center justify-center [--surface-lift:0px]">
-          <Icon icon={meta.icon} name={meta.label} size={30} />
+        <span className="relative flex shrink-0">
+          <span aria-hidden className="glass-card icon-plate absolute! inset-0 [--surface-lift:0px]" />
+          <IconTile icon={meta.icon} name={meta.label} className="icon-tile-plated [--glyph:30px] [--tile:calc(var(--spacing)*14)]" />
         </span>
         <div className="min-w-0">
           <h1 className="truncate text-3xl font-bold tracking-tight">{label}</h1>

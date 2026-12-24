@@ -3,12 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useSiteNavigate } from "./navigate";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import Icon from "@/components/Icon";
+import IconTile from "@/components/IconTile";
 import { fetchWithReauth } from "@/components/admin/reauth";
 import { siteSearch, type SearchGroup, type SearchIndex, type SearchResult } from "@/lib/site-search";
 import type { PaletteAction } from "@/lib/palette";
 import { Glyph } from "./glyphs";
-import { CURRENT, GROUP, ITEM, ITEM_ICON } from "./styles";
+import { CURRENT, GROUP, ITEM } from "./styles";
+
+// A result's icon, or the mark of what kind of thing it is, in the same tile
+// (#832), so the names line up whatever the theme makes of its icons.
+const TILE = "[--glyph:20px] [--tile-fill:6%] [--tile-line:0%] [--tile-radius:0.5rem] [--tile:1.875rem]";
 
 // A destructive action asking to be pressed again, named with the
 // integration it goes through: "Stop sonarr?" didn't say on which of two
@@ -244,11 +248,12 @@ export function ResultsList({
                   onMouseEnter={() => setActive(results.indexOf(r))}
                   className={`${ITEM} cursor-pointer ${on ? CURRENT : ""}`}
                 >
-                  <span className={ITEM_ICON} aria-hidden>
-                    {r.kind === "app" || r.kind === "bookmark" || (r.kind === "setting" && r.icon) ? (
-                      <Icon icon={r.icon ?? ""} name={r.label} size={20} />
-                    ) : (
+                  {r.kind === "app" || r.kind === "bookmark" || (r.kind === "setting" && r.icon) ? (
+                    <IconTile icon={r.icon ?? ""} name={r.label} className={TILE} />
+                  ) : (
+                    <span className={`icon-tile text-ink-80 ${TILE}`} aria-hidden>
                       <Glyph
+                        className="icon-glyph"
                         name={
                           r.kind === "board"
                             ? "board"
@@ -263,8 +268,8 @@ export function ResultsList({
                                   : "link"
                         }
                       />
-                    )}
-                  </span>
+                    </span>
+                  )}
                   {r.why ? (
                     // Why it was found, when its name doesn't say (#875).
                     <span className="min-w-0 py-1.5">

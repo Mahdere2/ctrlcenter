@@ -14,6 +14,7 @@ import DesignTab from "./DesignTab";
 import TuneTab from "./TuneTab";
 import SceneTab from "./SceneTab";
 import FontTab from "./FontTab";
+import IconsTab from "./IconsTab";
 import { PreviewCard } from "./PreviewCard";
 import { useLookPrefs } from "../PrefsProvider";
 
@@ -231,6 +232,7 @@ export default function ThemeEditor({
           {tab === "tune" && <TuneTab d={d} />}
           {tab === "scene" && <SceneTab d={d} canUpload={!!promote} />}
           {tab === "font" && <FontTab d={d} />}
+          {tab === "icons" && <IconsTab d={d} />}
         </div>
         {/* The look as it stands, beside the controls where there's room;
             on a phone the page itself is the preview. */}
