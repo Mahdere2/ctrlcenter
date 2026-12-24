@@ -117,7 +117,7 @@ here.
 - **A design, scene or font misspelled in `config.yaml` is said** (#1286): the site still shows the default in its place, and Overview and the log now name what is wrong and the names that work, in your default theme and the gallery's. Saving keeps them in the file. Thanks, @kekubhai.
 - **A theme's dark picture stays dark on a light page** (#834): in the theme gallery and the theme editor's preview, Atelier's had a light card behind pale words, and a few others had a light page's shading.
 - **Themes with the same look are told apart**: only the one you put on is marked as in use, and *Edit* opens it, where a site copy of your own theme opened instead. A theme added to the site's shows there at once (#1197).
-- **The theme builder says what it did**: what an import left out, that a code or file is damaged, that a name can't be blank. It asks before replacing an unsaved look in either mode, *Escape* closes the editor, and the keyboard keeps its place (#1197).
+- **The theme builder says what it did**: what an import left out, that a code or file is damaged, that a name can't be blank. It asks before replacing a look of your own in either mode, *Escape* closes the editor, and the keyboard keeps its place (#1197).
 
 ## [3.8.0] - 2026-12-20
 

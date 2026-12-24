@@ -106,14 +106,15 @@ export default function ThemeBuilder({
   const tileOf = (key: string) => [...(root.current?.querySelectorAll<HTMLElement>("[data-theme-tile]") ?? [])].find((el) => el.dataset.themeTile === key);
   const toTile = (key: string) => tileOf(key)?.querySelector<HTMLElement>("button");
   // Closed from inside: focus goes to the tile it was under, or where that's
-  // gone too, to one of yours or the button that brings one in; your own
-  // look's is under Edit (#1197).
+  // gone too, to the last of yours, which has what's said in sight below it on
+  // a phone, or the button that brings one in; your own look's is under Edit
+  // (#1197).
   const leave = () => {
     const at = open;
     close();
     focusWhereLost(() =>
       at && at.kind !== "own"
-        ? (toTile(tileKey(at)) ?? root.current?.querySelector<HTMLElement>('[data-theme-tile^="saved:"] button') ?? root.current?.querySelector<HTMLElement>("[data-paste]"))
+        ? (toTile(tileKey(at)) ?? [...(root.current?.querySelectorAll<HTMLElement>('[data-theme-tile^="saved:"] [data-rove-item]') ?? [])].at(-1) ?? root.current?.querySelector<HTMLElement>("[data-paste]"))
         : root.current?.querySelector<HTMLElement>("[data-edit]")
     );
   };
@@ -133,7 +134,9 @@ export default function ThemeBuilder({
         ? open.kind === "saved" && open.id === o.id
         : open.kind === "own");
 
-  const line = `Dark: ${wornName(d, "dark")} · Light: ${wornName(d, "light")}.`;
+  const names = `Dark: ${wornName(d, "dark")} · Light: ${wornName(d, "light")}`;
+  // A name 3.8.0 cut ends the sentence with its own "…".
+  const line = names.endsWith("…") ? names : `${names}.`;
   // What Edit is for: the theme whose editor is open, else the tile the
   // look being edited is wearing, else, a look of your own that no tile
   // holds, that look itself (#760), to save as a theme. The site's look is
@@ -348,6 +351,7 @@ function YourThemes({
     applyNamedTheme,
     worn,
     hasDuplicateNames,
+    cutNamesShared,
     pasteOpen,
     setPasteOpen,
     pasteText,
@@ -359,8 +363,8 @@ function YourThemes({
   } = d;
   // Once for them all: each look at it goes through every theme there is.
   const wornId = worn(editMode)?.theme?.id;
-  // Brought into view as it's said: on a phone it was under the page's own
-  // bar, or below a long list.
+  // Brought into view as it's said, clear of a phone's bars: it was under
+  // them, or below a long list.
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (status.n) line.current?.scrollIntoView?.({ block: "nearest" });
@@ -408,7 +412,7 @@ function YourThemes({
       )}
       {/* Two of your themes can share a name (an import keeps any that
           differ); Save overwrites by id, so it's only a nudge (#144). */}
-      {hasDuplicateNames && <p className="text-xs text-ink-55">Some of your themes share a name: rename one so you can tell them apart.</p>}
+      {hasDuplicateNames && <p className="text-xs text-ink-55">Some of your themes share a name: {cutNamesShared ? "import the file they came from again for their whole names, or rename one" : "rename one"} so you can tell them apart.</p>}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <button type="button" data-paste onClick={() => setPasteOpen(!pasteOpen)} aria-expanded={pasteOpen} className={buttonClasses("ghost", "sm")}>
           Paste a code
@@ -448,7 +452,7 @@ function YourThemes({
         </form>
       )}
       {/* Always there, so what's put in it is read out. */}
-      <p ref={line} role="status" className="text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
+      <p ref={line} role="status" className="scroll-mb-2 max-md:scroll-mb-[calc(4.5rem+env(safe-area-inset-bottom)+var(--stuck-line,0px))] text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
         {status.text && <span key={status.n}>{status.text}</span>}
       </p>
     </div>

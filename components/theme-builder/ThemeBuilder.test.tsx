@@ -850,6 +850,30 @@ describe("ThemeBuilder: what's said, and where focus goes (#1197)", () => {
     within(editor).getByText("Changed, not saved yet");
   });
 
+  it("goes to the last of your themes once one is deleted, with the word on it below", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(THEMES_KEY, JSON.stringify(["Reef", "Cove", "Bay"].map((name, i) => ({ ...SAVED, id: `t${i}`, name, scene: "none", dark: { ...SAVED.dark, accentFrom: `#12345${i}` } }))));
+    mount();
+    await user.click(yours().getByRole("button", { name: "Reef" }));
+    await user.click(screen.getByRole("button", { name: "Edit Reef" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    expect(said()).toBe("Deleted “Reef”.");
+    await waitFor(() => expect(document.activeElement).toBe(yours().getByRole("button", { name: "Bay" })));
+  });
+
+  // What 3.8.0 kept of two long names is one name.
+  it("says how names that were cut alike are had back", async () => {
+    const user = userEvent.setup();
+    const cut = "Kitchen wall tablet, warm evening…";
+    localStorage.setItem(THEMES_KEY, JSON.stringify([{ ...SAVED, name: cut }, { ...SAVED, id: "t2", name: cut, scene: "none" }]));
+    mount();
+    screen.getByText("Some of your themes share a name: import the file they came from again for their whole names, or rename one so you can tell them apart.");
+    await user.click(yours().getAllByRole("button", { name: cut })[0]);
+    // With no full stop after the name's own "…".
+    screen.getByText(/· Light: Kitchen wall tablet, warm evening… Press a theme/);
+  });
+
   // The try-out of #1197: it went to a tab above the screen.
   it("goes back to the part it came from when Save or Undo is pressed from the keyboard", async () => {
     const user = userEvent.setup();

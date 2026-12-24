@@ -472,6 +472,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
   }
   const hasDuplicateNames = [...nameCounts.values()].some((n) => n > 1);
+  // Alike for having been cut to 40 characters, as 3.8.0 kept them (#1094).
+  const cutNamesShared = [...nameCounts].some(([name, n]) => n > 1 && name.length <= 40 && name.endsWith("…"));
 
   // Snapshot a saved theme into the site default every visitor sees (#142).
   // The field mapping lives in lib/prefs.ts (siteThemeFromCustomTheme), where
@@ -697,6 +699,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     updateAccent,
     chooseAccentStyle,
     hasDuplicateNames,
+    cutNamesShared,
     promoteTheme,
     addToGallery,
     exportThemes,

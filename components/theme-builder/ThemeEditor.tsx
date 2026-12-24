@@ -262,7 +262,7 @@ export default function ThemeEditor({
               className="accent-focus w-full rounded-md border border-fg/15 bg-fg/5 px-2 py-1 text-base font-bold text-fg outline-none"
             />
           ) : (
-            <h3 ref={heading} tabIndex={-1} className="text-base font-bold [overflow-wrap:anywhere] outline-none">Editing {name}</h3>
+            <h3 ref={heading} tabIndex={-1} className="accent-focus rounded text-base font-bold [overflow-wrap:anywhere] outline-none">Editing {name}</h3>
           )}
           <p className="text-xs [overflow-wrap:anywhere] text-ink-60" role="status">
             {renamed?.text ?? standing}
