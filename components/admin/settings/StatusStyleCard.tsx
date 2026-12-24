@@ -70,7 +70,10 @@ export default function StatusStyleCard({ d }: { d: SettingsDraft }) {
   const { boards, page } = settings.statusStyle;
   const set = (patch: Partial<typeof settings.statusStyle>) => setSettings({ ...settings, statusStyle: { ...settings.statusStyle, ...patch } });
   return (
-    <Card title="App status" intro="How it shows that an app is up or down. The boards and the Status page are set apart, and no theme changes either.">
+    <Card
+      title="App status"
+      intro="How it shows that an app is up or down. The boards and the Status page are set apart, and no theme changes either. The colors are the theme's, whose editor has a color-blind safe set under Colors."
+    >
       {!settings.statusChecks && (
         <Hint>
           Status checks are off, so nothing shows yet. Turn them on in{" "}
@@ -83,7 +86,7 @@ export default function StatusStyleCard({ d }: { d: SettingsDraft }) {
       <div className="flex flex-col gap-2.5">
         <span className="text-sm text-ink-70">On the boards</span>
         <ChipGroup label="Status on the boards" fit options={optionsOf(BOARD_STATUS_STYLES)} value={boards} onChange={(v) => set({ boards: v })} />
-        <Hint>{`${STATUS_STYLE_NAMES[boards].description}.`}{boards !== "dot" && boards !== "pill" && " An app that's down says so in a word too."}</Hint>
+        <Hint>{`${STATUS_STYLE_NAMES[boards].description}.`}{boards !== "dot" && boards !== "pill" && " An app that isn't simply up has its word too."}</Hint>
         <Tiles style={boards} />
       </div>
       <div className="flex flex-col gap-2.5">

@@ -123,7 +123,7 @@ export default function ChecksTable({
                     </>
                   ) : (
                     <td colSpan={3} className="hidden px-2 py-2.5 text-ink-50 @[46rem]:table-cell">
-                      Not checked: no status dot, no row on the status page, no alerts.
+                      Not checked: no status on the boards, no row on the status page, no alerts.
                     </td>
                   )}
                   {/* The detail ("HTTP 200 · 103 ms", or why it's down) wraps

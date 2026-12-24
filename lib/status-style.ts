@@ -20,7 +20,7 @@ export const STATUS_STYLE_NAMES: Record<BoardStatusStyle, { name: string; descri
   dot: { name: "Dot", description: "A dot in the corner" },
   border: { name: "Border", description: "The card's border takes the color, so a card needs no room for a dot" },
   ring: { name: "Ring", description: "A ring around the app's icon" },
-  pill: { name: "Pill", description: "The word on the card's edge, Up or Down" },
+  pill: { name: "Pill", description: "The word on the card's edge: Up, Down, Needs a look or Maintenance" },
   bar: { name: "Bar", description: "A bar along the card's left edge" },
   glow: { name: "Glow", description: "A glow around the card" },
 };
@@ -36,6 +36,14 @@ export function stateOf(s: Pick<AppStatus, "up" | "warning" | "maintenance" | "p
 }
 
 export const STATE_WORDS: Record<State, string> = { up: "Up", warning: "Needs a look", maintenance: "Maintenance", down: "Down" };
+
+// What a check's answer says past the word that's there already: "Up · HTTP
+// 200" beside "Up" is "HTTP 200", "Under maintenance" beside "Maintenance" is
+// nothing, and "Unreachable" beside "Down" is all of it.
+export function pastWord(text: string): string | null {
+  const rest = text.replace(/^(Up|Down|Working|Not working|Under maintenance)(, | · |$)/, "");
+  return rest ? rest[0].toUpperCase() + rest.slice(1) : null;
+}
 
 // The classes a card takes for the marks that are drawn on the card itself
 // (.state-border and the rest, app/globals.css).

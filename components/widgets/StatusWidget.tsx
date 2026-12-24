@@ -173,7 +173,8 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
 }
 
 // What a row says under the app's name, when it has more to say than its
-// figures: that it isn't simply up, in words, as the dot is only a colour,
+// figures: that it isn't simply up, in words, as the dot is only a colour (what
+// needs a look, as the Status page has it),
 // and since when it's been checked. "Up" is for a screen reader, the dot
 // saying it to the rest.
 function Notes({
@@ -184,7 +185,7 @@ function Notes({
   since,
 }: {
   // The pill beside the name (#833) has the word, so the line under it says
-  // what more there is: since when, or what needs a look.
+  // only what more there is.
   pill: boolean;
   status: AppStatus | undefined;
   // The statuses have come: an app with none is waiting for its first check.
@@ -200,7 +201,7 @@ function Notes({
         : s.maintenance
           ? ["Under maintenance", "text-status-info"]
           : s.warning
-            ? [pill ? s.warning : "Needs a look", "text-status-warning"]
+            ? [s.warning, "text-status-warning"]
             : [null, ""];
   const quiet = pill && (words === "Down" || words === "Under maintenance");
   return (
@@ -210,7 +211,7 @@ function Notes({
         <span className="block text-xs text-ink-60">
           {words && (
             <span className={quiet ? "sr-only" : tone} title={s?.warning}>
-              {pill && s?.warning && <span className="sr-only">needs a look, </span>}
+              {tone && words === s?.warning && <span className="sr-only">needs a look, </span>}
               {words}
             </span>
           )}

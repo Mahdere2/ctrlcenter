@@ -146,14 +146,14 @@ export function Checks() {
           check got. A card with one line on how everything is takes the
           border, the bar or the glow; a card that lists your apps takes the
           pill or the bar. Otherwise they keep their dots, as the header card
-          does.
+          does. A kiosk&apos;s ambient view has marks of its own.
         </P>
         <P>
           The <A href="/status">Status page</A> has a choice of its own, the
           dot, the pill or the bar, and stays on the dot whatever the boards
           have. No theme changes either. The colors are the theme&apos;s: in
           the theme builder, <em>Color-blind safe</em>, under Colors, sets
-          four that stay apart for every kind of color vision.
+          four easier to tell apart with any kind of color vision.
         </P>
       </Part>
       <Part title="Checks and your DNS">

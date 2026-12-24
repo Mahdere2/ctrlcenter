@@ -57,7 +57,7 @@ describe("a status card's list", () => {
     expect(lines).toEqual([
       "WikiDown for 2h 5muptime 71.2%",
       "BackupsUnder maintenanceuptime 98.0%",
-      "NASNeeds a lookuptime 100.0%23 ms",
+      "NASneeds a look, Certificate expires in 5 daysuptime 100.0%23 ms",
       "Plexupuptime 99.9%23 ms",
       "Pushup—no uptime yet",
     ]);

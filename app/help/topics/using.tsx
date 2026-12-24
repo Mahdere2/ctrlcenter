@@ -446,7 +446,7 @@ export function YourSettings() {
             gradient, the surface, and the status colors (up, down,
             warning and info) for how apps are doing, errors and notices.{" "}
             <em>Color-blind safe</em> sets those four, in dark and light, to
-            ones that stay apart for every kind of color vision. Or pick
+            ones easier to tell apart with any kind of color vision. Or pick
             one accent and let <em>Build a palette</em> derive the rest
             for both modes, with contrast checked.
           </li>

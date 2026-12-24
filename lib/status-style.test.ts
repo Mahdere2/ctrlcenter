@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { contrast } from "./color";
 import { settingsInputSchema, settingsSchema } from "./schema";
 import { DEFAULT_SEMANTIC, SAFE_SEMANTIC, SEMANTIC_KEYS, type SemanticColors } from "./theme";
-import { BOARD_STATUS_STYLES, PAGE_STATUS_STYLES, STATE_WORDS, STATUS_STYLE_NAMES, rowStyle, stateCard, stateOf } from "./status-style";
+import { BOARD_STATUS_STYLES, PAGE_STATUS_STYLES, STATE_WORDS, STATUS_STYLE_NAMES, pastWord, rowStyle, stateCard, stateOf } from "./status-style";
 
 describe("how a status shows (#833)", () => {
   it("is a dot everywhere until someone chooses", () => {
@@ -25,6 +25,13 @@ describe("how a status shows (#833)", () => {
     expect(stateOf({ up: false, maintenance: true })).toBe("maintenance");
     expect(stateOf({ up: false })).toBe("down");
     expect(new Set(Object.values(STATE_WORDS)).size).toBe(4);
+  });
+
+  it("says past its word only what the word doesn't", () => {
+    expect(["Up", "Down", "Working", "Not working", "Under maintenance"].map(pastWord)).toEqual([null, null, null, null, null]);
+    expect(pastWord("Up · HTTP 200")).toBe("HTTP 200");
+    expect(pastWord("Working, at its own sign-in page")).toBe("At its own sign-in page");
+    for (const all of ["Unreachable", "Down for 23m · Timed out after 5s", "Upstream asks for its own sign-in"]) expect(pastWord(all)).toBe(all);
   });
 
   it("marks the card itself for the styles drawn on it alone", () => {

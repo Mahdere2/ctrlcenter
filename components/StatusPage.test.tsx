@@ -84,11 +84,15 @@ describe("the status page's style", () => {
   it("is a dot, a pill or a bar, on a phone and from sm up, with the answer in words beside any", async () => {
     for (const style of ["dot", "pill", "bar"] as const) {
       const { unmount } = render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} style={style} />);
-      expect((await screen.findAllByText("Not working")).length, style).toBeGreaterThan(1);
+      await screen.findAllByText(style === "pill" ? "Down" : "Not working");
       // The phone's rows, then the cards: Plex, NAS, Wiki and Misc in each.
       const each = ["up", "down", "maintenance", "up"];
       expect(states(), style).toEqual(style === "dot" ? [] : [...each, ...each]);
-      expect(screen.queryAllByText("Down"), style).toHaveLength(style === "pill" ? 2 : 0);
+      // The pill has the word, so under the name there's only what's past it,
+      // with the word again for a screen reader, which the pill is hidden from.
+      expect(screen.queryAllByText("Down", { selector: ".state-word" }), style).toHaveLength(style === "pill" ? 2 : 0);
+      expect(screen.queryAllByText("Down", { selector: ".sr-only" }), style).toHaveLength(style === "pill" ? 2 : 0);
+      expect(screen.queryAllByText(/^(Not working|Working|Under maintenance)$/), style).toHaveLength(style === "pill" ? 0 : 6);
       unmount();
     }
   });

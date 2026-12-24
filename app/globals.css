@@ -1130,7 +1130,7 @@
 }
 .glass-card.state-glow,
 .glass-card.state-glow:hover {
-  --state-edge: color-mix(in srgb, var(--state) 55%, transparent);
+  --state-edge: color-mix(in srgb, var(--state) 70%, transparent);
   border-color: var(--state-edge);
   --state-line: 0 0 1rem 0 color-mix(in srgb, var(--state) 45%, transparent),
     inset 0 0 0 max(0px, 1px - var(--surface-border-width) * var(--tune-border)) var(--state-edge);
@@ -1166,13 +1166,41 @@
 :root .card-look.look-fill-none.look-borderless .glass-card.state-bar:not(.widget-tiles .glass-card, .widget-sized > section > .glass-card) {
   padding-inline-start: calc(2 * var(--card-pad));
 }
-/* Console's own rule takes up to 4px of the 12 a phone's tile has there, so the
-   bar is thinner, between it and the icon. */
-.design-console .widget-tiles .glass-card.state-bar {
-  @variant on-phone {
-    --state-bar-at: 0.375rem;
-    --state-bar-width: 0.125rem;
-  }
+/* What a design draws in the accent beside its border (Bold's block, Stripe's
+   bar, Console's rule) takes the state's color too: a green one along a card
+   that's down said the opposite of the card (the try-out of #833). Console's
+   rule is a bar already, so it's the bar. A card set to have no border has
+   none of them (#831), and one with no fill has no shadow under them. */
+.design-bold .glass-card:is(.state-border, .state-glow) {
+  --surface-edge: calc(5px * var(--tune-shadow)) calc(5px * var(--tune-shadow)) 0 0 var(--state);
+  --surface-edge-hover: calc(7px * var(--tune-shadow)) calc(7px * var(--tune-shadow)) 0 0 var(--state);
+  --surface-shadow: var(--surface-edge);
+  --surface-shadow-hover: var(--surface-edge-hover);
+}
+.design-stripe .glass-card:is(.state-border, .state-glow) {
+  --surface-edge: inset 0 3px 0 0 var(--state);
+  --surface-edge-hover: var(--surface-edge);
+  --surface-shadow: var(--surface-edge), 0 4px 14px rgba(var(--shadow-tint), calc(0.18 * var(--tune-shadow)));
+  --surface-shadow-hover: var(--surface-edge), 0 6px 18px rgba(var(--shadow-tint), calc(0.24 * var(--tune-shadow)));
+}
+.design-console .glass-card:is(.state-border, .state-glow, .state-bar) {
+  --surface-edge: inset calc(var(--state-weight) + 2px) 0 0 0 var(--state);
+  --surface-edge-hover: var(--surface-edge);
+  --surface-shadow: var(--surface-edge);
+  --surface-shadow-hover: var(--surface-edge), 0 0 16px color-mix(in srgb, var(--accent-from) calc(15% * var(--tune-shadow)), transparent);
+}
+.design-console .glass-card.state-bar::before {
+  content: none;
+}
+.card-look.look-fill-none .glass-card:is(.state-border, .state-glow, .state-bar) {
+  --surface-shadow: var(--surface-edge);
+}
+.card-look.look-borderless .glass-card:is(.state-border, .state-glow, .state-bar) {
+  --surface-edge: 0 0 transparent;
+  --surface-edge-hover: 0 0 transparent;
+}
+.card-look.look-borderless .glass-card.state-bar::before {
+  content: "";
 }
 .state-ring {
   border-radius: var(--icon-radius, var(--tile-radius, 0.5rem));
@@ -1200,6 +1228,11 @@
   right: 0.75rem;
   transform: translateY(-50%);
   pointer-events: none;
+  /* A phone's tiles are closer than the word is tall: mostly inside its own, it
+     keeps off the one above. */
+  @variant on-phone {
+    transform: translateY(-35%);
+  }
 }
 /* In a scroll box whose first row fades into the box's edge (.widget-tiles,
    below), inside the card. */

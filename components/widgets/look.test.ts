@@ -83,6 +83,18 @@ it("no design or card says a shadow is none", () => {
   for (const text of [css, ...classes]) expect(text).not.toMatch(/--surface-(shadow|edge)[a-z-]*:\s*none/);
 });
 
+// A green stripe beside a red border said a card that's down is up (the
+// try-out of #833).
+it("a design's own line in the accent takes the state's color on a marked card", () => {
+  const drawn = rules.filter((r) => /--surface-edge:[^;]*\s0 var\(--(accent|scene)-from\)/.test(r.body)).flatMap((r) => r.selectors);
+  const designs = new Set(drawn.map((s) => /design-(\w+)/.exec(s)?.[1]));
+  expect([...designs].sort()).toEqual(["bold", "console", "stripe"]);
+  for (const design of designs) {
+    const own = rules.find((r) => r.selectors.some((s) => s.startsWith(`.design-${design} .glass-card:is(.state-border, .state-glow`)));
+    expect(own?.body, design).toMatch(/--surface-edge:[^;]*var\(--state\)/);
+  }
+});
+
 describe("a look's rules", () => {
   // A token drawn from the accent is worked out where it's set: without this
   // a card with its own accent kept the page's in its edges and shadows.

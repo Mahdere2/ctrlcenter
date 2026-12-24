@@ -38,7 +38,7 @@ import {
   uptimeWords,
 } from "@/lib/status";
 import type { StatusAnnouncement } from "@/lib/schema";
-import { stateOf, type PageStatusStyle } from "@/lib/status-style";
+import { pastWord, STATE_WORDS, stateOf, type PageStatusStyle, type State } from "@/lib/status-style";
 import StateWord from "./StateWord";
 import { activeIncidents } from "@/lib/status-announcements";
 
@@ -318,12 +318,15 @@ export default function StatusPage({
                   // household reads the one plain word its phone does
                   // (#803). Loaded with no reading, a push app waiting for
                   // its first ping says so as everywhere else (#873).
+                  const word = style === "pill" ? live : null;
                   const state = (
                     <>
                       {!s ? (
                         checkedAt !== null && <p className="text-xs text-ink-55">{WAITING_WORDS}</p>
                       ) : s.maintenance ? (
-                        <p className="text-xs text-status-info">Under maintenance</p>
+                        <p className="text-xs text-status-info">
+                          <Answer beside={word} text="Under maintenance" />
+                        </p>
                       ) : isOutage(s) ? (
                         <p
                           // Absolute outage start on hover, in the visitor's zone,
@@ -337,12 +340,19 @@ export default function StatusPage({
                           }
                           className="text-xs text-status-down"
                         >
-                          {isAdmin
-                            ? `${dur ? `Down for ${dur}` : "Down"}${s.reason ? ` · ${s.reason}` : s.status ? ` · HTTP ${s.status}` : ""}`
-                            : inPlainWords(s)}
+                          <Answer
+                            beside={word}
+                            text={
+                              isAdmin
+                                ? `${dur ? `Down for ${dur}` : "Down"}${s.reason ? ` · ${s.reason}` : s.status ? ` · HTTP ${s.status}` : ""}`
+                                : inPlainWords(s)
+                            }
+                          />
                         </p>
                       ) : (
-                        <p className="text-xs text-ink-55">{isAdmin ? lastAnswer(s) : inPlainWords(s)}</p>
+                        <p className="text-xs text-ink-55">
+                          <Answer beside={word} text={isAdmin ? lastAnswer(s) : inPlainWords(s)} />
+                        </p>
                       )}
                       {s?.up && s.warning && (
                         <p className="text-xs text-status-warning">{s.warning}</p>
@@ -469,6 +479,19 @@ export function lastAnswer(s: AppStatus | undefined): string {
   return s.status ? `${state} · HTTP ${s.status}` : state;
 }
 
+// A check's answer under an app's name: all of it, or beside a pill (#833),
+// whose word a screen reader hears from here, what it says past that word.
+function Answer({ beside, text }: { beside: State | null; text: string }) {
+  if (!beside) return text;
+  const rest = pastWord(text);
+  return (
+    <>
+      <span className="sr-only">{rest ? `${STATE_WORDS[beside]}: ` : STATE_WORDS[beside]}</span>
+      {rest}
+    </>
+  );
+}
+
 // The apps by group (#645, #782): the groups in the site's order, then any
 // it doesn't list (the apps in none); the apps in the site's order within
 // each.
@@ -552,15 +575,13 @@ function PhoneList({
                             wide page does: amber alone said nothing of why. */}
                         {s?.up && s.warning ? (
                           <>
-                            <span className="sr-only">Up, </span>
+                            <span className="sr-only">{style === "pill" ? "Needs a look: " : "Up, "}</span>
                             {s.warning}
                           </>
                         ) : !s && loaded ? (
                           WAITING_WORDS
-                        ) : isAdmin ? (
-                          lastAnswer(s)
                         ) : (
-                          inPlainWords(s)
+                          <Answer beside={style === "pill" ? live : null} text={isAdmin ? lastAnswer(s) : inPlainWords(s)} />
                         )}
                       </span>
                     </span>

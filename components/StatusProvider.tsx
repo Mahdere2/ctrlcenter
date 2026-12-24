@@ -16,7 +16,7 @@ import { useViewerZone } from "./PrefsProvider";
 import { TONE_DOT, downSinceLine } from "./StatusTimeline";
 import { usePolling } from "./usePolling";
 import StateWord from "./StateWord";
-import { stateCard, stateOf, type BoardStatusStyle, type State } from "@/lib/status-style";
+import { pastWord, STATE_WORDS, stateCard, stateOf, type BoardStatusStyle, type State } from "@/lib/status-style";
 
 const StatusContext = createContext<Map<string, AppStatus> | null>(null);
 // Whether the viewer is an admin, for how much a dot's tooltip says.
@@ -158,7 +158,13 @@ export function useAppMark(id: string): AppMark | null {
     : status.maintenance
       ? words
       : `${words}${why}`;
-  return { style, state, label: state === "warning" ? `${words}, ${status.warning}` : words, title };
+  if (style === "dot") return { style, state, label: state === "warning" ? `${words}, ${status.warning}` : words, title };
+  // The other styles have a word of their own for it, so what's heard and what's
+  // said under a pointer start with that one, not another for the same thing.
+  const word = STATE_WORDS[state];
+  const more = state === "warning" ? status.warning : pastWord(words);
+  const rest = pastWord(title);
+  return { style, state, label: more ? `${word}: ${more}` : word, title: rest ? `${word} · ${rest}` : word };
 }
 
 // Up with a warning (a certificate near expiry, #294) shows amber; down for

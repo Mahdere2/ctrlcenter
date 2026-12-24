@@ -316,7 +316,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
               />
               <span className="min-w-0">
                 <span className="block truncate text-xs text-ink-75">{f.label}</span>
-                <span className="block truncate text-[10px] text-ink-40">{f.description}</span>
+                <span className="block text-[10px] text-ink-40">{f.description}</span>
               </span>
             </label>
           ))}
@@ -338,7 +338,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
             Color-blind safe
           </button>
           <p className="min-w-0 flex-1 basis-56 text-xs text-ink-60">
-            Four colors that stay apart for every kind of color vision, in dark and light.
+            Four colors easier to tell apart with any kind of color vision, in dark and light at once.
           </p>
         </div>
       </div>

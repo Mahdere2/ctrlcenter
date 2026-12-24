@@ -7,6 +7,11 @@ function StatusDot({ id }: { id: string }) {
   return mark && <TileMark mark={mark} />;
 }
 
+function Said({ id }: { id: string }) {
+  const mark = useAppMark(id);
+  return mark && <p>{`${mark.label} | ${mark.title}`}</p>;
+}
+
 afterEach(() => vi.unstubAllGlobals());
 
 // #917: a home tile's dot says the state in the status page's words, where
@@ -41,6 +46,38 @@ describe("an app tile's status dot", () => {
     expect(screen.getByRole("img", { name: "Working, Certificate expires in 5 days" })).toBeTruthy();
     expect(screen.queryByRole("img", { name: /Online|Offline/ })).toBeNull();
   });
+});
+
+// The try-out of #833: a tile said "Down" where its tooltip and its label said
+// "Unreachable", and "Needs a look" where they said "Working".
+it("any style but the dot says one word for a state, to see, to hear and to point at", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        checkedAt: Date.now(),
+        results: [
+          { id: "plex", up: true, status: 200, ms: 20 },
+          { id: "wiki", up: false, status: null, ms: 3, reason: "Connection refused" },
+          { id: "nas", up: false, status: 500, ms: 3 },
+          { id: "db", up: true, status: 200, ms: 9, warning: "Certificate expires in 5 days" },
+          { id: "job", up: false, status: null, ms: 0, maintenance: true },
+        ],
+      })
+    )
+  );
+  render(
+    <StatusProvider style="border">
+      {["plex", "wiki", "nas", "db", "job"].map((id) => (
+        <Said key={id} id={id} />
+      ))}
+    </StatusProvider>
+  );
+  await screen.findByText("Up | Up · HTTP 200 · 20ms");
+  screen.getByText("Down: Unreachable | Down · Unreachable · Connection refused");
+  screen.getByText("Down | Down · HTTP 500");
+  screen.getByText("Needs a look: Certificate expires in 5 days | Needs a look · Certificate expires in 5 days");
+  screen.getByText("Maintenance | Maintenance");
 });
 
 // #1071 put a keyword or JSON check's miss in the dot's tooltip, over the
