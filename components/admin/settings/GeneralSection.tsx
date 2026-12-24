@@ -12,7 +12,9 @@ import IconField from "../IconField";
 import { FontField } from "../FontField";
 import { HEADING_FACE, fontVar } from "@/lib/fonts";
 import { typeScope } from "@/lib/theme-paint";
+import { iconsEqual, iconsSummary, withIcons } from "@/lib/icon-style";
 import { typographyEqual, withTypography, type Typography } from "@/lib/typography";
+import { IconFields, LookIcons } from "@/components/theme-builder/IconFields";
 import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { WallpaperLibrary } from "./WallpaperLibrary";
@@ -109,6 +111,9 @@ export default function GeneralSection({
   const ownDensity = siteOwnType(theme, themePacks).density ?? DEFAULT_DENSITY;
   const defaultPack = theme.preset ? packByRef(themePacks, theme.preset) : undefined;
   const broughtDensity = ownDensity !== (theme.density ?? DEFAULT_DENSITY) && defaultPack?.density === theme.density ? defaultPack : undefined;
+  // And whose its icons are (#832), the same way.
+  const ownIcons = siteOwnType(theme, themePacks).icons;
+  const broughtIcons = !iconsEqual(ownIcons, theme.icons) && iconsEqual(defaultPack?.icons, theme.icons) ? defaultPack : undefined;
   const setTypeLight = (patch: Typography) => updateTheme({ typographyLight: withTypography(typeLight, patch) ?? {} });
   return (
     <>
@@ -161,8 +166,8 @@ export default function GeneralSection({
 
       {only === "look" && (
       <>
-      {/* Four cards, not one long one (#670): the theme, its fonts, the
-          wallpaper and the day-and-night schedule. */}
+      {/* Five cards, not one long one (#670): the theme, its fonts, its icons
+          (#832), the wallpaper and the day-and-night schedule. */}
       <Card
         title="Theme"
         intro={
@@ -365,6 +370,29 @@ export default function GeneralSection({
             </div>
           </>
         )}
+      </Card>
+
+      {/* How icons are drawn (#832), one set for both modes. */}
+      <Card
+        title="Icons"
+        intro="How the icons of apps, bookmarks and integrations are drawn, in dark and light alike."
+      >
+        <LookIcons
+          icons={theme.icons}
+          dark={theme}
+          light={{
+            background: theme.backgroundLight,
+            foreground: theme.foregroundLight,
+            accentFrom: theme.accentFromLight ?? theme.accentFrom,
+            accentTo: theme.accentToLight ?? theme.accentTo,
+          }}
+        />
+        <IconFields value={theme.icons} onChange={(patch) => updateTheme({ icons: withIcons(theme.icons, patch) ?? undefined })} />
+        <p className="text-xs text-ink-60">
+          {broughtIcons
+            ? `${broughtIcons.name} brings these. The site's own (${iconsSummary(ownIcons).join(", ").toLowerCase() || "standard"}) are back with a theme that sets none.`
+            : "A default theme can bring its own, which go with it."}
+        </p>
       </Card>
 
       {/* The site wallpaper (#333): behind every visitor's scene, for both

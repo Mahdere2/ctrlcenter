@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { SiteLink } from "./SiteHref";
-import Icon from "./Icon";
+import IconTile from "./IconTile";
 import StatusAnnouncements from "./StatusAnnouncements";
 import { ChipGroup } from "./ChipGroup";
 import { useLocalePrefs } from "./PrefsProvider";
@@ -373,9 +373,7 @@ export default function StatusPage({
                     >
                       <div className="flex items-center gap-4">
                         <StateDot status={s} />
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10">
-                          <Icon icon={app.icon} name={app.name} size={24} />
-                        </div>
+                        <IconTile icon={app.icon} name={app.name} className="[--glyph:24px] [--tile-radius:0.75rem] [--tile:2.5rem]" />
                         <div className="min-w-0 flex-1">
                           {/* The whole card opens the per-service detail view
                               (#150/#181): the name link stays the single tab stop

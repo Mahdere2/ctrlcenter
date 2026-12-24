@@ -24,6 +24,7 @@ import {
   type Tune,
 } from "./theme";
 import { DEFAULT_FONT, isFontId, type FontId } from "./fonts";
+import { iconsEqual, sanitizeIcons, type IconStyle } from "./icon-style";
 import { TEXT_SIZE_IDS, sanitizeTypography, typographyEqual, type TextSize, type Typography } from "./typography";
 import { recordOwnType, type OwnType } from "./theme-schedule";
 import { TIME_FORMATS, isValidTimeZone, type TimeFormat } from "./datetime";
@@ -315,6 +316,12 @@ export type CustomTheme = ModeColors & {
   // Type settings (#824), per mode; absent = all standard.
   typography?: Typography;
   typographyLight?: Typography;
+  // How icons are drawn (#832), one set for both modes; absent = as the app
+  // draws them. A look whose modes wear two site themes can have two, and
+  // light's is kept beside dark's only then: `{}` is light as the app draws
+  // them.
+  icons?: IconStyle;
+  iconsLight?: IconStyle;
   // Semantic colors (#331), per mode; absent = the stylesheet's.
   status?: SemanticColors;
   statusLight?: SemanticColors;
@@ -487,6 +494,8 @@ export function packFromCustomTheme(t: CustomTheme): ThemePack {
   // A theme has one density for both modes (#1297), so a look with two
   // leaves it to the site, as one at the standard does.
   if (t.density && t.density === t.densityLight) pack.density = t.density;
+  // One set of icons too (#832). Where the look has two, they're dark's.
+  if (t.icons || t.iconsLight) pack.icons = t.icons ?? {};
   if (t.status) pack.status = t.status;
   if (t.statusLight) pack.statusLight = t.statusLight;
   if (t.wallpaper) pack.wallpaper = t.wallpaper;
@@ -548,6 +557,7 @@ function siteLookFromCustomTheme(theme: CustomTheme, mode: "system" | "light" | 
     // under a dark mode that isn't.
     typography: theme.typography,
     typographyLight: typographyEqual(theme.typographyLight, theme.typography) ? undefined : (theme.typographyLight ?? {}),
+    icons: theme.icons,
     status: theme.status,
     statusLight: theme.statusLight,
     wallpaper: theme.wallpaper,
@@ -587,6 +597,8 @@ export function sanitizeCustomTheme(input: unknown): CustomTheme | null {
   // settings (#824) has neither, and is standard in both.
   const typography = sanitizeTypography(t.typography);
   const typographyLight = sanitizeTypography(t.typographyLight);
+  const icons = sanitizeIcons(t.icons);
+  const iconsLight = t.iconsLight && typeof t.iconsLight === "object" && !iconsEqual(t.iconsLight as IconStyle, icons) ? (sanitizeIcons(t.iconsLight) ?? {}) : null;
   return {
     id: typeof t.id === "string" ? t.id : newThemeId(),
     // A code or file can bring a name that's empty or only spaces; a card
@@ -608,6 +620,8 @@ export function sanitizeCustomTheme(input: unknown): CustomTheme | null {
     ...(densityLight ? { densityLight } : {}),
     ...(typography ? { typography } : {}),
     ...(typographyLight ? { typographyLight } : {}),
+    ...(icons ? { icons } : {}),
+    ...(iconsLight ? { iconsLight } : {}),
     ...(status ? { status } : {}),
     ...(statusLight ? { statusLight } : {}),
     ...(wallpaper ? { wallpaper } : {}),
@@ -834,7 +848,7 @@ function loadModePair<T>(
   }
 }
 
-function saveModePair<T extends string>(
+function saveModePair<T extends string | object>(
   key: string,
   pair: ModePair<T | null> | null
 ): void {
@@ -1098,6 +1112,31 @@ export function saveTypography(pair: ModePair<TypographyChoice | null> | null): 
   } catch {
     // ignore
   }
+}
+
+// How icons are drawn (#832), per mode: the parts that aren't as the app
+// draws them, "none" (as it draws them, even over an admin default's), or
+// null (not chosen: the admin default). Per mode though the theme builder
+// sets both at once, since each mode can wear a site theme of its own.
+export const ICONS_KEY = "ctrlcenter:icons";
+
+export type IconsChoice = IconStyle | "none";
+
+// The icons of a saved theme for a mode.
+export const themeIcons = (t: CustomTheme, dark: boolean): IconStyle | null => sanitizeIcons(dark ? t.icons : (t.iconsLight ?? t.icons));
+
+// Any object is a choice, as the no-flash script reads it: see
+// isTypographyChoice.
+const isIconsChoice = (v: unknown): v is IconsChoice => v === "none" || (!!v && typeof v === "object");
+
+export function loadIcons(): ModePair<IconsChoice | null> {
+  const pair = loadModePair(ICONS_KEY, isIconsChoice);
+  const read = (v: IconsChoice | null): IconsChoice | null => (v === "none" || v === null ? v : (sanitizeIcons(v) ?? "none"));
+  return { dark: read(pair.dark), light: read(pair.light) };
+}
+
+export function saveIcons(pair: ModePair<IconsChoice | null> | null): void {
+  saveModePair(ICONS_KEY, pair && (pair.dark || pair.light) ? pair : null);
 }
 
 // The layout density (#330), per mode. While a theme with a density of its

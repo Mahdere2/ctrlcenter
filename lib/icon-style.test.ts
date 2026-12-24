@@ -1,0 +1,106 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ICON_SHAPES, ICON_SIZES, iconsEqual, iconsSummary, normalizeIcons, sanitizeIcons, withIcons } from "./icon-style";
+import { iconScope, themePaint } from "./theme-paint";
+
+const base = { dark: true, background: null, foreground: null, accentFrom: "#a78bfa", accentTo: "#22d3ee" };
+const css = readFileSync(join(__dirname, "..", "app", "globals.css"), "utf8");
+const tones = readFileSync(join(__dirname, "..", "components", "IconTones.tsx"), "utf8");
+
+describe("icon styles (#832)", () => {
+  it("keep only what isn't as the app draws them, and only what this build knows", () => {
+    expect(normalizeIcons({ color: "mono", shape: "circle", size: "large" })).toEqual({ color: "mono", shape: "circle", size: "large" });
+    expect(normalizeIcons({ color: "original", size: "standard" })).toEqual({});
+    // Nothing behind them is a choice: an app's card has a tile otherwise.
+    expect(normalizeIcons({ shape: "none" })).toEqual({ shape: "none" });
+    expect(normalizeIcons({ color: "sepia", shape: "star", size: "huge" })).toEqual({});
+    for (const junk of [null, undefined, "mono", 3, []]) expect(normalizeIcons(junk)).toEqual({});
+    expect(sanitizeIcons({ color: "original" })).toBeNull();
+    expect(sanitizeIcons({ size: "small" })).toEqual({ size: "small" });
+  });
+
+  it("compare by what they set, and change a part at a time", () => {
+    expect(iconsEqual(null, { color: "original", size: "standard" })).toBe(true);
+    expect(iconsEqual({ shape: "none" }, undefined)).toBe(false);
+    expect(iconsEqual({ color: "mono", size: "large" }, { size: "large", color: "mono" })).toBe(true);
+    expect(withIcons(null, { color: "accent" })).toEqual({ color: "accent" });
+    expect(withIcons({ color: "accent", shape: "circle" }, { shape: undefined })).toEqual({ color: "accent" });
+    expect(withIcons({ color: "accent" }, { color: "original" })).toBeNull();
+  });
+
+  it("are named in a few words", () => {
+    expect(iconsSummary({ color: "mono", shape: "circle", size: "large" })).toEqual(["Mono icons", "In a circle", "Large icons"]);
+    expect(iconsSummary({ shape: "none" })).toEqual(["Nothing behind them"]);
+    expect(iconsSummary({})).toEqual([]);
+  });
+
+  it("are painted as attributes and tokens, and nothing when they're as the app draws them", () => {
+    const plain = themePaint.computePaint({ ...base, icons: {} });
+    for (const k of ["--icon-scale", "--icon-shaped", "--icon-bare", "--icon-radius", "--icon-mask"]) expect(plain.vars[k]).toBeNull();
+    expect([plain.attrs["data-icon-color"], plain.attrs["data-icon-shape"]]).toEqual([null, null]);
+    const { vars, attrs } = themePaint.computePaint({ ...base, icons: { color: "accent", shape: "squircle", size: "small" } });
+    expect(attrs).toMatchObject({ "data-icon-color": "accent", "data-icon-shape": "squircle" });
+    expect(vars).toMatchObject({ "--icon-scale": "0.8", "--icon-shaped": "1", "--icon-bare": null, "--icon-mask": "var(--squircle)" });
+    expect(themePaint.computePaint({ ...base, icons: { shape: "none" } }).vars).toMatchObject({ "--icon-shaped": null, "--icon-bare": "1", "--icon-radius": null });
+    // What a hand or a newer copy could have left there paints as nothing.
+    const odd = themePaint.computePaint({ ...base, icons: { color: "constructor", shape: "toString", size: "__proto__" } });
+    expect(odd.attrs["data-icon-color"]).toBeNull();
+    expect(odd.attrs["data-icon-shape"]).toBeNull();
+    expect([odd.vars["--icon-shaped"], odd.vars["--icon-scale"]]).toEqual([null, null]);
+  });
+
+  // An accent can be any color: a pale one was lost on a light page.
+  it("have two tones that read on a card and in a shape, whatever the accent", () => {
+    const { contrast, blend } = themePaint;
+    const looks = [
+      { dark: true, background: "#06070d", foreground: "#f4f4f6" },
+      { dark: false, background: "#eceef3", foreground: "#181b24" },
+      { dark: false, background: "#ffffff", foreground: "#000000" },
+      { dark: true, background: "#2b3140", foreground: "#d5dae3" },
+    ];
+    for (const look of looks)
+      for (const accentFrom of ["#a78bfa", "#fde047", "#1e3a8a", "#ffffff", "#000000", "#ef4444", "#7dd3fc"])
+        for (const color of ["mono", "accent"])
+          for (const shape of ["circle", undefined]) {
+            const { vars } = themePaint.computePaint({ ...look, accentFrom, accentTo: accentFrom, icons: { color, shape } });
+            const card = blend(look.background, look.foreground, 0.1);
+            const on = shape ? blend(card, accentFrom, 0.22) : card;
+            const where = `${accentFrom} ${color} ${shape} on ${look.background}`;
+            const strong = contrast(on, vars["--icon-tone"]!);
+            const soft = contrast(on, vars["--icon-tone-soft"]!);
+            // Or the ink's own, on a look whose text doesn't reach it.
+            expect(strong, where).toBeGreaterThan(Math.min(5.3, contrast(on, look.foreground) - 0.01));
+            expect(soft, where).toBeGreaterThan(2.9);
+            // And apart enough for an icon's parts to be told from each other.
+            expect(strong / soft, where).toBeGreaterThan(1.25);
+          }
+    expect(themePaint.computePaint({ ...base, icons: { shape: "circle" } }).vars["--icon-tone"]).toBeNull();
+  });
+
+  // The resolver is one self-contained function, so it has its own copy.
+  it("have the same sizes and shapes in the resolver as in the list", () => {
+    for (const { id, factor } of ICON_SIZES)
+      expect(themePaint.computePaint({ ...base, icons: { size: id } }).vars["--icon-scale"]).toBe(factor === 1 ? null : String(factor));
+    for (const { id } of ICON_SHAPES) {
+      const { vars, attrs } = themePaint.computePaint({ ...base, icons: { shape: id } });
+      expect(attrs["data-icon-shape"]).toBe(id);
+      expect(vars["--icon-shaped"] === "1").toBe(id !== "none");
+    }
+  });
+
+  it("say every token in a preview, so the page's own style stays out of it", () => {
+    expect(iconScope(null)).toEqual({ "--icon-shaped": "0", "--icon-bare": "0", "--icon-radius": "initial", "--icon-mask": "none", "--icon-scale": "1" });
+    expect(iconScope({ shape: "circle", size: "large" })).toMatchObject({ "--icon-shaped": "1", "--icon-radius": "50%", "--icon-scale": "1.25" });
+  });
+
+  // A filter the stylesheet names that isn't on the page draws no icon at all.
+  it("have a filter on the page for each one the stylesheet uses, and a tone for each filter", () => {
+    const used = new Set([...css.matchAll(/filter: url\("#icon-([\w-]+)"\)/g)].map((m) => m[1]));
+    expect(used.size).toBe(7);
+    for (const t of used) {
+      expect(tones).toContain(`"${t}"`);
+      expect(css).toContain(`.icon-tones .tone-${t} {`);
+    }
+  });
+});

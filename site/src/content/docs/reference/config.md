@@ -308,7 +308,7 @@ themes:
     light: { background: "#eceef3", foreground: "#181b24", accentFrom: "#15803d", accentTo: "#0e7490" }
 ```
 
-One of your own needs a `key` no other has, a `name`, and the colors for `dark` and `light`. It can also take `design`, `scene`, `wallpaper`, `status`, `font`, `headingFont`, `typography`, `density` and `tune`, as in [a theme's settings](#theme), and `fontLight`, `headingFontLight` and `typographyLight` for its light look. A theme without a `font`, a `headingFont` or a `density` is worn in the site's own. The type settings go together: a theme with no `typography` is worn in the site's own, and one with it has standard whatever it leaves out, so `typography: {}` is a theme in standard type on a site that isn't. The site's own are the ones under `settings.theme`, or under its `ownType` while its default theme's are in their place.
+One of your own needs a `key` no other has, a `name`, and the colors for `dark` and `light`. It can also take `design`, `scene`, `wallpaper`, `status`, `font`, `headingFont`, `typography`, `density`, `icons` and `tune`, as in [a theme's settings](#theme), and `fontLight`, `headingFontLight` and `typographyLight` for its light look. A theme without a `font`, a `headingFont`, a `density` or `icons` is worn in the site's own. The type settings go together: a theme with no `typography` is worn in the site's own, and one with it has standard whatever it leaves out, so `typography: {}` is a theme in standard type on a site that isn't. `icons` work the same way. The site's own are the ones under `settings.theme`, or under its `ownType` while its default theme's are in their place.
 
 ## Settings
 
@@ -471,8 +471,9 @@ settings:
 | `status` | Colors for `up`, `down`, `warning` and `info`. Set all four. |
 | `density` | `compact`, `comfortable` or `spacious`. A default theme with its own puts that here while it's the default |
 | `typography` | How the type is set, [below](#type-settings): `{ textSize: large, headingWeight: bold, headingSpacing: wide, headingCase: smallcaps, numberFont: jetbrains }`. Leave out what you don't change. |
+| `icons` | How the icons of apps, bookmarks and integrations are drawn, in dark and light: `{ color: mono, shape: circle, size: large }`. `color` is `original`, `mono` or `accent`; `shape`, what's behind every one, is `none`, `circle`, `rounded` or `squircle`; `size` is `small`, `standard` or `large`. What you leave out is as CtrlCenter draws it: without a `shape`, a gray tile on an app's card and nothing beside a bookmark. |
 | `tune` | Changes to the design, as a percentage of its own: `{ radius: 100, border: 100, blur: 100, shadow: 100, fill: 100, glow: 100 }`. Set all six. `radius`, `blur` and `shadow` go up to 200, `border`, `fill` and `glow` to 300. |
-| `ownType` | Written by CtrlCenter, not by hand: the site's own `font`, `headingFont`, `typography` and `density`, light mode's too, while a theme's are in their place above. They come back when another theme is chosen. It's absent when the site wears its own. |
+| `ownType` | Written by CtrlCenter, not by hand: the site's own `font`, `headingFont`, `typography` and `density`, light mode's too, and its `icons`, while a theme's are in their place above. They come back when another theme is chosen. It's absent when the site wears its own. |
 
 Light mode can differ. Add `Light` to the name of any of these but `mode`: `sceneLight`, `backgroundLight`.
 

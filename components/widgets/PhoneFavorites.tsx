@@ -1,6 +1,6 @@
 "use client";
 
-import Icon from "../Icon";
+import IconTile from "../IconTile";
 import { useCustomize } from "../Customize";
 import { useInSection } from "../SectionTitle";
 import type { AppItem } from "@/lib/schema";
@@ -25,9 +25,8 @@ export default function PhoneFavorites({ apps, showTitle }: { apps: AppItem[]; s
           {apps.map((app) => (
             <li key={app.id}>
               <a href={app.url} target="_blank" rel="noreferrer" className="flex flex-col items-center gap-1.5 rounded-xl py-1.5 text-center text-xs font-semibold text-ink-90">
-                <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-fg/5 ring-1 ring-fg/10" aria-hidden>
-                  <Icon icon={app.icon} name={app.name} size={30} />
-                </span>
+                {/* No wider than its column on the narrowest phone. */}
+                <IconTile icon={app.icon} name={app.name} className="[--glyph:30px] [--tile-max:21vw] [--tile-radius:1rem] [--tile:3.5rem]" />
                 <span className="line-clamp-1 w-full break-all">{app.name}</span>
               </a>
             </li>

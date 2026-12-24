@@ -109,8 +109,9 @@ const SHARDS = Math.max(1, Number(process.env.SMOKE_SHARDS) || Math.min(4, Math.
 const UNIT_SECONDS = {
   "admin-light": 166,
   // With 36 palettes, three looks at a time (#835), and the type settings'
-  // extremes (#824): an estimate until a CI run times it.
-  "theme-matrix": 110,
+  // extremes (#824) and icon styles (#832): an estimate until a CI run
+  // times it.
+  "theme-matrix": 125,
   "admin-dark": 108,
   // With the status cards (#1227), an estimate until a CI run times it.
   status: 80,
@@ -267,6 +268,7 @@ try {
   await addBoards();
   if (BROWSER === "webkit") {
     await webkitSizedCells();
+    await iconStyles();
     // The editor's keyboard contract in Safari's engine too (#585): focus
     // moves differently there (#430).
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -909,6 +911,93 @@ async function themeMatrixPhase(run) {
     typed++;
   }
   console.log(`ok    ${typed} pages audited with the type settings at their extremes`);
+
+  // Icon styles (#832) at their largest, in a shape, and with nothing behind
+  // them: audited, and on a phone without a sideways scroll.
+  let drawn = 0;
+  const styled = (icons) => ({ "ctrlcenter:icons": JSON.stringify({ dark: icons, light: icons }) });
+  const spill = (at, shot) => async (page) => {
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (over > 0) failures.push(`${at} (${shot}): with its icons large, the page scrolls ${over}px sideways`);
+  };
+  for (const scheme of ["dark", "light"]) {
+    for (const [at, name, device, icons] of [
+      ["/", "large-phone-home", PHONE, { color: "accent", shape: "squircle", size: "large" }],
+      ["/status", "large-phone-status", PHONE, { color: "accent", shape: "circle", size: "large" }],
+      ["/", "bare-home", undefined, { color: "mono", shape: "none" }],
+    ]) {
+      const shot = `icons-${name}-${scheme}`;
+      await render(stock, scheme, shot, { at, ...(device ? { device } : {}), stored: styled(icons), before: spill(at, shot) });
+      drawn++;
+    }
+  }
+  console.log(`ok    ${drawn} pages audited with their icons restyled`);
+  await iconStyles();
+}
+
+// An icon drawn in a theme's two tones (#832) is an SVG filter over an
+// image, whose colors come from custom properties: the part of the feature
+// a browser is likeliest to do its own way, so it's looked at as pixels, in
+// Chromium and in WebKit. An icon half white and half black stands in for
+// an app's: on a dark page its white half takes the strong tone and its
+// black half the soft one, and on a light page the other way about. Then the
+// tones change on the page, as they do when a theme is put on, and the icon
+// follows without a reload.
+async function iconStyles() {
+  const HALVES = "data:image/svg+xml," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' width='20' height='20'><path fill='#fff' d='M0 0h10v20H0z'/><path fill='#000' d='M10 0h10v20H10z'/></svg>");
+  for (const scheme of ["dark", "light"]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme, reducedMotion: "reduce" });
+    await ctx.addInitScript(() => {
+      const icons = { color: "accent", shape: "circle" };
+      localStorage.setItem("ctrlcenter:icons", JSON.stringify({ dark: icons, light: icons }));
+    });
+    const page = await ctx.newPage();
+    try {
+      await page.goto(`${base}/`);
+      await page.locator("main .glass-card .icon-tile > .app-icon, main .glass-card .icon-tile > .app-letter").first().waitFor({ timeout: 10_000 });
+      // A tile of its own, beside the page's: React keeps those.
+      await page.evaluate(async (src) => {
+        const img = Object.assign(new Image(), { src, className: "app-icon" });
+        await img.decode();
+        const tile = Object.assign(document.createElement("span"), { id: "halves", className: "icon-tile" });
+        tile.style.cssText = "position: fixed; top: 200px; left: 200px; z-index: 99; --tile: 96px; --glyph: 48px";
+        tile.append(img);
+        document.body.append(tile);
+      }, HALVES);
+      const tile = page.locator("#halves");
+      // The pixel in the middle of each half, and the tones it should be in.
+      const read = async () => {
+        const png = (await tile.locator("img").screenshot({ animations: "disabled" })).toString("base64");
+        return page.evaluate(async (png) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${png}`;
+          await img.decode();
+          const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+          c.drawImage(img, 0, 0);
+          const at = (x) => [...c.getImageData(Math.round(img.width * x), Math.round(img.height / 2), 1, 1).data].slice(0, 3);
+          const root = getComputedStyle(document.documentElement);
+          const rgb = (name) => [1, 3, 5].map((i) => parseInt(root.getPropertyValue(name).trim().slice(i, i + 2), 16));
+          return { white: at(0.25), black: at(0.75), strong: rgb("--icon-tone"), soft: rgb("--icon-tone-soft") };
+        }, png);
+      };
+      const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 6);
+      const right = (s) => (scheme === "dark" ? near(s.white, s.strong) && near(s.black, s.soft) : near(s.black, s.strong) && near(s.white, s.soft));
+      const first = await read();
+      if (!right(first)) throw new Error(`the icon isn't in the theme's two tones: ${JSON.stringify(first)}`);
+      await page.evaluate(() => {
+        document.documentElement.style.setProperty("--icon-tone", "#d02020");
+        document.documentElement.style.setProperty("--icon-tone-soft", "#2060c0");
+      });
+      const then = await eventually(page, read, right, 5_000);
+      if (!then.ok) throw new Error(`the icon kept its old tones when the page's changed: ${JSON.stringify(then.state)}`);
+      console.log(`ok    / (icon tones, ${scheme}, ${BROWSER})`);
+    } catch (e) {
+      await page.screenshot({ path: path.join(OUT, BROWSER === "webkit" ? `webkit-icon-tones-${scheme}.png` : `icon-tones-${scheme}.png`) }).catch(() => {});
+      failures.push(`/ (icon tones, ${scheme}, ${BROWSER}): ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+    } finally {
+      await ctx.close();
+    }
+  }
 }
 
 // The addresses the admin had before each subject got a page of its own

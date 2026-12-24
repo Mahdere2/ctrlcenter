@@ -35,5 +35,6 @@ export const TABS = [
   { id: "tune", name: "Tune" },
   { id: "scene", name: "Scene" },
   { id: "font", name: "Font" },
+  { id: "icons", name: "Icons" },
 ] as const;
 export type TabId = (typeof TABS)[number]["id"];

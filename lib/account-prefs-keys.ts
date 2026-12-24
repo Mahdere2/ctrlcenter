@@ -14,6 +14,7 @@ import {
   FAVORITES_KEY,
   FONT_KEY,
   HEADING_KEY,
+  ICONS_KEY,
   MOTION_KEY,
   PACK_KEY,
   PREFS_KEY,
@@ -59,6 +60,7 @@ export const ACCOUNT_PREF_KEYS = [
   PACK_KEY,
   FONT_KEY,
   TYPOGRAPHY_KEY,
+  ICONS_KEY,
 ] as const;
 export type AccountPrefKey = (typeof ACCOUNT_PREF_KEYS)[number];
 export type AccountPrefs = Partial<Record<AccountPrefKey, string>>;

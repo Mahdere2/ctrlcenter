@@ -1,6 +1,7 @@
 // Type-only: lib/theme.ts must stay free of runtime imports, since the smoke
 // run loads it straight into Node (scripts/smoke.mjs).
 import type { FontId } from "./fonts";
+import type { IconStyle } from "./icon-style";
 import type { Typography } from "./typography";
 
 // The built-in default accent gradient (page heading, primary buttons, focus
@@ -732,6 +733,8 @@ export type ThemePack = {
   // How much air its layout has (#1297), in both modes; absent = the
   // site's own, or the visitor's.
   density?: Density;
+  // How it draws icons (#832), in both modes; absent = the site's own.
+  icons?: IconStyle;
   // Its own semantic colors per mode (#331); absent = the stylesheet's.
   status?: SemanticColors;
   statusLight?: SemanticColors;
@@ -1012,8 +1015,8 @@ export const THEME_PACKS: ThemePack[] = [
 // A built-in entry with no pack fields is the built-in as shipped (so it can
 // be hidden or reordered while later versions' tweaks to it still show).
 // One that carries any field other than `name` is an edited copy: its own
-// optional parts (tune, fonts, density, status, wallpaper) apply, so clearing one
-// sticks, and only the required parts fall back to the built-in when
+// optional parts (tune, fonts, density, icons, status, wallpaper) apply, so clearing
+// one sticks, and only the required parts fall back to the built-in when
 // missing. A rename alone keeps everything else as shipped.
 export type ThemeEntry = Partial<ThemePack> & {
   key?: string;
@@ -1039,6 +1042,7 @@ export const PACK_FIELDS = [
   "typography",
   "typographyLight",
   "density",
+  "icons",
   "status",
   "statusLight",
   "wallpaper",
@@ -1148,6 +1152,7 @@ const OPTIONAL_FIELDS = [
   "typography",
   "typographyLight",
   "density",
+  "icons",
   "status",
   "statusLight",
   "wallpaper",

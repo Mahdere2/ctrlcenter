@@ -22,12 +22,14 @@ import {
   type ThemePack,
 } from "@/lib/theme";
 import { buttonClasses } from "@/lib/buttons";
+import { withIcons } from "@/lib/icon-style";
 import { withTypography, type Typography } from "@/lib/typography";
 import { ChipGroup } from "@/components/ChipGroup";
 import { useViewerZone } from "@/components/PrefsProvider";
 import { TuneFields } from "@/components/theme-builder/TuneFields";
 import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
+import { IconFields, LookIcons } from "@/components/theme-builder/IconFields";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
 import { useAdmin } from "../AdminContext";
@@ -168,7 +170,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       // colors" left out the design, the scene, the fonts and how the
       // type is set, all of which stay until another theme is chosen.
       message: named
-        ? `It's ${named}. The site keeps the look it took from it, its fonts, text settings and density too, until you choose another, but no longer names it. Visitors who applied it keep their copy.`
+        ? `It's ${named}. The site keeps the look it took from it, its fonts, text settings, density and icons too, until you choose another, but no longer names it. Visitors who applied it keep their copy.`
         : "Visitors who applied it keep their copy.",
       confirmLabel: "Delete",
       danger: true,
@@ -457,6 +459,30 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                     </option>
                   ))}
                 </SelectField>
+                {/* How it draws icons (#832), both modes too: its own or the
+                    site's, said as the type settings are. Its own starts as
+                    the app draws them, which is `{}` and isn't none. */}
+                <div className="flex flex-col gap-1.5 text-sm">
+                  <span className={fieldLabelClasses}>Icons</span>
+                  <ChipGroup
+                    label="This theme's icons"
+                    fit
+                    options={[
+                      { value: "same", label: "The site's own" },
+                      { value: "own", label: "Its own" },
+                    ]}
+                    value={pack.icons ? "own" : "same"}
+                    onChange={(v) => field({ icons: v === "own" ? {} : undefined })}
+                  />
+                  {pack.icons ? (
+                    <div className="flex flex-col gap-4 pt-1.5">
+                      <LookIcons icons={pack.icons} dark={pack.dark} light={pack.light} />
+                      <IconFields value={pack.icons} onChange={(patch) => field({ icons: withIcons(pack.icons, patch) ?? {} })} />
+                    </div>
+                  ) : (
+                    <Hint>How apps, bookmarks and integrations are drawn, in both looks.</Hint>
+                  )}
+                </div>
                 {/* The pack's wallpaper (#333), per mode. */}
                 <div className="flex flex-col gap-2">
                   <span className={fieldLabelClasses}>Wallpaper of the {mode} look</span>

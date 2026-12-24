@@ -1,4 +1,5 @@
 import Icon from "./Icon";
+import IconTile from "./IconTile";
 import { useInSection } from "./SectionTitle";
 import type { BookmarkItem, GroupColor } from "@/lib/schema";
 
@@ -26,7 +27,7 @@ export default function BookmarkGroup({
           color ? `group-color-${color}` : ""
         }`}
       >
-        {icon && <Icon icon={icon} name={name} size={16} />}
+        {icon && <Icon icon={icon} name={name} size={16} className="icon-toned" />}
         {/* The accent gradient unless the group has its own color. */}
         <span className={`min-w-0 truncate ${color ? "" : "accent-label"}`}>{name}</span>
       </Heading>
@@ -45,7 +46,7 @@ export default function BookmarkGroup({
                   : ""
               }`}
             >
-              <Icon icon={b.icon} name={b.name} size={18} />
+              <IconTile bare icon={b.icon} name={b.name} className="[--glyph:18px] [--tile:1.625rem]" />
               <span className="truncate">{b.name}</span>
             </a>
           </li>

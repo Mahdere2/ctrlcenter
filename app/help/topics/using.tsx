@@ -470,6 +470,17 @@ export function YourSettings() {
             size, which a wider font would be cut by. Below is
             the density: compact, comfortable or spacious.
           </li>
+          <li>
+            <strong>Icons.</strong> How the icons of apps, bookmarks and
+            integrations are drawn, the same in dark and light. Their{" "}
+            <em>color</em>: each in its own, in two tones of the text&apos;s
+            color, or in two tones of the accent. What&apos;s{" "}
+            <em>behind them</em>: a circle, a rounded square or a squircle
+            in the accent behind every one, nothing at all, or as standard, a
+            gray tile on an app&apos;s card and nothing beside a bookmark.
+            And their <em>size</em>. A card with an accent of its own draws
+            its icons in that.
+          </li>
         </ul>
         <P>
           Three of the themes that come with CtrlCenter are made for an

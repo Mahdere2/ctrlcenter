@@ -6,7 +6,7 @@ import { resolveThemeGallery } from "@/lib/theme";
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
-  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable" }),
+  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable", ownIconsFor: () => null }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -282,6 +282,30 @@ describe("Themes: a theme's density (#1297)", () => {
   });
 });
 
+describe("Themes: how a theme draws icons (#832)", () => {
+  it("is the site's own until it's given its own, which can be as the app draws them", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    const editor = within(editorOf("Edit Outrun"));
+    const saved = () => lists().at(-1)?.find((e) => e.key === "Outrun")?.icons;
+    await user.click(editor.getByRole("tab", { name: /^Fine-tune/ }));
+    expect(editor.queryByRole("group", { name: "Icon color" })).toBeNull();
+    const whose = within(editor.getByRole("group", { name: "This theme's icons" }));
+    await user.click(whose.getByRole("button", { name: "Its own" }));
+    editor.getByRole("tab", { name: /^Fine-tune\s*Standard icons/ });
+    await waitFor(() => expect(saved()).toEqual({}), { timeout: 4000 });
+    // The samples show both looks.
+    editor.getByRole("img", { name: "Four icons as the dark look draws them" });
+    editor.getByRole("img", { name: "Four icons as the light look draws them" });
+    await user.click(within(editor.getByRole("group", { name: "Icon color" })).getByRole("button", { name: "Mono" }));
+    await user.click(within(editor.getByRole("group", { name: "Shape behind icons" })).getByRole("button", { name: "Circle" }));
+    await waitFor(() => expect(saved()).toEqual({ color: "mono", shape: "circle" }), { timeout: 4000 });
+    await user.click(whose.getByRole("button", { name: "The site's own" }));
+    await waitFor(() => expect(saved()).toBeUndefined(), { timeout: 4000 });
+  });
+});
+
 // #1268, and #824's try-out: on a phone the default theme's tag stood where
 // its name should, and at large text its menu hung out of the card.
 describe("Themes: a tile's row on a phone", () => {
@@ -360,7 +384,7 @@ describe("Themes: deleting the site's default theme (#1289)", () => {
     await user.click(screen.getByRole("button", { name: "More for Harbour" }));
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = screen.getByRole("alertdialog");
-    expect(dialog.textContent).toContain("It's the site's default theme. The site keeps the look it took from it, its fonts, text settings and density too, until you choose another");
+    expect(dialog.textContent).toContain("It's the site's default theme. The site keeps the look it took from it, its fonts, text settings, density and icons too, until you choose another");
     expect(dialog.textContent).not.toContain("keeps its colors");
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await screen.findByText("Deleted “Harbour”");

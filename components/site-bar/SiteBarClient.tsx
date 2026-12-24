@@ -409,7 +409,7 @@ function MenuLink({ place }: { place: MenuPlace }) {
       aria-current={place.current ? "page" : undefined}
       className={`${ITEM} ${place.current ? CURRENT : ""}`}
     >
-      <span className={ITEM_ICON}>{place.icon ? <Icon icon={place.icon} name={place.name} size={18} /> : <Glyph name={place.glyph} />}</span>
+      <span className={ITEM_ICON}>{place.icon ? <Icon icon={place.icon} name={place.name} size={18} className="icon-toned" /> : <Glyph name={place.glyph} />}</span>
       <span className="min-w-0 truncate">{place.name}</span>
       {place.note && <PlaceNote note={place.note} />}
     </Link>

@@ -1051,7 +1051,7 @@ export function Themes() {
           every change: <strong>Look</strong> (name, design, scene and
           colors, for the Dark or the Light look picked in its header),{" "}
           <strong>Fonts</strong>, <strong>Fine-tune</strong> (the
-          design&apos;s sliders, the density and a wallpaper) and{" "}
+          design&apos;s sliders, the density, the icons and a wallpaper) and{" "}
           <strong>Gallery</strong> (whether visitors are offered it, and
           whether it is the site default). Changes save as you make them.
           Reset a built-in to its original, duplicate a theme as a starting
@@ -1092,7 +1092,14 @@ export function Themes() {
           until you change them there, and leave with it when another
           becomes the default. The editor&apos;s <em>Fine-tune</em> has the
           theme&apos;s <em>Density</em>, for both looks, which works the
-          same way. Site look&apos;s <em>Day and
+          same way, and its <em>Icons</em>. How the site draws icons is in
+          Site look&apos;s <em>Icons</em> card, one set for dark and light:
+          their color (their own, two tones of the text&apos;s, or of the
+          accent), a shape behind every one or nothing, and their size. It
+          goes for the icons of apps, bookmarks and integrations on the
+          boards, in search, on the Status page and heading an
+          integration&apos;s own page; the admin&apos;s lists show them as
+          they come. Site look&apos;s <em>Day and
           night</em> card switches the site between two gallery themes
           by time of day: at sunrise and sunset, worked out for the weather
           location with no network, or at fixed times in the site&apos;s

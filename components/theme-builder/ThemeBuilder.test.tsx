@@ -61,7 +61,7 @@ describe("ThemeBuilder (#639)", () => {
     expect(mariana.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     within(editor).getByText("As the site has it");
     // Every part of the theme is a tab, and Dark and Light sit in its header.
-    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Colors", "Design", "Tune", "Scene", "Font"]);
+    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Colors", "Design", "Tune", "Scene", "Font", "Icons"]);
     // Named on screen, beside a mode's own Light and Dark (#730).
     within(editor).getByRole("group", { name: /^Editing: which look/ });
     within(editor).getByText("Editing");

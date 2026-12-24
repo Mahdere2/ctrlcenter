@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
-import Icon from "../Icon";
+import IconTile from "../IconTile";
 import { useFavorites, useMyDashboard } from "../PrefsProvider";
 import { useStatuses } from "../StatusProvider";
 import { evenPages } from "@/lib/ambient";
@@ -275,16 +275,23 @@ export default function Foot({
                               as colour. */}
                           <span
                             data-ambient-mark={state ?? undefined}
-                            className={`relative flex size-[var(--amb-fav-icon)] items-center justify-center rounded-[28%] bg-fg/5 ${
+                            // The theme's size of icons (#832) is in --amb-fav-icon,
+                            // which the row's room is worked out from.
+                            className={`relative flex size-[var(--amb-fav-icon)] items-center justify-center rounded-[var(--icon-radius,28%)] ${
                               state === "down"
                                 ? "ring-[length:clamp(3px,0.55vmin,5px)] ring-status-down"
                                 : state
                                   ? "outline-[length:clamp(3px,0.55vmin,5px)] outline-status-info outline-dashed"
-                                  : "ring-1 ring-fg/10"
+                                  : ""
                             }`}
                             aria-hidden
                           >
-                            <Icon icon={app.icon} name={app.name} size={48} className={`size-[58%] ${state === "down" ? "opacity-60 grayscale" : ""}`} />
+                            <IconTile
+                              icon={app.icon}
+                              name={app.name}
+                              className="[--glyph:calc(var(--amb-fav-icon)*0.58)] [--icon-scale:1] [--tile-radius:28%] [--tile:var(--amb-fav-icon)]"
+                              iconClassName={state === "down" ? "opacity-60 grayscale" : ""}
+                            />
                           </span>
                           {/* A long name breaks between its syllables, not
                               at whichever letter the tile ends on (#905:

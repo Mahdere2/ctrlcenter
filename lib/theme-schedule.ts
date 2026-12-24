@@ -5,6 +5,7 @@
 // same answer.
 import { sunTimes } from "./solar";
 import { DEFAULT_FONT, type FontId } from "./fonts";
+import { ICON_STYLE_KEYS, iconsEqual, normalizeIcons, sanitizeIcons, withIcons, type IconStyle } from "./icon-style";
 import type { Density, ThemePack } from "./theme";
 import { DEFAULT_DENSITY, packByRef, packDesign, packFont, packHeadingFont, packKey, packLightAccents, packScene, packTypography } from "./theme";
 import { normalizeTypography, sanitizeTypography, typographyEqual, withTypography, TYPOGRAPHY_KEYS, type Typography } from "./typography";
@@ -192,9 +193,11 @@ export type OwnType = {
   // with the theme as its type does.
   density?: Density;
   densityLight?: Density;
+  // And how its icons are drawn (#832), one set for both modes.
+  icons?: IconStyle;
 };
 
-export const OWN_TYPE_KEYS = ["font", "fontLight", "headingFont", "headingFontLight", "typography", "typographyLight", "density", "densityLight"] as const;
+export const OWN_TYPE_KEYS = ["font", "fontLight", "headingFont", "headingFontLight", "typography", "typographyLight", "density", "densityLight", "icons"] as const;
 
 // A site theme, as far as its type goes: what it wears, the themes it
 // names and its record of its own.
@@ -210,6 +213,7 @@ function ownTypeOf(t: OwnType): OwnType {
   if (t.typographyLight) out.typographyLight = t.typographyLight;
   if (t.density) out.density = t.density;
   if (t.densityLight) out.densityLight = t.densityLight;
+  if (t.icons) out.icons = t.icons;
   return out;
 }
 
@@ -225,7 +229,7 @@ export function ownTypeEqual(a: OwnType, b: OwnType): boolean {
   const x = faces(a);
   const y = faces(b);
   const air = (t: OwnType) => [t.density ?? DEFAULT_DENSITY, t.densityLight ?? t.density ?? DEFAULT_DENSITY];
-  return x.every((f, i) => f === y[i]) && air(a).every((d, i) => d === air(b)[i]) && typographyEqual(a.typography, b.typography) && typographyEqual(a.typographyLight ?? a.typography, b.typographyLight ?? b.typography);
+  return x.every((f, i) => f === y[i]) && air(a).every((d, i) => d === air(b)[i]) && iconsEqual(a.icons, b.icons) && typographyEqual(a.typography, b.typography) && typographyEqual(a.typographyLight ?? a.typography, b.typographyLight ?? b.typography);
 }
 
 // The site's own, worked out from what it wears and what its themes carry:
@@ -254,6 +258,9 @@ function workedOutOwnType(theme: OwnType, dark: ThemePack | undefined, light: Th
     typographyLight: own("typographyLight", typographyLight[0], typographyLight[1], type),
     density: own("density", dark?.density !== undefined, dark?.density, is),
     densityLight: own("densityLight", densityLight[0], densityLight[1], is),
+    // One set for both modes, so only the default theme's can be the site's:
+    // a separate light theme's icons are left out (lightPackType).
+    icons: own("icons", dark?.icons !== undefined, dark?.icons, (a, b) => iconsEqual(a, b)),
   };
 }
 
@@ -263,11 +270,14 @@ function workedOutOwnType(theme: OwnType, dark: ThemePack | undefined, light: Th
 // it, or before it was deleted.
 export function siteOwnTypeFrom(theme: SiteType, dark: ThemePack | undefined, light: ThemePack | undefined): OwnType {
   if (!theme.ownType) return workedOutOwnType(theme, dark, light);
-  const { density, densityLight, ...own } = ownTypeOf(theme.ownType);
+  const { density, densityLight, icons, ...own } = ownTypeOf(theme.ownType);
   // A record from before a theme could set the density (#1297) says nothing
   // of it, so it's worked out; one since then names it, the standard too.
   const air = density ? { density, densityLight } : workedOutOwnType(theme, dark, light);
-  return { ...own, density: air.density === DEFAULT_DENSITY ? undefined : air.density, densityLight: air.densityLight };
+  // The same of the icons (#832): a record names the site's own while it wears
+  // others, `{}` where they're as the app draws them.
+  const drawn = icons ?? workedOutOwnType(theme, dark, light).icons;
+  return { ...own, density: air.density === DEFAULT_DENSITY ? undefined : air.density, densityLight: air.densityLight, icons: sanitizeIcons(drawn) ?? undefined };
 }
 
 export function siteOwnType(theme: SiteType, packs: readonly ThemePack[]): OwnType {
@@ -285,7 +295,12 @@ export function recordOwnType<T extends SiteType>(theme: T, own: OwnType, dark: 
   delete bare.ownType;
   const kept = ownTypeOf(own);
   const same = ownTypeEqual(kept, bare) && ownTypeEqual(workedOutOwnType(bare, dark, light), kept);
-  return same ? bare : { ...bare, ownType: { ...kept, density: kept.density ?? DEFAULT_DENSITY } };
+  if (same) return bare;
+  const record: OwnType = { ...kept, density: kept.density ?? DEFAULT_DENSITY };
+  if (sanitizeIcons(kept.icons)) record.icons = kept.icons;
+  else if (sanitizeIcons(bare.icons)) record.icons = {};
+  else delete record.icons;
+  return { ...bare, ownType: record };
 }
 
 // The site's own after an edit on Site look, which changes one setting in
@@ -320,6 +335,12 @@ export function editedOwnType(own: OwnType, before: OwnType, after: OwnType): Ow
     out.density = after.density;
     out.densityLight = after.densityLight;
   }
+  // Of the icons, the one part changed, as a type setting is.
+  const drawn = normalizeIcons(before.icons);
+  const now = normalizeIcons(after.icons);
+  const changed: Record<string, unknown> = {};
+  for (const k of ICON_STYLE_KEYS) if (drawn[k] !== now[k]) changed[k] = now[k];
+  if (Object.keys(changed).length > 0) out.icons = withIcons(own.icons, changed as IconStyle) ?? undefined;
   return out;
 }
 
@@ -329,7 +350,8 @@ export function editedOwnType(own: OwnType, before: OwnType, after: OwnType): Ow
 // are written the way a site theme holds light's: left out where light
 // then has what dark wears, the text's font named for the headings where
 // dark's heading font would otherwise stand in, `{}` for standard under a
-// dark mode that isn't, and the standard density named under another.
+// dark mode that isn't, and the standard density named under another. Not
+// its icons (#832): the site has one set for both modes, its default theme's.
 export function lightPackType(
   own: OwnType,
   pack: ThemePack,
@@ -375,7 +397,7 @@ export function wornType(pack: ThemePack, dark: boolean): { font: FontId | null;
 // #824, #1265): the pack's own where it carries them, with light mode's
 // where it has those; what it leaves out is the site's own (siteOwnType),
 // light mode's too. A pack that sets dark's alone has light follow it. And
-// its density (#1297), which is for both.
+// its density (#1297) and its icons (#832), which are for both.
 export function packType(theme: OwnType, pack: ThemePack) {
   return {
     font: pack.font ?? theme.font,
@@ -386,6 +408,7 @@ export function packType(theme: OwnType, pack: ThemePack) {
     typographyLight: pack.typographyLight ?? (pack.typography ? undefined : theme.typographyLight),
     density: pack.density ?? theme.density,
     densityLight: pack.density ? undefined : theme.densityLight,
+    icons: pack.icons ?? theme.icons,
   };
 }
 
@@ -408,6 +431,7 @@ export function themeWithPack<
     typographyLight?: Typography;
     density?: string;
     densityLight?: string;
+    icons?: IconStyle;
     accentFrom: string;
     accentTo: string;
     own?: OwnType;
@@ -427,6 +451,7 @@ export function themeWithPack<
     typographyLight: t.typographyLight,
     density: t.density,
     densityLight: t.densityLight,
+    icons: t.icons,
   };
   return {
     ...theme,

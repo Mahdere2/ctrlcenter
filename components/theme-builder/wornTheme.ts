@@ -11,8 +11,9 @@ import {
   wallpaperEqual,
   type ThemePack,
 } from "@/lib/theme";
+import { iconsEqual } from "@/lib/icon-style";
 import { typographyEqual } from "@/lib/typography";
-import { nameFromElsewhere, type CustomTheme } from "@/lib/prefs";
+import { nameFromElsewhere, themeIcons, type CustomTheme } from "@/lib/prefs";
 import type { LookValue } from "../prefs/useLook";
 import type { Mode } from "../prefs/themeApply";
 
@@ -22,7 +23,7 @@ import type { Mode } from "../prefs/themeApply";
 // the name of the one it was made from (#823).
 
 // Whether a mode matches a site theme exactly: design, scene, colors, tune,
-// fonts, type settings, status colors and wallpaper (#328, #824), light
+// fonts, type settings, icons, status colors and wallpaper (#328, #824, #832), light
 // mode by the theme's own fonts and type where it has them (#1265). What
 // the theme leaves out is the site's own (#1289), as when it's put on.
 export function wearsPack(look: LookValue, p: ThemePack, mode: Mode): boolean {
@@ -36,6 +37,9 @@ export function wearsPack(look: LookValue, p: ThemePack, mode: Mode): boolean {
     look.fontFor(mode) === (packFont(p, dark) ?? look.ownFontFor(mode)) &&
     look.headingFontFor(mode) === (packHeadingFont(p, dark) ?? look.ownHeadingFontFor(mode)) &&
     typographyEqual(look.typographyFor(mode), packTypography(p, dark) ?? look.ownTypographyFor(mode)) &&
+    // The site's icons are one set for both modes (#832), its default
+    // theme's: a separate light theme is still the one light mode wears.
+    (iconsEqual(look.iconsFor(mode), p.icons ?? look.ownIconsFor(mode)) || !look.iconsChosenFor(mode)) &&
     semanticEqual(look.statusFor(mode), (dark ? p.status : p.statusLight ?? p.status) ?? null) &&
     wallpaperEqual(look.wallpaperFor(mode), (dark ? p.wallpaper : p.wallpaperLight ?? p.wallpaper) ?? null)
   );
@@ -82,6 +86,7 @@ export function wearsSaved(look: LookValue, t: CustomTheme, mode: Mode): boolean
     look.headingFontFor(mode) === ((dark ? t.headingFont : t.headingFontLight) ?? null) &&
     look.densityFor(mode) === ((dark ? t.density : t.densityLight) ?? "comfortable") &&
     typographyEqual(look.typographyFor(mode), dark ? t.typography : t.typographyLight) &&
+    iconsEqual(look.iconsFor(mode), themeIcons(t, dark)) &&
     semanticEqual(look.statusFor(mode), (dark ? t.status : t.statusLight) ?? null) &&
     wallpaperEqual(look.wallpaperFor(mode), (dark ? t.wallpaper : t.wallpaperLight) ?? null)
   );
