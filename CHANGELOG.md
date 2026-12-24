@@ -66,7 +66,7 @@ here.
 - **Changing your password asks for the current one once** (#1194), with no "Confirm it's you" straight after. With a second factor on, it can still ask for that.
 - **config.yaml keeps its comments after an integration is removed by hand** (#1148): its id, left under the Media page's feeds, could make a later save rewrite the file without them.
 - **An integration's page says what's so**: its charts no longer give an old figure as now once a service stops sending it, or label a scale 1, 1, 0, and the way to its settings is called what the button is (#1138).
-- **An integration's charts no longer skip a minute** now and then while the service is answering (#1138).
+- **An integration is read when it's due** (#1138): its charts no longer skip a minute now and then, and one read once a minute, such as Prowlarr or Nginx Proxy Manager, was read every other minute, which held its alerts back.
 - **An integration that couldn't be read whole is worth a look**, not a green "Live": Unraid's disks or notifications, TrueNAS's alerts, Sonarr's and Radarr's health. Its card and page say what's missing (#1138).
 - **Unraid's page raises a VM that crashed** at its top, and says about how long a running parity check has left (#1138).
 - **Search says which server an action is on**, however long the container's name: beside a long one "Tower · Up 3 days" had shrunk to a stray "…", and the question before stopping it was cut short (#1138).
