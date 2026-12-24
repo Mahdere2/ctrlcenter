@@ -361,7 +361,7 @@ describe("the sources' colours (#839)", () => {
     const fs = await import("node:fs/promises");
     const css = await fs.readFile(new URL("../app/globals.css", import.meta.url), "utf8");
     const block = (selector: string) => css.match(new RegExp(`${selector} \\{[^}]*?--cal-1:[^}]*\\}`))?.[0] ?? "";
-    for (const [selector, page] of [[":root", "#06070d"], ["\\.theme-light", "#eceef3"]] as const) {
+    for (const [selector, page] of [[":root,\\n\\.theme-dark", "#06070d"], ["\\.theme-light", "#eceef3"]] as const) {
       const text = block(selector);
       for (let n = 1; n <= CALENDAR_COLORS; n++) {
         const color = text.match(new RegExp(`--cal-${n}: (#[0-9a-f]{6});`))?.[1];

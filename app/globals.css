@@ -3,10 +3,6 @@
 @source not "../site";
 
 :root {
-  /* Theme native controls — <select> dropdown lists, scrollbars, checkboxes — to
-     match the mode so OS-rendered popups aren't light-on-dark. `.theme-light`
-     flips it. */
-  color-scheme: dark;
   --background: #06070d;
   --foreground: #f4f4f6;
   /* `fg` is the themeable base used by every text/surface/border utility (the
@@ -29,10 +25,6 @@
   --scene-from: var(--accent-from);
   --scene-to: var(--accent-to);
 
-  /* Shadow ink, flipped per mode (see .theme-light) so card drop-shadows read
-     as deep black on dark surfaces but a softer cool slate on light ones, where
-     pure-black shadows look harsh. Every design's shadow references it. */
-  --shadow-tint: 0, 0, 0;
   /* The scene glow's strength is a design token (--design-glow, 0–1) shifted
      by the visitor's tune (#445): below 100% the design's own dims toward off,
      above it the scene is first brought to full strength (a design that hides
@@ -97,6 +89,22 @@
      spacing: paddings, gaps and icons keep theirs, and the admin's UI
      scale, the root font size, still sizes everything. */
   --text-size: 1;
+}
+/* What a mode changes besides the surface. A picture of a dark look
+   (.theme-dark: a theme's tile, the theme editor's preview) is dark on a light
+   page too, as a light one is light on a dark page: it had the page's paler
+   cards under its own pale words (#834). Every design's light rules below
+   leave it out. */
+:root,
+.theme-dark {
+  /* Theme native controls — <select> dropdown lists, scrollbars, checkboxes — to
+     match the mode so OS-rendered popups aren't light-on-dark. `.theme-light`
+     flips it. */
+  color-scheme: dark;
+  /* Shadow ink, flipped per mode (see .theme-light) so card drop-shadows read
+     as deep black on dark surfaces but a softer cool slate on light ones, where
+     pure-black shadows look harsh. Every design's shadow references it. */
+  --shadow-tint: 0, 0, 0;
 
   /* Semantic colors (#331): up, down, warning and info, and the five group
      hues, as theme tokens. These are the dark-surface defaults (the pale
@@ -749,7 +757,7 @@
 /* Emboss's light-source highlight must be a true white in light mode — the
    --fg-based one would invert into a dark smudge on the pale surface. */
 .theme-light.design-emboss,
-.theme-light .design-emboss,
+.theme-light .design-emboss:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-emboss .card-look {
   --surface-shadow: -6px -6px 14px rgba(255, 255, 255, calc(0.85 * var(--tune-shadow))),
     6px 6px 14px rgba(var(--shadow-tint), calc(0.18 * var(--tune-shadow)));
@@ -760,7 +768,7 @@
 /* Aero's glossy top highlight is a light inset line — keep it light-on-light in
    light mode (the --fg-based one would invert to a dark smudge). */
 .theme-light.design-aero,
-.theme-light .design-aero,
+.theme-light .design-aero:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-aero .card-look {
   --surface-edge: inset 0 1px 0 rgba(255, 255, 255, calc(0.7 * var(--tune-shadow)));
   --surface-edge-hover: inset 0 1px 0 rgba(255, 255, 255, calc(0.85 * var(--tune-shadow)));
@@ -774,7 +782,7 @@
    Each rule also matches the class on a wrapper (the theme builder's design
    tiles), so the tiles preview the light variant too. */
 .theme-light.design-minimal,
-.theme-light .design-minimal,
+.theme-light .design-minimal:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-minimal .card-look {
   /* No border at all: a flat, faintly darker slab, and spacing does the work. */
   --surface-border-width: 0px;
@@ -787,7 +795,7 @@
   --solid-under: transparent;
 }
 .theme-light.design-outline,
-.theme-light .design-outline,
+.theme-light .design-outline:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-outline .card-look {
   /* A heavier outline in the deepened accent (the --scene-* tone the light
      surface already uses for backdrops and the focus ring), still no fill. */
@@ -798,7 +806,7 @@
   --surface-edge-hover: 0 0 transparent;
 }
 .theme-light.design-sketch,
-.theme-light .design-sketch,
+.theme-light .design-sketch:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-sketch .card-look {
   /* Heavier pencil, a second offset stroke like a hand-drawn double line, and a
      paper-white wash under it. */
@@ -822,7 +830,7 @@
   --surface-radius: calc(255px * var(--tune-radius)) calc(18px * var(--tune-radius)) calc(225px * var(--tune-radius)) calc(18px * var(--tune-radius)) / calc(18px * var(--tune-radius)) calc(225px * var(--tune-radius)) calc(18px * var(--tune-radius)) calc(255px * var(--tune-radius));
 }
 .theme-light.design-console,
-.theme-light .design-console,
+.theme-light .design-console:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-console .card-look {
   /* A visible scanline wash and a firmer frame around the accent rule. */
   --surface-border: color-mix(in srgb, var(--fg) 22%, transparent);
@@ -1379,7 +1387,8 @@
    ~3.2:1 on light glass, ~5:1 lifted). One knob instead of per-class tuning;
    use `text-ink-*` for any text whose opacity is below 100. --ink-floor is
    the least it's lifted where something asks for more (a kiosk at night). */
-:root {
+:root,
+.theme-dark {
   /* A small lift in dark mode too: white at /40–/45 lands just under 4.5:1 on
      the near-black surfaces (3.8–4.49 measured). These are the per-mode FLOORS,
      tuned for the default colors; whenever a look (a palette, theme or custom

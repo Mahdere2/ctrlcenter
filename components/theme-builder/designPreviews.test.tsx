@@ -31,4 +31,20 @@ describe("a picture of a design", () => {
     const { container } = render(<ThemeTile design={pack.design} scene={pack.scene} colors={pack.dark} mode="dark" />);
     expect(container.querySelector(".glass-card")!.parentElement!.classList).toContain("design-preview");
   });
+
+  // Atelier's dark tile had a light card on a light page (#834): the
+  // page's light mode reached into it.
+  it("is dark on a light page when it's of a dark look", () => {
+    const pack = THEME_PACKS[0];
+    for (const mode of ["dark", "light"] as const) {
+      const tile = render(<ThemeTile design="sketch" scene={pack.scene} colors={pack[mode]} mode={mode} />).container.firstElementChild!;
+      expect([...tile.classList].filter((c) => c.startsWith("theme-"))).toEqual([`theme-${mode}`]);
+    }
+    expect(readFileSync("components/theme-builder/PackPreview.tsx", "utf8")).toContain("`theme-${mode}`");
+    const within = [...css.matchAll(/^\.theme-light \.design-([a-z]+)(.*),$/gm)];
+    expect(within.length).toBeGreaterThan(5);
+    for (const [line, , not] of within) expect(not, line).toBe(":not(:where(.theme-dark, .theme-dark *))");
+    // With a dark page's own shadows and status colors.
+    for (const token of ["shadow-tint", "status-up", "ink-lift"]) expect(css).toMatch(new RegExp(`\\n:root,\\n\\.theme-dark \\{[^}]*--${token}: `));
+  });
 });

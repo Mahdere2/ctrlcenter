@@ -59,7 +59,7 @@ export function PackPreview({ pack, mode, fresh = false }: { pack: ThemePack; mo
   const design = packDesign(pack, dark);
   const scene = packScene(pack, dark);
   const classes = [
-    dark ? "" : "theme-light",
+    `theme-${mode}`,
     "design-preview",
     design === "glass" ? "" : `design-${design}`,
     "type-scope overflow-hidden rounded-lg p-2 text-fg",

@@ -40,7 +40,7 @@ export function ThemeTile({
   } as CSSProperties;
   return (
     <span
-      className={`${mode === "light" ? "theme-light " : ""}block ${tall ? "h-16" : "h-12"} w-full overflow-hidden rounded-md p-1.5 ring-1 ring-fg/10`}
+      className={`theme-${mode} block ${tall ? "h-16" : "h-12"} w-full overflow-hidden rounded-md p-1.5 ring-1 ring-fg/10`}
       style={vars}
       aria-hidden
     >
