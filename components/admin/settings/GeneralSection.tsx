@@ -1,11 +1,13 @@
 "use client";
 
+import { useConfirm } from "../Confirm";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { ThemePack } from "@/lib/theme";
 import { TIME_FORMATS, TIME_FORMAT_NAMES } from "@/lib/datetime";
 import { DEFAULT_DENSITY, DENSITIES, VISITOR_THEMING, packByRef, packKey, type Density } from "@/lib/theme";
 import { siteOwnType } from "@/lib/theme-schedule";
+import { settingsSchema } from "@/lib/schema";
 import { Card, ControlRow, SelectField, TextField, controlClasses, fieldLabelClasses } from "../ui";
 import { ChipGroup } from "@/components/ChipGroup";
 import IconField from "../IconField";
@@ -71,6 +73,15 @@ function FontSample({ theme }: { theme: SettingsDraft["theme"] }) {
   );
 }
 
+// What a theme replaces of the site's look, its type, density and icons
+// aside, which are the site's own and come back (siteOwnType).
+const SHIPPED = settingsSchema.parse({}).theme;
+const LOOK_PARTS = [
+  "design", "designLight", "scene", "sceneLight", "accentFrom", "accentTo", "accentFromLight", "accentToLight",
+  "background", "foreground", "backgroundLight", "foregroundLight", "tune", "tuneLight", "sceneIntensity", "sceneMotion",
+  "sceneIntensityLight", "sceneMotionLight", "status", "statusLight", "wallpaper", "wallpaperLight",
+] as const;
+
 // Its two cards are two pages now (#584): General (the site's identity)
 // and Site look (the default appearance). `only` says which this one is.
 export default function GeneralSection({
@@ -90,6 +101,28 @@ export default function GeneralSection({
     applyDefaultTheme,
     applyLightDefault,
   } = d;
+  const confirm = useConfirm();
+  // A look the admin made, which names no theme, is kept nowhere else: once a
+  // theme takes its place it's gone (#1299), so it asks first, as My account
+  // does (#760). Light mode's half is the same, unless a theme has it.
+  // The look a new install starts in names none either, and is no one's.
+  const custom = !packByRef(themePacks, theme.preset) && LOOK_PARTS.some((k) => JSON.stringify(theme[k]) !== JSON.stringify(SHIPPED[k]));
+  const over = async (ref: string, light: boolean, apply: () => void) => {
+    const name = packByRef(themePacks, ref)?.name;
+    if (
+      custom &&
+      name &&
+      !(light && theme.presetLight) &&
+      !(await confirm({
+        title: `Use ${name}?`,
+        message: `The site's ${light ? "light " : ""}look now is one of your own, not one of the site's themes, and can't be brought back from here once replaced. If you still have it under Your themes on My account, Add to site themes there keeps it in this list.`,
+        confirmLabel: `Use ${name}`,
+        danger: true,
+      }))
+    )
+      return;
+    apply();
+  };
   const schedule = settings.themeSchedule;
   const updateSchedule = (patch: Partial<typeof schedule>) =>
     setSettings({ ...settings, themeSchedule: { ...schedule, ...patch } });
@@ -186,7 +219,10 @@ export default function GeneralSection({
         <SelectField
           label="Default theme"
           value={phasePackKey(theme.preset ?? "")}
-          onChange={(e) => applyDefaultTheme(e.target.value)}
+          onChange={(e) => {
+            const ref = e.target.value;
+            void over(ref, false, () => applyDefaultTheme(ref));
+          }}
         >
           {!packByRef(themePacks, theme.preset) && (
             <option value="" disabled>
@@ -203,7 +239,10 @@ export default function GeneralSection({
         <SelectField
           label="Light mode look"
           value={phasePackKey(theme.presetLight ?? "")}
-          onChange={(e) => applyLightDefault(e.target.value)}
+          onChange={(e) => {
+            const ref = e.target.value;
+            void over(ref, true, () => applyLightDefault(ref));
+          }}
           hint={
             <>
               Give light mode another theme: its design, scene, colors, fonts and density. Icons are one set for both modes, the default theme&apos;s. Leave on{" "}

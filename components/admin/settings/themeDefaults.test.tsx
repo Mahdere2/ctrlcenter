@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { settingsSchema, themeInputSchema, type Settings } from "@/lib/schema";
 import { siteThemeFromCustomTheme } from "@/lib/prefs";
 import { THEME_PACKS, type ThemePack } from "@/lib/theme";
 import { useSettingsDraft } from "./useSettingsDraft";
 import GeneralSection from "./GeneralSection";
+import { ConfirmProvider } from "../Confirm";
 
 // The General section's wallpaper fields read the look; a stand-in will do.
 vi.mock("@/components/PrefsProvider", async (original) => ({
@@ -607,6 +608,41 @@ describe("site default theme by pack key (#446)", () => {
   const selected = (label: string) =>
     (screen.getByRole("combobox", { name: new RegExp(`^${label}`) }) as HTMLSelectElement).selectedOptions[0]
       ?.textContent;
+
+  it("doesn't ask of the look a new install starts in", async () => {
+    render(
+      <ConfirmProvider>
+        <Picker theme={{}} packs={[plain, typeset]} />
+      </ConfirmProvider>
+    );
+    const select = screen.getByRole("combobox", { name: /^Default theme/ }) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: [...select.options].find((o) => o.textContent === "Typeset")!.value } });
+    await waitFor(() => expect(selected("Default theme")).toBe("Typeset"));
+  });
+
+  // #1299: a look of the admin's own went as soon as a theme was picked.
+  it("asks before a theme replaces the site's own look, and not between themes", async () => {
+    render(
+      <ConfirmProvider>
+        <Picker theme={{ preset: undefined, background: "#102030", accentFrom: "#ff8800" }} packs={[plain, typeset]} />
+      </ConfirmProvider>
+    );
+    const pick = (name: string) => {
+      const select = screen.getByRole("combobox", { name: /^Default theme/ }) as HTMLSelectElement;
+      fireEvent.change(select, { target: { value: [...select.options].find((o) => o.textContent === name)!.value } });
+    };
+    expect(selected("Default theme")).toBe("Custom");
+    pick("Typeset");
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Use Typeset?" })).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(selected("Default theme")).toBe("Custom");
+    pick("Typeset");
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use Typeset" }));
+    await waitFor(() => expect(selected("Default theme")).toBe("Typeset"));
+    pick("Plain");
+    await waitFor(() => expect(selected("Default theme")).toBe("Plain"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
 
   it("keeps the pickers on a pack after it's renamed", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
