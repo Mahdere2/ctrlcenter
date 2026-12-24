@@ -107,7 +107,7 @@ describe("Sonarr and Radarr's week", () => {
     expect(arrWeek(d, now, "America/Chicago").values.slice(-2)).toEqual([0, 2]);
     expect(arrWeek(d, now, "Asia/Tokyo").values.slice(-2)).toEqual([1, 1]);
     // A board tile, built on the server, takes the site's zone the same way.
-    expect(GLANCES.sonarr(d, now, "Asia/Tokyo").visual).toEqual({ kind: "days", values: [0, 0, 0, 0, 0, 1, 1] });
+    expect(GLANCES.sonarr(d, now, "Asia/Tokyo").visual).toEqual({ kind: "days", values: [0, 0, 0, 0, 0, 1, 1], days: expect.any(Array) });
   });
 });
 
@@ -122,11 +122,16 @@ describe("UniFi's glance", () => {
   });
 
   it("says devices are down past the number allowed offline, and not before", () => {
-    expect(GLANCES.unifi(unifi(2), NOW)).toMatchObject({ alert: true, lines: ["15 wifi · 5 wired", "Fiber · 9 ms", "2 devices down"] });
-    expect(GLANCES.unifi(unifi(2, 2), NOW)).toMatchObject({ alert: false, lines: ["15 wifi · 5 wired", "Fiber · 9 ms", "10 devices online · 2 offline"] });
+    expect(GLANCES.unifi(unifi(2), NOW)).toMatchObject({ alert: true, lines: ["Fiber · 9 ms", "2 devices down"], arc: "15 wifi · 5 wired" });
+    expect(GLANCES.unifi(unifi(2, 2), NOW)).toMatchObject({ alert: false, lines: ["Fiber · 9 ms", "10 devices online · 2 offline"], arc: "15 wifi · 5 wired" });
     expect(GLANCES.unifi(unifi(3, 2), NOW).alert).toBe(true);
     expect(PUBLIC_GLANCES.unifi(unifi(2, 2), NOW).alert).toBe(false);
     expect(PUBLIC_GLANCES.unifi(unifi(3, 2), NOW).alert).toBe(true);
+    // Its ring is the clients on wifi, which a device down doesn't make red.
+    for (const g of [GLANCES, PUBLIC_GLANCES]) {
+      expect(g.unifi(unifi(3, 2), NOW).calm).toBe(true);
+      expect(g.unifi({ ...unifi(0), internet: { ...unifi(0).internet, up: false } }, NOW)).toMatchObject({ alert: true, calm: false });
+    }
   });
 });
 
@@ -188,7 +193,9 @@ describe("a lighter integration's tile", () => {
     expect(amber.lines).toEqual(["Downloads are paused", "Down 1"]);
     expect(amber.alert).toBeUndefined();
     const g = liteGlance({ fields, share: null, trouble: [paused, { rule: 1, text: "1 monitor is down" }] });
-    expect(g).toMatchObject({ alert: true, trouble: "1 monitor is down", lines: ["Downloads are paused", "1 monitor is down", "Down 1"] });
+    expect(g).toMatchObject({ alert: true, trouble: "1 monitor is down", lines: ["Downloads are paused", "1 monitor is down"] });
+    // The count the trouble says isn't said again; one it doesn't is.
+    expect(liteGlance({ fields, share: null, trouble: [{ rule: 1, text: "2 monitors are down" }] }).lines).toEqual(["2 monitors are down", "Down 1"]);
   });
   // #1116's try-out: "1 target is down (and 1 more)" hid a critical alert.
   it("says two red problems in full, and counts the rest", () => {
@@ -245,12 +252,12 @@ describe("a media server's streams", () => {
   for (const kind of ["plex", "jellyfin"] as const) {
     it(`keeps ${kind}'s top viewer apart from the count`, () => {
       const g = GLANCES[kind](snapshot(streams) as never, NOW);
-      expect(g.lines).toEqual(["Severance", "Alex · Direct Play", "1 of 3 transcoding"]);
+      expect(g).toMatchObject({ lines: ["Severance", "Alex · Direct Play"], arc: "1 of 3 transcoding" });
     });
   }
 
   it("says how one stream plays, and nothing more", () => {
-    expect(GLANCES.plex(snapshot([session("Priya", "transcode")]) as never, NOW).lines).toEqual(["Severance", "Priya · Transcode"]);
+    expect(GLANCES.plex(snapshot([session("Priya", "transcode")]) as never, NOW)).toMatchObject({ lines: ["Severance"], arc: "Priya · Transcode" });
   });
 
   it("says when none transcode", () => {
@@ -263,17 +270,15 @@ describe("a media server's streams", () => {
   });
 
   it("cuts a long name, never how it plays", () => {
-    const [, own] = GLANCES.plex(snapshot([session("Christopher Montgomery-Smith", "transcode")]) as never, NOW).lines;
+    const own = GLANCES.plex(snapshot([session("Christopher Montgomery-Smith", "transcode")]) as never, NOW).arc!;
     expect(own).toMatch(/^Christopher Montgo.*… · Transcode$/);
     expect(own.length).toBeLessThanOrEqual(34);
   });
 
   it("keeps Tautulli to three lines, the bandwidth beside the count", () => {
     const d = { ...snapshot(streams), totalBandwidthKbps: 80_000 };
-    const lines = GLANCES.tautulli(d as never, NOW).lines;
-    expect(lines).toHaveLength(3);
-    expect(lines[1]).toBe("Alex · Direct Play");
-    expect(lines[2]).toBe("1 of 3 transcoding · 9.5 MB/s");
+    const { lines, arc } = GLANCES.tautulli(d as never, NOW);
+    expect([...lines, arc]).toEqual(["Severance", "Alex · Direct Play", "1 of 3 transcoding · 9.5 MB/s"]);
   });
 });
 
@@ -292,20 +297,20 @@ describe("Seerr's glance", () => {
   });
 
   it("leads with what's waiting for approval, and the first of it", () => {
-    expect(GLANCES.seerr(seerr(3), NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["Dune: Part Two", "Alex · pending", "2 processing"] });
-    expect(PUBLIC_GLANCES.seerr(seerr(3), NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["2 processing", "52 total"] });
+    expect(GLANCES.seerr(seerr(3), NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["Dune: Part Two", "Alex · pending"] });
+    expect(PUBLIC_GLANCES.seerr(seerr(3), NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["52 requests"], counts: "2 processing" });
   });
 
   // The review of #868: with none of them among the newest few requests,
   // "3 waiting" sat over another request, "Andor · processing".
   it("says the count in words when none of the requests waiting is among the newest", () => {
     const d = { ...seerr(3), requests: seerr(3).requests.filter((r) => r.status !== "pending") };
-    expect(GLANCES.seerr(d, NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["3 waiting for approval", "2 processing"] });
+    expect(GLANCES.seerr(d, NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["3 waiting for approval"] });
   });
 
   it("leads with what's being handled when nothing waits", () => {
     expect(GLANCES.seerr(seerr(0), NOW)).toMatchObject({ center: "2", caption: "processing", lines: ["Andor", "Sam · processing"] });
-    expect(PUBLIC_GLANCES.seerr(seerr(0), NOW)).toMatchObject({ center: "2", caption: "processing", lines: ["None waiting", "52 total"] });
+    expect(PUBLIC_GLANCES.seerr(seerr(0), NOW)).toMatchObject({ center: "2", caption: "processing", lines: ["None waiting", "52 requests"] });
   });
 });
 

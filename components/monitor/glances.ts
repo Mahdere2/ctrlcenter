@@ -18,7 +18,7 @@ import { sinceLabel } from "./state";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { serviceTrouble } from "@/lib/service-errors";
-import { daysBetween, localZone } from "@/lib/datetime";
+import { daysBetween, localZone, weekdayBefore } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
 import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
 import { clusterUse, proxmoxBackupsUnsure, proxmoxPartsNotRead, proxmoxProblemList, proxmoxTrouble } from "@/lib/services/proxmox-health";
@@ -26,11 +26,12 @@ import { HELD_CARD, counted, grouped, haLead, haTrouble } from "@/lib/services/h
 
 // A service's tile visual — chosen so it always means something:
 //   spark    — a line sparkline over a per-unit series (AdGuard query volume)
-//   days     — a 7-day activity strip, normalized (Sonarr/Radarr recent grabs)
+//   days     — a 7-day activity strip, normalized, each day's initial under
+//              its bar (Sonarr/Radarr recent grabs)
 //   segments — a stacked breakdown bar (Seerr pending/processing/available)
 export type GlanceVisual =
   | { kind: "spark"; values: number[] }
-  | { kind: "days"; values: number[] }
+  | { kind: "days"; values: number[]; days: string[] }
   | { kind: "segments"; parts: { value: number; tone: SegmentTone }[] };
 
 export type SegmentTone = "pending" | "processing" | "available";
@@ -47,12 +48,15 @@ export type SegmentTone = "pending" | "processing" | "available";
 //             tripped VPN guard, TrueNAS's own alerts, an offline service)
 //   calm    — an alert whose headline isn't the trouble, so it isn't
 //             drawn red (a lighter integration's "7 up", #755)
-//   lines   — 1–3 readout lines beside the headline; the first is the headline
-//   counts  — what the headline counts, where the first line is the headline
-//             said again with it ("20 grabbed or imported" under "20 this
-//             week"): for a view that draws the headline large beside one
-//             line (the kiosk's ambient view, #883) to say without the
-//             figure twice
+//   arc     — what the ring's arc is the share of, where the headline isn't
+//             it: a line of its own after the others, keyed to the arc's
+//             color (#1173: three streams' ring said nothing of its arc)
+//   lines   — 1–3 readout lines beside the headline, a member's media tile
+//             up to four; the first is the headline
+//   counts  — what the headline counts, for a view that draws it large
+//             beside one line (the kiosk's ambient view, #883): "Grabbed or
+//             imported" under "20 this week", "15 wifi · 5 wired" under "20
+//             clients"
 //   visual  — the purposeful bottom visual, when the service has one
 export type Glance = {
   center: string;
@@ -61,6 +65,7 @@ export type Glance = {
   alert?: boolean;
   calm?: boolean;
   trouble?: string;
+  arc?: string;
   lines: string[];
   counts?: string;
   visual?: GlanceVisual;
@@ -78,10 +83,10 @@ const allTranscoding = (streams: number) => (streams === 1 ? "Its one stream is 
 // A media server's lines under the top stream's title (#986): whose it is
 // and how it plays (Direct Play, Direct Stream or Transcode, as its page
 // says), then how many of all the streams are transcoding, so a transcode
-// isn't pinned on the top stream's viewer. A long name is cut, never the
-// words after it.
+// isn't pinned on the top stream's viewer: the ring's arc, when there are
+// any. A long name is cut, never the words after it.
 type Stream = { user: string; playback: "direct" | "transcode"; method?: StreamMethod };
-function streamLines(d: { streamCount: number; transcodeCount: number }, top: Stream | undefined): string[] {
+function streamLines(d: { streamCount: number; transcodeCount: number }, top: Stream | undefined, extra: string | null = null): { lines: string[]; arc?: string } {
   let own: string | null = null;
   if (top) {
     const how = METHOD_LABELS[top.method ?? (top.playback === "transcode" ? "transcode" : "direct-play")];
@@ -89,14 +94,11 @@ function streamLines(d: { streamCount: number; transcodeCount: number }, top: St
     const name = top.user.length > room ? `${top.user.slice(0, Math.max(1, room - 1))}…` : top.user;
     own = name ? `${name} · ${how}` : how;
   }
-  const all =
-    d.streamCount > 1 || !top ? (d.transcodeCount > 0 ? `${d.transcodeCount} of ${d.streamCount} transcoding` : "None transcoding") : null;
-  return [own, all].filter((l): l is string => Boolean(l));
+  const all = [d.streamCount > 1 || !top ? (d.transcodeCount > 0 ? `${d.transcodeCount} of ${d.streamCount} transcoding` : "None transcoding") : null, extra].filter(Boolean).join(" · ");
+  const lines = [own, all].filter((l): l is string => Boolean(l)).map(line);
+  // One stream, transcoding: how it plays is the arc's line.
+  return d.transcodeCount === 0 ? { lines } : d.streamCount > 1 || !top ? { lines: own ? [own] : [], arc: line(all) } : { lines: extra ? [extra] : [], arc: own ?? undefined };
 }
-
-// The lines with `extra` added to the last of two, or as a line of its own.
-const withLast = (lines: string[], extra: string | null): string[] =>
-  !extra ? lines : lines.length < 2 ? [...lines, extra] : [lines[0], line(`${lines[1]} · ${extra}`)];
 
 const DAY = 86_400_000;
 
@@ -115,14 +117,24 @@ function agoLabel(at: number | null, now: number | null): string | null {
 // Trim to a clean line, kept short so the readout column never has to wrap.
 const line = (s: string): string => (s.length > 34 ? `${s.slice(0, 33)}…` : s);
 
-// Each extractor takes its snapshot slice and `now` (for relative dates and the
-// upcoming strip). Most ignore `now`; only the *arr tiles need it.
+// A torrent client's ring: the torrents downloading or seeding, of them all.
+const activeArc = ({ downloading, seeding, total }: ServiceSnapshotMap["qbittorrent"]["counts"]): { arc?: string } =>
+  downloading + seeding > 0 ? { arc: `${downloading + seeding} of ${total} active` } : {};
+
 // UniFi's devices: down past the number allowed offline (#723), else online,
 // with the ones allowed offline said beside them.
 function unifiDevicesLine(devices: ServiceSnapshotMap["unifi"]["devices"]): string {
   if (devicesDown(devices)) return `${plural(devices.disconnected, "device")} down`;
   const online = `${plural(devices.online, "device")} online`;
   return devices.disconnected > 0 ? `${online} · ${devices.disconnected} offline` : online;
+}
+
+// Its lines, the clients on wifi and wired keyed to the ring's arc, which is
+// the share on wifi (#1173).
+function unifiLines(d: ServiceSnapshotMap["unifi"], wan: string): { lines: string[]; arc?: string } {
+  const clients = `${d.clients.wireless} wifi · ${d.clients.wired} wired`;
+  const lines = [wan, unifiDevicesLine(d.devices)];
+  return d.clients.wireless > 0 ? { lines, arc: clients } : { lines: [clients, ...lines] };
 }
 
 // Each red tile's trouble in a sentence (#743).
@@ -153,6 +165,8 @@ function arrTrouble(d: ServiceSnapshotMap["sonarr"]): string | undefined {
   return errors.length === 1 ? errors[0].message : `${errors[0].message} (and ${errors.length - 1} more)`;
 }
 
+// Each extractor takes its snapshot slice and `now` (for relative dates and the
+// upcoming strip). Most ignore `now`; only the *arr tiles need it.
 export const GLANCES: {
   [K in ServiceId]: (data: ServiceSnapshotMap[K], now: number | null, timeZone?: string) => Glance;
 } = {
@@ -184,6 +198,7 @@ export const GLANCES: {
       center: String(downloading > 0 ? downloading : total),
       caption: downloading > 0 ? "downloading" : "torrents",
       ring: (downloading + seeding) / total,
+      ...activeArc(d.counts),
       lines,
     };
   },
@@ -217,7 +232,6 @@ export const GLANCES: {
           : waiting
             ? [`${d.pending} waiting for approval`]
             : ["No recent requests", `${d.totalRequests} total`]),
-        ...(waiting ? [`${d.processing} processing`] : []),
       ],
       visual: { kind: "segments", parts },
     };
@@ -230,6 +244,7 @@ export const GLANCES: {
       d.totalBandwidthKbps && d.totalBandwidthKbps > 0
         ? `${formatBytes((d.totalBandwidthKbps * 1000) / 8)}/s`
         : null;
+    const { lines, arc } = streamLines(d, top, bandwidth);
     return {
       center: String(d.streamCount),
       caption: d.streamCount === 1 ? "stream" : "streams",
@@ -242,8 +257,9 @@ export const GLANCES: {
         // (#1170, #1178's try-out: "A Series With A Rather Long Name …").
         top ? top.title : `${plural(d.streamCount, "stream")} active`,
         // Three lines at most: the bandwidth joins the count when there is one.
-        ...withLast(streamLines(d, top), bandwidth),
+        ...lines,
       ].filter(Boolean),
+      arc,
     };
   },
   npm: (d, now) => {
@@ -272,6 +288,7 @@ export const GLANCES: {
     if (d.streamCount === 0)
       return { center: "0", caption: "streams", lines: ["Nothing playing", ...(d.version ? [`Jellyfin ${d.version}`] : [])] };
     const top = d.sessions[0];
+    const { lines, arc } = streamLines(d, top);
     return {
       center: String(d.streamCount),
       caption: d.streamCount === 1 ? "stream" : "streams",
@@ -283,14 +300,16 @@ export const GLANCES: {
         // Cut by the tile's width alone, with the whole in its tooltip
         // (#1170, #1178's try-out: "A Series With A Rather Long Name …").
         top ? top.title : `${plural(d.streamCount, "stream")} active`,
-        ...streamLines(d, top),
+        ...lines,
       ].filter(Boolean),
+      arc,
     };
   },
   plex: (d) => {
     if (d.streamCount === 0)
       return { center: "0", caption: "streams", lines: ["Nothing playing", ...(d.version ? [`Plex ${d.version}`] : [])] };
     const top = d.sessions[0];
+    const { lines, arc } = streamLines(d, top);
     return {
       center: String(d.streamCount),
       caption: d.streamCount === 1 ? "stream" : "streams",
@@ -302,8 +321,9 @@ export const GLANCES: {
         // Cut by the tile's width alone, with the whole in its tooltip
         // (#1170, #1178's try-out: "A Series With A Rather Long Name …").
         top ? top.title : `${plural(d.streamCount, "stream")} active`,
-        ...streamLines(d, top),
+        ...lines,
       ].filter(Boolean),
+      arc,
     };
   },
   adguard: (d) => ({
@@ -323,7 +343,7 @@ export const GLANCES: {
     visual: d.series.length > 1 ? { kind: "spark", values: d.series } : undefined,
   }),
   unifi: (d) => {
-    const { total, wireless, wired } = d.clients;
+    const { total, wireless } = d.clients;
     const wan = d.internet.up
       ? `${d.internet.isp ?? "Online"}${d.internet.latencyMs != null ? ` · ${d.internet.latencyMs} ms` : ""}`
       : "Internet down";
@@ -332,8 +352,11 @@ export const GLANCES: {
       caption: "clients",
       ring: total > 0 ? wireless / total : undefined,
       alert: !d.internet.up || devicesDown(d.devices),
+      // Its ring is the clients on wifi: red, those looked like the trouble.
+      calm: d.internet.up,
       trouble: unifiTrouble(d),
-      lines: [`${wireless} wifi · ${wired} wired`, line(wan), unifiDevicesLine(d.devices)],
+      counts: `${wireless} wifi · ${d.clients.wired} wired`,
+      ...unifiLines(d, line(wan)),
     };
   },
   gluetun: (d) => {
@@ -440,10 +463,13 @@ export function liteGlance(d: LiteSnapshot, amber = true): Glance {
       : red.length <= 2
         ? red.map((t, i) => (i === 0 ? t : lowerFirst(t))).join("; ")
         : `${red[0]}, and ${red.length - 1} more problems`;
+  const said = d.trouble.filter((t) => amber || !t.warn).map((t) => t.text);
   const lines = [
-    ...d.trouble.filter((t) => amber || !t.warn).map((t) => line(t.text)),
+    ...said.map(line),
     ...rest.flatMap((f) => {
       if (f.value === null) return [];
+      // Not a second time: "Down 1" under "1 monitor is down".
+      if (said.some((t) => t.startsWith(`${f.value} `) && t.toLowerCase().includes(f.label.toLowerCase()))) return [];
       if (!f.of) return [line(`${f.label} ${f.value}`)];
       // A part of another field: "1 of 3 transcoding" (#1159), or nothing
       // when there's nothing it could be a part of.
@@ -651,8 +677,8 @@ function arrGlance(d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone
   // The week's grabs and imports by day (index 0 = six days ago … index 6 =
   // today). Before the client mounts `now` is null, so every bar is empty —
   // matching the server render, then filling in once mounted.
-  const { thisWeek, values } = arrWeek(d, now, timeZone);
-  const visual: GlanceVisual = { kind: "days", values };
+  const { thisWeek, values, days } = arrWeek(d, now, timeZone);
+  const visual: GlanceVisual = { kind: "days", values, days };
 
   const latest = d.recent[0];
   if (latest) {
@@ -709,8 +735,8 @@ function arrGlance(d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone
 // the same days (#702): from every grab and import of the week, else from
 // the list's rows. Empty until mounted. The days are `timeZone`'s: the
 // viewer's on their screens, the site's on a board tile built on the
-// server (#752); without one, this runtime's.
-export type ArrWeek = { thisWeek: number; values: number[]; split: [imported: number, grabbed: number][]; grabbed: number; imported: number };
+// server (#752); without one, this runtime's. `days`: each one's initial.
+export type ArrWeek = { thisWeek: number; values: number[]; days: string[]; split: [imported: number, grabbed: number][]; grabbed: number; imported: number };
 export const arrWeek = (d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone: string = localZone()): ArrWeek => {
   const values = Array<number>(7).fill(0);
   const split = Array.from({ length: 7 }, (): [number, number] => [0, 0]);
@@ -731,23 +757,29 @@ export const arrWeek = (d: ServiceSnapshotMap["sonarr"], now: number | null, tim
       }
     }
   }
-  return { thisWeek, values, split, grabbed, imported };
+  const days = values.map((_, i) => (now === null ? "" : weekdayBefore(now, 6 - i, timeZone).charAt(0)));
+  return { thisWeek, values, days, split, grabbed, imported };
 };
 
+// How a media server's streams play, for a view that doesn't say what they
+// are: the ring's arc, when it has one.
+const howStreamed = (d: { streamCount: number; transcodeCount: number }): { lines: string[]; arc?: string } =>
+  d.transcodeCount === 0 ? { lines: ["Direct play"] } : { lines: [], arc: d.streamCount === 1 ? "Transcoding" : `${d.transcodeCount} of ${d.streamCount} transcoding` };
+
 const arrPublic = (d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone?: string): Glance => {
-  const { thisWeek, values } = arrWeek(d, now, timeZone);
-  const counts = "grabbed or imported";
+  const { thisWeek, values, days, grabbed, imported } = arrWeek(d, now, timeZone);
   return {
     center: String(thisWeek),
     caption: "this week",
     alert: d.health.some((h) => h.type === "error"),
     calm: true,
     lines: [
-      `${thisWeek} ${counts}`,
+      // The two that add up to the headline, not its figure again (#1187).
+      [imported > 0 ? `${imported} imported` : null, grabbed > 0 ? `${grabbed} grabbed` : null].filter(Boolean).join(" · ") || "Nothing grabbed or imported",
       d.upcoming.length > 0 ? `${d.upcoming.length} upcoming` : "Nothing upcoming",
     ],
-    counts,
-    visual: { kind: "days", values },
+    counts: "grabbed or imported",
+    visual: { kind: "days", values, days },
   };
 };
 
@@ -761,6 +793,7 @@ export const PUBLIC_GLANCES: {
       center: String(downloading > 0 ? downloading : total),
       caption: downloading > 0 ? "downloading" : "torrents",
       ring: (downloading + seeding) / total,
+      ...activeArc(d.counts),
       lines: [`↓ ${formatSpeed(d.downSpeed)}  ↑ ${formatSpeed(d.upSpeed)}`, `${seeding} seeding · ${paused} paused`],
     };
   },
@@ -770,7 +803,9 @@ export const PUBLIC_GLANCES: {
   seerr: (d) => ({
     center: String(d.pending > 0 ? d.pending : d.processing),
     caption: d.pending > 0 ? "waiting" : "processing",
-    lines: [d.pending > 0 ? `${d.processing} processing` : "None waiting", `${d.totalRequests} total`],
+    // The bar's key counts those waiting, processing and available.
+    lines: [...(d.pending > 0 ? [] : ["None waiting"]), plural(d.totalRequests, "request")],
+    counts: d.pending > 0 ? `${d.processing} processing` : undefined,
     visual: {
       kind: "segments",
       parts: [
@@ -787,10 +822,7 @@ export const PUBLIC_GLANCES: {
           center: String(d.streamCount),
           caption: d.streamCount === 1 ? "stream" : "streams",
           ring: d.transcodeCount / d.streamCount,
-          lines: [
-            `${plural(d.streamCount, "stream")} active`,
-            d.transcodeCount > 0 ? plural(d.transcodeCount, "transcode") : "Direct play",
-          ],
+          ...howStreamed(d),
         },
   npm: (d) => ({
     center: String(d.enabled),
@@ -808,10 +840,7 @@ export const PUBLIC_GLANCES: {
           center: String(d.streamCount),
           caption: d.streamCount === 1 ? "stream" : "streams",
           ring: d.transcodeCount / d.streamCount,
-          lines: [
-            `${plural(d.streamCount, "stream")} active`,
-            d.transcodeCount > 0 ? plural(d.transcodeCount, "transcode") : "Direct play",
-          ],
+          ...howStreamed(d),
         },
   plex: (d) =>
     d.streamCount === 0
@@ -820,10 +849,7 @@ export const PUBLIC_GLANCES: {
           center: String(d.streamCount),
           caption: d.streamCount === 1 ? "stream" : "streams",
           ring: d.transcodeCount / d.streamCount,
-          lines: [
-            `${plural(d.streamCount, "stream")} active`,
-            d.transcodeCount > 0 ? plural(d.transcodeCount, "transcode") : "Direct play",
-          ],
+          ...howStreamed(d),
         },
   adguard: (d) => ({
     center: `${(d.blockedRatio * 100).toFixed(0)}%`,
@@ -837,13 +863,15 @@ export const PUBLIC_GLANCES: {
     visual: d.series.length > 1 ? { kind: "spark", values: d.series } : undefined,
   }),
   unifi: (d) => {
-    const { total, wireless, wired } = d.clients;
+    const { total, wireless } = d.clients;
     return {
       center: String(total),
       caption: "clients",
       ring: total > 0 ? wireless / total : undefined,
       alert: !d.internet.up || devicesDown(d.devices),
-      lines: [`${wireless} wifi · ${wired} wired`, d.internet.up ? "Internet up" : "Internet down", unifiDevicesLine(d.devices)],
+      calm: d.internet.up,
+      counts: `${wireless} wifi · ${d.clients.wired} wired`,
+      ...unifiLines(d, d.internet.up ? "Internet up" : "Internet down"),
     };
   },
   // A visitor sees whether the VPN is up, and nothing of where it comes out.
@@ -950,9 +978,8 @@ export const PUBLIC_GLANCES: {
 
 // A media server's tile for anyone signed in (#1165): what's playing and
 // how many streams, but not who watches, the server's name or version, or
-// an error. The last line says how they play, as the admin's does, so the
-// ring's arc is explained (its try-out): "1 of 3 transcoding", which "and 1
-// more · 1 transcode" didn't, reading as the one more (its third).
+// an error. How they play is the ring's arc, as on the admin's, on a line of
+// its own: "and 1 more · 1 of 3 transcoding" read as the one more (#1187).
 //
 // A title is cut by the tile's width alone, never here (#1170: Jellyfin's
 // "A Series With A Rather Long Name …" arrived cut with a tablet's row to
@@ -968,21 +995,14 @@ function memberStreams(d: { streamCount: number; transcodeCount: number; session
     .slice(0, 2)
     .map((s) => (isPaused(s) ? `${s.title} · paused` : s.title));
   const more = d.streamCount - titles.length;
-  const how =
-    d.transcodeCount === 0
-      ? "Direct play"
-      : d.streamCount === 1
-        ? "Transcoding"
-        : `${d.transcodeCount} of ${d.streamCount} transcoding`;
+  const { lines, arc } = howStreamed(d);
   return {
     center: String(d.streamCount),
     caption: d.streamCount === 1 ? "stream" : "streams",
     ring: d.transcodeCount / d.streamCount,
     // Tautulli can count streams it lists none of: no "and 2 more" alone.
-    lines:
-      titles.length === 0
-        ? [`${plural(d.streamCount, "stream")} active`, how]
-        : [...titles, [more > 0 ? `and ${more} more` : null, how].filter((x) => x !== null).join(" · ")],
+    lines: [...titles, ...(titles.length > 0 && more > 0 ? [`and ${more} more`] : []), ...lines],
+    arc,
   };
 }
 
@@ -1025,7 +1045,7 @@ export function tileContent(entry: MonitorEntry, now: number | null, audience: "
     // says only that it isn't working, never why (#1165's try-out: a 404
     // read "offline"). A tile for everyone says neither, in words true of
     // any failure (#1180: "Can't reach" of one that answered).
-    if (audience === "public") return { state, center: "!", caption: "unavailable", alert: true, lines: ["Not available right now"] };
+    if (audience === "public") return { state, center: "!", caption: "", alert: true, lines: ["Not available right now"] };
     const trouble = entry.error !== null ? serviceTrouble(entry.error) : "unreachable";
     if (audience === "member" && trouble !== "unreachable") {
       return { state, center: "!", caption: "not working", alert: true, lines: ["It answers, but not as it should"] };
@@ -1033,9 +1053,11 @@ export function tileContent(entry: MonitorEntry, now: number | null, audience: "
     return {
       state,
       center: "!",
-      caption: trouble === "refused" ? "refused" : trouble === "other" ? "not working" : "offline",
+      // Not "offline", which a port CtrlCenter won't ask, or a certificate
+      // it doesn't trust, isn't (#1187).
+      caption: trouble === "refused" ? "refused" : trouble === "other" ? "not working" : "out of reach",
       alert: true,
-      lines: [audience === "admin" ? (entry.error ?? "Can’t reach") : "Can’t reach"],
+      lines: [(audience === "admin" ? entry.error : null) ?? "CtrlCenter can’t reach it"],
     };
   }
   const table = (audience === "admin" ? GLANCES : audience === "member" ? MEMBER_GLANCES : PUBLIC_GLANCES)[entry.type] as (

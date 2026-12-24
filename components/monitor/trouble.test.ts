@@ -90,7 +90,7 @@ describe("an *arr whose only trouble is amber", () => {
       typeof PUBLIC_GLANCES.sonarr
     >[0];
     const g = PUBLIC_GLANCES.sonarr(d, NOW);
-    expect(g.lines).toEqual(["0 grabbed or imported", "Nothing upcoming"]);
+    expect(g.lines).toEqual(["Nothing grabbed or imported", "Nothing upcoming"]);
     expect(JSON.stringify(g)).not.toContain("Nyaa");
   });
 });

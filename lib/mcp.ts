@@ -181,7 +181,7 @@ const TOOLS: Tool[] = [
             state: !e.enabled ? "off" : c.state,
             ...(e.error ? { error: e.error } : {}),
             headline: `${c.center} ${c.caption}`.trim(),
-            summary: c.lines.join(" · "),
+            summary: [...c.lines, ...(c.arc ? [c.arc] : [])].join(" · "),
           };
         }),
       };

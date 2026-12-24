@@ -710,7 +710,7 @@ describe("Ambient: the rest of the board (#847)", () => {
       items: [
         { name: "Sonarr", value: "6", unit: "upcoming", detail: "6 upcoming" },
         { name: "Power", value: "412", unit: "W", detail: "Now" },
-        { name: "Sonarr 4K", value: "!", unit: "offline", detail: "Can’t reach", tone: "critical" as const },
+        { name: "Sonarr 4K", value: "!", unit: "out of reach", detail: "CtrlCenter can’t reach it", tone: "critical" as const },
       ],
     };
     render(<Ambient data={bare({ panels: [numbers] })} apps={APPS} />);
@@ -720,7 +720,7 @@ describe("Ambient: the rest of the board (#847)", () => {
     const rows = within(panel).getAllByRole("listitem");
     // The name first for a screen reader, then its number, a space before
     // its unit (#883: it heard "6upcoming").
-    expect(rows.map((li) => li.textContent)).toEqual(["Sonarr6 upcoming6 upcoming", "PowerNow412 W", "Sonarr 4KCan’t reach! offline"]);
+    expect(rows.map((li) => li.textContent)).toEqual(["Sonarr6 upcoming6 upcoming", "PowerNow412 W", "Sonarr 4KCtrlCenter can’t reach it! out of reach"]);
     expect(within(rows[2]).getByText("!").parentElement!.className).toMatch(/text-status-down/);
     // Nothing of either is cut for the other (#892: "20 this …"): on a
     // wall the name stands under its number, every one the same (#905: a
