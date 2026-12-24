@@ -95,17 +95,23 @@ a wallpaper), for a scene drawn from the page's own colours.
   which is the row the Scene tab shows it in (#358). Keep a family at six
   scenes or fewer so its row stays one line on a wide screen.
 
-## 4. CSS: `app/globals.css` (CSS-animated scenes only)
+## 4. CSS: `app/globals.css`
 
-- Add the `@keyframes` and an `.animate-<scene>` class next to the other
+- For a CSS-animated scene, add the `@keyframes` and an `.animate-<scene>` class next to the other
   scene animations, with the `--motion-scale` duration above.
 - Add the class to **both** stilling lists at the end of that block: the
   `@media (prefers-reduced-motion: reduce)` list and the
   `[data-motion="off"]` list. A class missing from either keeps moving for
   visitors who asked it not to.
-- If the scene needs a page-level rule, the resolver sets `scene-<id>` on
-  `<html>` (`components/prefs/themeApply.ts`, `lib/theme-paint.ts`); no scene
-  has one today, so add the first `.scene-<id>` rule next to `.scene-root`.
+- The resolver sets `scene-<id>` on `<html>` (`components/prefs/themeApply.ts`,
+  `lib/theme-paint.ts`) for a page-level rule, and every scene has one (#1273):
+  how bright it is behind a card, which quiet text is lifted by.
+  `lib/designs.test.ts` fails without it. With a build, start an instance
+  (`.claude/skills/persona-audit/start.mjs`), run
+  `node scripts/scene-light.mjs <id> --instance <its instance.json>`, and put
+  what it prints in a `.scene-<id>` rule beside the others. A scene that
+  doesn't multiply in `--glow-opacity` goes in the list under them too
+  (`--scene-dims: 1`). Measure it again whenever the scene is redrawn.
 
 ## 5. Counts and lists
 

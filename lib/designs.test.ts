@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
-import { BASE_THEMES, DESIGN_GROUPS, DESIGN_ROWS, DESIGNS, THEME_PACKS } from "./theme";
+import { BASE_THEMES, DESIGN_GROUPS, DESIGN_ROWS, DESIGNS, SCENES, THEME_PACKS } from "./theme";
 import { makeThemePaint } from "./theme-paint";
 import { GROUP_COLORS } from "./schema/groups";
 
@@ -21,11 +21,16 @@ const block = (selector: string) => {
   return out;
 };
 const base = block(":root");
-const tokens = (id: string, mode: Mode) => ({
-  ...base,
-  ...(id === "glass" ? {} : block(`.design-${id}`)),
-  ...(mode === "light" && id !== "glass" ? block(`.theme-light.design-${id}`) : {}),
-});
+const read = new Map<string, Record<string, string>>();
+const tokens = (id: string, mode: Mode) => {
+  const known = read.get(`${id} ${mode}`) ?? {
+    ...base,
+    ...(id === "glass" ? {} : block(`.design-${id}`)),
+    ...(mode === "light" && id !== "glass" ? block(`.theme-light.design-${id}`) : {}),
+  };
+  read.set(`${id} ${mode}`, known);
+  return known;
+};
 
 // Split at a list's own commas, not those inside brackets.
 const commas = (list: string) => {
@@ -91,18 +96,38 @@ const accented = looks.flatMap((look) => {
 });
 
 // How `text-ink-40`, the quietest text in use, reads on a card, in the looks
-// where it's under 4.5:1; and with something of the card's texture over it.
-const under = (id: string, token: "surface-bg" | "surface-bg-hover", of = looks, texture?: string) =>
+// where it's under 4.5:1; and with something of the card's texture over it, or
+// a scene's light behind it (#1273), worked out as the stylesheet does: the
+// lift the words get, and what of the light the page's color under a card
+// keeps back.
+const wash = (vars: Record<string, string>) => Math.min(1, Number(vars["lit-most"]) / 0.28);
+const under = (id: string, token: "surface-bg" | "surface-bg-hover", of = looks, texture?: string, scene = 0, glass = false) =>
   of.flatMap(({ name, mode, vars }) => {
-    const fill = over(color(tokens(id, mode)[token], vars), hex(vars.background));
-    const card = texture ? over(color(texture, vars), fill) : fill;
-    const alpha = 1 - 0.6 * (1 - Number(vars["ink-lift"]));
-    const ratio = contrast(card, over([...hex(vars.fg).slice(0, 3), alpha] as Rgba, card));
+    const own = tokens(id, mode);
+    // A card set to Glass (#831) has part of the design's fill, with a tint
+    // over it where that isn't see-through by itself.
+    const part = glass ? Number(own["glass-share"]) : 1;
+    const tinted = glass && own["glass-tint"] !== "transparent";
+    const clear = 1 - part * (1 - Number(own["surface-clear"]));
+    const ink = part * Number(own["fill-ink"]) + (tinted ? 0.05 : glass ? 0.03 : 0);
+    const tint = part * (own["fill-lit"].includes("--wash") ? 0.29 * wash(vars) : Number(own["fill-lit"]));
+    const [still, lit, most, worth] = ["ink-lift", "ink-lift-lit", "lit-most", "ink-worth"].map((k) => Number(vars[k]));
+    const fillLit = tint + ink * worth;
+    const through = scene * clear;
+    const veil = through ? Math.max(0, 1 - Math.max(0, most - fillLit) / through) : 0;
+    const share = Math.max(Math.min(1, (through + fillLit) / most), fillLit / most);
+    const lift = Math.min(1, still + (lit - still) * share * (0.2 + 0.8 * share));
+    const page = hex(vars.background);
+    const ratios = [vars["scene-from"], vars["scene-to"]].map((light) => {
+      const behind = over([...hex(light).slice(0, 3), scene * (1 - veil)] as Rgba, page);
+      const [r, g, b, alpha] = color(own[token], vars);
+      const fill = over([r, g, b, alpha * part], behind);
+      const card = texture ?? tinted ? over(color(texture ?? own["glass-tint"], vars), fill) : fill;
+      return contrast(card, over([...hex(vars.fg).slice(0, 3), 1 - 0.6 * (1 - lift)] as Rgba, card));
+    });
+    const ratio = Math.min(...ratios);
     return ratio < 4.5 ? [`${name} ${ratio.toFixed(2)}`] : [];
   });
-
-// The twelve drawn or redrawn in #834.
-const NEW = ["poster", "press", "frame", "corners", "bevel", "stack", "leaf", "metal", "paper", "minimal", "clay", "emboss"];
 
 describe("the card designs (#834)", () => {
   it("are each in a group of the picker, every group with some", () => {
@@ -115,15 +140,52 @@ describe("the card designs (#834)", () => {
   // Bevel, Metal, Poster, Leaf and Clay were each drawn darker or stronger
   // first, and quiet text fell as low as 3.2:1 on them.
   it("leave quiet text 4.5:1 on their fill in every palette and theme", () => {
-    // Frost's and Carve's are heavier than the rest, from before (#1273).
-    for (const { id } of DESIGNS.filter((d) => d.id !== "frost" && d.id !== "carve")) {
+    for (const { id } of DESIGNS) {
       expect(under(id, "surface-bg"), id).toEqual([]);
+      expect(under(id, "surface-bg-hover"), `${id} under the pointer`).toEqual([]);
     }
-    // Under the pointer too, and on a card with an accent of its own.
-    for (const id of NEW) {
-      expect(under(id, "surface-bg-hover"), id).toEqual([]);
+    // And on a card with an accent of its own.
+    for (const { id } of DESIGNS) {
       expect(under(id, "surface-bg", accented), id).toEqual([]);
-      expect(under(id, "surface-bg-hover", accented), id).toEqual([]);
+      expect(under(id, "surface-bg-hover", accented), `${id} under the pointer`).toEqual([]);
+    }
+  });
+
+  // On Glass, Moss's "62% humidity" was 3.65:1 where Aurora is brightest, and
+  // Nebula's clouds or Horizon's sun behind a card took quiet text to 1.3:1.
+  // Aurora is the default, so it's lifted for whole, with no veil under a card.
+  it("leave it so over any scene, however bright (#1273)", () => {
+    for (const { id } of DESIGNS) for (const light of [0.1, 0.2, 0.3, 0.6, 0.94]) expect(under(id, "surface-bg", looks, undefined, light), `${id} over ${light}`).toEqual([]);
+  });
+
+  it("leave it so on a card of its own set to Glass", () => {
+    const tinted = DESIGNS.filter((d) => tokens(d.id, "dark")["glass-tint"] !== "transparent").map((d) => `.design-${d.id}`);
+    const rule = /\n:root:is\(([^)]+)\) \.card-look\.look-fill-glass \{\n  --glass-ink: 0\.05;/.exec(css);
+    expect(rule?.[1].split(", ").sort()).toEqual(tinted.sort());
+    for (const { id } of DESIGNS) for (const light of [0, 0.2, 0.3, 0.6, 0.94]) expect(under(id, "surface-bg", looks, undefined, light, true), `${id} over ${light}`).toEqual([]);
+  });
+
+  // Aero's gloss, Frost's sheen and Gradient's wash, as strong as they are
+  // where a card's first line stands.
+  it("leave it so under a see-through card's own light", () => {
+    const sheen = { aero: "color-mix(in srgb, var(--fg) 13%, transparent)", frost: "color-mix(in srgb, var(--fg) 7%, transparent)" };
+    for (const light of [0, 0.2, 0.3, 0.94]) {
+      for (const [id, texture] of Object.entries(sheen)) expect(under(id, "surface-bg", looks, texture, light), `${id} over ${light}`).toEqual([]);
+      // Gradient's wash gives way (--wash) where a look's text can take less.
+      const washed = looks.flatMap((l) => under("gradient", "surface-bg", [l], `color-mix(in srgb, var(--accent-from) ${28 * wash(l.vars)}%, transparent)`, light));
+      expect(washed, `gradient over ${light}`).toEqual([]);
+    }
+  });
+
+  it("know how bright each scene is behind a card, and what lets it through", () => {
+    for (const { id } of SCENES) {
+      if (id === "aurora") continue;
+      const rule = new RegExp(`\\n\\.scene-${id}(?:,\\n\\.scene-[a-z]+)* \\{\\n  --scene-on-dark: ([\\d.]+);\\n  --scene-on-light: ([\\d.]+);\\n\\}`).exec(css);
+      expect(rule, `${id}: measure it with scripts/scene-light.mjs, and give it what that says in app/globals.css`).not.toBeNull();
+    }
+    for (const { id } of DESIGNS) {
+      const alpha = color(tokens(id, "dark")["surface-bg"], looks[0].vars)[3];
+      expect(Number(tokens(id, "dark")["surface-clear"]), id).toBeCloseTo(alpha > 0.15 ? 1 - alpha : 1, 5);
     }
   });
 

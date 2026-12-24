@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import {
   inlineThemeScript,
@@ -228,6 +229,46 @@ describe("computePaint", () => {
     expect(paint.vars["--scene-from"]).toBe(`rgb(${themePaint.deepenForLight("#a78bfa")})`);
     expect(paint.vars["--fg"]).toBe("#181b24");
     expect(Number(paint.vars["--ink-lift"])).toBeGreaterThanOrEqual(0.4);
+  });
+});
+
+// What quiet text is lifted by where a scene shows through a card (#1273).
+describe("computePaint over a scene's light (#1273)", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  const LIT = ["--ink-lift-lit", "--lit-most", "--ink-worth"];
+  const stock = (mode: "dark" | "light") => ({
+    dark: mode === "dark",
+    background: null,
+    foreground: null,
+    accentFrom: "#a78bfa",
+    accentTo: "#22d3ee",
+  });
+
+  it("clears 4.5:1 over as much of the accent as it says, in every look", () => {
+    for (const look of [...BASE_THEMES, ...THEME_PACKS]) {
+      for (const mode of ["dark", "light"] as const) {
+        const { background, foreground, accentFrom, accentTo } = look[mode];
+        const { vars } = themePaint.computePaint({ dark: mode === "dark", background, foreground, accentFrom, accentTo });
+        const [lift, most] = LIT.map((k) => Number(vars[k]));
+        expect(lift, look.name).toBeGreaterThanOrEqual(Number(vars["--ink-lift"]));
+        expect(most, `${look.name} ${mode}: next to no scene could show through`).toBeGreaterThanOrEqual(0.12);
+        for (const accent of [accentFrom, accentTo]) {
+          const light = mode === "dark" ? accent : `#${themePaint.deepenForLight(accent).split(",").map((v) => Number(v).toString(16).padStart(2, "0")).join("")}`;
+          const lit = themePaint.blend(background, light, most);
+          expect(themePaint.contrast(lit, themePaint.blend(lit, foreground, 1 - 0.6 * (1 - lift))), `${look.name} ${mode}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it("is worked out for an accent alone, and is the stylesheet's own for the stock ones", () => {
+    const pale = themePaint.computePaint({ ...stock("dark"), accentFrom: "#ffffff" });
+    expect(Number(pale.vars["--lit-most"])).toBeLessThan(0.45);
+    for (const mode of ["dark", "light"] as const) {
+      const { vars } = themePaint.computePaint(stock(mode));
+      const rule = css.slice(css.indexOf(mode === "dark" ? ":root,\n.theme-dark {\n  /* A small lift" : ".theme-light {\n  --ink-lift:"));
+      for (const k of LIT) expect(rule.slice(0, rule.indexOf("\n}")), `${mode} ${k}`).toContain(`${k}: ${vars[k]};`);
+    }
   });
 });
 

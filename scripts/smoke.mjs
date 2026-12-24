@@ -110,9 +110,9 @@ const SHARDS = Math.max(1, Number(process.env.SMOKE_SHARDS) || Math.min(4, Math.
 const UNIT_SECONDS = {
   "admin-light": 166,
   // With 36 palettes, three looks at a time (#835), and the type settings'
-  // extremes (#824) and icon styles (#832): an estimate until a CI run
-  // times it.
-  "theme-matrix": 125,
+  // extremes (#824), icon styles (#832) and quiet text (#1273): an estimate
+  // until a CI run times it.
+  "theme-matrix": 135,
   "admin-dark": 108,
   // With the status cards (#1227), an estimate until a CI run times it.
   status: 80,
@@ -691,7 +691,8 @@ async function runShards(count) {
 // the one on the page (#348), its headings' too (#826). The designs no pack
 // wears are audited on the stock colors (#834). Then every scene no
 // pack showcases is rendered once, a few cards with a look of their own
-// (#831) are audited over the busiest of them, and every canvas scene runs
+// (#831) are audited over the busiest of them, the quietest text is read by
+// its pixels where a scene glows behind it (#1273), and every canvas scene runs
 // once at full motion, since the matrix stills everything and the animation
 // loops would otherwise never run in CI. Last, the type settings at their
 // extremes (#824): large text in the widest face, on a phone and a desktop,
@@ -817,6 +818,34 @@ async function themeMatrixPhase(run) {
     });
   }
   console.log("ok    cards with a look of their own audited over a busy scene");
+
+  // Quiet text on a card, read off the screen (#1273): axe can't see what a
+  // scene puts behind a see-through card, so "62% humidity" was 3.65:1 over
+  // Aurora in Moss and the audits passed. Over the default scene in the look
+  // with the least room for it, and in the designs that let the most through
+  // over the two brightest scenes.
+  const quiet = [
+    ["Moss", "dark"],
+    ["Moss", "light"],
+    ["Default", "dark", { scene: "nebula" }],
+    ["Frostbite", "dark", { scene: "horizon" }],
+    ["Daybreak", "dark"],
+    ["Default", "light", { design: "aero", scene: "horizon" }],
+  ];
+  for (const [name, scheme, over = {}] of quiet) {
+    const own = [...THEME_PACKS, ...BASE_THEMES].find((p) => p.name === name);
+    if (!own) throw new Error(`no theme or palette is called ${name} any more: have quiet text read in another`);
+    const look = { design: "glass", scene: "aurora", ...own, ...over, ...(over.scene && { sceneLight: over.scene }), ...(over.design && { designLight: over.design }) };
+    const shot = `quiet-${name.toLowerCase()}-${look.design}-${look.scene}-${scheme}`;
+    await render(look, scheme, shot, {
+      before: async (page) => {
+        const { read, faint } = await quietText(page);
+        if (read < 5) failures.push(`/ (${shot}): only ${read} pieces of quiet text on its cards, so their contrast wasn't read`);
+        for (const f of faint) failures.push(`/ (${shot}): "${f.text}" is ${f.ratio.toFixed(2)}:1 on what's behind it, under 4.5:1`);
+      },
+    });
+  }
+  console.log(`ok    quiet text read off the screen in ${quiet.length} looks`);
 
   // Every canvas scene at full motion on the stock look, each left to draw
   // for a moment, so a throw inside its requestAnimationFrame loop surfaces
@@ -4314,6 +4343,72 @@ function meanDiff(page, a, b) {
     },
     [a.toString("base64"), b.toString("base64")]
   );
+}
+
+// The small text on a page's cards, against the pixels behind it (#1273): how
+// many pieces were read, and those under 4.5:1 at their worst spot. The text
+// is hidden for one screenshot, which the page decodes (as meanDiff does), and
+// its color is laid over a few pixels at a time.
+async function quietText(page) {
+  const pieces = await page.evaluate(() => {
+    const g = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+    const found = [];
+    for (const el of document.querySelectorAll('.glass-card [class*="text-ink-"]')) {
+      const style = getComputedStyle(el);
+      if (style.visibility === "hidden" || parseFloat(style.fontSize) >= 24) continue;
+      let shown = 1;
+      for (let e = el; e; e = e.parentElement) shown *= Number(getComputedStyle(e).opacity);
+      g.clearRect(0, 0, 1, 1);
+      g.fillStyle = style.color;
+      g.fillRect(0, 0, 1, 1);
+      const [r, gr, b, a] = g.getImageData(0, 0, 1, 1).data;
+      // A line cut short runs on past its element.
+      const own = el.getBoundingClientRect();
+      for (const node of el.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const line of range.getClientRects()) {
+          const box = style.overflow === "visible" ? line : new DOMRect(line.x, line.y, Math.min(line.right, own.right) - line.x, Math.min(line.bottom, own.bottom) - line.y);
+          if (box.width < 4 || box.height < 6 || box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) continue;
+          const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          if (!top || !(el === top || el.contains(top) || top.contains(el))) continue;
+          found.push({ text: node.textContent.trim().slice(0, 30), ink: [r, gr, b], alpha: (a / 255) * shown, x: box.left, y: box.top, w: box.width, h: box.height });
+        }
+      }
+    }
+    return found;
+  });
+  const hide = await page.addStyleTag({ content: "*{color:transparent!important;-webkit-text-fill-color:transparent!important;transition:none!important}" });
+  const behind = await page.screenshot({ scale: "css" });
+  await hide.evaluate((el) => el.remove());
+  const ratios = await page.evaluate(
+    async ([base64, pieces]) => {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+      g.drawImage(bitmap, 0, 0);
+      const { data, width } = g.getImageData(0, 0, bitmap.width, bitmap.height);
+      const light = (rgb) => {
+        const [r, gr, b] = rgb.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * gr + 0.0722 * b + 0.05;
+      };
+      return pieces.map((p) => {
+        let worst = 21;
+        for (let y = Math.round(p.y + p.h * 0.2); y + 3 < p.y + p.h * 0.9; y += 3) {
+          for (let x = Math.round(p.x); x + 4 <= p.x + p.w; x += 4) {
+            const back = [0, 0, 0];
+            for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) back[k] += data[((y + j) * width + x + i) * 4 + k] / 12;
+            const [a, b] = [light(back), light(p.ink.map((v, k) => v * p.alpha + back[k] * (1 - p.alpha)))];
+            worst = Math.min(worst, Math.max(a, b) / Math.min(a, b));
+          }
+        }
+        return worst;
+      });
+    },
+    [behind.toString("base64"), pieces]
+  );
+  return { read: pieces.length, faint: pieces.map((p, i) => ({ text: p.text, ratio: ratios[i] })).filter((p) => p.ratio < 4.5) };
 }
 
 // Signed in through the real form. Enter before React has hydrated the form

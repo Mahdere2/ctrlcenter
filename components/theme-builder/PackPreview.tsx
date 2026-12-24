@@ -62,6 +62,8 @@ export function PackPreview({ pack, mode, fresh = false }: { pack: ThemePack; mo
     `theme-${mode}`,
     "design-preview",
     design === "glass" ? "" : `design-${design}`,
+    // What its scene puts behind a card (#1273), as the page's class says it.
+    scene === "aurora" ? "" : `scene-${scene}`,
     "type-scope overflow-hidden rounded-lg p-2 text-fg",
   ]
     .filter(Boolean)
