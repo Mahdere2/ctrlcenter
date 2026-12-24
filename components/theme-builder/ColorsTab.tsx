@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ChipGroup } from "../ChipGroup";
 import { DEFAULT_SEMANTIC, PALETTE_ROWS, SAFE_SEMANTIC, SEMANTIC_FIELDS, semanticEqual } from "@/lib/theme";
 import type { ModeColors } from "@/lib/theme";
@@ -64,6 +65,12 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
   const status = statusFor(editMode);
   const statusShown = status ?? DEFAULT_SEMANTIC[editMode];
   const safe = (["dark", "light"] as const).every((m) => semanticEqual(statusFor(m), SAFE_SEMANTIC[m]));
+  // What the safe set took the place of, which a second press brings back.
+  const [own, setOwn] = useState<Record<"dark" | "light", ReturnType<typeof statusFor>> | null>(null);
+  const toggleSafe = () => {
+    if (!safe) setOwn({ dark: statusFor("dark"), light: statusFor("light") });
+    for (const m of ["dark", "light"] as const) setStatusColors(safe ? own?.[m] ?? "none" : SAFE_SEMANTIC[m], m);
+  };
   return (
     <div
       role="tabpanel"
@@ -320,7 +327,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
           <button
             type="button"
             aria-pressed={safe}
-            onClick={() => (["dark", "light"] as const).forEach((m) => setStatusColors(safe ? "none" : SAFE_SEMANTIC[m], m))}
+            onClick={toggleSafe}
             className={`${buttonClasses("ghost", "sm")} aria-pressed:bg-fg/15 aria-pressed:text-fg aria-pressed:ring-1 aria-pressed:ring-fg/40`}
           >
             {safe && (

@@ -392,7 +392,7 @@ export default function StatusPage({
                               underlines from the link's own hover — which the
                               overlay extends to the whole card — not the card's,
                               so it stays quiet while a visitor works the strip. */}
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <SiteLink
                               href={`/status/${app.id}`}
                               aria-label={`${app.name} — uptime details`}
@@ -543,7 +543,7 @@ function PhoneList({
                     {/* The answer under the name, so the name has the
                         row's width even on a 320px phone. */}
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="block truncate font-medium text-ink-90">{app.name}</span>
                         {style === "pill" && live && <StateWord state={live} />}
                       </span>

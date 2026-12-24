@@ -111,7 +111,7 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
                 >
                   {style === "dot" && <StateDot status={s} />}
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span title={app.name} className="line-clamp-2 text-sm font-medium text-ink-90 [overflow-wrap:anywhere]">
                         {app.name}
                       </span>
@@ -134,7 +134,7 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
                   )}
                   {/* The uptime over how fast it last answered, side by side
                       where there's room, each its own column. */}
-                  <span className="flex shrink-0 flex-col items-end tabular-nums @max-[11rem]:w-full @max-[11rem]:flex-row @max-[11rem]:flex-wrap @max-[11rem]:items-baseline @max-[11rem]:gap-x-2 @max-[11rem]:pl-5.5 @2xs:flex-row @2xs:items-baseline @2xs:gap-x-1.5">
+                  <span className={`flex shrink-0 flex-col items-end tabular-nums @max-[11rem]:w-full @max-[11rem]:flex-row @max-[11rem]:flex-wrap @max-[11rem]:items-baseline @max-[11rem]:gap-x-2 @2xs:flex-row @2xs:items-baseline @2xs:gap-x-1.5 ${style === "dot" ? "@max-[11rem]:pl-5.5" : ""}`}>
                     <span className="text-right text-sm font-semibold text-ink-90 @2xs:min-w-[calc(3.5rem*var(--text-grow))]">
                       {h && h.uptime !== null ? (
                         <>

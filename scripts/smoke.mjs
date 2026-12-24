@@ -1893,22 +1893,52 @@ async function statusStyles(run, apps) {
             const covers = [...text.getClientRects()].some((r) => r.left < box.right - 1 && r.right > box.left + 1 && r.top + 4 < box.bottom && r.bottom > box.top);
             return { word: w.textContent, off: box.left < 0 || box.right > innerWidth, covers };
           });
-          return { words, up: line("Smoke Up"), down: line("Smoke Down"), dots: document.querySelectorAll(".app-dot").length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+          // What the other styles draw, by the state it's drawn for.
+          const drawn = (state) => {
+            const at = document.querySelector(`.widget-tiles .state-is-${state}:not(.state-word)`);
+            if (!at) return 0;
+            const css = getComputedStyle(at);
+            if (at.matches(".state-ring")) return css.outlineStyle === "solid" ? parseFloat(css.outlineWidth) : 0;
+            if (at.matches(".state-bar")) return parseFloat(getComputedStyle(at, "::before").width);
+            if (at.matches(".state-glow")) return Math.max(0, ...[...css.boxShadow.matchAll(/ 0px 0px ([\d.]+)px/g)].map((m) => Number(m[1])));
+            return 0;
+          };
+          return { words, up: line("Smoke Up"), down: line("Smoke Down"), drew: [drawn("up"), drawn("down")], dots: document.querySelectorAll(".app-dot").length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
         });
         const states = new Set(seen.words.map((w) => w.word));
         if (states.size !== down + (style === "pill" ? 1 : 0)) throw new Error(`the tiles say ${[...states].join(", ") || "nothing"}`);
         const bad = seen.words.filter((w) => w.off || w.covers);
         if (bad.length > 0) throw new Error(`a word is off the page or over the app's name: ${JSON.stringify(bad)}`);
         if (style === "border" && !(seen.down >= seen.up + 1.5)) throw new Error(`down's border isn't heavier than up's: ${seen.down} and ${seen.up}`);
+        const [up, worst] = seen.drew;
+        if (["ring", "bar", "glow"].includes(style) && !(up > 0 && worst > up)) throw new Error(`the ${style} is ${up}px for up and ${worst}px for down`);
         if (seen.dots > 0) throw new Error(`${seen.dots} tiles still have their dot`);
         if (seen.over > 0) throw new Error(`the page scrolls ${seen.over}px sideways`);
       });
       looked++;
       if (style === "pill" || style === "bar") {
-        await run(ctx, "/status", `${shot}-page`, async (page) => {
-          await page.locator(".state-is-down:visible").first().waitFor({ timeout: 10_000 });
-        });
-        looked++;
+        // The status cards on a board, whose rows are narrower than any, the
+        // Status page, and an app's own page. A name with room for all of it
+        // isn't cut, or broken in the middle of a word, for the pill.
+        for (const at of ["/b/smoke-uptime", "/status", "/status/smoke-down"]) {
+          await run(ctx, at, `${shot}-${at.split("/").pop()}`, async (page) => {
+            await page.locator(".state-is-down:visible").first().waitFor({ timeout: 10_000 });
+            const cut = await page.evaluate(() => {
+              const out = [];
+              for (const row of document.querySelectorAll('main a[href^="/status/smoke-"]')) {
+                const name = [...row.querySelectorAll("*")].find((e) => e.children.length === 0 && /^Smoke \w+$/.test(e.textContent) && e.getClientRects().length > 0);
+                if (!name) continue;
+                const range = document.createRange();
+                range.selectNodeContents(name);
+                if (name.scrollWidth > name.clientWidth + 1 || new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) out.push(name.textContent);
+              }
+              return { names: out, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+            });
+            if (cut.names.length > 0) throw new Error(`names cut or broken beside their status: ${cut.names.join(", ")}`);
+            if (cut.over > 0) throw new Error(`the page scrolls ${cut.over}px sideways`);
+          });
+          looked++;
+        }
       }
       await ctx.close();
     }

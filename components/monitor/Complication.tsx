@@ -90,7 +90,7 @@ export default function Complication({
   const className = bare
     ? "flex min-h-[6.5rem] w-full flex-1 items-center gap-4 p-4"
     : `glass-card flex min-h-[7rem] items-center gap-4 p-4 ${sizing} ${
-        dim ? "[--surface-bg:transparent] [--surface-border-style:dashed] [--surface-shadow:none]" : ""
+        dim ? "[--surface-bg:transparent] [--surface-border-style:dashed] [--surface-shadow:0_0_transparent]" : ""
       } ${href ? "" : STILL}`;
   // The name and lines come first in the markup and the gauge is drawn
   // before them, so a screen reader announces the service before its
