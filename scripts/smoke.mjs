@@ -531,6 +531,14 @@ async function adminPhase(scheme, run) {
       await page.getByRole("button", { name: "New theme", exact: true }).click();
       await page.getByRole("region", { name: "New theme" }).getByRole("tab", { name: /^Fine-tune/ }).click();
     });
+    // Its icons (#832), its own, which nothing keeps until it's added.
+    await run(ctx, "/admin/themes", `admin-themes-icons-${scheme}`, async (page) => {
+      await page.getByRole("button", { name: "New theme", exact: true }).click();
+      const editor = page.getByRole("region", { name: "New theme" });
+      await editor.getByRole("tab", { name: /^Icons/ }).click();
+      await editor.getByRole("button", { name: "Its own", exact: true }).click();
+      await editor.getByRole("img", { name: "Four icons as the light look draws them" }).waitFor({ timeout: 5_000 });
+    });
     // Boards & widgets with a widget's editor open (#588), at each of its
     // sections; the board's settings; and the Add widget menu.
     await run(ctx, "/admin/boards?edit=apps", `admin-boards-editor-${scheme}`, async (page) => {
@@ -957,7 +965,7 @@ async function themeMatrixPhase(run) {
 async function iconStyles() {
   const HALVES = "data:image/svg+xml," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' width='20' height='20'><path fill='#fff' d='M0 0h10v20H0z'/><path fill='#000' d='M10 0h10v20H10z'/></svg>");
   for (const scheme of ["dark", "light"]) {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme, reducedMotion: "reduce" });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme, reducedMotion: "reduce", deviceScaleFactor: 2 });
     await ctx.addInitScript(() => {
       const icons = { color: "accent", shape: "circle" };
       localStorage.setItem("ctrlcenter:icons", JSON.stringify({ dark: icons, light: icons }));
@@ -995,6 +1003,36 @@ async function iconStyles() {
       const right = (s) => (scheme === "dark" ? near(s.white, s.strong) && near(s.black, s.soft) : near(s.black, s.strong) && near(s.white, s.soft));
       const first = await read();
       if (!right(first)) throw new Error(`the icon isn't in the theme's two tones: ${JSON.stringify(first)}`);
+      // A large icon is half a pixel wide of whole ones: its last row of a
+      // sharp screen's is there in its tones, as it is in its own colors.
+      const lastRow = async (filter) => {
+        await tile.evaluate((el, filter) => {
+          // In a tile that starts it on a whole pixel.
+          el.style.setProperty("--glyph", "32.5px");
+          el.style.setProperty("--tile", "64.5px");
+          el.firstChild.style.filter = filter;
+        }, filter);
+        const box = await tile.locator("img").boundingBox();
+        const png = (await page.screenshot({ animations: "disabled", clip: { x: box.x + 4, y: box.y, width: 4, height: 40 } })).toString("base64");
+        return page.evaluate(async (png) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${png}`;
+          await img.decode();
+          const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+          c.drawImage(img, 0, 0);
+          const row = (y) => [...c.getImageData(4, y, 1, 1).data];
+          const under = row(img.height - 1);
+          let y = img.height - 1;
+          while (y > 0 && row(y).every((v, i) => Math.abs(v - under[i]) <= 12)) y--;
+          return y;
+        }, png);
+      };
+      const [plain, toned] = [await lastRow("none"), await lastRow("")];
+      if (toned !== plain) throw new Error(`a large icon is cut off in its tones: its last row is ${toned}, and ${plain} in its own colors`);
+      await tile.evaluate((el) => {
+        el.style.setProperty("--glyph", "48px");
+        el.style.setProperty("--tile", "96px");
+      });
       await page.evaluate(() => {
         document.documentElement.style.setProperty("--icon-tone", "#d02020");
         document.documentElement.style.setProperty("--icon-tone-soft", "#2060c0");

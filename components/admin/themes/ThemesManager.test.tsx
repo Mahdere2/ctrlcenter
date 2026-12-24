@@ -3,10 +3,14 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { configSchema, type ThemeEntryConfig } from "@/lib/schema";
 import { resolveThemeGallery } from "@/lib/theme";
+import type { IconStyle } from "@/lib/icon-style";
+
+// How the site draws icons (#832), which a theme's own start as.
+let siteIcons: IconStyle | null = null;
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
-  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable", ownIconsFor: () => null }),
+  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable", ownIconsFor: () => siteIcons }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -54,6 +58,7 @@ const editorOf = (name: string) => screen.getByRole("region", { name });
 
 beforeEach(() => {
   puts = {};
+  siteIcons = null;
   window.history.replaceState(null, "", "/admin/themes");
   vi.stubGlobal(
     "ResizeObserver",
@@ -98,6 +103,7 @@ describe("Themes: the gallery (#587)", () => {
       "Look",
       "Fonts",
       "Fine-tune",
+      "Icons",
       "Gallery",
     ]);
     const tile = screen.getByRole("button", { name: "Close Mariana" });
@@ -289,11 +295,11 @@ describe("Themes: how a theme draws icons (#832)", () => {
     await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
     const editor = within(editorOf("Edit Outrun"));
     const saved = () => lists().at(-1)?.find((e) => e.key === "Outrun")?.icons;
-    await user.click(editor.getByRole("tab", { name: /^Fine-tune/ }));
+    await user.click(editor.getByRole("tab", { name: /^Icons\s*The site's own/ }));
     expect(editor.queryByRole("group", { name: "Icon color" })).toBeNull();
     const whose = within(editor.getByRole("group", { name: "This theme's icons" }));
     await user.click(whose.getByRole("button", { name: "Its own" }));
-    editor.getByRole("tab", { name: /^Fine-tune\s*Standard icons/ });
+    editor.getByRole("tab", { name: /^Icons\s*Standard icons/ });
     await waitFor(() => expect(saved()).toEqual({}), { timeout: 4000 });
     // The samples show both looks.
     editor.getByRole("img", { name: "Four icons as the dark look draws them" });
@@ -303,6 +309,21 @@ describe("Themes: how a theme draws icons (#832)", () => {
     await waitFor(() => expect(saved()).toEqual({ color: "mono", shape: "circle" }), { timeout: 4000 });
     await user.click(whose.getByRole("button", { name: "The site's own" }));
     await waitFor(() => expect(saved()).toBeUndefined(), { timeout: 4000 });
+    // Its own come back as they were.
+    await user.click(whose.getByRole("button", { name: "Its own" }));
+    await waitFor(() => expect(saved()).toEqual({ color: "mono", shape: "circle" }), { timeout: 4000 });
+  });
+
+  it("starts its own as the site's are, so choosing it changes nothing by itself", async () => {
+    siteIcons = { color: "accent", size: "small" };
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    const editor = within(editorOf("Edit Outrun"));
+    await user.click(editor.getByRole("tab", { name: /^Icons/ }));
+    await user.click(within(editor.getByRole("group", { name: "This theme's icons" })).getByRole("button", { name: "Its own" }));
+    editor.getByRole("tab", { name: /^Icons\s*Accent icons · Small icons/ });
+    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === "Outrun")?.icons).toEqual({ color: "accent", size: "small" }), { timeout: 4000 });
   });
 });
 

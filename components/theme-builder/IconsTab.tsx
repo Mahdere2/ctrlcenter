@@ -16,7 +16,7 @@ export default function IconsTab({ d }: { d: ThemeDraft }) {
         How your theme draws the icons of apps, bookmarks and integrations, in dark and light alike.
       </SectionHeading>
       <IconSamples label="Four icons as your theme draws them" />
-      <IconFields value={iconsFor(editMode)} onChange={setIconPart} />
+      <IconFields value={iconsFor(editMode)} onChange={(patch) => setIconPart(patch, editMode)} />
     </div>
   );
 }

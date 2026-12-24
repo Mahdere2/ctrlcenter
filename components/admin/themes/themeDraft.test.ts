@@ -115,6 +115,11 @@ describe("the theme gallery", () => {
     expect(typed({ typography: { textSize: "large" } }, "light")).toBe("Large text");
     expect(s.tune).toBe("As the design ships");
     expect(themeSummaries({ pack: { ...mariana.pack, density: "compact" }, hidden: false }, "dark", false).tune).toBe("Compact");
+    // Its icons, the same way (#832).
+    expect(s.icons).toBe("The site's own");
+    const icons = (icons: typeof mariana.pack.icons) => themeSummaries({ pack: { ...mariana.pack, icons }, hidden: false }, "dark", false).icons;
+    expect(icons({})).toBe("Standard icons");
+    expect(icons({ color: "accent", shape: "circle" })).toBe("Accent icons · In a circle");
     expect(s.gallery).toBe("Site default · Shown to visitors");
     expect(themeSummaries({ ...draftOfTheme(mariana), hidden: true }, "light", false).gallery).toBe("Hidden from visitors");
   });

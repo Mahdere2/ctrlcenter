@@ -17,7 +17,9 @@ export default function IconTones({ id, mode }: { id?: string; mode?: "dark" | "
   return (
     <svg aria-hidden width="0" height="0" className={`icon-tones ${mode ? `icon-tones-${mode}` : ""}`}>
       {(id ? TONES.slice(0, 1) : TONES).map((t) => (
-        <filter key={t} id={toneId(t, id)} className={`tone-${t}`} x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB">
+        // With room around the icon: one at half a pixel lost its last row
+        // and column on a sharp screen.
+        <filter key={t} id={toneId(t, id)} className={`tone-${t}`} x="-0.1" y="-0.1" width="1.2" height="1.2" colorInterpolationFilters="sRGB">
           {/* How light each point is, as the light tone's share of it, and
               the rest as the dark tone's; each within the icon's own shape. */}
           <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.2126 0.7152 0.0722 0 0" />

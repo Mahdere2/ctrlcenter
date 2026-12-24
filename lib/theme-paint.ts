@@ -226,7 +226,7 @@ export function makeThemePaint() {
   // The icon styles (#832), by id (lib/icon-style.ts): the corners of a shape
   // behind an icon, and the size as a factor. A squircle is a mask, over
   // corners rounded far enough to stay outside it where there's none.
-  const ICON_RADIUS: Record<string, string> = { circle: "50%", rounded: "28%", squircle: "42%" };
+  const ICON_RADIUS: Record<string, string> = { circle: "50%", rounded: "20%", squircle: "42%" };
   const ICON_SIZE: Record<string, number> = { small: 0.8, large: 1.25 };
   // How much of the accent a shape is filled with (.icon-tile::after).
   const ICON_TINT = 0.22;

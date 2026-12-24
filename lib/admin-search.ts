@@ -80,7 +80,7 @@ const SETTINGS: Row[] = [
   ["Site wallpaper", "look", "Wallpaper", "background image pattern upload uploaded wallpapers"],
   ["Theme by time of day", "look", "Day and night", "switch day night schedule sunrise sunset"],
   ["Density", "look", "Theme", "compact comfortable spacing"],
-  ["Icon style", "look", "Icons", "monochrome mono accent color shape circle rounded squircle size app icons"],
+  ["Icons", "look", "Icons", "icon style monochrome mono accent color shape circle rounded squircle size app icons"],
   ["What visitors can change", "look", "Theme", "lock theme picker"],
   ["Add an account", "people", null, "new user member admin invite one-time link", ADD],
   ["Account groups", "people", null, "who sees what sharing audience"],

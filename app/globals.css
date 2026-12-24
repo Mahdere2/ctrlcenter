@@ -1086,10 +1086,10 @@
   height: calc(1rem * var(--icon-scale, 1));
 }
 /* An app with no icon has its first letter, on a gray square of its own: in
-   a shape, the letter alone, larger. */
+   a shape, or with nothing behind the icons, the letter alone, larger. */
 .icon-tile > .app-letter {
-  font-size: calc(var(--glyph-size) * (0.5 + 0.25 * var(--icon-shaped, 0)));
-  background: color-mix(in srgb, var(--fg) calc(10% * (1 - var(--icon-shaped, 0))), transparent);
+  font-size: calc(var(--glyph-size) * (0.5 + 0.25 * (var(--icon-shaped, 0) + var(--icon-bare, 0))));
+  background: color-mix(in srgb, var(--fg) calc(10% * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0))), transparent);
 }
 
 /* The icons' two tones (components/IconTones.tsx): one color, and the same

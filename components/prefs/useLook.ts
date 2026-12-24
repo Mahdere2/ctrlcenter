@@ -266,8 +266,8 @@ export type LookValue = {
   // A mode's type settings: the ones that aren't standard, "none" (all
   // standard, even over an admin default's), or null (not chosen).
   setTypography: (typography: TypographyChoice | null, mode: Mode) => void;
-  // One part of how icons are drawn, in both modes at once (#832).
-  setIconPart: (patch: IconStyle) => void;
+  // One part of how a mode's icons are drawn, which the other's then are too (#832).
+  setIconPart: (patch: IconStyle, mode: Mode) => void;
   setStatusColors: (status: StatusChoice | null, mode: Mode) => void;
   // A wallpaper for a mode: an image, "none" (no wallpaper, even over an
   // admin default), or null (not chosen).
@@ -877,21 +877,18 @@ export function useLook(
     [forgetName, update, onScreen, paintLook]
   );
 
-  // Change one part of how icons are drawn, in both modes (#832): they're
-  // one set for light and dark. Each mode keeps its other parts, which two
-  // site themes can have made different. Once that leaves a mode's icons as
+  // Change one part of how icons are drawn, in the mode being edited, and
+  // give the other mode the same (#832): they're one set for light and dark,
+  // and two site themes can have made them differ. Once that leaves them as
   // the app draws them it's "none", which holds over a site default's; where
   // the site's are too, it's no choice at all.
   const setIconPart = useCallback(
-    (patch: IconStyle) => {
+    (patch: IconStyle, edited: Mode) => {
       const s = latest();
       const dt = siteOf(s);
+      const next = withIcons(iconsOf(s.icons, restOf(s, dt, edited === "dark"), edited === "dark"), patch);
       batch(() => {
-        for (const mode of ["dark", "light"] as const) {
-          const dark = mode === "dark";
-          const rest = restOf(s, dt, dark);
-          setIcons(withIcons(iconsOf(s.icons, rest, dark), patch) ?? (defIcons(rest) ? "none" : null), mode);
-        }
+        for (const mode of ["dark", "light"] as const) setIcons(next ?? (defIcons(restOf(s, dt, mode === "dark")) ? "none" : null), mode);
       });
     },
     [latest, siteOf, batch, setIcons]

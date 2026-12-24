@@ -32,8 +32,9 @@ function Probe() {
         </button>
       ))}
       <button onClick={() => look.applyPack(MONO, "light")}>Mono light</button>
-      <button onClick={() => look.setIconPart({ size: "large" })}>large</button>
-      <button onClick={() => look.setIconPart({ color: "original", shape: undefined, size: "standard" })}>as drawn</button>
+      <button onClick={() => look.setIconPart({ size: "large" }, "dark")}>large</button>
+      <button onClick={() => look.setIconPart({ size: "large" }, "light")}>large, from light</button>
+      <button onClick={() => look.setIconPart({ color: "original", shape: undefined, size: "standard" }, "dark")}>as drawn</button>
       <button onClick={() => look.saveNamedTheme("Kept")}>save</button>
       <button onClick={() => look.applyNamedTheme(look.customThemes[0].id)}>wear saved</button>
       <button onClick={() => look.resetTheme()}>reset</button>
@@ -139,21 +140,25 @@ describe("the icons of a look (#832)", () => {
     expect(script(site, "dark")).toBeNull();
   });
 
-  it("are changed in both modes at once, each keeping its other parts", () => {
+  it("are one set once changed, the mode's being edited, where two themes had made them differ", () => {
     show({ ...BASE, icons: { color: "accent" } });
     click("Mono");
-    click("large");
-    expect(icons()).toEqual({ dark: { color: "mono", shape: "circle", size: "large" }, light: { color: "accent", size: "large" } });
-    // The theme isn't what's worn any more, and one that differs by mode is saved whole.
-    expect(screen.getByTestId("active").textContent).toBe("");
+    // Two themes' looks, saved as they are.
     click("save");
-    expect(JSON.parse(screen.getByTestId("saved").textContent!)).toEqual([{ icons: { color: "mono", shape: "circle", size: "large" }, iconsLight: { color: "accent", size: "large" } }]);
+    expect(JSON.parse(screen.getByTestId("saved").textContent!)).toEqual([{ icons: { color: "mono", shape: "circle" }, iconsLight: { color: "accent" } }]);
+    click("large");
+    const large = { color: "mono", shape: "circle", size: "large" };
+    expect(icons()).toEqual({ dark: large, light: large });
+    // The theme isn't what's worn any more.
+    expect(screen.getByTestId("active").textContent).toBe("");
     click("as drawn");
     expect(icons()).toEqual({ dark: null, light: null });
     // As the app draws them, over a site's that aren't.
     expect(stored()).toEqual({ dark: "none", light: "none" });
     click("wear saved");
-    expect(icons()).toEqual({ dark: { color: "mono", shape: "circle", size: "large" }, light: { color: "accent", size: "large" } });
+    expect(icons()).toEqual({ dark: { color: "mono", shape: "circle" }, light: { color: "accent" } });
+    click("large, from light");
+    expect(icons()).toEqual({ dark: { color: "accent", size: "large" }, light: { color: "accent", size: "large" } });
     click("reset");
     expect(icons()).toEqual({ dark: { color: "accent" }, light: { color: "accent" } });
   });
