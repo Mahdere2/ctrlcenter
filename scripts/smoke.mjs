@@ -681,7 +681,8 @@ async function runShards(count) {
 // lib/theme-paint.ts would otherwise die silently in its try/catch (#325).
 // A pack's wallpaper and fonts are seeded the way applying the pack stores
 // them, so a bundled background is fetched and audited and a pack's font is
-// the one on the page (#348), its headings' too (#826). Then every scene no
+// the one on the page (#348), its headings' too (#826). The designs no pack
+// wears are audited on the stock colors (#834). Then every scene no
 // pack showcases is rendered once, a few cards with a look of their own
 // (#831) are audited over the busiest of them, and every canvas scene runs
 // once at full motion, since the matrix stills everything and the animation
@@ -690,9 +691,12 @@ async function runShards(count) {
 // and small text, on a few pages.
 // lib/theme.ts imports nothing, so Node loads it as-is (type stripping).
 async function themeMatrixPhase(run) {
-  const { THEME_PACKS, BASE_THEMES, SCENES } = await import("../lib/theme.ts");
+  const { THEME_PACKS, BASE_THEMES, SCENES, DESIGNS } = await import("../lib/theme.ts");
+  const worn = new Set(THEME_PACKS.flatMap((p) => [p.design, p.designLight ?? p.design]));
   const looks = [
     ...THEME_PACKS.map((p) => ({ ...p, kind: "theme" })),
+    // The designs no theme wears (#834), on the stock colors.
+    ...DESIGNS.filter((d) => !worn.has(d.id)).map((d) => ({ ...THEME_PACKS[0], name: d.name, design: d.id, kind: "design" })),
     ...BASE_THEMES.map((p) => ({ ...p, design: "glass", scene: "aurora", kind: "palette" })),
   ];
   // One look on the home page (or `at` another), stored as a visitor's

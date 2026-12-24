@@ -354,7 +354,7 @@ export function makeThemePaint() {
   // lift at which /40 — the lowest step in common use — reads at 4.5:1, never
   // below the mode's floor so no look gets less lift than today. It measures
   // against a card's fill rather than the bare page: every design tints its
-  // surface a little toward the ink (Glass 4%, Paper 10%), which costs
+  // surface a little toward the ink (Glass 4%, Paper 8%), which costs
   // contrast, so a 10% fill stands in for the heaviest common case. A pair
   // that can't reach 4.5:1 even opaque gets the full lift. Black on white, or
   // white on black, is asked for its contrast (the high-contrast palettes,

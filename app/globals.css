@@ -3,10 +3,6 @@
 @source not "../site";
 
 :root {
-  /* Theme native controls — <select> dropdown lists, scrollbars, checkboxes — to
-     match the mode so OS-rendered popups aren't light-on-dark. `.theme-light`
-     flips it. */
-  color-scheme: dark;
   --background: #06070d;
   --foreground: #f4f4f6;
   /* `fg` is the themeable base used by every text/surface/border utility (the
@@ -29,10 +25,6 @@
   --scene-from: var(--accent-from);
   --scene-to: var(--accent-to);
 
-  /* Shadow ink, flipped per mode (see .theme-light) so card drop-shadows read
-     as deep black on dark surfaces but a softer cool slate on light ones, where
-     pure-black shadows look harsh. Every design's shadow references it. */
-  --shadow-tint: 0, 0, 0;
   /* The scene glow's strength is a design token (--design-glow, 0–1) shifted
      by the visitor's tune (#445): below 100% the design's own dims toward off,
      above it the scene is first brought to full strength (a design that hides
@@ -71,10 +63,9 @@
      solid at 300%. That color sits a shade apart from the page
      (--surface-solid), so a solid card is plainly a card: the page color
      itself, which it used to build, left a 300% card on a dark page looking
-     exactly like glass. */
+     exactly like glass. A design whose fill is solid already and has a color
+     of its own builds that. */
   --fill-share: min(1, var(--tune-fill));
-  --surface-solid: color-mix(in srgb, var(--fg) 12%, var(--background));
-  --surface-under: color-mix(in srgb, var(--surface-solid) calc(50% * max(0, var(--tune-fill) - 1)), transparent);
 
   /* Scene effects (#327), set on <html> by the theme resolver: the backdrop's
      opacity, and the motion level as data-motion ("calm" slows every CSS
@@ -97,6 +88,22 @@
      spacing: paddings, gaps and icons keep theirs, and the admin's UI
      scale, the root font size, still sizes everything. */
   --text-size: 1;
+}
+/* What a mode changes besides the surface. A picture of a dark look
+   (.theme-dark: a theme's tile, the theme editor's preview) is dark on a light
+   page too, as a light one is light on a dark page: it had the page's paler
+   cards under its own pale words (#834). Every design's light rules below
+   leave it out. */
+:root,
+.theme-dark {
+  /* Theme native controls — <select> dropdown lists, scrollbars, checkboxes — to
+     match the mode so OS-rendered popups aren't light-on-dark. `.theme-light`
+     flips it. */
+  color-scheme: dark;
+  /* Shadow ink, flipped per mode (see .theme-light) so card drop-shadows read
+     as deep black on dark surfaces but a softer cool slate on light ones, where
+     pure-black shadows look harsh. Every design's shadow references it. */
+  --shadow-tint: 0, 0, 0;
 
   /* Semantic colors (#331): up, down, warning and info, and the five group
      hues, as theme tokens. These are the dark-surface defaults (the pale
@@ -175,7 +182,21 @@
   --control-radius: calc(0.5rem * var(--tune-radius));
   --surface-bg: color-mix(in srgb, var(--fg) 4%, transparent);
   --surface-bg-hover: color-mix(in srgb, var(--fg) 7%, transparent);
+  --surface-solid: color-mix(in srgb, var(--fg) 12%, var(--background));
+  --surface-under: color-mix(in srgb, var(--surface-solid) calc(50% * max(0, var(--tune-fill) - 1)), transparent);
   --surface-bg-image: none;
+  /* How a texture made of small pictures lies (Poster's dots): one value for each picture in it. */
+  --surface-bg-size: auto;
+  --surface-bg-position: 0 0;
+  --surface-bg-repeat: repeat;
+  /* The four marks Corners draws and no other design does (see its
+     .glass-card rule). */
+  --surface-mark: transparent;
+  --surface-mark-hover: transparent;
+  /* A picture's corners inside a card, less round than the card's: a round
+     button's would crop a view to a circle. A design whose corners aren't all
+     alike gives its own: a list of them can't be multiplied. */
+  --surface-radius-inner: calc(var(--surface-radius) * 0.75);
   /* A band of a card stuck in sight over what scrolls under it (My
      account's save line): the texture it takes, where the card's would make
      a stripe of its own across it (.glass-card-solid). */
@@ -310,13 +331,16 @@
 
 .design-minimal,
 .design-minimal .card-look {
+  /* A hairline box and no more. What fill it has is the page's own color, so a
+     scene behind doesn't run through the words: Observatory's stars did, and
+     one sat beside a status dot like another. */
   --surface-radius: calc(0.5rem * var(--tune-radius));
   --control-radius: calc(0.375rem * var(--tune-radius));
   --surface-border-width: 1px;
   --surface-border: color-mix(in srgb, var(--fg) 8%, transparent);
   --surface-border-hover: color-mix(in srgb, var(--fg) 14%, transparent);
-  --surface-bg: transparent;
-  --surface-bg-hover: color-mix(in srgb, var(--fg) 3%, transparent);
+  --surface-bg: color-mix(in srgb, var(--background) 80%, transparent);
+  --surface-bg-hover: color-mix(in srgb, var(--fg) 3%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
   --surface-shadow: 0 0 transparent;
@@ -392,27 +416,29 @@
 
 .design-clay,
 .design-clay .card-look {
-  /* Claymorphism: big rounding, no border, a soft outer drop plus light/dark
-     inset edges so cards look moulded out of the background. */
+  /* Claymorphism: big rounding, no border, a soft outer drop, and wide
+     light and dark edges inside, so a card looks molded and as thick as it is
+     round, with a little of the accent mixed into it (#834). */
   --surface-radius: calc(1.75rem * var(--tune-radius));
   --control-radius: calc(9999px * var(--tune-radius));
   --surface-border-width: 0px;
   --surface-border: transparent;
   --surface-border-hover: transparent;
-  --surface-bg: color-mix(in srgb, var(--fg) 8%, var(--background));
-  --surface-bg-hover: color-mix(in srgb, var(--fg) 12%, var(--background));
+  --surface-bg: color-mix(in srgb, var(--scene-from) 4%, color-mix(in srgb, var(--fg) 5%, var(--background)));
+  --surface-bg-hover: color-mix(in srgb, var(--scene-from) 4%, color-mix(in srgb, var(--fg) 5.5%, var(--background)));
   --surface-bg-image: none;
   --surface-blur: 0px;
-  --surface-shadow: 0 12px 28px rgba(var(--shadow-tint), calc(0.3 * var(--tune-shadow))),
-    inset 0 2px 3px color-mix(in srgb, var(--fg) calc(18% * var(--tune-shadow)), transparent),
-    inset 0 -3px 5px rgba(var(--shadow-tint), calc(0.25 * var(--tune-shadow)));
-  --surface-shadow-hover: 0 16px 36px rgba(var(--shadow-tint), calc(0.36 * var(--tune-shadow))),
-    inset 0 2px 3px color-mix(in srgb, var(--fg) calc(24% * var(--tune-shadow)), transparent),
-    inset 0 -3px 5px rgba(var(--shadow-tint), calc(0.3 * var(--tune-shadow)));
+  --surface-shadow: 0 10px 22px -4px rgba(var(--shadow-tint), calc(0.5 * var(--tune-shadow))),
+    inset 3px 5px 8px -2px color-mix(in srgb, var(--fg) calc(24% * var(--tune-shadow)), transparent),
+    inset -4px -7px 10px -2px rgba(var(--shadow-tint), calc(0.5 * var(--tune-shadow)));
+  --surface-shadow-hover: 0 14px 28px -4px rgba(var(--shadow-tint), calc(0.55 * var(--tune-shadow))),
+    inset 3px 5px 8px -2px color-mix(in srgb, var(--fg) calc(30% * var(--tune-shadow)), transparent),
+    inset -4px -7px 10px -2px rgba(var(--shadow-tint), calc(0.55 * var(--tune-shadow)));
   --glass-share: 0.55;
   --solid-under: transparent;
   --surface-lift: -3px;
   --design-glow: 0.3;
+  --surface-solid: var(--surface-bg);
 }
 
 .design-aero,
@@ -487,25 +513,30 @@
 
 .design-paper,
 .design-paper .card-look {
-  /* Opaque "material" card: a solid fill over the background with a soft, layered
-     drop shadow and a small radius. */
-  --surface-radius: calc(0.5rem * var(--tune-radius));
-  --control-radius: calc(0.375rem * var(--tune-radius));
+  /* A sheet of laid paper: the fine lines of the wires it was made on and the
+     wider-set ones across them, a cut edge, and the shadow of a sheet whose
+     foot stands a little off the page (#834). The lines are darker than the
+     sheet in either mode: under the pale words of a dark page, pale ones cost
+     contrast. */
+  --surface-radius: calc(0.1875rem * var(--tune-radius));
+  --control-radius: calc(0.1875rem * var(--tune-radius));
   --surface-border-width: 1px;
-  --surface-border: color-mix(in srgb, var(--fg) 8%, transparent);
-  --surface-border-hover: color-mix(in srgb, var(--fg) 14%, transparent);
-  --surface-bg: color-mix(in srgb, var(--fg) 10%, var(--background));
-  --surface-bg-hover: color-mix(in srgb, var(--fg) 14%, var(--background));
-  --surface-bg-image: none;
+  --surface-border: color-mix(in srgb, var(--fg) 13%, transparent);
+  --surface-border-hover: color-mix(in srgb, var(--fg) 24%, transparent);
+  --surface-bg: color-mix(in srgb, var(--fg) 8%, var(--background));
+  --surface-bg-hover: color-mix(in srgb, var(--fg) 9%, var(--background));
+  --surface-bg-image: repeating-linear-gradient(90deg, rgba(0, 0, 0, calc(0.4 * var(--fill-share))) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, calc(0.2 * var(--fill-share))) 0 1px, transparent 1px 3px);
   --surface-blur: 0px;
-  --surface-shadow: 0 1px 2px rgba(var(--shadow-tint), calc(0.16 * var(--tune-shadow))),
-    0 6px 16px rgba(var(--shadow-tint), calc(0.12 * var(--tune-shadow)));
-  --surface-shadow-hover: 0 2px 4px rgba(var(--shadow-tint), calc(0.2 * var(--tune-shadow))),
-    0 10px 24px rgba(var(--shadow-tint), calc(0.16 * var(--tune-shadow)));
+  --surface-shadow: 0 1px 1px rgba(var(--shadow-tint), calc(0.3 * var(--tune-shadow))),
+    0 10px 12px -8px rgba(var(--shadow-tint), calc(0.6 * var(--tune-shadow)));
+  --surface-shadow-hover: 0 1px 2px rgba(var(--shadow-tint), calc(0.32 * var(--tune-shadow))),
+    0 16px 18px -10px rgba(var(--shadow-tint), calc(0.65 * var(--tune-shadow)));
   --glass-share: 0.55;
   --solid-under: transparent;
   --surface-lift: -2px;
   --design-glow: 0;
+  --surface-solid: var(--surface-bg);
 }
 
 .design-gradient,
@@ -566,22 +597,26 @@
 .design-emboss,
 .design-emboss .card-look {
   /* Neumorphic: raised from a same-color surface by a paired light/dark shadow
-     — no border, the shadows do all the shaping. The highlight flips to true
-     white in light mode (see .theme-light.design-emboss). */
+     — no border, the shadows do all the shaping, and a fine lit edge where a
+     dark page swallows them (#834). The highlight flips to true white in light
+     mode (see .theme-light.design-emboss). */
   --surface-radius: calc(1.25rem * var(--tune-radius));
   --control-radius: calc(9999px * var(--tune-radius));
   --surface-border-width: 0px;
   --surface-border: transparent;
   --surface-border-hover: transparent;
-  --surface-bg: color-mix(in srgb, var(--fg) 3%, var(--background));
-  --surface-bg-hover: color-mix(in srgb, var(--fg) 5%, var(--background));
+  --surface-bg: color-mix(in srgb, var(--fg) 6%, var(--background));
+  --surface-bg-hover: color-mix(in srgb, var(--fg) 8%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
-  --surface-shadow: -6px -6px 14px color-mix(in srgb, var(--fg) calc(7% * var(--tune-shadow)), transparent),
-    6px 6px 14px rgba(var(--shadow-tint), calc(0.35 * var(--tune-shadow)));
-  --surface-shadow-hover: -8px -8px 18px
-      color-mix(in srgb, var(--fg) calc(9% * var(--tune-shadow)), transparent),
-    8px 8px 18px rgba(var(--shadow-tint), calc(0.4 * var(--tune-shadow)));
+  --surface-edge: inset 1px 1px 0 0 color-mix(in srgb, var(--fg) calc(16% * var(--tune-shadow)), transparent);
+  --surface-edge-hover: inset 1px 1px 0 0 color-mix(in srgb, var(--fg) calc(22% * var(--tune-shadow)), transparent);
+  --surface-shadow: var(--surface-edge),
+    -5px -5px 12px color-mix(in srgb, var(--fg) calc(13% * var(--tune-shadow)), transparent),
+    6px 6px 14px rgba(var(--shadow-tint), calc(0.8 * var(--tune-shadow)));
+  --surface-shadow-hover: var(--surface-edge-hover),
+    -7px -7px 16px color-mix(in srgb, var(--fg) calc(15% * var(--tune-shadow)), transparent),
+    8px 8px 18px rgba(var(--shadow-tint), calc(0.85 * var(--tune-shadow)));
   --glass-share: 0.55;
   --solid-under: transparent;
   --surface-lift: -1px;
@@ -688,6 +723,215 @@
   --design-glow: 0.35;
 }
 
+.design-poster,
+.design-poster .card-look {
+  /* A printed poster: flat ink in the accent, three rows of halftone dots
+     running out at its foot, and the second color printed a little out of
+     line. The dots go by the density's spacing, as the padding they're in
+     does, to stay clear of the words. */
+  --surface-radius: calc(0.125rem * var(--tune-radius));
+  --control-radius: calc(0.125rem * var(--tune-radius));
+  --surface-border-width: 0px;
+  --surface-border: transparent;
+  --surface-border-hover: transparent;
+  --surface-bg: color-mix(in srgb, var(--accent-from) 6.5%, var(--background));
+  --surface-bg-hover: color-mix(in srgb, var(--accent-from) 9.5%, var(--background));
+  --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(75% * var(--fill-share)), transparent) calc(var(--spacing) * 0.425), transparent calc(var(--spacing) * 0.525)),
+    radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(65% * var(--fill-share)), transparent) calc(var(--spacing) * 0.275), transparent calc(var(--spacing) * 0.375)),
+    radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(55% * var(--fill-share)), transparent) calc(var(--spacing) * 0.15), transparent calc(var(--spacing) * 0.25));
+  --surface-bg-size: calc(var(--spacing) * 1.25) var(--spacing), calc(var(--spacing) * 1.25) var(--spacing), calc(var(--spacing) * 1.25) var(--spacing);
+  --surface-bg-position: 0 100%, calc(var(--spacing) * 0.625) calc(100% - var(--spacing) * 0.75), 0 calc(100% - var(--spacing) * 1.5);
+  --surface-bg-repeat: repeat-x, repeat-x, repeat-x;
+  --surface-blur: 0px;
+  --surface-edge: calc(-4px * var(--tune-border)) calc(4px * var(--tune-border)) 0 0 color-mix(in srgb, var(--accent-to) 75%, var(--background));
+  --surface-edge-hover: calc(-6px * var(--tune-border)) calc(6px * var(--tune-border)) 0 0 var(--accent-to);
+  --surface-shadow: var(--surface-edge);
+  --surface-shadow-hover: var(--surface-edge-hover);
+  --glass-share: 0.55;
+  --solid-under: transparent;
+  --surface-lift: 0px;
+  --design-glow: 0.4;
+  --surface-solid: var(--surface-bg);
+}
+
+.design-press,
+.design-press .card-look {
+  /* A newspaper's column: no box, a heavy rule over it and a fine one under,
+     in the ink's color. What fill it has is the page's own, so a scene behind
+     doesn't run through the words. */
+  --surface-radius: calc(0px * var(--tune-radius));
+  --control-radius: calc(0px * var(--tune-radius));
+  --surface-border-width: 0px;
+  --surface-border: transparent;
+  --surface-border-hover: transparent;
+  --surface-bg: color-mix(in srgb, var(--background) 80%, transparent);
+  --surface-bg-hover: color-mix(in srgb, var(--fg) 5%, var(--background));
+  --surface-bg-image: none;
+  --surface-blur: 0px;
+  --surface-edge: inset 0 calc(3px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 78%, transparent),
+    inset 0 calc(-1px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 30%, transparent);
+  --surface-edge-hover: inset 0 calc(3px * var(--tune-border)) 0 0 var(--fg), inset 0 calc(-1px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 45%, transparent);
+  --surface-shadow: var(--surface-edge);
+  --surface-shadow-hover: var(--surface-edge-hover);
+  --solid-under: var(--background);
+  --surface-lift: 0px;
+  --design-glow: 0.3;
+}
+
+.design-frame,
+.design-frame .card-look {
+  /* A certificate's double line, in the accent. */
+  --surface-radius: calc(0.25rem * var(--tune-radius));
+  --control-radius: calc(0.125rem * var(--tune-radius));
+  --surface-border-width: 4px;
+  --surface-border-style: double;
+  --surface-border: color-mix(in srgb, var(--scene-from) 60%, var(--background));
+  --surface-border-hover: var(--scene-to);
+  --surface-bg: color-mix(in srgb, var(--fg) 4%, var(--background));
+  --surface-bg-hover: color-mix(in srgb, var(--fg) 7%, var(--background));
+  --surface-bg-image: none;
+  --surface-blur: 0px;
+  --surface-shadow: 0 0 transparent;
+  --surface-shadow-hover: 0 4px 18px rgba(var(--shadow-tint), calc(0.22 * var(--tune-shadow)));
+  --glass-share: 0.55;
+  --solid-under: transparent;
+  --surface-lift: 0px;
+  --design-glow: 0.3;
+}
+
+.design-corners,
+.design-corners .card-look {
+  /* A viewfinder's: no lines but the four corners' marks (the .glass-card rule
+     below draws them), in the accent. */
+  --surface-radius: calc(0px * var(--tune-radius));
+  --control-radius: calc(0px * var(--tune-radius));
+  --surface-border-width: 0px;
+  --surface-border: transparent;
+  --surface-border-hover: transparent;
+  --surface-bg: color-mix(in srgb, var(--fg) 4%, transparent);
+  --surface-bg-hover: color-mix(in srgb, var(--fg) 8%, transparent);
+  --surface-bg-image: none;
+  --surface-mark: var(--scene-from);
+  --surface-mark-hover: var(--scene-to);
+  --surface-blur: 0px;
+  --surface-shadow: 0 0 transparent;
+  --surface-shadow-hover: 0 0 transparent;
+  --glass-tint: color-mix(in srgb, var(--fg) 5%, transparent);
+  --surface-lift: 0px;
+  --design-glow: 0.4;
+}
+
+.design-bevel,
+.design-bevel .card-look {
+  /* An old desktop window's raised edges: light along the top and the left,
+     dark along the bottom and the right, on a square gray slab, with a line
+     round it all: a dark page swallowed the dark edges. */
+  --surface-radius: calc(0px * var(--tune-radius));
+  --control-radius: calc(0px * var(--tune-radius));
+  --surface-border-width: 1px;
+  --surface-border: color-mix(in srgb, var(--fg) 28%, var(--background));
+  --surface-border-hover: color-mix(in srgb, var(--fg) 42%, var(--background));
+  --surface-bg: color-mix(in srgb, var(--fg) 7%, var(--background));
+  --surface-bg-hover: color-mix(in srgb, var(--fg) 9%, var(--background));
+  --surface-bg-image: none;
+  --surface-blur: 0px;
+  --surface-edge: inset calc(2px * var(--tune-border)) calc(2px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 42%, var(--background)),
+    inset calc(-2px * var(--tune-border)) calc(-2px * var(--tune-border)) 0 0 color-mix(in srgb, black 65%, var(--background));
+  --surface-edge-hover: inset calc(2px * var(--tune-border)) calc(2px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 55%, var(--background)),
+    inset calc(-2px * var(--tune-border)) calc(-2px * var(--tune-border)) 0 0 color-mix(in srgb, black 65%, var(--background));
+  --surface-shadow: var(--surface-edge);
+  --surface-shadow-hover: var(--surface-edge-hover);
+  --glass-share: 0.55;
+  --solid-under: transparent;
+  --surface-lift: 0px;
+  --design-glow: 0.3;
+}
+
+.design-stack,
+.design-stack .card-look {
+  /* The top one of a pile: two more sheets show past its right and its foot,
+     each a sheet and its outline drawn as shadows. */
+  --surface-radius: calc(0.375rem * var(--tune-radius));
+  --control-radius: calc(0.375rem * var(--tune-radius));
+  --surface-border-width: 1px;
+  --surface-border: color-mix(in srgb, var(--fg) 34%, var(--background));
+  --surface-border-hover: color-mix(in srgb, var(--fg) 52%, var(--background));
+  --surface-bg: color-mix(in srgb, var(--fg) 7%, var(--background));
+  --surface-bg-hover: color-mix(in srgb, var(--fg) 9%, var(--background));
+  --surface-bg-image: none;
+  --surface-blur: 0px;
+  --surface-edge: calc(3px * var(--tune-shadow)) calc(3px * var(--tune-shadow)) 0 -1px color-mix(in srgb, var(--fg) 6%, var(--background)),
+    calc(3px * var(--tune-shadow)) calc(3px * var(--tune-shadow)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background)),
+    calc(6px * var(--tune-shadow)) calc(6px * var(--tune-shadow)) 0 -1px color-mix(in srgb, var(--fg) 6%, var(--background)),
+    calc(6px * var(--tune-shadow)) calc(6px * var(--tune-shadow)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background));
+  --surface-edge-hover: calc(4px * var(--tune-shadow)) calc(4px * var(--tune-shadow)) 0 -1px color-mix(in srgb, var(--fg) 6%, var(--background)),
+    calc(4px * var(--tune-shadow)) calc(4px * var(--tune-shadow)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background)),
+    calc(8px * var(--tune-shadow)) calc(8px * var(--tune-shadow)) 0 -1px color-mix(in srgb, var(--fg) 6%, var(--background)),
+    calc(8px * var(--tune-shadow)) calc(8px * var(--tune-shadow)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background));
+  --surface-shadow: var(--surface-edge);
+  --surface-shadow-hover: var(--surface-edge-hover);
+  --glass-share: 0.55;
+  --solid-under: transparent;
+  --surface-lift: -1px;
+  --design-glow: 0.3;
+  --surface-solid: var(--surface-bg);
+}
+
+.design-leaf,
+.design-leaf .card-look {
+  /* Two opposite corners turned well round, two left nearly square, and a wash
+     of the accent. */
+  --surface-radius: calc(1.75rem * var(--tune-radius)) calc(0.25rem * var(--tune-radius));
+  --surface-radius-inner: calc(1.25rem * var(--tune-radius)) calc(0.1875rem * var(--tune-radius));
+  --control-radius: calc(0.75rem * var(--tune-radius)) calc(0.125rem * var(--tune-radius));
+  --surface-border-width: 1px;
+  --surface-border: color-mix(in srgb, var(--scene-from) 32%, transparent);
+  --surface-border-hover: color-mix(in srgb, var(--scene-to) 60%, transparent);
+  --surface-bg: color-mix(in srgb, var(--scene-from) 7%, color-mix(in srgb, var(--fg) 2%, var(--background)));
+  --surface-bg-hover: color-mix(in srgb, var(--scene-from) 8.5%, color-mix(in srgb, var(--fg) 1%, var(--background)));
+  --surface-bg-image: none;
+  --surface-blur: 0px;
+  --surface-shadow: 0 6px 18px rgba(var(--shadow-tint), calc(0.2 * var(--tune-shadow)));
+  --surface-shadow-hover: 0 10px 26px rgba(var(--shadow-tint), calc(0.26 * var(--tune-shadow)));
+  --glass-share: 0.55;
+  --solid-under: transparent;
+  --surface-lift: -2px;
+  --design-glow: 0.4;
+  --surface-solid: var(--surface-bg);
+}
+
+.design-metal,
+.design-metal .card-look {
+  /* Brushed metal: fine lines along it and two bands of light across, with a
+     lit top edge. The fill is as bright as it gets, and what's between the
+     bands is shaded: light laid over it cost the words their contrast. */
+  --surface-radius: calc(0.375rem * var(--tune-radius));
+  --control-radius: calc(0.25rem * var(--tune-radius));
+  --surface-border-width: 1px;
+  --surface-border: color-mix(in srgb, var(--fg) 30%, var(--background));
+  --surface-border-hover: color-mix(in srgb, var(--fg) 46%, var(--background));
+  --surface-bg: color-mix(in srgb, var(--fg) 8%, var(--background));
+  --surface-bg-hover: color-mix(in srgb, var(--fg) 9%, var(--background));
+  --surface-bg-image: linear-gradient(
+      100deg,
+      rgba(0, 0, 0, calc(0.5 * var(--fill-share))) 12%,
+      transparent 40%,
+      rgba(0, 0, 0, calc(0.56 * var(--fill-share))) 62%,
+      rgba(0, 0, 0, calc(0.08 * var(--fill-share))) 78%,
+      rgba(0, 0, 0, calc(0.52 * var(--fill-share))) 95%
+    ),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, calc(0.3 * var(--fill-share))) 0 1px, transparent 1px 2px);
+  --surface-blur: 0px;
+  --surface-edge: inset 0 1px 0 0 color-mix(in srgb, var(--fg) 38%, transparent);
+  --surface-edge-hover: inset 0 1px 0 0 color-mix(in srgb, var(--fg) 52%, transparent);
+  --surface-shadow: var(--surface-edge), 0 3px 8px rgba(var(--shadow-tint), calc(0.4 * var(--tune-shadow)));
+  --surface-shadow-hover: var(--surface-edge-hover), 0 5px 14px rgba(var(--shadow-tint), calc(0.45 * var(--tune-shadow)));
+  --glass-share: 0.55;
+  --solid-under: transparent;
+  --surface-lift: -1px;
+  --design-glow: 0.4;
+}
+
 /* Light theme: toggled by adding `.theme-light` to <html>. */
 .theme-light {
   color-scheme: light;
@@ -749,18 +993,22 @@
 /* Emboss's light-source highlight must be a true white in light mode — the
    --fg-based one would invert into a dark smudge on the pale surface. */
 .theme-light.design-emboss,
-.theme-light .design-emboss,
+.theme-light .design-emboss:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-emboss .card-look {
-  --surface-shadow: -6px -6px 14px rgba(255, 255, 255, calc(0.85 * var(--tune-shadow))),
+  --surface-edge: 0 0 transparent;
+  --surface-edge-hover: 0 0 transparent;
+  --surface-shadow: var(--surface-edge),
+    -6px -6px 14px rgba(255, 255, 255, calc(0.85 * var(--tune-shadow))),
     6px 6px 14px rgba(var(--shadow-tint), calc(0.18 * var(--tune-shadow)));
-  --surface-shadow-hover: -8px -8px 18px rgba(255, 255, 255, calc(0.95 * var(--tune-shadow))),
+  --surface-shadow-hover: var(--surface-edge-hover),
+    -8px -8px 18px rgba(255, 255, 255, calc(0.95 * var(--tune-shadow))),
     8px 8px 18px rgba(var(--shadow-tint), calc(0.22 * var(--tune-shadow)));
 }
 
 /* Aero's glossy top highlight is a light inset line — keep it light-on-light in
    light mode (the --fg-based one would invert to a dark smudge). */
 .theme-light.design-aero,
-.theme-light .design-aero,
+.theme-light .design-aero:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-aero .card-look {
   --surface-edge: inset 0 1px 0 rgba(255, 255, 255, calc(0.7 * var(--tune-shadow)));
   --surface-edge-hover: inset 0 1px 0 rgba(255, 255, 255, calc(0.85 * var(--tune-shadow)));
@@ -774,20 +1022,15 @@
    Each rule also matches the class on a wrapper (the theme builder's design
    tiles), so the tiles preview the light variant too. */
 .theme-light.design-minimal,
-.theme-light .design-minimal,
+.theme-light .design-minimal:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-minimal .card-look {
-  /* No border at all: a flat, faintly darker slab, and spacing does the work. */
-  --surface-border-width: 0px;
-  --surface-border: transparent;
-  --surface-border-hover: transparent;
-  --surface-bg: color-mix(in srgb, var(--fg) 5%, var(--background));
-  --surface-bg-hover: color-mix(in srgb, var(--fg) 8%, var(--background));
-  --glass-share: 0.55;
-  --glass-tint: transparent;
-  --solid-under: transparent;
+  /* The box it is in the dark, the line a little stronger (#834): the slab it
+     had here was heavier than Flat's. */
+  --surface-border: color-mix(in srgb, var(--fg) 16%, transparent);
+  --surface-border-hover: color-mix(in srgb, var(--fg) 30%, transparent);
 }
 .theme-light.design-outline,
-.theme-light .design-outline,
+.theme-light .design-outline:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-outline .card-look {
   /* A heavier outline in the deepened accent (the --scene-* tone the light
      surface already uses for backdrops and the focus ring), still no fill. */
@@ -798,7 +1041,7 @@
   --surface-edge-hover: 0 0 transparent;
 }
 .theme-light.design-sketch,
-.theme-light .design-sketch,
+.theme-light .design-sketch:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-sketch .card-look {
   /* Heavier pencil, a second offset stroke like a hand-drawn double line, and a
      paper-white wash under it. */
@@ -819,10 +1062,11 @@
   /* Uneven corners, the hand-drawn rectangle: the browser scales the oversized
      radii to fit, so every card comes out a little off-square. Both modes —
      it's the design's signature. */
+  --surface-radius-inner: calc(0.5rem * var(--tune-radius));
   --surface-radius: calc(255px * var(--tune-radius)) calc(18px * var(--tune-radius)) calc(225px * var(--tune-radius)) calc(18px * var(--tune-radius)) / calc(18px * var(--tune-radius)) calc(225px * var(--tune-radius)) calc(18px * var(--tune-radius)) calc(255px * var(--tune-radius));
 }
 .theme-light.design-console,
-.theme-light .design-console,
+.theme-light .design-console:not(:where(.theme-dark, .theme-dark *)),
 .theme-light.design-console .card-look {
   /* A visible scanline wash and a firmer frame around the accent rule. */
   --surface-border: color-mix(in srgb, var(--fg) 22%, transparent);
@@ -837,6 +1081,91 @@
   --surface-edge-hover: inset 4px 0 0 0 var(--scene-to);
   --surface-shadow-hover: var(--surface-edge-hover),
     0 0 16px color-mix(in srgb, var(--scene-from) calc(15% * var(--tune-shadow)), transparent);
+}
+.theme-light.design-clay,
+.theme-light .design-clay:not(:where(.theme-dark, .theme-dark *)),
+.theme-light.design-clay .card-look {
+  /* Lit from above in true white, as Emboss is, and paler than the page. */
+  --surface-bg: color-mix(in srgb, var(--scene-from) 7%, color-mix(in srgb, white 45%, var(--background)));
+  --surface-bg-hover: color-mix(in srgb, var(--scene-from) 6%, color-mix(in srgb, white 65%, var(--background)));
+  --surface-shadow: 0 12px 22px -4px rgba(var(--shadow-tint), calc(0.26 * var(--tune-shadow))),
+    inset 3px 5px 8px -2px rgba(255, 255, 255, calc(0.95 * var(--tune-shadow))),
+    inset -4px -7px 12px -2px rgba(var(--shadow-tint), calc(0.17 * var(--tune-shadow)));
+  --surface-shadow-hover: 0 16px 28px -4px rgba(var(--shadow-tint), calc(0.3 * var(--tune-shadow))),
+    inset 3px 5px 8px -2px rgba(255, 255, 255, var(--tune-shadow)),
+    inset -4px -7px 12px -2px rgba(var(--shadow-tint), calc(0.2 * var(--tune-shadow)));
+}
+.theme-light.design-paper,
+.theme-light .design-paper:not(:where(.theme-dark, .theme-dark *)),
+.theme-light.design-paper .card-look {
+  /* Whiter than the page, as a sheet on a desk is. */
+  --surface-bg: color-mix(in srgb, white 78%, var(--background));
+  --surface-bg-hover: color-mix(in srgb, white 92%, var(--background));
+  --surface-bg-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--fg) calc(8% * var(--fill-share)), transparent) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--fg) calc(3.5% * var(--fill-share)), transparent) 0 1px, transparent 1px 3px);
+  --surface-shadow: 0 1px 1px rgba(var(--shadow-tint), calc(0.14 * var(--tune-shadow))),
+    0 10px 12px -8px rgba(var(--shadow-tint), calc(0.4 * var(--tune-shadow)));
+  --surface-shadow-hover: 0 1px 2px rgba(var(--shadow-tint), calc(0.16 * var(--tune-shadow))),
+    0 16px 18px -10px rgba(var(--shadow-tint), calc(0.45 * var(--tune-shadow)));
+}
+.theme-light.design-leaf,
+.theme-light .design-leaf:not(:where(.theme-dark, .theme-dark *)),
+.theme-light.design-leaf .card-look {
+  --surface-bg: color-mix(in srgb, var(--scene-from) 9%, color-mix(in srgb, white 60%, var(--background)));
+  --surface-bg-hover: color-mix(in srgb, var(--scene-from) 12%, color-mix(in srgb, white 60%, var(--background)));
+}
+.theme-light.design-poster,
+.theme-light .design-poster:not(:where(.theme-dark, .theme-dark *)),
+.theme-light.design-poster .card-look {
+  /* Printed on white, or a dark accent leaves the words too little of it. */
+  --surface-bg: color-mix(in srgb, var(--accent-from) 12%, color-mix(in srgb, white 60%, var(--background)));
+  --surface-bg-hover: color-mix(in srgb, var(--accent-from) 8%, color-mix(in srgb, white 80%, var(--background)));
+}
+.theme-light.design-bevel,
+.theme-light .design-bevel:not(:where(.theme-dark, .theme-dark *)),
+.theme-light.design-bevel .card-look {
+  --surface-border: color-mix(in srgb, var(--fg) 62%, var(--background));
+  --surface-border-hover: color-mix(in srgb, var(--fg) 78%, var(--background));
+  --surface-bg: color-mix(in srgb, var(--fg) 8%, var(--background));
+  --surface-bg-hover: color-mix(in srgb, var(--fg) 5%, var(--background));
+  --surface-edge: inset calc(2px * var(--tune-border)) calc(2px * var(--tune-border)) 0 0 white, inset calc(-2px * var(--tune-border)) calc(-2px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background));
+  --surface-edge-hover: inset calc(2px * var(--tune-border)) calc(2px * var(--tune-border)) 0 0 white, inset calc(-2px * var(--tune-border)) calc(-2px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 46%, var(--background));
+}
+.theme-light.design-stack,
+.theme-light .design-stack:not(:where(.theme-dark, .theme-dark *)),
+.theme-light.design-stack .card-look {
+  --surface-bg: color-mix(in srgb, white 75%, var(--background));
+  --surface-bg-hover: white;
+  --surface-edge: calc(3px * var(--tune-shadow)) calc(3px * var(--tune-shadow)) 0 -1px color-mix(in srgb, white 30%, var(--background)),
+    calc(3px * var(--tune-shadow)) calc(3px * var(--tune-shadow)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background)),
+    calc(6px * var(--tune-shadow)) calc(6px * var(--tune-shadow)) 0 -1px color-mix(in srgb, white 30%, var(--background)),
+    calc(6px * var(--tune-shadow)) calc(6px * var(--tune-shadow)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background));
+  --surface-edge-hover: calc(4px * var(--tune-shadow)) calc(4px * var(--tune-shadow)) 0 -1px color-mix(in srgb, white 30%, var(--background)),
+    calc(4px * var(--tune-shadow)) calc(4px * var(--tune-shadow)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background)),
+    calc(8px * var(--tune-shadow)) calc(8px * var(--tune-shadow)) 0 -1px color-mix(in srgb, white 30%, var(--background)),
+    calc(8px * var(--tune-shadow)) calc(8px * var(--tune-shadow)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background));
+}
+.theme-light.design-metal,
+.theme-light .design-metal:not(:where(.theme-dark, .theme-dark *)),
+.theme-light.design-metal .card-look {
+  /* Here the light is laid on: the fill is as dark as it gets. */
+  --surface-border: color-mix(in srgb, var(--fg) 34%, var(--background));
+  --surface-border-hover: color-mix(in srgb, var(--fg) 52%, var(--background));
+  --surface-bg: color-mix(in srgb, var(--fg) 8%, var(--background));
+  --surface-bg-hover: color-mix(in srgb, var(--fg) 5%, var(--background));
+  --surface-bg-image: linear-gradient(
+      100deg,
+      transparent 15%,
+      rgba(255, 255, 255, calc(0.7 * var(--fill-share))) 42%,
+      transparent 60%,
+      rgba(255, 255, 255, calc(0.45 * var(--fill-share))) 78%,
+      transparent 94%
+    ),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, calc(0.3 * var(--fill-share))) 0 1px, transparent 1px 2px);
+  --surface-edge: inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+  --surface-edge-hover: inset 0 1px 0 0 white;
+  --surface-shadow: var(--surface-edge), 0 3px 8px rgba(var(--shadow-tint), calc(0.2 * var(--tune-shadow)));
+  --surface-shadow-hover: var(--surface-edge-hover), 0 5px 14px rgba(var(--shadow-tint), calc(0.25 * var(--tune-shadow)));
 }
 
 /* A card's own look (#831), over whichever design it's in: classes on its
@@ -876,6 +1205,8 @@
   --surface-border-hover: transparent;
   --surface-edge: 0 0 transparent;
   --surface-edge-hover: 0 0 transparent;
+  --surface-mark: transparent;
+  --surface-mark-hover: transparent;
 }
 
 /* Solid and glass are the card's own, whatever the site's Card opacity is
@@ -902,6 +1233,12 @@
   --surface-blur: 0px;
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
+}
+/* Emboss's lit edge is part of its relief, not a line: alone it was half an
+   outline. */
+:root.design-emboss .card-look.look-fill-none {
+  --surface-edge: 0 0 transparent;
+  --surface-edge-hover: 0 0 transparent;
 }
 /* So everything in it carries the page's own color around it, and so does its
    heading, and one in an accent. Of the card as a whole, not a text-shadow
@@ -934,7 +1271,7 @@
    it gets a line, where it has no border to brighten. A shadow's, as some
    designs' borders have no width. */
 :root .card-look.look-fill-none.look-borderless :is(.widget-tiles .glass-card, a.glass-card, .glass-card:has(.card-wash:hover)),
-:root:is(.design-carve, .theme-light.design-minimal) .card-look.look-fill-none :is(.widget-tiles .glass-card, a.glass-card, .glass-card:has(.card-wash:hover)) {
+:root:is(.design-carve, .design-corners, .design-poster, .design-press) .card-look.look-fill-none :is(.widget-tiles .glass-card, a.glass-card, .glass-card:has(.card-wash:hover)) {
   --surface-shadow-hover: var(--surface-edge-hover), 0 0 0 1px color-mix(in srgb, var(--fg) 25%, transparent);
 }
 /* With neither there's no box to keep clear of, so what's in the card starts
@@ -951,6 +1288,10 @@
   min-height: 2.75rem;
   margin: calc(-1 * var(--card-pad));
   padding: var(--card-pad);
+}
+/* Frame's clear border kept its words 4px off their heading. */
+:root .card-look.look-fill-none.look-borderless {
+  --surface-border-width: 0px;
 }
 /* The parts of a card that hold its padding for it (TimeWeather,
    StatusProvider, WeatherWidget). */
@@ -1167,7 +1508,7 @@
   padding-inline-start: calc(2 * var(--card-pad));
 }
 /* What a design draws in the accent beside its border (Bold's block, Stripe's
-   bar, Console's rule) takes the state's color too: a green one along a card
+   bar, Console's rule, Poster's second color, Corners' marks) takes the state's color too: a green one along a card
    that's down said the opposite of the card (the try-out of #833). Console's
    rule is a bar already, so it's the bar. A card set to have no border has
    none of them (#831), and one with no fill has no shadow under them. */
@@ -1192,12 +1533,33 @@
 .design-console .glass-card.state-bar::before {
   content: none;
 }
+.design-poster .glass-card:is(.state-border, .state-glow) {
+  --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--state) calc(75% * var(--fill-share)), transparent) calc(var(--spacing) * 0.425), transparent calc(var(--spacing) * 0.525)),
+    radial-gradient(circle, color-mix(in srgb, var(--state) calc(65% * var(--fill-share)), transparent) calc(var(--spacing) * 0.275), transparent calc(var(--spacing) * 0.375)),
+    radial-gradient(circle, color-mix(in srgb, var(--state) calc(55% * var(--fill-share)), transparent) calc(var(--spacing) * 0.15), transparent calc(var(--spacing) * 0.25));
+  --surface-edge: calc(-4px * var(--tune-shadow)) calc(4px * var(--tune-shadow)) 0 0 var(--state);
+  --surface-edge-hover: calc(-6px * var(--tune-shadow)) calc(6px * var(--tune-shadow)) 0 0 var(--state);
+  --surface-shadow: var(--surface-edge);
+  --surface-shadow-hover: var(--surface-edge-hover);
+}
+.design-corners .glass-card:is(.state-border, .state-glow) {
+  --surface-mark: var(--state);
+  --surface-mark-hover: var(--state);
+}
+/* Frame's border stays the double line it is, in the state's color: solid, it
+   was as heavy on a card that's up as another design's is on one that's down. */
+.design-frame .glass-card:is(.state-border, .state-border:hover) {
+  border-style: double;
+}
 .card-look.look-fill-none .glass-card:is(.state-border, .state-glow, .state-bar) {
+  --surface-bg-image: none;
   --surface-shadow: var(--surface-edge);
 }
 .card-look.look-borderless .glass-card:is(.state-border, .state-glow, .state-bar) {
   --surface-edge: 0 0 transparent;
   --surface-edge-hover: 0 0 transparent;
+  --surface-mark: transparent;
+  --surface-mark-hover: transparent;
 }
 .card-look.look-borderless .glass-card.state-bar::before {
   content: "";
@@ -1379,7 +1741,8 @@
    ~3.2:1 on light glass, ~5:1 lifted). One knob instead of per-class tuning;
    use `text-ink-*` for any text whose opacity is below 100. --ink-floor is
    the least it's lifted where something asks for more (a kiosk at night). */
-:root {
+:root,
+.theme-dark {
   /* A small lift in dark mode too: white at /40–/45 lands just under 4.5:1 on
      the near-black surfaces (3.8–4.49 measured). These are the per-mode FLOORS,
      tuned for the default colors; whenever a look (a palette, theme or custom
@@ -1958,6 +2321,9 @@ h3,
       var(--surface-border-style, solid) var(--surface-border);
     background-color: color-mix(in srgb, var(--surface-bg) calc(100% * var(--fill-share)), transparent);
     background-image: var(--surface-bg-image), linear-gradient(var(--surface-under), var(--surface-under));
+    background-position: var(--surface-bg-position), 0 0;
+    background-size: var(--surface-bg-size), auto;
+    background-repeat: var(--surface-bg-repeat), repeat;
     box-shadow: var(--state-line, 0 0 transparent), var(--surface-shadow);
     /* The frost goes with the opacity (#444): a clear card blurs nothing. */
     -webkit-backdrop-filter: blur(calc(var(--surface-blur) * var(--tune-blur) * var(--fill-share)));
@@ -1969,6 +2335,34 @@ h3,
     border-color: var(--surface-border-hover);
     background-color: color-mix(in srgb, var(--surface-bg-hover) calc(100% * var(--fill-share)), transparent);
     box-shadow: var(--state-line, 0 0 transparent), var(--surface-shadow-hover);
+  }
+  /* Corners' marks (#834): an L in each corner, each one picture over whatever
+     else the card is drawn with. Only this design's cards have them: in a
+     picture of another design on a page in this one they'd take the place of
+     its texture. A card with no fill keeps them, as it does a border, and one
+     with no border has none. */
+  .design-corners .glass-card:not(:where(.design-preview:not(.design-corners) *)),
+  .design-corners .glass-card-solid::after {
+    --mark: var(--surface-mark);
+    --mark-weight: calc(2px * var(--tune-border));
+    background-image:
+      conic-gradient(from 90deg at var(--mark-weight) var(--mark-weight), transparent 25%, var(--mark) 0),
+      conic-gradient(from 180deg at calc(100% - var(--mark-weight)) var(--mark-weight), transparent 25%, var(--mark) 0),
+      conic-gradient(from 0deg at var(--mark-weight) calc(100% - var(--mark-weight)), transparent 25%, var(--mark) 0),
+      conic-gradient(from 270deg at calc(100% - var(--mark-weight)) calc(100% - var(--mark-weight)), transparent 25%, var(--mark) 0),
+      linear-gradient(var(--surface-under), var(--surface-under));
+    background-position: 0 0, 100% 0, 0 100%, 100% 100%, 0 0;
+    background-size: 14px 14px, 14px 14px, 14px 14px, 14px 14px, auto;
+    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+  }
+  .design-corners .glass-card:hover,
+  .design-corners .glass-card:hover > .glass-card-solid::after {
+    --mark: var(--surface-mark-hover);
+  }
+  /* Poster's dots lie along a card's foot, and in one that scrolls its rows ran
+     under them. */
+  .design-poster .glass-card[data-overflow] {
+    --surface-bg-image: none;
   }
   /* A band of a card that stays in sight over what scrolls under it (My
      account's save line, stuck to the foot of the screen): the card's own
@@ -1991,6 +2385,29 @@ h3,
   }
   .glass-card:hover > .glass-card-solid {
     --surface-bg: var(--surface-bg-hover);
+  }
+  /* The band covers the card's foot, so what a design draws along it (Press's
+     rule, Bevel's dark edge, Corners' lower marks, Poster's dots) is drawn on
+     the band again (#834): a box as wide as the card and taller than the band,
+     cut to its foot, for the edges down the sides and across the top to stay
+     the card's own. */
+  .glass-card-solid::after {
+    content: "";
+    position: absolute;
+    inset: -1.5rem 0 0;
+    clip-path: inset(calc(100% - 1rem) 4px 0);
+    border-radius: inherit;
+    box-shadow: var(--surface-edge);
+    pointer-events: none;
+  }
+  .glass-card:hover > .glass-card-solid::after {
+    box-shadow: var(--surface-edge-hover);
+  }
+  .design-poster .glass-card-solid::after {
+    background-image: var(--surface-bg-image);
+    background-position: var(--surface-bg-position);
+    background-size: var(--surface-bg-size);
+    background-repeat: var(--surface-bg-repeat);
   }
   /* Each card is a layer of its own (its frost makes it one), drawn over the
      cards before it. One with a row's menu open in it (RowMenu) comes forward,

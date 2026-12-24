@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment, useMemo, useState, type DragEvent } from "react";
 import {
   DENSITIES,
-  DESIGNS,
+  DESIGN_ROWS,
   SCENES,
   DEFAULT_THEME_NAME,
   newThemeEntryKey,
@@ -307,10 +307,14 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                       field(dark ? { design } : { designLight: design === pack.design ? undefined : design });
                     }}
                   >
-                    {DESIGNS.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
+                    {DESIGN_ROWS.map((row) => (
+                      <optgroup key={row.id} label={row.name}>
+                        {row.designs.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </SelectField>
                   <SelectField

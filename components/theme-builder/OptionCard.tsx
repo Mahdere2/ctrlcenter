@@ -104,7 +104,7 @@ export function OptionCard({
           </span>
         )}
         {desc && (
-          <span className="block truncate text-[10px] text-ink-40">{desc}</span>
+          <span className="block text-[10px] text-ink-40">{desc}</span>
         )}
       </span>
       {badge && (

@@ -45,7 +45,7 @@ export default function FeedStory({ story, pictures }: { story: CardStory; pictu
           (#1228's try-out: a gap). Two lines of title and its feed fill it. */}
       {pictures &&
         (story.picture ? (
-          <Picture src={story.picture} dim={read} className="size-14 shrink-0 rounded-[var(--control-radius)] @max-sm:hidden" />
+          <Picture src={story.picture} dim={read} className="size-14 shrink-0 rounded-[var(--surface-radius-inner)] @max-sm:hidden" />
         ) : (
           <span aria-hidden className="size-14 shrink-0 @max-sm:hidden" />
         ))}

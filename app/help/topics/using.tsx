@@ -3,7 +3,7 @@
 // heading and anchor (app/help/ui.tsx).
 import { A, Code, Kbd, LIST_CLASS, P, Part } from "../ui";
 import { BUILTIN_BANGS } from "@/lib/search";
-import { BASE_THEMES, PALETTE_GROUPS, SCENES } from "@/lib/theme";
+import { BASE_THEMES, DESIGNS, PALETTE_GROUPS, SCENES } from "@/lib/theme";
 import { FONTS } from "@/lib/fonts";
 
 export function GettingAround() {
@@ -409,8 +409,9 @@ export function YourSettings() {
         </P>
         <ul className={LIST_CLASS}>
           <li>
-            <strong>Design.</strong> The card surface style, from Glass and
-            Frost to Cyber, Emboss, and Sketch (18 in all).
+            <strong>Design.</strong> How cards are drawn, {DESIGNS.length}{" "}
+            ways in five groups: glass, solid, lines, raised, and materials
+            such as Paper, Press and Metal.
           </li>
           <li>
             <strong>Tune.</strong> Sliders over the chosen design: corner

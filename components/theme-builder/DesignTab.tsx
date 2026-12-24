@@ -1,6 +1,7 @@
 "use client";
 
-import { DESIGNS } from "@/lib/theme";
+import { HEADING_FACE } from "@/lib/fonts";
+import { DESIGN_ROWS } from "@/lib/theme";
 import { OptionCard, OptionGrid } from "./OptionCard";
 import type { ThemeDraft } from "./useThemeDraft";
 
@@ -24,30 +25,42 @@ export default function DesignTab({ d }: { d: ThemeDraft }) {
         How cards &amp; panels are drawn — the surface style of your{" "}
         {editMode} theme.
       </p>
-      <OptionGrid labelledBy="tb-design-pick" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {DESIGNS.map((d) => (
-          <OptionCard
-            key={d.id}
-            selected={designFor(editMode) === d.id}
-            onClick={() => setDesign(d.id, editMode)}
-            name={d.name}
-            desc={d.description}
-            title={d.description}
-          >
-            <span
-              className={`design-preview pointer-events-none block ${d.id === "glass" ? "" : `design-${d.id}`}`}
-            >
-              <span className="glass-card flex h-10 w-full items-center justify-center">
-                <span
-                  className="h-1.5 w-9 rounded-full"
-                  style={{
-                    backgroundImage: `linear-gradient(to right, ${activeAccent.from}, ${activeAccent.to})`,
-                  }}
-                  aria-hidden
-                />
+      {/* A named group inside that one for each kind (#834), and one Tab stop
+          for the lot, as the palettes have (#835). */}
+      <OptionGrid labelledBy="tb-design-pick" className="space-y-4">
+        {DESIGN_ROWS.map((row) => (
+          <div key={row.id} role="group" aria-labelledby={`tb-designs-${row.id}`} className="space-y-1.5">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <span id={`tb-designs-${row.id}`} className="text-sm font-semibold text-ink-70" style={HEADING_FACE}>
+                {row.name}
               </span>
-            </span>
-          </OptionCard>
+              <span className="text-[10px] text-ink-40">{row.description}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              {row.designs.map((d) => (
+                <OptionCard
+                  key={d.id}
+                  selected={designFor(editMode) === d.id}
+                  onClick={() => setDesign(d.id, editMode)}
+                  name={d.name}
+                  desc={d.description}
+                  title={d.description}
+                >
+                  <span className={`design-preview pointer-events-none block ${d.id === "glass" ? "" : `design-${d.id}`}`}>
+                    <span className="glass-card flex h-10 w-full items-center justify-center">
+                      <span
+                        className="h-1.5 w-9 rounded-full"
+                        style={{
+                          backgroundImage: `linear-gradient(to right, ${activeAccent.from}, ${activeAccent.to})`,
+                        }}
+                        aria-hidden
+                      />
+                    </span>
+                  </span>
+                </OptionCard>
+              ))}
+            </div>
+          </div>
         ))}
       </OptionGrid>
     </div>

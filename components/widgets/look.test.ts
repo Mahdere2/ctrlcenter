@@ -86,13 +86,26 @@ it("no design or card says a shadow is none", () => {
 // A green stripe beside a red border said a card that's down is up (the
 // try-out of #833).
 it("a design's own line in the accent takes the state's color on a marked card", () => {
-  const drawn = rules.filter((r) => /--surface-edge:[^;]*\s0 var\(--(accent|scene)-from\)/.test(r.body)).flatMap((r) => r.selectors);
+  const drawn = rules.filter((r) => /--surface-(edge:[^;]*\s0 (color-mix\(in srgb, )?|mark: )var\(--(accent|scene)-(from|to)\)/.test(r.body)).flatMap((r) => r.selectors);
   const designs = new Set(drawn.map((s) => /design-(\w+)/.exec(s)?.[1]));
-  expect([...designs].sort()).toEqual(["bold", "console", "stripe"]);
+  expect([...designs].sort()).toEqual(["bold", "console", "corners", "poster", "stripe"]);
   for (const design of designs) {
     const own = rules.find((r) => r.selectors.some((s) => s.startsWith(`.design-${design} .glass-card:is(.state-border, .state-glow`)));
-    expect(own?.body, design).toMatch(/--surface-edge:[^;]*var\(--state\)/);
+    expect(own?.body, design).toMatch(/--surface-(edge|mark):[^;]*var\(--state\)/);
   }
+});
+
+// Frame's border is a double line, and stays one (#834): solid, it was as heavy
+// on a card that's up as another design's is on one that's down.
+it("Frame keeps its double line on a marked card, and Poster's dots take the color and go with the fill", () => {
+  const frame = rules.find((r) => r.selectors.includes(".design-frame .glass-card:is(.state-border, .state-border:hover)"));
+  expect(frame?.body).toContain("border-style: double");
+  expect(frame!.at).toBeGreaterThan(rule(".glass-card.state-border")!.at);
+  const poster = rule(".design-poster .glass-card:is(.state-border, .state-glow)")!;
+  expect(poster.body.match(/--surface-bg-image:[^;]*;/)?.[0].match(/var\(--state\)/g)).toHaveLength(3);
+  const bare = rule(".card-look.look-fill-none .glass-card:is(.state-border, .state-glow, .state-bar)")!;
+  expect(bare.body).toContain("--surface-bg-image: none");
+  expect(bare.at).toBeGreaterThan(poster.at);
 });
 
 describe("a look's rules", () => {
@@ -132,7 +145,7 @@ describe("a look's rules", () => {
     const flat = rules.filter((r) => r.selectors.some((s) => /^(\.theme-light)?\.design-(?!preview)[a-z]+$/.test(s)) && width(r, "surface-border-width") === "0px");
     const lifts = (s: string) => width(rule(s.replace(".theme-light", ""))!, "surface-lift") !== "0px";
     const still = flat.map((r) => r.selectors.find((s) => /^(\.theme-light)?\.design-[a-z]+$/.test(s))!).filter((s) => !lifts(s));
-    expect(still.sort()).toEqual([".design-carve", ".theme-light.design-minimal"]);
+    expect(still.sort()).toEqual([".design-carve", ".design-corners", ".design-poster", ".design-press"]);
     expect(bare!.selectors).toContain(`:root:is(${still.join(", ")}) .card-look.look-fill-none ${links}`);
   });
 
@@ -189,8 +202,13 @@ describe("a look's rules", () => {
   // proper (--surface-edge), so no border leaves neither and no fill keeps it.
   it("leave no line behind on a card with no border", () => {
     const off = rule(":root .card-look.look-borderless")!.body;
-    for (const token of ["--surface-border", "--surface-border-hover", "--surface-edge", "--surface-edge-hover"]) {
-      expect(off).toMatch(new RegExp(`${token}: (transparent|0 0 transparent);`));
+    // Nor Corners' marks, on a card that shows its status either.
+    const marked = rule(".card-look.look-borderless .glass-card:is(.state-border, .state-glow, .state-bar)")!;
+    expect(marked.at).toBeGreaterThan(rule(".design-corners .glass-card:is(.state-border, .state-glow)")!.at);
+    for (const token of ["--surface-border", "--surface-border-hover", "--surface-edge", "--surface-edge-hover", "--surface-mark", "--surface-mark-hover"]) {
+      const cleared = new RegExp(`${token}: (transparent|0 0 transparent);`);
+      expect(off).toMatch(cleared);
+      if (!token.includes("border")) expect(marked.body).toMatch(cleared);
     }
     for (const r of rules.filter((x) => x.selectors.some((s) => /\.design-(?!preview)[a-z]+$/.test(s)))) {
       const shadow = /--surface-shadow:([^;]+);/.exec(r.body)?.[1];
