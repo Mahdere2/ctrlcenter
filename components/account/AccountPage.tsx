@@ -698,7 +698,7 @@ function SaveBar({
   return (
     <div
       ref={bar}
-      className={`-mx-5 flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-b-[var(--surface-radius)] border-t border-fg/10 px-5 py-3 text-sm sm:-mx-7 sm:px-7 ${
+      className={`-mx-5 flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-b-[inherit] border-t border-fg/10 px-5 py-3 text-sm sm:-mx-7 sm:px-7 ${
         // Opaque, the card's own surface over the page's color: what's under
         // it showed through, its text over the line's.
         sticks ? "glass-card-solid sticky bottom-0 z-10 max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))]" : ""

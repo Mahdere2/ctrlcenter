@@ -3,7 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
-import { BASE_THEMES, BUNDLED_BACKGROUNDS, DESIGNS, PALETTE_ROWS, THEME_PACKS } from "@/lib/theme";
+import { BASE_THEMES, BUNDLED_BACKGROUNDS, DESIGN_ROWS, DESIGNS, PALETTE_ROWS, THEME_PACKS } from "@/lib/theme";
 import { FONTS, FONT_ROWS } from "@/lib/fonts";
 import { THEMES_KEY } from "@/lib/prefs";
 import { useThemeDraft, type ThemeDraft } from "./useThemeDraft";
@@ -75,13 +75,18 @@ beforeEach(() => {
 });
 
 describe("the theme builder's option grids are named groups (#350)", () => {
-  it("names the design tiles by the line introducing them", () => {
+  // #834: 26 designs, in a named group for each kind inside the one group.
+  it("names the design tiles by the line introducing them, and each kind by its name", () => {
     renderTab((d) => <DesignTab d={d} />);
     const group = screen.getByRole("group", {
       name: "How cards & panels are drawn — the surface style of your dark theme.",
     });
     expect(tiles(group)).toHaveLength(DESIGNS.length);
     expect(within(group).getByRole("button", { name: /^Glass/ })).toBeTruthy();
+    for (const row of DESIGN_ROWS) {
+      const kind = within(group).getByRole("group", { name: row.name });
+      expect(tiles(kind).map((b) => b.title)).toEqual(row.designs.map((d) => d.description));
+    }
   });
 
   // #823: one picker for the text and the headings, its tiles in a group

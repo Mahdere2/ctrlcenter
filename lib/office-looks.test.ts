@@ -94,10 +94,10 @@ describe("the office looks (#826)", () => {
 
   // axe can't judge text on a card, whose fill is a layer of gradients, so
   // the smoke's theme matrix passes whatever a card's text measures (#1273).
-  // Worked out here instead, on the card each look draws: Paper's heavier
-  // fill left the quiet text at 4.5:1 with nothing to spare and took
-  // "Under maintenance" and "Down for…" under it, which is why none of the
-  // three is on it.
+  // Worked out here instead, on the card each look draws: Paper's
+  // fill, 10% ink when these were made (8% since #834), left the quiet text at
+  // 4.5:1 with nothing to spare and took "Under maintenance" and "Down for…"
+  // under it, which is why none of the three is on it.
   it("holds 4.5:1 on its card for the quiet text, the accent and a board's status words, in both modes", () => {
     const under: string[] = [];
     for (const p of office) {

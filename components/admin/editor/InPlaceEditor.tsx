@@ -275,7 +275,7 @@ export default function InPlaceEditor({
           ref={bar}
           role="group"
           aria-label={isNew ? "Not added yet" : "Changes that can't be saved"}
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-b-[var(--surface-radius)] border-t border-status-warning/40 bg-status-warning/10 px-4 py-3 sm:px-5"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-b-[inherit] border-t border-status-warning/40 bg-status-warning/10 px-4 py-3 sm:px-5"
         >
           {/* A new one has nothing saved to change: it isn't added yet, or
               can't be, and says why (#1116's try-out: "has changes that

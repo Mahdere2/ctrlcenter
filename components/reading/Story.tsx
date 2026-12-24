@@ -167,7 +167,7 @@ export function Picture({ src, dim, lead, eager = false, className }: { src: str
 // its picture beside its words; the others stand beside it.
 export function Lead({ item, time, from, feed, read, fresh, onMark, big }: StoryProps & { big: boolean }) {
   const title = read ? "font-medium text-ink-60" : "font-semibold text-fg";
-  const frame = "shrink-0 rounded-[calc(var(--surface-radius)*0.75)]";
+  const frame = "shrink-0 rounded-[var(--surface-radius-inner)]";
   // The first: its picture over its words, and beside them on a wide
   // screen, where few words stand at its middle. On a phone the headline
   // comes first, then the picture, then the summary, so the first screen

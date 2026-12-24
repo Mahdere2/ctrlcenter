@@ -465,7 +465,7 @@ settings:
 | In `theme` | What it does |
 | --- | --- |
 | `mode` | `system`, `light` or `dark` |
-| `design` | How cards look: `glass`, `aero`, `flat`, `soft`, `minimal`, `bold`, `cyber`, `clay`, `frost`, `outline`, `paper`, `gradient`, `aura`, `emboss`, `carve`, `stripe`, `sketch` or `console` |
+| `design` | How cards look: `glass`, `aero`, `frost`, `gradient`, `flat`, `leaf`, `stripe`, `bold`, `cyber`, `console`, `minimal`, `outline`, `frame`, `corners`, `sketch`, `soft`, `clay`, `emboss`, `carve`, `aura`, `bevel`, `metal`, `paper`, `stack`, `press` or `poster` |
 | `scene` | What's behind them: `aurora`, `abyss`, `nebula`, `grid`, `starfield`, `waves`, `rays`, `traces`, `dots`, `horizon`, `orbit`, `peaks`, `rain`, `fireflies`, `blueprint`, `prisms`, `petals`, `comets`, `topography`, `snow`, `embers`, `bokeh`, `beams`, `bubbles`, `glyphs`, `vellum`, `wash`, `graph`, `noise` or `none` |
 | `sceneIntensity`, `sceneMotion` | How strong the scene is (0 to 100), and how it moves: `normal`, `calm` or `off` |
 | `wallpaper` | A picture: its `src`, then `blur` (0 to 40), `dim` (0 to 100) and `fit` (`cover`, `contain` or `tile`). A value out of range leaves the whole wallpaper out. `src` is a web address, a pattern (`/backgrounds/` and `linen.svg`, `hatch.svg`, `honeycomb.svg`, `grain.svg` or `vignette.svg`), or one you've uploaded (`/api/icons/` and its name in the `uploads` folder). |

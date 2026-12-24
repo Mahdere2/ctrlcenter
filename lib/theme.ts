@@ -31,28 +31,59 @@ export type DesignId =
   | "carve"
   | "stripe"
   | "sketch"
-  | "console";
+  | "console"
+  | "poster"
+  | "press"
+  | "frame"
+  | "corners"
+  | "bevel"
+  | "stack"
+  | "leaf"
+  | "metal";
 
-export const DESIGNS: { id: DesignId; name: string; description: string }[] = [
-  { id: "glass", name: "Glass", description: "Frosted and blurred (default)" },
-  { id: "aero", name: "Aero", description: "Glossy translucent sheen" },
-  { id: "flat", name: "Flat", description: "Solid surfaces, clean edges" },
-  { id: "soft", name: "Soft", description: "Rounded, softly elevated" },
-  { id: "minimal", name: "Minimal", description: "Barely-there hairlines" },
-  { id: "bold", name: "Bold", description: "Sharp, high-contrast" },
-  { id: "cyber", name: "Cyber", description: "Neon, techy glow" },
-  { id: "clay", name: "Clay", description: "Chunky, soft-moulded" },
-  { id: "frost", name: "Frost", description: "Heavy frosted glass" },
-  { id: "outline", name: "Outline", description: "Accent-outlined, no fill" },
-  { id: "paper", name: "Paper", description: "Opaque, softly shadowed" },
-  { id: "gradient", name: "Gradient", description: "Accent-washed surface" },
-  { id: "aura", name: "Aura", description: "Borderless, haloed in accent glow" },
-  { id: "emboss", name: "Emboss", description: "Soft-raised from the page" },
-  { id: "carve", name: "Carve", description: "Recessed, pressed into the page" },
-  { id: "stripe", name: "Stripe", description: "Crisp card, accent top bar" },
-  { id: "sketch", name: "Sketch", description: "Hand-drawn dashed outlines" },
-  { id: "console", name: "Console", description: "Terminal panel, accent edge" },
+// How the Design tab lays them out (#834): in groups, one labelled row each,
+// as the palettes, the fonts and the scenes are.
+export const DESIGN_GROUPS = [
+  { id: "glass", name: "Glass", description: "What's behind a card shows through it" },
+  { id: "solid", name: "Solid", description: "A plain fill, told apart by an edge or a shape" },
+  { id: "lines", name: "Lines", description: "The outline does the work" },
+  { id: "raised", name: "Raised", description: "Light and shadow lift a card, or press it in" },
+  { id: "material", name: "Materials", description: "Made of something: paper, print or metal" },
+] as const;
+
+export type DesignGroupId = (typeof DESIGN_GROUPS)[number]["id"];
+
+// A group's designs show in this order.
+export const DESIGNS: { id: DesignId; group: DesignGroupId; name: string; description: string }[] = [
+  { id: "glass", group: "glass", name: "Glass", description: "Frosted and blurred (default)" },
+  { id: "aero", group: "glass", name: "Aero", description: "Glossy translucent sheen" },
+  { id: "frost", group: "glass", name: "Frost", description: "Heavy frosted glass" },
+  { id: "gradient", group: "glass", name: "Gradient", description: "Accent-washed surface" },
+  { id: "flat", group: "solid", name: "Flat", description: "Solid surfaces, clean edges" },
+  { id: "leaf", group: "solid", name: "Leaf", description: "Two round corners, two square" },
+  { id: "stripe", group: "solid", name: "Stripe", description: "Crisp card, accent top bar" },
+  { id: "bold", group: "solid", name: "Bold", description: "Sharp, high-contrast" },
+  { id: "cyber", group: "solid", name: "Cyber", description: "Neon, techy glow" },
+  { id: "console", group: "solid", name: "Console", description: "Terminal panel, accent edge" },
+  { id: "minimal", group: "lines", name: "Minimal", description: "Barely-there hairlines" },
+  { id: "outline", group: "lines", name: "Outline", description: "Accent-outlined, no fill" },
+  { id: "frame", group: "lines", name: "Frame", description: "A certificate's double line" },
+  { id: "corners", group: "lines", name: "Corners", description: "A mark in each corner" },
+  { id: "sketch", group: "lines", name: "Sketch", description: "Hand-drawn dashed outlines" },
+  { id: "soft", group: "raised", name: "Soft", description: "Rounded, softly elevated" },
+  { id: "clay", group: "raised", name: "Clay", description: "Chunky, soft-molded" },
+  { id: "emboss", group: "raised", name: "Emboss", description: "Soft-raised from the page" },
+  { id: "carve", group: "raised", name: "Carve", description: "Recessed, pressed into the page" },
+  { id: "aura", group: "raised", name: "Aura", description: "Borderless, haloed in accent glow" },
+  { id: "bevel", group: "raised", name: "Bevel", description: "Raised edges, like an old desktop window" },
+  { id: "paper", group: "material", name: "Paper", description: "A laid sheet, casting a shadow" },
+  { id: "stack", group: "material", name: "Stack", description: "More sheets showing underneath" },
+  { id: "press", group: "material", name: "Press", description: "A newspaper's rules, over and under" },
+  { id: "poster", group: "material", name: "Poster", description: "Flat ink, halftone, a slipped second color" },
+  { id: "metal", group: "material", name: "Metal", description: "Brushed metal with a sheen" },
 ];
+
+export const DESIGN_ROWS = DESIGN_GROUPS.map((g) => ({ ...g, designs: DESIGNS.filter((d) => d.group === g.id) }));
 
 export const DESIGN_IDS = DESIGNS.map((d) => d.id) as [DesignId, ...DesignId[]];
 
