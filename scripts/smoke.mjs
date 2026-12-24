@@ -4514,10 +4514,14 @@ async function accountsPhase(run) {
     // Signed in, on to the welcome (#644), which ends once skipped.
     await page.waitForURL((u) => u.pathname === "/welcome", { timeout: 30_000 });
     await page.getByText(/Welcome, Smoke Invited/).waitFor({ timeout: 10_000 });
+    // The last screen says it's over, and nothing there waits for the answer.
+    // Read before it was stored, /welcome was still to come (#1239).
+    const over = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/account/welcome", { timeout: 30_000 });
     await page.getByRole("button", { name: "Skip the rest" }).click();
     await page.getByRole("heading", { name: "You're set, Smoke Invited" }).waitFor({ timeout: 10_000 });
     await page.getByRole("link", { name: "Go to your dashboard" }).click();
     await page.waitForURL((u) => u.pathname === "/", { timeout: 30_000 });
+    await over;
     await page.goto(`${base}/welcome`);
     if (new URL(page.url()).pathname !== "/") say("the welcome was offered again after it ended");
     await guest.close();
