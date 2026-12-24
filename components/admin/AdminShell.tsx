@@ -379,7 +379,7 @@ function Frame({
   const SlimBar = inSite ? "section" : "header";
   const pathname = usePathname();
   const current = adminPageAt(pathname);
-  const { draft, leaveGuardRef, overview, refreshOverview } = useAdmin();
+  const { draft, leaveGuardRef, overview, refreshOverview, rereading } = useAdmin();
 
   // A page with an in-place editor open gets a say before a link takes the
   // admin away from it (#585): it saves what is pending first, and asks
@@ -748,7 +748,7 @@ function Frame({
           )}
         </aside>
 
-        <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-6 px-4 pt-5 pb-24 sm:px-6 md:px-0 md:pt-1">
+        <main id="main-content" tabIndex={-1} inert={rereading} className="flex min-w-0 flex-1 flex-col gap-6 px-4 pt-5 pb-24 sm:px-6 md:px-0 md:pt-1">
           {upgradeNotice && <UpgradeBanner notice={upgradeNotice} />}
           {children}
         </main>

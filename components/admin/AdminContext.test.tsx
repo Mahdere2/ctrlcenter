@@ -12,9 +12,10 @@ vi.mock("@/components/PrefsProvider", async (original) => ({
 vi.mock("@/components/Icon", () => ({ default: () => null }));
 // The frame reads the address for its sidebar; Security's Sessions card
 // holds a router (to sign out).
+const router = vi.hoisted(() => ({ push: () => {}, refresh: vi.fn(), replace: () => {} }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
-  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  useRouter: () => router,
   usePathname: () => "/admin/apps",
 }));
 
@@ -141,6 +142,40 @@ describe("what the admin pages share (#317, #584)", () => {
     await waitFor(() => expect(puts["/api/settings"]?.at(-1)).toMatchObject({ title: "Homelab" }), { timeout: 2000 });
     view.go(<GeneralPage />);
     expect(screen.getByLabelText<HTMLInputElement>("Page title").value).toBe("Homelab");
+  });
+
+  // The review of #937: Next puts back the copy the layout first read.
+  it("reads what's stored again on the way Back into Admin, and holds the page until it has", () => {
+    router.refresh.mockClear();
+    const read = (title: string) => ({
+      apps: [],
+      bookmarks: [],
+      settings: { ...config.settings, title },
+      widgets: config.widgets,
+      boards: config.boards,
+      groups: [],
+      integrations: [],
+      themes: [],
+      twoFactorEnabled: false,
+    });
+    const frame = (initial: ReturnType<typeof read>) => (
+      <AdminShell initial={initial} account={{ id: "admin", name: "Admin" }}>
+        <GeneralPage />
+      </AdminShell>
+    );
+    const title = () => screen.getByLabelText<HTMLInputElement>("Page title").value;
+    const held = () => document.getElementById("main-content")!.hasAttribute("inert");
+    const first = read("Home");
+    const view = render(frame(first));
+    expect([title(), held(), router.refresh.mock.calls.length]).toEqual(["Home", false, 0]);
+    view.unmount();
+    const back = render(frame(first));
+    expect([title(), held(), router.refresh.mock.calls.length]).toEqual(["Home", true, 1]);
+    back.rerender(frame(read("Homelab")));
+    expect([title(), held(), router.refresh.mock.calls.length]).toEqual(["Homelab", false, 1]);
+    // Read again while it's open, the page keeps what's being edited there.
+    back.rerender(frame(read("Elsewhere")));
+    expect(title()).toBe("Homelab");
   });
 
   it("saves a theme edited just before the Themes page was left", async () => {

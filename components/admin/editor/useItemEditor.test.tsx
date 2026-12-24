@@ -120,6 +120,11 @@ describe("useItemEditor, a held draft", () => {
     act(() => hook.result.current.update({ name: "Plex 3" }));
     window.dispatchEvent(new Event("pagehide"));
     expect(calls.at(-1)).toEqual({ draft: { name: "Plex 3" }, keepalive: true, leaving: true });
+    // And back to one that was sent before, where the page stayed after all.
+    act(() => hook.result.current.update({ name: "Plex 4" }));
+    act(() => hook.result.current.update({ name: "Plex 3" }));
+    window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(calls).toHaveLength(3);
     hook.unmount();
   });
 

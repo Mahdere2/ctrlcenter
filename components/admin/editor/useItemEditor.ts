@@ -495,12 +495,12 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       if (!orHeld && heldOf(d)) return null;
       return { id: st.open.id, draft: d };
     };
-    let sent = "";
+    let sent: D | null = null;
     const store = () => {
       const s = storable();
-      if (!s || sent === keyOf(s.draft)) return;
-      sent = keyOf(s.draft);
-      void opts.current.save(s.id, s.draft, { keepalive: true, leaving: true }).catch(() => (sent = ""));
+      if (!s || sent === s.draft) return;
+      sent = s.draft;
+      void opts.current.save(s.id, s.draft, { keepalive: true, leaving: true }).catch(() => (sent = null));
     };
     // Stored before the next page is asked for (#937). As this one is taken
     // away the next is already drawn: a reload straight after an edit showed
