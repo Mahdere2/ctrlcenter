@@ -44,6 +44,31 @@ describe("Backup", () => {
     expect(backupName(at, "America/Chicago")).toBe("ctrlcenter-config-2026-12-06.json");
   });
 
+  // #1338: what a proxy says is a page of its own, and only "Import failed"
+  // came of it.
+  it("says it was the reverse proxy that refused a file as too large", async () => {
+    const user = userEvent.setup();
+    const sent: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        sent.push(url);
+        return new Response("<html>413 Request Entity Too Large</html>", { status: 413 });
+      })
+    );
+    render(
+      <ToastProvider>
+        <ConfirmProvider>
+          <Backup />
+        </ConfirmProvider>
+      </ToastProvider>
+    );
+    await user.upload(screen.getByLabelText("Import configuration file"), new File([JSON.stringify({ apps: [] })], "c.json", { type: "application/json" }));
+    await user.click(await screen.findByRole("button", { name: "Replace configuration" }));
+    await screen.findByText(/^The reverse proxy in front of CtrlCenter refused the file as too large\./);
+    expect(sent).toEqual(["/api/config/restore"]);
+  });
+
   // #960: the question said the config is saved as config.yaml.bak, not that
   // it takes the place of the copy the Security checklist may be about.
   it("says an import's copy takes the place of the one there", async () => {

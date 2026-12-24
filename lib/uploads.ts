@@ -104,6 +104,20 @@ function iconPath(name: string): string | null {
   return full;
 }
 
+// An upload's file, whole or not at all: a write on a full disk leaves part
+// of one, which would be served, and go into every backup.
+async function writeWhole(full: string, data: Uint8Array): Promise<void> {
+  await fs.mkdir(uploadsDir(), { recursive: true });
+  const part = `${full}.${crypto.randomUUID()}.part`;
+  try {
+    await fs.writeFile(/* turbopackIgnore: true */ part, data);
+    await fs.rename(/* turbopackIgnore: true */ part, full);
+  } catch (e) {
+    await fs.rm(/* turbopackIgnore: true */ part, { force: true });
+    throw e;
+  }
+}
+
 // Save an uploaded image and return its stored filename + serving URL. The
 // admin's browser squares a non-square raster before it's sent
 // (components/admin/squareIcon.ts), so it reads correctly as a favicon; the
@@ -115,9 +129,8 @@ export async function saveIcon(
 ): Promise<UploadedIcon> {
   const ext = extForType(type);
   if (!ext) throw new Error("Unsupported image type");
-  await fs.mkdir(uploadsDir(), { recursive: true });
   const name = `${slugifyBase(originalName)}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-  await fs.writeFile(path.join(/* turbopackIgnore: true */ uploadsDir(), name), data);
+  await writeWhole(path.join(/* turbopackIgnore: true */ uploadsDir(), name), data);
   return { name, url: uploadUrl(name) };
 }
 
@@ -130,9 +143,8 @@ export async function saveWallpaper(
 ): Promise<UploadedIcon> {
   const ext = WALLPAPER_TYPES.has(type) ? extForType(type) : null;
   if (!ext) throw new Error("Unsupported image type");
-  await fs.mkdir(uploadsDir(), { recursive: true });
   const name = `${WALLPAPER_PREFIX}${slugifyBase(originalName)}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-  await fs.writeFile(path.join(/* turbopackIgnore: true */ uploadsDir(), name), data);
+  await writeWhole(path.join(/* turbopackIgnore: true */ uploadsDir(), name), data);
   return { name, url: uploadUrl(name) };
 }
 
@@ -196,17 +208,7 @@ function fontPath(id: string): string | null {
 export async function saveFontFile(id: string, data: Uint8Array): Promise<void> {
   const full = fontPath(id);
   if (!full) throw new Error("Not a font's id");
-  await fs.mkdir(uploadsDir(), { recursive: true });
-  // Whole or not at all: on a full disk, a write leaves part of a file, which
-  // no list would show and a backup would carry.
-  const part = `${full}.${crypto.randomUUID()}.part`;
-  try {
-    await fs.writeFile(/* turbopackIgnore: true */ part, data);
-    await fs.rename(/* turbopackIgnore: true */ part, full);
-  } catch (e) {
-    await fs.rm(/* turbopackIgnore: true */ part, { force: true });
-    throw e;
-  }
+  await writeWhole(full, data);
 }
 
 export async function readFontFile(id: string): Promise<ArrayBuffer | null> {
@@ -294,21 +296,6 @@ export function sanitizeBundledIcons(
   return out;
 }
 
-// Write restored icons under their exported names (the imported config's icon
-// URLs point at those exact names). Files not named in the bundle are left
-// alone — an import merges into the icon library rather than wiping it.
-export async function writeBundledIcons(
-  icons: { name: string; bytes: Uint8Array }[]
-): Promise<void> {
-  if (icons.length === 0) return;
-  await fs.mkdir(uploadsDir(), { recursive: true });
-  for (const { name, bytes } of icons) {
-    const full = iconPath(name);
-    if (!full) continue; // names were validated; belt and braces
-    await fs.writeFile(/* turbopackIgnore: true */ full, bytes);
-  }
-}
-
 // Fonts (#825) go in a backup by themselves, not among the icons: a
 // CtrlCenter from before them refuses a whole backup over an upload whose
 // kind it doesn't know, and passes over a field it doesn't.
@@ -354,6 +341,33 @@ export async function sanitizeBundledFonts(
   return { fonts: out };
 }
 
-export async function writeBundledFonts(fonts: { id: string; bytes: Uint8Array }[]): Promise<void> {
-  for (const { id, bytes } of fonts) await saveFontFile(id, bytes);
+// Puts a backup's fonts and icons in place: all of them, or, with no room for
+// one, none that wasn't here already (#1338). A font left behind is in no
+// list, so nobody could delete it. Hands back what takes them away again,
+// for when the config they belong to couldn't be written either.
+export async function writeBundledFiles(
+  fonts: { id: string; bytes: Uint8Array }[],
+  icons: { name: string; bytes: Uint8Array }[]
+): Promise<() => Promise<void>> {
+  const made: string[] = [];
+  const undo = async () => {
+    for (const full of made) await fs.rm(/* turbopackIgnore: true */ full, { force: true });
+  };
+  // Names were validated; belt and braces.
+  const files = [...fonts.map((f) => ({ full: fontPath(f.id), bytes: f.bytes })), ...icons.map((i) => ({ full: iconPath(i.name), bytes: i.bytes }))];
+  try {
+    for (const { full, bytes } of files) {
+      if (!full) continue;
+      const here = await fs.access(/* turbopackIgnore: true */ full).then(
+        () => true,
+        () => false
+      );
+      await writeWhole(full, bytes);
+      if (!here) made.push(full);
+    }
+  } catch (e) {
+    await undo();
+    throw e;
+  }
+  return undo;
 }

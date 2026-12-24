@@ -1147,8 +1147,7 @@ export function Themes() {
           website</strong>, such as one under the SIL Open Font License.
           The browser of everyone who opens a page set in it downloads the
           file from your CtrlCenter, signed in or not, and it goes into
-          your backups. An export over 10 MB can&apos;t be imported, so
-          with several large fonts, back up the config folder instead.
+          your backups.
         </P>
         <P>
           A variable font has every weight in one file, from light to bold,

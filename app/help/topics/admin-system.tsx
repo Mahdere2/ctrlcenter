@@ -366,7 +366,11 @@ export function Backup() {
         <P>
           Icons, wallpapers and fonts you uploaded are bundled into the
           export and restored on import, so a backup moved to a new instance
-          keeps them, beside any that instance has of its own. Backups made before bundling still import fine. Incident
+          keeps them, beside any that instance has of its own. They make
+          the file larger, and a reverse proxy in front of CtrlCenter may
+          refuse a large one until its own limit is raised. Restoring one
+          takes about five times its size in memory for a moment. Backups made
+          before bundling still import fine. Incident
           notes ride along too, with the outages they describe, and each
           account&apos;s own look, favorites and settings, and the apps it
           follows and its quiet hours for its notifications, which an
