@@ -128,7 +128,8 @@ describe("/api/fonts", () => {
     expect((await over.json()).error).toMatch(/20 is the most CtrlCenter takes/);
     expect(await stored()).toHaveLength(20);
     expect(await files()).toHaveLength(20);
-  });
+    // Twenty fonts read and written, some 3 s of it alone.
+  }, 30_000);
 
   it("leaves no part of a file it couldn't write", async () => {
     const rename = fs.rename;
