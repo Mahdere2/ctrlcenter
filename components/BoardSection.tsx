@@ -6,7 +6,7 @@ import { CardsInSection } from "./SectionTitle";
 
 // A section's cards, laid out as the board's are (packGrid.ts), on the page
 // and in the editor.
-export const areaGridClass = (phoneView = false) => `grid grid-cols-1 gap-x-8 gap-y-8 ${phoneView ? "" : "lg:grid-cols-24 lg:items-start"}`;
+export const areaGridClass = (phoneView = false) => `grid grid-cols-1 gap-x-8 gap-y-8 ${phoneView ? "" : "md:max-lg:grid-cols-2 lg:grid-cols-24 md:items-start"}`;
 
 // What its title looks like, over cards' own headings.
 export const AREA_TITLE = "min-w-0 text-xl font-semibold text-ink-90 [overflow-wrap:anywhere]";

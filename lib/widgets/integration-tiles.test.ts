@@ -294,10 +294,10 @@ describe("members' views", () => {
   it("counts the streams, and says how many more than the titles it shows, and how they play", () => {
     const sessions = ["A", "B", "C"].map((title) => ({ title, user: L("user"), playback: "direct", paused: false, progress: 1, player: "p", remote: false }));
     const view = tileContent(entry("plex", { ...(SNAPSHOTS.plex as object), streamCount: 3, transcodeCount: 0, sessions }), NOW, "member");
-    expect(view).toMatchObject({ center: "3", caption: "streams", lines: ["A", "B", "and 1 more · Direct play"] });
+    expect(view).toMatchObject({ center: "3", caption: "streams", lines: ["A", "B", "and 1 more", "Direct play"] });
     // Its try-out: the public tile's "1 transcode" was missing, leaving the ring's arc unexplained.
     const one = tileContent(entry("plex", { ...(SNAPSHOTS.plex as object), streamCount: 1, transcodeCount: 1, sessions: sessions.slice(0, 1) }), NOW, "member");
-    expect(one.lines).toEqual(["A", "Transcoding"]);
+    expect(one).toMatchObject({ lines: ["A"], arc: "Transcoding" });
     expect(tileContent(entry("plex", { ...(SNAPSHOTS.plex as object), streamCount: 0, transcodeCount: 0, sessions: [] }), NOW, "member").lines).toEqual([
       "Nothing playing",
     ]);
@@ -322,9 +322,9 @@ describe("members' views", () => {
   });
 
   // The review of #1165: Tautulli counts streams it can list none of.
-  it("says how many are active when it has no title to show, not \"and 2 more\" alone", () => {
+  it("says how they play when it has no title to show, not \"and 2 more\" alone", () => {
     const view = tileContent(entry("tautulli", { streamCount: 2, transcodeCount: 0, totalBandwidthKbps: 0, sessions: [] }), NOW, "member");
-    expect(view.lines).toEqual(["2 streams active", "Direct play"]);
+    expect(view.lines).toEqual(["Direct play"]);
   });
 
   it("an offline tile tells members nothing about why", () => {
@@ -342,12 +342,12 @@ describe("members' views", () => {
     for (const error of ["HTTP 404", "Couldn't connect", L("http://10.0.0.5 refused")]) {
       expect(tileContent(entry("plex", null, error), NOW, "public")).toMatchObject({
         center: "!",
-        caption: "unavailable",
+        caption: "",
         alert: true,
         lines: ["Not available right now"],
       });
     }
-    expect(tileContent(entry("plex", null, "Couldn't connect"), NOW, "member")).toMatchObject({ caption: "offline", lines: ["Can’t reach"] });
+    expect(tileContent(entry("plex", null, "Couldn't connect"), NOW, "member")).toMatchObject({ caption: "out of reach", lines: ["CtrlCenter can’t reach it"] });
   });
 });
 
@@ -557,13 +557,13 @@ describe("integrationTiles", () => {
     expect(Object.keys(out)).toEqual(["media", "arr", "all"]);
     // The fixture's two streams with one title read, one transcoding.
     // Its third try-out: "and 1 more · 1 transcode" read as the one more.
-    expect(out.media).toMatchObject({ center: "2", caption: "streams", lines: ["LEAK-title", "and 1 more · 1 of 2 transcoding"] });
+    expect(out.media).toMatchObject({ center: "2", caption: "streams", lines: ["LEAK-title", "and 1 more"], arc: "1 of 2 transcoding" });
     expect(out.media.href).toBeUndefined();
     expect(out.arr.warn).toBe(true);
     // A tile for everyone shows them the same (#1178); a visitor gets
     // only its counts.
     expect(out.all).toEqual(out.media);
-    expect((await integrationTiles(widgets, [plex, sonarr, qbit], { who: "visitor", now: NOW })).all.lines).toEqual(["2 streams active", "1 transcode"]);
+    expect((await integrationTiles(widgets, [plex, sonarr, qbit], { who: "visitor", now: NOW })).all).toMatchObject({ lines: [], arc: "1 of 2 transcoding" });
     expect(JSON.stringify(out).replaceAll("LEAK-title", "")).not.toContain("LEAK");
     expect(getMonitorSnapshot.mock.calls[0][0].map((i: { id: string }) => i.id)).toEqual(["plex", "sonarr"]);
     // A visitor gets neither.

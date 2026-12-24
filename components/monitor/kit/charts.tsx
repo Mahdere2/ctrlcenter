@@ -47,10 +47,12 @@ export function Sparkline({
   );
 }
 
-// One bar per day, oldest first; an empty day is a short stub.
-export function DayStrip({ values, className = "h-5 gap-1" }: { values: number[]; className?: string }) {
+// One bar per day, oldest first; an empty day is a short stub. `days`: what
+// each is called, under it, where nothing else says they're days (#1187).
+// The last is today, in stronger ink.
+export function DayStrip({ values, days, className = "h-5 gap-1" }: { values: number[]; days?: string[]; className?: string }) {
   const max = Math.max(...values, 1);
-  return (
+  const bars = (
     <div aria-hidden className={`flex items-end ${className}`}>
       {values.map((v, i) => (
         <span
@@ -60,6 +62,21 @@ export function DayStrip({ values, className = "h-5 gap-1" }: { values: number[]
         />
       ))}
     </div>
+  );
+  if (!days) return bars;
+  return (
+    <>
+      {bars}
+      {/* As tall before the days are known, which is once the page has
+          loaded on the Monitor. */}
+      <div aria-hidden className="type-hold mt-1 flex h-3 gap-1 text-[10px] leading-3">
+        {days.map((day, i) => (
+          <span key={i} className={`flex-1 text-center ${i === days.length - 1 ? "font-semibold text-ink-70" : "text-ink-45"}`}>
+            {day}
+          </span>
+        ))}
+      </div>
+    </>
   );
 }
 

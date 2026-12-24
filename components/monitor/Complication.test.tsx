@@ -17,30 +17,30 @@ describe("Complication", () => {
 
   it("says when it's showing stale data", () => {
     tile("stale");
-    expect(screen.getByRole("link").textContent).toBe("Sonarr· StaleSeverance14this week");
+    expect(screen.getByRole("link").textContent).toBe("Sonarr · StaleSeverance14this week");
   });
 
   // #804: amber, and said in words as stale is; red says it first.
   it("says when its trouble is worth a look", () => {
     const { container } = render(<Complication label="Sonarr" state="live" warn center="14" caption="this week" lines={["1 warning"]} />);
-    expect(container.textContent).toBe("Sonarr· Worth a look1 warning14this week");
+    expect(container.textContent).toBe("Sonarr · Worth a look1 warning14this week");
     expect(container.querySelector(".bg-status-warning-mark")).not.toBeNull();
   });
 
-  // #1173: "SEEDBOX DELUGE …" beside "· Worth a look" on a phone, with
-  // no way to read the rest.
-  it("lets the state word wrap under a long name, and keeps the name whole in a tooltip", () => {
+  // #1173: "SEEDBOX DELUGE …" beside "· Worth a look" on a phone; #1187:
+  // the rest was in a tooltip, which a touch screen never shows.
+  it("lets the state word wrap under a long name, and shows the name whole", () => {
     const name = "Seedbox Deluge in the garage";
     const { container } = render(<Complication label={name} state="live" warn center="2" caption="downloading" lines={["1 errored torrent"]} />);
-    expect(screen.getByText(name).getAttribute("title")).toBe(name);
-    expect(container.querySelector(".flex-wrap")?.textContent).toBe(`${name}· Worth a look`);
+    expect(screen.getByText(name).className).not.toMatch(/\btruncate\b|line-clamp/);
+    expect(container.querySelector(".flex-wrap")?.textContent).toBe(`${name} · Worth a look`);
   });
 
   // #1173: a red tile had only its dot to say so.
   it("says a red tile needs fixing, and not that it's worth a look", () => {
     const { container } = render(<Complication label="Sonarr" state="live" warn alert center="14" caption="this week" lines={["1 error"]} />);
     expect(container.textContent).not.toContain("Worth a look");
-    expect(container.textContent).toBe("Sonarr· Needs fixing1 error14this week");
+    expect(container.textContent).toBe("Sonarr · Needs fixing1 error14this week");
     expect(container.querySelector(".bg-status-down")).not.toBeNull();
     expect(container.querySelector(".bg-status-warning-mark")).toBeNull();
   });
@@ -50,6 +50,28 @@ describe("Complication", () => {
     const { container } = render(<Complication label="Plex" state="live" center="2" caption="streams" ring={0.5} lines={["Direct play"]} />);
     expect(container.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(container.textContent).toContain("2streams");
+  });
+
+  // #1173: nothing said what the arc of a ring around "3 streams" was.
+  it("keys what the ring's arc is to its color, after its lines", () => {
+    const at = (over: object) => render(<Complication label="Plex" state="live" center="3" caption="streams" ring={1 / 3} arc="1 of 3 transcoding" lines={["Severance"]} {...over} />).container;
+    const key = (c: HTMLElement) => [...c.querySelectorAll("span")].find((x) => x.textContent === "1 of 3 transcoding" && x.querySelector("[aria-hidden]"))!;
+    const plain = at({});
+    expect(plain.textContent).toBe("PlexSeverance1 of 3 transcoding3streams");
+    expect(key(plain).firstElementChild!.className).toContain("bg-[var(--accent-from)]");
+    expect(key(at({ alert: true })).firstElementChild!.className).toContain("bg-status-down");
+    // Red for something else leaves the ring, and its key, the accent.
+    expect(key(at({ alert: true, calm: true })).firstElementChild!.className).toContain("bg-[var(--accent-from)]");
+    expect(key(at({ state: "stale" })).firstElementChild!.className).toContain("bg-status-warning");
+    // Alone, it's the tile's headline.
+    expect(key(at({ lines: [] })).className).toContain("font-semibold");
+    expect(key(plain).className).not.toContain("font-semibold");
+  });
+
+  // #1187: nothing said that the bars under Sonarr are days.
+  it("names the days under their bars", () => {
+    const { container } = render(<Complication label="Sonarr" state="live" center="3" caption="this week" lines={["Severance"]} visual={{ kind: "days", values: [0, 0, 1, 0, 0, 1, 1], days: ["F", "S", "S", "M", "T", "W", "T"] }} />);
+    expect(container.textContent).toContain("FSSMTWT");
   });
 
   // #870, #878, #936: "DOWNLOADIN" clipped in the ring, "MBPS DOWNLOAD"
@@ -146,7 +168,7 @@ describe("Complication", () => {
     const { container } = render(<Complication label="Uptime Kuma" state="live" alert calm center="7" caption="up" lines={["1 monitor is down"]} />);
     expect(container.querySelector(".bg-status-down")).not.toBeNull();
     expect(screen.getByText("7").className).not.toContain("text-status-down");
-    expect(screen.getByText("· Needs fixing")).not.toBeNull();
+    expect(screen.getByText("Needs fixing")).not.toBeNull();
   });
 
   // #916: "Use a status page's address, …/st…", with the rest only in a

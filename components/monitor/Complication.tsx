@@ -31,6 +31,7 @@ export default function Complication({
   center,
   caption,
   ring,
+  arc,
   alert,
   calm,
   warn,
@@ -54,6 +55,8 @@ export default function Complication({
   caption: string;
   // 0..1 gauge fill; omitted → a plain number badge (no decorative ring).
   ring?: number;
+  // What the ring's arc is the share of, as a line keyed to its color.
+  arc?: string;
   alert?: boolean;
   // An alert whose headline is the good number, so it isn't drawn red
   // (#755).
@@ -99,36 +102,29 @@ export default function Complication({
     <>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {/* The state's word goes under the name when both don't fit,
-            rather than cutting the name short beside it ("SEEDBOX DELUGE
-            …", #1173), and a name still too long has its whole in a
-            tooltip. */}
-        <span className="flex flex-wrap items-center gap-x-1.5">
-          <span className="flex min-w-0 max-w-full items-center gap-1.5">
-            <span
-              aria-hidden
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${red ? TONE_DOT.down : amber ? TONE_DOT.warn : STATE_DOT[state]}`}
-            />
-            <span id={labelId} title={label} className="card-lead truncate text-[11px] font-medium tracking-wide text-ink-40 section-label">
-              {label}
+            and a name too long for the tile goes on to a second line: cut
+            ("SEEDBOX DELUGE …", #1173), its rest was in a tooltip a touch
+            screen never shows (#1187). */}
+        <span className="flex items-start gap-1.5">
+          <span
+            aria-hidden
+            className={`mt-[0.33rem] h-1.5 w-1.5 shrink-0 rounded-full ${red ? TONE_DOT.down : amber ? TONE_DOT.warn : STATE_DOT[state]}`}
+          />
+          {/* What's before each of the two is drawn in its own left padding,
+              which is out of sight at the start of a line: the word has its
+              dot beside the name, and none under it. */}
+          <span className="min-w-0 flex-1 overflow-x-clip">
+            <span className="-ml-4 flex flex-wrap">
+              <span id={labelId} className="card-lead min-w-0 max-w-full pl-4 [overflow-wrap:anywhere] text-[11px] font-medium tracking-wide text-ink-40 section-label">
+                {label}
+              </span>
+              {/* The dot's amber alone doesn't say it (#518). */}
+              {state === "stale" && <StateWord ink="text-status-warning">Stale</StateWord>}
+              {amber && <StateWord ink="text-status-warning">Worth a look</StateWord>}
+              {/* Nor the red one, in the Monitor's word for it (#1173). */}
+              {red && <StateWord ink="text-status-down">Needs fixing</StateWord>}
             </span>
           </span>
-          {/* The dot's amber alone doesn't say it (#518). */}
-          {state === "stale" && (
-            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-warning section-label">
-              · Stale
-            </span>
-          )}
-          {amber && (
-            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-warning section-label">
-              · Worth a look
-            </span>
-          )}
-          {/* Nor the red one, in the Monitor's word for it (#1173). */}
-          {red && (
-            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-down section-label">
-              · Needs fixing
-            </span>
-          )}
         </span>
         {lines.map((text, i) => (
           <span
@@ -139,12 +135,18 @@ export default function Complication({
             // in a tooltip).
             className={`${
               state === "unreachable" ? "[overflow-wrap:anywhere]" : "on-small:line-clamp-2 on-small:[overflow-wrap:anywhere] off-small:truncate"
-            } ${i === 0 ? "text-sm font-semibold text-ink-90" : "text-xs text-ink-45"}`}
+            } ${lineInk(i === 0)}`}
             title={text}
           >
             {text}
           </span>
         ))}
+        {arc && (
+          <span className={`flex items-center gap-1.5 ${lineInk(lines.length === 0)}`}>
+            <span aria-hidden className={`h-2 w-2 shrink-0 rounded-[2px] ${ARC_KEY[arcTone(state, alert && !calm)]}`} />
+            <span className="min-w-0">{arc}</span>
+          </span>
+        )}
         {visual && <Visual visual={visual} />}
       </div>
       <span className="order-first flex shrink-0">
@@ -173,6 +175,28 @@ export default function Complication({
     </div>
   );
 }
+
+function StateWord({ ink, children }: { ink: string; children: string }) {
+  return (
+    <span className={`relative shrink-0 pl-4 text-[11px] font-medium tracking-wide section-label ${ink}`}>
+      <span aria-hidden className="absolute inset-y-0 left-0 w-4 text-center text-ink-40">
+        {" "}·
+      </span>
+      {" "}
+      {children}
+    </span>
+  );
+}
+
+// The first of a tile's lines is its headline.
+const lineInk = (first: boolean) => (first ? "text-sm font-semibold text-ink-90" : "text-xs text-ink-45");
+
+// The arc's color, and its key's: red for trouble, amber for a last reading,
+// else the accent.
+type ArcTone = "down" | "warn" | "accent";
+const arcTone = (state: ServiceState, alert?: boolean): ArcTone => (alert ? "down" : state === "stale" ? "warn" : "accent");
+const ARC_STROKE: Record<ArcTone, string> = { down: "stroke-status-down", warn: "stroke-status-warning", accent: "stroke-[var(--accent-from)]" };
+const ARC_KEY: Record<ArcTone, string> = { down: "bg-status-down", warn: "bg-status-warning", accent: "bg-[var(--accent-from)]" };
 
 // What a dial's figure counts, under it: a caption that wraps at its
 // spaces rather than running past its column ("Mbps download", #878). In
@@ -209,11 +233,7 @@ function Gauge({
   alert?: boolean;
 }) {
   const pct = Math.min(100, Math.max(0, ring * 100));
-  const tone = alert
-    ? "stroke-status-down"
-    : state === "stale"
-      ? "stroke-status-warning"
-      : "stroke-[var(--accent-from)]";
+  const tone = ARC_STROKE[arcTone(state, alert)];
   return (
     // A 64px column, which a theme's large text would be cut by: the
     // figure and its caption hold their sizes (`type-hold`, #824).
@@ -281,7 +301,7 @@ function NumberBadge({
 
 function Visual({ visual }: { visual: GlanceVisual }) {
   if (visual.kind === "spark") return <Sparkline data={visual.values} className="mt-1.5 h-4 w-full" />;
-  if (visual.kind === "days") return <DayStrip values={visual.values} className="mt-1.5 h-5 gap-1" />;
+  if (visual.kind === "days") return <DayStrip values={visual.values} days={visual.days} className="mt-1.5 h-5 gap-1" />;
   // Its key under it, so its colours say what they are (#1173).
   return (
     <>

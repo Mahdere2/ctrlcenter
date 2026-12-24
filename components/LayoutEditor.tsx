@@ -310,9 +310,9 @@ export const SELECTION_SLOT_ID = "layout-selection-slot";
 
 // Where a card moved up or down a row lands (#796): the place of the card
 // drawn above or below it, overlapping it across, the nearest; failing
-// that, the nearest one that way at all. Below lg the grid is one column,
-// and that's the card before or after. Without a layout to read (a test's
-// document), one place in the order.
+// that, the nearest one that way at all. On a phone the grid is one
+// column, and that's the card before or after. Without a layout to read (a
+// test's document), one place in the order.
 export function cardAcross(frame: HTMLElement, index: number, dir: 1 | -1): number | undefined {
   const cards = frame.parentElement ? [...frame.parentElement.querySelectorAll<HTMLElement>(":scope > [data-widget-id], :scope > [data-area-id]")] : [];
   const r = frame.getBoundingClientRect();
@@ -365,6 +365,7 @@ export function WidgetFrame({
   previewStyle,
   previewClass,
   previewClip = false,
+  fills = false,
   selected,
   together = 1,
   lead = selected,
@@ -425,6 +426,8 @@ export function WidgetFrame({
   previewClass: string;
   // The content goes in a .widget-clip box, as the live cell's does (#354).
   previewClip?: boolean;
+  // Whether it may take a tablet's whole row (tabletPlaces, #1173).
+  fills?: boolean;
   // Its height is kept on a small screen too (widgets/sizing.ts).
   sizedOnPhones?: boolean;
   selected: boolean;
@@ -583,8 +586,11 @@ export function WidgetFrame({
       return;
     }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      // Widths only apply on large screens.
-      if (!widths) return;
+      // Here a card is as wide as the screen's own columns make it.
+      if (!widths) {
+        if (!onPhone) onAnnounce("Set widths on a larger screen");
+        return;
+      }
       if (!many && clampSpan(widget.span + dir) === widget.span) return;
       gesture.group(`span:${key}`);
       spanBy(dir, onAnnounce);
@@ -645,7 +651,7 @@ export function WidgetFrame({
       )}
       {widths && (
         <StepGroup
-          title={`Column width: ${widget.span} of ${GRID_COLUMNS} columns — drag the right edge to resize. Widths apply on large screens.`}
+          title={`Column width: ${widget.span} of ${GRID_COLUMNS} columns — drag the right edge to resize. A tablet held upright has two columns: a card up to half the board wide has one of them, a wider one both.`}
           display={mixed?.span ? "Mixed" : `${widget.span}/${GRID_COLUMNS}`}
           decLabel={`Narrow ${who}`}
           incLabel={`Widen ${who}`}
@@ -835,6 +841,7 @@ export function WidgetFrame({
       data-space-right={space.right || undefined}
       data-space-bottom={space.bottom || undefined}
       data-space-left={space.left || undefined}
+      data-fill={fills || undefined}
       // Scrolled to with room above for its toolbar and below for the
       // editor's bar, so a key move doesn't leave it cut at the window's
       // top or under the bar (#1207).
@@ -1402,7 +1409,7 @@ export function EditToolbar({
         {leading}
         {!onPhone && (
         <>
-        <span className="shrink-0 text-xs text-ink-60 lg:hidden">Widths apply on large screens</span>
+        <span className="shrink-0 text-xs text-ink-60 lg:hidden">Set widths on a larger screen</span>
         <PageSteppers buttonClass={ghostBtn}>
           <ToolbarStepper
             label="Scale"

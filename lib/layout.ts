@@ -156,6 +156,20 @@ export function betweenRows(widgets: readonly { span: number }[], columns: numbe
   return [...at, widgets.length];
 }
 
+// How many of a tablet's two columns each of these cards has, held upright
+// (#1173): one for a card that's at most half of a wide screen, else both.
+// One alone between wider ones has both, as nothing can go beside it.
+// `fill`: the last of several with a wider one after them, which may take
+// the whole row too where the columns are level by then (packGrid, which has
+// their heights), rather than leave half of it empty.
+export function tabletPlaces(widgets: readonly { span: number }[]): { span: 1 | 2; fill: boolean }[] {
+  const narrow = (i: number) => i >= 0 && i < widgets.length && widgets[i].span <= GRID_COLUMNS / 2;
+  return widgets.map((_, i) => ({
+    span: narrow(i) && (narrow(i - 1) || narrow(i + 1)) ? 1 : 2,
+    fill: narrow(i) && narrow(i - 1) && !narrow(i + 1) && i < widgets.length - 1,
+  }));
+}
+
 // The span that makes the widget at `index` fill to the end of its row — its
 // current span plus any dead space trailing it. Walks the list in flow order
 // (the same left-to-right wrap the CSS grid does) to find where the widget

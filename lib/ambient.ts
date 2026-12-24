@@ -658,14 +658,13 @@ export function ageOf(at: number | null, now: number): string {
 // tile's first that says something its headline doesn't (#883: "20 this
 // week" stood beside "20 grabbed or imported"): what the headline counts
 // where the tile says ("Grabbed or imported"), and never a line that opens
-// with the headline itself ("Direct play" under "3 streams", not "3 streams
-// active").
-export function tileNumber(tile: { label: string; center: string; caption: string; alert?: boolean; calm?: boolean; lines: string[]; counts?: string }): AmbientNumber {
+// with the headline itself.
+export function tileNumber(tile: { label: string; center: string; caption: string; alert?: boolean; calm?: boolean; lines: string[]; arc?: string; counts?: string }): AmbientNumber {
   // The headline in a line, plural or singular ("1 stream active" under
   // "1 streams").
   const heads = [tile.caption, tile.caption.replace(/s$/, "")].map((c) => `${tile.center} ${c}`);
   const opens = (line: string) => heads.some((h) => line === h || line.startsWith(`${h} `));
-  const detail = tile.counts ? tile.counts.charAt(0).toUpperCase() + tile.counts.slice(1) : tile.lines.find((line) => !tile.caption || !opens(line));
+  const detail = tile.counts ? tile.counts.charAt(0).toUpperCase() + tile.counts.slice(1) : [...tile.lines, ...(tile.arc ? [tile.arc] : [])].find((line) => !tile.caption || !opens(line));
   return {
     name: tile.label,
     value: tile.center,

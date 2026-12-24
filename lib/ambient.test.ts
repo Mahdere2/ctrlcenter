@@ -461,6 +461,8 @@ describe("a headline's age", () => {
 describe("large numbers", () => {
   it("doesn't repeat a headline of one, said in the singular", () => {
     expect(tileNumber({ label: "Plex", center: "1", caption: "streams", lines: ["1 stream active", "Direct play"] }).detail).toBe("Direct play");
+    // With no line but what its ring's arc is.
+    expect(tileNumber({ label: "Plex", center: "3", caption: "streams", lines: [], arc: "1 of 3 transcoding" }).detail).toBe("1 of 3 transcoding");
   });
 
   it("takes an integration tile's headline, caption and a line that says more", () => {
@@ -470,11 +472,11 @@ describe("large numbers", () => {
       unit: "running",
       detail: "2 stopped",
     });
-    expect(tileNumber({ label: "Sonarr 4K", center: "!", caption: "offline", alert: true, lines: ["Can’t reach"] })).toEqual({
+    expect(tileNumber({ label: "Sonarr 4K", center: "!", caption: "out of reach", alert: true, lines: ["CtrlCenter can’t reach it"] })).toEqual({
       name: "Sonarr 4K",
       value: "!",
-      unit: "offline",
-      detail: "Can’t reach",
+      unit: "out of reach",
+      detail: "CtrlCenter can’t reach it",
       tone: "critical",
     });
   });
@@ -482,7 +484,7 @@ describe("large numbers", () => {
   // #883: Sonarr's read "20 this week" beside "20 grabbed or imported".
   it("doesn't say a tile's headline twice", () => {
     // What the headline counts, where the tile says, without the figure.
-    expect(tileNumber({ label: "Sonarr", center: "20", caption: "this week", lines: ["20 grabbed or imported", "6 upcoming"], counts: "grabbed or imported" })).toEqual({
+    expect(tileNumber({ label: "Sonarr", center: "20", caption: "this week", lines: ["12 imported · 8 grabbed", "6 upcoming"], counts: "grabbed or imported" })).toEqual({
       name: "Sonarr",
       value: "20",
       unit: "this week",
