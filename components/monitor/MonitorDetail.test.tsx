@@ -105,7 +105,9 @@ describe("MonitorDetail", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
-    expect(screen.getByRole("status").textContent).toMatch(/^Couldn’t refresh.*Couldn't connect\. Check the settings$/);
+    expect(screen.getByRole("status").textContent).toBe("Couldn’t refresh. Couldn't connect.");
+    // Its age isn't in what's read out, as it changes every few seconds.
+    expect(screen.getByRole("status").parentElement!.textContent).toMatch(/Showing what came back .+\. Check the settings$/);
     expect(screen.getByRole("region", { name: "Coming up" })).toBeDefined();
     expect(screen.queryByText("Can’t reach Sonarr 4K")).toBeNull();
   });
@@ -113,7 +115,7 @@ describe("MonitorDetail", () => {
   // #1138: reloaded during an outage, it said only "Can't reach …".
   it("opens on the last data during an outage, with its age and the way to its settings", async () => {
     render(<MonitorDetail initial={sonarr({ error: "Couldn't connect", readAt: Date.now() - 12 * 60_000 })} />);
-    expect(await screen.findByText(/showing what came back 12m ago/)).toBeDefined();
+    expect(await screen.findByText(/Showing what came back 12m ago/)).toBeDefined();
     expect(screen.getByText("Stale")).toBeDefined();
     expect(screen.getByText("· updated 12m ago")).toBeDefined();
     expect(screen.getByRole("region", { name: "Coming up" })).toBeDefined();

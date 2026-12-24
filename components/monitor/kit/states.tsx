@@ -68,16 +68,17 @@ export function OfflineState({
 // service is put right there.
 export function StaleNotice({ error, since, settingsHref }: { error: string | null; since: string | null; settingsHref: string }) {
   return (
-    <p
-      role="status"
-      className="flex items-start gap-2.5 rounded-xl border border-status-warning/30 bg-status-warning/10 px-4 py-3 text-sm text-ink-85"
-    >
+    <p className="flex items-start gap-2.5 rounded-xl border border-status-warning/30 bg-status-warning/10 px-4 py-3 text-sm text-ink-85">
       <span className="mt-0.5 shrink-0 text-status-warning">
         <Glyph name="alert" />
       </span>
       <span>
-        Couldn’t refresh{since ? `; showing what came back ${since}` : ""}.
-        {error && <span className="text-ink-55"> {sayError(error)}{/[.!?]$/.test(error) ? "" : "."}</span>}{" "}
+        {/* Read out once: the age beside it changes every few seconds. */}
+        <span role="status">
+          Couldn’t refresh.
+          {error && <span className="text-ink-55"> {sayError(error)}{/[.!?]$/.test(error) ? "" : "."}</span>}
+        </span>{" "}
+        {since ? `Showing what came back ${since}. ` : ""}
         <Link href={settingsHref} className="whitespace-nowrap underline underline-offset-2 hover:text-fg">
           Check the settings
         </Link>
