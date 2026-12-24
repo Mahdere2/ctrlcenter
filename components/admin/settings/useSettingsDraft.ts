@@ -141,13 +141,14 @@ export function useSettingsDraft(
   // Store a change to the settings at once, from an in-place editor (#589):
   // an alert channel, an announcement. The editor waits on it and shows its
   // own state. What was stored is then taken into the draft and the copy the
-  // autosave is diffed against alike, so nothing is sent twice. `change` is
-  // applied to whatever each holds by then, so it must only touch its own
-  // item.
+  // autosave is diffed against alike, so nothing is sent twice, and into a
+  // save that's waiting, so it isn't undone (#1336). `change` is applied to
+  // whatever each holds by then, so it must only touch its own item.
   const storeSettings = async (change: (s: Settings) => Settings, opts?: SaveOptions) => {
     const patch = settingsPatch(saved.current, change(saved.current));
     if (Object.keys(patch).length > 0) await saveSettingsPatch(patch as SettingsInput, { keepalive: opts?.keepalive });
     saved.current = change(saved.current);
+    settingsSave.rebase(change);
     setSettings(change);
   };
   const confirm = useConfirm();
@@ -193,8 +194,9 @@ export function useSettingsDraft(
       }),
     ]);
   // Take in a change the Integrations page already stored itself (its editor
-  // saves one integration at a time, #586): the list here and the copy the
-  // next save is diffed against move together, so it isn't sent again.
+  // saves one integration at a time, #586): the list here, the copy the next
+  // save is diffed against and a save that's waiting move together, so it
+  // isn't sent again, nor undone (#1336).
   // The Media page's feeds (#840) lose a removed integration here as the
   // server's do (keepMediaFeeds), in the draft and in the copy it's diffed
   // against alike, so a later save of the page's settings can't send its
@@ -204,10 +206,12 @@ export function useSettingsDraft(
     const prune = (s: Settings): Settings =>
       s.media.integrations.every((id) => there.has(id)) ? s : { ...s, media: { ...s.media, integrations: s.media.integrations.filter((id) => there.has(id)) } };
     saved.current = prune(saved.current);
+    settingsSave.rebase(prune);
     setSettings(prune);
   };
   const adoptIntegrations = (change: (list: Integration[]) => Integration[]) => {
     savedIntegrations.current = change(savedIntegrations.current);
+    integrationsSave.rebase(change);
     setIntegrations(change);
     keepFeeds(savedIntegrations.current);
   };
@@ -253,6 +257,7 @@ export function useSettingsDraft(
   // (removing a widget takes it off every board), or made one (#827).
   const adoptBoards = (change: (list: Board[]) => Board[]) => {
     savedBoards.current = change(savedBoards.current);
+    boardsSave.rebase(change);
     setSavedBoardIds(new Set(savedBoards.current.map((b) => b.id)));
     setBoards(change);
   };
