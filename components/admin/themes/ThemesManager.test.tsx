@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { configSchema, type ThemeEntryConfig } from "@/lib/schema";
 import { resolveThemeGallery } from "@/lib/theme";
+import { followGallery, galleryPacks } from "@/lib/site-theme";
 import type { IconStyle } from "@/lib/icon-style";
 
 // How the site draws icons (#832), which a theme's own start as.
@@ -51,6 +52,13 @@ function mount(themes: ThemeEntryConfig[] = [], preset = mariana.key, theme: Rec
 // What was PUT, oldest first, by address.
 let puts: Record<string, unknown[]>;
 const lists = () => (puts["/api/themes"] ?? []) as ThemeEntryConfig[][];
+// The site's look once the server has stored them: it keeps the site's copy of
+// its theme in step, in the same write (lib/config/themes.ts, #937).
+const siteLook = (theme: Record<string, unknown> = {}) =>
+  lists().reduce(
+    (look, list, i, all) => followGallery(look, galleryPacks(all[i - 1] ?? []), galleryPacks(list)),
+    configSchema.parse({ settings: { theme: { preset: mariana.key, ...theme } } }).settings.theme
+  );
 const settingsSaves = () => (puts["/api/settings"] ?? []) as { theme?: Record<string, unknown> }[];
 const tiles = () => [...document.querySelectorAll<HTMLElement>("[data-card] [data-row-open]")].map((b) => b.textContent);
 const tileOf = (name: string) => screen.getByRole("button", { name: `Edit ${name}` }).closest<HTMLElement>("[data-card]")!;
@@ -58,6 +66,7 @@ const editorOf = (name: string) => screen.getByRole("region", { name });
 
 beforeEach(() => {
   puts = {};
+  window.localStorage.clear();
   siteIcons = null;
   window.history.replaceState(null, "", "/admin/themes");
   vi.stubGlobal(
@@ -145,149 +154,6 @@ describe("Themes: the gallery (#587)", () => {
   });
 });
 
-// #1265: the Fonts section set the dark look's fonts whichever look the
-// switch named, and a theme had none for light. #824: how the type is set is
-// with them, per look as well.
-describe("Themes: fonts and type settings per look (#1265, #824)", () => {
-  const pick = async (user: ReturnType<typeof userEvent.setup>, editor: HTMLElement, field: RegExp, font: string) => {
-    await user.click(within(editor).getByRole("button", { name: field }));
-    const fonts = within(editor).getByRole("group", { name: /^Fonts: / });
-    await user.click(within(fonts).getByRole("button", { name: font }));
-    await user.click(within(editor).getByRole("button", { name: field, expanded: true }));
-  };
-
-  it("sets the fonts of the look the header switch names, light following dark until it has its own", async () => {
-    const user = userEvent.setup();
-    mount();
-    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
-    const editor = editorOf("Edit Mariana");
-    await user.click(within(editor).getByRole("tab", { name: /^Fonts/ }));
-    // A font it leaves out is the site's, not the visitor's: that's what it's worn in.
-    within(editor).getByRole("button", { name: "Font The site's own" });
-    within(editor).getByRole("button", { name: "Heading font The site's own" });
-    expect(within(editor).getByRole("tab", { name: /^Fonts/ }).textContent).toContain("The site's own");
-    expect(editor.textContent).not.toContain("Visitor's choice");
-    await pick(user, editor, /^Font /, "Inter");
-    await user.click(within(editor).getByRole("button", { name: "light" }));
-    // Light says whose font it has until it's given one.
-    within(editor).getByRole("button", { name: "Font Same as dark (Inter)" });
-    within(editor).getByRole("button", { name: "Heading font Same as dark" });
-    await pick(user, editor, /^Font /, "Lora");
-    await pick(user, editor, /^Heading font /, "Oswald");
-    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === mariana.key)).toMatchObject({ font: "inter", fontLight: "lora", headingFontLight: "oswald" }), {
-      timeout: 3000,
-    });
-    expect(lists().at(-1)!.find((e) => e.key === mariana.key)!.headingFont).toBeUndefined();
-    // Dark's font again in light is light following dark.
-    await pick(user, editor, /^Font /, "Inter");
-    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === mariana.key)?.fontLight).toBeUndefined(), { timeout: 3000 });
-    // The site's default look, which came from this theme, follows light
-    // mode's too.
-    await waitFor(
-      () => {
-        expect(settingsSaves().at(-1)?.theme).toMatchObject({ headingFontLight: "oswald" });
-        expect(settingsSaves().at(-1)!.theme!.fontLight).toBeUndefined();
-      },
-      { timeout: 3000 }
-    );
-  }, 30_000);
-
-  it("sets the text size, the headings and a number font with them, for the look shown", async () => {
-    const user = userEvent.setup();
-    mount();
-    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
-    const editor = editorOf("Edit Mariana");
-    await user.click(within(editor).getByRole("tab", { name: /^Fonts/ }));
-    const press = (group: string, name: string) => user.click(within(within(editor).getByRole("group", { name: group })).getByRole("button", { name }));
-    const entry = () => lists().at(-1)?.find((e) => e.key === mariana.key);
-    const preview = () => document.querySelector<HTMLElement>("[data-testid='pack-preview']")!;
-    // The dark look leaves them to the site until it's given its own, and
-    // says so: the controls aren't there to read Standard beside a preview
-    // in the site's own (the second try-out).
-    const whose = () => within(editor).getByRole("group", { name: "The dark look's number font, text size and headings" });
-    expect(within(whose()).getByRole("button", { name: "The site's own" }).getAttribute("aria-pressed")).toBe("true");
-    expect(within(editor).queryByRole("group", { name: "Text size" })).toBeNull();
-    expect(within(editor).queryByRole("button", { name: /^Number font / })).toBeNull();
-    // Its own starts standard, and is kept as that: a theme can ask for
-    // standard type on a site set large.
-    await user.click(within(whose()).getByRole("button", { name: "Its own" }));
-    expect(within(within(editor).getByRole("group", { name: "Text size" })).getByRole("button", { name: "Standard" }).getAttribute("aria-pressed")).toBe("true");
-    await waitFor(() => expect(entry()?.typography).toEqual({}), { timeout: 3000 });
-    expect(within(editor).getByRole("tab", { name: /^Fonts/ }).textContent).toContain("Standard text and headings");
-    expect(preview().style.getPropertyValue("--text-size")).toBe("1");
-    // A setting made and unmade leaves it its own, still standard.
-    await press("Heading weight", "Light");
-    await press("Heading weight", "Standard");
-    await waitFor(() => expect(entry()?.typography).toEqual({}), { timeout: 3000 });
-    expect(within(whose()).getByRole("button", { name: "Its own" }).getAttribute("aria-pressed")).toBe("true");
-    // Back to the site's own, the fields go and nothing is kept.
-    await user.click(within(whose()).getByRole("button", { name: "The site's own" }));
-    expect(within(editor).queryByRole("group", { name: "Text size" })).toBeNull();
-    await waitFor(() => expect(entry() && "typography" in entry()!).toBe(false), { timeout: 3000 });
-    await user.click(within(whose()).getByRole("button", { name: "Its own" }));
-    await press("Text size", "Large");
-    await press("Heading weight", "Bold");
-    await pick(user, editor, /^Number font /, "JetBrains Mono");
-    await waitFor(
-      () => expect(lists().at(-1)?.find((e) => e.key === mariana.key)?.typography).toEqual({ textSize: "large", headingWeight: "bold", numberFont: "jetbrains" }),
-      { timeout: 3000 }
-    );
-    expect(lists().at(-1)!.find((e) => e.key === mariana.key)!.typographyLight).toBeUndefined();
-    // The preview is set the way the theme is.
-    expect(preview().style.getPropertyValue("--text-size")).toBe("1.15");
-    expect(preview().getAttribute("data-numbers")).toBe("jetbrains");
-    // The tab's summary names them all, on as many lines as that takes:
-    // three or more were cut short.
-    const summary = within(editor).getByRole("tab", { name: /^Fonts/ }).querySelector("span > span:last-child")!;
-    expect(summary.textContent).toMatch(/JetBrains Mono/);
-    expect(summary.className).not.toMatch(/\btruncate\b/);
-    expect(within(editor).getByRole("tab", { name: /^Fine-tune/ }).querySelector("span > span:last-child")!.className).toMatch(/\btruncate\b/);
-    // The light look has dark's until it's given its own, and says so
-    // (the try-out: it parted from dark's at the first change, unsaid).
-    await user.click(within(editor).getByRole("button", { name: "light" }));
-    const which = () => within(editor).getByRole("group", { name: "The light look's number font, text size and headings" });
-    expect(within(which()).getByRole("button", { name: "Same as dark" }).getAttribute("aria-pressed")).toBe("true");
-    expect(within(editor).queryByRole("group", { name: "Text size" })).toBeNull();
-    expect(within(editor).queryByRole("group", { name: "Heading weight" })).toBeNull();
-    // Its own starts from dark's, and what's set there is light's alone.
-    await user.click(within(which()).getByRole("button", { name: "Its own" }));
-    expect(within(within(editor).getByRole("group", { name: "Text size" })).getByRole("button", { name: "Large" }).getAttribute("aria-pressed")).toBe("true");
-    await press("Text size", "Standard");
-    await waitFor(
-      () => expect(lists().at(-1)?.find((e) => e.key === mariana.key)).toMatchObject({ typography: { textSize: "large" }, typographyLight: { headingWeight: "bold", numberFont: "jetbrains" } }),
-      { timeout: 3000 }
-    );
-    // Set as dark's are again, it's still its own: nothing folds it back unasked.
-    await press("Text size", "Large");
-    expect(within(which()).getByRole("button", { name: "Its own" }).getAttribute("aria-pressed")).toBe("true");
-    within(editor).getByRole("group", { name: "Text size" });
-    // Same as dark puts it back, and the light look's fields go.
-    await user.click(within(which()).getByRole("button", { name: "Same as dark" }));
-    expect(within(editor).queryByRole("group", { name: "Text size" })).toBeNull();
-    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === mariana.key)?.typographyLight).toBeUndefined(), { timeout: 3000 });
-    await waitFor(() => expect(settingsSaves().at(-1)?.theme?.typography).toEqual({ textSize: "large", headingWeight: "bold", numberFont: "jetbrains" }), { timeout: 3000 });
-  }, 30_000);
-});
-
-describe("Themes: a theme's density (#1297)", () => {
-  it("is the site's own until it's set, and can be left to the site again", async () => {
-    const user = userEvent.setup();
-    mount();
-    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
-    const editor = editorOf("Edit Outrun");
-    await user.click(within(editor).getByRole("tab", { name: /^Fine-tune/ }));
-    const choice = within(editor).getByRole<HTMLSelectElement>("combobox", { name: /^Density/ });
-    expect(choice.selectedOptions[0].textContent).toBe("The site's own");
-    await user.selectOptions(choice, "Compact");
-    within(editor).getByRole("tab", { name: /^Fine-tune\s*Compact/ });
-    // The preview is drawn at it.
-    expect(within(editor).getByTestId("pack-preview").style.getPropertyValue("--spacing")).toBe("0.2125rem");
-    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === "Outrun")?.density).toBe("compact"), { timeout: 4000 });
-    await user.selectOptions(choice, "The site's own");
-    await waitFor(() => expect(lists().at(-1)?.find((e) => e.key === "Outrun")?.density).toBeUndefined(), { timeout: 4000 });
-  });
-});
-
 describe("Themes: how a theme draws icons (#832)", () => {
   it("is the site's own until it's given its own, which can be as the app draws them", async () => {
     const user = userEvent.setup();
@@ -329,7 +195,20 @@ describe("Themes: how a theme draws icons (#832)", () => {
 
 // #1268, and #824's try-out: on a phone the default theme's tag stood where
 // its name should, and at large text its menu hung out of the card.
-describe("Themes: a tile's row on a phone", () => {
+describe("Themes: a tile's row", () => {
+  // #937: with a theme of its own, light mode's was tagged nowhere.
+  it("tags light mode's own theme beside the site's default, and says it in the line above and in its editor", async () => {
+    const user = userEvent.setup();
+    const hearth = shipped.find((r) => r.pack.name === "Hearth")!;
+    mount([], mariana.key, { presetLight: hearth.key });
+    expect(tileOf("Hearth").querySelector("[data-tags]")?.textContent).toBe("Light mode look");
+    expect(tileOf("Mariana").querySelector("[data-tags]")?.textContent).toBe("Site default");
+    expect(document.querySelectorAll("[data-tags]")).toHaveLength(2);
+    screen.getByText(/^Site default: Mariana \(Hearth in light mode\), follows the device/);
+    await user.click(screen.getByRole("button", { name: "Edit Hearth" }));
+    within(editorOf("Edit Hearth")).getByRole("tab", { name: /^Gallery\s*Light mode look · Shown to visitors/ });
+  });
+
   it("gives the name a line to itself where the cards are narrow, the tags and the menu under it", () => {
     mount();
     const name = screen.getByRole("button", { name: "Edit Mariana" });
@@ -342,8 +221,8 @@ describe("Themes: a tile's row on a phone", () => {
     // The tags go under them, on a line of their own.
     const tags = document.querySelector<HTMLElement>("[data-tags]")!;
     expect(tags.textContent).toBe("Site default");
-    expect(tags.className).toMatch(/@max-\[27rem\]:order-last/);
-    expect(tags.className).toMatch(/@max-\[27rem\]:basis-full/);
+    expect(tags.className).toMatch(/(^| )order-last/);
+    expect(tags.className).toMatch(/(^| )basis-full/);
     // And the list is the container those are keyed to.
     expect(row.closest("section")!.className).toMatch(/@container/);
   });
@@ -379,7 +258,10 @@ describe("Themes: the site default (#587)", () => {
     mount();
     await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
     await user.selectOptions(within(editorOf("Edit Mariana")).getByLabelText("Design"), "flat");
-    await waitFor(() => expect(settingsSaves().at(-1)?.theme).toMatchObject({ design: "flat" }), { timeout: 3000 });
+    await waitFor(() => expect(siteLook()).toMatchObject({ design: "flat" }), { timeout: 3000 });
+    // Stored with the theme, so there's nothing for this page to send after it.
+    await new Promise((r) => setTimeout(r, 800));
+    expect(settingsSaves()).toHaveLength(0);
   });
 
   it("leaves the site alone when another theme is edited", async () => {

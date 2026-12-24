@@ -702,6 +702,21 @@ describe("apps CRUD", () => {
   });
 });
 
+// #937: the page sent the site's copy of its theme after the theme, so leaving
+// it at once left the site behind, and out of step with that theme for good.
+describe("the site's copy of the theme it wears", () => {
+  it("is stored with an edit to that theme, in one write", async () => {
+    const base = (await config.getSettings()).theme;
+    await config.updateSettings(settingsInput({ theme: { ...base, preset: "Mariana", design: "glass" } }));
+    await config.setThemeOverrides([{ builtin: "Mariana", key: "Mariana", design: "flat" }]);
+    const design = (await config.getSettings()).theme.design;
+    expect([design, (await config.getThemeOverrides())[0].design]).toEqual(["flat", "flat"]);
+    // Another theme's edits aren't the site's.
+    await config.setThemeOverrides([{ builtin: "Mariana", key: "Mariana", design: "flat" }, { builtin: "Bloom", key: "Bloom", design: "sketch" }]);
+    expect((await config.getSettings()).theme.design).toBe("flat");
+  });
+});
+
 describe("updateSettings generic merge (#287)", () => {
   it("deep-merges a nested section, keeping keys the patch leaves out", async () => {
     await config.updateSettings(

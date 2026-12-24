@@ -9,10 +9,9 @@ import {
   newBoardId,
   integrationSchema,
 } from "@/lib/schema";
-import { DEFAULT_DENSITY, packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
-import { iconsEqual, type IconStyle } from "@/lib/icon-style";
-import { typographyEqual, type Typography } from "@/lib/typography";
-import { OWN_TYPE_KEYS, editedOwnType, lightPackType, packType, recordOwnType, siteOwnType, siteOwnTypeFrom, type OwnType } from "@/lib/theme-schedule";
+import { packByRef, type ThemePack } from "@/lib/theme";
+import { followGallery, galleryPacks, withDefaultTheme, withLightTheme } from "@/lib/site-theme";
+import { OWN_TYPE_KEYS, editedOwnType, recordOwnType, siteOwnTypeFrom } from "@/lib/theme-schedule";
 import { newThemeId } from "@/lib/prefs";
 import { instanceLabels } from "@/lib/widgets/labels";
 import { useConfirm } from "../Confirm";
@@ -23,6 +22,7 @@ import { alsoTheirCards, onlyOn } from "../boards/boardView";
 import { diffList } from "@/lib/list-patch";
 import { withoutWidgets } from "@/lib/layout";
 import { remapWidgetGroups } from "@/lib/groups";
+import type { GalleryChange } from "../useAdminData";
 import type { GroupMerges } from "../useGroups";
 import type { ServiceId } from "@/lib/services/ids";
 import { reorder } from "../useReorder";
@@ -34,6 +34,9 @@ import { useKeyedRows } from "./useKeyedRows";
 
 type Row = Board["layout"]["sections"][number];
 
+// The settings the site's look is made of.
+const LOOK_KEYS = ["theme", "themeSchedule", "timezone", "weather"] as const satisfies readonly (keyof Settings)[];
+
 export function useSettingsDraft(
   initialSettings: Settings,
   initialWidgets: WidgetInstance[],
@@ -41,7 +44,9 @@ export function useSettingsDraft(
   initialIntegrations: Integration[],
   themePacks: ThemePack[],
   // The group merges made since this draft was seeded (#398).
-  groupMerges: GroupMerges = { seq: 0, map: {} }
+  groupMerges: GroupMerges = { seq: 0, map: {} },
+  // Given the settings once a change to what the site looks like is stored.
+  onLook?: (stored: Settings) => void
 ) {
   const [settings, setSettings] = useState<Settings>(initialSettings);
   // The widget instances (#297), as stored. Nothing here saves them: a
@@ -61,11 +66,17 @@ export function useSettingsDraft(
   // starts as the initial state; useAutosave serializes saves, and a failed
   // save leaves it unchanged so its keys go out again with the next one.
   const saved = useRef<Settings>(settings);
+  const lookRef = useRef(onLook);
+  useEffect(() => {
+    lookRef.current = onLook;
+  });
+  const looked = () => lookRef.current?.(saved.current);
   const save = useCallback(async (next: Settings, opts?: SaveOptions) => {
     const patch = settingsPatch(saved.current, next);
     if (Object.keys(patch).length === 0) return;
     await saveSettingsPatch(patch as SettingsInput, { keepalive: opts?.keepalive });
     saved.current = next;
+    if (LOOK_KEYS.some((k) => k in patch)) looked();
   }, []);
   const settingsSave = useAutosave(settings, save);
   // A group merge, on any admin page, moved the widgets' filters on
@@ -144,13 +155,21 @@ export function useSettingsDraft(
   // autosave is diffed against alike, so nothing is sent twice, and into a
   // save that's waiting, so it isn't undone (#1336). `change` is applied to
   // whatever each holds by then, so it must only touch its own item.
-  const storeSettings = async (change: (s: Settings) => Settings, opts?: SaveOptions) => {
-    const patch = settingsPatch(saved.current, change(saved.current));
-    if (Object.keys(patch).length > 0) await saveSettingsPatch(patch as SettingsInput, { keepalive: opts?.keepalive });
+  // Its turn comes after an autosave already on its way: sent beside one, it
+  // could land first, and the older settings over it.
+  const adoptSettings = (change: (s: Settings) => Settings) => {
     saved.current = change(saved.current);
     settingsSave.rebase(change);
     setSettings(change);
   };
+  // As the page goes away there's no turn to wait for.
+  const inLine = <R,>(task: () => Promise<R>, opts?: SaveOptions): Promise<R> => (opts?.keepalive ? task() : settingsSave.queue(task));
+  const storeSettings = (change: (s: Settings) => Settings, opts?: SaveOptions) =>
+    inLine(async () => {
+      const patch = settingsPatch(saved.current, change(saved.current));
+      if (Object.keys(patch).length > 0) await saveSettingsPatch(patch as SettingsInput, { keepalive: opts?.keepalive });
+      adoptSettings(change);
+    }, opts);
   const confirm = useConfirm();
 
   const theme = settings.theme;
@@ -205,9 +224,7 @@ export function useSettingsDraft(
     const there = new Set(list.map((i) => i.id));
     const prune = (s: Settings): Settings =>
       s.media.integrations.every((id) => there.has(id)) ? s : { ...s, media: { ...s.media, integrations: s.media.integrations.filter((id) => there.has(id)) } };
-    saved.current = prune(saved.current);
-    settingsSave.rebase(prune);
-    setSettings(prune);
+    adoptSettings(prune);
   };
   const adoptIntegrations = (change: (list: Integration[]) => Integration[]) => {
     savedIntegrations.current = change(savedIntegrations.current);
@@ -362,146 +379,31 @@ export function useSettingsDraft(
   const updateBang = (i: number, patch: Partial<Settings["search"]["bangs"][number]>) =>
     setBangs((list) => list.map((b, idx) => (idx === i ? { ...b, ...patch } : b)));
 
-  // Apply a theme pack as the site default: record it as the preset and copy its
-  // concrete design/scene/colors into the theme fields the layout actually reads.
-  // This seeds BOTH modes from the one pack (dark parts + the pack's own light
-  // surfaces and light accent, #725) and clears any separate light-mode
-  // override, so light follows dark unless the admin diverges it below.
-  // Packs are picked and recorded by their gallery key (#446), so renaming
-  // one keeps it selected.
+  // Put a theme on the site, as its default or as light mode's own (an empty
+  // ref: light mode as dark), by its gallery key.
   function applyDefaultTheme(ref: string) {
     const pack = packByRef(themePacks, ref);
-    if (!pack) return;
-    setSettings((s) => {
-      // Over the site's own fonts and type settings, not the ones the theme
-      // before this brought (#823, #1289): those leave with it. The site's
-      // own are kept beside what it wears while the two differ (`ownType`),
-      // so this holds after a reload, after the theme is deleted, and for
-      // a look that names no theme.
-      const own = siteOwnType(s.theme, themePacks);
-      const next: Settings["theme"] = {
-        ...s.theme,
-        preset: packKey(pack),
-        design: pack.design,
-        scene: pack.scene,
-        accentFrom: pack.dark.accentFrom,
-        accentTo: pack.dark.accentTo,
-        ...packLightAccents(pack),
-        background: pack.dark.background,
-        foreground: pack.dark.foreground,
-        presetLight: undefined,
-        // A pack's own light design/scene (#334), else light follows dark.
-        designLight: pack.designLight,
-        sceneLight: pack.sceneLight,
-        backgroundLight: pack.light.background,
-        foregroundLight: pack.light.foreground,
-        tune: pack.tune,
-        tuneLight: undefined,
-        sceneIntensity: undefined,
-        sceneMotion: undefined,
-        sceneIntensityLight: undefined,
-        sceneMotionLight: undefined,
-        // A pack's fonts when it carries them (#330); else the site's own,
-        // the heading font as well as the body font (#471). Light mode's are
-        // the pack's own where it has them (#1265); where it has dark ones
-        // alone light follows those, and under a pack with none the site's
-        // own light ones stand, though a separate light theme's go with it.
-        // Its type settings the same (#824). One rule with the theme
-        // schedule's (packType in lib/theme-schedule.ts).
-        // And its density (#1297), else the site's own.
-        ...packType(own, pack),
-        status: pack.status,
-        statusLight: pack.statusLight,
-        wallpaper: pack.wallpaper,
-        wallpaperLight: pack.wallpaperLight,
-      };
-      return { ...s, theme: recordOwnType(next, own, pack, undefined) };
-    });
+    if (pack) setSettings((s) => ({ ...s, theme: withDefaultTheme(s.theme, pack, themePacks) }));
+  }
+  function applyLightDefault(ref: string) {
+    const pack = ref ? packByRef(themePacks, ref) : undefined;
+    if (pack || !ref) setSettings((s) => ({ ...s, theme: withLightTheme(s.theme, pack, themePacks) }));
   }
 
-  // The default theme was edited in the gallery (#587): the site's copy of
-  // it follows, field by field, wherever it still holds what the theme had.
-  // A field since set differently on Site look (a light-mode look of its
-  // own, another font) is left as it is. Takes the theme before and after
-  // the edit, so it doesn't depend on which gallery this render saw.
-  // Light mode's fields are left alone while light mode is another theme's
-  // (presetLight): they're that theme's, and where neither theme has one
-  // (status colours, a wallpaper, light fonts, type settings) the site's
-  // empty field equals this theme's old empty one, and an edit to this
-  // theme's light look would write over the other's (#824).
-  const LIGHT_FIELDS = new Set([
-    "designLight",
-    "sceneLight",
-    "backgroundLight",
-    "foregroundLight",
-    "statusLight",
-    "wallpaperLight",
-    "fontLight",
-    "headingFontLight",
-    "typographyLight",
-    "densityLight",
-  ]);
-  function followDefaultTheme(prev: ThemePack, next: ThemePack) {
-    const fromPack = (pack: ThemePack, own: OwnType): Record<string, unknown> => ({
-      design: pack.design,
-      scene: pack.scene,
-      accentFrom: pack.dark.accentFrom,
-      accentTo: pack.dark.accentTo,
-      background: pack.dark.background,
-      foreground: pack.dark.foreground,
-      designLight: pack.designLight,
-      sceneLight: pack.sceneLight,
-      backgroundLight: pack.light.background,
-      foregroundLight: pack.light.foreground,
-      tune: pack.tune,
-      status: pack.status,
-      statusLight: pack.statusLight,
-      wallpaper: pack.wallpaper,
-      wallpaperLight: pack.wallpaperLight,
-      // Its fonts and type settings over the site's own (#1289): what the
-      // theme gave the site before the edit, and what it gives it now. So
-      // one it stops carrying goes back to the site's own, and its first
-      // font takes effect, which a field-by-field copy of the theme's own
-      // missed: the site held its own font there, not the theme's none.
-      ...packType(own, pack),
-    });
-    const same = (k: string, a: unknown, b: unknown) =>
-      k === "typography" || k === "typographyLight"
-        ? (k === "typography" || (a === undefined) === (b === undefined)) && typographyEqual(a as Typography | undefined, b as Typography | undefined)
-        : k === "icons"
-          ? iconsEqual(a as IconStyle | undefined, b as IconStyle | undefined)
-          : JSON.stringify(a) === JSON.stringify(b);
-    setSettings((s) => {
-      if (s.theme.preset !== packKey(prev) && s.theme.preset !== prev.name) return s;
-      const light = named(s.theme)[1];
-      // The site's own, against the theme as it was: the gallery this
-      // render saw may hold either version.
-      const own = siteOwnTypeFrom(s.theme, prev, light);
-      const was = fromPack(prev, own);
-      const now = fromPack(next, own);
-      const held = s.theme as Record<string, unknown>;
-      const patch: Record<string, unknown> = {};
-      for (const k of Object.keys(now)) {
-        if (s.theme.presetLight && LIGHT_FIELDS.has(k)) continue;
-        if (!same(k, held[k], was[k]) || same(k, now[k], was[k])) continue;
-        patch[k] = now[k];
-      }
-      // Light mode another theme's, and one of its fonts or its type
-      // settings left out because it had what dark wore: it's named now,
-      // or it would follow dark's new one.
-      if (s.theme.presetLight) {
-        const t = s.theme;
-        if ("font" in patch && t.fontLight === undefined) patch.fontLight = t.font;
-        if (("headingFont" in patch || "font" in patch) && t.headingFontLight === undefined) patch.headingFontLight = t.headingFont ?? t.fontLight ?? t.font;
-        if ("typography" in patch && t.typographyLight === undefined) patch.typographyLight = t.typography ?? {};
-        if ("density" in patch && t.densityLight === undefined) patch.densityLight = t.density ?? DEFAULT_DENSITY;
-      }
-      // Recorded even where the site looks the same: given the very density
-      // or font the site has as its own, the theme would be taken to have
-      // brought it (#1297).
-      const theme = recordOwnType({ ...s.theme, ...patch }, own, next, light);
-      return Object.keys(patch).length === 0 && JSON.stringify(theme.ownType) === JSON.stringify(s.theme.ownType) ? s : { ...s, theme };
-    });
+  // Store a change to the gallery (#587). The server gives the site's copy of
+  // a theme it wears the same edits, in the same write (#937); once stored,
+  // they're taken in here, so no save from this page brings the old look
+  // back. In line with the settings' own saves, for the same reason.
+  function storeGallery(store: () => Promise<GalleryChange>, opts?: SaveOptions) {
+    return inLine(async () => {
+      const { before, after } = await store();
+      const [was, now] = [galleryPacks(before), galleryPacks(after)];
+      adoptSettings((s) => {
+        const theme = followGallery(s.theme, was, now);
+        return theme === s.theme ? s : { ...s, theme };
+      });
+      looked();
+    }, opts);
   }
 
   // A theme is leaving the gallery. Where the site names it, as its default
@@ -522,70 +424,6 @@ export function useSettingsDraft(
       return JSON.stringify(next.ownType) === JSON.stringify(s.theme.ownType) ? s : { ...s, theme: next };
     });
   }
-
-  // Give light mode a wholly independent look (design + scene + surfaces) from a
-  // different pack. An empty name means "same as dark" — clear the override and
-  // re-seed the light surfaces from the dark default's pack.
-  function applyLightDefault(ref: string) {
-    setSettings((s) => {
-      const t = s.theme;
-      const darkPack = named(t)[0];
-      const own = siteOwnType(t, themePacks);
-      if (!ref) {
-        // A light pack's fonts and type settings go with it, or light keeps
-        // them rather than following dark (#471): back to what the default
-        // theme gives light mode over the site's own (#1265, #824, #1289),
-        // its own light ones or the site's. Under a look that names no
-        // theme, light follows the look's dark ones where those aren't the
-        // site's own, and has the site's own light ones where they are.
-        const light: Pick<OwnType, "fontLight" | "headingFontLight" | "typographyLight" | "densityLight"> = darkPack ? packType(own, darkPack) : t.ownType ? {} : own;
-        const next: Settings["theme"] = {
-          ...t,
-          presetLight: undefined,
-          designLight: darkPack?.designLight,
-          sceneLight: darkPack?.sceneLight,
-          // The dark theme's own light accent (#725), else light follows dark.
-          ...(darkPack ? packLightAccents(darkPack) : { accentFromLight: undefined, accentToLight: undefined }),
-          backgroundLight: darkPack?.light.background,
-          foregroundLight: darkPack?.light.foreground,
-          tuneLight: undefined,
-          sceneIntensityLight: undefined,
-          sceneMotionLight: undefined,
-          fontLight: light.fontLight,
-          headingFontLight: light.headingFontLight,
-          typographyLight: light.typographyLight,
-          densityLight: light.densityLight,
-          statusLight: darkPack?.statusLight,
-          wallpaperLight: darkPack?.wallpaperLight,
-        };
-        return { ...s, theme: recordOwnType(next, own, darkPack, undefined) };
-      }
-      const pack = packByRef(themePacks, ref);
-      if (!pack) return s;
-      const next: Settings["theme"] = {
-        ...t,
-        presetLight: packKey(pack),
-        designLight: packDesign(pack, false),
-        sceneLight: packScene(pack, false),
-        // The light theme's own accent (#725), not the dark one's.
-        accentFromLight: pack.light.accentFrom,
-        accentToLight: pack.light.accentTo,
-        backgroundLight: pack.light.background,
-        foregroundLight: pack.light.foreground,
-        tuneLight: pack.tune,
-        sceneIntensityLight: undefined,
-        sceneMotionLight: undefined,
-        // Its light look's fonts and type settings, and the site's own
-        // where it has none (#1289): not the default theme's, which light
-        // took by following dark.
-        ...lightPackType(own, pack, t),
-        statusLight: pack.statusLight ?? pack.status,
-        wallpaperLight: pack.wallpaperLight ?? pack.wallpaper,
-      };
-      return { ...s, theme: recordOwnType(next, own, darkPack, pack) };
-    });
-  }
-
 
   return {
     settings,
@@ -629,7 +467,7 @@ export function useSettingsDraft(
     bangRows,
     updateBang,
     applyDefaultTheme,
-    followDefaultTheme,
+    storeGallery,
     forgetTheme,
     applyLightDefault,
   };

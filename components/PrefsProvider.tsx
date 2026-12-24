@@ -31,6 +31,7 @@ import { useLocationDetect } from "./prefs/useLocationDetect";
 import { useLook, type DefaultTheme, type LookValue } from "./prefs/useLook";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import { useScheduledTheme, type ScheduleProps, type ThemeScheduleValue } from "./prefs/useScheduledTheme";
+import type { SiteLook } from "./prefs/siteLook";
 import { NOTHING_WAITING, useAccountSync, type AccountSyncState, type Waiting } from "./prefs/useAccountSync";
 import { useOtherTabs } from "./prefs/useOtherTabs";
 import { PrefsTooLarge } from "./prefs/PrefsTooLarge";
@@ -156,6 +157,12 @@ export type LookPrefs = LookValue & {
 
 export type PrefsValue = LocaleValue & LookPrefs & FavoritesValue;
 
+// Shows the open page, and the ones gone to from it, in a look of the site's
+// that was just stored (#937): the layout that draws the site's look isn't
+// asked for again on a move between pages. Nothing without a provider.
+const SiteLookContext = createContext<(look: SiteLook) => void>(() => {});
+export const useShowSiteLook = () => useContext(SiteLookContext);
+
 const LocaleContext = createContext<LocaleValue | null>(null);
 const LookContext = createContext<LookPrefs | null>(null);
 const FavoritesContext = createContext<FavoritesValue | null>(null);
@@ -230,11 +237,11 @@ export function PrefsProvider({
   defaults,
   weatherEnabled,
   ipLocation = true,
-  defaultTheme,
+  defaultTheme: servedTheme,
   initialBoardTheme = null,
   visitorTheming = "all",
-  packs = [],
-  schedule = null,
+  packs: servedPacks = [],
+  schedule: servedSchedule = null,
   account = null,
   first = null,
   children,
@@ -266,6 +273,12 @@ export function PrefsProvider({
   first?: FirstPrefs | null;
   children: ReactNode;
 }) {
+  // The site's look as the server drew it, or as Admin has stored it since:
+  // that stands until the server draws the page again.
+  const [stored, setStored] = useState<{ over: DefaultTheme; look: SiteLook | null }>({ over: servedTheme, look: null });
+  if (stored.over !== servedTheme) setStored({ over: servedTheme, look: null });
+  const showSiteLook = useCallback((next: SiteLook) => setStored((s) => ({ ...s, look: next })), []);
+  const { defaultTheme, schedule, packs } = stored.look ?? { defaultTheme: servedTheme, schedule: servedSchedule, packs: servedPacks };
   // Start as the server drew the page, so the first client render matches
   // it: the site's defaults, or a signed-in account's own from its copy
   // (#1030: the page was drawn with °F and no favorites, then jumped).
@@ -566,6 +579,7 @@ export function PrefsProvider({
   useEffect(() => changed(), [prefs, favorites, dashboard, look, changed]);
 
   return (
+    <SiteLookContext.Provider value={showSiteLook}>
     <LocaleContext.Provider value={locale}>
       <BoardThemeContext.Provider value={setBoardTheme}>
       <LookContext.Provider value={lookValue}>
@@ -578,6 +592,7 @@ export function PrefsProvider({
       </LookContext.Provider>
       </BoardThemeContext.Provider>
     </LocaleContext.Provider>
+    </SiteLookContext.Provider>
   );
 }
 

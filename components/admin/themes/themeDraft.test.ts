@@ -35,6 +35,8 @@ describe("the theme gallery", () => {
     expect(after).toMatchObject({ edited: true, builtin: mariana.builtin });
     expect(after.pack.name).toBe("Mariana Deep");
     expect(after.pack.dark).toEqual(mariana.pack.dark);
+    // And changed back by hand, or by its original colors, it's as shipped.
+    expect(withTheme(edited, mariana.key, draft).find((e) => e.key === mariana.key)).toEqual({ key: mariana.key, builtin: mariana.builtin });
     // Every other theme is there, in the gallery's order.
     expect(names(edited)).toEqual(shipped.map((r) => (r.key === mariana.key ? "Mariana Deep" : r.pack.name)));
   });
@@ -101,11 +103,11 @@ describe("the theme gallery", () => {
   });
 
   it("gives each section a line on what it holds", () => {
-    const s = themeSummaries(draftOfTheme(mariana), "dark", true);
+    const s = themeSummaries(draftOfTheme(mariana), "dark", "Site default");
     expect(s.look).toMatch(/ · /);
     // A theme with no fonts or type settings of its own is worn in the site's.
     expect(s.fonts).toBe("The site's own");
-    const typed = (pack: Partial<typeof mariana.pack>, mode: "dark" | "light" = "dark") => themeSummaries({ pack: { ...mariana.pack, ...pack }, hidden: false }, mode, false).fonts;
+    const typed = (pack: Partial<typeof mariana.pack>, mode: "dark" | "light" = "dark") => themeSummaries({ pack: { ...mariana.pack, ...pack }, hidden: false }, mode, null).fonts;
     expect(typed({ font: "lora", typography: { textSize: "large" } })).toBe("Lora · Large text");
     // Its own type settings, all standard, aren't the site's: the line says which.
     expect(typed({ typography: {} })).toBe("Standard text and headings");
@@ -114,29 +116,32 @@ describe("the theme gallery", () => {
     expect(typed({ typography: { textSize: "large" }, typographyLight: {} }, "light")).toBe("Standard text and headings");
     expect(typed({ typography: { textSize: "large" } }, "light")).toBe("Large text");
     expect(s.tune).toBe("As the design ships");
-    expect(themeSummaries({ pack: { ...mariana.pack, density: "compact" }, hidden: false }, "dark", false).tune).toBe("Compact");
+    expect(themeSummaries({ pack: { ...mariana.pack, density: "compact" }, hidden: false }, "dark", null).tune).toBe("Compact");
     // Its icons, the same way (#832).
     expect(s.icons).toBe("The site's own");
-    const icons = (icons: typeof mariana.pack.icons) => themeSummaries({ pack: { ...mariana.pack, icons }, hidden: false }, "dark", false).icons;
+    const icons = (icons: typeof mariana.pack.icons) => themeSummaries({ pack: { ...mariana.pack, icons }, hidden: false }, "dark", null).icons;
     expect(icons({})).toBe("Standard icons");
     expect(icons({ color: "accent", shape: "circle" })).toBe("Accent icons · In a circle");
     expect(s.gallery).toBe("Site default · Shown to visitors");
-    expect(themeSummaries({ ...draftOfTheme(mariana), hidden: true }, "light", false).gallery).toBe("Hidden from visitors");
+    expect(themeSummaries({ ...draftOfTheme(mariana), hidden: true }, "light", null).gallery).toBe("Hidden from visitors");
+    expect(themeSummaries(draftOfTheme(mariana), "light", "Light mode look").gallery).toBe("Light mode look · Shown to visitors");
   });
 
   it("states how the site uses the gallery in one line", () => {
     const settings = settingsSchema.parse({});
-    expect(siteLookLine(settings, "Mariana")).toEqual([
+    expect(siteLookLine(settings, { name: "Mariana" })).toEqual([
       "Site default: Mariana, follows the device",
       "Day and night: off",
       "Visitors can change: everything",
     ]);
+    // Light mode's own, which is the site's as much (#937).
+    expect(siteLookLine(settings, { name: "Mariana", light: "Hearth" })[0]).toBe("Site default: Mariana (Hearth in light mode), follows the device");
     const scheduled = settingsSchema.parse({ theme: { mode: "dark" }, themeSchedule: { enabled: true, mode: "fixed" }, visitorTheming: "none" });
-    expect(siteLookLine(scheduled, null)).toEqual([
+    expect(siteLookLine(scheduled, {})).toEqual([
       "Site default: a custom look, dark mode",
       "Day and night: 7:00 AM and 7:00 PM",
       "Visitors can change: nothing",
     ]);
-    expect(siteLookLine(scheduled, null, "24h")[1]).toBe("Day and night: 07:00 and 19:00");
+    expect(siteLookLine(scheduled, {}, "24h")[1]).toBe("Day and night: 07:00 and 19:00");
   });
 });

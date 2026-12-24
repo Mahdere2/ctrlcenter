@@ -3,6 +3,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@te
 import { settingsSchema, themeInputSchema, type Settings } from "@/lib/schema";
 import { siteThemeFromCustomTheme } from "@/lib/prefs";
 import { THEME_PACKS, type ThemePack } from "@/lib/theme";
+import { followGallery } from "@/lib/site-theme";
 import { useSettingsDraft } from "./useSettingsDraft";
 import GeneralSection from "./GeneralSection";
 import { ConfirmProvider } from "../Confirm";
@@ -29,6 +30,12 @@ function setup(theme: Partial<Settings["theme"]> = {}) {
   const settings = { ...base, theme: { ...base.theme, ...theme } };
   return renderHook(() => useSettingsDraft(settings, [], [], [], [plain, typeset]));
 }
+
+// An edit to a theme of the gallery, as the page takes it in once stored.
+const follow = (result: { current: ReturnType<typeof useSettingsDraft> }, prev: ThemePack, next: ThemePack, gallery: ThemePack[] = [plain, typeset]) => {
+  const rest = gallery.filter((p) => p.name !== prev.name);
+  result.current.setSettings((s) => ({ ...s, theme: followGallery(s.theme, [prev, ...rest], [next, ...rest]) }));
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -110,7 +117,7 @@ describe("site default theme fonts (#471)", () => {
 
   it("puts the shipped font back when the default theme stops carrying one", () => {
     const { result } = setup({ preset: "Typeset", font: "lora", headingFont: "poppins" });
-    act(() => result.current.followDefaultTheme(typeset, { ...typeset, font: undefined, headingFont: undefined }));
+    act(() => follow(result, typeset, { ...typeset, font: undefined, headingFont: undefined }));
     expect(result.current.settings.theme.font).toBe("jakarta");
     expect(result.current.settings.theme.headingFont).toBeUndefined();
   });
@@ -192,7 +199,7 @@ describe("site default theme: light fonts and type settings (#1265, #824)", () =
     const { result } = setup2();
     act(() => result.current.applyDefaultTheme("Two-faced"));
     act(() =>
-      result.current.followDefaultTheme(twoFaced, { ...twoFaced, fontLight: "rubik", typography: { textSize: "small" }, typographyLight: undefined })
+      follow(result, twoFaced, { ...twoFaced, fontLight: "rubik", typography: { textSize: "small" }, typographyLight: undefined })
     );
     expect(result.current.settings.theme).toMatchObject({ fontLight: "rubik", typography: { textSize: "small" } });
     expect(result.current.settings.theme.typographyLight).toBeUndefined();
@@ -203,17 +210,17 @@ describe("site default theme: light fonts and type settings (#1265, #824)", () =
   it("puts the site back to standard when its default theme's type settings are set standard", () => {
     const { result } = setup2({ preset: "Plain" });
     const large = { ...plain, typography: { textSize: "large" as const, headingWeight: "bold" as const } };
-    act(() => result.current.followDefaultTheme(plain, large));
+    act(() => follow(result, plain, large));
     expect(result.current.settings.theme.typography).toEqual({ textSize: "large", headingWeight: "bold" });
     // One setting back to standard, then all of them.
-    act(() => result.current.followDefaultTheme(large, { ...plain, typography: { headingWeight: "bold" } }));
+    act(() => follow(result, large, { ...plain, typography: { headingWeight: "bold" } }));
     expect(result.current.settings.theme.typography).toEqual({ headingWeight: "bold" });
-    act(() => result.current.followDefaultTheme({ ...plain, typography: { headingWeight: "bold" } }, plain));
+    act(() => follow(result, { ...plain, typography: { headingWeight: "bold" } }, plain));
     expect(result.current.settings.theme.typography).toBeUndefined();
     // Light mode's too.
-    act(() => result.current.followDefaultTheme(plain, { ...plain, typographyLight: { headingCase: "normal" } }));
+    act(() => follow(result, plain, { ...plain, typographyLight: { headingCase: "normal" } }));
     expect(result.current.settings.theme.typographyLight).toEqual({ headingCase: "normal" });
-    act(() => result.current.followDefaultTheme({ ...plain, typographyLight: { headingCase: "normal" } }, plain));
+    act(() => follow(result, { ...plain, typographyLight: { headingCase: "normal" } }, plain));
     expect(result.current.settings.theme.typographyLight).toBeUndefined();
   });
 
@@ -221,12 +228,12 @@ describe("site default theme: light fonts and type settings (#1265, #824)", () =
     const { result } = setup2({ preset: "Plain", typography: { headingWeight: "bold" } });
     act(() => result.current.applyDefaultTheme("Two-faced"));
     expect(result.current.settings.theme.typography).toEqual({ textSize: "large", numberFont: "jetbrains" });
-    act(() => result.current.followDefaultTheme(twoFaced, { ...twoFaced, typography: undefined }));
+    act(() => follow(result, twoFaced, { ...twoFaced, typography: undefined }));
     expect(result.current.settings.theme.typography).toEqual({ headingWeight: "bold" });
     // Set on Site look since: the site's own, whatever the theme does.
     act(() => result.current.applyDefaultTheme("Two-faced"));
     act(() => result.current.updateTheme({ typography: { textSize: "small" } }));
-    act(() => result.current.followDefaultTheme(twoFaced, { ...twoFaced, typography: undefined }));
+    act(() => follow(result, twoFaced, { ...twoFaced, typography: undefined }));
     expect(result.current.settings.theme.typography).toEqual({ textSize: "small" });
   });
 
@@ -255,7 +262,7 @@ describe("site default theme: light fonts and type settings (#1265, #824)", () =
     expect(result.current.settings.theme.presetLight).toBe("Plain");
     expect(before).toMatchObject({ typographyLight: undefined, statusLight: undefined, wallpaperLight: undefined });
     act(() =>
-      result.current.followDefaultTheme(typeset, {
+      follow(result, typeset, {
         ...typeset,
         typography: { textSize: "large" },
         typographyLight: { textSize: "small" },
@@ -272,7 +279,7 @@ describe("site default theme: light fonts and type settings (#1265, #824)", () =
     expect(result.current.settings.theme.typography).toEqual({ textSize: "large" });
     // Light following dark again, the theme's light look is followed.
     act(() => result.current.applyLightDefault(""));
-    act(() => result.current.followDefaultTheme(typeset, { ...typeset, typographyLight: { textSize: "small" } }));
+    act(() => follow(result, typeset, { ...typeset, typographyLight: { textSize: "small" } }));
     expect(result.current.settings.theme.typographyLight).toEqual({ textSize: "small" });
   });
 
@@ -360,15 +367,15 @@ describe("site default theme: density (#1297)", () => {
 
   it("follows an edit to the default theme, and goes back to the site's when the theme drops it", () => {
     const { result } = draft({ preset: "Plain", density: "spacious" });
-    act(() => result.current.followDefaultTheme(plain, { ...plain, density: "compact" }));
+    act(() => follow(result, plain, { ...plain, density: "compact" }));
     expect(air(result.current.settings.theme)).toEqual(["compact", undefined]);
-    act(() => result.current.followDefaultTheme({ ...plain, density: "compact" }, plain));
+    act(() => follow(result, { ...plain, density: "compact" }, plain));
     expect(air(result.current.settings.theme)).toEqual(["spacious", undefined]);
   });
 
   it("keeps the site's own where the default theme is given the very same one", () => {
     const { result } = draft({ preset: "Plain", density: "compact" });
-    act(() => result.current.followDefaultTheme(plain, { ...plain, density: "compact" }));
+    act(() => follow(result, plain, { ...plain, density: "compact" }));
     expect(result.current.settings.theme.ownType).toMatchObject({ density: "compact" });
     const again = reload(result.current.settings.theme);
     act(() => again.result.current.applyDefaultTheme("Typeset"));
@@ -477,15 +484,15 @@ describe("the site's own fonts and type settings, recorded (#1289)", () => {
 
   it("has a default theme's first font take effect, and go again", () => {
     const { result } = draft({ preset: "Plain", font: "inter" });
-    act(() => result.current.followDefaultTheme(plain, { ...plain, font: "lora", headingFont: "bebas" }));
+    act(() => follow(result, plain, { ...plain, font: "lora", headingFont: "bebas" }));
     expect(result.current.settings.theme).toMatchObject({ font: "lora", headingFont: "bebas", ownType: { font: "inter" } });
-    act(() => result.current.followDefaultTheme({ ...plain, font: "lora", headingFont: "bebas" }, plain));
+    act(() => follow(result, { ...plain, font: "lora", headingFont: "bebas" }, plain));
     expect(type(result.current.settings.theme)).toEqual(["inter", undefined, undefined, undefined, undefined, undefined]);
     expect("ownType" in result.current.settings.theme).toBe(false);
     // One the admin set on Site look since is theirs: the theme's new font doesn't take its place.
-    act(() => result.current.followDefaultTheme(plain, { ...plain, font: "lora" }));
+    act(() => follow(result, plain, { ...plain, font: "lora" }));
     act(() => result.current.updateTheme({ font: "rubik" }));
-    act(() => result.current.followDefaultTheme({ ...plain, font: "lora" }, { ...plain, font: "nunito" }));
+    act(() => follow(result, { ...plain, font: "lora" }, { ...plain, font: "nunito" }));
     expect(result.current.settings.theme.font).toBe("rubik");
   });
 
@@ -618,6 +625,17 @@ describe("site default theme by pack key (#446)", () => {
     const select = screen.getByRole("combobox", { name: /^Default theme/ }) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: [...select.options].find((o) => o.textContent === "Typeset")!.value } });
     await waitFor(() => expect(selected("Default theme")).toBe("Typeset"));
+  });
+
+  // #937: Themes tagged Default as the site's, and this said Custom.
+  it("names the theme a new install wears", () => {
+    const [def] = THEME_PACKS;
+    render(
+      <ConfirmProvider>
+        <Picker theme={{}} packs={THEME_PACKS} />
+      </ConfirmProvider>
+    );
+    expect(selected("Default theme")).toBe(def.name);
   });
 
   // #1299: a look of the admin's own went as soon as a theme was picked.

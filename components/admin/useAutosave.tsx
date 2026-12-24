@@ -40,12 +40,13 @@ export type SaveOptions = { keepalive?: boolean };
 // in every save still to go out, which would otherwise undo it (#1336). A save
 // is of the value as last drawn, so one whose pause ended between the change
 // and the page being drawn again sent the value without it, and an integration
-// just added was removed.
+// just added was removed. `queue` runs such a change in line with the saves,
+// so neither lands over the other.
 export function useAutosave<T>(
   value: T,
   save: (value: T, opts?: SaveOptions) => Promise<void>,
   delay = 600
-): { status: SaveState; error: string | null; saveNow: () => void; canSaveNow: boolean; rebase: (change: (value: T) => T) => void } {
+): { status: SaveState; error: string | null; saveNow: () => void; canSaveNow: boolean; rebase: (change: (value: T) => T) => void; queue: <R>(task: () => Promise<R>) => Promise<R> } {
   const [status, setStatus] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   // Only real content changes should trigger a save (and identical re-renders
@@ -164,7 +165,12 @@ export function useAutosave<T>(
 
   const saveNow = () => (fire.current ?? failed.current)?.();
   const rebase = (change: (value: T) => T) => unsent.current.forEach((held) => (held.value = change(held.value)));
-  return { status, error, saveNow, canSaveNow: status === "saving" || status === "error", rebase };
+  const queue = <R,>(task: () => Promise<R>): Promise<R> => {
+    const run = chain.current.catch(() => undefined).then(task);
+    chain.current = run;
+    return run;
+  };
+  return { status, error, saveNow, canSaveNow: status === "saving" || status === "error", rebase, queue };
 }
 
 // A subtle inline indicator for the autosave state.

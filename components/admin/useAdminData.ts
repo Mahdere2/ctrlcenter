@@ -24,9 +24,12 @@ export type ItemsState = ReturnType<typeof useItems>;
 // `commit` is the one way to change it (#587): the list shown changes at
 // once and is stored whole, one save after another so an older list can never
 // land over a newer one. It resolves when that change is stored and rejects
-// with the API's message; either way `save` says how the last one went, for
+// with the API's message, and says what it was and became, for the site's own
+// copy of a theme it wears (storeGallery); either way `save` says how the last one went, for
 // the page's heading. Held by the admin frame, so a save still finishes, and
 // a failure is still on show, after the Themes page is left.
+export type GalleryChange = { before: ThemeEntryConfig[]; after: ThemeEntryConfig[] };
+
 export function useThemeGallery(initial: ThemeEntryConfig[]) {
   const [entries, setEntries] = useState<ThemeEntryConfig[]>(initial);
   const [save, setSave] = useState<{ status: SaveState; error: string | null }>({ status: "idle", error: null });
@@ -34,8 +37,9 @@ export function useThemeGallery(initial: ThemeEntryConfig[]) {
   const chain = useRef<Promise<unknown>>(Promise.resolve());
 
   const commit = useCallback(
-    (change: (list: ThemeEntryConfig[]) => ThemeEntryConfig[], opts?: { keepalive?: boolean }): Promise<void> => {
-      const next = change(latest.current);
+    (change: (list: ThemeEntryConfig[]) => ThemeEntryConfig[], opts?: { keepalive?: boolean }): Promise<GalleryChange> => {
+      const before = latest.current;
+      const next = change(before);
       latest.current = next;
       setEntries(next);
       setSave({ status: "saving", error: null });
@@ -45,6 +49,7 @@ export function useThemeGallery(initial: ThemeEntryConfig[]) {
       return run.then(
         () => {
           if (chain.current === run) setSave({ status: "saved", error: null });
+          return { before, after: next };
         },
         (e: unknown) => {
           const message = e instanceof Error ? e.message : "Failed to save themes";
@@ -56,7 +61,10 @@ export function useThemeGallery(initial: ThemeEntryConfig[]) {
     []
   );
 
-  return { entries, commit, save };
+  // The gallery as last changed, for what runs once a change is stored.
+  const stored = useCallback(() => latest.current, []);
+
+  return { entries, commit, save, stored };
 }
 
 export type ThemeGalleryState = ReturnType<typeof useThemeGallery>;

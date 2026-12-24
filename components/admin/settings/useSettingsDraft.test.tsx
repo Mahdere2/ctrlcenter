@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { boardSchema, integrationSchema, newInstance, settingsSchema, statusAnnouncementSchema, type InstanceOf } from "@/lib/schema";
+import { THEME_PACKS, packKey } from "@/lib/theme";
 import { useSettingsDraft } from "./useSettingsDraft";
 
 afterEach(() => {
@@ -51,5 +52,77 @@ describe("a change stored as a save is about to go out", () => {
     expect(held(result.current)).toEqual(["one", "two"]);
     // Nothing goes out but what storing a setting sends itself.
     expect(sent.map((body) => [body.includes("one"), body.includes("two")])).toEqual(what === "a setting" ? [[true, false], [true, true]] : []);
+  });
+
+  // Sent beside an autosave still on its way, it could land first, and the
+  // older settings over it (#1336).
+  it("waits its turn behind a save on its way, and keeps both", async () => {
+    vi.useFakeTimers();
+    const sent: Record<string, unknown>[] = [];
+    const land: (() => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: RequestInit) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return new Promise<Response>((done) => land.push(() => done(Response.json({}))));
+      })
+    );
+    const { result } = renderHook(() => useSettingsDraft(settingsSchema.parse({}), [], [], [], []));
+    act(() => result.current.setSettings((s) => ({ ...s, title: "Lab" })));
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(sent).toEqual([{ title: "Lab" }]);
+    let stored = false;
+    act(() => void result.current.storeSettings((s) => ({ ...s, title: `${s.title} two` })).then(() => (stored = true)));
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(sent).toHaveLength(1);
+    await act(async () => land[0]());
+    expect(sent.at(-1)).toEqual({ title: "Lab two" });
+    expect(stored).toBe(false);
+    await act(async () => land[1]());
+    expect(stored).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(sent).toHaveLength(2);
+    expect(result.current.settings.title).toBe("Lab two");
+  });
+
+  // The try-out of #937: the admin's own pages kept the old look until they
+  // were loaded again.
+  it("gives what the site looks like once it's stored, from Site look or from a theme", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const looked = vi.fn();
+    const { result } = renderHook(() => useSettingsDraft(settingsSchema.parse({}), [], [], [], THEME_PACKS, undefined, looked));
+    act(() => result.current.setSettings((s) => ({ ...s, title: "Lab" })));
+    await act(() => vi.advanceTimersByTimeAsync(700));
+    expect(looked).not.toHaveBeenCalled();
+    act(() => result.current.updateTheme({ design: "flat" }));
+    expect(looked).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(700));
+    expect(looked).toHaveBeenCalledTimes(1);
+    expect(looked.mock.calls[0][0]).toMatchObject({ title: "Lab", theme: { design: "flat" } });
+    const colors = { dark: { ...THEME_PACKS[0].dark, accentFrom: "#ff0055" }, light: THEME_PACKS[0].light };
+    act(() => result.current.applyDefaultTheme(packKey(THEME_PACKS[0])));
+    await act(() => vi.advanceTimersByTimeAsync(700));
+    await act(() => result.current.storeGallery(async () => ({ before: [], after: [{ key: packKey(THEME_PACKS[0]), builtin: THEME_PACKS[0].name, ...colors }] })));
+    expect(looked).toHaveBeenCalledTimes(3);
+    expect(looked.mock.calls[2][0].theme.accentFrom).toBe("#ff0055");
+  });
+
+  // The server gives the site's copy of a theme an edit to it (#937): a later
+  // save of the look from this page keeps it.
+  it("takes in what an edit to the site's theme changed, and sends it only with the next change", async () => {
+    vi.useFakeTimers();
+    const sent: { theme?: Record<string, unknown> }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => (sent.push(JSON.parse(String(init?.body))), Response.json({}))));
+    const base = settingsSchema.parse({});
+    const { result } = renderHook(() => useSettingsDraft({ ...base, theme: { ...base.theme, preset: "Default" } }, [], [], [], THEME_PACKS));
+    const after = [{ builtin: "Default", key: "Default", design: "flat" as const }];
+    await act(() => result.current.storeGallery(async () => ({ before: [], after })));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(sent).toEqual([]);
+    expect(result.current.settings.theme.design).toBe("flat");
+    act(() => result.current.updateTheme({ font: "lora" }));
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(sent).toMatchObject([{ theme: { design: "flat", font: "lora" } }]);
   });
 });

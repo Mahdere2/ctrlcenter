@@ -14,6 +14,8 @@ import {
 } from "@/lib/schema";
 import { resolveThemeGallery, type ThemePack } from "@/lib/theme";
 import { isOverview, type Overview } from "@/lib/admin-overview";
+import { useShowSiteLook } from "../PrefsProvider";
+import { siteLookOf } from "../prefs/siteLook";
 import { usePolling } from "../usePolling";
 import { useGroups, type GroupMerges, type GroupsState } from "./useGroups";
 import { useItems, useThemeGallery, type ItemsState, type ThemeGalleryState } from "./useAdminData";
@@ -125,6 +127,7 @@ export function AdminProvider({ initial, children }: { initial: AdminInitial; ch
   // The theme gallery, edited on Themes and offered on Site look and the
   // boards: hidden packs included, since the site default may well be one
   // visitors can't pick themselves.
+  const showSiteLook = useShowSiteLook();
   const themes = useThemeGallery(initial.themes);
   const themesSave = themes.save;
   const themePacks = useMemo(() => resolveThemeGallery(themes.entries).map((r) => r.pack), [themes.entries]);
@@ -134,7 +137,10 @@ export function AdminProvider({ initial, children }: { initial: AdminInitial; ch
     initial.boards,
     initial.integrations,
     themePacks,
-    groupMerges
+    groupMerges,
+    // This page wears the site's look too, and so does the one gone to next:
+    // both kept the old one until they were loaded again (#937).
+    (settings) => showSiteLook(siteLookOf(settings, themes.stored()))
   );
   const monitored = useMemo(() => monitoredApps(items.apps).map(({ id, name }) => ({ id, name })), [items.apps]);
 

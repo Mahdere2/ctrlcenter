@@ -1064,7 +1064,10 @@ export function Themes() {
           Reset a built-in to its original, duplicate a theme as a starting
           point, add one of your own with <strong>New theme</strong>, and
           drag a tile by its handle, or use its menu, to reorder. The site
-          default follows edits to the theme it was taken from. In your own
+          follows edits to the theme it wears, as its default or as its
+          light mode look. Someone who had put that theme on themselves keeps
+          it as it was until they press it again, unless visitors can choose
+          a theme and nothing more. In your own
           theme builder, a saved theme
           can be added to the gallery from its card. <em>Visitors can
           change</em>, on Admin → Site look&apos;s <em>Theme</em> card,
