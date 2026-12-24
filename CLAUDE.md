@@ -63,6 +63,13 @@ label and a comment with the question. When the maintainer opens a session
 to see what needs them, the **review** skill gathers that queue, the runs'
 reports and the week's release.
 
+No scheduled task is started by GitHub's pull-request trigger (the
+maintainer, 2026-12-23). That trigger starts the run from the pull
+request's own commit, so an outside contributor's setup hook, CLAUDE.md,
+skills and scripts would run with the maintainer's access to GitHub. Its
+issue trigger can't tell the runs' own issues from anyone else's, and no
+trigger sees a comment, so the schedules cover what people outside write.
+
 ## Outside contributors
 
 They work at a person's pace, and the developer's runs much faster. So
