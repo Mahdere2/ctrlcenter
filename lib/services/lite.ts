@@ -25,7 +25,7 @@ import {
   serviceRequest,
   type ProbeResult,
 } from "./http";
-import { asNumber, hasWildcard, parseLitePath, parseTest, passes, readPath, reduceValues, type PathStep, type Test } from "./lite-path";
+import { asNumber, hasWildcard, parseLitePath, parseTest, passes, readPath, readsNoList, reduceValues, type PathStep, type Test } from "./lite-path";
 import { parsePrometheus, parseSelector, selectSeries } from "./prometheus";
 import type { ResolvedIntegration } from "./resolve";
 
@@ -40,8 +40,8 @@ export type LiteSnapshot = {
   share: number | null;
   // `warn`: an amber rule's (the definition's `warn`), worth a look.
   // `level`: how many a counting rule found, so an alert can say when it
-  // grows (#1163).
-  trouble: { rule: number; text: string; warn?: true; level?: number }[];
+  // grows (#1163). `pressing`: one that can't wait (the definition's).
+  trouble: { rule: number; text: string; warn?: true; level?: number; pressing?: true }[];
   // The health rules whose request didn't answer this time: neither
   // tripped nor clear.
   unread?: number[];
@@ -174,13 +174,17 @@ function readSource(m: Source & { from: string }, replies: Record<string, unknow
   const paths = m.path === undefined ? [] : Array.isArray(m.path) ? m.path : [m.path];
   let steps: PathStep[] = [];
   let values: unknown[] = [];
+  let noList = paths.length > 0;
   for (const path of paths) {
     const parsed = parseLitePath(path);
     if ("error" in parsed) return undefined;
     steps = parsed;
     values = readPath(replies[m.from], parsed);
     if (values.length > 0) break;
+    noList &&= readsNoList(replies[m.from], parsed);
   }
+  // Not a count of nothing: it didn't say.
+  if (values.length === 0 && noList) return undefined;
   const reduce = m.reduce ?? (hasWildcard(steps) ? "first" : undefined);
   return reduceValues(values, reduce, where);
 }
@@ -237,6 +241,7 @@ export function mapLiteSnapshot(def: LiteDefinition, replies: Record<string, unk
       rule: index,
       text: sayRule(rule.says, n !== null ? grouped.format(n) : String(value)),
       ...(rule.warn ? { warn: true as const } : {}),
+      ...(rule.pressing ? { pressing: true as const } : {}),
       ...(rule.reduce === "count" && n !== null ? { level: n } : {}),
     });
   }

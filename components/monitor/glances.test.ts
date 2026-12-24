@@ -197,6 +197,37 @@ describe("a lighter integration's tile", () => {
     // The count the trouble says isn't said again; one it doesn't is.
     expect(liteGlance({ fields, share: null, trouble: [{ rule: 1, text: "2 monitors are down" }] }).lines).toEqual(["2 monitors are down", "Down 1"]);
   });
+  // #1159: Prometheus's "1 target is down" pushed "Targets 2" off the card.
+  it("keeps every figure beside a problem, two to a line where they'd be cut off", () => {
+    const four = [
+      { label: "Up", value: "1", number: 1 },
+      { label: "Targets", value: "2", number: 2 },
+      { label: "Series", value: "1.2k", number: 1200 },
+      { label: "Memory", value: "84 MB", number: 84 },
+    ];
+    const down = { rule: 0, text: "1 target is down" };
+    const lines = (trouble: { rule: number; text: string }[], fields = four) => liteGlance({ fields, share: null, trouble }).lines;
+    expect(lines([])).toEqual(["Targets 2", "Series 1.2k", "Memory 84 MB"]);
+    expect(lines([down])).toEqual(["1 target is down", "Targets 2", "Series 1.2k · Memory 84 MB"]);
+    expect(lines([down, { rule: 1, text: "1 critical alert is firing" }])).toEqual([
+      "1 target is down",
+      "1 critical alert is firing",
+      // Whole, or not at all: a third would be cut.
+      "Targets 2 · Series 1.2k",
+    ]);
+  });
+  // #1159: "1 server is down behind it" over "Servers down 1".
+  it("doesn't say a figure its problem has said, in the singular or not", () => {
+    const fields = [
+      { label: "Requests", value: "8", number: 8 },
+      { label: "Servers down", value: "1", number: 1 },
+      { label: "Routers", value: "12", number: 12 },
+    ];
+    const lines = (text: string) => liteGlance({ fields, share: null, trouble: [{ rule: 0, text }] }).lines;
+    expect(lines("1 server is down behind it")).toEqual(["1 server is down behind it", "Routers 12"]);
+    // Another count of the same words is another figure.
+    expect(lines("11 servers are down behind it")).toEqual(["11 servers are down behind it", "Servers down 1", "Routers 12"]);
+  });
   // #1116's try-out: "1 target is down (and 1 more)" hid a critical alert.
   it("says two red problems in full, and counts the rest", () => {
     const red = (...texts: string[]) => liteGlance({ fields, share: null, trouble: texts.map((text, rule) => ({ rule, text })) }).trouble;
@@ -433,6 +464,8 @@ describe("Unraid's glance", () => {
       ring: 0.6,
       alert: true,
       calm: true,
+      // One of its lines again, for the wall (#1138).
+      wrong: "2 alerts",
       lines: ["4.0 TB free", "9/10 containers up", "2 alerts"],
     });
   });
@@ -522,6 +555,17 @@ describe("Proxmox VE's glance", () => {
 
   it("gives a visitor counts, and no node's or guest's name", () => {
     const g = PUBLIC_GLANCES.proxmox(snap({ nodes: [node("pve1", true), node("pve2", false)] }), NOW);
-    expect(g).toEqual({ center: "14", caption: "guests running", alert: true, calm: true, lines: ["1 problem", "1 of 2 nodes online", "20 guests in all"] });
+    expect(g).toEqual({ center: "14", caption: "guests running", alert: true, calm: true, wrong: "1 problem", lines: ["1 problem", "1 of 2 nodes online", "20 guests in all"] });
+  });
+});
+
+// #1136: a wall drew "9 proxy hosts" red for a certificate that had expired.
+describe("Nginx Proxy Manager's tile", () => {
+  const npm = (expired: number, offline: number) => ({ hosts: 9, enabled: 9, offline, certificates: 9, expiring: 0, expired, soonest: null });
+  it("keeps its count of hosts calm, and says what's wrong", () => {
+    for (const g of [GLANCES.npm(npm(1, 0), NOW), PUBLIC_GLANCES.npm(npm(1, 0), NOW)]) expect(g).toMatchObject({ center: "9", alert: true, calm: true });
+    expect(PUBLIC_GLANCES.npm(npm(0, 2), NOW)).toMatchObject({ alert: true, calm: true, wrong: "2 hosts offline" });
+    expect(GLANCES.npm(npm(0, 0), NOW).alert).toBeUndefined();
+    expect(PUBLIC_GLANCES.npm(npm(0, 0), NOW).alert).toBeUndefined();
   });
 });

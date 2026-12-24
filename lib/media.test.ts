@@ -317,7 +317,7 @@ describe("what a row says of a source it couldn't read", () => {
     const admin = page(r, labels);
     expect(admin.recent.trouble).toEqual([{ name: "Basement server", line: "Refused the sign-in: Invalid API key", href: "/admin/integrations?edit=jellyfin" }]);
     expect(admin.episodes.trouble).toEqual([
-      { name: "Sonarr HD", line: "Can't reach it: Timed out. The page shows what it said before", href: "/admin/integrations?edit=sonarr" },
+      { name: "Sonarr HD", line: "It took too long to answer. The page shows what it said before", href: "/admin/integrations?edit=sonarr" },
       expect.objectContaining({ name: "Sonarr 4K", href: "/admin/integrations?edit=sonarr-4k", line: expect.stringMatching(/^Slow to answer/) }),
     ]);
     // Anyone else: no names, no ids, no reasons.

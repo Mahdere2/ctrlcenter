@@ -193,7 +193,8 @@ describe("OverviewPage", () => {
     expect(item("app:nas").getByRole("link", { name: "Its outages: NAS is down" }).getAttribute("href")).toBe("/status/nas");
     item("app:nas").getByText("Apps");
     // An integration in error: its settings.
-    item("integration:qb").getByText("Timed out");
+    item("integration:qb").getByText("qBittorrent took too long to answer");
+    item("integration:qb").getByText("It may be busy, or not running");
     expect(item("integration:qb").getByRole("link", { name: /^Configure/ }).getAttribute("href")).toBe("/admin/integrations?edit=qb");
     // An account required to have a second factor, without one.
     expect(item("account:sam").getByRole("link", { name: /^Open account/ }).getAttribute("href")).toBe("/admin/people?edit=sam&section=sign-in");

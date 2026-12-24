@@ -13,6 +13,7 @@ import { liteStreams, shadowedTautullis } from "@/lib/streams";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { isLiteType, SERVICE_LABELS } from "@/lib/services/ids";
 import { arraySetUp } from "@/lib/services/unraid-health";
+import { serviceTrouble } from "@/lib/service-errors";
 import { serviceState, STATE_DOT, type ServiceState } from "./state";
 import { arrWeek, tileContent } from "./glances";
 import { formatCount, Glyph, Sparkline, TONE_TEXT, type Tone } from "./kit";
@@ -45,15 +46,22 @@ const STATE_WORD: Record<ServiceState, string> = {
   unconfigured: "not set up",
 };
 
+// Those with no reading, in a word: offline, unless one of them answered,
+// with an error, a refusal or a page that isn't its data (#1136).
+const downWord = (errors: (string | null)[]) =>
+  errors.some((e) => e !== null && serviceTrouble(e) !== "unreachable") ? "not working" : STATE_WORD.unreachable;
+
 // The ring: an arc per integration in the configured order, a hairline
 // inside it and a slow ring of ticks outside (stilled with the rest of the
 // page's motion), and a glow in the verdict's color behind it all.
 function StatusCore({
   entries,
   online,
+  down,
   tone,
 }: {
   entries: { label: string; state: ServiceState; alert: boolean; warn: boolean }[];
+  down: string;
   online: number;
   tone: Tone;
 }) {
@@ -78,7 +86,7 @@ function StatusCore({
                   [entries.filter((e) => e.state === "live" && e.alert).length, "need fixing"],
                   [entries.filter((e) => e.state === "live" && e.warn && !e.alert).length, "worth a look"],
                   [entries.filter((e) => e.state === "stale").length, "stale"],
-                  [entries.filter((e) => e.state === "unreachable").length, "offline"],
+                  [entries.filter((e) => e.state === "unreachable").length, down],
                 ] as const
               ).map(([count, what]) => count > 0 && `${count} ${what}`),
             ]
@@ -264,9 +272,8 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
   const px = answered(ofType("plex"));
   const tt = answered(ofType("tautulli")).filter((e) => !shadowed.has(e.id));
   const jf = answered(ofType("jellyfin"));
-  const emby = answered(ofType("emby"))
-    .map((e) => liteStreams(e.data!))
-    .filter((n): n is ReturnType<typeof liteStreams> & { streams: number } => n.streams !== null);
+  const embys = answered(ofType("emby")).map((e) => liteStreams(e.data!));
+  const emby = embys.filter((n): n is ReturnType<typeof liteStreams> & { streams: number } => n.streams !== null);
   // Missed only where no other counts its streams: a Tautulli watching a
   // Plex that answers isn't (one with nothing read is taken to, while a
   // Plex answers, as one usually watches it), nor a Plex whose Tautulli
@@ -278,7 +285,7 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       : e.type === "plex"
         ? !(e.data?.server && watched.has(e.data.server))
         : true
-  ).length;
+  ).length + (embys.length - emby.length); // One whose sessions couldn't be read, too.
   if (px.length || tt.length || jf.length || emby.length || quietStreams) {
     const media = [...px, ...tt, ...jf];
     const streams = sum(media.map((e) => e.data!.streamCount)) + sum(emby.map((n) => n.streams));
@@ -299,10 +306,10 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
   // health rules are its blocking being off or failed to start: protection
   // off either way. Pi-hole says the share it blocked, Technitium how many.
   const ag = ofType("adguard");
-  const ph = ofType("pihole").filter((e) => liteNumber(e.data!, "Queries today") !== null);
+  const ph = ofType("pihole").filter((e) => liteNumber(e.data!, "Queries in 24 hours") !== null);
   const technitium = ofType("technitium").filter((e) => liteNumber(e.data!, "Queries in 24 hours") !== null);
   if (ag.length || ph.length || technitium.length) {
-    const piQueries = (d: LiteSnapshot) => liteNumber(d, "Queries today") ?? 0;
+    const piQueries = (d: LiteSnapshot) => liteNumber(d, "Queries in 24 hours") ?? 0;
     const queries =
       sum(ag.map((e) => e.data!.totalQueries)) +
       sum(ph.map((e) => piQueries(e.data!))) +
@@ -311,11 +318,16 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
       sum(ag.map((e) => e.data!.totalQueries * e.data!.blockedRatio)) +
       sum(ph.map((e) => (piQueries(e.data!) * (liteNumber(e.data!, "Blocked") ?? 0)) / 100)) +
       sum(technitium.map((e) => liteNumber(e.data!, "Blocked") ?? 0));
+    const windows = new Set([...ag.flatMap((e) => (e.data!.windowLabel ? [e.data!.windowLabel] : [])), ...(ph.length + technitium.length > 0 ? ["last 24 hours"] : [])]);
+    const [window] = windows;
+    const dnsWindow = windows.size > 1 ? ", over different times" : window ? `\u00a0· ${window}` : "";
     const off = ag.some((e) => !e.data!.protectionEnabled) || ph.some((e) => e.data!.trouble.length > 0);
     out.push({
       label: "DNS queries",
       value: formatCount(queries),
-      sub: off ? "Protection off" : `${queries > 0 ? Math.round((blocked / queries) * 100) : 0}% blocked`,
+      // Each counts its last 24 hours, but an AdGuard Home set to keep
+      // longer: then the total says so (#1136).
+      sub: off ? "Protection off" : `${queries > 0 ? Math.round((blocked / queries) * 100) : 0}% blocked${dnsWindow}`,
       tone: off ? "down" : undefined,
       ...opens([...ag, ...ph, ...technitium]),
     });
@@ -471,6 +483,13 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
   return out;
 }
 
+// How many totals to a row, so the last isn't alone on one: Downloads had a
+// row to itself, three spaces empty beside it (#1136).
+export function vitalColumns(n: number): string {
+  if (n % 3 === 1) return n % 2 === 0 ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3 lg:grid-cols-4";
+  return n % 4 === 1 ? "sm:grid-cols-3" : "sm:grid-cols-3 xl:grid-cols-4";
+}
+
 // `newTab`: a lighter service's, whose address leads to the service itself,
 // as its total's and its card's Open do (#1103).
 type Problem = { tone: "down" | "warn"; message: string; source: string; href: string; newTab?: true };
@@ -535,10 +554,12 @@ export function deckTrouble(
   now: number | null = null
 ): {
   counts: Record<TroubleKind, number>;
-  // Whose the alerts are, by kind of integration, in the deck's order, and
-  // what they're called: "2 TrueNAS alerts", "1 Unraid alert", "2 Unraid
-  // warnings" (TrueNAS calls its every level an alert; Unraid doesn't).
-  alerts: { type: MonitorEntry["type"]; word: AlertWord; count: number }[];
+  // Whose the alerts are, in the deck's order, and what they're called: "2
+  // TrueNAS alerts", "1 Unraid alert", "2 Unraid warnings" (TrueNAS calls
+  // its every level an alert; Unraid doesn't). By the kind of integration
+  // where there's one of it, else by each one's name (#1138: "4 Unraid
+  // alerts" for a Tower with three and a Backup with one).
+  alerts: { of: string; word: AlertWord; count: number }[];
   // The integrations whose own trouble turned their tile red, in order.
   fixing: string[];
   attention: boolean;
@@ -552,25 +573,29 @@ export function deckTrouble(
     const isRed = all.some((t) => t.tone === "down");
     return all.filter((t) => !isRed || t.tone === "down").map((t) => ({ ...t, entry: e }));
   });
-  const rank = (k: TroubleKind) => TROUBLE_ORDER.indexOf(k);
+  // A failing drive or a critical alert goes with a NAS's own alerts, ahead
+  // of what can't be reached: they were in "and 14 more" (#1136).
+  const rank = (t: Trouble) => TROUBLE_ORDER.indexOf(t.pressing ? "alert" : t.kind);
   // Red first, as only the first few show: then by kind, each kind in the
   // integrations' order.
   const red = (t: { tone: string }) => (t.tone === "down" ? 0 : 1);
   const sorted = found
     .map((t, i) => ({ t, i }))
-    .sort((a, b) => red(a.t) - red(b.t) || rank(a.t.kind) - rank(b.t.kind) || a.i - b.i)
+    .sort((a, b) => red(a.t) - red(b.t) || rank(a.t) - rank(b.t) || a.i - b.i)
     .map(({ t }) => t);
   // A line that stands for several counts as them (Unraid's unread past
   // the latest it read).
   const weight = (list: { count?: number }[]) => list.reduce((n, t) => n + (t.count ?? 1), 0);
   const counts = Object.fromEntries(TROUBLE_ORDER.map((k) => [k, weight(found.filter((t) => t.kind === k))])) as Record<TroubleKind, number>;
-  const alerting = found.filter((t) => t.kind === "alert");
+  const single = (type: MonitorEntry["type"]) => snapshot.filter((e) => e.type === type && e.configured).length < 2;
+  const alerting = found.flatMap((t) =>
+    t.kind === "alert" ? [{ ...t, of: single(t.entry.type) ? SERVICE_LABELS[t.entry.type] : t.entry.label, called: alertWord(t) }] : []
+  );
   return {
     counts,
-    alerts: [...new Set(alerting.map((t) => `${t.entry.type}|${alertWord(t)}`))].map((key) => {
-      const [type, word] = key.split("|") as [MonitorEntry["type"], AlertWord];
-      return { type, word, count: weight(alerting.filter((t) => t.entry.type === type && alertWord(t) === word)) };
-    }),
+    alerts: alerting
+      .filter((t, i) => alerting.findIndex((x) => x.of === t.of && x.called === t.called) === i)
+      .map(({ of, called }) => ({ of, word: called, count: weight(alerting.filter((t) => t.of === of && t.called === called)) })),
     fixing: [...new Set(found.filter((t) => t.kind === "tile").map((t) => t.entry.label))],
     attention: found.some((t) => t.tone === "down"),
     degraded: stale > 0 || found.some((t) => t.tone === "warn"),
@@ -610,6 +635,7 @@ export default function CommandDeck({
   const live = n("live");
   const stale = n("stale");
   const offline = n("unreachable");
+  const down = downWord(snapshot.filter((e) => serviceState(e) === "unreachable").map((e) => e.error));
   const disabled = n("disabled");
   const connected = live + stale + offline;
 
@@ -626,12 +652,12 @@ export default function CommandDeck({
   const listed = listedProblems(problems);
   const summary = attention
     ? [
-        offline ? `${offline} offline` : null,
+        offline ? `${offline} ${down}` : null,
         counts.guard ? "VPN guard" : null,
         // A NAS's own alerts, the only ones counted here, said as whose
         // they are: "2 alerts" didn't say (#936). Unraid calls its own
         // notifications (#1133).
-        ...alerts.map(({ type, word, count }) => `${count} ${SERVICE_LABELS[type]} ${word}${count === 1 ? "" : "s"}`),
+        ...alerts.map(({ of, word, count }) => `${count} ${of} ${word}${count === 1 ? "" : "s"}`),
         // A red tile for another reason (#743), said whose (#1072).
         needFixing(fixing),
       ]
@@ -661,7 +687,7 @@ export default function CommandDeck({
       <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-5 gap-y-5 p-5 sm:grid-cols-1 sm:items-stretch sm:gap-x-10 sm:gap-y-6 sm:p-6 lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-center lg:p-8">
         {/* A stale one's refresh is failing: it isn't answering (#1136:
             "49 of 49 services answering" beside "7 stale"). */}
-        <StatusCore entries={entries} online={live} tone={tone} />
+        <StatusCore entries={entries} online={live} down={down} tone={tone} />
 
         <div className="contents sm:flex sm:min-w-0 sm:flex-col sm:gap-6">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -679,7 +705,7 @@ export default function CommandDeck({
                     <li key={state} className="inline-flex items-center gap-1.5">
                       <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${STATE_DOT[state]}`} />
                       <span className="even-figures">
-                        {count} {STATE_WORD[state]}
+                        {count} {state === "unreachable" ? down : STATE_WORD[state]}
                       </span>
                     </li>
                   )
@@ -700,10 +726,10 @@ export default function CommandDeck({
           </div>
 
           {vitals.length > 0 && (
-            <ul className="col-span-2 grid grid-cols-2 gap-2.5 sm:col-span-1 sm:grid-cols-3 xl:grid-cols-4">
+            <ul className={`col-span-2 grid grid-cols-2 gap-2.5 sm:col-span-1 ${vitalColumns(vitals.length)}`}>
               {vitals.map((v) => {
                 const look =
-                  "block h-full w-full rounded-[var(--control-radius)] border-l-2 border-[color-mix(in_srgb,var(--accent-from)_55%,transparent)] bg-fg/[0.04] px-3.5 py-2.5 text-left transition-colors hover:bg-fg/[0.08]";
+                  "flex h-full w-full flex-col rounded-[var(--control-radius)] border-l-2 border-[color-mix(in_srgb,var(--accent-from)_55%,transparent)] bg-fg/[0.04] px-3.5 py-2.5 text-left transition-colors hover:bg-fg/[0.08]";
                 const body = (
                   <>
                     <span className="block truncate text-[10px] font-semibold tracking-[0.14em] text-ink-50 section-label">
@@ -713,12 +739,13 @@ export default function CommandDeck({
                     <span className="mt-0.5 block text-lg font-semibold tracking-tight tabular-nums text-ink-90 max-sm:line-clamp-2 sm:truncate">
                       {v.value}
                     </span>
-                    {/* Two lines at any width: Library's "grabbed or
+                    {/* Up to three lines at any width: Library's "grabbed or
                         imported this week" was cut short on a desktop's
-                        four across (#878, #936), and balanced, so
-                        "week" doesn't sit alone on the second (#1100). */}
+                        four across (#878, #936), and "2 not answering"
+                        after it on a phone (#1138). Balanced, so "week"
+                        doesn't sit alone on the second (#1100). */}
                     {v.sub && (
-                      <span className={`line-clamp-2 text-xs text-balance ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}>
+                      <span className={`line-clamp-3 text-xs text-balance ${v.tone ? TONE_TEXT[v.tone] : "text-ink-50"}`}>
                         {v.sub}
                       </span>
                     )}

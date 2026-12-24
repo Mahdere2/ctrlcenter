@@ -12,6 +12,7 @@ export const TIMED_OUT = "Timed out";
 export const CONNECTION_CLOSED = "Connection closed";
 export const SESSION_CLOSED = "Session closed";
 export const CONNECTION_LOST = "Connection lost";
+export const NOT_JSON = "Not a JSON response";
 
 const NO_ANSWER = new Set([COULDNT_CONNECT, TIMED_OUT, CONNECTION_CLOSED, SESSION_CLOSED]);
 
@@ -26,7 +27,11 @@ export type ServiceTrouble = "unreachable" | "refused" | "other";
 // Whether it's the service's own answer that was wrong, an error status or
 // a reply it couldn't read, rather than a check that couldn't be made ("No
 // URL set") or a setting it needs (#1138's review).
-export const answeredWrong = (error: string): boolean => /^HTTP \d{3}$/.test(error) || error === "Not a JSON response";
+export const answeredWrong = (error: string): boolean => /^HTTP \d{3}$/.test(error) || error === NOT_JSON;
+
+// Whether something answered that isn't the service at all: another one's
+// address, typed or pasted (#1159).
+export const answeredElsewhere = (error: string): boolean => error.startsWith("Is the URL ");
 
 export function serviceTrouble(error: string): ServiceTrouble {
   if (NO_ANSWER.has(error) || error.startsWith(CONNECTION_LOST) || isFailureReason(error)) return "unreachable";
@@ -34,8 +39,29 @@ export function serviceTrouble(error: string): ServiceTrouble {
   return "other";
 }
 
+// What an error means and what to look at, where the service's own answer
+// says neither: "HTTP 500" and "Not a JSON response" gave the admin nothing
+// to act on (#1136). Anything else is said as it came. For showing alone:
+// what tells one failure from another reads the error itself.
+const STATUS_MEANS: Record<string, string> = {
+  "404": "nothing is at this address, or its version is too old to have it",
+  "429": "it's being asked too often",
+  "500": "an error of its own, which its logs may explain",
+  "502": "a proxy in front of it answered, but it didn't",
+  "503": "it's starting up, busy, or down behind a proxy",
+  "504": "a proxy in front of it answered, but it didn't",
+};
+export function sayError(error: string): string {
+  if (error === TIMED_OUT) return "Took too long to answer";
+  if (error === NOT_JSON) return "Something other than its data came back, such as a sign-in page: check the address";
+  const means = STATUS_MEANS[/^HTTP (\d{3})$/.exec(error)?.[1] ?? ""];
+  return means ? `${error} — ${means}` : error;
+}
+
 // A heading for it: "Sonarr can't be reached", "Sonarr refused the sign-in".
+// One that's slow may be up (#1138), so it isn't said to be out of reach.
 export function troubleTitle(label: string, error: string): string {
+  if (error === TIMED_OUT) return `${label} took too long to answer`;
   const trouble = serviceTrouble(error);
   return trouble === "unreachable"
     ? `${label} can't be reached`
@@ -52,8 +78,9 @@ export function troubleTitle(label: string, error: string): string {
 // "Refused the sign-in — check the API key".
 export function troubleLine(error: string | null): string {
   if (!error || error === COULDNT_CONNECT) return "Can't reach it";
+  if (error === TIMED_OUT) return "It took too long to answer";
   if (error.startsWith("Sign-in refused")) return `Refused the sign-in${error.slice("Sign-in refused".length)}`;
   const trouble = serviceTrouble(error);
   const lead = trouble === "unreachable" ? "Can't reach it" : trouble === "refused" ? "Refused the sign-in" : "Not working";
-  return `${lead}: ${error}`;
+  return `${lead}: ${sayError(error)}`;
 }

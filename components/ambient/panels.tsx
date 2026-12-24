@@ -24,7 +24,8 @@ import { parseMarkdown, type InlineToken, type MarkdownBlock } from "@/lib/markd
 // An item of a panel's list: kept whole, with room under it.
 const item = "mb-[0.6em] break-inside-avoid";
 // What's said under an item, smaller: where it's from, how old, how far off.
-const under = "text-[max(0.76em,0.8rem)] leading-snug text-ink-60";
+const underSize = "text-[max(0.76em,0.8rem)] leading-snug";
+const under = `${underSize} text-ink-60`;
 // A panel whose source hasn't answered yet says so in its place (#892), so
 // nothing moves when it does. On a wall its box is the stage's to give; on
 // a phone, where a panel is as tall as its list, `room` keeps what the
@@ -324,7 +325,7 @@ export function NumbersPanel({ id, label, items }: { id: string; label: string; 
         <li key={i} className="mb-[0.7em] flex break-inside-avoid items-center gap-x-[0.7em] gap-y-[0.2em] wall:flex-col wall:items-start">
           <p className="min-w-0 flex-1 wall:flex-none">
             <span className="line-clamp-2 text-[0.95em] leading-tight font-semibold [overflow-wrap:anywhere] text-ink-90">{n.name}</span>
-            {n.detail && <span className={`line-clamp-[var(--amb-lines,2)] ${under}`}>{n.detail}</span>}
+            {n.detail && <span className={`line-clamp-[var(--amb-lines,2)] ${n.detailTone ? `${underSize} ${TONE[n.detailTone]}` : under}`}>{n.detail}</span>}
           </p>
           <p
             className={`flex max-w-[65%] min-w-0 shrink-0 flex-wrap items-baseline justify-end gap-x-[0.14em] leading-none font-semibold tabular-nums wall:order-first wall:max-w-full wall:justify-start ${sizeOf(n.value)} ${n.tone ? TONE[n.tone] : ""}`}

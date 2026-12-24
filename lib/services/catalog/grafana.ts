@@ -38,7 +38,15 @@ export const grafana = defineLite({
     { label: "Data sources", from: "datasources", path: "$[*]", reduce: "count" },
   ],
   health: [
-    { from: "alerts", path: "$[*]", reduce: "count", where: '.labels.severity == "critical"', test: "> 0", says: "{n} critical {alert is|alerts are} firing" },
+    {
+      from: "alerts",
+      path: "$[*]",
+      reduce: "count",
+      where: '.labels.severity == "critical"',
+      test: "> 0",
+      says: "{n} critical {alert is|alerts are} firing",
+      pressing: true,
+    },
     // Not those that fire by design or only inform (severity none, as a
     // Watchdog is, or info).
     {

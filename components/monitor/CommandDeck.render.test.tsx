@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MonitorEntry } from "@/lib/monitor";
 import CommandDeck from "./CommandDeck";
@@ -45,6 +45,10 @@ describe("the deck's ring", () => {
   it("says what's offline, red or amber, as its legend does", () => {
     render(<CommandDeck snapshot={seven} now={0} />);
     expect(screen.getByRole("img", { name: "0 of 7 services answering, 7 offline" })).toBeTruthy();
+    cleanup();
+    // One that answered, with an error, isn't offline (#1136).
+    render(<CommandDeck snapshot={[offline(1), { ...offline(2), error: "HTTP 500" } as MonitorEntry]} now={0} />);
+    expect(screen.getByRole("img", { name: "0 of 2 services answering, 2 not working" })).toBeTruthy();
   });
 
   // #1136: "49 of 49 services answering" beside "7 stale".
@@ -60,11 +64,11 @@ describe("the deck's ring", () => {
 // #878, #936: Library's "grabbed or imported this week" was cut short at a
 // desktop's width, four totals across.
 describe("the deck's totals", () => {
-  it("let a total's second line run to two lines at any width", () => {
+  it("let a total's second line run to three lines at any width", () => {
     const sonarr = { ...offline(1), id: "sonarr", label: "Sonarr", error: null, data: { upcoming: [], recent: [], health: [] } } as unknown as MonitorEntry;
     render(<CommandDeck snapshot={[sonarr]} now={0} />);
     const sub = screen.getByText("grabbed or imported this week");
-    expect(sub.className).toContain("line-clamp-2");
+    expect(sub.className).toContain("line-clamp-3");
     expect(sub.className).not.toMatch(/\btruncate\b/);
   });
 });
@@ -179,7 +183,7 @@ describe("a total of several", () => {
       error: null,
       data: {
         fields: [
-          { label: "Queries today", value: "500", number: 500 },
+          { label: "Queries in 24 hours", value: "500", number: 500 },
           { label: "Blocked", value: "12", number: 12 },
         ],
         share: null,
@@ -234,7 +238,7 @@ describe("a total of several", () => {
       label: "Pi-hole",
       error: null,
       data: {
-        fields: [{ label: "Queries today", value: "500", number: 500 }],
+        fields: [{ label: "Queries in 24 hours", value: "500", number: 500 }],
         share: null,
         trouble: [{ rule: 0, text: "Blocking is off" }],
       },

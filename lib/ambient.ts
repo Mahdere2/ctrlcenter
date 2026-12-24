@@ -246,7 +246,7 @@ export type AmbientTitle = Pick<MediaCard, "key" | "name" | "year" | "detail" | 
 // A large number with its name: an integration's headline, an API card's
 // value, a figure from the system stats. `unit` follows the value, small;
 // `detail` sits under the name.
-export type AmbientNumber = { name: string; value: string; unit?: string; detail?: string; tone?: "warn" | "critical" };
+export type AmbientNumber = { name: string; value: string; unit?: string; detail?: string; tone?: "warn" | "critical"; detailTone?: "critical" };
 
 // A panel read from a source that may not have answered yet: a feed's, or a
 // card of the Media page's.
@@ -658,13 +658,28 @@ export function ageOf(at: number | null, now: number): string {
 // tile's first that says something its headline doesn't (#883: "20 this
 // week" stood beside "20 grabbed or imported"): what the headline counts
 // where the tile says ("Grabbed or imported"), and never a line that opens
-// with the headline itself.
-export function tileNumber(tile: { label: string; center: string; caption: string; alert?: boolean; calm?: boolean; lines: string[]; arc?: string; counts?: string }): AmbientNumber {
+// with the headline itself. What turned a tile red goes before either, and
+// in red itself where the headline is a good number (#1138: "5 guests
+// running" with "5 problems" in grey, and UniFi's devices down not said).
+export function tileNumber(tile: {
+  label: string;
+  center: string;
+  caption: string;
+  alert?: boolean;
+  calm?: boolean;
+  lines: string[];
+  arc?: string;
+  counts?: string;
+  wrong?: string;
+}): AmbientNumber {
   // The headline in a line, plural or singular ("1 stream active" under
   // "1 streams").
   const heads = [tile.caption, tile.caption.replace(/s$/, "")].map((c) => `${tile.center} ${c}`);
   const opens = (line: string) => heads.some((h) => line === h || line.startsWith(`${h} `));
-  const detail = tile.counts ? tile.counts.charAt(0).toUpperCase() + tile.counts.slice(1) : [...tile.lines, ...(tile.arc ? [tile.arc] : [])].find((line) => !tile.caption || !opens(line));
+  const good = tile.alert && tile.calm;
+  // Red on the board with nothing in it a visitor is told: said as that.
+  const wrong = tile.alert ? (tile.wrong ?? (good ? "Something needs fixing" : undefined)) : undefined;
+  const detail = wrong ?? (tile.counts ? tile.counts.charAt(0).toUpperCase() + tile.counts.slice(1) : [...tile.lines, ...(tile.arc ? [tile.arc] : [])].find((line) => !tile.caption || !opens(line)));
   return {
     name: tile.label,
     value: tile.center,
@@ -672,6 +687,7 @@ export function tileNumber(tile: { label: string; center: string; caption: strin
     ...(detail ? { detail } : {}),
     // A calm alert's headline is the good number (#755): not red on the wall.
     ...(tile.alert && !tile.calm ? { tone: "critical" as const } : {}),
+    ...(good ? { detailTone: "critical" as const } : {}),
   };
 }
 

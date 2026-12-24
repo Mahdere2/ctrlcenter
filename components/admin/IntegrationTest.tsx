@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ServiceId } from "@/lib/services/ids";
-import { serviceTrouble } from "@/lib/service-errors";
+import { sayError, serviceTrouble } from "@/lib/service-errors";
 import TestConnectionButton from "./TestConnectionButton";
 
 // `warning`: what works but isn't all there, such as a part the key can't
@@ -69,7 +69,7 @@ export default function IntegrationTest({
             {data.warning && <span className="mt-1 block text-status-warning">{data.warning}.</span>}
           </span>
         ) : (
-          <span className="text-xs text-status-down">✗ {data.error}</span>
+          <span className="text-xs text-status-down">✗ {data.error && sayError(data.error)}</span>
         )
       }
     />

@@ -42,8 +42,9 @@ export const stopsDownloads = (message: string): boolean => STOPS_DOWNLOADS.some
 // `count`: how many it stands for, where one line says several ("2 more
 // unread alerts in Unraid"); one when unset. `word`: what an alert is
 // called where it isn't an alert (Home Assistant's repairs and
-// notifications, #651).
-export type Trouble = { kind: TroubleKind; tone: "down" | "warn"; message: string; count?: number; word?: "repair" | "notification" };
+// notifications, #651). `pressing`: a lighter integration's that can't wait
+// (its rule's `pressing`), a failing drive or a critical alert.
+export type Trouble = { kind: TroubleKind; tone: "down" | "warn"; message: string; count?: number; word?: "repair" | "notification"; pressing?: true };
 
 // An entry of a lighter integration, whose snapshot is the engine's.
 const LITE = new Set<string>(LITE_IDS);
@@ -120,7 +121,10 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
   if (isLite(e)) for (const t of e.data.trouble) if (t.warn) out.push({ kind: "health", tone: "warn", message: t.text });
   // Whatever else turned its tile red, in its own words.
   const tile = tileContent(e, now, "admin");
-  if (tile.alert && tile.trouble) out.push({ kind: "tile", tone: "down", message: tile.trouble });
+  if (tile.alert && tile.trouble) {
+    const pressing = isLite(e) && e.data.trouble.some((t) => t.pressing);
+    out.push({ kind: "tile", tone: "down", message: tile.trouble, ...(pressing ? { pressing } : {}) });
+  }
   return out;
 }
 

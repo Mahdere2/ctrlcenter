@@ -175,6 +175,7 @@ describe("Home Assistant's card", () => {
       caption: "entities",
       alert: true,
       calm: true,
+      wrong: "1 integration didn't set up",
       lines: ["1 integration didn't set up", "1 repair needed", "14 automations"],
     });
     // A warning repair and a notification aren't counted for a visitor.
@@ -201,13 +202,13 @@ describe("Home Assistant on the deck", () => {
     // Red, it lists what's red; amber, what's worth a look.
     const t = deckTrouble([ha(d)], NOW);
     expect(t.attention).toBe(true);
-    expect(t.alerts).toEqual([{ type: "homeassistant", word: "repair", count: 1 }]);
+    expect(t.alerts).toEqual([{ of: "Home Assistant", word: "repair", count: 1 }]);
     const amber = deckTrouble([ha({ ...d, repairs: d.repairs.slice(1), repairCounts: { red: 0, amber: 1 } })], NOW);
     expect(amber.attention).toBe(false);
     expect(amber.degraded).toBe(true);
     expect(amber.alerts).toEqual([
-      { type: "homeassistant", word: "repair", count: 1 },
-      { type: "homeassistant", word: "notification", count: 3 },
+      { of: "Home Assistant", word: "repair", count: 1 },
+      { of: "Home Assistant", word: "notification", count: 3 },
     ]);
   });
 

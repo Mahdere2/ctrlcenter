@@ -105,7 +105,7 @@ describe("MonitorDetail", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
-    expect(screen.getByRole("status").textContent).toMatch(/^Couldn’t refresh.*Couldn't connect$/);
+    expect(screen.getByRole("status").textContent).toMatch(/^Couldn’t refresh.*Couldn't connect\.$/);
     expect(screen.getByRole("region", { name: "Coming up" })).toBeDefined();
     expect(screen.queryByText("Can’t reach Sonarr 4K")).toBeNull();
   });

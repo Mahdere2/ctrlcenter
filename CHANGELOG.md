@@ -121,6 +121,10 @@ here.
 - **The theme builder says what it did**: what an import left out, that a code or file is damaged, that a name can't be blank. It asks before replacing a look of your own in either mode, *Escape* closes the editor, and the keyboard keeps its place (#1197).
 - **Cards on a board keep the order you gave them** (#1187): one a few pixels taller made the two under it swap sides, and the Tab key went to the right-hand one first. Cards that are nearly level now line up.
 - **An integration tile says what its parts are** (#1173, #1187): what a ring's arc counts, which day each bar is, and "out of reach" when CtrlCenter can't connect. A long name is shown whole, and Sonarr's and Radarr's tiles no longer give one number twice.
+- **An integration that fails says what to look at** (#1136, #1138): "HTTP 404", "HTTP 502" and "Not a JSON response" come with what they mean, one that's slow is said to be slow rather than out of reach, and an error is never counted as "0 streams".
+- **A lighter integration's card keeps its figures beside a problem** (#1159): Prometheus's targets and Healthchecks' paused checks were pushed off by it, and "1 server is down" had "Servers down 1" under it.
+- **The Integrations page puts what can't wait first** (#1136, #1138): a failing drive or a critical alert comes before a service out of reach, alerts name their server when there are two, and DNS queries say they're the last 24 hours, Pi-hole's included.
+- **A wall screen shows an integration's problem in red** (#1138): "5 problems" stood in gray under "5 guests running", and UniFi's devices down weren't said.
 
 ## [3.8.0] - 2026-12-20
 

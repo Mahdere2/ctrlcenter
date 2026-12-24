@@ -8,7 +8,7 @@ import { INTEGRATIONS_PATH } from "@/lib/admin-nav";
 import { useMonitorIntegration } from "../actions";
 import { Glyph } from "./glyphs";
 import { STATE_DOT, type ServiceState } from "../state";
-import { serviceTrouble } from "@/lib/service-errors";
+import { sayError, serviceTrouble, TIMED_OUT, troubleTitle } from "@/lib/service-errors";
 import { SERVICE_META, credentialWord, type ServiceId } from "@/lib/services/ids";
 
 // Can't be reached, and nothing to show from before. A service that answered
@@ -35,13 +35,15 @@ export function OfflineState({
       </span>
       <div className="flex flex-col gap-1.5">
         <h2 className="text-lg font-semibold text-ink-90">
-          {trouble === "unreachable"
+          {error === TIMED_OUT
+            ? troubleTitle(label, error)
+            : trouble === "unreachable"
             ? `Can’t reach ${label}`
             : trouble === "refused"
               ? `${label} refused the sign-in`
               : `${label} isn’t working`}
         </h2>
-        {error && <p className="font-mono text-xs text-ink-55">{error}</p>}
+        {error && error !== TIMED_OUT && <p className={sayError(error) === error ? "font-mono text-xs text-ink-55" : "text-sm text-ink-70"}>{sayError(error)}</p>}
       </div>
       <p className="max-w-md text-sm text-ink-55">
         {trouble === "refused" && service && SERVICE_META[service].asksOnce
@@ -49,6 +51,9 @@ export function OfflineState({
             `${label} answered, and turned down the ${word}: change it in its settings, and CtrlCenter tries the new one.`
           : trouble === "refused"
           ? `This page tries again every 30 seconds. ${label} answered, and turned down the ${word}: check it in its settings.`
+          : error === TIMED_OUT
+          ? // It may well be running, only slow (#1138).
+            `This page tries again every 30 seconds. CtrlCenter waits a few seconds for an answer: ${label} may be busy, or not running, or its address in its settings may be wrong.`
           : `This page tries again every 30 seconds. Check that ${label} is running, and that the address and credentials in its settings are right.`}
       </p>
       <Link href={settingsHref} className={buttonClasses("ghost", "sm")}>
@@ -70,7 +75,7 @@ export function StaleNotice({ error, since }: { error: string | null; since: str
       </span>
       <span>
         Couldn’t refresh{since ? `; showing what came back ${since}` : ""}.
-        {error && <span className="text-ink-55"> {error}</span>}
+        {error && <span className="text-ink-55"> {sayError(error)}{/[.!?]$/.test(error) ? "" : "."}</span>}
       </span>
     </p>
   );

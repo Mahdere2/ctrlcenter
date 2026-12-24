@@ -13,10 +13,11 @@ import { z } from "zod";
 import { parseSelector } from "../prometheus";
 
 // A path into a JSON reply, a small JSONPath subset (lib/services/lite-path.ts):
-// `$.queries.total`, `$.items[0].name`, `$[-1]` (the last), and `*` for every
-// item of a list or every value of an object (`$.items[*].status`,
-// `$.summary.*.temp`). A path with `*` reads several values, which a field
-// or a health rule counts, adds up, or takes the largest of.
+// `$.queries.total`, `$.items[0].name`, `$[-1]` (the last), `[*]` for every
+// item of a list (`$.items[*].status`) and `.*` for every value of an object
+// (`$.summary.*.temp`). A path with a `*` reads several values, which a field
+// or a health rule counts, adds up, or takes the largest of. Where `[*]`
+// finds something that isn't a list, it reads nothing, not a count of 0.
 const jsonPath = z.string().regex(/^\$/, "a path starts with $");
 
 // What a value means, for formatting it on the tile.
@@ -141,12 +142,15 @@ const field = z.object({
 // picks by it ("{n} {drive is|drives are} failing"). `warn` makes it amber,
 // worth a look, rather than red, needing fixing: what's often chosen or
 // passes by itself (downloads paused, a provider resting), as an *arr's
-// warnings are (#1131's try-out). Its alert goes out the same.
+// warnings are (#1131's try-out). Its alert goes out the same. `pressing`
+// puts a red one first on the deck's list, with a NAS's own alerts: a drive
+// failing, an alert the service calls critical (#1136).
 const health = z.object({
   ...measure,
   test,
   says: z.string().min(1).max(80),
   warn: z.boolean().default(false),
+  pressing: z.boolean().default(false),
 });
 
 // Where the credentials go. `key` and `user`/`password` name the

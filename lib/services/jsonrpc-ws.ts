@@ -11,7 +11,7 @@
 // ServiceErrors worded for the admin, with no URL in them.
 
 import { SERVICE_MAX_BYTES, SERVICE_TIMEOUT_MS, ServiceError } from "./http";
-import { CONNECTION_CLOSED, CONNECTION_LOST, SESSION_CLOSED, TIMED_OUT } from "../service-errors";
+import { CONNECTION_CLOSED, CONNECTION_LOST, NOT_JSON, SESSION_CLOSED, TIMED_OUT } from "../service-errors";
 
 // JSON-RPC's own error codes, and the one a server uses for a method it
 // doesn't have.
@@ -174,7 +174,7 @@ export function openRpc(
       try {
         reply = JSON.parse(data) as Reply;
       } catch {
-        return end(new ServiceError("Not a JSON response"));
+        return end(new ServiceError(NOT_JSON));
       }
       // A notification (no id) is an event this client didn't subscribe to.
       if (typeof reply.id !== "number") return;
