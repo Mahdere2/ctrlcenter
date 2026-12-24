@@ -390,7 +390,9 @@ export function Backup() {
           <em>Read</em> shows what each holds, with what isn&apos;t here yet
           picked. <em>Add</em> brings in what&apos;s picked. Nothing you have
           is replaced, and something with the name or address of what you
-          have is shown as <em>already here</em>, unpicked. What can&apos;t
+          have is shown as <em>already here</em>, unpicked. An app that
+          shares only its name with one of yours, at another address, says{" "}
+          <em>same name here</em>: tick it to have both. What can&apos;t
           come in is listed with the reason, and icons are matched to the
           built-in set by name.
         </P>
@@ -405,7 +407,10 @@ export function Backup() {
             preview offers{" "}
             <strong>Lay out the home page as Homepage had it</strong>: an
             Applications card for each group, in the file&apos;s order, in
-            place of the one that shows every group. Their widgets for AdGuard Home,
+            place of the one that shows every group. Without it, the note
+            after <em>Add</em> names the groups no card there shows. Two
+            widgets that read one address come in as one integration, which
+            says so. Their widgets for AdGuard Home,
             UniFi, TrueNAS, Unraid, Proxmox VE, Home Assistant, Portainer, Plex, Jellyfin, Tautulli, Overseerr or
             Jellyseerr, Sonarr, Radarr, qBittorrent, Gluetun and the lighter
             integrations (Pi-hole, Uptime Kuma, Glances and the rest) become

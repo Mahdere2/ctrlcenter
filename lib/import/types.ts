@@ -28,10 +28,11 @@ export type ImportCheck = {
 
 // Every item has `ref`, its place in this preview, by which the admin's
 // picks come back, and `exists` when something like it is there already
-// (it starts unpicked). `held`: it starts unpicked too, as it won't work as
-// it comes, which its note says (#914). `note` says what changed on the way
-// in.
-type Item = { ref: string; exists?: boolean; held?: boolean; note?: string };
+// (it starts unpicked). `elsewhere`: only its name is there, at another
+// address, so it may be another thing and doesn't count as here already
+// (#1138). `held`: it starts unpicked too, as it won't work as it comes,
+// which its note says (#914). `note` says what changed on the way in.
+type Item = { ref: string; exists?: boolean; elsewhere?: boolean; held?: boolean; note?: string };
 
 export type ImportedApp = Item & {
   // Shown to everyone where it came from (Flame's public items, #756): the

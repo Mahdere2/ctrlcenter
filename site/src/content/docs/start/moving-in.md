@@ -23,6 +23,7 @@ CtrlCenter reads other dashboards' own files. Nothing you already have is replac
 ## After importing
 
 - **Check who sees them.** Imported apps are only for people who sign in. To show them to everyone, press **Select** in **Admin → Apps**, tick them, and use **Who sees them**.
+- **Groups the home page doesn't show.** If your home page has a card per group and none for every group, the apps in a new group aren't on it yet. The note after **Add** names those groups: give them an Applications card in **Admin → Boards & widgets**.
 - **Flame's public items.** Flame showed most things to everyone; here they come in for members, like every import, unless you tick **Show them to everyone** in the preview.
 - **Homepage's variables.** A key written `{{HOMEPAGE_VAR_NAME}}` comes in as `${HOMEPAGE_VAR_NAME}`. Give CtrlCenter's container the same variable, in the `environment:` list of its Compose file (in `.env` alone, it isn't passed on).
 - **Uptime Kuma's checks** come in without a tile on the dashboard. Turn on **On boards** for any you want there.

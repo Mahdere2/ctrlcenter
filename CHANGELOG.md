@@ -138,6 +138,7 @@ here.
 - **An alert channel says plainly why nothing got through** (#1144): "Name not found (smtp.example.com:587)", for email too, where it read "getaddrinfo ENOTFOUND". The list shows the whole reason on a phone, and an open channel's line no longer stops mid-word there.
 - **A note such as "Gotify cam added" no longer covers the page** (#1144): on a larger screen it shows over the site bar, in the middle, where it sat on a field or a card's buttons at the top right.
 - **A lighter integration's alert says what it watches for** (#1159): "It watches for any of these: its last config reload failed; some upstreams are down." The words alone read as if it were so now. With none switched on, *Alerts* says "None on" (#1144).
+- **An import leaves less unsaid** (#1136, #1138): an app sharing only its name with one of yours no longer counts as here already, a second widget at one address says the first covers it, and afterwards you're told which groups the home page doesn't show.
 
 ## [3.8.0] - 2026-12-20
 

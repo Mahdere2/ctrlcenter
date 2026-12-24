@@ -41,7 +41,18 @@ export type ImportMerge = {
 // `cards`: the Applications cards put on the home board (#778).
 // `layoutNote`: why the home page was left as it was, when asked to change.
 // `iconNote`: why some icons that came with the files didn't (#756).
-export type ImportCounts = { apps: number; bookmarks: number; integrations: number; channels: number; cards: number; layoutNote?: string; iconNote?: string };
+// `offHome`: the apps for the boards that no card on the home page shows, and
+// the groups they're in, "" for none (#1136).
+export type ImportCounts = {
+  apps: number;
+  bookmarks: number;
+  integrations: number;
+  channels: number;
+  cards: number;
+  layoutNote?: string;
+  iconNote?: string;
+  offHome?: { apps: number; groups: string[] };
+};
 
 // A new integration's id: its type's while that's free, else the type and a
 // short suffix, as the Integrations page names one.
@@ -98,9 +109,12 @@ export async function mergeImport(picks: ImportMerge): Promise<ImportCounts> {
       : picks.card
         ? cardForGroup(config, picks.card)
         : { cards: 0 };
+    const unseen = picks.apps.filter((a) => a.onBoards !== false && !homeShowsGroup(config, a.groupName));
+    const groups = [...new Set(unseen.map((a) => config.groups.find((g) => key(g.name) === key(a.groupName))?.name ?? ""))];
     return {
       cards: laid.cards,
       ...(laid.note ? { layoutNote: laid.note } : {}),
+      ...(unseen.length > 0 ? { offHome: { apps: unseen.length, groups } } : {}),
       apps: picks.apps.length,
       bookmarks: picks.bookmarks.length,
       integrations: picks.integrations.length,
@@ -202,7 +216,8 @@ function layOutByGroup(config: Config, groupNames: string[]): LayoutResult {
 }
 
 // Whether the home board shows a group's apps (#756): an Applications card
-// showing every group, or one for that group, not hidden.
+// showing every group, or one for that group, not hidden. With no name, its
+// apps in no group, which only the first kind shows.
 export function homeShowsGroup(config: Config, groupName: string): boolean {
   const board = config.boards[0];
   if (!board) return true;

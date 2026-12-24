@@ -250,6 +250,50 @@ describe("POST /api/config/import", () => {
     expect((await readConfigInternal()).boards[0].layout.sections).toEqual(before);
   });
 
+  // #1136: 7 of a Homepage's 10 apps came into groups with no card on the
+  // home page, and nothing said so.
+  it("says which apps no card on the home page shows, and their groups", async () => {
+    const { readConfigInternal } = await import("@/lib/config");
+    const { mutate } = await import("@/lib/config/store");
+    const app = (name: string, group: string, more = {}) => ({
+      name,
+      url: `https://${name.toLowerCase()}.lan`,
+      icon: "",
+      group,
+      check: { monitor: false, checkType: "http" },
+      ...more,
+    });
+    const kept = (await readConfigInternal()).boards[0].layout.sections;
+    // One card, for one group.
+    await mutate((c) => {
+      c.groups.push({ id: "shown", name: "Shown" });
+      c.widgets.push({ id: "shown-card", type: "apps", title: "Shown", filter: { group: "shown", tag: "", private: "any" } } as (typeof c.widgets)[number]);
+      c.boards[0].layout.sections = [{ widget: "shown-card" }];
+    });
+    const apps = [
+      app("Seen", "Shown"),
+      app("Unseen1", "Away"),
+      app("Unseen2", "away"),
+      app("Loose", ""),
+      // On no board at all, so no card is missing for it.
+      app("Checked", "Elsewhere", { onBoards: false }),
+    ];
+    expect((await (await add({ apps }, admin)).json()).offHome).toEqual({ apps: 3, groups: ["Away", ""] });
+    // A card for every group shows them all.
+    await mutate((c) => {
+      c.widgets.push({ id: "all-card", type: "apps", title: "", filter: { group: "", tag: "", private: "any" } } as (typeof c.widgets)[number]);
+      c.boards[0].layout.sections.push({ widget: "all-card" });
+    });
+    expect(await (await add({ apps: [app("Later", "Away")] }, admin)).json()).not.toHaveProperty("offHome");
+    await mutate((c) => {
+      c.boards[0].layout.sections = kept;
+      c.widgets = c.widgets.filter((w) => w.id !== "shown-card" && w.id !== "all-card");
+      const names = new Set(["Seen", "Unseen1", "Unseen2", "Loose", "Checked", "Later"]);
+      c.apps = c.apps.filter((a) => !names.has(a.name));
+      c.groups = c.groups.filter((g) => !["Shown", "Away", "Elsewhere"].includes(g.name));
+    });
+  });
+
   it("adds the file's groups at the end with no all-groups card, and refuses to guess between two", async () => {
     const { readConfigInternal } = await import("@/lib/config");
     const { mutate } = await import("@/lib/config/store");
