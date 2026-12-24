@@ -28,6 +28,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { launchBrowser, checkPage, axeScript } from "./page-check.mjs";
 import { startFakeServices, fakeIntegrations, fakeSources } from "./fake-services.mjs";
 import { startWeatherStub, stubThirdParty } from "./third-party-stubs.mjs";
@@ -5214,8 +5215,10 @@ async function backupPhase() {
       const back = await admin.request.get(`${base}/api/icons/${name}`);
       if (!back.ok() || !bytes.equals(await back.body())) failures.push(`a backup of ${(file.length / 1e6).toFixed(0)} MB: ${name} didn't come back whole`);
     }
-    const rest = (backup) => JSON.stringify({ ...backup, uploads: null });
-    if (rest(await (await admin.request.get(`${base}/api/config`)).json()) !== rest(config)) failures.push("restoring this home's own backup changed it");
+    // Whatever order its parts are in: one added since the home was made
+    // (alert settings, by the status phase) comes last before, and not after.
+    const rest = (backup) => ({ ...backup, uploads: null });
+    if (!isDeepStrictEqual(rest(await (await admin.request.get(`${base}/api/config`)).json()), rest(config))) failures.push("restoring this home's own backup changed it");
     console.log(`ok    a backup of ${(file.length / 1e6).toFixed(0)} MB restored through the Backup page, and refused to anyone else`);
   } catch (e) {
     failures.push(`backup: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
