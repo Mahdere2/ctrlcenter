@@ -153,6 +153,7 @@ describe("an integration's draft", () => {
     expect(s.connection).toBe("nas.lan");
     expect(s.alerts).toMatch(/^1 of \d on$/);
     expect(s.dashboard).toBe("On Home");
+    expect(integrationSummaries({ ...nas, alertOn: [] }, []).alerts).toBe("None on");
     expect(integrationSummaries({ ...nas, enabled: false }, []).connection).toBe("Turned off");
     const qb = integrationSchema.parse({ id: "qb", type: "qbittorrent", url: "http://q", allowActions: true });
     // Actions are on as the integration stores them (#1089).

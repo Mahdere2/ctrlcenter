@@ -5,7 +5,7 @@ import { LITE_CATALOG, LITE_IDS } from ".";
 import { liteDefinitionSchema, sayRule } from "./schema";
 import { parseLitePath, parseTest } from "../lite-path";
 import { parseSelector } from "../prometheus";
-import { SERVICE_IDS, SERVICE_META, serviceOfImage, FULL_SERVICE_IDS } from "../ids";
+import { SERVICE_IDS, SERVICE_META, serviceOfImage, FULL_SERVICE_IDS, type LiteServiceId } from "../ids";
 import { MAX_INTEGRATIONS } from "../../schema/integrations";
 import { MAX_IMPORT_INTEGRATIONS } from "../../import/types";
 
@@ -46,6 +46,14 @@ describe("the catalogue of lite integrations", () => {
       expect(SERVICE_META[id].alertConditions?.map((c) => c.id) ?? []).toEqual(LITE_CATALOG[id].health.length > 0 ? ["health"] : []);
     }
     expect(SERVICE_META.sonarr.lite).toBeUndefined();
+  });
+
+  // #1159: "Its last config reload failed; some upstreams are down." read as
+  // what was so now, under a switch.
+  it("says what the switch watches for, not that it's so", () => {
+    const hint = (id: LiteServiceId) => SERVICE_META[id].alertConditions?.[0].hint;
+    expect(hint("caddy")).toBe("It watches for any of these: its last config reload failed; some upstreams are down. Cleared when it's well again.");
+    expect(hint("komga")).toBe("It watches for this: some libraries are out of reach. Cleared when it's well again.");
   });
 
   it("refuses a definition that reads from a request it doesn't make, or sends a key it doesn't take", () => {

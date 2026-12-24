@@ -142,7 +142,7 @@ describe("Integrations: the cards (#586)", () => {
     expect(editor.parentElement!.className).toContain("col-span-full");
     expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual([
       "Connectionnas.lan",
-      "AlertsNone",
+      "AlertsNone on",
       "Page and tileOn no board",
     ]);
     expect(window.location.search).toBe("?edit=nas");

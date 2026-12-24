@@ -686,11 +686,14 @@ function liteMeta(id: LiteServiceId): ServiceMeta {
     liveMs: d.liveMs,
   };
   if (d.health.length > 0) {
+    const watched = d.health.map((h) => lowerFirst(sayRule(h.says, null))).join("; ");
     meta.alertConditions = [
       {
         id: LITE_HEALTH_CONDITION,
         label: `${d.label} reports a problem`,
-        hint: `${d.health.map((h, i) => (i === 0 ? sayRule(h.says, null) : lowerFirst(sayRule(h.says, null)))).join("; ")}. Cleared when it no longer does.`,
+        // What it looks for, said as that: the rules' words alone read as
+        // what was so now, "Some upstreams are down." (#1159).
+        hint: `It watches for ${d.health.length === 1 ? "this" : "any of these"}: ${watched}. Cleared when it's well again.`,
       },
     ];
   }
