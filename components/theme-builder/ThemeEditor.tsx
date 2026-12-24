@@ -98,8 +98,8 @@ export default function ThemeEditor({
   theme?: CustomTheme;
   promote?: Promote;
   onClose: () => void;
-  // A site theme saved as one of yours, by the name it was saved under.
-  onSaved: (name: string) => void;
+  // The look saved as one of yours: that theme.
+  onSaved: (theme: CustomTheme) => void;
 }) {
   // Neither: the look on screen, colors of your own that no theme holds
   // (#760), to be saved as a theme, or the site's look before you change it.
@@ -157,9 +157,9 @@ export default function ThemeEditor({
       }))
     )
       return;
-    const ok = d.saveNamedTheme(n, existing?.id);
-    setSaveFailed(!ok);
-    if (ok) onSaved(n);
+    const saved = d.saveNamedTheme(n, existing?.id);
+    setSaveFailed(!saved);
+    if (saved) onSaved(saved);
   }
 
   function saveOver() {

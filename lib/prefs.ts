@@ -435,6 +435,38 @@ export function loadActiveThemeNames(): LookNames {
   }
 }
 
+// The theme last put on each mode, by its ref (wornTheme's packRef and
+// savedRef), kept beside the colors as `from` (#1197). Several themes can
+// have one look: a site copy of a theme of yours, a duplicate, a theme saved
+// unchanged from a site's. This says which of them it is, and nothing more:
+// a look that's since become something else isn't that theme for it. An
+// older version leaves it out.
+export type PutOn = { dark?: string; light?: string };
+
+export function putOnOf(input: unknown): PutOn {
+  const from = input && typeof input === "object" ? (input as { from?: unknown }).from : null;
+  if (!from || typeof from !== "object") return {};
+  const out: PutOn = {};
+  for (const m of ["dark", "light"] as const) {
+    const v = (from as Record<string, unknown>)[m];
+    if (typeof v === "string" && v) out[m] = v.slice(0, 200);
+  }
+  return out;
+}
+
+export function loadPutOn(): PutOn {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_THEME_KEY);
+    return raw ? putOnOf(JSON.parse(raw)) : {};
+  } catch {
+    return {};
+  }
+}
+
+export const packRef = (key: string) => `pack:${key}`;
+export const savedRef = (id: string) => `saved:${id}`;
+
 // The parts of a mode's look that a palette changes, as they're stored: null
 // where nothing was chosen, so the site's shows (#937).
 export type ColorParts = {
@@ -491,16 +523,18 @@ export function loadUnderPalettes(): UnderPalettes {
   }
 }
 
-export function saveActiveTheme(colors: ModeColors | null, names: LookNames = {}, under: UnderPalettes = {}): void {
+export function saveActiveTheme(colors: ModeColors | null, names: LookNames = {}, under: UnderPalettes = {}, putOn: PutOn = {}): void {
   if (typeof window === "undefined") return;
   try {
     if (colors) {
       const kept = lookNamesOf({ names });
+      const from = putOnOf({ from: putOn });
       const value = {
         dark: colors.dark,
         light: colors.light,
         ...(Object.keys(kept).length ? { names: kept } : {}),
         ...(under.dark || under.light ? { under } : {}),
+        ...(Object.keys(from).length ? { from } : {}),
       };
       window.localStorage.setItem(ACTIVE_THEME_KEY, JSON.stringify(value));
     } else {

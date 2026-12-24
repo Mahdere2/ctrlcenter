@@ -30,7 +30,7 @@ import {
   type CustomTheme,
   type AccentOverrides,
   type ModePair,
-  saveActiveTheme,
+  savedRef,
 } from "@/lib/prefs";
 import type {
   ColorSet,
@@ -47,7 +47,7 @@ import type { FontId } from "@/lib/fonts";
 import { iconsEqual, type IconStyle } from "@/lib/icon-style";
 import type { Typography } from "@/lib/typography";
 import { overrideFor, resolveAccent, type Accent, type Mode } from "./themeApply";
-import type { UpdateLook } from "./lookState";
+import { storeLook, type UpdateLook } from "./lookState";
 
 // A theme's content, id excluded — field by field, not JSON of the whole
 // object, so the key can't silently start depending on key insertion order
@@ -126,7 +126,7 @@ export function useSavedThemes({
   resolveFont: (dark: boolean) => FontId;
   resolveTune: (dark: boolean) => Tune | null;
   resolveSceneFx: (dark: boolean) => SceneFx | null;
-  applyThemeColors: (colors: ModeColors, mode?: Mode, name?: string) => void;
+  applyThemeColors: (colors: ModeColors, mode?: Mode, from?: { ref: string; name?: string }) => void;
   // The look state's writer and the chrome paint (see useLook): both work
   // from the latest state, so a restore's parts are what they paint.
   update: UpdateLook;
@@ -165,8 +165,7 @@ export function useSavedThemes({
 
   // Capture the current full look — both modes' design/scene/font, colors,
   // tune and scene effects — as a theme object, baking each mode's effective
-  // accent into its colorset so it restores exactly as shown. Saving stores
-  // it; "Copy as code" (#329) encodes it without storing.
+  // accent into its colorset so it restores exactly as shown.
   const captureTheme = useCallback(
     (name: string, id: string): CustomTheme => {
       const look =
@@ -256,12 +255,13 @@ export function useSavedThemes({
         : undefined;
       const entry = captureTheme(name, existing ? existing.id : newThemeId());
       const next = existing ? customThemes.map((t) => (t.id === existing.id ? entry : t)) : [...customThemes, entry];
-      if (!commitThemes(next)) return false;
+      if (!commitThemes(next)) return null;
       if (existing) followName(existing.name, next, entry.name);
-      // The look on screen is the theme now, with nothing under it (#937).
-      const s = update({ under: {} });
-      saveActiveTheme(s.activeLook, s.lookNames);
-      return true;
+      // The look on screen is the theme now, on both modes, with nothing
+      // under it (#937): this one, whatever else has the same look (#1197).
+      const ref = savedRef(entry.id);
+      storeLook(update({ under: {}, lookNames: { dark: entry.name, light: entry.name }, putOn: { dark: ref, light: ref } }));
+      return entry;
     },
     [customThemes, commitThemes, captureTheme, followName, update]
   );
@@ -325,7 +325,7 @@ export function useSavedThemes({
       saveStatusColors(statuses);
       saveWallpaper(wallpapers);
       // With its name, for a device it isn't kept on (#1051).
-      applyThemeColors({ dark: t.dark, light: t.light }, undefined, t.name);
+      applyThemeColors({ dark: t.dark, light: t.light }, undefined, { ref: savedRef(t.id), name: t.name });
       paintChrome();
     },
     [update, applyThemeColors, paintChrome]
@@ -345,9 +345,12 @@ export function useSavedThemes({
       const next = customThemes.filter((t) => t.id !== id);
       saveThemes(next);
       setCustomThemes(next);
-      if (gone) followName(gone.name, next, null);
+      if (!gone) return;
+      followName(gone.name, next, null);
+      const ref = savedRef(id);
+      storeLook(update(({ putOn: { dark, light } }) => ({ putOn: { dark: dark === ref ? undefined : dark, light: light === ref ? undefined : light } })));
     },
-    [customThemes, followName]
+    [customThemes, followName, update]
   );
 
   // Rename one saved theme in place, leaving the rest of its look untouched.
@@ -405,7 +408,6 @@ export function useSavedThemes({
   return {
     customThemes,
     setCustomThemes,
-    captureTheme,
     saveNamedTheme,
     applyTheme,
     applyNamedTheme,

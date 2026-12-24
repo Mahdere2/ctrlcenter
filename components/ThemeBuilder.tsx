@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useId, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { DENSITIES, packDesign, packKey, packScene, type ThemePack, type VisitorTheming } from "@/lib/theme";
 import type { CustomTheme, Promote } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
@@ -25,6 +26,9 @@ import type { Mode } from "./prefs/themeApply";
 // `own` is the look on screen when no theme holds it (#760).
 type Open = { kind: "pack"; key: string } | { kind: "saved"; id: string } | { kind: "own" };
 const tileKey = (o: Open) => (o.kind === "pack" ? `pack:${o.key}` : o.kind === "saved" ? `saved:${o.id}` : "own");
+// What Edit opens for the theme a look is, or is in a palette's colors.
+const openOf = (w: { pack?: ThemePack; theme?: CustomTheme } | null): Open =>
+  w?.pack ? { kind: "pack", key: packKey(w.pack) } : w?.theme ? { kind: "saved", id: w.theme.id } : { kind: "own" };
 
 // Keeps `el` where it is on the screen through a change to the page about to
 // be made (#826): a theme with a density of its own draws what's above its
@@ -84,25 +88,14 @@ export default function ThemeBuilder({
   bothLooks?: boolean;
 }) {
   const packsOnly = policy === "packs";
-  const d = useThemeDraft(promote, packs);
+  const router = useRouter();
+  const d = useThemeDraft(promote, packs, () => router.refresh());
   const { editMode, customThemes } = d;
   const [open, setOpen] = useState<Open | null>(null);
-  // A site theme saved as one of yours: its editor follows it once the list
-  // holds it.
-  const [justSaved, setJustSaved] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const editorId = useId();
   const packsLabel = useId();
   const savedLabel = useId();
-
-  useEffect(() => {
-    if (!justSaved) return;
-    const t = [...customThemes].reverse().find((x) => x.name === justSaved);
-    if (!t) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the stored list
-    setOpen({ kind: "saved", id: t.id });
-    setJustSaved(null);
-  }, [justSaved, customThemes]);
 
   const close = () => {
     setOpen(null);
@@ -128,9 +121,7 @@ export default function ThemeBuilder({
       : o.kind === "saved"
         ? customThemes.find((t) => t.id === o.id)?.name
         : lookName(d, editMode);
-  const wornPacks = d.wornPacks(editMode);
-  const wornPack = wornPacks.at(0);
-  const wornSaved = wornPack ? undefined : customThemes.find((t) => d.savedActive(t, editMode));
+  const wearing = d.worn(editMode);
   // A look of your own that no theme holds: once replaced it can't be
   // recovered (#121). The site's look, chosen by no one here, always can,
   // and so can a theme in a palette's colors, by pressing the two (#937).
@@ -138,32 +129,21 @@ export default function ThemeBuilder({
   // One under a palette is lost with the palette's way back.
   const ownLook = d.hydrated && (bothLooks ? d.ownLook("dark") || d.ownLook("light") : d.ownLook(editMode));
   const openName = open ? nameOf(open) : undefined;
+  const on = openOf(d.hydrated && d.ownLook(editMode) ? null : (wearing ?? recolored));
   const worn: { open: Open; name: string } | null =
-    open && openName
-      ? { open, name: openName }
-      : d.hydrated && d.ownLook(editMode)
-        ? { open: { kind: "own" }, name: lookName(d, editMode) }
-        : wornPack
-          ? { open: { kind: "pack", key: packKey(wornPack) }, name: wornPack.name }
-          : wornSaved
-            ? { open: { kind: "saved", id: wornSaved.id }, name: wornSaved.name }
-            : recolored?.pack
-              ? { open: { kind: "pack", key: packKey(recolored.pack) }, name: recolored.name }
-              : recolored?.theme
-                ? { open: { kind: "saved", id: recolored.theme.id }, name: recolored.name }
-                : d.hydrated
-                  ? { open: { kind: "own" }, name: lookName(d, editMode) }
-                  : null;
+    open && openName ? { open, name: openName } : d.hydrated || on.kind !== "own" ? { open: on, name: nameOf(on) ?? lookName(d, editMode) } : null;
 
+  // The look saved as one of yours: the editor follows it there.
+  const saved = (t: CustomTheme) => setOpen({ kind: "saved", id: t.id });
   const editorFor = (o: Open) => {
     if (packsOnly) return null;
-    if (o.kind === "own") return <ThemeEditor id={editorId} d={d} promote={promote} onClose={close} onSaved={setJustSaved} />;
+    if (o.kind === "own") return <ThemeEditor id={editorId} d={d} promote={promote} onClose={close} onSaved={saved} />;
     if (o.kind === "pack") {
       const pack = packs.find((p) => packKey(p) === o.key);
-      return pack ? <ThemeEditor id={editorId} d={d} pack={pack} promote={promote} onClose={close} onSaved={setJustSaved} /> : null;
+      return pack ? <ThemeEditor id={editorId} d={d} pack={pack} promote={promote} onClose={close} onSaved={saved} /> : null;
     }
     const theme = customThemes.find((t) => t.id === o.id);
-    return theme ? <ThemeEditor id={editorId} d={d} theme={theme} promote={promote} onClose={close} onSaved={setJustSaved} /> : null;
+    return theme ? <ThemeEditor id={editorId} d={d} theme={theme} promote={promote} onClose={close} onSaved={saved} /> : null;
   };
 
   // A tile puts its theme on, and nothing more (#717): pressing a theme
@@ -260,7 +240,7 @@ export default function ThemeBuilder({
                       })
                     }
                     // What's worn is known once the stored look has loaded.
-                    selected={d.hydrated && wornPacks.includes(p)}
+                    selected={d.hydrated && wearing?.pack === p}
                     name={p.name}
                     // Its density too, where it sets one: no preview shows it.
                     title={[p.name, DESIGN_NAMES[packDesign(p, editMode === "dark")], DENSITIES.find((x) => x.id === p.density)?.name].filter(Boolean).join(" · ")}
@@ -334,7 +314,7 @@ function YourThemes({
     customThemes,
     editMode,
     applyNamedTheme,
-    savedActive,
+    worn,
     hasDuplicateNames,
     pasteOpen,
     setPasteOpen,
@@ -355,6 +335,9 @@ function YourThemes({
       <span id={labelId} className="text-[10px] font-semibold tracking-[0.15em] text-ink-50 section-label">
         Your themes
       </span>
+      {/* The switch above is for the site's: one of these brings its own
+          dark and light, and took the other look's theme off unsaid (#1197). */}
+      {customThemes.length > 0 && <p className="text-xs text-ink-55">One of these goes on both looks, dark and light.</p>}
       {customThemes.length === 0 ? (
         <p className="text-[0.8125rem] text-ink-60">
           None yet. Change a theme above and save it as yours, paste a code, or import a file from another browser.
@@ -369,7 +352,7 @@ function YourThemes({
                 <li className="list-none" data-theme-tile={tileKey(o)}>
                   <OptionCard
                     onClick={() => press(o, () => applyNamedTheme(t.id))}
-                    selected={savedActive(t)}
+                    selected={worn(editMode)?.theme?.id === t.id}
                     name={t.name}
                     title={`${t.name} · ${DESIGN_NAMES[t.design]}`}
                   >

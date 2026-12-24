@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrefsProvider, useLookPrefs, type DefaultTheme } from "@/components/PrefsProvider";
@@ -11,6 +11,11 @@ import { TEXT_SIZE_KEY } from "@/lib/prefs";
 import LookSection from "./LookSection";
 import { lookParts } from "./AccountPage";
 import { useLookLine } from "./useLookLine";
+
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh() {} }),
+}));
 
 // My account's Text size (#824): the reader's own, as Motion is. It's
 // used whatever the theme says, in both modes, is no part of a look, and

@@ -51,7 +51,7 @@ describe("a look carrying its theme's name (#1051)", () => {
   it("keeps the name with the colors, where an older version reads the colors alone", () => {
     mount();
     act(() => screen.getByText("harbor").click());
-    expect(stored()).toEqual({ ...colors, names: { dark: "Harbor", light: "Harbor" } });
+    expect(stored()).toEqual({ ...colors, names: { dark: "Harbor", light: "Harbor" }, from: { dark: "saved:t1", light: "saved:t1" } });
     expect(names()).toEqual({ dark: "Harbor", light: "Harbor" });
     // What 3.7.0 and the page-load paint read of it: the colors.
     expect(sanitizeModeColors(stored())).toEqual(colors);

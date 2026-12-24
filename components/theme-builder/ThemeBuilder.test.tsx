@@ -10,6 +10,12 @@ import { buttonClasses } from "@/lib/buttons";
 import ThemeBuilder from "../ThemeBuilder";
 import { SCENE_ROWS } from "./sceneFamilies";
 
+const refresh = vi.fn();
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh }),
+}));
+
 // Your themes in the admin's Themes pattern (#639): tiles; pressing one puts
 // it on, and Edit opens its editor under its row (#717).
 const DEFAULT_THEME: DefaultTheme = { mode: "dark", design: "glass", scene: "aurora", font: "jakarta", accentFrom: "#a5f3fc", accentTo: "#4ade80" };
@@ -195,6 +201,103 @@ async function makeOwnLook(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(row).getAllByRole("button").find((b) => b.getAttribute("aria-pressed") === "false")!);
   await user.click(within(editor).getByRole("button", { name: "Close the editor" }));
 }
+
+// #1197: every theme with the look was marked as in use, the line named the
+// first of them, and Edit opened that one: a site copy of a theme of yours,
+// where yours could no longer be renamed, copied or deleted.
+describe("ThemeBuilder: themes of the same look (#1197)", () => {
+  const marianaPack = THEME_PACKS.find((p) => p.name === "Mariana")!;
+  const twin = { ...marianaPack, name: "Trench", key: "custom-trench" };
+  const mariana = { id: "m", name: "Deep water", design: marianaPack.design, scene: marianaPack.scene, font: marianaPack.font ?? "jakarta", tune: marianaPack.tune, dark: marianaPack.dark, light: marianaPack.light };
+  const tile = (group: string, name: string) => within(screen.getByRole("group", { name: group })).getByRole("button", { name });
+  const marked = () => [...document.querySelectorAll('[data-theme-tile] [aria-pressed="true"]')].map((b) => b.textContent);
+  const edit = () => screen.getByRole("button", { name: /^Edit / }).textContent;
+
+  it("marks the one that was pressed, names it and edits it, after a reload too", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(THEMES_KEY, JSON.stringify([mariana, { ...mariana, id: "n", name: "Deeper water" }]));
+    const packs = [...THEME_PACKS, twin];
+    let page = mount("all", DEFAULT_THEME, packs);
+    for (const [group, name] of [
+      ["Your themes", "Deeper water"],
+      ["The site's themes", "Trench"],
+      ["Your themes", "Deep water"],
+      ["The site's themes", "Mariana"],
+    ]) {
+      await user.click(tile(group, name));
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect([marked(), edit()]).toEqual([[name], `Edit ${name}`]);
+      screen.getByText(new RegExp(`^Dark: ${name} · `));
+      page.unmount();
+      page = mount("all", DEFAULT_THEME, packs);
+      await waitFor(() => expect([marked(), edit()]).toEqual([[name], `Edit ${name}`]));
+    }
+  });
+
+  it("opens yours to rename and delete, where the site has a copy", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(THEMES_KEY, JSON.stringify([mariana]));
+    mount();
+    await user.click(tile("Your themes", "Deep water"));
+    await user.click(screen.getByRole("button", { name: "Edit Deep water" }));
+    const editor = screen.getByRole("region", { name: "Editing Deep water" });
+    for (const name of ["Rename", "Copy as code", "Delete"]) within(editor).getByRole("button", { name });
+  });
+
+  it("goes by the name a look from before this was put on under, and else the site's", async () => {
+    localStorage.setItem(THEMES_KEY, JSON.stringify([mariana]));
+    localStorage.setItem("ctrlcenter:design", JSON.stringify({ dark: marianaPack.design, light: marianaPack.design }));
+    localStorage.setItem("ctrlcenter:scene", JSON.stringify({ dark: marianaPack.scene, light: marianaPack.scene }));
+    localStorage.setItem("ctrlcenter:tune", JSON.stringify({ dark: marianaPack.tune ?? "none", light: marianaPack.tune ?? "none" }));
+    const look = { dark: marianaPack.dark, light: marianaPack.light };
+    localStorage.setItem("ctrlcenter:activeTheme", JSON.stringify({ ...look, names: { dark: "Deep water" } }));
+    const page = mount();
+    await waitFor(() => expect(marked()).toEqual(["Deep water"]));
+    page.unmount();
+    localStorage.setItem("ctrlcenter:activeTheme", JSON.stringify(look));
+    mount();
+    await waitFor(() => expect(marked()).toEqual(["Mariana"]));
+  });
+
+  it("marks yours once a site theme is saved as it is, and the site's once yours is deleted", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(tile("The site's themes", "Mariana"));
+    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
+    await user.click(screen.getByRole("button", { name: "Save as my theme" }));
+    expect(marked()).toEqual(["My Mariana"]);
+    screen.getByText(/^Dark: My Mariana · /);
+    await user.click(within(screen.getByRole("region", { name: "Editing My Mariana" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    expect(marked()).toEqual(["Mariana"]);
+  });
+
+  it("shows a theme among the site's once it's added there", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(THEMES_KEY, JSON.stringify([mariana]));
+    const calls: [string, string][] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      calls.push([init?.method ?? "GET", url]);
+      return new Response("[]", { status: 200 });
+    });
+    refresh.mockClear();
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <ConfirmProvider>
+          <ThemeBuilder packs={THEME_PACKS} promote={{ siteMode: "dark" }} />
+        </ConfirmProvider>
+      </PrefsProvider>
+    );
+    await user.click(tile("Your themes", "Deep water"));
+    await user.click(screen.getByRole("button", { name: "Edit Deep water" }));
+    await user.click(screen.getByRole("button", { name: "Add to site themes" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Add to site themes" }));
+    await screen.findByText("“Deep water” is now one of the site's themes.");
+    expect(calls).toEqual([["GET", "/api/themes"], ["PUT", "/api/themes"]]);
+    expect(refresh).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+});
 
 describe("ThemeBuilder: a theme with a density of its own (#1297)", () => {
   const ledger = THEME_PACKS.find((p) => p.name === "Ledger")!;

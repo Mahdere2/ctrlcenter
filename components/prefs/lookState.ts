@@ -13,6 +13,7 @@ import {
   type HeadingChoice,
   type LookNames,
   type ModePair,
+  type PutOn,
   type SceneFxChoice,
   type StatusChoice,
   type TuneChoice,
@@ -20,6 +21,7 @@ import {
   type UnderPalettes,
   type IconsChoice,
   type WallpaperChoice,
+  saveActiveTheme,
 } from "@/lib/prefs";
 import type { Density, DesignId, ModeColors, SceneId } from "@/lib/theme";
 import type { FontId } from "@/lib/fonts";
@@ -51,11 +53,16 @@ export type LookState = {
   activeLook: ModeColors | null;
   // The saved theme each mode's colors came from, by name (#1051).
   lookNames: LookNames;
+  // The theme last put on each mode, of any that have its look (#1197).
+  putOn: PutOn;
   accentOverride: AccentOverrides;
   // What each mode wore under the palette on it (#937).
   under: UnderPalettes;
   followSchedule: boolean;
 };
+
+// The colors, and what's kept beside them, as the state has them.
+export const storeLook = (s: LookState) => saveActiveTheme(s.activeLook, s.lookNames, s.under, s.putOn);
 
 // No visitor choice for either mode.
 export const NO_CHOICE: ModePair<null> = { dark: null, light: null };
@@ -80,6 +87,7 @@ export function initialLookState(mode: Theme): LookState {
     wallpapers: NO_CHOICE,
     activeLook: null,
     lookNames: {},
+    putOn: {},
     accentOverride: NO_ACCENT_OVERRIDES,
     under: {},
     followSchedule: true,
