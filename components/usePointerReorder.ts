@@ -17,6 +17,7 @@
 //   the one it was in.
 // Nothing changes until the drop, which is one change and so one undo step.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { TABLET_QUERY } from "./useIsLarge";
 
 export type Rect = { left: number; top: number; right: number; bottom: number };
 type Point = { x: number; y: number };
@@ -252,7 +253,7 @@ export function usePointerReorder({
         current: area === d.area && d.to !== null ? [...beside.keys(), beside.length].findIndex((i) => placeOf(i) === d.to) : -1,
         // A section is as wide as the board: it goes over a card or under it,
         // never beside it.
-        sideBySide: !oneColumn && d.kind !== "area" && window.matchMedia("(min-width: 1024px)").matches,
+        sideBySide: !oneColumn && d.kind !== "area" && window.matchMedia(TABLET_QUERY).matches,
       })
     );
     return overTray && d.from === null ? { ...d, overTray } : { ...d, overTray, to, area };

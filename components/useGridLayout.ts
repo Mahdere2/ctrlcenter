@@ -2,9 +2,10 @@
 
 import { useEffect, useLayoutEffect } from "react";
 import { gridCells, packGrid } from "./packGrid";
-import { LARGE_QUERY } from "./useIsLarge";
+import { LARGE_QUERY, TABLET_QUERY } from "./useIsLarge";
 
-const packHere = (grid: HTMLElement, gap: number, linear: boolean) => packGrid(grid, gap, window.matchMedia(LARGE_QUERY).matches && !linear);
+const packHere = (grid: HTMLElement, gap: number, linear: boolean) =>
+  packGrid(grid, gap, window.matchMedia(TABLET_QUERY).matches && !linear, !window.matchMedia(LARGE_QUERY).matches);
 
 // The grids PackFirst has just laid out.
 const packed = new WeakSet<HTMLElement>();
@@ -32,12 +33,13 @@ export function PackFirst({ grid, gap, drawn, linear }: { grid: React.RefObject<
 //
 // Two modes, by viewport (identical in the editor and the live page, so the
 // editor previews exactly what ships):
-//  • pack (lg+): masonry. Rows become a fine track (4px) with no row-gap,
+//  • pack (md+): masonry. Rows become a fine track (4px) with no row-gap,
 //    and each cell gets a row-span from its measured height plus the grid gap
 //    and its own top/bottom space, so cards pack up the columns yet keep an
 //    even, tunable gap. Each is given its place too, so cards stay in the
-//    order they're in whichever is a little taller (#1187).
-//  • linear (below lg): a plain single-column grid — row-gap provides the
+//    order they're in whichever is a little taller (#1187). On a tablet held
+//    upright (md to lg) a card is half the board or all of it (#1173).
+//  • linear (below md): a plain single-column grid — row-gap provides the
 //    spacing and a cell's space is applied as margins.
 //
 // Explicit heights work in both modes: React sizes the cell, we just measure it
@@ -59,7 +61,7 @@ export function useGridLayout(
   useLayoutEffect(() => {
     const grid = ref.current;
     if (!grid || typeof ResizeObserver === "undefined") return;
-    const mq = window.matchMedia(LARGE_QUERY);
+    const sizes = [window.matchMedia(TABLET_QUERY), window.matchMedia(LARGE_QUERY)];
     let ro: ResizeObserver | null = null;
     let mo: MutationObserver | null = null;
     let frame = 0;
@@ -89,7 +91,7 @@ export function useGridLayout(
     mo = new MutationObserver(observe); // cells come and go (shown/hidden/filtered)
     mo.observe(grid, { childList: true });
     for (const inner of grid.querySelectorAll("[data-area-grid]")) mo.observe(inner, { childList: true });
-    mq.addEventListener("change", observe);
+    for (const mq of sizes) mq.addEventListener("change", observe);
 
     // Only the observers stop here. The inline styles stay until the next
     // pass rewrites them (a signature change re-runs this effect, and its
@@ -97,7 +99,7 @@ export function useGridLayout(
     // would collapse the grid exactly as described above, before the lock
     // in layout() is in place. The unmount effect below takes them off.
     return () => {
-      mq.removeEventListener("change", observe);
+      for (const mq of sizes) mq.removeEventListener("change", observe);
       ro?.disconnect();
       mo?.disconnect();
       cancelAnimationFrame(frame);

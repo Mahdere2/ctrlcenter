@@ -32,6 +32,18 @@ describe("packGrid", () => {
     expect(c.style.marginTop).toBe("8px");
   });
 
+  // A phone's own order leaves a card out of a tablet too (#828, #1173).
+  it("gives no room to a card that's left out, whatever space is around it", () => {
+    const grid = gridOf([100, 0], { 1: { spaceTop: "80" } });
+    const out = grid.children[1] as HTMLElement;
+    packGrid(grid, 32, true);
+    expect(out.style.position).toBe("");
+    out.style.display = "none";
+    packGrid(grid, 32, true);
+    expect(out.style.position).toBe("absolute");
+    expect(out.style.gridRowStart).toBe("");
+  });
+
   it("measures a card at the width the space beside it leaves", () => {
     const grid = gridOf([100, 40], { 0: { spaceLeft: "120" } });
     const card = grid.children[0] as HTMLElement;
@@ -52,18 +64,24 @@ describe("packGrid", () => {
 // width in columns and its place in a phone's order are the stylesheet's to
 // say, which jsdom has none of.
 describe("where packGrid puts each card", () => {
-  type Card = { h: number; span?: number; order?: number };
-  const lay = (cards: Card[], gap = 32) => {
+  type Card = { h: number; span?: number; order?: number; fill?: true; wide?: number };
+  const lay = (cards: Card[], { gap = 32, tablet = false } = {}) => {
     const grid = gridOf(cards.map((c) => c.h));
     const cells = [...grid.children] as HTMLElement[];
+    cells.forEach((cell, i) => {
+      if (cards[i].fill) cell.dataset.fill = "true";
+      // `wide`: how tall it is across a tablet's whole row.
+      cell.getBoundingClientRect = () => ({ height: cell.style.gridColumnEnd === "span 2" ? cards[i].wide : cards[i].h }) as DOMRect;
+    });
     vi.stubGlobal("getComputedStyle", (el: HTMLElement) => {
       const { span = 24, order = 0 } = cards[cells.indexOf(el)];
       return { order: String(order), gridColumnEnd: `span ${span}` };
     });
-    packGrid(grid, gap, true);
+    packGrid(grid, gap, true, tablet);
     return cells.map((c) => [Number(c.style.gridColumnStart) - 1, (Number(c.style.gridRowStart) - 1) * 4]);
   };
   const thirds = (...hs: number[]) => hs.map((h) => ({ h, span: 8 }));
+  const halves = (...hs: number[]) => hs.map((h) => ({ h, span: 1 }));
 
   it("fills a row, then the next, under what's there", () => {
     expect(lay([{ h: 100, span: 14 }, { h: 100, span: 10 }, ...thirds(200, 200, 200), { h: 40 }])).toEqual([
@@ -84,8 +102,7 @@ describe("where packGrid puts each card", () => {
     expect(lay(thirds(136, 112, 112, 112, 112, 112)).map(([col]) => col)).toEqual([0, 8, 16, 0, 8, 16]);
   });
 
-  // #1173: on a tablet held sideways the right-hand column sat a few pixels
-  // lower.
+  // #1173: a tablet's right-hand column sat a few pixels lower.
   it("starts cards of a row together when they're nearly level", () => {
     const at = lay(thirds(136, 136, 146, 112, 112, 112));
     expect(at.slice(3)).toEqual([
@@ -140,6 +157,27 @@ describe("where packGrid puts each card", () => {
       [0, 0],
       [12, 72],
     ]);
+  });
+
+  // #1173: a card with nothing beside it on a tablet, over one the board's
+  // full width.
+  it("has a tablet's last card take the whole row where that leaves no hole", () => {
+    const full = { h: 100, span: 2 };
+    expect(lay([...halves(200, 200), { h: 300, span: 1, fill: true, wide: 150 }, full], { tablet: true })).toEqual([
+      [0, 0],
+      [1, 0],
+      [0, 232],
+      [0, 232 + 184],
+    ]);
+    // Not where it fits beside the others.
+    expect(lay([...halves(600, 200), { h: 300, span: 1, fill: true, wide: 150 }, full], { tablet: true })).toEqual([
+      [0, 0],
+      [1, 0],
+      [1, 232],
+      [0, 632],
+    ]);
+    // Nor on a wide screen, where a card is as wide as it was made.
+    expect(lay([...thirds(100, 100, 100), { h: 100, span: 8, fill: true }, { h: 40 }])[3]).toEqual([0, 132]);
   });
 });
 
@@ -250,10 +288,25 @@ describe("the grid's first layout, as an inline script (#957)", () => {
   });
 
   // In pixels, a browser with its text set larger had 24 columns' places in
-  // the one the stylesheet gives it there.
+  // the two the stylesheet gives it there, most cards 0px wide.
   it("changes over where the stylesheet does, in rem", () => {
+    expect(prepackScript(32)).toContain('matchMedia("(min-width: 48rem)")');
     expect(prepackScript(32)).toContain('matchMedia("(min-width: 64rem)")');
     expect(prepackScript(32)).not.toMatch(/min-width: \d+px/);
+  });
+
+  // #1173: a tablet held upright has two columns.
+  it("lays out a tablet's two columns too", () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("48rem") }));
+    vi.stubGlobal("ResizeObserver", class { observe() {} });
+    vi.stubGlobal("getComputedStyle", () => ({ order: "0", gridColumnEnd: "span 1" }));
+    const grid = gridOf([100, 100, 40]);
+    run(grid, 32);
+    expect((Array.from(grid.children) as HTMLElement[]).map((c) => [c.style.gridColumnStart, c.style.gridRowStart])).toEqual([
+      ["1", "1"],
+      ["2", "1"],
+      ["1", "34"],
+    ]);
   });
 
   it("does nothing on a small screen, where the hook's first pass is the same as none", () => {

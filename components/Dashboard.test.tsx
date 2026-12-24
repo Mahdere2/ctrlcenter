@@ -718,7 +718,7 @@ describe("a phone's own arrangement (#828)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hide on phones" }));
     expect(cards()).toBe("ab");
     expect(screen.getByText("Wide screens only")).toBeTruthy();
-    expect(document.querySelector("[aria-live='polite']")?.textContent).toBe("Card c hidden on phones");
+    expect(document.querySelector("[aria-live='polite']")?.textContent).toBe("Card c hidden on phones and most upright tablets");
     fireEvent.click(screen.getByRole("button", { name: "Wide screen" }));
     expect(cards()).toBe("abc");
     expect(within(screen.getByRole("group", { name: "Card c" })).getByText("· not on phones")).toBeTruthy();
@@ -969,6 +969,27 @@ describe("sections (#829)", () => {
       unmount();
       render(ui({ phone: [{ widget: "b", hidden: true }, { widget: "c", hidden: true }] }));
       expect(document.querySelector("[data-area-id]")!.className).toContain("max-lg:hidden");
+    });
+
+    // #1173: every card had a tablet's whole width, a third of it used.
+    it("puts cards side by side on a tablet held upright, by the order it shows them in", () => {
+      screenIs(false);
+      const across = (over: Over) => {
+        const { unmount } = render(ui(over));
+        const of = (el: Element): [string, string][] => {
+          const span = /md:max-lg:col-span-(\d)/.exec(el.className)?.[1] ?? "?";
+          if (el.hasAttribute("data-area-id")) return [["s", span], ...[...el.querySelector("[data-area-grid]")!.children].flatMap(of)];
+          return [[/Words of (.)/.exec(el.textContent ?? "")![1], span]];
+        };
+        const all = Object.fromEntries([...document.querySelector("[style*='--cell-bleed']")!.children].flatMap(of));
+        unmount();
+        return all;
+      };
+      expect(across({ inIt: "" })).toEqual({ a: "1", b: "1", c: "1", d: "1" });
+      // A section has the whole row, so a and d have nothing beside them.
+      expect(across({})).toEqual({ a: "2", s: "2", b: "1", c: "1", d: "2" });
+      // A phone's own order, less what it leaves out, is a tablet's too.
+      expect(across({ phone: [{ widget: "a" }, { widget: "d" }, { widget: "b", hidden: true }, { widget: "c" }] })).toMatchObject({ a: "1", d: "1", s: "2", c: "2" });
     });
   });
 
@@ -1250,7 +1271,7 @@ describe("sections (#829)", () => {
       expect(sections().getByText(/made under Wide screen/)).toBeTruthy();
       fireEvent.click(frame().getByRole("button", { name: "Hide on phones" }));
       expect(read()).toBe("ad");
-      expect(said()).toBe("Films hidden on phones, with its 2 cards");
+      expect(said()).toBe("Films hidden on phones and most upright tablets, with its 2 cards");
       fireEvent.click(screen.getByRole("button", { name: "Wide screen" }));
       expect(read()).toBe("a[bc]d");
     });

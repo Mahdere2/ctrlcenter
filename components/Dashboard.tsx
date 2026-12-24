@@ -18,6 +18,7 @@ import {
   betweenRows,
   fillSpan,
   phoneWidgets,
+  tabletPlaces,
   type LayoutWidget,
   type PhoneRow,
   type WidgetType,
@@ -112,6 +113,9 @@ function SignInHere({ here, className }: { here: string; className: string }) {
     </Link>
   );
 }
+
+// How many of a tablet's two columns, held upright (#1173, lib/layout.ts).
+const TABLET_SPAN = { 1: "md:max-lg:col-span-1", 2: "md:max-lg:col-span-2" } as const;
 
 const NOWHERE: Record<string, string[]> = {};
 
@@ -257,11 +261,12 @@ export default function Dashboard({
       if (kind === "undo") dropCopies(after);
     },
   });
-  // Below lg the board is one column, in a phone's own order where it has one
-  // (#828). The server's page is drawn in that order, as phones are what most
-  // people open it on, and a wide screen's put right with CSS until this has
-  // loaded: from then on the order of the page is the one on screen, for a
-  // screen reader and the Tab key.
+  // Below lg the board is in a phone's own order where it has one (#828), in
+  // two columns on a tablet held upright (#1173) and one on a phone. The
+  // server's page is drawn in that order, as phones are what most people open
+  // it on, and a wide screen's put right with CSS until this has loaded: from
+  // then on the order of the page is the one on screen, for a screen reader
+  // and the Tab key.
   const own = (layout.phone?.length ?? 0) > 0;
   const isLarge = useIsLarge(!own);
   const phoneCards = phoneWidgets(layout.sections, layout.phone);
@@ -291,9 +296,9 @@ export default function Dashboard({
   // Every card is there while someone customizes, and on a wall screen, where
   // there may be nobody to open one.
   const allOpen = customizing || kiosk;
-  // Drives the grid's vertical layout: deterministic masonry packing on lg+ (in
+  // Drives the grid's vertical layout: deterministic masonry packing on md+ (in
   // both the editor and the live page, so the preview matches), single-column
-  // flow below lg — honoring the grid gap, per-widget heights and per-side
+  // flow below md — honoring the grid gap, per-widget heights and per-side
   // space. The signature (which includes edit mode, since the editor's frames
   // are taller than live cards) re-runs it when any of those change.
   const gridSignature =
@@ -548,7 +553,7 @@ export default function Dashboard({
   // Its cards with it, whichever were hidden before.
   function showOrHideArea(id: string, hide: boolean) {
     const count = cards.filter((w) => w.area === id).length;
-    announce(`${titleOf(id)} ${hide ? "hidden" : "shown"}${phoneView ? " on phones" : ""}, with its ${count === 1 ? "card" : `${count} cards`}`);
+    announce(`${titleOf(id)} ${hide ? "hidden" : "shown"}${phoneView ? " on phones and most upright tablets" : ""}, with its ${count === 1 ? "card" : `${count} cards`}`);
     setAdding(false);
     select(null);
     mutateSections((list) => list.map((w) => (w.area === id ? { ...w, hidden: hide } : w)));
@@ -881,7 +886,7 @@ export default function Dashboard({
     const at = liveWidgets.findIndex((w) => w.id === id);
     const count = together(liveWidgets[at]);
     const what = count > 1 ? `${count} cards` : labelFor(cards.find((w) => w.id === id)!);
-    announce(`${what} ${wasHidden ? "shown" : "hidden"}${phoneView ? " on phones" : ""}`);
+    announce(`${what} ${wasHidden ? "shown" : "hidden"}${phoneView ? " on phones and most upright tablets" : ""}`);
     setAdding(false);
     select(wasHidden ? id : null);
     toggleWidgetHidden(id);
@@ -1064,6 +1069,16 @@ export default function Dashboard({
   // nothing on a larger screen, but for the strip that hides it.
   const noPins = (widget: LayoutWidget) => !editing && widget.type === "favorites" && favoriteApps.length === 0 && !renderContext.viewAs;
   const onlyOnPhones = (widget: LayoutWidget) => noPins(widget) && !(customizing && cardHideable(widget.type, ownHome));
+  // How wide each is on a tablet held upright (#1173), by its place in the
+  // order that has: a phone's own, less what a phone leaves out.
+  const tablet = new Map<string, ReturnType<typeof tabletPlaces>[number]>();
+  {
+    const there = displayFlow
+      .map((i) => ({ ...i, cards: i.cards.map((c) => c.widget).filter((w) => !onlyOnPhones(w) && (editing || !onPhone.get(w.id)?.hidden)) }))
+      .filter((i) => i.cards.length > 0);
+    tabletPlaces(there.map(spanOf)).forEach((place, i) => there[i].area === null && tablet.set(there[i].cards[0].id, place));
+    for (const { area, cards } of there) if (area !== null) tabletPlaces(cards).forEach((place, i) => tablet.set(cards[i].id, place));
+  }
   // One card, on the page or in the editor, among those `beside` it: the
   // board's, or its section's. `gone`: held over somewhere else, where it's
   // drawn too.
@@ -1072,7 +1087,8 @@ export default function Dashboard({
     // height or space set for the pins isn't kept for it (#1206): it
     // was a gap for everyone without any.
     const none = noPins(widget);
-    const cellClass = `${phoneView ? "" : COL_SPAN[widget.span]} ${widgetDef(widget.type).align ?? ""}${own && !editing ? ` lg:order-(--wide-order) ${onPhone.get(widget.id)?.hidden ? "max-lg:hidden" : "max-lg:order-(--phone-order)"}` : ""}`;
+    const onTablet = tablet.get(widget.id) ?? { span: 2, fill: false };
+    const cellClass = `${phoneView ? "" : `${COL_SPAN[widget.span]} ${TABLET_SPAN[onTablet.span]}`} ${widgetDef(widget.type).align ?? ""}${own && !editing ? ` lg:order-(--wide-order) ${onPhone.get(widget.id)?.hidden ? "max-lg:hidden" : "max-lg:order-(--phone-order)"}` : ""}`;
     // An explicit height sizes the cell exactly (widgets/sizing.ts, #353):
     // the content widgets keep their heading and scroll the rest, the
     // others center their content in it.
@@ -1094,6 +1110,7 @@ export default function Dashboard({
         "data-space-right": around?.right || undefined,
         "data-space-bottom": around?.bottom || undefined,
         "data-space-left": around?.left || undefined,
+        "data-fill": onTablet.fill || undefined,
       };
       // Customizing a home board (#716): the card under a strip with
       // its Hide or Show, the pair one cell of the grid; faded while
@@ -1154,6 +1171,7 @@ export default function Dashboard({
         previewStyle={heightStyle}
         previewClass={cardClass}
         previewClip={!!clip}
+        fills={onTablet.fill}
         onMove={(from, to) => moveCard(widget, from, to)}
         onSpan={setWidgetSpan}
         onCards={setWidgetCards}
@@ -1200,7 +1218,7 @@ export default function Dashboard({
     // not at all when it leaves every card of it out (#828).
     const there = item.cards.map(({ widget }) => onPhone.get(widget.id)).filter((p) => p !== undefined);
     const onIt = there.filter((p) => !p.hidden);
-    const cellClass = `${phoneView ? "" : COL_SPAN[GRID_COLUMNS]}${own && !editing ? ` lg:order-(--wide-order) ${onIt.length === 0 ? "max-lg:hidden" : "max-lg:order-(--phone-order)"}` : ""}`;
+    const cellClass = `${phoneView ? "" : `${COL_SPAN[GRID_COLUMNS]} ${TABLET_SPAN[2]}`}${own && !editing ? ` lg:order-(--wide-order) ${onIt.length === 0 ? "max-lg:hidden" : "max-lg:order-(--phone-order)"}` : ""}`;
     if (editing)
       return (
         <AreaFrame
@@ -1259,8 +1277,9 @@ export default function Dashboard({
   const flowSpans = displayFlow.map((i) => ({ span: i.area === null ? i.cards[0].widget.span : GRID_COLUMNS }));
   const drawn = displayFlow.map((item, at) => (item.area === null ? drawCell(item.cards[0], at, flowSpans) : drawSection(item, at)));
   if (away && cardDrag?.home === null) drawn.push(drawCell(away, displayFlow.length, flowSpans, true));
-  // What the cards are drawn in: a drag's preview changes only this.
-  const drawnSignature = `${gridSignature}|${displayFlow.map((i) => `${i.area ?? ""}:${i.cards.map(({ widget }) => widget.id).join(",")}`).join(";")}`;
+  // What the cards are drawn in: a drag's preview changes only this, and the
+  // first pin only how wide a tablet's cards are.
+  const drawnSignature = `${gridSignature}|${displayFlow.map((i) => `${i.area ?? ""}:${i.cards.map(({ widget: { id } }) => `${id}${tablet.get(id)?.span ?? ""}${tablet.get(id)?.fill ? "+" : ""}`).join(",")}`).join(";")}`;
   // Vertical layout (row-gap, each cell's place, row-span and margins) is
   // driven by useGridLayout, not this class — the gap-y here is only a
   // pre-hydration fallback. Cards keep the order they're in while still
@@ -1272,7 +1291,7 @@ export default function Dashboard({
       // The grid's first layout sets its rows before React (#957).
       suppressHydrationWarning
       data-phone-view={phoneView || undefined}
-      className={`grid grid-cols-1 gap-x-8 gap-y-8 ${phoneView ? "" : "lg:grid-cols-24 lg:items-start"}`}
+      className={`grid grid-cols-1 gap-x-8 gap-y-8 ${phoneView ? "" : "md:max-lg:grid-cols-2 lg:grid-cols-24 md:items-start"}`}
       // How far a sized cell may let its cards' shadows (and a cut-off row's
       // fade) reach past its edge: the row gap, capped (#353).
       style={{ "--cell-bleed": cellBleed(layout.gap) } as React.CSSProperties}
@@ -1396,13 +1415,13 @@ export default function Dashboard({
           <p className="max-w-prose min-w-0 text-sm text-ink-70">
             {phoneView
               ? own
-                ? "Phones and most upright tablets have their own order here."
+                ? "Phones and most upright tablets have their own order here. A tablet shows it in two columns."
                 : "Phones and most upright tablets follow the wide screen. Move or hide a card here to give them their own order."
               : own
                 ? "Phones and most upright tablets have their own order, so moving a card here doesn’t move it there."
                 : isLarge
                   ? "Phones and most upright tablets follow this order until you give them their own."
-                  : "Moving a card here moves it on every screen. Pick Phone to move it on phones only."}
+                  : "Moving a card here moves it on every screen. Pick Phone to move it on phones and most upright tablets only."}
           </p>
           {phoneView && own && (
             <button

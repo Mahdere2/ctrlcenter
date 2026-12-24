@@ -640,7 +640,7 @@ export function Boards() {
           </li>
           <li>
             <strong>Reorder.</strong> Drag a card anywhere on it — on a
-            phone, press and hold it first. The page shows where everything
+            touch screen, press and hold it first. The page shows where everything
             lands before you let go, scrolls when you reach the edge, and{" "}
             <Kbd>Esc</Kbd> cancels. The move arrows and the arrow keys on a
             selected card do the same one step at a time: <Kbd>←</Kbd>{" "}
@@ -704,13 +704,19 @@ export function Boards() {
             beside it changes its own later, set it level again. In the
             toolbar, <strong>¼</strong>, <strong>⅓</strong>,{" "}
             <strong>½</strong>, <strong>⅔</strong> and <strong>Full</strong>{" "}
-            set the width in one press (on a screen wide enough for cards
-            side by side), and the steppers beside them go a step at a
-            time. So do <Kbd>Shift</Kbd>+arrow keys on a selected card, as
+            set the width in one press (on a wide screen), and the steppers
+            beside them go a step at a time. So do <Kbd>Shift</Kbd>+arrow keys on a selected card, as
             if moving its right and bottom edges: <Kbd>Shift</Kbd>+
             <Kbd>→</Kbd> wider, <Kbd>Shift</Kbd>+<Kbd>↓</Kbd> taller. A{" "}
             <strong>Fill row</strong> button widens a card to close the gap
             when it doesn&apos;t reach the end of its row.
+          </li>
+          <li>
+            <strong>On a tablet held upright</strong> a board has two
+            columns: cards up to half the board wide go side by side, and
+            wider ones have the whole row, as does a card on its own
+            between two of those. There&apos;s nothing to set there, and on
+            a phone each card has the whole row.
           </li>
           <li>
             <strong>Several at once.</strong> Press more cards with{" "}
@@ -891,11 +897,11 @@ export function Boards() {
         </P>
         <ul className={LIST_CLASS}>
           <li>
-            <strong>What follows it.</strong> Every screen that shows the
-            board in one column: phones, tablets held upright except the
-            largest, and a browser window under 1024 pixels wide. A kiosk doesn&apos;t: it shows
-            the whole board in the wide screen&apos;s order, however narrow
-            it is.
+            <strong>What follows it.</strong> Every screen under 1024
+            pixels wide: a phone in one column, and in two a tablet held
+            upright (all but the largest) or a browser window as narrow. A
+            kiosk doesn&apos;t: it shows the whole board in the wide
+            screen&apos;s order, however narrow it is.
           </li>
           <li>
             <strong>What stays shared.</strong> A card&apos;s height, the

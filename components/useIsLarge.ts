@@ -2,12 +2,15 @@ import { useSyncExternalStore } from "react";
 
 // In rem, as the stylesheet's lg: and md: are: with the browser's own text
 // size set larger, both change over at a wider window, together. In pixels,
-// the script placed cards in 24 columns where the stylesheet had one.
+// the script placed cards in 24 columns where the stylesheet had two.
 
-// Whether the large-screen layout is in effect (lg+): spans apply and cells
-// sit side by side. Below it the board is one column, in the phone's own
-// order where it has one (#828).
+// Whether the large-screen layout is in effect (lg+): cards are the widths
+// they're given. Below it the board is in the phone's own order where it has
+// one (#828): in two columns on a tablet held upright (md to lg, #1173), and
+// one on a phone.
 export const LARGE_QUERY = "(min-width: 64rem)";
+// md and up: cards sit side by side.
+export const TABLET_QUERY = "(min-width: 48rem)";
 // Below md: a phone in hand, not a tablet held upright.
 const PHONE_QUERY = "(max-width: 47.99875rem)";
 

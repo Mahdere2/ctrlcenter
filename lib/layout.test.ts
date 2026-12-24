@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { MAX_AREA_TITLE } from "./areas";
-import { resolveLayout, toSections, betweenRows, fillSpan, DEFAULT_SECTIONS, boardLayoutPatch, phoneFor, phoneRows, phoneWidgets, withoutWidgets, type LayoutWidget } from "./layout";
+import { resolveLayout, toSections, betweenRows, tabletPlaces, fillSpan, DEFAULT_SECTIONS, boardLayoutPatch, phoneFor, phoneRows, phoneWidgets, withoutWidgets, type LayoutWidget } from "./layout";
 import {
   settingsSchema,
   configSchema,
@@ -376,6 +376,23 @@ describe("a board's sections (#829)", () => {
     expect([[{ id: "a", title: " " }], [{ id: "a", title: "x".repeat(99) }], [{ title: "A" }], Array.from({ length: 129 }, (_, i) => ({ id: `${i}`, title: "A" }))].map(takes)).toEqual([false, false, false, false]);
     // More than the editor makes, as a config.yaml can have, is still saved.
     expect([[{ id: "a", title: "A", collapsed: true }], null, Array.from({ length: 40 }, (_, i) => ({ id: `${i}`, title: "A" }))].map(takes)).toEqual([true, true, true]);
+  });
+});
+
+// #1173: on a tablet held upright every card was the board's full width, two
+// thirds of a tile's empty.
+describe("tabletPlaces", () => {
+  const at = (...spans: number[]) => tabletPlaces(spans.map((span) => ({ span }))).map((p) => `${p.span}${p.fill ? "+" : ""}`);
+  it("puts two cards side by side that are at most half of a wide screen", () => {
+    expect(at(24, 12, 12, 24)).toEqual(["2", "1", "1+", "2"]);
+    expect(at(14, 10, 8, 8, 13)).toEqual(["2", "1", "1", "1+", "2"]);
+  });
+  it("leaves one alone between wider ones the whole row", () => {
+    expect(at(14, 10, 24, 8)).toEqual(["2", "2", "2", "2"]);
+    expect(at()).toEqual([]);
+  });
+  it("lets the last of several fill a row only over a wider one", () => {
+    expect(at(8, 8, 8)).toEqual(["1", "1", "1"]);
   });
 });
 

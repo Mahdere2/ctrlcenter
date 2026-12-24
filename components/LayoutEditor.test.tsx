@@ -277,6 +277,21 @@ describe("WidgetFrame", () => {
     expect(props.onHeight).toHaveBeenCalled();
   });
 
+  // #1173's try-out: on a tablet, Shift and the right arrow did nothing, and
+  // didn't say why.
+  it("says where a width is set when it isn't here", () => {
+    const was = window.matchMedia;
+    window.matchMedia = ((media: string) => ({ media, matches: false, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    try {
+      const { props, card } = frame({ selected: true });
+      fireEvent.keyDown(card, { key: "ArrowRight", shiftKey: true });
+      expect(props.onSpan).not.toHaveBeenCalled();
+      expect(props.onAnnounce).toHaveBeenCalledWith("Set widths on a larger screen");
+    } finally {
+      window.matchMedia = was;
+    }
+  });
+
   it("doesn't move past either end", () => {
     const { props, card } = frame({ selected: true, index: 2 });
     fireEvent.keyDown(card, { key: "ArrowDown" });

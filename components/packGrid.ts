@@ -1,5 +1,5 @@
 import { applyFolds } from "./areaFolds";
-import { LARGE_QUERY } from "./useIsLarge";
+import { LARGE_QUERY, TABLET_QUERY } from "./useIsLarge";
 
 // One pass of the dashboard grid's vertical layout (useGridLayout): each
 // cell's row-span and margins from its measured height, its own space and
@@ -10,19 +10,23 @@ import { LARGE_QUERY } from "./useIsLarge";
 // script has loaded.
 //
 // Two modes, by viewport:
-//  • pack (lg+): masonry. Rows become a fine track (4px) with no row-gap,
+//  • pack (md+): masonry. Rows become a fine track (4px) with no row-gap,
 //    and each cell gets a row-span from its measured height plus the grid gap
 //    and its own top/bottom space, so cards pack up the columns yet keep an
 //    even, tunable gap. Each is given its place (`seat`), left to right, then
 //    down.
-//  • linear (below lg): a plain single-column grid — row-gap provides the
+//  • linear (below md): a plain single-column grid — row-gap provides the
 //    spacing and a cell's space is applied as margins.
+//
+// `tablet`: from md to lg, where the board has two columns (tabletPlaces,
+// lib/layout.ts), and a card marked `data-fill` takes both when they're
+// level by then and it would leave half of the row empty.
 //
 // A section's cards (#829) are a grid of their own inside its cell, which is
 // laid out first: the cell is as tall as that comes to.
-export function packGrid(grid: HTMLElement, gap: number, pack: boolean): void {
+export function packGrid(grid: HTMLElement, gap: number, pack: boolean, tablet = false): void {
   const ROW_UNIT = 4; // px per implicit row track in pack mode
-  const COLUMNS = 24;
+  const COLUMNS = tablet ? 2 : 24;
   // How much further down a card starts (px) to keep its place in the order,
   // and to be level with the ones beside it.
   const KEEP = 48;
@@ -60,7 +64,7 @@ export function packGrid(grid: HTMLElement, gap: number, pack: boolean): void {
   // And cards of a row that would start within KEEP of each other start
   // together, rather than a little lower one by one (#1173): a tile with a
   // line more than the one beside it left every row under it out of step.
-  const seat = (seats: Seat[]) => {
+  const seat = (seats: Seat[], refit: (at: Seat) => void) => {
     // The first free track in each column.
     const ends: number[] = [];
     for (let c = 0; c < COLUMNS; c++) ends.push(0);
@@ -86,7 +90,18 @@ export function packGrid(grid: HTMLElement, gap: number, pack: boolean): void {
       return { col, row: top < (along >= 0 ? line[0].row : row) - KEEP / ROW_UNIT ? row : top, fresh: along < 0 };
     };
     seats.forEach((s) => {
-      const at = place(s);
+      let at = place(s);
+      if (tablet && s.cell.hasAttribute("data-fill")) {
+        const under = Math.abs(at.row + s.rows - ends[1 - at.col]);
+        const level = Math.abs(ends[0] - ends[1]);
+        if (level * ROW_UNIT <= KEEP && level < under) {
+          s.span = COLUMNS;
+          s.cell.style.gridColumnStart = "1";
+          s.cell.style.gridColumnEnd = `span ${COLUMNS}`;
+          refit(s);
+          at = place(s);
+        }
+      }
       s.col = at.col;
       s.row = at.row;
       if (at.fresh) line = [];
@@ -129,7 +144,8 @@ export function packGrid(grid: HTMLElement, gap: number, pack: boolean): void {
       grid.style.gridAutoRows = `${ROW_UNIT}px`;
       grid.style.rowGap = "0px";
       // The space at a card's sides first, as it makes the card narrower and
-      // so taller. Then read them all, then write: reflow at most twice.
+      // so taller. Then read them all, then write: reflow at most twice, and
+      // once more for a card that takes a tablet's whole row.
       list.forEach((cell) => {
         const s = spaceOf(cell);
         if (s.left) cell.style.marginLeft = `${s.left}px`;
@@ -141,6 +157,11 @@ export function packGrid(grid: HTMLElement, gap: number, pack: boolean): void {
         return { order: Number(set.order) || 0, span: Math.min(COLUMNS, Number(/span (\d+)/.exec(set.gridColumnEnd)?.[1]) || COLUMNS) };
       });
       const seats: Seat[] = [];
+      // Its rows: its height, its own space and the gap, as extra tracks.
+      const rowsOf = (cell: HTMLElement, height: number) => {
+        const s = spaceOf(cell);
+        return Math.max(1, Math.ceil((height + s.top + s.bottom + gap) / ROW_UNIT));
+      };
       list.forEach((cell, i) => {
         if (empty(cell, heights[i])) return;
         const s = spaceOf(cell);
@@ -152,12 +173,14 @@ export function packGrid(grid: HTMLElement, gap: number, pack: boolean): void {
         // half the gap above it and half below (#852).
         const below = s.bottom + gap;
         if (below) cell.style.marginBottom = `${below}px`;
-        seats.push({ cell, order: spans[i].order, span: spans[i].span, rows: Math.max(1, Math.ceil((heights[i] + s.top + below) / ROW_UNIT)), row: 0, col: 0 });
+        seats.push({ cell, order: spans[i].order, span: spans[i].span, rows: rowsOf(cell, heights[i]), row: 0, col: 0 });
       });
       // In the order they're seen: a phone's own (#828) is set with CSS until
       // the page has loaded.
       seats.sort((a, b) => a.order - b.order);
-      seat(seats);
+      seat(seats, (s) => {
+        s.rows = rowsOf(s.cell, s.cell.getBoundingClientRect().height);
+      });
       // The gap under a section's last cards is the section's own.
       if (gap && grid.hasAttribute("data-area-grid") && heights.some((h) => h > 0)) grid.style.marginBottom = `-${gap}px`;
     } else {
@@ -185,16 +208,16 @@ export const gridCells = (grid: HTMLElement): HTMLElement[] => [
 ];
 
 // The inline script that runs `packGrid` on the grid just before it, on a
-// large screen, and again as its cells resize (a slow card streaming in, the
-// fonts arriving) until useGridLayout takes over and stops it. Before that,
-// on any screen, `foldKey` has it open and fold the
+// tablet's screen or larger, and again as its cells resize (a slow card
+// streaming in, the fonts arriving) until useGridLayout takes over and stops
+// it. Before that, on any screen, `foldKey` has it open and fold the
 // sections as this device left them (#829, components/areaFolds.ts).
 export function prepackScript(gap: number, foldKey?: string): string {
   return (
     `(function(){var g=document.currentScript&&document.currentScript.previousElementSibling;if(!g)return;` +
     (foldKey === undefined ? "" : `try{(${applyFolds.toString()})(g,localStorage.getItem(${JSON.stringify(foldKey)}))}catch(e){}`) +
-    `if(typeof ResizeObserver!=="function"||!matchMedia("${LARGE_QUERY}").matches)return;` +
-    `var p=(${packGrid.toString()}),f=0,run=function(){p(g,${JSON.stringify(gap)},true)};` +
+    `if(typeof ResizeObserver!=="function"||!matchMedia("${TABLET_QUERY}").matches)return;` +
+    `var p=(${packGrid.toString()}),f=0,run=function(){p(g,${JSON.stringify(gap)},true,!matchMedia("${LARGE_QUERY}").matches)};` +
     `try{run()}catch(e){return}` +
     `var ro=new ResizeObserver(function(){cancelAnimationFrame(f);f=requestAnimationFrame(run)});` +
     `ro.observe(g);var c=g.querySelectorAll(":scope > *, [data-area-grid] > *");for(var i=0;i<c.length;i++)ro.observe(c[i]);g.__prepack=ro})()`
