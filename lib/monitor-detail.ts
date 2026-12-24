@@ -14,21 +14,23 @@
 // registry's `detail`) and the body.
 
 import type { Integration } from "./schema";
-import { isServiceConfigured, SERVICES, type DetailData, type ServiceId } from "./services/registry";
+import { isServiceConfigured, serviceFingerprint, SERVICES, type DetailData, type ServiceId } from "./services/registry";
 import { guardedBy, integrationLabels, SERVICE_META } from "./services/ids";
 import { getMonitorSnapshot, guardedClient } from "./monitor";
 import { resolveIntegration } from "./services/resolve";
 import { ServiceError } from "./services/http";
 import { log, errorReason } from "./log";
+import { globalSingleton } from "./singleton";
 import { INTEGRATIONS_PATH } from "./admin-nav";
 
 export type { DetailData };
 
 // One integration's detail read: which integration (id, type, label), whether
 // its write actions are on (the same `allowActions` opt-in the card gates on —
-// the flag, not the credentials, crosses to the browser), its payload (null
-// when unreachable), and the error (null on success) — the same data/error
-// shape the snapshot uses, so the detail body can show a calm offline state.
+// the flag, not the credentials, crosses to the browser), its payload, and the
+// error (null on success) — the same data/error shape the snapshot uses: both,
+// when a read fails and an earlier one is kept (#1138), and no payload when
+// there's none, so the detail body can show a calm offline state.
 export type DetailResultFor<K extends ServiceId> = {
   id: string;
   service: K;
@@ -39,6 +41,9 @@ export type DetailResultFor<K extends ServiceId> = {
   openUrl: string | null;
   data: DetailData[K] | null;
   error: string | null;
+  // When `data` was read (epoch ms), where that was before this read, which
+  // failed.
+  readAt?: number;
 };
 
 // The discriminated union over every type, so switching on `service` narrows
@@ -124,10 +129,17 @@ function openUrlOf(url: string): string | null {
   }
 }
 
+// The last detail that came back from each integration, by its id, with the
+// fingerprint of the config that read it (#1138): a page opened or reloaded
+// during an outage said only "Can't reach …", while its card kept its last
+// reading. In memory, as the card's is.
+type LastDetail = { fingerprint: string; data: unknown; at: number };
+const lastDetails = globalSingleton<Map<string, LastDetail>>("__ctrlcenterLastDetails", () => new Map());
+
 // Fetch one configured integration's detail, by id (its Monitor URL, #300).
 // Returns null when there's no such integration or it isn't configured (the
 // page 404s); an unreachable one resolves to a result carrying the error,
-// never throws.
+// with what it last sent when there is any, never throws.
 export async function getServiceDetail(
   id: string,
   integrations: Integration[],
@@ -136,6 +148,9 @@ export async function getServiceDetail(
   actionsEnabled: boolean
 ): Promise<DetailResult | null> {
   const integration = integrations.find((i) => i.id === id);
+  // One disconnected or turned off since takes what was kept of it along.
+  for (const kept of lastDetails.keys())
+    if (!integrations.some((i) => i.id === kept && isServiceConfigured(i))) lastDetails.delete(kept);
   // A lite integration (#755) has no page, so no detail read.
   if (!integration || !isServiceConfigured(integration) || SERVICE_META[integration.type].lite) return null;
   const head = {
@@ -146,6 +161,11 @@ export async function getServiceDetail(
   };
   const resolved = resolveIntegration(integration);
   const base = { ...head, openUrl: SERVICE_META[integration.type].noWebUi ? null : openUrlOf(resolved.url) };
+  const fingerprint = serviceFingerprint(integration);
+  const read = (data: unknown): DetailResult => {
+    lastDetails.set(id, { fingerprint, data, at: Date.now() });
+    return { ...base, data, error: null } as DetailResult;
+  };
   try {
     const data = await SERVICES[integration.type].detail(resolved);
     // A Gluetun's page shows what it guards too (#205): the qBittorrent
@@ -156,21 +176,24 @@ export async function getServiceDetail(
       // Named as the whole list names it ("qBittorrent 2").
       if (client) {
         const guarding = { ...client, label: integrationLabels(integrations)[client.id] };
-        return { ...base, data: { ...data, guarding }, error: null } as DetailResult;
+        return read({ ...data, guarding });
       }
     }
     // A UniFi's page counts its devices against those it allows offline
     // (#723).
     if (integration.type === "unifi") {
       const d = data as DetailData["unifi"];
-      return { ...base, data: { ...d, devices: { ...d.devices, allowed: integration.offlineAllowed ?? 0 } }, error: null } as DetailResult;
+      return read({ ...d, devices: { ...d.devices, allowed: integration.offlineAllowed ?? 0 } });
     }
-    return { ...base, data, error: null } as DetailResult;
+    return read(data);
   } catch (e) {
     const reason = e instanceof ServiceError ? e.message : "Detail failed";
     if (!(e instanceof ServiceError)) {
       log.warn("monitor detail error", { integration: id, reason: errorReason(e) });
     }
+    // Another config's is the wrong target's now.
+    const last = lastDetails.get(id);
+    if (last?.fingerprint === fingerprint) return { ...base, data: last.data, error: reason, readAt: last.at } as DetailResult;
     return { ...base, data: null, error: reason } as DetailResult;
   }
 }

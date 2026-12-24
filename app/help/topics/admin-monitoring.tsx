@@ -381,8 +381,9 @@ export function Integrations() {
           pending&rdquo;) for Sonarr and Radarr; and every torrent for
           qBittorrent.
           If a service stops
-          answering, its page keeps showing the last data it had and says
-          how old it is, and its card says why and when it was read
+          answering, its page keeps showing the last data it had, from when
+          it was last open, and says how old it is. Its card says why, and
+          when it was read
           (&ldquo;Can&rsquo;t reach · last reading 12m ago&rdquo;).
         </P>
       </Part>

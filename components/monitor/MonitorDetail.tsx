@@ -141,6 +141,8 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
   // between polls — the label is hidden until mount so it can't mismatch on
   // hydration, then set on first paint and on every good refresh.
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  // Opened during an outage, its data is from before (#1138).
+  const [firstReadAt] = useState(initial.readAt);
   const clock = useNow(CLOCK_MS);
   const now = updatedAt === null ? null : Math.max(clock, updatedAt);
 
@@ -153,12 +155,13 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
         if (signal.aborted) return;
         // A failed refresh keeps what the page already shows, marked stale
         // (#508), rather than blanking a page that was fine a moment ago.
+        // The server sends the last data with it, when it has any (#1138).
         if (next.data === null) {
           setResult((prev) => (prev.data === null ? next : ({ ...prev, error: next.error } as DetailResult)));
           return;
         }
         setResult(next);
-        setUpdatedAt(Date.now());
+        setUpdatedAt(next.readAt ?? Date.now());
       } catch {
         // Network blip — the next poll will try again.
       }
@@ -172,9 +175,9 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
   useEffect(() => {
     // After paint (not synchronously) so the relative freshness label appears
     // without risking a hydration mismatch on the first render.
-    const raf = requestAnimationFrame(() => setUpdatedAt(Date.now()));
+    const raf = requestAnimationFrame(() => setUpdatedAt(firstReadAt ?? Date.now()));
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [firstReadAt]);
 
   // The live health read, from the same serviceState the cockpit tiles use. A
   // detail page only renders for a configured service, so those flags are fixed
@@ -241,6 +244,7 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
             <StaleNotice
               error={result.error}
               since={updatedAt !== null && now !== null ? sinceLabel(now - updatedAt) : null}
+              settingsHref={settingsHref}
             />
           )}
           <MonitorIntegrationContext.Provider value={id}>

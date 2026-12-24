@@ -105,9 +105,19 @@ describe("MonitorDetail", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
-    expect(screen.getByRole("status").textContent).toMatch(/^Couldn’t refresh.*Couldn't connect\.$/);
+    expect(screen.getByRole("status").textContent).toMatch(/^Couldn’t refresh.*Couldn't connect\. Check the settings$/);
     expect(screen.getByRole("region", { name: "Coming up" })).toBeDefined();
     expect(screen.queryByText("Can’t reach Sonarr 4K")).toBeNull();
+  });
+
+  // #1138: reloaded during an outage, it said only "Can't reach …".
+  it("opens on the last data during an outage, with its age and the way to its settings", async () => {
+    render(<MonitorDetail initial={sonarr({ error: "Couldn't connect", readAt: Date.now() - 12 * 60_000 })} />);
+    expect(await screen.findByText(/showing what came back 12m ago/)).toBeDefined();
+    expect(screen.getByText("Stale")).toBeDefined();
+    expect(screen.getByText("· updated 12m ago")).toBeDefined();
+    expect(screen.getByRole("region", { name: "Coming up" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "Check the settings" }).getAttribute("href")).toBe("/admin/integrations?edit=sonarr-4k");
   });
 
   // #205: Gluetun's page leads with what is wrong when its guard is broken.

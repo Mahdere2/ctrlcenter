@@ -63,8 +63,10 @@ export function OfflineState({
   );
 }
 
-// The last refresh failed; the data shown is from the one before.
-export function StaleNotice({ error, since }: { error: string | null; since: string | null }) {
+// The last refresh failed; the data shown is from the one before. With the
+// way to its settings, as when there's no data to show: a key changed on the
+// service is put right there.
+export function StaleNotice({ error, since, settingsHref }: { error: string | null; since: string | null; settingsHref: string }) {
   return (
     <p
       role="status"
@@ -75,7 +77,10 @@ export function StaleNotice({ error, since }: { error: string | null; since: str
       </span>
       <span>
         Couldn’t refresh{since ? `; showing what came back ${since}` : ""}.
-        {error && <span className="text-ink-55"> {sayError(error)}{/[.!?]$/.test(error) ? "" : "."}</span>}
+        {error && <span className="text-ink-55"> {sayError(error)}{/[.!?]$/.test(error) ? "" : "."}</span>}{" "}
+        <Link href={settingsHref} className="whitespace-nowrap underline underline-offset-2 hover:text-fg">
+          Check the settings
+        </Link>
       </span>
     </p>
   );

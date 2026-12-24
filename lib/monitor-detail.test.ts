@@ -15,7 +15,12 @@ const list = (gluetun: Partial<Integration> = {}): Integration[] => [
 
 beforeEach(() => {
   swrCache("monitor", 0).deleteWhere(() => true);
-  const g = globalThis as { __ctrlcenterQbitSessions?: Map<string, unknown>; __ctrlcenterQbitSync?: Map<string, unknown> };
+  const g = globalThis as {
+    __ctrlcenterQbitSessions?: Map<string, unknown>;
+    __ctrlcenterQbitSync?: Map<string, unknown>;
+    __ctrlcenterLastDetails?: Map<string, unknown>;
+  };
+  g.__ctrlcenterLastDetails?.clear();
   g.__ctrlcenterQbitSessions?.clear();
   g.__ctrlcenterQbitSync?.clear();
   vi.stubGlobal(
@@ -71,6 +76,39 @@ describe("a Gluetun's detail (#205)", () => {
   it("offers no link to open: its address is an API, not a page", async () => {
     expect((await getServiceDetail("vpn", list(), false))?.openUrl).toBeNull();
     expect((await getServiceDetail("qb", list(), false))?.openUrl).toBe("http://qb.local:8080");
+  });
+});
+
+// #1138: a page reloaded during an outage said only "Can't reach …", while
+// its card still had its last reading.
+describe("a detail read during an outage", () => {
+  const vpn = async (over: Partial<Integration> = {}) => (await getServiceDetail("vpn", list(over), false))!;
+  const goDown = () => vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("fetch failed"))));
+
+  it("is the last one that came back, with when that was", async () => {
+    vi.useFakeTimers({ now: 1_000_000, toFake: ["Date"] });
+    try {
+      const before = await vpn();
+      expect(before.readAt).toBeUndefined();
+      goDown();
+      vi.setSystemTime(1_600_000);
+      const during = await vpn();
+      expect(during.error).toBeTruthy();
+      expect(during.data).toEqual(before.data);
+      expect(during.readAt).toBe(1_000_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has none from another address, nor from before it was turned off, nor before its first", async () => {
+    await vpn();
+    goDown();
+    expect((await vpn({ url: "http://other.local:8000" })).data).toBeNull();
+    expect((await vpn()).data).not.toBeNull();
+    expect(await getServiceDetail("vpn", list({ enabled: false }), false)).toBeNull();
+    expect((await vpn()).data).toBeNull();
+    expect((await getServiceDetail("sonarr", list(), false))!.data).toBeNull();
   });
 });
 
