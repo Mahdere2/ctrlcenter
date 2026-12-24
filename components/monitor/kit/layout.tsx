@@ -92,7 +92,8 @@ export function Section({
         </div>
         {actions}
       </div>
-      {description && <p className="-mt-1 px-5 pb-3 text-xs text-ink-50">{description}</p>}
+      {/* Wrapped anywhere: what an action did, or didn't, names a torrent. */}
+      {description && <p className="-mt-1 px-5 pb-3 text-xs text-ink-50 [overflow-wrap:anywhere]">{description}</p>}
       <div className={flush ? "border-t border-fg/[0.07] pb-1" : "px-5 pb-5"}>{children}</div>
     </section>
   );

@@ -113,7 +113,7 @@ describe("a refused action", () => {
 describe("an action that worked", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("is said in its row, and to a screen reader", async () => {
+  it("is said in its row, over the list it moves down in, and to a screen reader", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
     mount();
@@ -121,6 +121,7 @@ describe("an action that worked", () => {
     await user.click(pause);
     expect(await within(pause.closest("li")!).findByText(/^Paused/)).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("Paused Severance.S02E07.1080p");
+    expect(screen.getAllByText("Paused Severance.S02E07.1080p")).toHaveLength(2);
   });
 
   it("is said over the list once its torrent has gone from it", async () => {

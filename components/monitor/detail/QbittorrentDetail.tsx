@@ -220,7 +220,7 @@ function TorrentRow({
             )}
           </div>
           {error && (
-            <p role="alert" className="mt-2 text-xs text-status-down">
+            <p role="alert" className="mt-2 text-xs text-status-down [overflow-wrap:anywhere]">
               {error}
             </p>
           )}
@@ -330,10 +330,10 @@ export default function QbittorrentDetail({
   const c = data.counts;
   const sorted = sortTorrents(data.torrents, sortBy);
   const listed = all ? sorted : sorted.slice(0, SHOWN);
-  // What an action did, or didn't, is said in the row it was for, or here
-  // when that row isn't on show: deleted, or past "Show all".
+  // A failure is said in the row it was for, or here when that row isn't
+  // on show. What an action did is said in both: one paused moves down a list
+  // sorted by activity, and one deleted is gone from it.
   const failedListed = listed.some((t) => t.hash === failed);
-  const doneListed = listed.some((t) => t.hash === done?.key);
   return (
     <div className="flex flex-col gap-6">
       <StatGrid>
@@ -417,11 +417,14 @@ export default function QbittorrentDetail({
             <span role="alert" className="text-status-down">
               {actionError}
             </span>
-          ) : done && !doneListed ? (
+          ) : done ? (
             <span className="font-medium text-status-up">{done.said}</span>
           ) : !actionsAllowed && data.torrents.length > 0 ? (
             // It said nothing of its actions while they were off (#988).
             <TurnOnActions>to pause, resume, recheck or delete torrents here.</TurnOnActions>
+          ) : data.torrents.length > 0 ? (
+            // Always a line here, so the list doesn't jump as it changes.
+            "Pause, resume or delete a torrent, or recheck one with an error."
           ) : undefined
         }
         actions={
