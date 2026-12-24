@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 import { ConfirmProvider } from "@/components/admin/Confirm";
-import { BASE_THEMES, THEME_PACKS } from "@/lib/theme";
-import { THEMES_KEY, decodeThemeCode, encodeThemeCode, type CustomTheme } from "@/lib/prefs";
+import { BASE_THEMES, THEME_PACKS, type ThemePack } from "@/lib/theme";
+import { THEMES_KEY, decodeThemeCode, encodeThemeCode, packFromCustomTheme, type CustomTheme } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
 import ThemeBuilder from "../ThemeBuilder";
 import { SCENE_ROWS } from "./sceneFamilies";
@@ -317,6 +317,32 @@ describe("ThemeBuilder: themes of the same look (#1197)", () => {
       expect(document.activeElement).toBe(button);
     }
     vi.unstubAllGlobals();
+  });
+
+  // The review of #1197: a look with only its design chosen kept nothing of
+  // which theme it was saved as, so a reload marked the site's copy again.
+  it("still marks yours after a reload when it was saved with no colors chosen", async () => {
+    const user = userEvent.setup();
+    const tree = (packs: ThemePack[]) => (
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <ConfirmProvider>
+          <ThemeBuilder packs={packs} />
+        </ConfirmProvider>
+      </PrefsProvider>
+    );
+    const { unmount } = render(tree(THEME_PACKS));
+    await user.click(document.querySelector("[data-edit]")!);
+    await user.click(screen.getByRole("tab", { name: "Design" }));
+    await user.click(screen.getByRole("button", { name: /^Clay/ }));
+    const name = screen.getByRole("textbox", { name: "Name for your theme" });
+    await user.clear(name);
+    await user.type(name, "Mine{Enter}");
+    screen.getByRole("region", { name: "Editing Mine" });
+    unmount();
+    const mine = JSON.parse(localStorage.getItem(THEMES_KEY)!)[0] as CustomTheme;
+    render(tree([...THEME_PACKS, { ...packFromCustomTheme(mine), key: "custom-mine", name: "Mine" }]));
+    const on = [...document.querySelectorAll<HTMLElement>("[data-theme-tile]")].filter((t) => t.querySelector('[aria-pressed="true"]'));
+    expect(on.map((t) => t.dataset.themeTile)).toEqual([`saved:${mine.id}`]);
   });
 
   it("shows a theme among the site's once it's added there", async () => {
@@ -659,6 +685,7 @@ describe("ThemeBuilder: what's said, and where focus goes (#1197)", () => {
       [JSON.stringify([SAVED]).slice(0, 60), "That file can't be read: it's damaged, cut short, or not a themes export. Nothing was imported."],
       ["42", "That file doesn't contain any saved themes."],
       ["[1, 2]", "Nothing was imported: none of the 2 themes in that file can be read."],
+      ['[{ "name": "no colors" }]', "Nothing was imported: the one theme in that file can't be read."],
     ]) {
       await upload(user, file);
       await waitFor(() => expect(said()).toBe(words));
@@ -712,6 +739,43 @@ describe("ThemeBuilder: what's said, and where focus goes (#1197)", () => {
       await waitFor(() => expect(document.activeElement).toBe(rename()));
     }
     screen.getByRole("region", { name: "Editing Reef" });
+  });
+
+  // The review of #1197: said only over a theme as it was saved, it turned up
+  // once the changes were undone.
+  it("says a blank name wasn't taken over a changed look too, and not again after", async () => {
+    const user = userEvent.setup();
+    const editor = await editLagoon(user);
+    await user.click(within(editor).getByRole("tab", { name: "Design" }));
+    await user.click(within(editor).getByRole("button", { name: /^Clay/ }));
+    within(editor).getByText("Changed, not saved yet");
+    await user.click(within(editor).getByRole("button", { name: "Rename" }));
+    const field = within(editor).getByRole("textbox", { name: "Rename Lagoon" });
+    await user.clear(field);
+    await user.type(field, " {Enter}");
+    within(editor).getByText(/^A name can't be blank/);
+    await user.click(within(editor).getByRole("button", { name: "Undo the changes" }));
+    within(editor).getByText("As you saved it");
+    await user.click(within(editor).getByRole("button", { name: /^Clay/ }));
+    within(editor).getByText("Changed, not saved yet");
+  });
+
+  it("leaves Escape to a search with something in it, and to a name being composed", async () => {
+    const user = userEvent.setup();
+    const editor = await editLagoon(user);
+    await user.click(within(editor).getByRole("button", { name: "Rename" }));
+    fireEvent.keyDown(within(editor).getByRole("textbox", { name: "Rename Lagoon" }), { key: "Escape", isComposing: true });
+    within(editor).getByRole("textbox", { name: "Rename Lagoon" });
+    await user.keyboard("{Escape}");
+    await user.click(within(editor).getByRole("tab", { name: "Font" }));
+    const search = within(editor).getByRole("searchbox");
+    await user.type(search, "mono");
+    // Its own to clear it with, in a browser.
+    expect(fireEvent.keyDown(search, { key: "Escape" })).toBe(true);
+    expect(editor.isConnected).toBe(true);
+    await user.clear(search);
+    await user.keyboard("{Escape}");
+    expect(editor.isConnected).toBe(false);
   });
 
   it("leaves focus where a press put it when a rename ends by it", async () => {
@@ -772,6 +836,19 @@ describe("ThemeBuilder: what's said, and where focus goes (#1197)", () => {
     await user.click(within(await screen.findByRole("alertdialog", { name: "Use Reef?" })).getByRole("button", { name: "Cancel" }));
     expect(yours().queryByRole("button", { name: "Reef" })).toBeNull();
     expect(JSON.parse(localStorage.getItem("ctrlcenter:tune")!).light).toEqual({ radius: 0 });
+    // Each look is called what it is, where they aren't the same.
+    cleanup();
+    const colors = (background: string) => ({ background, foreground: "#ffffff", accentFrom: "#123456", accentTo: "#654321" });
+    localStorage.setItem("ctrlcenter:activeTheme", JSON.stringify({ dark: colors("#111111"), light: colors("#222222"), names: { dark: "Harbor", light: "Meadow" } }));
+    mount();
+    await user.click(yours().getByRole("button", { name: "Lagoon" }));
+    within(await screen.findByRole("alertdialog")).getByText(
+      "Your dark look is Harbor, a theme saved in another browser, not this one, and your light look is Meadow, a theme saved in another browser, not this one, so here they can't be recovered once replaced. To keep them, close this, then Edit your own look and Save as my theme."
+    );
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    cleanup();
+    localStorage.removeItem("ctrlcenter:activeTheme");
+    mount();
     // A site theme goes on dark alone, and leaves the light one be.
     await user.click(within(site()).getByRole("button", { name: /^Mariana/ }));
     expect(screen.queryByRole("alertdialog")).toBeNull();

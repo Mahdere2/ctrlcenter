@@ -188,19 +188,23 @@ export default function ThemeBuilder({
   // looks, so the one not on screen counts too, and so does a pasted code's
   // (#1197): each was lost without a word.
   const askFirst = async (name: string, both: boolean): Promise<boolean> => {
-    const lost = d.hydrated ? (both ? (["dark", "light"] as const) : [editMode]).filter((m) => d.ownLook(m)) : [];
+    const lost: Mode[] = d.hydrated ? (both ? (["dark", "light"] as const) : [editMode]).filter((m) => d.ownLook(m)) : [];
     if (lost.length === 0) return true;
     // A theme another browser keeps (#1051) isn't one this browser can put
-    // back either.
-    const elsewhere = d.nameFromElsewhere(lost[0]);
+    // back either. Both looks are said as one where they're the same.
+    const from = lost.map(d.nameFromElsewhere);
+    const is = from.map((name) => (name ? `${name}, a theme saved in another browser, not this one,` : "your own, not saved as a theme,"));
+    const one = is.every((x) => x === is[0]);
     const which = lost.length === 2 ? "" : `${lost[0]} `;
     return d.confirm({
       title: `Use ${name}?`,
       message: `${
-        elsewhere && lost.every((m) => d.nameFromElsewhere(m) === elsewhere)
-          ? `Your ${which}look is ${elsewhere}, a theme saved in another browser, not this one, so here it can't be recovered once replaced.`
-          : `Your ${which}look is your own, not saved as a theme, and can't be recovered once replaced.`
-      }${packsOnly ? "" : ` To keep it, close this, ${lost.some((m) => m === editMode) ? "" : `switch to ${lost[0] === "dark" ? "Dark" : "Light"}, `}then Edit your own look and Save as my theme.`}`,
+        one
+          ? `Your ${which}look is ${is[0]} ${from[0] ? "so here it" : "and"} can't be recovered once replaced.`
+          : `Your ${lost[0]} look is ${is[0]} and your ${lost[1]} look is ${is[1]} so here they can't be recovered once replaced.`
+      }${
+        packsOnly ? "" : ` To keep ${one ? "it" : "them"}, close this, ${lost.some((m) => m === editMode) ? "" : `switch to ${lost[0] === "dark" ? "Dark" : "Light"}, `}then Edit your own look and Save as my theme.`
+      }`,
       confirmLabel: "Use it",
       danger: true,
     });
@@ -363,6 +367,8 @@ function YourThemes({
     handleImportFile,
     status,
   } = d;
+  // Once for them all: each look at it goes through every theme there is.
+  const wornId = worn(editMode)?.theme?.id;
   // Brought into view as it's said: on a phone it was under the page's own
   // bar, or below a long list.
   const line = useRef<HTMLParagraphElement>(null);
@@ -391,7 +397,7 @@ function YourThemes({
                 <li className="list-none" data-theme-tile={tileKey(o)}>
                   <OptionCard
                     onClick={() => press(o, () => applyNamedTheme(t.id))}
-                    selected={worn(editMode)?.theme?.id === t.id}
+                    selected={wornId === t.id}
                     name={t.name}
                     title={`${t.name} · ${DESIGN_NAMES[t.design]}`}
                   >

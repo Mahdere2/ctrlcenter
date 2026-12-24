@@ -5,6 +5,7 @@ import type { BookmarkItem, Group, WidgetInstance } from "@/lib/schema";
 import { findGroupByName, groupBookmarks, groupName } from "@/lib/groups";
 import Icon from "@/components/Icon";
 import { RenameButton, RenameField } from "@/components/InlineRename";
+import { focusWhereLost } from "@/components/focusWhereLost";
 import { buttonClasses } from "@/lib/buttons";
 import { withHttpScheme } from "@/lib/urls";
 import { DragGrip, MoveButtons, TextField, controlClasses } from "../ui";
@@ -33,6 +34,8 @@ import { blankBookmark, bookmarkPayload, draftOfBookmark, validateBookmark, type
 // or at the end of the list.
 
 const BOOKMARK_NOUNS = { one: "bookmark", many: "bookmarks" };
+// The pencil of a group heading.
+const renameId = (group: string) => `rename-group-${group}`;
 
 export default function BookmarksManager({
   items,
@@ -225,12 +228,13 @@ export default function BookmarksManager({
   // Commit an inline group rename. An empty/unchanged field leaves everything
   // untouched. Renaming onto another group's name merges the two, gated
   // behind a confirm; the server moves every affected app and bookmark in one
-  // write. `to` comes trimmed from RenameField.
-  async function commitRename(id: string, to: string) {
+  // write. `to` comes trimmed from RenameField. Answers with the group it's
+  // now, another's where it was merged.
+  async function commitRename(id: string, to: string): Promise<string> {
     const current = groups.find((g) => g.id === id);
     if (!current || !to || to === current.name) {
       setRenamingGroup(null);
-      return;
+      return id;
     }
     const other = findGroupByName(groups, to);
     if (other && other.id !== id) {
@@ -241,7 +245,7 @@ export default function BookmarksManager({
       });
       if (!ok) {
         setRenamingGroup(null);
-        return;
+        return id;
       }
     }
     await persistGroups(
@@ -251,6 +255,7 @@ export default function BookmarksManager({
     // Only close OUR rename field: the save yielded, and the user may have
     // already opened a rename on another group in the meantime.
     setRenamingGroup((cur) => (cur === id ? null : cur));
+    return other?.id ?? id;
   }
 
   // Select mode (#594): tick bookmarks to move, share or delete them.
@@ -460,7 +465,13 @@ export default function BookmarksManager({
                   <RenameField
                     initialValue={name}
                     label={`Rename group ${name}`}
-                    onCommit={(v) => void commitRename(id, v)}
+                    onCommit={(v, keyed) => {
+                      // The field is up until it's saved, so the pencil to go
+                      // back to is there only then (#1197).
+                      void commitRename(id, v).then((at) => {
+                        if (keyed) focusWhereLost(() => document.getElementById(renameId(at)));
+                      });
+                    }}
                     onCancel={() => setRenamingGroup(null)}
                     className="accent-focus min-w-0 rounded-md border border-fg/15 bg-fg/5 px-1.5 py-0.5 text-xs font-semibold tracking-[0.18em] text-fg section-label outline-none"
                   />
@@ -469,6 +480,7 @@ export default function BookmarksManager({
                     <h3 className="text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">{name}</h3>
                     {movable && (
                       <RenameButton
+                        id={renameId(id)}
                         label={`Rename group ${name}`}
                         onClick={() => setRenamingGroup(id)}
                         className="shrink-0 rounded-md text-ink-40 transition-colors hover:bg-fg/10 hover:text-ink-80 pointer-coarse:h-11 pointer-coarse:w-11"

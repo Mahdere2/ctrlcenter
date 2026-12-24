@@ -112,8 +112,9 @@ export default function ThemeEditor({
   const [tab, setTab] = useState<EditTab>("colors");
   const [saveName, setSaveName] = useState(() => (pack ? themeName(`My ${pack.name}`) : own ? "My look" : ""));
   const [renaming, setRenaming] = useState(false);
-  // What a rename came to, where it isn't what was typed.
-  const [renamed, setRenamed] = useState<string | null>(null);
+  // What a rename came to, where it isn't what was typed: said until the
+  // look's own line has something new to say.
+  const [renamed, setRenamed] = useState<{ text: string; over: string } | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const name = theme?.name ?? pack?.name ?? lookName(d, d.editMode);
   // Whether the look on screen is still the theme as it is.
@@ -138,6 +139,7 @@ export default function ThemeEditor({
       : theme
         ? `${how}, not saved yet`
         : how;
+  if (renamed && renamed.over !== standing) setRenamed(null);
   const nameField = useRef<HTMLTextAreaElement>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
   // What's kept of the name, where that isn't what's typed: said as it is,
@@ -219,9 +221,11 @@ export default function ThemeEditor({
       id={id}
       aria-label={`Editing ${name}`}
       // As the admin's editors do (#1197). Not a dialog's own, opened from in
-      // here but drawn elsewhere, nor one already answered.
+      // here but drawn elsewhere, nor one already answered, nor the one that
+      // takes back what's being composed or clears a search.
       onKeyDown={(e) => {
-        if (e.key !== "Escape" || e.defaultPrevented || !(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+        if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing || !(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+        if (e.target instanceof HTMLInputElement && e.target.type === "search" && e.target.value) return;
         e.preventDefault();
         onClose();
       }}
@@ -236,7 +240,8 @@ export default function ThemeEditor({
               onCommit={(v) => {
                 const blank = !themeName(v);
                 if (!blank) setSaveFailed(!d.renameNamedTheme(theme.id, v));
-                setRenamed(blank ? `A name can't be blank, so it's still “${theme.name}”.` : tooLong(v));
+                const note = blank ? `A name can't be blank, so it's still “${theme.name}”.` : tooLong(v);
+                setRenamed(note ? { text: note, over: standing } : null);
                 setRenaming(false);
               }}
               onCancel={() => setRenaming(false)}
@@ -248,7 +253,7 @@ export default function ThemeEditor({
             <h3 className="text-base font-bold [overflow-wrap:anywhere]">Editing {name}</h3>
           )}
           <p className="text-xs [overflow-wrap:anywhere] text-ink-60" role="status">
-            {renamed && !changed ? renamed : standing}
+            {renamed?.text ?? standing}
           </p>
         </div>
         <div className="flex items-center gap-2">

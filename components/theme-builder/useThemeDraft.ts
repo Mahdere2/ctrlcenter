@@ -328,7 +328,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       // No clipboard (plain HTTP, denied): show the code to copy by hand.
       setPasteText(code);
       setPasteOpen(true);
-      say("Couldn't reach the clipboard — the code is in the box below, ready to copy.");
+      say("Couldn't reach the clipboard — the code is in the box, ready to copy.");
     }
   }
   // The theme in the box, or what's wrong with what's there (#1197).
@@ -556,7 +556,11 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     }
     const { themes, unreadable } = read;
     if (themes.length === 0) {
-      say(unreadable ? `Nothing was imported: ${unreadable === 1 ? "the one theme" : `none of the ${unreadable} themes`} in that file can be read.` : "That file doesn't contain any saved themes.");
+      say(
+        unreadable === 0
+          ? "That file doesn't contain any saved themes."
+          : `Nothing was imported: ${unreadable === 1 ? "the one theme in that file can't be read" : `none of the ${unreadable} themes in that file can be read`}.`
+      );
       return;
     }
     const added = importNamedThemes(themes);

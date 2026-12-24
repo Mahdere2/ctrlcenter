@@ -38,11 +38,11 @@ function Probe() {
     </>
   );
 }
-const mount = (policy: VisitorTheming = "all", site: Partial<DefaultTheme> = {}) =>
+const mount = (policy: VisitorTheming = "all", site: Partial<DefaultTheme> = {}, more: ThemePack[] = []) =>
   render(
-    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={{ ...SITE, ...site }} visitorTheming={policy} packs={[...THEME_PACKS, SMALL]}>
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={{ ...SITE, ...site }} visitorTheming={policy} packs={[...THEME_PACKS, SMALL, ...more]}>
       <ConfirmProvider>
-        <LookSection packs={[...THEME_PACKS, SMALL]} policy={policy} />
+        <LookSection packs={[...THEME_PACKS, SMALL, ...more]} policy={policy} />
         <Probe />
       </ConfirmProvider>
     </PrefsProvider>
@@ -174,6 +174,17 @@ describe("My account's Density beside a theme that sets one (#1297)", () => {
     expect(screen.queryByText(/sets it/)).toBeNull();
     await user.click(theme("Mariana"));
     expect(screen.queryByText(/sets it/)).toBeNull();
+  });
+
+  // The review of #1197: Snug was said to set it, with Mariana marked.
+  it("isn't said to be from another theme with the same look", async () => {
+    const user = userEvent.setup();
+    const snug: ThemePack = { ...THEME_PACKS.find((p) => p.name === "Mariana")!, key: "custom-snug", name: "Snug", density: "comfortable" };
+    mount("all", {}, [snug]);
+    await user.click(theme("Mariana"));
+    expect(screen.queryByText(/sets it/)).toBeNull();
+    await user.click(theme("Snug"));
+    expect(screen.getByText(/Snug sets it/)).toBeTruthy();
   });
 
   // Saved at another density, both had the check and the line named Ledger.

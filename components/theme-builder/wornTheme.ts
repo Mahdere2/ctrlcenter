@@ -111,7 +111,9 @@ export function worn(look: LookValue, packs: readonly ThemePack[], mode: Mode): 
 export function densitySetBy(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
   const w = worn(look, packs, mode);
   if (w?.kind !== "pack") return w?.theme.name ?? null;
-  return [w.pack, ...packsAlike(look, packs, mode)].find((p) => p.density && atPackDensity(look, p, mode))?.name ?? null;
+  // Another with the same look only where it isn't known which was put on.
+  const could = look.putOn[mode] === refOf(w) ? [w.pack] : [w.pack, ...packsAlike(look, packs, mode)];
+  return could.find((p) => p.density && atPackDensity(look, p, mode))?.name ?? null;
 }
 
 // The same of a theme of your own, which has every part, the density and

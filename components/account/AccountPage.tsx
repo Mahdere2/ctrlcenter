@@ -548,8 +548,8 @@ function replacedWords(keys: readonly string[], choices: ReplacedChoices | null 
     });
   const what = names.length === 0 ? "" : ` to ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
   return names.length > 1
-    ? `Your account kept changes${what} from another device, saved while the ones made here waited`
-    : `Your account kept a change${what} from another device, saved while the one made here waited`;
+    ? `Your account kept changes${what} from another device, saved while the ones made here waited.`
+    : `Your account kept a change${what} from another device, saved while the one made here waited.`;
 }
 
 // Under the sections that save as they change: where they're kept, and for

@@ -244,4 +244,32 @@ describe("Bookmarks: Select mode (#594)", () => {
     await screen.findByText("Restored “Amazon”");
     expect(names()).toEqual(["# Shopping", "Amazon", "eBay", "# News", "BBC"]);
   });
+
+  // #1197: the field is up until the save answers, so its pencil wasn't there
+  // yet when focus went looking for it.
+  it("goes back to a group's pencil once it's renamed or merged, or left as it was", async () => {
+    const user = userEvent.setup();
+    let groups = GROUPS;
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "GET") return new Promise<Response>(() => {});
+      await new Promise((done) => setTimeout(done, 40));
+      const next = (JSON.parse(String(init!.body)).groups ?? JSON.parse(String(init!.body))) as Group[];
+      const merged = next.filter((g, i) => next.findIndex((x) => x.name === g.name) !== i);
+      groups = next.filter((g) => g.id !== "g_shop" || merged.length === 0);
+      return Response.json({ groups, apps: [], bookmarks: START.map((b) => (groups.some((g) => g.id === b.group) ? b : { ...b, group: "g_news" })) });
+    });
+    mount();
+    const focused = (name: string) => waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name })));
+    await user.click(screen.getByRole("button", { name: "Rename group Shopping" }));
+    await user.keyboard("{Escape}");
+    await focused("Rename group Shopping");
+    await user.click(screen.getByRole("button", { name: "Rename group Shopping" }));
+    await user.keyboard(" list{Enter}");
+    await focused("Rename group Shopping list");
+    await user.click(screen.getByRole("button", { name: "Rename group Shopping list" }));
+    await user.clear(screen.getByRole("textbox", { name: "Rename group Shopping list" }));
+    await user.keyboard("News{Enter}");
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Merge" }));
+    await focused("Rename group News");
+  });
 });

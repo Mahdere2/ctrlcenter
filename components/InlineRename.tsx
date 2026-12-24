@@ -8,10 +8,12 @@ import { focusWhereLost } from "./focusWhereLost";
 // icon and aria wiring keeps the theme-builder saved-theme cards and the
 // bookmark group headings from drifting apart (#144).
 export function RenameButton({
+  id,
   label,
   onClick,
   className,
 }: {
+  id?: string;
   label: string;
   onClick: () => void;
   className?: string;
@@ -19,6 +21,7 @@ export function RenameButton({
   return (
     <button
       type="button"
+      id={id}
       data-rename
       onClick={onClick}
       aria-label={label}
@@ -47,7 +50,8 @@ export function RenameButton({
 // blur that follows an Escape-driven unmount must not fire a commit — so callers
 // only say what commit and cancel do. Ended from the keyboard, it hands focus
 // back (#1197): to `back`'s element, or else to the pencil that takes its
-// place; it was left on nothing. No preventDefault dance is needed even
+// place; it was left on nothing. One that stays up while it saves is told it
+// ended that way (`keyed`), and hands focus back itself once it's done. No preventDefault dance is needed even
 // when a commit opens a confirm dialog (a group merge): the dialog ignores
 // the keystroke that opened it (#146).
 export function RenameField({
@@ -62,7 +66,7 @@ export function RenameField({
   wraps = false,
 }: {
   initialValue: string;
-  onCommit: (value: string) => void;
+  onCommit: (value: string, keyed: boolean) => void;
   onCancel: () => void;
   label: string;
   className?: string;
@@ -74,6 +78,7 @@ export function RenameField({
   wraps?: boolean;
 }) {
   const cancelled = useRef(false);
+  const keyed = useRef(false);
   const Field = wraps ? "textarea" : "input";
   const handBack = (field: HTMLElement) => {
     const place = field.parentElement;
@@ -93,7 +98,9 @@ export function RenameField({
           // Not a line of its own, in one that wraps.
           e.preventDefault();
           handBack(e.currentTarget);
+          keyed.current = true;
           e.currentTarget.blur();
+          keyed.current = false;
         } else if (e.key === "Escape") {
           // Its own, not also the editor's it's in, which would close.
           e.preventDefault();
@@ -107,7 +114,7 @@ export function RenameField({
           cancelled.current = false;
           return;
         }
-        onCommit(e.target.value.trim());
+        onCommit(e.target.value.trim(), keyed.current);
       }}
       className={wraps ? `field-sizing-content resize-none ${className ?? ""}` : className}
     />

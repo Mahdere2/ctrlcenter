@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import StatusDetail from "./StatusDetail";
 
 vi.mock("./PrefsProvider", () => ({
@@ -128,6 +129,52 @@ describe("status detail's figures", () => {
       expect(screen.getAllByText("99.5%")).toHaveLength(1);
       expect(screen.getAllByText(/avg 15\s*ms · max 60\s*ms/)).toHaveLength(1);
       expect(screen.getByText("Response time over 24h").textContent).toBe("Response time over 24h");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+// #1197: focus was left on nothing once a note's field closed.
+describe("an outage's note", () => {
+  it("gives focus back to its button, a first one's and a deleted one's too", async () => {
+    vi.doUnmock("./usePolling");
+    vi.resetModules();
+    const w = (v: number) => ({ h1: v, d1: v, d30: v, d90: v });
+    const start = Date.now() - 3_600_000;
+    let note: string | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          note = JSON.parse(String(init.body)).note || undefined;
+          return Response.json({});
+        }
+        return url.startsWith("/api/status/history")
+          ? Response.json({
+              generatedAt: Date.now(),
+              app: { id: "nas", uptime: w(99), latency: { ...w(0), h1: null, d1: null, d30: null, d90: null }, series: { h1: [], d1: [], d30: [], d90: [] }, since: 0, downSince: null, outages: [{ startMs: start, endMs: start + 600_000, downMs: 600_000, recorded: true, note }] },
+            })
+          : Response.json({ checkedAt: Date.now(), results: [{ id: "nas", up: true, status: 200, ms: 9 }] });
+      })
+    );
+    try {
+      const user = userEvent.setup();
+      const { default: Detail } = await import("./StatusDetail");
+      render(<Detail app={{ id: "nas", name: "NAS", icon: "", subtitle: "", url: "http://nas.lan" }} check={{ type: "http", port: null, expectStatus: "" }} defaultRange="d1" isAdmin />);
+      const focused = (name: string | RegExp) => waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name })));
+      await user.click(await screen.findByRole("button", { name: "Add note" }));
+      await user.keyboard("{Escape}");
+      await focused("Add note");
+      await user.click(screen.getByRole("button", { name: "Add note" }));
+      await user.keyboard("New disk{Enter}");
+      await screen.findByText("New disk");
+      await focused(/^Edit incident note/);
+      await user.click(screen.getByRole("button", { name: /^Edit incident note/ }));
+      await user.clear(screen.getByRole("textbox"));
+      await user.keyboard("{Enter}");
+      await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+      await focused("Add note");
     } finally {
       vi.unstubAllGlobals();
     }

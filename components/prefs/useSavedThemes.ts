@@ -259,11 +259,13 @@ export function useSavedThemes({
       if (existing) followName(existing.name, next, entry.name);
       // The look on screen is the theme now, on both modes, with nothing
       // under it (#937): this one, whatever else has the same look (#1197).
-      const ref = savedRef(entry.id);
-      storeLook(update({ under: {}, lookNames: { dark: entry.name, light: entry.name }, putOn: { dark: ref, light: ref } }));
+      // Its colors go on with it, the same as they were: a look with none
+      // chosen has nowhere to keep which theme it is, and a reload marked
+      // the site's copy again.
+      applyThemeColors({ dark: entry.dark, light: entry.light }, undefined, { ref: savedRef(entry.id), name: entry.name });
       return entry;
     },
-    [customThemes, commitThemes, captureTheme, followName, update]
+    [customThemes, commitThemes, captureTheme, followName, applyThemeColors]
   );
 
   // Restore a saved theme: both modes' parts, then the colors (which paint
@@ -348,7 +350,9 @@ export function useSavedThemes({
       if (!gone) return;
       followName(gone.name, next, null);
       const ref = savedRef(id);
-      storeLook(update(({ putOn: { dark, light } }) => ({ putOn: { dark: dark === ref ? undefined : dark, light: light === ref ? undefined : light } })));
+      // Written only where it was on: another tab may have a newer look.
+      const { dark, light } = update({}).putOn;
+      if (dark === ref || light === ref) storeLook(update({ putOn: { dark: dark === ref ? undefined : dark, light: light === ref ? undefined : light } }));
     },
     [customThemes, followName, update]
   );

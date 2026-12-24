@@ -11,7 +11,10 @@ describe("RenameField", () => {
     const input = screen.getByRole("textbox", { name: "Rename group" });
     fireEvent.change(input, { target: { value: "  Streaming  " } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onCommit).toHaveBeenCalledWith("Streaming");
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("Streaming", true);
+    // Left by a press or a Tab, it isn't for the caller to hand focus back.
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenLastCalledWith("Streaming", false);
   });
 
   it("commits nothing on Escape", () => {

@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import IconTile from "./IconTile";
 import { ChipGroup } from "./ChipGroup";
 import { ConfirmProvider, useConfirm } from "./admin/Confirm";
 import { RenameButton, RenameField } from "./InlineRename";
+import { focusWhereLost } from "./focusWhereLost";
 import { useLocalePrefs } from "./PrefsProvider";
 import { usePolling } from "./usePolling";
 import { useNow } from "./useNow";
@@ -133,6 +134,7 @@ function OutageRow({
   const { timeFormat } = useLocalePrefs();
   const [editing, setEditing] = useState(false);
   const [failed, setFailed] = useState(false);
+  const row = useRef<HTMLLIElement>(null);
   const confirm = useConfirm();
   // Notes anchor to recorded outages (#175) by their exact start instant;
   // approximate entries and the ongoing one have no stable identity yet, so
@@ -146,7 +148,7 @@ function OutageRow({
   };
 
   // `note` comes trimmed from RenameField.
-  const commit = async (note: string) => {
+  const commit = async (note: string, keyed: boolean) => {
     setEditing(false);
     if (note === (outage.note ?? "")) return;
     if (note === "") {
@@ -159,10 +161,13 @@ function OutageRow({
       if (!ok) return;
     }
     setFailed(!(await onSaveNote(outage.startMs, note)));
+    // A first note's pencil takes Add note's place, and a deleted one's gives
+    // it back, once it's saved: focus goes with them (#1197).
+    if (keyed) focusWhereLost(() => row.current?.querySelector<HTMLElement>("[data-rename]"));
   };
 
   return (
-    <li className="space-y-1 py-2.5 first:pt-0 last:pb-0">
+    <li ref={row} className="space-y-1 py-2.5 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <span className="text-sm text-ink-80">
           {instantLabel(outage.startMs, timeZone, ongoing ? zoneTag : "", timeFormat)}
@@ -218,6 +223,7 @@ function OutageRow({
             ) : (
               <button
                 type="button"
+                data-rename
                 onClick={beginEdit}
                 className="text-xs text-ink-40 underline decoration-fg/20 underline-offset-2 hover:text-ink-75"
               >

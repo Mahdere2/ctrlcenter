@@ -577,7 +577,7 @@ describe("My account: one page for your own settings (#638)", () => {
     const bar = within(document.getElementById("you-panel-look")!);
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
-        "Your account kept a change to Density from another device, saved while the one made here waited"
+        "Your account kept a change to Density from another device, saved while the one made here waited."
       )
     );
     screen.getByText("Another device's change was kept");
@@ -595,14 +595,14 @@ describe("My account: one page for your own settings (#638)", () => {
     const bar = within(document.getElementById("you-panel-look")!);
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
-        "Saving to your account… · your account kept a change to Density from another device, saved while the one made here waited"
+        "Saving to your account… · your account kept a change to Density from another device, saved while the one made here waited."
       )
     );
     expect(bar.getByRole("button", { name: "Save now" }).getAttribute("aria-disabled")).toBe("false");
     answered(Response.json({ ok: true }));
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
-        "Your account kept a change to Density from another device, saved while the one made here waited"
+        "Your account kept a change to Density from another device, saved while the one made here waited."
       )
     );
   });
@@ -623,7 +623,7 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(bar.queryByRole("button", { name: "Show it now" })).toBeNull();
     await user.click(bar.getByRole("button", { name: "Reduced" }));
     await waitFor(
-      () => expect(bar.getByRole("status").textContent).toBe("Your account kept a change to Motion from another device, saved while the one made here waited"),
+      () => expect(bar.getByRole("status").textContent).toBe("Your account kept a change to Motion from another device, saved while the one made here waited."),
       { timeout: 3000 }
     );
     // Pressed just now, the page waits to load again; the person needn't.
@@ -650,7 +650,7 @@ describe("My account: one page for your own settings (#638)", () => {
     const bar = within(document.getElementById("you-panel-dashboard")!);
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
-        "Your account kept changes to Motion, your theme and your dashboard from another device, saved while the ones made here waited"
+        "Your account kept changes to Motion, your theme and your dashboard from another device, saved while the ones made here waited."
       )
     );
   });
@@ -661,7 +661,7 @@ describe("My account: one page for your own settings (#638)", () => {
     const bar = within(document.getElementById("you-panel-dashboard")!);
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
-        "Your account kept a change to your start board (Media) from another device, saved while the one made here waited"
+        "Your account kept a change to your start board (Media) from another device, saved while the one made here waited."
       )
     );
     unmount();
@@ -669,7 +669,7 @@ describe("My account: one page for your own settings (#638)", () => {
     const both = within(document.getElementById("you-panel-dashboard")!);
     await waitFor(() =>
       expect(both.getByRole("status").textContent).toBe(
-        "Your account kept changes to your start board (Media) and My board from another device, saved while the ones made here waited"
+        "Your account kept changes to your start board (Media) and My board from another device, saved while the ones made here waited."
       )
     );
   });
@@ -679,7 +679,7 @@ describe("My account: one page for your own settings (#638)", () => {
     const bar = within(document.getElementById("you-panel-look")!);
     await waitFor(() =>
       expect(bar.getByRole("status").textContent).toBe(
-        "Your account kept a change from another device, saved while the one made here waited"
+        "Your account kept a change from another device, saved while the one made here waited."
       )
     );
   });
