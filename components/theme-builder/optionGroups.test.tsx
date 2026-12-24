@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -14,6 +14,11 @@ import FontTab from "./FontTab";
 import SceneTab from "./SceneTab";
 import ThemeBuilder from "../ThemeBuilder";
 import { OptionCard, OptionGrid } from "./OptionCard";
+
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh() {} }),
+}));
 
 // Every grid of option tiles is a named group (#350), so a screen reader
 // hears the heading that names the set before its buttons: the Scene tab's

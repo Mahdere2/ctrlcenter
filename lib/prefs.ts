@@ -22,6 +22,7 @@ import {
   type SceneId,
   type ThemePack,
   type Tune,
+  cutName,
 } from "./theme";
 import { DEFAULT_FONT, isFontId, type FontId } from "./fonts";
 import { iconsEqual, sanitizeIcons, type IconStyle } from "./icon-style";
@@ -353,29 +354,28 @@ export function sanitizeColors(input: unknown): ColorSet | null {
   return null;
 }
 
-// A saved theme's name, at most 40 characters: one longer is cut between
-// words where it can be, and ends with an ellipsis with no space before it
-// ("…hallway wall…", not "…wall tabl …", #1032). Between words is at any
-// space, a no-break one too; and a character is never cut in two, as an
-// emoji's two halves were. 40 as the gallery and a look's name count them
-// (UTF-16), so a name kept here fits there whole.
+// A saved theme's name as it's kept: whole (#1094), up to a length nobody
+// comes to by naming a theme, past which it's cut between words and ends with
+// "…". 3.8.0 and before kept 40 characters of it, and read one of these that
+// way. On one line, with its spaces as they're drawn, and with nothing in it
+// that isn't: a file or a code can bring characters that turn the words
+// around it back to front, or a name of nothing but blanks, which is "".
+export const THEME_NAME_MAX = 120;
 export function themeName(name: string): string {
-  const t = name.trim();
-  if (t.length <= 40) return t;
-  // Whole characters to 39, leaving the ellipsis its one.
-  const head: string[] = [];
-  let length = 0;
-  for (const c of t) {
-    if (length + c.length > 39) break;
-    head.push(c);
-    length += c.length;
-  }
-  // A word that ends with them is whole; otherwise, cut at the last space.
-  // (A space is one UTF-16 unit, never half an emoji.)
-  const space = (c: string) => /\s/.test(c);
-  const at = space(t[length]) ? head.length : head.findLastIndex(space);
-  return `${(at > 20 ? head.slice(0, at) : head).join("").trimEnd()}…`;
+  const tidy = tidyName(name);
+  return SEEN.test(tidy.replace(FILLERS, "")) ? cutName(tidy, THEME_NAME_MAX) : "";
 }
+const tidyName = (name: string) => name.replace(UNSEEN, "").replace(/\s+/g, " ").trim();
+// Whether a name is one that's cut, for whoever gave it to be told.
+export const themeNameCut = (name: unknown): boolean => typeof name === "string" && tidyName(name).length > THEME_NAME_MAX;
+// Control characters but the ones that are space, zero-width spaces, and the
+// marks that set the direction of what follows. Not the joiners an emoji and
+// some scripts are written with.
+const UNSEEN = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u200b\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+// Letters and a symbol that are drawn as a blank: a name may have one, but not
+// be made of them.
+const FILLERS = /[\u115f\u1160\u2800\u3164\uffa0]/g;
+const SEEN = /[\p{L}\p{N}\p{P}\p{S}]/u;
 
 // Parse a light+dark pair. Back-compat: a value saved before looks were
 // mode-aware is a single color set — wrap it as both modes so the look still
@@ -413,7 +413,8 @@ export function lookNamesOf(input: unknown): LookNames {
   const out: LookNames = {};
   for (const m of ["dark", "light"] as const) {
     const v = (n as Record<string, unknown>)[m];
-    if (typeof v === "string" && v.trim()) out[m] = v.slice(0, 40);
+    const name = typeof v === "string" && themeName(v);
+    if (name) out[m] = name;
   }
   return out;
 }
@@ -434,6 +435,41 @@ export function loadActiveThemeNames(): LookNames {
     return {};
   }
 }
+
+// The theme last put on each mode, by its ref (wornTheme's packRef and
+// savedRef), kept beside the colors as `from` (#1197). Several themes can
+// have one look: a site copy of a theme of yours, a duplicate, a theme saved
+// unchanged from a site's. This says which of them it is, and nothing more:
+// a look that's since become something else isn't that theme for it. An
+// older version leaves it out.
+export type PutOn = { dark?: string; light?: string };
+
+export function putOnOf(input: unknown): PutOn {
+  const from = input && typeof input === "object" ? (input as { from?: unknown }).from : null;
+  if (!from || typeof from !== "object") return {};
+  const out: PutOn = {};
+  for (const m of ["dark", "light"] as const) {
+    const v = (from as Record<string, unknown>)[m];
+    if (typeof v === "string" && v) out[m] = v.slice(0, 200);
+  }
+  return out;
+}
+
+export function loadPutOn(): PutOn {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_THEME_KEY);
+    return raw ? putOnOf(JSON.parse(raw)) : {};
+  } catch {
+    return {};
+  }
+}
+
+export const packRef = (key: string) => `pack:${key}`;
+export const savedRef = (id: string) => `saved:${id}`;
+// A look whose theme has been deleted: it stays as it is, and isn't another
+// theme that happens to look the same.
+export const GONE_REF = "gone";
 
 // The parts of a mode's look that a palette changes, as they're stored: null
 // where nothing was chosen, so the site's shows (#937).
@@ -467,7 +503,7 @@ export function underOf(input: unknown): UnderPalettes {
   const parts = (v: unknown): ColorParts | null => {
     const p = obj(v);
     if (!p) return null;
-    const name = typeof p.name === "string" && p.name.trim() ? p.name.slice(0, 40) : undefined;
+    const name = typeof p.name === "string" && themeName(p.name);
     return { colors: sanitizeColors(p.colors), accent: sanitizeAccent(p.accent), ...(name ? { name } : {}), sceneFx: effects(p.sceneFx), status: p.status === "none" ? "none" : sanitizeSemantic(p.status) };
   };
   const all = obj(obj(input)?.under);
@@ -491,16 +527,18 @@ export function loadUnderPalettes(): UnderPalettes {
   }
 }
 
-export function saveActiveTheme(colors: ModeColors | null, names: LookNames = {}, under: UnderPalettes = {}): void {
+export function saveActiveTheme(colors: ModeColors | null, names: LookNames = {}, under: UnderPalettes = {}, putOn: PutOn = {}): void {
   if (typeof window === "undefined") return;
   try {
     if (colors) {
       const kept = lookNamesOf({ names });
+      const from = putOnOf({ from: putOn });
       const value = {
         dark: colors.dark,
         light: colors.light,
         ...(Object.keys(kept).length ? { names: kept } : {}),
         ...(under.dark || under.light ? { under } : {}),
+        ...(Object.keys(from).length ? { from } : {}),
       };
       window.localStorage.setItem(ACTIVE_THEME_KEY, JSON.stringify(value));
     } else {
@@ -630,12 +668,15 @@ function siteLookFromCustomTheme(theme: CustomTheme, mode: "system" | "light" | 
 // unusable. Carries the load-time migrations: flat colors wrap into both modes
 // (sanitizeModeColors), pre-designs/scenes themes default to Glass/Aurora, and
 // pre-independent themes fall back to their dark-mode design/scene/font for
-// light. One relaxation over a strict parse — a missing/non-string id is minted
-// rather than dropping the whole entry, so an import that omits ids still lands.
+// light. Two relaxations over a strict parse — a missing/non-string id is minted
+// rather than dropping the whole entry, so an import that omits ids still
+// lands, and so does one with no name, or a number for one, which was left out
+// of an import without a word (#1197).
 export function sanitizeCustomTheme(input: unknown): CustomTheme | null {
   const colors = sanitizeModeColors(input);
   const t = input as Record<string, unknown> | null;
-  if (!colors || !t || typeof t.name !== "string") return null;
+  if (!colors || !t) return null;
+  const name = typeof t.name === "string" || typeof t.name === "number" ? String(t.name) : "";
   const design = isDesignId(t.design) ? t.design : DEFAULT_DESIGN;
   const scene = isSceneId(t.scene) ? t.scene : DEFAULT_SCENE;
   const font = isFontId(t.font) ? t.font : DEFAULT_FONT;
@@ -664,7 +705,7 @@ export function sanitizeCustomTheme(input: unknown): CustomTheme | null {
     id: typeof t.id === "string" ? t.id : newThemeId(),
     // A code or file can bring a name that's empty or only spaces; a card
     // with no name can't be told from the rest.
-    name: themeName(t.name) || "Untitled theme",
+    name: themeName(name) || "Untitled theme",
     design,
     scene,
     font,
@@ -710,8 +751,10 @@ export function loadThemes(): CustomTheme[] {
 // shape: a bare array of themes (what our own export writes), a single theme
 // object, or an object with a `themes` array. Every id is re-minted — ids from a
 // file can collide with themes already in this browser's list, and the importer
-// de-dupes on content, not id. Returns [] for anything unusable.
-export function parseThemesExport(input: unknown): CustomTheme[] {
+// de-dupes on content, not id. `unreadable`: how many entries of a list
+// weren't themes, and `cut` how many had a name longer than is kept, for the
+// import to say (#1197).
+export function parseThemesExport(input: unknown): { themes: CustomTheme[]; unreadable: number; cut: number } {
   const obj = input && typeof input === "object" ? (input as Record<string, unknown>) : null;
   const list: unknown[] = Array.isArray(input)
     ? input
@@ -720,10 +763,14 @@ export function parseThemesExport(input: unknown): CustomTheme[] {
       : obj
         ? [obj]
         : [];
-  return list.flatMap((t) => {
+  let cut = 0;
+  const themes = list.flatMap((t) => {
     const theme = sanitizeCustomTheme(t);
+    if (theme && themeNameCut((t as { name?: unknown }).name)) cut++;
     return theme ? [{ ...theme, id: newThemeId() }] : [];
   });
+  const many = Array.isArray(input) || Array.isArray(obj?.themes);
+  return { themes, unreadable: many ? list.length - themes.length : 0, cut };
 }
 
 // Returns whether the write landed, so the theme builder can tell the visitor
@@ -770,22 +817,35 @@ export function encodeThemeCode(theme: CustomTheme): string {
   return CODE_PREFIX + bytesToBase64Url(new TextEncoder().encode(JSON.stringify(rest)));
 }
 
-// The theme in a code (whitespace around it is ignored), or null when it
-// isn't one. Accepts the bare code or a full /account#theme=<code> link.
-export function decodeThemeCode(input: string): CustomTheme | null {
-  let text = input.trim();
-  const hash = text.indexOf("#theme=");
-  if (hash >= 0) text = text.slice(hash + "#theme=".length);
+// The code in what was pasted or followed: the bare code or a full
+// /account#theme=<code> link, with any whitespace taken out, as a mail that
+// wrapped it left some in the middle.
+function codeIn(input: string): string {
+  const hash = input.indexOf("#theme=");
+  return (hash >= 0 ? input.slice(hash + "#theme=".length) : input).replace(/\s+/g, "");
+}
+// Whether it's a theme code at all: one that can't be read is damaged, which
+// is another thing to say than that it isn't one (#1197).
+export const isThemeCode = (input: string): boolean => codeIn(input).startsWith(CODE_PREFIX);
+
+// What a code holds, as it was written, or null when it can't be read.
+function readCode(input: string): unknown {
+  const text = codeIn(input);
   if (!text.startsWith(CODE_PREFIX)) return null;
   const bytes = base64UrlToBytes(text.slice(CODE_PREFIX.length));
   if (!bytes) return null;
   try {
-    const theme = sanitizeCustomTheme(JSON.parse(new TextDecoder().decode(bytes)));
-    return theme ? { ...theme, id: newThemeId() } : null;
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return null;
   }
 }
+// The theme in a code, or null when it can't be read as one.
+export function decodeThemeCode(input: string): CustomTheme | null {
+  const theme = sanitizeCustomTheme(readCode(input));
+  return theme ? { ...theme, id: newThemeId() } : null;
+}
+export const themeCodeNameCut = (input: string): boolean => themeNameCut((readCode(input) as { name?: unknown } | null)?.name);
 
 // The hosts a theme's wallpapers would be loaded from, other than the site's
 // own (#413). A theme arriving by link is offered with these named: once it's

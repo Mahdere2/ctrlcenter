@@ -10,6 +10,7 @@ import {
   packFromCustomTheme,
   encodeThemeCode,
   decodeThemeCode,
+  isThemeCode,
   sharedThemeHosts,
   underOf,
   type CustomTheme,
@@ -189,36 +190,39 @@ describe("siteThemeFromCustomTheme", () => {
 });
 
 describe("a saved theme's name (#1032)", () => {
-  it("is cut between words with an ellipsis, and no space before it", () => {
+  const LONG = `${"The quiet one for the hallway wall tablet, which nobody looks at after dark. ".repeat(3)}End`;
+
+  // #1094: 40 characters of it were kept, and the rest was gone.
+  it("is kept whole, up to 120 characters", () => {
     expect(themeName("  Kitchen  ")).toBe("Kitchen");
-    expect(themeName("The quiet one for the hallway wall tablet and the den")).toBe("The quiet one for the hallway wall…");
-    expect(themeName("The quiet one for the hallway walls     tablet")).toBe("The quiet one for the hallway walls…");
-    expect(themeName("x".repeat(40))).toBe("x".repeat(40));
-    expect(themeName("x".repeat(50))).toBe(`${"x".repeat(39)}…`);
+    for (const name of ["The quiet one for the hallway wall tablet and the den", "x".repeat(120), "台所の壁にかけてあるタブレット用の、夜になっても目にやさしい静かで落ち着いた色のテーマ"]) expect(themeName(name)).toBe(name);
   });
 
-  // #1032's review: only an ASCII space was a place to cut, and the cut
-  // could fall between an emoji's two halves.
-  it("is cut at any space, a no-break one too", () => {
-    const nbsp = "The quiet one for the hallway wall tablet and the den".replaceAll(" ", "\u00a0");
-    expect(themeName(nbsp)).toBe("The quiet one for the hallway wall…".replaceAll(" ", "\u00a0"));
-    expect(themeName("The quiet one for the hallway wall\ttablet")).toBe("The quiet one for the hallway wall…");
+  it("is cut between words with an ellipsis past that, and no space before it", () => {
+    const cut = themeName(LONG);
+    expect(cut).toBe("The quiet one for the hallway wall tablet, which nobody looks at after dark. The quiet one for the hallway wall tablet…");
+    expect(cut.length).toBeLessThanOrEqual(120);
+    // A name that's one long word is cut where it must be.
+    expect(themeName("x".repeat(130))).toBe(`${"x".repeat(119)}…`);
+    // Cut again, as it's read back, it's the same.
+    expect(themeName(cut)).toBe(cut);
   });
 
-  it("never cuts a character in two, and fits in 40 as the gallery counts", () => {
-    // 38 letters, then an emoji's two halves across the 39th and 40th.
-    const name = `${"x".repeat(38)}🌙🌙`;
-    const cut = themeName(name);
-    expect(cut).toBe(`${"x".repeat(38)}…`);
-    expect(cut.length).toBeLessThanOrEqual(40);
+  it("never cuts a character in two", () => {
+    const cut = themeName(`${"x".repeat(118)}🌙🌙`);
+    expect(cut).toBe(`${"x".repeat(118)}…`);
     expect(cut.isWellFormed()).toBe(true);
-    for (const n of ["🌙 ".repeat(20), "Night 🌙🌙🌙🌙🌙🌙 over the 🌊 harbour lights 🌉🌉", "🌙".repeat(30)]) {
-      const kept = themeName(n);
-      expect(kept.isWellFormed(), n).toBe(true);
-      expect(kept.length, n).toBeLessThanOrEqual(40);
-      expect(kept.endsWith("…"), n).toBe(true);
-      expect(kept, n).not.toMatch(/\s…$/);
-    }
+  });
+
+  it("has its spaces as they're drawn, and nothing in it that isn't", () => {
+    const nbsp = "\u00a0";
+    expect(themeName(`Hallway \t  wall${nbsp}tablet\nby  the door`)).toBe("Hallway wall tablet by the door");
+    // A right-to-left override, which turned the words after it round.
+    expect(themeName("Dusk\u202e nwad\u202c\u0007")).toBe("Dusk nwad");
+    // A Hangul filler and an empty braille cell are drawn as blanks too.
+    for (const blank of ["\u3164", "\u2800\u2800", "", "   ", "\u200b\u2060", "\u202e", "\u200d"]) expect(themeName(blank)).toBe("");
+    // The joiners an emoji and Persian are written with stay.
+    for (const name of ["Family 👩‍👩‍👧", "می‌خواهم"]) expect(themeName(name)).toBe(name);
   });
 });
 
@@ -301,6 +305,18 @@ describe("theme codes (#329)", () => {
     expect(decodeThemeCode("ctc1.not base64!!")).toBeNull();
     expect(decodeThemeCode("hello")).toBeNull();
     expect(decodeThemeCode("ctc1." + Buffer.from("{\"name\":1}").toString("base64url"))).toBeNull();
+  });
+
+  it("reads one a mail wrapped, and tells a damaged code from what isn't one (#1197)", () => {
+    const code = encodeThemeCode(theme);
+    const wrapped = code.replace(/(.{64})/g, "$1\r\n ");
+    expect(wrapped).toContain("\n");
+    expect(decodeThemeCode(`https://home.lan/account#theme=${wrapped}`)?.name).toBe("Pêche nuit");
+    for (const cut of [code.slice(0, -20), `https://home.lan/account#theme=${code.slice(0, 40)}`]) {
+      expect(decodeThemeCode(cut)).toBeNull();
+      expect(isThemeCode(cut)).toBe(true);
+    }
+    for (const other of ["hello", "https://home.lan/account#theme=hello", ""]) expect(isThemeCode(other)).toBe(false);
   });
 });
 

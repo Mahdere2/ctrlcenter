@@ -17,7 +17,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   loadActiveTheme,
   loadActiveThemeNames,
+  loadPutOn,
   loadUnderPalettes,
+  packRef,
   type ColorParts,
   type UnderPalettes,
   saveActiveTheme,
@@ -69,6 +71,7 @@ import {
   type AccentOverrides,
   type LookNames,
   type ModePair,
+  type PutOn,
 } from "@/lib/prefs";
 import { colorSetsEqual, packByRef, packDesign, packKey, packScene } from "@/lib/theme";
 import type {
@@ -105,7 +108,7 @@ import {
   type Theme,
 } from "./themeApply";
 import { useSavedThemes } from "./useSavedThemes";
-import { forMode, initialLookState, NO_CHOICE, useLookState, type LookState } from "./lookState";
+import { forMode, initialLookState, NO_CHOICE, storeLook, useLookState, type LookState } from "./lookState";
 
 export const THEME_KEY = "ctrlcenter:theme";
 
@@ -247,6 +250,9 @@ export type LookValue = {
   // The saved theme each mode's colors were put on from, by name, where that
   // theme may be kept only in another browser (#1051).
   lookNames: LookNames;
+  // The theme last put on each mode, by its ref: which one it is, where
+  // several have its look (#1197).
+  putOn: PutOn;
   activeColors: ColorSet | null;
   // Per-mode standalone accent overrides, and the accent resolved for the
   // current display mode.
@@ -279,7 +285,8 @@ export type LookValue = {
   // admin default), or null (not chosen).
   setWallpaper: (wallpaper: WallpaperChoice | null, mode: Mode) => void;
   applyPack: (pack: ThemePack, mode: Mode) => void;
-  applyThemeColors: (colors: ModeColors, mode?: Mode, name?: string) => void;
+  // `from`: the theme they're of, by its ref, and one of yours by name too.
+  applyThemeColors: (colors: ModeColors, mode?: Mode, from?: { ref: string; name?: string }) => void;
   // What each mode wore under the palette on it (#937), the parts a palette
   // changes as a mode has them stored, and the setter for them: a palette
   // put on, with what it goes over, or taken off, with nothing under it.
@@ -295,14 +302,11 @@ export type LookValue = {
   ) => void;
   // Set or clear one mode's standalone accent (light and dark are independent).
   setAccentOverride: (accent: AccentColors | null, mode: Mode) => void;
-  // Returns false when the theme couldn't be persisted (storage unavailable).
+  // The theme as saved, or null when it couldn't be persisted (storage unavailable).
   // With `overwriteId`, replaces that saved theme in place (same id and list
   // position) instead of appending a second copy.
-  saveNamedTheme: (name: string, overwriteId?: string) => boolean;
+  saveNamedTheme: (name: string, overwriteId?: string) => CustomTheme | null;
   applyNamedTheme: (id: string) => void;
-  // The current look as a theme object under `name`, without saving it — for
-  // "Copy as code" (#329).
-  captureTheme: (name: string, id: string) => CustomTheme;
   // Save (unless already saved) and apply a theme from a code or link; null
   // when it couldn't be stored.
   adoptTheme: (theme: CustomTheme) => CustomTheme | null;
@@ -311,9 +315,10 @@ export type LookValue = {
   renameNamedTheme: (id: string, name: string) => boolean;
   deleteNamedTheme: (id: string) => void;
   // Append already-sanitized imported themes, skipping any that duplicate an
-  // existing or just-imported one. Returns the number added (0 when all were
-  // duplicates), or null when the write couldn't be persisted.
-  importNamedThemes: (themes: CustomTheme[]) => number | null;
+  // existing or just-imported one. Returns how many were added, and how many
+  // kept here were given the whole of a name they had cut (#1094), or null when
+  // the write couldn't be persisted.
+  importNamedThemes: (themes: CustomTheme[]) => { added: number; renamed: number } | null;
   clearCustomTheme: () => void;
   resetTheme: () => void;
 };
@@ -539,6 +544,7 @@ export function useLook(
     wallpapers,
     activeLook,
     lookNames,
+    putOn,
     accentOverride,
     under,
     followSchedule,
@@ -745,8 +751,7 @@ export function useLook(
       if (!s.lookNames[mode]) return;
       const lookNames = { ...s.lookNames };
       delete lookNames[mode];
-      update({ lookNames });
-      saveActiveTheme(s.activeLook, lookNames, s.under);
+      storeLook(update({ lookNames }));
     },
     [latest, update]
   );
@@ -795,7 +800,7 @@ export function useLook(
   // the colors come from, kept with them (#1051); a mode filled without one
   // forgets the name it had.
   const applyThemeColors = useCallback(
-    (colors: ModeColors, mode?: Mode, name?: string) => {
+    (colors: ModeColors, mode?: Mode, from?: { ref: string; name?: string }) => {
       const s = latest();
       const look: ModeColors = mode
         ? { ...(s.activeLook ?? seedLook()), [mode]: colors[mode] }
@@ -803,16 +808,17 @@ export function useLook(
       const accentOverride: AccentOverrides = mode
         ? { ...s.accentOverride, [mode]: null }
         : NO_ACCENT_OVERRIDES;
-      const lookNames: LookNames = mode ? { ...s.lookNames } : {};
+      const lookNames: LookNames = { ...s.lookNames };
+      const putOn: PutOn = { ...s.putOn };
       // A whole theme's colors, with no palette over them (#937).
-      const under: UnderPalettes = mode ? { ...s.under } : {};
+      const under: UnderPalettes = { ...s.under };
       for (const m of mode ? [mode] : (["dark", "light"] as const)) {
-        if (name) lookNames[m] = name;
+        if (from?.name) lookNames[m] = from.name;
         else delete lookNames[m];
+        putOn[m] = from?.ref;
         delete under[m];
       }
-      update({ activeLook: look, lookNames, accentOverride, under });
-      saveActiveTheme(look, lookNames, under);
+      storeLook(update({ activeLook: look, lookNames, putOn, accentOverride, under }));
       saveAccentOverride(accentOverride);
       paintLook();
     },
@@ -849,8 +855,7 @@ export function useLook(
         colors.dark || colors.light
           ? { dark: colors.dark ?? seedFor(accentOverride, dt, true), light: colors.light ?? seedFor(accentOverride, dt, false) }
           : null;
-      update({ activeLook, lookNames, accentOverride, sceneFxs, statuses, under });
-      saveActiveTheme(activeLook, lookNames, under);
+      storeLook(update({ activeLook, lookNames, accentOverride, sceneFxs, statuses, under }));
       saveAccentOverride(accentOverride);
       saveSceneFx(sceneFxs);
       saveStatusColors(statuses);
@@ -1043,7 +1048,7 @@ export function useLook(
         wearPackDensity(pack.density ?? null, mode);
         setStatusColors(status, mode);
         setWallpaper(wallpaper, mode);
-        applyThemeColors({ dark: pack.dark, light: pack.light }, mode);
+        applyThemeColors({ dark: pack.dark, light: pack.light }, mode, { ref: packRef(packKey(pack)) });
       });
       // Under "themes only" (#335) the choice is the pack's gallery key
       // (stable across a rename, #395): the parts above are what this visit
@@ -1098,8 +1103,7 @@ export function useLook(
       const next: ModeColors = dark ? { ...base, dark: cs } : { ...base, light: cs };
       const lookNames = { ...s.lookNames };
       delete lookNames[dark ? "dark" : "light"];
-      update({ activeLook: next, lookNames });
-      saveActiveTheme(next, lookNames, s.under);
+      storeLook(update({ activeLook: next, lookNames }));
       // Display follows the on-screen mode (the saved `theme`, or a live builder
       // preview), so editing the previewed mode shows immediately.
       paintLook();
@@ -1141,9 +1145,7 @@ export function useLook(
         else delete lookNames[m];
         changed = true;
       }
-      update({ lookNames, under });
-      if (!changed) return;
-      saveActiveTheme(s.activeLook, lookNames, under);
+      if (changed) storeLook(update({ lookNames, under }));
     },
     [latest, update]
   );
@@ -1151,7 +1153,6 @@ export function useLook(
   const {
     customThemes,
     setCustomThemes,
-    captureTheme,
     saveNamedTheme,
     applyNamedTheme,
     adoptTheme,
@@ -1181,7 +1182,7 @@ export function useLook(
   });
 
   const clearCustomTheme = useCallback(() => {
-    update({ activeLook: null, lookNames: {}, accentOverride: NO_ACCENT_OVERRIDES, under: {} });
+    update({ activeLook: null, lookNames: {}, putOn: {}, accentOverride: NO_ACCENT_OVERRIDES, under: {} });
     saveActiveTheme(null);
     saveAccentOverride(null);
     paintLook();
@@ -1193,6 +1194,7 @@ export function useLook(
     update({
       activeLook: null,
       lookNames: {},
+      putOn: {},
       accentOverride: NO_ACCENT_OVERRIDES,
       under: {},
       designs: NO_CHOICE,
@@ -1372,6 +1374,7 @@ export function useLook(
       wallpapers: storedWallpapers,
       activeLook: active,
       lookNames: gated ? {} : loadActiveThemeNames(),
+      putOn: gated ? { ...(dp ? { dark: packRef(packKey(dp)) } : {}), ...(lp ? { light: packRef(packKey(lp)) } : {}) } : loadPutOn(),
       under: gated ? {} : loadUnderPalettes(),
       accentOverride: overrideAccent,
     });
@@ -1508,6 +1511,7 @@ export function useLook(
       customThemes,
       activeLook,
       lookNames,
+      putOn,
       activeColors,
       accentOverride,
       activeAccent: resolveAccent(
@@ -1536,7 +1540,6 @@ export function useLook(
       setAccentOverride,
       saveNamedTheme,
       applyNamedTheme,
-      captureTheme,
       adoptTheme,
       renameNamedTheme,
       deleteNamedTheme,
@@ -1583,6 +1586,7 @@ export function useLook(
     customThemes,
     activeLook,
     lookNames,
+    putOn,
     accentOverride,
     under,
     setTheme,
@@ -1606,7 +1610,6 @@ export function useLook(
     setAccentOverride,
     saveNamedTheme,
     applyNamedTheme,
-    captureTheme,
     adoptTheme,
     renameNamedTheme,
     deleteNamedTheme,

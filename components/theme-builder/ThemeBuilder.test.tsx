@@ -1,14 +1,20 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 import { ConfirmProvider } from "@/components/admin/Confirm";
-import { BASE_THEMES, THEME_PACKS } from "@/lib/theme";
-import { THEMES_KEY, decodeThemeCode } from "@/lib/prefs";
+import { BASE_THEMES, THEME_PACKS, type ThemePack } from "@/lib/theme";
+import { THEMES_KEY, decodeThemeCode, encodeThemeCode, packFromCustomTheme, type CustomTheme } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
 import ThemeBuilder from "../ThemeBuilder";
 import { SCENE_ROWS } from "./sceneFamilies";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh }),
+}));
 
 // Your themes in the admin's Themes pattern (#639): tiles; pressing one puts
 // it on, and Edit opens its editor under its row (#717).
@@ -113,9 +119,9 @@ describe("ThemeBuilder (#639)", () => {
     expect(JSON.parse(localStorage.getItem(THEMES_KEY)!).map((t: { name: string }) => t.name)).toEqual(["My Mariana"]);
   });
 
-  // #1032: the name was cut at 40 as it was typed, mid-word, and so was
-  // "My <theme>" for a theme with a long name.
-  it("cuts a long name between words when it's saved, not as it's typed", async () => {
+  // #1094: the name was cut at 40, in the list and in what's kept, so two
+  // that began alike couldn't be told apart.
+  it("keeps a long name whole, on its tile and in its editor, and says what's too long", async () => {
     const user = userEvent.setup();
     const [base] = THEME_PACKS;
     const long = {
@@ -136,19 +142,30 @@ describe("ThemeBuilder (#639)", () => {
     await user.click(screen.getByRole("button", { name: `Edit ${long.name}` }));
     let editor = screen.getByRole("region", { name: `Editing ${long.name}` });
     const name = within(editor).getByRole("textbox", { name: "Name for your theme" }) as HTMLInputElement;
-    expect(name.value).toBe("My Harbour lights over the old north…");
+    expect(name.value).toBe("My Harbour lights over the old north pier");
     await user.clear(name);
     await user.type(name, "Harbour lights for the kitchen wall tablet by the door");
     expect(name.value).toBe("Harbour lights for the kitchen wall tablet by the door");
     await user.click(within(editor).getByRole("button", { name: "Save as my theme" }));
-    editor = screen.getByRole("region", { name: "Editing Harbour lights for the kitchen wall…" });
-    expect(JSON.parse(localStorage.getItem(THEMES_KEY)!).map((t: { name: string }) => t.name)).toEqual(["Harbour lights for the kitchen wall…"]);
-    // Renamed, the same.
-    await user.click(within(editor).getByRole("button", { name: "Rename" }));
-    const field = within(editor).getByRole("textbox", { name: /^Rename / });
-    await user.clear(field);
-    await user.type(field, "Harbour lights on the landing by the window seat{Enter}");
-    screen.getByRole("region", { name: "Editing Harbour lights on the landing by the…" });
+    const kitchen = "Harbour lights for the kitchen wall tablet by the door";
+    editor = screen.getByRole("region", { name: `Editing ${kitchen}` });
+    expect(JSON.parse(localStorage.getItem(THEMES_KEY)!).map((t: { name: string }) => t.name)).toEqual([kitchen]);
+    const tile = within(screen.getByRole("group", { name: "Your themes" })).getByText(kitchen);
+    expect(tile.className).not.toMatch(/truncate|line-clamp/);
+    // Renamed, the same; and one past what's kept is cut between words, and
+    // said to be.
+    const rename = async (to: string) => {
+      await user.click(within(editor).getByRole("button", { name: "Rename" }));
+      const field = within(editor).getByRole("textbox", { name: /^Rename / });
+      await user.clear(field);
+      await user.type(field, `${to}{Enter}`);
+    };
+    await rename("Harbour lights on the landing by the window seat");
+    screen.getByRole("region", { name: "Editing Harbour lights on the landing by the window seat" });
+    within(editor).getByText("As you saved it");
+    await rename("harbour lights ".repeat(9));
+    screen.getByRole("region", { name: `Editing ${"harbour lights ".repeat(8).trim()}…` });
+    within(editor).getByText("A name is kept up to 120 characters, so the end of this one is cut.");
   });
 
   it("renames and deletes one of yours from its editor", async () => {
@@ -195,6 +212,215 @@ async function makeOwnLook(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(row).getAllByRole("button").find((b) => b.getAttribute("aria-pressed") === "false")!);
   await user.click(within(editor).getByRole("button", { name: "Close the editor" }));
 }
+
+// #1197: every theme with the look was marked as in use, the line named the
+// first of them, and Edit opened that one: a site copy of a theme of yours,
+// where yours could no longer be renamed, copied or deleted.
+describe("ThemeBuilder: themes of the same look (#1197)", () => {
+  const marianaPack = THEME_PACKS.find((p) => p.name === "Mariana")!;
+  const twin = { ...marianaPack, name: "Trench", key: "custom-trench" };
+  const mariana = { id: "m", name: "Deep water", design: marianaPack.design, scene: marianaPack.scene, font: marianaPack.font ?? "jakarta", tune: marianaPack.tune, dark: marianaPack.dark, light: marianaPack.light };
+  const tile = (group: string, name: string) => within(screen.getByRole("group", { name: group })).getByRole("button", { name });
+  const marked = () => [...document.querySelectorAll('[data-theme-tile] [aria-pressed="true"]')].map((b) => b.textContent);
+  const edit = () => screen.getByRole("button", { name: /^Edit / }).textContent;
+
+  it("marks the one that was pressed, names it and edits it, after a reload too", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(THEMES_KEY, JSON.stringify([mariana, { ...mariana, id: "n", name: "Deeper water" }]));
+    const packs = [...THEME_PACKS, twin];
+    let page = mount("all", DEFAULT_THEME, packs);
+    for (const [group, name] of [
+      ["Your themes", "Deeper water"],
+      ["The site's themes", "Trench"],
+      ["Your themes", "Deep water"],
+      ["The site's themes", "Mariana"],
+    ]) {
+      await user.click(tile(group, name));
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect([marked(), edit()]).toEqual([[name], `Edit ${name}`]);
+      screen.getByText(new RegExp(`^Dark: ${name} · `));
+      page.unmount();
+      page = mount("all", DEFAULT_THEME, packs);
+      await waitFor(() => expect([marked(), edit()]).toEqual([[name], `Edit ${name}`]));
+    }
+  });
+
+  it("opens yours to rename and delete, where the site has a copy", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(THEMES_KEY, JSON.stringify([mariana]));
+    mount();
+    await user.click(tile("Your themes", "Deep water"));
+    await user.click(screen.getByRole("button", { name: "Edit Deep water" }));
+    const editor = screen.getByRole("region", { name: "Editing Deep water" });
+    for (const name of ["Rename", "Copy as code", "Delete"]) within(editor).getByRole("button", { name });
+  });
+
+  it("goes by the name a look from before this was put on under, and else the site's", async () => {
+    localStorage.setItem(THEMES_KEY, JSON.stringify([mariana]));
+    localStorage.setItem("ctrlcenter:design", JSON.stringify({ dark: marianaPack.design, light: marianaPack.design }));
+    localStorage.setItem("ctrlcenter:scene", JSON.stringify({ dark: marianaPack.scene, light: marianaPack.scene }));
+    localStorage.setItem("ctrlcenter:tune", JSON.stringify({ dark: marianaPack.tune ?? "none", light: marianaPack.tune ?? "none" }));
+    const look = { dark: marianaPack.dark, light: marianaPack.light };
+    localStorage.setItem("ctrlcenter:activeTheme", JSON.stringify({ ...look, names: { dark: "Deep water" } }));
+    const page = mount();
+    await waitFor(() => expect(marked()).toEqual(["Deep water"]));
+    page.unmount();
+    localStorage.setItem("ctrlcenter:activeTheme", JSON.stringify(look));
+    mount();
+    await waitFor(() => expect(marked()).toEqual(["Mariana"]));
+  });
+
+  // Deleted, it marked whatever else looked the same, which nobody had put on.
+  it("marks yours once a site theme is saved as it is, and none once yours is deleted", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(tile("The site's themes", "Mariana"));
+    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
+    await user.click(screen.getByRole("button", { name: "Save as my theme" }));
+    expect(marked()).toEqual(["My Mariana"]);
+    screen.getByText(/^Dark: My Mariana · /);
+    await user.click(within(screen.getByRole("region", { name: "Editing My Mariana" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    screen.getByText("Deleted “My Mariana”.");
+    expect(marked()).toEqual([]);
+    screen.getByText(/^Dark: your own look · /);
+    screen.getByRole("button", { name: "Edit your own look" });
+    // Nothing's lost by another: Mariana has the same look.
+    await user.click(tile("The site's themes", "Bloom"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(marked()).toEqual(["Bloom"]);
+  });
+
+  // #1094: "Grandma's quilt…" was added as something else, said once it had
+  // been.
+  it("says what one will be called among the site's before it's added", async () => {
+    const user = userEvent.setup();
+    const long = "Deep water off the old north pier, for the hallway tablet";
+    const again = "Bloom by the window, where the evening light comes in";
+    const site = [...THEME_PACKS, { ...marianaPack, key: "custom-9", name: "Bloom by the window, where the evening" }];
+    localStorage.setItem(THEMES_KEY, JSON.stringify([{ ...mariana, name: long }, { ...mariana, id: "n", name: "bloom" }, { ...mariana, id: "o", name: again }]));
+    const put: { name?: string }[][] = [];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      if (init?.body) put.push(JSON.parse(String(init.body)));
+      return Response.json(init?.body ? [] : site.slice(-1).map((p) => ({ ...p, builtin: undefined })));
+    });
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <ConfirmProvider>
+          <ThemeBuilder packs={site} promote={{ siteMode: "dark" }} />
+        </ConfirmProvider>
+      </PrefsProvider>
+    );
+    for (const [name, words, added] of [
+      [long, "It'll be called “Deep water off the old north pier, for” there, as a site theme's name has 40 characters at most.", "Deep water off the old north pier, for"],
+      [again, "It'll be called “Bloom by the window, where the evening 2” there, as a site theme's name has 40 characters at most, and one there has that name already.", "Bloom by the window, where the evening 2"],
+      ["bloom", "It'll be called “bloom 2” there, as one there has its name already.", "bloom 2"],
+    ]) {
+      await user.click(tile("Your themes", name));
+      if (!screen.queryByRole("region", { name: /^Editing/ })) await user.click(screen.getByRole("button", { name: `Edit ${name}` }));
+      const button = screen.getByRole("button", { name: "Add to site themes" });
+      await user.click(button);
+      const ask = await screen.findByRole("alertdialog", { name: `Add “${name}” to the site's themes?` });
+      expect(ask.textContent).toContain(words);
+      await user.click(within(ask).getByRole("button", { name: "Add to site themes" }));
+      await screen.findByText(`“${added}” is now one of the site's themes.`);
+      expect(put.at(-1)!.at(-1)!.name).toBe(added);
+      expect(document.activeElement).toBe(button);
+    }
+    // Changed since it was saved, it's added as it was, which it says; and a
+    // server that can't be reached isn't "Failed to fetch".
+    await user.click(screen.getByRole("tab", { name: "Design" }));
+    await user.click(screen.getByRole("button", { name: /^Clay/ }));
+    let fail!: () => void;
+    vi.stubGlobal("fetch", () => new Promise((_, reject) => (fail = () => reject(new TypeError("Failed to fetch")))));
+    await user.click(screen.getByRole("button", { name: "Add to site themes" }));
+    const ask = await screen.findByRole("alertdialog");
+    expect(ask.textContent).toContain("It's added as you last saved it, without the changes since.");
+    await user.click(within(ask).getByRole("button", { name: "Add to site themes" }));
+    await screen.findByText("Adding “bloom” to the site's themes…");
+    fail();
+    await screen.findByText("Couldn't reach the server, so “bloom” isn't added. Try again.");
+    vi.unstubAllGlobals();
+  });
+
+  // The review of #1094: asked once the site had answered, the question took
+  // the place of one opened meanwhile, "Delete Lagoon?".
+  it("asks at the press, and says so when the name turns out to be taken", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(THEMES_KEY, JSON.stringify([{ ...mariana, name: "Deep water" }]));
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) =>
+      // Hidden from visitors, so it isn't on the page.
+      init?.body ? new Response("[]") : Response.json([{ key: "custom-1", hidden: true, name: "Deep water", design: "glass", scene: "none", dark: SAVED.dark, light: SAVED.light }])
+    );
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <ConfirmProvider>
+          <ThemeBuilder packs={THEME_PACKS} promote={{ siteMode: "dark" }} />
+        </ConfirmProvider>
+      </PrefsProvider>
+    );
+    await user.click(tile("Your themes", "Deep water"));
+    await user.click(screen.getByRole("button", { name: "Edit Deep water" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to site themes" }));
+    const ask = screen.getByRole("alertdialog", { name: "Add “Deep water” to the site's themes?" });
+    expect(ask.textContent).not.toContain("It'll be called");
+    await user.click(within(ask).getByRole("button", { name: "Add to site themes" }));
+    await screen.findByText("“Deep water 2” is now one of the site's themes. One there had the name “Deep water” already.");
+    vi.unstubAllGlobals();
+  });
+
+  // The review of #1197: a look with only its design chosen kept nothing of
+  // which theme it was saved as, so a reload marked the site's copy again.
+  it("still marks yours after a reload when it was saved with no colors chosen", async () => {
+    const user = userEvent.setup();
+    const tree = (packs: ThemePack[]) => (
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <ConfirmProvider>
+          <ThemeBuilder packs={packs} />
+        </ConfirmProvider>
+      </PrefsProvider>
+    );
+    const { unmount } = render(tree(THEME_PACKS));
+    await user.click(document.querySelector("[data-edit]")!);
+    await user.click(screen.getByRole("tab", { name: "Design" }));
+    await user.click(screen.getByRole("button", { name: /^Clay/ }));
+    const name = screen.getByRole("textbox", { name: "Name for your theme" });
+    await user.clear(name);
+    await user.type(name, "Mine{Enter}");
+    screen.getByRole("region", { name: "Editing Mine" });
+    unmount();
+    const mine = JSON.parse(localStorage.getItem(THEMES_KEY)!)[0] as CustomTheme;
+    render(tree([...THEME_PACKS, { ...packFromCustomTheme(mine), key: "custom-mine", name: "Mine" }]));
+    const on = [...document.querySelectorAll<HTMLElement>("[data-theme-tile]")].filter((t) => t.querySelector('[aria-pressed="true"]'));
+    expect(on.map((t) => t.dataset.themeTile)).toEqual([`saved:${mine.id}`]);
+  });
+
+  it("shows a theme among the site's once it's added there", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(THEMES_KEY, JSON.stringify([mariana]));
+    const calls: [string, string][] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      calls.push([init?.method ?? "GET", url]);
+      return new Response("[]", { status: 200 });
+    });
+    refresh.mockClear();
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <ConfirmProvider>
+          <ThemeBuilder packs={THEME_PACKS} promote={{ siteMode: "dark" }} />
+        </ConfirmProvider>
+      </PrefsProvider>
+    );
+    await user.click(tile("Your themes", "Deep water"));
+    await user.click(screen.getByRole("button", { name: "Edit Deep water" }));
+    await user.click(screen.getByRole("button", { name: "Add to site themes" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Add to site themes" }));
+    await screen.findByText("“Deep water” is now one of the site's themes.");
+    expect(calls).toEqual([["GET", "/api/themes"], ["PUT", "/api/themes"]]);
+    expect(refresh).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+});
 
 describe("ThemeBuilder: a theme with a density of its own (#1297)", () => {
   const ledger = THEME_PACKS.find((p) => p.name === "Ledger")!;
@@ -292,7 +518,7 @@ describe("ThemeBuilder: your own look (#760)", () => {
     expect(mariana.getAttribute("aria-pressed")).toBe("false");
     screen.getByText(/^Dark: your own look/);
     await user.click(mariana);
-    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use Mariana" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use it" }));
     expect(mariana.getAttribute("aria-pressed")).toBe("true");
   });
 
@@ -472,6 +698,288 @@ describe("ThemeBuilder: a site look none of its themes hold", () => {
   it("doesn't ask before replacing it, as it can always be had back", async () => {
     const user = userEvent.setup();
     mount("all", OWN);
+    await user.click(within(site()).getByRole("button", { name: /^Mariana/ }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+// #1197: what was said, where there was nothing or the wrong thing, and where
+// the keyboard was left.
+describe("ThemeBuilder: what's said, and where focus goes (#1197)", () => {
+  const yours = () => within(screen.getByRole("group", { name: "Your themes" }));
+  const said = () => screen.getAllByRole("status").at(-1)!.textContent;
+  const lagoon = () => localStorage.setItem(THEMES_KEY, JSON.stringify([SAVED]));
+  const editLagoon = async (user: ReturnType<typeof userEvent.setup>) => {
+    lagoon();
+    mount();
+    await user.click(yours().getByRole("button", { name: "Lagoon" }));
+    await user.click(screen.getByRole("button", { name: "Edit Lagoon" }));
+    const editor = screen.getByRole("region", { name: "Editing Lagoon" });
+    await waitFor(() => expect(document.activeElement).toBe(within(editor).getByRole("tab", { name: "Colors" })));
+    return editor;
+  };
+  const upload = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
+    await user.upload(screen.getByLabelText("Import themes file"), new File([text], "themes.json", { type: "application/json" }));
+  };
+
+  it("says what an import left out and why, and what's wrong with a file it can't use", async () => {
+    const user = userEvent.setup();
+    lagoon();
+    mount();
+    const other = { ...SAVED, name: "Harbor" };
+    for (const [file, words] of [
+      [JSON.stringify([other]), "Imported 1 theme."],
+      [JSON.stringify([SAVED, other, { ...SAVED, name: "Reef" }, { ...SAVED, name: "Cove" }, { name: "no colors" }]), "Imported 2 themes. Left out 2 already in your themes and 1 that can't be read."],
+      [JSON.stringify([SAVED]), "Nothing new to import. Left out 1 already in your themes."],
+      [JSON.stringify([SAVED]).slice(0, 60), "That file can't be read: it's damaged, cut short, or not a themes export. Nothing was imported."],
+      ["42", "That file doesn't contain any saved themes."],
+      [JSON.stringify([{ ...SAVED, name: "Lagoon by night ".repeat(9) }]), "Imported 1 theme. A name had more than 120 characters, so the end is cut."],
+      ["[1, 2]", "Nothing was imported: none of the 2 themes in that file can be read."],
+      ['[{ "name": "no colors" }]', "Nothing was imported: the one theme in that file can't be read."],
+    ]) {
+      await upload(user, file);
+      await waitFor(() => expect(said()).toBe(words));
+    }
+  });
+
+  // #1094: what 3.8.0 kept of a long name, and its whole name in the file it
+  // came from.
+  it("gives a theme whose name was cut its whole name back, rather than adding it again", async () => {
+    const user = userEvent.setup();
+    const whole = "Harbour lights for the kitchen wall tablet by the door";
+    const den = { ...SAVED, design: "clay", name: "Harbour lights for the den" };
+    localStorage.setItem(THEMES_KEY, JSON.stringify([{ ...SAVED, name: "Harbour lights for the kitchen wall…" }, { ...den, id: "t2" }, { ...SAVED, id: "t3", scene: "none", name: whole.slice(0, 40) }]));
+    mount();
+    await user.click(yours().getByRole("button", { name: "Harbour lights for the kitchen wall…" }));
+    // The same look by two whole names: one is the cut one's, the other new.
+    await upload(user, JSON.stringify([{ ...SAVED, name: whole }, { ...SAVED, name: `${whole} 2` }, { ...den, name: `${den.name} too, where it is dark` }]));
+    await waitFor(() => expect(said()).toBe("Imported 2 themes. Gave 1 you already have its whole name."));
+    const names = () => JSON.parse(localStorage.getItem(THEMES_KEY)!).map((t: CustomTheme) => `${t.id.length > 2 ? "new" : t.id} ${t.name}`);
+    expect(names()).toEqual([`t1 ${whole}`, `t2 ${den.name}`, `t3 ${whole.slice(0, 40)}`, `new ${whole} 2`, `new ${den.name} too, where it is dark`]);
+    // Worn, it's still the one marked, by its new name.
+    expect(yours().getByRole("button", { name: whole }).getAttribute("aria-pressed")).toBe("true");
+    // A code does the same, and goes on.
+    await user.click(screen.getByRole("button", { name: "Paste a code" }));
+    await user.click(screen.getByRole("textbox", { name: "Theme code" }));
+    await user.paste(encodeThemeCode({ ...SAVED, scene: "none", name: whole } as CustomTheme));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(said()).toBe(`Applied “${whole}”.`);
+    expect(names()[2]).toBe(`t3 ${whole}`);
+    // One nobody here could have made, with more than is kept.
+    await user.click(screen.getByRole("button", { name: "Paste a code" }));
+    await user.click(screen.getByRole("textbox", { name: "Theme code" }));
+    await user.paste(encodeThemeCode({ ...SAVED, name: "x".repeat(130) } as CustomTheme));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(said()).toMatch(/ and saved it to your themes\. Its name had more than 120 characters, so the end of it is cut\.$/);
+  });
+
+  it("opens the code box ready to paste into, says what's wrong with a code, and goes to the theme it brought", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Paste a code" }));
+    const box = screen.getByRole("textbox", { name: "Theme code" });
+    expect(document.activeElement).toBe(box);
+    const code = encodeThemeCode(SAVED as CustomTheme);
+    for (const [text, words] of [
+      ["hello", "That isn't a theme code. One starts with “ctc1.”"],
+      [code.slice(0, -30), "That code is damaged or cut short. Copy all of it again, then paste it here."],
+    ]) {
+      await user.clear(box);
+      await user.type(box, `${text}{Enter}`);
+      expect(said()).toBe(words);
+      expect(document.activeElement).toBe(box);
+    }
+    await user.clear(box);
+    await user.type(box, `${code}{Enter}`);
+    expect(said()).toBe("Applied “Lagoon” and saved it to your themes.");
+    await waitFor(() => expect(document.activeElement).toBe(yours().getByRole("button", { name: "Lagoon" })));
+  });
+
+  it("says a link's theme would replace a look of your own, and starts on Cancel", async () => {
+    localStorage.setItem("ctrlcenter:tune", JSON.stringify({ dark: null, light: { radius: 0 } }));
+    window.location.hash = `#theme=${encodeThemeCode(SAVED as CustomTheme)}`;
+    mount();
+    const ask = await screen.findByRole("alertdialog", { name: "Apply the theme “Lagoon” from this link?" });
+    within(ask).getByText(/replacing your current look\. Your light look is your own, not saved as a theme, and can't be recovered once replaced\.$/);
+    expect(document.activeElement?.textContent).toBe("Cancel");
+  });
+
+  it("says a damaged link is damaged, and changes nothing", async () => {
+    window.location.hash = `#theme=${encodeThemeCode(SAVED as CustomTheme).slice(0, -30)}`;
+    mount();
+    await waitFor(() => expect(said()).toMatch(/^That link's theme code is damaged or cut short/));
+    expect(localStorage.getItem(THEMES_KEY)).toBeNull();
+  });
+
+  it("says a blank name wasn't taken, and goes to the name, where that's said", async () => {
+    const user = userEvent.setup();
+    const editor = await editLagoon(user);
+    const rename = () => within(editor).getByRole("button", { name: "Rename" });
+    for (const [keys, words] of [
+      ["   {Enter}", "A name can't be blank, so it's still “Lagoon”."],
+      ["Reef{Escape}", "As you saved it"],
+      ["Reef{Enter}", "As you saved it"],
+    ]) {
+      await user.click(rename());
+      const field = within(editor).getByRole("textbox", { name: "Rename Lagoon" });
+      await user.clear(field);
+      await user.type(field, keys);
+      // Escape in the field is the field's: the editor stays.
+      within(editor).getByText(words);
+      await waitFor(() => expect(document.activeElement).toBe(within(editor).getByRole("heading", { name: /^Editing / })));
+    }
+    screen.getByRole("region", { name: "Editing Reef" });
+  });
+
+  // The review of #1197: said only over a theme as it was saved, it turned up
+  // once the changes were undone.
+  it("says a blank name wasn't taken over a changed look too, and not again after", async () => {
+    const user = userEvent.setup();
+    const editor = await editLagoon(user);
+    await user.click(within(editor).getByRole("tab", { name: "Design" }));
+    await user.click(within(editor).getByRole("button", { name: /^Clay/ }));
+    within(editor).getByText("Changed, not saved yet");
+    await user.click(within(editor).getByRole("button", { name: "Rename" }));
+    const field = within(editor).getByRole("textbox", { name: "Rename Lagoon" });
+    await user.clear(field);
+    await user.type(field, " {Enter}");
+    within(editor).getByText(/^A name can't be blank/);
+    await user.click(within(editor).getByRole("button", { name: "Undo the changes" }));
+    within(editor).getByText("As you saved it");
+    await user.click(within(editor).getByRole("button", { name: /^Clay/ }));
+    within(editor).getByText("Changed, not saved yet");
+  });
+
+  it("goes to the last of your themes once one is deleted, with the word on it below", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(THEMES_KEY, JSON.stringify(["Reef", "Cove", "Bay"].map((name, i) => ({ ...SAVED, id: `t${i}`, name, scene: "none", dark: { ...SAVED.dark, accentFrom: `#12345${i}` } }))));
+    mount();
+    await user.click(yours().getByRole("button", { name: "Reef" }));
+    await user.click(screen.getByRole("button", { name: "Edit Reef" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    expect(said()).toBe("Deleted “Reef”.");
+    await waitFor(() => expect(document.activeElement).toBe(yours().getByRole("button", { name: "Bay" })));
+  });
+
+  // What 3.8.0 kept of two long names is one name.
+  it("says how names that were cut alike are had back", async () => {
+    const user = userEvent.setup();
+    const cut = "Kitchen wall tablet, warm evening…";
+    localStorage.setItem(THEMES_KEY, JSON.stringify([{ ...SAVED, name: cut }, { ...SAVED, id: "t2", name: cut, scene: "none" }]));
+    mount();
+    screen.getByText("Some of your themes share a name: import the file they came from again for their whole names, or rename one so you can tell them apart.");
+    await user.click(yours().getAllByRole("button", { name: cut })[0]);
+    // With no full stop after the name's own "…".
+    screen.getByText(/· Light: Kitchen wall tablet, warm evening… Press a theme/);
+  });
+
+  // The try-out of #1197: it went to a tab above the screen.
+  it("goes back to the part it came from when Save or Undo is pressed from the keyboard", async () => {
+    const user = userEvent.setup();
+    const editor = await editLagoon(user);
+    await user.click(within(editor).getByRole("tab", { name: "Design" }));
+    for (const [design, press] of [["Clay", "Undo the changes"], ["Clay", "Save"]]) {
+      const part = within(editor).getByRole("button", { name: new RegExp(`^${design}`) });
+      part.focus();
+      await user.keyboard("{Enter}");
+      within(editor).getByRole("button", { name: press }).focus();
+      await user.keyboard("{Enter}");
+      expect(within(editor).queryByRole("button", { name: press })).toBeNull();
+      expect(document.activeElement).toBe(part);
+    }
+  });
+
+  it("leaves Escape to a search with something in it, and to a name being composed", async () => {
+    const user = userEvent.setup();
+    const editor = await editLagoon(user);
+    await user.click(within(editor).getByRole("button", { name: "Rename" }));
+    fireEvent.keyDown(within(editor).getByRole("textbox", { name: "Rename Lagoon" }), { key: "Escape", isComposing: true });
+    within(editor).getByRole("textbox", { name: "Rename Lagoon" });
+    await user.keyboard("{Escape}");
+    await user.click(within(editor).getByRole("tab", { name: "Font" }));
+    const search = within(editor).getByRole("searchbox");
+    await user.type(search, "mono");
+    // Its own to clear it with, in a browser.
+    expect(fireEvent.keyDown(search, { key: "Escape" })).toBe(true);
+    expect(editor.isConnected).toBe(true);
+    await user.clear(search);
+    await user.keyboard("{Escape}");
+    expect(editor.isConnected).toBe(false);
+  });
+
+  it("leaves focus where a press put it when a rename ends by it", async () => {
+    const user = userEvent.setup();
+    const editor = await editLagoon(user);
+    await user.click(within(editor).getByRole("button", { name: "Rename" }));
+    await user.type(within(editor).getByRole("textbox", { name: "Rename Lagoon" }), " two");
+    const design = within(editor).getByRole("tab", { name: "Design" });
+    await user.click(design);
+    screen.getByRole("region", { name: "Editing Lagoon two" });
+    await new Promise((done) => requestAnimationFrame(done));
+    expect(document.activeElement).toBe(design);
+  });
+
+  it("closes the editor with Escape or its button, back to the theme's tile", async () => {
+    const user = userEvent.setup();
+    const editor = await editLagoon(user);
+    await user.keyboard("{Escape}");
+    expect(editor.isConnected).toBe(false);
+    const tile = yours().getByRole("button", { name: "Lagoon" });
+    await waitFor(() => expect(document.activeElement).toBe(tile));
+    await user.click(screen.getByRole("button", { name: "Edit Lagoon" }));
+    await user.click(screen.getByRole("button", { name: "Close the editor" }));
+    await waitFor(() => expect(document.activeElement).toBe(tile));
+    // Deleted, its tile is gone too.
+    await user.click(screen.getByRole("button", { name: "Edit Lagoon" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Paste a code" })));
+  });
+
+  it("goes into the new theme's editor after Save as my theme, and says a name is needed", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(within(site()).getByRole("button", { name: /^Mariana/ }));
+    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
+    const name = screen.getByRole("textbox", { name: "Name for your theme" });
+    await user.clear(name);
+    screen.getByText("Give it a name to save it.");
+    await user.type(name, "Reef{Enter}");
+    const editor = screen.getByRole("region", { name: "Editing Reef" });
+    await waitFor(() => expect(document.activeElement).toBe(within(editor).getByRole("tab", { name: "Colors" })));
+  });
+
+  // One of yours goes on both looks: the light one was lost unsaid.
+  it("asks before one of yours, or a pasted code's, replaces a look of your own on the other mode", async () => {
+    const user = userEvent.setup();
+    lagoon();
+    localStorage.setItem("ctrlcenter:tune", JSON.stringify({ dark: null, light: { radius: 0 } }));
+    mount();
+    await user.click(yours().getByRole("button", { name: "Lagoon" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Use Lagoon?" });
+    within(ask).getByText("Your light look is your own, not saved as a theme, and can't be recovered once replaced. To keep it, close this, switch to Light, then press Edit and save it as a theme.");
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Paste a code" }));
+    await user.type(screen.getByRole("textbox", { name: "Theme code" }), encodeThemeCode({ ...SAVED, name: "Reef" } as CustomTheme));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await user.click(within(await screen.findByRole("alertdialog", { name: "Use Reef?" })).getByRole("button", { name: "Cancel" }));
+    expect(yours().queryByRole("button", { name: "Reef" })).toBeNull();
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:tune")!).light).toEqual({ radius: 0 });
+    // Each look is called what it is, where they aren't the same.
+    cleanup();
+    const colors = (background: string) => ({ background, foreground: "#ffffff", accentFrom: "#123456", accentTo: "#654321" });
+    localStorage.setItem("ctrlcenter:activeTheme", JSON.stringify({ dark: colors("#111111"), light: colors("#222222"), names: { dark: "Harbor", light: "Meadow" } }));
+    mount();
+    await user.click(yours().getByRole("button", { name: "Lagoon" }));
+    within(await screen.findByRole("alertdialog")).getByText(
+      "Your dark look is Harbor, a theme saved in another browser, not this one, and your light look is Meadow, a theme saved in another browser, not this one, so here they can't be recovered once replaced. To keep them, close this, then press Edit and save them as a theme."
+    );
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    cleanup();
+    localStorage.removeItem("ctrlcenter:activeTheme");
+    mount();
+    // A site theme goes on dark alone, and leaves the light one be.
     await user.click(within(site()).getByRole("button", { name: /^Mariana/ }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });

@@ -21,7 +21,7 @@ import {
 } from "@/lib/theme";
 import { iconsEqual } from "@/lib/icon-style";
 import { typographyEqual } from "@/lib/typography";
-import { nameFromElsewhere, themeIcons, type CustomTheme } from "@/lib/prefs";
+import { GONE_REF, nameFromElsewhere, packRef, savedRef, themeIcons, type CustomTheme } from "@/lib/prefs";
 import type { LookValue } from "../prefs/useLook";
 import type { Mode } from "../prefs/themeApply";
 import { isSheet } from "./sceneFamilies";
@@ -66,10 +66,10 @@ const hasPackIcons = (look: LookValue, p: ThemePack, mode: Mode) => iconsEqual(l
 export const atPackDensity = (look: LookValue, p: ThemePack, mode: Mode): boolean =>
   p.density === undefined || look.densityFor(mode) === p.density;
 
-// The site themes a mode is wearing: more than one where they're the same,
+// The site themes that have a mode's look: more than one where they're the same,
 // and those with its icons, then those at its density, before others. A theme of your own that differs
 // from a site theme by its density alone is the one worn, not both.
-export function wornPacks(look: LookValue, packs: readonly ThemePack[], mode: Mode): ThemePack[] {
+function packsAlike(look: LookValue, packs: readonly ThemePack[], mode: Mode): ThemePack[] {
   const alike = packs.filter((p) => wearsPack(look, p, mode));
   const drawn = alike.filter((p) => hasPackIcons(look, p, mode));
   const worn = drawn.length > 0 ? drawn : alike;
@@ -78,13 +78,48 @@ export function wornPacks(look: LookValue, packs: readonly ThemePack[], mode: Mo
   return worn.length > 0 && look.customThemes.some((t) => wearsSaved(look, t, mode)) ? [] : worn;
 }
 
+// A theme a mode could be wearing: a site's, or one of yours.
+export type Worn = { kind: "pack"; pack: ThemePack; theme?: undefined } | { kind: "saved"; pack?: undefined; theme: CustomTheme };
+export const refOf = (w: Worn): string => (w.kind === "pack" ? packRef(packKey(w.pack)) : savedRef(w.theme.id));
+const asPack = (pack: ThemePack) => ({ kind: "pack" as const, pack });
+const asSaved = (theme: CustomTheme) => ({ kind: "saved" as const, theme });
+
+// Which of the themes a mode's look could be it is (#1197): the one last put
+// on; for a look from before that was kept, one of yours by the name it was
+// put on under, or else the first, the site's before yours. All of them were
+// marked as in use, and Edit opened the first: a site copy of a theme of
+// yours, where yours couldn't be reached at all. None, once the one put on
+// has been deleted.
+function theOne<T extends { pack?: ThemePack; theme?: CustomTheme }>(look: LookValue, found: readonly T[], mode: Mode): T | null {
+  const ref = look.putOn[mode];
+  if (ref === GONE_REF) return null;
+  const name = look.lookNames[mode];
+  return (
+    found.find((f) => (f.pack ? packRef(packKey(f.pack)) === ref : f.theme && savedRef(f.theme.id) === ref)) ??
+    found.find((f) => name !== undefined && f.theme?.name === name) ??
+    found.at(0) ??
+    null
+  );
+}
+
+// The theme a mode is wearing, one alone, or null where it's none of them.
+export function worn(look: LookValue, packs: readonly ThemePack[], mode: Mode): Worn | null {
+  return theOne<Worn>(look, [...packsAlike(look, packs, mode).map(asPack), ...look.customThemes.filter((t) => wearsSaved(look, t, mode)).map(asSaved)], mode);
+}
+
+// Whether any theme here has a mode's look, worn or not: one press has it back.
+export const heldByAny = (look: LookValue, packs: readonly ThemePack[], mode: Mode): boolean =>
+  packs.some((p) => wearsPack(look, p, mode)) || look.customThemes.some((t) => wearsSaved(look, t, mode));
+
 // The name of the theme a mode's density is from (#1297): a site theme that
 // sets one, or one of your own. Null where it's the site's, or chosen by
 // itself.
 export function densitySetBy(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
-  const worn = wornPacks(look, packs, mode);
-  if (worn.length > 0) return worn.find((p) => p.density && atPackDensity(look, p, mode))?.name ?? null;
-  return look.customThemes.find((t) => wearsSaved(look, t, mode))?.name ?? null;
+  const w = worn(look, packs, mode);
+  if (w?.kind !== "pack") return w?.theme.name ?? null;
+  // Another with the same look only where it isn't known which was put on.
+  const could = look.putOn[mode] === refOf(w) ? [w.pack] : [w.pack, ...packsAlike(look, packs, mode)];
+  return could.find((p) => p.density && atPackDensity(look, p, mode))?.name ?? null;
 }
 
 // The same of a theme of your own, which has every part, the density and
@@ -111,11 +146,8 @@ export function wearsSaved(look: LookValue, t: CustomTheme, mode: Mode, under?: 
 // The name of the theme a mode is wearing: a site theme, one of yours (kept
 // here, or in another browser, #1051), or null where it's none of them.
 export function wornTheme(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
-  return (
-    wornPacks(look, packs, mode)[0]?.name ??
-    look.customThemes.find((t) => wearsSaved(look, t, mode))?.name ??
-    (look.chosenFor(mode) ? nameFromElsewhere(look.lookNames, mode, look.customThemes) : null)
-  );
+  const w = worn(look, packs, mode);
+  return (w?.pack ?? w?.theme)?.name ?? (look.chosenFor(mode) ? nameFromElsewhere(look.lookNames, mode, look.customThemes) : null);
 }
 
 // A scene's effects under a palette: a high contrast one turns the scene
@@ -153,10 +185,8 @@ export type Recolored = { palette: Palette; name: string; colors: ColorSet; scen
 // and null for a look none of them holds.
 export function themeRef(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
   if (!look.chosenFor(mode)) return "site";
-  const pack = wornPacks(look, packs, mode).at(0);
-  if (pack) return packRef(pack);
-  const saved = look.customThemes.find((t) => wearsSaved(look, t, mode));
-  return saved ? savedRef(saved) : null;
+  const w = worn(look, packs, mode);
+  return w && refOf(w);
 }
 // The same for a theme whose accent has been made Solid, which a palette
 // goes over as that theme: with its colors replaced, that's what's left of
@@ -164,14 +194,17 @@ export function themeRef(look: LookValue, packs: readonly ThemePack[], mode: Mod
 export function solidRef(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
   const cs = look.colorsFor(mode);
   const solid = (t: ModeColors) => colorSetsEqual(cs, { ...t[mode], accentTo: t[mode].accentFrom });
-  const pack = packs.find((p) => solid(p) && wearsPack(look, p, mode, {}) && atPackDensity(look, p, mode));
-  if (pack) return packRef(pack);
-  const saved = look.customThemes.find((t) => solid(t) && wearsSaved(look, t, mode, {}));
-  return saved ? savedRef(saved) : null;
+  const w = theOne<Worn>(
+    look,
+    [
+      ...packs.filter((p) => solid(p) && wearsPack(look, p, mode, {}) && atPackDensity(look, p, mode)).map(asPack),
+      ...look.customThemes.filter((t) => solid(t) && wearsSaved(look, t, mode, {})).map(asSaved),
+    ],
+    mode
+  );
+  return w && refOf(w);
 }
-const packRef = (p: ThemePack) => `pack:${packKey(p)}`;
-const savedRef = (t: CustomTheme) => `saved:${t.id}`;
-export const refUnder = (r: Recolored): string => (r.kind === "pack" ? packRef(r.pack) : r.kind === "saved" ? savedRef(r.theme) : "site");
+export const refUnder = (r: Recolored): string => (r.kind === "site" ? "site" : refOf(r));
 
 // Which theme is under the palette: the one that was on when it was pressed,
 // while the rest of the look is still that theme's. For a look from before
@@ -194,12 +227,12 @@ export function recolored(look: LookValue, packs: readonly ThemePack[], mode: Mo
     return { kind: "site", pack, palette, name: pack?.name ?? "the site's look", ...site };
   }
   const found: Recolored[] = [
-    ...here.filter((p) => !known || known.theme === packRef(p)).map((pack) => ({ kind: "pack" as const, pack, palette, name: pack.name, colors: pack[mode], sceneFx: null })),
+    ...here.filter((p) => !known || known.theme === refOf(asPack(p))).map((pack) => ({ kind: "pack" as const, pack, palette, name: pack.name, colors: pack[mode], sceneFx: null })),
     ...look.customThemes
-      .filter((t) => (!known || known.theme === savedRef(t)) && wearsSaved(look, t, mode, palette))
+      .filter((t) => (!known || known.theme === savedRef(t.id)) && wearsSaved(look, t, mode, palette))
       .map((theme) => ({ kind: "saved" as const, theme, palette, name: theme.name, colors: theme[mode], sceneFx: (dark ? theme.sceneFx : theme.sceneFxLight) ?? null })),
   ];
-  const first = found.at(0);
+  const first = theOne(look, found, mode);
   return first && found.every((f) => colorSetsEqual(f.colors, first.colors)) ? first : null;
 }
 

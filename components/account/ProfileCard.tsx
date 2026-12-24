@@ -10,8 +10,8 @@ import { keptOnceSaved, useAutosave } from "@/components/admin/useAutosave";
 // What the line under the name says when it couldn't reach the account
 // (#1052), in the words the sections that save with the account use: not
 // the browser's own ("Failed to fetch").
-export const NAME_OFFLINE = "You're offline: kept in this browser, and sent when you're back";
-export const NAME_UNSENT = "Not saved to your account yet: kept in this browser, and sent when it can be";
+export const NAME_OFFLINE = "You're offline: kept in this browser, and sent when you're back.";
+export const NAME_UNSENT = "Not saved to your account yet: kept in this browser, and sent when it can be.";
 
 // A name that hasn't reached the account yet, kept in this browser by
 // account (#1052) so a reload doesn't lose it: what was typed, and the name

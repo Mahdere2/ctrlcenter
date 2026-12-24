@@ -1125,7 +1125,8 @@ export function newThemeEntryKey(): string {
 // too; and a character is never cut in two, as an emoji's two halves were.
 // Characters are counted as the schemas count them (UTF-16). A name stored
 // cut, as a site theme's is, is cut with no mark, so no "…" is kept in it
-// (#1094).
+// (#1094). Nor does what's left end with the comma or the dash that led to
+// what's gone ("…the old north pier,").
 export function cutName(name: string, max: number, mark = "…"): string {
   const t = name.trim();
   if (t.length <= max) return t;
@@ -1141,7 +1142,8 @@ export function cutName(name: string, max: number, mark = "…"): string {
   // (A space is one UTF-16 unit, never half an emoji.)
   const space = (c: string) => /\s/.test(c);
   const at = space(t[length]) ? head.length : head.findLastIndex(space);
-  return `${(at > max / 2 ? head.slice(0, at) : head).join("").trimEnd()}${mark}`;
+  const kept = (at > max / 2 ? head.slice(0, at) : head).join("").trimEnd();
+  return `${kept.replace(/[\s,;:\u2013\u2014-]+$/, "") || kept}${mark}`;
 }
 
 export function uniquePackName(base: string, taken: Iterable<string>): string {

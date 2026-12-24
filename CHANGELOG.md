@@ -50,6 +50,7 @@ here.
 - **Addresses and error codes are shown only to those who can use them**: on the Status page's list, only admins see the address checked (#1190), and a tile's status dot gives a signed-out visitor plain words, such as "Not working" (#1191).
 - **An app's history marks where its check changed** (#1196): change what a check asks, such as its address or its kind, and the app's charts draw a line there. The uptime and average count from it, so an old mistake no longer drags them down. The old results are kept.
 - **A board with nothing on it yet is only the admins' to see** (#1193): it joins everyone else's menu, and opens for them, once it has a card on show.
+- **Your themes keep their whole names** (#1094), up to 120 characters where it was 40, and show them in full, so two that begin alike can be told apart. *Add to site themes* says what the site's copy will be called before it's added.
 
 ### Fixed
 
@@ -115,6 +116,8 @@ here.
 - **Long names stay on a phone's screen**: a card's title in the board editor and a long board name on My account no longer make the page wider than the phone, and a long title wraps rather than run over the next card (#1110, #1295).
 - **A design, scene or font misspelled in `config.yaml` is said** (#1286): the site still shows the default in its place, and Overview and the log now name what is wrong and the names that work, in your default theme and the gallery's. Saving keeps them in the file. Thanks, @kekubhai.
 - **A theme's dark picture stays dark on a light page** (#834): in the theme gallery and the theme editor's preview, Atelier's had a light card behind pale words, and a few others had a light page's shading.
+- **Themes with the same look are told apart**: only the one you put on is marked as in use, and *Edit* opens it, where a site copy of your own theme opened instead. A theme added to the site's shows there at once (#1197).
+- **The theme builder says what it did**: what an import left out, that a code or file is damaged, that a name can't be blank. It asks before replacing a look of your own in either mode, *Escape* closes the editor, and the keyboard keeps its place (#1197).
 
 ## [3.8.0] - 2026-12-20
 

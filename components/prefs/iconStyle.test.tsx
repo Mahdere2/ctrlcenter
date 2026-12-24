@@ -5,7 +5,7 @@ import { themePaint, type PaintDefaults, type PaintIds } from "@/lib/theme-paint
 import { DENSITY_IDS, DESIGN_IDS, SCENE_IDS, packKey, type ThemePack } from "@/lib/theme";
 import { FONT_IDS } from "@/lib/fonts";
 import { sanitizeIcons, type IconStyle } from "@/lib/icon-style";
-import { wornPacks } from "@/components/theme-builder/wornTheme";
+import { worn } from "@/components/theme-builder/wornTheme";
 
 // How icons are drawn (#832), as the page's state has it and as the no-flash
 // script paints it before that: over the same stored values, the two must
@@ -39,8 +39,8 @@ function Probe() {
       <button onClick={() => look.applyNamedTheme(look.customThemes[0].id)}>wear saved</button>
       <button onClick={() => look.resetTheme()}>reset</button>
       <output data-testid="icons">{JSON.stringify({ dark: look.iconsFor("dark"), light: look.iconsFor("light") })}</output>
-      <output data-testid="active">{wornPacks(look, PACKS, "dark").map((p) => p.name).join()}</output>
-      <output data-testid="active light">{wornPacks(look, PACKS, "light").map((p) => p.name).join()}</output>
+      <output data-testid="active">{worn(look, PACKS, "dark")?.pack?.name}</output>
+      <output data-testid="active light">{worn(look, PACKS, "light")?.pack?.name}</output>
       <output data-testid="saved">{JSON.stringify(look.customThemes.map(({ icons, iconsLight }) => ({ icons, iconsLight })))}</output>
     </>
   );
@@ -98,9 +98,9 @@ describe("the icons of a look (#832)", () => {
     expect(stored()).toBeNull();
     expect(document.documentElement.dataset.iconColor).toBeUndefined();
     expect(document.documentElement.style.getPropertyValue("--icon-radius")).toBe("");
-    // The one that's on, not its twin with other icons too. (Stock icons
-    // has the same here: a site whose own are as the app draws them.)
-    expect(screen.getByTestId("active").textContent).toBe("Plain,Stock icons");
+    // The one that's on, not its twin with other icons, nor Stock icons,
+    // which has the same here: a site whose own are as the app draws them.
+    expect(screen.getByTestId("active").textContent).toBe("Plain");
   });
 
   // A theme and a copy of it given icons: each is only itself, in both modes.
@@ -111,7 +111,7 @@ describe("the icons of a look (#832)", () => {
       click(`Mono${mode}`);
       expect(screen.getByTestId(`active${mode}`).textContent).toBe("Mono");
       click("as drawn");
-      expect(screen.getByTestId(`active${mode}`).textContent).toBe("Plain,Stock icons");
+      expect(screen.getByTestId(`active${mode}`).textContent).toBe("Plain");
     }
   });
 

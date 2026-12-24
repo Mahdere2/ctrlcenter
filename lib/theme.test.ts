@@ -228,7 +228,11 @@ describe("the theme gallery (#334)", () => {
     const long = "Harbour lights for the kitchen wall tablet by the door";
     expect(uniquePackName(long, [])).toBe("Harbour lights for the kitchen wall");
     expect(uniquePackName(long, ["harbour lights for the kitchen wall"])).toBe("Harbour lights for the kitchen wall 2");
-    expect(uniquePackName("Granny's sitting room by the big window, copy", [])).toBe("Granny's sitting room by the big window,");
+    // Without the comma, or the dash, that led to what's gone.
+    expect(uniquePackName("Granny's sitting room by the big window, copy", [])).toBe("Granny's sitting room by the big window");
+    expect(uniquePackName("Granny's room by the big window \u2014 the one for guests", [])).toBe("Granny's room by the big window \u2014 the");
+    expect(uniquePackName("Granny's sitting room by the window \u2014 for guests", [])).toBe("Granny's sitting room by the window");
+    expect(uniquePackName("-".repeat(50), [])).toBe("-".repeat(40));
     // Duplicated: room for " 2" is made at a space, not "…big windo 2".
     expect(uniquePackName("Granny's sitting room by the big window,", ["Granny's sitting room by the big window,"])).toBe(
       "Granny's sitting room by the big 2"

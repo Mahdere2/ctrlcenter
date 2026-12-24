@@ -11,7 +11,20 @@ describe("RenameField", () => {
     const input = screen.getByRole("textbox", { name: "Rename group" });
     fireEvent.change(input, { target: { value: "  Streaming  " } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onCommit).toHaveBeenCalledWith("Streaming");
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("Streaming", true);
+    // Left by a press or a Tab, it isn't for the caller to hand focus back.
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenLastCalledWith("Streaming", false);
+  });
+
+  // One of several lines started before the name, so typing went in front.
+  it("starts at the end of the name, on one line or several", () => {
+    for (const wraps of [false, true]) {
+      const { unmount } = render(<RenameField initialValue="Deep water" onCommit={() => {}} onCancel={() => {}} label="Rename" wraps={wraps} />);
+      const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Rename" });
+      expect([field.tagName, field.selectionStart, field.selectionEnd]).toEqual([wraps ? "TEXTAREA" : "INPUT", 10, 10]);
+      unmount();
+    }
   });
 
   it("commits nothing on Escape", () => {

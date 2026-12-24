@@ -74,6 +74,7 @@ export default function BoardsMenu({
   const [busy, setBusy] = useState(false);
   const index = boards.findIndex((b) => b.id === currentId);
   const current = boards[index];
+  const pinned = packs.find((p) => p.key === pinnedPackKey(current?.theme, packs));
   const [rename, setRename] = useState(current ? current.name : "");
   const [newName, setNewName] = useState("");
   // Said in its form: at the menu's foot it was below what's in sight.
@@ -392,6 +393,9 @@ export default function BoardsMenu({
                     </option>
                   ))}
                 </select>
+                {/* The list, closed, cuts a long name, and with it the number
+                    that tells it from another (#1197). */}
+                {pinned && pinned.name.length > 24 && <p className="text-xs [overflow-wrap:anywhere] text-ink-70">{pinned.name}</p>}
                 <p className="text-xs text-ink-55">
                   A theme from the gallery, on this board only. Visitors&apos; own
                   choices still apply over it.

@@ -21,8 +21,10 @@ import type { ModeColors, Palette, SceneId, ThemePack } from "@/lib/theme";
 import {
   decodeThemeCode,
   encodeThemeCode,
+  isThemeCode,
+  THEME_NAME_MAX,
+  themeCodeNameCut,
   nameFromElsewhere,
-  newThemeId,
   packFromCustomTheme,
   parseThemesExport,
   sharedThemeHosts,
@@ -36,7 +38,7 @@ import { downloadJson } from "@/lib/download";
 import { deepenForLight } from "../scenes/color";
 import { DEFAULT_DRAFT, MODE_DEFAULTS } from "./constants";
 import { isSheet } from "./sceneFamilies";
-import { atPackDensity, lookLabel, paletteOf, recolored, refUnder, sceneFxUnder, solidRef, themeRef, wearsPack, wearsSaved, wornPacks, wornTheme } from "./wornTheme";
+import { atPackDensity, heldByAny, lookLabel, paletteOf, recolored, refUnder, sceneFxUnder, solidRef, themeRef, wearsPack, wearsSaved, worn } from "./wornTheme";
 
 // The theme builder's state: the visitor-prefs actions it edits through, the
 // color draft behind the pickers, the save/rename/import/promote flows and
@@ -44,11 +46,12 @@ import { atPackDensity, lookLabel, paletteOf, recolored, refUnder, sceneFxUnder,
 // is its own component under ./theme-builder taking the result as `d`.
 //
 // `promote` is only passed for an admin session (see ThemeBuilder). `packs`
-// are the site's themes, which a look in a palette's colors is one of.
+// are the site's themes, which a look in a palette's colors is one of, and
+// `siteChanged` is told when an admin adds to them or changes the default.
 const BOTH: readonly Mode[] = ["dark", "light"];
 const alike = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = []) {
+export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [], siteChanged: () => void = () => {}) {
   const look = useLookPrefs();
   const uploaded = useUploadedFonts();
   const {
@@ -90,7 +93,6 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     setAccentOverride,
     saveNamedTheme,
     applyNamedTheme,
-    captureTheme,
     adoptTheme,
     renameNamedTheme,
     deleteNamedTheme,
@@ -101,6 +103,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     hydrated,
     chosenFor,
     visitorTheming,
+    themeSchedule,
   } = look;
   const confirm = useConfirm();
 
@@ -132,12 +135,10 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   });
   useEffect(() => () => dropPreview.current(null), []);
 
-  // Which theme a mode matches, so the tiles can show an active state
-  // (#328). A pack is per mode; a saved theme is both, or with `only`, that
-  // one: the line that says what each mode wears names a saved theme for a
-  // mode still wearing it (#660).
+  // Whether the look is still a theme as it is, for its editor (#328): a
+  // site theme in one mode, a saved one in both.
   const packActive = (p: ThemePack, mode: Mode) => wearsPack(look, p, mode) && atPackDensity(look, p, mode);
-  const savedActive = (t: CustomTheme, only?: Mode) => (only ? [only] : (["dark", "light"] as const)).every((mode) => wearsSaved(look, t, mode));
+  const savedActive = (t: CustomTheme) => BOTH.every((mode) => wearsSaved(look, t, mode));
   const paletteActive = (p: Palette) => BOTH.every((mode) => paletteOf(colorsFor(mode), mode) === p);
   // The accent Gradient was asked for on while it was one color, whose second
   // is still to be picked.
@@ -269,20 +270,39 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     else setSceneFx(sceneFx, mode);
   }
 
+  // Whether a mode's look is one that's lost once another is put over it:
+  // yours, and no theme's here, on screen or under a palette that Undo
+  // takes off (#937).
+  const ownLook = (mode: Mode) =>
+    chosenFor(mode) && (under[mode]?.theme === null || (themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode)));
+  // Which of these modes' looks would be lost, and that said, or null where
+  // none would. A theme another browser keeps (#1051) isn't one this browser
+  // can put back either. Both looks are said as one where they're the same.
+  function wouldLose(modes: readonly Mode[]): { lost: Mode[]; one: boolean; says: string } | null {
+    const lost = hydrated ? modes.filter(ownLook) : [];
+    if (lost.length === 0) return null;
+    const from = lost.map((mode) => nameFromElsewhere(lookNames, mode, customThemes));
+    const is = from.map((name) => (name ? `${name}, a theme saved in another browser, not this one,` : "your own, not saved as a theme,"));
+    const one = is.every((x) => x === is[0]);
+    return {
+      lost,
+      one,
+      says: one
+        ? `Your ${lost.length === 2 ? "" : `${lost[0]} `}look is ${is[0]} ${from[0] ? "so here it" : "and"} can't be recovered once replaced.`
+        : `Your ${lost[0]} look is ${is[0]} and your ${lost[1]} look is ${is[1]} so here they can't be recovered once replaced.`,
+    };
+  }
+
   const [draft, setDraft] = useState<ThemeColors>(DEFAULT_DRAFT);
-  const [name, setName] = useState("");
-  // Saving a theme can fail when the browser blocks local storage (private
-  // mode, quota); say so instead of a button that silently does nothing.
-  const [saveFailed, setSaveFailed] = useState(false);
-  // Which saved theme's card is showing its inline rename field (null = none).
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  // The outcome of the last import, shown in the Your-themes section.
-  const [importStatus, setImportStatus] = useState<string | null>(null);
-  // Outcome of the last "set as site theme" (admin only), same treatment.
-  const [promoteStatus, setPromoteStatus] = useState<string | null>(null);
+  // What came of the last thing done with your themes: a code copied or
+  // pasted, a link, an import, or an admin's "set as site theme" and "add to
+  // site themes". One line for them all, so the last import's isn't still
+  // there beside the next thing's (#1197).
+  // Counted, so the same words said again are heard again.
+  const [status, setStatus] = useState<{ text: string; n: number }>({ text: "", n: 0 });
+  const say = (text: string) => setStatus((s) => ({ text, n: s.n + 1 }));
   const [promoting, setPromoting] = useState(false);
-  // Outcome of the last "add to site themes" (admin only, #334).
-  const [galleryStatus, setGalleryStatus] = useState<string | null>(null);
+  // An admin's "add to site themes" (#334).
   const [addingToGallery, setAddingToGallery] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Whether the accent editor shows one color well or a from→to pair. Solid is
@@ -317,54 +337,46 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     wearPalette({ dark: derived.dark, light: derived.light }, undefined, { dark: derived.status, light: derived.statusLight });
   }
 
-  // Sharing as text (#329): the current look as a code on the clipboard, a
+  // Sharing as text (#329): a saved theme as a code on the clipboard, a
   // pasted code (or link) adopted into the saved list and applied, and a
-  // /account#theme=<code> link (or an older /you or /settings one) handled once on arrival. Status lines sit in
-  // the Your-themes section like the file import's.
-  const [codeStatus, setCodeStatus] = useState<string | null>(null);
+  // /account#theme=<code> link (or an older /you or /settings one) handled once on arrival.
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   // A saved theme is copied as it's saved, not as the look on screen,
-  // which may be changed and unsaved (#660); else the look on screen, under
-  // the name being typed, or "Shared look".
-  async function copyCode(saved?: CustomTheme) {
-    const theme = saved ?? captureTheme(name.trim() || "Shared look", newThemeId());
-    const code = encodeThemeCode(theme);
+  // which may be changed and unsaved (#660).
+  async function copyCode(saved: CustomTheme) {
+    const code = encodeThemeCode(saved);
     try {
       await navigator.clipboard.writeText(code);
-      setCodeStatus(
-        saved
-          ? `Copied “${saved.name}” as a code — paste it into another browser's theme builder.`
-          : "Copied this look as a code — paste it into another browser's theme builder."
-      );
+      say(`Copied “${saved.name}” as a code — paste it into another browser's theme builder.`);
     } catch {
       // No clipboard (plain HTTP, denied): show the code to copy by hand.
       setPasteText(code);
       setPasteOpen(true);
-      setCodeStatus("Couldn't reach the clipboard — the code is in the box below, ready to copy.");
+      say("Couldn't reach the clipboard — the code is in the box, ready to copy.");
     }
   }
-  function takeCode(text: string): boolean {
-    const theme = decodeThemeCode(text);
-    if (!theme) {
-      setCodeStatus("That isn't a theme code.");
-      return false;
-    }
+  // The theme in the box, or what's wrong with what's there (#1197).
+  function readPasted(): CustomTheme | null {
+    const theme = decodeThemeCode(pasteText);
+    if (!theme) say(isThemeCode(pasteText) ? "That code is damaged or cut short. Copy all of it again, then paste it here." : "That isn't a theme code. One starts with “ctc1.”");
+    return theme;
+  }
+  // Saved among yours, and put on: a theme, from the code it came in.
+  function takeTheme(theme: CustomTheme, code: string): CustomTheme | null {
     const adopted = adoptTheme(theme);
     // An uploaded font stays with the site it's on (#825).
     const gone = [theme.font, theme.fontLight, theme.headingFont, theme.headingFontLight, theme.typography?.numberFont, theme.typographyLight?.numberFont].some((f) => goneFontNote(f, uploaded));
-    setCodeStatus(
+    say(
       adopted
-        ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.${gone ? " It uses a font uploaded where it was made, which isn't here, so the standard one shows." : ""}`
+        ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.${gone ? " It uses a font uploaded where it was made, which isn't here, so the standard one shows." : ""}${themeCodeNameCut(code) ? ` Its name had more than ${THEME_NAME_MAX} characters, so the end of it is cut.` : ""}`
         : "Couldn't save the theme — your browser is blocking local storage (private mode or full storage)."
     );
-    return !!adopted;
-  }
-  function pasteCode() {
-    if (takeCode(pasteText)) {
+    if (adopted) {
       setPasteText("");
       setPasteOpen(false);
     }
+    return adopted;
   }
   // The link form: offered once the stored look has hydrated (this hook's
   // own mount effect runs before PrefsProvider's, when the saved list is
@@ -374,19 +386,21 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // until the visitor accepts (#413): a code can carry a wallpaper hosted
   // anywhere, and once saved that image loads on every page view and reports
   // each visit to its host, so the prompt names such a host.
-  const takeCodeRef = useRef(takeCode);
+  const takeThemeRef = useRef(takeTheme);
   useEffect(() => {
-    takeCodeRef.current = takeCode;
+    takeThemeRef.current = takeTheme;
   });
   function offerLink(hash: string) {
     const theme = decodeThemeCode(hash);
     if (!theme) {
-      setCodeStatus("That link doesn't carry a theme code.");
+      say(isThemeCode(hash) ? "That link's theme code is damaged or cut short, so your look is as it was. Ask for the link again." : "That link doesn't carry a theme code.");
       return;
     }
     const hosts = sharedThemeHosts(theme, window.location.host);
+    const risk = wouldLose(BOTH);
     const message =
       "It will be saved to your themes and applied in this browser, replacing your current look." +
+      (risk ? ` ${risk.says}` : "") +
       (hosts.length > 0
         ? ` It uses a wallpaper hosted at ${hosts.join(" and ")}, which will see this browser load it on every page.`
         : "");
@@ -394,9 +408,10 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       title: `Apply the theme “${theme.name}” from this link?`,
       message,
       confirmLabel: "Apply and save",
+      danger: risk !== null,
     }).then((ok) => {
-      if (ok) takeCodeRef.current(hash);
-      else setCodeStatus("Left your look as it was.");
+      if (ok) takeThemeRef.current(theme, hash);
+      else say("Left your look as it was.");
     });
   }
   const offerLinkRef = useRef(offerLink);
@@ -448,41 +463,6 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     }
   }
 
-  async function saveTheme() {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    // Saving under a name that's already taken updates that theme in place
-    // (after confirming) rather than piling up a second copy under one name.
-    const existing = customThemes.find(
-      (t) => t.name.toLowerCase() === trimmed.toLowerCase()
-    );
-    if (existing) {
-      const ok = await confirm({
-        title: `Update “${existing.name}”?`,
-        message:
-          "A saved theme with this name already exists — its saved look will be replaced with the one on screen now.",
-        confirmLabel: "Update",
-      });
-      // Declined: keep the typed name so they can rename before saving.
-      if (!ok) return;
-    }
-    // Captures the full current look — both modes' design, scene, font and
-    // colors — so it restores as two complete, independent themes.
-    const saved = saveNamedTheme(name, existing?.id);
-    setSaveFailed(!saved);
-    if (saved) setName("");
-  }
-
-  // Commit an inline rename. An empty field leaves the saved name untouched; a
-  // failed write surfaces the same storage-blocked notice the save path uses.
-  // RenameField suppresses the commit on an Escape cancel, so this only runs on
-  // a real commit.
-  // `next` comes trimmed from RenameField.
-  function commitRename(id: string, next: string) {
-    if (next) setSaveFailed(!renameNamedTheme(id, next));
-    setRenamingId(null);
-  }
-
   // Two saved themes can share a name — saves before 1.9.3 could, and an
   // import still can (it skips only exact copies) — so flag it, keeping Save's
   // update-in-place unambiguous (#144).
@@ -492,19 +472,26 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
   }
   const hasDuplicateNames = [...nameCounts.values()].some((n) => n > 1);
+  // Alike for having been cut to 40 characters, as 3.8.0 kept them (#1094).
+  const cutNamesShared = [...nameCounts].some(([name, n]) => n > 1 && name.length <= 40 && name.endsWith("…"));
 
   // Snapshot a saved theme into the site default every visitor sees (#142).
   // The field mapping lives in lib/prefs.ts (siteThemeFromCustomTheme), where
   // a test pins it against the settings schema. The API is admin-gated; the
   // button only renders when the server said this session is an admin.
-  async function promoteTheme(t: CustomTheme) {
+  // `changed`: it's on, and changed since it was saved, here as in Add to
+  // site themes.
+  async function promoteTheme(t: CustomTheme, changed = false) {
     if (!promote || promoting) return;
     const ok = await confirm({
       title: `Make “${t.name}” the site theme?`,
       message:
         "This look becomes the default every visitor sees, in both light " +
-        "and dark. It's a copy — later edits to this saved theme won't " +
-        "follow — and visitors' own customizations still apply on top.",
+        `and dark${changed ? ", as you last saved it, without the changes since" : ""}. It's a copy — later edits to this saved theme won't ` +
+        "follow — and visitors' own customizations still apply on top. " +
+        "Site look calls it “Custom”: for it to keep its name, use Add to " +
+        "site themes, then choose it there." +
+        (themeSchedule ? " Day and night is on, and a theme set for the time of day shows instead of this one." : ""),
       confirmLabel: "Set site theme",
     });
     if (!ok) return;
@@ -514,9 +501,10 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
         { theme: siteThemeFromCustomTheme(t, promote.siteMode, promote.own) },
         { fallback: "Couldn't set the site theme." }
       );
-      setPromoteStatus(`“${t.name}” is now the site theme.`);
+      say(`“${t.name}” is now the site theme.`);
+      siteChanged();
     } catch (e) {
-      setPromoteStatus(
+      say(
         e instanceof Error ? e.message : "Couldn't set the site theme."
       );
     } finally {
@@ -530,11 +518,19 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // edits to the saved theme don't follow; the Themes tab edits the gallery
   // one. The whole gallery is read and written back, as the admin Themes tab
   // does, with the name made unique among the packs.
-  async function addToGallery(t: CustomTheme) {
+  async function addToGallery(t: CustomTheme, changed = false) {
     if (!promote || addingToGallery) return;
+    // What it'll be called there (#1094), by the themes on the page: asked at
+    // the press, as a question that waited for an answer from the site could
+    // open over something else.
+    const told = uniquePackName(t.name, packs.map((p) => p.name));
+    const short = uniquePackName(t.name, []);
+    const why = [short !== t.name && "a site theme's name has 40 characters at most", told !== short && `one there has ${short === t.name ? "its" : "that"} name already`].filter(Boolean).join(", and ");
     const ok = await confirm({
       title: `Add “${t.name}” to the site's themes?`,
       message:
+        (told === t.name ? "" : `It'll be called “${told}” there, as ${why}. `) +
+        (changed ? "It's added as you last saved it, without the changes since. " : "") +
         "Every visitor can then pick it in their theme builder, and it can be " +
         "edited in Admin → Themes. It's a copy — later edits to this saved " +
         "theme won't follow.",
@@ -542,16 +538,16 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     });
     if (!ok) return;
     setAddingToGallery(true);
+    say(`Adding “${t.name}” to the site's themes…`);
     try {
       const res = await fetch("/api/themes");
       if (!res.ok) throw new Error("Couldn't read the site's themes.");
-      const entries = (await res.json()) as ThemeEntryConfig[];
-      const gallery = resolveThemeGallery(entries);
+      const gallery = resolveThemeGallery((await res.json()) as ThemeEntryConfig[]);
+      const name = uniquePackName(t.name, gallery.map((r) => r.pack.name));
       const stored: ThemeEntryConfig[] = gallery.map((r) =>
         r.entry ? { ...r.entry, key: r.key, builtin: r.builtin } : { key: r.key, builtin: r.builtin }
       );
       const pack = packFromCustomTheme(t);
-      const name = uniquePackName(pack.name, gallery.map((r) => r.pack.name));
       stored.push({ key: newThemeEntryKey(), ...pack, name });
       const put = await fetch("/api/themes", {
         method: "PUT",
@@ -562,13 +558,14 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
         const data = await put.json().catch(() => null);
         throw new Error(apiErrorMessage(data, "Couldn't add it to the site's themes."));
       }
-      setGalleryStatus(
-        name === pack.name
-          ? `“${name}” is now one of the site's themes.`
-          : `Added as “${name}” (a site theme already had that name).`
-      );
+      // One that's hidden from visitors, or new since, isn't on the page.
+      say(`“${name}” is now one of the site's themes.${name === told ? "" : ` One there had the name “${told}” already.`}`);
+      // The site's themes are the page's, from the server: it showed the new
+      // one only once it was reloaded (#1197).
+      siteChanged();
     } catch (e) {
-      setGalleryStatus(e instanceof Error ? e.message : "Couldn't add it to the site's themes.");
+      // The browser's own words for no answer are "Failed to fetch".
+      say(e instanceof TypeError ? `Couldn't reach the server, so “${t.name}” isn't added. Try again.` : e instanceof Error ? e.message : "Couldn't add it to the site's themes.");
     } finally {
       setAddingToGallery(false);
     }
@@ -585,27 +582,39 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     // Reset first so picking the same file again still fires onChange.
     e.target.value = "";
     if (!file) return;
-    let themes: CustomTheme[] = [];
+    let read: ReturnType<typeof parseThemesExport>;
     try {
-      themes = parseThemesExport(JSON.parse(await file.text()));
+      read = parseThemesExport(JSON.parse(await file.text()));
     } catch {
-      // Not JSON at all — treated the same as a file with no themes in it.
-      themes = [];
-    }
-    if (themes.length === 0) {
-      setImportStatus("That file doesn't contain any saved themes.");
+      say("That file can't be read: it's damaged, cut short, or not a themes export. Nothing was imported.");
       return;
     }
-    const added = importNamedThemes(themes);
-    if (added === null) {
-      setImportStatus(
-        "Couldn't import — your browser is blocking local storage (private mode or full storage)."
+    const { themes, unreadable, cut } = read;
+    if (themes.length === 0) {
+      say(
+        unreadable === 0
+          ? "That file doesn't contain any saved themes."
+          : `Nothing was imported: ${unreadable === 1 ? "the one theme in that file can't be read" : `none of the ${unreadable} themes in that file can be read`}.`
       );
-    } else if (added === 0) {
-      setImportStatus("Those themes are already saved.");
-    } else {
-      setImportStatus(`Imported ${added} theme${added === 1 ? "" : "s"}.`);
+      return;
     }
+    const taken = importNamedThemes(themes);
+    if (taken === null) {
+      say("Couldn't import — your browser is blocking local storage (private mode or full storage).");
+      return;
+    }
+    // What was left out, and why: "Imported 38 themes." of 40 said neither.
+    const { added, renamed } = taken;
+    const had = themes.length - added - renamed;
+    const left = [had && `${had} already in your themes`, unreadable && `${unreadable} that can't be read`].filter(Boolean).join(" and ");
+    const said = [
+      added > 0 && `Imported ${added} theme${added === 1 ? "" : "s"}.`,
+      renamed > 0 && `Gave ${renamed} you already have ${renamed === 1 ? "its whole name" : "their whole names"}.`,
+      !added && !renamed && "Nothing new to import.",
+      left && `Left out ${left}.`,
+      cut > 0 && `${cut === 1 ? "A name" : `${cut} names`} had more than ${THEME_NAME_MAX} characters, so the end is cut.`,
+    ];
+    say(said.filter(Boolean).join(" "));
   }
 
   return {
@@ -647,15 +656,13 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     saveNamedTheme,
     renameNamedTheme,
     packActive,
-    wornPacks: (mode: Mode) => wornPacks(look, packs, mode),
-    wornTheme: (mode: Mode) => wornTheme(look, packs, mode),
+    // The one theme a mode is wearing, whatever else has the same look (#1197).
+    worn: (mode: Mode) => worn(look, packs, mode),
     // The theme a mode is, in a palette's colors (#937), and what the look
     // goes by: a theme, one in a palette's colors, or null.
     recolored: recoloredIn,
-    // Whether a mode's look is one that's lost once another is put over it:
-    // yours, and no theme's here, on screen or under a palette that Undo
-    // takes off (#937).
-    ownLook: (mode: Mode) => chosenFor(mode) && (under[mode]?.theme === null || (themeRef(look, packs, mode) === null && recoloredIn(mode) === null)),
+    ownLook,
+    wouldLose,
     takeOffPalette,
     onlyPalette,
     // Whether Undo can put back a mode's look as it was before a palette, and
@@ -665,8 +672,6 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     asWorn,
     lookLabel: (mode: Mode) => lookLabel(look, packs, mode),
     savedActive,
-    // The saved theme a mode wears that another browser keeps (#1051).
-    nameFromElsewhere: (mode: Mode) => nameFromElsewhere(lookNames, mode, customThemes),
     paletteActive,
     applyPalette,
     resetTheme,
@@ -676,32 +681,25 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     sceneFrom,
     sceneTo,
     draft,
-    name,
-    setName,
-    saveFailed,
-    renamingId,
-    setRenamingId,
-    importStatus,
-    promoteStatus,
+    status,
+    say,
     promoting,
-    galleryStatus,
     addingToGallery,
-    codeStatus,
     pasteOpen,
     setPasteOpen,
     pasteText,
     setPasteText,
     copyCode,
-    pasteCode,
+    readPasted,
+    takeTheme,
     autoPair,
     fileInputRef,
     accentStyle,
     updateBase,
     updateAccent,
     chooseAccentStyle,
-    saveTheme,
-    commitRename,
     hasDuplicateNames,
+    cutNamesShared,
     promoteTheme,
     addToGallery,
     exportThemes,
