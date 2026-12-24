@@ -22,6 +22,8 @@ import {
   decodeThemeCode,
   encodeThemeCode,
   isThemeCode,
+  THEME_NAME_MAX,
+  themeCodeNameCut,
   nameFromElsewhere,
   packFromCustomTheme,
   parseThemesExport,
@@ -337,14 +339,14 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     if (!theme) say(isThemeCode(pasteText) ? "That code is damaged or cut short. Copy all of it again, then paste it here." : "That isn't a theme code. One starts with “ctc1.”");
     return theme;
   }
-  // Saved among yours, and put on.
-  function takeTheme(theme: CustomTheme): CustomTheme | null {
+  // Saved among yours, and put on: a theme, from the code it came in.
+  function takeTheme(theme: CustomTheme, code: string): CustomTheme | null {
     const adopted = adoptTheme(theme);
     // An uploaded font stays with the site it's on (#825).
     const gone = [theme.font, theme.fontLight, theme.headingFont, theme.headingFontLight, theme.typography?.numberFont, theme.typographyLight?.numberFont].some((f) => goneFontNote(f, uploaded));
     say(
       adopted
-        ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.${gone ? " It uses a font uploaded where it was made, which isn't here, so the standard one shows." : ""}`
+        ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.${gone ? " It uses a font uploaded where it was made, which isn't here, so the standard one shows." : ""}${themeCodeNameCut(code) ? ` Its name had more than ${THEME_NAME_MAX} characters, so the end of it is cut.` : ""}`
         : "Couldn't save the theme — your browser is blocking local storage (private mode or full storage)."
     );
     if (adopted) {
@@ -382,7 +384,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       message,
       confirmLabel: "Apply and save",
     }).then((ok) => {
-      if (ok) takeThemeRef.current(theme);
+      if (ok) takeThemeRef.current(theme, hash);
       else say("Left your look as it was.");
     });
   }
@@ -488,29 +490,27 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // does, with the name made unique among the packs.
   async function addToGallery(t: CustomTheme) {
     if (!promote || addingToGallery) return;
-    const readGallery = async () => {
+    // What it'll be called there (#1094), by the themes on the page: asked at
+    // the press, as a question that waited for an answer from the site could
+    // open over something else.
+    const told = uniquePackName(t.name, packs.map((p) => p.name));
+    const why = uniquePackName(t.name, []) === t.name ? "one there has its name already" : "a site theme's name has 40 characters at most";
+    const ok = await confirm({
+      title: `Add “${t.name}” to the site's themes?`,
+      message:
+        (told === t.name ? "" : `It'll be called “${told}” there, as ${why}. `) +
+        "Every visitor can then pick it in their theme builder, and it can be " +
+        "edited in Admin → Themes. It's a copy — later edits to this saved " +
+        "theme won't follow.",
+      confirmLabel: "Add to site themes",
+    });
+    if (!ok) return;
+    setAddingToGallery(true);
+    try {
       const res = await fetch("/api/themes");
       if (!res.ok) throw new Error("Couldn't read the site's themes.");
       const gallery = resolveThemeGallery((await res.json()) as ThemeEntryConfig[]);
-      return { gallery, name: uniquePackName(t.name, gallery.map((r) => r.pack.name)) };
-    };
-    setAddingToGallery(true);
-    try {
-      // Read first, so the question can say what it'll be called (#1094).
-      const asked = await readGallery();
-      const why = uniquePackName(t.name, []) === t.name ? "one there has its name already" : "a site theme's name has 40 characters at most";
-      const ok = await confirm({
-        title: `Add “${t.name}” to the site's themes?`,
-        message:
-          (asked.name === t.name ? "" : `It'll be called “${asked.name}” there, as ${why}. `) +
-          "Every visitor can then pick it in their theme builder, and it can be " +
-          "edited in Admin → Themes. It's a copy — later edits to this saved " +
-          "theme won't follow.",
-        confirmLabel: "Add to site themes",
-      });
-      if (!ok) return;
-      // And again, for what's been added or changed while it was asked.
-      const { gallery, name } = await readGallery();
+      const name = uniquePackName(t.name, gallery.map((r) => r.pack.name));
       const stored: ThemeEntryConfig[] = gallery.map((r) =>
         r.entry ? { ...r.entry, key: r.key, builtin: r.builtin } : { key: r.key, builtin: r.builtin }
       );
@@ -525,7 +525,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
         const data = await put.json().catch(() => null);
         throw new Error(apiErrorMessage(data, "Couldn't add it to the site's themes."));
       }
-      say(`“${name}” is now one of the site's themes.`);
+      // One that's hidden from visitors, or new since, isn't on the page.
+      say(`“${name}” is now one of the site's themes.${name === told ? "" : ` One there had the name “${told}” already.`}`);
       // The site's themes are the page's, from the server: it showed the new
       // one only once it was reloaded (#1197).
       siteChanged();
@@ -554,7 +555,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       say("That file can't be read: it's damaged, cut short, or not a themes export. Nothing was imported.");
       return;
     }
-    const { themes, unreadable } = read;
+    const { themes, unreadable, cut } = read;
     if (themes.length === 0) {
       say(
         unreadable === 0
@@ -563,15 +564,23 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       );
       return;
     }
-    const added = importNamedThemes(themes);
-    if (added === null) {
+    const taken = importNamedThemes(themes);
+    if (taken === null) {
       say("Couldn't import — your browser is blocking local storage (private mode or full storage).");
       return;
     }
     // What was left out, and why: "Imported 38 themes." of 40 said neither.
-    const had = themes.length - added;
+    const { added, renamed } = taken;
+    const had = themes.length - added - renamed;
     const left = [had && `${had} you already have`, unreadable && `${unreadable} that can't be read`].filter(Boolean).join(" and ");
-    say(`${added ? `Imported ${added} theme${added === 1 ? "" : "s"}.` : "Nothing new to import."}${left && ` Left out ${left}.`}`);
+    const said = [
+      added > 0 && `Imported ${added} theme${added === 1 ? "" : "s"}.`,
+      renamed > 0 && `Gave ${renamed} you already have ${renamed === 1 ? "its whole name" : "their whole names"}.`,
+      !added && !renamed && "Nothing new to import.",
+      left && `Left out ${left}.`,
+      cut > 0 && `${cut === 1 ? "A name" : `${cut} names`} had more than ${THEME_NAME_MAX} characters, so the end is cut.`,
+    ];
+    say(said.filter(Boolean).join(" "));
   }
 
   return {

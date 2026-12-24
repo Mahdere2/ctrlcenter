@@ -92,6 +92,42 @@ function iconsKey(s: IconStyle | undefined) {
   return s ? [s.color ?? null, s.shape ?? null, s.size ?? null] : null;
 }
 
+// Whether `name` is what was left of `whole` when 40 characters of a name were
+// kept: cut wherever that fell at first, and later between words, with a "…".
+function wasCutTo(name: string, whole: string): boolean {
+  if (whole.length <= 40 || name.length > 40) return false;
+  return name.endsWith("…") ? name.length > 20 && whole.startsWith(name.slice(0, -1)) : name.length >= 39 && whole.startsWith(name);
+}
+
+// A list with more themes taken into it: those it has already, or that came
+// twice, once. Ids differ by construction, so they're told by what's in them
+// (themeKey). One it has with its name cut to 40 characters takes the whole
+// name of the same theme (#1094), rather than having it beside it. `kept`:
+// each theme as the list has it.
+function takeIn(list: readonly CustomTheme[], themes: readonly CustomTheme[]) {
+  const next = [...list];
+  const at = new Map(next.map((t, i) => [themeKey(t), i]));
+  const cut = new Map<string, number[]>();
+  const lookKey = (t: CustomTheme) => themeKey({ ...t, name: "" });
+  for (const [i, t] of list.entries()) if (t.name.endsWith("…") || t.name.length >= 39) cut.set(lookKey(t), [...(cut.get(lookKey(t)) ?? []), i]);
+  const renamed: [from: string, to: string][] = [];
+  const kept = themes.map((t) => {
+    const key = themeKey(t);
+    let i = at.get(key);
+    if (i === undefined) {
+      i = cut.get(lookKey(t))?.find((x) => next[x] === list[x] && wasCutTo(next[x].name, t.name));
+      if (i === undefined) i = next.push(t) - 1;
+      else {
+        renamed.push([next[i].name, t.name]);
+        next[i] = { ...next[i], name: t.name };
+      }
+      at.set(key, i);
+    }
+    return next[i];
+  });
+  return { list: next, added: next.length - list.length, renamed, kept };
+}
+
 // The visitor's saved (named) themes: the list itself and its CRUD — save the
 // current look, restore one, rename, delete, import. The live look these read
 // and write (colors, per-mode design/scene/font) stays in useLook and is
@@ -371,27 +407,25 @@ export function useSavedThemes({
     [customThemes, commitThemes, followName]
   );
 
-  // Append imported themes (already sanitized by parseThemesExport), skipping
-  // any that duplicate one already saved or an earlier one in the same import.
-  // Ids differ by construction, so de-dupe on content with the id excluded —
-  // field by field, not JSON of the whole object, so the key can't silently
-  // start depending on key insertion order across the places themes are built.
+  // Take in themes, already sanitized, from a file, a code or a link (see
+  // takeIn). Null where the list couldn't be stored.
+  const commitTaken = useCallback(
+    (themes: CustomTheme[]) => {
+      const taken = takeIn(customThemes, themes);
+      // Nothing new: the stored list is already correct, so that's a success,
+      // not a storage failure.
+      if ((taken.added > 0 || taken.renamed.length > 0) && !commitThemes(taken.list)) return null;
+      for (const [from, to] of taken.renamed) followName(from, taken.list, to);
+      return taken;
+    },
+    [customThemes, commitThemes, followName]
+  );
   const importNamedThemes = useCallback(
     (themes: CustomTheme[]) => {
-      const seen = new Set(customThemes.map(themeKey));
-      const added: CustomTheme[] = [];
-      for (const t of themes) {
-        const key = themeKey(t);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        added.push(t);
-      }
-      // Nothing new: the stored list is already correct, so this is a success
-      // with a zero count, not a storage failure.
-      if (added.length === 0) return 0;
-      return commitThemes([...customThemes, ...added]) ? added.length : null;
+      const taken = commitTaken(themes);
+      return taken && { added: taken.added, renamed: taken.renamed.length };
     },
-    [customThemes, commitThemes]
+    [commitTaken]
   );
 
   // Take in a theme from a code or link (#329): save it unless an identical
@@ -399,14 +433,12 @@ export function useSavedThemes({
   // or null when it couldn't be stored.
   const adoptTheme = useCallback(
     (t: CustomTheme): CustomTheme | null => {
-      const key = themeKey(t);
-      const existing = customThemes.find((x) => themeKey(x) === key);
-      const theme = existing ?? t;
-      if (!existing && !commitThemes([...customThemes, t])) return null;
+      const theme = commitTaken([t])?.kept[0];
+      if (!theme) return null;
       applyTheme(theme);
       return theme;
     },
-    [customThemes, commitThemes, applyTheme]
+    [commitTaken, applyTheme]
   );
 
   return {

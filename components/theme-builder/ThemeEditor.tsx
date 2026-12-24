@@ -5,7 +5,7 @@ import { ChipGroup } from "../ChipGroup";
 import { RenameField } from "../InlineRename";
 import { buttonClasses } from "@/lib/buttons";
 import { colorSetsEqual, type ThemePack } from "@/lib/theme";
-import { THEME_NAME_MAX, themeName, type CustomTheme, type Promote } from "@/lib/prefs";
+import { THEME_NAME_MAX, themeName, themeNameCut, type CustomTheme, type Promote } from "@/lib/prefs";
 import type { Mode } from "../prefs/themeApply";
 import { TABS } from "./constants";
 import type { ThemeDraft } from "./useThemeDraft";
@@ -79,7 +79,7 @@ export const lookName = (d: ThemeDraft, mode: ThemeDraft["editMode"]) => (d.chos
 
 // A name longer than is kept, said rather than cut in silence.
 const tooLong = (typed: string) =>
-  typed.replace(/\s+/g, " ").trim().length > THEME_NAME_MAX ? `A name is kept up to ${THEME_NAME_MAX} characters, so the end of this one is cut.` : null;
+  themeNameCut(typed) ? `A name is kept up to ${THEME_NAME_MAX} characters, so the end of this one is cut.` : null;
 
 const SaveFailed = () => (
   <p role="status" className="w-full text-xs text-status-down">
@@ -141,6 +141,7 @@ export default function ThemeEditor({
         : how;
   if (renamed && renamed.over !== standing) setRenamed(null);
   const nameField = useRef<HTMLTextAreaElement>(null);
+  const pressed = useRef(false);
   const renameButton = useRef<HTMLButtonElement>(null);
   // What's kept of the name, where that isn't what's typed: said as it is,
   // not once it's saved.
@@ -362,6 +363,13 @@ export default function ThemeEditor({
               rows={1}
               value={saveName}
               onChange={(e) => setSaveName(e.target.value)}
+              // Tabbed into, its text is selected to type over, as in a field
+              // of one line; a press puts the caret where it is.
+              onPointerDown={() => (pressed.current = true)}
+              onFocus={(e) => {
+                if (!pressed.current) e.currentTarget.select();
+                pressed.current = false;
+              }}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
                 e.preventDefault();

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen, act, waitFor } from "@testing-library/react";
+import { render, screen, act, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConfirmProvider, useConfirm } from "./Confirm";
 
@@ -79,5 +79,29 @@ describe("Confirm dialog (#269)", () => {
     const { user, results } = await open(true);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(results).toEqual([false]));
+  });
+
+  // The review of #1094: whoever asked the first one waited for good.
+  it("takes a question asked over another as a no to the first", async () => {
+    let ask!: ReturnType<typeof useConfirm>;
+    const Asker = () => {
+      ask = useConfirm();
+      return null;
+    };
+    render(
+      <ConfirmProvider>
+        <Asker />
+      </ConfirmProvider>
+    );
+    let first!: Promise<boolean>, second!: Promise<boolean>;
+    act(() => {
+      first = ask({ title: "Delete it?" });
+    });
+    act(() => {
+      second = ask({ title: "Add it?" });
+    });
+    await expect(first).resolves.toBe(false);
+    await userEvent.setup().click(within(screen.getByRole("alertdialog", { name: "Add it?" })).getByRole("button", { name: "Confirm" }));
+    await expect(second).resolves.toBe(true);
   });
 });

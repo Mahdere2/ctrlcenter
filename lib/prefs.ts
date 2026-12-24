@@ -362,13 +362,19 @@ export function sanitizeColors(input: unknown): ColorSet | null {
 // around it back to front, or a name of nothing but blanks, which is "".
 export const THEME_NAME_MAX = 120;
 export function themeName(name: string): string {
-  const tidy = name.replace(UNSEEN, "").replace(/\s+/g, " ").trim();
-  return SEEN.test(tidy) ? cutName(tidy, THEME_NAME_MAX) : "";
+  const tidy = tidyName(name);
+  return SEEN.test(tidy.replace(FILLERS, "")) ? cutName(tidy, THEME_NAME_MAX) : "";
 }
+const tidyName = (name: string) => name.replace(UNSEEN, "").replace(/\s+/g, " ").trim();
+// Whether a name is one that's cut, for whoever gave it to be told.
+export const themeNameCut = (name: unknown): boolean => typeof name === "string" && tidyName(name).length > THEME_NAME_MAX;
 // Control characters but the ones that are space, zero-width spaces, and the
 // marks that set the direction of what follows. Not the joiners an emoji and
 // some scripts are written with.
 const UNSEEN = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u200b\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+// Letters and a symbol that are drawn as a blank: a name may have one, but not
+// be made of them.
+const FILLERS = /[\u115f\u1160\u2800\u3164\uffa0]/g;
 const SEEN = /[\p{L}\p{N}\p{P}\p{S}]/u;
 
 // Parse a light+dark pair. Back-compat: a value saved before looks were
@@ -743,8 +749,9 @@ export function loadThemes(): CustomTheme[] {
 // object, or an object with a `themes` array. Every id is re-minted — ids from a
 // file can collide with themes already in this browser's list, and the importer
 // de-dupes on content, not id. `unreadable`: how many entries of a list
-// weren't themes, for the import to say (#1197).
-export function parseThemesExport(input: unknown): { themes: CustomTheme[]; unreadable: number } {
+// weren't themes, and `cut` how many had a name longer than is kept, for the
+// import to say (#1197).
+export function parseThemesExport(input: unknown): { themes: CustomTheme[]; unreadable: number; cut: number } {
   const obj = input && typeof input === "object" ? (input as Record<string, unknown>) : null;
   const list: unknown[] = Array.isArray(input)
     ? input
@@ -753,12 +760,14 @@ export function parseThemesExport(input: unknown): { themes: CustomTheme[]; unre
       : obj
         ? [obj]
         : [];
+  let cut = 0;
   const themes = list.flatMap((t) => {
     const theme = sanitizeCustomTheme(t);
+    if (theme && themeNameCut((t as { name?: unknown }).name)) cut++;
     return theme ? [{ ...theme, id: newThemeId() }] : [];
   });
   const many = Array.isArray(input) || Array.isArray(obj?.themes);
-  return { themes, unreadable: many ? list.length - themes.length : 0 };
+  return { themes, unreadable: many ? list.length - themes.length : 0, cut };
 }
 
 // Returns whether the write landed, so the theme builder can tell the visitor
@@ -816,19 +825,24 @@ function codeIn(input: string): string {
 // is another thing to say than that it isn't one (#1197).
 export const isThemeCode = (input: string): boolean => codeIn(input).startsWith(CODE_PREFIX);
 
-// The theme in a code, or null when it can't be read as one.
-export function decodeThemeCode(input: string): CustomTheme | null {
+// What a code holds, as it was written, or null when it can't be read.
+function readCode(input: string): unknown {
   const text = codeIn(input);
   if (!text.startsWith(CODE_PREFIX)) return null;
   const bytes = base64UrlToBytes(text.slice(CODE_PREFIX.length));
   if (!bytes) return null;
   try {
-    const theme = sanitizeCustomTheme(JSON.parse(new TextDecoder().decode(bytes)));
-    return theme ? { ...theme, id: newThemeId() } : null;
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return null;
   }
 }
+// The theme in a code, or null when it can't be read as one.
+export function decodeThemeCode(input: string): CustomTheme | null {
+  const theme = sanitizeCustomTheme(readCode(input));
+  return theme ? { ...theme, id: newThemeId() } : null;
+}
+export const themeCodeNameCut = (input: string): boolean => themeNameCut((readCode(input) as { name?: unknown } | null)?.name);
 
 // The hosts a theme's wallpapers would be loaded from, other than the site's
 // own (#413). A theme arriving by link is offered with these named: once it's

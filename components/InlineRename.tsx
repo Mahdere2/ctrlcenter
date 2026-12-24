@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type FocusEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, type FocusEvent, type KeyboardEvent } from "react";
 import { focusWhereLost } from "./focusWhereLost";
 
 // The pencil that swaps a label for an inline rename field. Callers position it
@@ -80,12 +80,20 @@ export function RenameField({
   const cancelled = useRef(false);
   const keyed = useRef(false);
   const Field = wraps ? "textarea" : "input";
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  // At the end of the name, where a field of one line starts: one of several
+  // starts before it.
+  useEffect(() => {
+    const el = field.current;
+    if (wraps && el) el.setSelectionRange(el.value.length, el.value.length);
+  }, [wraps]);
   const handBack = (field: HTMLElement) => {
     const place = field.parentElement;
     focusWhereLost(() => back?.() ?? place?.querySelector<HTMLElement>("[data-rename]"));
   };
   return (
     <Field
+      ref={field}
       {...(wraps ? { rows: 1 } : {})}
       autoFocus
       defaultValue={initialValue}

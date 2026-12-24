@@ -219,7 +219,8 @@ describe("a saved theme's name (#1032)", () => {
     expect(themeName(`Hallway \t  wall${nbsp}tablet\nby  the door`)).toBe("Hallway wall tablet by the door");
     // A right-to-left override, which turned the words after it round.
     expect(themeName("Dusk\u202e nwad\u202c\u0007")).toBe("Dusk nwad");
-    for (const blank of ["", "   ", "\u200b\u2060", "\u202e", "\u200d"]) expect(themeName(blank)).toBe("");
+    // A Hangul filler and an empty braille cell are drawn as blanks too.
+    for (const blank of ["\u3164", "\u2800\u2800", "", "   ", "\u200b\u2060", "\u202e", "\u200d"]) expect(themeName(blank)).toBe("");
     // The joiners an emoji and Persian are written with stay.
     for (const name of ["Family 👩‍👩‍👧", "می‌خواهم"]) expect(themeName(name)).toBe(name);
   });

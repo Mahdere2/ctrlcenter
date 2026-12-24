@@ -214,7 +214,7 @@ export default function ThemeBuilder({
   const paste = async () => {
     const theme = d.readPasted();
     if (!theme || !(await askFirst(theme.name, true))) return;
-    const taken = d.takeTheme(theme);
+    const taken = d.takeTheme(theme, d.pasteText);
     if (!taken) return;
     if (open) setOpen({ kind: "saved", id: taken.id });
     focusWhereLost(() => toTile(`saved:${taken.id}`));

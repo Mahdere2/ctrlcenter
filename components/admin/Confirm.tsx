@@ -44,7 +44,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
   const confirm = useCallback(
     (opts: ConfirmOptions) =>
-      new Promise<boolean>((resolve) => setPending({ ...opts, resolve })),
+      new Promise<boolean>((resolve) =>
+        // One question at a time: another's asked over this one is a no to
+        // it, where whoever asked it waited for good.
+        setPending((p) => {
+          p?.resolve(false);
+          return { ...opts, resolve };
+        })
+      ),
     []
   );
 

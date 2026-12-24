@@ -319,6 +319,32 @@ describe("ThemeBuilder: themes of the same look (#1197)", () => {
     vi.unstubAllGlobals();
   });
 
+  // The review of #1094: asked once the site had answered, the question took
+  // the place of one opened meanwhile, "Delete Lagoon?".
+  it("asks at the press, and says so when the name turns out to be taken", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(THEMES_KEY, JSON.stringify([{ ...mariana, name: "Deep water" }]));
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) =>
+      // Hidden from visitors, so it isn't on the page.
+      init?.body ? new Response("[]") : Response.json([{ key: "custom-1", hidden: true, name: "Deep water", design: "glass", scene: "none", dark: SAVED.dark, light: SAVED.light }])
+    );
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <ConfirmProvider>
+          <ThemeBuilder packs={THEME_PACKS} promote={{ siteMode: "dark" }} />
+        </ConfirmProvider>
+      </PrefsProvider>
+    );
+    await user.click(tile("Your themes", "Deep water"));
+    await user.click(screen.getByRole("button", { name: "Edit Deep water" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to site themes" }));
+    const ask = screen.getByRole("alertdialog", { name: "Add “Deep water” to the site's themes?" });
+    expect(ask.textContent).not.toContain("It'll be called");
+    await user.click(within(ask).getByRole("button", { name: "Add to site themes" }));
+    await screen.findByText("“Deep water 2” is now one of the site's themes. One there had the name “Deep water” already.");
+    vi.unstubAllGlobals();
+  });
+
   // The review of #1197: a look with only its design chosen kept nothing of
   // which theme it was saved as, so a reload marked the site's copy again.
   it("still marks yours after a reload when it was saved with no colors chosen", async () => {
@@ -366,8 +392,7 @@ describe("ThemeBuilder: themes of the same look (#1197)", () => {
     await user.click(screen.getByRole("button", { name: "Add to site themes" }));
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Add to site themes" }));
     await screen.findByText("“Deep water” is now one of the site's themes.");
-    // Read for the question, and again for the answer.
-    expect(calls).toEqual([["GET", "/api/themes"], ["GET", "/api/themes"], ["PUT", "/api/themes"]]);
+    expect(calls).toEqual([["GET", "/api/themes"], ["PUT", "/api/themes"]]);
     expect(refresh).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
   });
@@ -684,12 +709,44 @@ describe("ThemeBuilder: what's said, and where focus goes (#1197)", () => {
       [JSON.stringify([SAVED]), "Nothing new to import. Left out 1 you already have."],
       [JSON.stringify([SAVED]).slice(0, 60), "That file can't be read: it's damaged, cut short, or not a themes export. Nothing was imported."],
       ["42", "That file doesn't contain any saved themes."],
+      [JSON.stringify([{ ...SAVED, name: "Lagoon by night ".repeat(9) }]), "Imported 1 theme. A name had more than 120 characters, so the end is cut."],
       ["[1, 2]", "Nothing was imported: none of the 2 themes in that file can be read."],
       ['[{ "name": "no colors" }]', "Nothing was imported: the one theme in that file can't be read."],
     ]) {
       await upload(user, file);
       await waitFor(() => expect(said()).toBe(words));
     }
+  });
+
+  // #1094: what 3.8.0 kept of a long name, and its whole name in the file it
+  // came from.
+  it("gives a theme whose name was cut its whole name back, rather than adding it again", async () => {
+    const user = userEvent.setup();
+    const whole = "Harbour lights for the kitchen wall tablet by the door";
+    const den = { ...SAVED, design: "clay", name: "Harbour lights for the den" };
+    localStorage.setItem(THEMES_KEY, JSON.stringify([{ ...SAVED, name: "Harbour lights for the kitchen wall…" }, { ...den, id: "t2" }, { ...SAVED, id: "t3", scene: "none", name: whole.slice(0, 40) }]));
+    mount();
+    await user.click(yours().getByRole("button", { name: "Harbour lights for the kitchen wall…" }));
+    // The same look by two whole names: one is the cut one's, the other new.
+    await upload(user, JSON.stringify([{ ...SAVED, name: whole }, { ...SAVED, name: `${whole} 2` }, { ...den, name: `${den.name} too, where it is dark` }]));
+    await waitFor(() => expect(said()).toBe("Imported 2 themes. Gave 1 you already have its whole name."));
+    const names = () => JSON.parse(localStorage.getItem(THEMES_KEY)!).map((t: CustomTheme) => `${t.id.length > 2 ? "new" : t.id} ${t.name}`);
+    expect(names()).toEqual([`t1 ${whole}`, `t2 ${den.name}`, `t3 ${whole.slice(0, 40)}`, `new ${whole} 2`, `new ${den.name} too, where it is dark`]);
+    // Worn, it's still the one marked, by its new name.
+    expect(yours().getByRole("button", { name: whole }).getAttribute("aria-pressed")).toBe("true");
+    // A code does the same, and goes on.
+    await user.click(screen.getByRole("button", { name: "Paste a code" }));
+    await user.click(screen.getByRole("textbox", { name: "Theme code" }));
+    await user.paste(encodeThemeCode({ ...SAVED, scene: "none", name: whole } as CustomTheme));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(said()).toBe(`Applied “${whole}”.`);
+    expect(names()[2]).toBe(`t3 ${whole}`);
+    // One nobody here could have made, with more than is kept.
+    await user.click(screen.getByRole("button", { name: "Paste a code" }));
+    await user.click(screen.getByRole("textbox", { name: "Theme code" }));
+    await user.paste(encodeThemeCode({ ...SAVED, name: "x".repeat(130) } as CustomTheme));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(said()).toMatch(/ and saved it to your themes\. Its name had more than 120 characters, so the end of it is cut\.$/);
   });
 
   it("opens the code box ready to paste into, says what's wrong with a code, and goes to the theme it brought", async () => {
