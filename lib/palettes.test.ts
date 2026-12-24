@@ -83,6 +83,14 @@ describe("the palettes (#835)", () => {
         for (const mode of MODES) expect(colorSetsEqual(a[mode], b[mode]), `${a.name} and ${b.name}, ${mode}`).toBe(false);
   });
 
+  // With a Solid accent a palette goes on in its first color alone (#937),
+  // and is known by that.
+  it("gives no two the same with a solid accent either", () => {
+    const solid = (cs: ColorSet) => ({ ...cs, accentTo: cs.accentFrom });
+    for (const mode of MODES)
+      for (const [i, a] of BASE_THEMES.entries()) for (const b of BASE_THEMES.slice(i + 1)) expect(colorSetsEqual(solid(a[mode]), solid(b[mode])), `${a.name} and ${b.name}, ${mode}`).toBe(false);
+  });
+
   it("reads at 7:1 on the heaviest card", () => {
     expect(under(7, (s) => contrast(over(s.background, s.foreground, 0.1), s.foreground))).toEqual([]);
   });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { siteSearch, type SearchIndex } from "./site-search";
+import { lookPlace, siteSearch, type SearchIndex } from "./site-search";
 import { ownTargets } from "./admin-search";
 
 // The site bar's search (#640).
@@ -41,6 +41,23 @@ describe("siteSearch", () => {
     expect(apps.results[0]).toMatchObject({ kind: "app", href: "https://plex.example", newTab: true, meta: "Movies and shows" });
     const go = siteSearch("stat", index).find((g) => g.name === "Go to")!;
     expect(go.results[0]).toMatchObject({ kind: "page", href: "/status", newTab: false });
+  });
+
+  // #937: none of these found the theme builder.
+  it("finds your look by what it's called, and by a palette's name", () => {
+    const go = (q: string, all = true) =>
+      siteSearch(q, { ...index, pages: [...index.pages, lookPlace(all)] })
+        .find((g) => g.name === "Go to")
+        ?.results.find((r) => r.id === "page:look");
+    for (const q of ["theme builder", "Palette", "colors", "colours", "neon night", "Fjord"]) expect(go(q)?.href, q).toBe("/account?section=look");
+    expect(go("fjord")?.why).toBe("Fjord is a palette: edit your theme, then Colors.");
+    expect(go("palettes")?.why).toBeUndefined();
+    // The start of a palette's name is likelier an app's.
+    for (const q of ["fjo", "san", "da", "builder plex"]) expect(go(q), q).toBeUndefined();
+    // Where only the site's themes can be picked, there are no palettes.
+    expect(go("theme", false)?.label).toBe("Theme");
+    expect(go("palette", false)).toBeUndefined();
+    expect(go("fjord", false)).toBeUndefined();
   });
 
   it("turns a bang into where it goes, your own and an app's included", () => {

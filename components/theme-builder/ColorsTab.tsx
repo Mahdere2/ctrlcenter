@@ -58,6 +58,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
     updateAccent,
     chooseAccentStyle,
     paletteActive,
+    asWorn,
     statusFor,
     setStatusColors,
     autoPair,
@@ -113,7 +114,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
                     name={t.name}
                     title={t.name}
                   >
-                    <PaletteSwatch look={t} />
+                    <PaletteSwatch look={asWorn(t)} />
                   </OptionCard>
                 ))}
               </div>
@@ -152,7 +153,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
                     className="color-well h-9 w-9 shrink-0 cursor-pointer rounded-full"
                   />
                   <span className="min-w-0">
-                    <span className="block truncate text-xs text-ink-75">
+                    <span className="block text-xs text-ink-75">
                       {label}
                     </span>
                     <span className="block font-mono text-[10px] text-ink-40 uppercase">

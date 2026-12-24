@@ -53,6 +53,7 @@ here.
 ### Fixed
 
 - **What you've just added in Admin stays** (#1336): if the page saved an earlier change at that same moment, it could take the new integration, board or setting away again.
+- **Trying a palette doesn't lose your theme** (#937): it's named, as in "Mariana in Fjord colors", *Undo the changes* and *Save* stay in sight, a Solid accent stays solid, and search finds the theme builder. The gallery tags the site's own default.
 - **A backup over 10 MB can be restored** (#1338): one with a few wallpapers or fonts in it was refused as not a valid file. When a reverse proxy refuses it as too large, or the disk is full, the Backup page says so.
 - **An icon, a font, a badge or a poster opened at its own address keeps its own, stricter security policy** (#1339), which the pages' was sent in place of. An uploaded SVG's script didn't run before either.
 - **Changing your password asks for the current one once** (#1194), with no "Confirm it's you" straight after. With a second factor on, it can still ask for that.

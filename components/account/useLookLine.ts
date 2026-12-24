@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useLookPrefs } from "@/components/PrefsProvider";
-import { wornTheme } from "@/components/theme-builder/wornTheme";
+import { lookLabel } from "@/components/theme-builder/wornTheme";
 import { readLocalPrefs } from "@/lib/account-prefs-client";
 import { MODE_KEY } from "@/lib/account-prefs-keys";
 import type { ThemePack } from "@/lib/theme";
@@ -19,7 +19,8 @@ export function useLookLine(packs: readonly ThemePack[]): string {
     // The mode the look has, not the one the builder is previewing.
     const deviceDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true;
     const mode = look.theme === "system" ? (deviceDark ? "dark" : "light") : look.theme;
-    const name = look.chosenFor(mode) ? (wornTheme(look, packs, mode) ?? "Your own look") : "The site's theme";
+    const label = lookLabel(look, packs, mode) ?? "your own look";
+    const name = look.chosenFor(mode) ? label[0].toUpperCase() + label.slice(1) : "The site's theme";
     // Where visitors can change nothing, a mode chosen before isn't read.
     const chosen = look.visitorTheming === "none" ? undefined : readLocalPrefs()[MODE_KEY];
     const word = chosen === "light" || chosen === "dark" ? chosen : chosen === "system" ? "following the device" : null;

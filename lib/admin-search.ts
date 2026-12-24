@@ -71,7 +71,7 @@ const SETTINGS: Row[] = [
   ["Coming up", "overview", null, "upcoming scheduled next maintenance certificates expiring soon"],
   ["Incident notes", "status", null, "outage outages note explain what happened downtime incident history"],
   ["Report", "webhooks", "Report", "inbound webhook events email apprise chat push poster facts synopsis subject prefix"],
-  ["Add a theme", "themes", null, "import colours scene backdrop wallpaper", ADD],
+  ["Add a theme", "themes", null, "import colours palette palettes scene backdrop wallpaper", ADD],
   ["Default theme", "look", "Theme", "site look colours"],
   ["Default mode", "look", "Theme", "light dark system"],
   ["Fonts", "look", "Fonts", "default font heading typeface number font numbers clock"],

@@ -7,10 +7,23 @@
 import { appBangMap, buildSearchUrl, engineLabel, parseBang, resolveBang, type SearchConfig } from "./search";
 import { JUMP_TARGETS, jumpMatches, jumpWhy, type JumpTarget } from "./admin-search";
 import type { PaletteAction } from "./palette";
+import { BASE_THEMES } from "./theme";
 
 export type SearchApp = { id: string; name: string; subtitle: string; url: string; icon: string; tags: string[] };
 export type SearchBookmark = { id: string; name: string; url: string; icon: string; group: string };
-export type SearchPlace = { id: string; name: string; href: string; icon?: string };
+// `words`: other names people look for a page by.
+export type SearchPlace = { id: string; name: string; href: string; icon?: string; words?: string };
+
+// Your look, by the names people look for it by (#937): "palette", "theme
+// builder" and a palette's own name found nothing, and the menu's Customize,
+// which sounds like it, hides and pins cards. `all`: colors can be changed
+// there, not only a theme picked.
+export const lookPlace = (all: boolean): SearchPlace => ({
+  id: "look",
+  name: all ? "Theme and colors" : "Theme",
+  href: "/account?section=look",
+  words: `look appearance themes dark light mode${all ? " theme builder palettes colours wallpaper" : ""}`,
+});
 
 export type SearchIndex = {
   apps: SearchApp[];
@@ -62,6 +75,14 @@ export type SearchGroup = { name: string; results: SearchResult[]; suggested?: b
 const MAX_PER_GROUP = 6;
 
 const has = (q: string, ...fields: string[]) => fields.some((f) => f.toLowerCase().includes(q));
+
+// Whether a page's other words hold every word of a search, each from its
+// start, once there's enough of it to mean one: "th" isn't "theme" yet.
+const byWords = (q: string, words = "") => words !== "" && q.length > 2 && q.split(/\s+/).every((w) => ` ${words}`.includes(` ${w}`));
+
+// The palette a search names, whole: a few letters of one ("san") are more
+// likely an app's.
+const paletteNamed = (q: string) => BASE_THEMES.find((p) => p.name.toLowerCase() === q)?.name;
 
 // The first of a group's matches, and how many more there are.
 function firstOf<T>(all: T[]): { list: T[]; more?: number } {
@@ -159,7 +180,21 @@ export function siteSearch(query: string, index: SearchIndex, actions: readonly 
   }
   const places = [
     ...index.boards.filter((b) => has(q, b.name)).map((b): SearchResult => ({ id: `board:${b.id}`, kind: "board", label: b.name, meta: "Board", href: b.href, icon: b.icon, newTab: false })),
-    ...index.pages.filter((p) => has(q, p.name)).map((p): SearchResult => ({ id: `page:${p.id}`, kind: "page", label: p.name, meta: "Page", href: p.href, newTab: false })),
+    ...index.pages.flatMap((p): SearchResult[] => {
+      const palette = p.words?.includes("palettes") ? paletteNamed(q) : undefined;
+      if (!has(q, p.name) && !byWords(q, p.words) && !palette) return [];
+      return [
+        {
+          id: `page:${p.id}`,
+          kind: "page",
+          label: p.name,
+          meta: "Page",
+          ...(palette ? { why: `${palette} is a palette: edit your theme, then Colors.` } : {}),
+          href: p.href,
+          newTab: false,
+        },
+      ];
+    }),
   ];
   if (places.length) groups.push({ name: "Go to", results: places });
   if (admin && !index.admin?.first) groups.push(admin);

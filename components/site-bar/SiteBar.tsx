@@ -6,6 +6,7 @@ import { boardApps, boardName } from "@/lib/schema";
 import { readMemberNotifications, unreadCount } from "@/lib/member-notifications";
 import { readConfigInternal } from "@/lib/config";
 import { ownTargets } from "@/lib/admin-search";
+import { lookPlace } from "@/lib/site-search";
 import WallScreen from "../WallScreen";
 import { visibleBoards } from "@/lib/nav";
 import SiteBarClient, { type MenuPlace } from "./SiteBarClient";
@@ -74,6 +75,8 @@ export default async function SiteBar({
     .map((p) => ({ ...p, current: current === p.id }));
   const account = viewer && !viewer.token ? viewer.account : null;
   const name = account ? account.name || account.id : "";
+  // What this person may change of the look (#335); an admin, everything.
+  const theming = isAdmin ? "all" : settings.visitorTheming;
   // The bell (#635): only while an admin has members' notifications on.
   const unread = account && settings.alerts.members.enabled ? unreadCount(await readMemberNotifications(account.id)) : null;
   // The way back to a wall screen (#819), on the pages its board links to as
@@ -87,7 +90,7 @@ export default async function SiteBar({
         apps: boardApps(config.apps).map((a) => ({ id: a.id, name: a.name, subtitle: a.subtitle, url: a.url, icon: a.icon, tags: a.tags })),
         bookmarks: config.bookmarks.map((b) => ({ id: b.id, name: b.name, url: b.url, icon: b.icon, group: groupName(config.groups, b.group) })),
         boards: boards.map(({ id, name, href, icon }) => ({ id, name, href, icon })),
-        pages: [...pages.map(({ id, name, href }) => ({ id, name, href })), { id: "account", name: account ? "My account" : "Settings", href: "/account" }],
+        pages: [...pages.map(({ id, name, href }) => ({ id, name, href })), { id: "account", name: account ? "My account" : "Settings", href: "/account" }, ...(theming === "none" ? [] : [lookPlace(theming === "all")])],
         search: { engine: settings.search.engine, customUrl: settings.search.customUrl, bangs: settings.search.bangs },
         // An admin's search runs the integrations' actions (#546). Which
         // have them on, the page can't see (the integrations are the

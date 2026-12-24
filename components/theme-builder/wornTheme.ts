@@ -1,14 +1,22 @@
 import {
+  BASE_THEMES,
+  DEFAULT_SCENE_FX,
   colorSetsEqual,
   packDesign,
   packFont,
   packHeadingFont,
+  packKey,
   packScene,
   packTypography,
   sceneFxEqual,
   semanticEqual,
   tunesEqual,
   wallpaperEqual,
+  type ColorSet,
+  type ModeColors,
+  type Palette,
+  type SceneFx,
+  type SceneId,
   type ThemePack,
 } from "@/lib/theme";
 import { iconsEqual } from "@/lib/icon-style";
@@ -16,6 +24,7 @@ import { typographyEqual } from "@/lib/typography";
 import { nameFromElsewhere, themeIcons, type CustomTheme } from "@/lib/prefs";
 import type { LookValue } from "../prefs/useLook";
 import type { Mode } from "../prefs/themeApply";
+import { isSheet } from "./sceneFamilies";
 
 // Which theme a mode's look is, read from what's on the page: the builder
 // marks its tiles by it, and My account names the look by it. Its own
@@ -25,15 +34,17 @@ import type { Mode } from "../prefs/themeApply";
 // Whether a mode matches a site theme exactly: design, scene, colors, tune,
 // fonts, type settings, icons, status colors and wallpaper (#328, #824, #832), light
 // mode by the theme's own fonts and type where it has them (#1265). What
-// the theme leaves out is the site's own (#1289), as when it's put on.
-export function wearsPack(look: LookValue, p: ThemePack, mode: Mode): boolean {
+// the theme leaves out is the site's own (#1289), as when it's put on. With
+// `under`, a palette over it: everything but the colors (#937).
+export function wearsPack(look: LookValue, p: ThemePack, mode: Mode, under?: Pick<Palette, "intensity">): boolean {
   const dark = mode === "dark";
+  const scene = packScene(p, dark);
   return (
     look.designFor(mode) === packDesign(p, dark) &&
-    look.sceneFor(mode) === packScene(p, dark) &&
-    colorSetsEqual(look.colorsFor(mode), p[mode]) &&
+    look.sceneFor(mode) === scene &&
+    (under !== undefined || colorSetsEqual(look.colorsFor(mode), p[mode])) &&
     tunesEqual(look.tuneFor(mode), p.tune ?? null) &&
-    sceneFxEqual(look.sceneFxFor(mode), null) &&
+    sceneFxEqual(look.sceneFxFor(mode), sceneFxUnder(null, scene, under)) &&
     look.fontFor(mode) === (packFont(p, dark) ?? look.ownFontFor(mode)) &&
     look.headingFontFor(mode) === (packHeadingFont(p, dark) ?? look.ownHeadingFontFor(mode)) &&
     typographyEqual(look.typographyFor(mode), packTypography(p, dark) ?? look.ownTypographyFor(mode)) &&
@@ -78,15 +89,16 @@ export function densitySetBy(look: LookValue, packs: readonly ThemePack[], mode:
 
 // The same of a theme of your own, which has every part, the density and
 // the type settings too.
-export function wearsSaved(look: LookValue, t: CustomTheme, mode: Mode): boolean {
+export function wearsSaved(look: LookValue, t: CustomTheme, mode: Mode, under?: Pick<Palette, "intensity">): boolean {
   const dark = mode === "dark";
+  const scene = dark ? t.scene : t.sceneLight;
   return (
     look.designFor(mode) === (dark ? t.design : t.designLight) &&
-    look.sceneFor(mode) === (dark ? t.scene : t.sceneLight) &&
+    look.sceneFor(mode) === scene &&
     look.fontFor(mode) === (dark ? t.font : t.fontLight) &&
-    colorSetsEqual(look.colorsFor(mode), t[mode]) &&
+    (under !== undefined || colorSetsEqual(look.colorsFor(mode), t[mode])) &&
     tunesEqual(look.tuneFor(mode), dark ? t.tune : t.tuneLight) &&
-    sceneFxEqual(look.sceneFxFor(mode), dark ? t.sceneFx : t.sceneFxLight) &&
+    sceneFxEqual(look.sceneFxFor(mode), sceneFxUnder(dark ? t.sceneFx : t.sceneFxLight, scene, under)) &&
     look.headingFontFor(mode) === ((dark ? t.headingFont : t.headingFontLight) ?? null) &&
     look.densityFor(mode) === ((dark ? t.density : t.densityLight) ?? "comfortable") &&
     typographyEqual(look.typographyFor(mode), dark ? t.typography : t.typographyLight) &&
@@ -104,4 +116,98 @@ export function wornTheme(look: LookValue, packs: readonly ThemePack[], mode: Mo
     look.customThemes.find((t) => wearsSaved(look, t, mode))?.name ??
     (look.chosenFor(mode) ? nameFromElsewhere(look.lookNames, mode, look.customThemes) : null)
   );
+}
+
+// A scene's effects under a palette: a high contrast one turns the scene
+// down to its own intensity (#835), but not a still sheet, which is as
+// faint already and would be gone.
+export function sceneFxUnder(fx: SceneFx | null | undefined, scene: SceneId, palette?: Pick<Palette, "intensity">): SceneFx | null {
+  const cap = palette?.intensity;
+  const own = fx ?? DEFAULT_SCENE_FX;
+  return cap === undefined || isSheet(scene) || own.intensity <= cap ? (fx ?? null) : { ...own, intensity: cap };
+}
+
+// The palette a mode's colors are: as it comes, or with the first of its
+// accents alone, where the accent is Solid (#937).
+export function paletteOf(colors: ColorSet, mode: Mode): Palette | null {
+  return (
+    BASE_THEMES.find((p) => {
+      const cs = p[mode];
+      return colorSetsEqual(colors, cs) || colorSetsEqual(colors, { ...cs, accentTo: cs.accentFrom });
+    }) ?? null
+  );
+}
+
+// A mode in a palette's colors that's otherwise a theme (#937): which
+// palette, and the theme under it. One press of each has it back, so it
+// goes by both their names and isn't a look that could be lost. `site`:
+// only the colors were chosen, over the site's own look.
+export type Recolored = { palette: Palette; name: string; colors: ColorSet; sceneFx: SceneFx | null } & (
+  | { kind: "pack"; pack: ThemePack; theme?: undefined }
+  | { kind: "saved"; pack?: undefined; theme: CustomTheme }
+  | { kind: "site"; pack?: ThemePack; theme?: undefined }
+);
+
+// The theme a mode is wearing, as a palette over it keeps it (#937): a site
+// theme's gallery key or a saved one's id, or "site" where nothing's chosen,
+// and null for a look none of them holds.
+export function themeRef(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
+  if (!look.chosenFor(mode)) return "site";
+  const pack = wornPacks(look, packs, mode).at(0);
+  if (pack) return packRef(pack);
+  const saved = look.customThemes.find((t) => wearsSaved(look, t, mode));
+  return saved ? savedRef(saved) : null;
+}
+// The same for a theme whose accent has been made Solid, which a palette
+// goes over as that theme: with its colors replaced, that's what's left of
+// it, and Undo has the Solid accent back (#937).
+export function solidRef(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
+  const cs = look.colorsFor(mode);
+  const solid = (t: ModeColors) => colorSetsEqual(cs, { ...t[mode], accentTo: t[mode].accentFrom });
+  const pack = packs.find((p) => solid(p) && wearsPack(look, p, mode, {}) && atPackDensity(look, p, mode));
+  if (pack) return packRef(pack);
+  const saved = look.customThemes.find((t) => solid(t) && wearsSaved(look, t, mode, {}));
+  return saved ? savedRef(saved) : null;
+}
+const packRef = (p: ThemePack) => `pack:${packKey(p)}`;
+const savedRef = (t: CustomTheme) => `saved:${t.id}`;
+export const refUnder = (r: Recolored): string => (r.kind === "pack" ? packRef(r.pack) : r.kind === "saved" ? savedRef(r.theme) : "site");
+
+// Which theme is under the palette: the one that was on when it was pressed,
+// while the rest of the look is still that theme's. For a look from before
+// that was kept, it's the one theme the rest of the look is. Where that's
+// more than one, in different colors, it's none of them: a guess would name
+// the look after a theme it never was, and put that one back (#937).
+export function recolored(look: LookValue, packs: readonly ThemePack[], mode: Mode): Recolored | null {
+  if (!look.hydrated || !look.chosenFor(mode)) return null;
+  const palette = paletteOf(look.colorsFor(mode), mode);
+  if (!palette) return null;
+  const known = look.under[mode];
+  if (known ? known.theme === null : wornTheme(look, packs, mode) !== null) return null;
+  const dark = mode === "dark";
+  const here = packs.filter((p) => wearsPack(look, p, mode, palette) && atPackDensity(look, p, mode));
+  // Over the site's look, it's the site's theme that's under it, if it has
+  // one, whatever else is drawn alike.
+  const site = look.siteUnder(mode);
+  if ((!known || known.theme === "site") && site && sceneFxEqual(look.sceneFxFor(mode), sceneFxUnder(site.sceneFx, look.sceneFor(mode), palette))) {
+    const pack = here.find((p) => colorSetsEqual(p[mode], site.colors));
+    return { kind: "site", pack, palette, name: pack?.name ?? "the site's look", ...site };
+  }
+  const found: Recolored[] = [
+    ...here.filter((p) => !known || known.theme === packRef(p)).map((pack) => ({ kind: "pack" as const, pack, palette, name: pack.name, colors: pack[mode], sceneFx: null })),
+    ...look.customThemes
+      .filter((t) => (!known || known.theme === savedRef(t)) && wearsSaved(look, t, mode, palette))
+      .map((theme) => ({ kind: "saved" as const, theme, palette, name: theme.name, colors: theme[mode], sceneFx: (dark ? theme.sceneFx : theme.sceneFxLight) ?? null })),
+  ];
+  const first = found.at(0);
+  return first && found.every((f) => colorSetsEqual(f.colors, first.colors)) ? first : null;
+}
+
+// What a mode's look goes by: the theme it's wearing, that theme in a
+// palette's colors, or null for a look that's neither.
+export function lookLabel(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
+  const worn = wornTheme(look, packs, mode);
+  if (worn) return worn;
+  const r = recolored(look, packs, mode);
+  return r && `${r.name} in ${r.palette.name} colors`;
 }

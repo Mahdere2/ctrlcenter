@@ -7,7 +7,7 @@ import type { ThemePack } from "@/lib/theme";
 import { TIME_FORMATS, TIME_FORMAT_NAMES } from "@/lib/datetime";
 import { DEFAULT_DENSITY, DENSITIES, VISITOR_THEMING, packByRef, packKey, type Density } from "@/lib/theme";
 import { siteOwnType } from "@/lib/theme-schedule";
-import { settingsSchema } from "@/lib/schema";
+import { isShippedLook } from "@/lib/site-theme";
 import { Card, ControlRow, SelectField, TextField, controlClasses, fieldLabelClasses } from "../ui";
 import { ChipGroup } from "@/components/ChipGroup";
 import IconField from "../IconField";
@@ -73,15 +73,6 @@ function FontSample({ theme }: { theme: SettingsDraft["theme"] }) {
   );
 }
 
-// What a theme replaces of the site's look, its type, density and icons
-// aside, which are the site's own and come back (siteOwnType).
-const SHIPPED = settingsSchema.parse({}).theme;
-const LOOK_PARTS = [
-  "design", "designLight", "scene", "sceneLight", "accentFrom", "accentTo", "accentFromLight", "accentToLight",
-  "background", "foreground", "backgroundLight", "foregroundLight", "tune", "tuneLight", "sceneIntensity", "sceneMotion",
-  "sceneIntensityLight", "sceneMotionLight", "status", "statusLight", "wallpaper", "wallpaperLight",
-] as const;
-
 // Its two cards are two pages now (#584): General (the site's identity)
 // and Site look (the default appearance). `only` says which this one is.
 export default function GeneralSection({
@@ -106,7 +97,7 @@ export default function GeneralSection({
   // theme takes its place it's gone (#1299), so it asks first, as My account
   // does (#760). Light mode's half is the same, unless a theme has it.
   // The look a new install starts in names none either, and is no one's.
-  const custom = !packByRef(themePacks, theme.preset) && LOOK_PARTS.some((k) => JSON.stringify(theme[k]) !== JSON.stringify(SHIPPED[k]));
+  const custom = !packByRef(themePacks, theme.preset) && !isShippedLook(theme);
   const over = async (ref: string, light: boolean, apply: () => void) => {
     const name = packByRef(themePacks, ref)?.name;
     if (

@@ -11,6 +11,7 @@ import {
   encodeThemeCode,
   decodeThemeCode,
   sharedThemeHosts,
+  underOf,
   type CustomTheme,
 } from "./prefs";
 import { themeInputSchema, themeEntrySchema } from "./schema";
@@ -556,5 +557,22 @@ describe("sanitizeDashboard (#643)", () => {
   it("reads nothing from a non-object", () => {
     expect(sanitizeDashboard(null)).toEqual({ hiddenApps: [], hiddenGroups: [] });
     expect(sanitizeDashboard(["plex"])).toEqual({ hiddenApps: [], hiddenGroups: [] });
+  });
+});
+
+// #937: what a palette went over is kept beside the colors, and synced with
+// them, so it's read as strictly.
+describe("what's under a palette, as it's stored", () => {
+  const colors = { background: "#000000", foreground: "#ffffff", accentFrom: "#aa3300", accentTo: "#33aa00" };
+  const parts = { colors, accent: null, sceneFx: null, status: null };
+
+  it("is read back as it was, and left out where it isn't whole", () => {
+    const dark = { was: { ...parts, name: "Moss", sceneFx: "none" as const }, theme: "saved:b", full: "none" as const, put: parts };
+    expect(underOf({ under: { dark } })).toEqual({ dark });
+    expect(underOf({ under: { dark: { ...dark, theme: 4, full: "x", was: { ...parts, colors: { ...colors, background: "url(x)" }, name: 3 } } } })).toEqual({
+      dark: { was: { ...parts, colors: null }, theme: null, full: null, put: parts },
+    });
+    for (const under of [undefined, null, "x", [], { dark: null }, { dark: { ...dark, put: { ...parts, colors: null } } }, { dark: { ...dark, was: undefined } }]) expect(underOf({ under })).toEqual({});
+    expect(underOf(null)).toEqual({});
   });
 });

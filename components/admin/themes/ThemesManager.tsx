@@ -29,6 +29,7 @@ import { TuneFields } from "@/components/theme-builder/TuneFields";
 import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
+import { siteThemePack } from "@/lib/site-theme";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
 import { useAdmin } from "../AdminContext";
 import { useConfirm } from "../Confirm";
@@ -531,7 +532,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       <div data-steps-aside className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {/* How the site uses the gallery, at a glance. */}
         <p className="min-w-0 flex-1 basis-80 text-sm text-ink-70">
-          {siteLookLine(site.settings, defaultPack?.name ?? null, timeFormat).join(" · ")}.{" "}
+          {siteLookLine(site.settings, siteThemePack(site.settings.theme, themePacks)?.name ?? null, timeFormat).join(" · ")}.{" "}
           <Link href="/admin/look" className="underline underline-offset-2 hover:text-fg">
             Site look
           </Link>

@@ -19,6 +19,7 @@ import { DASHBOARD_KEY, DENSITY_KEY, FAVORITES_KEY, MOTION_KEY, PREFS_KEY, SCHED
 import { useLookLine } from "./useLookLine";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import LookSection from "./LookSection";
+import { useClearOfFocus } from "@/components/useClearOfFocus";
 import PreferencesSection, { takeSwitched } from "./PreferencesSection";
 import type { AccountSection } from "@/lib/account-page";
 import FavoritesSection, { type AccountApp } from "./FavoritesSection";
@@ -73,7 +74,7 @@ export default function AccountPage(props: {
   // What its bell tells it about (#635); null while an admin has members'
   // notifications off.
   notifications?: NotificationChoices | null;
-  theme: { packs: ThemePack[]; policy: VisitorTheming; promote?: Promote };
+  theme: { packs: ThemePack[]; policy: VisitorTheming; promote?: Promote; siteTheme?: string };
 }) {
   return (
     <ToastProvider>
@@ -226,7 +227,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
       title: "Look",
       blurb: `${lookParts(theme.policy)}, ${kept}.`,
       saves: true,
-      body: <LookSection packs={theme.packs} policy={theme.policy} promote={theme.promote} />,
+      body: <LookSection packs={theme.packs} policy={theme.policy} promote={theme.promote} siteTheme={theme.siteTheme} />,
     },
     {
       id: "preferences",
@@ -603,41 +604,6 @@ function changeTo(ids: SyncedSection[]): { words: string; many: boolean } {
   return { words: `changes to ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`, many: true };
 }
 
-// The save lines that stick, each with the room it takes at the foot of the
-// screen: its height, and above a phone's bottom bar, that too. The page's
-// scroll padding is the most of them, so a control the keyboard reaches is
-// scrolled clear of the line, not left under it (WCAG 2.4.11): on Your
-// dashboard, 14 of 53 Tab stops ended partly under it, and 6 entirely.
-const stuckBars = new Map<HTMLElement, number>();
-function padForStuckBars() {
-  const room = Math.max(0, ...stuckBars.values());
-  const root = document.documentElement.style;
-  if (room > 0) root.setProperty("scroll-padding-bottom", `${Math.ceil(room) + 8}px`);
-  else root.removeProperty("scroll-padding-bottom");
-}
-function useClearOfFocus(ref: { current: HTMLElement | null }, sticks: boolean) {
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !sticks) return;
-    // A section out of sight has a line of no height.
-    const measure = () => {
-      const height = el.getBoundingClientRect().height;
-      stuckBars.set(el, height > 0 ? height + (parseFloat(getComputedStyle(el).bottom) || 0) : 0);
-      padForStuckBars();
-    };
-    measure();
-    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    watch?.observe(el);
-    window.addEventListener("resize", measure);
-    return () => {
-      watch?.disconnect();
-      window.removeEventListener("resize", measure);
-      stuckBars.delete(el);
-      padForStuckBars();
-    };
-  }, [ref, sticks]);
-}
-
 // How long "Saved" stays in sight once a change has reached the account,
 // and Save now's word on what it did.
 const SETTLED_MS = 4000;
@@ -693,7 +659,7 @@ function SaveBar({
   const waiting = state === "unsent" || state === "saving";
   const sticks = synced && ((state !== "saved" && state !== "checking") || said !== null || settled);
   const bar = useRef<HTMLDivElement>(null);
-  useClearOfFocus(bar, sticks);
+  useClearOfFocus(bar, sticks, true);
   const isAre = pending.many ? "are" : "is";
   return (
     <div

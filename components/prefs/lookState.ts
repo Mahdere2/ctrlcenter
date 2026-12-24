@@ -17,6 +17,7 @@ import {
   type StatusChoice,
   type TuneChoice,
   type TypographyChoice,
+  type UnderPalettes,
   type IconsChoice,
   type WallpaperChoice,
 } from "@/lib/prefs";
@@ -51,6 +52,8 @@ export type LookState = {
   // The saved theme each mode's colors came from, by name (#1051).
   lookNames: LookNames;
   accentOverride: AccentOverrides;
+  // What each mode wore under the palette on it (#937).
+  under: UnderPalettes;
   followSchedule: boolean;
 };
 
@@ -78,6 +81,7 @@ export function initialLookState(mode: Theme): LookState {
     activeLook: null,
     lookNames: {},
     accentOverride: NO_ACCENT_OVERRIDES,
+    under: {},
     followSchedule: true,
   };
 }
