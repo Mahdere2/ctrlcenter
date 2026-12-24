@@ -288,7 +288,7 @@ export default function UnraidDetail({
         <Stat
           label="Alerts and warnings"
           value={unread("notifications") ? "—" : alerting}
-          tone={n.alert > 0 ? "down" : n.warning > 0 ? "warn" : undefined}
+          tone={n.alert > 0 ? "down" : n.warning > 0 || unread("notifications") ? "warn" : undefined}
           hint={
             refused.notifications
               ? "The key can't read them"

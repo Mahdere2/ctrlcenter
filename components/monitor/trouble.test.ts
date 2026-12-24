@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { MonitorEntry } from "@/lib/monitor";
-import { integrationTrouble, stopsDownloads, worthALook } from "./trouble";
+import { amberCounts, detailLevel, integrationTrouble, stopsDownloads, worthALook } from "./trouble";
 import { GLANCES, PUBLIC_GLANCES } from "./glances";
 
 // #804: the *arr warnings that mean nothing can be fetched, and the card's
@@ -153,5 +153,52 @@ describe("Proxmox VE's backups not all read", () => {
     expect(integrationTrouble(entry({ backupsCut: ["pve1"], backups: [failed] }), 0)).toEqual([
       { kind: "tile", tone: "down", message: "At least 1 backup failed in the last day" },
     ]);
+  });
+});
+
+// #1138: an integration partly read stayed a green "Live", on its page and
+// its card.
+describe("a part that wasn't read", () => {
+  const entry = (type: string, data: Record<string, unknown>) =>
+    ({ id: "x", type, label: "X", configured: true, enabled: true, urlSet: true, actionsAllowed: false, error: null, at: 0, data }) as unknown as MonitorEntry;
+  const page = (e: MonitorEntry) =>
+    detailLevel({ id: e.id, service: e.type, label: e.label, actionsAllowed: false, openUrl: null, data: e.data, error: null } as never, 0);
+  const unraid = (over: Record<string, unknown>) =>
+    entry("unraid", {
+      array: { state: "STARTED", started: true, size: 10, used: 6, free: 4, usedRatio: 0.6 },
+      disks: [],
+      parity: { status: "COMPLETED", running: false, paused: false, operation: "check", progress: null, errors: 0, startedAt: null, duration: null, speed: null },
+      containers: [],
+      containerTotals: { running: 0, paused: 0, stopped: 0, unhealthy: 0, total: 0 },
+      notifications: { unread: { alert: 0, warning: 0, info: 0, total: 0 }, notices: [], complete: true },
+      ...over,
+    });
+  const truenas = (unread?: string[]) => entry("truenas", { pools: [{ name: "tank", usedRatio: 0.5, free: 5 }], apps: [], alerts: [], unread });
+  const sonarr = (unread?: string[]) => entry("sonarr", { upcoming: [], recent: [], health: [], unread });
+
+  it.each([
+    ["Unraid's notifications", unraid({ unread: ["notifications"] }), "Couldn't read notifications"],
+    ["TrueNAS's alerts", truenas(["alerts"]), "Couldn't read its alerts"],
+    ["Sonarr's health", sonarr(["health"]), "Couldn't read its health"],
+  ])("is worth a look on the card and the page, which say so: %s", (_, e, line) => {
+    const trouble = integrationTrouble(e, 0);
+    expect(trouble.map(({ kind, tone }) => ({ kind, tone }))).toEqual([{ kind: "health", tone: "warn" }]);
+    expect(worthALook(e, 0)).toBe(true);
+    expect(page(e)).toBe("warn");
+    expect((GLANCES[e.type] as (d: unknown, now: number) => { lines: string[]; alert?: boolean })(e.data, 0)).toMatchObject({
+      lines: expect.arrayContaining([line]),
+      alert: false,
+    });
+  });
+
+  it("isn't when all of it was read, nor for what may not be there: Docker, an older TrueNAS's apps", () => {
+    for (const e of [unraid({}), unraid({ unread: ["containers"] }), truenas(), truenas(["apps"]), sonarr()]) {
+      expect(integrationTrouble(e, 0)).toEqual([]);
+      expect(page(e)).toBeNull();
+    }
+  });
+
+  it("is counted, not named, on a member's tile", () => {
+    expect(amberCounts(unraid({ unread: ["notifications"], refused: { notifications: "x" } }), 0)).toBe("1 problem");
   });
 });

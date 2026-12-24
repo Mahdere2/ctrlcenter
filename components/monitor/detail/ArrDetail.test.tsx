@@ -52,6 +52,13 @@ describe("ArrDetail", () => {
     ]);
   });
 
+  // #1138: with its health unread, it said "Healthy" in green.
+  it("doesn't call it healthy when its health couldn't be read", () => {
+    render(<ArrDetail kind="sonarr" data={{ ...data, health: [], unread: ["health"] }} />);
+    expect(screen.queryByText("Healthy")).toBeNull();
+    expect(screen.getByText("Health").parentElement!.textContent).toBe("Health—Couldn't be read");
+  });
+
   // #702: the total counted the last seven days by the calendar, its parts
   // the last 7×24 hours, so a grab just under a week ago counted in one.
   it("counts this week, and what was grabbed and imported in it, over the same days", () => {

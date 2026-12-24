@@ -171,6 +171,8 @@ export default function TruenasDetail({ data }: { data: TruenasDetailData }) {
   const crashed = data.apps.filter((a) => a.state === "CRASHED").length;
   const updates = data.apps.filter((a) => a.upgradeAvailable).length;
   const critical = data.alerts.filter((a) => a.level === "critical").length;
+  // A list that didn't come back is empty here: not none (#1138).
+  const unread = (part: "apps" | "alerts") => data.unread?.includes(part) === true;
   const alerts = [...data.alerts].sort((a, b) => (a.level === b.level ? 0 : a.level === "critical" ? -1 : 1));
   // Problem apps first, then by name.
   const apps = [...data.apps].sort(
@@ -194,16 +196,16 @@ export default function TruenasDetail({ data }: { data: TruenasDetailData }) {
         />
         <Stat
           label="Apps running"
-          value={running}
-          unit={`of ${data.apps.length}`}
+          value={unread("apps") ? "—" : running}
+          unit={unread("apps") ? undefined : `of ${data.apps.length}`}
           tone={crashed ? "down" : undefined}
-          hint={[crashed ? `${crashed} crashed` : null, updates ? `${updates} with updates` : null].filter(Boolean).join(" · ") || "All up to date"}
+          hint={unread("apps") ? "Couldn't be read" : [crashed ? `${crashed} crashed` : null, updates ? `${updates} with updates` : null].filter(Boolean).join(" · ") || "All up to date"}
         />
         <Stat
           label="Alerts"
-          value={data.alerts.length}
-          tone={critical ? "down" : data.alerts.length ? "warn" : undefined}
-          hint={data.alerts.length ? (critical ? `${critical} critical` : "Warnings only") : "None active"}
+          value={unread("alerts") ? "—" : data.alerts.length}
+          tone={critical ? "down" : data.alerts.length || unread("alerts") ? "warn" : undefined}
+          hint={unread("alerts") ? "Couldn't be read" : data.alerts.length ? (critical ? `${critical} critical` : "Warnings only") : "None active"}
         />
         <Stat
           label="Uptime"
@@ -314,7 +316,7 @@ export default function TruenasDetail({ data }: { data: TruenasDetailData }) {
           )}
         </Section>
 
-        <Section title="Apps" count={data.apps.length} flush>
+        <Section title="Apps" count={unread("apps") ? undefined : data.apps.length} flush>
           {apps.length > 0 ? (
             <ul className="divide-y divide-fg/[0.07]">
               {apps.map((a, i) => (
@@ -322,7 +324,7 @@ export default function TruenasDetail({ data }: { data: TruenasDetailData }) {
               ))}
             </ul>
           ) : (
-            <EmptyRow>No apps installed.</EmptyRow>
+            <EmptyRow>{unread("apps") ? "TrueNAS didn't list its apps." : "No apps installed."}</EmptyRow>
           )}
         </Section>
       </div>

@@ -503,7 +503,10 @@ export function Integrations() {
           just what CtrlCenter reads: Array, Vars (the parity check&apos;s
           errors), Docker, VMs, Notifications and Info. A part the key
           can&apos;t read, Docker while it&apos;s off, or the VMs while the
-          VM Manager is, is left out, and the page says so.
+          VM Manager is, is left out, and the page says so. When that&apos;s
+          the disks, the parity check&apos;s errors or the notifications,
+          the card and the page are worth a look, in amber, as a problem
+          there would go unseen.
         </P>
         <P>
           Its card shows how full the array is, and turns red, saying why,

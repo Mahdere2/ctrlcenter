@@ -20,7 +20,7 @@ import { guardVerdict } from "@/lib/vpn-guard";
 import { sayError, serviceTrouble, TIMED_OUT } from "@/lib/service-errors";
 import { daysBetween, localZone, weekdayBefore } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
-import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
+import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidPartsNotRead, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
 import { clusterUse, proxmoxBackupsUnsure, proxmoxPartsNotRead, proxmoxProblemList, proxmoxTrouble } from "@/lib/services/proxmox-health";
 import { HELD_CARD, counted, grouped, haLead, haTrouble } from "@/lib/services/homeassistant-health";
 
@@ -410,6 +410,7 @@ export const GLANCES: {
       );
     // Third line, in priority order: trouble, then updates, then scale.
     if (d.alerts.length > 0) lines.push(plural(d.alerts.length, "alert"));
+    else if (d.unread?.includes("alerts")) lines.push("Couldn't read its alerts");
     else if (upgrades > 0) lines.push(`${plural(upgrades, "update")} ready`);
     else if (containers > 0) lines.push(plural(containers, "container"));
     return {
@@ -563,9 +564,10 @@ function unraidGlance(d: ServiceSnapshotMap["unraid"]): Glance {
   const updates = d.containers.filter((c) => c.updateAvailable).length;
   const space = a.started ? `${a.free !== null ? `${formatBytes(a.free)} free · ` : ""}${plural(dataDisks, "data disk")}` : null;
   // First what's wrong (a red card names it): the problems, else the unread
-  // alerts. Then its space, a check under way or else the containers, and
-  // what's unread, else the containers the check put off, else updates.
-  const lead = problems.length > 0 ? problems.map((x) => x.line) : n.alert > 0 ? [notices] : [];
+  // alerts, then what wasn't read (#1138). Then its space, a check under way
+  // or else the containers, and what's unread, else the containers the check
+  // put off, else updates.
+  const lead = [...(problems.length > 0 ? problems.map((x) => x.line) : n.alert > 0 ? [notices] : []), ...unraidPartsNotRead(d).map((x) => x.line)];
   const rest = [space, parity ?? containers, lead.includes(notices) ? null : notices || null, parity ? containers : null, updates > 0 ? `${plural(updates, "update")} ready` : null];
   const lines = [...lead, ...rest.filter((x): x is string => Boolean(x))].map(line).slice(0, 3);
   const ratio = a.started ? a.usedRatio : null;
@@ -686,8 +688,9 @@ function dockerGlance(d: ServiceSnapshotMap["docker"]): Glance {
 }
 
 // Its health in a line: the errors, else the warnings, and a notice as
-// neither (#491).
+// neither (#491). Unread, it says so (#1138).
 function arrHealthLine(d: ServiceSnapshotMap["sonarr"]): string[] {
+  if (d.unread?.includes("health")) return ["Couldn't read its health"];
   const errors = d.health.filter((h) => h.type === "error").length;
   const warnings = d.health.filter((h) => h.type === "warning").length;
   return errors > 0 ? [plural(errors, "error")] : warnings > 0 ? [plural(warnings, "warning")] : [];

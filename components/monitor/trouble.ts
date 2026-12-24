@@ -11,8 +11,10 @@ import { troubleLine } from "@/lib/service-errors";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { tileContent } from "./glances";
 import { LITE_IDS, type LiteServiceId } from "@/lib/services/catalog";
+import { SERVICE_META } from "@/lib/services/ids";
 import { proxmoxBackupsUnsure, proxmoxPartsNotRead } from "@/lib/services/proxmox-health";
 import { haProblemList } from "@/lib/services/homeassistant-health";
+import { unraidPartsNotRead } from "@/lib/services/unraid-health";
 
 // Why it's on the list, which orders it there: a tripped VPN guard first,
 // then a service's own alerts (TrueNAS's, the notifications Unraid raised
@@ -107,6 +109,15 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
   if (e.type === "sonarr" || e.type === "radarr")
     for (const h of e.data.health)
       if (h.type === "warning" && stopsDownloads(h.message)) out.push({ kind: "health", tone: "warn", message: h.message });
+  // A part not read (#1138): Unraid's, TrueNAS's alerts, an *arr's health.
+  // Amber, as nothing is known to be wrong, but what's wrong there would go
+  // unseen, where the card and the page read green. TrueNAS's apps don't
+  // count: an older one has none to list.
+  if (e.type === "unraid") for (const p of unraidPartsNotRead(e.data)) out.push({ kind: "health", tone: "warn", message: p.says });
+  if (e.type === "truenas" && e.data.unread?.includes("alerts"))
+    out.push({ kind: "health", tone: "warn", message: "TrueNAS didn't send its alerts this time, so a new one goes unseen until it does" });
+  if ((e.type === "sonarr" || e.type === "radarr") && e.data.unread?.includes("health"))
+    out.push({ kind: "health", tone: "warn", message: `${SERVICE_META[e.type].label} didn't send its health checks this time, so a problem goes unseen until it does` });
   // A Proxmox VE part the token can't read, or that didn't answer, and a
   // node whose backups of the day weren't all read, none of those read
   // failed (#651): amber, as nothing is known to be wrong, but what's wrong
