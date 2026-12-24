@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ICON_POLICY } from "@/lib/csp";
 import { getCdnIcon } from "@/lib/icon-cache";
 
 // Public: one dashboard-icons slug, proxied-and-cached server-side (#128) so
@@ -28,8 +29,7 @@ export async function GET(
       "X-Content-Type-Options": "nosniff",
       // Same SVG defense as uploaded icons: even on direct navigation,
       // neutralize scripts/objects so a fetched SVG can't run code on our origin.
-      "Content-Security-Policy":
-        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:",
+      "Content-Security-Policy": ICON_POLICY,
     },
   });
 }

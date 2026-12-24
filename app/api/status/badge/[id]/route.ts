@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readPublicConfig } from "@/lib/api-auth";
+import { SVG_POLICY } from "@/lib/csp";
 import { checkMinutes, monitoredApps } from "@/lib/schema";
 import { latestCheck } from "@/lib/status-latest";
 import { checkSignature } from "@/lib/status-check";
@@ -36,7 +37,7 @@ function svg(body: string, isPrivate: boolean): NextResponse {
       // every view. A private app's badge is per-session, never shared.
       "cache-control": isPrivate ? "private, max-age=60" : "public, max-age=60",
       // An SVG opened directly is a document; let it run nothing.
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+      "content-security-policy": SVG_POLICY,
     },
   });
 }

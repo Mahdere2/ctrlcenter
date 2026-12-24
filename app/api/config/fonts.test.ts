@@ -7,6 +7,7 @@ import { adminSession, request, useScratchConfig } from "@/lib/testing/routes";
 // A backup carries the fonts an admin uploaded (#825), through the real
 // handlers.
 let route: typeof import("./route");
+let restoring: typeof import("./restore/route");
 let configPath: string;
 let session: string;
 let woff2: Buffer;
@@ -18,6 +19,7 @@ const row = (id: string, name: string) => ({ id, name, weight: 300, weightMax: 7
 beforeAll(async () => {
   configPath = await useScratchConfig();
   route = await import("./route");
+  restoring = await import("./restore/route");
   session = await adminSession();
   woff2 = await fs.readFile("node_modules/@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2");
 });
@@ -33,7 +35,7 @@ beforeEach(async () => {
 });
 
 const exported = async () => (await route.GET(request("/api/config", { session }))).json();
-const restore = (body: unknown) => route.POST(request("/api/config", { method: "POST", body, session }));
+const restore = (body: unknown) => restoring.POST(request("/api/config/restore", { method: "POST", body, session }));
 const fonts = async () => (YAML.load(await fs.readFile(configPath, "utf8")) as { fonts: { id: string }[] }).fonts;
 
 describe("uploaded fonts in a backup", () => {
@@ -88,7 +90,7 @@ describe("uploaded fonts in a backup", () => {
       if (String(to).endsWith(".woff2")) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
       return rename(from, to);
     });
-    await expect(restore({ ...backup, settings: { title: "After" } })).rejects.toThrow("ENOSPC");
+    expect((await restore({ ...backup, settings: { title: "After" } })).status).toBe(507);
     full.mockRestore();
     expect((YAML.load(await fs.readFile(configPath, "utf8")) as { settings: { title: string } }).settings.title).toBe("Before");
   });

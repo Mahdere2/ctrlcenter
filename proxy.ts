@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { isHttps, sessionTokenFrom, verifySession } from "@/lib/auth";
 import { sessionNeedsTwoFactor } from "@/lib/accounts";
 import { readConfigInternal } from "@/lib/config";
+import { noteUnreadable } from "@/lib/unreadable-config";
 import { allowedBeforeTwoFactor, TWO_FACTOR_SETUP_PAGE } from "@/lib/two-factor-gate";
 import { SIGNED_OUT_COOKIE, forwardIdentity, shouldSignInFromHeaders } from "@/lib/forward-auth";
 import { bearerOf, tokenAllowed } from "@/lib/token-routes";
-import { contentSecurityPolicy } from "@/lib/csp";
-import { log } from "@/lib/log";
+import { contentSecurityPolicy, filePolicy } from "@/lib/csp";
 
 // Run on every routed request (HTML + API), excluding Next internals and the
 // static files in public/, so the per-request CSP nonce is applied
@@ -14,8 +14,13 @@ import { log } from "@/lib/log";
 // hold one (/admin/integrations/x.y), and such a page needs the CSP and the
 // proxy's own x-pathname like any other (#618). Auth gating is scoped to the
 // admin paths below.
+//
+// And not on a backup being restored (#1338), that one address exactly: Next
+// copies the body of every request that comes through here, and cuts it off at
+// 10 MB. Its route checks for an admin itself, before it looks at any of it
+// (app/api/config/restore/route.ts).
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon\\.ico$|icon\\.svg$|manifest\\.webmanifest$|backgrounds/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico$|icon\\.svg$|manifest\\.webmanifest$|backgrounds/|api/config/restore$).*)"],
 };
 
 const ADMIN_PREFIXES = [
@@ -69,6 +74,9 @@ function needsAuth(pathname: string): boolean {
 export async function proxy(request: NextRequest) {
   const nonce = crypto.randomUUID();
   const csp = contentSecurityPolicy(nonce, process.env.NODE_ENV !== "production");
+  // A file that isn't a page has a stricter one (#1339), which has to be said
+  // here: this header takes the place of the route's.
+  const sent = filePolicy(request.nextUrl.pathname) ?? csp;
 
   // Pass the nonce down to the app (and let Next nonce its own scripts via the
   // CSP request header), and set the CSP on every response we return.
@@ -84,7 +92,7 @@ export async function proxy(request: NextRequest) {
   // where the header would be ignored at best.
   const hsts = process.env.HSTS === "1" && isHttps(request);
   const withCsp = (res: NextResponse) => {
-    res.headers.set("content-security-policy", csp);
+    res.headers.set("content-security-policy", sent);
     if (hsts) res.headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
     return res;
   };
@@ -236,17 +244,4 @@ code { font-size: 0.9em; }
 </body>
 </html>
 `;
-}
-
-// The reason, in the log once each time it changes and again each minute it
-// goes on: a page load is several requests, each failing the same way. Only
-// the message: an error's other fields can hold the file's text, secrets
-// included (#858).
-let lastNoted: { message: string; at: number } | null = null;
-function noteUnreadable(e: unknown) {
-  const message = e instanceof Error ? e.message : String(e);
-  const now = Date.now();
-  if (lastNoted && lastNoted.message === message && now - lastNoted.at < 60_000) return;
-  lastNoted = { message, at: now };
-  log.error(`CtrlCenter couldn't read its configuration, so it answers 503 until it can: ${message}`);
 }

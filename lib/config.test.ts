@@ -1544,6 +1544,9 @@ describe("readConfigInternal stays off public surfaces", () => {
     // per poll for the check and the channel list alike.
     "app/api/alerts/deliveries/route.ts",
     "app/api/config/route.ts",
+    // Putting a backup back (#1338): admin-only, read once for the session
+    // and the step-up, before any of the file.
+    "app/api/config/restore/route.ts",
     // Admin-only integration snapshot: reads once, then gates on the hash.
     "app/api/monitor/route.ts",
     "app/api/monitor/palette/route.ts",

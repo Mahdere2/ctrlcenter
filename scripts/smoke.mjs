@@ -21,6 +21,7 @@
 // contract (#355) and clip-box geometry (#354) on the seeded board, the one
 // place the engines differ (#430); see webkitSizedCells.
 import { execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import tls from "node:tls";
 import * as YAML from "js-yaml";
 import fs from "node:fs";
@@ -129,6 +130,8 @@ const UNIT_SECONDS = {
   // An estimate too.
   sections: 40,
   fonts: 12,
+  backup: 6,
+  files: 4,
 };
 
 if (!fs.existsSync(path.join(STANDALONE, "server.js"))) {
@@ -308,6 +311,8 @@ function chromiumUnits(run) {
     ["reading", () => readingPhase(run)],
     ["sections", () => sectionsPhase(run)],
     ["fonts", () => fontsPhase(run)],
+    ["backup", () => backupPhase()],
+    ["files", () => filesPhase()],
     ["setup-upgrade", async () => {
       await setupPhase(run);
       await upgradePhase(run);
@@ -5077,6 +5082,77 @@ async function fontsPhase(run) {
   } finally {
     await api("put", "/api/settings", { theme, visitorTheming }).catch(() => {});
     if (id) await api("delete", `/api/fonts/${id}`).catch(() => {});
+    await admin.close();
+  }
+}
+
+// A backup over 10 MB, put back through the Backup page (#1338). Next cut one
+// off there on its way through the proxy, which only the built server does.
+// It's this home's own export with wallpapers added, so the home stays as it
+// was; the wallpapers are taken out again.
+async function backupPhase() {
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await signIn(admin);
+  const wallpapers = ["a", "b", "c", "d"].map((n) => ({ name: `wallpaper-smoke-${n}.png`, bytes: randomBytes(3_500_000) }));
+  try {
+    const config = await (await admin.request.get(`${base}/api/config`)).json();
+    const file = Buffer.from(JSON.stringify({ ...config, uploads: [...(config.uploads ?? []), ...wallpapers.map(({ name, bytes }) => ({ name, data: bytes.toString("base64") }))] }));
+    // The proxy doesn't stand in front of this address, so its route does.
+    const visitor = await browser.newContext();
+    for (const [who, ctx, origin] of [["a visitor", visitor, base], ["another site", admin, "https://evil.example.com"]]) {
+      const res = await ctx.request.post(`${base}/api/config/restore`, { headers: { Origin: origin }, data: { settings: { title: "Taken" } } });
+      if (res.status() !== 401) failures.push(`/api/config/restore from ${who}: HTTP ${res.status()}, not 401`);
+    }
+    await visitor.close();
+    const page = await admin.newPage();
+    await page.goto(`${base}/admin/backup`);
+    const answered = page.waitForResponse((r) => r.url().endsWith("/api/config/restore"), { timeout: 30_000 });
+    await page.getByLabel("Import configuration file").setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: file });
+    await page.getByRole("button", { name: "Replace configuration" }).click();
+    const res = await answered;
+    if (!res.ok()) throw new Error(`a backup of ${(file.length / 1e6).toFixed(0)} MB was refused: HTTP ${res.status()} ${await res.text()}`);
+    for (const { name, bytes } of wallpapers) {
+      const back = await admin.request.get(`${base}/api/icons/${name}`);
+      if (!back.ok() || !bytes.equals(await back.body())) failures.push(`a backup of ${(file.length / 1e6).toFixed(0)} MB: ${name} didn't come back whole`);
+    }
+    const rest = (backup) => JSON.stringify({ ...backup, uploads: null });
+    if (rest(await (await admin.request.get(`${base}/api/config`)).json()) !== rest(config)) failures.push("restoring this home's own backup changed it");
+    console.log(`ok    a backup of ${(file.length / 1e6).toFixed(0)} MB restored through the Backup page, and refused to anyone else`);
+  } catch (e) {
+    failures.push(`backup: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  } finally {
+    for (const { name } of wallpapers) await admin.request.delete(`${base}/api/icons?name=${name}`, { headers: { Origin: base } }).catch(() => {});
+    await admin.close();
+  }
+}
+
+// The policy a file is sent with (#1339), which only the built server can
+// say: a route's own was replaced by the page's on its way out. And an
+// uploaded SVG opened at its own address, where it's a document: it's drawn
+// in its own styles, and its script doesn't run.
+async function filesPhase() {
+  const admin = await browser.newContext();
+  await signIn(admin);
+  let name = null;
+  try {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><style>rect{fill:rgb(1,2,3)}</style><rect width="9" height="9"/><script>document.documentElement.dataset.ran = "yes"</script></svg>`;
+    const saved = await admin.request.post(`${base}/api/icons`, { headers: { Origin: base }, multipart: { file: { name: "smoke.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) } } });
+    if (!saved.ok()) throw new Error(`uploading an icon failed: HTTP ${saved.status()}`);
+    ({ name } = await saved.json());
+    // The last three are for things this home hasn't got: a 404 is held to it too.
+    for (const at of [`/api/icons/${name}`, "/api/icons/cdn/plex", "/api/status/badge/none.svg", "/api/media/poster/none", "/api/fonts/uploadffffffff"]) {
+      const policies = (await fetch(`${base}${at}`)).headers.get("content-security-policy") ?? "";
+      if (!policies.startsWith("default-src 'none'; ") || policies.includes("default-src 'self'")) failures.push(`${at} is sent with the policy ${JSON.stringify(policies.slice(0, 60))}, not a file's own`);
+    }
+    const page = await admin.newPage();
+    await page.goto(`${base}/api/icons/${name}`);
+    const drawn = await page.evaluate(() => ({ fill: getComputedStyle(document.querySelector("rect")).fill, ran: document.documentElement.dataset.ran ?? null }));
+    if (drawn.fill !== "rgb(1, 2, 3)" || drawn.ran) failures.push(`an uploaded SVG at its own address: ${JSON.stringify(drawn)}`);
+    console.log("ok    a file at its own address is held to its own policy, and an uploaded SVG's script doesn't run");
+  } catch (e) {
+    failures.push(`files: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  } finally {
+    if (name) await admin.request.delete(`${base}/api/icons?name=${name}`, { headers: { Origin: base } }).catch(() => {});
     await admin.close();
   }
 }
