@@ -188,7 +188,23 @@ export function followGallery(theme: SiteLook, was: readonly ThemePack[], now: r
 function nameDefault(theme: SiteLook, next: ThemePack, light: ThemePack | undefined, packs: readonly ThemePack[]): SiteLook {
   const out = withDefaultTheme(theme, next, packs);
   if (!light) return out;
-  return { ...withLightTheme(out, light, packs), ...Object.fromEntries(LIGHT_PARTS.map((k) => [k, theme[k]])) };
+  const own = siteOwnType(theme, packs);
+  const held = theme as Record<string, unknown>;
+  const lit = Object.fromEntries(Object.keys({ ...out, ...theme }).filter((k) => k.endsWith("Light")).map((k) => [k, held[k]]));
+  return recordOwnType({ ...out, ...lit, ...lightNamed(theme, out) }, own, next, light);
+}
+
+// Light mode another theme's, and one of its fonts, its type settings or its
+// density left out because it had what dark wore: it's named once dark takes
+// one of its own, or it would follow that.
+function lightNamed(was: SiteLook, dark: Partial<SiteLook>): Partial<SiteLook> {
+  const other = (k: "font" | "headingFont" | "typography" | "density") => k in dark && !sameValue(k, dark[k], was[k]);
+  const out: Partial<SiteLook> = {};
+  if (other("font") && was.fontLight === undefined) out.fontLight = was.font;
+  if ((other("headingFont") || other("font")) && was.headingFontLight === undefined) out.headingFontLight = was.headingFont ?? was.fontLight ?? was.font;
+  if (other("typography") && was.typographyLight === undefined) out.typographyLight = was.typography ?? {};
+  if (other("density") && was.densityLight === undefined) out.densityLight = was.density ?? DEFAULT_DENSITY;
+  return out;
 }
 
 const sameValue = (k: string, a: unknown, b: unknown) =>
@@ -231,15 +247,7 @@ function followDefault(theme: SiteLook, prev: ThemePack, next: ThemePack, light:
   // Light mode's accent was left behind by edits before 3.9 (#937), so where
   // the rest of the colors are the theme's, it's the theme's again.
   if (!theme.presetLight && COLORS.every((k) => sameValue(k, held[k], was[k]))) Object.assign(patch, packLightAccents(next));
-  // Light mode another theme's, and one of its fonts or its type
-  // settings left out because it had what dark wore: it's named now,
-  // or it would follow dark's new one.
-  if (theme.presetLight) {
-    if ("font" in patch && theme.fontLight === undefined) patch.fontLight = theme.font;
-    if (("headingFont" in patch || "font" in patch) && theme.headingFontLight === undefined) patch.headingFontLight = theme.headingFont ?? theme.fontLight ?? theme.font;
-    if ("typography" in patch && theme.typographyLight === undefined) patch.typographyLight = theme.typography ?? {};
-    if ("density" in patch && theme.densityLight === undefined) patch.densityLight = theme.density ?? DEFAULT_DENSITY;
-  }
+  if (theme.presetLight) Object.assign(patch, lightNamed(theme, patch));
   // Recorded even where the site looks the same: given the very density
   // or font the site has as its own, the theme would be taken to have
   // brought it (#1297).

@@ -85,6 +85,14 @@ describe("the site's copy of its theme", () => {
     const next = followGallery(site, THEME_PACKS, edited("Default", { dark: ink.dark, light: ink.light }));
     expect(colors(next)).toEqual([ink.dark, named("Mariana").light]);
     expect(next).toMatchObject({ preset: "Default", presetLight: site.presetLight, sceneLight: site.sceneLight, sceneIntensityLight: 40 });
+    // Its fonts, type and density stay with it too: the admin's own over the
+    // light theme's, and what it shared with dark mode when that gets another.
+    const set = { ...withLightTheme(theme, named("Ledger"), THEME_PACKS), fontLight: "inter" as const, densityLight: "spacious" as const };
+    const typed = followGallery(set, THEME_PACKS, edited("Default", { dark: ink.dark, font: "plex", headingFont: "plex", density: "compact" }));
+    expect(typed).toMatchObject({ fontLight: "inter", densityLight: "spacious", typographyLight: set.typographyLight, font: "plex", density: "compact" });
+    expect(typed.headingFontLight ?? typed.fontLight).toBe(set.headingFontLight ?? "inter");
+    const shared = followGallery(site, THEME_PACKS, edited("Default", { font: "plex", density: "compact" }));
+    expect(shared).toMatchObject({ font: "plex", fontLight: site.fontLight ?? site.font, density: "compact", densityLight: "comfortable" });
     // Back to the default's own light look, it's a new install's again.
     expect(siteThemeKey(withLightTheme(site, undefined, THEME_PACKS), THEME_PACKS)).toBe("Default");
     // Beside a look of the admin's own too, which goes by no name.
