@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { FONT_ROWS, HEADING_FACE, fontMatches, type FontId } from "@/lib/fonts";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { FONT_ROWS, HEADING_FACE, fontMatches, fontVar, isUploadedFontId, uploadedMatches, type FontId } from "@/lib/fonts";
+import { useUploadedFonts } from "@/components/UploadedFonts";
 import { useRovingFocus } from "@/components/useRovingFocus";
 import { OptionCard } from "./OptionCard";
 import { FontSpecimen, useFontSpecimens } from "./FontSpecimen";
@@ -27,6 +28,33 @@ import { FontSpecimen, useFontSpecimens } from "./FontSpecimen";
 const FACE =
   "flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1 @[20.75rem]:min-h-[2.375rem] @[20.75rem]:flex-col @[20.75rem]:flex-nowrap @[20.75rem]:items-start @[20.75rem]:justify-start @[20.75rem]:gap-y-1.5";
 
+// An uploaded font's tile (#825). No picture of it was drawn ahead of time,
+// so it's text in the font itself, once it's in sight: twenty of 2 MB were
+// all fetched as the list opened.
+function UploadedSpecimen({ id, name, sample }: { id: FontId; name: string; sample: string }) {
+  const tile = useRef<HTMLSpanElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (seen || !tile.current) return;
+    const watch = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setSeen(true);
+    });
+    watch.observe(tile.current);
+    return () => watch.disconnect();
+  }, [seen]);
+  const face = seen ? { fontFamily: `${fontVar(id)}, system-ui, sans-serif` } : undefined;
+  return (
+    <>
+      <span ref={tile} aria-hidden className="max-w-full min-w-0 text-base leading-tight [overflow-wrap:anywhere] text-ink-90" style={face}>
+        {name}
+      </span>
+      <span aria-hidden className="text-[0.8125rem] leading-none text-ink-55" style={face}>
+        {sample}
+      </span>
+    </>
+  );
+}
+
 export function FontPicker({
   label,
   value,
@@ -49,7 +77,18 @@ export function FontPicker({
   const rove = useRovingFocus({ grid: true });
   const ids = useId();
   const q = query.trim();
-  const rows = FONT_ROWS.map((row) => ({ ...row, fonts: row.fonts.filter((f) => !q || fontMatches(f, q)) })).filter((row) => row.fonts.length > 0);
+  // The ones uploaded here (#825) come first: someone went to the trouble of
+  // adding them.
+  const uploaded = useUploadedFonts();
+  const rows: { id: string; name: string; description: string; fonts: readonly { id: FontId; name: string }[] }[] = [
+    {
+      id: "uploaded",
+      name: "Uploaded",
+      description: "This site's own",
+      fonts: uploaded.filter((f) => !q || uploadedMatches(f, q)).sort((a, b) => a.name.localeCompare(b.name)),
+    },
+    ...FONT_ROWS.map((row) => ({ ...row, fonts: row.fonts.filter((f) => !q || fontMatches(f, q)) })),
+  ].filter((row) => row.fonts.length > 0);
   const found = rows.reduce((n, row) => n + row.fonts.length, 0);
   // As many across as fit with the widest name whole (nine ems of the
   // name's size, which scripts/font-specimens.mjs keeps a line within), so
@@ -59,12 +98,17 @@ export function FontPicker({
   // where FACE turns.
   const tiles = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,10.125rem),1fr))] gap-2";
 
-  // A box opens on the font chosen, as a list does.
+  // A box opens on the font chosen, as a list does. But where fonts were
+  // uploaded, it opens on those unless one of them is chosen: one just added
+  // was out of sight above the chosen one, as if it hadn't been. The field
+  // the box is under says which is chosen.
+  const start = uploaded.length > 0 && !uploaded.some((f) => f.id === value);
+  const opensAtTop = useRef(start);
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = box.current;
     const tile = el?.querySelector('[aria-pressed="true"]');
-    if (!boxed || !el || !tile) return;
+    if (!boxed || !el || !tile || opensAtTop.current) return;
     el.scrollTop += tile.getBoundingClientRect().top - el.getBoundingClientRect().top - (el.clientHeight - tile.clientHeight) / 2;
   }, [boxed]);
 
@@ -133,7 +177,9 @@ export function FontPicker({
                       title={f.name}
                       label={
                         <span className={FACE}>
-                          {specimens ? (
+                          {isUploadedFontId(f.id) ? (
+                            <UploadedSpecimen id={f.id} name={f.name} sample={specimens?.sample ?? ""} />
+                          ) : specimens ? (
                             <>
                               <span className="max-w-full min-w-0">
                                 <FontSpecimen specimens={specimens} font={f.id} line="name" className="text-base text-ink-90" />

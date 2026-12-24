@@ -12,6 +12,9 @@ vi.mock("@/components/PrefsProvider", async (original) => ({
   useLookPrefs: () => ({ surfaceIsLight: false }),
 }));
 
+// The uploaded fonts' card (#825) refreshes the page it's on.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 // The site default theme's fonts (#471). A pack applied as the default keeps
 // the admin's body and heading fonts unless it carries its own, and light
 // mode's own fonts are cleared whenever light goes back to following dark.

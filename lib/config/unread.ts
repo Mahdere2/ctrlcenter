@@ -15,6 +15,7 @@ import {
   settingsSchema,
   themeEntrySchema,
   themeSchema,
+  uploadedFontSchema,
   userSchema,
   widgetInstanceSchema,
   issueClause,
@@ -105,6 +106,7 @@ const LISTS: List[] = [
   { key: "widgets", label: "card", item: widgetInstanceSchema, firstOfId: false, read: (c) => c.widgets },
   { key: "boards", label: "board", item: boardSchema, firstOfId: true, read: (c) => c.boards },
   { key: "integrations", label: "integration", item: integrationSchema, firstOfId: true, read: (c) => c.integrations },
+  { key: "fonts", label: "font", item: uploadedFontSchema, firstOfId: true, read: (c) => c.fonts },
   { key: "auth.users", label: "account", item: userSchema, firstOfId: false, read: (c) => c.auth.users },
 ];
 

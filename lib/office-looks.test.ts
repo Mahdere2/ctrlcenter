@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { fontById } from "./fonts";
+import { fontById, type BundledFontId } from "./fonts";
 import { themePaint } from "./theme-paint";
 import {
   BASE_THEMES,
@@ -75,9 +75,9 @@ describe("the office looks (#826)", () => {
   it("each is set in a plain face whose figures keep their width, with headings in a sans or a serif", () => {
     for (const p of office) {
       expect(p.font, p.name).toBeDefined();
-      const text = fontById(p.font!);
+      const text = fontById(p.font as BundledFontId);
       expect([text.group, text.tabular], `${p.name}'s ${text.name}`).toEqual(["sans", true]);
-      if (p.headingFont) expect(["sans", "serif"], p.name).toContain(fontById(p.headingFont).group);
+      if (p.headingFont) expect(["sans", "serif"], p.name).toContain(fontById(p.headingFont as BundledFontId).group);
     }
   });
 

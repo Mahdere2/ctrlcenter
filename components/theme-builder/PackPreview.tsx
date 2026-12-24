@@ -2,7 +2,7 @@
 
 import { useId, type CSSProperties } from "react";
 import { DENSITIES, packDesign, packFont, packHeadingFont, packScene, packTypography, type ThemePack } from "@/lib/theme";
-import { fontVar } from "@/lib/fonts";
+import { displayFontVar, fontVar } from "@/lib/fonts";
 import { themePaint, typeScope } from "@/lib/theme-paint";
 import { useLookPrefs } from "../PrefsProvider";
 import type { Mode } from "../prefs/themeApply";
@@ -47,9 +47,9 @@ export function PackPreview({ pack, mode, fresh = false }: { pack: ThemePack; mo
   // what the admin looking at it chose; without a heading font there either,
   // headings are in the text's.
   const text = packFont(pack, dark) ?? ownFontFor(mode);
-  const heading = packHeadingFont(pack, dark) ?? (fresh ? null : ownHeadingFontFor(mode)) ?? text;
+  const heading = packHeadingFont(pack, dark) ?? (fresh ? null : ownHeadingFontFor(mode));
   style["--font-sans"] = fontVar(text);
-  style["--font-heading"] = fontVar(heading);
+  style["--font-heading"] = heading ? displayFontVar(heading) : fontVar(text);
   // And its type settings, the same way: the site's where it has none.
   const type = typeScope(packTypography(pack, dark) ?? (fresh ? null : ownTypographyFor(mode)));
   Object.assign(style, type.style);

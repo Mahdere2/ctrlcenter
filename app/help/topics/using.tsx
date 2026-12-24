@@ -455,7 +455,8 @@ export function YourSettings() {
             <strong>Font.</strong> Choose what to set, the <em>Text</em>,
             the <em>Headings</em> or the <em>Numbers</em>, then one of{" "}
             {FONTS.length} typefaces, each shown in its own face and sorted
-            by kind: sans, serif, rounded, mono and display. Search finds
+            by kind: sans, serif, rounded, mono and display, with any an admin
+            has uploaded ahead of them. Search finds
             one by its name or its kind. The headings and the numbers are
             in the text&apos;s font until you give them their own. A
             display face is made for headings, and the tab says so when you

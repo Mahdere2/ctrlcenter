@@ -364,9 +364,9 @@ export function Backup() {
           <Code>{"${NAME}"}</Code> reference.
         </P>
         <P>
-          Icons and wallpapers you uploaded are bundled into the export
-          and restored on import, so a backup moved to a new instance keeps
-          them. Backups made before bundling still import fine. Incident
+          Icons, wallpapers and fonts you uploaded are bundled into the
+          export and restored on import, so a backup moved to a new instance
+          keeps them, beside any that instance has of its own. Backups made before bundling still import fine. Incident
           notes ride along too, with the outages they describe, and each
           account&apos;s own look, favorites and settings, and the apps it
           follows and its quiet hours for its notifications, which an

@@ -14,6 +14,8 @@ import {
   uniquePackName,
 } from "@/lib/theme";
 import { derivePalette } from "@/lib/color";
+import { goneFontNote } from "@/lib/fonts";
+import { useUploadedFonts } from "@/components/UploadedFonts";
 import type { ModeColors, Palette, SceneId, ThemePack } from "@/lib/theme";
 import {
   decodeThemeCode,
@@ -43,6 +45,7 @@ import { atPackDensity, wearsPack, wearsSaved, wornPacks, wornTheme } from "./wo
 // `promote` is only passed for an admin session (see ThemeBuilder).
 export function useThemeDraft(promote?: Promote) {
   const look = useLookPrefs();
+  const uploaded = useUploadedFonts();
   const {
     designFor,
     setDesign,
@@ -274,9 +277,11 @@ export function useThemeDraft(promote?: Promote) {
       return false;
     }
     const adopted = adoptTheme(theme);
+    // An uploaded font stays with the site it's on (#825).
+    const gone = [theme.font, theme.fontLight, theme.headingFont, theme.headingFontLight, theme.typography?.numberFont, theme.typographyLight?.numberFont].some((f) => goneFontNote(f, uploaded));
     setCodeStatus(
       adopted
-        ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.`
+        ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.${gone ? " It uses a font uploaded where it was made, which isn't here, so the standard one shows." : ""}`
         : "Couldn't save the theme — your browser is blocking local storage (private mode or full storage)."
     );
     return !!adopted;

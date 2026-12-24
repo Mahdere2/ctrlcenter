@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
@@ -7,6 +7,8 @@ import { FONTS, FONT_ROWS } from "@/lib/fonts";
 import { FontPicker } from "./FontPicker";
 import FontTab from "./FontTab";
 import { OwnTextSizeNote } from "./TypeFields";
+import { FontField } from "@/components/admin/FontField";
+import { UploadedFontsProvider } from "@/components/UploadedFonts";
 import { useThemeDraft, type ThemeDraft } from "./useThemeDraft";
 
 // The font picker (#823): 36 fonts in their groups, searched, one Tab stop,
@@ -24,6 +26,22 @@ const called = (tile: Element | null) => {
   return copy?.textContent;
 };
 const names = () => tiles().map(called);
+
+// jsdom lays nothing out, so nothing comes into sight but by hand.
+const watched: (() => void)[] = [];
+beforeEach(() => {
+  watched.length = 0;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private seen: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe() {
+        watched.push(() => this.seen([{ isIntersecting: true }]));
+      }
+      disconnect() {}
+    }
+  );
+});
 
 describe("the font picker", () => {
   it("lists every font under its kind, the chosen one pressed", () => {
@@ -129,6 +147,75 @@ describe("the font picker", () => {
     await user.type(screen.getByRole("searchbox"), "lo");
     expect(names()).toEqual(["Lora"]);
   });
+
+  // The fonts an admin uploaded (#825).
+  it("has the uploaded fonts first, in their own faces, found by name or by the word", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    const mine = [{ id: "upload0a1b2c3d", name: "Grand Hotel" }, { id: "uploadffffffff", name: "Lobby" }] as const;
+    render(
+      <UploadedFontsProvider fonts={mine}>
+        <FontPicker label="Fonts" value="uploadffffffff" onPick={onPick} />
+      </UploadedFontsProvider>
+    );
+    expect(names().slice(0, 3)).toEqual(["Grand Hotel", "Lobby", FONT_ROWS[0].fonts[0].name]);
+    expect(tiles()).toHaveLength(FONTS.length + 2);
+    const group = screen.getByRole("group", { name: "Uploaded" });
+    expect(tiles(group).map((t) => t.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+    // Each in its own face once it's in sight, and its file fetched with it.
+    const drawn = (id: string) => group.querySelector(`[style*='--font-${id}']`) !== null;
+    expect([drawn("upload0a1b2c3d"), drawn("uploadffffffff")]).toEqual([false, false]);
+    act(() => watched[0]());
+    expect([drawn("upload0a1b2c3d"), drawn("uploadffffffff")]).toEqual([true, false]);
+    await user.click(within(group).getByRole("button", { name: "Grand Hotel" }));
+    expect(onPick).toHaveBeenCalledWith("upload0a1b2c3d");
+    const search = screen.getByRole("searchbox", { name: "Search the fonts" });
+    await user.type(search, "lob");
+    expect(names()).toEqual(["Lobby"]);
+    await user.clear(search);
+    await user.type(search, "uploaded");
+    expect(names()).toEqual(["Grand Hotel", "Lobby"]);
+  });
+
+  // jsdom lays nothing out, so the chosen tile is said to be 900px down.
+  it("opens a form's list at the uploaded fonts, unless one of them is chosen, and at the chosen one without any", () => {
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return { top: this.getAttribute("aria-pressed") === "true" ? 900 : 0 } as DOMRect;
+    });
+    const opened = (value: "lora" | "upload0a1b2c3d", fonts: { id: "upload0a1b2c3d"; name: string }[]) => {
+      const { container, unmount } = render(
+        <UploadedFontsProvider fonts={fonts}>
+          <FontPicker label="Fonts" value={value} onPick={() => {}} boxed />
+        </UploadedFontsProvider>
+      );
+      const at = container.querySelector(".overflow-y-auto")!.scrollTop;
+      unmount();
+      return at;
+    };
+    const mine = [{ id: "upload0a1b2c3d", name: "Grand Hotel" }] as { id: "upload0a1b2c3d"; name: string }[];
+    expect(opened("lora", [])).toBe(900);
+    expect(opened("lora", mine)).toBe(0);
+    expect(opened("upload0a1b2c3d", mine)).toBe(900);
+    rect.mockRestore();
+  });
+
+  it("isn't offered a kind of its own where none is uploaded", () => {
+    render(<FontPicker label="Fonts" value={null} onPick={() => {}} />);
+    expect(screen.queryByRole("group", { name: "Uploaded" })).toBeNull();
+  });
+
+  it("says in a form's field when the font chosen has been deleted", () => {
+    const { rerender } = render(<FontField label="Heading font" value="upload0a1b2c3d" onChange={() => {}} />);
+    expect(screen.getByRole("button", { name: /Heading font/ }).textContent).toBe("A font that isn't here");
+    expect(screen.getByText(/This font was uploaded and isn't here now/)).toBeTruthy();
+    rerender(
+      <UploadedFontsProvider fonts={[{ id: "upload0a1b2c3d", name: "Grand Hotel" }]}>
+        <FontField label="Heading font" value="upload0a1b2c3d" onChange={() => {}} />
+      </UploadedFontsProvider>
+    );
+    expect(screen.getByRole("button", { name: /Heading font/ }).textContent).toBe("Grand Hotel");
+    expect(screen.queryByText(/isn't here now/)).toBeNull();
+  });
 });
 
 const DEFAULT_THEME: DefaultTheme = { mode: "dark", design: "glass", scene: "aurora", font: "jakarta", accentFrom: "#a5f3fc", accentTo: "#4ade80" };
@@ -136,10 +223,12 @@ const DEFAULT_THEME: DefaultTheme = { mode: "dark", design: "glass", scene: "aur
 function Tab({ children }: { children: (d: ThemeDraft) => ReactNode }) {
   return children(useThemeDraft());
 }
-const mount = () =>
+const mount = ({ uploaded = [], canUpload }: { uploaded?: { id: `upload${string}`; name: string }[]; canUpload?: boolean } = {}) =>
   render(
     <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
-      <Tab>{(d) => <FontTab d={d} />}</Tab>
+      <UploadedFontsProvider fonts={uploaded}>
+        <Tab>{(d) => <FontTab d={d} canUpload={canUpload} />}</Tab>
+      </UploadedFontsProvider>
     </PrefsProvider>
   );
 const part = (name: RegExp) => within(screen.getByRole("group", { name: "Which font to set" })).getByRole("button", { name });
@@ -173,6 +262,36 @@ describe("the Font tab", () => {
     expect(part(/^Headings/).textContent).toBe("HeadingsOswald");
     await user.click(within(fonts).getByRole("button", { name: /^Same as the text/ }));
     expect(html()).toEqual(["font-sourceserif"]);
+  });
+
+  // The page wears the last one picked and no other: their classes aren't in
+  // the list of the bundled ones, which was all that came off (#825).
+  it("puts on an uploaded font, another in its place, and takes it off", async () => {
+    const user = userEvent.setup();
+    mount({ uploaded: [{ id: "upload0a1b2c3d", name: "Grand Hotel" }, { id: "uploadffffffff", name: "Lobby" }] });
+    const pick = (name: string) => user.click(screen.getByRole("button", { name }));
+    await pick("Grand Hotel");
+    expect(html()).toEqual(["font-upload0a1b2c3d"]);
+    await pick("Lobby");
+    expect(html()).toEqual(["font-uploadffffffff"]);
+    expect(part(/^Text/).textContent).toBe("TextLobby");
+    await user.click(part(/^Headings/));
+    await pick("Grand Hotel");
+    expect(html()).toEqual(["font-uploadffffffff", "heading-upload0a1b2c3d"]);
+    await pick("Lobby");
+    expect(html()).toEqual(["font-uploadffffffff", "heading-uploadffffffff"]);
+    await user.click(screen.getByRole("button", { name: /^Same as the text/ }));
+    await user.click(part(/^Text/));
+    await pick("Lora");
+    expect(html()).toEqual(["font-lora"]);
+  });
+
+  it("points only someone who may add a font to where that's done", () => {
+    const { unmount } = mount();
+    expect(screen.queryByRole("link", { name: "Site look" })).toBeNull();
+    unmount();
+    mount({ canUpload: true });
+    expect(screen.getByRole("link", { name: "Site look" }).getAttribute("href")).toBe("/admin/look#settings-card-uploaded-fonts");
   });
 
   it("says when the text is in a face made for headings, and moves it there", async () => {

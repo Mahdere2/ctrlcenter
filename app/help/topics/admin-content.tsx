@@ -1124,6 +1124,45 @@ export function Themes() {
           board of its own, such as one started from the Office template.
         </P>
       </Part>
+      <Part title="Your own fonts">
+        <P>
+          Beside the fonts that come with CtrlCenter, you can use one of
+          your own. On Site look, under <em>Uploaded fonts</em>, press{" "}
+          <strong>Upload a font</strong>, choose a <Code>.woff2</Code> file
+          of up to 2 MB, and give it the name it goes by here. There can be
+          20 of them. It&apos;s
+          then ahead of the others wherever a font is chosen, for the text,
+          the headings and the numbers: in Site look&apos;s <em>Fonts</em>{" "}
+          card, in a theme&apos;s editor, and in the theme builder of
+          anyone who may make their own theme.
+        </P>
+        <P>
+          <strong>Upload only a font you&apos;re allowed to use on a
+          website</strong>, such as one under the SIL Open Font License.
+          The browser of everyone who opens a page set in it downloads the
+          file from your CtrlCenter, signed in or not, and it goes into
+          your backups. An export over 10 MB can&apos;t be imported, so
+          with several large fonts, back up the config folder instead.
+        </P>
+        <P>
+          A variable font has every weight in one file, from light to bold,
+          and suits the text best. One with a single weight works too: for
+          the text, the browser thickens it where words are bold, and for
+          the headings or the numbers it&apos;s shown as it&apos;s drawn.
+          Letters a font doesn&apos;t have are shown in the standard one. A font that comes as <Code>.ttf</Code>,{" "}
+          <Code>.otf</Code> or <Code>.woff</Code> has to be converted to
+          WOFF2 first; many have a WOFF2 beside it where you got them.
+        </P>
+        <P>
+          The list says what uses each font: the site&apos;s look, or the
+          themes in the gallery. Delete one that&apos;s in use and its text
+          goes back to the standard font, and headings and numbers to the
+          text&apos;s, until you choose another. A theme you share or
+          export doesn&apos;t carry the font, or say its name: where it&apos;s
+          brought in, the standard one shows until the font is uploaded
+          there too, and chosen again.
+        </P>
+      </Part>
     </>
   );
 }

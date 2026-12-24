@@ -19,7 +19,7 @@ import {
   type ResolvedThemeEntry,
   type ThemePack,
 } from "@/lib/theme";
-import { FONTS, fontById } from "@/lib/fonts";
+import { fontName, type FontId } from "@/lib/fonts";
 import { iconsSummary } from "@/lib/icon-style";
 import { typographySummary } from "@/lib/typography";
 
@@ -118,19 +118,21 @@ export function withHidden(list: ThemeEntryConfig[], key: string, hidden: boolea
 
 const nameOf = <T extends { id: string; name: string }>(list: readonly T[], id: string) => list.find((x) => x.id === id)?.name ?? id;
 
-// The line under each section's name.
-export function themeSummaries(d: ThemeDraft, mode: Mode, isDefault: boolean) {
+// The line under each section's name. `nameOfFont` knows the fonts uploaded
+// here (#825).
+export function themeSummaries(d: ThemeDraft, mode: Mode, isDefault: boolean, nameOfFont: (id: FontId) => string = (id) => fontName(id, [])) {
   const dark = mode === "dark";
   const look = `${nameOf(DESIGNS, packDesign(d.pack, dark))} · ${nameOf(SCENES, packScene(d.pack, dark))}`;
   // The fonts of the look being edited (#1265), then how its type is set
   // (#824): the settings that aren't standard, or that it's standard where
   // that's the theme's own and not left to the site. With nothing of its
   // own, the theme is worn in the site's: not the visitor's, as this said.
-  const faces = [packFont(d.pack, dark), packHeadingFont(d.pack, dark)].filter(Boolean).map((f) => nameOf(FONTS, f as string));
+  const faces = [packFont(d.pack, dark), packHeadingFont(d.pack, dark)].filter((f) => f !== undefined).map(nameOfFont);
   const own = packTypography(d.pack, dark);
-  const set = typographySummary(own, (id) => fontById(id).name);
+  const set = typographySummary(own, nameOfFont);
   const type = own && set.length === 0 ? ["Standard text and headings"] : set;
-  const fonts = [...faces, ...type].join(" · ") || "The site's own";
+  // Once each: a font that's been deleted has no name to tell it by (#825).
+  const fonts = [...new Set([...faces, ...type])].join(" · ") || "The site's own";
   const wallpaper = dark ? d.pack.wallpaper : d.pack.wallpaperLight;
   const tune = [d.pack.tune ? "Adjusted" : null, d.pack.density ? nameOf(DENSITIES, d.pack.density) : null, wallpaper ? "Wallpaper" : null].filter(Boolean).join(" · ") || "As the design ships";
   const gallery = [isDefault ? "Site default" : null, d.hidden ? "Hidden from visitors" : "Shown to visitors"].filter(Boolean).join(" · ");

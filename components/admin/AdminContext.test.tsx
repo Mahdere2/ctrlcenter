@@ -226,6 +226,7 @@ describe("a settings page's cards (#670)", () => {
     expect(main.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Theme",
       "Fonts",
+      "Uploaded fonts",
       "Icons",
       "App status",
       "Wallpaper",

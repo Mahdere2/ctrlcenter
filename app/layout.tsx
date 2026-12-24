@@ -28,7 +28,9 @@ import { boardDefaultTheme, boardForPath } from "@/lib/board-theme";
 import { viewAsPath } from "@/lib/what-they-see";
 import type { ScheduleProps } from "@/components/prefs/useScheduledTheme";
 import { FONT_IDS } from "@/lib/fonts";
+import { uploadedFontCss, uploadedFontNames } from "@/lib/uploaded-fonts";
 import { PrefsProvider } from "@/components/PrefsProvider";
+import { UploadedFontsProvider } from "@/components/UploadedFonts";
 import IconTones from "@/components/IconTones";
 import SceneLayer from "@/components/scenes/SceneLayer";
 import AnnouncementBanner from "@/components/AnnouncementBanner";
@@ -194,6 +196,10 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="relative min-h-full overflow-x-hidden antialiased">
+        {/* The fonts the admin uploaded (#825), before the script that picks
+            one. Made from their ids and weights alone, never from what
+            anyone typed (lib/uploaded-fonts.ts). */}
+        {config.fonts.length > 0 && <style data-uploaded-fonts dangerouslySetInnerHTML={{ __html: uploadedFontCss(config.fonts) }} />}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: prefsScript }} />
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeScript }} />
         <IconTones />
@@ -226,16 +232,19 @@ export default async function RootLayout({
             units: weather.units,
           }}
         >
-          <SceneLayer />
-          {settings.announcement.enabled &&
-            settings.announcement.message.trim() !== "" && (
-              <AnnouncementBanner
-                message={settings.announcement.message}
-                tone={settings.announcement.tone}
-                dismissible={settings.announcement.dismissible}
-              />
-            )}
-          {children}
+          {/* Their names, for someone who may choose a font. */}
+          <UploadedFontsProvider fonts={uploadedFontNames(config.fonts, visitorTheming)}>
+            <SceneLayer />
+            {settings.announcement.enabled &&
+              settings.announcement.message.trim() !== "" && (
+                <AnnouncementBanner
+                  message={settings.announcement.message}
+                  tone={settings.announcement.tone}
+                  dismissible={settings.announcement.dismissible}
+                />
+              )}
+            {children}
+          </UploadedFontsProvider>
         </PrefsProvider>
       </body>
     </html>

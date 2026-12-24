@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { asNumbersNote, asTextNote, fontById, fontVar, type FontId } from "@/lib/fonts";
+import { asNumbersNote, asTextNote, fontName, fontVar, goneFontNote, type FontId } from "@/lib/fonts";
+import { useUploadedFonts } from "@/components/UploadedFonts";
 import { FontPicker } from "@/components/theme-builder/FontPicker";
 import { Hint, controlClasses, fieldLabelClasses, subCardClasses } from "./ui";
 
@@ -36,7 +37,8 @@ export function FontField({
   const button = useRef<HTMLButtonElement>(null);
   const labelId = useId();
   const panelId = useId();
-  const said = !value ? null : text ? asTextNote(value, numberFont) : numbers ? asNumbersNote(value) : null;
+  const uploaded = useUploadedFonts();
+  const said = !value ? null : goneFontNote(value, uploaded) ?? (text ? asTextNote(value, numberFont) : numbers ? asNumbersNote(value) : null);
   return (
     <div
       className="flex flex-col gap-1.5 text-sm"
@@ -60,7 +62,7 @@ export function FontField({
         className={`${controlClasses} relative w-full pr-9 text-left max-md:min-h-11 pointer-coarse:min-h-11`}
       >
         <span id={`${labelId}-value`} className="block truncate" style={value ? { fontFamily: `${fontVar(value)}, system-ui, sans-serif` } : undefined}>
-          {value ? fontById(value).name : (none?.name ?? "")}
+          {value ? fontName(value, uploaded) : (none?.name ?? "")}
         </span>
         <svg aria-hidden viewBox="0 0 16 16" fill="none" className={`pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-ink-40 transition-transform ${open ? "rotate-180" : ""}`}>
           <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

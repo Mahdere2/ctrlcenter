@@ -75,6 +75,7 @@ const SETTINGS: Row[] = [
   ["Default theme", "look", "Theme", "site look colours"],
   ["Default mode", "look", "Theme", "light dark system"],
   ["Fonts", "look", "Fonts", "default font heading typeface number font numbers clock"],
+  ["Upload a font", "look", "Uploaded fonts", "custom own font file woff2 typeface add rename delete"],
   ["Text size", "look", "Fonts", "small large bigger smaller font size readable"],
   ["Headings", "look", "Fonts", "weight bold light letter spacing capitals small caps section labels"],
   ["Site wallpaper", "look", "Wallpaper", "background image pattern upload uploaded wallpapers"],

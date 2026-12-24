@@ -1,11 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { DEFAULT_FONT, asNumbersNote, asTextNote, fontById, fontVar, type FontId } from "@/lib/fonts";
+import Link from "next/link";
+import { DEFAULT_FONT, asNumbersNote, asTextNote, fontName, fontVar, goneFontNote, isDisplayFont, type FontId } from "@/lib/fonts";
+import { adminPage } from "@/lib/admin-nav";
+import { settingsCardId } from "@/lib/nav";
 import { DENSITIES } from "@/lib/theme";
 import { TEXT_SIZES, withTypography, type Typography } from "@/lib/typography";
 import { buttonClasses } from "@/lib/buttons";
 import { useRovingFocus } from "@/components/useRovingFocus";
+import { useUploadedFonts } from "@/components/UploadedFonts";
 import { ChipGroup } from "../ChipGroup";
 import { FontPicker } from "./FontPicker";
 import { SectionHeading } from "./SectionHeading";
@@ -35,10 +39,12 @@ const PICK: Record<Part, { eyebrow: string; label: string }> = {
   numbers: { eyebrow: "Choose the numbers' font", label: "Fonts for the numbers" },
 };
 
-export default function FontTab({ d }: { d: ThemeDraft }) {
+export default function FontTab({ d, canUpload = false }: { d: ThemeDraft; canUpload?: boolean }) {
   const { fontFor, setFont, defaultFontFor, headingFontFor, setHeadingFont, densityFor, setDensity, typographyFor, defaultTypographyFor, setTypography, editMode } = d;
   const [part, setPart] = useState<Part>("text");
   const rove = useRovingFocus();
+  const uploaded = useUploadedFonts();
+  const nameOf = (font: FontId) => fontName(font, uploaded);
   const text = fontFor(editMode);
   const heading = headingFontFor(editMode);
   const density = densityFor(editMode);
@@ -48,7 +54,7 @@ export default function FontTab({ d }: { d: ThemeDraft }) {
   const type = typographyFor(editMode) ?? {};
   const setType = (patch: Typography) => setTypography(withTypography(type, patch) ?? (defaultTypographyFor(editMode) ? "none" : null), editMode);
   const numbers = type.numberFont ?? null;
-  const display = fontById(text).group === "display";
+  const display = isDisplayFont(text);
   // What the text of each look was in before a display face: a theme's own
   // font, or one picked here.
   const [before, setBefore] = useState<Partial<Record<Mode, FontId>>>({});
@@ -60,7 +66,7 @@ export default function FontTab({ d }: { d: ThemeDraft }) {
   // with the text back in what it was, or else in the site's font, or the
   // app's when the site's is a display face too.
   const site = defaultFontFor(editMode);
-  const back = before[editMode] ?? (fontById(site).group === "display" ? DEFAULT_FONT : site);
+  const back = before[editMode] ?? (isDisplayFont(site) ? DEFAULT_FONT : site);
   const headingsButton = useRef<HTMLButtonElement>(null);
   const toHeadings = () => {
     setHeadingFont(text, editMode);
@@ -74,7 +80,7 @@ export default function FontTab({ d }: { d: ThemeDraft }) {
     <div className="space-y-2 pt-1">
       <p className="text-xs text-ink-60">
         {said}
-        {display && ` Used for the headings instead, it leaves the text in ${fontById(back).name}.`}
+        {display && ` Used for the headings instead, it leaves the text in ${nameOf(back)}.`}
       </p>
       {display && (
         <button type="button" onClick={toHeadings} className={`${buttonClasses("ghost", "sm")} w-fit`}>
@@ -114,9 +120,10 @@ export default function FontTab({ d }: { d: ThemeDraft }) {
               >
                 <span className={`text-[10px] font-semibold tracking-[0.15em] section-label ${on ? "text-ink-70" : "text-ink-50"}`}>{p.name}</span>
                 <span className="block text-base leading-snug [overflow-wrap:anywhere] text-ink-90" style={{ fontFamily: `${fontVar(font)}, system-ui, sans-serif` }}>
-                  {fontById(font).name}
+                  {nameOf(font)}
                 </span>
                 {same && <span className="text-[10px] text-ink-50">Same as the text</span>}
+                {!same && goneFontNote(font, uploaded) && <span className="text-xs text-ink-60">{goneFontNote(font, uploaded)}</span>}
                 {/* The figures themselves, in the font chosen for them. */}
                 {p.id === "numbers" && !same && (
                   <span aria-hidden className="text-xs text-ink-60 tabular-nums" style={{ fontFamily: `${fontVar(font)}, system-ui, sans-serif` }}>
@@ -161,6 +168,16 @@ export default function FontTab({ d }: { d: ThemeDraft }) {
           {part === "numbers"
             ? "For the clock, stats and counts, with figures of one width where the font has them. Each is shown in its own face."
             : "Each is shown in its own face. Picking one applies it at once."}
+          {canUpload && (
+            <>
+              {" "}
+              A font of your own is added on{" "}
+              <Link href={`${adminPage("look").href}#${settingsCardId("Uploaded fonts")}`} className="underline underline-offset-2 hover:text-fg">
+                Site look
+              </Link>
+              .
+            </>
+          )}
         </SectionHeading>
         {part === "text" ? (
           <FontPicker key="text" label={PICK.text.label} value={text} onPick={pickText} note={note} />
@@ -170,7 +187,7 @@ export default function FontTab({ d }: { d: ThemeDraft }) {
             label={PICK.headings.label}
             value={heading}
             onPick={(f) => setHeadingFont(f, editMode)}
-            lead={{ name: "Same as the text", hint: `Headings in ${fontById(text).name} too`, onPick: () => setHeadingFont("body", editMode) }}
+            lead={{ name: "Same as the text", hint: `Headings in ${nameOf(text)} too`, onPick: () => setHeadingFont("body", editMode) }}
           />
         ) : (
           <FontPicker
@@ -178,7 +195,7 @@ export default function FontTab({ d }: { d: ThemeDraft }) {
             label={PICK.numbers.label}
             value={numbers}
             onPick={(numberFont) => setType({ numberFont })}
-            lead={{ name: "Same as the text", hint: `Numbers in ${fontById(text).name} too`, onPick: () => setType({ numberFont: undefined }) }}
+            lead={{ name: "Same as the text", hint: `Numbers in ${nameOf(text)} too`, onPick: () => setType({ numberFont: undefined }) }}
             note={numbers && asNumbersNote(numbers) ? <p className="pt-1 text-xs text-ink-60">{asNumbersNote(numbers)}</p> : undefined}
           />
         )}

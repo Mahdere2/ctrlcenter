@@ -6,8 +6,11 @@ import { migrateConfig, NewerConfigError } from "@/lib/config-migrate";
 import { bundledOutageNotesSchema, configSchema, importListError } from "@/lib/schema";
 import { exportOutageNotes, flush, importOutageNotes, loadHistory } from "@/lib/status-history";
 import {
+  exportFontFiles,
   exportIcons,
+  sanitizeBundledFonts,
   sanitizeBundledIcons,
+  writeBundledFonts,
   writeBundledIcons,
 } from "@/lib/uploads";
 import { eventMeta, recordSecurityEvent } from "@/lib/security-events";
@@ -32,7 +35,8 @@ import { parseBundledIgnored, readIgnored, replaceIgnored } from "@/lib/discover
 // Uploaded icons are bundled into the export as base64 `uploads` entries and
 // re-materialized on import, so a backup restored on a different instance
 // keeps its custom icons (#72). Backups from before bundling simply lack the
-// field and import as before.
+// field and import as before. The fonts an admin uploaded (#825) ride the same
+// way, as `fontFiles`; their names are the config's own `fonts`.
 //
 // Outage incident notes (#176) live with the uptime history, not the config,
 // so they ride along the same way, as `outageNotes`: each recorded outage that
@@ -64,6 +68,7 @@ export async function GET(request: NextRequest) {
     await recordSecurityEvent("export.secrets", eventMeta(request, viewer.account.id));
   }
   const uploads = await exportIcons();
+  const fontFiles = await exportFontFiles(config.fonts.map((f) => f.id));
   await loadHistory();
   const outageNotes = exportOutageNotes();
   const accountPrefs = await exportAccountPrefs(accountsOf(config.auth).map((u) => u.id));
@@ -78,6 +83,7 @@ export async function GET(request: NextRequest) {
     // groups list (#505), which holds no secret.
     auth: { users: accountsForExport(config.auth, withSecrets), groups: config.auth.groups },
     ...(uploads.length > 0 ? { uploads } : {}),
+    ...(fontFiles.length > 0 ? { fontFiles } : {}),
     ...(outageNotes.length > 0 ? { outageNotes } : {}),
     ...(Object.keys(accountPrefs).length > 0 ? { accountPrefs } : {}),
     ...(Object.keys(memberNotifications).length > 0 ? { memberNotifications } : {}),
@@ -138,6 +144,8 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
+  const fontFiles = await sanitizeBundledFonts((body as Record<string, unknown>).fontFiles, parsed.data.fonts);
+  if ("error" in fontFiles) return NextResponse.json({ error: fontFiles.error }, { status: 400 });
   const rawNotes = (body as Record<string, unknown>).outageNotes;
   const notes = bundledOutageNotesSchema.safeParse(rawNotes ?? []);
   if (!notes.success) {
@@ -168,6 +176,8 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
+  // The fonts first: with no room for them on the disk, nothing is replaced.
+  await writeBundledFonts(fontFiles.fonts);
   const config = await replaceConfig(parsed.data);
   await writeBundledIcons(icons);
   const ids = accountsOf(config.auth).map((u) => u.id);

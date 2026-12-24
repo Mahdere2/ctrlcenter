@@ -128,6 +128,7 @@ const UNIT_SECONDS = {
   reading: 30,
   // An estimate too.
   sections: 40,
+  fonts: 12,
 };
 
 if (!fs.existsSync(path.join(STANDALONE, "server.js"))) {
@@ -306,6 +307,7 @@ function chromiumUnits(run) {
     ["status", () => statusPhase(run)],
     ["reading", () => readingPhase(run)],
     ["sections", () => sectionsPhase(run)],
+    ["fonts", () => fontsPhase(run)],
     ["setup-upgrade", async () => {
       await setupPhase(run);
       await upgradePhase(run);
@@ -5001,6 +5003,80 @@ async function calendarPhase(run) {
       statusAnnouncements: before.statusAnnouncements ?? [],
       media: { enabled: before.media?.enabled ?? false, who: before.media?.who ?? "members", integrations: before.media?.integrations ?? [] },
     }).catch(() => {});
+    await admin.close();
+  }
+}
+
+// A font an admin uploads (#825), on the page people get: added through the
+// form on Site look, set as the site's, and what a signed-out visitor's
+// page is drawn in, from CtrlCenter itself. Only the built page can say so:
+// the font's styles are the layout's, and the page's policy is the proxy's.
+// Then deleted, with the page back in the standard font. The site's look is
+// put back as it was.
+async function fontsPhase(run) {
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await signIn(admin);
+  const api = (method, pathname, data) => admin.request[method](`${base}${pathname}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
+  const { theme, visitorTheming } = await (await api("get", "/api/settings")).json();
+  const file = path.join(ROOT, "node_modules/@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2");
+  // What the text of a page is drawn in, and whether that font's file came.
+  const drawn = (page) =>
+    page.evaluate(async () => {
+      await document.fonts.ready;
+      const [first] = getComputedStyle(document.body).fontFamily.split(",").map((f) => f.replaceAll('"', "").trim());
+      return { first, loaded: [...document.fonts].some((f) => f.family.replaceAll('"', "") === first && f.status === "loaded") };
+    });
+  let id = null;
+  try {
+    await run(admin, "/admin/look", "admin-look-font-upload", async (page) => {
+      const card = page.getByRole("region", { name: "Uploaded fonts" });
+      await card.getByTestId("font-file").setInputFiles({ name: "notes.woff2", mimeType: "font/woff2", buffer: Buffer.from("not a font") });
+      await card.getByRole("alert").filter({ hasText: "can't read that file as a font" }).waitFor({ timeout: 5_000 });
+      await card.getByTestId("font-file").setInputFiles(file);
+      const name = card.getByRole("textbox", { name: "Name" });
+      await name.waitFor({ timeout: 5_000 });
+      await name.fill("Smoke Rounded");
+      await card.getByRole("button", { name: "Add font" }).click();
+      await card.getByRole("button", { name: "Rename Smoke Rounded" }).waitFor({ timeout: 5_000 });
+      // The form again, for the audit and the picture.
+      await card.getByTestId("font-file").setInputFiles(file);
+      await name.waitFor({ timeout: 5_000 });
+    });
+    id = (await (await api("get", "/api/fonts")).json()).find((f) => f.name === "Smoke Rounded")?.id;
+    if (!id) throw new Error("the uploaded font isn't in the list");
+    const set = await api("put", "/api/settings", { theme: { ...theme, font: id } });
+    if (!set.ok()) throw new Error(`setting the site in the uploaded font failed: HTTP ${set.status()}`);
+    const visitor = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await run(visitor, "/", "home-uploaded-font", async (page) => {
+      const got = await drawn(page);
+      if (got.first !== id || !got.loaded) failures.push(`/ set in an uploaded font: a visitor's page is drawn in ${got.first}${got.loaded ? "" : ", whose file didn't load"}`);
+    });
+    for (const [method, pathname] of [["get", "/api/fonts"], ["delete", `/api/fonts/${id}`]]) {
+      const res = await visitor.request[method](`${base}${pathname}`, { headers: { Origin: base } });
+      if (res.status() !== 401) failures.push(`${method.toUpperCase()} ${pathname} as a visitor: HTTP ${res.status()}, not 401`);
+    }
+    // What it's called is for someone who may choose it. The styles have its
+    // id alone.
+    for (const [who, named] of [["all", true], ["packs", false]]) {
+      await api("put", "/api/settings", { visitorTheming: who });
+      const html = await (await visitor.request.get(`${base}/`)).text();
+      if (html.includes("Smoke Rounded") !== named) failures.push(`a visitor's page, where they may change ${who}, ${named ? "doesn't name" : "names"} the uploaded font`);
+      if (!html.includes(id)) failures.push(`a visitor's page, where they may change ${who}, hasn't the uploaded font's styles`);
+    }
+    const gone = await api("delete", `/api/fonts/${id}`);
+    if (!gone.ok()) throw new Error(`deleting the uploaded font failed: HTTP ${gone.status()}`);
+    const after = await visitor.newPage();
+    await after.goto(`${base}/`);
+    const got = await drawn(after);
+    if (got.first === id || !got.loaded) failures.push(`/ after its font was deleted: drawn in ${got.first}${got.loaded ? "" : ", which didn't load"}`);
+    id = null;
+    await visitor.close();
+    console.log("ok    an uploaded font: added on Site look, a visitor's page drawn in it, and the standard one once it's deleted");
+  } catch (e) {
+    failures.push(`fonts: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  } finally {
+    await api("put", "/api/settings", { theme, visitorTheming }).catch(() => {});
+    if (id) await api("delete", `/api/fonts/${id}`).catch(() => {});
     await admin.close();
   }
 }

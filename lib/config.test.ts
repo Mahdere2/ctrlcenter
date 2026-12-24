@@ -447,6 +447,19 @@ describe("what the read can't take (#885)", () => {
     await expect(config.readConfigInternal()).rejects.toThrow();
   });
 
+  it("says which uploaded font it can't take, and keeps the rest (#825)", async () => {
+    await fs.writeFile(
+      configPath,
+      ["schemaVersion: 3", "fonts:", "  - { id: upload0a1b2c3d, name: Grand Hotel }", "  - { id: ../../etc/passwd, name: No }", "  - { id: upload0a1b2c3d, name: Again }", ""].join("\n"),
+      "utf8"
+    );
+    expect((await config.readConfigInternal()).fonts).toEqual([{ id: "upload0a1b2c3d", name: "Grand Hotel", weight: 400 }]);
+    expect(await config.unreadConfigEntries()).toEqual([
+      { what: 'font "../../etc/passwd"', why: "id: Not an uploaded font's id" },
+      { what: 'font "upload0a1b2c3d"', why: "another row has the same id" },
+    ]);
+  });
+
   it("says which part of a theme it doesn't know, with the names that work, and keeps it (#1286)", async () => {
     await fs.writeFile(
       configPath,

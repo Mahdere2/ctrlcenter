@@ -68,6 +68,13 @@ const PUBLIC_ROUTES = [
   "app/api/feed/picture/route.ts",
 ];
 
+// One handler of a file that's otherwise an admin's: the rest of the file is
+// still held to the check.
+const PUBLIC_HANDLERS = [
+  // The font a page is set in (#825); renaming and deleting it are gated.
+  "app/api/fonts/[id]/route.ts GET",
+];
+
 // The session checks a handler may use: the plain one, the id-returning form
 // of the same check (the session routes, #365), or the integration action
 // guard (lib/services/guard.ts), which runs it first.
@@ -84,9 +91,8 @@ describe("admin authorization doesn't rely on the proxy alone", () => {
       // an unguarded sibling in the same file.
       const handlers = source.split(/^export async function /m).slice(1);
       for (const body of handlers) {
-        if (!GUARDS.some((g) => body.includes(g))) {
-          unguarded.push(`${route} ${body.slice(0, body.indexOf("("))}`);
-        }
+        const handler = `${route} ${body.slice(0, body.indexOf("("))}`;
+        if (!PUBLIC_HANDLERS.includes(handler) && !GUARDS.some((g) => body.includes(g))) unguarded.push(handler);
       }
     }
     expect(
@@ -99,7 +105,7 @@ describe("admin authorization doesn't rely on the proxy alone", () => {
 
   it("the public allowlist only names routes that exist", async () => {
     const routes = await collect(path.join(ROOT, "app", "api"), "route.ts");
-    expect(PUBLIC_ROUTES.filter((r) => !routes.includes(r))).toEqual([]);
+    expect([...PUBLIC_ROUTES, ...PUBLIC_HANDLERS.map((h) => h.split(" ")[0])].filter((r) => !routes.includes(r))).toEqual([]);
   });
 
   it("every admin page except login calls requireAdminPage", async () => {

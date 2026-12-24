@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
-import { DEFAULT_FONT, FONTS, FONT_GROUPS, FONT_IDS, FONT_ROWS, fontById, isFontId } from "./fonts";
-import { themeEntrySchema, themeSchema } from "./schema/theme";
+import { DEFAULT_FONT, FONTS, FONT_GROUPS, FONT_IDS, FONT_ROWS, asNumbersNote, asTextNote, displayFontVar, fontById, fontName, fontVar, goneFontNote, isDisplayFont, isFontId, uploadedMatches } from "./fonts";
+import { themeEntrySchema, themeInputSchema, themeSchema } from "./schema/theme";
 import { sanitizeCustomTheme } from "./prefs";
 import { themePaint, type PaintDefaults, type PaintIds } from "./theme-paint";
 import { DENSITY_IDS, DESIGN_IDS, SCENE_IDS } from "./theme";
@@ -127,6 +127,52 @@ describe("the fonts a theme can pick (#823)", () => {
         expect(d, f.id).toMatch(/^M[-\d MLHVQCZmlhvqcz]+z$/);
       }
     }
+  });
+});
+
+// One the admin uploaded: its id is a file's name, a variable, a class and a
+// word in config.yaml, so nothing but its exact shape is one.
+describe("an uploaded font (#825)", () => {
+  const mine = [{ id: "upload0a1b2c3d", name: "Grand Hotel" }] as const;
+
+  it("is a font by its id's shape alone", () => {
+    expect(isFontId("upload0a1b2c3d")).toBe(true);
+    for (const bad of ["upload", "upload0a1b2c3", "upload0a1b2c3d4", "upload0A1B2C3D", "upload0a1b2c3d\n", "upload0a1b2c3d}", "upload../../ab", " upload0a1b2c3d", "font-upload0a1b2c3d", ["upload0a1b2c3d"], null])
+      expect(isFontId(bad), String(bad)).toBe(false);
+    for (const id of FONT_IDS) expect(id.startsWith("upload")).toBe(false);
+  });
+
+  it("is kept wherever a theme names one, and nothing near it is", () => {
+    const theme = themeSchema.parse({ font: "upload0a1b2c3d", headingFont: "upload0a1b2c3d", typography: { numberFont: "upload0a1b2c3d" }, fontLight: "upload0a1b2c3d}" });
+    expect(theme).toMatchObject({ font: "upload0a1b2c3d", headingFont: "upload0a1b2c3d", typography: { numberFont: "upload0a1b2c3d" } });
+    expect(theme.fontLight).toBeUndefined();
+    const base = { mode: "dark", design: "glass", scene: "aurora", accentFrom: "#a78bfa", accentTo: "#22d3ee" };
+    expect(themeInputSchema.safeParse({ ...base, font: "upload0a1b2c3d" }).success).toBe(true);
+    expect(themeInputSchema.safeParse({ ...base, font: "upload0a1b2c3d;" }).success).toBe(false);
+    expect(themeInputSchema.safeParse(base).success).toBe(false);
+  });
+
+  it("is said by the name it was given, or that it isn't here", () => {
+    expect(fontName("upload0a1b2c3d", mine)).toBe("Grand Hotel");
+    expect(goneFontNote("upload0a1b2c3d", mine)).toBeNull();
+    expect(fontName("uploadffffffff", mine)).toBe("A font that isn't here");
+    expect(goneFontNote("uploadffffffff", mine)).toMatch(/^This font was uploaded and isn't here now/);
+    expect(goneFontNote("lora", mine)).toBeNull();
+    expect(goneFontNote(undefined, mine)).toBeNull();
+    // Nothing is known of what it's made for, or of its figures.
+    expect([asTextNote("upload0a1b2c3d"), asNumbersNote("upload0a1b2c3d"), isDisplayFont("upload0a1b2c3d")]).toEqual([null, null, false]);
+    // Shown in the default when its rules are gone.
+    expect(fontVar("upload0a1b2c3d")).toBe("var(--font-upload0a1b2c3d, var(--font-jakarta))");
+    // And in the text's, for headings and numbers, which have it as it's drawn.
+    expect(displayFontVar("upload0a1b2c3d")).toBe("var(--font-upload0a1b2c3d-drawn, var(--font-sans))");
+    expect(displayFontVar("lora")).toBe("var(--font-lora)");
+  });
+
+  it("is found by its name, and all of them by the word", () => {
+    expect(uploadedMatches(mine[0], "grandhot")).toBe(true);
+    expect(uploadedMatches(mine[0], "uploaded")).toBe(true);
+    expect(uploadedMatches(mine[0], "serif")).toBe(false);
+    expect(uploadedMatches(mine[0], "-")).toBe(false);
   });
 });
 
