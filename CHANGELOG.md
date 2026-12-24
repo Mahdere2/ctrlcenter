@@ -118,6 +118,7 @@ here.
 - **A theme's dark picture stays dark on a light page** (#834): in the theme gallery and the theme editor's preview, Atelier's had a light card behind pale words, and a few others had a light page's shading.
 - **Themes with the same look are told apart**: only the one you put on is marked as in use, and *Edit* opens it, where a site copy of your own theme opened instead. A theme added to the site's shows there at once (#1197).
 - **The theme builder says what it did**: what an import left out, that a code or file is damaged, that a name can't be blank. It asks before replacing a look of your own in either mode, *Escape* closes the editor, and the keyboard keeps its place (#1197).
+- **Cards on a board keep the order you gave them** (#1187): one a few pixels taller made the two under it swap sides, and the Tab key went to the right-hand one first. Cards that are nearly level now line up.
 
 ## [3.8.0] - 2026-12-20
 

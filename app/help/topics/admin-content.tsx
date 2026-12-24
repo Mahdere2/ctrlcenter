@@ -784,9 +784,9 @@ export function Boards() {
           <strong>View as a visitor</strong>.
         </P>
         <P>
-          Each card starts as high as what&apos;s above it allows, and never
-          higher than the card placed before it, so cards side by side start
-          level when the ones over them end level. If
+          Cards go along a row in your order, then down to the next. Each
+          starts as high as what&apos;s above it allows, but level with the
+          one beside it if they&apos;d be nearly so. If
           three in a row come out as steps, put a card as wide as the board
           above them, but not favorites, which not everyone has. Weather
           and the status row have their own switches alongside their setup.

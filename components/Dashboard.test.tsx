@@ -736,8 +736,8 @@ describe("a phone's own arrangement (#828)", () => {
     const pressed = () => screen.getByRole("group", { name: "Screen to arrange" }).querySelector('[aria-pressed="true"]')?.textContent;
     const width = (px: number) => {
       window.matchMedia = ((query: string) => {
-        const [, end, at] = /\((min|max)-width: ([\d.]+)px\)/.exec(query) ?? [];
-        return { media: query, matches: end === "min" ? px >= Number(at) : end === "max" && px <= Number(at), addEventListener: () => {}, removeEventListener: () => {} };
+        const [, end, at] = /\((min|max)-width: ([\d.]+)rem\)/.exec(query) ?? [];
+        return { media: query, matches: end === "min" ? px >= Number(at) * 16 : end === "max" && px <= Number(at) * 16, addEventListener: () => {}, removeEventListener: () => {} };
       }) as unknown as typeof window.matchMedia;
     };
     const own = [{ widget: "b" }];

@@ -51,7 +51,7 @@ import { FOLDS_KEY, foldKey, setFold, useFolds } from "./areaFolds";
 // The widget settings panel (#303) loads only when the admin opens it, so
 // visitors never download the editors.
 const WidgetPanel = dynamic(() => import("./WidgetPanel"), { ssr: false });
-import { useGridLayout } from "./useGridLayout";
+import { PackFirst, useGridLayout } from "./useGridLayout";
 import { prepackScript } from "./packGrid";
 import { useAnnouncer } from "./useAnnouncer";
 import { inArea, useLayoutEditor, type Device } from "./useLayoutEditor";
@@ -1259,11 +1259,13 @@ export default function Dashboard({
   const flowSpans = displayFlow.map((i) => ({ span: i.area === null ? i.cards[0].widget.span : GRID_COLUMNS }));
   const drawn = displayFlow.map((item, at) => (item.area === null ? drawCell(item.cards[0], at, flowSpans) : drawSection(item, at)));
   if (away && cardDrag?.home === null) drawn.push(drawCell(away, displayFlow.length, flowSpans, true));
-  // Vertical layout (row-gap, per-cell row-span and margins) is driven by
-  // useGridLayout, not this class — the gap-y here is only a pre-hydration
-  // fallback. Sparse (non-dense) flow keeps cards in the order they're
-  // placed while still packing them up their columns, so the arrangement is
-  // deterministic, and the editor's the same as the page's.
+  // What the cards are drawn in: a drag's preview changes only this.
+  const drawnSignature = `${gridSignature}|${displayFlow.map((i) => `${i.area ?? ""}:${i.cards.map(({ widget }) => widget.id).join(",")}`).join(";")}`;
+  // Vertical layout (row-gap, each cell's place, row-span and margins) is
+  // driven by useGridLayout, not this class — the gap-y here is only a
+  // pre-hydration fallback. Cards keep the order they're in while still
+  // packing up their columns, so the arrangement is deterministic, and the
+  // editor's the same as the page's.
   const grid = (
     <div
       ref={gridRef}
@@ -1275,6 +1277,7 @@ export default function Dashboard({
       // fade) reach past its edge: the row gap, capped (#353).
       style={{ "--cell-bleed": cellBleed(layout.gap) } as React.CSSProperties}
     >
+      <PackFirst grid={gridRef} gap={layout.gap} drawn={drawnSignature} linear={phoneView} />
       {drawn}
     </div>
   );

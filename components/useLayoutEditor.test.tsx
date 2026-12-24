@@ -619,11 +619,11 @@ describe("the phone's view (#828)", () => {
     let px = 390;
     const heard = new Set<() => void>();
     window.matchMedia = ((query: string) => {
-      const [, end, at] = /\((min|max)-width: ([\d.]+)px\)/.exec(query) ?? [];
+      const [, end, at] = /\((min|max)-width: ([\d.]+)rem\)/.exec(query) ?? [];
       return {
         media: query,
         get matches() {
-          return end === "min" ? px >= Number(at) : px <= Number(at);
+          return end === "min" ? px >= Number(at) * 16 : px <= Number(at) * 16;
         },
         addEventListener: (_: string, f: () => void) => heard.add(f),
         removeEventListener: (_: string, f: () => void) => heard.delete(f),

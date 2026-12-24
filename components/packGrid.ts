@@ -1,4 +1,5 @@
 import { applyFolds } from "./areaFolds";
+import { LARGE_QUERY } from "./useIsLarge";
 
 // One pass of the dashboard grid's vertical layout (useGridLayout): each
 // cell's row-span and margins from its measured height, its own space and
@@ -12,7 +13,8 @@ import { applyFolds } from "./areaFolds";
 //  • pack (lg+): masonry. Rows become a fine track (4px) with no row-gap,
 //    and each cell gets a row-span from its measured height plus the grid gap
 //    and its own top/bottom space, so cards pack up the columns yet keep an
-//    even, tunable gap.
+//    even, tunable gap. Each is given its place (`seat`), left to right, then
+//    down.
 //  • linear (below lg): a plain single-column grid — row-gap provides the
 //    spacing and a cell's space is applied as margins.
 //
@@ -20,6 +22,11 @@ import { applyFolds } from "./areaFolds";
 // laid out first: the cell is as tall as that comes to.
 export function packGrid(grid: HTMLElement, gap: number, pack: boolean): void {
   const ROW_UNIT = 4; // px per implicit row track in pack mode
+  const COLUMNS = 24;
+  // How much further down a card starts (px) to keep its place in the order,
+  // and to be level with the ones beside it.
+  const KEEP = 48;
+  const PLACED = ["margin-top", "margin-right", "margin-bottom", "margin-left", "grid-row-start", "grid-row-end", "grid-column-start", "grid-column-end", "position"];
   const sides = ["top", "right", "bottom", "left"] as const;
   const spaceOf = (cell: HTMLElement) => {
     const out = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -34,12 +41,71 @@ export function packGrid(grid: HTMLElement, gap: number, pack: boolean): void {
   // screen) takes no room: in the flow it would still take a gap, and in
   // pack mode start its column a gap lower than the others (#852). Out of
   // the flow it's still observed, so it comes back once it has content.
+  // Nor does one that's left out here (a phone's own order hides it, #828),
+  // whatever space it has around it elsewhere.
   const empty = (cell: HTMLElement, height: number) => {
     if (height > 0) return false;
     const s = spaceOf(cell);
-    if (s.top || s.right || s.bottom || s.left) return false;
+    if ((s.top || s.right || s.bottom || s.left) && getComputedStyle(cell).display !== "none") return false;
     cell.style.position = "absolute";
     return true;
+  };
+  type Seat = { cell: HTMLElement; order: number; span: number; rows: number; row: number; col: number };
+  // Where each card goes, in the order they're in: along the row while
+  // there's room, else down to the next, as the browser's own placement has
+  // it, but for two things. That one took whichever column was free first,
+  // so a card a few pixels taller than the one beside it had the two below
+  // swap sides, and the Tab key met the right-hand one first (#1187): here
+  // the next in the order goes first unless it would wait more than KEEP.
+  // And cards of a row that would start within KEEP of each other start
+  // together, rather than a little lower one by one (#1173): a tile with a
+  // line more than the one beside it left every row under it out of step.
+  const seat = (seats: Seat[]) => {
+    // The first free track in each column.
+    const ends: number[] = [];
+    for (let c = 0; c < COLUMNS; c++) ends.push(0);
+    const free = (c: number, span: number) => Math.max.apply(null, ends.slice(c, c + span));
+    const fill = (s: Seat) => {
+      for (let c = s.col; c < s.col + s.span; c++) ends[c] = s.row + s.rows;
+    };
+    let line: Seat[] = [];
+    let next = 0; // the column after the last card's
+    let row = 0; // the furthest down one has started
+    // Along the row it's in, while that starts about level with it; else
+    // the first column from the left that's free soon enough, which may be
+    // under a card that's still beside others (`fresh`). Never more than KEEP
+    // above the furthest down so far, as a card after another isn't over it.
+    const place = (s: Seat): { col: number; row: number; fresh: boolean } => {
+      const cost: number[] = [];
+      for (let c = 0; c + s.span <= COLUMNS; c++) cost.push(Math.max(free(c, s.span), row));
+      const soon = Math.min.apply(null, cost) + KEEP / ROW_UNIT;
+      const level = line.length > 0 ? Math.min(soon, line[0].row + KEEP / ROW_UNIT) : -1;
+      const along = cost.findIndex((n, c) => c >= next && n <= level);
+      const col = along >= 0 ? along : cost.findIndex((n) => n <= soon);
+      const top = free(col, s.span);
+      return { col, row: top < (along >= 0 ? line[0].row : row) - KEEP / ROW_UNIT ? row : top, fresh: along < 0 };
+    };
+    seats.forEach((s) => {
+      const at = place(s);
+      s.col = at.col;
+      s.row = at.row;
+      if (at.fresh) line = [];
+      const level = line.filter((m) => Math.abs(m.row - s.row) * ROW_UNIT <= KEEP);
+      s.row = Math.max.apply(null, [s.row].concat(level.map((m) => m.row)));
+      level.forEach((m) => {
+        m.row = s.row;
+        fill(m);
+      });
+      fill(s);
+      line.push(s);
+      row = Math.max(row, s.row);
+      next = s.col + s.span;
+    });
+    seats.forEach((s) => {
+      s.cell.style.gridColumnStart = `${s.col + 1}`;
+      s.cell.style.gridRowStart = `${s.row + 1}`;
+      s.cell.style.gridRowEnd = `span ${s.rows}`;
+    });
   };
   const lay = (grid: HTMLElement) => {
     const list = Array.from(grid.children) as HTMLElement[];
@@ -58,22 +124,27 @@ export function packGrid(grid: HTMLElement, gap: number, pack: boolean): void {
     grid.style.removeProperty("margin-bottom");
     // Reset per-cell props first so a mode/space change never leaves a stale
     // margin or span behind (and heights measure unconstrained).
-    list.forEach((cell) =>
-      ["margin-top", "margin-right", "margin-bottom", "margin-left", "grid-row-end", "position"].forEach((prop) =>
-        cell.style.removeProperty(prop)
-      )
-    );
+    list.forEach((cell) => PLACED.forEach((prop) => cell.style.removeProperty(prop)));
     if (pack) {
       grid.style.gridAutoRows = `${ROW_UNIT}px`;
       grid.style.rowGap = "0px";
-      // Read all heights first, then write spans — reflow at most twice.
+      // The space at a card's sides first, as it makes the card narrower and
+      // so taller. Then read them all, then write: reflow at most twice.
+      list.forEach((cell) => {
+        const s = spaceOf(cell);
+        if (s.left) cell.style.marginLeft = `${s.left}px`;
+        if (s.right) cell.style.marginRight = `${s.right}px`;
+      });
       const heights = list.map((c) => c.getBoundingClientRect().height);
+      const spans = list.map((c) => {
+        const set = getComputedStyle(c);
+        return { order: Number(set.order) || 0, span: Math.min(COLUMNS, Number(/span (\d+)/.exec(set.gridColumnEnd)?.[1]) || COLUMNS) };
+      });
+      const seats: Seat[] = [];
       list.forEach((cell, i) => {
         if (empty(cell, heights[i])) return;
         const s = spaceOf(cell);
         if (s.top) cell.style.marginTop = `${s.top}px`;
-        if (s.left) cell.style.marginLeft = `${s.left}px`;
-        if (s.right) cell.style.marginRight = `${s.right}px`;
         // Top + bottom space and the grid gap ride in the row-span as extra
         // empty tracks; marginTop offsets the content, and the rest is a
         // bottom margin, so a centred cell (the header row's) centres in
@@ -81,8 +152,12 @@ export function packGrid(grid: HTMLElement, gap: number, pack: boolean): void {
         // half the gap above it and half below (#852).
         const below = s.bottom + gap;
         if (below) cell.style.marginBottom = `${below}px`;
-        cell.style.gridRowEnd = `span ${Math.max(1, Math.ceil((heights[i] + s.top + below) / ROW_UNIT))}`;
+        seats.push({ cell, order: spans[i].order, span: spans[i].span, rows: Math.max(1, Math.ceil((heights[i] + s.top + below) / ROW_UNIT)), row: 0, col: 0 });
       });
+      // In the order they're seen: a phone's own (#828) is set with CSS until
+      // the page has loaded.
+      seats.sort((a, b) => a.order - b.order);
+      seat(seats);
       // The gap under a section's last cards is the section's own.
       if (gap && grid.hasAttribute("data-area-grid") && heights.some((h) => h > 0)) grid.style.marginBottom = `-${gap}px`;
     } else {
@@ -112,13 +187,13 @@ export const gridCells = (grid: HTMLElement): HTMLElement[] => [
 // The inline script that runs `packGrid` on the grid just before it, on a
 // large screen, and again as its cells resize (a slow card streaming in, the
 // fonts arriving) until useGridLayout takes over and stops it. Before that,
-// on any screen, `foldKey` has it open and fold the sections as this device
-// left them (#829, components/areaFolds.ts).
+// on any screen, `foldKey` has it open and fold the
+// sections as this device left them (#829, components/areaFolds.ts).
 export function prepackScript(gap: number, foldKey?: string): string {
   return (
     `(function(){var g=document.currentScript&&document.currentScript.previousElementSibling;if(!g)return;` +
     (foldKey === undefined ? "" : `try{(${applyFolds.toString()})(g,localStorage.getItem(${JSON.stringify(foldKey)}))}catch(e){}`) +
-    `if(typeof ResizeObserver!=="function"||!matchMedia("(min-width: 1024px)").matches)return;` +
+    `if(typeof ResizeObserver!=="function"||!matchMedia("${LARGE_QUERY}").matches)return;` +
     `var p=(${packGrid.toString()}),f=0,run=function(){p(g,${JSON.stringify(gap)},true)};` +
     `try{run()}catch(e){return}` +
     `var ro=new ResizeObserver(function(){cancelAnimationFrame(f);f=requestAnimationFrame(run)});` +
