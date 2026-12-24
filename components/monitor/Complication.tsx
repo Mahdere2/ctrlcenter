@@ -210,10 +210,10 @@ function Gauge({
 }) {
   const pct = Math.min(100, Math.max(0, ring * 100));
   const tone = alert
-    ? "text-status-down"
+    ? "stroke-status-down"
     : state === "stale"
-      ? "text-status-warning"
-      : "text-[var(--accent-from)]";
+      ? "stroke-status-warning"
+      : "stroke-[var(--accent-from)]";
   return (
     // A 64px column, which a theme's large text would be cut by: the
     // figure and its caption hold their sizes (`type-hold`, #824).

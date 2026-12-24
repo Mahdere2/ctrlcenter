@@ -209,13 +209,15 @@ export function makeThemePaint() {
   const DEFAULT_SCENE_ID = "aurora";
   const DEFAULT_FONT_ID = "jakarta";
   const HEX = /^#?([0-9a-fA-F]{6})$/;
-  // The stylesheet's own page and text (--fg), dark then light.
+  // The stylesheet's own page and text (--fg, --foreground), dark then light.
   const STOCK = [
-    ["#06070d", "#ffffff"],
-    ["#eceef3", "#1a1d27"],
+    ["#06070d", "#ffffff", "#f4f4f6"],
+    ["#eceef3", "#1a1d27", "#181b24"],
   ];
   // The heaviest common card fill (ink over the page), see inkLift.
   const CARD_FILL = 0.1;
+  // The heaviest of all, Frost's 12%, with a little to spare: see statusText.
+  const STATUS_FILL = 0.13;
   // See litLift: the most of a scene's light quiet text is lifted for, in
   // hundredths; the most it's lifted, so it stays quieter than the words
   // around it (a look that needs near that much anyway goes halfway from
@@ -253,6 +255,11 @@ export function makeThemePaint() {
     typeof v === "string" && (ids.font.indexOf(v) >= 0 || UPLOADED_FONT.test(v));
   // The semantic color keys, each painted as --status-<key>.
   const SEMANTIC = ["up", "down", "warning", "info"];
+  // The stylesheet's own, in that order, dark then light.
+  const STATUS = [
+    ["#00d294", "#ff6568", "#fcbb00", "#00bcfe"],
+    ["#007956", "#bf000f", "#953d00", "#0069a4"],
+  ];
   // A wallpaper source: http(s) or a same-origin path, nothing that could
   // break out of a quoted CSS url().
   const WALLPAPER_SRC = /^(https?:\/\/[^\s\x00-\x1f"'()\\]+|\/(?!\/)[^\s\x00-\x1f"'()\\]*)$/;
@@ -447,6 +454,17 @@ export function makeThemePaint() {
     return [0.05, 1, worth];
   }
 
+  // A status color as words (#1305): taken toward the ink as far as reading it
+  // at 4.5:1 asks on the heaviest card there is, which is often not at all.
+  function statusText(color: string, input: PaintInput): string {
+    const bg = input.background || STOCK[input.dark ? 0 : 1][0];
+    const ink = input.foreground || STOCK[input.dark ? 0 : 1][2];
+    const card = blend(bg, ink, STATUS_FILL);
+    let share = 0;
+    while (share < 100 && contrast(card, blend(color, ink, share / 100)) < 4.5) share++;
+    return blend(color, ink, share / 100);
+  }
+
   // The two tones an icon is drawn in (#832), strong and soft. A theme's
   // accent can be any color, so they're measured: on the card or the shape
   // it's in, the strong one reads at 5.5:1, stepping toward the ink where the
@@ -454,8 +472,8 @@ export function makeThemePaint() {
   // at 3:1, WCAG's for a graphic (7:1 and 4.5:1 for the high-contrast
   // palettes).
   function iconTones(color: string, input: PaintInput, shaped: boolean): [string, string] {
-    const bg = input.background || (input.dark ? "#06070d" : "#eceef3");
-    const ink = input.foreground || (input.dark ? "#f4f4f6" : "#181b24");
+    const bg = input.background || STOCK[input.dark ? 0 : 1][0];
+    const ink = input.foreground || STOCK[input.dark ? 0 : 1][2];
     const card = blend(bg, ink, CARD_FILL);
     const surface = shaped ? blend(card, input.accentFrom, ICON_TINT) : card;
     // How far from one color toward another keeps a contrast: the least that
@@ -561,7 +579,9 @@ export function makeThemePaint() {
     for (let i = 0; i < SEMANTIC.length; i++) {
       const k = SEMANTIC[i];
       const v = input.status ? input.status[k] : undefined;
-      vars["--status-" + k] = typeof v === "string" && HEX.test(v) ? v : null;
+      const own = typeof v === "string" && HEX.test(v) ? v : null;
+      vars["--status-" + k] = own;
+      vars["--status-" + k + "-text"] = own || hasLook ? statusText(own || STATUS[input.dark ? 0 : 1][i], input) : null;
     }
     // A theme's own amber is its marks' too (#936), in either mode.
     vars["--status-warning-mark"] = vars["--status-warning"];

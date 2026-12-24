@@ -88,6 +88,13 @@
      same here, a brighter amber on the light surface below. */
   --status-warning-mark: var(--status-warning);
   --status-info: #00bcfe;
+  /* Each as words (#1305): the same color, taken only as far toward the text's
+     own as it needs to read at 4.5:1 on any design's card. The theme resolver
+     works it out for a look; these are the default colors'. */
+  --status-up-text: var(--status-up);
+  --status-down-text: var(--status-down);
+  --status-warning-text: var(--status-warning);
+  --status-info-text: var(--status-info);
   /* The Monitor's chart series (#522 stage E): five hues in a fixed order,
      checked for color-blind separation against this surface; a legend
      always names them, so color is never the only cue. */
@@ -1139,6 +1146,10 @@
      reads as amber beside it. */
   --status-warning-mark: #d97706;
   --status-info: #0069a4;
+  --status-up-text: #04684d;
+  --status-down-text: #ba0110;
+  --status-info-text: #035f93;
+  --status-warning-text: var(--status-warning);
   --chart-1: #2a78d6;
   --chart-2: #eb6834;
   --chart-3: #1baf7a;
@@ -1630,22 +1641,22 @@
    put around one, which is drawn over a glow. */
 .state-is-up {
   --state: var(--status-up);
-  --state-text: var(--status-up);
+  --state-text: var(--status-up-text);
   --state-weight: 2px;
 }
 .state-is-warning {
   --state: var(--status-warning-mark);
-  --state-text: var(--status-warning);
+  --state-text: var(--status-warning-text);
   --state-weight: 3px;
 }
 .state-is-maintenance {
   --state: var(--status-info);
-  --state-text: var(--status-info);
+  --state-text: var(--status-info-text);
   --state-weight: 3px;
 }
 .state-is-down {
   --state: var(--status-down);
-  --state-text: var(--status-down);
+  --state-text: var(--status-down-text);
   --state-weight: 4px;
 }
 /* The card's own border in the color, and as much inside it as makes the line
@@ -1985,6 +1996,10 @@
   --color-status-warning: var(--status-warning);
   --color-status-warning-mark: var(--status-warning-mark);
   --color-status-info: var(--status-info);
+  --text-color-status-up: var(--status-up-text);
+  --text-color-status-down: var(--status-down-text);
+  --text-color-status-warning: var(--status-warning-text);
+  --text-color-status-info: var(--status-info-text);
   --font-sans: var(--font-jakarta);
   /* 44px, a finger's target, is what these sizes are for (min-h-11, h-11,
      w-11): a compact page brings the rest closer, not a button under a

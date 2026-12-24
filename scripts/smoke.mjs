@@ -112,7 +112,7 @@ const UNIT_SECONDS = {
   // With 36 palettes, three looks at a time (#835), and the type settings'
   // extremes (#824), icon styles (#832) and quiet text (#1273): an estimate
   // until a CI run times it.
-  "theme-matrix": 135,
+  "theme-matrix": 140,
   "admin-dark": 108,
   // With the status cards (#1227), an estimate until a CI run times it.
   status: 80,

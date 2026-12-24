@@ -177,6 +177,22 @@ describe("the card designs (#834)", () => {
     }
   });
 
+  // "Saved" and "Connected" were 4.17:1 on Envelope's light card, and 4.03:1 on
+  // Halftone's (#1305).
+  it("leave status words 4.5:1 on their fill in every palette and theme", () => {
+    const low: string[] = [];
+    for (const { id } of DESIGNS) {
+      for (const { name, mode, vars } of looks) {
+        const card = over(color(tokens(id, mode)["surface-bg"], vars), hex(vars.background));
+        for (const kind of ["up", "down", "warning", "info"]) {
+          const ratio = contrast(card, hex(vars[`status-${kind}-text`]));
+          if (ratio < 4.5) low.push(`${id} ${name} ${kind} ${ratio.toFixed(2)}`);
+        }
+      }
+    }
+    expect(low).toEqual([]);
+  });
+
   it("know how bright each scene is behind a card, and what lets it through", () => {
     for (const { id } of SCENES) {
       if (id === "aurora") continue;
