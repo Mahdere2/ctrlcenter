@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { ADMIN_NAV, ADMIN_OVERVIEW, adminPageAt, type AdminPage } from "@/lib/admin-nav";
-import { JUMP_TARGETS, jumpMatches, jumpWhy, ownTargets, type JumpTarget } from "@/lib/admin-search";
+import { JUMP_TARGETS, jumpHref, jumpMatches, jumpWhy, openAgain, ownTargets, type JumpTarget } from "@/lib/admin-search";
 import type { NavBadge, Overview } from "@/lib/admin-overview";
 import { buttonClasses } from "@/lib/buttons";
 import { landsOn } from "@/lib/nav";
@@ -273,6 +273,7 @@ function NavList({
               {results.map((t, i) => {
                 // Why a page was found, when its name doesn't say (#875).
                 const why = jumpWhy(t, query);
+                const href = jumpHref(t, query);
                 return (
                   <Link
                     key={t.id}
@@ -280,8 +281,11 @@ function NavList({
                     role="option"
                     aria-selected={i === active}
                     tabIndex={-1}
-                    href={t.href}
-                    onClick={() => go(t)}
+                    href={href}
+                    onClick={(e) => {
+                      if (openAgain(href)) e.preventDefault();
+                      go(t);
+                    }}
                     onMouseMove={() => setPicked(i)}
                     className={`${itemClasses(i === active, roomy)} justify-between`}
                   >
@@ -433,11 +437,12 @@ function Frame({
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
       // No further than it takes to show the card: one already on screen
       // stays where it is, under the page's heading. One taller than the
-      // window shows from its top.
+      // window shows from its top, and so does a heading, which stands for
+      // the list under it (Apps' own, #1101).
       let mine = true;
       const show = () => {
         if (!mine || !el.isConnected) return;
-        const fits = el.getBoundingClientRect().height <= window.innerHeight - 96;
+        const fits = el.tagName !== "H2" && el.getBoundingClientRect().height <= window.innerHeight - 96;
         el.scrollIntoView({ block: fits ? "nearest" : "start", behavior: still ? "auto" : "smooth" });
       };
       show();
@@ -532,6 +537,7 @@ function Frame({
       const guard = leaveGuardRef.current;
       const away = to.pathname !== window.location.pathname || to.search !== window.location.search;
       if (away && guard && !guard(to.pathname + to.search)) return false;
+      if (openAgain(href)) return false;
       jumpTo(to.pathname, card);
       return true;
     },

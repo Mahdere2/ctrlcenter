@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { configSchema } from "@/lib/schema";
 import { ADMIN_NAV, ADMIN_PAGES } from "@/lib/admin-nav";
+import { OPEN_AGAIN, openAgain } from "@/lib/admin-search";
 import { buildOverview, type Overview, type OverviewFacts } from "@/lib/admin-overview";
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
@@ -308,6 +309,25 @@ describe("AdminShell", () => {
       await user.type(field(), "a");
       expect(sidebar().getAllByRole("option")).toHaveLength(8);
       expect(sidebar().getByRole("status").textContent).toMatch(/^\d+ more\. Type more to narrow it down\.$/);
+    });
+
+    // The try-out of #875's change: choosing the one that's open took the
+    // page to its top, and its editor off the screen.
+    it("brings back what's open already, rather than following a link to the same address", async () => {
+      const again = vi.fn();
+      window.addEventListener(OPEN_AGAIN, again);
+      const user = userEvent.setup();
+      render(frame());
+      sidebar().getByRole("navigation", { name: "Admin" }).addEventListener("click", (e) => e.preventDefault());
+      await user.type(field(), "time zone{Enter}");
+      expect(again).not.toHaveBeenCalled();
+      expect(openAgain("/admin/integrations?edit=sonarr")).toBe(false);
+      window.history.replaceState(null, "", "/admin/integrations?edit=sonarr");
+      expect(openAgain("/admin/integrations?edit=sonarr&field=secret")).toBe(false);
+      expect(openAgain("/admin/integrations?edit=sonarr")).toBe(true);
+      expect(again).toHaveBeenCalledTimes(1);
+      window.history.replaceState(null, "", "/");
+      window.removeEventListener(OPEN_AGAIN, again);
     });
 
     it("takes the keyboard on /, but not from a field being typed in", async () => {
