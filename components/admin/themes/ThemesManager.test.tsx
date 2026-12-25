@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { configSchema, type ThemeEntryConfig } from "@/lib/schema";
 import { BASE_THEMES, resolveThemeGallery } from "@/lib/theme";
+import { applyGalleryPatch } from "@/lib/theme-patch";
 import { followGallery, galleryPacks } from "@/lib/site-theme";
 import type { IconStyle } from "@/lib/icon-style";
 
@@ -29,6 +30,7 @@ const mariana = shipped.find((r) => r.pack.name === "Mariana")!;
 
 function mount(themes: ThemeEntryConfig[] = [], preset = mariana.key, theme: Record<string, unknown> = {}) {
   const config = configSchema.parse({ settings: { theme: { preset, ...theme } } });
+  start = themes;
   return render(
     <AdminShell
       initial={{
@@ -51,7 +53,13 @@ function mount(themes: ThemeEntryConfig[] = [], preset = mariana.key, theme: Rec
 
 // What was PUT, oldest first, by address.
 let puts: Record<string, unknown[]>;
-const lists = () => (puts["/api/themes"] ?? []) as ThemeEntryConfig[][];
+const patches = () => (puts["/api/themes"] ?? []) as Parameters<typeof applyGalleryPatch>[1][];
+// The gallery as the server has it after each.
+let start: ThemeEntryConfig[] = [];
+const lists = () => {
+  let list = start;
+  return patches().map((patch) => (list = applyGalleryPatch(list, patch)));
+};
 // The site's look once the server has stored them: it keeps the site's copy of
 // its theme in step, in the same write (lib/config/themes.ts, #937).
 const siteLook = (theme: Record<string, unknown> = {}) =>
@@ -624,6 +632,29 @@ describe("Themes: adding and the rest (#587)", () => {
     await user.click(screen.getByRole("menuitem", { name: "Hide from visitors" }));
     await within(tileOf("Outrun")).findByText("Hidden");
     expect(lists().at(-1)!.find((e) => e.builtin === "Outrun")).toMatchObject({ hidden: true });
+  });
+
+  // #1346: the whole gallery went with every edit, as this page had it.
+  it("sends only the themes an edit changed, and what a failed save held with the next", async () => {
+    const harbour = { ...mariana.pack, builtin: undefined, key: "t-harbour", name: "Harbour" };
+    const user = userEvent.setup();
+    mount([harbour]);
+    const hide = async (name: string) => {
+      await user.click(screen.getByRole("button", { name: `More for ${name}` }));
+      await user.click(screen.getByRole("menuitem", { name: "Hide from visitors" }));
+    };
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    await hide("Outrun");
+    await waitFor(() => expect(patches()).toEqual([{ upsert: [{ key: "Outrun", builtin: "Outrun", hidden: true }] }]));
+    vi.mocked(fetch).mockImplementationOnce(async () => new Response(null, { status: 500 }));
+    await hide("Mariana");
+    await screen.findAllByText("Failed to save themes");
+    vi.mocked(fetch).mockImplementation(answer);
+    await hide("Harbour");
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    expect(patches()[1].upsert!.map((e) => [e.key, e.hidden])).toEqual(expect.arrayContaining([[mariana.key, true], [harbour.key, true]]));
+    expect(patches()[1].upsert).toHaveLength(2);
+    expect(patches()[1].order).toBeUndefined();
   });
 
   it("resets an edited built-in after asking, and the open editor shows it as shipped", async () => {

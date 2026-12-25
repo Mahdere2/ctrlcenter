@@ -185,7 +185,7 @@ describe("what the admin pages share (#317, #584)", () => {
     await user.type(within(screen.getByRole("region", { name: "Edit Mariana" })).getByLabelText("Name"), " Deep");
     view.go(<AppsPage />);
     await waitFor(() => expect(puts["/api/themes"]).toHaveLength(1), { timeout: 2000 });
-    expect((puts["/api/themes"][0] as { name?: string }[]).some((e) => e.name === "Mariana Deep")).toBe(true);
+    expect((puts["/api/themes"][0] as { upsert: { name?: string }[] }).upsert.some((e) => e.name === "Mariana Deep")).toBe(true);
   });
 });
 

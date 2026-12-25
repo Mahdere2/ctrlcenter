@@ -69,7 +69,7 @@ import {
 // each opening into the shared in-place editor under its own row. Every
 // theme's whole editor used to be open at once, a page about 4,600px tall.
 //
-// The gallery is the admin frame's (useThemeGallery), stored whole through
+// The gallery is the admin frame's (useThemeGallery), changed through
 // its `commit`; a theme being edited is a draft here until it saves.
 
 const COLOR_FIELDS: { key: keyof ColorSet; label: string }[] = [

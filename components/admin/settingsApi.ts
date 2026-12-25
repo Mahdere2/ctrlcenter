@@ -175,13 +175,13 @@ async function postWidget(body: { type: string; integration?: string } | { copyO
   return data as WidgetInstance;
 }
 
-// The theme gallery, saved whole. Called by the admin frame's autosave, so
+// Save what changed in the theme gallery (#1346). Called by the admin frame's autosave, so
 // an edit still saves after the Themes page is left (#584).
-export async function saveThemes(entries: ThemeEntryConfig[], opts?: { keepalive?: boolean }): Promise<void> {
+export async function saveThemes(patch: ListPatch<ThemeEntryConfig>, opts?: { keepalive?: boolean }): Promise<void> {
   const res = await fetch("/api/themes", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(entries),
+    body: JSON.stringify(patch),
     keepalive: opts?.keepalive,
   });
   if (!res.ok) {

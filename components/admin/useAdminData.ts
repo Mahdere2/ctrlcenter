@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import type { AppItem, BookmarkItem, ThemeEntryConfig } from "@/lib/schema";
+import { diffGallery } from "@/lib/theme-patch";
 import { saveThemes } from "./settingsApi";
 import type { SaveState } from "./useAutosave";
 
@@ -22,18 +23,21 @@ export type ItemsState = ReturnType<typeof useItems>;
 // resolveThemeGallery for how they become packs).
 //
 // `commit` is the one way to change it (#587): the list shown changes at
-// once and is stored whole, one save after another so an older list can never
-// land over a newer one. It resolves when that change is stored and rejects
-// with the API's message, and says what it was and became, for the site's own
-// copy of a theme it wears (storeGallery); either way `save` says how the last one went, for
-// the page's heading. Held by the admin frame, so a save still finishes, and
-// a failure is still on show, after the Themes page is left.
+// once, and what differs from the last list stored is sent (#1346), one save
+// after another so an older one can never land over a newer. It resolves when
+// that change is stored and rejects with the API's message, and says what it
+// was and became, for the site's own copy of a theme it wears (storeGallery);
+// either way `save` says how the last one went, for the page's heading. Held
+// by the admin frame, so a save still finishes, and a failure is still on
+// show, after the Themes page is left.
 export type GalleryChange = { before: ThemeEntryConfig[]; after: ThemeEntryConfig[] };
 
 export function useThemeGallery(initial: ThemeEntryConfig[]) {
   const [entries, setEntries] = useState<ThemeEntryConfig[]>(initial);
   const [save, setSave] = useState<{ status: SaveState; error: string | null }>({ status: "idle", error: null });
   const latest = useRef(initial);
+  // As last stored: what a failed save held goes out with the next.
+  const saved = useRef(initial);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
 
   const commit = useCallback(
@@ -44,7 +48,14 @@ export function useThemeGallery(initial: ThemeEntryConfig[]) {
       setEntries(next);
       setSave({ status: "saving", error: null });
       // Whatever is latest when this save's turn comes is what goes out.
-      const run = chain.current.catch(() => undefined).then(() => saveThemes(latest.current, opts));
+      const run = chain.current
+        .catch(() => undefined)
+        .then(async () => {
+          const sent = latest.current;
+          const patch = diffGallery(saved.current, sent);
+          if (patch) await saveThemes(patch, opts);
+          saved.current = sent;
+        });
       chain.current = run;
       return run.then(
         () => {

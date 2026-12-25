@@ -16,6 +16,7 @@ import { HEADING_CASE_IDS, HEADING_SPACING_IDS, HEADING_WEIGHT_IDS, TEXT_SIZE_ID
 import { ICON_COLOR_IDS, ICON_SHAPE_IDS, ICON_SIZE_IDS } from "../icon-style";
 import { THEME_PACKS } from "../theme";
 import { fontIdSchema } from "./fonts";
+import { listPatchOf } from "./input";
 import { hexColor } from "./shared";
 
 // A fine-tune over the design (#326): each knob a whole percentage of the
@@ -251,9 +252,14 @@ export const themeScheduleSchema = z.object({
 
 export type ThemeScheduleConfig = z.infer<typeof themeScheduleSchema>;
 
-// Admin sends the whole gallery (PUT /api/themes); it replaces the stored
+// The whole gallery (PUT /api/themes with a list): it replaces the stored
 // `themes` wholesale, so resetting a pack just omits its fields.
-export const themesInputSchema = z.array(themeEntrySchema).max(100);
+export const MAX_THEMES = 100;
+export const themesInputSchema = z.array(themeEntrySchema).max(MAX_THEMES);
+
+// What the admin changed of it (#1346, lib/theme-patch.ts): each entry whole,
+// by its key.
+export const themesPatchSchema = listPatchOf(z.intersection(themeEntrySchema, z.object({ key: z.string().min(1) })));
 
 export type ThemeEntryConfig = z.infer<typeof themeEntrySchema>;
 

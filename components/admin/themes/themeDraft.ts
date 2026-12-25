@@ -22,6 +22,7 @@ import {
 } from "@/lib/theme";
 import { fontName, type FontId } from "@/lib/fonts";
 import { iconsSummary } from "@/lib/icon-style";
+import { materialize } from "@/lib/theme-patch";
 import { typographySummary } from "@/lib/typography";
 
 // A theme as its in-place editor holds it (#587): the pack, and whether
@@ -29,14 +30,6 @@ import { typographySummary } from "@/lib/typography";
 // without a browser.
 export type ThemeDraft = { pack: ThemePack; hidden: boolean };
 export type Mode = "dark" | "light";
-
-// The stored list with every pack in the gallery present (#334): the entries
-// as they are, plus a bare reference for each built-in the list didn't
-// mention, in the gallery's order — so a move, hide or edit of any pack has
-// an entry to land on and the order is written out whole.
-export function materialize(gallery: ResolvedThemeEntry[]): ThemeEntryConfig[] {
-  return gallery.map((r) => (r.entry ? { ...r.entry, key: r.key, builtin: r.builtin } : { key: r.key, builtin: r.builtin }));
-}
 
 export const draftOfTheme = (r: ResolvedThemeEntry): ThemeDraft => ({ pack: r.pack, hidden: r.hidden });
 
