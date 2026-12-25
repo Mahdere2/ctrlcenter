@@ -1722,6 +1722,29 @@
       (var(--icon-shaped, 0) + var(--icon-bare, 0))
   );
 }
+/* An icon that hardly shows on the card it's on, such as Radarr's on a dark
+   one (#1328, components/Icon.tsx): a thin line of the text's color around
+   it. The rest are as they come. Where the theme puts a shape behind every
+   icon, or nothing, that's how they look and there's no line, nor on one drawn
+   in a color, whose rule further down wins. On a screen of single pixels a
+   line half as thick came out as specks. */
+.app-icon[data-faint] {
+  --edge: color-mix(in srgb, var(--fg) calc(60% * var(--edge-share, 1)), transparent);
+  --edge-line: drop-shadow(0 0 1px var(--edge));
+  filter: var(--edge-line) var(--edge-line);
+}
+.icon-tile > .app-icon[data-faint] {
+  --edge-share: calc(1 - var(--icon-shaped, 0) - var(--icon-bare, 0));
+}
+.app-icon[data-faint].grayscale {
+  filter: grayscale(1) var(--edge-line) var(--edge-line);
+}
+@media (min-resolution: 1.5dppx) {
+  .app-icon[data-faint] {
+    --edge: color-mix(in srgb, var(--fg) calc(100% * var(--edge-share, 1)), transparent);
+    --edge-line: drop-shadow(0 0 0.5px var(--edge));
+  }
+}
 /* The line drawing of a search result that isn't an app, sized with them. */
 .icon-tile > .icon-glyph {
   width: calc(1rem * var(--icon-scale, 1));

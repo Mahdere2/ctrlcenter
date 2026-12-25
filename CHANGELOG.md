@@ -153,6 +153,7 @@ here.
 - **A field in Admin is named for what it is** (#1144): a screen reader read out its whole explanation as its name. A link's outline no longer runs over the next word.
 - **A note such as "Gotify cam added" no longer covers the field or button you're at** on a larger screen (#1144): it shows at the top.
 - **Icons are drawn in the right one of their two files** (#1304): Portainer's was black on a dark page and white on a light one, and so were some 260 others, such as Apple's and Okta's.
+- **A dark icon shows on a dark card** (#1328): Radarr's and Paperless's have a thin edge there, as a pale one has on a light card. The rest are as they were, and so is a theme with an icon style of its own.
 
 ## [3.8.0] - 2026-12-20
 

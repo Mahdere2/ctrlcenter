@@ -185,10 +185,12 @@ export function Apps() {
             dashboard-icons project. The server fetches each icon once and
             keeps a copy in its data folder, so every icon in use keeps
             rendering with no internet at all — only <em>browsing</em> the
-            full set in the icon picker needs a connection. On a fully
-            offline install you can still upload your own: PNG, JPG, WebP,
-            GIF, SVG, or ICO up to 512&nbsp;KB, auto-squared so it sits
-            cleanly. The browser-tab <strong>favicon</strong> is set the
+            full set in the icon picker needs a connection. An icon too dark
+            to show on a dark card, or too pale for a light one, has a thin
+            edge there. On a fully offline install you can still upload your
+            own: PNG, JPG, WebP, GIF, SVG, or ICO up to 512&nbsp;KB,
+            auto-squared so it sits cleanly, and shown as it is. The
+            browser-tab <strong>favicon</strong> is set the
             same way.
           </li>
         </ul>
