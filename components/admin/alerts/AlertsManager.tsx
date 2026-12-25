@@ -60,7 +60,7 @@ const withChannels = (change: (list: Channels) => Channels) => (s: Settings): Se
 });
 
 export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit?: string; initialAdd?: string }) {
-  const { draft: d, monitored } = useAdmin();
+  const { draft: d, monitored, refreshOverview } = useAdmin();
   const { alerts, storeSettings, alertTypeLabel, alertUrlPlaceholder } = d;
   const channels = alerts.channels;
   const toast = useToast();
@@ -178,7 +178,11 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
                 saving={state.dirty || state.save === "saving"}
                 formatLabel={alertTypeLabel}
                 urlPlaceholder={alertUrlPlaceholder}
-                onTested={reloadLogs}
+                onTested={() => {
+                  reloadLogs();
+                  // The sidebar counts the channels in trouble.
+                  refreshOverview();
+                }}
               />
             ),
           },

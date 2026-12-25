@@ -974,8 +974,8 @@ export function Alerts() {
           send, such as a chat ID. Alerts carries a count of them in the
           sidebar. One whose alert failed stays there until a delivery gets
           through: once it&apos;s fixed, <strong>Send test</strong> clears
-          it, and a test that gets through sends what was waiting for the
-          channel within a minute.
+          it, and what the channel missed in the last day goes out within a
+          minute.
         </P>
       </Part>
       <Part title="Quiet hours">
@@ -1014,17 +1014,19 @@ export function Alerts() {
           An alert a channel can&apos;t take, say while the internet
           connection is down along with the app it&apos;s about, isn&apos;t
           lost: it is tried again at the status-check interval (Admin →
-          Monitors, 5 minutes by default) for up to an hour, then dropped with
-          a line in the log. A channel&apos;s alerts go out in the order they
-          happened, so a down alert is never overtaken by its recovery, and
-          when the app is back before its down alert got through, the
-          channel gets one note instead: &ldquo;Plex was down from 10:02 AM
-          to 10:07 AM&rdquo;. Inbound webhook events and security notices
-          are tried again the same way. A refusal that waiting won&apos;t
-          fix, such as a wrong address or a rejected token, isn&apos;t tried
-          again, and neither is an Apprise server&apos;s answer that some of
-          its services already have the message. What is waiting survives a
-          restart.
+          Monitors, 5 minutes by default) for up to an hour. One it still
+          couldn&apos;t take is kept for a day, and so is one it refused, as
+          with a wrong address or a rejected token: the last 20 go out once a
+          test, or any other alert, gets through, unless they&apos;re no
+          longer so, such as a warning that has cleared. One the channel keeps
+          turning down while it takes others is dropped. A channel&apos;s
+          alerts go out in the order they happened, so a down alert is never
+          overtaken by its recovery, and when the app is back before its down
+          alert got through, the channel gets one note instead: &ldquo;Plex
+          was down from 10:02 AM to 10:07 AM&rdquo;. Inbound webhook events and security notices
+          are tried again the same way. An Apprise server&apos;s answer that
+          some of its services already have the message ends it. What is
+          waiting survives a restart.
         </P>
       </Part>
       <Part title="Members' notifications">

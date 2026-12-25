@@ -1,9 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { OPEN_AGAIN } from "@/lib/admin-search";
 import { SAVE_DELAY_MS, useItemEditor } from "./useItemEditor";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 vi.mock("../AdminContext", () => ({ useLeaveGuard: () => {} }));
@@ -230,5 +232,124 @@ describe("useItemEditor, a held draft saved with more typed meanwhile", () => {
       { name: "Plex", url: "http://new" },
       { name: "Plex 2", url: "http://new" },
     ]);
+  });
+});
+
+// #875: a result of the admin's search for something on the page it's used
+// from changed the address and opened nothing.
+describe("useItemEditor, a link followed on its own page", () => {
+  const frame = () => act(async () => void (await new Promise((r) => requestAnimationFrame(r))));
+  const setup = (at: string) => {
+    window.history.replaceState(null, "", at);
+    const added = vi.fn(async () => ({ id: "x" }));
+    const hook = renderHook(() =>
+      useItemEditor<Draft>({
+        basePath: "/admin/apps",
+        initialEdit: new URLSearchParams(at.split("?")[1]).get("edit") ?? undefined,
+        draftOf: (t) => ({ name: t.kind === "new" ? "" : t.id }),
+        stored: (d) => d,
+        validate: () => null,
+        save: async () => {},
+        add: added,
+      })
+    );
+    const follow = async (to: string) => {
+      window.history.pushState(null, "", to);
+      hook.rerender();
+      await frame();
+    };
+    return { hook, follow };
+  };
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("opens the item it names, over none and over another", async () => {
+    const { hook, follow } = setup("/admin/apps");
+    expect(hook.result.current.state.open).toBeNull();
+    await follow("/admin/apps?edit=plex");
+    expect(hook.result.current.state.open).toEqual({ kind: "item", id: "plex" });
+    expect(hook.result.current.draft).toEqual({ name: "plex" });
+    await follow("/admin/apps?edit=sonarr&field=secret");
+    expect(hook.result.current.state.open).toEqual({ kind: "item", id: "sonarr" });
+    // The address keeps the item alone: the field was for landing on.
+    expect(window.location.search).toBe("?edit=sonarr");
+  });
+
+  it("opens a new one for ?add=", async () => {
+    const { hook, follow } = setup("/admin/apps");
+    await follow("/admin/apps?add=1");
+    expect(hook.result.current.state.open).toEqual({ kind: "new" });
+  });
+
+  it("goes to the field, and the section, of the one already open", async () => {
+    const editor = document.createElement("div");
+    editor.dataset.inplaceEditor = "";
+    editor.innerHTML = `<div data-editor-pane><input id="url"><input id="key" data-field="secret"></div>`;
+    document.body.append(editor);
+    // jsdom lays nothing out, and scrolls nothing.
+    const scrolled = vi.fn();
+    editor.querySelector<HTMLElement>("#key")!.scrollIntoView = scrolled;
+    try {
+      const { hook, follow } = setup("/admin/apps?edit=plex");
+      await follow("/admin/apps?edit=plex&section=monitoring&field=secret");
+      expect(hook.result.current.section).toBe("monitoring");
+      expect(document.activeElement?.id).toBe("key");
+      expect(scrolled).toHaveBeenCalled();
+      expect(window.location.search).toBe("?edit=plex");
+    } finally {
+      editor.remove();
+    }
+  });
+
+  // The row's own entry and the link's named the same item: Close went back
+  // to the first, which opened it again.
+  it("closes at once after a link to the one a row had opened", async () => {
+    const { hook, follow } = setup("/admin/apps");
+    const back = vi.spyOn(window.history, "back");
+    act(() => hook.result.current.requestOpen({ kind: "item", id: "plex" }));
+    expect(window.location.search).toBe("?edit=plex");
+    await follow("/admin/apps?edit=plex&field=secret");
+    act(() => hook.result.current.requestClose());
+    expect(hook.result.current.state.open).toBeNull();
+    expect(back).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("");
+    back.mockRestore();
+  });
+
+  // The try-out's: chosen in the search while it's open, its address is the
+  // page's own, so the page went to its top and stayed there.
+  it("comes back into view when it's chosen again", async () => {
+    const { hook } = setup("/admin/apps");
+    act(() => hook.result.current.requestOpen({ kind: "item", id: "plex" }));
+    const editor = document.createElement("div");
+    editor.setAttribute("data-inplace-editor", "");
+    editor.innerHTML = "<div data-editor-pane><input /></div>";
+    editor.getBoundingClientRect = () => ({ top: 3300, bottom: 3900 }) as DOMRect;
+    const shown = vi.fn();
+    editor.scrollIntoView = shown;
+    document.body.append(editor);
+    await act(async () => {
+      window.dispatchEvent(new Event(OPEN_AGAIN));
+      await new Promise((r) => requestAnimationFrame(r));
+    });
+    expect(shown).toHaveBeenCalledWith({ behavior: "auto", block: "start" });
+    expect(document.activeElement).toBe(editor.querySelector("input"));
+    editor.remove();
+  });
+
+  it("opens a new one over one a row had opened, for good", async () => {
+    const { hook, follow } = setup("/admin/apps");
+    const back = vi.spyOn(window.history, "back");
+    act(() => hook.result.current.requestOpen({ kind: "item", id: "plex" }));
+    await follow("/admin/apps?add=1");
+    expect(hook.result.current.state.open).toEqual({ kind: "new" });
+    expect(back).not.toHaveBeenCalled();
+    back.mockRestore();
+  });
+
+  it("leaves the open one alone when the address only caught up with it", async () => {
+    const { hook, follow } = setup("/admin/apps?edit=plex");
+    act(() => hook.result.current.update({ name: "Plex 2" }));
+    await follow("/admin/apps?edit=plex");
+    expect(hook.result.current.draft).toEqual({ name: "Plex 2" });
   });
 });

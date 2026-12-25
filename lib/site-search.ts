@@ -5,7 +5,7 @@
 // takes the place of the sidebar's "Jump to a setting". Pure, so the bar and
 // its tests share it.
 import { appBangMap, buildSearchUrl, engineLabel, parseBang, resolveBang, type SearchConfig } from "./search";
-import { JUMP_TARGETS, jumpMatches, jumpWhy, type JumpTarget } from "./admin-search";
+import { JUMP_TARGETS, jumpHref, jumpMatches, jumpWhy, type JumpTarget } from "./admin-search";
 import type { PaletteAction } from "./palette";
 import { BASE_THEMES } from "./theme";
 
@@ -147,7 +147,7 @@ export function siteSearch(query: string, index: SearchIndex, actions: readonly 
             label: t.label,
             meta: t.kind === "page" ? (t.href === "/account" ? "Your page" : "Admin page") : t.where,
             ...(why ? { why } : {}),
-            href: t.href,
+            href: jumpHref(t, query),
             ...(t.card ? { card: t.card } : {}),
             // An integration by its service's logo, not the admin's shield
             // (#875).

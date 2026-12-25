@@ -264,10 +264,11 @@ export function deliveryTrouble(recent: readonly DeliveryEntry[]): { level: "bad
 function troubleDetail(e: DeliveryEntry, now: number): string {
   // A test that failed a moment ago didn't fail "1 min ago".
   const ago = now - e.at < 60_000 ? "just now" : `${downFor(now - e.at)} ago`;
-  const fix = "Fix the channel, then send it a test.";
+  // One that's kept (#875; a test isn't) goes out after the test.
+  const fix = `Fix the channel, then send it a test${e.kept ? ": what it missed goes out once that gets through" : ""}.`;
+  if (e.detail.startsWith(GAVE_UP)) return `The last one was given up on ${ago}, after an hour of tries: ${sentence(e.detail.slice(GAVE_UP.length))} ${fix}`;
   if (e.outcome === "failed") return `The last one failed ${ago}: ${sentence(e.detail)} ${fix}`;
-  if (e.outcome === "dropped" && e.detail === TOO_MANY) return `Alerts were dropped ${ago}: too many were waiting to be tried again. ${fix}`;
-  if (e.outcome === "dropped") return `The last one was given up on ${ago}, after an hour of tries: ${sentence(e.detail.slice(GAVE_UP.length))} ${fix}`;
+  if (e.outcome === "dropped") return `Alerts were dropped ${ago}: too many were waiting to be tried again. ${fix}`;
   if (e.outcome === "retrying") return `The last try failed ${ago}: ${sentence(e.detail.split(";")[0])} It's tried again for up to an hour.`;
   return `An alert has waited ${downFor(Math.max(0, now - e.at))}: ${sentence(e.detail)}`;
 }

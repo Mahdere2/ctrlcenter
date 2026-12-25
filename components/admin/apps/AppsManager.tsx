@@ -8,7 +8,7 @@ import Icon from "@/components/Icon";
 import { StateDot } from "@/components/StatusTimeline";
 import { buttonClasses } from "@/lib/buttons";
 import { allTags, groupName } from "@/lib/groups";
-import { DragGrip, OffBoardsChip, PrivateChip, ToggleRow, UnmonitoredChip, controlClasses } from "../ui";
+import { DragGrip, OffBoardsChip, RowChip, ToggleRow, UnmonitoredChip, controlClasses } from "../ui";
 import { useReorder, dropIndicatorClass, reorder } from "../useReorder";
 import { useToast } from "../Toast";
 import { fetchWithReauth } from "../reauth";
@@ -23,7 +23,7 @@ import { useItemEditor } from "../editor/useItemEditor";
 import { useLiveAppStatuses } from "./useAppStatuses";
 import { BulkBar, useBulkSelect } from "../bulk";
 import { VisibilityFields } from "../editor/fields";
-import { visibilityOf, visibilitySummary } from "../editor/visibility";
+import { finds, visibilityOf, visibilitySummary } from "../editor/visibility";
 import type { Target } from "../editor/editorMachine";
 import { AppDetails, AppMonitoring, AppWake } from "./AppPanes";
 import { BLANK_APP, appPayload, appSummaries, draftOfApp, draftOfFound, isBare, stateWord, validateApp, whereabouts, type AppDraft } from "./appDraft";
@@ -55,6 +55,7 @@ export default function AppsManager({
   initialEdit,
   initialSection,
   initialAdd,
+  initialFilter = "",
 }: {
   // The shared app list (#317) and group list (#299).
   items: ItemsState;
@@ -76,6 +77,8 @@ export default function AppsManager({
   initialSection?: string;
   // ?add= (#735): the editor of a new one opens.
   initialAdd?: string;
+  // ?filter= (#1101): what the filter starts at.
+  initialFilter?: string;
 }) {
   const { apps, setApps } = items;
   const { groups, setGroups, refresh: refreshGroups } = groupsState;
@@ -266,25 +269,25 @@ export default function AppsManager({
   });
   const { selecting } = bulk;
 
-  // The filter: text, and one group. The open app stays in the list whatever
+  // The filter: text, who sees one included, and one group. The open app stays in the list whatever
   // the filter says (rule 5).
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialFilter);
   const [groupFilter, setGroupFilter] = useState<string | null>(null);
   const filtering = query.trim() !== "" || groupFilter !== null;
+  const found = useMemo(() => finds(apps, query, (a) => [a.name, a.subtitle, a.url, ...a.tags]), [apps, query]);
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return apps.filter((a) => {
       if (a.id === openId || a.id === pinned) return true;
       if (groupFilter !== null && (groupFilter === NO_GROUP ? a.group : a.group !== groupFilter)) return false;
-      if (!q) return true;
-      return [a.name, a.subtitle, a.url, ...a.tags].some((v) => v.toLowerCase().includes(q));
+      return found(a);
     });
-  }, [apps, query, groupFilter, openId, pinned]);
+  }, [apps, found, groupFilter, openId, pinned]);
+  // How many of each group the words typed find: "All 17" stood over two.
   const groupCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const a of apps) counts.set(a.group || NO_GROUP, (counts.get(a.group || NO_GROUP) ?? 0) + 1);
+    for (const a of apps) counts.set(a.group || NO_GROUP, (counts.get(a.group || NO_GROUP) ?? 0) + (found(a) ? 1 : 0));
     return counts;
-  }, [apps]);
+  }, [apps, found]);
   const usedGroups = groups.filter((g) => groupCounts.has(g.id));
   // One Tab stop for the groups' row, on the one shown, and the arrows
   // within it (#1087), as ChipGroup's: each group was a stop of its own.
@@ -404,8 +407,11 @@ export default function AppsManager({
         skipTo="your-apps"
       />
       {/* Keeps the heading outline h1 → h2 → h3 for screen readers (#274),
-          and where the found services' Skip to your apps lands (#794). */}
-      <h2 id="your-apps" tabIndex={-1} className="sr-only">
+          and where the found services' Skip to your apps lands (#794), and
+          the security checklist's signed-out visitors (#1101). It's hidden
+          in its place, a pixel high: `sr-only` puts it at the top of the
+          page, where neither scrolled to the list. */}
+      <h2 id="your-apps" tabIndex={-1} className="-mb-[17px] h-px scroll-mt-20 overflow-hidden outline-none">
         Your applications
       </h2>
       <div data-steps-aside className="flex flex-wrap items-center gap-2">
@@ -452,7 +458,7 @@ export default function AppsManager({
             <div role="group" aria-label="Show one group" {...groupRove.props} className="flex flex-wrap gap-1">
               {groupRove.hint}
               {[
-                { id: null as string | null, label: "All", count: apps.length },
+                { id: null as string | null, label: "All", count: apps.filter(found).length },
                 ...usedGroups.map((g) => ({ id: g.id as string | null, label: g.name, count: groupCounts.get(g.id) ?? 0 })),
                 ...(groupCounts.has(NO_GROUP) ? [{ id: NO_GROUP as string | null, label: "No group", count: groupCounts.get(NO_GROUP) ?? 0 }] : []),
               ].map((f) => (
@@ -581,7 +587,8 @@ export default function AppsManager({
                     </button>
                     {app.private && (
                       <span className="@[46rem]:hidden">
-                        <PrivateChip />
+                        {/* Who, as the column says it where there's one. */}
+                        <RowChip>{visibilitySummary(visibilityOf(app))}</RowChip>
                       </span>
                     )}
                     {/* Where the status column says "Not checked", the chip

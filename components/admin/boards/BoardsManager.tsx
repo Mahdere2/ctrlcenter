@@ -441,7 +441,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
               }}
               onClick={() => switchBoard(b.id)}
               // 44px tall on a phone, where they were 32 (#1074).
-              className={`min-h-11 rounded-lg px-3 py-1.5 text-sm transition-colors md:min-h-0 ${
+              className={`min-h-11 max-w-full rounded-lg px-3 py-1.5 text-left text-sm [overflow-wrap:anywhere] transition-colors md:min-h-0 ${
                 b.id === board.id ? "bg-fg/10 font-semibold text-fg" : "text-ink-70 hover:bg-fg/5 hover:text-fg"
               }`}
             >
@@ -454,6 +454,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
             New board
           </button>
         )}
+        {boards.length >= MAX_BOARDS && <span className="text-xs text-ink-60">A site can have {MAX_BOARDS} boards.</span>}
         <span className="flex-1" />
         <button type="button" aria-expanded={settingsOpen} aria-controls="board-settings" onClick={() => setSettingsOpen((o) => !o)} className={buttonClasses("ghost", "sm")}>
           Board settings

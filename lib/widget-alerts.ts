@@ -11,7 +11,7 @@
 // fetch leaves the state as it was. Started once from instrumentation-node.ts.
 import { readConfigInternal } from "./config";
 import { activeChannels, alertingWidgets, widgetAlertName, type AlertSubject } from "./alert-channels";
-import { dispatchAlerts, type AlertEvent, type AlertEventType } from "./alerts";
+import { dispatchAlerts, forgetKept, type AlertEvent, type AlertEventType } from "./alerts";
 import type { ReportFact } from "./webhooks";
 import { loadAlertState, readBook, writeBook } from "./alert-state";
 import { apiTone, formatApiValue, getApiHeadline, type ApiHeadline, type ApiTone } from "./api-widget";
@@ -160,6 +160,7 @@ export async function checkWidgetAlerts(): Promise<void> {
   // A widget no longer watched takes its state along, quietly.
   const prev = readBook("thresholds", isThresholdState);
   for (const id of prev.keys()) if (!ids.has(id)) prev.delete(id);
+  forgetKept((o) => o.subject.kind === "widget" && !ids.has(o.subject.id));
   for (const id of counted.keys()) if (!ids.has(id)) counted.delete(id);
   const read = await Promise.all(watched.map(async (w) => ({ w, headline: await getApiHeadline(w) })));
   const fresh = read.filter(

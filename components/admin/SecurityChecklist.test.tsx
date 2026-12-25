@@ -21,8 +21,8 @@ describe("SecurityChecklist", () => {
             row("totp", "Two-factor authentication"),
             row("credentials", "Stored credentials"),
             row("unknown", "Something new"),
-            // Where it leads is the row's own (#915).
-            { ...row("everyone", "Signed-out visitors"), href: "/admin/bookmarks" },
+            // What it found leads to each place (#1101).
+            { ...row("everyone", "Signed-out visitors"), places: [{ title: "6 bookmarks", href: "/admin/bookmarks?filter=everyone", detail: "How." }, { title: "2 boards", links: [{ title: "Home", href: "/admin/boards?board=home" }, { title: "The den", href: "/admin/boards?board=den" }], detail: "How." }] },
           ],
         })
       )
@@ -39,7 +39,10 @@ describe("SecurityChecklist", () => {
     expect(secret.getAttribute("target")).toBe("_blank");
     expect(screen.getByRole("link", { name: "Two-factor authentication" }).getAttribute("href")).toBe("/account?section=sign-in");
     expect(screen.getByRole("link", { name: "Stored credentials" }).getAttribute("href")).toBe("/admin/security#settings-card-stored-credentials");
-    expect(screen.getByRole("link", { name: "Signed-out visitors" }).getAttribute("href")).toBe("/admin/bookmarks");
+    expect(screen.getByRole("link", { name: "Signed-out visitors" }).getAttribute("href")).toBe("/help/apps#apps-bookmarks-and-icons");
+    expect(screen.getByRole("link", { name: "6 bookmarks" }).getAttribute("href")).toBe("/admin/bookmarks?filter=everyone");
+    expect(screen.getByRole("link", { name: "The den" }).getAttribute("href")).toBe("/admin/boards?board=den");
+    expect(screen.queryByRole("link", { name: "2 boards" })).toBeNull();
     // A row it doesn't know stays plain text.
     expect(screen.queryByRole("link", { name: "Something new" })).toBeNull();
     screen.getByText("Something new");

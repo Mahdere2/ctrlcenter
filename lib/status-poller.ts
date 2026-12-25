@@ -14,7 +14,7 @@ import { mapLimit } from "./concurrency";
 import { publishChecks } from "./status-latest";
 import { checkMinutes, monitoredApps, type AppItem } from "./schema";
 import { lastPushAt, pingedSinceStart, pushFailed } from "./push";
-import { processAlerts, retryDeliveries } from "./alerts";
+import { forgetUnchecked, processAlerts, retryDeliveries } from "./alerts";
 import { notifyMembers } from "./member-alerts";
 import { announceToMembers } from "./member-announcements";
 import { memberEmailChannels } from "./member-email";
@@ -114,6 +114,8 @@ async function round(): Promise<void> {
     // Only monitored apps are checked (#296); every configured app keeps its
     // history (see pruneHistory below), so switching one back on resumes it.
     const apps = monitoredApps(allApps);
+    // What a channel missed about an app goes with its check (#875).
+    await forgetUnchecked(new Set(settings.statusChecks ? apps.map((a) => a.id) : []));
     if (!settings.statusChecks || apps.length === 0) return;
     const globalMinutes = settings.statusInterval ?? 5;
     const now = Date.now();

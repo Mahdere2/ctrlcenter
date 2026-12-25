@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import { statusAnnouncementSchema } from "@/lib/schema";
 
 // The status page on a phone (#645): a row an app, by group.
 vi.mock("./PrefsProvider", () => ({ useLocalePrefs: () => ({ timezone: "UTC" }), useViewerZone: () => ({ timezone: "UTC", zoneTag: "", timeFormat: "12h" }), useLookPrefs: () => ({ surfaceIsLight: false }) }));
@@ -118,6 +119,21 @@ describe("an app that's up with something to fix", () => {
       expect(row.textContent).toBe("PlexUp, Certificate expires in 5 days—");
       unmount();
     }
+  });
+});
+
+// #1101: signed out of a site whose apps are all for members, it said
+// "Checking services…" for good.
+describe("the status page with no app to show", () => {
+  it("says so, or the incident in force", () => {
+    const { unmount } = render(<StatusPage apps={[]} defaultRange="d1" announcements={[]} />);
+    screen.getByText("No apps to show here");
+    expect(screen.queryByText("Checking services…")).toBeNull();
+    unmount();
+    const incident = statusAnnouncementSchema.parse({ id: "wifi", kind: "incident", title: "The Wi-Fi is down", body: "" });
+    render(<StatusPage apps={[]} defaultRange="d1" announcements={[incident]} />);
+    expect(screen.getAllByText("The Wi-Fi is down").length).toBeGreaterThan(1);
+    screen.getByText("No apps to show here");
   });
 });
 

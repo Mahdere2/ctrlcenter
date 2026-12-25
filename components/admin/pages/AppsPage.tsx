@@ -4,7 +4,7 @@ import { useAdmin } from "../AdminContext";
 import AdminPageFrame from "../AdminPageFrame";
 import AppsManager from "../apps/AppsManager";
 
-export default function AppsPage({ edit, section, add }: { edit?: string; section?: string; add?: string }) {
+export default function AppsPage({ edit, section, add, filter }: { edit?: string; section?: string; add?: string; filter?: string }) {
   const { items, groupsState, draft } = useAdmin();
   return (
     <AdminPageFrame page="apps">
@@ -20,6 +20,7 @@ export default function AppsPage({ edit, section, add }: { edit?: string; sectio
         initialEdit={edit}
         initialSection={section}
         initialAdd={add}
+        initialFilter={filter}
       />
     </AdminPageFrame>
   );

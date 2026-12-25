@@ -111,6 +111,7 @@ function SecretField({
   return (
     <TextField
       ref={ref}
+      data-field="secret"
       label={label}
       // An environment reference is a name, not a secret: it reads as typed.
       type={isEnvReference(value) ? "text" : "password"}
@@ -847,6 +848,7 @@ export default function IntegrationsManager({
     const keyUserField = meta.keyUserHint ? (
       <TextField
         ref={userInput}
+        data-field="username"
         label={meta.keyUserLabel ?? "Key's user"}
         autoComplete="off"
         autoCapitalize="off"
@@ -953,6 +955,7 @@ export default function IntegrationsManager({
               />
               <TextField
                 ref={urlInput}
+                data-field="address"
                 label={meta.urlLabel}
                 placeholder={meta.placeholder}
                 inputMode="url"
@@ -969,6 +972,7 @@ export default function IntegrationsManager({
               <div className="grid gap-4 @[520px]:grid-cols-2">
                 <TextField
                   ref={userInput}
+                  data-field="username"
                   label={meta.usernameLabel ?? "Username"}
                   type={meta.usernameLabel === "Email" ? "email" : "text"}
                   autoComplete="off"

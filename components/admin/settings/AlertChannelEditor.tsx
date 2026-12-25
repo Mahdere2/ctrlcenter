@@ -280,6 +280,7 @@ function ChannelFields({
 }) {
   const url = (label: string, placeholder: string, hint?: string) => (
     <TextField
+      data-field="address"
       label={label}
       placeholder={placeholder}
       value={ch.url}
@@ -289,6 +290,7 @@ function ChannelFields({
   );
   const secret = (key: "token" | "userKey" | "chatId", label: string, hint?: string) => (
     <TextField
+      data-field="secret"
       label={label}
       type="password"
       autoComplete="new-password"
@@ -330,6 +332,7 @@ function ChannelFields({
         <>
           {secret("token", "Bot token", "From @BotFather when you create the bot.")}
           <TextField
+            data-field="chat"
             label="Chat ID"
             placeholder="123456789"
             value={ch.chatId}
@@ -378,6 +381,7 @@ function ChannelFields({
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
               <TextField
+                data-field="address"
                 label="SMTP host"
                 placeholder="mail.smtp2go.com"
                 value={ch.smtp.host}
@@ -399,12 +403,14 @@ function ChannelFields({
             onChange={(secure) => smtp({ secure })}
           />
           <TextField
+            data-field="username"
             label="Username"
             autoComplete="off"
             value={ch.smtp.user}
             onChange={(e) => smtp({ user: e.target.value })}
           />
           <TextField
+            data-field="secret"
             label="Password"
             type="password"
             autoComplete="new-password"
@@ -419,6 +425,7 @@ function ChannelFields({
             onChange={(e) => smtp({ from: e.target.value })}
           />
           <TextField
+            data-field="to"
             label="To address"
             placeholder="you@example.com"
             value={ch.smtp.to}

@@ -338,6 +338,19 @@ describe("Apps: editing in place (#585)", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Select" }).disabled).toBe(true);
   });
 
+  // #1101: "everyone" finds what signed-out visitors see, as the security
+  // checklist's link does.
+  it("filters by who sees an app, as its row says it", async () => {
+    const user = userEvent.setup();
+    mount([{ ...plex, private: false }, { ...nas, private: true, audience: { members: true } }, { ...wiki, private: true }]);
+    const filter = screen.getByRole("searchbox", { name: "Filter apps" });
+    for (const [q, names] of [["everyone", ["Plex"]], ["Members", ["NAS"]], ["admins", ["Wiki"]]] as const) {
+      await user.clear(filter);
+      await user.type(filter, q);
+      expect(rowNames(), q).toEqual(names);
+    }
+  });
+
   it("opens on the section the address names, as the Checks page's links do (#589)", () => {
     window.history.replaceState(null, "", "/admin/apps?edit=nas&section=monitoring");
     mount([plex, nas, wiki], "nas", "monitoring");
