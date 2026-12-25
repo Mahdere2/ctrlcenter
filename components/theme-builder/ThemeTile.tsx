@@ -6,7 +6,9 @@ import { displayFontVar, fontVar, HEADING_FACE } from "@/lib/fonts";
 import { typeScope } from "@/lib/theme-paint";
 import type { Mode } from "../prefs/themeApply";
 import { deepenForLight } from "../scenes/color";
+import { isSheet } from "./sceneFamilies";
 import { scenePreview } from "./scenePreview";
+import { isHidden } from "./tuneNotes";
 import type { WornType } from "./wornType";
 
 // A theme's swatch (#328): a miniature card in the theme's design over its
@@ -24,6 +26,7 @@ export function ThemeTile({
   colors,
   mode,
   type,
+  glow,
   tall = false,
 }: {
   design: DesignId;
@@ -31,6 +34,9 @@ export function ThemeTile({
   colors: ColorSet;
   mode: Mode;
   type?: WornType;
+  // The theme's Scene glow, where it has a tune: past 100%, a scene that its
+  // design leaves out shows (isHidden).
+  glow?: number;
   // The admin's gallery tiles (#587), a little taller than the builder's.
   tall?: boolean;
 }) {
@@ -45,9 +51,7 @@ export function ThemeTile({
     "--accent-to": colors.accentTo,
     "--scene-from": from,
     "--scene-to": to,
-    // Those designs keep their scene quiet on a page, so here too: at a
-    // swatch's strength, Topography's rings ran through Atelier's letters.
-    background: BARE.has(design) ? `linear-gradient(${QUIET}, ${QUIET}), ${scenePreview(scene, from, to)}` : scenePreview(scene, from, to),
+    background: isHidden(design, scene, glow) ? "var(--background)" : behind(design, scene, from, to),
   } as CSSProperties;
   return (
     <span
@@ -74,7 +78,19 @@ const accentOf = (colors: ColorSet) => ({ backgroundImage: `linear-gradient(to r
 // The designs with next to no fill, whose letters stand on the scene itself
 // (#1268). They have the halo text on the page has.
 const BARE = new Set<DesignId>(["outline", "sketch", "corners"]);
-const QUIET = "color-mix(in srgb, var(--background) 55%, transparent)";
+
+// A tile's scene, with some of the page's color over it. As strong as it is
+// among the scenes to pick from, where it's told apart by it, it was bars and
+// dots around the card that the page only hints at (#1335): Lagoon's rays,
+// Outrun's grid. The sharpest have the most, and the still sheets, drawn
+// faint already, none. Those designs keep any scene quiet on a page, so here
+// too: Topography's rings ran through Atelier's letters.
+const LOUD: Partial<Record<SceneId, number>> = { rays: 65, dots: 55, grid: 45 };
+function behind(design: DesignId, scene: SceneId, from: string, to: string): string {
+  const over = Math.max(BARE.has(design) ? 55 : 0, isSheet(scene) || scene === "none" ? 0 : (LOUD[scene] ?? 30));
+  const page = `color-mix(in srgb, var(--background) ${over}%, transparent)`;
+  return over ? `linear-gradient(${page}, ${page}), ${scenePreview(scene, from, to)}` : scenePreview(scene, from, to);
+}
 
 // Its props are one by one, and compared: a gallery draws every tile again at
 // each change, each with a type of its own making.

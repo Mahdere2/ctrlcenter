@@ -42,6 +42,11 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
   const fx = sceneFxFor(editMode) ?? DEFAULT_SCENE_FX;
   const scene = sceneFor(editMode);
   const current = SCENES.find((s) => s.id === scene) ?? SCENES[0];
+  // Each look has a scene of its own, where a palette is for both, and
+  // nothing here said so (#1287).
+  const other = editMode === "dark" ? "light" : "dark";
+  const otherScene = sceneFor(other);
+  const otherHas = otherScene === "none" ? "none" : `${SCENES.find((s) => s.id === otherScene)?.name}${otherScene === scene ? " too" : ""}`;
   // The scene as designed is an explicit "none", so it holds even when the
   // site default calms or dims the scene (#395).
   const update = (patch: Partial<typeof fx>) => {
@@ -55,11 +60,6 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
       aria-hidden
     />
   );
-  // Each look has a scene of its own, where a palette is for both, and
-  // nothing here said so (#1287).
-  const other = editMode === "dark" ? "light" : "dark";
-  const otherScene = sceneFor(other);
-  const otherHas = otherScene === "none" ? "none" : `${SCENES.find((s) => s.id === otherScene)?.name}${otherScene === scene ? " too" : ""}`;
   const intensityId = `tb-scene-intensity-${editMode}`;
   const box = useRef<HTMLDivElement>(null);
   return (

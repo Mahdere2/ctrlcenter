@@ -693,8 +693,8 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                   }`}
                 >
                   <div className="grid grid-cols-2 gap-1">
-                    <ThemeTile tall design={packDesign(pack, true)} scene={packScene(pack, true)} colors={pack.dark} mode="dark" type={typeOf(pack, "dark")} />
-                    <ThemeTile tall design={packDesign(pack, false)} scene={packScene(pack, false)} colors={pack.light} mode="light" type={typeOf(pack, "light")} />
+                    <ThemeTile tall design={packDesign(pack, true)} scene={packScene(pack, true)} colors={pack.dark} mode="dark" type={typeOf(pack, "dark")} glow={pack.tune?.glow} />
+                    <ThemeTile tall design={packDesign(pack, false)} scene={packScene(pack, false)} colors={pack.light} mode="light" type={typeOf(pack, "light")} glow={pack.tune?.glow} />
                   </div>
                   {/* Over the pictures: beside the name, it sent the name onto
                       a second line for the moment it's there. */}

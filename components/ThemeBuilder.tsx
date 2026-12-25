@@ -308,7 +308,7 @@ export default function ThemeBuilder({
                     <ForMode
                       hydrated={d.hydrated}
                       mode={editMode}
-                      render={(m) => <ThemeTile design={packDesign(p, m === "dark")} scene={packScene(p, m === "dark")} colors={p[m]} mode={m} type={typeOf(p, m)} />}
+                      render={(m) => <ThemeTile design={packDesign(p, m === "dark")} scene={packScene(p, m === "dark")} colors={p[m]} mode={m} type={typeOf(p, m)} glow={p.tune?.glow} />}
                     />
                   </OptionCard>
                 </li>
@@ -499,6 +499,7 @@ function YourThemes({
                       colors={t[editMode]}
                       mode={editMode}
                       type={savedType(t, editMode)}
+                      glow={(editMode === "dark" ? t.tune : t.tuneLight)?.glow}
                     />
                   </OptionCard>
                 </li>

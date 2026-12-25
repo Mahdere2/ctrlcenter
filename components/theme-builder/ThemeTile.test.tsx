@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 import type { CustomTheme } from "@/lib/prefs";
-import { THEME_PACKS, packDesign, packScene, type ThemePack } from "@/lib/theme";
+import { THEME_PACKS, packDesign, packScene, type DesignId, type SceneId, type ThemePack } from "@/lib/theme";
 import { ThemeTile } from "./ThemeTile";
 import { savedType, useWornType } from "./wornType";
 
@@ -47,15 +47,29 @@ describe("a theme's tile", () => {
 
   // Topography's rings ran through Atelier's letters: a design with next to
   // no fill has its scene quiet, as on a page.
+  const behind = (design: DesignId, scene: SceneId, glow?: number) => {
+    const { container, unmount } = render(<ThemeTile design={design} scene={scene} colors={THEME_PACKS[0].dark} mode="dark" glow={glow} />);
+    const style = container.firstElementChild!.getAttribute("style")!.match(/(?:^|; )background: ([^;]*)/)![1];
+    unmount();
+    return style;
+  };
   it("keeps the scene quiet under a design that has no fill", () => {
-    const behind = (design: "sketch" | "glass") => {
-      const { container, unmount } = render(<ThemeTile design={design} scene="grid" colors={THEME_PACKS[0].dark} mode="dark" />);
-      const style = container.firstElementChild!.getAttribute("style")!;
-      unmount();
-      return style;
-    };
-    expect(behind("sketch")).toContain("var(--background) 55%");
-    expect(behind("glass")).not.toContain("var(--background) 55%");
+    expect(behind("sketch", "grid")).toContain("var(--background) 55%");
+    expect(behind("glass", "grid")).not.toContain("var(--background) 55%");
+  });
+
+  // #1335: Lagoon's rays were solid bars around its card, where the page has
+  // a hint of them, and Halftone had dots that its design leaves out.
+  it("has a scene about as strong as the page does, and none that the design hides", () => {
+    const over = (scene: SceneId) => Number(/^linear-gradient\(color-mix\(in srgb, var\(--background\) (\d+)%/.exec(behind("glass", scene))?.[1] ?? 0);
+    expect(over("aurora")).toBeGreaterThan(0);
+    expect(over("rays")).toBeGreaterThan(over("aurora"));
+    // Drawn faint already.
+    expect([over("vellum"), over("noise")]).toEqual([0, 0]);
+    expect(behind("paper", "dots")).toBe("var(--background)");
+    // Shown again by its tune, as on a page.
+    expect(behind("paper", "dots", 150)).toContain("radial-gradient");
+    expect(behind("paper", "snow")).toContain("radial-gradient");
   });
 
   it("sets them as the theme sets its type", () => {
