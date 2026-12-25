@@ -18,7 +18,10 @@ import {
   themeIcons,
   saveWallpaper,
   newThemeId,
+  sanitizeCustomTheme,
   themeName,
+  THEME_NAME_MAX,
+  UNTITLED,
   type HeadingChoice,
   type WallpaperChoice,
   type TuneChoice,
@@ -32,6 +35,7 @@ import {
   GONE_REF,
   savedRef,
 } from "@/lib/prefs";
+import { uniquePackName } from "@/lib/theme";
 import type {
   ColorSet,
   Density,
@@ -83,6 +87,21 @@ function themeKey(t: CustomTheme): string {
   ]);
 }
 
+// The same of its look alone, whatever it's called.
+const lookKey = (t: CustomTheme) => themeKey({ ...t, name: "" });
+
+// Whether two have one look, each as it's read from the browser: one that was
+// just made can hold a part that the reading leaves out.
+function sameLook(a: CustomTheme, b: CustomTheme): boolean {
+  const [x, y] = [a, b].map((t) => sanitizeCustomTheme(JSON.parse(JSON.stringify(t))));
+  return x !== null && y !== null && lookKey(x) === lookKey(y);
+}
+
+// A name for a theme put beside others: its own, or with a number after it
+// where one of them has that.
+const nameBeside = (name: string, list: readonly CustomTheme[]) => uniquePackName(name, list.map((t) => t.name), THEME_NAME_MAX);
+const NUMBERED = new RegExp(`^${UNTITLED}( \\d+)?$`);
+
 // A mode's type settings, part by part in one order (see themeKey).
 function typographyKey(t: Typography | undefined) {
   return t ? [t.textSize ?? null, t.headingWeight ?? null, t.headingSpacing ?? null, t.headingCase ?? null, t.numberFont ?? null] : null;
@@ -105,19 +124,22 @@ function wasCutTo(name: string, whole: string): boolean {
 // name of the same theme (#1094), rather than having it beside it. `kept`:
 // each theme as the list has it. `beside`: the cut names that one with their
 // whole name was added beside, as the look was changed since (#1353).
+// One that came without a name is numbered where that's taken (#1371), and is
+// known by its look when it comes again.
 function takeIn(list: readonly CustomTheme[], themes: readonly CustomTheme[]) {
   const next = [...list];
   const at = new Map(next.map((t, i) => [themeKey(t), i]));
+  const untitled = new Map(next.flatMap((t, i) => (NUMBERED.test(t.name) ? [[lookKey(t), i] as const] : [])));
   const cut = new Map<string, number[]>();
-  const lookKey = (t: CustomTheme) => themeKey({ ...t, name: "" });
   for (const [i, t] of list.entries()) if (t.name.endsWith("…") || t.name.length >= 39) cut.set(lookKey(t), [...(cut.get(lookKey(t)) ?? []), i]);
   const renamed: [from: string, to: string][] = [];
   const kept = themes.map((t) => {
     const key = themeKey(t);
-    let i = at.get(key);
+    const nameless = t.name === UNTITLED;
+    let i = at.get(key) ?? (nameless ? untitled.get(lookKey(t)) : undefined);
     if (i === undefined) {
       i = cut.get(lookKey(t))?.find((x) => next[x] === list[x] && wasCutTo(next[x].name, t.name));
-      if (i === undefined) i = next.push(t) - 1;
+      if (i === undefined) i = next.push(nameless ? { ...t, name: nameBeside(t.name, next) } : t) - 1;
       else {
         renamed.push([next[i].name, t.name]);
         next[i] = { ...next[i], name: t.name };
@@ -377,12 +399,19 @@ export function useSavedThemes({
       // new save would. With a `mode`, that look's parts alone: what the other
       // has on is another theme's, which this one didn't ask for (#1353).
       const list = loadThemes();
-      const existing = overwriteId ? [...list, ...customThemes].find((t) => t.id === overwriteId) : undefined;
-      const look = captureTheme(name, overwriteId ?? newThemeId());
-      const entry = existing && mode ? { ...withLookOf(existing, look, mode), name: look.name } : look;
+      const [kept, known] = [list, customThemes].map((from) => (overwriteId ? from.find((t) => t.id === overwriteId) : undefined));
+      const existing = kept ?? known;
+      // Renamed in another tab since, it keeps that name.
+      const look = captureTheme(kept && name === known?.name ? kept.name : name, overwriteId ?? newThemeId());
+      let entry = existing && mode ? { ...withLookOf(existing, look, mode), name: look.name } : look;
+      // Changed there too, and saved, it's no longer the theme this look was
+      // made from: both are kept (#1371), where this one took the other's
+      // place without a word. Not where only the half that isn't being saved
+      // was changed, nor where both came to the same.
+      if (kept && known && !sameLook(kept, mode ? withLookOf(kept, known, mode) : known) && !sameLook(kept, entry)) entry = { ...entry, id: newThemeId(), name: nameBeside(entry.name, list) };
       const next = putInto(list, entry);
       if (!commitThemes(next)) return null;
-      if (existing) followName(existing.name, next, entry.name);
+      if (existing && existing.id === entry.id) followName(existing.name, next, entry.name);
       // The look on screen is the theme now, on both modes, with nothing
       // under it (#937): this one, whatever else has the same look (#1197).
       // Every part of it, as when its tile is pressed (#1270): one left to
@@ -407,9 +436,8 @@ export function useSavedThemes({
       const list = loadThemes();
       const gone = [...list, ...customThemes].find((t) => t.id === id);
       const next = list.filter((t) => t.id !== id);
-      saveThemes(next);
-      setCustomThemes(next);
-      if (!gone) return;
+      if (!commitThemes(next)) return false;
+      if (!gone) return true;
       const names = update({}).lookNames;
       followName(gone.name, next, null);
       const ref = savedRef(id);
@@ -424,8 +452,9 @@ export function useSavedThemes({
       };
       const [dark, light] = [after("dark"), after("light")];
       if (dark !== s.putOn.dark || light !== s.putOn.light) storeLook(update({ putOn: { dark, light } }));
+      return true;
     },
-    [customThemes, followName, update]
+    [customThemes, commitThemes, followName, update]
   );
 
   // Rename one saved theme in place, leaving the rest of its look untouched.

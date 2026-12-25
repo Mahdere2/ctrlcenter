@@ -1153,16 +1153,16 @@ export function cutName(name: string, max: number, mark = "…"): string {
   return `${kept.replace(/[\s,;:\u2013\u2014-]+$/, "") || kept}${mark}`;
 }
 
-export function uniquePackName(base: string, taken: Iterable<string>): string {
+export function uniquePackName(base: string, taken: Iterable<string>, max = 40): string {
   const names = new Set([...taken].map((n) => n.trim().toLowerCase()));
   const root = base.trim() || "Theme";
   // Cut between words, never mid-word ("…big windo 2", #1094), and with
   // room made for the number.
-  const first = cutName(root, 40, "");
+  const first = cutName(root, max, "");
   if (!names.has(first.toLowerCase())) return first;
   for (let i = 2; ; i++) {
     const suffix = ` ${i}`;
-    const candidate = cutName(root, 40 - suffix.length, "") + suffix;
+    const candidate = cutName(root, max - suffix.length, "") + suffix;
     if (!names.has(candidate.toLowerCase())) return candidate;
   }
 }

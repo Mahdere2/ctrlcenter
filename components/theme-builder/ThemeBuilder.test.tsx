@@ -760,11 +760,33 @@ describe("ThemeBuilder: what's said, and where focus goes (#1197)", () => {
       // Of those taken in, not of the ones left out.
       [JSON.stringify([{ ...SAVED, name: "" }]), "Imported 1 theme. One came without a name, so it's called “Untitled theme”."],
       [JSON.stringify([{ ...SAVED, name: "" }, { ...SAVED, name: "Bay", design: "origami", fontLight: "nosuchfont" }, { ...SAVED, name: "Lagoon by night ".repeat(9) }, { ...SAVED, name: "Quay" }]), "Imported 1 theme. Left out 3 already in your themes."],
-      [JSON.stringify([{ ...SAVED, name: "Sound", density: "tiny" }, { ...SAVED, name: " ", font: "lora", icons: { shape: "star" } }]), "Imported 2 themes. One came without a name, so it's called “Untitled theme”. “Sound” and “Untitled theme” have parts this version doesn't have, so they look different here."],
+      [JSON.stringify([{ ...SAVED, name: "Sound", density: "tiny" }, { ...SAVED, name: " ", font: "lora", icons: { shape: "star" } }]), "Imported 2 themes. One came without a name, so it's called “Untitled theme 2”. “Sound” and “Untitled theme 2” have parts this version doesn't have, so they look different here."],
     ]) {
       await upload(user, file);
       await waitFor(() => expect(said()).toBe(words));
     }
+  });
+
+  // #1371: each was "Untitled theme", and only their pictures told them apart.
+  it("numbers the ones that come without a name, and knows them when they come again", async () => {
+    const user = userEvent.setup();
+    mount();
+    const nameless = [{ ...SAVED, name: "" }, { ...SAVED, name: " ", scene: "none" }, { ...SAVED, name: undefined, design: "clay" }];
+    const names = () => JSON.parse(localStorage.getItem(THEMES_KEY)!).map((t: CustomTheme) => t.name);
+    await upload(user, JSON.stringify(nameless));
+    await waitFor(() => expect(said()).toBe("Imported 3 themes. 3 came without a name, so they're called “Untitled theme”, “Untitled theme 2” and “Untitled theme 3”."));
+    expect(names()).toEqual(["Untitled theme", "Untitled theme 2", "Untitled theme 3"]);
+    await upload(user, JSON.stringify([...nameless].reverse()));
+    await waitFor(() => expect(said()).toBe("Nothing new to import. Left out 3 already in your themes."));
+    // By a code too: the one it is, or the next number.
+    for (const [scene, name] of [["none", "Untitled theme 2"], ["aurora", "Untitled theme 4"]]) {
+      await user.click(screen.getByRole("button", { name: "Paste a code" }));
+      await user.click(screen.getByRole("textbox", { name: "Theme code" }));
+      await user.paste(encodeThemeCode({ ...SAVED, name: "", scene } as CustomTheme));
+      await user.click(screen.getByRole("button", { name: "Apply" }));
+      expect(said()).toMatch(new RegExp(`^Applied “${name}”`));
+    }
+    expect(names()).toHaveLength(4);
   });
 
   // #1094: what 3.8.0 kept of a long name, and its whole name in the file it

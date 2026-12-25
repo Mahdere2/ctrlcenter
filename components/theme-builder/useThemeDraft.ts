@@ -765,7 +765,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     const had = themes.length - added - renamed;
     const isIn = (id: string) => taken.added.some((t) => t.id === id);
     const cutIn = cut.filter(isIn).length;
-    const unnamedIn = unnamed.filter(isIn).length;
+    const unnamedIn = taken.added.filter((t) => unnamed.includes(t.id)).map((t) => t.name);
     const lacking = taken.added.filter((t) => missing[t.id]);
     const fontless = taken.added.filter((t) => fonts[t.id]?.some(notHere));
     const gone = fontless.flatMap((t) => fonts[t.id].filter(notHere));
@@ -776,7 +776,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       !added && !renamed && "Nothing new to import.",
       left && `Left out ${left}.`,
       cutIn > 0 && `${cutIn === 1 ? "A name" : `${cutIn} names`} had more than ${THEME_NAME_MAX} characters, so the end is cut.`,
-      unnamedIn > 0 && `${unnamedIn === 1 ? "One came without a name, so it's" : `${unnamedIn} came without a name, so they're`} called “Untitled theme”.`,
+      unnamedIn.length > 0 && `${unnamedIn.length === 1 ? "One came without a name, so it's" : `${unnamedIn.length} came without a name, so they're`} called ${named(unnamedIn)}.`,
       lacking.length === 1 && `${named([lacking[0].name])} has ${listed(missing[lacking[0].id])} this version doesn't have, so it looks different here.`,
       lacking.length > 1 && `${named(lacking.map((t) => t.name))} have parts this version doesn't have, so they look different here.`,
       fontless.length > 0 && `${named(fontless.map((t) => t.name))} ${fontless.length === 1 ? "uses" : "use"} ${goneFonts(gone, fontless.length)}.`,

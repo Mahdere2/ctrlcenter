@@ -448,6 +448,75 @@ describe("a theme saved in another tab since this one was opened", () => {
     expect(stored(THEMES_KEY).map((t: CustomTheme) => t.name)).toEqual(what === "Delete" ? ["Harbor"] : ["Lagoon", "Harbor"]);
     yours().getByRole("button", { name: /^Harbor/ });
   });
+
+  // #1371: the last one saved took the other's place, and nothing said so.
+  const names = () => stored(THEMES_KEY).map((t: CustomTheme) => `${t.id === "t1" ? "t1" : "new"} ${t.name} ${t.dark.background}`);
+  const changeLagoon = async (user: User) => {
+    keep(LAGOON);
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    await user.click(button("Edit Lagoon"));
+    background("#101010");
+  };
+  it("is kept beside this one's where that very theme was changed there, and said", async () => {
+    const user = userEvent.setup();
+    await changeLagoon(user);
+    keep({ ...LAGOON, dark: { ...LAGOON.dark, background: "#202020" } });
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Lagoon #202020", "new Lagoon 2 #101010"]);
+    // Its editor goes on with the one saved here, which is the one that's on.
+    const editor = screen.getByRole("region", { name: "Editing Lagoon 2" });
+    within(editor).getByText("“Lagoon” was changed in another tab, so it's kept as it is there, and yours is saved beside it as “Lagoon 2”");
+    expect(yours().getByRole("button", { name: /^Lagoon 2/ }).getAttribute("aria-pressed")).toBe("true");
+    // Saved again, it's over itself.
+    background("#303030");
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Lagoon #202020", "new Lagoon 2 #303030"]);
+  });
+  it("is saved over where nothing would be lost: the same change, or another name", async () => {
+    const user = userEvent.setup();
+    await changeLagoon(user);
+    keep({ ...LAGOON, dark: { ...LAGOON.dark, background: "#101010" } });
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Lagoon #101010"]);
+    cleanup();
+    localStorage.clear();
+    await changeLagoon(user);
+    keep({ ...LAGOON, name: "Reef" });
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Reef #101010"]);
+  });
+  it("keeps the half changed there where only the other is saved here", async () => {
+    const user = userEvent.setup();
+    await changeLagoon(user);
+    await user.click(look("light"));
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+    await user.click(button("Close the editor"));
+    await user.click(button("Edit Lagoon"));
+    keep({ ...LAGOON, light: { ...LAGOON.light, background: "#efefef" } });
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Lagoon #101010"]);
+    expect(stored(THEMES_KEY)[0].light.background).toBe("#efefef");
+  });
+});
+
+describe("where the browser won't store any more", () => {
+  afterEach(() => void vi.restoreAllMocks());
+  it("keeps one of yours on the page that couldn't be deleted, and says so", async () => {
+    const user = userEvent.setup();
+    keep(LAGOON);
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    await user.click(button("Edit Lagoon"));
+    await user.click(button("Delete"));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    await user.click(ask().getByRole("button", { name: "Delete" }));
+    yours().getByRole("button", { name: /^Lagoon/ });
+    within(screen.getByRole("region", { name: "Editing Lagoon" })).getByText(/^Couldn't delete it: your browser is blocking storage/);
+    expect(screen.queryByText(/^Deleted/)).toBeNull();
+  });
 });
 
 // A copy of a site's theme is that theme but for what's changed in it, so it

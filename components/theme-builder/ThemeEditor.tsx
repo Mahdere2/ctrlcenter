@@ -89,11 +89,16 @@ export const lookName = (d: ThemeDraft, mode: ThemeDraft["editMode"]) => (d.chos
 const tooLong = (typed: string) =>
   themeNameCut(typed) ? `A name is kept up to ${THEME_NAME_MAX} characters, so the end of this one is cut.` : null;
 
-const SaveFailed = () => (
+const NotStored = ({ did }: { did: "save" | "delete" }) => (
   <p role="status" className="w-full text-xs text-status-down">
-    Couldn&apos;t save it: your browser is blocking storage (private mode, or full).
+    Couldn&apos;t {did} it: your browser is blocking storage (private mode, or full).
   </p>
 );
+
+// Saved beside the theme it was to be saved over, which another tab had
+// changed since (#1371): what that comes to, or undefined where it wasn't.
+const saidBeside = (over: CustomTheme, saved: CustomTheme): string | undefined =>
+  saved.id === over.id ? undefined : `“${over.name}” was changed in another tab, so it's kept as it is there, and yours is saved beside it as “${saved.name}”`;
 
 // Whether an element is in sight, where the browser can say.
 function useInSight(ref: { current: HTMLElement | null }): boolean {
@@ -116,7 +121,7 @@ export default function ThemeEditor({
   promote,
   tab,
   onTab,
-  justSaved = false,
+  justSaved,
   onClose,
   onSaved,
 }: {
@@ -129,11 +134,12 @@ export default function ThemeEditor({
   // theme goes on in that theme's (#1270).
   tab: EditTab;
   onTab: (tab: EditTab) => void;
-  // Opened on a look that was just saved as this theme.
-  justSaved?: boolean;
+  // Opened on a look that was just saved as this theme: what's said of that.
+  justSaved?: string;
   onClose: () => void;
-  // The look saved as one of yours: that theme.
-  onSaved: (theme: CustomTheme) => void;
+  // The look saved as one of yours: that theme, and what to say of it where
+  // it isn't the one that was asked for.
+  onSaved: (theme: CustomTheme, says?: string) => void;
 }) {
   // Neither: the look on screen, colors of your own that no theme holds
   // (#760), to be saved as a theme, or the site's look before you change it.
@@ -194,9 +200,10 @@ export default function ThemeEditor({
           : how;
   // What a rename or a save came to, where the look's own line doesn't say:
   // said until that has something new to say.
-  const [said, setSaid] = useState<{ text: string; over: string } | null>(justSaved ? { text: "Saved as one of your themes", over: standing } : null);
+  const [said, setSaid] = useState<{ text: string; over: string } | null>(justSaved ? { text: justSaved, over: standing } : null);
   if (said && said.over !== standing) setSaid(null);
-  const [saveFailed, setSaveFailed] = useState(false);
+  // What the browser wouldn't store.
+  const [notStored, setNotStored] = useState<"save" | "delete" | null>(null);
   // The looks that had changes when this was opened, or were given some by
   // another device since: not made here just now, so Undo asks before
   // they're gone (#1353). One that's been put back since starts over.
@@ -313,22 +320,24 @@ export default function ThemeEditor({
     )
       return;
     const saved = latest.current.saveNamedTheme(n, existing?.id);
-    setSaveFailed(!saved);
-    if (saved) onSaved(saved);
+    setNotStored(saved ? null : "save");
+    if (saved) onSaved(saved, existing && saidBeside(existing, saved));
   }
 
   function saveOver(e: MouseEvent) {
     if (!theme) return;
     // The half of it that another theme is on stays as it was saved.
-    const ok = d.saveNamedTheme(theme.name, theme.id, isIn(other) ? undefined : at);
-    setSaveFailed(!ok);
-    if (ok) leaveStrip(e);
+    const saved = d.saveNamedTheme(theme.name, theme.id, isIn(other) ? undefined : at);
+    setNotStored(saved ? null : "save");
+    const beside = saved && saidBeside(theme, saved);
+    if (beside) onSaved(saved, beside);
+    else if (saved) leaveStrip(e);
   }
 
   function endRename(typed: string) {
     if (!theme) return;
     const blank = !themeName(typed);
-    if (!blank) setSaveFailed(!d.renameNamedTheme(theme.id, typed));
+    if (!blank) setNotStored(d.renameNamedTheme(theme.id, typed) ? null : "save");
     const note = blank ? `A name can't be blank, so it's still “${theme.name}”.` : tooLong(typed);
     setSaid(note ? { text: note, over: standing } : null);
     setRenaming(false);
@@ -343,7 +352,9 @@ export default function ThemeEditor({
       danger: true,
     });
     if (!ok) return;
-    latest.current.deleteNamedTheme(theme.id);
+    const gone = latest.current.deleteNamedTheme(theme.id);
+    setNotStored(gone ? null : "delete");
+    if (!gone) return;
     d.say(`Deleted “${theme.name}”.`);
     onClose();
   }
@@ -492,7 +503,7 @@ export default function ThemeEditor({
               </button>
             )
           )}
-          {theme && saveFailed && <SaveFailed />}
+          {theme && notStored && <NotStored did={notStored} />}
         </div>
       )}
 
@@ -576,7 +587,7 @@ export default function ThemeEditor({
             </button>
           </>
         ) : null}
-        {saveFailed && !(theme && changed) && <SaveFailed />}
+        {notStored && !(theme && changed) && <NotStored did={notStored} />}
       </div>
     </section>
   );

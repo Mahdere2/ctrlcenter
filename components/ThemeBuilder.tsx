@@ -99,7 +99,7 @@ export default function ThemeBuilder({
   // The part of the theme that's open in its editor, and the theme a look
   // was just saved as: the editor goes on to it, where it was (#1270).
   const [tab, setTab] = useState<EditTab>("colors");
-  const [justSaved, setJustSaved] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState<{ id: string; says: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const editorId = useId();
   const packsLabel = useId();
@@ -170,15 +170,15 @@ export default function ThemeBuilder({
     open && openName ? { open, name: openName } : d.hydrated || on.kind !== "own" ? { open: on, name: nameOf(on) ?? lookName(d, editMode) } : null;
 
   // The look saved as one of yours: the editor follows it there.
-  const saved = (t: CustomTheme) => {
+  const saved = (t: CustomTheme, says = "Saved as one of your themes") => {
     setOpen({ kind: "saved", id: t.id });
-    setJustSaved(t.id);
+    setJustSaved({ id: t.id, says });
     toEditor();
   };
   const editorFor = (o: Open) => {
     if (packsOnly) return null;
     const editor = (of: { pack?: ThemePack; theme?: CustomTheme }) => (
-      <ThemeEditor id={editorId} d={d} {...of} promote={promote} tab={tab} onTab={setTab} justSaved={!!of.theme && of.theme.id === justSaved} onClose={leave} onSaved={saved} />
+      <ThemeEditor id={editorId} d={d} {...of} promote={promote} tab={tab} onTab={setTab} justSaved={of.theme && of.theme.id === justSaved?.id ? justSaved.says : undefined} onClose={leave} onSaved={saved} />
     );
     if (o.kind === "own") return editor({});
     if (o.kind === "pack") {

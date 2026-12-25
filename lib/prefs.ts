@@ -394,6 +394,9 @@ export const themeNameCut = (name: unknown): boolean => typeof name === "string"
 // marks that set the direction of what follows. Not the joiners an emoji and
 // some scripts are written with.
 const UNSEEN = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u200b\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+// What a theme that came with no name is called: a tile with none can't be told
+// from the rest.
+export const UNTITLED = "Untitled theme";
 // Letters and a symbol that are drawn as a blank: a name may have one, but not
 // be made of them.
 const FILLERS = /[\u115f\u1160\u2800\u3164\uffa0]/g;
@@ -737,9 +740,8 @@ export function sanitizeCustomTheme(input: unknown): CustomTheme | null {
   const iconsLight = t.iconsLight && typeof t.iconsLight === "object" && !iconsEqual(t.iconsLight as IconStyle, icons) ? (sanitizeIcons(t.iconsLight) ?? {}) : null;
   return {
     id: typeof t.id === "string" ? t.id : newThemeId(),
-    // A code or file can bring a name that's empty or only spaces; a card
-    // with no name can't be told from the rest.
-    name: themeName(name) || "Untitled theme",
+    // A code or file can bring a name that's empty or only spaces.
+    name: themeName(name) || UNTITLED,
     design,
     scene,
     font,

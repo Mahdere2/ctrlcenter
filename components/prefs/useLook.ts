@@ -353,7 +353,9 @@ export type LookValue = {
   // The theme as saved, or null when it couldn't be persisted (storage unavailable).
   // With `overwriteId`, replaces that saved theme in place (same id and list
   // position) instead of appending a second copy; with `mode`, in that look
-  // alone, which is then the one it's worn in.
+  // alone, which is then the one it's worn in. Where that theme was changed in
+  // another tab since, it's left as it is there, and this one is kept beside it
+  // with an id and a name of its own (#1371).
   saveNamedTheme: (name: string, overwriteId?: string, mode?: Mode) => CustomTheme | null;
   // On both looks, or on one alone.
   applyNamedTheme: (id: string, mode?: Mode) => void;
@@ -363,7 +365,8 @@ export type LookValue = {
   // Rename a saved theme in place. Returns false for an empty name, an unknown
   // id, or a failed write.
   renameNamedTheme: (id: string, name: string) => boolean;
-  deleteNamedTheme: (id: string) => void;
+  // False where the browser couldn't store it, and it's still there.
+  deleteNamedTheme: (id: string) => boolean;
   // Append already-sanitized imported themes, skipping any that duplicate an
   // existing or just-imported one. Returns those added, and how many
   // kept here were given the whole of a name they had cut (#1094), with the cut
