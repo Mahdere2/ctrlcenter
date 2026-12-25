@@ -6,6 +6,7 @@ export {
   loadHistory,
   openOutageStarts,
   hasHistory,
+  lastRead,
   priorDownStreaks,
   recordResults,
   noteChecks,

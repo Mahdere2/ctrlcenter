@@ -398,13 +398,15 @@ function mergeChecks(rows: HistoryRows): void {
 
 const NO_CHECKS = { up: 0, down: 0, maint: 0, msCount: 0, msSum: 0, msMax: 0 };
 
+const hashed = (question: string) => createHash("sha256").update(question).digest("hex").slice(0, 32);
+
 // Say what each app is checked for, before the round's results are recorded
 // (#1196). One checked for something else than last time is marked there, when
 // it has results from before; the first time one is seen, as every app is
 // after an upgrade, it's only noted.
 export function noteChecks(asked: readonly { id: string; question: string }[], at: number): void {
   for (const { id, question } of asked) {
-    const now = createHash("sha256").update(question).digest("hex").slice(0, 32);
+    const now = hashed(question);
     const before = state.checkedAs.get(id);
     if (before === now) continue;
     state.checkedAs.set(id, now);
@@ -579,6 +581,26 @@ export function hasHistory(id: string): boolean {
     return buckets.length > 0 || readings.length > 0;
   }
   return (state.store.get(id)?.size ?? 0) > 0 || (state.recent.get(id)?.length ?? 0) > 0;
+}
+
+// How an app last read as what it's checked for now (`question`,
+// checkQuestion), in maintenance or not, and why when it was down; null for
+// one never read as that, whatever another check of it had said (#775). For a
+// push check, which has nothing to ask after a restart.
+export function lastRead(id: string, question: string): { up: boolean; reason?: string } | null {
+  const asked = state.checkedAs.get(id);
+  if (asked !== undefined && asked !== hashed(question)) return null;
+  const change = state.changes.get(id)?.at(-1);
+  const all = appData(id);
+  const { buckets, readings } = sinceCheckChanged(all.buckets, all.readings, change);
+  if (buckets.length === 0 && readings.length === 0) return null;
+  const since = state.downSince.get(id);
+  const reading = readings.at(-1);
+  // Its readings are kept 90 minutes; before that, its last hour's tally says.
+  const hour = buckets.reduce<Bucket | undefined>((last, b) => (last && last.hour > b.hour ? last : b), undefined);
+  if (reading ? reading.up : since === undefined && (hour?.up ?? 0) > 0) return { up: true };
+  const reason = since !== undefined && since >= (change?.at ?? 0) ? state.downReason.get(id) : undefined;
+  return { up: false, ...(reason ? { reason } : {}) };
 }
 
 // When each of these apps' open outage began, for those that have one. The

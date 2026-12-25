@@ -55,6 +55,7 @@ here.
 
 ### Fixed
 
+- **A push check that's down stays down until its job calls** (#766): it read as up after a restart, or once you gave it a longer interval, though nothing had called it.
 - **A letter icon keeps its shape on a phone** in the admin's Apps and Bookmarks lists, where long labels squeezed it.
 - **Small gray text reads wherever the background glows** (#1273): dates and notes on a card, such as "62% humidity", keep a contrast of 4.5:1 over every scene in every theme. In Frostbite and Daybreak, whose scenes are the brightest, less of them shows through a card.
 - **"Saved", "Up" and other colored words are easier to read** (#1305): in light mode the green and blue were too pale for small text on a card, as red was in a few dark themes, Moss and Fjord among them. Dots and bars keep their colors.
