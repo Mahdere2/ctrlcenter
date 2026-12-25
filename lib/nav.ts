@@ -225,5 +225,6 @@ export function checklistRowId(rowId: string): string {
 }
 
 // An address's #part the admin's frame lands on once the page is up: a
-// settings card, or a checklist row, which the page reads in after it.
-export const landsOn = (hash: string): boolean => hash.startsWith("settings-card-") || hash.startsWith("checklist-row-");
+// settings card, a checklist row, which the page reads in after it, or
+// Apps' own list, under the services found, which it reads in too (#1101).
+export const landsOn = (hash: string): boolean => hash.startsWith("settings-card-") || hash.startsWith("checklist-row-") || hash === "your-apps";

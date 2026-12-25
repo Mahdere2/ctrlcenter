@@ -55,6 +55,22 @@ export function storedAudience(v: Visibility): Audience | null {
   }
 }
 
+// What a list's filter finds: the ones whose words hold what's typed, and
+// those it's who sees (#1101): "everyone", "members", "admins" or "admins
+// only". The whole word, as "admin" looks for phpMyAdmin, not for every app
+// only admins see; but half of one will do while it's in no name, so the
+// list isn't empty on the way to "members".
+export function finds<T extends { private: boolean; audience?: Audience | null }>(items: readonly T[], query: string, words: (item: T) => readonly string[]): (item: T) => boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return () => true;
+  const named = (item: T) => words(item).some((w) => w.toLowerCase().includes(q));
+  const half = q.length > 2 && !items.some(named);
+  return (item) => {
+    const who = visibilitySummary(visibilityOf(item)).toLowerCase();
+    return named(item) || q === who || q === who.split(" ")[0] || (half && who.startsWith(q));
+  };
+}
+
 // "Everyone", "Members", "Admins only" or "Admins and 3 more".
 export function visibilitySummary(v: Visibility): string {
   const level = visibilityLevel(v);

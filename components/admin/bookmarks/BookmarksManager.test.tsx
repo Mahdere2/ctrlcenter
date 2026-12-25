@@ -28,16 +28,16 @@ const mark = (id: string, name: string, group: string): BookmarkItem =>
   bookmarkItemSchema.parse({ id, name, group, url: `https://${id}.example.com` });
 const START = [mark("amz", "Amazon", "g_shop"), mark("ebay", "eBay", "g_shop"), mark("bbc", "BBC", "g_news")];
 
-function Harness() {
-  const items = useItems([], START);
+function Harness({ start = START, filter }: { start?: BookmarkItem[]; filter?: string }) {
+  const items = useItems([], start);
   const groupsState = useGroups(GROUPS);
-  return <BookmarksManager items={items} groupsState={groupsState} />;
+  return <BookmarksManager items={items} groupsState={groupsState} initialFilter={filter} />;
 }
-const mount = () =>
+const mount = (props: { start?: BookmarkItem[]; filter?: string } = {}) =>
   render(
     <ToastProvider>
       <ConfirmProvider>
-        <Harness />
+        <Harness {...props} />
       </ConfirmProvider>
     </ToastProvider>
   );
@@ -67,6 +67,15 @@ beforeEach(() => {
   );
 });
 afterEach(() => vi.unstubAllGlobals());
+
+// #1101: the security checklist's "6 bookmarks" opens the list on them.
+describe("Bookmarks: the address's filter", () => {
+  it("lists only those the address asks for, by who sees them", () => {
+    mount({ start: START.map((b) => (b.id === "ebay" ? { ...b, private: true } : b)), filter: "everyone" });
+    expect(outline().filter((l) => !l.startsWith("#"))).toEqual(["Amazon", "BBC"]);
+    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter bookmarks" }).value).toBe("everyone");
+  });
+});
 
 describe("Bookmarks: editing in place (#585)", () => {
   it("lists bookmarks under their groups, each group ending with its own Add", () => {

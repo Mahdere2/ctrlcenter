@@ -9,7 +9,7 @@
 
 import { feedsMedia, mediaOpenTo } from "./media-access";
 import { accountsOf, foundingAccount, passwordConfigured } from "./accounts";
-import type { Config } from "./schema";
+import { boardName, type Config } from "./schema";
 import { integrationLabels } from "./services/ids";
 import { persistedSessionSecret } from "./session-secret";
 import { getIdleHours, listSessions, sessionsPersisted } from "./sessions";
@@ -23,6 +23,7 @@ import { expandEnvRefs } from "./secrets";
 import { isPlainHttp } from "./urls";
 import { visibleTo } from "./visibility";
 import { signInAddresses, type SignInAddresses } from "./security-events";
+import { boardsWithCards, settingsCardId } from "./nav";
 
 // A row's sentence starts with a capital: "The Home board is for everyone".
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -43,9 +44,13 @@ export type ChecklistRow = {
   // took a paragraph, three of them a screen and a half of a phone's page,
   // and an item each on the Overview.
   files?: OldCopyLine[];
-  // Where its title leads, when that depends on what it found (#915).
-  href?: string;
+  // What it found, a line each, that leads to where that's changed (#1101):
+  // as one paragraph it was a phone's screen, and led to the first alone.
+  places?: ChecklistPlace[];
 };
+
+// `links` where it's several things with a page each, such as the boards.
+export type ChecklistPlace = { title: string; href?: string; links?: { title: string; href: string }[]; detail: string };
 
 export type OldCopyLine = { name: string; from?: KeptBefore; detail: string };
 
@@ -103,11 +108,12 @@ export type SecurityFacts = {
   // reached over plain http (#560).
   truenas: { enabled: boolean; http: string[] };
   // What a signed-out visitor sees (#785): how many apps and bookmarks are
-  // for everyone, and the boards that are. Left out at boot.
+  // for everyone, and the boards that are and have a card on them (an empty
+  // one is only its editors', #1193). Left out at boot.
   // `media`: the Media page (#840) is on, open to everyone and fed by an
   // integration; `releases`: and one of those is a Sonarr or Radarr, whose
   // episodes and films the calendar page (#839) lists for them too.
-  everyone?: { apps: number; bookmarks: number; boards: string[]; media?: boolean; releases?: boolean };
+  everyone?: { apps: number; bookmarks: number; boards: { id: string; name: string }[]; media?: boolean; releases?: boolean };
 };
 
 // A loopback or private-range address — one a plain-HTTP sign-in from is a
@@ -457,59 +463,45 @@ export function securityChecklist(f: SecurityFacts): ChecklistRow[] {
   // reached from the internet, so the row says that too.
   if (f.everyone) {
     const { apps, bookmarks, boards, media = false, releases = false } = f.everyone;
-    const parts = [
-      apps > 0 && (apps === 1 ? "1 app" : `${apps} apps`),
-      bookmarks > 0 && (bookmarks === 1 ? "1 bookmark" : `${bookmarks} bookmarks`),
-      boards.length > 0 && `the ${list(boards)} ${boards.length === 1 ? "board" : "boards"}`,
-      media && "the Media page",
-    ].filter((p): p is string => Boolean(p));
-    const many = apps + bookmarks + boards.length + (media ? 1 : 0);
+    const places: NonNullable<ChecklistRow["places"]> = [];
+    // The lists open on the ones it counts: their filter finds who sees one.
+    const keep = (n: number) => `To keep ${n === 1 ? "it" : "some"} for members, choose Select, then Who sees them.`;
+    if (apps > 0)
+      places.push({
+        title: apps === 1 ? "1 app" : `${apps} apps`,
+        href: "/admin/apps?filter=everyone#your-apps",
+        detail: `On the status page too, if ${apps === 1 ? "it's" : "they're"} checked. ${keep(apps)}`,
+      });
+    if (bookmarks > 0)
+      places.push({ title: bookmarks === 1 ? "1 bookmark" : `${bookmarks} bookmarks`, href: "/admin/bookmarks?filter=everyone", detail: keep(bookmarks) });
+    if (boards.length > 0)
+      places.push({
+        title: boards.length === 1 ? "1 board" : `${boards.length} boards`,
+        links: boards.map((b) => ({ title: b.name, href: `/admin/boards?board=${encodeURIComponent(b.id)}` })),
+        detail: `Without what's for members on ${boards.length === 1 ? "it. To keep it" : "them. To keep one"} for members, choose Who can open it in its Board settings.`,
+      });
+    if (media)
+      places.push({
+        title: "The Media page",
+        href: `/admin/general#${settingsCardId("Media page")}`,
+        detail: `The titles and posters of what your media servers have, and what's coming to them${
+          releases ? ", which the calendar page lists too" : ""
+        }. To keep it for members, choose Who sees it.`,
+      });
     const outside = f.sessions.some((s) => !isPrivateIp(s.ip));
-    // Its title leads to what it counts, the first kind there is (#915): it
-    // was the checklist's one title that led nowhere.
-    const href =
-      apps === 0 && bookmarks > 0
-        ? "/admin/bookmarks"
-        : apps === 0 && boards.length > 0
-          ? "/admin/boards"
-          : apps === 0 && media
-            ? "/admin/general#settings-card-media-page"
-            : "/admin/apps";
-    // The advice names only the kinds there are (#1101): "choose Select on
-    // Apps or Bookmarks" read oddly when only a board was open, and the
-    // status page lists apps only, so it's named only when there are some.
-    const lists = [apps > 0 && "Apps", bookmarks > 0 && "Bookmarks"].filter((p): p is string => Boolean(p));
-    // Each step as [what it's for, what to do]: the first part is said only
-    // when there's more than one kind to tell apart.
-    const kinds: [string, string][] = [];
-    if (lists.length > 0) {
-      const them = apps + bookmarks === 1 ? "it" : "them";
-      kinds.push(["", `choose Select on ${lists.join(" or ")}, tick ${them}, and set Who sees ${them} to Members`]);
-    }
-    if (boards.length > 0) kinds.push(["for a board, ", "set Who can open it to Members under Board settings on Boards & widgets"]);
-    if (media) kinds.push(["for the Media page, ", "set Who sees it to Members on General"]);
-    const steps = kinds.map(([what, how]) => (kinds.length > 1 ? what + how : how));
-    rows.push(
-      parts.length === 0
-        ? { id: "everyone", level: "ok", title: "Signed-out visitors", href, detail: "See no apps, bookmarks or boards: everything is for members." }
+    rows.push({
+      id: "everyone",
+      level: "ok",
+      title: "Signed-out visitors",
+      ...(places.length === 0
+        ? { detail: "See no apps, bookmarks, boards or Media page. Other pages, such as Calendar and Status, still open for them, with the announcements you post." }
         : {
-            id: "everyone",
-            level: "ok",
-            title: "Signed-out visitors",
-            href,
-            detail: `${capitalize(parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`)} ${
-              many === 1 ? "is" : "are"
-            } for everyone: anyone who reaches the site sees ${many === 1 ? "it" : "them"}${
-              boards.length > 0 ? `, with every widget on ${boards.length === 1 ? "that board" : "those boards"}` : ""
-            }${apps > 0 ? ", and the status page lists the apps it checks" : ""}.${
-              media ? " The Media page shows them the titles and posters of what your media servers have, and what's coming to them." : ""
-            }${
-              media && releases ? " The calendar page lists the episodes and films coming, too." : ""
-            }${
+            detail: `Anyone who reaches the site sees ${places.length === 1 ? "this" : "these"} without signing in.${
               outside ? " Someone has signed in from outside your network, so that may include the internet." : ""
-            } To keep ${many === 1 ? "it" : "some"} for members, ${steps.join("; ")}.`,
-          }
-    );
+            }`,
+            places,
+          }),
+    });
   }
 
   // Only with a TrueNAS integration: whether its key goes over https (#560).
@@ -654,7 +646,7 @@ export function publicMedia(config: { settings: Pick<Config["settings"], "media"
 }
 
 export async function collectSecurityFacts(
-  config: Pick<Config, "auth" | "integrations" | "settings"> & Partial<Pick<Config, "apps" | "bookmarks" | "boards">>,
+  config: Pick<Config, "auth" | "integrations" | "settings"> & Partial<Pick<Config, "apps" | "bookmarks" | "boards" | "widgets">>,
   opts: { sessions?: boolean } = {}
 ): Promise<SecurityFacts> {
   const labels = integrationLabels(config.integrations);
@@ -694,11 +686,11 @@ export async function collectSecurityFacts(
     adminFallback: adminFallback(config.auth),
     truenas: truenasFacts(config.integrations),
     everyone:
-      config.apps && config.bookmarks && config.boards
+      config.apps && config.bookmarks && config.boards && config.widgets
         ? {
             apps: visibleTo(config.apps, null).length,
             bookmarks: visibleTo(config.bookmarks, null).length,
-            boards: visibleTo(config.boards, null).map((b) => b.name || b.id),
+            boards: visibleTo(boardsWithCards(config.boards, config.widgets, null), null).map((b) => ({ id: b.id, name: boardName(b) })),
             ...publicMedia(config),
           }
         : undefined,

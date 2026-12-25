@@ -353,7 +353,7 @@ export function BulkBar<T extends Row>({
             legend="Who sees them"
             value={visibility}
             onChange={setVisibility}
-            note={`Applies to each of the ${count(n, noun)} selected.`}
+            note={n === 1 ? `Applies to the ${noun.one} selected.` : `Applies to each of the ${count(n, noun)} selected.`}
           />
           <div className="flex gap-2">
             <Button

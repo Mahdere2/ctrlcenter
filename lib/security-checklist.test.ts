@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { adminFallback, isPrivateIp, publicMedia, securityChecklist, truenasFacts, type SecurityFacts } from "./security-checklist";
+import { adminFallback, collectSecurityFacts, isPrivateIp, publicMedia, securityChecklist, truenasFacts, type SecurityFacts } from "./security-checklist";
 import { configSchema } from "./schema";
 
 // A deployment with nothing to fix, to vary one fact at a time.
@@ -374,26 +374,26 @@ describe("securityChecklist: signed-out visitors (#785)", () => {
     expect(securityChecklist(GREEN).find((r) => r.id === "everyone")).toBeUndefined();
   });
 
+  const everyone = (what: Partial<NonNullable<SecurityFacts["everyone"]>>, more: Partial<SecurityFacts> = {}) =>
+    row({ everyone: { apps: 0, bookmarks: 0, boards: [], ...what }, ...more }, "everyone");
+  const named = (...names: string[]) => names.map((name) => ({ id: name.toLowerCase().replaceAll(" ", "-"), name }));
+  const place = (what: Partial<NonNullable<SecurityFacts["everyone"]>>, n = 0) => everyone(what).places![n];
+
   // #840: the Media page open to everyone shows signed-out visitors what
   // the media servers hold.
   it("names the Media page when it's for everyone", () => {
-    const only = row({ everyone: { apps: 0, bookmarks: 0, boards: [], media: true } }, "everyone");
-    expect(only.detail).toMatch(/^The Media page is for everyone: anyone who reaches the site sees it\. The Media page shows them the titles and posters/);
-    expect(only.detail).toMatch(/To keep it for members, set Who sees it to Members on General\.$/);
-    expect(only.href).toBe("/admin/general#settings-card-media-page");
-    const all = row({ everyone: { apps: 2, bookmarks: 0, boards: ["Home"], media: true } }, "everyone");
-    expect(all.detail).toMatch(/^2 apps, the Home board and the Media page are for everyone: anyone who reaches the site sees them/);
-    expect(all.href).toBe("/admin/apps");
-    expect(all.detail).toContain("for the Media page, set Who sees it to Members on General.");
-    expect(row({ everyone: { apps: 2, bookmarks: 0, boards: [], media: false } }, "everyone").detail).not.toContain("Media page");
-    expect(only.detail).not.toContain("calendar page");
+    expect(place({ media: true })).toEqual({
+      title: "The Media page",
+      href: "/admin/general#settings-card-media-page",
+      detail: "The titles and posters of what your media servers have, and what's coming to them. To keep it for members, choose Who sees it.",
+    });
+    expect(everyone({ apps: 2, media: false }).places!.map((p) => p.title)).toEqual(["2 apps"]);
   });
 
   // #839: with a Sonarr or Radarr among its feeds, the calendar page lists
   // their releases for visitors too.
   it("says the calendar lists the releases when an *arr feeds the page", () => {
-    const arrs = row({ everyone: { apps: 0, bookmarks: 0, boards: [], media: true, releases: true } }, "everyone");
-    expect(arrs.detail).toContain("The calendar page lists the episodes and films coming, too.");
+    expect(place({ media: true, releases: true }).detail).toContain("what's coming to them, which the calendar page lists too.");
   });
 
   // Whether visitors see it goes by the page's own rule (#840's review): on
@@ -414,52 +414,66 @@ describe("securityChecklist: signed-out visitors (#785)", () => {
   });
 
   it("says when nothing is for everyone", () => {
-    expect(row({ everyone: { apps: 0, bookmarks: 0, boards: [] } }, "everyone")).toMatchObject({ level: "ok", detail: expect.stringContaining("everything is for members") });
+    const none = everyone({});
+    expect(none).toMatchObject({ level: "ok", detail: "See no apps, bookmarks, boards or Media page. Other pages, such as Calendar and Status, still open for them, with the announcements you post." });
+    expect(none.places).toBeUndefined();
   });
 
-  it("counts what is, and is never a worry, even once someone signed in from outside (#1008)", () => {
-    const everyone = { apps: 7, bookmarks: 1, boards: ["Home"] };
-    const inside = row({ everyone, sessions: [{ ip: "192.168.1.5", https: true, forwarded: false }] }, "everyone");
+  it("is never a worry, even once someone signed in from outside (#1008)", () => {
+    const what = { apps: 7, bookmarks: 1, boards: named("Home") };
+    const inside = everyone(what, { sessions: [{ ip: "192.168.1.5", https: true, forwarded: false }] });
     expect(inside.level).toBe("ok");
-    expect(inside.detail).toMatch(/^7 apps, 1 bookmark and the Home board are for everyone/);
-    expect(inside.detail).not.toContain("from outside your network");
-    const outside = row({ everyone, sessions: [{ ip: "203.0.113.9", https: true, forwarded: true }] }, "everyone");
+    expect(inside.detail).toBe("Anyone who reaches the site sees these without signing in.");
+    const outside = everyone(what, { sessions: [{ ip: "203.0.113.9", https: true, forwarded: true }] });
     expect(outside.level).toBe("ok");
     expect(outside.detail).toContain("from outside your network");
   });
 
-  // #915: its title led nowhere, and its advice named only an item's editor,
-  // and nothing for a board.
-  it("leads to what it counts, and says how to keep apps, bookmarks and boards for members", () => {
-    expect(row({ everyone: { apps: 3, bookmarks: 2, boards: ["Home"] } }, "everyone").href).toBe("/admin/apps");
-    expect(row({ everyone: { apps: 0, bookmarks: 2, boards: ["Home"] } }, "everyone").href).toBe("/admin/bookmarks");
-    expect(row({ everyone: { apps: 0, bookmarks: 0, boards: ["Home"] } }, "everyone").href).toBe("/admin/boards");
-    expect(row({ everyone: { apps: 0, bookmarks: 0, boards: [] } }, "everyone").href).toBe("/admin/apps");
-    expect(row({ everyone: { apps: 3, bookmarks: 0, boards: ["Home"] } }, "everyone").detail).toMatch(
-      /To keep some for members, choose Select on Apps, tick them, and set Who sees them to Members; for a board, set Who can open it to Members under Board settings on Boards & widgets\.$/
-    );
-    expect(row({ everyone: { apps: 2, bookmarks: 1, boards: [] } }, "everyone").detail).toMatch(
-      /To keep some for members, choose Select on Apps or Bookmarks, tick them, and set Who sees them to Members\.$/
-    );
+  // #1101: one paragraph, a phone's screen long, led to Apps alone, and to
+  // all of them.
+  it("lists each kind on a line that leads to just those", () => {
+    expect(everyone({ apps: 17, bookmarks: 6, boards: named("Home", "Media"), media: true }).places!.map((p) => [p.title, p.href])).toEqual([
+      ["17 apps", "/admin/apps?filter=everyone#your-apps"],
+      ["6 bookmarks", "/admin/bookmarks?filter=everyone"],
+      ["2 boards", undefined],
+      ["The Media page", "/admin/general#settings-card-media-page"],
+    ]);
+    // A link each: together, they led to the first board alone.
+    expect(place({ boards: named("Home", "The den") })).toMatchObject({
+      links: [
+        { title: "Home", href: "/admin/boards?board=home" },
+        { title: "The den", href: "/admin/boards?board=the-den" },
+      ],
+      detail: "Without what's for members on them. To keep one for members, choose Who can open it in its Board settings.",
+    });
   });
 
-  // #1101: the advice names only the kinds there are, and the status page
-  // is named only when an app is for everyone.
-  it("says only what applies to what's for everyone", () => {
-    const inside = [{ ip: "192.168.1.5", https: true, forwarded: false }];
-    const board = row({ everyone: { apps: 0, bookmarks: 0, boards: ["Home"] }, sessions: inside }, "everyone").detail;
-    expect(board).toBe(
-      "The Home board is for everyone: anyone who reaches the site sees it, with every widget on that board. To keep it for members, set Who can open it to Members under Board settings on Boards & widgets."
-    );
-    expect(board).not.toContain("status page");
-    expect(board).not.toContain("Select");
-    const one = row({ everyone: { apps: 1, bookmarks: 0, boards: [] }, sessions: inside }, "everyone").detail;
-    expect(one).toBe(
-      "1 app is for everyone: anyone who reaches the site sees it, and the status page lists the apps it checks. To keep it for members, choose Select on Apps, tick it, and set Who sees it to Members."
-    );
+  it("counts a board only while a visitor can open it: not one with nothing on it", async () => {
+    const config = configSchema.parse({
+      boards: [
+        { id: "home", name: "Home", visibility: "public", layout: { sections: [{ widget: "clock" }] } },
+        { id: "empty", name: "Empty room", visibility: "public", layout: { sections: [] } },
+        { id: "office", name: "Office", visibility: "private", layout: { sections: [{ widget: "clock" }] } },
+      ],
+      widgets: [{ id: "clock", type: "clock" }],
+    });
+    expect((await collectSecurityFacts(config, { sessions: false })).everyone?.boards).toEqual([{ id: "home", name: "Home" }]);
   });
 
-  it("starts with a capital and says \"it\" for one thing", () => {
-    expect(row({ everyone: { apps: 0, bookmarks: 0, boards: ["Home"] } }, "everyone").detail).toMatch(/^The Home board is for everyone: anyone who reaches the site sees it, with every widget on that board\./);
+  it("says how to keep each for members", () => {
+    expect(place({ apps: 3 }).detail).toBe("On the status page too, if they're checked. To keep some for members, choose Select, then Who sees them.");
+    expect(place({ bookmarks: 3 }).detail).toBe("To keep some for members, choose Select, then Who sees them.");
+  });
+
+  it("says \"it\" for one thing", () => {
+    expect(everyone({ boards: named("Home") }).detail).toMatch(/^Anyone who reaches the site sees this without signing in\./);
+    expect(place({ boards: named("The den") })).toMatchObject({
+      title: "1 board",
+      detail: "Without what's for members on it. To keep it for members, choose Who can open it in its Board settings.",
+    });
+    expect(place({ apps: 1 })).toMatchObject({
+      title: "1 app",
+      detail: "On the status page too, if it's checked. To keep it for members, choose Select, then Who sees them.",
+    });
   });
 });

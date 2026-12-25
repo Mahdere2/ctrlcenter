@@ -22,7 +22,7 @@ import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
 import { AddressField, GroupField, VisibilityFields } from "../editor/fields";
-import { visibilityOf, visibilitySummary } from "../editor/visibility";
+import { finds, visibilityOf, visibilitySummary } from "../editor/visibility";
 import type { Target } from "../editor/editorMachine";
 import { host } from "../apps/appDraft";
 import { BulkBar, useBulkSelect } from "../bulk";
@@ -43,6 +43,7 @@ export default function BookmarksManager({
   widgets = [],
   initialEdit,
   initialAdd,
+  initialFilter = "",
 }: {
   // The shared bookmark list (#317).
   items: ItemsState;
@@ -55,6 +56,8 @@ export default function BookmarksManager({
   initialEdit?: string;
   // ?add= (#735): the editor of a new one opens.
   initialAdd?: string;
+  // ?filter= (#1101): what the filter starts at.
+  initialFilter?: string;
 }) {
   const { bookmarks, setBookmarks } = items;
   const { groups, setGroups, refresh: refreshGroups, save: saveGroups } = groupsState;
@@ -269,7 +272,7 @@ export default function BookmarksManager({
   });
   const { selecting } = bulk;
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialFilter);
   const filtering = query.trim() !== "";
   const [managingGroups, setManagingGroups] = useState(false);
 
@@ -283,9 +286,8 @@ export default function BookmarksManager({
   }, [bookmarks, groups, openId, openedIn]);
   const known = new Set(groups.map((g) => g.id));
   const orderedGroupIds = views.filter((v) => known.has(v.id)).map((v) => v.id);
-  const q = query.trim().toLowerCase();
-  const matches = (b: BookmarkItem) =>
-    !q || b.id === openId || b.id === pinned || [b.name, b.url].some((v) => v.toLowerCase().includes(q));
+  const found = finds(bookmarks, query, (b) => [b.name, b.url]);
+  const matches = (b: BookmarkItem) => b.id === openId || b.id === pinned || found(b);
 
   // Drag-and-drop for the group headings themselves. The per-group bookmark
   // rows use their own `useReorder` inside `GroupRows` (hooks can't run in a

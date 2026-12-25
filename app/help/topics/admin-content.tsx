@@ -169,7 +169,9 @@ export function Apps() {
             choose <strong>Who sees them</strong>, take apps off boards or
             put them back on, or delete them. A delete
             asks once, naming how many, and its <strong>Undo</strong> puts
-            them all back where they were.
+            them all back where they were. The filter also finds them by who
+            sees them: type <em>everyone</em>, <em>members</em> or{" "}
+            <em>admins</em>.
           </li>
           <li>
             <strong>Manage groups</strong>, on both pages, lists every

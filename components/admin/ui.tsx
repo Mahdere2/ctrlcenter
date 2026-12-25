@@ -743,17 +743,12 @@ export function MoveButtons({
   );
 }
 
-// Row badge for items flagged "Only show when logged in". Shared by the app
-// and bookmark managers so the two lists can't drift apart.
 const CHIP_CLASS =
   "shrink-0 rounded-full border border-fg/15 px-2 py-0.5 text-[10px] font-normal tracking-wide text-ink-45 uppercase";
 
-export function PrivateChip() {
-  return (
-    <span className={CHIP_CLASS} title="Only shown when logged in">
-      Private
-    </span>
-  );
+// A short word on an admin list's row, such as who sees it.
+export function RowChip({ children }: { children: ReactNode }) {
+  return <span className={CHIP_CLASS}>{children}</span>;
 }
 
 // Marks an app whose status checks are switched off (#296).
