@@ -3404,14 +3404,12 @@ async function ambientPhase(run) {
           // read after the page settled, it was the view's own, set from
           // the favorites once read, and said nothing of whether that line
           // ran). A view React has taken over carries its fiber. And what
-          // the page's Content-Security-Policy turned down, but for zod's
-          // look at whether it may compile its checks, a `Function("")`
-          // it catches, refused as "eval" on every page that has zod.
+          // the page's Content-Security-Policy turned down.
           await ctx.addInitScript(() => {
             const seen = (window.__ambientPins = { value: null, before: null });
             const csp = (window.__cspRefused = []);
             document.addEventListener("securitypolicyviolation", (e) => {
-              if (e.blockedURI !== "eval") csp.push(`${e.violatedDirective} ${e.blockedURI || "inline"}${e.sourceFile ? ` (${e.sourceFile}:${e.lineNumber})` : ""}`);
+              csp.push(`${e.violatedDirective} ${e.blockedURI || "inline"}${e.sourceFile ? ` (${e.sourceFile}:${e.lineNumber})` : ""}`);
             });
             new MutationObserver((records, observer) => {
               const view = document.querySelector(".ambient");
