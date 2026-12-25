@@ -1,5 +1,6 @@
 import SectionTitle from "../SectionTitle";
 import type { ApiResult, ApiTone } from "@/lib/api-widget";
+import { sayError } from "@/lib/service-errors";
 
 // The generic API widget (#302): the view the server mapped out of a JSON
 // endpoint — a headline stat, a gauge, key/value rows or a list. Purely
@@ -25,7 +26,9 @@ export default function ApiWidget({
       {showTitle && <SectionTitle>{title}</SectionTitle>}
       <div className="glass-card flex min-h-[6rem] flex-col justify-center gap-2 px-5 py-4">
         {!view ? (
-          <p className="text-sm text-ink-55">{error ?? "No data"}</p>
+          // What it means, as an integration's page says it: "HTTP 404" alone
+          // was no help (#1335). An admin's; a visitor is told less.
+          <p className={`text-sm ${error ? "text-ink-70" : "text-ink-55"}`}>{error ? sayError(error) : "No data"}</p>
         ) : view.display === "stat" ? (
           <div className="flex flex-col">
             <span className={`text-3xl font-bold tabular-nums ${TONE[view.tone]}`}>
