@@ -1395,7 +1395,7 @@ export default function IntegrationsManager({
         {/* The freshness read: live, and how long ago the last refresh came
             back. */}
         {updatedAt !== null && now !== null && (
-          <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-fg/10 bg-fg/5 px-3 py-1 text-xs whitespace-nowrap">
+          <span className="page-control inline-flex shrink-0 items-center gap-2 rounded-full border border-fg/10 bg-fg/5 px-3 py-1 text-xs whitespace-nowrap">
             <LiveDot state={now - updatedAt > 3 * REFRESH_MS ? "stale" : "live"} />
             <span className="font-medium text-ink-80">Live</span>
             <span className="text-ink-50">· updated {sinceLabel(now - updatedAt)}</span>
@@ -1426,7 +1426,7 @@ export default function IntegrationsManager({
                 }}
                 // Drawn as chosen as it's said to be: a total's chip is its
                 // view, not its key, and was drawn as not chosen.
-                className={`min-h-11 rounded-full border px-2.5 py-1 text-xs transition-colors md:min-h-0 ${
+                className={`page-control min-h-11 rounded-full border px-2.5 py-1 text-xs transition-colors md:min-h-0 ${
                   view === to ? "border-fg/25 bg-fg/10 font-medium text-fg" : "border-fg/10 text-ink-70 hover:bg-fg/5 hover:text-fg"
                 }`}
               >

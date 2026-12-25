@@ -105,7 +105,7 @@ export default function AgendaView({ from }: { from: string }) {
             flushSync(() => setExtra((n) => n + AGENDA_DAYS));
             list.current?.querySelectorAll<HTMLElement>("[data-day-heading]")[first]?.focus();
           }}
-          className={`${buttonClasses("ghost", "md", { tall: true })} self-start`}
+          className={`${buttonClasses("ghost", "md", { tall: true, onPage: true })} self-start`}
         >
           Show more
         </button>

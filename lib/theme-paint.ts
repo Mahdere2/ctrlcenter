@@ -178,8 +178,10 @@ export type PaintInput = {
   icons?: PaintIcons | null;
   // The theme's semantic colors (null = the stylesheet's defaults).
   status?: PaintSemantic | null;
-  // The wallpaper behind the scene (null = none).
+  // The wallpaper behind the scene (null = none), and how bright and how
+  // dark it gets (lib/wallpaper-tone.ts), once this browser has looked.
   wallpaper?: PaintWallpaper | null;
+  wallpaperTone?: readonly string[] | null;
 };
 
 // What to paint: `vars` maps a CSS custom property to its value, or null to
@@ -226,6 +228,12 @@ export function makeThemePaint() {
   const LIT_MOST = 45;
   const LIT_LIFT = 0.75;
   const LIT_FILL = 0.05;
+  // A wallpaper not looked at yet, or that can't be (one on another site), is
+  // taken to be as bright, and as dark, as they come; the app's own patterns
+  // are faint. See wallLit.
+  const TONE = /^#[0-9a-f]{8}$/;
+  const TONE_UNKNOWN = ["#ffffffff", "#000000ff", "#ffffffff", "#000000ff"];
+  const TONE_PATTERN = ["#80808029", "#80808029", "#80808029", "#80808029"];
   // The tune knobs, each painted as --tune-<key> (a multiplier; 100% = 1).
   const TUNE = ["radius", "border", "blur", "shadow", "fill", "glow"];
   // The density factors, by id (lib/theme.ts DENSITIES).
@@ -454,6 +462,52 @@ export function makeThemePaint() {
     return [0.05, 1, worth];
   }
 
+  // What a wallpaper puts behind a card's words (#1367), counted as a scene's
+  // light is (--scene-lit): of its brightest part, under pale words, or of its
+  // darkest, under dark ones. `at` is where the tone has them: 0 as a card's
+  // frost blurs it, 2 as it is. Up to the look's most, by how far quiet text
+  // has to be lifted over it; past that, by how much of it has to be kept from
+  // behind the card (--veil) for the lifted text to read.
+  function wallLit(input: PaintInput, lit: [number, number, number], at: number): number {
+    const wp = input.wallpaper;
+    if (!wp) return 0;
+    const stock = STOCK[input.dark ? 0 : 1];
+    const [bg, ink] = input.background && input.foreground ? [input.background, input.foreground] : stock;
+    const given = input.wallpaperTone;
+    const looked = !!given && given.length === 4 && given.every((t) => typeof t === "string" && TONE.test(t));
+    const tones = looked ? given : wp.src.indexOf("/backgrounds/") === 0 ? TONE_PATTERN : TONE_UNKNOWN;
+    const tone = tones[at + (relativeLuminance(ink) > relativeLuminance(bg) ? 0 : 1)];
+    const dim = Math.min(100, Math.max(0, Number(wp.dim) || 0)) / 100;
+    const seen = blend(blend(bg, tone.slice(0, 7), parseInt(tone.slice(7), 16) / 255), bg, dim);
+    const target = quietTarget(bg, ink);
+    // A card with this much of the wallpaper veiled, and the lift quiet text
+    // needs on it.
+    const card = (veil: number) => blend(blend(seen, bg, veil), ink, LIT_FILL);
+    const need = liftOn(card(0), ink, target);
+    // Colors so close that quiet text is their full ink already: that's to
+    // read as well as it does with no wallpaper, or at the target.
+    const least = Math.min(target, contrast(blend(bg, ink, LIT_FILL), ink) * 0.98);
+    const reads = (veil: number) => (lit[1] < 1 ? liftOn(card(veil), ink, target) <= lit[1] : contrast(card(veil), ink) >= least);
+    if (reads(0)) {
+      const still = inkLift(bg, ink, input.dark);
+      if (need <= still || lit[1] <= still) return 0;
+      // The stylesheet lifts by share * (0.2 + 0.8 * share) of the way.
+      const way = Math.min(1, (need - still) / (lit[1] - still));
+      return round3(((Math.sqrt(0.04 + 3.2 * way) - 0.2) / 1.6) * lit[0]);
+    }
+    let less = 0;
+    let veil = 1;
+    for (let i = 0; i < 9; i++) {
+      const mid = (less + veil) / 2;
+      if (reads(mid)) veil = mid;
+      else less = mid;
+    }
+    return round3(lit[0] / Math.max(0.01, 1 - veil));
+  }
+  function round3(n: number): number {
+    return Math.ceil(n * 1000) / 1000;
+  }
+
   // A status color as words (#1305): taken toward the ink as far as reading it
   // at 4.5:1 asks on the heaviest card there is, which is often not at all.
   function statusText(color: string, input: PaintInput): string {
@@ -595,10 +649,17 @@ export function makeThemePaint() {
       vars["--wallpaper-dim"] = String(dim / 100);
       vars["--wallpaper-size"] = fit[0];
       vars["--wallpaper-repeat"] = fit[1];
+      // A card whose frost is turned down shows it nearly as it is.
+      const sharp = wallLit(input, lit, 2);
+      const frost = input.tune ? input.tune.blur : undefined;
+      vars["--wall-lit"] = String(typeof frost === "number" && frost < 50 ? sharp : wallLit(input, lit, 0));
+      vars["--wall-lit-sharp"] = String(sharp);
       // For words set straight on the page (.on-page, #1323).
       attrs["data-wallpaper"] = "on";
     } else {
       attrs["data-wallpaper"] = null;
+      vars["--wall-lit"] = null;
+      vars["--wall-lit-sharp"] = null;
       vars["--wallpaper-image"] = null;
       vars["--wallpaper-blur"] = null;
       vars["--wallpaper-dim"] = null;
@@ -695,9 +756,9 @@ export function makeThemePaint() {
       const base = dt.unscheduled;
       if (off) dt = { ...base, policy: dt.policy, packs: dt.packs };
     }
-    const get = (key: string): unknown => {
+    const get = (key: string, from: { getItem(key: string): string | null } = storage): unknown => {
       try {
-        const raw = storage.getItem(key);
+        const raw = from.getItem(key);
         return raw ? JSON.parse(raw) : null;
       } catch {
         return null;
@@ -930,6 +991,10 @@ export function makeThemePaint() {
       wallpaper = wpOf(wpRaw);
       if (!wallpaper) wallpaper = wpOf(dark ? dt.wallpaper : dt.wallpaperLight || dt.wallpaper);
     }
+    // How bright it is was measured here, not chosen, so it counts whatever a
+    // visitor may choose.
+    const tones = get("ctrlcenter:wallpaper-tone", source);
+    const tone = wallpaper && isObj(tones) ? tones[wallpaper.src + (wallpaper.fit === "tile" ? " tile" : "")] : null;
 
     // What the type below falls back to where the mode chose none (#1289):
     // the site's own under a whole theme, which leaves its fonts to the site
@@ -1004,6 +1069,7 @@ export function makeThemePaint() {
       icons: icons,
       status: status,
       wallpaper: wallpaper,
+      wallpaperTone: Array.isArray(tone) ? tone : null,
     };
   }
 

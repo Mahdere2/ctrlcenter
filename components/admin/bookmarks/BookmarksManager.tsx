@@ -390,7 +390,7 @@ export default function BookmarksManager({
           aria-expanded={managingGroups}
           aria-controls="bookmarks-groups"
           onClick={() => setManagingGroups((o) => !o)}
-          className={buttonClasses("ghost", "sm")}
+          className={buttonClasses("ghost", "sm", { onPage: true })}
         >
           Manage groups
         </button>
@@ -399,7 +399,7 @@ export default function BookmarksManager({
           aria-pressed={selecting}
           disabled={editing || bookmarks.length === 0}
           onClick={() => bulk.setSelecting(!selecting)}
-          className={buttonClasses("ghost", "sm")}
+          className={buttonClasses("ghost", "sm", { onPage: true })}
         >
           Select
         </button>

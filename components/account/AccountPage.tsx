@@ -382,7 +382,7 @@ function Account({ account, ownHere: ownAtFirst = false, section: asked, apps, b
             >
               {initials(account.name || account.id)}
             </span>
-            <div className="min-w-0 space-y-1.5">
+            <div className="on-page min-w-0 space-y-1.5">
               <h1 className="truncate text-3xl font-bold tracking-tight sm:text-4xl">{account.name || account.id}</h1>
               <div className="flex flex-wrap items-center gap-2.5 text-sm text-ink-60">
                 <span>
@@ -417,7 +417,7 @@ function Account({ account, ownHere: ownAtFirst = false, section: asked, apps, b
             </div>
           </div>
         ) : (
-          <div className="space-y-1.5">
+          <div className="on-page space-y-1.5">
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Your settings</h1>
             <p className="text-sm text-ink-60">Saved in this browser only. Sign in to keep them on every device.</p>
             {waitsHere && <p className="text-sm text-status-warning-text">A change made while signed in hasn&apos;t reached its account yet: it&apos;s sent once you sign in again.</p>}
@@ -428,12 +428,12 @@ function Account({ account, ownHere: ownAtFirst = false, section: asked, apps, b
             {/* The way to the admin from here too (#793): an admin back
                 mid-setup looked for it on their account first. */}
             {account.isAdmin && (
-              <a href="/admin" className={`${buttonClasses("ghost")} inline-flex min-h-11 items-center sm:min-h-0`}>
+              <a href="/admin" className={`${buttonClasses("ghost", "md", { onPage: true })} inline-flex min-h-11 items-center sm:min-h-0`}>
                 Admin portal
               </a>
             )}
             {/* A full tap target on a phone (#793). */}
-            <button type="button" onClick={() => void signOut()} className={`${buttonClasses("ghost")} inline-flex min-h-11 items-center sm:min-h-0`}>
+            <button type="button" onClick={() => void signOut()} className={`${buttonClasses("ghost", "md", { onPage: true })} inline-flex min-h-11 items-center sm:min-h-0`}>
               Sign out
             </button>
           </div>
@@ -465,11 +465,11 @@ function Account({ account, ownHere: ownAtFirst = false, section: asked, apps, b
               tabIndex={s.id === active ? 0 : -1}
               onClick={() => choose(s.id)}
               onKeyDown={(e) => onTabKey(e, i)}
-              className={`flex min-h-14 w-full flex-col items-start gap-0.5 rounded-xl border px-3.5 py-3 text-left text-[0.95rem] font-semibold transition-colors ${
+              className={`page-control flex min-h-14 w-full flex-col items-start gap-0.5 rounded-xl border px-3.5 py-3 text-left text-[0.95rem] font-semibold transition-colors ${
                 s.id === active
-                  ? "md:border-[color-mix(in_srgb,var(--accent-from)_40%,transparent)] md:bg-[color-mix(in_srgb,var(--accent-from)_12%,transparent)]"
-                  : "border-transparent"
-              } border-transparent hover:bg-fg/5 max-md:border-fg/10 max-md:bg-fg/[0.03]`}
+                  ? "md:border-[color-mix(in_srgb,var(--accent-from)_40%,transparent)] md:bg-[color-mix(in_srgb,var(--accent-from)_12%,transparent)] md:[--control-color:var(--accent-from)] md:[--control-ink:12%]"
+                  : "border-transparent md:hover:[--control-ink:5%]"
+              } border-transparent hover:bg-fg/5 max-md:border-fg/10 max-md:bg-fg/[0.03] max-md:[--control-ink:3%]`}
             >
               <span>{s.label}</span>
               <span className="flex min-h-[1.25rem] items-center gap-1.5 text-[0.8125rem] font-normal [overflow-wrap:anywhere] text-ink-60">

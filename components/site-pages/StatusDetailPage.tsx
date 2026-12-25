@@ -26,7 +26,7 @@ export default function StatusDetailPage({ pub, app, bar }: { pub: PublicConfig;
               listed page — it stays a link and nothing is current. And a way
               back on the page itself (#917): the bar's entry isn't on every
               screen, and View as has no bar. */}
-          <SiteLink href="/status" className="-ml-0.5 inline-flex min-h-11 items-center gap-1.5 pr-2 text-sm text-ink-60 hover:text-ink-90 md:min-h-0">
+          <SiteLink href="/status" className="on-page -ml-0.5 inline-flex min-h-11 items-center gap-1.5 pr-2 text-sm text-ink-60 hover:text-ink-90 md:min-h-0">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M19 12H5M12 19l-7-7 7-7" />
             </svg>
@@ -59,7 +59,7 @@ export default function StatusDetailPage({ pub, app, bar }: { pub: PublicConfig;
         ) : (
           // Turning checks on is an admin's to do; a visitor is told only
           // that they're off (#632).
-          <p className="text-ink-60">
+          <p className="on-page text-ink-60">
             Status checks aren&apos;t turned on.
             {isAdmin && (
               <>

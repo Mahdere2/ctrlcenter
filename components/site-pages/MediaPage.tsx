@@ -53,7 +53,7 @@ export default function MediaPage({
 
         {!rows ? (
           // Only an admin gets here while it's off.
-          <p className="text-ink-60">
+          <p className="on-page text-ink-60">
             The Media page is off, so nobody else can open it. Turn it on, and choose who sees it, in{" "}
             <Link href="/admin/general#settings-card-media-page" className="underline hover:text-ink-80">
               Admin → General
@@ -61,7 +61,7 @@ export default function MediaPage({
             .
           </p>
         ) : !anyFed ? (
-          <p className="text-ink-60">
+          <p className="on-page text-ink-60">
             Nothing feeds this page yet.
             {isAdmin &&
               (chosen ? (

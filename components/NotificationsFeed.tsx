@@ -63,25 +63,25 @@ export default function NotificationsFeed({ feed: initial, readAt, following }: 
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="on-page">
           <h1 className="text-3xl font-bold">Notifications</h1>
           <p className="mt-1 text-sm text-ink-60">
             The apps you follow going down and coming back, and the site&apos;s maintenance and announcements. Kept for 30 days.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href={CHOOSE} className={buttonClasses("ghost", "sm")}>
+          <Link href={CHOOSE} className={buttonClasses("ghost", "sm", { onPage: true })}>
             Choose what you&apos;re told
           </Link>
           {feed.length > 0 && (
-            <button type="button" onClick={() => void clear()} className={buttonClasses("ghost", "sm")}>
+            <button type="button" onClick={() => void clear()} className={buttonClasses("ghost", "sm", { onPage: true })}>
               Clear all
             </button>
           )}
         </div>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-status-down">
+        <p role="alert" className="on-page text-sm text-status-down">
           {error}
         </p>
       )}

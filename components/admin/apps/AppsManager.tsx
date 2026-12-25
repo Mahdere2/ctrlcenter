@@ -434,7 +434,7 @@ export default function AppsManager({
           aria-expanded={managingGroups}
           aria-controls="apps-groups"
           onClick={() => setManagingGroups((o) => !o)}
-          className={buttonClasses("ghost", "sm")}
+          className={buttonClasses("ghost", "sm", { onPage: true })}
         >
           Manage groups
         </button>
@@ -443,7 +443,7 @@ export default function AppsManager({
           aria-pressed={selecting}
           disabled={editing || apps.length === 0}
           onClick={() => bulk.setSelecting(!selecting)}
-          className={buttonClasses("ghost", "sm")}
+          className={buttonClasses("ghost", "sm", { onPage: true })}
         >
           Select
         </button>
@@ -471,7 +471,7 @@ export default function AppsManager({
                     setGroupFilter(f.id);
                     setPinned(null);
                   }}
-                  className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                  className={`page-control rounded-full border px-2.5 py-1 text-xs transition-colors ${
                     groupFilter === f.id
                       ? "border-fg/25 bg-fg/10 font-medium text-fg"
                       : "border-fg/10 text-ink-70 hover:bg-fg/5 hover:text-fg"
@@ -483,7 +483,7 @@ export default function AppsManager({
             </div>
           )}
           <span className="flex-1" />
-          <p className="flex items-center gap-2 text-xs text-ink-50">
+          <p className="on-page flex items-center gap-2 text-xs text-ink-50">
             {statusChecksEnabled ? (
               <>
                 <span aria-hidden className="h-2 w-2 rounded-full bg-status-up" />

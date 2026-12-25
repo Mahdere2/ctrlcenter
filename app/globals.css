@@ -240,6 +240,13 @@
   );
   --glow-boost: max(1, var(--tune-glow));
   --scene-lit: calc(var(--scene-light) * var(--scene-dims) * var(--scene-opacity) * var(--glow-boost));
+  /* And what a wallpaper puts there (#1367), which the theme resolver works
+     out from the picture itself, in the same measure: blurred by the card's
+     frost, and as it is for a design or a card with none (--wall-sharp). A
+     preview has no wallpaper in it. */
+  --wall-lit: 0;
+  --wall-lit-sharp: 0;
+  --wall-sharp: 0;
   /* Card opacity (#444): how much of the backdrop shows through a card. At
      0% a card is clear glass: .glass-card fades the design's tint, its
      texture (the --surface-bg-image gradients below multiply --fill-share
@@ -359,12 +366,15 @@
    quiet text stays quieter: the open tab is told from the others. */
 [class~="bg-[var(--background)]"] {
   --scene-lit: 0;
+  --wall-lit: 0;
+  --wall-lit-sharp: 0;
 }
 :root,
 .design-preview,
 .card-look,
 [class~="bg-[var(--background)]"] {
-  --lit-through: calc(var(--scene-lit) * (1 - var(--fill-share) * (1 - var(--surface-clear))));
+  --lit-behind: calc(var(--scene-lit) + var(--wall-lit) + (var(--wall-lit-sharp) - var(--wall-lit)) * var(--wall-sharp));
+  --lit-through: calc(var(--lit-behind) * (1 - var(--fill-share) * (1 - var(--surface-clear))));
   --lit-fill: calc((var(--fill-lit) + var(--fill-ink) * var(--ink-worth)) * var(--fill-share) + var(--glass-ink) * var(--ink-worth));
   --lit: calc(var(--lit-through) + var(--lit-fill));
   --lit-share: max(min(1, var(--lit) / var(--lit-most)), var(--lit-fill) / var(--lit-most));
@@ -390,6 +400,60 @@
     0 0 6px var(--background),
     0 0 9px var(--background),
     0 0 14px var(--background);
+}
+/* A chip, a button or a tab set straight on the page (#1367), and a column of
+   text there (.page-sheet): over a wallpaper, or a scene as bright as Horizon's
+   sun or Nebula's clouds, it has as much of the page's color behind its words as
+   a card would (--veil), and its quiet text is lifted as far. Over a dark picture
+   in dark mode that's none. Each control keeps the ink it has by itself: none, a
+   button's, or a chosen chip's (--control-ink, of --control-color). */
+:root:is([data-wallpaper], .scene-horizon, .scene-nebula) :is(.page-control, .page-sheet) {
+  --page-lit: calc(var(--scene-lit) + var(--wall-lit-sharp));
+  --page-share: max(min(1, var(--page-lit) / var(--lit-most)), var(--lit-share));
+  --ink-lit: calc(var(--page-share) * (0.2 + 0.8 * var(--page-share)));
+  --page-veil: min(1, max(var(--page-veil-least, 0), 1 - var(--lit-most) / max(var(--page-lit), 0.001)) * var(--page-veil-for, 1));
+  --page-fill: color-mix(
+    in srgb,
+    var(--control-color, var(--fg)) var(--control-ink, 0%),
+    color-mix(in srgb, var(--background) calc(100% * var(--page-veil)), transparent)
+  );
+}
+:root:is([data-wallpaper], .scene-horizon, .scene-nebula) .page-control {
+  background-color: var(--page-fill);
+  -webkit-backdrop-filter: blur(min(var(--surface-blur), 8px));
+  backdrop-filter: blur(min(var(--surface-blur), 8px));
+}
+/* A card's frost and corners, out past the text on every side, which takes no
+   room on the page. A layer under the column, so nothing in it moves. */
+:root:is([data-wallpaper], .scene-horizon, .scene-nebula) .page-sheet {
+  position: relative;
+  isolation: isolate;
+}
+:root:is([data-wallpaper], .scene-horizon, .scene-nebula) .page-sheet::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -0.75rem -1rem;
+  border-radius: var(--surface-radius);
+  background-color: var(--page-fill);
+  -webkit-backdrop-filter: blur(var(--surface-blur));
+  backdrop-filter: blur(var(--surface-blur));
+}
+:root:is(.scene-horizon, .scene-nebula) :is(.page-control, .page-sheet) {
+  --page-veil-least: 0.6;
+}
+.page-control[class~="bg-fg/5"] {
+  --control-ink: 5%;
+}
+/* More ink behind the words asks for more of the page's color under it. */
+.page-control[aria-pressed="true"] {
+  --control-ink: 15%;
+  --page-veil-for: 1.2;
+}
+@media (hover: hover) {
+  .page-control[class~="bg-fg/5"]:hover {
+    --control-ink: 10%;
+  }
 }
 /* Every scene's root layer (components/scenes); scenes that already gate on
    --glow-opacity fold --scene-opacity into that inline value instead. */
@@ -476,6 +540,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 9%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: 0 1px 2px rgba(var(--shadow-tint), calc(0.2 * var(--tune-shadow)));
   --surface-shadow-hover: 0 2px 6px rgba(var(--shadow-tint), calc(0.25 * var(--tune-shadow)));
   --glass-share: 0.55;
@@ -499,6 +564,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 3%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: 0 0 transparent;
   --surface-shadow-hover: 0 0 transparent;
   --glass-tint: color-mix(in srgb, var(--fg) 5%, transparent);
@@ -518,6 +584,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 8%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-edge: calc(5px * var(--tune-shadow)) calc(5px * var(--tune-shadow)) 0 0 var(--accent-from);
   --surface-edge-hover: calc(7px * var(--tune-shadow)) calc(7px * var(--tune-shadow)) 0 0 var(--accent-from);
   --surface-shadow: var(--surface-edge);
@@ -540,6 +607,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 9%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: 0 10px 30px rgba(var(--shadow-tint), calc(0.22 * var(--tune-shadow))), 0 2px 8px rgba(var(--shadow-tint), calc(0.14 * var(--tune-shadow)));
   --surface-shadow-hover: 0 16px 40px rgba(var(--shadow-tint), calc(0.28 * var(--tune-shadow))),
     0 4px 12px rgba(var(--shadow-tint), calc(0.18 * var(--tune-shadow)));
@@ -561,6 +629,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--accent-from) 11%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-edge: 0 0 0 1px color-mix(in srgb, var(--accent-from) calc(15% * var(--tune-shadow)), transparent);
   --surface-edge-hover: 0 0 0 1px color-mix(in srgb, var(--accent-to) calc(25% * var(--tune-shadow)), transparent);
   --surface-shadow: var(--surface-edge),
@@ -589,6 +658,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--scene-from) 4%, color-mix(in srgb, var(--fg) 5.5%, var(--background)));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: 0 10px 22px -4px rgba(var(--shadow-tint), calc(0.5 * var(--tune-shadow))),
     inset 3px 5px 8px -2px color-mix(in srgb, var(--fg) calc(24% * var(--tune-shadow)), transparent),
     inset -4px -7px 10px -2px rgba(var(--shadow-tint), calc(0.5 * var(--tune-shadow)));
@@ -669,6 +739,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--accent-from) 6%, transparent);
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: 0 0 transparent;
   --surface-edge-hover: 0 0 0 1px color-mix(in srgb, var(--accent-to) calc(30% * var(--tune-shadow)), transparent);
   --surface-shadow-hover: var(--surface-edge-hover);
@@ -694,6 +765,7 @@
   --surface-bg-image: repeating-linear-gradient(90deg, rgba(0, 0, 0, calc(0.4 * var(--fill-share))) 0 1px, transparent 1px 28px),
     repeating-linear-gradient(0deg, rgba(0, 0, 0, calc(0.2 * var(--fill-share))) 0 1px, transparent 1px 3px);
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: 0 1px 1px rgba(var(--shadow-tint), calc(0.3 * var(--tune-shadow))),
     0 10px 12px -8px rgba(var(--shadow-tint), calc(0.6 * var(--tune-shadow)));
   --surface-shadow-hover: 0 1px 2px rgba(var(--shadow-tint), calc(0.32 * var(--tune-shadow))),
@@ -754,6 +826,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 8%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: 0 0 24px color-mix(in srgb, var(--accent-from) calc(25% * var(--tune-shadow)), transparent),
     0 0 8px color-mix(in srgb, var(--accent-to) calc(15% * var(--tune-shadow)), transparent);
   --surface-shadow-hover: 0 0 34px
@@ -781,6 +854,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 8%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-edge: inset 1px 1px 0 0 color-mix(in srgb, var(--fg) calc(16% * var(--tune-shadow)), transparent);
   --surface-edge-hover: inset 1px 1px 0 0 color-mix(in srgb, var(--fg) calc(22% * var(--tune-shadow)), transparent);
   --surface-shadow: var(--surface-edge),
@@ -809,6 +883,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--background), rgb(var(--shadow-tint)) 6%);
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-edge: inset 0 -1px 0 color-mix(in srgb, var(--fg) calc(10% * var(--tune-shadow)), transparent);
   --surface-edge-hover: inset 0 -1px 0 color-mix(in srgb, var(--fg) calc(14% * var(--tune-shadow)), transparent);
   --surface-shadow: inset 0 2px 6px rgba(var(--shadow-tint), calc(0.4 * var(--tune-shadow))), var(--surface-edge);
@@ -835,6 +910,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 10%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-edge: inset 0 3px 0 0 var(--accent-from);
   --surface-edge-hover: inset 0 3px 0 0 var(--accent-to);
   --surface-shadow: var(--surface-edge),
@@ -862,6 +938,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 5%, transparent);
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: 0 0 transparent;
   --surface-shadow-hover: 0 0 transparent;
   --glass-tint: color-mix(in srgb, var(--fg) 5%, transparent);
@@ -889,6 +966,7 @@
      too). */
   --surface-band-image: var(--surface-bg-image);
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-edge: inset 3px 0 0 0 var(--accent-from);
   --surface-edge-hover: inset 3px 0 0 0 var(--accent-to);
   --surface-shadow: var(--surface-edge);
@@ -921,6 +999,7 @@
   --surface-bg-position: 0 100%, calc(var(--spacing) * 0.625) calc(100% - var(--spacing) * 0.75), 0 calc(100% - var(--spacing) * 1.5);
   --surface-bg-repeat: repeat-x, repeat-x, repeat-x;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-edge: calc(-4px * var(--tune-border)) calc(4px * var(--tune-border)) 0 0 color-mix(in srgb, var(--accent-to) 75%, var(--background));
   --surface-edge-hover: calc(-6px * var(--tune-border)) calc(6px * var(--tune-border)) 0 0 var(--accent-to);
   --surface-shadow: var(--surface-edge);
@@ -947,6 +1026,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 5%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-edge: inset 0 calc(3px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 78%, transparent),
     inset 0 calc(-1px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 30%, transparent);
   --surface-edge-hover: inset 0 calc(3px * var(--tune-border)) 0 0 var(--fg), inset 0 calc(-1px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 45%, transparent);
@@ -971,6 +1051,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 7%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: 0 0 transparent;
   --surface-shadow-hover: 0 4px 18px rgba(var(--shadow-tint), calc(0.22 * var(--tune-shadow)));
   --glass-share: 0.55;
@@ -995,6 +1076,7 @@
   --surface-mark: var(--scene-from);
   --surface-mark-hover: var(--scene-to);
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: 0 0 transparent;
   --surface-shadow-hover: 0 0 transparent;
   --glass-tint: color-mix(in srgb, var(--fg) 5%, transparent);
@@ -1016,6 +1098,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 9%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-edge: inset calc(2px * var(--tune-border)) calc(2px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 42%, var(--background)),
     inset calc(-2px * var(--tune-border)) calc(-2px * var(--tune-border)) 0 0 color-mix(in srgb, black 65%, var(--background));
   --surface-edge-hover: inset calc(2px * var(--tune-border)) calc(2px * var(--tune-border)) 0 0 color-mix(in srgb, var(--fg) 55%, var(--background)),
@@ -1042,6 +1125,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--fg) 9%, var(--background));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-edge: calc(3px * var(--tune-shadow)) calc(3px * var(--tune-shadow)) 0 -1px color-mix(in srgb, var(--fg) 6%, var(--background)),
     calc(3px * var(--tune-shadow)) calc(3px * var(--tune-shadow)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background)),
     calc(6px * var(--tune-shadow)) calc(6px * var(--tune-shadow)) 0 -1px color-mix(in srgb, var(--fg) 6%, var(--background)),
@@ -1074,6 +1158,7 @@
   --surface-bg-hover: color-mix(in srgb, var(--scene-from) 8.5%, color-mix(in srgb, var(--fg) 1%, var(--background)));
   --surface-bg-image: none;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: 0 6px 18px rgba(var(--shadow-tint), calc(0.2 * var(--tune-shadow)));
   --surface-shadow-hover: 0 10px 26px rgba(var(--shadow-tint), calc(0.26 * var(--tune-shadow)));
   --glass-share: 0.55;
@@ -1106,6 +1191,7 @@
     ),
     repeating-linear-gradient(0deg, rgba(0, 0, 0, calc(0.3 * var(--fill-share))) 0 1px, transparent 1px 2px);
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-edge: inset 0 1px 0 0 color-mix(in srgb, var(--fg) 38%, transparent);
   --surface-edge-hover: inset 0 1px 0 0 color-mix(in srgb, var(--fg) 52%, transparent);
   --surface-shadow: var(--surface-edge), 0 3px 8px rgba(var(--shadow-tint), calc(0.4 * var(--tune-shadow)));
@@ -1405,6 +1491,7 @@
   --surface-under: var(--solid-under);
   --surface-clear: 0;
   --surface-blur: 0px;
+  --wall-sharp: 1;
 }
 :root .card-look.look-fill-glass {
   --fill-share: var(--glass-share);
@@ -1414,6 +1501,7 @@
   --glass-ink: 0.03;
   /* The frost goes with the fill's share (.glass-card), so it's worked back. */
   --surface-blur: calc(var(--glass-blur) / var(--glass-share));
+  --wall-sharp: 0;
 }
 
 /* With the tint some have as glass (--glass-tint). */
@@ -1429,6 +1517,7 @@
   --surface-bg-image: none;
   --surface-under: transparent;
   --surface-blur: 0px;
+  --wall-sharp: 1;
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
   --surface-clear: 1;

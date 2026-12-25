@@ -160,6 +160,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     <ChipToggles
       label="Show on the calendar"
       size="sm"
+      onPage
       options={chips}
       selected={shown}
       onChange={(next) => {
@@ -197,14 +198,14 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
       });
       if (!canPage(view, next, dir, data.from, data.to)) inBar(e, `[data-page="${dir < 0 ? "next" : "prev"}"]`);
     };
-    const nav = `${buttonClasses("ghost", "icon")} text-lg leading-none`;
+    const nav = `${buttonClasses("ghost", "icon", { onPage: true })} text-lg leading-none`;
     return (
       <div className="flex flex-col gap-4">
         {/* A phone's bar is two rows: the views across it, then what's
             showing with the buttons that page it. */}
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="sm:w-fit">
-            <ChipGroup label="Calendar view" size="lg" equal options={CALENDAR_VIEWS.map((v) => ({ value: v, label: VIEW_NAMES[v] }))} value={view} onChange={setView} />
+            <ChipGroup label="Calendar view" size="lg" equal onPage options={CALENDAR_VIEWS.map((v) => ({ value: v, label: VIEW_NAMES[v] }))} value={view} onChange={setView} />
           </div>
           {/* On a phone the buttons go under what's showing once its
               longest word has no room beside them (320px with a theme's
@@ -257,7 +258,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
                 });
                 inBar(e, "[data-view-heading]");
               }}
-              className={buttonClasses("ghost", "md", { tall: true })}
+              className={buttonClasses("ghost", "md", { tall: true, onPage: true })}
             >
               Today
             </button>
@@ -289,7 +290,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
               aria-expanded={chipsOpen}
               aria-controls={CHIPS_ID}
               onClick={() => setChipsOpen((o) => !o)}
-              className={`${buttonClasses("ghost", "md", { tall: true })} self-start sm:hidden`}
+              className={`${buttonClasses("ghost", "md", { tall: true, onPage: true })} self-start sm:hidden`}
             >
               {shown.length === data.sources.length ? `Showing all ${shown.length}` : `Showing ${shown.length} of ${data.sources.length}`}
               {unread > 0 && <span className="font-normal text-ink-60">{unread === 1 ? " · 1 can't be read" : ` · ${unread} can't be read`}</span>}

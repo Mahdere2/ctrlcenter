@@ -65,7 +65,7 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
   return (
     <>
       <div className="flex flex-col gap-5">
-        <nav aria-label="Breadcrumb" className="text-sm text-ink-50">
+        <nav aria-label="Breadcrumb" className="on-page text-sm text-ink-50">
           <Link href={INTEGRATIONS_PATH} className="transition-colors hover:text-ink-80">
             Integrations
           </Link>
@@ -78,7 +78,7 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
           <span className="glass-card flex h-14 w-14 shrink-0 items-center justify-center text-ink-80 [--surface-lift:0px]">
             <Glyph name="play" className="h-7 w-7" />
           </span>
-          <div className="min-w-0">
+          <div className="on-page min-w-0">
             <h1 className="truncate text-3xl font-bold tracking-tight">Streams</h1>
             <p className="text-sm text-ink-50">What&apos;s playing now on your media servers</p>
           </div>
@@ -100,7 +100,7 @@ export default function StreamsPage({ initial }: { initial: StreamsView }) {
           {unread.length > 0 && (
             <p
               role="status"
-              className="flex items-start gap-2.5 rounded-xl border border-status-warning/30 bg-status-warning/10 px-4 py-3 text-sm text-ink-85"
+              className="page-control flex items-start gap-2.5 rounded-xl border border-status-warning/30 bg-status-warning/10 px-4 py-3 text-sm text-ink-85 [--control-color:var(--status-warning)] [--control-ink:10%]"
             >
               <span className="mt-0.5 shrink-0 text-status-warning">
                 <Glyph name="alert" />

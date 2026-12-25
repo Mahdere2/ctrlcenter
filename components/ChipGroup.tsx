@@ -64,6 +64,7 @@ export function ChipGroup<T extends string | number>({
   shrink = false,
   rounded = "lg",
   capitalize = false,
+  onPage = false,
   offLabel,
 }: {
   label: string;
@@ -80,6 +81,8 @@ export function ChipGroup<T extends string | number>({
   shrink?: boolean;
   rounded?: "md" | "lg";
   capitalize?: boolean;
+  /** Set straight on the page, outside any card (.page-control). */
+  onPage?: boolean;
   offLabel?: (value: T) => ReactNode;
 }) {
   // 44px tall on a phone, a finger's target (#1042, #979), and as wide: a
@@ -104,7 +107,7 @@ export function ChipGroup<T extends string | number>({
       // phone with a theme's large text, #824): the last was cut off.
       className={`flex flex-wrap overflow-hidden border border-fg/10 ${
         rounded === "md" ? "rounded-md" : "rounded-lg"
-      }${fit ? " w-fit" : ""}${shrink ? " max-w-full shrink-0" : ""}`}
+      }${fit ? " w-fit" : ""}${shrink ? " max-w-full shrink-0" : ""}${onPage ? " page-control" : ""}`}
     >
       {rove.hint}
       {options.map((o) => (
@@ -147,12 +150,15 @@ export function ChipToggles<T extends string>({
   selected,
   onChange,
   size = "xs",
+  onPage = false,
 }: {
   label: string;
   options: readonly ChipOption<T>[];
   selected: readonly T[];
   onChange: (selected: T[]) => void;
   size?: ChipSize;
+  /** Set straight on the page, outside any card (.page-control). */
+  onPage?: boolean;
 }) {
   return (
     <div role="group" aria-label={label} className="flex min-w-0 max-w-full flex-wrap gap-1.5">
@@ -174,7 +180,7 @@ export function ChipToggles<T extends string>({
             // page sideways on a phone (#841's try-out).
             className={`inline-flex min-h-11 max-w-full min-w-0 items-center gap-1 rounded-lg border transition-colors md:min-h-0 md:pointer-coarse:min-h-11 ${CHIP_SIZE[size]} ${
               on ? "border-fg/40 bg-fg/15 font-medium text-fg" : "border-fg/10 text-ink-50 hover:text-ink-80"
-            }`}
+            }${onPage ? " page-control" : ""}`}
           >
             {on && (
               <svg aria-hidden viewBox="0 0 16 16" className="-ml-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

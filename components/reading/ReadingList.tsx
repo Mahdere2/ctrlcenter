@@ -252,7 +252,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
               aria-expanded={chipsOpen}
               aria-controls={chipsId}
               onClick={() => setChipsOpen((o) => !o)}
-              className={`${buttonClasses("ghost", "md", { tall: true })} sm:hidden`}
+              className={`${buttonClasses("ghost", "md", { tall: true, onPage: true })} sm:hidden`}
             >
               {picked.length === 0 ? `All ${feeds.length} feeds` : `Showing ${picked.length} of ${feeds.length} feeds`}
             </button>
@@ -261,6 +261,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
             <ChipToggles
               label="Show only these feeds"
               size="sm"
+              onPage
               options={feeds.map((f) => ({
                 value: f.id,
                 label: (
@@ -282,7 +283,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
           {/* One press back to everything, on a phone beside the button the
               chips are folded under. */}
           {picked.length > 0 && (
-            <button type="button" onClick={showAll} className={SMALL}>
+            <button type="button" onClick={showAll} className={`${SMALL} page-control`}>
               Show every feed
             </button>
           )}

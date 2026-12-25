@@ -441,6 +441,9 @@ export function YourSettings() {
             the bundled patterns (linen, hatch, honeycomb, grain or a
             vignette), a photo by its web address, or an upload if you are
             the admin; <em>None</em> in the same row takes it away again.
+            Cards let less of a bright one through, so what&apos;s on them stays
+            easy to read. A photo by its web address can&apos;t be looked at
+            first, so it&apos;s treated as a bright one.
           </li>
           <li>
             <strong>Colors.</strong> Start from one of {BASE_THEMES.length}{" "}
