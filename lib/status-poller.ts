@@ -155,7 +155,8 @@ async function round(): Promise<void> {
     // Capture the prior per-app state before recording this tick, so alert
     // seeding on first run reflects the previous readings, not the current one.
     const prior = priorDownStreaks(
-      apps.map((a) => ({ id: a.id, intervalMs: checkMinutes(a, globalMinutes) * 60_000 }))
+      apps.map((a) => a.id),
+      settings.alerts.confirmations
     );
     // How long each app that is back had been down (#566), read while its
     // outage is still open: from the first failed check to this good one.

@@ -68,6 +68,7 @@ here.
 - **With more than a dozen themes of your own, a search finds one by name** (#1353).
 - **A search field's clear button is in the theme's colors** (#1270), where it was the browser's own blue.
 - **An alert a channel couldn't take isn't lost** (#875): with a wrong address or token, it was never sent, even once that was put right. Now the last 20 it missed, up to a day old, go out once *Send test* or another alert gets through.
+- **Alerts remember what was down through a long stop** (#1366): once CtrlCenter had been off for over 90 minutes, an app that had come back was never said to, and one still down was said to be down again.
 - **Two-factor's screens look right** (#1101): recovery codes are in the page's own font, and a button tapped on a phone no longer keeps a colored ring.
 - **Searching for a page by its name puts it first** (#1146): with bookmarks in a group called Reading, "Reading" opened one of those.
 - **The admin's search opens what you looked for** (#875): "Sonarr API key" lands on the key, not the top of Sonarr's settings, and choosing an integration or a channel opens it when you're already on its page. On a phone, what it lands on stays clear of the bottom bar.

@@ -542,33 +542,62 @@ export function parseLegacyHistory(data: unknown, now: number): HistoryRows {
   return rows;
 }
 
-// How many checks in a row each app had failed as of its latest reading, for
-// ids with one in the recent ring. The alert poller seeds its state from this
-// on startup (#391): seeding from the last reading alone counted a single
-// failed check as an alert already sent, so a restart before the confirming
-// check swallowed the down alert. Call it BEFORE recordResults so it reflects
-// the prior tick, not the one being recorded.
+// How many checks in a row each app had failed as of its latest one, for those
+// with anything to go by. The alert poller seeds its state from this on startup
+// (#391): seeding from the last reading alone counted a single failed check as
+// an alert already sent, so a restart before the confirming check swallowed
+// the down alert. Call it BEFORE recordResults so it reflects the prior tick,
+// not the one being recorded.
 //
 // Maintenance readings (#293) are skipped: their downs never reached the
-// alert state. The ring keeps 90 minutes, so a run of downs that fills it is
-// counted on from the open outage's start at the app's interval.
-export function priorDownStreaks(
-  apps: readonly { id: string; intervalMs: number }[]
-): Map<string, number> {
+// alert state. The ring keeps 90 minutes, so an outage from before it is
+// counted from the hours' tallies, which outlast any stop (#1366). A stop ends
+// a run: one long enough to have been alerted on (`confirmations`) stands, but
+// a shorter one isn't added to what fails after it, or a check that failed as
+// the server shut down would make the first one in the morning an alert.
+export function priorDownStreaks(ids: readonly string[], confirmations: number, now = Date.now()): Map<string, number> {
   const out = new Map<string, number>();
-  for (const { id, intervalMs } of apps) {
+  for (const id of ids) {
     const ring = (state.recent.get(id) ?? []).filter((r) => !r.maint);
-    if (ring.length === 0) continue;
     let streak = 0;
     while (streak < ring.length && !ring[ring.length - 1 - streak].up) streak++;
     const since = state.downSince.get(id);
-    if (streak === ring.length && since !== undefined && since < ring[0].t && intervalMs > 0) {
-      const counted = Math.floor((ring[ring.length - 1].t - since) / intervalMs) + 1;
-      streak = Math.max(streak, counted);
-    }
+    if (since !== undefined && streak === ring.length && (ring.length === 0 || since < ring[0].t)) {
+      // A file that can't be written to says the app is down long after it's
+      // back, and each restart would tell of it again: only what's recent.
+      if (ring.length === 0 && !state.db) continue;
+      const runs = failedRuns(id, since, ring.at(-1)?.t ?? now);
+      const longest = Math.max(...runs);
+      streak = Math.max(streak, longest >= confirmations ? longest : runs[runs.length - 1]);
+    } else if (ring.length === 0) continue;
     out.set(id, streak);
   }
   return out;
+}
+
+// The runs of failed checks in an app's open outage as of `at`, oldest first,
+// by its hourly tallies: an hour with no check at all parts two, as CtrlCenter
+// was off. The hour the outage began in may hold an earlier one's failed
+// checks too, and then only the check it began with is sure to be its own.
+function failedRuns(id: string, since: number, at: number): number[] {
+  const hours = state.store.get(id);
+  const first = hourOf(since);
+  const last = hourOf(at);
+  const shared = recordedOutages(id).some((o) => hourOf(o.end) === first);
+  const runs = [shared ? 1 : Math.max(1, hours?.get(first)?.down ?? 0)];
+  let off = false;
+  for (let hour = Math.max(first + 1, last - RETENTION_HOURS); hour <= last; hour++) {
+    const tally = hours?.get(hour);
+    // The hour it is now may have none yet.
+    if (!tally && hour < last) {
+      if (!off) runs.push(0);
+      off = true;
+      continue;
+    }
+    off = false;
+    runs[runs.length - 1] += tally?.down ?? 0;
+  }
+  return runs;
 }
 
 // Whether an app has any history: a reading or an hour's tally, since its

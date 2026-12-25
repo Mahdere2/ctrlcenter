@@ -826,8 +826,7 @@ describe("priorDownStreaks (#391)", () => {
   beforeEach(resetHistoryState);
   const down = (id: string) => ({ id, up: false, status: 503, ms: 5000 });
   const up = (id: string) => ({ id, up: true, status: 200, ms: 100 });
-  const streaks = (ids: string[], intervalMs = MIN) =>
-    Object.fromEntries(priorDownStreaks(ids.map((id) => ({ id, intervalMs }))));
+  const streaks = (ids: string[], confirmations = 2) => Object.fromEntries(priorDownStreaks(ids, confirmations));
 
   it("counts the failed checks since the last good one, and leaves out apps with no readings", () => {
     const t0 = Date.now() - 10 * MIN;
@@ -851,7 +850,42 @@ describe("priorDownStreaks (#391)", () => {
     // last two checks, but the outage mark says this is the fourth.
     const now = Date.now();
     for (let h = 3; h >= 0; h--) recordResults([down("slow")], now - h * HOUR);
-    expect(streaks(["slow"], HOUR)).toEqual({ slow: 4 });
+    expect(streaks(["slow"])).toEqual({ slow: 4 });
+  });
+
+  // #1366: across CtrlCenter's own stops, by the hours that have no check.
+  describe("with a stop in the outage", () => {
+    const at = (hour: number, min: number) => Date.UTC(2026, 11, 14, hour, min);
+    afterEach(() => vi.useRealTimers());
+    const fail = (...times: number[]) => times.forEach((t) => recordResults([down("a")], t));
+    const read = (now: number, confirmations?: number) => {
+      vi.useFakeTimers({ now, toFake: ["Date"] });
+      return streaks(["a"], confirmations).a;
+    };
+
+    it("keeps a run that was long enough to be alerted on, and adds no shorter one to what came after", () => {
+      fail(at(1, 50), at(1, 55), at(2, 0));
+      fail(at(9, 0));
+      expect(read(at(9, 5), 3)).toBe(3);
+      expect(read(at(9, 5), 4)).toBe(1);
+      fail(at(9, 5));
+      expect(read(at(9, 10), 4)).toBe(2);
+    });
+
+    it("counts none of an earlier outage's failed checks in the hour it began", () => {
+      fail(at(1, 5), at(1, 10));
+      recordResults([up("a")], at(1, 15));
+      fail(at(1, 50));
+      fail(at(9, 0));
+      expect(read(at(9, 5))).toBe(1);
+    });
+
+    it("counts on through hours of maintenance, which aren't a stop", () => {
+      fail(at(1, 50));
+      for (let h = 2; h < 9; h++) recordResults([down("a")], at(h, 0), new Set(["a"]));
+      fail(at(8, 40));
+      expect(read(at(8, 45), 3)).toBe(2);
+    });
   });
 });
 
