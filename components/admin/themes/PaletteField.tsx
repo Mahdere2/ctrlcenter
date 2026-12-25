@@ -3,12 +3,11 @@
 import { useId, useRef, useState } from "react";
 import { PaletteSwatch, PaletteTiles } from "@/components/theme-builder/PaletteTiles";
 import { OptionCard } from "@/components/theme-builder/OptionCard";
-import { BASE_THEMES, colorSetsEqual, type ModeColors } from "@/lib/theme";
+import type { ModeColors } from "@/lib/theme";
 import { Hint, fieldLabelClasses } from "../ui";
-import { keepOwnColors, useOwnColors } from "./ownColors";
-
-const same = (a: ModeColors, b: ModeColors) => colorSetsEqual(a.dark, b.dark) && colorSetsEqual(a.light, b.light);
-export const paletteWith = (colors: ModeColors) => BASE_THEMES.find((p) => same(p, colors));
+import { keepOwnColors, useOwnColors, withOwnColors } from "./ownColors";
+import { asWorn, paletteWith, sameColors as same } from "./paletteColors";
+import type { Mode } from "./themeDraft";
 
 // The colors of a site theme from one of the builder's palettes (#937): its
 // dark and light looks' at once, saved as every change here is. What they
@@ -18,6 +17,7 @@ export function PaletteField({
   theme,
   colors,
   shipped,
+  solid,
   onPick,
   note,
 }: {
@@ -25,6 +25,8 @@ export function PaletteField({
   theme: string;
   colors: ModeColors;
   shipped?: ModeColors;
+  // The looks whose accent is one color, which a palette leaves so.
+  solid: Record<Mode, boolean>;
   onPick: (colors: ModeColors) => void;
   note?: string;
 }) {
@@ -33,19 +35,24 @@ export function PaletteField({
   const [open, setOpen] = useState(false);
   const palette = paletteWith(colors);
   const kept = useOwnColors(theme);
-  // The tiles before the palettes: the theme's own, as last changed by hand,
-  // and what a built-in ships with, unless that's a palette, or the same.
   const isShipped = (c: ModeColors) => !!shipped && same(c, shipped);
-  const own = palette || isShipped(colors) ? kept : colors;
+  // The theme's own, as last changed by hand and from before that: what's
+  // kept, with the ones it wears now among them where they're its own.
+  const handmade = !palette && !isShipped(colors);
+  const own = handmade ? withOwnColors(kept, colors) : kept;
+  // The tiles before the palettes: those, and what a built-in ships with.
+  // One that's a palette says which (#1347): Ledger's Pewter was one of 40,
+  // with nothing to tell whose it was.
   const firsts = [
-    ...(own && !isShipped(own) ? [{ name: "Its own colors", look: own }] : []),
-    ...(shipped ? [{ name: "Original colors", look: shipped }] : []),
-  ].filter(({ look }) => !paletteWith(look));
+    ...(own ? [{ name: "Its own colors", look: own }] : []),
+    ...(own?.before ? [{ name: "Its earlier colors", look: own.before }] : []),
+  ].filter(({ look }) => !isShipped(look));
+  const originals = shipped ? [{ name: "Original colors", look: shipped }] : [];
   const pick = ({ dark, light }: ModeColors) => {
-    if (!palette && !isShipped(colors)) keepOwnColors(theme, colors);
+    if (handmade) keepOwnColors(theme, colors);
     onPick({ dark: { ...dark }, light: { ...light } });
   };
-  const name = palette?.name ?? (isShipped(colors) ? "Original colors" : "Its own colors");
+  const name = palette?.name ?? (isShipped(colors) ? "Original colors" : own?.before && same(own.before, colors) ? "Its earlier colors" : "Its own colors");
   return (
     <div
       className="flex flex-col gap-1.5 text-sm"
@@ -63,6 +70,7 @@ export function PaletteField({
       <button
         ref={button}
         type="button"
+        data-field="palette"
         aria-expanded={open}
         aria-controls={`${id}-tiles`}
         onClick={() => setOpen(!open)}
@@ -89,19 +97,23 @@ export function PaletteField({
             id={id}
             labelledBy={`${id}-label`}
             selected={(p) => p === palette}
-            onPick={pick}
+            onPick={(p) => pick(asWorn(p, solid))}
+            look={(p) => asWorn(p, solid)}
             // Only the builder turns the scene down under these.
             words={{ contrast: "Black and white, most readable over a Paper & texture scene, or none" }}
             first={
-              firsts.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {firsts.map(({ name, look }) => (
-                    <div key={name} className="grid w-32">
-                      <OptionCard onClick={() => pick(look)} selected={same(look, colors)} name={name} title={name}>
-                        <PaletteSwatch look={look} />
-                      </OptionCard>
-                    </div>
-                  ))}
+              (firsts.length > 0 || originals.length > 0) && (
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap gap-2">
+                    {[...firsts, ...originals].map(({ name, look }) => (
+                      <div key={name} className="grid w-32">
+                        <OptionCard onClick={() => pick(look)} selected={same(look, colors)} name={name} desc={paletteWith(look)?.name} title={name}>
+                          <PaletteSwatch look={look} />
+                        </OptionCard>
+                      </div>
+                    ))}
+                  </div>
+                  {firsts.length > 0 && <Hint>Its own are remembered in this browser, as the way back from a palette.</Hint>}
                 </div>
               )
             }

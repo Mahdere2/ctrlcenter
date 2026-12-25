@@ -1071,7 +1071,8 @@ export function Themes() {
           and its editor opens under that row, with a preview that follows
           every change: <strong>Look</strong> (name, design, scene and
           colors, for the Dark or the Light look picked in its header, with
-          a <em>Palette</em> that colors both at once; the colors the theme
+          an accent of one color or two, and
+          a <em>Palette</em> that colors both looks at once; the colors the theme
           had stay the first of them in this browser, to go back to),{" "}
           <strong>Fonts</strong>, <strong>Fine-tune</strong> (the
           design&apos;s sliders, the density and a wallpaper),{" "}

@@ -300,6 +300,71 @@ describe("Themes: the gallery (#587)", () => {
     const copy = lists().at(-1)!.find((t) => t.name === "Outrun copy")!.key!;
     expect(JSON.parse(localStorage.getItem("ctrlcenter:theme-own-colors")!)[copy].dark.background).toBe("#123456");
   }, 15_000);
+
+  // #1347: a palette over an accent of one color brought its gradient back,
+  // and there was no way to ask for one color but to set both alike.
+  it("has an accent in one color or two, and keeps to one through a palette", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    const editor = within(editorOf("Edit Outrun"));
+    const outrun = shipped.find((r) => r.pack.name === "Outrun")!.pack;
+    const navy = BASE_THEMES.find((p) => p.name === "Navy")!;
+    const saved = () => resolveThemeGallery(lists().at(-1) ?? []).find((r) => r.key === "Outrun")!.pack;
+    const style = (name: string) => within(editor.getByRole("group", { name: "Accent style" })).getByRole("button", { name });
+    const pick = (name: string) => user.click(within(editor.getByRole("group", { name: "Palette" })).getByRole("button", { name }));
+    expect(style("Gradient").getAttribute("aria-pressed")).toBe("true");
+    editor.getByLabelText("Accent end");
+    await user.click(style("Solid"));
+    expect(editor.queryByLabelText("Accent end")).toBeNull();
+    fireEvent.change(editor.getByLabelText("Accent"), { target: { value: "#ff0055" } });
+    await waitFor(() => expect(saved().dark).toEqual({ ...outrun.dark, accentFrom: "#ff0055", accentTo: "#ff0055" }), { timeout: 2000 });
+    expect(saved().light).toEqual(outrun.light);
+    await user.click(editor.getByRole("button", { name: /^Palette / }));
+    await pick("Navy");
+    expect(editor.getByRole("button", { name: /^Palette / }).textContent).toContain("Navy");
+    await waitFor(() => expect(saved()).toMatchObject({ dark: { ...navy.dark, accentTo: navy.dark.accentFrom }, light: navy.light }), { timeout: 2000 });
+    expect(style("Solid").getAttribute("aria-pressed")).toBe("true");
+    // Two again: the palette's own.
+    await user.click(style("Gradient"));
+    await waitFor(() => expect(saved()).toMatchObject({ dark: navy.dark, light: navy.light }), { timeout: 2000 });
+  }, 15_000);
+
+  // #1347: a color changed over a palette was the only one of its own a
+  // theme had to go back to, and a copy had none at all.
+  it("keeps the colors a theme had before any palette, and a copy the ones it came from", async () => {
+    const user = userEvent.setup();
+    mount([{ ...mariana.pack, builtin: undefined, key: "t-den", name: "Den", dark: { ...mariana.pack.dark, accentFrom: "#ff0055" } }]);
+    const open = async (name: string) => {
+      await user.click(screen.getByRole("button", { name: `Edit ${name}` }));
+      const editor = within(editorOf(`Edit ${name}`));
+      await user.click(editor.getByRole("button", { name: /^Palette / }));
+      return { editor, tile: (t: string) => within(editor.getByRole("group", { name: "Palette" })).queryByRole("button", { name: t }) };
+    };
+    const den = await open("Den");
+    expect(den.tile("Its earlier colors")).toBeNull();
+    await user.click(den.tile("Navy")!);
+    fireEvent.change(den.editor.getByLabelText("Background"), { target: { value: "#123456" } });
+    await user.click(den.tile("Ink")!);
+    expect(den.tile("Its own colors")).not.toBeNull();
+    await user.click(den.tile("Its earlier colors")!);
+    expect(den.editor.getByLabelText<HTMLInputElement>("Accent start").value).toBe("#ff0055");
+    await user.click(screen.getByRole("button", { name: "Close Den" }));
+
+    // Outrun in Navy: its copy has no original to go back to, so it brings
+    // Outrun's colors with it.
+    const outrun = shipped.find((r) => r.pack.name === "Outrun")!.pack;
+    const first = await open("Outrun");
+    await user.click(first.tile("Navy")!);
+    await user.click(first.editor.getByRole("button", { name: "Duplicate" }));
+    await screen.findByRole("region", { name: "Edit Outrun copy" });
+    const copy = within(editorOf("Edit Outrun copy"));
+    await user.click(copy.getByRole("button", { name: /^Palette / }));
+    const tiles = within(copy.getByRole("group", { name: "Palette" }));
+    expect(tiles.queryByRole("button", { name: "Original colors" })).toBeNull();
+    await user.click(tiles.getByRole("button", { name: "Its own colors" }));
+    expect(copy.getByLabelText<HTMLInputElement>("Background").value).toBe(outrun.dark.background.toLowerCase());
+  }, 20_000);
 });
 
 // #1265: the Fonts section set the dark look's fonts whichever look the

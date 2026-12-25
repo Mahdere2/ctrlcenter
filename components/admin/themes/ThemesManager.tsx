@@ -36,7 +36,9 @@ import { ThemeTile } from "@/components/theme-builder/ThemeTile";
 import { useWornType } from "@/components/theme-builder/wornType";
 import { SCENE_ROWS, isSheet } from "@/components/theme-builder/sceneFamilies";
 import { useAdmin } from "../AdminContext";
-import { PaletteField, paletteWith } from "./PaletteField";
+import { PaletteField } from "./PaletteField";
+import { AccentStyle, useAccentStyle } from "./AccentStyle";
+import { paletteWith, sameColors } from "./paletteColors";
 import { copyOwnColors, dropOwnColors } from "./ownColors";
 import { useConfirm } from "../Confirm";
 import { useToast } from "../Toast";
@@ -74,12 +76,18 @@ import {
 // The gallery is the admin frame's (useThemeGallery), changed through
 // its `commit`; a theme being edited is a draft here until it saves.
 
-const COLOR_FIELDS: { key: keyof ColorSet; label: string }[] = [
+const BASE_COLORS: { key: keyof ColorSet; label: string }[] = [
   { key: "background", label: "Background" },
   { key: "foreground", label: "Text & surfaces" },
+];
+// The accent's two ends, or its one color where that's all it is.
+const GRADIENT: typeof BASE_COLORS = [
   { key: "accentFrom", label: "Accent start" },
   { key: "accentTo", label: "Accent end" },
 ];
+const SOLID: typeof BASE_COLORS = [{ key: "accentFrom", label: "Accent" }];
+
+const shippedOf = (r: ResolvedThemeEntry | undefined) => (r?.builtin === undefined ? undefined : THEME_PACKS.find((p) => p.name === r.builtin));
 
 // The scenes with no glow to dull black and white.
 const PLAIN = new Set(SCENES.filter((s) => s.id === "none" || isSheet(s.id)).map((s) => s.id));
@@ -128,6 +136,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   const failed = (e: unknown, what: string) => toast(e instanceof Error ? e.message : what, "error");
 
   const othersThan = (key: string) => gallery.filter((r) => r.key !== key).map((r) => r.pack.name);
+  const accent = useAccentStyle();
 
   const editor = useItemEditor<ThemeDraft>({
     basePath: "/admin/themes",
@@ -173,7 +182,8 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       return copy.list;
     }).then(
       () => {
-        copyOwnColors(r.key, copy.key);
+        const shipped = shippedOf(r);
+        copyOwnColors(r.key, copy.key, shipped && !sameColors(pack, shipped) ? shipped : undefined);
         toast(`Added “${copy.name}”`);
         const made = edit && resolveThemeGallery(copy.list).find((x) => x.key === copy.key);
         if (made) editor.requestOpen({ kind: "item", id: made.key }, { seed: draftOfTheme(made), from: r.key });
@@ -255,6 +265,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     const cs = pack[mode];
     const field = (patch: Partial<ThemePack>) => set({ ...draft, pack: { ...pack, ...patch } });
     const palette = paletteWith(pack);
+    const solid = accent.isSolid(pack, mode);
     const siteDefault = !isNew && isDefault(pack);
     const summaries = themeSummaries(draft, mode, (!isNew && rolesOf(pack).join(" · ")) || null, fontName);
     const taken = !isNew && nameTaken(pack.name, othersThan(target.id), openEntry?.pack.name);
@@ -404,22 +415,26 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                   key={idBase}
                   theme={openKey ?? "new"}
                   colors={pack}
-                  shipped={r?.builtin === undefined ? undefined : THEME_PACKS.find((p) => p.name === r.builtin)}
+                  shipped={shippedOf(r)}
+                  solid={accent.chosen(pack)}
                   onPick={(colors) => field(colors)}
                   note={palette?.intensity !== undefined && !PLAIN.has(packScene(pack, dark)) ? "Black and white read best over a Paper & texture scene, or none." : undefined}
                 />
                 <div role="group" aria-labelledby={`${idBase}-colors`} className="flex flex-col gap-2">
-                  <span id={`${idBase}-colors`} className={fieldLabelClasses}>
-                    Colors of the {mode} look
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                    <span id={`${idBase}-colors`} className={fieldLabelClasses}>
+                      Colors of the {mode} look
+                    </span>
+                    <AccentStyle solid={solid} onChange={(one) => field({ [mode]: accent.choose(pack, mode, one, shippedOf(r)) })} />
+                  </div>
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
-                    {COLOR_FIELDS.map((f) => (
+                    {[...BASE_COLORS, ...(solid ? SOLID : GRADIENT)].map((f) => (
                       <label key={f.key} className="flex items-center gap-2 text-xs">
                         {/* A finger's size on a phone (#1347). */}
                         <input
                           type="color"
                           value={cs[f.key]}
-                          onChange={(e) => field({ [mode]: { ...cs, [f.key]: e.target.value } })}
+                          onChange={(e) => field({ [mode]: accent.colored(pack, mode, f.key, e.target.value) })}
                           className="h-8 w-8 shrink-0 cursor-pointer rounded border border-fg/10 bg-transparent max-md:h-11 max-md:w-11 pointer-coarse:h-11 pointer-coarse:w-11"
                         />
                         <span className="text-ink-70">{f.label}</span>
