@@ -204,7 +204,8 @@ export default function InPlaceEditor({
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10">{icon}</span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base leading-tight font-semibold text-ink-90">{title}</h2>
-          <p className="mt-0.5 flex min-w-0 items-center gap-2 truncate text-xs text-ink-50">
+          {/* Room inside for a status dot's halo, which the line's edge cut. */}
+          <p className="-mx-1 -mt-0.5 -mb-1 flex min-w-0 items-center gap-2 truncate p-1 text-xs text-ink-50">
             {/* A line of words takes two lines on a phone rather than
                 stopping mid-list ("Integration · for members · a third
                 width ·", #1173), and ends in an ellipsis where it's cut. */}
