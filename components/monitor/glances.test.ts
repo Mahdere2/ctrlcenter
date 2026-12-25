@@ -565,6 +565,8 @@ describe("Nginx Proxy Manager's tile", () => {
   it("keeps its count of hosts calm, and says what's wrong", () => {
     for (const g of [GLANCES.npm(npm(1, 0), NOW), PUBLIC_GLANCES.npm(npm(1, 0), NOW)]) expect(g).toMatchObject({ center: "9", alert: true, calm: true });
     expect(PUBLIC_GLANCES.npm(npm(0, 2), NOW)).toMatchObject({ alert: true, calm: true, wrong: "2 hosts offline" });
+    // Docker's said how many had stopped, of its two lines.
+    for (const g of [GLANCES, PUBLIC_GLANCES]) expect(g.docker({ totals: { running: 42, stopped: 3, unhealthy: 1, total: 47 } } as Parameters<typeof g.docker>[0], NOW)).toMatchObject({ alert: true, wrong: "1 unhealthy" });
     expect(GLANCES.npm(npm(0, 0), NOW).alert).toBeUndefined();
     expect(PUBLIC_GLANCES.npm(npm(0, 0), NOW).alert).toBeUndefined();
   });

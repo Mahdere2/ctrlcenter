@@ -93,7 +93,8 @@ describe("the deck's verdict", () => {
       },
     } as unknown as MonitorEntry;
     render(<CommandDeck snapshot={[truenas]} now={0} />);
-    expect(screen.getByText("2 TrueNAS alerts")).toBeTruthy();
+    // Its critical ones: its card counts the amber ones too.
+    expect(screen.getByText("2 critical TrueNAS alerts")).toBeTruthy();
   });
 
   // #1133: Unraid's are its notifications.
@@ -129,7 +130,7 @@ describe("the deck's verdict", () => {
       },
     } as unknown as MonitorEntry;
     render(<CommandDeck snapshot={[truenas, unraid]} now={0} />);
-    expect(screen.getByText("1 TrueNAS alert · 2 Unraid alerts")).toBeTruthy();
+    expect(screen.getByText("1 critical TrueNAS alert · 2 Unraid alerts")).toBeTruthy();
   });
 
   // #1072: "1 problem" didn't say whose.

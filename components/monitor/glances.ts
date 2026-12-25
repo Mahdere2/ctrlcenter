@@ -683,6 +683,7 @@ function dockerGlance(d: ServiceSnapshotMap["docker"]): Glance {
     ring: total > 0 ? running / total : undefined,
     alert: unhealthy > 0,
     trouble: unhealthy > 0 ? some(unhealthy, "container", "containers", "is", "are") + " unhealthy" : undefined,
+    ...(unhealthy > 0 ? { wrong: `${unhealthy} unhealthy` } : {}),
     lines: [stopped > 0 ? `${stopped} stopped` : `${total} total`, ...(unhealthy > 0 ? [`${unhealthy} unhealthy`] : [])],
   };
 }

@@ -336,6 +336,18 @@ describe("the totals with the lighter integrations", () => {
     expect(vital([lite("pihole", { "Queries in 24 hours": 500, Blocked: 0 }, ["Blocking is off"])], "DNS queries")).toMatchObject({ sub: "Protection off", tone: "down" });
   });
 
+  // One of two off read "Protection off" for both, the share blocked gone.
+  it("says which one isn't blocking, where the others are", () => {
+    const at = (name: string, trouble: string[] = []) => ({ ...lite("pihole", { "Queries in 24 hours": 1000, Blocked: 20 }, trouble), id: name, label: name }) as MonitorEntry;
+    expect(vital([at("Upstairs"), at("Attic", ["Blocking is off"])], "DNS queries")).toMatchObject({
+      value: "2000",
+      sub: "Attic isn't blocking. 20% blocked",
+      tone: "down",
+    });
+    expect(vital([at("Upstairs"), at("Attic", ["Blocking is off"]), at("Shed", ["Blocking is off"])], "DNS queries")!.sub).toBe("2 aren't blocking. 20% blocked");
+    expect(vital([at("Attic", ["Blocking is off"]), at("Shed", ["Blocking is off"])], "DNS queries")!.sub).toBe("Protection off");
+  });
+
   it("adds Transmission's and Deluge's speeds to qBittorrent's", () => {
     const deluge = lite("deluge", { Down: 2_000_000, Up: 500_000, Downloading: 2 });
     const both = vital([qbit(1_000_000, 500_000, 1), deluge], "Downloads");

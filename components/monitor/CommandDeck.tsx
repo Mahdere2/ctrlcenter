@@ -321,14 +321,22 @@ export function vitalsOf(snapshot: MonitorSnapshot, now: number | null, trends: 
     const windows = new Set([...ag.flatMap((e) => (e.data!.windowLabel ? [e.data!.windowLabel] : [])), ...(ph.length + technitium.length > 0 ? ["last 24 hours"] : [])]);
     const [window] = windows;
     const dnsWindow = windows.size > 1 ? ", over different times" : window ? `\u00a0· ${window}` : "";
-    const off = ag.some((e) => !e.data!.protectionEnabled) || ph.some((e) => e.data!.trouble.length > 0);
+    // Whose, where others still block: "Protection off" said it of them all.
+    // The share they blocked stays; over what time goes, for the room.
+    const off = [...ag.filter((e) => !e.data!.protectionEnabled), ...ph.filter((e) => e.data!.trouble.length > 0)];
+    const share = `${queries > 0 ? Math.round((blocked / queries) * 100) : 0}% blocked`;
     out.push({
       label: "DNS queries",
       value: formatCount(queries),
       // Each counts its last 24 hours, but an AdGuard Home set to keep
       // longer: then the total says so (#1136).
-      sub: off ? "Protection off" : `${queries > 0 ? Math.round((blocked / queries) * 100) : 0}% blocked${dnsWindow}`,
-      tone: off ? "down" : undefined,
+      sub:
+        off.length === 0
+          ? `${share}${dnsWindow}`
+          : off.length === ag.length + ph.length + technitium.length
+            ? "Protection off"
+            : `${off.length === 1 ? `${off[0].label} isn't` : `${off.length} aren't`} blocking. ${share}`,
+      tone: off.length > 0 ? "down" : undefined,
       ...opens([...ag, ...ph, ...technitium]),
     });
   }
@@ -559,7 +567,9 @@ export function deckTrouble(
   // its every level an alert; Unraid doesn't). By the kind of integration
   // where there's one of it, else by each one's name (#1138: "4 Unraid
   // alerts" for a Tower with three and a Backup with one).
-  alerts: { of: string; word: AlertWord; count: number }[];
+  // TrueNAS's red ones are its critical ones: "1 TrueNAS alert" stood over a
+  // card with 2, the other amber.
+  alerts: { of: string; word: AlertWord; critical?: true; count: number }[];
   // The integrations whose own trouble turned their tile red, in order.
   fixing: string[];
   attention: boolean;
@@ -589,14 +599,16 @@ export function deckTrouble(
   const counts = Object.fromEntries(TROUBLE_ORDER.map((k) => [k, weight(found.filter((t) => t.kind === k))])) as Record<TroubleKind, number>;
   const single = (type: MonitorEntry["type"]) => snapshot.filter((e) => e.type === type && e.configured).length < 2;
   const alerting = found.flatMap((t) =>
-    t.kind === "alert" ? [{ ...t, of: single(t.entry.type) ? SERVICE_LABELS[t.entry.type] : t.entry.label, called: alertWord(t) }] : []
+    t.kind === "alert" ? [{ ...t, of: single(t.entry.type) ? SERVICE_LABELS[t.entry.type] : t.entry.label, called: alertWord(t), ...(t.entry.type === "truenas" && t.tone === "down" ? { critical: true as const } : {}) }] : []
   );
   return {
     counts,
     alerts: alerting
       .filter((t, i) => alerting.findIndex((x) => x.of === t.of && x.called === t.called) === i)
-      .map(({ of, called }) => ({ of, word: called, count: weight(alerting.filter((t) => t.of === of && t.called === called)) })),
-    fixing: [...new Set(found.filter((t) => t.kind === "tile").map((t) => t.entry.label))],
+      .map(({ of, called, critical }) => ({ of, word: called, ...(critical ? { critical } : {}), count: weight(alerting.filter((t) => t.of === of && t.called === called)) })),
+    // Not one whose alerts are said beside it: counted twice, they came to
+    // more than the ring's.
+    fixing: [...new Set(found.filter((t) => t.kind === "tile" && !alerting.some((a) => a.entry === t.entry)).map((t) => t.entry.label))],
     attention: found.some((t) => t.tone === "down"),
     degraded: stale > 0 || found.some((t) => t.tone === "warn"),
     problems: sorted.map((t) => ({
@@ -657,7 +669,7 @@ export default function CommandDeck({
         // A NAS's own alerts, the only ones counted here, said as whose
         // they are: "2 alerts" didn't say (#936). Unraid calls its own
         // notifications (#1133).
-        ...alerts.map(({ of, word, count }) => `${count} ${of} ${word}${count === 1 ? "" : "s"}`),
+        ...alerts.map(({ of, word, critical, count }) => `${count} ${critical ? "critical " : ""}${of} ${word}${count === 1 ? "" : "s"}`),
         // A red tile for another reason (#743), said whose (#1072).
         needFixing(fixing),
       ]
