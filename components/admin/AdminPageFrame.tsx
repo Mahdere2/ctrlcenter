@@ -64,7 +64,7 @@ export default function AdminPageFrame({
         {aside}
         {save && (
           <div className="flex items-center gap-3">
-            <div className="on-page">
+            <div className="on-page empty:hidden">
               <SaveStatus status={save.status} error={save.error} />
             </div>
             {/* Steps aside while an in-place editor is open, which has its
