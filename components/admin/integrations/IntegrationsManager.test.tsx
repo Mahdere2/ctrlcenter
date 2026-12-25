@@ -525,16 +525,18 @@ describe("Integrations: configuring (#586)", () => {
       expect(checks[1]).toMatchObject({ url: "https://nas2.lan", apiKey: "typo-key" });
       expect(within(editor).getByRole("button", { name: "Save it anyway" })).toBeTruthy();
 
-      // Back to another page: the rename and address are kept, the key
-      // before stays, and the service isn't asked again.
+      // Back to another page: the rename is kept, the key before stays with
+      // the address it's read at, and the service isn't asked again.
+      await user.type(within(editor).getByLabelText("Name"), " b");
       view.unmount();
-      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ id: "nas", name: "NAS 2", url: "https://nas2.lan", apiKey: SECRET_PLACEHOLDER }));
-      expect(saves.every((s) => s.upsert![0].apiKey === SECRET_PLACEHOLDER)).toBe(true);
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ id: "nas", name: "NAS 2 b", url: nas.url, apiKey: SECRET_PLACEHOLDER }));
+      expect(saves.every((s) => s.upsert![0].apiKey === SECRET_PLACEHOLDER && s.upsert![0].url === nas.url)).toBe(true);
       expect(checks).toHaveLength(2);
     });
 
-    // #1167's review: the address saved beside a key turned down was still
-    // held as new, and a rename after it waited for Save now.
+    // #1167's review: the address typed with a key turned down was still
+    // held as new, and a rename after it waited for Save now. It isn't saved
+    // with the key before (#1159's review): nobody tried the two together.
     it("measures what's held from what the refusal saved", async () => {
       const user = userEvent.setup();
       turnDown("typo-key");
@@ -548,10 +550,10 @@ describe("Integrations: configuring (#586)", () => {
       expect(within(editor).getByText("With a new address and key, this saves when you press Save now or Close.")).toBeTruthy();
       await user.click(within(editor).getByRole("button", { name: "Save now" }));
       await within(editor).findByRole("button", { name: "Save it anyway" }, { timeout: 2000 });
-      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ url: "https://nas2.lan", apiKey: SECRET_PLACEHOLDER }));
+      expect(saves).toEqual([]);
       await user.type(within(editor).getByLabelText("Name"), " 2");
       expect(within(editor).queryByText(/this saves when you press Save now/)).toBeNull();
-      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ name: "NAS 2", url: "https://nas2.lan", apiKey: SECRET_PLACEHOLDER }), {
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ name: "NAS 2", url: nas.url, apiKey: SECRET_PLACEHOLDER }), {
         timeout: 2000,
       });
     });
@@ -644,12 +646,12 @@ describe("Integrations: configuring (#586)", () => {
 
     it("doesn't save an address something else answers at, unless told to", async () => {
       const user = userEvent.setup();
-      answer((b) => Response.json(b.url.includes(":3000") ? { ok: false, error: "Is the URL a TrueNAS?" } : { ok: true }));
+      answer((b) => Response.json(b.url.includes(":3000") ? { ok: false, error: "HTTP 404" } : { ok: true }));
       const { editor } = await open(user);
       await retype(user, within(editor).getByLabelText("URL"), "http://nas.lan:3000");
       await saveNow(user, editor);
       const alert = await within(editor).findByRole("alert", {}, { timeout: 2000 });
-      expect(alert.textContent).toMatch(/^Something else answers at the new address: Is the URL a TrueNAS\? It isn't saved, so NAS is still read at the address before\./);
+      expect(alert.textContent).toMatch(/^The new address doesn't answer as TrueNAS does: HTTP 404 — nothing is at this address, .* It isn't saved, so NAS is still read at the address before\./);
       expect(saves).toEqual([]);
       await user.click(within(alert).getByRole("button", { name: "Save it anyway" }));
       await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ url: "http://nas.lan:3000", apiKey: SECRET_PLACEHOLDER }));
@@ -659,7 +661,7 @@ describe("Integrations: configuring (#586)", () => {
 
     it("saves nothing of a key typed with another service's address", async () => {
       const user = userEvent.setup();
-      answer(() => Response.json({ ok: false, error: "Is the URL a TrueNAS?" }));
+      answer(() => Response.json({ ok: false, error: "Not a JSON response" }));
       const { editor } = await open(user);
       await retype(user, within(editor).getByLabelText("URL"), "http://nas.lan:3000");
       await user.type(within(editor).getByLabelText(/^API key/), "other-key");
@@ -670,17 +672,84 @@ describe("Integrations: configuring (#586)", () => {
       expect(checks).toHaveLength(1);
     });
 
-    // It may be off, or not moved yet.
-    it("saves one that can't be reached, or whose key only the saved address gets", async () => {
+    // It may be off, starting, or not moved yet.
+    it("saves one that can't be reached, or whose key or user only the saved address gets", async () => {
       const user = userEvent.setup();
-      answer((b) => Response.json({ ok: false, error: b.url.includes("off") ? "Couldn't connect" : "Invalid API key" }));
-      const { editor } = await open(user, [sonarr, { ...nas, apiKey: "${NAS_KEY}" }]);
+      answer((b) => Response.json({ ok: false, error: b.url.includes("off") ? "Couldn't connect" : b.url.includes("starting") ? "HTTP 502" : "Invalid API key" }));
+      const { editor } = await open(user, [sonarr, { ...nas, username: "${NAS_USER}" }]);
       const url = within(editor).getByLabelText("URL");
-      for (const next of ["http://off.lan", "http://moved.lan"]) {
+      for (const next of ["http://off.lan", "http://starting.lan", "http://moved.lan"]) {
         await retype(user, url, next);
         await saveNow(user, editor);
         await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ url: next }), { timeout: 2000 });
       }
+    });
+
+    it("keeps the address before with the key before, and tries it once the key's put back", async () => {
+      const user = userEvent.setup();
+      answer((b) => Response.json(b.apiKey === "typo" ? { ok: false, error: "Invalid API key" } : { ok: true }));
+      const { editor } = await open(user);
+      await retype(user, within(editor).getByLabelText("URL"), "http://nas2.lan");
+      await user.type(within(editor).getByLabelText(/^API key/), "typo");
+      await user.type(within(editor).getByLabelText("Name"), " 2");
+      await saveNow(user, editor);
+      const alert = await within(editor).findByRole("alert", {}, { timeout: 2000 });
+      expect(alert.textContent).toContain("still read with the key before, at the address before.");
+      expect(saves.at(-1)?.upsert![0]).toMatchObject({ name: "NAS 2", url: nas.url, apiKey: SECRET_PLACEHOLDER });
+      await user.click(within(alert).getByRole("button", { name: "Put back the key before" }));
+      expect(within(editor).getByText(/^With a new address, this saves when/)).toBeTruthy();
+      await saveNow(user, editor);
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ url: "http://nas2.lan", apiKey: SECRET_PLACEHOLDER }), { timeout: 2000 });
+      expect(checks).toHaveLength(2);
+    });
+
+    it("doesn't take a key saved a moment ago for a new one once the address is put back", async () => {
+      const user = userEvent.setup();
+      answer((b) => Response.json(b.url.includes(":3000") ? { ok: false, error: "HTTP 404" } : { ok: true }));
+      const { editor } = await open(user);
+      await user.type(within(editor).getByLabelText(/^API key/), "fresh-key");
+      await saveNow(user, editor);
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ apiKey: "fresh-key" }), { timeout: 2000 });
+      await retype(user, within(editor).getByLabelText("URL"), "http://nas.lan:3000");
+      await saveNow(user, editor);
+      const alert = await within(editor).findByRole("alert", {}, { timeout: 2000 });
+      await user.click(within(alert).getByRole("button", { name: "Put back the address before" }));
+      expect(within(editor).queryByText(/^With a new/)).toBeNull();
+    });
+
+    it("saves nothing of it with a rename when Save it anyway fails", async () => {
+      const user = userEvent.setup();
+      answer((b) => Response.json(b.url.includes(":3000") ? { ok: false, error: "HTTP 404" } : { ok: true }));
+      const { editor } = await open(user);
+      await retype(user, within(editor).getByLabelText("URL"), "http://nas.lan:3000");
+      await saveNow(user, editor);
+      const alert = await within(editor).findByRole("alert", {}, { timeout: 2000 });
+      const fetchMock = vi.mocked(fetch);
+      const old = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url, init) => (url === "/api/integrations" ? Response.json({ error: "disk full" }, { status: 500 }) : old(url, init)));
+      await user.click(within(alert).getByRole("button", { name: "Save it anyway" }));
+      await within(editor).findByText(/^Couldn't save/, {}, { timeout: 2000 });
+      fetchMock.mockImplementation(old);
+      await user.type(within(editor).getByLabelText("Name"), " 2");
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ name: "NAS 2", url: nas.url }), { timeout: 2000 });
+      expect(within(editor).getByRole("alert").textContent).toContain("isn't saved");
+    });
+
+    it("doesn't bring one back that's disconnected while its new address is tried", async () => {
+      const user = userEvent.setup();
+      let say: (r: Response) => void = () => {};
+      const { editor } = await open(user);
+      const fetchMock = vi.mocked(fetch);
+      const old = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url, init) => (url === "/api/monitor/test" ? new Promise<Response>((r) => (say = r)) : old(url, init)));
+      await retype(user, within(editor).getByLabelText("URL"), "http://nas2.lan");
+      await saveNow(user, editor);
+      await user.click(within(editor).getByRole("button", { name: /^Disconnect/ }));
+      await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Disconnect" }));
+      await waitFor(() => expect(saves.at(-1)?.remove).toEqual([nas.id]));
+      await act(async () => say(Response.json({ ok: true })));
+      expect(saves.at(-1)?.remove).toEqual([nas.id]);
+      expect(cards()).not.toContain("NAS");
     });
 
     it("doesn't ask to confirm it's you a second time once that's closed", async () => {

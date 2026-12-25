@@ -20,7 +20,10 @@ const NO_ANSWER = new Set([COULDNT_CONNECT, TIMED_OUT, CONNECTION_CLOSED, SESSIO
 // the lighter integrations' engine, lib/services/lite.ts), and the statuses
 // that mean the same from any of them. The engine's went unread, so Connect
 // added a key it turned down without a word (#1131's try-out).
-const REFUSED = /^(Invalid API key|Invalid token|Login failed|NPM refused the sign-in|Sign-in refused|Unauthorized|HTTP 40[13]$)/;
+// So did Nginx Proxy Manager's own words, and a sign-in that can't work as
+// it's typed (#1159's review).
+const REFUSED =
+  /^(Invalid API key|Invalid token|Login failed|Wrong email or password|NPM refused the sign-in|Sign-in refused|Unauthorized|This NPM user has |This TrueNAS signs a key in |The token ID isn't one |The secret isn't one |HTTP 40[13]$)/;
 
 export type ServiceTrouble = "unreachable" | "refused" | "other";
 
@@ -29,12 +32,23 @@ export type ServiceTrouble = "unreachable" | "refused" | "other";
 // URL set") or a setting it needs (#1138's review).
 export const answeredWrong = (error: string): boolean => /^HTTP \d{3}$/.test(error) || error === NOT_JSON;
 
-// Whether something answered that isn't the service at all: another one's
-// address, typed or pasted (#1159).
-export const answeredElsewhere = (error: string): boolean => error.startsWith("Is the URL ");
+// An answer that may be another in a minute: it's asked too often, or it, or
+// a proxy in front of it, is down for now.
+const PASSING = /\bHTTP (429|5\d\d)$|^NPM is turning sign-ins away /;
+// What isn't an answer: a check that couldn't be made, or that wants
+// something the form hasn't given it.
+const UNASKED = /^(No URL set|Probe failed|Set |Add )| set: give CtrlCenter's container /;
+
+// Whether what's at an address answered, but not as the service does: it's
+// another one's, or a proxy's page, or its path is missing (#1159). Most
+// services say so only by "HTTP 404" or a page where data should be, so it's
+// anything they said that isn't one of the above.
+export const answeredElsewhere = (error: string): boolean =>
+  serviceTrouble(error) === "other" && !PASSING.test(error) && !UNASKED.test(error);
 
 export function serviceTrouble(error: string): ServiceTrouble {
-  if (NO_ANSWER.has(error) || error.startsWith(CONNECTION_LOST) || isFailureReason(error)) return "unreachable";
+  // Proxmox VE's says what to do about a certificate after the reason.
+  if (NO_ANSWER.has(error) || error.startsWith(CONNECTION_LOST) || isFailureReason(error.split(": ")[0])) return "unreachable";
   if (REFUSED.test(error)) return "refused";
   return "other";
 }
@@ -56,6 +70,14 @@ export function sayError(error: string): string {
   if (error === NOT_JSON) return "Something other than its data came back, such as a sign-in page: check the address";
   const means = STATUS_MEANS[/^HTTP (\d{3})$/.exec(error)?.[1] ?? ""];
   return means ? `${error} — ${means}` : error;
+}
+
+// The same of an address just typed, as a sentence's two halves: a service
+// that says so itself ("This address doesn't answer as Unraid's API: check
+// it…") isn't said twice.
+export function elsewhereSaid(label: string, error: string): { lead: string; why: string } {
+  const own = /^Th(?:is|e) address (doesn't answer as [^:]+)(?:: (.*))?$/.exec(error);
+  return own ? { lead: own[1], why: own[2] ?? "" } : { lead: `doesn't answer as ${label} does`, why: sayError(error) };
 }
 
 // A heading for it: "Sonarr can't be reached", "Sonarr refused the sign-in".

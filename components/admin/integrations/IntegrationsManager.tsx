@@ -22,7 +22,7 @@ import {
 } from "@/lib/services/ids";
 import { MAX_OFFLINE_ALLOWED } from "@/lib/services/unifi-devices";
 import { lowerFirst } from "@/lib/services/catalog/schema";
-import { answeredElsewhere, answeredWrong, sayError, serviceTrouble } from "@/lib/service-errors";
+import { answeredElsewhere, answeredWrong, elsewhereSaid, sayError, serviceTrouble } from "@/lib/service-errors";
 import { integrationPath } from "@/lib/admin-nav";
 import { moveIntegration, orderIntegrations } from "@/lib/integration-order";
 import { settingsCardId } from "@/lib/nav";
@@ -161,17 +161,16 @@ function connectWhat(meta: ServiceMeta, word: string): string {
 // it, it turned it down (in its words, "Invalid API key"), or it couldn't
 // be reached, or it answered but not as it should (a 502, a page it
 // couldn't read). Null when the check couldn't run: none of which says the
-// key is wrong. Only a refusal stops a save; the rest is for what Connect
-// says once it's added (#1083; #1138: a 502 was added with no word of it,
-// where a timeout said it couldn't be reached).
-// `elsewhere`: something answered, but not this service (#1159).
+// key is wrong. Only a refusal stops a save, and at a new address an answer
+// that isn't this service's (#1159); the rest is for what Connect says once
+// it's added (#1083; #1138: a 502 was added with no word of it, where a
+// timeout said it couldn't be reached).
 // `unconfirmed`: "Confirm it's you" was closed, so the stored key wasn't
 // sent, and a save would only ask it again.
 type SignIn =
   | { answer: "taken" }
-  | { answer: "refused" | "elsewhere" | "unconfirmed"; error: string }
+  | { answer: "refused" | "other" | "unconfirmed"; error: string }
   | { answer: "unreachable" }
-  | { answer: "other" }
   | null;
 async function askSignIn(i: Integration): Promise<SignIn> {
   try {
@@ -198,11 +197,7 @@ async function askSignIn(i: Integration): Promise<SignIn> {
       ? { answer: "refused", error: body.error }
       : trouble === "unreachable"
         ? { answer: "unreachable" }
-        : answeredElsewhere(body.error)
-          ? { answer: "elsewhere", error: body.error }
-          : answeredWrong(body.error)
-            ? { answer: "other" }
-            : null;
+        : { answer: "other", error: body.error };
   } catch {
     return null;
   }
@@ -219,7 +214,7 @@ const heldLine = (type: ServiceId, { field, error }: { field: HeldField; error: 
   field !== "url"
     ? `It refused the ${isNew ? "" : "new "}${heldWord(type, field)}.`
     : answeredElsewhere(error)
-      ? "Something else answers at the new address."
+      ? "The new address doesn't answer as it should."
       : "It refused the sign-in at the new address.";
 
 // Which service a check asked, and as whom (#1083): a refusal stands for
@@ -237,28 +232,27 @@ const askedOf = (d: Integration | IntegrationDraft, field: HeldField) =>
 // it: the key or password typed (`typed`), or else the user or address
 // changed around the one stored. Null where it's taken, can't be reached
 // (it may be down, or not moved yet) or the check couldn't run. A refusal
-// at a new address tells nothing where no key was sent: one an environment
-// holds goes only to the address saved.
+// at a new address tells nothing where the sign-in wasn't sent whole: a key
+// or user an environment holds goes only to the address saved.
 type Down = { field: HeldField; error: string };
 async function askAbout(next: Integration, before: Integration | undefined, typed: SecretKey | undefined): Promise<Down | null> {
   const heard = await askSignIn(next);
   // Closed, "Confirm it's you" isn't asked a second time by the save.
   if (heard?.answer === "unconfirmed") throw new Error(heard.error);
   const moved = before !== undefined && next.url !== before.url;
-  if (heard?.answer === "elsewhere" && moved) return { field: "url", error: heard.error };
+  if (heard?.answer === "other" && moved && answeredElsewhere(heard.error)) return { field: "url", error: heard.error };
   if (heard?.answer !== "refused") return null;
+  if (moved && (isEnvReference(next.username) || !SECRET_KEYS.some((k) => next[k] !== "" && !isEnvReference(next[k])))) return null;
   if (typed) return { field: typed, error: heard.error };
-  if (moved && !SECRET_KEYS.some((k) => next[k] !== "" && !isEnvReference(next[k]))) return null;
   return { field: next.username !== before?.username ? "username" : "url", error: heard.error };
 }
 
 // What's saved of a change turned down: the rest, a rename not lost with
-// it (#1099). A key goes back with the user it's read as, as a new one
-// beside the old password was turned down from then on; a user or an
-// address with everything it was asked with.
+// it (#1099), and all it was asked with as it was: a new user, or a new
+// address, beside the key before is a sign-in nobody tried, turned down
+// from then on.
 function withoutDown(next: Integration, before: Integration | undefined, field: HeldField): Integration {
   if (!before) return isSecret(field) ? { ...next, [field]: "" } : next;
-  if (isSecret(field)) return { ...next, [field]: before[field], username: before.username };
   return { ...next, url: before.url, username: before.username, apiKey: before.apiKey, password: before.password, allowInsecureTls: before.allowInsecureTls };
 }
 
@@ -395,6 +389,8 @@ export default function IntegrationsManager({
   }, []);
   const sent = useRef<Record<string, Partial<Record<SecretKey, string>>>>({});
   const accepted = useRef<{ id: string; field: HeldField; value: string; asked: string } | null>(null);
+  // The ones being disconnected.
+  const dropped = useRef(new Set<string>());
   const secretInput = useRef<HTMLInputElement>(null);
   const userInput = useRef<HTMLInputElement>(null);
   const urlInput = useRef<HTMLInputElement>(null);
@@ -435,10 +431,10 @@ export default function IntegrationsManager({
       const next = integrationPayload(d);
       const before = integrationPayload(saved);
       // Turned down already, with all it was asked with: not sent again.
-      const known = knownHeld(d.id, next) !== null;
+      const known = knownHeld(d.id, next) !== null || SECRET_KEYS.some((k) => knownRefusal(d.id, k, next) !== null);
       const changed = [
         next.url !== before.url && !known ? "address" : null,
-        next.username !== before.username && !known && !SECRET_KEYS.some((k) => knownRefusal(d.id, k, next)) ? userWord(d.type) : null,
+        next.username !== before.username && !known ? userWord(d.type) : null,
         // The switches the server asks about too (changesTarget in
         // app/api/integrations): the certificate's either way, actions only
         // turned on (#1164's review).
@@ -447,7 +443,7 @@ export default function IntegrationsManager({
         // An environment variable's name too, as the save asks all the
         // same; not a field emptied to keep the stored one.
         ...SECRET_KEYS.map((k) =>
-          next[k] !== before[k] && next[k] !== SECRET_PLACEHOLDER && !known && !knownRefusal(d.id, k, next) ? secretWord(d.type, k) : null
+          next[k] !== before[k] && next[k] !== SECRET_PLACEHOLDER && !known ? secretWord(d.type, k) : null
         ),
       ].filter((w) => w !== null);
       if (changed.length === 0) return null;
@@ -471,6 +467,8 @@ export default function IntegrationsManager({
         const down =
           knownHeld(id, next) ??
           (typed && known ? { field: typed, error: known } : opts?.keepalive || (gone && !typed) ? null : await askAbout(next, before, typed));
+        // Disconnected while it was asked, a save would bring it back.
+        if (dropped.current.has(id)) throw new Error("it's being disconnected");
         if (down) {
           const rest = withoutDown(next, before, down.field);
           if (opts?.leaving || !present.current) {
@@ -483,12 +481,21 @@ export default function IntegrationsManager({
             }
             setRefused({ id, field: down.field, value: next[down.field], error: down.error, asked: askedOf(next, down.field) });
             // What's stored now, for what's held next (#1167's review).
-            const { url, username, apiKey, password, allowInsecureTls } = rest;
-            throw new PartlySaved(heldLine(d.type, down, false), { ...d, url, username, apiKey, password, allowInsecureTls });
+            const { url, username, allowInsecureTls } = rest;
+            // One typed and stored earlier in this editor is as typed still.
+            const kept = (k: SecretKey) => (d[k] !== "" && d[k] === sent.current[id]?.[k] ? d[k] : rest[k]);
+            throw new PartlySaved(heldLine(d.type, down, false), { ...d, url, username, apiKey: kept("apiKey"), password: kept("password"), allowInsecureTls });
           }
         }
       }
-      await saveIntegrations({ upsert: [next] }, { keepalive: opts?.keepalive });
+      try {
+        await saveIntegrations({ upsert: [next] }, { keepalive: opts?.keepalive });
+      } catch (e) {
+        // "Save it anyway" was for this save: one that failed leaves the
+        // alert saying it isn't saved, and a rename mustn't then save it.
+        accepted.current = null;
+        throw e;
+      }
       sent.current[id] = { apiKey: next.apiKey, password: next.password };
       setRefused((r) => (r?.id === id ? null : r));
       // Another of its type named for it ("Audiobookshelf 2") keeps that
@@ -544,10 +551,10 @@ export default function IntegrationsManager({
               ? `${name} connected`
               : heard?.answer === "unreachable"
                 ? `${name} added; it can't be reached yet`
-                : heard?.answer === "other"
-                  ? `${name} added; it answers, but not as it should yet`
-                  : heard?.answer === "elsewhere"
-                    ? `${name} added, but something else answers at its address`
+                : heard?.answer === "other" && answeredElsewhere(heard.error)
+                  ? `${name} added, but its address doesn't answer as ${SERVICE_META[d.type].label} does`
+                  : heard?.answer === "other" && answeredWrong(heard.error)
+                    ? `${name} added; it answers, but not as it should yet`
                     : null;
         }
       }
@@ -611,9 +618,11 @@ export default function IntegrationsManager({
       danger: true,
     });
     if (!ok) return;
+    dropped.current.add(id);
     try {
       await saveIntegrations({ remove: [id] });
     } catch (e) {
+      dropped.current.delete(id);
       toast(e instanceof Error ? e.message : "Couldn't disconnect it", "error");
       return;
     }
@@ -819,6 +828,10 @@ export default function IntegrationsManager({
         : null;
     const turnedInput = turnedDown && !isSecret(turnedDown.field) ? (turnedDown.field === "url" ? urlInput : userInput) : secretInput;
     const before = turnedDown && !isNew ? (stored?.[turnedDown.field] ?? "") : "";
+    // A new address that isn't the service's says so in one of two ways.
+    const elsewhere =
+      turnedDown?.field === "url" && answeredElsewhere(turnedDown.error) ? elsewhereSaid(meta.label, turnedDown.error) : null;
+    const turnedWhy = !turnedDown || /^Sign-in refused\b/.test(turnedDown.error) ? "" : elsewhere ? elsewhere.why : sayError(turnedDown.error);
 
     // The user a key belongs to, or a token's ID, beside the key.
     const keyUserField = meta.keyUserHint ? (
@@ -1046,22 +1059,22 @@ export default function IntegrationsManager({
               <div role="alert" className="rounded-lg border border-status-down/30 bg-status-down/10 px-3 py-2.5 text-sm text-ink-90">
                 <p className="[overflow-wrap:anywhere]">
                   <strong className="font-semibold">
-                    {turnedDown.field !== "url"
-                      ? `${label} refused the ${isNew ? "" : "new "}${heldWord(draft.type, turnedDown.field)}`
-                      : answeredElsewhere(turnedDown.error)
-                        ? "Something else answers at the new address"
+                    {elsewhere
+                      ? `The new address ${elsewhere.lead}`
+                      : turnedDown.field !== "url"
+                        ? `${label} refused the ${isNew ? "" : "new "}${heldWord(draft.type, turnedDown.field)}`
                         : `${label} refused the sign-in at the new address`}
                   </strong>
                   {/* The lighter integrations' own "Sign-in refused — check
                       the API token" says the heading again (Mealie's
                       try-out, #1116): said once. */}
-                  {/^Sign-in refused\b/.test(turnedDown.error) ? "." : `: ${turnedDown.error}${/[.?!]$/.test(turnedDown.error) ? "" : "."}`}{" "}
+                  {turnedWhy === "" ? "." : `: ${turnedWhy}${/[.?!]$/.test(turnedWhy) ? "" : "."}`}{" "}
                   {isNew ? (
                     NOT_ADDED
                   ) : (
                     <>
                       It isn&apos;t saved
-                      {before !== "" ? `, so ${label} is still read ${turnedDown.field === "url" ? "at" : turnedDown.field === "username" ? "as" : "with"} the ${heldWord(draft.type, turnedDown.field)} before` : ""}.
+                      {before !== "" ? `, so ${label} is still read ${turnedDown.field === "url" ? "at" : turnedDown.field === "username" ? "as" : "with"} the ${heldWord(draft.type, turnedDown.field)} before${isSecret(turnedDown.field) && stored?.url !== draft.url.trim() ? ", at the address before" : ""}` : ""}.
                     </>
                   )}
                 </p>

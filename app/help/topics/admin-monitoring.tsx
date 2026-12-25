@@ -279,8 +279,8 @@ export function Integrations() {
           again: leave the field blank to keep it, or type to replace it. A
           new one is tried against the service as it&apos;s saved, and so is
           a new username or address. One the service turns down, or an
-          address something else answers at, isn&apos;t saved: the one before
-          stays in use, and the form says so, with{" "}
+          address that doesn&apos;t answer as the service does, isn&apos;t
+          saved: the one before stays in use, and the form says so, with{" "}
           <strong>Put back the key before</strong> and{" "}
           <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
           narrows the cards to the red and amber ones, under a heading
