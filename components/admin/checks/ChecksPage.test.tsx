@@ -150,7 +150,7 @@ describe("Checks: the narrow rows", () => {
     const down = { up: false, status: null, ms: 3, reason: "The server refused the lookup" };
     render(<ChecksTable apps={apps} statuses={new Map([["pihole", down]])} loaded checksOn siteInterval={5} />);
     // Under the name, the rule isn't cut short.
-    const rule = within(row("pihole")).getByText("DNS · 127.0.0.1 resolves nas.home.lan · every 5 min");
+    const rule = within(row("pihole")).getByText("DNS · 127.0.0.1 resolves nas.home.lan · every 5 min (site)");
     expect(rule.className).not.toContain("truncate");
     // The reason, at every width.
     const reason = within(row("pihole")).getByText("The server refused the lookup");
@@ -188,5 +188,21 @@ describe("Checks: a proxy's error passing as up", () => {
 
     const on = render(<ChecksTable apps={apps} statuses={new Map()} loaded checksOn siteInterval={5} />);
     expect(on.getByText(site)).toBeTruthy();
+  });
+
+  it("points only at what's in the table, and marks the site's interval on a phone too (#1098)", () => {
+    const site = /An interval marked \(site\)/;
+    const table = (apps: object[]) => <ChecksTable apps={configSchema.parse({ apps }).apps} statuses={new Map()} loaded checksOn siteInterval={5} />;
+    const plex = { id: "plex", name: "Plex", url: "https://plex.lan" };
+    const view = render(table([plex]));
+    // The narrow line under the name, and the wide column.
+    expect(row("plex").textContent!.match(/\(site\)/g)).toHaveLength(2);
+    view.rerender(table([{ ...plex, interval: 10 }]));
+    expect(row("plex").textContent).not.toContain("(site)");
+    expect(view.queryByText(site)).toBeNull();
+    view.rerender(table([{ ...plex, monitor: false }]));
+    expect(view.queryByText(site)).toBeNull();
+    view.rerender(table([]));
+    expect(view.queryByText(/Press an app/)).toBeNull();
   });
 });
