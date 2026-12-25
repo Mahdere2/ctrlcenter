@@ -574,8 +574,15 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     }
     if (todo.reveal) {
       const { top } = editor.getBoundingClientRect();
-      if (top < 0 || top > window.innerHeight * 0.6) {
-        editor.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+      // At once where no row was pressed, as from a link: a smooth scroll
+      // stopped short when a card above the list came in on its way.
+      const behavior = reducedMotion() || todo.anchorTop === undefined ? "auto" : "smooth";
+      // Opened on a part of itself (#775): a push check's address was under
+      // the message that said to copy it, or below the screen.
+      const start = editor.querySelector<HTMLElement>("[data-editor-start]");
+      if (start) start.scrollIntoView({ behavior, block: "center" });
+      else if (top < 0 || top > window.innerHeight * 0.6) {
+        editor.scrollIntoView({ behavior, block: "start" });
       }
     }
     if (todo.focusEditor) {
@@ -584,6 +591,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       // (#875: opened from the admin's search, the switch took the
       // keyboard). A new one starts at its first, Connect's Service.
       const first =
+        editor.querySelector<HTMLElement>("[data-editor-start] textarea") ??
         (stateRef.current.open?.kind === "item"
           ? editor.querySelector<HTMLElement>(
               '[data-editor-pane] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled), [data-editor-pane] textarea:not(:disabled)'

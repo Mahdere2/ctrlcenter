@@ -17,6 +17,7 @@ import { failureReason, PORT_REFUSED, reasonInSentence } from "./check-failure";
 import { expandEnvRefs, resolveSecret } from "./secrets";
 import { readCappedBytes } from "./fetch-body";
 import { REDIRECTED_AWAY, ServiceError, serviceFetch } from "./services/http";
+import { siteLink } from "./urls";
 import { formatInZone, normalizeIntlSpaces, timeOpts, type TimeFormat } from "./datetime";
 import {
   POSTER_HOSTS,
@@ -165,7 +166,7 @@ export function evaluateWarnings(
 
 // What an alert's words need of its subject (lib/alert-channels.ts):
 // `kind` is left out by callers that only ever describe an app.
-export type AlertApp = { name: string; url: string; kind?: AlertSubjectKind };
+export type AlertApp = { name: string; url: string; kind?: AlertSubjectKind; here?: boolean };
 // `unattached` is the same message without its attachment, sent when the
 // server refuses the attachment itself (an Apprise poster, #532).
 // `fanOut`: a server that passes it on to services of its own (Apprise), so
@@ -239,8 +240,8 @@ export function describeAlert(
 }
 
 // What an alert's report says of the site that sent it: the title in its
-// footer, and the zone its time is told in.
-export type AlertSite = { title: string; timeZone: string; timeFormat: TimeFormat };
+// footer, the zone its time is told in, and its address, if it was given.
+export type AlertSite = { title: string; timeZone: string; timeFormat: TimeFormat; url?: string };
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -259,7 +260,7 @@ export function alertSheet(event: AlertEvent, app: AlertApp): ReportSheet {
     summary: title,
     facts: event.facts ?? [],
     link: url
-      ? { label: app.kind && app.kind !== "app" ? "Open in CtrlCenter" : `Open ${app.name}`, url }
+      ? { label: app.here || (app.kind && app.kind !== "app") ? "Open in CtrlCenter" : `Open ${app.name}`, url }
       : undefined,
   };
 }
@@ -1650,7 +1651,11 @@ export async function processAlerts(
     config,
     events.flatMap<SubjectAlert>((event) => {
       const app = byId.get(event.id);
-      return app ? [{ event, subject: { kind: "app", id: app.id, name: app.name, url: app.url } }] : [];
+      if (!app) return [];
+      // A push check with no page of its own (#775) opens its history here.
+      const own = app.url !== "";
+      const url = own ? app.url : siteLink(site?.url ?? "", `/status/${encodeURIComponent(app.id)}`);
+      return [{ event, subject: { kind: "app", id: app.id, name: app.name, url, ...(own ? {} : { here: true }) } }];
     }),
     at,
     site

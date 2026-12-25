@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { boardsWithCards } from "@/lib/nav";
-import { MAX_BOARDS, MAX_BOARD_NAME, MEMBERS, boardName, capReached, monitoredApps, newBoardId, type KioskView, type WidgetInstance } from "@/lib/schema";
+import { MAX_BOARDS, MAX_BOARD_NAME, MEMBERS, boardApps, boardName, capReached, monitoredApps, newBoardId, type KioskView, type WidgetInstance } from "@/lib/schema";
 import { ambientPlan } from "@/lib/ambient";
 import { BOARD_TEMPLATES, nameForTemplate, templateOf, type BoardTemplateId } from "@/lib/board-templates";
 import { defaultSpanFor, withoutWidgets, type LayoutWidget, type WidgetType } from "@/lib/layout";
@@ -326,6 +326,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                   groups={groupsState.groups}
                   tags={allTags(items.apps)}
                   apps={monitoredApps(items.apps)}
+                  tiles={boardApps(items.apps)}
                   checksOn={d.settings.statusChecks}
                   holidaysOn={d.settings.calendarPage.holidays !== ""}
                   integrations={integrationOptions}

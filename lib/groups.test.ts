@@ -58,6 +58,16 @@ describe("appMatches", () => {
     // The favorites and the search take the same apps.
     expect(boardApps([app({ id: "tile" }), app({ id: "check", onBoards: false })]).map((a) => a.id)).toEqual(["tile"]);
   });
+
+  // #775: a push check may have no address, and a tile opens one.
+  it("takes no app without an address to open, whatever its switch says", () => {
+    const job = app({ id: "job", url: "", checkType: "push", group: "media" });
+    expect(job.onBoards).toBe(true);
+    expect(appMatches(job, any)).toBe(false);
+    expect(boardApps([app({ id: "tile" }), job]).map((a) => a.id)).toEqual(["tile"]);
+    // A status card shows it.
+    expect(statusMatches(job, { group: "media", tag: "", apps: [] })).toBe(true);
+  });
 });
 
 // #1227: a status card's filter.

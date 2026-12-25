@@ -459,11 +459,14 @@ export default function StatusDetail({
       </div>
 
       {/* Response time over the same window; its average and peak are the
-          range's tile above (#983). */}
-      <div className="glass-card space-y-3 px-5 py-4">
-        <p className="text-sm text-ink-70">Response time over {rangeLabel}</p>
-        <LatencyChart points={series} timeZone={timezone} zoneTag={zoneTag} range={range} />
-      </div>
+          range's tile above (#983). A push check times nothing:
+          only what it was before may have. */}
+      {(check.type !== "push" || series.some((p) => p.ms !== null || p.before?.ms != null)) && (
+        <div className="glass-card space-y-3 px-5 py-4">
+          <p className="text-sm text-ink-70">Response time over {rangeLabel}</p>
+          <LatencyChart points={series} timeZone={timezone} zoneTag={zoneTag} range={range} />
+        </div>
+      )}
 
       {/* Outage log, newest first. The ConfirmProvider hosts the note
           editor's delete confirmation; it renders nothing until asked. */}

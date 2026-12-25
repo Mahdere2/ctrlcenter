@@ -7,17 +7,26 @@ import { globalSingleton } from "./singleton";
 
 const state = globalSingleton("__ctrlcenterPush", () => ({
   // When this process started: after a restart nothing has pinged yet, so
-  // every push app gets one full grace window rather than reading as down.
+  // a push app that was up gets one full grace window rather than reading as
+  // down.
   startedAt: Date.now(),
   last: new Map<string, number>(),
+  // The apps whose last call said the job had failed (#775).
+  failed: new Set<string>(),
   // When this process first checked each push app (#766).
   seen: new Map<string, number>(),
 }));
 state.seen ??= new Map(); // tolerate a state created by an older build
+state.failed ??= new Set();
 
-export function recordPush(appId: string, at = Date.now()): void {
+export function recordPush(appId: string, at = Date.now(), failed = false): void {
   state.last.set(appId, at);
+  if (failed) state.failed.add(appId);
+  else state.failed.delete(appId);
 }
+
+// Whether its last call said the job had failed.
+export const pushFailed = (appId: string): boolean => state.failed.has(appId);
 
 // The last ping for an app, or the process start when none arrived since.
 export function lastPushAt(appId: string): number {
@@ -64,5 +73,6 @@ export function newPushToken(): string {
 export function resetPushState(startedAt = Date.now()): void {
   state.startedAt = startedAt;
   state.last.clear();
+  state.failed.clear();
   state.seen.clear();
 }

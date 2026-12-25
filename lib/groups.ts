@@ -1,6 +1,6 @@
 // Groups (#299): the pure helpers shared by the dashboard, the admin and the
 // server. Items store a group's id; the `groups` list gives names and order.
-import type { AppItem, BookmarkItem, Group, InstanceOf, WidgetInstance } from "./schema";
+import { onABoard, type AppItem, type BookmarkItem, type Group, type InstanceOf, type WidgetInstance } from "./schema";
 
 // The heading for bookmarks with no (or a since-removed) group.
 export const UNGROUPED_LABEL = "Other";
@@ -56,9 +56,9 @@ export function groupBookmarks(
 
 // Whether an apps widget's filter (#299) takes this app. Tags match in any
 // case.
-export function appMatches(app: AppItem, filter: InstanceOf<"apps">["filter"]): boolean {
+export function appMatches(app: Sorted & Pick<AppItem, "private"> & { onBoards?: boolean; url?: string }, filter: InstanceOf<"apps">["filter"]): boolean {
   // A check alone (#662) is on no card.
-  if (app.onBoards === false) return false;
+  if (!onABoard(app)) return false;
   if (!inGroupAndTag(app, filter)) return false;
   if (filter.private === "hide" && app.private) return false;
   if (filter.private === "only" && !app.private) return false;

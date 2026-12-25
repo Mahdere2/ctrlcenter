@@ -157,17 +157,22 @@ export function VisibilityFields({
 // field is left (#277).
 export function AddressField({
   value,
+  required = true,
+  hint,
   onChange,
   onBlur,
 }: {
   value: string;
+  required?: boolean;
+  hint?: string;
   onChange: (value: string) => void;
   onBlur: (value: string) => void;
 }) {
   return (
     <TextField
       label="URL"
-      required
+      required={required}
+      hint={hint}
       inputMode="url"
       autoCapitalize="off"
       spellCheck={false}

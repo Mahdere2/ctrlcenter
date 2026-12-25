@@ -108,6 +108,23 @@ describe("POST /api/config/import", () => {
     expect(apps.find((a) => a.name === "Kuma codes")?.expectStatus).toBe("200-299");
   });
 
+  // #775: each push check gets an address its job has to be given, so the
+  // answer says which, but for a paused one, which waits for no job.
+  it("gives each push check an address, and says which ones wait for their jobs", async () => {
+    const job = (name: string, monitor: boolean) => ({ name, url: "", group: "Jobs", onBoards: false, check: { monitor, checkType: "push", interval: 1440 } });
+    const res = await add({ apps: [job("Photo backup", true), job("Old backup", false)] }, admin);
+    const { pushes } = (await res.json()) as { pushes: { id: string; name: string }[] };
+    expect(pushes.map((x) => x.name)).toEqual(["Photo backup"]);
+    const { readConfigInternal } = await import("@/lib/config");
+    const { apps } = await readConfigInternal();
+    expect(apps.find((x) => x.id === pushes[0].id)).toMatchObject({ url: "", checkType: "push", interval: 1440, onBoards: false });
+    expect(apps.find((x) => x.name === "Old backup")!.pushToken).toMatch(/^[\w-]{20,}$/);
+    // One that waits for no job still needs an address of its own.
+    const bare = await add({ apps: [{ name: "Bare", url: "", group: "", check: { monitor: true, checkType: "http" } }] }, admin);
+    expect(bare.status).toBe(400);
+    expect((await bare.json()).error).toMatch(/It needs a URL/);
+  });
+
   it("asks for a recent confirmation before adding an integration, and keeps its key", async () => {
     const p = (await (await read(admin)).json()) as ImportPreview;
     await staleSession(admin);

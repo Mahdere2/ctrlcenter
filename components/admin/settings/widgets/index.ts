@@ -42,6 +42,9 @@ export type InstanceEditorProps<T extends WidgetType> = {
   tags: string[];
   // The apps with status checks, for a status card to pick from (#1227).
   apps?: CheckedApp[];
+  // The apps with a tile (#775), for an Applications card to say it would
+  // show none.
+  tiles?: Pick<AppItem, "group" | "tags" | "private">[];
   // Whether the site's status checks are on: a status card shows nothing
   // while they're off.
   checksOn?: boolean;

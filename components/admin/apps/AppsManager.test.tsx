@@ -82,9 +82,15 @@ const editorOf = (name: string) => screen.getByRole("region", { name });
 const rowOf = (name: string) => screen.getByRole("button", { name: `Edit ${name}` }).closest<HTMLElement>("[data-row]")!;
 const puts = () => sent.filter((s) => s.method === "PUT");
 
+let broughtIntoView: string[];
 beforeEach(() => {
   sent = [];
   integrations = [];
+  // jsdom scrolls nothing.
+  broughtIntoView = [];
+  Element.prototype.scrollIntoView = function (this: Element) {
+    broughtIntoView.push(this.textContent ?? "");
+  };
   respond = (url, _method, body) => Response.json(stored(url.split("/").pop() === "apps" ? "new1" : url.split("/").pop()!, body));
   window.history.replaceState(null, "", "/admin/apps");
   vi.stubGlobal(
@@ -469,14 +475,50 @@ describe("Apps: adding (#585)", () => {
     const editor = editorOf("New app");
     await user.type(within(editor).getByLabelText("Name"), "Jellyfin");
     await user.click(within(editor).getByRole("button", { name: "Add app" }));
-    within(editor).getByText("It needs a URL.");
+    within(editor).getByText("It needs a URL, under Details. Only a push check can go without one.");
     expect(sent).toHaveLength(0);
     // Left with something in it, it asks; untouched, it would just close.
     await user.click(within(editor).getByRole("button", { name: "Cancel" }));
     // A new one isn't added yet, and says why it can't be.
-    expect(screen.getByRole("group", { name: "Not added yet" }).textContent).toContain("can't be added yet. It needs a URL.");
+    expect(screen.getByRole("group", { name: "Not added yet" }).textContent).toContain("can't be added yet. It needs a URL, under Details.");
     await user.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(screen.queryByRole("region", { name: "New app" })).toBeNull();
+  });
+
+  // #775: a backup job has no page to open, so none is asked for.
+  it("adds a push app without a URL, on no board until it has one", async () => {
+    const user = userEvent.setup();
+    mount([]);
+    await user.click(screen.getByRole("button", { name: "New app" }));
+    const editor = editorOf("New app");
+    await user.type(within(editor).getByLabelText("Name"), "Nightly backup");
+    expect(within(editor).getByLabelText(/^URL/)).toHaveProperty("required", true);
+    await user.click(within(editor).getByRole("tab", { name: /^Monitoring/ }));
+    await user.selectOptions(within(editor).getByLabelText("Check method"), "push");
+    await user.click(within(editor).getByRole("tab", { name: /^Details/ }));
+    expect(within(editor).getByLabelText(/^URL/)).toHaveProperty("required", false);
+    within(editor).getByText(/^Optional for a push check\./);
+    await user.click(within(editor).getByRole("tab", { name: /^Visibility/ }));
+    expect(within(editor).getByRole("switch", { name: "On boards" })).toMatchObject({ disabled: true });
+    within(editor).getByText(/^It has no URL to open, so no Applications card shows it/);
+    await user.click(within(editor).getByRole("button", { name: "Add app" }));
+    expect(sent.at(-1)).toMatchObject({ url: "/api/apps", method: "POST", body: { name: "Nightly backup", url: "", checkType: "push" } });
+    await screen.findByText(/^Application added/);
+    // Its editor stays open for its push URL; its row says where it stands.
+    await user.click(close(editorOf("Edit Nightly backup")));
+    const row = rowOf("Nightly backup");
+    within(row).getByText("No URL");
+    within(row).getByText("Not on boards");
+  });
+
+  it("asks for a URL when a push app without one is checked another way", async () => {
+    const user = userEvent.setup();
+    mount([app({ id: "job", name: "Job", url: "", checkType: "push" })], "job", "monitoring");
+    const editor = editorOf("Edit Job");
+    await user.selectOptions(within(editor).getByLabelText("Check method"), "http");
+    await user.click(within(editor).getByRole("button", { name: "Save now" }));
+    within(editor).getByText(/It needs a URL, under Details\./);
+    expect(puts()).toHaveLength(0);
   });
 
   // #473: after adding a push-check app under a new group, its editor stays
@@ -495,9 +537,13 @@ describe("Apps: adding (#585)", () => {
     await user.click(within(editor).getByRole("tab", { name: /^Monitoring/ }));
     await user.selectOptions(within(editor).getByLabelText(/^Check method/), "push");
     await user.click(within(editor).getByRole("button", { name: "Add app" }));
-    expect(await screen.findByText("Application added — copy its push URL below")).toBeTruthy();
+    expect(await screen.findByText("Application added. Copy its push URL for your job to call")).toBeTruthy();
     const stored = await screen.findByRole("region", { name: "Edit Nightly backup" });
     expect(within(stored).getByLabelText<HTMLInputElement>("Push URL").value).toContain("/api/push/tok123");
+    // Its address in sight, with the keyboard on it: it was under the message
+    // that says to copy it.
+    expect(broughtIntoView.at(-1)).toMatch(/^Push URL/);
+    expect(document.activeElement).toBe(within(stored).getByLabelText("Push URL"));
     await user.click(within(stored).getByRole("tab", { name: /^Details/ }));
     expect(within(stored).getByLabelText<HTMLInputElement>("New group's name").value).toBe("Backups");
   });
@@ -890,6 +936,25 @@ describe("Apps: on boards, or a check alone (#662)", () => {
     await user.click(screen.getByRole("button", { name: "Select Plex" }));
     await user.click(screen.getByRole("button", { name: "Select Wiki" }));
     within(bar).getByRole("button", { name: "Take off boards" });
+  });
+
+  // #775: a board has nothing to open for one with no URL.
+  it("puts the ticked apps with a URL on boards, and says which stays off", async () => {
+    const user = userEvent.setup();
+    const job = app({ id: "job", name: "Nightly backup", url: "", checkType: "push" });
+    const off = { ...wiki, onBoards: false };
+    respond = () => Response.json({ apps: [wiki, job], groups: [] });
+    mount([off, job]);
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const bar = screen.getByRole("region", { name: "Change the selected apps" });
+    await user.click(screen.getByRole("button", { name: "Select Nightly backup" }));
+    await user.click(within(bar).getByRole("button", { name: "Put on boards" }));
+    await screen.findByText("“Nightly backup” has no URL to open, so no board shows it");
+    expect(sent).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Select Wiki" }));
+    await user.click(within(bar).getByRole("button", { name: "Put on boards" }));
+    expect(sent.at(-1)).toMatchObject({ body: { ids: ["wiki"], onBoards: true } });
+    await screen.findByText("Put 1 app on boards. “Nightly backup” has no URL to open, so no board shows it");
   });
 });
 

@@ -469,8 +469,8 @@ export function Backup() {
           </li>
           <li>
             <strong>Uptime Kuma</strong>: the JSON its Settings → Backup
-            exports. HTTP, keyword, JSON query, port, ping and DNS monitors
-            become apps checked the same way, with their accepted codes,
+            exports. HTTP, keyword, JSON query, port, ping, DNS and push
+            monitors become apps checked the same way, with their accepted codes,
             interval, timeout, retries and certificate expiry warning, all
             shown in the preview, which says where one can&apos;t come as it
             was: a redirect Kuma followed counts as up, and an interval under
@@ -485,7 +485,11 @@ export function Backup() {
             leaves for you to set. Telegram, Discord, Slack, ntfy, Gotify,
             Pushover, email and webhook notifications become alert channels;
             an ntfy topic&apos;s sign-in rides in its address. A push monitor
-            is added by hand, as its address here is a new one.
+            comes in with a new address and no URL: its job goes on calling
+            Uptime Kuma until you give it the new one, which the note after
+            adding shows, as does the app&apos;s <strong>Monitoring</strong>{" "}
+            section. One Kuma expected less than once a week starts
+            unticked, as CtrlCenter waits a week at most.
           </li>
         </ul>
         <P>

@@ -536,7 +536,16 @@ describe("checkApp · push (#294)", () => {
     expect(await checkApp(push(), { intervalMinutes: 5 })).toMatchObject({ up: false, reason: "No ping yet" });
   });
 
-  // A restart, or a longer interval, turned it green.
+  it("is down while its job's last call said it had failed", async () => {
+    const { recordPush, resetPushState } = await import("./push");
+    resetPushState(0);
+    recordPush("job", Date.now(), true);
+    expect(await checkApp(push(1440), { intervalMinutes: 5 })).toMatchObject({ up: false, reason: "Its job said it failed" });
+    recordPush("job");
+    expect((await checkApp(push(1440), { intervalMinutes: 5 })).up).toBe(true);
+  });
+
+  // #775's try-out: a restart, or a longer interval, turned it green.
   it("stays down after a restart until it's pinged, for an app that was down", async () => {
     const { recordPush, resetPushState } = await import("./push");
     const { recordResults } = await import("./status-history");
@@ -614,15 +623,16 @@ describe("checkApp · push (#294)", () => {
 
   // #766: a push app just added read Up at 0 ms when the server had started
   // within its interval, and Down at once when it hadn't.
-  it("waits for a new app's first ping, then counts it down a whole interval on", async () => {
+  it("waits for a new app's first ping, then counts it down a whole interval on, an hour at least", async () => {
     const { recordPush, resetPushState } = await import("./push");
     resetPushState(Date.now() - 24 * 60 * 60_000);
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const fresh = { ...push(), id: "new-job" };
       expect(await checkApp(fresh, { intervalMinutes: 5 })).toMatchObject({ up: false, pending: true, untimed: true });
-      vi.setSystemTime(Date.now() + 5 * 60_000);
+      vi.setSystemTime(Date.now() + 59 * 60_000);
       expect((await checkApp(fresh, { intervalMinutes: 5 })).pending).toBe(true);
+      expect((await checkApp({ ...fresh, interval: 120 }, { intervalMinutes: 5 })).pending).toBe(true);
       vi.setSystemTime(Date.now() + 2 * 60_000);
       const late = await checkApp(fresh, { intervalMinutes: 5 });
       // Down, saying nothing has pinged it (#873).

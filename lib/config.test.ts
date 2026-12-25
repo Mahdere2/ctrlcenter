@@ -272,6 +272,19 @@ describe("what the read can't take (#885)", () => {
     expect(unread[2].why).toBe("name is missing");
   });
 
+  it("leaves out an app with no URL that isn't a push check, and says why (#775)", async () => {
+    await fs.writeFile(
+      configPath,
+      'schemaVersion: 3\napps:\n  - { id: job, name: Job, checkType: push }\n  - { id: bare, name: Bare, url: , checkType: push }\n  - { id: one, name: One }\n  - { id: two, name: Two, url: "", checkType: tcp }\n',
+      "utf8"
+    );
+    expect((await config.readConfigInternal()).apps.map((a) => [a.id, a.url])).toEqual([["job", ""], ["bare", ""]]);
+    expect((await config.unreadConfigEntries()).map((e) => [e.what, e.why])).toEqual([
+      ['app "one"', "It needs a URL: only a push check can go without one"],
+      ['app "two"', "It needs a URL: only a push check can go without one"],
+    ]);
+  });
+
   it("keeps them in the file, as written, through a save in the admin", async () => {
     await fs.writeFile(configPath, file, "utf8");
     await config.updateSettings(settingsInput({ title: "Renamed" }));
@@ -628,6 +641,26 @@ describe("apps CRUD", () => {
     expect(back.pushToken).toBe(pushed.pushToken);
     // Never handed to a public surface.
     expect(config.stripSecrets(await config.readConfigInternal()).apps.find((a) => a.id === created.id)!.pushToken).toBe("");
+  });
+
+  // #775: a backup job has no address, and only a push check goes without.
+  it("keeps a push app without a URL, and won't take one away from any other check", async () => {
+    const job = await config.createApp(appInput({ name: "Nightly backup", checkType: "push" }));
+    expect(job).toMatchObject({ url: "", checkType: "push" });
+    expect(job.pushToken).toMatch(/^[\w-]{20,}$/);
+    // Read back from the file as it was saved.
+    expect((await config.readConfigInternal()).apps.find((a) => a.id === job.id)).toMatchObject({ url: "", checkType: "push" });
+    expect(await config.unreadConfigEntries()).toEqual([]);
+    await expect(config.updateApp(job.id, { checkType: "http" })).rejects.toThrow("It needs a URL");
+    expect((await config.listApps()).find((a) => a.id === job.id)!.checkType).toBe("push");
+    // A wrong one is refused in the same words as ever.
+    const refused = (url: string) => appInputSchema.safeParse({ name: "Job", checkType: "push", url }).error?.issues.map((i) => i.message);
+    expect(refused("nas")).toEqual(["Invalid URL"]);
+    expect(refused("ftp://nas.test")).toEqual(["URL must start with http:// or https://"]);
+    // With one, it can be checked another way, and then needs it.
+    await config.updateApp(job.id, { checkType: "http", url: "https://nas.test" });
+    await expect(config.updateApp(job.id, { url: "" })).rejects.toThrow("It needs a URL");
+    expect((await config.updateApp(job.id, { checkType: "push", url: "" })).url).toBe("");
   });
 
   it("stores per-app check overrides, and null clears one back to the default (#292)", async () => {

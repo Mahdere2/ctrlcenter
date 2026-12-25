@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import type { AppItem, Group, WidgetInstance } from "@/lib/schema";
+import { onABoard, type AppItem, type Group, type WidgetInstance } from "@/lib/schema";
 import { checkSignature } from "@/lib/status";
 import Icon from "@/components/Icon";
 import { StateDot } from "@/components/StatusTimeline";
@@ -26,7 +26,7 @@ import { VisibilityFields } from "../editor/fields";
 import { visibilityOf, visibilitySummary } from "../editor/visibility";
 import type { Target } from "../editor/editorMachine";
 import { AppDetails, AppMonitoring, AppWake } from "./AppPanes";
-import { BLANK_APP, appPayload, appSummaries, draftOfApp, draftOfFound, host, stateWord, validateApp, type AppDraft } from "./appDraft";
+import { BLANK_APP, appPayload, appSummaries, draftOfApp, draftOfFound, isBare, stateWord, validateApp, whereabouts, type AppDraft } from "./appDraft";
 import FoundCard from "./FoundCard";
 import { useRovingFocus } from "@/components/useRovingFocus";
 import { isAdded, type FoundService } from "@/lib/discovery";
@@ -42,7 +42,7 @@ const APP_NOUNS = { one: "app", many: "apps" };
 // Whether an app has per-check overrides, which is when its editor opens
 // with "Advanced check settings" showing (#495).
 const hasCheckOverrides = (d: AppDraft) =>
-  Boolean(d.interval || d.timeout || d.retries || (d.certWarnDays && d.checkType !== "tls"));
+  d.checkType !== "push" && Boolean(d.interval || d.timeout || d.retries || (d.certWarnDays && d.checkType !== "tls"));
 
 export default function AppsManager({
   items,
@@ -147,7 +147,7 @@ export default function AppsManager({
       if (saved.checkType === "push") {
         // Its editor stays open on the app as stored, so the push URL the
         // server just minted is there to copy (#294).
-        toast("Application added — copy its push URL below");
+        toast("Application added. Copy its push URL for your job to call");
         return { id: saved.id, reopen: { section: "monitoring" } };
       }
       toast("Application added");
@@ -311,7 +311,7 @@ export default function AppsManager({
               {statusChecksEnabled && draft.monitor && <StateDot status={statuses.get(target.id)} />}
               <span className="truncate">
                 {statusChecksEnabled && draft.monitor ? `${stateWord(statuses.get(target.id), statusesLoaded)} · ` : ""}
-                {host(draft.url)}
+                {whereabouts(draft.url)}
               </span>
             </>
           )
@@ -338,7 +338,7 @@ export default function AppsManager({
           {
             id: "visibility",
             label: "Visibility",
-            summary: draft.onBoards ? visibilitySummary(draft) : `${visibilitySummary(draft)} · not on boards`,
+            summary: draft.onBoards && !isBare(draft) ? visibilitySummary(draft) : `${visibilitySummary(draft)} · not on boards`,
             content: (
               <>
                 <VisibilityFields
@@ -351,8 +351,11 @@ export default function AppsManager({
                 {/* A check alone (#662): a router's ping, a DNS server. */}
                 <ToggleRow
                   label="On boards"
-                  hint="Off, no Applications card shows it, nor a favorite or the search. It's still checked, alerted on, and listed on the status page and on Monitors."
-                  checked={draft.onBoards}
+                  hint={
+                    `${isBare(draft) ? "It has no URL to open, so" : "Off,"} no Applications card shows it, nor a favorite or the search. It's still checked, alerted on, and listed on the status page and on Monitors.`
+                  }
+                  checked={draft.onBoards && !isBare(draft)}
+                  disabled={isBare(draft)}
                   onChange={(onBoards) => set({ ...draft, onBoards })}
                 />
               </>
@@ -555,6 +558,8 @@ export default function AppsManager({
                   so its accessible name ("Edit Plex") holds the text it
                   shows, and a press anywhere on the cell opens the app. */}
               <div className="relative flex min-w-0 flex-1 items-center gap-3 py-1">
+                {/* A letter in an icon's place shrank beside the chips on a
+                    phone, and its name began left of the others'. */}
                 <Icon icon={app.icon} name={app.name} size={24} className="shrink-0" />
                 <span className="min-w-0">
                   {/* Wraps, so on a phone the chips go under the name rather
@@ -586,7 +591,7 @@ export default function AppsManager({
                         <UnmonitoredChip />
                       </span>
                     )}
-                    {app.onBoards === false && <OffBoardsChip />}
+                    {!onABoard(app) && <OffBoardsChip />}
                     {editor.flashId === app.id && (
                       <span role="status" className="saved-tag shrink-0 text-xs font-semibold text-status-up">
                         Saved
@@ -594,7 +599,7 @@ export default function AppsManager({
                     )}
                   </span>
                   <span className="block truncate text-xs text-ink-50">
-                    {app.subtitle ? `${app.subtitle} · ${host(app.url)}` : host(app.url)}
+                    {[app.subtitle, whereabouts(app.url)].filter(Boolean).join(" · ")}
                     {app.tags.length > 0 && <span className="text-ink-45"> · {app.tags.map((t) => `#${t}`).join(" ")}</span>}
                   </span>
                 </span>

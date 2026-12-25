@@ -10,7 +10,7 @@ import AccountPage, { type AccountView } from "@/components/account/AccountPage"
 import SiteBar from "@/components/site-bar/SiteBar";
 import { openingSection } from "@/lib/account-page";
 import { visibleBoards } from "@/lib/nav";
-import { boardName, monitoredApps } from "@/lib/schema";
+import { boardApps, boardName, monitoredApps } from "@/lib/schema";
 import { readMemberNotifications } from "@/lib/member-notifications";
 import { chosenZone, emailOffered, emailView } from "@/lib/member-email";
 import type { NotificationChoices } from "@/components/account/NotificationsSection";
@@ -111,7 +111,8 @@ export default async function Account({ searchParams }: { searchParams: Promise<
         <AccountPage
           account={account}
           section={openingSection(query)}
-          apps={config.apps.map((a) => ({ id: a.id, name: a.name, subtitle: a.subtitle, icon: a.icon }))}
+          // Not a check alone, which no board shows (#662, #775).
+          apps={boardApps(config.apps).map((a) => ({ id: a.id, name: a.name, subtitle: a.subtitle, icon: a.icon }))}
           boards={boards.map((b) => ({
             id: b.id,
             name: boardName(b),

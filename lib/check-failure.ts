@@ -32,11 +32,12 @@ export const PING_REASONS = {
 } as const;
 
 // Why a push check is down (#873): its job hasn't called since CtrlCenter
-// started (or ever), or its last call is older than its interval and a
-// minute.
+// started (or ever), its last call is older than its interval and a minute,
+// or it called to say it had failed (#775).
 export const PUSH_REASONS = {
   none: "No ping yet",
   late: "Ping overdue",
+  failed: "Its job said it failed",
 } as const;
 
 // Why a keyword or JSON check is down although it got the code it expected

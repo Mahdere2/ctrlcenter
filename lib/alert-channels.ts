@@ -68,7 +68,8 @@ export function sendsReports(ch: Pick<AlertChannel, "type" | "format" | "rich">)
 // generic webhook sends it, and with `kind` it is what a channel's filter
 // names (subjectFilterKey). `name` and `url` are what the alert shows.
 export type AlertSubjectKind = "app" | "widget" | "integration";
-export type AlertSubject = { kind: AlertSubjectKind; id: string; name: string; url: string };
+// `here`: `url` is a page of CtrlCenter's, not the subject's own (#775).
+export type AlertSubject = { kind: AlertSubjectKind; id: string; name: string; url: string; here?: boolean };
 
 // A subject as a channel's filter names it: an app by its id, as the filter
 // always has, and anything else by its kind and id ("widget:<id>"). App ids

@@ -380,6 +380,10 @@ export async function configMtime(): Promise<number> {
 
 export class NotFoundError extends Error {}
 
+// A change that would leave an item that can't be kept, with why, for the
+// admin (#775). Nothing is written.
+export class InvalidItemError extends Error {}
+
 export async function mutate<T>(fn: (config: Config) => T): Promise<T> {
   const result = writes.queue.then(async () => {
     const { config, changed, raw } = await loadMigrated();

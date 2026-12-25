@@ -6,7 +6,7 @@ import { DNS_PROBE_NAME, checkQuestion, gatewayWarning, isDnsName, matchesStatus
 import { readCapped, timeoutSignal } from "./fetch-body";
 import { CONTENT_REASONS, DNS_NAME_REASONS, PING_REASONS, PUSH_REASONS, failureReason } from "./check-failure";
 import { evaluateJsonQuery, parseJsonQuery } from "./json-query";
-import { firstCheckedAt, lastPushAt, pingedSinceStart } from "./push";
+import { firstCheckedAt, lastPushAt, pingedSinceStart, pushFailed } from "./push";
 import { lastRead } from "./status-history";
 import type { AppItem } from "./schema";
 import { checkPort } from "./check-port";
@@ -164,14 +164,17 @@ function certificateExpiry(app: CheckInput): Promise<{ expiresAt: number | null;
 // runs. There's no request to time, so nothing is (`untimed`).
 //
 // A push app nothing has ever pinged waits for its first ping (#766): pending
-// for its first interval, then down. It read Up, at 0 ms, when the server had
-// started within the interval, and Down at once when it hadn't.
+// for its first interval, an hour at least, to give its job the address in,
+// then down. It read Up, at 0 ms, when the server had started within the
+// interval, and Down at once when it hadn't.
 //
 // With no ping since the server started, one that last read as up keeps the
 // grace from that start, so a restart marks none down. One that was down
 // stays down until it's pinged: it read as up after a restart, or once it was
-// given a longer interval, though nothing had called it.
-// Down says why (#873): no ping yet, or the last one is overdue.
+// given a longer interval, though nothing had called it (#775's try-out).
+// Down says why (#873): no ping yet, the last one is overdue, or the job
+// called to say it had failed.
+const FIRST_PING_MS = 60 * 60_000;
 function checkPush(app: CheckInput, ctx: CheckContext): AppStatus {
   const id = app.id ?? "";
   const now = Date.now();
@@ -179,9 +182,10 @@ function checkPush(app: CheckInput, ctx: CheckContext): AppStatus {
   const pinged = pingedSinceStart(id);
   const none = { up: false, status: null, ms: 0, untimed: true } as const;
   const down = (reason: string): AppStatus => ({ ...none, reason });
+  if (pushFailed(id)) return down(PUSH_REASONS.failed);
   if (!pinged) {
     const was = lastRead(id, checkQuestion({ url: "", checkType: "push" }));
-    if (was === null) return now - firstCheckedAt(id, now) <= graceMs ? { ...none, pending: true } : down(PUSH_REASONS.none);
+    if (was === null) return now - firstCheckedAt(id, now) <= Math.max(graceMs, FIRST_PING_MS) ? { ...none, pending: true } : down(PUSH_REASONS.none);
     if (!was.up) return down(was.reason ?? PUSH_REASONS.none);
   }
   const sinceMs = now - lastPushAt(id);

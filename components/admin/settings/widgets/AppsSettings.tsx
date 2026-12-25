@@ -1,12 +1,13 @@
 "use client";
 
 import type { InstanceOf } from "@/lib/schema";
-import { SelectField, TextField } from "../../ui";
+import { appMatches } from "@/lib/groups";
+import { Hint, SelectField, TextField } from "../../ui";
 import type { InstanceEditorProps } from "./index";
 
 // An Applications widget's fields in its editor (Admin → Boards & widgets) (#299): its
 // title and which apps it shows. Two of them make "Media" and "Infra" cards.
-export default function AppsSettings({ w, onChange, groups, tags }: InstanceEditorProps<"apps">) {
+export default function AppsSettings({ w, onChange, groups, tags, tiles }: InstanceEditorProps<"apps">) {
   const apps: InstanceOf<"apps"> = w;
   const setFilter = (patch: Partial<InstanceOf<"apps">["filter"]>) =>
     onChange({ filter: { ...apps.filter, ...patch } });
@@ -54,6 +55,14 @@ export default function AppsSettings({ w, onChange, groups, tags }: InstanceEdit
           <option value="only">Only these</option>
         </SelectField>
       </div>
+      {/* Saved and nowhere on the board (#775's try-out): a group of checks
+          alone, as Uptime Kuma's come in, has no tile to show. */}
+      {tiles && (apps.filter.group || apps.filter.tag || apps.filter.private !== "any") && !tiles.some((a) => appMatches(a, apps.filter)) && (
+        <Hint>
+          <span className="text-status-warning-text">No app these choose has a tile, so the card shows nothing.</span> An app shows one once it has a URL
+          and <strong>On boards</strong> is on.
+        </Hint>
+      )}
     </>
   );
 }

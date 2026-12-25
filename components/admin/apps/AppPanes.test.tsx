@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { AppMonitoring } from "./AppPanes";
 import { BLANK_APP, type AppDraft } from "./appDraft";
 
@@ -104,11 +104,26 @@ describe("the app editor's check, on retries and confirmations", () => {
     expect(retries.hasAttribute("aria-invalid")).toBe(false);
   });
 
-  it("marks a push check's interval of days once another kind of check has it", () => {
-    render(<Editor start={{ checkType: "push", interval: "1440" }} />);
-    expect(field("Interval (min)").hasAttribute("aria-invalid")).toBe(false);
-    fireEvent.change(screen.getByRole("combobox", { name: "Check method" }), { target: { value: "http" } });
-    expect(describedBy(field("Interval (min)"))).toContain("Enter a whole number from 1 to 60.");
+  // How often a job runs isn't how often CtrlCenter checks: Hourly left an
+  // app checked once an hour, and Weekly came back as Daily.
+  it("keeps how often a job runs apart from how often another check is made, there and back", () => {
+    const method = (value: string) => fireEvent.change(screen.getByRole("combobox", { name: "Check method" }), { target: { value } });
+    const run = () => screen.getByRole("group", { name: "How often its job runs" }).querySelector('[aria-pressed="true"]')?.textContent;
+    for (const [interval, label] of [["60", "Hourly"], ["10080", "Weekly"]]) {
+      const { unmount } = render(<Editor start={{ checkType: "push", interval }} />);
+      method("http");
+      expect((field("Interval (min)") as HTMLInputElement).value).toBe("");
+      expect(field("Interval (min)").hasAttribute("aria-invalid")).toBe(false);
+      method("push");
+      expect(run()).toBe(label);
+      unmount();
+    }
+    // One with an interval of its own: its job's is Daily to begin with.
+    render(<Editor start={{ checkType: "http", interval: "1" }} />);
+    method("push");
+    expect(run()).toBe("Daily");
+    method("tcp");
+    expect((field("Interval (min)") as HTMLInputElement).value).toBe("1");
   });
 });
 
@@ -153,39 +168,62 @@ describe("the app editor's check, on a name not found", () => {
   });
 });
 
-// #873: a push check's interval, before the app is saved and under Advanced.
+// #873, #775: how often its job runs, before the app is saved and after.
 describe("the app editor's push check", () => {
-  const push = (pushToken: string) =>
-    render(
-      <AppMonitoring
-        d={{ ...BLANK_APP, name: "Backups", url: "https://nas.lan", monitor: true, checkType: "push" }}
-        set={() => {}}
-        id={null}
-        status={undefined}
-        statusLoaded
-        pushToken={pushToken}
-        checksOn
-        defaultInterval={5}
-        confirmations={2}
-        advancedOpen
-        onAdvancedOpen={() => {}}
-      />
+  const Push = ({ pushToken = "", start = {} }: { pushToken?: string; start?: Partial<AppDraft> }) => {
+    const [d, set] = useState<AppDraft>({ ...BLANK_APP, name: "Backups", url: "https://nas.lan", monitor: true, ...start });
+    return (
+      <>
+        <AppMonitoring
+          d={d}
+          set={set}
+          id={null}
+          status={undefined}
+          statusLoaded
+          pushToken={pushToken}
+          checksOn
+          defaultInterval={5}
+          confirmations={2}
+          advancedOpen
+          onAdvancedOpen={() => {}}
+        />
+        <output>{d.interval}</output>
+      </>
     );
+  };
+  const interval = () => screen.getByRole("status").textContent;
+  const runs = (name: string) => within(screen.getByRole("group", { name: "How often its job runs" })).getByRole("button", { name });
 
-  it("says how to set the interval while the app is being added", () => {
-    push("");
+  it("starts at daily, a backup's, and takes another by its name or in minutes", () => {
+    render(<Push />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Check method" }), { target: { value: "push" } });
+    expect(interval()).toBe("1440");
+    expect(runs("Daily").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(runs("Weekly"));
+    expect(interval()).toBe("10080");
+    expect(screen.queryByLabelText("Minutes between runs")).toBeNull();
+    fireEvent.click(runs("Custom"));
+    fireEvent.change(screen.getByLabelText("Minutes between runs"), { target: { value: "60" } });
+    // Still open to type in, though it has a name of its own.
+    expect(interval()).toBe("60");
+    expect(runs("Custom").getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByLabelText("Push URL")).toBeNull();
-    screen.getByText(/Add the app to get its push URL.*Set the interval under Advanced to how often it runs.*1440 for once a day/);
+    screen.getByText(/Add the app to get its push URL/);
   });
 
-  it("asks only for the interval under Advanced, and says what it means for a job", () => {
-    push("tok123");
-    screen.getByText(/Have your job call it each time it runs.*and set the interval under Advanced/);
-    screen.getByLabelText("Interval (min)");
+  it("shows one at the site's interval as it is, and leaves it", () => {
+    render(<Push pushToken="tok123" start={{ checkType: "push" }} />);
+    expect(runs("Custom").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText<HTMLInputElement>("Minutes between runs").placeholder).toBe("5 (the site's interval)");
+    expect(interval()).toBe("");
+    screen.getByText(/Have your job call it each time it runs/);
+  });
+
+  it("asks for nothing a push check has no use for", () => {
+    render(<Push pushToken="tok123" start={{ checkType: "push" }} />);
+    expect(screen.queryByText("Advanced check settings")).toBeNull();
     expect(screen.queryByLabelText("Timeout (s)")).toBeNull();
     expect(screen.queryByLabelText("Retries")).toBeNull();
-    screen.getByText(/^How often your job runs, in minutes/);
-    expect(screen.queryByText(/How often this app is checked/)).toBeNull();
   });
 });
 

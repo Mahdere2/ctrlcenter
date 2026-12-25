@@ -1046,6 +1046,21 @@ describe("processAlerts", () => {
     expect(await processAlerts([{ id: "b", up: false }], apps, alertsSchema.parse({ confirmations: 1 }), prior)).toEqual([]);
   });
 
+  // #775: a push check may have no address of its own to open.
+  it("links an app with no URL to its history here, once the site's address is known", async () => {
+    const config = alertsSchema.parse({ enabled: true, confirmations: 1, channels: [channel({ id: "all", url: "https://all.test" })] });
+    const sentUrl = async (id: string, url?: string) => {
+      await processAlerts([{ id, up: false }], apps, config, prior, { title: "Home", timeZone: "UTC", timeFormat: "12h", url });
+      return (JSON.parse(String((fetchMock.mock.calls.at(-1)![1] as RequestInit).body)) as { url: string }).url;
+    };
+    expect(await sentUrl("a", "https://home.test/")).toBe("https://home.test/status/a");
+    expect(await sentUrl("b", "")).toBe("");
+    // And says where it goes, not the app's name.
+    const slack = alertsSchema.parse({ enabled: true, confirmations: 1, channels: [channel({ id: "s", url: "https://slack.test", format: "slack" })] });
+    await processAlerts([{ id: "a", up: true }], apps, slack, prior, { title: "Home", timeZone: "UTC", timeFormat: "12h", url: "https://home.test/" }, new Map([["a", 300]]));
+    expect(String((fetchMock.mock.calls.at(-1)![1] as RequestInit).body)).toContain("<https://home.test/status/a|Open in CtrlCenter>");
+  });
+
   it("hands back the transitions it sent, without the warnings", async () => {
     const config = alertsSchema.parse({ enabled: true, confirmations: 1, channels: [channel({ id: "all", url: "https://all.test" })] });
     expect(await processAlerts([{ id: "a", up: false }, { id: "b", up: true, warning: "Certificate expires in 3 days" }], apps, config, prior)).toEqual([

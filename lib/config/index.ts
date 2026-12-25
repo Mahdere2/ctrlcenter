@@ -12,6 +12,7 @@ export {
   resaveConfig,
   replaceConfig,
   configMtime,
+  InvalidItemError,
   NotFoundError,
   unreadConfigEntries,
   configFromText,
