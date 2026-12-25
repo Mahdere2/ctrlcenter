@@ -4468,6 +4468,9 @@ async function readOverWall(page, name, { quiet, cards = 5, controls = 0, words 
 // is hidden for one screenshot, which the page decodes (as meanDiff does), and
 // its color is laid over a few pixels at a time.
 async function quietText(page, where = '.glass-card [class*="text-ink-"]') {
+  // A chip's words fade back in after an earlier reading's screenshot, and
+  // were read on the way.
+  await page.addStyleTag({ content: "*{transition:none!important}" });
   const pieces = await page.evaluate((where) => {
     const g = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
     const found = [];
@@ -4497,7 +4500,7 @@ async function quietText(page, where = '.glass-card [class*="text-ink-"]') {
     }
     return found;
   }, where);
-  const hide = await page.addStyleTag({ content: "*{color:transparent!important;-webkit-text-fill-color:transparent!important;transition:none!important}" });
+  const hide = await page.addStyleTag({ content: "*{color:transparent!important;-webkit-text-fill-color:transparent!important}" });
   const behind = await page.screenshot({ scale: "css" });
   await hide.evaluate((el) => el.remove());
   const ratios = await page.evaluate(
