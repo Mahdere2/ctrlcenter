@@ -115,7 +115,7 @@ here.
 - **A Sonarr or Radarr with the wrong address says so** on the Media and calendar pages, in place of "No films on the way." (#1202).
 - **Hide heading works on calendar and feed cards**: it was saved, but the heading stayed (#1202).
 - **My account names only cards you can see**: one you hid that has since been set for others is no longer listed under Hidden, and an integration's card goes by the integration's name there too (#1202).
-- **Undo and Redo in the board editor say what they did** ("Undid: Media at position 6 of 13"), and the focus stays on the bar when one runs out (#1209).
+- **Undo and Redo in the board editor say what they did** ("Undid: Media is at position 6 of 13 again"), and the focus stays on the bar when one runs out (#1209).
 - **The board editor says more to a screen reader**: what Undo, Reset and Revert did, and Hide heading no longer reads as pressed while the heading is on show.
 - **The board editor's bar is one key away**: its first Tab stop skips to Add widget, past every card (#1213).
 - **Customize says where cards are moved**: signed in, its bar points to My board for moving and resizing cards, and the welcome and the Help say favorites are put in order on My account (#1218).

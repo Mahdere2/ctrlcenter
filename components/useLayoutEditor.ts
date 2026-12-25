@@ -122,6 +122,20 @@ async function saveLayout(boardId: string, loaded: EditableLayout, layout: Edita
 // A layout arranged another way, its scale and spacing as they were.
 const rearranged = (l: EditableLayout, { sections, phone, areas }: Arrangement): EditableLayout => ({ ...l, sections, phone, areas });
 
+// The cards a step back or forward put on show again, where that's all it did:
+// a Hide taken back, or a Show made again. `area`: they're a whole section
+// (#829), hidden as one.
+export function shownAgain(was: readonly LayoutWidget[], now: readonly LayoutWidget[]): { ids: string[]; area?: string } | null {
+  const before = new Map(was.map((w) => [w.id, w]));
+  const only = was.length === now.length && now.every((w) => before.has(w.id) && (!w.hidden || before.get(w.id)!.hidden) && sameValue({ ...before.get(w.id), hidden: w.hidden }, w));
+  const back = only ? now.filter((w) => !w.hidden && before.get(w.id)!.hidden) : [];
+  // None were left on show: a board that was cleared.
+  if (back.length === 0 || was.every((w) => w.hidden)) return null;
+  const { area } = back[0];
+  const whole = area !== undefined && now.filter((w) => w.area === area).length === back.length && back.every((w) => w.area === area);
+  return { ids: back.map((w) => w.id), ...(whole ? { area } : {}) };
+}
+
 // Whether a key event comes from somewhere that types text.
 function inTextField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -152,8 +166,8 @@ export function useLayoutEditor({
   // open-popover check.
   gridRef: RefObject<HTMLDivElement | null>;
   // Told of each Undo and Redo, with the layout before and after, so the
-  // page can say what it did (#1209).
-  onHistory?: (kind: "undo" | "redo", before: EditableLayout, after: EditableLayout) => void;
+  // page can say what it did (#1209), and which cards it put on show again.
+  onHistory?: (kind: "undo" | "redo", before: EditableLayout, after: EditableLayout, back: ReturnType<typeof shownAgain>) => void;
   // Told when a change made elsewhere came into the layout (#1314).
   onTakenIn?: () => void;
 }) {
@@ -261,6 +275,16 @@ export function useLayoutEditor({
   const keepShown = useCallback((l: EditableLayout) => {
     setSelection((s) => (s.length > 1 ? s.filter((id) => cardsOn(device, l).some((w) => w.id === id && !w.hidden)) : s));
   }, [device]);
+  // A copy taken back (#1295) is in no row, and the card it followed, which it
+  // was of, is the one selected again.
+  const letGo = useCallback((was: EditableLayout, now: EditableLayout) => {
+    setSelection((s) => {
+      if (s.every((id) => now.sections.some((w) => w.id === id))) return s;
+      const kept = s.filter((id) => now.sections.some((w) => w.id === id));
+      const from = was.sections[was.sections.findIndex((w) => w.id === s.at(-1)) - 1]?.id;
+      return kept.length > 0 || !from ? kept : [from];
+    });
+  }, []);
   // The board as it's stored, a change made elsewhere in it beside the one
   // `sent` (#1314), in place of what's here, and that change in each step back
   // and forward, so that none undoes it. Not while a card is held, or after
@@ -351,22 +375,31 @@ export function useLayoutEditor({
   const { undo, redo } = history;
   // To the screen a step back or forward changed, when it's the one not being
   // looked at: a phone's arrangement alone, or a wide one it doesn't follow.
-  const lookAt = useCallback((a: EditableLayout, b: EditableLayout) => {
+  const lookAt = useCallback((a: EditableLayout, b: EditableLayout): Device => {
     const to = sameRows(a, b) ? (samePhone(a, b) ? device : "phone") : seenOnPhone(a) === seenOnPhone(b) ? "wide" : device;
-    if (to === device) return keepShown(b);
+    if (to === device) {
+      keepShown(b);
+      return to;
+    }
     setPicked(to);
     // As when it's picked.
     setSelection([]);
+    return to;
   }, [device, keepShown]);
   // The card or section with the focus can go to the tray, or with its screen,
   // by a step back: the focus stays with it, or else goes to the screen shown.
-  const keepFocus = useCallback(() => {
+  const keepFocus = useCallback((was: EditableLayout) => {
     const at = document.activeElement?.closest<HTMLElement>("[data-widget-id], [data-area-id]")?.dataset;
     const its = at?.widgetId !== undefined ? `[data-widget-id="${CSS.escape(at.widgetId)}"]` : at?.areaId !== undefined ? `[data-area-id="${CSS.escape(at.areaId)}"]` : null;
     if (!its) return;
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
-      const el = document.querySelector<HTMLElement>(its) ?? document.querySelector<HTMLElement>('[data-editor-device] [aria-pressed="true"]');
+      const card = (id: string | undefined) => (id === undefined ? null : document.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(id)}"]`));
+      const el =
+        document.querySelector<HTMLElement>(its) ??
+        // Before one that's gone altogether.
+        card(was.sections[was.sections.findIndex((w) => w.id === at?.widgetId) - 1]?.id) ??
+        document.querySelector<HTMLElement>('[data-editor-device] [aria-pressed="true"]');
       el?.focus({ preventScroll: true });
     });
   }, []);
@@ -405,33 +438,36 @@ export function useLayoutEditor({
     keepShown(next);
     router.refresh();
   }
+  const stepTo = useCallback((kind: "undo" | "redo", to: EditableLayout) => {
+    const from = latestRef.current;
+    const screen = lookAt(from, to);
+    letGo(from, to);
+    // As they were when they were hidden, with their controls.
+    const back = shownAgain(cardsOn(screen, from), cardsOn(screen, to));
+    if (back && back.area === undefined) setSelection(back.ids);
+    onHistoryRef.current?.(kind, from, to, back);
+    dirtyRef.current = true;
+    latestRef.current = to;
+    setLayout(to);
+    keepFocus(from);
+  }, [lookAt, letGo, keepFocus]);
   const undoLast = useCallback(() => {
     if (dragging.current) return;
     const prev = undo(latestRef.current);
-    if (!prev) return;
-    onHistoryRef.current?.("undo", latestRef.current, prev);
-    lookAt(latestRef.current, prev);
-    dirtyRef.current = true;
-    latestRef.current = prev;
-    setLayout(prev);
-    keepFocus();
-  }, [undo, lookAt, keepFocus]);
+    if (prev) stepTo("undo", prev);
+  }, [undo, stepTo]);
   const redoLast = useCallback(() => {
     if (dragging.current) return;
     const next = redo(latestRef.current);
-    if (!next) return;
-    onHistoryRef.current?.("redo", latestRef.current, next);
-    lookAt(latestRef.current, next);
-    dirtyRef.current = true;
-    latestRef.current = next;
-    setLayout(next);
-    keepFocus();
-  }, [redo, lookAt, keepFocus]);
+    if (next) stepTo("redo", next);
+  }, [redo, stepTo]);
   // Revert and Reset are their own undo steps, so Ctrl+Z can take either
   // back.
   function revertLayout() {
+    const was = latestRef.current;
     mutateLayout(entryRef.current, true);
     keepShown(entryRef.current);
+    letGo(was, entryRef.current);
   }
   function resetLayout() {
     // The home board: the stock arrangement over the stock instances, with
@@ -655,8 +691,17 @@ export function useLayoutEditor({
     [rewrite]
   );
 
-  // Leaving for a look at the board as a visitor, to come back to this.
   const { snapshot } = history;
+  // Whether a card is on the board, or in a step back or forward.
+  const canReach = useCallback(
+    (id: string) => {
+      const { undo, redo } = snapshot();
+      return [latestRef.current, ...undo, ...redo].some((l) => l.sections.some((w) => w.id === id));
+    },
+    [snapshot]
+  );
+
+  // Leaving for a look at the board as a visitor, to come back to this.
   const keepSession = useCallback(
     () => keepEditorSession(boardId, latestRef.current, { entry: entryRef.current, ...snapshot(), selected: selectedRef.current, scroll: window.scrollY, device }),
     [boardId, snapshot, device]
@@ -781,6 +826,7 @@ export function useLayoutEditor({
     toggleWidgetLabel,
     adoptWidget,
     forgetWidget,
+    canReach,
     saveStatus,
     saveError,
     saveNow,

@@ -657,19 +657,85 @@ describe("Dashboard's editor with several cards selected", () => {
     expect(document.activeElement?.getAttribute("data-widget-id")).toBe("e");
   });
 
-  it("takes a copy away for good when it's undone, unless it's been configured", async () => {
+  const withCopy = { ...data, instances: { ...data.instances, e: { type: "notes", title: "Card a", content: "a" } }, labels: { ...data.labels, e: "Card a 2" } } as unknown as HomeData;
+  const said = () => document.querySelector("[aria-live='polite']")?.textContent;
+  async function copied() {
     const { duplicateWidget, deleteWidget } = await import("./admin/settingsApi");
     vi.mocked(duplicateWidget).mockResolvedValue({ id: "e", type: "notes", title: "Card a", content: "a" });
     vi.mocked(deleteWidget).mockClear();
-    render(ui({ ...data, instances: { ...data.instances, e: { type: "notes", title: "Card a", content: "a" } }, labels: { ...data.labels, e: "Card a 2" } } as unknown as HomeData));
+    const { unmount } = render(ui(withCopy));
     fireEvent.click(card("a"));
     fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
     await act(async () => {});
     expect(order()).toBe("aebcd");
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await act(async () => {});
-    expect(deleteWidget).toHaveBeenCalledExactlyOnceWith("e");
+    return { deleteWidget, unmount };
+  }
+
+  it("takes a copy off the board when it's undone, and Redo has it again (#1295)", async () => {
+    const { deleteWidget } = await copied();
+    // By the keys, from the copy itself.
+    fireEvent.keyDown(document.activeElement!, { key: "z", ctrlKey: true });
+    await act(async () => void (await new Promise((r) => requestAnimationFrame(r))));
     expect(order()).toBe("abcd");
+    expect(said()).toBe("Undid: Card a 2 is gone");
+    // Back to the card it was of.
+    expect(selected()).toBe("a");
+    expect(document.activeElement).toBe(card("a"));
+    expect(deleteWidget).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(order()).toBe("aebcd");
+    expect(said()).toBe("Redid: Card a 2 is back");
+  });
+
+  it("deletes a copy once nothing can bring it back, and as the editor's left", async () => {
+    const { deleteWidget } = await copied();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.keyDown(card("b"), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Move Card b later" }));
+    expect(deleteWidget).toHaveBeenCalledExactlyOnceWith("e", { keepalive: false });
+    cleanup();
+    const again = await copied();
+    fireEvent.click(screen.getByRole("button", { name: "Revert" }));
+    expect(order()).toBe("abcd");
+    expect(again.deleteWidget).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(again.deleteWidget).toHaveBeenCalledExactlyOnceWith("e", { keepalive: false });
+  });
+
+  it("keeps a copy that's on the board, or was hidden or configured there", async () => {
+    const { deleteWidget } = await copied();
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    fireEvent.click(card("b"));
+    fireEvent.click(screen.getByRole("button", { name: "Move Card b later" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(deleteWidget).not.toHaveBeenCalled();
+    cleanup();
+    await copied();
+    fireEvent.click(screen.getByRole("button", { name: "Configure" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    // In the tray, with its settings.
+    expect(order()).toBe("abcde");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(deleteWidget).not.toHaveBeenCalled();
+  });
+
+  it("selects the cards of a Hide taken back, as they were (#1295)", () => {
+    render(ui());
+    fireEvent.click(card("a"));
+    fireEvent.click(card("c"), { shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    expect(selected()).toBe("");
+    fireEvent.keyDown(document.activeElement!, { key: "z", ctrlKey: true });
+    expect(selected()).toBe("ac");
+    expect(document.activeElement).toBe(card("c"));
+    // Its button keeps the keyboard, for the next step.
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    const undo = screen.getByRole("button", { name: "Undo" });
+    undo.focus();
+    fireEvent.click(undo);
+    expect(selected()).toBe("ac");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Redo" }));
   });
 
   it("steps each from its own size, sets them all the same by a width, and puts each back on Escape", () => {
@@ -1186,7 +1252,7 @@ describe("sections (#829)", () => {
       expect(read()).toBe("a[bc]d");
       expect(said()).toBe("Card a moved to position 1 of 3");
       fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-      expect(said()).toBe("Undid: Films and Card a swapped");
+      expect(said()).toBe("Undid: Films and Card a have swapped back");
     });
 
     it("keeps a card within it that's moved by its keys and buttons", () => {

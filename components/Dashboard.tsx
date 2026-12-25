@@ -41,7 +41,7 @@ import BoardsMenu, { type EditorBoard, type PackChoice } from "./BoardsMenu";
 import ViewAsVisitor from "./ViewAsVisitor";
 import { useViewingAs } from "./SiteHref";
 import { VISITOR_ID } from "@/lib/what-they-see";
-import { createWidget, deleteWidget, duplicateWidget } from "./admin/settingsApi";
+import { createWidget, duplicateWidget } from "./admin/settingsApi";
 import { forWhom } from "./admin/boards/boardView";
 import { gatherAt, placeAmong, stepTogether } from "./moveTogether";
 import { MAX_AREAS, flowOf, gathered, type Area, type FlowItem } from "@/lib/areas";
@@ -55,6 +55,7 @@ const WidgetPanel = dynamic(() => import("./WidgetPanel"), { ssr: false });
 import { PackFirst, useGridLayout } from "./useGridLayout";
 import { prepackScript } from "./packGrid";
 import { useAnnouncer } from "./useAnnouncer";
+import { useCopies } from "./useCopies";
 import { inArea, useLayoutEditor, type Device } from "./useLayoutEditor";
 import { UndoGestureContext } from "./useUndoHistory";
 import { emptyReason as widgetEmptyReason, widgetDef } from "@/lib/widgets/defs";
@@ -243,6 +244,7 @@ export default function Dashboard({
     toggleWidgetLabel,
     adoptWidget,
     forgetWidget,
+    canReach,
     saveStatus,
     saveError,
     saveNow,
@@ -258,10 +260,13 @@ export default function Dashboard({
     setEditing,
     gridRef,
     // What an Undo or Redo did, said as a move or a resize is (#1209).
-    onHistory: (kind, before, after) => {
+    onHistory: (kind, before, after, back) => {
       hush();
       announce(`${kind === "undo" ? "Undid" : "Redid"}: ${describeChange(before, after, labelFor, (w) => !w.hidden && !emptyIds.has(w.id), selection)}`);
-      if (kind === "undo") dropCopies(after);
+      // The page is where they went to, in the tray: back to where they are.
+      if (!back) return;
+      landingSeq.current += 1;
+      setLanded({ id: back.area ?? back.ids.at(-1)!, area: back.area !== undefined, seq: landingSeq.current, stepped: true });
     },
     onTakenIn: () => announce("This board was changed elsewhere too. That change is here now"),
   });
@@ -295,6 +300,11 @@ export default function Dashboard({
     dragging,
   });
   const cardDrag = pointer.drag;
+  const copies = useCopies({ layout, editing, canReach, forgetWidget, adoptWidget });
+  const leave = () => {
+    copies.settle(true);
+    keepSession();
+  };
   // Which sections are open on this device (#829).
   const isOpen = useFolds(boardId);
   // Every card is there while someone customizes, and on a wall screen, where
@@ -693,7 +703,7 @@ export default function Dashboard({
       ? lookClass(widget.type, data.instances[widget.id], choosing.look ?? {})
       : lookClass(widget.type, data.instances[widget.id]);
   const configure = (id: string) => {
-    copies.current.delete(id);
+    copies.keep(id);
     setChoosing(null);
     setPanelId(id);
     select(id);
@@ -732,8 +742,7 @@ export default function Dashboard({
   }
 
   // A copy of a card, right after it and as large (#830), selected in its
-  // place. Into the tray first, as an added one is, so Undo takes back the
-  // placement alone.
+  // place. Undo takes it off the board, and Redo puts it back (useCopies).
   async function duplicate(id: string) {
     const from = layout.sections.find((w) => w.id === id);
     if (!from || copying) return;
@@ -748,10 +757,9 @@ export default function Dashboard({
     } finally {
       setCopying(false);
     }
-    copies.current.add(made.id);
     setCopyError(null);
     const row: LayoutWidget = { ...from, id: made.id };
-    adoptWidget(row);
+    copies.add(row);
     placeNew(row, id, true);
     announce(`Copy of ${labelFor(from)} added after it`);
     setAdding(false);
@@ -762,16 +770,6 @@ export default function Dashboard({
   // Whether the widgets on other boards are unfolded, kept while there are none.
   const [othersOpen, setOthersOpen] = useState(false);
   const [copying, setCopying] = useState(false);
-  // The copies made here and not configured since: one that Undo or Revert
-  // takes back is deleted, not left in every board's tray.
-  const copies = useRef(new Set<string>());
-  function dropCopies(after: { sections: LayoutWidget[] }) {
-    for (const w of after.sections) {
-      if (!w.hidden || !copies.current.delete(w.id)) continue;
-      // One that can't be deleted stays in the tray.
-      deleteWidget(w.id).then(() => forgetWidget(w.id), () => {});
-    }
-  }
   const [copyError, setCopyError] = useState<{ id: string; why: string } | null>(null);
   // The copy takes the focus once the page has what it shows.
   const [copied, setCopied] = useState<string | null>(null);
@@ -824,8 +822,6 @@ export default function Dashboard({
     if (editedBefore.current === editing) return;
     editedBefore.current = editing;
     if (!editing) {
-      // What was made in an editing that's over stays.
-      copies.current.clear();
       focusSiteMenu();
       return;
     }
@@ -885,7 +881,8 @@ export default function Dashboard({
   // just went away. A widget shown while still empty stays in the tray.
   // `seq` makes a repeat on the same widget a new landing.
   const landingSeq = useRef(0);
-  const [landed, setLanded] = useState<{ id: string; area?: boolean; seq: number } | null>(null);
+  // `stepped`: by Undo or Redo, whose button keeps the keyboard.
+  const [landed, setLanded] = useState<{ id: string; area?: boolean; seq: number; stepped?: boolean } | null>(null);
   function showOrHide(id: string) {
     // A shown widget comes back selected, ready to place; a hidden one
     // leaves the selection.
@@ -922,7 +919,7 @@ export default function Dashboard({
       if (folded) folded.open = true;
       // A section may be taller than the screen: its title is.
       bringIntoSight(target.querySelector<HTMLElement>("[data-area-header]") ?? target, true);
-      target.focus({ preventScroll: true });
+      if (!landed.stepped || !document.activeElement?.closest("[data-history]")) target.focus({ preventScroll: true });
     }
     const timer = window.setTimeout(() => setLanded(null), 1600);
     return () => window.clearTimeout(timer);
@@ -1169,7 +1166,7 @@ export default function Dashboard({
               {/* On a phone the Board menu, just below, has it. */}
               {openToVisitors && (
                 <span className="max-lg:hidden">
-                  <ViewAsVisitor boardId={boardId} save={saveStatus} saveNow={saveNow} onLeave={keepSession} />
+                  <ViewAsVisitor boardId={boardId} save={saveStatus} saveNow={saveNow} onLeave={leave} />
                 </span>
               )}
             </>
@@ -1657,7 +1654,6 @@ export default function Dashboard({
             onRevert={() => {
               announce("The layout is as it was when you started editing");
               revertLayout();
-              dropCopies({ sections: layout.sections.map((w) => (copies.current.has(w.id) ? { ...w, hidden: true } : w)) });
             }}
             onPhone={phoneView}
             onReset={() => {
@@ -1670,7 +1666,7 @@ export default function Dashboard({
             onDone={doneEditing}
             leading={
               <>
-                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={keepSession} own={layout.sections.filter((w) => !w.hidden && !elsewhere[w.id]).map((w) => w.id)} />}
+                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={leave} own={layout.sections.filter((w) => !w.hidden && !elsewhere[w.id]).map((w) => w.id)} />}
                 <WidgetPalette onAdd={addWidget} full={full} notOffered={notOffered} className="shrink-0" />
               </>
             }
