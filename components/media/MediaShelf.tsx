@@ -43,14 +43,14 @@ export default function MediaShelf({
   const [row, overflows] = useOverflows<HTMLDivElement>(cards.length);
   return (
     <section id={ROW_ANCHORS[kind]} aria-labelledby={heading} className="flex scroll-mt-24 flex-col gap-3">
-      <h2 id={heading} className="text-xl font-semibold">
+      <h2 id={heading} className="on-page text-xl font-semibold">
         {title}
       </h2>
       {/* What everyone is told first: what it couldn't read, or, with no
           cards and nothing to say of that, why it's empty. A source that's
           slow or can't be read: its line says it all. */}
       {notes.length > 0 ? (
-        <div className="flex flex-col gap-1">
+        <div className="on-page flex flex-col gap-1">
           {notes.map((n) => (
             <p key={n} className="text-sm text-ink-60">
               {n}
@@ -58,13 +58,13 @@ export default function MediaShelf({
           ))}
         </div>
       ) : (
-        cards.length === 0 && <p className="text-ink-60">{empty}</p>
+        cards.length === 0 && <p className="on-page text-ink-60">{empty}</p>
       )}
       {/* Then, on an admin's page alone, which integration and why (#840's
           second try-out: it came before the row's own words, under a line
           that said only admins saw which, where the kind was everyone's). */}
       {trouble.length > 0 && (
-        <div className="text-xs text-ink-60">
+        <div className="on-page text-xs text-ink-60">
           <p id={`${heading}-trouble`}>Seen by admins only:</p>
           <ul aria-labelledby={`${heading}-trouble`} className="flex flex-col">
             {/* The link is the words after it, as wide as a finger at the
@@ -105,7 +105,7 @@ export default function MediaShelf({
           </ul>
         </div>
       )}
-      {more && <p className="text-sm text-ink-60">{more}</p>}
+      {more && <p className="on-page text-sm text-ink-60">{more}</p>}
     </section>
   );
 }
@@ -146,7 +146,7 @@ function Card({ card, kind, now }: { card: MediaCard; kind: ShelfKind; now: numb
     // same words. A word too long for the card breaks, and the "…" ends it.
     <article className="flex flex-col gap-2" data-media-card>
       <Poster src={card.poster} name={card.name} />
-      <div className="flex min-w-0 flex-col gap-0.5">
+      <div className="on-page flex min-w-0 flex-col gap-0.5">
         <h3 title={card.name} className="line-clamp-2 text-sm leading-snug font-semibold [overflow-wrap:anywhere]">
           {card.name}
         </h3>

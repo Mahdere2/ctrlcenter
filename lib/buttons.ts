@@ -18,12 +18,15 @@ export type ButtonSize = "md" | "sm" | "icon" | "wall";
 // padding as "sm" is, and as it is from md up: for one a finger presses
 // there (the wall screen's way back, the calendar page's), where call
 // sites each added a min-height of their own (the review of #819).
-export type ButtonOptions = { tall?: boolean };
+// `onPage`: one set straight on the page, outside any card (#1367): over a
+// bright wallpaper it has the page's own color behind its words
+// (.page-control in app/globals.css).
+export type ButtonOptions = { tall?: boolean; onPage?: boolean };
 
 export function buttonClasses(
   variant: ButtonVariant = "primary",
   size: ButtonSize = "md",
-  { tall = false }: ButtonOptions = {}
+  { tall = false, onPage = false }: ButtonOptions = {}
 ): string {
   // Rounding comes from the active design's --control-radius token (see
   // app/globals.css) so button corners follow the design's personality —
@@ -53,5 +56,5 @@ export function buttonClasses(
     // row's menu, #585), where a border on every row would be all you saw.
     plain: "text-ink-70 hover:bg-fg/10 hover:text-fg",
   };
-  return `${base} ${variants[variant]}`;
+  return `${base} ${variants[variant]}${onPage ? " page-control" : ""}`;
 }

@@ -78,7 +78,7 @@ export function AdminGuideNote({ signedIn }: { signedIn: boolean }) {
 export function ProjectLinks({ isAdmin }: { isAdmin: boolean }) {
   if (!isAdmin) return null;
   return (
-    <footer className="flex flex-wrap justify-between gap-x-6 gap-y-2 border-t border-fg/10 pt-5 text-sm text-ink-60">
+    <footer className="on-page flex flex-wrap justify-between gap-x-6 gap-y-2 border-t border-fg/10 pt-5 text-sm text-ink-60">
       <p>
         Installing, upgrading and every environment variable: the{" "}
         <a href={DOCS} target="_blank" rel="noopener noreferrer" className="font-medium text-ink-85 underline underline-offset-2 hover:text-fg">

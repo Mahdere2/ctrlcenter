@@ -491,7 +491,13 @@ async function adminPhase(scheme, run) {
         );
         if (!plate || plate !== tile || !plate.endsWith(",56,56")) failures.push(`${p} (${scheme}): the card behind the icon is at ${plate}, the icon's tile at ${tile}`);
       };
-      await run(ctx, p, `${shot}-${scheme}`, /^\/admin\/integrations\/sonarr/.test(p) ? plated : undefined);
+      // The edge words set on the page have (.on-page) isn't for a button's,
+      // which it smudged (#1367).
+      const crisp = async (page) => {
+        const edge = await page.locator("article header a.btn-accent").evaluate((a) => getComputedStyle(a).textShadow);
+        if (edge !== "none") failures.push(`${p} (${scheme}): the button at a topic's head has the page's edge round its letters`);
+      };
+      await run(ctx, p, `${shot}-${scheme}`, /^\/admin\/integrations\/sonarr/.test(p) ? plated : p === "/help/alerts" ? crisp : undefined);
     }
     if (scheme === "light") await adminAddresses(ctx);
     // The in-place editor (#585), open on an app and on a bookmark, and a new
@@ -709,8 +715,9 @@ async function themeMatrixPhase(run) {
     ...BASE_THEMES.map((p) => ({ ...p, design: "glass", scene: "aurora", kind: "palette" })),
   ];
   // One look on the home page (or `at` another), stored as a visitor's
-  // choice of it would be, with whatever else `stored` holds.
-  const render = async (look, scheme, shot, { motion = "reduce", before, at = "/", device, stored } = {}) => {
+  // choice of it would be, with whatever else `stored` holds. `picture`: what
+  // an uploaded wallpaper's address answers with.
+  const render = async (look, scheme, shot, { motion = "reduce", before, at = "/", device, stored, picture } = {}) => {
     const ctx = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       ...device,
@@ -740,6 +747,7 @@ async function themeMatrixPhase(run) {
     await ctx.addInitScript((entries) => {
       for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
     }, entries);
+    if (picture) await ctx.route("**/uploads/smoke-wall.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: picture }));
     let booted = false;
     await run(ctx, at, shot, async (page) => {
       if (before) await before(page);
@@ -873,6 +881,39 @@ async function themeMatrixPhase(run) {
     });
   }
   console.log(`ok    words set on the page read off the screen in ${bare.length} looks`);
+
+  // A bright picture for a wallpaper (#1367), which the page looks at once and
+  // dims behind its cards as far as reading asks: the quiet text on them, the
+  // chips and buttons set on the page, and the words set there, in both
+  // schemes, and in a design whose cards have no frost. The picture is large
+  // blocks of black, white and strong colors with smaller ones over them.
+  // Status and Media are read so where they have something on them.
+  const pages = [
+    ["/", "glass", "dark"],
+    ["/", "glass", "light"],
+    ["/", "minimal", "dark"],
+    ["/calendar", "glass", "dark"],
+    ["/calendar", "glass", "light"],
+    ["/help", "glass", "dark"],
+    ["/help", "sketch", "light"],
+    ["/help/getting-around", "glass", "dark"],
+    ["/help/getting-around", "glass", "light"],
+  ];
+  for (const [at, design, scheme] of pages) {
+    const shot = `wall-${at.slice(1).replace("/", "-") || "home"}-${design}-${scheme}`;
+    const topic = at.startsWith("/help/");
+    await render({ ...THEME_PACKS[0], design, designLight: design, scene: "none", sceneLight: "none", wallpaper: wallpaper() }, scheme, shot, {
+      at,
+      picture: wallPicture(),
+      before: (page) =>
+        readOverWall(page, `${at} (${shot})`, {
+          ...(topic && { quiet: '.page-sheet [class*="text-ink-"]' }),
+          controls: at === "/calendar" ? 4 : 0,
+          words: at === "/" ? 0 : 2,
+        }),
+    });
+  }
+  console.log(`ok    words over a bright wallpaper read off the screen on ${pages.length} pages`);
 
   // Every canvas scene at full motion on the stock look, each left to draw
   // for a moment, so a throw inside its requestAnimationFrame loop surfaces
@@ -2068,6 +2109,10 @@ async function statusCards(run, apps) {
       const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (spill > 0) failures.push(`/status at 390px (${scheme}): it scrolls ${spill}px sideways`);
     });
+    // And over a bright wallpaper (#1367): its cards, its ranges and its headings.
+    const walled = await overWall(browser, scheme, { viewport: { width: 1280, height: 800 } });
+    await run(walled, "/status", `wall-status-${scheme}`, (page) => readOverWall(page, `/status over a wallpaper (${scheme})`, { controls: 4, words: 1 }));
+    await walled.close();
     // Icons restyled (#832), large and on a circle, in both places Status has
     // them: the wide page's cards, as a phone's rows have none, and the top
     // of an app's own page. On a compact page, whose tiles are 34px and not
@@ -4370,17 +4415,68 @@ function meanDiff(page, a, b) {
   );
 }
 
-// The small text on a page's cards, against the pixels behind it (#1273): how
-// many pieces were read, and those under 4.5:1 at their worst spot. The text
+// The picture behind the words over a wallpaper (#1367).
+function wallpaper() {
+  return { src: "/uploads/smoke-wall.svg", blur: 0, dim: 0, fit: "cover" };
+}
+
+function wallPicture() {
+  const colors = ["#fff", "#fd0", "#0c4", "#000", "#e11", "#0cf"];
+  const blocks = (size, every) =>
+    Array.from({ length: Math.ceil(1440 / size) * Math.ceil(900 / size) }, (_, i) => {
+      const [x, y] = [i % Math.ceil(1440 / size), Math.floor(i / Math.ceil(1440 / size))];
+      return (x * 3 + y * 5) % every === 0 ? `<rect x="${x * size}" y="${y * size}" width="${size}" height="${size}" fill="${colors[(x * 2 + y * 3) % colors.length]}"/>` : "";
+    }).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900">${blocks(180, 1)}${blocks(30, 7)}</svg>`;
+}
+
+// A browser with that wallpaper up on the stock look.
+async function overWall(browser, scheme, device) {
+  const ctx = await browser.newContext({ ...device, colorScheme: scheme, reducedMotion: "reduce" });
+  await ctx.route("**/uploads/smoke-wall.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: wallPicture() }));
+  await ctx.addInitScript(
+    ([scheme, picture]) => {
+      localStorage.setItem("ctrlcenter:theme", scheme);
+      localStorage.setItem("ctrlcenter:scene", JSON.stringify({ dark: "none", light: "none" }));
+      localStorage.setItem("ctrlcenter:wallpaper", JSON.stringify({ dark: picture, light: picture }));
+    },
+    [scheme, wallpaper()]
+  );
+  return ctx;
+}
+
+// What's read over it: quiet text on the cards (or on `quiet` else), chips and
+// buttons set on the page and words set there, at least as many of each as named.
+async function readOverWall(page, name, { quiet, cards = 5, controls = 0, words = 0 }) {
+  const looked = await page
+    .waitForFunction((src) => JSON.parse(localStorage.getItem("ctrlcenter:wallpaper-tone") ?? "{}")[src], wallpaper().src, { timeout: 5_000 })
+    .catch(() => null);
+  if (!looked) failures.push(`${name}: the page never found out how bright its wallpaper is`);
+  const card = await quietText(page, quiet);
+  const control = await quietText(page, ".page-control, .page-control *");
+  const word = await pageText(page, 2);
+  if (card.read < cards) failures.push(`${name}: only ${card.read} pieces of quiet text on its cards, so their contrast wasn't read`);
+  if (control.read < controls) failures.push(`${name}: only ${control.read} words on chips and buttons set on the page`);
+  if (word.read < words) failures.push(`${name}: only ${word.read} pieces of text set on the page`);
+  for (const f of [...card.faint, ...control.faint, ...word.faint]) {
+    failures.push(`${name}: "${f.text}" is ${f.ratio.toFixed(2)}:1 over the wallpaper, under ${f.needs ?? 4.5}:1`);
+  }
+}
+
+// The small text on a page's cards (or `where` else, but in a button that's
+// off), against the pixels behind it (#1273): how many pieces were read, and those under 4.5:1 at their worst spot. The text
 // is hidden for one screenshot, which the page decodes (as meanDiff does), and
 // its color is laid over a few pixels at a time.
-async function quietText(page) {
-  const pieces = await page.evaluate(() => {
+async function quietText(page, where = '.glass-card [class*="text-ink-"]') {
+  // A chip's words fade back in after an earlier reading's screenshot, and
+  // were read on the way.
+  await page.addStyleTag({ content: "*{transition:none!important}" });
+  const pieces = await page.evaluate((where) => {
     const g = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
     const found = [];
-    for (const el of document.querySelectorAll('.glass-card [class*="text-ink-"]')) {
+    for (const el of document.querySelectorAll(where)) {
       const style = getComputedStyle(el);
-      if (style.visibility === "hidden" || parseFloat(style.fontSize) >= 24) continue;
+      if (style.visibility === "hidden" || parseFloat(style.fontSize) >= 24 || el.closest(":disabled")) continue;
       let shown = 1;
       for (let e = el; e; e = e.parentElement) shown *= Number(getComputedStyle(e).opacity);
       g.clearRect(0, 0, 1, 1);
@@ -4403,8 +4499,8 @@ async function quietText(page) {
       }
     }
     return found;
-  });
-  const hide = await page.addStyleTag({ content: "*{color:transparent!important;-webkit-text-fill-color:transparent!important;transition:none!important}" });
+  }, where);
+  const hide = await page.addStyleTag({ content: "*{color:transparent!important;-webkit-text-fill-color:transparent!important}" });
   const behind = await page.screenshot({ scale: "css" });
   await hide.evaluate((el) => el.remove());
   const ratios = await page.evaluate(
@@ -4998,6 +5094,9 @@ async function mediaPhase(run) {
     for (const scheme of ["light", "dark"]) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
       await run(ctx, "/media", `media-visitor-${scheme}`);
+      const walled = await overWall(browser, scheme, { viewport: { width: 1280, height: 800 } });
+      await run(walled, "/media", `wall-media-${scheme}`, (page) => readOverWall(page, `/media over a wallpaper (${scheme})`, { cards: 0, words: 2 }));
+      await walled.close();
       await run(ctx, "/b/media", `media-cards-visitor-${scheme}`, async (page) => {
         // The narrow card is a list of five, the others rows of posters
         // that scroll sideways, from the keyboard too.

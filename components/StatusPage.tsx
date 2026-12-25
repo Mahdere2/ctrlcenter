@@ -204,17 +204,18 @@ export default function StatusPage({
 
       {/* Per-app rows */}
       {apps.length === 0 ? (
-        empty?.text !== NO_APPS && <p className="text-ink-60">{NO_APPS}</p>
+        empty?.text !== NO_APPS && <p className="on-page text-ink-60">{NO_APPS}</p>
       ) : (
         <>
           <div className="flex items-center justify-between gap-2 px-1">
-            <span className="text-xs text-ink-40">Uptime over {rangeLabel}</span>
+            <span className="on-page text-xs text-ink-40">Uptime over {rangeLabel}</span>
             {/* The words beside it give way first: they wrap, and the
                 chips stay a row (#824: "90d" was cut at 320px). */}
             <ChipGroup
               label="Uptime range"
               size="xs"
               shrink
+              onPage
               options={STATUS_RANGES.map((r) => ({
                 value: r.key,
                 label: r.label,
@@ -232,7 +233,7 @@ export default function StatusPage({
           <div className="space-y-6 max-sm:hidden">
             {groupApps(apps, groups).map((g) => (
               <section key={g.name} aria-label={g.name || undefined} className="space-y-3">
-                {g.name && <h2 className="px-1 text-xs font-bold tracking-[0.16em] text-ink-70 section-label">{g.name}</h2>}
+                {g.name && <h2 className="on-page px-1 text-xs font-bold tracking-[0.16em] text-ink-70 section-label">{g.name}</h2>}
                 {g.apps.map((app) => {
                   const s = statuses.get(app.id);
                   const live = stateOf(s);
@@ -535,7 +536,7 @@ function PhoneList({
     <div className="flex flex-col gap-5 sm:hidden">
       {groups.map((g) => (
         <section key={g.name} aria-label={g.name}>
-          <h2 className="mb-2 px-1 text-xs font-bold tracking-[0.16em] text-ink-70 section-label">{g.name}</h2>
+          <h2 className="on-page mb-2 px-1 text-xs font-bold tracking-[0.16em] text-ink-70 section-label">{g.name}</h2>
           <ul className="glass-card divide-y divide-fg/10 overflow-hidden p-0">
             {g.apps.map((app) => {
               const s = statuses.get(app.id);

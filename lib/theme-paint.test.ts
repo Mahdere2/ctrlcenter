@@ -592,6 +592,104 @@ describe("wallpaper (#333)", () => {
   });
 });
 
+// What a wallpaper puts behind a card's words (#1367), against the stylesheet's
+// own sums: how far quiet text is lifted, and how much of the picture is kept
+// from behind the card.
+describe("how much of a wallpaper shows behind a card (#1367)", () => {
+  const base = { background: null, foreground: null, accentFrom: "#a78bfa", accentTo: "#22d3ee" };
+  const photo = { src: "/uploads/hills.jpg", blur: 0, dim: 0, fit: "cover" };
+  const all = (hex: string) => [hex, hex, hex, hex];
+  const wall = (dark: boolean, tone: string[] | null, over: object = {}, input: object = {}) => {
+    const { vars } = themePaint.computePaint({ ...base, dark, wallpaper: { ...photo, ...over }, wallpaperTone: tone, ...input });
+    const [lit, sharp, most] = ["--wall-lit", "--wall-lit-sharp", "--lit-most"].map((k) => Number(vars[k]));
+    return { lit, sharp, veil: Math.max(0, 1 - most / lit) };
+  };
+
+  it("leaves a dark picture as it is in dark mode, and a pale one in light", () => {
+    expect(wall(true, all("#05070fff"))).toEqual({ lit: 0, sharp: 0, veil: 0 });
+    expect(wall(false, all("#f4f6faff"))).toEqual({ lit: 0, sharp: 0, veil: 0 });
+  });
+
+  it("only lifts the quiet text over one that's a little bright", () => {
+    const { lit, veil } = wall(true, all("#24304fff"));
+    expect(lit).toBeGreaterThan(0);
+    expect(veil).toBe(0);
+  });
+
+  it("keeps some of a bright one from behind the card, and more the brighter it is", () => {
+    const [green, white] = [wall(true, all("#5fae5fff")).veil, wall(true, all("#ffffffff")).veil];
+    expect(green).toBeGreaterThan(0.2);
+    expect(white).toBeGreaterThan(green);
+    expect(white).toBeLessThan(0.7);
+    expect(wall(false, all("#000000ff")).veil).toBeGreaterThan(0.3);
+  });
+
+  it("asks for less where the theme dims it", () => {
+    const veils = [0, 30, 60, 90].map((dim) => wall(true, all("#ffffffff"), { dim }).veil);
+    expect([...veils].sort((a, b) => b - a)).toEqual(veils);
+    expect(veils[3]).toBe(0);
+  });
+
+  it("goes by the brightest part under pale words and the darkest under dark ones", () => {
+    const tone = ["#ffffffff", "#000000ff", "#ffffffff", "#000000ff"];
+    expect(wall(true, tone)).toEqual(wall(true, all("#ffffffff")));
+    expect(wall(false, tone)).toEqual(wall(false, all("#000000ff")));
+  });
+
+  it("goes by the picture as it is where the frost is turned down", () => {
+    const tone = ["#24304fff", "#24304fff", "#ffffffff", "#ffffffff"];
+    const asIs = wall(true, tone);
+    expect(asIs.sharp).toBeGreaterThan(asIs.lit);
+    expect(wall(true, tone, {}, { tune: { blur: 10 } }).lit).toBe(asIs.sharp);
+  });
+
+  it("takes one it hasn't looked at for the hardest, and the app's own patterns for faint", () => {
+    expect(wall(true, null)).toEqual(wall(true, all("#ffffffff")));
+    expect(wall(true, null, { src: "https://example.com/sea.jpg" })).toEqual(wall(true, all("#ffffffff")));
+    expect(wall(true, null, { src: "/backgrounds/linen.svg" }).veil).toBe(0);
+    // Not one of ours: anything else in storage is as good as none.
+    for (const bad of [["red", "red", "red", "red"], ["#ffffffff"], [1, 2, 3, 4]]) {
+      expect(wall(true, bad as string[])).toEqual(wall(true, null));
+    }
+  });
+
+  it("reads what this browser found out about the picture, and clears it with the wallpaper", () => {
+    const tone = all("#24304fff");
+    const kept = { "ctrlcenter:wallpaper": { dark: photo, light: null }, "ctrlcenter:wallpaper-tone": { [photo.src]: tone } };
+    expect(themePaint.readStored(storage(kept), DT, IDS, true).wallpaperTone).toEqual(tone);
+    expect(themePaint.readStored(storage({ ...kept, "ctrlcenter:wallpaper-tone": { [photo.src]: "x" } }), DT, IDS, true).wallpaperTone).toBeNull();
+    // Its tiles, drawn at their own size, are looked at apart.
+    const tiled = { ...kept, "ctrlcenter:wallpaper": { dark: { ...photo, fit: "tile" }, light: null } };
+    expect(themePaint.readStored(storage(tiled), DT, IDS, true).wallpaperTone).toBeNull();
+    const none = themePaint.computePaint({ ...base, dark: true, wallpaper: null });
+    expect([none.vars["--wall-lit"], none.vars["--wall-lit-sharp"]]).toEqual([null, null]);
+  });
+});
+
+describe("how much of a wallpaper shows, where it's hard to say (#1367)", () => {
+  it("counts what was found out about the site's own, whatever a visitor may choose", () => {
+    const site = { src: "/uploads/hills.jpg", blur: 0, dim: 0, fit: "cover" as const };
+    const tone = ["#05070fff", "#05070fff", "#05070fff", "#05070fff"];
+    for (const policy of ["all", "packs", "none"] as const) {
+      const dt = { ...DT, policy, packs: [], wallpaper: site };
+      expect(themePaint.readStored(storage({ "ctrlcenter:wallpaper-tone": { [site.src]: tone } }), dt, IDS, true).wallpaperTone, policy).toEqual(tone);
+    }
+  });
+
+  it("keeps a bright one from behind text that's close to its page's color too", () => {
+    const white = ["#ffffffff", "#ffffffff", "#ffffffff", "#ffffffff"];
+    const veil = (background: string, foreground: string) => {
+      const { vars } = themePaint.computePaint({
+        background, foreground, accentFrom: "#a78bfa", accentTo: "#22d3ee", dark: true,
+        wallpaper: { src: "/uploads/hills.jpg", blur: 0, dim: 0, fit: "cover" }, wallpaperTone: white,
+      });
+      return 1 - Number(vars["--lit-most"]) / Number(vars["--wall-lit"]);
+    };
+    expect(veil("#3a3a3a", "#b0b0b0")).toBeGreaterThan(0.8);
+    expect(veil("#383838", "#b8b8b8")).toBeGreaterThan(0.8);
+  });
+});
+
 describe("visitor theming policy (#335)", () => {
   const customized = {
     "ctrlcenter:theme": "light",
@@ -790,6 +888,7 @@ describe("readStored (the no-flash path)", () => {
       typography: null,
       status: null,
       wallpaper: null,
+      wallpaperTone: null,
     });
   });
 

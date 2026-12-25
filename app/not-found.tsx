@@ -23,9 +23,9 @@ export default async function NotFound() {
     <SiteBar site={pub} current={null} here="/" />
     <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-8 px-6 pt-12 pb-24 sm:px-10 md:pt-7">
       <div>
-        <h1 className="mt-3 text-3xl font-bold">Page not found</h1>
+        <h1 className="on-page-plain mt-3 text-3xl font-bold">Page not found</h1>
       </div>
-      <p className="text-ink-50">
+      <p className="on-page text-ink-50">
         There&apos;s nothing at this address. It may have moved, or the link may
         be mistyped.
       </p>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { parseInline } from "@/lib/markdown";
 import { withZone } from "@/lib/datetime";
 import { useLocalePrefs } from "./PrefsProvider";
@@ -41,7 +41,7 @@ export default function StatusAnnouncements({
     <section aria-labelledby="status-announcements-heading" className="space-y-3">
       <h2
         id="status-announcements-heading"
-        className="text-xs font-semibold tracking-[0.15em] text-ink-45 section-label"
+        className="on-page text-xs font-semibold tracking-[0.15em] text-ink-45 section-label"
       >
         Announcements
       </h2>
@@ -53,8 +53,12 @@ export default function StatusAnnouncements({
           return (
             <li
               key={announcement.id}
-              className="rounded-xl border border-l-4 border-fg/10 p-4"
-              style={{ background: bg, borderLeftColor: color }}
+              // A card of the site's design, under its kind's tint and with
+              // its color down the side (#1367): a box of its own let a
+              // wallpaper through to its words, and stayed rounded among a
+              // square design's cards.
+              className="glass-card p-4 [--surface-lift:0px]"
+              style={{ "--state-line": `inset 0 0 0 100vmax ${bg}`, borderLeft: `4px solid ${color}` } as CSSProperties}
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span

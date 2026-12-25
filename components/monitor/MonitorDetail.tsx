@@ -198,7 +198,7 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
       {/* The page header (#508): the way back, then the service's logo,
           name and what it is, with the live status pill across from them. */}
       <div className="flex flex-col gap-5">
-        <nav aria-label="Breadcrumb" className="text-sm text-ink-50">
+        <nav aria-label="Breadcrumb" className="on-page text-sm text-ink-50">
           <Link href={INTEGRATIONS_PATH} className="transition-colors hover:text-ink-80">
             Integrations
           </Link>
@@ -213,7 +213,7 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
               <span aria-hidden className="glass-card icon-plate absolute! inset-0 [--surface-lift:0px]" />
               <IconTile icon={meta.icon} name={meta.label} className="icon-tile-plated [--glyph:30px] [--tile:calc(var(--spacing)*14)]" />
             </span>
-            <div className="min-w-0">
+            <div className="on-page min-w-0">
               <h1 className="truncate text-3xl font-bold tracking-tight">{result.label}</h1>
               <p className="text-sm text-ink-50">
                 {result.label === meta.label ? meta.tagline : `${meta.label} · ${meta.tagline}`}
@@ -226,7 +226,7 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
                 href={result.openUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={buttonClasses("ghost", "sm")}
+                className={buttonClasses("ghost", "sm", { onPage: true })}
               >
                 Open {result.label}
                 <span className="sr-only"> in a new tab</span>

@@ -51,7 +51,7 @@ export default async function StatusRoutePage({ pub, bar }: { pub: PublicConfig;
             <StatusAnnouncements announcements={settings.statusAnnouncements} />
             {/* Turning checks on is an admin's to do; a visitor is told only
                 that they're off (#632). */}
-            <p className="text-ink-60">
+            <p className="on-page text-ink-60">
               Status checks aren&apos;t turned on.
               {viewer?.isAdmin && (
                 <>
@@ -67,7 +67,7 @@ export default async function StatusRoutePage({ pub, bar }: { pub: PublicConfig;
           </>
         )}
 
-        <p className="text-sm text-ink-50">
+        <p className="on-page text-sm text-ink-50">
           Get outages and announcements in a feed reader:{" "}
           <a href="/status/feed.xml" className="underline hover:text-ink-80">
             subscribe to the status feed

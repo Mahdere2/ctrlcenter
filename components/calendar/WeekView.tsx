@@ -28,7 +28,7 @@ export default function WeekView({ day }: { day: string }) {
           aria-expanded={earlier}
           aria-controls={listId}
           onClick={() => setEarlier((v) => !v)}
-          className={`${buttonClasses("ghost", "md", { tall: true })} self-start lg:hidden`}
+          className={`${buttonClasses("ghost", "md", { tall: true, onPage: true })} self-start lg:hidden`}
         >
           Earlier this week
         </button>
