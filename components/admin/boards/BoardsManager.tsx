@@ -223,7 +223,9 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
     setBoardId(id);
   }
 
+  const sectionOf = (w: LayoutWidget) => board.layout.areas?.find((a) => a.id === w.area);
   const lineOf = (w: LayoutWidget) => {
+    const section = sectionOf(w);
     const instance = editedWidgets.find((i) => i.id === w.id);
     return rowLine(
       w,
@@ -232,7 +234,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
       visibilityOf(instance, mediaCards),
       weatherAhead(instance) ?? statusShows(instance, groupsState.groups),
       board.layout.phone?.some((r) => r.widget === w.id && r.hidden),
-      board.layout.areas?.find((a) => a.id === w.area)?.title
+      section && `${section.title}${section.collapsed ? ", which starts closed" : ""}`
     );
   };
   // What the board's ambient view makes of each widget it shows (#847), for
@@ -759,7 +761,8 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                 {/* A section's title (#829), which each of its rows below has. */}
                 {w.area && w.area !== shown[i - 1]?.area && (
                   <span aria-hidden data-block-area className="col-span-full truncate px-1 pt-1 text-xs text-ink-60">
-                    {board.layout.areas?.find((a) => a.id === w.area)?.title}
+                    {sectionOf(w)?.title}
+                    {sectionOf(w)?.collapsed && " · starts closed"}
                   </span>
                 )}
                 <button
@@ -806,8 +809,8 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
                 { label: "Edit", onSelect: () => open({ kind: "item", id: w.id }) },
                 { label: "Move up", onSelect: () => place(w.id, index - 1), disabled: editing || !canMove(index, index - 1) },
                 { label: "Move down", onSelect: () => place(w.id, index + 1), disabled: editing || !canMove(index, index + 1) },
-                { label: "Move to top", onSelect: () => place(w.id, 0), disabled: editing || !canMove(index, 0) },
-                { label: "Move to end", onSelect: () => place(w.id, shown.length - 1), disabled: editing || !canMove(index, shown.length - 1) },
+                { label: w.area ? "Move to section top" : "Move to top", onSelect: () => place(w.id, 0), disabled: editing || !canMove(index, 0) },
+                { label: w.area ? "Move to section end" : "Move to end", onSelect: () => place(w.id, shown.length - 1), disabled: editing || !canMove(index, shown.length - 1) },
                 { label: "Remove widget", onSelect: () => void remove(w.id), danger: true },
               ]}
             />

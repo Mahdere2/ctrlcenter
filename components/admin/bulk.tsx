@@ -279,7 +279,7 @@ export function BulkBar<T extends Row>({
             value={group}
             onChange={(e) => setGroup(e.target.value)}
             list={`bulk-${kind}-groups`}
-            placeholder={groupRequired ? "Group" : "Group (empty for none)"}
+            placeholder={groupRequired ? "Group" : "Group, or blank"}
             aria-label={`Group to move the selected ${noun.many} to`}
             // Wide enough for its placeholder, which was cut short (#934).
             className={`${controlClasses} w-60 min-w-0 py-1.5 text-sm md:not-pointer-coarse:w-56`}

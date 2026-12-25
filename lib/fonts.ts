@@ -248,6 +248,15 @@ export function asTextNote(id: FontId, numberFont?: FontId | null): string | nul
   return uneven ? `${f.name}'s ${FIGURES}.` : null;
 }
 
+// And of one set for the headings (#1371): drawn in one weight, Light and
+// Bold look the same, and in capitals alone, no title has a small letter.
+export function asHeadingsNote(id: FontId): string | null {
+  if (isUploadedFontId(id)) return null;
+  const f = fontById(id);
+  const has = [f.capsOnly && "capitals only", f.oneWeight && "one weight"].filter(Boolean).join(" and ");
+  return has ? `${f.name} has ${has}${f.oneWeight ? ", so titles in it look the same in each Weight" : ""}.` : null;
+}
+
 // And of one set for the numbers: the same of its figures, which are what
 // a font for the numbers is chosen for.
 export function asNumbersNote(id: FontId): string | null {

@@ -22,7 +22,7 @@ export function BoardSection({
   fold,
   open,
   onToggle,
-  count,
+  holds,
   lastWide,
   lastSmall,
   className,
@@ -34,8 +34,8 @@ export function BoardSection({
   fold: string;
   open: boolean;
   onToggle?: () => void;
-  // How many cards it has, said while they're folded away.
-  count: number;
+  // What's in it ("13 apps"), said while it's folded away.
+  holds: string;
   // Nothing comes after it on a wide screen, and on a small one, which may
   // have an order of its own (#828).
   lastWide: boolean;
@@ -72,7 +72,7 @@ export function BoardSection({
           >
             <span className="min-w-0">{area.title}</span>{" "}
             <span className="shrink-0 text-sm font-normal whitespace-nowrap text-ink-60 group-data-[open=true]/area:hidden">
-              {count === 1 ? "1 card" : `${count} cards`}
+              {holds}
             </span>
             <svg
               width="20"

@@ -246,6 +246,29 @@ describe("the color-blind safe colors", () => {
     expect([stored("status"), stored("icons")]).toEqual(before);
   });
 
+  // #1371: the palette's own were left on the other look.
+  it("give back what was there before them, put on again over a palette they were under", async () => {
+    const user = userEvent.setup();
+    mount();
+    await bothMariana(user);
+    fireEvent.change(await user.click(button("Edit Mariana")).then(() => screen.getByLabelText("Up color")), { target: { value: "#004400" } });
+    const before = stored("status");
+    await user.click(safe());
+    await user.click(button(/^Build a palette/));
+    const { dark, light } = stored("status");
+    expect(light).not.toEqual(before.light);
+    expect(safe().getAttribute("aria-pressed")).toBe("false");
+    await user.click(safe());
+    // Off again, the palette has its own.
+    await user.click(safe());
+    expect(stored("status")).toMatchObject({ dark, light });
+    await user.click(safe());
+    await user.click(undo()!);
+    if (asked()) await user.click(ask().getByRole("button", { name: "Undo the changes" }));
+    screen.getByText(/^Dark and light: Mariana\./);
+    expect(stored("status").light).toEqual(before.light);
+  });
+
   it("bring back colors picked by hand after a reload too", async () => {
     const user = userEvent.setup();
     mount();
@@ -428,6 +451,38 @@ describe("the site's own look, where it's one of its themes", () => {
   });
 });
 
+describe("a density chosen in another tab since this one was opened", () => {
+  // Each change writes both looks, from what this tab had of them.
+  const SPACIOUS = JSON.stringify({ dark: "spacious", light: "spacious" });
+  it("is still the reader's after a theme that has none, and after Undo", async () => {
+    const user = userEvent.setup();
+    mount(siteWearing("Outrun"));
+    localStorage.setItem("ctrlcenter:density", SPACIOUS);
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+    expect(stored("density")).toMatchObject({ dark: "spacious", light: "spacious" });
+    cleanup();
+    localStorage.clear();
+    mount(siteWearing("Outrun"));
+    await user.click(button("Edit Outrun"));
+    background("#101010");
+    localStorage.setItem("ctrlcenter:density", SPACIOUS);
+    await user.click(undo()!);
+    expect(stored("density")).toMatchObject({ dark: "spacious", light: "spacious" });
+  });
+  it("comes back when a theme with its own goes, one of the site's or a saved one", async () => {
+    const user = userEvent.setup();
+    keep({ ...LAGOON, density: "compact", densityLight: "compact" });
+    mount();
+    for (const [theme, density] of [[() => site().getByRole("button", { name: /^Ledger/ }), "compact"], [() => yours().getByRole("button", { name: /^Lagoon/ }), "compact"]] as const) {
+      localStorage.setItem("ctrlcenter:density", SPACIOUS);
+      await user.click(theme());
+      expect(stored("density").dark).toBe(density);
+      await user.click(site().getByRole("button", { name: /^Mariana/ }));
+      expect(stored("density").dark).toBe("spacious");
+    }
+  });
+});
+
 describe("a theme saved in another tab since this one was opened", () => {
   it.each(["Update", "Delete"])("is still there after %s", async (what) => {
     const user = userEvent.setup();
@@ -447,6 +502,162 @@ describe("a theme saved in another tab since this one was opened", () => {
     await user.click(ask().getByRole("button", { name: what }));
     expect(stored(THEMES_KEY).map((t: CustomTheme) => t.name)).toEqual(what === "Delete" ? ["Harbor"] : ["Lagoon", "Harbor"]);
     yours().getByRole("button", { name: /^Harbor/ });
+  });
+
+  // #1371: the last one saved took the other's place, and nothing said so.
+  const names = () => stored(THEMES_KEY).map((t: CustomTheme) => `${t.id === "t1" ? "t1" : "new"} ${t.name} ${t.dark.background}`);
+  const changeLagoon = async (user: User) => {
+    keep(LAGOON);
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    await user.click(button("Edit Lagoon"));
+    background("#101010");
+  };
+  it("is kept beside this one's where that very theme was changed there, and said", async () => {
+    const user = userEvent.setup();
+    await changeLagoon(user);
+    keep({ ...LAGOON, dark: { ...LAGOON.dark, background: "#202020" } });
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Lagoon #202020", "new Lagoon 2 #101010"]);
+    // Its editor goes on with the one saved here, which is the one that's on.
+    const editor = screen.getByRole("region", { name: "Editing Lagoon 2" });
+    within(editor).getByText("“Lagoon” was changed in another tab, so it's kept as it is there, and yours is saved beside it as “Lagoon 2”");
+    expect(yours().getByRole("button", { name: /^Lagoon 2/ }).getAttribute("aria-pressed")).toBe("true");
+    // Saved again, it's over itself.
+    background("#303030");
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Lagoon #202020", "new Lagoon 2 #303030"]);
+  });
+  // The rename takes the list as it's stored, and Save thought it had seen it.
+  it("is kept beside this one's after a rename here too", async () => {
+    const user = userEvent.setup();
+    await changeLagoon(user);
+    keep({ ...LAGOON, dark: { ...LAGOON.dark, background: "#202020" } });
+    await user.click(button("Rename"));
+    const field = screen.getByRole("textbox", { name: "Rename Lagoon" });
+    fireEvent.change(field, { target: { value: "Cove" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Cove #202020", "new Cove 2 #101010"]);
+  });
+  it("is saved over where nothing would be lost: the same change, or another name", async () => {
+    const user = userEvent.setup();
+    await changeLagoon(user);
+    keep({ ...LAGOON, dark: { ...LAGOON.dark, background: "#101010" } });
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Lagoon #101010"]);
+    cleanup();
+    localStorage.clear();
+    await changeLagoon(user);
+    keep({ ...LAGOON, name: "Reef" });
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Reef #101010"]);
+  });
+  it("keeps the half changed there where only the other is saved here", async () => {
+    const user = userEvent.setup();
+    await changeLagoon(user);
+    await user.click(look("light"));
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+    await user.click(button("Close the editor"));
+    await user.click(button("Edit Lagoon"));
+    keep({ ...LAGOON, light: { ...LAGOON.light, background: "#efefef" } });
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Lagoon #101010"]);
+    expect(stored(THEMES_KEY)[0].light.background).toBe("#efefef");
+  });
+});
+
+describe("where the browser won't store any more", () => {
+  afterEach(() => void vi.restoreAllMocks());
+  it("keeps one of yours on the page that couldn't be deleted, and says so", async () => {
+    const user = userEvent.setup();
+    keep(LAGOON);
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    await user.click(button("Edit Lagoon"));
+    await user.click(button("Delete"));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    await user.click(ask().getByRole("button", { name: "Delete" }));
+    yours().getByRole("button", { name: /^Lagoon/ });
+    within(screen.getByRole("region", { name: "Editing Lagoon" })).getByText(/^Couldn't delete it: your browser is blocking storage/);
+    expect(screen.queryByText(/^Deleted/)).toBeNull();
+  });
+});
+
+// #1371: a density set in the theme builder was the reader's own from then
+// on, so the next theme with none was worn at it.
+describe("a density set in the theme builder", () => {
+  const OWN = "ctrlcenter:density";
+  const painted = () => document.documentElement.style.getPropertyValue("--density");
+  // Mariana, which has no density, for someone who has their own.
+  const inCompact = async (user: User) => {
+    mount();
+    await bothMariana(user);
+    localStorage.setItem(OWN, JSON.stringify({ dark: "compact", light: "compact" }));
+    again();
+  };
+  const set = async (user: User, name: string) => {
+    await user.click(screen.getByRole("tab", { name: "Font" }));
+    await user.click(group("Density").getByRole("button", { name }));
+  };
+
+  it("goes with the look it was set in, and the reader's own is back", async () => {
+    const user = userEvent.setup();
+    await inCompact(user);
+    await user.click(button("Edit Mariana"));
+    await set(user, "Spacious");
+    expect(painted()).toBe("1.15");
+    screen.getByText(/^Changed, on your pages now\./);
+    await user.click(undo()!);
+    expect([painted(), stored(OWN)]).toEqual(["0.85", { dark: "compact", light: "compact" }]);
+    await set(user, "Spacious");
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    expect([painted(), stored(OWN)]).toEqual(["0.85", { dark: "compact", light: "compact" }]);
+  });
+
+  it("isn't a change once it's as it was", async () => {
+    const user = userEvent.setup();
+    await inCompact(user);
+    await user.click(button("Edit Mariana"));
+    await set(user, "Spacious");
+    await set(user, "Compact");
+    screen.getByText(/^Dark and light: Mariana\./);
+    expect(undo()).toBeNull();
+  });
+
+  it("is told apart from the reader's own as Use the site's theme says what goes", async () => {
+    const user = userEvent.setup();
+    const asks = async () => {
+      await user.click(button("Use the site's theme"));
+      const said = ask().getByText(/^Returns the colors/).textContent;
+      await user.click(ask().getByRole("button", { name: "Cancel" }));
+      return said;
+    };
+    await inCompact(user);
+    expect(await asks()).toMatch(/with them\. Your own density, Compact, goes back to the site's too\.$/);
+    // A theme's stands in for it, and it's still theirs that goes.
+    await user.click(button("Edit Mariana"));
+    await set(user, "Spacious");
+    expect(await asks()).toMatch(/Your own density, Compact, goes back to the site's too\.$/);
+    localStorage.setItem(OWN, JSON.stringify({ dark: "compact", light: null }));
+    again();
+    expect(await asks()).toMatch(/Your own density goes back to the site's too\./);
+    localStorage.setItem(OWN, JSON.stringify({ dark: "comfortable", light: null }));
+    again();
+    expect(await asks()).not.toContain("Your own density");
+  });
+
+  // Over a site's look that's none of its themes, a density alone was "your
+  // own look", which a theme's tile warned of losing.
+  it("isn't a look to lose, for someone who has only their own over the site's", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(OWN, JSON.stringify({ dark: "compact", light: "compact" }));
+    mount({ ...DEFAULT_THEME, background: "#101820", foreground: "#f0f0f0" });
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    expect(screen.queryByRole("alertdialog") ?? screen.queryByRole("dialog")).toBeNull();
+    expect(painted()).toBe("0.85");
   });
 });
 

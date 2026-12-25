@@ -130,8 +130,6 @@ describe("SetupWizard", () => {
     const { resolveThemeGallery } = await import("@/lib/theme");
     const packs = resolveThemeGallery([]).map((r) => r.pack);
     render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />, { wrapper: Page });
-    // In the page's own order, not placed by CSS: a screen reader read it
-    // before every theme (WCAG 1.3.2).
     const preview = () => document.querySelector("[data-setup-preview]")!;
     const before = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const tiles = screen.getAllByRole("radio");
@@ -161,6 +159,42 @@ describe("SetupWizard", () => {
     // The same tiles, not drawn again.
     expect(screen.getAllByRole("radio")).toEqual(tiles);
     expect(scrolled[0]).toBe(-520);
+  });
+
+  // #1308: Back, and on again, put Default there in its place.
+  it("keeps the theme picked while another step is looked at", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const { resolveThemeGallery } = await import("@/lib/theme");
+    const packs = resolveThemeGallery([]).map((r) => r.pack);
+    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />, { wrapper: Page });
+    await user.click(screen.getByRole("radio", { name: "Outrun" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Skip this step" }));
+    await screen.findByText("Step 5 of 5");
+    expect(screen.getByRole("radio", { name: "Outrun" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  // #1371: picking a theme keeps the site's own heading font and type
+  // settings, as from a config.yaml, and the preview left them out.
+  it("previews a theme in the site's own heading font and type settings where it has none", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const { resolveThemeGallery } = await import("@/lib/theme");
+    const packs = resolveThemeGallery([]).map((r) => r.pack);
+    render(
+      <PrefsProvider
+        defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }}
+        weatherEnabled={false}
+        defaultTheme={{ mode: "dark", design: "glass", scene: "aurora", font: "jakarta", headingFont: "lora", typography: { textSize: "large" }, accentFrom: "#a78bfa", accentTo: "#22d3ee" }}
+      >
+        <SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />
+      </PrefsProvider>
+    );
+    const { style } = screen.getAllByTestId("pack-preview")[0];
+    expect(style.getPropertyValue("--font-heading")).toBe("var(--font-lora)");
+    expect(style.getPropertyValue("--text-size")).toBe("1.15");
+    // For the eye alone: its sample words came in the middle of the themes.
+    expect(document.querySelector("[data-setup-preview]")?.getAttribute("aria-hidden")).toBe("true");
   });
 
   // A last tile alone in its row has the preview after it.

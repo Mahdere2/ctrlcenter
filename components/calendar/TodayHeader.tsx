@@ -55,17 +55,17 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
               and the year under them. */}
           <h2 id={headingId} className="shrink-0" aria-label={formatDay(today, { weekday: "long", month: "long", day: "numeric", year: "numeric" })} suppressHydrationWarning>
             <time dateTime={today} className="flex flex-col" suppressHydrationWarning>
-              <span className="text-lg font-medium text-ink-70" suppressHydrationWarning>
+              <span className="type-heading text-lg font-medium text-ink-70" suppressHydrationWarning>
                 {formatDay(today, { weekday: "long" })}
               </span>
               {/* The numeral goes under its month where they don't fit
                   side by side: a 320px phone with large text or a wide
                   font, where it ran past the card (#824, #1267). */}
               <span className="flex flex-wrap items-baseline gap-x-3">
-                <span className="text-2xl leading-tight font-semibold" suppressHydrationWarning>
+                <span className="type-heading text-2xl leading-tight font-semibold" suppressHydrationWarning>
                   {formatDay(today, { month: "long" })}
                 </span>
-                <span className="text-7xl leading-none font-bold tracking-tight tabular-nums sm:text-8xl" suppressHydrationWarning>
+                <span className="type-heading text-7xl leading-none font-bold tracking-tight tabular-nums sm:text-8xl" suppressHydrationWarning>
                   {Number(today.slice(8))}
                 </span>
               </span>

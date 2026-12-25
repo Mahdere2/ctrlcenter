@@ -13,17 +13,15 @@ export type WornType = { text: FontId; heading: FontId | null; typography: Typog
 
 // The type a site theme is worn in, for one mode, light mode's own where it
 // has it (#1265). What the theme leaves out is the site's own (#1289), as
-// when it's put on, not what the person looking at it chose. `fresh` is for a
-// theme that becomes the site's own, clearing its heading font and type
-// settings, as the first run's pick does.
-export function useWornType(fresh = false): (pack: ThemePack, mode: Mode) => WornType {
+// when it's put on, not what the person looking at it chose.
+export function useWornType(): (pack: ThemePack, mode: Mode) => WornType {
   const { ownFontFor, ownHeadingFontFor, ownTypographyFor } = useLookPrefs();
   return (pack, mode) => {
     const dark = mode === "dark";
     return {
       text: packFont(pack, dark) ?? ownFontFor(mode),
-      heading: packHeadingFont(pack, dark) ?? (fresh ? null : ownHeadingFontFor(mode)),
-      typography: packTypography(pack, dark) ?? (fresh ? null : ownTypographyFor(mode)),
+      heading: packHeadingFont(pack, dark) ?? ownHeadingFontFor(mode),
+      typography: packTypography(pack, dark) ?? ownTypographyFor(mode),
     };
   };
 }

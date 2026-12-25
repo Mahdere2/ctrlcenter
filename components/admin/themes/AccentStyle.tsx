@@ -46,7 +46,13 @@ export function useAccentStyle() {
     // being picked are still two.
     colored(colors: ModeColors, mode: Mode, key: keyof ColorSet, value: string): ColorSet {
       if (key !== "accentFrom" && key !== "accentTo") return { ...colors[mode], [key]: value };
-      if (isSolid(colors, mode)) return { ...colors[mode], accentFrom: value, accentTo: value };
+      if (isSolid(colors, mode)) {
+        // The second color it had goes with it (#1371): kept by the first
+        // alone, one change of that left Gradient with the same color twice.
+        const end = ends[`${mode} ${colors[mode].accentFrom}`.toLowerCase()];
+        if (end) setEnds({ ...ends, [`${mode} ${value}`.toLowerCase()]: end });
+        return { ...colors[mode], accentFrom: value, accentTo: value };
+      }
       const next = { ...colors[mode], [key]: value };
       setAsGradient(accentOf(mode, next));
       return next;

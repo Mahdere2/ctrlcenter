@@ -657,19 +657,97 @@ describe("Dashboard's editor with several cards selected", () => {
     expect(document.activeElement?.getAttribute("data-widget-id")).toBe("e");
   });
 
-  it("takes a copy away for good when it's undone, unless it's been configured", async () => {
+  const withCopy = { ...data, instances: { ...data.instances, e: { type: "notes", title: "Card a", content: "a" } }, labels: { ...data.labels, e: "Card a 2" } } as unknown as HomeData;
+  const said = () => document.querySelector("[aria-live='polite']")?.textContent;
+  async function copied() {
     const { duplicateWidget, deleteWidget } = await import("./admin/settingsApi");
     vi.mocked(duplicateWidget).mockResolvedValue({ id: "e", type: "notes", title: "Card a", content: "a" });
     vi.mocked(deleteWidget).mockClear();
-    render(ui({ ...data, instances: { ...data.instances, e: { type: "notes", title: "Card a", content: "a" } }, labels: { ...data.labels, e: "Card a 2" } } as unknown as HomeData));
+    const { unmount } = render(ui(withCopy));
     fireEvent.click(card("a"));
     fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
     await act(async () => {});
     expect(order()).toBe("aebcd");
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await act(async () => {});
-    expect(deleteWidget).toHaveBeenCalledExactlyOnceWith("e");
+    return { deleteWidget, unmount };
+  }
+
+  it("takes a copy off the board and deletes it when it's undone (#1295)", async () => {
+    const { deleteWidget } = await copied();
+    // By the keys, from the copy itself.
+    fireEvent.keyDown(document.activeElement!, { key: "z", ctrlKey: true });
+    await act(async () => void (await new Promise((r) => requestAnimationFrame(r))));
     expect(order()).toBe("abcd");
+    expect(said()).toBe("Undid: Card a 2 is gone");
+    // Back to the card it was of.
+    expect(selected()).toBe("a");
+    expect(document.activeElement).toBe(card("a"));
+    // At once: another board's editor could offer it otherwise.
+    expect(deleteWidget).toHaveBeenCalledExactlyOnceWith("e", { keepalive: true });
+    // Nor is there a Redo to a card that's gone.
+    expect(screen.getByRole("button", { name: "Redo" })).toHaveProperty("disabled", true);
+    cleanup();
+    const again = await copied();
+    fireEvent.click(screen.getByRole("button", { name: "Revert" }));
+    expect(order()).toBe("abcd");
+    expect(again.deleteWidget).toHaveBeenCalledExactlyOnceWith("e", { keepalive: true });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(again.deleteWidget).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts a copy that couldn't be deleted in the tray", async () => {
+    const { deleteWidget } = await copied();
+    vi.mocked(deleteWidget).mockRejectedValueOnce(new Error("Couldn't remove the widget"));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(order()).toBe("abcd");
+    await act(async () => {});
+    expect(order()).toBe("abcde");
+    screen.getByRole("button", { name: "Show Card a 2" });
+  });
+
+  it("keeps a copy that's on the board, or was hidden or configured there", async () => {
+    const { deleteWidget } = await copied();
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    fireEvent.click(card("b"));
+    fireEvent.click(screen.getByRole("button", { name: "Move Card b later" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(deleteWidget).not.toHaveBeenCalled();
+    cleanup();
+    await copied();
+    fireEvent.click(screen.getByRole("button", { name: "Configure" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    // In the tray, with its settings.
+    expect(order()).toBe("abcde");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(deleteWidget).not.toHaveBeenCalled();
+  });
+
+  it("selects the last card of a board, when its Hide is taken back", () => {
+    render(ui());
+    for (const id of ["b", "c", "d", "a"]) {
+      fireEvent.click(card(id));
+      fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(selected()).toBe("a");
+  });
+
+  it("selects the cards of a Hide taken back, as they were (#1295)", () => {
+    render(ui());
+    fireEvent.click(card("a"));
+    fireEvent.click(card("c"), { shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    expect(selected()).toBe("");
+    fireEvent.keyDown(document.activeElement!, { key: "z", ctrlKey: true });
+    expect(selected()).toBe("ac");
+    expect(document.activeElement).toBe(card("c"));
+    // Its button keeps the keyboard, for the next step.
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    const undo = screen.getByRole("button", { name: "Undo" });
+    undo.focus();
+    fireEvent.click(undo);
+    expect(selected()).toBe("ac");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Redo" }));
   });
 
   it("steps each from its own size, sets them all the same by a width, and puts each back on Escape", () => {
@@ -692,6 +770,43 @@ describe("Dashboard's editor with several cards selected", () => {
     // b has the controls and is a quarter already: a is made one too.
     fireEvent.click(screen.getByRole("button", { name: "A quarter" }));
     expect(spans()).toEqual(["6", "6", "6", "6"]);
+  });
+
+  // #1295: 17 Tab presses past a card's controls to the next one.
+  it("skips a card's controls to the next card, and from the last to the editor's bar", () => {
+    render(ui());
+    const skip = () => fireEvent.click(screen.getByRole("button", { name: "Skip these controls" }));
+    fireEvent.click(card("a"));
+    expect(within(screen.getByRole("toolbar", { name: "Card a controls" })).getAllByRole("button")[0].textContent).toBe("Skip these controls");
+    skip();
+    expect(document.activeElement).toBe(card("b"));
+    // It's only passed: the selection stays.
+    expect(selected()).toBe("a");
+    fireEvent.click(card("d"));
+    skip();
+    expect(document.activeElement).toBe(document.querySelector("[data-editor-tools]"));
+  });
+
+  it("says how many land where they're held, and in the tray", () => {
+    render(ui());
+    fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+    const drag = () => {
+      fireEvent.pointerDown(card("a"), { button: 0, clientX: 0, clientY: 0, pointerType: "mouse" });
+      fireEvent.pointerMove(window, { clientX: 40, clientY: 40, pointerType: "mouse" });
+    };
+    fireEvent.click(card("a"));
+    drag();
+    expect(screen.queryByText(/cards go here/)).toBeNull();
+    expect(screen.getByText("Drop here to leave it out on phones")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(window);
+    fireEvent.click(card("a"));
+    fireEvent.click(card("c"), { shiftKey: true });
+    drag();
+    expect(within(card("a")).getByText("2 cards go here")).toBeTruthy();
+    expect(screen.getByText("Drop here to leave them out on phones")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(window);
   });
 
   it("ends Select more with the selection", () => {
@@ -884,6 +999,43 @@ describe("a phone's own arrangement (#828)", () => {
     expect(scrolled).toHaveBeenCalledTimes(2);
   });
 
+  // #1313: the slot it would leave stayed open among the cards.
+  it("has no slot for a card held over the tray beside them", async () => {
+    render(ui(undefined, { editing: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+    const card = screen.getByRole("group", { name: "Card a" });
+    const tray = screen.getByText("Not on phones and upright tablets").parentElement!;
+    tray.getBoundingClientRect = () => ({ left: 500, top: 0, right: 800, bottom: 300, width: 300, height: 300 }) as DOMRect;
+    fireEvent.pointerDown(card, { button: 0, clientX: 0, clientY: 0, pointerType: "mouse" });
+    fireEvent.pointerMove(window, { clientX: 40, clientY: 40, pointerType: "mouse" });
+    expect(card.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    fireEvent.pointerMove(window, { clientX: 600, clientY: 100, pointerType: "mouse" });
+    await waitFor(() => expect(card.className).toMatch(/(^|\s)hidden(\s|$)/));
+    fireEvent.pointerUp(window, { clientX: 600, clientY: 100, pointerType: "mouse" });
+    expect(tray.textContent).toContain("Card a");
+  });
+
+  it("leaves a board that all but fits at its top after Done, and a longer one where it was", () => {
+    const scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const page = vi.spyOn(document.documentElement, "scrollHeight", "get");
+    const was = window.scrollY;
+    Object.defineProperty(window, "scrollY", { value: 64, configurable: true });
+    try {
+      for (const [over, times] of [[64, 1], [window.innerHeight, 0]]) {
+        page.mockReturnValue(window.innerHeight + over);
+        scrolled.mockClear();
+        const { unmount } = render(ui(undefined, { editing: true }));
+        fireEvent.click(screen.getByRole("button", { name: "Done" }));
+        expect(scrolled).toHaveBeenCalledTimes(times);
+        unmount();
+      }
+    } finally {
+      Object.defineProperty(window, "scrollY", { value: was, configurable: true });
+      scrolled.mockRestore();
+      page.mockRestore();
+    }
+  });
+
   it("leads to the cards the board doesn't have", () => {
     render(ui(undefined, { editing: true, off: "c" }));
     fireEvent.click(screen.getByRole("button", { name: "Phone" }));
@@ -962,6 +1114,36 @@ describe("sections (#829)", () => {
       expect(button().getAttribute("aria-expanded")).toBe("false");
       fireEvent.click(button());
       expect(button().getAttribute("aria-expanded")).toBe("true");
+    });
+
+    // #1325: "2 cards" stood for thirteen apps.
+    it("says how many apps it has, closed", () => {
+      const app = (id: string, group: string) => ({ id, name: id, url: `https://${id}.example`, icon: "", group, tags: [], private: false });
+      const some = {
+        ...data,
+        instances: { ...data.instances, b: { type: "apps", title: "", filter: { group: "Films", tag: "", private: "show" } } },
+        apps: [app("one", "Films"), app("two", "Films"), app("other", "Home")],
+      } as unknown as HomeData;
+      const holds = (inIt: string) => {
+        const { unmount } = render(
+          <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+            <CustomizeProvider>
+              <Dashboard
+                boardId="home"
+                isHome
+                widgets={ids.map((id) => ({ id, type: id === "b" ? ("apps" as const) : ("notes" as const), span: 8, hidden: false, ...(inIt.includes(id) ? { area: "s" } : {}) }))}
+                areas={[{ ...films[0], collapsed: true }]}
+                data={some}
+              />
+            </CustomizeProvider>
+          </PrefsProvider>
+        );
+        const text = screen.getByRole("button", { name: /^Films/ }).textContent;
+        unmount();
+        return text;
+      };
+      expect(holds("b")).toBe("Films 2 apps");
+      expect(holds("bcd")).toBe("Films 2 apps, 2 cards");
     });
 
     it("starts closed when it's set to", () => {
@@ -1096,9 +1278,14 @@ describe("sections (#829)", () => {
       expect(title.value).toBe("Films");
       expect(screen.getByRole("toolbar", { name: "Layout editor" })).toBeTruthy();
       fireEvent.change(title, { target: { value: "  " } });
+      expect(screen.queryByRole("alert")).toBeNull();
       fireEvent.blur(title);
       expect(title.value).toBe("Films");
       expect(screen.getByRole("button", { name: "Undo" })).toHaveProperty("disabled", true);
+      // Said why, until it's typed in again (#1325).
+      expect(screen.getByRole("alert").textContent).toBe("A section needs a title to open it by, so it’s still Films.");
+      fireEvent.change(title, { target: { value: "Cinema" } });
+      expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("is made of all of another's cards, which is said to be gone", () => {
@@ -1186,7 +1373,7 @@ describe("sections (#829)", () => {
       expect(read()).toBe("a[bc]d");
       expect(said()).toBe("Card a moved to position 1 of 3");
       fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-      expect(said()).toBe("Undid: Films and Card a swapped");
+      expect(said()).toBe("Undid: Films and Card a have swapped back");
     });
 
     it("keeps a card within it that's moved by its keys and buttons", () => {
@@ -1339,6 +1526,13 @@ describe("sections (#829)", () => {
       const frame = () => within(screen.getByRole("group", { name: "Films, section" }));
       expect(screen.queryByRole("textbox", { name: "Section title" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Ungroup" })).toBeNull();
+      // Where those are, and the way there (#1325).
+      expect(frame().getByText(/are under Wide screen/)).toBeTruthy();
+      fireEvent.click(frame().getByRole("button", { name: "Open it under Wide screen" }));
+      expect(screen.getByRole("button", { name: "Wide screen" }).getAttribute("aria-pressed")).toBe("true");
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Films, section" }));
+      expect(frame().getAllByRole("button", { name: "Ungroup" }).length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole("button", { name: "Phone" }));
       fireEvent.click(screen.getByRole("button", { name: "Move Films down" }));
       expect(read()).toBe("ad[bc]");
       // Which cards are in it isn't a phone's to say: a new one is made under

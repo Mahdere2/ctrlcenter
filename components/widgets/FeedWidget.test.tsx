@@ -52,4 +52,20 @@ describe("a feed card's stories", () => {
     rerender(card([item(1)], { pictureOf: () => "x" }));
     expect(container.querySelector("li .size-14, img")).toBeNull();
   });
+
+  // Whether there's room for them goes by the card's own width: a container on
+  // the card itself is as wide as what's inside its border, so a design with
+  // no border had pictures where the others had none (#1335).
+  it("have room by the card's width, whatever its border takes", () => {
+    const { container } = render(card([item(1)]));
+    expect(container.querySelector(".glass-card")!.className).not.toContain("@container");
+    expect(container.querySelector(".glass-card")!.closest("section")!.className).toContain("@container");
+  });
+
+  it("say it couldn't be loaded in plainer ink than that there's nothing in it", () => {
+    render(card([], { feed: null }));
+    expect(screen.getByText("Couldn't load the feed right now.").className).toContain("text-ink-70");
+    render(card([]));
+    expect(screen.getByText("Nothing in this feed yet.").className).toContain("text-ink-60");
+  });
 });

@@ -79,6 +79,28 @@ describe("PUT /api/themes", () => {
     expect((await put({ remove: ["t1"] })).status).toBe(200);
   });
 
+  // #1302: the admin's own pages refuse it (#1353), and this took it.
+  it("refuses a theme with a built-in one's name, and still takes the other edits of one that has it", async () => {
+    const res = await put({ upsert: [own("mine", "mariana ")] });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/Another theme is called “mariana/);
+    expect(await find("mine")).toBeUndefined();
+    expect((await put({ upsert: [own("harbour", "Mariana")] })).status).toBe(400);
+    expect((await put({ upsert: [{ key: "Bloom", builtin: "Bloom", name: "Mariana" }] })).status).toBe(400);
+    expect((await put([own("mine", "Outrun")])).status).toBe(400);
+    expect(await find("harbour")).toMatchObject({ name: "Harbour" });
+    // A name a built-in one has given up is free, and two of your own are.
+    expect((await put({ upsert: [{ key: "Mariana", builtin: "Mariana", name: "Trench" }, own("mine", "Mariana"), own("second", "Harbour")] })).status).toBe(200);
+    // Stored so already, as from a config.yaml: the rest of it can be edited.
+    await config.setThemeOverrides([]);
+    const { mutate } = await import("@/lib/config/store");
+    await mutate((c) => {
+      c.themes = [own("twin", "Mariana")];
+    });
+    expect((await put({ upsert: [{ ...own("twin", "Mariana"), hidden: true }] })).status).toBe(200);
+    expect(await find("twin")).toMatchObject({ hidden: true });
+  });
+
   it("still takes a whole list", async () => {
     expect((await put([])).status).toBe(200);
     expect(await stored()).toEqual([]);

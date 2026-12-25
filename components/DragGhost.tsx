@@ -14,11 +14,15 @@ import type { CardDrag } from "./usePointerReorder";
 // are its place's on the board.
 export function DragGhost({ drag, label, count = 1, phoneView, look = "", node }: { drag: CardDrag; label: string; count?: number; phoneView?: boolean; look?: string; node?: ReactNode }) {
   if (drag.from === null || drag.kind === "area") {
+    // On the pointer's other side at the window's foot and its right edge,
+    // where the name was off the screen (#1325).
+    const over = drag.y > window.innerHeight - 56;
+    const before = drag.x > window.innerWidth - 240;
     return createPortal(
       <div
         aria-hidden
-        className="pointer-events-none fixed z-[60] rounded-lg border border-violet-400 bg-[var(--background)] px-2.5 py-1.5 text-xs font-medium text-ink-80 shadow-xl"
-        style={{ left: drag.x + 8, top: drag.y + 8 }}
+        className="pointer-events-none fixed z-[60] w-max max-w-60 truncate rounded-lg border border-violet-400 bg-[var(--background)] px-2.5 py-1.5 text-xs font-medium text-ink-80 shadow-xl"
+        style={{ left: drag.x + (before ? -8 : 8), top: drag.y + (over ? -8 : 8), transform: `translate(${before ? "-100%" : 0}, ${over ? "-100%" : 0})` }}
       >
         {label}
       </div>,

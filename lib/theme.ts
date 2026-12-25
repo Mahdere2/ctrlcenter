@@ -55,7 +55,7 @@ export type DesignGroupId = (typeof DESIGN_GROUPS)[number]["id"];
 
 // A group's designs show in this order.
 export const DESIGNS: { id: DesignId; group: DesignGroupId; name: string; description: string }[] = [
-  { id: "glass", group: "glass", name: "Glass", description: "Frosted and blurred (default)" },
+  { id: "glass", group: "glass", name: "Glass", description: "Frosted and blurred" },
   { id: "aero", group: "glass", name: "Aero", description: "Glossy translucent sheen" },
   { id: "frost", group: "glass", name: "Frost", description: "Heavy frosted glass" },
   { id: "gradient", group: "glass", name: "Gradient", description: "Accent-washed surface" },
@@ -138,7 +138,7 @@ export type SceneId =
 // motion controls have nothing to do for it).
 export const SCENES: { id: SceneId; name: string; description: string; still?: true }[] = [
   { id: "none", name: "None", description: "A plain surface, no backdrop" },
-  { id: "aurora", name: "Aurora", description: "Floating accent glow (default)" },
+  { id: "aurora", name: "Aurora", description: "Floating accent glow" },
   { id: "abyss", name: "Abyss", description: "Deep sea — drifting marine snow" },
   { id: "nebula", name: "Nebula", description: "Drifting clouds of accent light" },
   { id: "grid", name: "Grid", description: "Perspective grid to the horizon" },
@@ -820,7 +820,7 @@ export type VisitorTheming = "all" | "packs" | "none";
 
 export const VISITOR_THEMING: { id: VisitorTheming; name: string; description: string }[] = [
   { id: "all", name: "Everything", description: "The whole theme builder: themes, colors, design, scene, fonts." },
-  { id: "packs", name: "Themes only", description: "Pick from the site's themes and the light/dark mode." },
+  { id: "packs", name: "Themes only", description: "Pick from the site's themes and the light/dark mode. A density of their own waits until this is Everything again." },
   { id: "none", name: "Nothing", description: "The site theme is final — for kiosks and shared screens." },
 ];
 
@@ -1153,16 +1153,16 @@ export function cutName(name: string, max: number, mark = "…"): string {
   return `${kept.replace(/[\s,;:\u2013\u2014-]+$/, "") || kept}${mark}`;
 }
 
-export function uniquePackName(base: string, taken: Iterable<string>): string {
+export function uniquePackName(base: string, taken: Iterable<string>, max = 40): string {
   const names = new Set([...taken].map((n) => n.trim().toLowerCase()));
   const root = base.trim() || "Theme";
   // Cut between words, never mid-word ("…big windo 2", #1094), and with
   // room made for the number.
-  const first = cutName(root, 40, "");
+  const first = cutName(root, max, "");
   if (!names.has(first.toLowerCase())) return first;
   for (let i = 2; ; i++) {
     const suffix = ` ${i}`;
-    const candidate = cutName(root, 40 - suffix.length, "") + suffix;
+    const candidate = cutName(root, max - suffix.length, "") + suffix;
     if (!names.has(candidate.toLowerCase())) return candidate;
   }
 }

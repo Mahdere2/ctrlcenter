@@ -232,7 +232,9 @@ export async function fontFileSize(id: string): Promise<number | null> {
 
 // Which of some fonts have no file to show, or not a whole one, for the lists
 // that offer them on every page (#1340). A file is read through once, and
-// again only when it has changed.
+// again only when it has changed. One that couldn't be read is tried again
+// each time: what stopped it (its permissions, too many files open) can be
+// put right without the file changing.
 const looked = new Map<string, { stamp: string; whole: boolean }>();
 export async function markMissingFonts(fonts: readonly UploadedFont[]): Promise<UploadedFont[]> {
   return Promise.all(
@@ -243,7 +245,9 @@ export async function markMissingFonts(fonts: readonly UploadedFont[]): Promise<
       const stamp = `${stat.size} ${stat.mtimeMs}`;
       let seen = looked.get(font.id);
       if (seen?.stamp !== stamp) {
-        seen = { stamp, whole: (await fontFileSize(font.id)) !== null };
+        const file = await readFontFile(font.id);
+        if (!file) return { ...font, missing: true };
+        seen = { stamp, whole: (await readWoff2(new Uint8Array(file))).ok };
         looked.set(font.id, seen);
       }
       return seen.whole ? font : { ...font, missing: true };

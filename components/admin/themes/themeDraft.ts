@@ -89,15 +89,16 @@ export function withNewTheme(list: ThemeEntryConfig[], key: string, d: ThemeDraf
   return [...materialize(gallery), { key, ...packFields(d.pack), name, ...(d.hidden ? { hidden: true } : {}) }];
 }
 
-// A copy of `pack` as a theme of the admin's own, right after `key`.
-export function withCopy(list: ThemeEntryConfig[], key: string, pack: ThemePack): { list: ThemeEntryConfig[]; name: string; key: string } {
+// A copy of `pack` as a theme of the admin's own, right after `key`. `as`: the
+// key it's to have, for one tried before.
+export function withCopy(list: ThemeEntryConfig[], key: string, pack: ThemePack, as = newThemeEntryKey()): { list: ThemeEntryConfig[]; name: string; key: string } {
   const gallery = resolveThemeGallery(list);
   const entries = materialize(gallery);
   const at = entries.findIndex((e) => e.key === key);
   // A copy of a copy is the next of them: "Ledger copy 2", not "Ledger copy
   // copy" or "Ledger copy 2 2".
   const name = uniquePackName(`${pack.name.replace(/ copy( \d+)?$/i, "")} copy`, gallery.map((x) => x.pack.name));
-  const copy = { key: newThemeEntryKey(), ...packFields(pack), name };
+  const copy = { key: as, ...packFields(pack), name };
   return { list: [...entries.slice(0, at + 1), copy, ...entries.slice(at + 1)], name, key: copy.key };
 }
 
@@ -150,7 +151,7 @@ export function themeSummaries(d: ThemeDraft, mode: Mode, role: string | null, n
   // Once each: a font that's been deleted has no name to tell it by (#825).
   const fonts = [...new Set([...faces, ...type])].join(" · ") || "The site's own";
   const wallpaper = dark ? d.pack.wallpaper : d.pack.wallpaperLight;
-  const tune = [d.pack.tune ? "Adjusted" : null, d.pack.density ? nameOf(DENSITIES, d.pack.density) : null, wallpaper ? "Wallpaper" : null].filter(Boolean).join(" · ") || "As the design ships";
+  const tune = [d.pack.tune ? "Adjusted" : null, d.pack.density ? nameOf(DENSITIES, d.pack.density) : null, wallpaper ? "Wallpaper" : null].filter(Boolean).join(" · ") || "Not adjusted";
   const gallery = [role, d.hidden ? "Hidden from visitors" : "Shown to visitors"].filter(Boolean).join(" · ");
   const icons = d.pack.icons ? iconsSummary(d.pack.icons).join(" · ") || "Standard icons" : "The site's own";
   return { look, fonts, tune, icons, gallery };

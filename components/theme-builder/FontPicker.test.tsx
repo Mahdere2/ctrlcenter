@@ -379,6 +379,21 @@ describe("the Font tab", () => {
     expect(screen.queryByText(/is made for headings/)).toBeNull();
   });
 
+  // #1371: Light and Bold did nothing there, with nothing said.
+  it("says beside the headings' weight when their font has only one", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(part(/^Headings/));
+    const by = () => screen.getByRole("group", { name: "Heading weight" }).closest("section")!;
+    expect(by().textContent).not.toContain("look the same");
+    await user.click(screen.getByRole("button", { name: "Bebas Neue" }));
+    within(by()).getByText("Bebas Neue has capitals only and one weight, so titles in it look the same in each Weight.");
+    await user.click(screen.getByRole("button", { name: "Righteous" }));
+    within(by()).getByText("Righteous has one weight, so titles in it look the same in each Weight.");
+    await user.click(screen.getByRole("button", { name: "Oswald" }));
+    expect(by().textContent).not.toContain("look the same");
+  });
+
   // It gave the text the site's font, whatever it had been in.
   it("puts the text back in the font it had", async () => {
     const user = userEvent.setup();

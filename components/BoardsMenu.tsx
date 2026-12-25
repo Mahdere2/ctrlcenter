@@ -53,6 +53,7 @@ export default function BoardsMenu({
   save: layoutSave,
   saveNow,
   onLeave,
+  onSwitch,
   own = [],
 }: {
   boards: EditorBoard[];
@@ -64,6 +65,8 @@ export default function BoardsMenu({
   save: SaveState;
   saveNow?: () => void;
   onLeave?: () => void;
+  // Another board's editor is opened from this one.
+  onSwitch?: () => void;
   // The cards on this board and no other, which can go with it (#827).
   own?: readonly string[];
 }) {
@@ -146,9 +149,10 @@ export default function BoardsMenu({
     [next[index], next[to]] = [next[to], next[index]];
     // Becoming (or leaving) the first board may change this board's
     // address: its own sends it on to `/` when that's where it is.
-    save(next, () =>
-      router.replace(editorHref(currentId), { scroll: false }),
-    );
+    save(next, () => {
+      if (index === 0 || to === 0) onSwitch?.();
+      router.replace(editorHref(currentId), { scroll: false });
+    });
   }
 
   function setVisibility(visibility: EditorBoard["visibility"]) {
@@ -182,6 +186,7 @@ export default function BoardsMenu({
       try {
         await deleteBoardAndCards(currentId);
         setOpen(false);
+        onSwitch?.();
         router.push(editorHref(next[0].id));
       } catch (e) {
         setError(e instanceof Error ? e.message : "Couldn't delete the board");
@@ -192,6 +197,7 @@ export default function BoardsMenu({
     }
     save(next, () => {
       setOpen(false);
+      onSwitch?.();
       router.push(editorHref(next[0].id));
     });
   }
@@ -207,6 +213,7 @@ export default function BoardsMenu({
       setNewName("");
       setTemplate("empty");
       setOpen(false);
+      onSwitch?.();
       router.push(editorHref(board.id));
     } catch (e) {
       setNewError(e instanceof Error ? e.message : "Couldn't add the board");
@@ -263,7 +270,11 @@ export default function BoardsMenu({
                     <Link
                       href={editorHref(b.id)}
                       aria-current={b.id === currentId ? "page" : undefined}
-                      onClick={() => setOpen(false)}
+                      onClick={(e) => {
+                        setOpen(false);
+                        // A new tab is an editor of its own.
+                        if (b.id !== currentId && !e.metaKey && !e.ctrlKey && !e.shiftKey) onSwitch?.();
+                      }}
                       className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-fg/5 ${
                         b.id === currentId
                           ? "bg-fg/5 font-medium text-ink-90"

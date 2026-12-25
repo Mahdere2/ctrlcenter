@@ -5,10 +5,10 @@ import { THEME_PACKS, type ThemePack } from "@/lib/theme";
 import { PackPreview } from "./PackPreview";
 
 const theme = { mode: "dark", design: "glass", scene: "aurora", font: "jakarta", accentFrom: "#a78bfa", accentTo: "#22d3ee" } as const;
-const shown = (fonts: Partial<ThemePack>, site: Partial<DefaultTheme> = {}, props: { mode?: "dark" | "light"; fresh?: boolean } = {}) => {
+const shown = (fonts: Partial<ThemePack>, site: Partial<DefaultTheme> = {}, props: { mode?: "dark" | "light" } = {}) => {
   const { unmount } = render(
     <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={{ ...theme, ...site }}>
-      <PackPreview pack={{ ...THEME_PACKS[0], font: undefined, headingFont: undefined, ...fonts }} mode={props.mode ?? "dark"} fresh={props.fresh} />
+      <PackPreview pack={{ ...THEME_PACKS[0], font: undefined, headingFont: undefined, ...fonts }} mode={props.mode ?? "dark"} />
     </PrefsProvider>
   );
   const { style } = screen.getByTestId("pack-preview");
@@ -46,8 +46,6 @@ describe("a theme's preview", () => {
     expect(shown({ font: "inter" }, site)).toEqual(["inter", "playfair"]);
     expect(shown({ font: "inter" }, site, { mode: "light" })).toEqual(["inter", "oswald"]);
     expect(shown({ headingFont: "bebas" }, site)).toEqual(["lora", "bebas"]);
-    // The first run's pick becomes the site's theme and clears its heading font.
-    expect(shown({ font: "inter" }, site, { fresh: true })).toEqual(["inter", "inter"]);
   });
 
   // #1289: the site's fonts are its default theme's here, and its own the
@@ -69,10 +67,10 @@ describe("a theme's preview", () => {
 
   // #824: and is set the way the theme sets its type, whatever the page is.
   it("is set in the theme's type settings, the site's where it has none, and never the page's", () => {
-    const type = (pack: Partial<ThemePack>, site: Partial<DefaultTheme> = {}, props: { mode?: "dark" | "light"; fresh?: boolean } = {}) => {
+    const type = (pack: Partial<ThemePack>, site: Partial<DefaultTheme> = {}, props: { mode?: "dark" | "light" } = {}) => {
       const { unmount } = render(
         <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={{ ...theme, ...site }}>
-          <PackPreview pack={{ ...THEME_PACKS[0], ...pack }} mode={props.mode ?? "dark"} fresh={props.fresh} />
+          <PackPreview pack={{ ...THEME_PACKS[0], ...pack }} mode={props.mode ?? "dark"} />
         </PrefsProvider>
       );
       const el = screen.getByTestId("pack-preview");
@@ -99,9 +97,8 @@ describe("a theme's preview", () => {
     const both = { typography: { textSize: "large" }, typographyLight: { textSize: "small" } } as const;
     expect(type(both, {}, { mode: "light" }).size).toBe("0.9");
     expect(type({ typography: { textSize: "large" } }, {}, { mode: "light" }).size).toBe("1.15");
-    // The site's under a theme without any, but not on a new install's pick.
+    // The site's under a theme without any.
     expect(type({}, { typography: { textSize: "small" } }).size).toBe("0.9");
-    expect(type({}, { typography: { textSize: "small" } }, { fresh: true }).size).toBe("1");
     // And not the admin's own.
     localStorage.setItem("ctrlcenter:typography", JSON.stringify({ dark: { textSize: "large" }, light: null }));
     expect(type({}).size).toBe("1");

@@ -155,7 +155,7 @@ describe("the theme gallery", () => {
     // The light look's, where it has its own, else dark's.
     expect(typed({ typography: { textSize: "large" }, typographyLight: {} }, "light")).toBe("Standard text and headings");
     expect(typed({ typography: { textSize: "large" } }, "light")).toBe("Large text");
-    expect(s.tune).toBe("As the design ships");
+    expect(s.tune).toBe("Not adjusted");
     expect(themeSummaries({ pack: { ...mariana.pack, density: "compact" }, hidden: false }, "dark", null).tune).toBe("Compact");
     // Its icons, the same way (#832).
     expect(s.icons).toBe("The site's own");

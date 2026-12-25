@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConfirmProvider } from "./admin/Confirm";
@@ -219,6 +219,10 @@ describe("WidgetFrame", () => {
     const offered = () => [screen.queryByRole("button", { name: "Taller Notes" }), screen.queryByRole("slider", { name: "Notes height" })].map(Boolean);
     frame({ selected: true });
     expect(offered()).toEqual([true, true]);
+    // Up and down alone, there: Shift with the others does nothing (#1355).
+    const sized = screen.getByRole("group", { name: "Notes" });
+    expect(sized.getAttribute("aria-describedby")).toBe("layout-selected-height-help");
+    expect(sized.querySelector("[data-key-hint]")!.textContent).toBe("Arrows moveShift+↑ ↓ heightEsc deselects");
     cleanup();
     const { props, card } = frame({ selected: true, sizedOnPhones: false });
     expect(offered()).toEqual([false, false]);
@@ -243,6 +247,47 @@ describe("WidgetFrame", () => {
     expect([bar.style.position, bar.style.left, bar.style.top]).toEqual(["fixed", "300px", "90px"]);
     fireEvent(bar, Object.assign(new Event("pointerleave"), { pointerType: "mouse" }));
     expect(bar.style.position).toBe("");
+  });
+
+  describe("puts its toolbar", () => {
+    const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
+    const own = Element.prototype.getBoundingClientRect;
+    afterEach(() => {
+      Element.prototype.getBoundingClientRect = own;
+    });
+    const at = (rects: Record<string, DOMRect>, wrap: (frame: React.ReactElement) => React.ReactElement) => {
+      Element.prototype.getBoundingClientRect = function () {
+        const key = Object.keys(rects).find((k) => this.matches(k));
+        return key ? rects[key] : rect(0, 0, 0, 0);
+      };
+      const { rerender } = render(wrap(<WidgetFrame {...frameProps()} />));
+      rerender(wrap(<WidgetFrame {...frameProps({ selected: true })} />));
+      return screen.getByRole("toolbar", { name: "Notes controls" });
+    };
+
+    // #1295: it opened over the card above, which was selected too.
+    it("clear of the other cards selected", () => {
+      const others = (other: DOMRect) => at({ "[role=toolbar]": rect(20, 236, 300, 40), "[data-other]": other, "[data-widget-id]": rect(20, 300, 400, 100) }, (f) => (
+        <>
+          <div data-other data-selected />
+          {f}
+        </>
+      ));
+      // Over it, and none under: below its own card.
+      expect(others(rect(20, 180, 400, 100)).style.top).toBe("112px");
+      cleanup();
+      // Nowhere near it: over its card as ever.
+      expect(others(rect(600, 180, 400, 100)).style.top).toBe("");
+    });
+
+    // #1313: over the picture of a phone it covered the cards under it.
+    it("beside the picture of a phone where there's room", () => {
+      const beside = (left: number) => at({ "[role=toolbar]": rect(0, 0, 250, 80), "[data-phone-outline]": rect(left, 100, 390, 900), "[data-widget-id]": rect(left + 24, 300, 342, 100) }, (f) => <div data-phone-outline>{f}</div>);
+      const bar = beside(400);
+      expect([bar.style.left, bar.style.top, bar.style.maxWidth]).toEqual(["-286px", "0px", "380px"]);
+      cleanup();
+      expect(beside(120).style.maxWidth).toBe("");
+    });
   });
 
   // #1206: the admin's own favorites, which others don't have.

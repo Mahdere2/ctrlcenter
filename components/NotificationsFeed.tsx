@@ -14,7 +14,7 @@ import { useMounted } from "./monitor/kit/time";
 const KIND: Record<FeedKind, { label: string; dot: string }> = {
   down: { label: "Down", dot: "bg-status-down" },
   up: { label: "Back up", dot: "bg-status-up" },
-  maintenance: { label: "Maintenance", dot: "bg-status-warning-mark" },
+  maintenance: { label: "Maintenance", dot: "bg-status-info" },
   announcement: { label: "Announcement", dot: "bg-[var(--accent-from)]" },
 };
 

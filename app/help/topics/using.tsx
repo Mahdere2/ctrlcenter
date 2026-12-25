@@ -524,7 +524,10 @@ export function YourSettings() {
           Motion and Text size stay yours either way.
           A site that switches its theme by time of day shows a{" "}
           <em>Day and night</em> switch in Look, to follow it or keep the
-          usual theme. To carry a look elsewhere, <em>Copy as code</em> in
+          usual theme.
+        </P>
+        <P>
+          To carry a look elsewhere, <em>Copy as code</em> in
           one of your themes&apos; editors puts it on the clipboard as a short
           code; <em>Paste a code</em> in another browser applies and saves
           it, and a link of the form <Code>/account#theme=&lt;code&gt;</Code>{" "}
@@ -533,7 +536,10 @@ export function YourSettings() {
           site&apos;s first, and say when the theme has a part this version
           doesn&apos;t.{" "}
           <em>Import a file</em> and <em>Export them all</em> move your whole
-          list as a file. A signed-in admin&apos;s own themes have two more:{" "}
+          list as a file.
+        </P>
+        <P>
+          A signed-in admin&apos;s own themes have two more:{" "}
           <em>Set as site theme</em> makes that look the default every
           visitor starts from, and <em>Add to site themes</em> puts it in the
           gallery for every visitor to pick, asking first and saying what

@@ -598,6 +598,20 @@ describe("the phone's view (#828)", () => {
     }
   });
 
+  it("opens another board on the phone's view from there, that once", async () => {
+    const open = () => renderHook(() => useLayoutEditor({ boardId: "home", isHome: true, initial, editing: true, setEditing: () => {}, gridRef: { current: null } }));
+    const first = open();
+    act(() => first.result.current.setDevice("phone"));
+    act(() => first.result.current.switchBoard());
+    first.unmount();
+    const next = open();
+    await waitFor(() => expect(next.result.current.device).toBe("phone"));
+    next.unmount();
+    const after = open();
+    await act(() => new Promise((done) => requestAnimationFrame(done)));
+    expect(after.result.current.device).toBe("wide");
+  });
+
   // A phone locked mid-save, say: stored, with the answer lost. Undo went
   // back to what was loaded, so nothing was sent and it said "Saved".
   it("sends an undo of a save that may have been stored though it failed", async () => {

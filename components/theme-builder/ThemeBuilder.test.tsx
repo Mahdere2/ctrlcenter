@@ -531,11 +531,12 @@ describe("ThemeBuilder: your own look (#760)", () => {
     // It may be its fonts or its type alone that are its own, not its colors.
     expect(ask.textContent).not.toMatch(/colors of your own/);
     await user.click(within(ask).getByRole("button", { name: "Cancel" }));
-    expect(mariana.getAttribute("aria-pressed")).toBe("false");
+    // Still the one that's on, and it says it's changed.
+    expect([mariana.getAttribute("aria-pressed"), mariana.textContent]).toEqual(["true", expect.stringMatching(/Changed$/)]);
     screen.getByText(/^Dark: Mariana with changes/);
     await user.click(mariana);
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use it" }));
-    expect(mariana.getAttribute("aria-pressed")).toBe("true");
+    expect([mariana.getAttribute("aria-pressed"), mariana.textContent]).toEqual(["true", expect.not.stringMatching(/Changed/)]);
   });
 
   // #824's second try-out: the question listed what goes back to the
@@ -760,11 +761,33 @@ describe("ThemeBuilder: what's said, and where focus goes (#1197)", () => {
       // Of those taken in, not of the ones left out.
       [JSON.stringify([{ ...SAVED, name: "" }]), "Imported 1 theme. One came without a name, so it's called “Untitled theme”."],
       [JSON.stringify([{ ...SAVED, name: "" }, { ...SAVED, name: "Bay", design: "origami", fontLight: "nosuchfont" }, { ...SAVED, name: "Lagoon by night ".repeat(9) }, { ...SAVED, name: "Quay" }]), "Imported 1 theme. Left out 3 already in your themes."],
-      [JSON.stringify([{ ...SAVED, name: "Sound", density: "tiny" }, { ...SAVED, name: " ", font: "lora", icons: { shape: "star" } }]), "Imported 2 themes. One came without a name, so it's called “Untitled theme”. “Sound” and “Untitled theme” have parts this version doesn't have, so they look different here."],
+      [JSON.stringify([{ ...SAVED, name: "Sound", density: "tiny" }, { ...SAVED, name: " ", font: "lora", icons: { shape: "star" } }]), "Imported 2 themes. One came without a name, so it's called “Untitled theme 2”. “Sound” and “Untitled theme 2” have parts this version doesn't have, so they look different here."],
     ]) {
       await upload(user, file);
       await waitFor(() => expect(said()).toBe(words));
     }
+  });
+
+  // #1371: each was "Untitled theme", and only their pictures told them apart.
+  it("numbers the ones that come without a name, and knows them when they come again", async () => {
+    const user = userEvent.setup();
+    mount();
+    const nameless = [{ ...SAVED, name: "" }, { ...SAVED, name: " ", scene: "none" }, { ...SAVED, name: undefined, design: "clay" }];
+    const names = () => JSON.parse(localStorage.getItem(THEMES_KEY)!).map((t: CustomTheme) => t.name);
+    await upload(user, JSON.stringify(nameless));
+    await waitFor(() => expect(said()).toBe("Imported 3 themes. 3 came without a name, so they're called “Untitled theme”, “Untitled theme 2” and “Untitled theme 3”."));
+    expect(names()).toEqual(["Untitled theme", "Untitled theme 2", "Untitled theme 3"]);
+    await upload(user, JSON.stringify([...nameless].reverse()));
+    await waitFor(() => expect(said()).toBe("Nothing new to import. Left out 3 already in your themes."));
+    // By a code too: the one it is, or the next number.
+    for (const [scene, name] of [["none", "Untitled theme 2"], ["aurora", "Untitled theme 4"]]) {
+      await user.click(screen.getByRole("button", { name: "Paste a code" }));
+      await user.click(screen.getByRole("textbox", { name: "Theme code" }));
+      await user.paste(encodeThemeCode({ ...SAVED, name: "", scene } as CustomTheme));
+      await user.click(screen.getByRole("button", { name: "Apply" }));
+      expect(said()).toMatch(new RegExp(`^Applied “${name}”`));
+    }
+    expect(names()).toHaveLength(4);
   });
 
   // #1094: what 3.8.0 kept of a long name, and its whole name in the file it
@@ -1352,7 +1375,8 @@ describe("ThemeBuilder: the theme a look was made from", () => {
     mount();
     await screen.findByText(/^Dark: Lagoon with changes · Light: Lagoon\./);
     const tile = yours().getByRole("button", { name: /^Lagoon/ });
-    expect([tile.getAttribute("aria-pressed"), tile.textContent]).toEqual(["false", expect.stringMatching(/Changed$/)]);
+    // Ticked, and pressed, as the one that's on (#1371).
+    expect([tile.getAttribute("aria-pressed"), tile.textContent, tile.querySelector("svg")]).toEqual(["true", expect.stringMatching(/Changed$/), expect.anything()]);
     await user.click(button("Edit Lagoon"));
     screen.getByText("Changed, not saved yet");
     button("Save");
@@ -1586,6 +1610,22 @@ describe("ThemeBuilder: what a code brings and doesn't", () => {
     within(ask).getByText(/It has a scene \(“volcano”\) and a set of status colors \(“loud”\) this version doesn't have, so it looks different here\./);
   });
 
+  // #1371: only loading the page read it.
+  it("asks about a link that's pasted while the page is open, each time", async () => {
+    const user = userEvent.setup();
+    mount();
+    for (let i = 0; i < 2; i++) {
+      window.location.hash = `#theme=${code({})}`;
+      const ask = await screen.findByRole("alertdialog", { name: "Apply the theme “Reef” from this link?" });
+      expect(window.location.hash).toBe("");
+      await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(said()).toBe("Left your look as it was."));
+    }
+    window.location.hash = `#theme=${code({})}`;
+    await user.click(await screen.findByRole("button", { name: "Apply and save" }));
+    await waitFor(() => expect(said()).toMatch(/^Applied “Reef”/));
+  });
+
   it("names the host of a pasted code's wallpaper before it's put on", async () => {
     const user = userEvent.setup();
     mount();
@@ -1600,6 +1640,56 @@ describe("ThemeBuilder: what a code brings and doesn't", () => {
     await user.click(screen.getByRole("button", { name: "Apply" }));
     await user.click(screen.getByRole("button", { name: "Use it" }));
     expect(said()).toMatch(/^Applied “Reef”/);
+  });
+
+  // #1371: a link and a code did, and a file with the same theme didn't.
+  it("names the hosts of a file's wallpapers, and whose they are", async () => {
+    const user = userEvent.setup();
+    mount();
+    const at = (...hosts: string[]) => ({ wallpaper: { src: `https://${hosts[0]}/a.jpg` }, ...(hosts[1] ? { wallpaperLight: { src: `https://${hosts[1]}/b.jpg` } } : {}) });
+    const bring = (...themes: object[]) => user.upload(screen.getByLabelText("Import themes file"), new File([JSON.stringify(themes)], "themes.json", { type: "application/json" }));
+    await bring({ ...SAVED, name: "Reef", ...at("pictures.example") }, SAVED, { ...SAVED, name: "Quay", wallpaper: { src: "/patterns/linen.svg" } });
+    await waitFor(() => expect(said()).toBe("Imported 3 themes. “Reef” uses a wallpaper hosted at pictures.example, which will see this browser load it on every page while it's on."));
+    // Not of one that was here already.
+    await bring({ ...SAVED, name: "Reef", ...at("pictures.example") }, { ...SAVED, name: "Bay", ...at("a.example", "b.example") }, { ...SAVED, name: "Cove", ...at("c.example", "d.example") });
+    await waitFor(() => expect(said()).toBe("Imported 2 themes. Left out 1 already in your themes. “Bay” and “Cove” use wallpapers hosted at a.example, b.example, c.example and 1 more, which will see this browser load them on every page while one's on."));
+  });
+
+  it("says why a link's theme isn't put on where only the site's may be picked", async () => {
+    window.history.replaceState(null, "", `/account#theme=${code({})}`);
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME} visitorTheming="packs">
+        <ConfirmProvider>
+          <ThemeBuilder packs={THEME_PACKS} policy="packs" />
+        </ConfirmProvider>
+      </PrefsProvider>
+    );
+    await screen.findByText("You can pick only from the site's own themes here, so the theme in that link wasn't put on.");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(window.location.hash).toBe("");
+    expect(localStorage.getItem(THEMES_KEY)).toBeNull();
+  });
+
+  // "Themes only" says a density of theirs waits (#1308): the question named
+  // the worn theme's as theirs, and the button took the one that waited.
+  it.each([null, "spacious"])("leaves a density of %s waiting where only the site's may be picked", async (own) => {
+    const user = userEvent.setup();
+    const kept = { dark: own, light: own };
+    if (own) localStorage.setItem("ctrlcenter:density", JSON.stringify(kept));
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME} visitorTheming="packs" packs={THEME_PACKS}>
+        <ConfirmProvider>
+          <ThemeBuilder packs={THEME_PACKS} policy="packs" />
+        </ConfirmProvider>
+      </PrefsProvider>
+    );
+    await user.click(screen.getByRole("button", { name: /^Ledger/ }));
+    await user.click(screen.getByRole("button", { name: "Use the site's theme" }));
+    const ask = screen.getByRole("alertdialog");
+    expect(ask.textContent).not.toContain("Your own density");
+    await user.click(within(ask).getByRole("button", { name: "Use the site's theme" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:density") ?? "null") ?? { dark: null, light: null }).toEqual(kept);
   });
 
   // 3.8.0 cut the name, and the theme was changed after that.
@@ -1702,9 +1792,17 @@ describe("ThemeBuilder: with the keyboard, and many themes (#1353)", () => {
     screen.getByText("1 theme found.");
     await user.click(screen.getByRole("button", { name: "Number 19" }));
     await user.click(screen.getByRole("button", { name: "Edit Number 19" }));
+    // That one stays there, and is counted beside them (#1371).
+    await user.clear(search);
+    await user.type(search, "number 1");
+    screen.getByText("11 themes found.");
+    await user.clear(search);
+    await user.type(search, "number 2");
+    expect(tiles()).toEqual(["Number 2", "Number 12", "Number 19"]);
+    screen.getByText("2 themes found. The one you're editing is shown too.");
     await user.clear(search);
     await user.type(search, "zzz");
-    screen.getByText("None of your themes has “zzz” in its name.");
+    screen.getByText("None of your themes has “zzz” in its name. The one you're editing is shown too.");
     expect(screen.getByRole("region", { name: "Editing Number 19" })).toBeTruthy();
     // One that's saved is in sight, whatever's searched for.
     await user.click(within(site()).getByRole("button", { name: /^Mariana/ }));

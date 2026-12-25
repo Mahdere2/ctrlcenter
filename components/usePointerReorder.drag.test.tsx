@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
-import { act, render, renderHook } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { DragGhost } from "./DragGhost";
 import { usePointerReorder } from "./usePointerReorder";
 
 // #880: dragging a card down the page with a mouse selected the text of
 // every card it passed, and left it selected after the drop.
 describe("a mouse drag", () => {
-  it("selects no text while it's on, and lets text be selected after", () => {
+  it("selects no text while it's on, and lets text be selected after", async () => {
     // jsdom has no matchMedia, which the drop asks.
     window.matchMedia = ((query: string) =>
       ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
@@ -35,6 +35,9 @@ describe("a mouse drag", () => {
       window.dispatchEvent(Object.assign(new MouseEvent("pointermove", { clientX: 10, clientY: 80 }), { pointerId: 1 }));
     });
     expect(document.body.style.getPropertyValue("user-select")).toBe("none");
+    // The page is no shorter than what's in sight, whatever room the card
+    // held takes (#1325).
+    expect(document.body.style.minHeight).toBe(`${window.scrollY + window.innerHeight}px`);
     expect(window.getSelection()?.toString()).toBe("");
 
     act(() => {
@@ -44,6 +47,7 @@ describe("a mouse drag", () => {
     const after = new Event("selectstart", { cancelable: true });
     card.dispatchEvent(after);
     expect(after.defaultPrevented).toBe(false);
+    await waitFor(() => expect(document.body.style.minHeight).toBe(""));
     grid.remove();
   });
 });

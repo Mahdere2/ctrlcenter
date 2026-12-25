@@ -133,5 +133,7 @@ describe("the uploaded fonts of a theme that's shared", () => {
     expect(goneFonts([c])).toBe("a font uploaded where it was made, which isn't here, so the standard one shows");
     expect(goneFonts([a, b, a], 2)).toBe("fonts uploaded where they were made (“Brand Sans” and “Lobby”), which aren't here, so the standard one shows");
     expect(goneFonts([a, c])).toBe("fonts uploaded where it was made (“Brand Sans” and 1 more), which aren't here, so the standard one shows");
+    // One font of two themes, the second of which came without its name.
+    expect(goneFonts([a, { id: "a", name: "" }], 2)).toBe("a font uploaded where they were made (“Brand Sans”), which isn't here, so the standard one shows");
   });
 });

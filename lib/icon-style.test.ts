@@ -132,10 +132,11 @@ describe("icon styles (#832)", () => {
     }
   });
 
-  // The thin edge of an icon that hardly shows (#1328) is for the look the app
-  // gives icons: not in a theme's shape, bare, or in one color.
-  it("take the edge off an icon that hardly shows", () => {
-    expect(css).toMatch(/\.icon-tile > \.app-icon\[data-faint\] \{\s*--edge-share: calc\(1 - var\(--icon-shaped, 0\) - var\(--icon-bare, 0\)\);/);
+  // The thin edge of an icon that hardly shows (#1328) goes with it into a
+  // theme's shape, and stays with nothing behind it (#1330): only an icon
+  // drawn in one color has none.
+  it("keep the edge of an icon that hardly shows, but for one drawn in a color", () => {
+    for (const [, rule] of css.matchAll(/\.app-icon\[data-faint\][^{]*\{([^}]*)\}/g)) expect(rule).not.toMatch(/--icon-(shaped|bare)/);
     // Both filters are on the same image: the color's is the later rule, and
     // at least as specific.
     expect(css.lastIndexOf(".app-icon[data-faint]")).toBeLessThan(css.indexOf("[data-icon-color] :is(.icon-tile > "));

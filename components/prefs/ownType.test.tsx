@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { PrefsProvider, useLookPrefs, type DefaultTheme } from "@/components/PrefsProvider";
 import { themePaint, type PaintDefaults, type PaintIds } from "@/lib/theme-paint";
@@ -165,6 +165,22 @@ describe("a theme's density", () => {
     expect(density()).toBe("spacious");
     expect(stored("density")).toBeNull();
     expect(script({ ...SITE, density: "compact", own: { font: "jakarta", density: "spacious" } }, "all").density).toBe("spacious");
+  });
+
+  // #1371: what it went over was kept in the browser's storage alone.
+  it("gives the reader's own back where the browser stores nothing", () => {
+    show(SITE);
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    act(() => screen.getByText("choose spacious").click());
+    act(() => screen.getByText("plain").click());
+    expect([density(), painted()]).toEqual(["spacious", "1.15"]);
+    act(() => screen.getByText("wear compact").click());
+    expect([density(), painted()]).toEqual(["compact", "0.85"]);
+    act(() => screen.getByText("plain").click());
+    expect([density(), painted()]).toEqual(["spacious", "1.15"]);
+    full.mockRestore();
   });
 
   it("gives way to one chosen by hand, which stays with the next theme that has none", () => {

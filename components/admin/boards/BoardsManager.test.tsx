@@ -116,6 +116,23 @@ describe("Boards & widgets: one board at a time (#588)", () => {
     expect(titles[0].nextElementSibling?.getAttribute("data-block")).toBe("favorites");
   });
 
+  // #1325: "Move to top" went to the top of the section, and nothing said
+  // which start closed.
+  it("says a move is within a section, and that a section starts closed", async () => {
+    const user = userEvent.setup();
+    const [home, ...rest] = config.boards;
+    const sections = home.layout.sections.map((row) => (["favorites", "apps"].includes(row.widget) ? { ...row, area: "s" } : row));
+    mount(undefined, undefined, [{ ...home, layout: { sections, areas: [{ id: "s", title: "Yours", collapsed: true }] } }, ...rest]);
+    expect(document.querySelector("[data-block-area]")!.textContent).toBe("Yours · starts closed");
+    expect(screen.getAllByText(/in Yours, which starts closed/)).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "More for Applications" }));
+    expect(screen.queryByRole("menuitem", { name: "Move to top" })).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: "Move to section top" }));
+    expect(blocks()).toEqual(["greeting", "apps", "favorites", "notes"]);
+    await user.click(screen.getByRole("button", { name: "More for Applications" }));
+    expect(screen.getByRole("menuitem", { name: "Move to section end" })).toBeTruthy();
+  });
+
   it("lists the board's widgets in page order, then the ones it doesn't show", () => {
     mount();
     expect(screen.getAllByRole("tab").map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([

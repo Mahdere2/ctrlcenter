@@ -136,14 +136,15 @@ export async function saveWidget(widget: WidgetInstance, { keepalive }: { keepal
 }
 
 // Delete a widget and its rows on every board (#318).
-export async function deleteWidget(id: string): Promise<void> {
+export async function deleteWidget(id: string, { keepalive }: { keepalive?: boolean } = {}): Promise<void> {
   let res: Response;
   try {
-    res = await fetchWithReauth(`/api/widgets/${encodeURIComponent(id)}`, { method: "DELETE" });
+    res = await fetchWithReauth(`/api/widgets/${encodeURIComponent(id)}`, { method: "DELETE", keepalive });
   } catch {
     throw new Error("Couldn't remove the widget");
   }
-  if (!res.ok) {
+  // One that's gone already, as from another tab, is as asked for.
+  if (!res.ok && res.status !== 404) {
     const data = await res.json().catch(() => null);
     throw new Error(apiErrorMessage(data, "Couldn't remove the widget"));
   }

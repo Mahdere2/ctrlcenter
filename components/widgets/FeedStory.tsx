@@ -31,7 +31,7 @@ export default function FeedStory({ story, pictures }: { story: CardStory; pictu
       <span className="min-w-0 flex-1">
         {/* `relative` holds the unseen word in the line: past a cut title's
             end it made the card scroll sideways. */}
-        <span className={`relative block truncate text-sm type-wrap ${pictures ? "@sm:line-clamp-2 @sm:whitespace-normal" : ""} ${read ? "text-ink-55" : "text-ink-80"}`}>
+        <span className={`relative block truncate text-sm type-wrap ${pictures ? "@md:line-clamp-2 @md:whitespace-normal" : ""} ${read ? "text-ink-55" : "text-ink-80"}`}>
           {story.title}
           {read && <span className="sr-only">, read</span>}
         </span>
@@ -39,20 +39,23 @@ export default function FeedStory({ story, pictures }: { story: CardStory; pictu
         {story.source && <span className="block truncate text-xs text-ink-40">{story.source}</span>}
       </span>
       {story.publishedAt != null && <FeedDate ms={story.publishedAt} />}
-      {/* Where the card is wide enough: half a large screen's board. A
+      {/* Where the card is wide enough: half a large screen's board, and not
+          a third of one. By the card's own width, borders and all (its section
+          is the container): a third stood on the line, and a design with no
+          border had pictures where the others had none (#1335). A
           story with none keeps the room, so the dates stand in a line and
           every row is as tall: one whose picture failed looks no different
           (#1228's try-out: a gap). Two lines of title and its feed fill it. */}
       {pictures &&
         (story.picture ? (
-          <Picture src={story.picture} dim={read} className="size-14 shrink-0 rounded-[var(--surface-radius-inner)] @max-sm:hidden" />
+          <Picture src={story.picture} dim={read} className="size-14 shrink-0 rounded-[var(--surface-radius-inner)] @max-md:hidden" />
         ) : (
-          <span aria-hidden className="size-14 shrink-0 @max-sm:hidden" />
+          <span aria-hidden className="size-14 shrink-0 @max-md:hidden" />
         ))}
     </>
   );
   // From md, as a phone's row is centred in its 44px.
-  const line = pictures ? "flex items-center gap-3 off-phone:@max-sm:items-baseline" : "flex items-baseline gap-3";
+  const line = pictures ? "flex items-center gap-3 off-phone:@max-md:items-baseline" : "flex items-baseline gap-3";
   return (
     // On a phone the link is the whole row, a finger's 44px at the least
     // (#819: 20px, the title's line), with the row's padding in it. An entry

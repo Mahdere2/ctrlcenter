@@ -41,7 +41,7 @@ import BoardsMenu, { type EditorBoard, type PackChoice } from "./BoardsMenu";
 import ViewAsVisitor from "./ViewAsVisitor";
 import { useViewingAs } from "./SiteHref";
 import { VISITOR_ID } from "@/lib/what-they-see";
-import { createWidget, deleteWidget, duplicateWidget } from "./admin/settingsApi";
+import { createWidget, duplicateWidget } from "./admin/settingsApi";
 import { forWhom } from "./admin/boards/boardView";
 import { gatherAt, placeAmong, stepTogether } from "./moveTogether";
 import { MAX_AREAS, flowOf, gathered, type Area, type FlowItem } from "@/lib/areas";
@@ -55,6 +55,7 @@ const WidgetPanel = dynamic(() => import("./WidgetPanel"), { ssr: false });
 import { PackFirst, useGridLayout } from "./useGridLayout";
 import { prepackScript } from "./packGrid";
 import { useAnnouncer } from "./useAnnouncer";
+import { useCopies } from "./useCopies";
 import { inArea, useLayoutEditor, type Device } from "./useLayoutEditor";
 import { UndoGestureContext } from "./useUndoHistory";
 import { emptyReason as widgetEmptyReason, widgetDef } from "@/lib/widgets/defs";
@@ -211,6 +212,7 @@ export default function Dashboard({
     device,
     setDevice,
     cards,
+    switchBoard,
     resetPhone,
     placeNew,
     setCardsArea,
@@ -258,10 +260,13 @@ export default function Dashboard({
     setEditing,
     gridRef,
     // What an Undo or Redo did, said as a move or a resize is (#1209).
-    onHistory: (kind, before, after) => {
+    onHistory: (kind, before, after, back) => {
       hush();
       announce(`${kind === "undo" ? "Undid" : "Redid"}: ${describeChange(before, after, labelFor, (w) => !w.hidden && !emptyIds.has(w.id), selection)}`);
-      if (kind === "undo") dropCopies(after);
+      // The page is where they went to, in the tray: back to where they are.
+      if (!back) return;
+      landingSeq.current += 1;
+      setLanded({ id: back.area ?? back.ids.at(-1)!, area: back.area !== undefined, seq: landingSeq.current, stepped: true });
     },
     onTakenIn: () => announce("This board was changed elsewhere too. That change is here now"),
   });
@@ -295,6 +300,12 @@ export default function Dashboard({
     dragging,
   });
   const cardDrag = pointer.drag;
+  const copies = useCopies({ layout, editing, forgetWidget, adoptWidget });
+  const leave = () => {
+    // Coming back, a step can still be to before one was made.
+    copies.keepAll();
+    keepSession();
+  };
   // Which sections are open on this device (#829).
   const isOpen = useFolds(boardId);
   // Every card is there while someone customizes, and on a wall screen, where
@@ -624,6 +635,10 @@ export default function Dashboard({
         ];
     }
   }
+  // Held over the tray, where that's beside the cards (#1313): there's no slot
+  // for it among them. Under them, the tray would come up from under the
+  // pointer as they close up.
+  const leaving = phoneView && isLarge && cardDrag !== null && cardDrag.overTray && cardDrag.from !== null;
   const displayFlow = flowOf(displayCells, (c) => c.widget);
   const draggedCell = cardDrag?.kind === "card" ? cells.find((c) => c.widget.id === cardDrag.id) : undefined;
   // A card held over somewhere its own cell isn't: in another section, or out
@@ -693,7 +708,7 @@ export default function Dashboard({
       ? lookClass(widget.type, data.instances[widget.id], choosing.look ?? {})
       : lookClass(widget.type, data.instances[widget.id]);
   const configure = (id: string) => {
-    copies.current.delete(id);
+    copies.keep(id);
     setChoosing(null);
     setPanelId(id);
     select(id);
@@ -732,8 +747,7 @@ export default function Dashboard({
   }
 
   // A copy of a card, right after it and as large (#830), selected in its
-  // place. Into the tray first, as an added one is, so Undo takes back the
-  // placement alone.
+  // place. Undo takes it off the board and deletes it (useCopies).
   async function duplicate(id: string) {
     const from = layout.sections.find((w) => w.id === id);
     if (!from || copying) return;
@@ -748,10 +762,9 @@ export default function Dashboard({
     } finally {
       setCopying(false);
     }
-    copies.current.add(made.id);
     setCopyError(null);
     const row: LayoutWidget = { ...from, id: made.id };
-    adoptWidget(row);
+    copies.add(row);
     placeNew(row, id, true);
     announce(`Copy of ${labelFor(from)} added after it`);
     setAdding(false);
@@ -762,16 +775,6 @@ export default function Dashboard({
   // Whether the widgets on other boards are unfolded, kept while there are none.
   const [othersOpen, setOthersOpen] = useState(false);
   const [copying, setCopying] = useState(false);
-  // The copies made here and not configured since: one that Undo or Revert
-  // takes back is deleted, not left in every board's tray.
-  const copies = useRef(new Set<string>());
-  function dropCopies(after: { sections: LayoutWidget[] }) {
-    for (const w of after.sections) {
-      if (!w.hidden || !copies.current.delete(w.id)) continue;
-      // One that can't be deleted stays in the tray.
-      deleteWidget(w.id).then(() => forgetWidget(w.id), () => {});
-    }
-  }
   const [copyError, setCopyError] = useState<{ id: string; why: string } | null>(null);
   // The copy takes the focus once the page has what it shows.
   const [copied, setCopied] = useState<string | null>(null);
@@ -824,8 +827,10 @@ export default function Dashboard({
     if (editedBefore.current === editing) return;
     editedBefore.current = editing;
     if (!editing) {
-      // What was made in an editing that's over stays.
-      copies.current.clear();
+      // The editor's room under the board is gone, and the page was left
+      // scrolled as far as it still goes: on a board that all but fits, just
+      // enough to cut its name off (#1313).
+      if (window.scrollY > 0 && document.documentElement.scrollHeight - window.innerHeight < window.innerHeight / 3) window.scrollTo(0, 0);
       focusSiteMenu();
       return;
     }
@@ -885,7 +890,8 @@ export default function Dashboard({
   // just went away. A widget shown while still empty stays in the tray.
   // `seq` makes a repeat on the same widget a new landing.
   const landingSeq = useRef(0);
-  const [landed, setLanded] = useState<{ id: string; area?: boolean; seq: number } | null>(null);
+  // `stepped`: by Undo or Redo, whose button keeps the keyboard.
+  const [landed, setLanded] = useState<{ id: string; area?: boolean; seq: number; stepped?: boolean } | null>(null);
   function showOrHide(id: string) {
     // A shown widget comes back selected, ready to place; a hidden one
     // leaves the selection.
@@ -922,7 +928,7 @@ export default function Dashboard({
       if (folded) folded.open = true;
       // A section may be taller than the screen: its title is.
       bringIntoSight(target.querySelector<HTMLElement>("[data-area-header]") ?? target, true);
-      target.focus({ preventScroll: true });
+      if (!landed.stepped || !document.activeElement?.closest("[data-history]")) target.focus({ preventScroll: true });
     }
     const timer = window.setTimeout(() => setLanded(null), 1600);
     return () => window.clearTimeout(timer);
@@ -1169,7 +1175,7 @@ export default function Dashboard({
               {/* On a phone the Board menu, just below, has it. */}
               {openToVisitors && (
                 <span className="max-lg:hidden">
-                  <ViewAsVisitor boardId={boardId} save={saveStatus} saveNow={saveNow} onLeave={keepSession} />
+                  <ViewAsVisitor boardId={boardId} save={saveStatus} saveNow={saveNow} onLeave={leave} />
                 </span>
               )}
             </>
@@ -1205,6 +1211,7 @@ export default function Dashboard({
         clickEndsDrag={pointer.clickEndsDrag}
         placeholder={isHeld(widget.id)}
         moving={cardDrag !== null}
+        leaving={leaving && isHeld(widget.id)}
         away={gone}
         sections={gone ? undefined : sectionMenu(widget)}
       />
@@ -1214,6 +1221,13 @@ export default function Dashboard({
   // when it leaves it out.
   const placeOnPhone = (item: FlowItem<(typeof cells)[number]>) =>
     Math.max(...item.cards.map(({ widget }) => (onPhone.get(widget.id)?.hidden ? -1 : (onPhone.get(widget.id)?.at ?? -1))));
+  // What a section has in it, said while it's closed: "2 cards" could stand
+  // for thirteen apps (#1325).
+  const whatIsIn = (list: LayoutWidget[]): string => {
+    const inside = appsOn(list, data.instances, apps).filter((a) => !hiddenApps.has(a.id)).length;
+    const others = list.filter((w) => inside === 0 || w.type !== "apps").length;
+    return [inside > 0 && (inside === 1 ? "1 app" : `${inside} apps`), others > 0 && (others === 1 ? "1 card" : `${others} cards`)].filter(Boolean).join(", ");
+  };
   const drawSection = (item: FlowItem<(typeof cells)[number]>, at: number) => {
     const area = areaOf.get(item.area!)!;
     const spans = item.cards.map(({ widget }) => widget);
@@ -1252,9 +1266,16 @@ export default function Dashboard({
           }}
           onHide={() => showOrHideArea(area.id, true)}
           onUngroup={() => ungroup(area.id)}
+          onWide={() => {
+            announce("Arranging the wide screen");
+            setDevice("wide");
+            landingSeq.current += 1;
+            setLanded({ id: area.id, area: true, seq: landingSeq.current });
+          }}
           onGrab={(e, frame) => pointer.begin(e, area.id, liveWidgets.findIndex((w) => w.area === area.id), frame, { kind: "area" })}
           landed={hasLanded(area.id, true)}
           placeholder={isHeld(area.id, "area")}
+          leaving={leaving && isHeld(area.id, "area")}
           over={cardDrag?.kind === "card" && cardDrag.to !== null && cardDrag.area === area.id && cardDrag.home !== area.id}
         >
           {inside}
@@ -1269,7 +1290,7 @@ export default function Dashboard({
         fold={foldKey(boardId, area.id)}
         open={open}
         onToggle={allOpen ? undefined : () => setFold(foldKey(boardId, area.id), !open)}
-        count={own && !isLarge ? onIt.length : item.cards.length}
+        holds={whatIsIn(item.cards.map(({ widget }) => widget).filter((w) => !own || isLarge || !onPhone.get(w.id)?.hidden))}
         lastWide={displayFlow.slice(at + 1).every((i) => i.cards.every(({ widget }) => onlyOnPhones(widget)))}
         lastSmall={own ? displayFlow.every((i) => i === item || placeOnPhone(i) < placeOnPhone(item)) : at === displayFlow.length - 1}
         className={`${cellClass} ${item.cards.every(({ widget }) => onlyOnPhones(widget)) ? "off-phone:hidden" : ""}`}
@@ -1309,6 +1330,7 @@ export default function Dashboard({
     </div>
   );
 
+  const heldTogether = draggedCell && together(draggedCell.widget) > 1 ? "them" : "it";
   const tray = (
     <div
       ref={trayRef}
@@ -1317,7 +1339,7 @@ export default function Dashboard({
       }`}
     >
       <p className="text-xs font-medium text-ink-70">
-        {cardDrag && cardDrag.from !== null ? (phoneView ? "Drop here to leave it out on phones" : "Drop here to hide it") : phoneView ? "Not on phones" : "Not on the live page"}
+        {cardDrag && cardDrag.from !== null ? `Drop here to ${phoneView ? `leave ${heldTogether} out on phones` : `hide ${heldTogether}`}` : phoneView ? "Not on phones and upright tablets" : "Not on the live page"}
       </p>
       <p className="mt-0.5 max-w-prose text-xs text-ink-55">
         {phoneView ? (
@@ -1450,9 +1472,10 @@ export default function Dashboard({
       )}
       {phoneView ? (
         // A phone, with what it leaves out beside it, in reach however far
-        // down the board is scrolled.
-        <div className="flex flex-col gap-12 lg:flex-row lg:items-start lg:justify-center lg:gap-10">
-          <div className="md:mx-auto md:w-[390px] md:shrink-0 md:rounded-[2.5rem] md:border md:border-fg/20 md:px-6 md:py-8 lg:mx-0">
+        // down the board is scrolled. A card's settings, when they're open,
+        // are beside both where there's room (#1313).
+        <div data-drag-room className={`flex flex-col gap-12 lg:flex-row lg:items-start lg:gap-10 ${panelWidget ? "max-xl:lg:justify-center xl:justify-end xl:pr-[26rem]" : "lg:justify-center"}`}>
+          <div data-phone-outline className="md:mx-auto md:w-[390px] md:shrink-0 md:rounded-[2.5rem] md:border md:border-fg/20 md:px-6 md:py-8 lg:mx-0">
             {displayCells.length === 0 && (
               <p className="text-sm text-ink-60">
                 {trayHere.length + trayAreas.length > 0 ? "Phones have no cards from this board. Show one, or drag it here." : "This board has no cards to show. Add a widget, or show one under Wide screen."}
@@ -1612,9 +1635,10 @@ export default function Dashboard({
           <p id="layout-card-help">Press Enter to select this widget, Shift with Enter to select it beside others, or Escape to leave the editor.</p>
           <p id="layout-selected-help">
             Selected. Arrow keys move it, Shift with the arrow keys resizes it,
-            and Escape deselects it, with any others selected. Its controls follow.
+            and Escape deselects it, with any others selected. Its controls follow, after a button that skips them.
           </p>
-          <p id="layout-selected-sizeless-help">Selected. Arrow keys move it, and Escape deselects it. Its controls follow.</p>
+          <p id="layout-selected-height-help">Selected. Arrow keys move it, Shift with the up and down arrow keys sets its height, and Escape deselects it. Its controls are in the editor&apos;s bar.</p>
+          <p id="layout-selected-sizeless-help">Selected. Arrow keys move it, and Escape deselects it. {isLarge ? "Its controls follow, after a button that skips them." : "Its controls are in the editor’s bar."}</p>
         </div>
       )}
       {/* The editor's live region (#313), there after it closes too, to say
@@ -1657,7 +1681,6 @@ export default function Dashboard({
             onRevert={() => {
               announce("The layout is as it was when you started editing");
               revertLayout();
-              dropCopies({ sections: layout.sections.map((w) => (copies.current.has(w.id) ? { ...w, hidden: true } : w)) });
             }}
             onPhone={phoneView}
             onReset={() => {
@@ -1670,7 +1693,7 @@ export default function Dashboard({
             onDone={doneEditing}
             leading={
               <>
-                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={keepSession} own={layout.sections.filter((w) => !w.hidden && !elsewhere[w.id]).map((w) => w.id)} />}
+                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={leave} onSwitch={switchBoard} own={layout.sections.filter((w) => !w.hidden && !elsewhere[w.id]).map((w) => w.id)} />}
                 <WidgetPalette onAdd={addWidget} full={full} notOffered={notOffered} className="shrink-0" />
               </>
             }

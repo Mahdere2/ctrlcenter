@@ -47,8 +47,10 @@ export default function WeatherSettings({ d }: { d: SettingsDraft }) {
       </div>
 
       {/* Bounded like the settings PUT (weatherUpdateSchema), so a coordinate
-          the server would reject can't be saved in the first place. */}
-      <div className="grid grid-cols-2 gap-4">
+          the server would reject can't be saved in the first place. One over
+          the other on the narrowest phones, where beside each other the last
+          digit of a longitude was cut (-87.6298 at 320px). */}
+      <div className="grid gap-4 min-[22rem]:grid-cols-2">
         <NumberField
           label="Latitude"
           decimal

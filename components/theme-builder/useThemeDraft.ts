@@ -8,6 +8,7 @@ import { useConfirm } from "../admin/Confirm";
 import {
   BASE_THEMES,
   DEFAULT_SCENE_FX,
+  DENSITIES,
   newThemeEntryKey,
   resolveThemeGallery,
   colorSetsEqual,
@@ -83,7 +84,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     headingFontFor,
     setHeadingFont,
     densityFor,
-    setDensity,
+    setLookDensity,
     typographyFor,
     defaultTypographyFor,
     setTypography,
@@ -289,12 +290,14 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   }
 
   // The theme a mode's look is, or was changed from (#1353), and whether it
-  // has changes: what's told apart from the theme as it is. The density
-  // alone isn't one over the site's look, where that has none of its own.
+  // has changes: what's told apart from the theme as it is. A density chosen
+  // beside it isn't one where it has none of its own, but one set here is
+  // (#1371): it goes with the rest when another theme is put on.
   const base = (mode: Mode): Base | null => baseOf(look, packs, mode);
   const changedIn = (mode: Mode): boolean => {
     const b = base(mode);
     if (!b) return false;
+    if (!b.theme && !(b.kind === "pack" ? b.pack.density !== undefined : siteParts.densitySet(mode)) && look.densitySetInLook(mode)) return true;
     return b.theme ? !wearsSaved(look, b.theme, mode) : b.pack ? !packActive(b.pack, mode) : chosenFor(mode) && !asTheSite(look, mode);
   };
 
@@ -319,6 +322,20 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
         const now = colorPartsFor(mode).status;
         return byPress(mode, now) ? (along.status[mode] ?? null) : now;
       };
+      // One put on before a palette, which has gone and is put on again: what
+      // the first took the place of would go with it, and Undo left the other
+      // look in the palette's status colors (#1371). So it's what the palette
+      // is over.
+      const parts: Partial<Record<Mode, ColorParts>> = {};
+      const over: UnderPalettes = {};
+      for (const mode of BOTH) {
+        const known = under[mode];
+        const now = colorPartsFor(mode);
+        if (!known || !alike(now.status, known.put.status) || alike(known.put.status, known.was.status) || !byPress(mode, known.was.status)) continue;
+        parts[mode] = now;
+        over[mode] = { ...known, was: { ...known.was, status: along.status[mode] ?? null } };
+      }
+      if (over.dark || over.light) wearColorParts(parts, over);
       setAlong({ ...along, status: { dark: before("dark"), light: before("light") } });
       for (const mode of BOTH) setStatusColors(SAFE_SEMANTIC[mode], mode);
       return;
@@ -399,6 +416,9 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     if (!chosenFor(mode)) return false;
     if (under[mode]?.theme === null) return !heldByAny(beforePalette(mode), packs, mode);
     if (under[mode]) return themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode);
+    // The site's, with a density of the reader's own beside it at most: Use
+    // the site's theme has it back.
+    if (asTheSite(look, mode)) return false;
     const [ref, name] = [look.putOn[mode], lookNames[mode]];
     if (ref === GONE_REF || (name !== undefined && customThemes.some((t) => t.name === name && (ref ?? savedRef(t.id)) === savedRef(t.id)))) return false;
     return themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode);
@@ -510,12 +530,21 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       .filter(Boolean)
       .join("");
   }
-  // Who else sees a theme on every page: the hosts of its wallpapers.
+  // Who else sees a theme on every page: the hosts of its wallpapers. Of a
+  // file's themes, which it doesn't put on, by name (#1371).
   function hostsNote(theme: CustomTheme): string {
     const hosts = sharedThemeHosts(theme, window.location.host);
     if (hosts.length === 0) return "";
     const [what, it] = hosts.length > 1 ? ["wallpapers", "them"] : ["a wallpaper", "it"];
     return ` It uses ${what} hosted at ${hosts.join(" and ")}, which will see this browser load ${it} on every page.`;
+  }
+  function hostsOf(themes: readonly CustomTheme[]): string {
+    const from = themes.filter((t) => sharedThemeHosts(t, window.location.host).length > 0);
+    const hosts = [...new Set(from.flatMap((t) => sharedThemeHosts(t, window.location.host)))];
+    if (hosts.length === 0) return "";
+    const [what, it] = hosts.length > 1 || from.length > 1 ? ["wallpapers", "them"] : ["a wallpaper", "it"];
+    const where = listed(hosts.length > 3 ? [...hosts.slice(0, 3), `${hosts.length - 3} more`] : hosts);
+    return `${named(from.map((t) => t.name))} ${from.length === 1 ? "uses" : "use"} ${what} hosted at ${where}, which will see this browser load ${it} on every page while ${from.length === 1 ? "it's" : "one's"} on.`;
   }
   // Saved among yours, and put on: a theme, from the code it came in.
   function takeTheme(theme: CustomTheme, code: string): CustomTheme | null {
@@ -546,6 +575,10 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     takeThemeRef.current = takeTheme;
   });
   function offerLink(hash: string) {
+    if (visitorTheming !== "all") {
+      say("You can pick only from the site's own themes here, so the theme in that link wasn't put on.", true);
+      return;
+    }
     const theme = decodeThemeCode(hash);
     if (!theme) {
       say(isThemeCode(hash) ? "That link's theme code is damaged or cut short, so your look is as it was. Ask for the link again." : "That link doesn't carry a theme code.", true);
@@ -571,17 +604,22 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   useEffect(() => {
     offerLinkRef.current = offerLink;
   });
-  const linkTaken = useRef(false);
+  // One pasted over the address of the page that's open doesn't load it
+  // again, and nothing happened (#1371).
   useEffect(() => {
-    if (!hydrated || linkTaken.current || visitorTheming !== "all") return;
-    const hash = window.location.hash;
-    if (!hash.startsWith("#theme=")) return;
-    linkTaken.current = true;
-    window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    // The URL is the external system here; what follows is the outcome of
-    // reading it, once.
-    offerLinkRef.current(hash);
-  }, [hydrated, visitorTheming]);
+    if (!hydrated) return;
+    const read = () => {
+      const hash = window.location.hash;
+      if (!hash.startsWith("#theme=")) return;
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      // The URL is the external system here; what follows is the outcome of
+      // reading it, once.
+      offerLinkRef.current(hash);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [hydrated]);
 
   function updateBase(key: "background" | "foreground", value: string) {
     const next = { ...draft, [key]: value };
@@ -765,7 +803,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     const had = themes.length - added - renamed;
     const isIn = (id: string) => taken.added.some((t) => t.id === id);
     const cutIn = cut.filter(isIn).length;
-    const unnamedIn = unnamed.filter(isIn).length;
+    const unnamedIn = taken.added.filter((t) => unnamed.includes(t.id)).map((t) => t.name);
     const lacking = taken.added.filter((t) => missing[t.id]);
     const fontless = taken.added.filter((t) => fonts[t.id]?.some(notHere));
     const gone = fontless.flatMap((t) => fonts[t.id].filter(notHere));
@@ -776,15 +814,28 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       !added && !renamed && "Nothing new to import.",
       left && `Left out ${left}.`,
       cutIn > 0 && `${cutIn === 1 ? "A name" : `${cutIn} names`} had more than ${THEME_NAME_MAX} characters, so the end is cut.`,
-      unnamedIn > 0 && `${unnamedIn === 1 ? "One came without a name, so it's" : `${unnamedIn} came without a name, so they're`} called “Untitled theme”.`,
+      unnamedIn.length > 0 && `${unnamedIn.length === 1 ? "One came without a name, so it's" : `${unnamedIn.length} came without a name, so they're`} called ${named(unnamedIn)}.`,
       lacking.length === 1 && `${named([lacking[0].name])} has ${listed(missing[lacking[0].id])} this version doesn't have, so it looks different here.`,
       lacking.length > 1 && `${named(lacking.map((t) => t.name))} have parts this version doesn't have, so they look different here.`,
       fontless.length > 0 && `${named(fontless.map((t) => t.name))} ${fontless.length === 1 ? "uses" : "use"} ${goneFonts(gone, fontless.length)}.`,
+      hostsOf(taken.added),
     ];
     say(said.filter(Boolean).join(" ") + besideWords(beside));
   }
 
+  // The reader's own density, set above in My account, which Use the site's
+  // theme takes too (#1371): said there, or "" where it's as the site's.
+  function ownDensitySaid(): string {
+    const [dark, light] = (["dark", "light"] as const).map((m) => {
+      const own = look.ownDensity(m);
+      return own !== null && own !== siteParts.densityFor(m) ? DENSITIES.find((x) => x.id === own)!.name : "";
+    });
+    if (!dark && !light) return "";
+    return `Your own density${dark === light ? `, ${dark},` : ""} goes back to the site's too.`;
+  }
+
   return {
+    ownDensitySaid,
     // Whether the stored look has loaded (#745): until then, the mode on
     // screen is known only to the inline theme script, so what's chosen
     // for, and what's worn, aren't claimed.
@@ -805,7 +856,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     headingFontFor,
     setHeadingFont,
     densityFor,
-    setDensity,
+    setDensity: setLookDensity,
     typographyFor,
     defaultTypographyFor,
     setTypography,

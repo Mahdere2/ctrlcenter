@@ -58,7 +58,8 @@ export function OptionCard({
   name: string;
   selected?: boolean;
   // Not the choice as it is, but what's on was made from it, and how
-  // ("Changed"): marked as the one, without its tick.
+  // ("Changed"): marked as the one, with how under its name. Without the
+  // tick, none looked picked, nor sounded it (#1371).
   madeInto?: string;
   // A theme tile whose editor opens under its row (#639): whether it's open,
   // and the editor it opens.
@@ -71,6 +72,7 @@ export function OptionCard({
   children: ReactNode;
   editingField?: ReactNode;
 }) {
+  const picked = madeInto ? true : selected;
   if (editingField) {
     return (
       <div className={`${CARD_SHELL} border-fg/10`}>
@@ -84,12 +86,13 @@ export function OptionCard({
       type="button"
       data-rove-item
       onClick={onClick}
-      aria-pressed={selected}
+      aria-pressed={picked}
       aria-expanded={expanded}
       aria-controls={expanded ? controls : undefined}
-      title={title}
+      // Not what's under the name anyway, which it was read out after.
+      title={title === desc ? undefined : title}
       className={`group relative ${CARD_SHELL} text-left transition-colors ${
-        selected || madeInto ? "border-[color:var(--accent-from)]" : "border-fg/10 hover:border-fg/30"
+        picked ? "border-[color:var(--accent-from)]" : "border-fg/10 hover:border-fg/30"
       }`}
     >
       {children}
@@ -104,7 +107,7 @@ export function OptionCard({
           // couldn't be told apart, and a phone has no tooltip to say.
           <span
             className={`text-xs [overflow-wrap:anywhere] ${badge ? "mr-1.5" : "block"} ${
-              selected || madeInto ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
+              picked ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
             }`}
           >
             {name}
@@ -113,13 +116,13 @@ export function OptionCard({
         {/* After the name, under it where there's no room: on the picture it
             hid what the picture shows (#1347), a theme's accent and letters
             whatever corner it was put in. */}
-        {badge && <span className="inline-block rounded bg-fg/10 px-1 py-px align-[1px] text-[9px] font-medium tracking-wide whitespace-nowrap text-ink-70 uppercase">{badge}</span>}
+        {badge && <span className="inline-block rounded bg-fg/10 px-1 py-px align-[1px] text-[9px] leading-3 font-medium tracking-wide whitespace-nowrap text-ink-70 uppercase">{badge}</span>}
         {madeInto && <span className="block text-[11px] text-ink-60">{madeInto}</span>}
         {desc && (
           <span className="block text-[10px] text-ink-40">{desc}</span>
         )}
       </span>
-      {selected && (
+      {picked && (
         <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[color:var(--accent-from)] text-[color:var(--accent-fg)] shadow-sm">
           <svg
             width="9"

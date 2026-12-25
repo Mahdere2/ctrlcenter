@@ -90,7 +90,7 @@ describe("the theme builder's option grids are named groups (#350)", () => {
     expect(within(group).getByRole("button", { name: /^Glass/ })).toBeTruthy();
     for (const row of DESIGN_ROWS) {
       const kind = within(group).getByRole("group", { name: row.name });
-      expect(tiles(kind).map((b) => b.title)).toEqual(row.designs.map((d) => d.description));
+      expect(tiles(kind).map((b) => b.textContent)).toEqual(row.designs.map((d) => expect.stringContaining(d.name + d.description)));
     }
   });
 
@@ -164,6 +164,25 @@ describe("the scene in use", () => {
     await user.click(within(inUse()).getByRole("button", { name: "Turn the scene off" }));
     expect(document.activeElement).toBe(inUse());
     within(inUse()).getByText("Off");
+  });
+
+  // #1287: a palette is for both looks, and nothing said a scene isn't.
+  it("says it's for one look, and what the other has", async () => {
+    const user = userEvent.setup();
+    renderTab((d) => (
+      <>
+        <button type="button" onClick={() => d.setScene("none", "light")}>
+          none in light
+        </button>
+        <SceneTab d={d} />
+      </>
+    ));
+    const pick = () => screen.getByText(/^Every scene takes your palette's colors/).textContent;
+    expect(pick()).toMatch(/One picked here is for your dark theme alone: your light one has Aurora too\.$/);
+    await user.click(screen.getByRole("button", { name: /^Vellum/ }));
+    expect(pick()).toMatch(/your light one has Aurora\.$/);
+    await user.click(screen.getByRole("button", { name: "none in light" }));
+    expect(pick()).toMatch(/your light one has none\.$/);
   });
 
   // #1335: nothing said why it was gone.

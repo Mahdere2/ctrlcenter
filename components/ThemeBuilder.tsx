@@ -99,7 +99,7 @@ export default function ThemeBuilder({
   // The part of the theme that's open in its editor, and the theme a look
   // was just saved as: the editor goes on to it, where it was (#1270).
   const [tab, setTab] = useState<EditTab>("colors");
-  const [justSaved, setJustSaved] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState<{ id: string; says: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const editorId = useId();
   const packsLabel = useId();
@@ -170,15 +170,15 @@ export default function ThemeBuilder({
     open && openName ? { open, name: openName } : d.hydrated || on.kind !== "own" ? { open: on, name: nameOf(on) ?? lookName(d, editMode) } : null;
 
   // The look saved as one of yours: the editor follows it there.
-  const saved = (t: CustomTheme) => {
+  const saved = (t: CustomTheme, says = "Saved as one of your themes") => {
     setOpen({ kind: "saved", id: t.id });
-    setJustSaved(t.id);
+    setJustSaved({ id: t.id, says });
     toEditor();
   };
   const editorFor = (o: Open) => {
     if (packsOnly) return null;
     const editor = (of: { pack?: ThemePack; theme?: CustomTheme }) => (
-      <ThemeEditor id={editorId} d={d} {...of} promote={promote} tab={tab} onTab={setTab} justSaved={!!of.theme && of.theme.id === justSaved} onClose={leave} onSaved={saved} />
+      <ThemeEditor id={editorId} d={d} {...of} promote={promote} tab={tab} onTab={setTab} justSaved={of.theme && of.theme.id === justSaved?.id ? justSaved.says : undefined} onClose={leave} onSaved={saved} />
     );
     if (o.kind === "own") return editor({});
     if (o.kind === "pack") {
@@ -274,6 +274,9 @@ export default function ThemeBuilder({
       {open?.kind === "own" && editorFor(open)}
 
       <div className="flex flex-col gap-2">
+        {/* What came of a link, where there are no themes of yours to say it
+            under (#1371). */}
+        {packsOnly && <SaidLine status={d.status} />}
         <span id={packsLabel} className="text-[10px] font-semibold tracking-[0.15em] text-ink-50 section-label">
           The site&apos;s themes
         </span>
@@ -305,7 +308,7 @@ export default function ThemeBuilder({
                     <ForMode
                       hydrated={d.hydrated}
                       mode={editMode}
-                      render={(m) => <ThemeTile design={packDesign(p, m === "dark")} scene={packScene(p, m === "dark")} colors={p[m]} mode={m} type={typeOf(p, m)} />}
+                      render={(m) => <ThemeTile design={packDesign(p, m === "dark")} scene={packScene(p, m === "dark")} colors={p[m]} mode={m} type={typeOf(p, m)} glow={p.tune?.glow} />}
                     />
                   </OptionCard>
                 </li>
@@ -330,8 +333,14 @@ export default function ThemeBuilder({
             if (
               await d.confirm({
                 title: "Use the site's theme?",
-                message:
-                  "Returns the colors, design, scene, fonts and icons to the site's, in both modes, and the look's density, text size, headings and number font with them." + (risk ? ` ${risk.says}` : ""),
+                message: [
+                  "Returns the colors, design, scene, fonts and icons to the site's, in both modes, and the look's density, text size, headings and number font with them.",
+                  // It waits under "Themes only".
+                  !packsOnly && d.ownDensitySaid(),
+                  risk?.says,
+                ]
+                  .filter(Boolean)
+                  .join(" "),
                 confirmLabel: "Use the site's theme",
                 danger: risk !== null,
               })
@@ -354,6 +363,26 @@ export default function ThemeBuilder({
 const folded = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 // More of your themes than are found at a glance: about three rows of tiles.
 const MANY = 12;
+
+// What came of the last thing done with your themes. Always there, so what's
+// put in it is read out. Brought into view as it's said, clear of a phone's
+// bars: it was under them, or below a long list; clear of My account's line,
+// which comes over the foot of the screen a moment later.
+function SaidLine({ status }: { status: ThemeDraft["status"] }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (status.n) line.current?.scrollIntoView?.({ block: "nearest" });
+  }, [status.n]);
+  return (
+    <p ref={line} role="status" className="scroll-mb-16 max-md:scroll-mb-2 text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
+      {status.text && (
+        <span key={status.n} className={status.wrong ? "text-status-down" : undefined}>
+          {status.text}
+        </span>
+      )}
+    </p>
+  );
+}
 
 // Your own themes (#639): tiles like the site's, a code pasted in or a file
 // imported to add more, and the whole list exported to carry elsewhere.
@@ -411,14 +440,7 @@ function YourThemes({
   const words = folded(q).split(/\s+/);
   const found = customThemes.filter((t) => words.every((w) => folded(t.name).includes(w)));
   const listed = customThemes.filter((t) => found.includes(t) || isOpen({ kind: "saved", id: t.id }));
-  // Brought into view as it's said, clear of a phone's bars: it was under
-  // them, or below a long list; clear of My account's line, which comes over
-  // the foot of the screen a moment later.
   const pasteButton = useRef<HTMLButtonElement>(null);
-  const line = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (status.n) line.current?.scrollIntoView?.({ block: "nearest" });
-  }, [status.n]);
   return (
     <div className="flex flex-col gap-2">
       <span id={labelId} className="text-[10px] font-semibold tracking-[0.15em] text-ink-50 section-label">
@@ -444,7 +466,12 @@ function YourThemes({
             />
           </label>
           <p role="status" className={q && found.length === 0 ? "text-xs text-ink-60" : "sr-only"}>
-            {q ? (found.length === 0 ? `None of your themes has “${query.trim()}” in its name.` : `${found.length} ${found.length === 1 ? "theme" : "themes"} found.`) : ""}
+            {/* The one being edited stays, found or not: it was one more than
+                was said (#1371). */}
+            {q
+              ? (found.length === 0 ? `None of your themes has “${query.trim()}” in its name.` : `${found.length} ${found.length === 1 ? "theme" : "themes"} found.`) +
+                (listed.length > found.length ? " The one you're editing is shown too." : "")
+              : ""}
           </p>
         </>
       )}
@@ -473,6 +500,7 @@ function YourThemes({
                       colors={t[editMode]}
                       mode={editMode}
                       type={savedType(t, editMode)}
+                      glow={(editMode === "dark" ? t.tune : t.tuneLight)?.glow}
                     />
                   </OptionCard>
                 </li>
@@ -530,14 +558,7 @@ function YourThemes({
           </button>
         </form>
       )}
-      {/* Always there, so what's put in it is read out. */}
-      <p ref={line} role="status" className="scroll-mb-16 max-md:scroll-mb-2 text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
-        {status.text && (
-          <span key={status.n} className={status.wrong ? "text-status-down" : undefined}>
-            {status.text}
-          </span>
-        )}
-      </p>
+      <SaidLine status={status} />
     </div>
   );
 }

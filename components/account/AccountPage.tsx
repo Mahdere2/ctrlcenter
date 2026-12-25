@@ -220,9 +220,18 @@ function Account({ account, ownHere: ownAtFirst = false, section: asked, apps, b
   // answers it: what it said of a damaged one was in a section out of sight
   // (#1353). The server isn't told of what follows a #.
   useEffect(() => {
+    if (mustSignIn) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the address after mount
-    if (!mustSignIn && window.location.hash.startsWith("#theme=")) choose("look", null);
-    // Once, as the page opens.
+    if (window.location.hash.startsWith("#theme=")) choose("look", null);
+    // Or pasted over the address while the page is open (#1371). By the
+    // event's own address: the builder may have read the link by now, and
+    // cleared it.
+    const pasted = (e: HashChangeEvent) => {
+      if (new URL(e.newURL).hash.startsWith("#theme=")) choose("look", null);
+    };
+    window.addEventListener("hashchange", pasted);
+    return () => window.removeEventListener("hashchange", pasted);
+    // As the page opens: what it calls reads nothing of a later drawing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

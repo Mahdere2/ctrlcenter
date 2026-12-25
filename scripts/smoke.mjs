@@ -4909,6 +4909,8 @@ async function accountsPhase(run) {
 async function phonePhase(run) {
   const MEMBER = { id: "smoke-phone", name: "Smoke Phone", password: "smoke-phone-password" };
   const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  let groupedId = null;
+  let groups = null;
   await signIn(admin);
   const api = (method, pathname, data) => admin.request[method](`${base}${pathname}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
   const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
@@ -5052,15 +5054,24 @@ async function phonePhase(run) {
         await ctx.close();
       }
     }
-    // The admin's fields, and the filters over its apps.
+    // The admin's fields, and the filters over its apps, which show once an
+    // app has a group: the example home's have none.
+    groups = await (await api("get", "/api/groups")).json();
+    const grouped = await api("post", "/api/apps", { name: "Smoke Grouped", url: "https://grouped.example.com", monitor: false, private: false, groupName: "Smoke filters" });
+    if (!grouped.ok()) throw new Error(`adding an app with a group failed: HTTP ${grouped.status()}`);
+    groupedId = (await grouped.json()).id;
     const ctx = await browser.newContext({ ...PHONE, colorScheme: "light", storageState: await admin.storageState() });
     for (const address of ["/admin/apps", "/admin/look"]) {
       const page = await ctx.newPage();
       await page.goto(`${base}${address}`);
       await page.locator("main").locator("input, select").first().waitFor({ timeout: 10_000 });
       await fields(page, address);
-      const chips = await small(page, '[role="group"][aria-label="Show one group"] button');
-      if (chips.length) failures.push(`${address} at 390px: filters under 44px: ${chips.join(", ")}`);
+      if (address === "/admin/apps") {
+        const filters = '[role="group"][aria-label="Show one group"] button';
+        await page.locator(filters, { hasText: "Smoke filters" }).waitFor({ timeout: 10_000 });
+        const chips = await small(page, filters);
+        if (chips.length) failures.push(`${address} at 390px: filters under 44px: ${chips.join(", ")}`);
+      }
       await page.close();
     }
     await ctx.close();
@@ -5068,6 +5079,8 @@ async function phonePhase(run) {
   } catch (e) {
     failures.push(`phone: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
+    if (groupedId) await api("delete", `/api/apps/${groupedId}`).catch(() => {});
+    if (groups) await api("put", "/api/groups", groups).catch(() => {});
     for (const id of [MEMBER.id, "smoke-phone-invited"]) await api("delete", `/api/accounts/${id}`).catch(() => {});
     await admin.close();
   }

@@ -655,7 +655,9 @@ export function Boards() {
             <Kbd>↓</Kbd> to where the card above or below it is. By
             keyboard, the first <Kbd>Tab</Kbd> in the editor offers{" "}
             <strong>Skip to the editor&apos;s tools</strong>, which goes
-            straight to <strong>Add widget</strong> and the bar.
+            straight to <strong>Add widget</strong> and the bar. On a wide
+            screen, the first <Kbd>Tab</Kbd> on a selected card skips its
+            controls.
           </li>
           <li>
             <strong>Add a widget.</strong> <strong>Add widget</strong> in the
@@ -859,7 +861,8 @@ export function Boards() {
           </li>
           <li>
             <strong>Starts closed.</strong> Turn this on and only the title
-            shows until someone opens it. On a kiosk every section stays
+            shows, with how many apps and cards it has, until someone opens
+            it. On a kiosk every section stays
             open, and an ambient view, which draws panels of its own, has
             none.
           </li>
@@ -871,7 +874,8 @@ export function Boards() {
           </li>
           <li>
             <strong>On a phone.</strong> A section stays together, wherever a
-            phone&apos;s own layout has it.
+            phone&apos;s own layout has it. Its title, Starts closed and
+            Ungroup are set under <strong>Wide screen</strong>.
           </li>
           <li>
             <strong>Who sees it.</strong> Anyone who can see at least one of
@@ -891,7 +895,8 @@ export function Boards() {
           </li>
           <li>
             Select a card and press <strong>Hide on phones</strong>, or drag
-            it to <strong>Not on phones</strong>, to leave it out there.
+            it to <strong>Not on phones and upright tablets</strong>, to
+            leave it out there.
           </li>
           <li>
             Press <strong>Done</strong>.
@@ -1070,9 +1075,9 @@ export function Themes() {
           letters in its fonts. A tag says where the site wears one: as its
           default, in light mode, by day or by night. Click a tile
           and its editor opens under that row, with a preview that follows
-          every change: <strong>Look</strong> (name, design, scene and
-          colors, for the Dark or the Light look picked in its header, with
-          an accent of one color or two, and
+          every change: <strong>Look</strong> (name, design, a scene picked
+          from pictures, and colors, for the Dark or the Light look picked in
+          its header, with an accent of one color or two, and
           a <em>Palette</em> that colors both looks at once; the colors the theme
           had stay the first of them in this browser, to go back to),{" "}
           <strong>Fonts</strong>, <strong>Fine-tune</strong> (the

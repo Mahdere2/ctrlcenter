@@ -156,8 +156,12 @@ describe("Themes: the gallery (#587)", () => {
     await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
     const editor = editorOf("Edit Mariana");
     within(editor).getByText("Colors of the dark look");
-    await user.click(within(editor).getByRole("button", { name: "light" }));
+    // From beside the colors too: on a phone the switch in the header has
+    // scrolled away by then (#1371).
+    await user.click(within(editor).getByRole("button", { name: "Switch to the light look" }));
     within(editor).getByText("Colors of the light look");
+    expect(within(editor).getByRole("button", { name: "light" }).getAttribute("aria-pressed")).toBe("true");
+    within(editor).getByRole("button", { name: "Switch to the dark look" });
     await user.selectOptions(within(editor).getByLabelText("Design"), "flat");
     await waitFor(() => expect(lists()).toHaveLength(1), { timeout: 2000 });
     // Light diverges; dark keeps its design.
@@ -263,8 +267,10 @@ describe("Themes: the gallery (#587)", () => {
     expect(field().textContent).toContain("Ink");
     expect(tile("Ink").getAttribute("aria-pressed")).toBe("true");
     editor.getByText(/Black and white read best over a Paper & texture scene, or none\./);
-    // Those are a group of the Scene list.
-    expect([...editor.getByLabelText<HTMLSelectElement>("Scene").querySelectorAll("optgroup")].map((g) => g.label)).toContain("Paper & texture");
+    // Those are a kind of scene in the Scene field.
+    await user.click(editor.getByRole("button", { name: /^Scene / }));
+    editor.getByRole("group", { name: "Paper & texture" });
+    await user.click(editor.getByRole("button", { name: /^Scene / }));
     await user.click(tile("Navy"));
     expect(editor.queryByText(/Black and white read best/)).toBeNull();
     // The ones it came with are still there to go back to, however many are
@@ -328,7 +334,27 @@ describe("Themes: the gallery (#587)", () => {
     // Two again: the palette's own.
     await user.click(style("Gradient"));
     await waitFor(() => expect(saved()).toMatchObject({ dark: navy.dark, light: navy.light }), { timeout: 2000 });
+    // The second is kept while the one color is changed (#1371): it came back
+    // as the same color twice.
+    await user.click(style("Solid"));
+    fireEvent.change(editor.getByLabelText("Accent"), { target: { value: "#ff0055" } });
+    fireEvent.change(editor.getByLabelText("Accent"), { target: { value: "#ff0077" } });
+    await user.click(style("Gradient"));
+    expect(editor.getByLabelText<HTMLInputElement>("Accent end").value).toBe(navy.dark.accentTo);
+    expect(editor.queryByText(/Both ends are the same color/)).toBeNull();
   }, 15_000);
+
+  it("says why a gradient looks solid, where it has no second color to go back to", async () => {
+    const user = userEvent.setup();
+    mount([{ ...mariana.pack, builtin: undefined, key: "t-den", name: "Den", dark: { ...mariana.pack.dark, accentFrom: "#ff0055", accentTo: "#ff0055" } }]);
+    await user.click(screen.getByRole("button", { name: "Edit Den" }));
+    const editor = within(editorOf("Edit Den"));
+    expect(editor.queryByText(/Both ends are the same color/)).toBeNull();
+    await user.click(within(editor.getByRole("group", { name: "Accent style" })).getByRole("button", { name: "Gradient" }));
+    editor.getByText("Both ends are the same color, so it looks solid. Change one of them.");
+    fireEvent.change(editor.getByLabelText("Accent end"), { target: { value: "#00ff55" } });
+    expect(editor.queryByText(/Both ends are the same color/)).toBeNull();
+  });
 
   // #1347: a color changed over a palette was the only one of its own a
   // theme had to go back to, and a copy had none at all.
@@ -575,12 +601,12 @@ describe("Themes: a tile's row", () => {
     expect(tagsOf("Outrun")).toEqual(["Night, on now"]);
     screen.getByText(/Day and night: Mariana from 7:00 AM, Outrun from 7:00 PM/);
     first.unmount();
-    // Both the default's: nothing more to say on its tile.
+    // One theme for both is on now whichever it is, the default too (#1371).
     const second = mount([], mariana.key, {}, { themeSchedule: { enabled: true, mode: "fixed" } });
-    expect(tagsOf("Mariana")).toEqual(["Site default"]);
+    expect(tagsOf("Mariana")).toEqual(["Site default", "Day and night, on now"]);
     second.unmount();
     mount([], mariana.key, {}, { themeSchedule: { enabled: true, mode: "fixed", day: outrun.key, night: outrun.key } });
-    expect(tagsOf("Outrun")).toEqual(["Day and night"]);
+    expect(tagsOf("Outrun")).toEqual(["Day and night, on now"]);
   });
 
   it("keeps the name whole where the cards are narrow, with the menu beside or under it and the tags below", () => {
@@ -688,6 +714,26 @@ describe("Themes: deleting the site's default theme (#1289)", () => {
     await screen.findByText("Deleted “Harbour”");
     expect(settingsSaves()).toHaveLength(0);
   });
+
+  // #1371: only the default's and light mode's own said what became of the site.
+  it("says a theme is the one worn by day or night, and whether that's now", async () => {
+    const user = userEvent.setup();
+    const ask = async (day: string, night: string, enabled = true, preset?: string) => {
+      const page = mount([harbour], preset, {}, { themeSchedule: { enabled, mode: "fixed", day, night } });
+      await user.click(screen.getByRole("button", { name: "More for Harbour" }));
+      await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+      const said = screen.getByRole("alertdialog").textContent!;
+      page.unmount();
+      return said;
+    };
+    phase = "night";
+    expect(await ask("", "t-harbour")).toContain("It's the site's theme by night, on now. The site goes back to its default look then. Visitors who applied it keep their copy.");
+    expect(await ask("t-harbour", "")).toContain("It's the site's theme by day. The site goes back");
+    expect(await ask("t-harbour", "t-harbour")).toContain("It's the site's theme by day and by night, on now.");
+    expect(await ask("", "t-harbour", false)).not.toContain("by night");
+    // The default's look stays, so nothing changes by night either.
+    expect(await ask("", "t-harbour", true, "t-harbour")).not.toContain("goes back");
+  });
 });
 
 describe("Themes: adding and the rest (#587)", () => {
@@ -788,6 +834,43 @@ describe("Themes: adding and the rest (#587)", () => {
     expect(lists().at(-1)!.filter((e) => e.name)).toHaveLength(1);
   });
 
+  // #1371: the server had stored the first, and only its answer was lost.
+  it("makes one theme of a copy, or a new one, tried again after its answer was lost", async () => {
+    const user = userEvent.setup();
+    mount();
+    const duplicate = async () => {
+      await user.click(screen.getByRole("button", { name: "More for Mariana" }));
+      await user.click(screen.getByRole("menuitem", { name: "Duplicate" }));
+    };
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    const lostAnswer = async (...sent: Parameters<typeof fetch>) => {
+      await answer(...sent);
+      throw new TypeError("Failed to fetch");
+    };
+    const named = (name: string) => lists().at(-1)!.filter((e) => e.name?.startsWith(name)).map((e) => e.name);
+    vi.mocked(fetch).mockImplementationOnce(lostAnswer);
+    await duplicate();
+    await screen.findByText("Couldn't add “Mariana copy”. Failed to save themes");
+    expect(named("Mariana copy")).toEqual(["Mariana copy"]);
+    await duplicate();
+    await screen.findByText("Added “Mariana copy”");
+    expect(named("Mariana copy")).toEqual(["Mariana copy"]);
+    // One wanted beside it is its own.
+    await duplicate();
+    await screen.findByText("Added “Mariana copy 2”");
+    expect(named("Mariana copy")).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: "New theme" }));
+    const add = () => user.click(within(editorOf("New theme")).getByRole("button", { name: "Add theme" }));
+    vi.mocked(fetch).mockImplementationOnce(lostAnswer);
+    await add();
+    await waitFor(() => expect(named("New theme")).toEqual(["New theme"]));
+    await waitFor(() => expect(tiles()).not.toContain("New theme"));
+    await add();
+    await screen.findByText("Theme added");
+    expect(named("New theme")).toEqual(["New theme"]);
+  });
+
   // #1346: the whole gallery went with every edit, as this page had it.
   it("sends only the themes an edit changed, and what a failed save held with the next", async () => {
     const harbour = { ...mariana.pack, builtin: undefined, key: "t-harbour", name: "Harbour" };
@@ -824,6 +907,20 @@ describe("Themes: adding and the rest (#587)", () => {
     // The button's gone, and the keyboard is still in the editor.
     await waitFor(() => expect(document.activeElement).toBe(editor));
     expect(lists().at(-1)!.find((e) => e.key === mariana.key)).toEqual({ key: mariana.key, builtin: mariana.builtin });
+  });
+
+  // #1371: it stayed out of sight, with nothing said.
+  it("says a hidden one stays hidden once it's reset", async () => {
+    const user = userEvent.setup();
+    for (const hidden of [true, false]) {
+      const page = mount([{ key: mariana.key, builtin: mariana.builtin, ...mariana.pack, name: "Mariana Deep", ...(hidden ? { hidden } : {}) }]);
+      await user.click(screen.getByRole("button", { name: "More for Mariana Deep" }));
+      await user.click(screen.getByRole("menuitem", { name: "Reset to original" }));
+      const said = screen.getByRole("alertdialog").textContent!;
+      if (hidden) expect(said).toContain("It stays hidden from visitors.");
+      else expect(said).not.toContain("hidden");
+      page.unmount();
+    }
   });
 
   // The next save's answer, held till it's given.
