@@ -56,6 +56,10 @@ export default function FontTab({ d, canUpload = false }: { d: ThemeDraft; canUp
   const setType = (patch: Typography) => setTypography(withTypography(type, patch) ?? (defaultTypographyFor(editMode) ? "none" : null), editMode);
   const numbers = type.numberFont ?? null;
   const failed = { text: useFontFailed(text), headings: useFontFailed(heading ?? text), numbers: useFontFailed(numbers ?? text) };
+  // Said by the part, and by the font pressed too, which can be screens below
+  // it, and heard (#1353).
+  const picked = part === "text" ? text : part === "headings" ? heading : numbers;
+  const failedNote = picked !== null && failed[part] ? fontFailedNote(picked, nameOf(picked)) : "";
   const display = isDisplayFont(text);
   // What the text of each look was in before a display face: a theme's own
   // font, or one picked here.
@@ -78,7 +82,8 @@ export default function FontTab({ d, canUpload = false }: { d: ThemeDraft; canUp
     headingsButton.current?.focus();
   };
   const said = asTextNote(text, numbers);
-  const note = said && (
+  const failedLine = failedNote && <p className="pt-1 text-xs text-ink-60">{failedNote}</p>;
+  const textNote = said && (
     <div className="space-y-2 pt-1">
       <p className="text-xs text-ink-60">
         {said}
@@ -166,6 +171,9 @@ export default function FontTab({ d, canUpload = false }: { d: ThemeDraft; canUp
         </section>
       )}
 
+      <p role="status" className="sr-only">
+        {failedNote}
+      </p>
       <section aria-labelledby="tb-font-pick" className="space-y-3">
         <SectionHeading id="tb-font-pick" eyebrow={PICK[part].eyebrow}>
           {part === "numbers"
@@ -183,7 +191,18 @@ export default function FontTab({ d, canUpload = false }: { d: ThemeDraft; canUp
           )}
         </SectionHeading>
         {part === "text" ? (
-          <FontPicker key="text" label={PICK.text.label} value={text} onPick={pickText} note={note} />
+          <FontPicker
+            key="text"
+            label={PICK.text.label}
+            value={text}
+            onPick={pickText}
+            note={
+              <>
+                {failedLine}
+                {textNote}
+              </>
+            }
+          />
         ) : part === "headings" ? (
           <FontPicker
             key="headings"
@@ -191,6 +210,7 @@ export default function FontTab({ d, canUpload = false }: { d: ThemeDraft; canUp
             value={heading}
             onPick={(f) => setHeadingFont(f, editMode)}
             lead={{ name: "Same as the text", hint: `Headings in ${nameOf(text)} too`, onPick: () => setHeadingFont("body", editMode) }}
+            note={failedLine}
           />
         ) : (
           <FontPicker
@@ -199,7 +219,12 @@ export default function FontTab({ d, canUpload = false }: { d: ThemeDraft; canUp
             value={numbers}
             onPick={(numberFont) => setType({ numberFont })}
             lead={{ name: "Same as the text", hint: `Numbers in ${nameOf(text)} too`, onPick: () => setType({ numberFont: undefined }) }}
-            note={numbers && asNumbersNote(numbers) ? <p className="pt-1 text-xs text-ink-60">{asNumbersNote(numbers)}</p> : undefined}
+            note={
+              <>
+                {failedLine}
+                {numbers && asNumbersNote(numbers) && <p className="pt-1 text-xs text-ink-60">{asNumbersNote(numbers)}</p>}
+              </>
+            }
           />
         )}
       </section>

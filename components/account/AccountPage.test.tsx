@@ -172,6 +172,27 @@ const panel = (title: string) => {
   return el;
 };
 
+// A link with a theme in it (#329) opened Profile, or on a phone the list,
+// with what came of it said in Look, unseen (#1353).
+describe("a link that carries a theme", () => {
+  it.each([[false], [true]])("opens Look, which answers it (a visitor: %s)", (visitor) => {
+    window.history.replaceState(null, "", "/account#theme=ctc1.cut");
+    mount({ visitor });
+    expect(panel("Look").hidden).toBe(false);
+    // Full screen on a phone, as any link to a section is.
+    expect(tab(/^Look/).parentElement!.className).toContain("max-md:hidden");
+    expect(window.location.search).toBe("?section=look");
+    // The code's still there for the theme builder to read.
+    expect(window.location.hash).toBe("#theme=ctc1.cut");
+  });
+
+  it("leaves an account held for two-factor where it must sign in", () => {
+    window.history.replaceState(null, "", "/account#theme=ctc1.cut");
+    mount({ mustChangePassword: true });
+    expect(panel("Sign-in").hidden).toBe(false);
+  });
+});
+
 describe("My account: one page for your own settings (#638)", () => {
   it("lists an account's sections down the side, each saying where it stands, and opens one at a time", async () => {
     const user = userEvent.setup();

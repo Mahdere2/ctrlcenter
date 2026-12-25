@@ -302,10 +302,19 @@ describe("the Font tab", () => {
     await waitFor(() => expect(part(/^Text/).textContent).toBe("TextLoraLora couldn't be downloaded, so your device's own font shows. Load the page again to try once more."));
     // Said once, not of the headings in the text's font too.
     expect(part(/^Headings/).textContent).toBe("HeadingsLoraSame as the text");
+    // And where it was pressed, which can be screens below (#1353), and heard.
+    const words = part(/^Text/).textContent!.replace("TextLora", "");
+    expect(within(screen.getByRole("group", { name: "Serif" })).getByText(words)).toBeTruthy();
+    expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain(words);
     // Only the font itself: what stands in for it may not be there either.
     expect(load.mock.calls.every(([font]) => /^1rem "(Jakarta|Lora)"$/.test(font))).toBe(true);
     await user.click(screen.getByRole("button", { name: "Plus Jakarta Sans" }));
     expect(part(/^Text/).textContent).toBe("TextPlus Jakarta Sans");
+    // For the headings, beside theirs.
+    await user.click(part(/^Headings/));
+    await user.click(screen.getByRole("button", { name: "Lora" }));
+    await within(screen.getByRole("group", { name: "Serif" })).findByText(words);
+    expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain(words);
     Reflect.deleteProperty(document, "fonts");
   });
 
