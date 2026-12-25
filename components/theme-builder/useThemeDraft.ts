@@ -552,7 +552,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     }
     const risk = wouldLose(BOTH);
     const message =
-      "It will be saved to your themes and applied in this browser, replacing your current look." +
+      "It will be saved to your themes and put on, in dark and light, replacing your current look." +
       (risk ? ` ${risk.says}` : "") +
       lacks(theme, hash) +
       hostsNote(theme);
@@ -819,8 +819,9 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     },
     customThemes,
     activeAccent,
-    applyNamedTheme: (id: string) => {
-      applyNamedTheme(id);
+    // On both looks, or one of them.
+    applyNamedTheme: (id: string, mode?: Mode) => {
+      applyNamedTheme(id, mode);
       unsay();
     },
     deleteNamedTheme,

@@ -45,7 +45,9 @@ export function ThemeTile({
     "--accent-to": colors.accentTo,
     "--scene-from": from,
     "--scene-to": to,
-    background: scenePreview(scene, from, to),
+    // Those designs keep their scene quiet on a page, so here too: at a
+    // swatch's strength, Topography's rings ran through Atelier's letters.
+    background: BARE.has(design) ? `linear-gradient(${QUIET}, ${QUIET}), ${scenePreview(scene, from, to)}` : scenePreview(scene, from, to),
   } as CSSProperties;
   return (
     <span
@@ -69,10 +71,10 @@ export function ThemeTile({
 
 const accentOf = (colors: ColorSet) => ({ backgroundImage: `linear-gradient(to right, ${colors.accentFrom}, ${colors.accentTo})` });
 
-// The designs with next to no fill, whose letters stand on the scene itself:
-// Topography's rings ran through Atelier's (#1268). They have the halo text on
-// the page has.
+// The designs with next to no fill, whose letters stand on the scene itself
+// (#1268). They have the halo text on the page has.
 const BARE = new Set<DesignId>(["outline", "sketch", "corners"]);
+const QUIET = "color-mix(in srgb, var(--background) 55%, transparent)";
 
 // Its props are one by one, and compared: a gallery draws every tile again at
 // each change, each with a type of its own making.

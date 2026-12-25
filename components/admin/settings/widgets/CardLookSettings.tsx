@@ -21,8 +21,8 @@ const nameOf = (word: string) => word[0].toUpperCase() + word.slice(1);
 
 // What an accent colors on this card, which in most themes is nothing at
 // rest but this.
-function accentHint(w: WidgetInstance): string {
-  const rest = "whatever your theme draws in its accent: a meter, a card’s edge, a glow";
+function accentHint(w: WidgetInstance, headingShows: boolean): string {
+  const rest = "whatever your theme draws in its accent: a meter, a glow, a card’s edge or all of it";
   switch (w.type) {
     case "greeting":
       return "Colors the “!” of the greeting. A board that shows its name there has none.";
@@ -35,9 +35,9 @@ function accentHint(w: WidgetInstance): string {
     case "integration":
       return `Colors its name, and ${rest}.`;
     default:
-      return lookParts(w.type, w).title
+      return headingShows
         ? `Colors its heading, and ${rest}.`
-        : "This card has no heading to color, so it shows only where your theme draws a card’s edge or glow in its accent.";
+        : "This card shows no heading to color, so it’s seen only where your theme draws a card’s edge or glow in its accent.";
   }
 }
 
@@ -57,7 +57,7 @@ export default function CardLookSettings({
   return (
     <>
       <Hint>
-        How {several ? "its cards look" : "it looks"}, on every board it&apos;s on. “As themed” follows the theme, whichever one that is.
+        How {several ? "its cards look" : "it looks"}, on every board it&apos;s on but not in a kiosk&apos;s Ambient view. “As themed” follows the theme, whichever one that is.
       </Hint>
       {has.fill && (
         <Part
@@ -90,7 +90,7 @@ export default function CardLookSettings({
           />
         </Part>
       )}
-      <Part label="Accent" hint={accentHint(w)}>
+      <Part label="Accent" hint={accentHint(w, has.title && !heading?.hidden)}>
         <ChipGroup
           label="Accent"
           options={[
@@ -175,14 +175,14 @@ function Part({ label, hint, children }: { label: string; hint?: ReactNode; chil
 }
 
 // In a few words, for the tab it's behind: "No fill, no border, sky".
-export function lookSummary(w: WidgetInstance): string {
+export function lookSummary(w: WidgetInstance, headingHidden = false): string {
   const has = lookParts(w.type, w);
   const { fill, border, accent, title } = w.look ?? {};
   const parts = [
     has.fill && fill && (fill === "none" ? "no fill" : `${fill} fill`),
     has.border && border && "no border",
     accent,
-    has.title && title && `${title} heading`,
+    has.title && (headingHidden ? "no heading" : title && `${title} heading`),
   ].filter((p): p is string => Boolean(p));
   return parts.length > 0 ? nameOf(parts.join(", ")) : "As themed";
 }

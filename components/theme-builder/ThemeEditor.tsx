@@ -178,7 +178,7 @@ export default function ThemeEditor({
   // How the look on screen stands with the theme.
   const elsewhere = theme && isIn(mode) && !isIn(otherOf(mode)) ? `. ${capital(otherOf(mode))} has ${nameOf(otherOf(mode))} on.` : "";
   const standing = away
-    ? `Not on in ${mode}: that's ${nameOf(mode)}.`
+    ? `${capital(mode)} has ${nameOf(mode)} on, so a change here is to that.`
     : own
       ? d.chosenFor(mode)
         ? changed
@@ -275,6 +275,26 @@ export default function ThemeEditor({
     leaveStrip(e, lost.length > 0);
     if (theme && undone.length === 2) latest.current.applyNamedTheme(theme.id);
     else latest.current.putBack(at, theme ? { kind: "saved", theme } : from);
+  }
+
+  // The theme, on the look that has another one on: its own half of it could
+  // be seen and changed nowhere else.
+  async function putOnHere() {
+    const risk = d.wouldLose([mode]);
+    const ok =
+      !risk ||
+      (await d.confirm({
+        title: `Use ${name} in ${mode}?`,
+        message: risk.says,
+        confirmLabel: "Use it",
+        danger: true,
+      }));
+    if (!ok) return;
+    if (theme) latest.current.applyNamedTheme(theme.id, mode);
+    else if (pack) latest.current.applyPack(pack, mode);
+    // The button goes once it's on.
+    if (risk) focusWhereLost(() => heading.current);
+    else heading.current?.focus({ preventScroll: true });
   }
 
   async function saveAsMine() {
@@ -374,6 +394,11 @@ export default function ThemeEditor({
           <p className="text-xs [overflow-wrap:anywhere] text-ink-60" role="status">
             {typingNote ?? said?.text ?? standing}
           </p>
+          {away && !own && !renaming && (
+            <button type="button" onClick={() => void putOnHere()} className={`${buttonClasses("ghost", "sm")} mt-1.5`}>
+              Use {name} in {mode}
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <ModeSwitch d={d} label="Editing" hint="which look, dark or light" />

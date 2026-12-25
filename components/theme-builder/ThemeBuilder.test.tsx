@@ -1450,7 +1450,7 @@ describe("ThemeBuilder: the theme a look was made from", () => {
     background("#fafafa");
     await user.click(look("dark"));
     // Not this one's: it said "Changed", and Undo put Mariana on dark.
-    screen.getByText("Not on in dark: that's Lagoon.");
+    screen.getByText("Dark has Lagoon on, so a change here is to that.");
     expect(screen.queryByRole("button", { name: "Undo the changes" })).toBeNull();
     await user.click(button("Close the editor"));
     await user.click(look("dark"));

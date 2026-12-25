@@ -352,7 +352,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
           {
             id: "look",
             label: "Look",
-            summary: lookSummary(w),
+            summary: lookSummary(w, !row.hidden && Boolean(row.hideLabel)),
             content: (
               <>
                 <CardLookPreview w={w} headingHidden={!row.hidden && Boolean(row.hideLabel)} />

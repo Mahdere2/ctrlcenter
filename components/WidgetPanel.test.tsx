@@ -51,6 +51,33 @@ describe("WidgetPanel Remove", () => {
   });
 });
 
+// On a phone the panel is a sheet over the board, and hid the card whose look
+// was being chosen (#1324).
+describe("WidgetPanel over a small screen", () => {
+  const scrolled = vi.fn();
+  const open = (large: boolean) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: large && query.includes("min-width"), addEventListener() {}, removeEventListener() {} }));
+    Element.prototype.scrollIntoView = function (this: Element, opts) {
+      scrolled(this.getAttribute("data-widget-id"), (opts as ScrollIntoViewOptions).block);
+    };
+    const card = document.createElement("div");
+    card.dataset.widgetId = "notes-2";
+    document.body.append(card);
+    setup();
+    card.remove();
+  };
+  beforeEach(() => scrolled.mockClear());
+
+  it("brings its card up above the sheet", () => {
+    open(false);
+    expect(scrolled.mock.calls).toEqual([["notes-2", "start"]]);
+  });
+  it("leaves the page where it is beside a panel", () => {
+    open(true);
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+});
+
 // The manual option beside the panel's autosave (#589), as on the admin's
 // pages.
 describe("WidgetPanel Save now", () => {

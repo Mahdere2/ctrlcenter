@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { scenePreview } from "@/components/theme-builder/scenePreview";
 import { describe, expect, it, vi } from "vitest";
-import type { WidgetInstance } from "@/lib/schema";
+import { newInstance, type WidgetInstance } from "@/lib/schema";
 import CardLookPreview from "./CardLookPreview";
 
 const look = vi.hoisted(() => ({ resolvedMode: "dark", surfaceIsLight: false, sceneFor: (mode: string) => (mode === "dark" ? "grid" : "wash") }));
@@ -28,5 +28,15 @@ describe("CardLookPreview (#1324)", () => {
     expect(vi.mocked(scenePreview).mock.lastCall?.[0]).toBe("grid");
     // How strong it's drawn goes by the page's color.
     expect(vi.mocked(scenePreview).mock.lastCall?.[1]).toContain("28%");
+  });
+
+  it("is headed and worded as the card is", () => {
+    const { rerender } = render(<CardLookPreview w={newInstance("calendar", "c")} />);
+    screen.getByText("Upcoming");
+    rerender(<CardLookPreview w={{ ...newInstance("feed", "f"), title: "Local news" } as WidgetInstance} />);
+    screen.getByText("Local news");
+    expect(screen.queryByText("Dinner with friends")).toBeNull();
+    rerender(<CardLookPreview w={{ ...clock, seconds: false } as WidgetInstance} />);
+    screen.getByText("7:45 PM");
   });
 });

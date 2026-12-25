@@ -45,6 +45,19 @@ describe("a theme's tile", () => {
     expect(letters({ font: "inter" }, { fresh: true }).fonts).toEqual(["inter", "inter"]);
   });
 
+  // Topography's rings ran through Atelier's letters: a design with next to
+  // no fill has its scene quiet, as on a page.
+  it("keeps the scene quiet under a design that has no fill", () => {
+    const behind = (design: "sketch" | "glass") => {
+      const { container, unmount } = render(<ThemeTile design={design} scene="grid" colors={THEME_PACKS[0].dark} mode="dark" />);
+      const style = container.firstElementChild!.getAttribute("style")!;
+      unmount();
+      return style;
+    };
+    expect(behind("sketch")).toContain("var(--background) 55%");
+    expect(behind("glass")).not.toContain("var(--background) 55%");
+  });
+
   it("sets them as the theme sets its type", () => {
     expect(letters({ typography: { textSize: "large", headingWeight: "bold", numberFont: "jetbrains" } })).toMatchObject({ size: "1.15", weight: "700", numbers: "jetbrains" });
     // As standard, said, so the page's own doesn't reach in.

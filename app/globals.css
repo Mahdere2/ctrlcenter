@@ -1547,10 +1547,13 @@
    ones that need nothing behind them anywhere else (.on-page-plain: a board's
    name, the greeting), as a halo there would only smudge the scene.
 
+   Not in a picture of a theme (.design-preview), which is of its own scene:
+   Atelier's tile was another one with Daybreak on the page.
+
    Of the row or the card as a whole, not a text-shadow like .on-page's: each
    line's own, dense enough to hold 4.5:1, dimmed the line above it, a cut-off
    name's stopped at its box, and the greeting's would cover its colored mark. */
-:root:is([data-wallpaper], .scene-horizon, .scene-nebula) :is(.on-page, .on-page-plain, [data-phone-fold]),
+:root:is([data-wallpaper], .scene-horizon, .scene-nebula) :is(.on-page, .on-page-plain, [data-phone-fold]):not(.design-preview *),
 :root .card-look.look-fill-none .glass-card,
 :root .card-look:is(.look-fill-none, .look-accent) :is(.on-page, [data-phone-fold]) {
   text-shadow: none;
@@ -1561,7 +1564,7 @@
 /* A browser's own high-contrast colors come with a page behind the words, and
    this in the site's color would smudge it. */
 @media (forced-colors: active) {
-  :root:is([data-wallpaper], .scene-horizon, .scene-nebula) :is(.on-page, .on-page-plain, [data-phone-fold]),
+  :root:is([data-wallpaper], .scene-horizon, .scene-nebula) :is(.on-page, .on-page-plain, [data-phone-fold]):not(.design-preview *),
   :root .card-look.look-fill-none .glass-card,
   :root .card-look:is(.look-fill-none, .look-accent) :is(.on-page, [data-phone-fold]) {
     filter: none;

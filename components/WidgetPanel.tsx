@@ -24,6 +24,8 @@ import { INSTANCE_GROUPS } from "./admin/settings/widgets";
 import CardLookSettings, { type HeadingOnBoard } from "./admin/settings/widgets/CardLookSettings";
 import { applyInstancePatch, type InstancePatch } from "./admin/settings/instancePatch";
 import { Hint } from "./admin/ui";
+import { showAbove } from "./inSight";
+import { isLargeNow } from "./useIsLarge";
 
 // A card of the Media page's (#1202) has the page's settings.
 const MEDIA_PAGES = { text: "A wide card is a row of posters and a narrow one a list. Who sees it and what feeds it are the Media page's settings", href: "/admin/general#settings-card-media-page", link: "Open the Media page's settings" };
@@ -82,8 +84,12 @@ export default function WidgetPanel({
   }, [id]);
 
   // Focus lands on the panel when it opens (and on each widget switched to).
+  // On a small screen it's a sheet over the board, and the card goes above it.
   useEffect(() => {
-    headingRef.current?.focus();
+    headingRef.current?.focus({ preventScroll: true });
+    if (isLargeNow()) return;
+    const card = document.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(id)}"]`);
+    if (card) showAbove(card);
   }, [id]);
 
   // On large screens the panel takes the right edge; the editor bar centers
@@ -115,12 +121,14 @@ export default function WidgetPanel({
 
   return (
     <>
+      {/* Room under the page for the last card on it to come up above the sheet. */}
+      <div aria-hidden className="h-[72vh] lg:hidden" />
       <div
         data-editor-keep
         data-widget-panel
         role="dialog"
         aria-labelledby="widget-panel-title"
-        className="fixed inset-x-0 bottom-0 z-[48] flex max-h-[80vh] flex-col rounded-t-2xl border-t border-fg/10 bg-[var(--background)] shadow-2xl lg:inset-x-auto lg:top-0 lg:right-0 lg:max-h-none lg:w-[26rem] lg:rounded-none lg:border-t-0 lg:border-l"
+        className="fixed inset-x-0 bottom-0 z-[48] flex max-h-[72vh] flex-col rounded-t-2xl border-t border-fg/10 bg-[var(--background)] shadow-2xl lg:inset-x-auto lg:top-0 lg:right-0 lg:max-h-none lg:w-[26rem] lg:rounded-none lg:border-t-0 lg:border-l"
       >
         <div className="flex items-center gap-3 border-b border-fg/10 px-4 py-3">
           <h2

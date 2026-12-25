@@ -281,8 +281,31 @@ describe("one of yours, with another theme on for the other look", () => {
     screen.getByText("As you saved it. Light has Bloom on.");
     expect(undo()).toBeNull();
     await user.click(look("light"));
-    screen.getByText("Not on in light: that's Bloom.");
+    screen.getByText("Light has Bloom on, so a change here is to that.");
     expect(undo()).toBeNull();
+  });
+
+  // Its half of the other look could be reached nowhere (#1324's try-out).
+  it("goes on there with a press, and asks first where that look would be lost", async () => {
+    const user = userEvent.setup();
+    await lagoonAndBloom(user);
+    await user.click(look("light"));
+    await user.click(button("Use Lagoon in light"));
+    expect(asked()).toBeNull();
+    screen.getByText("As you saved it");
+    expect(stored("activeTheme").light).toEqual(LAGOON.light);
+    expect(screen.queryByRole("button", { name: "Use Lagoon in light" })).toBeNull();
+    // Bloom with a change of its own, which is kept nowhere.
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    background("#fafafa");
+    await user.click(button("Close the editor"));
+    await user.click(look("dark"));
+    await user.click(button("Edit Lagoon"));
+    await user.click(look("light"));
+    await user.click(button("Use Lagoon in light"));
+    expect(asked()!.textContent).toMatch(/Bloom with changes that aren't saved as a theme/);
+    await user.click(within(asked()!).getByRole("button", { name: "Cancel" }));
+    expect(stored("activeTheme").light.background).toBe("#fafafa");
   });
 
   it("goes back with Undo in its own look alone, with nothing asked", async () => {
