@@ -583,20 +583,22 @@ describe("Themes: a tile's row", () => {
     expect(tagsOf("Outrun")).toEqual(["Day and night"]);
   });
 
-  it("gives the name a line to itself where the cards are narrow, the tags and the menu under it", () => {
+  it("keeps the name whole where the cards are narrow, with the menu beside or under it and the tags below", () => {
     mount();
     const name = screen.getByRole("button", { name: "Edit Mariana" });
-    expect(name.className).toMatch(/@max-\[27rem\]:order-first/);
-    expect(name.className).toMatch(/@max-\[27rem\]:basis-full/);
+    // As wide as it asks for, so the menu goes under it rather than break a word.
+    expect(name.className).toMatch(/@max-\[27rem\]:flex-auto/);
     const row = name.parentElement!.parentElement!;
     expect(row.className).toMatch(/\bflex-wrap\b/);
-    // The menu keeps to the right of the line it shares with the handle and the tags.
+    // The menu keeps to the right of its line.
     expect(screen.getByRole("button", { name: "More for Mariana" }).closest("span.relative")!.className).toMatch(/@max-\[27rem\]:ml-auto/);
     // The tags stand beside it where there's room, and else under it.
     const tags = document.querySelector<HTMLElement>("[data-tags]")!;
     expect(tags.textContent).toBe("Site default");
     expect(tags.previousElementSibling).toBe(name);
     expect(tags.parentElement!.className).toMatch(/\bflex-wrap\b/);
+    expect(tags.className).toMatch(/@max-\[27rem\]:order-last/);
+    expect(tags.className).toMatch(/@max-\[27rem\]:basis-full/);
     // Whole, however long.
     expect(name.className).not.toMatch(/truncate|line-clamp/);
     // And the list is the container those are keyed to.
@@ -757,6 +759,35 @@ describe("Themes: adding and the rest (#587)", () => {
     expect(lists().at(-1)!.find((e) => e.builtin === "Outrun")).toMatchObject({ hidden: true });
   });
 
+  // A copy that couldn't be saved stood in the gallery, and went with the next
+  // save: three tries made three.
+  it("takes back a copy that couldn't be saved, or a new theme, and says so", async () => {
+    const user = userEvent.setup();
+    mount();
+    const working = fetch;
+    const duplicate = async () => {
+      await user.click(screen.getByRole("button", { name: "More for Mariana" }));
+      await user.click(screen.getByRole("menuitem", { name: "Duplicate" }));
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    await duplicate();
+    await screen.findByText("Couldn't add “Mariana copy”. Failed to save themes");
+    expect(tiles()).toEqual(shipped.map((r) => r.pack.name));
+    // Nothing's left unsaved, so the page's heading doesn't say there is.
+    expect(within(screen.getByRole("main")).queryByText(/couldn't save|not saved/i)).toBeNull();
+
+    // A new one is still the draft, to add once it can be.
+    await user.click(screen.getByRole("button", { name: "New theme" }));
+    await user.click(within(editorOf("New theme")).getByRole("button", { name: "Add theme" }));
+    await waitFor(() => expect(tiles()).toEqual(shipped.map((r) => r.pack.name)));
+    editorOf("New theme");
+
+    vi.stubGlobal("fetch", working);
+    await user.click(within(editorOf("New theme")).getByRole("button", { name: "Add theme" }));
+    await screen.findByText("Theme added");
+    expect(lists().at(-1)!.filter((e) => e.name)).toHaveLength(1);
+  });
+
   // #1346: the whole gallery went with every edit, as this page had it.
   it("sends only the themes an edit changed, and what a failed save held with the next", async () => {
     const harbour = { ...mariana.pack, builtin: undefined, key: "t-harbour", name: "Harbour" };
@@ -790,6 +821,8 @@ describe("Themes: adding and the rest (#587)", () => {
     const editor = editorOf("Edit Mariana");
     expect(within(editor).getByLabelText<HTMLInputElement>("Name").value).toBe("Mariana");
     expect(within(editor).queryByRole("button", { name: "Reset to original" })).toBeNull();
+    // The button's gone, and the keyboard is still in the editor.
+    await waitFor(() => expect(document.activeElement).toBe(editor));
     expect(lists().at(-1)!.find((e) => e.key === mariana.key)).toEqual({ key: mariana.key, builtin: mariana.builtin });
   });
 });

@@ -32,7 +32,6 @@ import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/them
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
 import { siteThemePack } from "@/lib/site-theme";
-import type { SaveOptions } from "../useAutosave";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
 import { useWornType } from "@/components/theme-builder/wornType";
 import { SCENE_ROWS, isSheet } from "@/components/theme-builder/sceneFamilies";
@@ -43,7 +42,7 @@ import { paletteWith, sameColors } from "./paletteColors";
 import { copyOwnColors, dropOwnColors } from "./ownColors";
 import { useConfirm } from "../Confirm";
 import { useToast } from "../Toast";
-import { Hint, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
+import { DragGrip, Hint, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
 import InPlaceEditor from "../editor/InPlaceEditor";
 import { FontField } from "../FontField";
 import type { FontId } from "@/lib/fonts";
@@ -93,12 +92,12 @@ const shippedOf = (r: ResolvedThemeEntry | undefined) => (r?.builtin === undefin
 // The scenes with no glow to dull black and white.
 const PLAIN = new Set(SCENES.filter((s) => s.id === "none" || isSheet(s.id)).map((s) => s.id));
 
-const badge = "rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase";
+const badge = "rounded whitespace-nowrap bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase";
 
 export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit?: string; initialAdd?: string }) {
   const { themes, themePacks, draft: site } = useAdmin();
   const { entries } = themes;
-  const commit = (change: Parameters<typeof themes.commit>[0], opts?: SaveOptions) => site.storeGallery(() => themes.commit(change, opts), opts);
+  const commit = (change: Parameters<typeof themes.commit>[0], opts?: Parameters<typeof themes.commit>[1]) => site.storeGallery(() => themes.commit(change, opts), opts);
   const { timeFormat } = useViewerZone();
   const confirm = useConfirm();
   const fontName = useFontName();
@@ -161,7 +160,9 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     save: (key, d, opts) => commit((list) => withTheme(list, key, d), opts),
     add: async (d) => {
       const key = newThemeEntryKey();
-      await commit((list) => withNewTheme(list, key, d));
+      // Not stored, it isn't in the gallery either: it's still the draft, and
+      // adding it again would make two.
+      await commit((list) => withNewTheme(list, key, d), { undo: (list) => list.filter((e) => e.key !== key) });
       copyOwnColors("new", key);
       toast("Theme added");
       return { id: key };
@@ -178,10 +179,13 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   // original, and what was done next was done to that (#1268).
   function duplicate(r: ResolvedThemeEntry, pack: ThemePack, edit = false) {
     let copy: ReturnType<typeof withCopy> = { list: [], name: "", key: "" };
-    void commit((list) => {
-      copy = withCopy(list, r.key, pack);
-      return copy.list;
-    }).then(
+    void commit(
+      (list) => {
+        copy = withCopy(list, r.key, pack);
+        return copy.list;
+      },
+      { undo: (list) => list.filter((e) => e.key !== copy.key) }
+    ).then(
       () => {
         const shipped = shippedOf(r);
         copyOwnColors(r.key, copy.key, shipped && !sameColors(pack, shipped) ? shipped : undefined);
@@ -189,7 +193,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
         const made = edit && resolveThemeGallery(copy.list).find((x) => x.key === copy.key);
         if (made) editor.requestOpen({ kind: "item", id: made.key }, { seed: draftOfTheme(made), from: r.key });
       },
-      (e) => failed(e, "Couldn't duplicate it")
+      (e) => toast(`Couldn't add “${copy.name}”. ${e instanceof Error ? e.message : ""}`.trim(), "error")
     );
   }
 
@@ -212,7 +216,14 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       return;
     }
     dropOwnColors(r.key);
-    if (shipped && openKey === r.key) editor.adopt(draftOfTheme(shipped));
+    if (shipped && openKey === r.key) {
+      editor.adopt(draftOfTheme(shipped));
+      // The button that did it goes, and the keyboard's place with it: it's on
+      // the editor instead of the top of the page.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) document.querySelector<HTMLElement>("[data-inplace-editor]")?.focus({ preventScroll: true });
+      });
+    }
     toast(`Reset “${r.pack.name}”`);
   }
 
@@ -661,13 +672,11 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                   }}
                   onDrop={(e) => onDrop(e, r.key)}
                   className={`glass-card relative flex flex-col gap-2 p-2 [--surface-lift:0px] ${dragKey === r.key ? "opacity-50" : ""} ${
-                    isOpen ? "border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)]" : ""
+                    // Whose editor is open, plainly: at 45% it was hard to find.
+                    isOpen ? "border-[color:var(--accent-from)] ring-1 ring-[color:var(--accent-from)]" : ""
                   }`}
                 >
-                  {/* They take the row's spare height, beside a tile whose
-                      name or tags have a line more: it was an empty strip
-                      along the bottom (#1347). */}
-                  <div className="grid flex-1 grid-cols-2 gap-1">
+                  <div className="grid grid-cols-2 gap-1">
                     <ThemeTile tall design={packDesign(pack, true)} scene={packScene(pack, true)} colors={pack.dark} mode="dark" type={typeOf(pack, "dark")} />
                     <ThemeTile tall design={packDesign(pack, false)} scene={packScene(pack, false)} colors={pack.light} mode="light" type={typeOf(pack, "light")} />
                   </div>
@@ -680,15 +689,17 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                   )}
                   {/* The tags stand beside the name where there's room, and
                       under it where there isn't: beside a long one, "Site
-                      default" left "Def…" of it (#1268). On a phone's two
-                      columns the name has a line to itself, over the handle,
-                      the tags and the menu: beside them, at large text, the
-                      menu hung out of the card and "Mariana" was cut (#824).
-                      Keyed to the list's width, which is what makes the cards
-                      narrow. */}
-                  <div className="flex min-w-0 items-center gap-x-1.5 gap-y-1 pl-1 @max-[27rem]:flex-wrap @max-[27rem]:gap-x-1">
+                      default" left "Def…" of it (#1268). They have what
+                      height the row leaves, so beside a tile that says more
+                      the name is in the middle of it, not over an empty strip
+                      (#1347). On a phone's two columns the name and the menu
+                      share a line where they fit and the tags have the next:
+                      at large text the menu hung out of the card and
+                      "Mariana" was cut (#824). Keyed to the list's width,
+                      which is what makes the cards narrow. */}
+                  <div className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-1 pl-1 @max-[27rem]:flex-wrap @max-[27rem]:content-start @max-[27rem]:gap-x-1">
                     {!editing && (
-                      <span
+                      <DragGrip
                         draggable
                         onDragStart={(e) => {
                           setDragKey(r.key);
@@ -696,12 +707,9 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                           e.dataTransfer.effectAllowed = "move";
                         }}
                         onDragEnd={() => setDragKey(null)}
-                        title="Drag to reorder"
-                        aria-hidden
-                        className="relative z-10 cursor-grab text-ink-40 select-none"
-                      >
-                        ⋮⋮
-                      </span>
+                        // Over the name's button, which covers the tile.
+                        className="relative z-10 cursor-grab text-ink-40 select-none active:cursor-grabbing max-sm:hidden"
+                      />
                     )}
                     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 @max-[27rem]:contents">
                       {/* The name is the button, stretched over the tile: whole,
@@ -712,14 +720,12 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                         aria-label={isOpen ? `Close ${pack.name}` : `Edit ${pack.name}`}
                         aria-expanded={isOpen}
                         onClick={(e) => (isOpen ? editor.requestClose() : open({ kind: "item", id: r.key }, e.currentTarget.closest("[data-card]")))}
-                        className="row-open min-w-0 text-left text-sm font-medium [overflow-wrap:anywhere] @max-[27rem]:order-first @max-[27rem]:basis-full"
+                        className="row-open min-w-0 text-left text-sm font-medium [overflow-wrap:anywhere] @max-[27rem]:flex-auto"
                       >
                         {pack.name}
                       </button>
                       {tags.length > 0 && (
-                        // Into the menu button's own margin on a phone, where
-                        // "Site default" took two lines for 4px.
-                        <span data-tags className="flex min-w-0 flex-wrap gap-1 @max-[27rem]:-mr-2 @max-[27rem]:flex-1">
+                        <span data-tags className="flex min-w-0 flex-wrap gap-1 @max-[27rem]:order-last @max-[27rem]:basis-full">
                           {tags.map((tag) => (
                             <span key={tag} className={badge}>
                               {tag}
@@ -763,7 +769,8 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       </section>
       <p data-steps-aside className="on-page text-xs text-ink-50">
         {gallery.filter((r) => r.builtin === DEFAULT_THEME_NAME).length > 0 ? "Default is the look CtrlCenter ships with. " : ""}
-        Themes are offered to visitors in this order; drag a tile by its handle, or use its menu, to move it.
+        Themes are offered to visitors in this order; <span className="max-sm:hidden">drag a tile by its handle, or use its menu,</span>
+        <span className="sm:hidden">use a tile&apos;s menu</span> to move it.
       </p>
     </div>
   );

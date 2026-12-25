@@ -80,27 +80,35 @@ export function PackPreview({ pack, mode, fresh = false, strip = false }: { pack
       {...type.attrs}
     >
       <IconTones id={tones} mode={mode} />
-      {strip ? <PreviewStrip icons={icons} tones={tones} /> : <PreviewCard mode={mode} icons={icons} tones={tones} />}
+      {strip ? <PreviewStrip mode={mode} icons={icons} tones={tones} /> : <PreviewCard mode={mode} icons={icons} tones={tones} />}
     </div>
   );
 }
 
-// What changes most as a theme is edited, in one row: the card's surface over
-// the scene, an app's icon, a heading, the text and a number in their fonts,
-// and a button in the accent.
-function PreviewStrip({ icons, tones }: { icons: IconStyle | null; tones: string }) {
+// What changes most as a theme is edited, in little height: which look it is
+// and a section's label on the scene, then a card with an app's icon, a card's
+// title, the text and a number in their fonts, and a button in the accent.
+function PreviewStrip({ mode, icons, tones }: { mode: Mode; icons: IconStyle | null; tones: string }) {
   return (
-    <div className="glass-card flex items-center gap-3 px-3 py-2">
-      <SampleIcon name="play" icons={icons} tones={tones} className="[--glyph:1.25rem] [--tile-radius:0.5rem] [--tile:calc(var(--spacing)*8)]" />
-      <span className="min-w-0 flex-1">
-        <span className="type-heading block truncate text-base leading-tight font-semibold text-ink-90" style={HEADING_FACE}>
-          Movies
+    <div className="flex flex-col gap-1">
+      <p className="flex items-baseline justify-between gap-3 px-1 text-[10px] text-ink-70">
+        <span className="accent-label section-label font-semibold tracking-[0.2em]" style={HEADING_FACE}>
+          Applications
         </span>
-        <span className="block truncate text-xs text-ink-60">
-          Jellyfin, up <span className="tabular-nums">99.98%</span>
+        <span className="on-page">{mode === "dark" ? "Dark" : "Light"}</span>
+      </p>
+      <div className="glass-card flex items-center gap-3 px-3 py-2">
+        <SampleIcon name="play" icons={icons} tones={tones} className="[--glyph:1.25rem] [--tile-radius:0.5rem] [--tile:calc(var(--spacing)*8)]" />
+        <span className="min-w-0 flex-1">
+          <span className="type-heading block truncate text-base leading-tight font-semibold text-ink-90" style={HEADING_FACE}>
+            Media
+          </span>
+          <span className="block truncate text-xs text-ink-60">
+            Movies, up <span className="tabular-nums">99.98%</span>
+          </span>
         </span>
-      </span>
-      <span className={`${buttonClasses("primary", "sm")} shrink-0 pointer-events-none max-md:py-1.5`}>Save</span>
+        <span className={`${buttonClasses("primary", "sm")} shrink-0 pointer-events-none max-md:py-1.5`}>Save</span>
+      </div>
     </div>
   );
 }

@@ -205,7 +205,9 @@ export default function InPlaceEditor({
       // as the row that is open.
       className="inplace-editor glass-card @container my-2 scroll-mt-20 border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)] outline-none [--surface-lift:0px]"
     >
-      <div className="flex items-center gap-3 border-b border-fg/10 py-3 pr-3 pl-4 sm:pl-5">
+      {/* On the narrowest phones what's in the header has a line of its own:
+          beside it, a title broke mid-word ("Grandmot/her's"). */}
+      <div className="flex items-center gap-3 border-b border-fg/10 py-3 pr-3 pl-4 sm:pl-5 @max-[20rem]:flex-wrap">
         <button
           type="button"
           onClick={onClose}
@@ -237,7 +239,7 @@ export default function InPlaceEditor({
             )}
           </p>
         </div>
-        {headerExtra}
+        {headerExtra && <div className="shrink-0 @max-[20rem]:basis-full">{headerExtra}</div>}
         <button type="button" onClick={onClose} aria-label="Close" className={`${buttonClasses("plain", "icon")} max-sm:hidden`}>
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <path d="M18 6L6 18 M6 6l12 12" />

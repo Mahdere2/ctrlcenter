@@ -88,6 +88,17 @@ describe("the theme gallery", () => {
     expect(validateTheme(named("Hearth"), others, "Outrun")).toBe("Another theme is called “Hearth”.");
   });
 
+  it("numbers a copy of a copy as the next one", () => {
+    const first = withCopy([], mariana.key, mariana.pack);
+    const again = (from: typeof first) => {
+      const r = resolveThemeGallery(from.list).find((x) => x.key === from.key)!;
+      return withCopy(from.list, r.key, r.pack);
+    };
+    const second = again(first);
+    expect(second.name).toBe("Mariana copy 2");
+    expect(again(second).name).toBe("Mariana copy 3");
+  });
+
   it("puts a copy straight after the theme it copies", () => {
     const { list, name } = withCopy([], mariana.key, mariana.pack);
     expect(name).toBe("Mariana copy");

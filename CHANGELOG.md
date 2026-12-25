@@ -135,6 +135,8 @@ here.
 - **Two of the site's themes can't share a name** (#1353): one could be renamed to another's, and they couldn't be told apart.
 - **A change Admin couldn't save says so in sight** (#1347), at the foot of the screen, not only at the end of a long form.
 - **Admin's editors work better on a phone** (#1268, #1347): a theme's preview stays in sight as you scroll, tabs and colors are easier to tap, and opening one to look at it no longer brings the keyboard up.
+- **A theme that couldn't be added or copied isn't left in Admin's list** (#1268), where each further try left one more, all stored with the next save.
+- **On a phone with a keyboard, Tab doesn't stop under the bottom bar** (#1268).
 - **Admin's menu fades where it goes on** (#1268): on a short screen its last pages were out of sight, with nothing to say so.
 - **The header card's clock stays inside it in a monospaced font**: on a phone about 402 to 416px wide it ran past the card's edge.
 - **An app's status looks and reads the same everywhere** (#1332): the Status page and Admin draw down and maintenance as rings too, and Admin says what needs a look, where it said "Warning". When nothing answers, the Status page and the header card say so.

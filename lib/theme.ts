@@ -199,7 +199,7 @@ export type PresetTheme = { name: string } & ModeColors;
 // How the Colors tab lays the palettes out (#835): in groups, one labelled
 // row each, since 36 tiles in one grid are too many to look through.
 export const PALETTE_GROUPS = [
-  { id: "muted", name: "Muted", description: "Greys and quiet colors, at home in an office" },
+  { id: "muted", name: "Muted", description: "Grays and quiet colors, at home in an office" },
   { id: "warm", name: "Warm", description: "Earthy ones, embers and grain" },
   { id: "green", name: "Green", description: "Leaf, moss and lime" },
   { id: "blue", name: "Blue", description: "Teal, ice and night" },

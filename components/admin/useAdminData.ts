@@ -30,6 +30,10 @@ export type ItemsState = ReturnType<typeof useItems>;
 // either way `save` says how the last one went, for the page's heading. Held
 // by the admin frame, so a save still finishes, and a failure is still on
 // show, after the Themes page is left.
+//
+// A change that isn't stored stays on the page and goes out with the next,
+// unless it's given an `undo` (#1268): a copy that couldn't be saved stood in
+// the gallery, and each further try stored one more.
 export type GalleryChange = { before: ThemeEntryConfig[]; after: ThemeEntryConfig[] };
 
 export function useThemeGallery(initial: ThemeEntryConfig[]) {
@@ -41,7 +45,7 @@ export function useThemeGallery(initial: ThemeEntryConfig[]) {
   const chain = useRef<Promise<unknown>>(Promise.resolve());
 
   const commit = useCallback(
-    (change: (list: ThemeEntryConfig[]) => ThemeEntryConfig[], opts?: { keepalive?: boolean }): Promise<GalleryChange> => {
+    (change: (list: ThemeEntryConfig[]) => ThemeEntryConfig[], opts?: { keepalive?: boolean; undo?: (list: ThemeEntryConfig[]) => ThemeEntryConfig[] }): Promise<GalleryChange> => {
       const before = latest.current;
       const next = change(before);
       latest.current = next;
@@ -64,7 +68,13 @@ export function useThemeGallery(initial: ThemeEntryConfig[]) {
         },
         (e: unknown) => {
           const message = e instanceof Error ? e.message : "Failed to save themes";
-          if (chain.current === run) setSave({ status: "error", error: message });
+          if (opts?.undo) {
+            latest.current = latest.current === next ? before : opts.undo(latest.current);
+            setEntries(latest.current);
+          }
+          // With it taken back there may be nothing left unsaved.
+          const waiting = !opts?.undo || diffGallery(saved.current, latest.current) !== null;
+          if (chain.current === run) setSave(waiting ? { status: "error", error: message } : { status: "idle", error: null });
           throw new Error(message);
         }
       );

@@ -33,7 +33,7 @@ export function OptionGrid({
 const CARD_SHELL = "flex h-full scroll-my-2 w-full flex-col gap-1.5 rounded-lg border p-2";
 
 // The shared shape of every option tile: swatch on top (children), name +
-// optional description below, an optional corner badge, and an accent check
+// optional description below, an optional tag after the name, and an accent check
 // when it's the active choice. Options that are one-shot actions rather than
 // state (packs, palettes) simply omit `selected`. Pass `editingField` to render
 // the same shell as a non-interactive card with an inline rename input where the
@@ -92,17 +92,7 @@ export function OptionCard({
         selected || madeInto ? "border-[color:var(--accent-from)]" : "border-fg/10 hover:border-fg/30"
       }`}
     >
-      {badge ? (
-        // Inside the picture, whose edge it stood across (#1347), and at its
-        // foot, clear of a theme's accent and of the tick on the card's own
-        // corner (#864). On the page's color, as it's over a picture of any.
-        <span className="relative block">
-          {children}
-          <span className="absolute right-1 bottom-1 rounded bg-[var(--background)]/85 px-1 py-px text-[9px] font-medium tracking-wide text-ink-80 uppercase">{badge}</span>
-        </span>
-      ) : (
-        children
-      )}
+      {children}
       <span className="min-w-0">
         {label ? (
           <>
@@ -113,13 +103,17 @@ export function OptionCard({
           // Whole, on as many lines as it takes (#1094): cut, two alike
           // couldn't be told apart, and a phone has no tooltip to say.
           <span
-            className={`block text-xs [overflow-wrap:anywhere] ${
+            className={`text-xs [overflow-wrap:anywhere] ${badge ? "mr-1.5" : "block"} ${
               selected || madeInto ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
             }`}
           >
             {name}
           </span>
         )}
+        {/* After the name, under it where there's no room: on the picture it
+            hid what the picture shows (#1347), a theme's accent and letters
+            whatever corner it was put in. */}
+        {badge && <span className="inline-block rounded bg-fg/10 px-1 py-px align-[1px] text-[9px] font-medium tracking-wide whitespace-nowrap text-ink-70 uppercase">{badge}</span>}
         {madeInto && <span className="block text-[11px] text-ink-60">{madeInto}</span>}
         {desc && (
           <span className="block text-[10px] text-ink-40">{desc}</span>

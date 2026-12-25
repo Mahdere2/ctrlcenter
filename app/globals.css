@@ -2191,6 +2191,12 @@ body {
     display: block;
     height: calc(4rem + env(safe-area-inset-bottom));
   }
+  /* And what the keyboard reaches is scrolled clear of it, not left under it
+     (WCAG 2.4.11). A line that sticks above the bar sets more
+     (components/useClearOfFocus.ts). */
+  :root:has([data-bottom-bar]) {
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
 }
 
 /* Folded groups of apps on a phone (#642) read as a list (#900): between

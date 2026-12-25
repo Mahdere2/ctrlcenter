@@ -31,9 +31,7 @@ export function ThemeTile({
   colors: ColorSet;
   mode: Mode;
   type?: WornType;
-  // The admin's gallery tiles (#587), a little taller than the builder's, and
-  // as tall as their row's: one beside a tile that says more has no gap
-  // under it (#1347).
+  // The admin's gallery tiles (#587), a little taller than the builder's.
   tall?: boolean;
 }) {
   // The scene swatch paints the accent deepened on light, as the scenes do.
@@ -51,13 +49,13 @@ export function ThemeTile({
   } as CSSProperties;
   return (
     <span
-      className={`theme-${mode} block ${tall ? "h-full min-h-16" : "h-12"} w-full overflow-hidden rounded-md p-1.5 ring-1 ring-fg/10`}
+      className={`theme-${mode} block ${tall ? "h-16" : "h-12"} w-full overflow-hidden rounded-md p-1.5 ring-1 ring-fg/10`}
       style={vars}
       aria-hidden
     >
       <span className={`design-preview ${design === "glass" ? "" : `design-${design} `}block h-full`}>
         {type ? (
-          <Letters {...type} colors={colors} tall={tall} />
+          <Letters {...type} colors={colors} tall={tall} bare={BARE.has(design)} />
         ) : (
           <span className="glass-card flex h-full items-center gap-1.5 px-2">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: colors.foreground, opacity: 0.6 }} />
@@ -71,9 +69,14 @@ export function ThemeTile({
 
 const accentOf = (colors: ColorSet) => ({ backgroundImage: `linear-gradient(to right, ${colors.accentFrom}, ${colors.accentTo})` });
 
+// The designs with next to no fill, whose letters stand on the scene itself:
+// Topography's rings ran through Atelier's (#1268). They have the halo text on
+// the page has.
+const BARE = new Set<DesignId>(["outline", "sketch", "corners"]);
+
 // Its props are one by one, and compared: a gallery draws every tile again at
 // each change, each with a type of its own making.
-const Letters = memo(function Letters({ text, heading, typography, colors, tall }: WornType & { colors: ColorSet; tall: boolean }) {
+const Letters = memo(function Letters({ text, heading, typography, colors, tall, bare }: WornType & { colors: ColorSet; tall: boolean; bare: boolean }) {
   const set = typeScope(typography);
   const style = {
     "--font-sans": fontVar(text),
@@ -83,7 +86,7 @@ const Letters = memo(function Letters({ text, heading, typography, colors, tall 
     color: colors.foreground,
   } as CSSProperties;
   return (
-    <span {...set.attrs} style={style} className="type-scope glass-card flex h-full flex-col justify-center overflow-hidden px-2 whitespace-nowrap">
+    <span {...set.attrs} style={style} className={`type-scope glass-card ${bare ? "on-page" : ""} flex h-full flex-col justify-center overflow-hidden px-2 whitespace-nowrap`}>
       <span className="flex items-center gap-1.5">
         <span className={`type-heading leading-tight font-semibold ${tall ? "text-base" : "text-sm"}`} style={HEADING_FACE}>
           Aa

@@ -94,7 +94,9 @@ export function withCopy(list: ThemeEntryConfig[], key: string, pack: ThemePack)
   const gallery = resolveThemeGallery(list);
   const entries = materialize(gallery);
   const at = entries.findIndex((e) => e.key === key);
-  const name = uniquePackName(`${pack.name} copy`, gallery.map((x) => x.pack.name));
+  // A copy of a copy is the next of them: "Ledger copy 2", not "Ledger copy
+  // copy" or "Ledger copy 2 2".
+  const name = uniquePackName(`${pack.name.replace(/ copy( \d+)?$/i, "")} copy`, gallery.map((x) => x.pack.name));
   const copy = { key: newThemeEntryKey(), ...packFields(pack), name };
   return { list: [...entries.slice(0, at + 1), copy, ...entries.slice(at + 1)], name, key: copy.key };
 }
