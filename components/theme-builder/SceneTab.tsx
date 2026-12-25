@@ -55,6 +55,11 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
       aria-hidden
     />
   );
+  // Each look has a scene of its own, where a palette is for both, and
+  // nothing here said so (#1287).
+  const other = editMode === "dark" ? "light" : "dark";
+  const otherScene = sceneFor(other);
+  const otherHas = otherScene === "none" ? "none" : `${SCENES.find((s) => s.id === otherScene)?.name}${otherScene === scene ? " too" : ""}`;
   const intensityId = `tb-scene-intensity-${editMode}`;
   const box = useRef<HTMLDivElement>(null);
   return (
@@ -178,7 +183,8 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
           be scanned by kind, each row in registry order. */}
       <section aria-labelledby="tb-scene-pick" className="space-y-4">
         <SectionHeading id="tb-scene-pick" eyebrow="Choose a scene">
-          Every scene takes your palette&apos;s colors. Still scenes never move.
+          Every scene takes your palette&apos;s colors. Still scenes never move. One picked here is for your {editMode} theme alone: your {other}{" "}
+          one has {otherHas}.
         </SectionHeading>
         {SCENE_ROWS.map((row) => {
           const labelId = `tb-scene-family-${row.id}`;

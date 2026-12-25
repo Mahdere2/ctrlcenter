@@ -5,10 +5,10 @@ import { useClearOfFocus } from "./useClearOfFocus";
 
 afterEach(() => vi.restoreAllMocks());
 
-function Bar({ height, lifts, unseen }: { height: number; lifts?: boolean; unseen?: boolean }) {
+function Bar({ height, lifts, unseen, gaveWay = false }: { height: number; lifts?: boolean; unseen?: boolean; gaveWay?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  useClearOfFocus(ref, true, lifts);
-  return <div ref={ref} data-height={height} style={unseen ? { visibility: "hidden" } : undefined} />;
+  useClearOfFocus(ref, true, lifts, gaveWay);
+  return <div ref={ref} data-height={height} style={{ position: gaveWay ? "static" : "sticky", ...(unseen ? { visibility: "hidden" } : {}) }} />;
 }
 
 // My account has a saving line per section, and only the open one is drawn:
@@ -37,6 +37,21 @@ describe("the lines that stick to the foot of the screen", () => {
       </>
     );
     expect(root.getPropertyValue("--stuck-line")).toBe("");
+    // One that's given way to another, and is where the page has it (#1371).
+    rerender(
+      <>
+        <Bar key="room" height={56} lifts gaveWay />
+        <Bar key="strip" height={51} />
+      </>
+    );
+    expect([root.getPropertyValue("--stuck-line"), root.getPropertyValue("scroll-padding-bottom")]).toEqual(["", "59px"]);
+    rerender(
+      <>
+        <Bar key="room" height={56} lifts />
+        <Bar key="strip" height={51} />
+      </>
+    );
+    expect(root.getPropertyValue("--stuck-line")).toBe("56px");
     rerender(<Bar key="strip" height={51} />);
     expect(root.getPropertyValue("--stuck-line")).toBe("");
     expect(root.getPropertyValue("scroll-padding-bottom")).toBe("59px");

@@ -15,14 +15,17 @@ const stuckBars = new Set<HTMLElement>();
 const lifting = new Set<HTMLElement>();
 function padForStuckBars() {
   const root = document.documentElement.style;
-  const under = Math.max(0, ...[...lifting].map((el) => (getComputedStyle(el).visibility === "hidden" ? 0 : el.getBoundingClientRect().height)));
+  // One that has given way to another stays where the page has it, and
+  // holds no room (#1371).
+  const gaveWay = (el: HTMLElement) => getComputedStyle(el).position === "static";
+  const under = Math.max(0, ...[...lifting].map((el) => (getComputedStyle(el).visibility === "hidden" || gaveWay(el) ? 0 : el.getBoundingClientRect().height)));
   if (under > 0) root.setProperty("--stuck-line", `${Math.ceil(under)}px`);
   else root.removeProperty("--stuck-line");
   // A section out of sight has a line of no height.
   const room = Math.max(
     0,
     ...[...stuckBars].map((el) => {
-      const height = el.getBoundingClientRect().height;
+      const height = gaveWay(el) ? 0 : el.getBoundingClientRect().height;
       return height > 0 ? height + (parseFloat(getComputedStyle(el).bottom) || 0) : 0;
     })
   );
@@ -30,8 +33,9 @@ function padForStuckBars() {
   else root.removeProperty("scroll-padding-bottom");
 }
 
-// `lifts`: a line the others stand on.
-export function useClearOfFocus(ref: { current: HTMLElement | null }, sticks: boolean, lifts = false) {
+// `lifts`: a line the others stand on. `givesWay`: it may give way to one of
+// them, so what changes that measures them again.
+export function useClearOfFocus(ref: { current: HTMLElement | null }, sticks: boolean, lifts = false, givesWay = false) {
   useEffect(() => {
     const el = ref.current;
     if (!el || !sticks) return;
@@ -48,5 +52,5 @@ export function useClearOfFocus(ref: { current: HTMLElement | null }, sticks: bo
       lifting.delete(el);
       padForStuckBars();
     };
-  }, [ref, sticks, lifts]);
+  }, [ref, sticks, lifts, givesWay]);
 }

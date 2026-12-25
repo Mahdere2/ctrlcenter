@@ -465,7 +465,12 @@ function YourThemes({
             />
           </label>
           <p role="status" className={q && found.length === 0 ? "text-xs text-ink-60" : "sr-only"}>
-            {q ? (found.length === 0 ? `None of your themes has “${query.trim()}” in its name.` : `${found.length} ${found.length === 1 ? "theme" : "themes"} found.`) : ""}
+            {/* The one being edited stays, found or not: it was one more than
+                was said (#1371). */}
+            {q
+              ? (found.length === 0 ? `None of your themes has “${query.trim()}” in its name.` : `${found.length} ${found.length === 1 ? "theme" : "themes"} found.`) +
+                (listed.length > found.length ? " The one you're editing is shown too." : "")
+              : ""}
           </p>
         </>
       )}

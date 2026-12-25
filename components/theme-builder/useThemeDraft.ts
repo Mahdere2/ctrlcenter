@@ -322,6 +322,20 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
         const now = colorPartsFor(mode).status;
         return byPress(mode, now) ? (along.status[mode] ?? null) : now;
       };
+      // One put on before a palette, which has gone and is put on again: what
+      // the first took the place of would go with it, and Undo left the other
+      // look in the palette's status colors (#1371). So it's what the palette
+      // is over.
+      const parts: Partial<Record<Mode, ColorParts>> = {};
+      const over: UnderPalettes = {};
+      for (const mode of BOTH) {
+        const known = under[mode];
+        const now = colorPartsFor(mode);
+        if (!known || !alike(now.status, known.put.status) || alike(known.put.status, known.was.status) || !byPress(mode, known.was.status)) continue;
+        parts[mode] = now;
+        over[mode] = { ...known, was: { ...known.was, status: along.status[mode] ?? null } };
+      }
+      if (over.dark || over.light) wearColorParts(parts, over);
       setAlong({ ...along, status: { dark: before("dark"), light: before("light") } });
       for (const mode of BOTH) setStatusColors(SAFE_SEMANTIC[mode], mode);
       return;

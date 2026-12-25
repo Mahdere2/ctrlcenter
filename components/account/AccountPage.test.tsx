@@ -619,6 +619,9 @@ describe("My account: one page for your own settings (#638)", () => {
     const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       return { height: this.hidden || this.closest("[hidden]") ? 0 : 60 } as DOMRect;
     });
+    // As the page's own styles have it, which jsdom hasn't.
+    const css = document.head.appendChild(document.createElement("style"));
+    css.textContent = ".sticky { position: sticky }";
     mount({ section: "preferences" });
     expect(document.documentElement.style.scrollPaddingBottom).toBe("");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "down" }, { status: 503 })));
@@ -629,6 +632,7 @@ describe("My account: one page for your own settings (#638)", () => {
     window.dispatchEvent(new Event("online"));
     await waitFor(() => expect(document.documentElement.style.scrollPaddingBottom).toBe(""), { timeout: 6000 });
     rect.mockRestore();
+    css.remove();
   }, 15_000);
 
   it("says it's signed out when the session ended elsewhere, not that it'll send", async () => {
@@ -774,7 +778,12 @@ describe("My account: one page for your own settings (#638)", () => {
     let answer: () => Promise<Response> = async () => Response.json({ ok: true });
     mount({ section: "look", prefsAnswer: () => answer() });
     const strip = () => document.querySelector<HTMLElement>("[data-save-strip]")!;
-    const givesWay = () => strip().className.includes("[data-changed-bar]");
+    // On a desktop, the line at the section's foot (#1371).
+    const givesWay = () => {
+      const [onPhone, onDesktop] = [strip(), document.querySelector("#you-panel-look [data-save-bar]")!].map((el) => el.className.includes("[data-changed-bar]"));
+      expect(onDesktop).toBe(onPhone);
+      return onPhone;
+    };
     const look = within(document.getElementById("you-panel-look")!);
     await user.click(look.getByRole("button", { name: "Reduced" }));
     await waitFor(() => expect(strip().textContent).toBe("Saved to your account · follows you to every device"), { timeout: 3000 });

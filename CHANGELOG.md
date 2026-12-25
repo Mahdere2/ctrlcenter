@@ -64,6 +64,7 @@ here.
 - **Your own themes aren't written over by mistake** (#1353, #1371): *Save* put the other look's theme over that half of yours, and one saved or changed in another tab since was lost. The color pickers start from the site's own colors, where changing the background reset the text's.
 - **A theme from a code, a link or a file says what's missing** (#1270, #1353, #1371): a design, font or other part this version doesn't have, or a name. A pasted code names the site its wallpaper comes from first; an import names those too, and themes it can't read.
 - **A link with a theme in it opens Look** (#1353, #1371), where it's asked about, or said to be damaged or not allowed here. It opened Profile, or a phone's list of settings, and one pasted into My account's own address did nothing.
+- **A theme you've changed keeps its tick in the theme builder** (#1371, #1287, #1308), as the one your look came from. The Scene tab names the other look's scene, *Use the site's theme* says when your own density goes, and *Undo* takes a built palette's status colors off both looks.
 - **The theme builder says when a font couldn't be downloaded** (#1270), where the page was left in your device's own font without a word.
 - **With more than a dozen themes of your own, a search finds one by name** (#1353).
 - **A search field's clear button is in the theme's colors** (#1270), where it was the browser's own blue.

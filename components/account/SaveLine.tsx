@@ -292,7 +292,10 @@ export function SaveBar({
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const shows = lineShows(line, saves, here);
-  useClearOfFocus(bar, shows, true);
+  // Where there's nothing to see to, it gives way to the theme builder's own
+  // bar, as the strip does on a phone, and is at the section's foot (#1371):
+  // the two said "Not saved" and "Saved" at once.
+  useClearOfFocus(bar, shows, true, line.routine);
   if (!saves && !shows) return null;
   return (
     <div
@@ -301,7 +304,7 @@ export function SaveBar({
       className={`-mx-5 flex min-h-14 items-center justify-between gap-3 rounded-b-[inherit] border-t border-fg/10 px-5 py-3 text-sm sm:-mx-7 sm:px-7 ${
         // Opaque, the card's own surface over the page's color: what's under
         // it showed through, its text over the line's.
-        shows ? "glass-card-solid sticky bottom-0 z-10 max-md:invisible" : ""
+        shows ? `glass-card-solid sticky bottom-0 z-10 max-md:invisible${line.routine ? " [body:has(section:not([hidden])_[data-changed-bar])_&]:static" : ""}` : ""
       }`}
     >
       {/* Wrapped evenly: the error's line left "be" alone on a second line. */}

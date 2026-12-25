@@ -246,6 +246,29 @@ describe("the color-blind safe colors", () => {
     expect([stored("status"), stored("icons")]).toEqual(before);
   });
 
+  // #1371: the palette's own were left on the other look.
+  it("give back what was there before them, put on again over a palette they were under", async () => {
+    const user = userEvent.setup();
+    mount();
+    await bothMariana(user);
+    fireEvent.change(await user.click(button("Edit Mariana")).then(() => screen.getByLabelText("Up color")), { target: { value: "#004400" } });
+    const before = stored("status");
+    await user.click(safe());
+    await user.click(button(/^Build a palette/));
+    const { dark, light } = stored("status");
+    expect(light).not.toEqual(before.light);
+    expect(safe().getAttribute("aria-pressed")).toBe("false");
+    await user.click(safe());
+    // Off again, the palette has its own.
+    await user.click(safe());
+    expect(stored("status")).toMatchObject({ dark, light });
+    await user.click(safe());
+    await user.click(undo()!);
+    if (asked()) await user.click(ask().getByRole("button", { name: "Undo the changes" }));
+    screen.getByText(/^Dark and light: Mariana\./);
+    expect(stored("status").light).toEqual(before.light);
+  });
+
   it("bring back colors picked by hand after a reload too", async () => {
     const user = userEvent.setup();
     mount();

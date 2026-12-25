@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { DEFAULT_FONT, asNumbersNote, asTextNote, fontName, fontVar, goneFontNote, isDisplayFont, type FontId } from "@/lib/fonts";
+import { DEFAULT_FONT, asHeadingsNote, asNumbersNote, asTextNote, fontName, fontVar, goneFontNote, isDisplayFont, type FontId } from "@/lib/fonts";
 import { adminPage } from "@/lib/admin-nav";
 import { settingsCardId } from "@/lib/nav";
 import { DENSITIES } from "@/lib/theme";
@@ -170,6 +170,7 @@ export default function FontTab({ d, canUpload = false }: { d: ThemeDraft; canUp
             How titles and section names are set, in whichever font.
           </SectionHeading>
           <HeadingFields value={type} onChange={setType} />
+          {asHeadingsNote(heading ?? text) && <p className="pt-1 text-xs text-ink-60">{asHeadingsNote(heading ?? text)}</p>}
         </section>
       )}
 

@@ -531,11 +531,12 @@ describe("ThemeBuilder: your own look (#760)", () => {
     // It may be its fonts or its type alone that are its own, not its colors.
     expect(ask.textContent).not.toMatch(/colors of your own/);
     await user.click(within(ask).getByRole("button", { name: "Cancel" }));
-    expect(mariana.getAttribute("aria-pressed")).toBe("false");
+    // Still the one that's on, and it says it's changed.
+    expect([mariana.getAttribute("aria-pressed"), mariana.textContent]).toEqual(["true", expect.stringMatching(/Changed$/)]);
     screen.getByText(/^Dark: Mariana with changes/);
     await user.click(mariana);
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Use it" }));
-    expect(mariana.getAttribute("aria-pressed")).toBe("true");
+    expect([mariana.getAttribute("aria-pressed"), mariana.textContent]).toEqual(["true", expect.not.stringMatching(/Changed/)]);
   });
 
   // #824's second try-out: the question listed what goes back to the
@@ -1374,7 +1375,8 @@ describe("ThemeBuilder: the theme a look was made from", () => {
     mount();
     await screen.findByText(/^Dark: Lagoon with changes · Light: Lagoon\./);
     const tile = yours().getByRole("button", { name: /^Lagoon/ });
-    expect([tile.getAttribute("aria-pressed"), tile.textContent]).toEqual(["false", expect.stringMatching(/Changed$/)]);
+    // Ticked, and pressed, as the one that's on (#1371).
+    expect([tile.getAttribute("aria-pressed"), tile.textContent, tile.querySelector("svg")]).toEqual(["true", expect.stringMatching(/Changed$/), expect.anything()]);
     await user.click(button("Edit Lagoon"));
     screen.getByText("Changed, not saved yet");
     button("Save");
@@ -1768,9 +1770,17 @@ describe("ThemeBuilder: with the keyboard, and many themes (#1353)", () => {
     screen.getByText("1 theme found.");
     await user.click(screen.getByRole("button", { name: "Number 19" }));
     await user.click(screen.getByRole("button", { name: "Edit Number 19" }));
+    // That one stays there, and is counted beside them (#1371).
+    await user.clear(search);
+    await user.type(search, "number 1");
+    screen.getByText("11 themes found.");
+    await user.clear(search);
+    await user.type(search, "number 2");
+    expect(tiles()).toEqual(["Number 2", "Number 12", "Number 19"]);
+    screen.getByText("2 themes found. The one you're editing is shown too.");
     await user.clear(search);
     await user.type(search, "zzz");
-    screen.getByText("None of your themes has “zzz” in its name.");
+    screen.getByText("None of your themes has “zzz” in its name. The one you're editing is shown too.");
     expect(screen.getByRole("region", { name: "Editing Number 19" })).toBeTruthy();
     // One that's saved is in sight, whatever's searched for.
     await user.click(within(site()).getByRole("button", { name: /^Mariana/ }));
