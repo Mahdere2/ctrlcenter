@@ -202,4 +202,19 @@ describe("/api/fonts", () => {
     expect((await remove(id)).status).toBe(200);
     expect(await stored()).toEqual([]);
   });
+
+  it("isn't missing for good once a file that couldn't be read can be (#1340)", async () => {
+    const { id } = await (await upload()).json();
+    const { markMissingFonts } = await import("@/lib/uploads");
+    const listed = [{ id, name: "Rounded" }];
+    // Too many files open, for a moment: the file itself is as it was.
+    const read = vi.spyOn(fs, "readFile").mockRejectedValueOnce(Object.assign(new Error("EMFILE"), { code: "EMFILE" }));
+    expect(await markMissingFonts(listed)).toEqual([{ id, name: "Rounded", missing: true }]);
+    expect(await markMissingFonts(listed)).toEqual(listed);
+    // Read through once, and no more while it's the same file.
+    const times = read.mock.calls.length;
+    expect(await markMissingFonts(listed)).toEqual(listed);
+    expect(read.mock.calls.length).toBe(times);
+    read.mockRestore();
+  });
 });

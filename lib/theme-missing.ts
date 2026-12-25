@@ -68,7 +68,9 @@ export function missingParts(input: unknown): string[] {
 // here, so the standard one shows". By name, for the ones that came with one
 // (#1340), so it can be asked for and uploaded here too.
 export function goneFonts(fonts: readonly { id: string; name: string }[], themes = 1): string {
-  const all = new Map(fonts.map((f) => [f.id, f.name]));
+  // Several themes can use one, and not all of them have its name.
+  const all = new Map<string, string>();
+  for (const f of fonts) all.set(f.id, all.get(f.id) || f.name);
   const names = [...all.values()].filter(Boolean);
   const [what, are] = all.size > 1 ? ["fonts", "aren't"] : ["a font", "isn't"];
   return `${what} uploaded where ${themes > 1 ? "they were" : "it was"} made${names.length > 0 ? ` (${named(names, all.size)})` : ""}, which ${are} here, so the standard one shows`;
