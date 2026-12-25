@@ -851,10 +851,30 @@ async function themeMatrixPhase(run) {
         const { read, faint } = await quietText(page);
         if (read < 5) failures.push(`/ (${shot}): only ${read} pieces of quiet text on its cards, so their contrast wasn't read`);
         for (const f of faint) failures.push(`/ (${shot}): "${f.text}" is ${f.ratio.toFixed(2)}:1 on what's behind it, under 4.5:1`);
+        // Words in a status's color (#1351), of which this board has none:
+        // each color's put on every card, near its middle and its end.
+        await page.evaluate(() => {
+          for (const card of document.querySelectorAll("main .glass-card")) {
+            // Its own words are read already, and would be behind these.
+            for (const own of card.children) own.style.visibility = "hidden";
+            for (const [i, k] of ["down", "up", "warning", "info"].entries()) {
+              for (const x of [30, 70]) {
+                const word = document.createElement("span");
+                word.className = `text-status-${k} text-xs`;
+                word.textContent = `${k} ${x}`;
+                word.style.cssText = `position:absolute;left:${x}%;top:${4 + i * 16}px`;
+                card.append(word);
+              }
+            }
+          }
+        });
+        const words = await pageText(page, 3, '.glass-card > [class*="text-status-"]');
+        if (words.read < 8) failures.push(`/ (${shot}): only ${words.read} status words read`);
+        for (const f of words.faint) failures.push(`/ (${shot}): the status word "${f.text}" is ${f.ratio.toFixed(2)}:1 on what's around its letters, under 4.5:1`);
       },
     });
   }
-  console.log(`ok    quiet text read off the screen in ${quiet.length} looks`);
+  console.log(`ok    quiet text and status words read off the screen in ${quiet.length} looks`);
 
   // Words set straight on the page, with no card behind them (#1318, #1323):
   // a board's name and the headings, over a wallpaper of small patches of
@@ -4540,14 +4560,14 @@ async function quietText(page, where = '.glass-card [class*="text-ink-"]') {
 // letter. Each stretch of 8px is read by the ring of 2px around its letters,
 // and the worst one counts. Down the page in `steps` of 140px, for a scene
 // that stays put while the words scroll over it.
-async function pageText(page, steps) {
+async function pageText(page, steps, where = ":is(.on-page, .on-page-plain, [data-phone-fold]), :is(.on-page, .on-page-plain, [data-phone-fold]) *") {
   await page.addStyleTag({ content: "*{transition:none!important}" });
   const worst = new Map();
   for (let step = 0; step < steps; step++) {
     await page.evaluate((y) => window.scrollTo(0, y), step * 140);
     await page.waitForTimeout(100);
     const shown = await page.screenshot({ scale: "css" });
-    const pieces = await page.evaluate(() => {
+    const pieces = await page.evaluate((where) => {
       const g = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
       const rgba = (color) => {
         g.clearRect(0, 0, 1, 1);
@@ -4558,7 +4578,7 @@ async function pageText(page, steps) {
       const paper = rgba(getComputedStyle(document.documentElement).getPropertyValue("--background")).slice(0, 3);
       const found = [];
       const read = [];
-      for (const el of document.querySelectorAll(":is(.on-page, .on-page-plain, [data-phone-fold]), :is(.on-page, .on-page-plain, [data-phone-fold]) *")) {
+      for (const el of document.querySelectorAll(where)) {
         const style = getComputedStyle(el);
         const [r, gr, b, a] = rgba(style.color);
         if (!a || style.visibility === "hidden" || el.closest("svg, .gradient-text")) continue;
@@ -4578,7 +4598,7 @@ async function pageText(page, steps) {
       }
       for (const [el, alpha] of read) el.style.setProperty("color", `rgba(${paper.join(",")},${alpha})`, "important");
       return found;
-    });
+    }, where);
     const edges = await page.screenshot({ scale: "css" });
     await page.evaluate(() => {
       for (const el of document.querySelectorAll('[style*="!important"]')) if (el.style.getPropertyPriority("color")) el.style.removeProperty("color");

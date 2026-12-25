@@ -1734,6 +1734,32 @@
   background: color-mix(in srgb, var(--fg) calc(10% * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0))), transparent);
 }
 
+/* A status word on a card the scene glows behind, or a wallpaper (#1351): taken
+   toward the text's own color as quiet text is, by --ink-lit, but only a part of
+   the way, or down's red would end up pink in dark and maroon in light. The
+   page's color round the letters does the rest: an edge that can't be seen where
+   nothing glows. */
+:root,
+.design-preview {
+  --status-lift-most: 16%;
+}
+.theme-light {
+  --status-lift-most: 36%;
+}
+:root,
+.design-preview,
+.card-look,
+[class~="bg-[var(--background)]"] {
+  --status-lift: calc(var(--status-lift-most) * min(1, var(--ink-lit)));
+}
+.glass-card :is([class*="text-status-"], .state-word) {
+  --status-edge: color-mix(in srgb, var(--background) calc(100% * min(1, 1.5 * var(--ink-lit))), transparent);
+  text-shadow:
+    0 0 2px var(--status-edge),
+    0 0 2px var(--status-edge),
+    0 0 4px var(--status-edge),
+    0 0 8px var(--status-edge);
+}
 /* How an app's status shows (#833, lib/status-style.ts): the state's color, and
    what each style draws with it. --state-weight is how heavy its line is: down
    is the heaviest, so it differs by more than its color. Lines are inside the
@@ -1741,22 +1767,22 @@
    put around one, which is drawn over a glow. */
 .state-is-up {
   --state: var(--status-up);
-  --state-text: var(--status-up-text);
+  --state-text: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-up-text));
   --state-weight: 2px;
 }
 .state-is-warning {
   --state: var(--status-warning-mark);
-  --state-text: var(--status-warning-text);
+  --state-text: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-warning-text));
   --state-weight: 3px;
 }
 .state-is-maintenance {
   --state: var(--status-info);
-  --state-text: var(--status-info-text);
+  --state-text: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-info-text));
   --state-weight: 3px;
 }
 .state-is-down {
   --state: var(--status-down);
-  --state-text: var(--status-down-text);
+  --state-text: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-down-text));
   --state-weight: 4px;
 }
 /* The card's own border in the color, and as much inside it as makes the line
@@ -2096,10 +2122,10 @@
   --color-status-warning: var(--status-warning);
   --color-status-warning-mark: var(--status-warning-mark);
   --color-status-info: var(--status-info);
-  --text-color-status-up: var(--status-up-text);
-  --text-color-status-down: var(--status-down-text);
-  --text-color-status-warning: var(--status-warning-text);
-  --text-color-status-info: var(--status-info-text);
+  --text-color-status-up: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-up-text));
+  --text-color-status-down: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-down-text));
+  --text-color-status-warning: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-warning-text));
+  --text-color-status-info: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-info-text));
   --font-sans: var(--font-jakarta);
   /* 44px, a finger's target, is what these sizes are for (min-h-11, h-11,
      w-11): a compact page brings the rest closer, not a button under a
