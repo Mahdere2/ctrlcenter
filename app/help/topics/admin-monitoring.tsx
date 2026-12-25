@@ -1017,8 +1017,10 @@ export function Alerts() {
           Monitors, 5 minutes by default) for up to an hour. One it still
           couldn&apos;t take is kept for a day, and so is one it refused, as
           with a wrong address or a rejected token: the last 20 go out once a
-          test, or any other alert, gets through. A channel&apos;s alerts go out in the order they
-          happened, so a down alert is never overtaken by its recovery, and
+          test, or any other alert, gets through, unless they&apos;re no
+          longer so, such as a warning that has cleared. One the channel turns
+          down three more times while it takes others is dropped. A
+          channel&apos;s alerts go out in the order they happened, so a down alert is never overtaken by its recovery, and
           when the app is back before its down alert got through, the
           channel gets one note instead: &ldquo;Plex was down from 10:02 AM
           to 10:07 AM&rdquo;. Inbound webhook events and security notices

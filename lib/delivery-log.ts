@@ -54,8 +54,8 @@ export async function deliveryRecordsWritten(): Promise<void> {
 // Add a line to a channel's log, newest first, or update the one with the
 // same `ref`. Loads the state first: the whole file is rewritten, so a write
 // before it was read would lose the other books. Never throws.
-// `inPlace`: a line this one updates stays where it is, when it is, as it's
-// no news.
+// `inPlace`: only the line it updates, where and when that is, as it's no
+// news; one that's gone from the log stays gone.
 export function recordDelivery(channel: string, entry: DeliveryEntry, { inPlace = false } = {}): Promise<void> {
   const line = record(channel, entry, inPlace);
   writing.add(line);
@@ -71,7 +71,7 @@ async function record(channel: string, entry: DeliveryEntry, inPlace: boolean): 
   const line = { ...entry, what: entry.what.slice(0, TEXT_MAX), detail: entry.detail.slice(0, TEXT_MAX) };
   if (line.outcome === "skipped") {
     log.skipped = [line, ...log.skipped].slice(0, SKIPPED_PER_CHANNEL);
-  } else if (inPlace && line.ref !== undefined && log.recent.some((e) => e.ref === line.ref)) {
+  } else if (inPlace) {
     log.recent = log.recent.map((e) => (e.ref === line.ref ? { ...line, at: e.at } : e));
   } else {
     // An updated line moves to the top, as its newest news (#655): the

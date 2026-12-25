@@ -27,6 +27,7 @@ import {
   seedState,
   sendNotification,
   evaluateWarnings,
+  forgetUnchecked,
   describeAlert,
   anyChannelReady,
   retryDeliveries,
@@ -2126,8 +2127,11 @@ describe("trying failed deliveries again (#565)", () => {
 
     it("drops one about an app no longer monitored", async () => {
       const cfg = await refused();
-      await processAlerts([], apps.filter((a) => a.id !== "a"), cfg, prior);
+      await forgetUnchecked(new Set(["a", "b"]));
+      expect(await pendingDeliveries()).toHaveLength(1);
+      await forgetUnchecked(new Set(["b"]));
       expect(await pendingDeliveries()).toEqual([]);
+      expect(cfg.channels).toHaveLength(1);
     });
 
     it("drops a warning that has cleared", async () => {
@@ -2181,21 +2185,179 @@ describe("trying failed deliveries again (#565)", () => {
       expect((await pendingDeliveries())[0].title).toContain(`from ${began} to `);
     });
 
-    it("drops one refused for what it says just after something got through, without a new alarm", async () => {
+    // A second review's, of the change as it was then. One a server always
+    // failed went back to the head of the queue at every success, and held
+    // the channel up for an hour each time.
+    for (const status of [400, 403, 500]) {
+      it(`gives up on one the channel answers ${status} while it takes others, holding up nothing and raising no alarm`, async () => {
+        const cfg = config();
+        fetchMock.mockImplementation(async (_url: string, init: RequestInit) => new Response("", { status: String(init.body).includes("Odd event") ? status : 200 }));
+        const bodies = () => fetchMock.mock.calls.map((c) => String((c[1] as RequestInit).body));
+        const odd = () => bodies().filter((t) => t.includes("Odd event")).length;
+        await sendNotification(cfg, { title: "Odd event" });
+        // Its hour, for one that may pass.
+        await next(cfg, 61);
+        expect(await pendingDeliveries()).toMatchObject([{ kept: true }]);
+        const before = odd();
+        for (let i = 1; i <= 5; i++) {
+          await sendNotification(cfg, { title: `Event ${i}` });
+          expect(bodies().at(-1)).toContain(`Event ${i}`);
+          await next(cfg, 61 + i);
+          // The one that got through leads, so nothing says the channel fails.
+          expect((await deliveryLogs(["hook"])).hook.recent[0]).toMatchObject({ outcome: "sent", what: `Event ${i}` });
+          expect(odd()).toBe(before + Math.min(i, 3));
+        }
+        expect(await pendingDeliveries()).toEqual([]);
+        const line = (await deliveryLogs(["hook"])).hook.recent.at(-1);
+        expect(line).toMatchObject({ what: "Odd event", outcome: "dropped", detail: `HTTP ${status}, 3 times, while others got through` });
+        expect(line).not.toHaveProperty("kept");
+      });
+    }
+
+    it("doesn't say an app recovered once it's down again", async () => {
       const cfg = config();
-      answer(400);
-      await sendNotification(cfg, { title: "Odd event" });
+      answer(200);
+      await processAlerts([{ id: "a", up: false }], apps, cfg, prior);
+      answer(401);
+      await processAlerts([{ id: "a", up: true }], apps, cfg, prior);
+      expect(await pendingDeliveries()).toMatchObject([{ title: "🟢 Alpha recovered", kept: true }]);
+      answer(200);
+      await processAlerts([{ id: "a", up: false }], apps, cfg, prior);
+      await next(cfg);
+      expect(sent().at(-1)).toBe("🔴 Alpha is down");
+      expect(await pendingDeliveries()).toEqual([]);
+    });
+
+    it("keeps the note of an outage that's over when the next begins", async () => {
+      const cfg = await refused();
+      answer(404);
+      await processAlerts([{ id: "a", up: true }], apps, cfg, prior);
+      await next(cfg);
+      await processAlerts([{ id: "a", up: false }], apps, cfg, prior);
+      expect((await pendingDeliveries()).map((p) => p.title)).toEqual([expect.stringMatching(/^🟢 Alpha was down from /), "🔴 Alpha is down"]);
+    });
+
+    // A restart that finds no recent checks doesn't know the app was down.
+    it("says an app was down, or says it's down once, after a stop too long to remember it", async () => {
+      const forgotten = () => delete (globalThis as { __ctrlcenterAlertState?: unknown }).__ctrlcenterAlertState;
+      const cfg = await refused();
+      forgotten();
+      await processAlerts([{ id: "a", up: true }, { id: "b", up: false }], apps, cfg, new Map());
+      await next(cfg);
+      expect(sent().slice(1)).toEqual(["🔴 Beta is down", expect.stringMatching(/^🟢 Alpha was down from /)]);
+      expect(await pendingDeliveries()).toEqual([]);
+      // Still down on return.
+      answer(404);
+      await processAlerts([{ id: "a", up: false }], apps, cfg, prior);
+      forgotten();
+      answer(200);
+      const already = sent().length;
+      await processAlerts([{ id: "a", up: false }], apps, cfg, new Map());
+      await next(cfg);
+      expect(sent().slice(already)).toEqual(["🔴 Alpha is down"]);
+      expect(await pendingDeliveries()).toEqual([]);
+    });
+
+    it("drops only the warning that cleared, of an integration with several", async () => {
+      const cfg = config();
+      const nas = { kind: "integration" as const, id: "nas", name: "TrueNAS", url: "" };
+      const say = (type: "warning" | "cleared", id: string, detail: string, covers?: string[]) =>
+        dispatchAlerts(cfg, [{ event: { id, type, detail, ...(covers ? { covers } : {}) }, subject: nas }]);
+      answer(404);
+      await say("warning", "nas|pool|tank", "Pool tank is degraded");
+      await say("warning", "nas|update|", "An update is ready");
+      await say("warning", "nas|disk|", "sda is hot; sdb is hot", ["nas|disk|sda", "nas|disk|sdb"]);
+      answer(200);
+      const left = async () => (await pendingDeliveries()).map((p) => p.title.replace(/^\S+ TrueNAS: /, ""));
+      await say("cleared", "nas|update|", "Up to date");
+      expect(await left()).toEqual(["Pool tank is degraded", "sda is hot; sdb is hot"]);
+      // One message about two goes once both have cleared.
+      await say("cleared", "nas|disk|sda", "sda has cooled down");
+      expect(await left()).toHaveLength(2);
+      await say("cleared", "nas|disk|sdb", "sdb has cooled down");
+      expect(await left()).toEqual(["Pool tank is degraded"]);
+      await next(cfg);
+      expect(sent().at(-1)).toContain("Pool tank is degraded");
+    });
+
+    it("drops a warning that went without a word, after a failed check", async () => {
+      const cfg = config();
+      answer(404);
+      const strict = { ...cfg, confirmations: 3 };
+      await processAlerts([{ id: "a", up: true, warning: "Certificate expires in 6 days" }], apps, strict, prior);
+      await processAlerts([{ id: "a", up: false }], apps, strict, prior);
+      expect(await pendingDeliveries()).toHaveLength(1);
+      await processAlerts([{ id: "a", up: true }], apps, strict, prior);
+      expect(await pendingDeliveries()).toEqual([]);
+    });
+
+    it("drops a widget's warning once it has gone past critical and back", async () => {
+      const cfg = config();
+      const disk = { kind: "widget" as const, id: "disk", name: "Disk", url: "" };
+      const say = (type: "warning" | "down" | "up", detail: string) => dispatchAlerts(cfg, [{ event: { id: "disk", type, detail }, subject: disk }]);
+      answer(404);
+      await say("warning", "85 % (warn ≥ 80)");
+      answer(200);
+      await say("down", "95 % (critical ≥ 90)");
+      await say("up", "20 %, back under 80");
+      await next(cfg);
+      expect(sent().slice(1)).toEqual(["🔴 Disk: 95 % (critical ≥ 90)", "🟢 Disk: 20 %, back under 80"]);
+      expect(await pendingDeliveries()).toEqual([]);
+    });
+
+    it("tells of an outage once when it ended with the channels off, and the others of its end", async () => {
+      const cfg = alertsSchema.parse({
+        enabled: true,
+        confirmations: 1,
+        channels: [channel({ id: "hook", url: "https://hook.test" }), channel({ id: "other", url: "https://other.test" })],
+      });
+      fetchMock.mockImplementation(async (url: string | URL) => new Response("", { status: String(url).includes("hook.test") ? 404 : 200 }));
+      await processAlerts([{ id: "a", up: false }], apps, cfg, prior);
+      await processAlerts([{ id: "a", up: true }], apps, off(cfg), prior);
+      await processAlerts([{ id: "a", up: true }], apps, off(cfg), prior);
+      answer(200);
+      fetchMock.mockClear();
+      await processAlerts([{ id: "a", up: true }], apps, cfg, prior);
+      await next(cfg);
+      const to = (host: string) => sent().filter((_, i) => String(fetchMock.mock.calls[i][0]).includes(host));
+      expect(to("hook.test")).toEqual([expect.stringMatching(/^🟢 Alpha was down from /)]);
+      expect(to("other.test")).toEqual(["🟢 Alpha recovered"]);
+    });
+
+    it("waits out quiet hours set to send nothing", async () => {
+      const now = Date.now();
+      const hhmm = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+      const cfg = config({ quiet: { enabled: true, start: hhmm(now + 2 * MIN), end: hhmm(now + 60 * MIN), hold: ["outages"], drop: true } });
+      await refused(cfg);
+      await processAlerts([{ id: "a", up: true }], apps, cfg, prior);
+      await next(cfg, 5);
+      expect(sent()).toHaveLength(1);
       expect(await pendingDeliveries()).toMatchObject([{ kept: true }]);
+      await next(cfg, 62);
+      expect(sent().at(-1)).toMatch(/^🟢 Alpha was down from /);
+      expect(await pendingDeliveries()).toEqual([]);
+    });
+
+    // Its line said "waiting" for good once the note itself had gone.
+    it("says of a note what its channel answered, whether it's still kept or not", async () => {
+      const cfg = await refused();
+      await processAlerts([{ id: "a", up: true }], apps, off(cfg), prior);
+      const line = async () => (await deliveryLogs(["hook"])).hook.recent;
+      expect(await line()).toMatchObject([{ what: expect.stringMatching(/^🟢 Alpha was down from /), outcome: "failed", detail: "HTTP 404", kept: true }]);
+      await forgetUnchecked(new Set());
+      expect(await line()).toMatchObject([{ outcome: "failed", detail: "HTTP 404" }]);
+      expect((await line())[0]).not.toHaveProperty("kept");
+    });
+
+    it("tries one a test made due in the last minute of its hour", async () => {
+      const cfg = config();
+      await processAlerts([{ id: "a", up: false }], apps, cfg, prior);
       answer(200);
       await sendTestAlert(cfg, "hook");
-      answer(400);
-      await next(cfg);
+      await next(cfg, 61);
+      await next(cfg, 62);
+      expect(sent().at(-1)).toBe("🔴 Alpha is down");
       expect(await pendingDeliveries()).toEqual([]);
-      // Its line stays under the test's, which says the channel works.
-      const [test, line] = (await deliveryLogs(["hook"])).hook.recent;
-      expect(test).toMatchObject({ outcome: "sent", what: "Test alert" });
-      expect(line).toMatchObject({ outcome: "failed", detail: "HTTP 400" });
-      expect(line).not.toHaveProperty("kept");
     });
 
     it("stays due when a test gets through while it's being tried at the old address", async () => {

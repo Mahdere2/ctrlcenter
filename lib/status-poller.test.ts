@@ -53,6 +53,7 @@ vi.mock("./status-history", () => ({
 }));
 vi.mock("./alerts", () => ({
   processAlerts: vi.fn(async () => calls.push("alerts")),
+  forgetUnchecked: vi.fn(async () => {}),
 }));
 const warn = vi.fn();
 vi.mock("./log", () => ({
@@ -121,6 +122,16 @@ describe("status poller tick", () => {
     await tick();
     expect(calls.filter((c) => c.startsWith("check:"))).toEqual(["check:a"]);
     expect(calls).toContain("prune:a,b");
+  });
+
+  // With none left to check, the round ends before the alerts' own look.
+  it("says which apps are checked, none with status checks off, so what a channel missed about another goes (#875)", async () => {
+    const { forgetUnchecked } = await import("./alerts");
+    await tick();
+    expect(vi.mocked(forgetUnchecked).mock.lastCall?.[0]).toEqual(new Set(["a", "b"]));
+    settings.statusChecks = false;
+    await tick();
+    expect(vi.mocked(forgetUnchecked).mock.lastCall?.[0]).toEqual(new Set());
   });
 
   it("records apps under maintenance as such and keeps them out of alerting (#293)", async () => {
