@@ -41,6 +41,14 @@ export function hasSomeOf(w: Config["widgets"][number], apps: readonly AppItem[]
   return true;
 }
 
+// The cards with something on them and none of it this viewer's (#1330): an
+// apps card whose apps are all for members, say, on a wall screen. `theirs`
+// is what's left of `all` for them.
+type Items = { apps: readonly AppItem[]; bookmarks: readonly Pick<BookmarkItem, "group">[] };
+export function emptiedFor(instances: Config["widgets"], all: Items, theirs: Items): string[] {
+  return instances.filter((w) => hasSomeOf(w, all.apps, all.bookmarks) && !hasSomeOf(w, theirs.apps, theirs.bookmarks)).map((w) => w.id);
+}
+
 // A card set for someone other than this viewer, whatever else they see:
 // an integration tile not set for them, an API widget that isn't public, a
 // card of the Media page's that isn't for them.

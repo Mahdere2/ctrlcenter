@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { hasSomeOf, onlyForOthers, rowsFor } from "./board-rows";
+import { emptiedFor, hasSomeOf, onlyForOthers, rowsFor } from "./board-rows";
 import { resolveLayout, type LayoutWidget } from "./layout";
 import { appItemSchema, newInstance, widgetInstanceSchema, type Config } from "./schema";
 
@@ -123,5 +123,16 @@ describe("hasSomeOf", () => {
     expect([some("bookmarks"), some("bookmarks", { group: "reading" }), some("bookmarks", { group: "secret" })]).toEqual([true, true, false]);
     expect(hasSomeOf(card("bookmarks"), apps, [])).toBe(false);
     expect(some("notes")).toBe(true);
+  });
+
+  // A wall screen said "Nothing on Household yet." of a board whose apps are
+  // all for members (#1330).
+  it("tells a card that's empty for this viewer from one that's empty", () => {
+    const all = { apps: [app("tv", "media"), app("vault", "lab")], bookmarks: [{ group: "reading" }] };
+    const theirs = { apps: [app("tv", "media")], bookmarks: [] };
+    const cards = [card("apps", { group: "lab" }), card("status", { group: "media" }), card("bookmarks"), card("notes")];
+    expect(emptiedFor(cards, all, theirs)).toEqual(["apps", "bookmarks"]);
+    expect(emptiedFor([card("apps", { group: "nothing" })], all, theirs)).toEqual([]);
+    expect(emptiedFor(cards, all, all)).toEqual([]);
   });
 });

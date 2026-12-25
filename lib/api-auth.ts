@@ -10,10 +10,11 @@ import { eventMeta, recordSecurityEvent } from "./security-events";
 import { notifySecurityEvent } from "./security-alerts";
 import type { SessionRecord } from "./sessions";
 import { allowedBeforeTwoFactor } from "./two-factor-gate";
-import { visibleTo } from "./visibility";
+import { adminsOnly, visibleTo } from "./visibility";
 import { boardsWithCards } from "./nav";
 import { VISITOR_ID } from "./what-they-see";
 import { mediaCardAudiences, mediaForViewer, type MediaCardAudiences } from "./media-access";
+import { emptiedFor } from "./board-rows";
 import { boardApps } from "./schema/apps-bookmarks";
 import { watchSessionAddress } from "./session-watch";
 import { readConfigInternal, stripAuth, stripSecrets } from "./config";
@@ -234,6 +235,10 @@ export async function readPublicConfig(request?: NextRequest, opts: { held?: boo
   // How many apps (those on boards) and bookmarks were left out for this
   // viewer (#758): an empty board says "sign in", not "nothing here".
   hidden: number;
+  // The cards those would have been on that have nothing left for this
+  // viewer (#1330), for a board of nothing else to say so. One of admins'
+  // alone isn't named: it's as empty to everyone else as it looks.
+  emptied: string[];
 }> {
   const config = await readConfigInternal();
   const viewer = opts.visitor ? null : request ? await viewerOf(request, config.auth) : await viewerFromCookies(config.auth, opts);
@@ -298,5 +303,8 @@ function publicConfigFor(config: Config, viewer: Viewer | null, emptyBoards = fa
     isAdmin,
     viewer,
     hidden: boardApps(safe.apps).length - boardApps(apps).length + safe.bookmarks.length - bookmarks.length,
+    emptied: isAdmin
+      ? []
+      : emptiedFor(safe.widgets, { apps: safe.apps.filter((a) => !adminsOnly(a)), bookmarks: safe.bookmarks.filter((b) => !adminsOnly(b)) }, { apps, bookmarks }),
   };
 }

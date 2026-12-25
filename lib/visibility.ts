@@ -31,6 +31,10 @@ export function canSee(item: Visible, viewer: Viewing | null): boolean {
   return viewer.isAdmin || inAudience(item.audience, viewer);
 }
 
+// Whether an item is for admins alone, and so nobody signing in as anyone else
+// would see it.
+export const adminsOnly = (item: Visible): boolean => isPrivate(item) && !(item.audience?.members || item.audience?.users?.length || item.audience?.groups?.length);
+
 // The viewer an admin-only surface can assume (the admin portal's pages,
 // which requireAdminPage already gated): the rules read only `isAdmin` for
 // one, so the account named here never matters.

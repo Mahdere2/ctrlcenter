@@ -12,7 +12,7 @@ import { emptyNote, forOthers, visibleTo } from "@/lib/visibility";
 import { boardsWithCards, homeBoard, navPages, pickBoard, visibleBoards } from "@/lib/nav";
 import { dashboardOf } from "@/lib/account-prefs";
 import { MY_BOARD_HREF, MY_BOARD_ID, MY_BOARD_NAME, myBoardChoices, myBoardSections } from "@/lib/my-board";
-import { boardLayoutSchema, boardName, capReached, monitoredApps, type Board } from "@/lib/schema";
+import { boardApps, boardLayoutSchema, boardName, capReached, monitoredApps, type Board } from "@/lib/schema";
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
 import { loadHomeData } from "@/lib/widgets/load";
 import { ambientOffered, loadAmbient } from "@/lib/widgets/ambient-load";
@@ -120,10 +120,13 @@ export default async function BoardPage({
   const rows = rowsFor(resolved, config.widgets, apps, who, config.mediaCards);
   const widgets = mine ? rows.filter((w) => !w.hidden) : rows;
   // The cards on show that are someone else's (#1172), so a board whose
-  // cards are all for members or admins says so, not that it's empty.
+  // cards are all for members or admins says so, not that it's empty. One
+  // whose apps are all theirs is too (#1330), unless the viewer has no apps
+  // at all: the page has words of its own for that (emptyNote).
   const withheld = mine ? 0 : resolved.filter((w) => !w.hidden).length - rows.length;
+  const emptied = !mine && (boardApps(apps).length > 0 || bookmarks.length > 0) ? widgets.filter((w) => pub.emptied.includes(w.id)).length : 0;
   const othersOnly = forOthers(
-    withheld,
+    withheld + emptied,
     kiosk,
     who === "visitor" && rowsFor(resolved, config.widgets, apps, "member", config.mediaCards).length > 0
   );
