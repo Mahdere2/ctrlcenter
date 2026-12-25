@@ -521,7 +521,12 @@ export default function AppsManager({
             <span className="min-w-0 flex-1">App</span>
             {usedGroups.length > 0 && <span className="hidden w-32 shrink-0 @[46rem]:block">Group</span>}
             <span className="hidden w-36 shrink-0 @[46rem]:block">Who sees it</span>
-            {statusChecksEnabled && <span className="w-6 shrink-0 @[30rem]:w-28">Status</span>}
+            {statusChecksEnabled && (
+              // A dot alone has no room for its heading (#1302).
+              <span className="w-6 shrink-0 @[30rem]:w-28">
+                <span className="hidden @[30rem]:inline">Status</span>
+              </span>
+            )}
             <span className="w-11 shrink-0" />
           </div>
         )}

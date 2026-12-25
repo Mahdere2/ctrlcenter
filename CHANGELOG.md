@@ -174,7 +174,8 @@ here.
 - **Icons are drawn in the right one of their two files** (#1304): Portainer's was black on a dark page and white on a light one, and so were some 260 others, such as Apple's and Okta's.
 - **A dark icon shows on a dark card** (#1328): Radarr's and Paperless's have a thin edge there, as a pale one has on a light card. The rest are as they were, and so is a theme with an icon style of its own.
 - **The search finds your fonts, text size and density** (#1302): only an admin's did, though everyone has them under Look.
-- **Headings, buttons and figures line up** (#1302, #1308): a phone's Favorites and folded groups are headed like the rest, the calendar's arrows are as tall as the buttons beside them, and on the Status page response times end where the line under them does.
+- **Set as site theme keeps light mode as you made it** (#1302), where only your dark look had been fine-tuned, set denser or given its own status colors: light took them too.
+- **Headings, buttons and figures line up** (#1302, #1308): a phone's Favorites and folded groups are headed like the rest, the calendar's arrows match the buttons beside them, and the Status page's response times end where the line under them does. A wall screen's small capitals are larger.
 - **Fine-tune says when a slider does nothing** (#1335), such as corners in a design with square ones, and when a design hides your scene. Beside a pale accent, its sliders' tracks were nearly black on a light page (#1330).
 - **Admin's list of scenes says which are still** (#1287), and turning a scene off in the theme builder keeps the keyboard's place, which went to the top of the page.
 - **A board whose apps are all for members says so** to a visitor and on a wall screen (#1330), rather than that there's nothing on it yet.

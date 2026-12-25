@@ -16,6 +16,7 @@ import {
   type CustomTheme,
 } from "./prefs";
 import { themeInputSchema, themeEntrySchema } from "./schema";
+import { DEFAULT_SEMANTIC, DEFAULT_TUNE } from "./theme";
 
 const valid = {
   background: "#06070d",
@@ -175,6 +176,18 @@ describe("siteThemeFromCustomTheme", () => {
       .filter((k) => !omittedOnPurpose.includes(k))
       .sort();
     expect(mapped).toEqual(schemaKeys);
+  });
+
+  // #1302: the site's light mode takes dark's where it has none of its own, and
+  // a saved theme's doesn't, so it changed as the theme became the site's.
+  it("keeps light mode as the theme has it, where only dark was adjusted", () => {
+    const status = DEFAULT_SEMANTIC.dark;
+    const dark = { tune: { ...DEFAULT_TUNE, radius: 0 }, sceneFx: { intensity: 40, motion: "calm" as const }, density: "compact" as const, status };
+    const parsed = themeInputSchema.parse(siteThemeFromCustomTheme({ ...saved, ...dark }, "system"));
+    expect(parsed).toMatchObject({ tune: { radius: 0 }, tuneLight: DEFAULT_TUNE, sceneIntensityLight: 100, sceneMotionLight: "normal", densityLight: "comfortable", statusLight: DEFAULT_SEMANTIC.light });
+    // Nothing's written where dark has nothing either.
+    const plain = siteThemeFromCustomTheme(saved, "system");
+    for (const k of ["tuneLight", "sceneIntensityLight", "sceneMotionLight", "densityLight", "statusLight"] as const) expect(plain[k], k).toBeUndefined();
   });
 
   // #1289: the look names no theme, so nothing but a record could say its

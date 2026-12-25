@@ -645,10 +645,11 @@ export function Panel({
     >
       <div ref={body} data-prose={list ? undefined : ""} data-pending={pending ? "" : undefined} data-whole={whole ? "" : undefined} style={whole ? ({ "--amb-whole": whole } as CSSProperties) : undefined} className="ambient-panel-body flex flex-col gap-[1.1vmin] wall:h-full wall:min-h-0">
         {title && (
-          // The same size on every card, whatever size its text is set at.
+          // The same size on every card, whatever size its text is set at,
+          // and larger in small capitals, as every label is (#1302).
           // It stops short of the dots beside it, where its list has pages.
           <h2
-            className={`truncate text-[length:max(calc(0.72*var(--amb-text)),0.75rem)] leading-tight font-bold tracking-[0.16em] text-ink-60 section-label ${
+            className={`truncate text-[length:max(calc(0.72*var(--amb-text)*var(--label-size,1)),0.75rem)] leading-tight font-bold tracking-[0.16em] text-ink-60 section-label ${
               pages > 1 ? "wall:mr-[calc(var(--dots)*var(--amb-dot)+(var(--dots)-1)*var(--amb-dot-gap)+1.2vmin)]" : ""
             }`}
             style={{ "--dots": Math.min(pages, 8) } as CSSProperties}
@@ -673,7 +674,7 @@ export function Panel({
           they take no room from the words. */}
       <span
         className={`absolute right-[2vmin] hidden items-center wall:flex ${
-          title ? "top-[2vmin] h-[calc(1.25*max(0.72*var(--amb-text),0.75rem))]" : "top-[calc((2vmin-var(--amb-dot))/2)] h-[var(--amb-dot)]"
+          title ? "top-[2vmin] h-[calc(1.25*max(0.72*var(--amb-text)*var(--label-size,1),0.75rem))]" : "top-[calc((2vmin-var(--amb-dot))/2)] h-[var(--amb-dot)]"
         }`}
       >
         <Dots count={pages} at={at} />

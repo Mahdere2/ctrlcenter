@@ -3,8 +3,11 @@
 // only — nothing is written to the server, so any visitor can correct their own
 // view without auth and without affecting anyone else.
 import {
+  DEFAULT_DENSITY,
   DEFAULT_DESIGN,
   DEFAULT_SCENE,
+  DEFAULT_SEMANTIC,
+  DEFAULT_TUNE,
   isDensity,
   isDesignId,
   isSceneId,
@@ -644,6 +647,11 @@ export function siteThemeFromCustomTheme(
 }
 
 function siteLookFromCustomTheme(theme: CustomTheme, mode: "system" | "light" | "dark") {
+  // A saved theme's light side stands by itself, and the site's takes dark's
+  // where it has none: what dark has and light doesn't is written out as the
+  // standard, or light mode changed as it became the site's (#1302). There's
+  // no way to write no wallpaper, so dark's shows in light there.
+  const plainLight = <T,>(light: T | undefined, dark: T | undefined, standard: T): T | undefined => light ?? (dark === undefined ? undefined : standard);
   return {
     mode,
     design: theme.design,
@@ -661,25 +669,25 @@ function siteLookFromCustomTheme(theme: CustomTheme, mode: "system" | "light" | 
     backgroundLight: theme.light.background,
     foregroundLight: theme.light.foreground,
     tune: theme.tune,
-    tuneLight: theme.tuneLight,
+    tuneLight: plainLight(theme.tuneLight, theme.tune, DEFAULT_TUNE),
     sceneIntensity: theme.sceneFx?.intensity,
     sceneMotion: theme.sceneFx?.motion,
-    sceneIntensityLight: theme.sceneFxLight?.intensity,
-    sceneMotionLight: theme.sceneFxLight?.motion,
+    sceneIntensityLight: plainLight(theme.sceneFxLight?.intensity, theme.sceneFx?.intensity, 100),
+    sceneMotionLight: plainLight(theme.sceneFxLight?.motion, theme.sceneFx?.motion, "normal"),
     headingFont: theme.headingFont,
     // A light mode with no heading font, under a dark one that has one,
     // says so with its text's font: left out, light would take dark's
     // (#1265).
     headingFontLight: theme.headingFontLight ?? (theme.headingFont ? theme.fontLight : undefined),
     density: theme.density,
-    densityLight: theme.densityLight,
+    densityLight: plainLight(theme.densityLight, theme.density, DEFAULT_DENSITY),
     // Light follows dark's where it has none: `{}` is light set standard
     // under a dark mode that isn't.
     typography: theme.typography,
     typographyLight: typographyEqual(theme.typographyLight, theme.typography) ? undefined : (theme.typographyLight ?? {}),
     icons: theme.icons,
     status: theme.status,
-    statusLight: theme.statusLight,
+    statusLight: plainLight(theme.statusLight, theme.status, DEFAULT_SEMANTIC.light),
     wallpaper: theme.wallpaper,
     wallpaperLight: theme.wallpaperLight,
   };
