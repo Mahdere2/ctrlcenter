@@ -322,7 +322,7 @@ function QuietControls({ initial, zone, own }: { initial: QuietState; zone: stri
         </label>
         {quiet.enabled && (
           <div className="grid grid-cols-2 gap-3">
-            {/* Each saved as it's changed (reloadWhenFree.ts). */}
+            {/* Each saved as it's changed (whenFree.ts). */}
             <TextField label="From" type="time" value={quiet.start} onChange={time("start")} data-text-kept="true" />
             <TextField
               label="Until"

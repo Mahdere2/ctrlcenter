@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { fingerprint } from "./fingerprint";
+import { OWN_PREFS_COOKIE, ownPrefsCookie, readOwnPrefsCookie } from "./own-prefs-cookie";
+
+// What a browser keeping its own look and settings tells the server for the
+// first paint (#1108).
+const valueOf = (set: string) => decodeURIComponent(set.split(";")[0].slice(OWN_PREFS_COOKIE.length + 1));
+
+describe("the cookie of a browser that keeps its own", () => {
+  it("holds the zone, clock and units, and nothing of where the weather is", () => {
+    const set = ownPrefsCookie("sam", { timezone: "Asia/Tokyo", timeFormat: "24h", units: "metric", location: { label: "Osaka", latitude: 34.7, longitude: 135.5, source: "manual" } }, true);
+    // Nor the account by name: every service at the address is sent it.
+    expect(JSON.parse(valueOf(set))).toEqual({ for: fingerprint("sam"), prefs: { timezone: "Asia/Tokyo", timeFormat: "24h", units: "metric" } });
+    expect(set).toMatch(/; Path=\/; Max-Age=\d+; SameSite=Lax; Secure$/);
+    expect(ownPrefsCookie("sam", {}, false)).not.toContain("Secure");
+    expect(readOwnPrefsCookie(valueOf(set), "sam")).toEqual({ timezone: "Asia/Tokyo", timeFormat: "24h", units: "metric" });
+  });
+
+  it("is taken away once the browser follows the account", () => {
+    expect(ownPrefsCookie("sam", null, false)).toBe(`${OWN_PREFS_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`);
+  });
+
+  it("is only read for the account it's for, and only for what it may hold", () => {
+    const raw = JSON.stringify({ for: fingerprint("sam"), prefs: { units: "metric", timezone: "Nowhere/Real<script>", greetingName: "x" } });
+    expect(readOwnPrefsCookie(raw, "ana")).toBeNull();
+    expect(readOwnPrefsCookie(raw, "sam")).toEqual({ units: "metric" });
+    for (const bad of [undefined, "", "{", "null", "[]", '"sam"']) expect(readOwnPrefsCookie(bad, "sam")).toBeNull();
+    expect(readOwnPrefsCookie(JSON.stringify({ for: fingerprint("sam") }), "sam")).toEqual({});
+  });
+});

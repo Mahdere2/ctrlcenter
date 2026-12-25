@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getSettings } from "@/lib/config";
 import { readConfigAs, readPublicConfig } from "@/lib/api-auth";
 import { DEFAULT_UI_SCALE } from "@/lib/layout";
@@ -18,6 +18,7 @@ import { weatherPlace } from "@/lib/schema/widgets";
 import { inlineThemeScript } from "@/lib/theme-paint";
 import { accountPrefsScript } from "@/lib/account-prefs-keys";
 import { firstPrefsOf } from "@/lib/prefs";
+import { OWN_PREFS_COOKIE, readOwnPrefsCookie } from "@/lib/own-prefs-cookie";
 import { readStoredPrefs, startBoardOf } from "@/lib/account-prefs";
 import { boardDefaultTheme, boardForPath } from "@/lib/board-theme";
 import { viewAsPath } from "@/lib/what-they-see";
@@ -141,7 +142,9 @@ export default async function RootLayout({
   // And drawn with them (#1030): the page was first drawn with the site's
   // units and no favorites, then jumped to the account's. Only from a copy
   // the browser will take: one with nothing kept takes the browser's own.
-  const first = account && stored && Object.keys(stored).length > 0 ? firstPrefsOf(stored) : null;
+  // A browser keeping its own zone, clock and units says them (#1108).
+  const own = account ? readOwnPrefsCookie((await cookies()).get(OWN_PREFS_COOKIE)?.value, account.id) : null;
+  const first = account && (own || (stored && Object.keys(stored).length > 0)) ? firstPrefsOf(stored ?? {}, own) : null;
 
   // suppressHydrationWarning on <html>: the inline theme script below mutates its
   // classes/inline styles (theme-light, design-*, scene-*, font-*, color vars)

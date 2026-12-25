@@ -196,7 +196,7 @@ export function WallpaperFields({
             // What's in the box goes in on leaving it, and only if it's an
             // image's address: till then it's a draft a load of the page
             // would lose, inside settings that save themselves
-            // (reloadWhenFree.ts).
+            // (whenFree.ts).
             data-text-kept={src.trim() !== ownSrc(value) ? "false" : undefined}
             aria-invalid={srcError ? true : undefined}
             aria-describedby={srcError ? `${srcId}-error` : `${srcId}-desc`}

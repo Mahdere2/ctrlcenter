@@ -244,9 +244,15 @@ export function saveDashboard(d: DashboardPrefs): void {
 // here, or a browser keeping its own look and settings (#1020), whose time
 // zone and units are its own. Not the weather's place: the server's reading
 // of the weather is for the site's, and the two go together.
-export type FirstPrefs = { prefs: VisitorPrefs; favorites: string[]; dashboard: DashboardPrefs };
+// And of the look, the choices whose controls the page draws: the mode, which
+// read "System", then "Dark" (#1108), Reduce motion and the text size. How it
+// looks is painted before that, by the page-load script. `own`: the zone,
+// clock and units of a browser keeping its own (lib/own-prefs-cookie.ts),
+// whose look the server can't know.
+export type FirstLook = { mode?: "light" | "dark" | "system"; reduceMotion?: boolean; textSize?: TextSize };
+export type FirstPrefs = { prefs: VisitorPrefs; favorites: string[]; dashboard: DashboardPrefs; look: FirstLook };
 
-export function firstPrefsOf(values: Readonly<Record<string, string | undefined>>): FirstPrefs {
+export function firstPrefsOf(values: Readonly<Record<string, string | undefined>>, own: VisitorPrefs | null = null): FirstPrefs {
   const json = (s: string | undefined): unknown => {
     try {
       return s ? JSON.parse(s) : null;
@@ -256,8 +262,17 @@ export function firstPrefsOf(values: Readonly<Record<string, string | undefined>
   };
   const { timezone, timeFormat, units } = sanitizePrefs(json(values[PREFS_KEY]));
   const favorites = json(values[FAVORITES_KEY]);
+  const mode = values["ctrlcenter:theme"];
+  const size = TEXT_SIZE_IDS.find((id) => id === values[TEXT_SIZE_KEY]);
   return {
-    prefs: { ...(timezone ? { timezone } : {}), ...(timeFormat ? { timeFormat } : {}), ...(units ? { units } : {}) },
+    prefs: own ?? { ...(timezone ? { timezone } : {}), ...(timeFormat ? { timeFormat } : {}), ...(units ? { units } : {}) },
+    look: own
+      ? {}
+      : {
+          ...(mode === "light" || mode === "dark" || mode === "system" ? { mode } : {}),
+          ...(values[MOTION_KEY] === "reduce" ? { reduceMotion: true } : {}),
+          ...(size ? { textSize: size } : {}),
+        },
     favorites: Array.isArray(favorites) ? favorites.filter((x): x is string => typeof x === "string") : [],
     dashboard: values[DASHBOARD_KEY] ? sanitizeDashboard(json(values[DASHBOARD_KEY])) : EMPTY_DASHBOARD,
   };

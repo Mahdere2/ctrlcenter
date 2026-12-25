@@ -70,7 +70,7 @@ describe("CitySearch (#683)", () => {
 
   // A review of the try-out's fixes: on My account, where a pick is saved as
   // it's made, the picked city held every load of the page to show another
-  // device's change (reloadWhenFree.ts), as text still to be kept.
+  // device's change (whenFree.ts), as text still to be kept.
   it("says what's in the box is kept once a pick is saved, where it is, and not while it holds what was typed", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<CitySearch label="Where you are" onSelect={() => {}} savedOnPick />);

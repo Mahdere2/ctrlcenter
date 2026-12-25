@@ -56,6 +56,7 @@ here.
 
 ### Fixed
 
+- **Settings stay in step between your devices** (#1102, #1108, #1110): a page left open shows another device's change within a minute, without loading again, pins from two devices are all kept, and a change not saved yet, or not kept, is marked on your avatar and named in My account.
 - **Long app names fit among a phone's favorites** (#1102), and My board no longer offers a group you've hidden.
 - **A push check that's down stays down until its job calls** (#766): it read as up after a restart, or once you gave it a longer interval, though nothing had called it.
 - **A letter icon keeps its shape on a phone** in the admin's Apps and Bookmarks lists, where long labels squeezed it.

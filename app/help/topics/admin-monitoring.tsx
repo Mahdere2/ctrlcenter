@@ -1067,7 +1067,7 @@ export function Alerts() {
           tries, one a minute and five a day), and it stays off until they
           turn it on. Their quiet hours are their own, by their own time
           zone: their email waits and comes as one when the window ends,
-          while the bell counts as it happens. An email that fails is tried
+          while the count in the app goes up as it happens. An email that fails is tried
           again for an hour, as an alert is.
         </P>
       </Part>

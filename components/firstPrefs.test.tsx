@@ -1,9 +1,16 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
 import { PrefsProvider, useFavorites, useLocalePrefs, useMyDashboard, type DefaultTheme } from "./PrefsProvider";
 import { DASHBOARD_KEY, FAVORITES_KEY, PREFS_KEY, firstPrefsOf } from "@/lib/prefs";
+
+// A signed-in page has the server draw it again for a board changed on
+// another device (#1110), through the router.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+}));
 
 // #1030: right after signing in, the home page was drawn with the site's
 // units and no favorites, then jumped to the account's. The server has the
@@ -50,8 +57,23 @@ describe("a signed-in account's own choices from the first paint (#1030)", () =>
       prefs: { units: "metric", timezone: "Europe/Berlin" },
       favorites: ["plex", "nas"],
       dashboard: { hiddenApps: ["mealie"], hiddenGroups: [] },
+      look: {},
     });
-    expect(firstPrefsOf({ [FAVORITES_KEY]: "not json" })).toEqual({ prefs: {}, favorites: [], dashboard: { hiddenApps: [], hiddenGroups: [] } });
+    expect(firstPrefsOf({ [FAVORITES_KEY]: "not json" })).toEqual({ prefs: {}, favorites: [], dashboard: { hiddenApps: [], hiddenGroups: [] }, look: {} });
+  });
+
+  // #1108: the mode read "System", then "Dark"; and a browser keeping its own
+  // settings was drawn with the account's units first.
+  it("takes the mode, motion and text size, and a browser's own zone, clock and units where it keeps them", () => {
+    const account = { ...ACCOUNT, "ctrlcenter:theme": "dark", "ctrlcenter:motion": "reduce", "ctrlcenter:text-size": "large" };
+    expect(firstPrefsOf(account).look).toEqual({ mode: "dark", reduceMotion: true, textSize: "large" });
+    expect(firstPrefsOf({ "ctrlcenter:theme": "neon", "ctrlcenter:motion": "full", "ctrlcenter:text-size": "vast" }).look).toEqual({});
+    const own = firstPrefsOf(account, { units: "imperial", timezone: "Asia/Tokyo" });
+    expect(own.prefs).toEqual({ units: "imperial", timezone: "Asia/Tokyo" });
+    // Its look is its own, which the server can't know; its dashboard is the
+    // account's.
+    expect(own.look).toEqual({});
+    expect(own.favorites).toEqual(["plex", "nas"]);
   });
 
   it("draws the page with them, and the browser's first render matches, then never shows the site's", async () => {

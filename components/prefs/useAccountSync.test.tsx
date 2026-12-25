@@ -1,15 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useAccountSync } from "./useAccountSync";
-import { ACCOUNT_MARK_KEY, OWN_PREFS_KEY, PENDING_KEY, VISITOR_KEY, type AccountPrefsBoot } from "@/lib/account-prefs-keys";
-import { flushAccountPrefs, followAccountPrefs, keepOwnPrefsHere, keepsOwnPrefs, sendPrefs } from "@/lib/account-prefs-client";
+import { ACCOUNT_MARK_KEY, NOT_KEPT_KEY, OWN_PREFS_KEY, PENDING_KEY, VISITOR_KEY, type AccountPrefsBoot } from "@/lib/account-prefs-keys";
+import { flushAccountPrefs, followAccountPrefs, keepOwnPrefsHere, keepsOwnPrefs, leavePage, sendPrefs } from "@/lib/account-prefs-client";
 import { mergeDashboardPref } from "@/lib/account-prefs-merge";
 
 // Sending a signed-in account's preferences back as they change (#637).
 let sent: { method: string; values: Record<string, string | null> }[];
 let status: number;
+// What it has the page do: read this browser's copy again, and have the
+// server draw the page again.
+const show = vi.fn();
+const redraw = vi.fn();
+const useSync = (id: string | null) => useAccountSync(id, show, redraw);
 
 beforeEach(() => {
+  show.mockReset();
+  redraw.mockReset();
   sent = [];
   status = 200;
   localStorage.clear();
@@ -29,11 +36,13 @@ afterEach(() => {
 
 const boot = (b: Partial<AccountPrefsBoot>) => {
   window.__ccAccountPrefs = { id: "sam", values: null, state: "ok", ...b };
+  // As the page-load script leaves it: this browser's copy is the account's.
+  localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
 };
 
 describe("useAccountSync", () => {
   it("does nothing for a visitor", async () => {
-    const { result } = renderHook(() => useAccountSync(null));
+    const { result } = renderHook(() => useSync(null));
     localStorage.setItem("ctrlcenter:theme", "dark");
     act(() => result.current.changed());
     await flushAccountPrefs();
@@ -43,7 +52,7 @@ describe("useAccountSync", () => {
   it("makes this browser's choices the account's when it had none", async () => {
     localStorage.setItem("ctrlcenter:theme", "dark");
     boot({ state: "upload" });
-    renderHook(() => useAccountSync("sam"));
+    renderHook(() => useSync("sam"));
     await vi.waitFor(() => expect(sent).toEqual([{ method: "PUT", values: { "ctrlcenter:theme": "dark" } }]));
   });
 
@@ -52,7 +61,7 @@ describe("useAccountSync", () => {
     localStorage.setItem("ctrlcenter:theme", "dark");
     localStorage.setItem("ctrlcenter:font", '{"dark":"inter"}');
     boot({ values: { "ctrlcenter:theme": "dark", "ctrlcenter:font": '{"dark":"inter"}' } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:theme", "light");
     act(() => result.current.changed());
     localStorage.removeItem("ctrlcenter:font");
@@ -71,7 +80,7 @@ describe("useAccountSync", () => {
 
   it("says when a change is more than an account keeps", async () => {
     boot({ values: {} });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     status = 413;
     localStorage.setItem("ctrlcenter:themes", "[]");
     await act(() => flushAccountPrefs());
@@ -95,7 +104,7 @@ describe("a browser keeping its own look and settings (#1020)", () => {
     localStorage.setItem("ctrlcenter:theme", "light");
     localStorage.setItem("ctrlcenter:favorites", '["plex"]');
     boot({ state: "own", values: { "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["plex"]' } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:theme", "light");
     localStorage.setItem("ctrlcenter:density", "compact");
     localStorage.setItem("ctrlcenter:favorites", '["plex","nas"]');
@@ -117,7 +126,7 @@ describe("a browser keeping its own look and settings (#1020)", () => {
     localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
     localStorage.setItem(VISITOR_KEY, JSON.stringify({ "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["nas"]' }));
     boot({ values: { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex"]', "ctrlcenter:dashboard": '{"start":"media"}' } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:density", "compact");
     act(() => result.current.changed());
     expect(await keepOwnPrefsHere("sam")).toBe("ok");
@@ -168,7 +177,7 @@ describe("a browser keeping its own look and settings (#1020)", () => {
     localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
     localStorage.setItem(VISITOR_KEY, JSON.stringify({ "ctrlcenter:theme": "dark" }));
     boot({ values: { "ctrlcenter:theme": "light" } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     status = 500;
     localStorage.setItem("ctrlcenter:density", "compact");
     act(() => result.current.changed());
@@ -181,30 +190,31 @@ describe("a browser keeping its own look and settings (#1020)", () => {
   });
 
   // A review of the try-out's fixes: a conflict or a merge in the send
-  // before the switch asked for a load, at once on a page out of sight,
-  // before the switch was written.
-  it("doesn't load the page again on its own before the switch is written, out of sight or not", async () => {
+  // before the switch loaded the page before the switch was written.
+  it("shows nothing of the account's while the switch is being made, and does again when it couldn't be", async () => {
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     const switched: (string | null)[] = [];
     reload.mockImplementation(() => switched.push(localStorage.getItem(OWN_PREFS_KEY)));
     localStorage.setItem("ctrlcenter:theme", "light");
     localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
     boot({ values: { "ctrlcenter:theme": "light" } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true, conflicts: { "ctrlcenter:density": "cozy" } })));
     localStorage.setItem("ctrlcenter:density", "compact");
     act(() => result.current.changed());
     expect(await keepOwnPrefsHere("sam")).toBe("ok");
     // Once, as the switch loads it, with the switch written.
     expect(switched).toEqual(["sam"]);
-    // A switch that couldn't be made leaves the page to load again on its own.
+    expect(show).not.toHaveBeenCalled();
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "down" }, { status: 503 })));
     localStorage.setItem("ctrlcenter:favorites", '["plex"]');
     act(() => result.current.changed());
     expect(await followAccountPrefs()).toBe("failed");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true, conflicts: { "ctrlcenter:favorites": "[]" } })));
     await act(() => flushAccountPrefs());
-    expect(switched).toEqual(["sam", "sam"]);
+    expect(show).toHaveBeenCalled();
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe("[]");
+    expect(switched).toEqual(["sam"]);
     hidden.mockRestore();
   });
 
@@ -215,7 +225,7 @@ describe("a browser keeping its own look and settings (#1020)", () => {
     localStorage.setItem("ctrlcenter:theme", "light");
     localStorage.setItem("ctrlcenter:favorites", '["plex"]');
     boot({ state: "own", values: { "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["plex"]' } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:favorites", '["plex","nas"]');
     act(() => result.current.changed());
     expect(await followAccountPrefs()).toBe("ok");
@@ -232,7 +242,7 @@ describe("a browser keeping its own look and settings (#1020)", () => {
     localStorage.setItem("ctrlcenter:theme", "light");
     localStorage.setItem("ctrlcenter:favorites", '["plex"]');
     boot({ values: { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex"]' } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem(OWN_PREFS_KEY, "sam");
     localStorage.setItem("ctrlcenter:theme", "dark");
     act(() => result.current.changed());
@@ -268,7 +278,7 @@ describe("saying where its changes stand (#1022)", () => {
     vi.useFakeTimers();
     localStorage.setItem("ctrlcenter:theme", "dark");
     boot({ values: { "ctrlcenter:theme": "dark" } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     expect(result.current.state).toBe("saved");
     localStorage.setItem("ctrlcenter:theme", "light");
     act(() => result.current.changed());
@@ -281,10 +291,17 @@ describe("saying where its changes stand (#1022)", () => {
     act(() => result.current.changed());
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(result.current.state).toBe("unsent");
-    // Left open, it's tried again.
+    // Left open, it's tried again: soon, as most failures are a blip or a
+    // restart (#1110), then every half minute.
     const tries = sent.length;
-    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    await act(() => vi.advanceTimersByTimeAsync(5_100));
     expect(sent.length).toBe(tries + 1);
+    await act(() => vi.advanceTimersByTimeAsync(15_100));
+    expect(sent.length).toBe(tries + 2);
+    await act(() => vi.advanceTimersByTimeAsync(29_000));
+    expect(sent.length).toBe(tries + 2);
+    await act(() => vi.advanceTimersByTimeAsync(1_100));
+    expect(sent.length).toBe(tries + 3);
     expect(result.current.state).toBe("unsent");
     // Back online, it goes.
     status = 200;
@@ -305,7 +322,7 @@ describe("saying where its changes stand (#1022)", () => {
     vi.useFakeTimers();
     localStorage.setItem("ctrlcenter:theme", "dark");
     boot({ values: { "ctrlcenter:theme": "dark" } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     status = 401;
     localStorage.setItem("ctrlcenter:theme", "light");
     act(() => result.current.changed());
@@ -317,9 +334,7 @@ describe("saying where its changes stand (#1022)", () => {
   });
 
   // #1024: a page left open sent its waiting change over a newer one.
-  it("sends a change that waited with what it was changed from, and loads again when the account has a newer one", async () => {
-    const reload = vi.fn();
-    vi.stubGlobal("location", { ...window.location, reload });
+  it("sends a change that waited with what it was changed from, and shows the account's when that has a newer one", async () => {
     let answer: () => Response = () => Response.json({ error: "down" }, { status: 503 });
     vi.stubGlobal(
       "fetch",
@@ -332,7 +347,7 @@ describe("saying where its changes stand (#1022)", () => {
     localStorage.setItem("ctrlcenter:theme", "dark");
     localStorage.setItem("ctrlcenter:font", "inter");
     boot({ values: { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     // A fresh change goes as one: the latest made wins.
     localStorage.setItem("ctrlcenter:theme", "light");
     localStorage.setItem("ctrlcenter:font", "mono");
@@ -349,39 +364,51 @@ describe("saying where its changes stand (#1022)", () => {
       await new Promise((r) => setTimeout(r, 10));
     });
     expect(sent[1]).toMatchObject({ base: { "ctrlcenter:theme": "dark", "ctrlcenter:font": "inter" } });
-    expect(reload).toHaveBeenCalled();
-    // The newer one's key stays waiting, for the load to settle; the other was made.
-    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!).keys).toEqual(["ctrlcenter:theme"]);
+    // The account's is here now, and shown in place (#1110); the other was
+    // made, and nothing waits.
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(localStorage.getItem("ctrlcenter:font")).toBe("mono");
+    expect(show).toHaveBeenCalled();
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(result.current.state).toBe("replaced");
+    expect(result.current.replaced).toEqual(["ctrlcenter:theme"]);
+    // Nor is it sent back as a change of this browser's.
+    act(() => result.current.changed());
+    await act(() => flushAccountPrefs());
+    expect(sent).toHaveLength(2);
+    expect(result.current.state).toBe("replaced");
   });
 
-  it("doesn't load the page again under someone who pressed Save now, but once they've left it", async () => {
+  // #1110: Motion still showed "As themed" pressed right above the line
+  // saying another device's was kept, for a minute and more.
+  it("shows another device's change at once after Save now, with no load under the hand that pressed", async () => {
     vi.useFakeTimers();
     const reload = vi.fn();
     vi.stubGlobal("location", { ...window.location, reload });
     let down = true;
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        down ? Response.json({ error: "down" }, { status: 503 }) : Response.json({ ok: true, conflicts: { "ctrlcenter:theme": "dawn" } })
-      )
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (!init?.method || init.method === "GET") return Response.json({ values: { "ctrlcenter:theme": "dawn" } });
+        return down ? Response.json({ error: "down" }, { status: 503 }) : Response.json({ ok: true, conflicts: { "ctrlcenter:theme": "dawn" } });
+      })
     );
     localStorage.setItem("ctrlcenter:theme", "dark");
     boot({ values: { "ctrlcenter:theme": "dark" } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:theme", "light");
     act(() => result.current.changed());
     await act(() => flushAccountPrefs());
-    // Save now sends it, and the account kept another device's change:
-    // the page says so, and isn't loaded again under the hand that pressed.
     down = false;
     document.dispatchEvent(new Event("pointerdown"));
     expect(await act(() => flushAccountPrefs())).toBe("ok");
-    expect(reload).not.toHaveBeenCalled();
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+    expect(show).toHaveBeenCalledTimes(1);
     expect(result.current.state).toBe("replaced");
-    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!).keys).toEqual(["ctrlcenter:theme"]);
-    // Left alone for a minute, it loads again to show the account's.
-    await act(() => vi.advanceTimersByTimeAsync(61_000));
-    expect(reload).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
+    expect(reload).not.toHaveBeenCalled();
+    // The theme isn't drawn by the server: the page isn't drawn again for it.
+    expect(redraw).not.toHaveBeenCalled();
   });
 
   // #1043: so My account can say which section a change is waiting in.
@@ -395,7 +422,7 @@ describe("saying where its changes stand (#1022)", () => {
       })
     );
     boot({ values: {} });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     expect(result.current.waiting).toEqual({ keys: [], kept: [] });
     status = 503;
     localStorage.setItem("ctrlcenter:favorites", '["plex"]');
@@ -408,11 +435,13 @@ describe("saying where its changes stand (#1022)", () => {
     expect(result.current.waiting).toEqual({ keys: ["ctrlcenter:themes"], kept: ["ctrlcenter:themes"] });
   });
 
-  it("says a change made here was left for another device's, after loading, until the next change", async () => {
+  it("says a change made here was left for another device's, after loading, until the next change once it's been read", async () => {
     vi.useFakeTimers();
     boot({ values: {}, replaced: true, replacedKeys: ["ctrlcenter:density"] });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     await act(() => vi.advanceTimersByTimeAsync(10));
+    // My account has it in sight.
+    act(() => result.current.seeNotKept());
     expect(result.current.state).toBe("replaced");
     // Which, for the page to name it.
     expect(result.current.replaced).toEqual(["ctrlcenter:density"]);
@@ -432,7 +461,7 @@ describe("saying where its changes stand (#1022)", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>Sign in</html>", { status: 200, headers: { "Content-Type": "text/html" } })));
     localStorage.setItem("ctrlcenter:theme", "dark");
     boot({ values: { "ctrlcenter:theme": "dark" } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:theme", "light");
     act(() => result.current.changed());
     expect(await act(() => flushAccountPrefs())).toBe("failed");
@@ -451,7 +480,7 @@ describe("saying where its changes stand (#1022)", () => {
     );
     localStorage.setItem("ctrlcenter:theme", "dark");
     boot({ values: { "ctrlcenter:theme": "dark" } });
-    const first = renderHook(() => useAccountSync("sam"));
+    const first = renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:themes", "x".repeat(1000));
     localStorage.setItem("ctrlcenter:theme", "light");
     act(() => first.result.current.changed());
@@ -463,7 +492,7 @@ describe("saying where its changes stand (#1022)", () => {
     // The next page: as it was, so not sent, and not said again but on My account.
     sent = [];
     boot({ values: { "ctrlcenter:theme": "light" } });
-    const next = renderHook(() => useAccountSync("sam"));
+    const next = renderHook(() => useSync("sam"));
     await act(() => Promise.resolve());
     expect(next.result.current.state).toBe("too-large");
     expect(next.result.current.tooLarge).toBe("Your choices come to 400 KB.");
@@ -481,9 +510,9 @@ describe("saying where its changes stand (#1022)", () => {
     boot({ values: { "ctrlcenter:theme": "dark" } });
     const seen: string[] = [];
     const { result } = renderHook(() => {
-      const sync = useAccountSync("sam");
-      if (seen.at(-1) !== sync.state) seen.push(sync.state);
-      return sync;
+      const now = useSync("sam");
+      if (seen.at(-1) !== now.state) seen.push(now.state);
+      return now;
     });
     status = 500;
     localStorage.setItem("ctrlcenter:theme", "light");
@@ -507,14 +536,14 @@ describe("saying where its changes stand (#1022)", () => {
   });
 
   it("is off when the page didn't bring the account's copy", async () => {
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     await vi.waitFor(() => expect(result.current.state).toBe("off"));
   });
 
   it("keeps a change made while the account takes this browser's choices", async () => {
     localStorage.setItem("ctrlcenter:theme", "dark");
     boot({ state: "upload" });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:font", '{"dark":"mono"}');
     act(() => result.current.changed());
     await vi.waitFor(() => expect(sent[0]?.method).toBe("PUT"));
@@ -526,99 +555,15 @@ describe("saying where its changes stand (#1022)", () => {
     status = 500;
     localStorage.setItem("ctrlcenter:theme", "dark");
     boot({ state: "upload" });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     await vi.waitFor(() => expect(result.current.state).toBe("unsent"));
-  });
-});
-
-// The try-out of #1057: a change that waited offline lost to another
-// device's, and the page loaded again seconds after it came back online,
-// over an open "Reset all settings?", over half a search (wiped), and
-// mid-word in Display name.
-describe("a change that lost, loading again only once the page is free", () => {
-  let reload: ReturnType<typeof vi.fn>;
-  let down: boolean;
-  beforeEach(() => {
-    vi.useFakeTimers();
-    reload = vi.fn();
-    vi.stubGlobal("location", { ...window.location, reload });
-    down = true;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_url: string, init?: RequestInit) => {
-        if (!init?.method || init.method === "GET") return Response.json({ values: { "ctrlcenter:density": "compact" } });
-        return down ? Response.json({ error: "down" }, { status: 503 }) : Response.json({ ok: true, conflicts: { "ctrlcenter:density": "compact" } });
-      })
-    );
-    localStorage.setItem("ctrlcenter:density", "comfortable");
-    boot({ values: { "ctrlcenter:density": "comfortable" } });
-  });
-  // Density set offline here; meanwhile a phone set it too.
-  const offline = async () => {
-    const { result } = renderHook(() => useAccountSync("sam"));
-    localStorage.setItem("ctrlcenter:density", "cozy");
-    act(() => result.current.changed());
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(result.current.state).toBe("unsent");
-    return result;
-  };
-  // Back online, the account has the phone's.
-  const lose = async (sync?: { current: ReturnType<typeof useAccountSync> }) => {
-    const result = sync ?? (await offline());
-    down = false;
-    await act(async () => {
-      window.dispatchEvent(new Event("online"));
-      await vi.advanceTimersByTimeAsync(10);
-    });
-    expect(result.current.state).toBe("replaced");
-    expect(result.current.replaced).toEqual(["ctrlcenter:density"]);
-    return result;
-  };
-
-  it("waits while a text field holds what was typed in it, and loads once it's empty and a minute has passed", async () => {
-    const result = await offline();
-    const search = document.createElement("input");
-    search.type = "search";
-    document.body.append(search);
-    await act(() => vi.advanceTimersByTimeAsync(2 * 60_000));
-    search.value = "jelly";
-    search.dispatchEvent(new Event("input", { bubbles: true }));
-    document.dispatchEvent(new Event("keydown"));
-    await lose(result);
-    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
-    expect(reload).not.toHaveBeenCalled();
-    search.value = "";
-    await act(() => vi.advanceTimersByTimeAsync(61_000));
-    expect(reload).toHaveBeenCalledTimes(1);
-    search.remove();
-  });
-
-  it("waits while a dialog is open, and loads once it's closed", async () => {
-    const dialog = document.createElement("div");
-    dialog.setAttribute("role", "alertdialog");
-    dialog.setAttribute("aria-modal", "true");
-    document.body.append(dialog);
-    const result = await lose();
-    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
-    expect(reload).not.toHaveBeenCalled();
-    // Meanwhile the page can offer to show the account's copy now.
-    expect(result.current.reloadWaiting).toBe(true);
-    dialog.remove();
-    await act(() => vi.advanceTimersByTimeAsync(61_000));
-    expect(reload).toHaveBeenCalledTimes(1);
-    expect(result.current.reloadWaiting).toBe(false);
-  });
-
-  it("loads at once when nobody has used the page, as a wall tablet's", async () => {
-    await lose();
-    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
 
 // A review of the try-out's fixes: the notice the page-load script gave
 // went to "Saved" as the merge it made was sent; and after a send's merge
 // left a start board out, the next change said "Saved".
-describe("saying a change made here wasn't kept, until something is changed here", () => {
+describe("saying a change made here wasn't kept, until it's been read", () => {
   const DASH = "ctrlcenter:dashboard";
   const board = (d: Record<string, unknown>) => JSON.stringify({ hiddenApps: [], hiddenGroups: [], ...d });
   type Body = { values: Record<string, string | null>; base?: Record<string, string | null>; at?: Record<string, number> };
@@ -656,7 +601,7 @@ describe("saying a change made here wasn't kept, until something is changed here
       bodies.push(b);
       return answer(b);
     });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     // On its way, it's saving, with what wasn't kept: not "Saved".
     await vi.waitFor(() => expect(result.current.state).toBe("saving"));
     expect(result.current.replaced).toEqual([DASH]);
@@ -669,7 +614,8 @@ describe("saying a change made here wasn't kept, until something is changed here
     // A send as the page settles, with nothing in it, doesn't end it either.
     await act(() => flushAccountPrefs());
     expect(result.current.state).toBe("replaced");
-    // A change made here does.
+    // A change made here does, once My account has shown it.
+    act(() => result.current.seeNotKept());
     localStorage.setItem("ctrlcenter:density", "compact");
     act(() => result.current.changed());
     expect(result.current.state).toBe("saving");
@@ -684,7 +630,7 @@ describe("saying a change made here wasn't kept, until something is changed here
     localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: [MOTION], base: { [MOTION]: "theme" }, at: {} }));
     answer = () => Response.json({ ok: true, conflicts: { [MOTION]: "full" }, changed: {} });
     boot({ values: { [MOTION]: "theme" }, replaced: true, replacedKeys: ["ctrlcenter:density"] });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     await vi.waitFor(() => expect(bodies).toHaveLength(1));
     await act(() => Promise.resolve());
     expect(result.current.state).toBe("replaced");
@@ -695,7 +641,7 @@ describe("saying a change made here wasn't kept, until something is changed here
     localStorage.setItem(DASH, board({ start: "home" }));
     localStorage.setItem("ctrlcenter:density", "comfortable");
     boot({ values: { [DASH]: board({ start: "home" }), "ctrlcenter:density": "comfortable" }, changed: { [DASH]: 100, "ctrlcenter:density": 100 } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     // Media chosen offline; the phone chose Kitchen meanwhile.
     answer = () => Response.json({ error: "down" }, { status: 503 });
     localStorage.setItem(DASH, board({ start: "media" }));
@@ -706,48 +652,93 @@ describe("saying a change made here wasn't kept, until something is changed here
       DASH in b.values
         ? Response.json({ ok: true, conflicts: {}, merged: { [DASH]: kitchen }, replaced: b.base?.[DASH] === board({ start: "home" }) ? [DASH] : [], changed: { [DASH]: 300 } })
         : Response.json({ ok: true, changed: {} });
-    document.dispatchEvent(new Event("pointerdown"));
     await act(() => flushAccountPrefs());
     expect(result.current.state).toBe("replaced");
-    // Density changed here: the start board here is still Media, and the
-    // page still waits to load again. Its send merges the start board again,
-    // from what was sent, which can't tell it was left out.
+    expect(result.current.replacedChoices).toEqual({ start: "kitchen" });
+    expect(localStorage.getItem(DASH)).toBe(kitchen);
+    // Density changed here, before My account has shown it: on its way, it's
+    // saving, Save now and all, what wasn't kept still named: "replaced" read
+    // "Saved to your account" with nothing sent.
     localStorage.setItem("ctrlcenter:density", "compact");
     act(() => result.current.changed());
-    // On its way, it's saving, Save now and all, what wasn't kept still
-    // named: "replaced" read "Saved to your account" with nothing sent.
     expect(result.current.state).toBe("saving");
     expect(result.current.replaced).toEqual([DASH]);
-    // Held on its way, to see what it says meanwhile.
-    let answered: () => void = () => {};
-    const out = new Promise<void>((r) => (answered = r));
-    vi.mocked(fetch).mockImplementationOnce(async (_url, init) => {
-      await out;
-      const b = JSON.parse(String(init!.body)) as Body;
-      bodies.push(b);
-      return answer(b);
-    });
-    const sending = flushAccountPrefs();
-    await act(() => Promise.resolve());
-    expect(result.current.state).toBe("saving");
-    answered();
-    await act(() => sending);
-    expect(bodies.at(-1)!.values).toMatchObject({ "ctrlcenter:density": "compact", [DASH]: board({ start: "media" }) });
+    await act(() => flushAccountPrefs());
+    expect(bodies.at(-1)!.values).toEqual({ "ctrlcenter:density": "compact" });
     expect(result.current.state).toBe("replaced");
-    expect(result.current.replaced).toEqual([DASH]);
     // An app hidden here changes the dashboard, not its start board: still
     // said.
+    answer = () => Response.json({ ok: true, changed: {} });
+    localStorage.setItem(DASH, board({ start: "kitchen", hiddenApps: ["nas"] }));
+    act(() => result.current.changed());
+    await act(() => flushAccountPrefs());
+    expect(result.current.state).toBe("replaced");
+    expect(result.current.replaced).toEqual([DASH]);
+    // A start board chosen here again: that's the answer to it.
     localStorage.setItem(DASH, board({ start: "media", hiddenApps: ["nas"] }));
     act(() => result.current.changed());
     await act(() => flushAccountPrefs());
-    expect(result.current.state).toBe("replaced");
-    expect(result.current.replaced).toEqual([DASH]);
-    // The start board changed here to the account's: nothing more to say.
-    answer = () => Response.json({ ok: true, conflicts: {}, merged: { [DASH]: kitchen }, replaced: [], changed: { [DASH]: 300 } });
-    localStorage.setItem(DASH, kitchen);
+    expect(result.current.state).toBe("saved");
+    expect(result.current.replaced).toBeNull();
+  });
+
+  // #1110: one found as the home page loaded was gone by My account.
+  it("keeps it for the next page until My account has shown it, and Got it puts it away", async () => {
+    boot({ values: {}, replaced: true, replacedKeys: [DASH], replacedChoices: { start: "kitchen" } });
+    const home = renderHook(() => useSync("sam"));
+    await vi.waitFor(() => expect(home.result.current.state).toBe("replaced"));
+    expect(home.result.current.replacedSeen).toBe(false);
+    home.unmount();
+    // My account, opened after.
+    boot({ values: {} });
+    const account = renderHook(() => useSync("sam"));
+    await vi.waitFor(() => expect(account.result.current.state).toBe("replaced"));
+    expect(account.result.current.replaced).toEqual([DASH]);
+    expect(account.result.current.replacedChoices).toEqual({ start: "kitchen" });
+    act(() => account.result.current.seeNotKept());
+    // Read: still there to read again, and no other page says it.
+    expect(account.result.current.replacedSeen).toBe(true);
+    expect(account.result.current.state).toBe("replaced");
+    expect(localStorage.getItem(NOT_KEPT_KEY)).toBeNull();
+    act(() => account.result.current.dismissNotKept());
+    expect(account.result.current.state).toBe("saved");
+    expect(account.result.current.replaced).toBeNull();
+    account.unmount();
+    // Another account's in this browser says nothing of it.
+    localStorage.setItem(NOT_KEPT_KEY, JSON.stringify({ id: "ana", keys: [DASH] }));
+    const again = renderHook(() => useSync("sam"));
+    await vi.waitFor(() => expect(again.result.current.state).toBe("saved"));
+  });
+
+  // #1110: units and time zone are one value, so the page could only say
+  // "Preferences".
+  it("names which of the preferences weren't kept, and says nothing when what was changed here is what the account has", async () => {
+    const PREFS = "ctrlcenter:prefs";
+    const text = (o: Record<string, unknown>) => JSON.stringify(o);
+    localStorage.setItem(PREFS, text({ timezone: "Europe/Paris" }));
+    boot({ values: { [PREFS]: text({ timezone: "Europe/Paris" }) } });
+    const { result } = renderHook(() => useSync("sam"));
+    answer = () => Response.json({ error: "down" }, { status: 503 });
+    localStorage.setItem(PREFS, text({ timezone: "Europe/Paris", units: "metric" }));
     act(() => result.current.changed());
     await act(() => flushAccountPrefs());
+    // The phone changed the clock.
+    answer = () => Response.json({ ok: true, conflicts: { [PREFS]: text({ timezone: "Europe/Paris", timeFormat: "24h" }) } });
+    await act(() => flushAccountPrefs());
+    expect(result.current.replaced).toEqual([PREFS]);
+    expect(result.current.replacedChoices).toEqual({ prefs: ["units"] });
+    act(() => result.current.dismissNotKept());
+    // Units again, offline; the phone chose the same, and a zone.
+    answer = () => Response.json({ error: "down" }, { status: 503 });
+    localStorage.setItem(PREFS, text({ timezone: "Europe/Paris", timeFormat: "24h", units: "metric" }));
+    act(() => result.current.changed());
+    await act(() => flushAccountPrefs());
+    const phone = text({ timezone: "Asia/Tokyo", timeFormat: "24h", units: "metric" });
+    answer = () => Response.json({ ok: true, conflicts: { [PREFS]: phone } });
+    await act(() => flushAccountPrefs());
+    expect(localStorage.getItem(PREFS)).toBe(phone);
     expect(result.current.state).toBe("saved");
+    expect(result.current.replaced).toBeNull();
   });
 });
 
@@ -758,7 +749,7 @@ describe("in step with the account, whatever the page does (#654)", () => {
     vi.useFakeTimers();
     boot({ values: { "ctrlcenter:theme": "dark" } });
     localStorage.setItem("ctrlcenter:theme", "dark");
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:theme", "light");
     act(() => result.current.changed());
     // Before its send: a reload now keeps it.
@@ -773,7 +764,7 @@ describe("in step with the account, whatever the page does (#654)", () => {
     localStorage.setItem("ctrlcenter:theme", "light");
     localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme"] }));
     boot({ values: { "ctrlcenter:theme": "dark" } });
-    renderHook(() => useAccountSync("sam"));
+    renderHook(() => useSync("sam"));
     await vi.waitFor(() => expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:theme": "light" } }]));
   });
 
@@ -787,7 +778,7 @@ describe("in step with the account, whatever the page does (#654)", () => {
       })
     );
     boot({ values: {} });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:theme", "dark");
     let first!: Promise<unknown>;
     act(() => void (first = flushAccountPrefs()));
@@ -818,7 +809,7 @@ describe("in step with the account, whatever the page does (#654)", () => {
       })
     );
     boot({ values: {} });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:themes", "x".repeat(5000));
     localStorage.setItem("ctrlcenter:theme", "dark");
     await act(async () => expect(await flushAccountPrefs()).toBe("ok"));
@@ -840,7 +831,7 @@ describe("in step with the account, whatever the page does (#654)", () => {
       })
     );
     boot({ values: {} });
-    renderHook(() => useAccountSync("sam"));
+    renderHook(() => useSync("sam"));
     localStorage.setItem("ctrlcenter:theme", "dark");
     window.dispatchEvent(new Event("pagehide"));
     await vi.waitFor(() => expect(inits).toHaveLength(1));
@@ -863,6 +854,8 @@ describe("a page left open, picking up other devices' changes (#1057)", () => {
   let reload: ReturnType<typeof vi.fn>;
   let theirs: Record<string, string> | null;
   let gets: number;
+  const DASH = "ctrlcenter:dashboard";
+  const board = (d: Record<string, unknown>) => JSON.stringify({ hiddenApps: [], hiddenGroups: [], ...d });
   beforeEach(() => {
     vi.useFakeTimers();
     reload = vi.fn();
@@ -889,50 +882,118 @@ describe("a page left open, picking up other devices' changes (#1057)", () => {
       await vi.advanceTimersByTimeAsync(10);
     });
 
-  it("loads again when it's come back to and the account has a change from elsewhere", async () => {
-    renderHook(() => useAccountSync("sam"));
+  it("shows it in place when it's come back to, with no load, and sends none of it back", async () => {
+    const { result } = renderHook(() => useSync("sam"));
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     // Nothing new: nothing happens.
     await comeBack();
     expect(gets).toBe(1);
-    expect(reload).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
     // The phone set something.
     theirs = { "ctrlcenter:theme": "light" };
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     await comeBack();
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+    // The page, showing it, says something may have changed.
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(sent).toEqual([]);
+    expect(result.current.state).toBe("saved");
+    // It's another device's, not one made here left out.
+    expect(result.current.replaced).toBeNull();
   });
 
-  it("asks within five minutes while in sight, as a wall tablet is, and as the Help and the changelog say", async () => {
-    renderHook(() => useAccountSync("sam"));
+  it("asks each minute while in sight, as a wall tablet is, and as the Help says", async () => {
+    renderHook(() => useSync("sam"));
     theirs = { "ctrlcenter:theme": "dark", "ctrlcenter:favorites": '["plex"]' };
-    await act(() => vi.advanceTimersByTimeAsync(5 * 60_000 + 10));
-    expect(reload).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(60_000 + 10));
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex"]');
     const fs = await import("node:fs/promises");
-    const said = (file: string) => fs.readFile(`${process.cwd()}/${file}`, "utf8").then((t) => t.replace(/\s+/g, " "));
-    expect(await said("app/help/topics/using.tsx")).toContain("within five minutes while it&apos;s in sight");
-    expect(await said("CHANGELOG.md")).toContain("within five minutes while it's in sight");
+    const help = (await fs.readFile(`${process.cwd()}/app/help/topics/using.tsx`, "utf8")).replace(/\s+/g, " ");
+    expect(help).toContain("within a minute while it&apos;s in sight");
   });
 
-  it("doesn't count its own change still on its way, nor ask again within seconds", async () => {
-    const { result } = renderHook(() => useAccountSync("sam"));
+  it("looks again once it may when it was come back to too soon after the last look", async () => {
+    renderHook(() => useSync("sam"));
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    await comeBack();
+    expect(gets).toBe(1);
+    theirs = { "ctrlcenter:theme": "light" };
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await comeBack();
+    expect(gets).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(10_100));
+    expect(gets).toBe(2);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+  });
+
+  it("doesn't take a change of its own still on its way for another's", async () => {
+    const { result } = renderHook(() => useSync("sam"));
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     // A change here, not sent yet; the account's copy is still the old one.
     localStorage.setItem("ctrlcenter:theme", "light");
     act(() => result.current.changed());
     await comeBack();
-    expect(reload).not.toHaveBeenCalled();
-    await comeBack();
-    expect(gets).toBe(1);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(show).not.toHaveBeenCalled();
     // Once sent, what the account holds is what this page sent.
     theirs = { "ctrlcenter:theme": "light" };
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     await comeBack();
-    expect(reload).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
   });
 
-  it("waits until nobody's pressing anything, and never loads again over something typed", async () => {
-    renderHook(() => useAccountSync("sam"));
+  // The review of #1110: Light, then Dark again, left the key waiting for
+  // good: "Saving…" that never ended, and no other device's change to it.
+  it("has nothing waiting once a change is put back before it's sent", async () => {
+    const { result } = renderHook(() => useSync("sam"));
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(sent).toEqual([]);
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(result.current.state).toBe("saved");
+    // Beside another change, too.
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    localStorage.setItem("ctrlcenter:motion", "reduced");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:motion": "reduced" } }]);
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(result.current.state).toBe("saved");
+    theirs = { "ctrlcenter:theme": "light", "ctrlcenter:motion": "reduced" };
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+  });
+
+  // The send may have got there, only its answer lost.
+  it("sends what a change was put back to after a send of it failed", async () => {
+    const { result } = renderHook(() => useSync("sam"));
+    const answers = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    localStorage.setItem("ctrlcenter:theme", "light");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.state).toBe("unsent");
+    vi.mocked(fetch).mockImplementation(answers);
+    localStorage.setItem("ctrlcenter:theme", "dark");
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(sent).toEqual([{ method: "PATCH", values: { "ctrlcenter:theme": "dark" } }]);
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(result.current.state).toBe("saved");
+  });
+
+  it("waits for a few seconds' quiet, not to move under a finger", async () => {
+    renderHook(() => useSync("sam"));
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     theirs = { "ctrlcenter:theme": "light" };
     // Clicked into the window: the click is someone's.
@@ -941,171 +1002,139 @@ describe("a page left open, picking up other devices' changes (#1057)", () => {
       window.dispatchEvent(new Event("focus"));
       await vi.advanceTimersByTimeAsync(10);
     });
-    expect(reload).not.toHaveBeenCalled();
-    await act(() => vi.advanceTimersByTimeAsync(61_000));
-    expect(reload).toHaveBeenCalledTimes(1);
+    // Held, a slider mid-drag: not until it's let go.
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(show).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event("pointerup"));
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(show).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(4_100));
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
   });
 
-  it("never loads again over a search typed into, but does once it's gone", async () => {
-    renderHook(() => useAccountSync("sam"));
-    await act(() => vi.advanceTimersByTimeAsync(20_000));
-    theirs = { "ctrlcenter:theme": "light" };
-    const field = document.createElement("input");
-    field.type = "search";
-    document.body.append(field);
-    field.value = "half a sentence";
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-    await comeBack();
-    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
-    expect(reload).not.toHaveBeenCalled();
-    // A search cleared, once it's gone: the page follows the account again.
-    field.value = "";
-    await act(() => vi.advanceTimersByTimeAsync(61_000));
-    expect(reload).toHaveBeenCalledTimes(1);
-    field.remove();
-  });
-
-  // The final review of the try-out's fixes: with only drafts holding the
-  // load, a file pasted to import, a new item's fields and a theme's name,
-  // saved only by a button, went with a load a minute after they were left.
-  it("holds the load for good for text typed outside what's kept as it's typed, as a file pasted to import", async () => {
-    renderHook(() => useAccountSync("sam"));
-    await act(() => vi.advanceTimersByTimeAsync(20_000));
-    theirs = { "ctrlcenter:theme": "light" };
-    const paste = document.createElement("textarea");
-    document.body.append(paste);
-    paste.value = "- Media:\n    - Plex:";
-    paste.dispatchEvent(new Event("input", { bubbles: true }));
-    await comeBack();
-    await act(() => vi.advanceTimersByTimeAsync(30 * 60_000));
-    expect(reload).not.toHaveBeenCalled();
-    paste.remove();
-  });
-
-  // A review of the try-out's fixes: after Display name, or quiet hours, was
-  // changed, My account never loaded again for another device's change, as
-  // the field, in the page while it's open, held text.
-  it("lets a field kept as it's typed go a minute after its last input, unless it has the keyboard", async () => {
-    renderHook(() => useAccountSync("sam"));
-    await act(() => vi.advanceTimersByTimeAsync(20_000));
-    theirs = { "ctrlcenter:theme": "light" };
-    // A section whose fields save as they're typed.
-    const section = document.createElement("div");
-    section.setAttribute("data-text-kept", "true");
-    const name = document.createElement("input");
-    section.append(name);
-    document.body.append(section);
-    name.focus();
-    name.value = "Sam P";
-    name.dispatchEvent(new Event("input", { bubbles: true }));
-    await comeBack();
-    await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
-    expect(reload).not.toHaveBeenCalled();
-    name.blur();
-    await act(() => vi.advanceTimersByTimeAsync(2000));
-    expect(reload).toHaveBeenCalledTimes(1);
-    // Changed and left at once: a minute, then it loads.
-    const until = document.createElement("input");
-    until.type = "time";
-    until.setAttribute("data-text-kept", "true");
-    document.body.append(until);
-    until.value = "07:30";
-    until.dispatchEvent(new Event("input", { bubbles: true }));
-    theirs = { "ctrlcenter:theme": "dawn" };
-    await act(() => vi.advanceTimersByTimeAsync(20_000));
-    await comeBack();
-    await act(() => vi.advanceTimersByTimeAsync(30_000));
-    expect(reload).toHaveBeenCalledTimes(1);
-    await act(() => vi.advanceTimersByTimeAsync(12_000));
-    expect(reload).toHaveBeenCalledTimes(2);
-    section.remove();
-    until.remove();
-  });
-
-  it("never counts a draft as kept inside a kept section: an editor saying so, a form, a search, a list box's field", async () => {
-    renderHook(() => useAccountSync("sam"));
-    await act(() => vi.advanceTimersByTimeAsync(20_000));
-    theirs = { "ctrlcenter:theme": "light" };
-    const section = document.createElement("div");
-    section.setAttribute("data-text-kept", "true");
-    const editor = document.createElement("section");
-    editor.setAttribute("data-text-kept", "false");
-    const newItem = document.createElement("input");
-    editor.append(newItem);
-    const form = document.createElement("form");
-    const invite = document.createElement("input");
-    form.append(invite);
-    const search = document.createElement("input");
-    search.type = "search";
-    const city = document.createElement("input");
-    city.setAttribute("role", "combobox");
-    section.append(editor, form, search, city);
-    document.body.append(section);
-    const fields = [newItem, invite, search, city];
-    for (const el of fields) {
-      el.value = "half";
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-    await comeBack();
-    for (const el of fields) {
-      await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
-      expect(reload).not.toHaveBeenCalled();
-      // The list box's field says itself it's kept (a city picked); the
-      // rest are cleared.
-      if (el === city) el.setAttribute("data-text-kept", "true");
-      else el.value = "";
-    }
-    await act(() => vi.advanceTimersByTimeAsync(2000));
-    expect(reload).toHaveBeenCalledTimes(1);
-    section.remove();
-  });
-
-  it("goes on checking after a search was typed, and a switch flipped holds nothing", async () => {
-    renderHook(() => useAccountSync("sam"));
-    await act(() => vi.advanceTimersByTimeAsync(20_000));
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    document.body.append(box);
-    box.dispatchEvent(new Event("input", { bubbles: true }));
-    theirs = { "ctrlcenter:theme": "light" };
-    await act(() => vi.advanceTimersByTimeAsync(5 * 60_000 + 10));
-    expect(reload).toHaveBeenCalledTimes(1);
-    box.remove();
-  });
-
-  it("counts scrolling as using the page, and waits for an open dialog", async () => {
-    renderHook(() => useAccountSync("sam"));
-    await act(() => vi.advanceTimersByTimeAsync(20_000));
-    theirs = { "ctrlcenter:theme": "light" };
-    document.dispatchEvent(new Event("wheel"));
-    await comeBack();
-    expect(reload).not.toHaveBeenCalled();
+  // A press that started before a search was typed, or a dialog opened: they
+  // hold a start board's drawing, not this.
+  it("shows it over a search that holds text and an open dialog, which it takes nothing from", async () => {
+    renderHook(() => useSync("sam"));
+    const search = Object.assign(document.createElement("input"), { type: "search", value: "jelly" });
     const dialog = document.createElement("div");
-    dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
-    document.body.append(dialog);
-    await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
-    expect(reload).not.toHaveBeenCalled();
+    document.body.append(search, dialog);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    theirs = { "ctrlcenter:theme": "light" };
+    await act(() => vi.advanceTimersByTimeAsync(60_000 + 10));
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
+    expect(search.value).toBe("jelly");
+    search.remove();
     dialog.remove();
-    await act(() => vi.advanceTimersByTimeAsync(61_000));
-    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  // The review of #1110: another tab here set it again meanwhile, and what
+  // was read before that was put over it, then sent back.
+  it("shows what the account has once it's quiet, not what it had when the page was in use", async () => {
+    renderHook(() => useSync("sam"));
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    theirs = { "ctrlcenter:theme": "light" };
+    document.dispatchEvent(new Event("keydown"));
+    await comeBack();
+    expect(show).not.toHaveBeenCalled();
+    localStorage.setItem("ctrlcenter:theme", "system");
+    theirs = { "ctrlcenter:theme": "system" };
+    await act(() => vi.advanceTimersByTimeAsync(4_000));
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("system");
+  });
+
+  // Sam signed out and Sue in, in another tab: Sam's page took Sue's look
+  // and favorites as news, and sent the next change made on it to Sue.
+  it("takes nothing of another account's, sends it nothing, and loads again once free", async () => {
+    const { result } = renderHook(() => useSync("sam"));
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    const draft = document.createElement("textarea");
+    document.body.append(draft);
+    draft.value = "- Media:";
+    draft.dispatchEvent(new Event("input", { bubbles: true }));
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sue");
+    localStorage.setItem("ctrlcenter:theme", "light");
+    const sues = JSON.stringify({ id: "sue", keys: ["ctrlcenter:theme"], base: {}, at: {} });
+    localStorage.setItem(PENDING_KEY, sues);
+    theirs = { "ctrlcenter:theme": "light" };
+    await comeBack();
+    expect(show).not.toHaveBeenCalled();
+    act(() => result.current.changed());
+    expect(await act(() => flushAccountPrefs())).toBe("signed-out");
+    window.dispatchEvent(new Event("pagehide"));
+    await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
+    expect(sent).toEqual([]);
+    expect(localStorage.getItem(PENDING_KEY)).toBe(sues);
+    // It says it isn't in step; a draft on it isn't loaded over.
+    expect(result.current.state).toBe("off");
+    expect(reload).not.toHaveBeenCalled();
+    draft.remove();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(reload).toHaveBeenCalled();
+    expect(redraw).not.toHaveBeenCalled();
+  });
+
+  it("has the server draw the page again for a start board or My board changed elsewhere, once nobody's using it", async () => {
+    localStorage.setItem(DASH, board({ start: "home" }));
+    boot({ values: { "ctrlcenter:theme": "dark", [DASH]: board({ start: "home" }) } });
+    theirs = { "ctrlcenter:theme": "dark", [DASH]: board({ start: "home" }) };
+    renderHook(() => useSync("sam"));
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    // An app hidden elsewhere: the page leaves it out by itself.
+    theirs = { "ctrlcenter:theme": "dark", [DASH]: board({ start: "home", hiddenApps: ["nas"] }) };
+    await comeBack();
+    expect(show).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(redraw).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event("keydown"));
+    theirs = { "ctrlcenter:theme": "dark", [DASH]: board({ start: "media", hiddenApps: ["nas"] }) };
+    await comeBack();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(redraw).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(redraw).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("leaves it for the next look when storage refuses it", async () => {
+    const { result } = renderHook(() => useSync("sam"));
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    theirs = { "ctrlcenter:theme": "light" };
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await comeBack();
+    full.mockRestore();
+    expect(show).not.toHaveBeenCalled();
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
+    // Nor is the old one sent as a change of this browser's.
+    act(() => result.current.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(sent).toEqual([]);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    await comeBack();
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("light");
   });
 
   it("only minds the dashboard in a browser that keeps its own look (#1020)", async () => {
     localStorage.setItem(OWN_PREFS_KEY, "sam");
     boot({ state: "own", values: { "ctrlcenter:theme": "dark" } });
-    renderHook(() => useAccountSync("sam"));
+    renderHook(() => useSync("sam"));
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     theirs = { "ctrlcenter:theme": "light" };
     await comeBack();
-    expect(reload).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
     theirs = { "ctrlcenter:theme": "light", "ctrlcenter:favorites": '["plex"]' };
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     await comeBack();
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("ctrlcenter:favorites")).toBe('["plex"]');
+    expect(localStorage.getItem("ctrlcenter:theme")).toBe("dark");
   });
 });
-
 // #1055: Units changed on an open page while offline was sent over the
 // phone's newer choice, which had been set back to what it was.
 describe("a change's time, by the account's clock (#1055)", () => {
@@ -1134,7 +1163,7 @@ describe("a change's time, by the account's clock (#1055)", () => {
     answer = () => Response.json({ error: "down" }, { status: 503 });
     localStorage.setItem(UNITS, '{"units":"metric"}');
     boot({ values: { [UNITS]: '{"units":"metric"}' }, changed: { [UNITS]: 100 } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem(UNITS, '{"units":"imperial"}');
     act(() => result.current.changed());
     expect(pending()).toEqual({ id: "sam", keys: [UNITS], base: { [UNITS]: '{"units":"metric"}' }, at: { [UNITS]: 100 } });
@@ -1148,8 +1177,13 @@ describe("a change's time, by the account's clock (#1055)", () => {
       await new Promise((r) => setTimeout(r, 10));
     });
     expect(bodies[1]).toMatchObject({ base: { [UNITS]: '{"units":"metric"}' }, at: { [UNITS]: 100 } });
-    // The account's newer one stays; the page loads again to show it.
-    expect(window.location.reload).toHaveBeenCalled();
+    // The account's newer one is shown, and the next change here is made
+    // from it, at its time.
+    expect(localStorage.getItem(UNITS)).toBe('{"units":"metric"}');
+    expect(pending()).toBeNull();
+    localStorage.setItem(UNITS, '{"units":"imperial"}');
+    act(() => result.current.changed());
+    expect(pending()).toEqual({ id: "sam", keys: [UNITS], base: { [UNITS]: '{"units":"metric"}' }, at: { [UNITS]: 300 } });
   });
 
   it("takes the time of what it sent from the answer, so its next change is made from that", async () => {
@@ -1157,7 +1191,7 @@ describe("a change's time, by the account's clock (#1055)", () => {
     localStorage.setItem(UNITS, "a");
     localStorage.setItem("ctrlcenter:theme", "dark");
     boot({ values: { [UNITS]: "a", "ctrlcenter:theme": "dark" }, changed: { [UNITS]: 100, "ctrlcenter:theme": 100 } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem(UNITS, "b");
     act(() => result.current.changed());
     await act(() => flushAccountPrefs());
@@ -1175,7 +1209,7 @@ describe("a change's time, by the account's clock (#1055)", () => {
     answer = () => Response.json({ ok: true });
     localStorage.setItem(UNITS, "a");
     boot({ values: { [UNITS]: "a" }, changed: { [UNITS]: 100 } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     // Changed on the phone and back: nothing new to show, but a later time.
     theirs = { values: { [UNITS]: "a" }, changed: { [UNITS]: 300 } };
@@ -1183,7 +1217,7 @@ describe("a change's time, by the account's clock (#1055)", () => {
       document.dispatchEvent(new Event("visibilitychange"));
       await vi.advanceTimersByTimeAsync(10);
     });
-    expect(window.location.reload).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
     localStorage.setItem(UNITS, "b");
     act(() => result.current.changed());
     expect(pending().at).toEqual({ [UNITS]: 300 });
@@ -1194,7 +1228,7 @@ describe("a change's time, by the account's clock (#1055)", () => {
     localStorage.setItem("ctrlcenter:theme", "dark");
     localStorage.setItem("ctrlcenter:font", "inter");
     boot({ state: "upload", changed: { "ctrlcenter:font": 50 } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     // Changed while the PUT is out: made from what the PUT gave, at its time.
     localStorage.setItem("ctrlcenter:font", "mono");
     act(() => result.current.changed());
@@ -1207,7 +1241,7 @@ describe("a change's time, by the account's clock (#1055)", () => {
     answer = () => Response.json({ ok: true });
     localStorage.setItem(UNITS, "a");
     boot({ values: { [UNITS]: "a" }, changed: { [UNITS]: 100 } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     localStorage.setItem(UNITS, "b");
     act(() => result.current.changed());
     await act(() => flushAccountPrefs());
@@ -1254,111 +1288,153 @@ describe("a waiting change to your dashboard, merged (#1056)", () => {
     await act(() => flushAccountPrefs());
   };
 
-  it("loads again to show the merge, the change left waiting as one from what was sent", async () => {
-    const { result } = renderHook(() => useAccountSync("sam"));
+  it("shows the merge at once, and makes the next change from it", async () => {
+    const { result } = renderHook(() => useSync("sam"));
     await offlinePin(result);
-    answer = () => Response.json({ ok: true, conflicts: {}, merged: { [FAV]: list("plex", "mealie", "jellyfin") }, changed: { [FAV]: 300 } });
+    const both = list("plex", "mealie", "jellyfin");
+    answer = () => Response.json({ ok: true, conflicts: {}, merged: { [FAV]: both }, changed: { [FAV]: 300 } });
     await online();
     expect(bodies.at(-1)).toMatchObject({ base: { [FAV]: list("plex") }, at: { [FAV]: 100 } });
-    expect(reload).toHaveBeenCalled();
-    // The next load settles it against the account's merge, which has what
-    // was sent; the time from before it, so it's merged again.
-    expect(pending()).toEqual({ id: "sam", keys: [FAV], base: { [FAV]: list("plex", "jellyfin") }, at: { [FAV]: 100 } });
-    expect(result.current.state).not.toBe("replaced");
+    expect(localStorage.getItem(FAV)).toBe(both);
+    expect(show).toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    expect(pending()).toBeNull();
+    expect(result.current.state).toBe("saved");
+    // Pinned again here, from the merge, and says so.
+    answer = () => Response.json({ ok: true, conflicts: {}, changed: { [FAV]: 400 } });
+    localStorage.setItem(FAV, list("plex", "mealie", "jellyfin", "nas"));
+    act(() => result.current.changed());
+    expect(pending()).toEqual({ id: "sam", keys: [FAV], base: { [FAV]: both }, at: { [FAV]: 300 } });
+    await act(() => flushAccountPrefs());
+    expect(bodies.at(-1)).toEqual({ values: { [FAV]: list("plex", "mealie", "jellyfin", "nas") }, base: { [FAV]: both }, at: { [FAV]: 300 }, fresh: [FAV] });
   });
 
-  it("keeps merging a pin made after, while someone waiting on a send keeps the page as it is", async () => {
-    const { result } = renderHook(() => useAccountSync("sam"));
+  it("merges again what was changed here while the merge was on its way", async () => {
+    const { result } = renderHook(() => useSync("sam"));
     await offlinePin(result);
-    answer = () => Response.json({ ok: true, conflicts: {}, merged: { [FAV]: list("plex", "mealie", "jellyfin") }, changed: { [FAV]: 300 } });
-    // Save now: no load under the hand that pressed it.
-    document.dispatchEvent(new Event("pointerdown"));
-    expect(await act(() => flushAccountPrefs())).toBe("ok");
-    expect(reload).not.toHaveBeenCalled();
-    expect(result.current.state).toBe("saved");
-    // Pinned again here: fresh, yet it goes as one that waited, so the
-    // account merges it rather than taking this page's list over Mealie.
+    const both = list("plex", "mealie", "jellyfin");
+    // Its send, held on its way; NAS pinned meanwhile.
+    let answered: () => void = () => {};
+    const out = new Promise<void>((r) => (answered = r));
+    vi.mocked(fetch).mockImplementationOnce(async (_url, init) => {
+      await out;
+      bodies.push(JSON.parse(String(init!.body)) as Body);
+      return Response.json({ ok: true, conflicts: {}, merged: { [FAV]: both }, changed: { [FAV]: 300 } });
+    });
+    const sending = flushAccountPrefs();
+    await act(() => Promise.resolve());
     localStorage.setItem(FAV, list("plex", "jellyfin", "nas"));
     act(() => result.current.changed());
+    answered();
+    await act(() => sending);
+    // Left as it is here, and still to go.
+    expect(localStorage.getItem(FAV)).toBe(list("plex", "jellyfin", "nas"));
+    expect(result.current.state).toBe("saving");
+    // Changed from what was sent, at the time before the merge, so the
+    // account merges it rather than taking this page's list over Mealie.
+    answer = (b) => Response.json({ ok: true, conflicts: {}, merged: { [FAV]: mergeDashboardPref(true, b.base![FAV], b.values[FAV], both, null)! }, changed: { [FAV]: 400 } });
     await act(() => flushAccountPrefs());
-    const pin = bodies.at(-1)!;
-    expect(pin).toEqual({ values: { [FAV]: list("plex", "jellyfin", "nas") }, base: { [FAV]: list("plex", "jellyfin") }, at: { [FAV]: 100 } });
-    // As the account merges it: the pin, with Mealie kept.
-    expect(mergeDashboardPref(true, pin.base![FAV], pin.values[FAV], list("plex", "mealie", "jellyfin"), null)).toBe(
-      list("plex", "mealie", "jellyfin", "nas")
-    );
-    // Unpinned here after: the account takes it out too.
-    localStorage.setItem(FAV, list("plex"));
+    expect(bodies.at(-1)).toEqual({ values: { [FAV]: list("plex", "jellyfin", "nas") }, base: { [FAV]: list("plex", "jellyfin") }, at: { [FAV]: 100 }, fresh: [FAV] });
+    expect(localStorage.getItem(FAV)).toBe(list("plex", "mealie", "jellyfin", "nas"));
+    expect(pending()).toBeNull();
+    expect(result.current.state).toBe("saved");
+    // Unpinned after: a fresh change again.
+    answer = () => Response.json({ ok: true, conflicts: {}, changed: { [FAV]: 500 } });
+    localStorage.setItem(FAV, list("plex", "mealie"));
     act(() => result.current.changed());
     await act(() => flushAccountPrefs());
-    const unpin = bodies.at(-1)!;
-    expect(mergeDashboardPref(true, unpin.base![FAV], unpin.values[FAV], list("plex", "mealie", "jellyfin"), null)).toBe(list("plex", "mealie"));
+    expect(bodies.at(-1)).toMatchObject({ values: { [FAV]: list("plex", "mealie") }, at: { [FAV]: 400 } });
   });
 
-  it("loads again once free to show a merge that came while the page was in use", async () => {
-    vi.useFakeTimers();
-    let theirs = { values: { [FAV]: list("plex") }, changed: { [FAV]: 100 } };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_url: string, init?: RequestInit) => {
-        if (!init?.method || init.method === "GET") return Response.json(theirs);
-        const b = JSON.parse(String(init.body)) as Body;
-        bodies.push(b);
-        return answer(b);
-      })
-    );
-    const { result } = renderHook(() => useAccountSync("sam"));
+  // The review of #1110: the second pin went as the whole list, over one
+  // pinned on a phone since, and nothing said so.
+  it("merges a second pin made before the first could be sent, and one the page hadn't heard of", async () => {
+    const { result } = renderHook(() => useSync("sam"));
     await offlinePin(result);
-    answer = () => Response.json({ ok: true, conflicts: {}, merged: { [FAV]: list("plex", "mealie", "jellyfin") }, changed: { [FAV]: 300 } });
-    theirs = { values: { [FAV]: list("plex", "mealie", "jellyfin") }, changed: { [FAV]: 300 } };
-    document.dispatchEvent(new Event("pointerdown"));
+    localStorage.setItem(FAV, list("plex", "jellyfin", "nas"));
+    act(() => result.current.changed());
+    // The account, where a phone pinned Mealie at 300.
+    let theirs = list("plex", "mealie");
+    let time = 300;
+    answer = (b) => {
+      if (time > b.at![FAV]) theirs = mergeDashboardPref(true, b.base![FAV], b.values[FAV], theirs, null)!;
+      else theirs = b.values[FAV]!;
+      time += 100;
+      return Response.json({ ok: true, conflicts: {}, merged: { [FAV]: theirs }, changed: { [FAV]: time } });
+    };
     await act(() => flushAccountPrefs());
-    expect(reload).not.toHaveBeenCalled();
-    // A look at the account meanwhile asks for no second load.
-    await act(() => vi.advanceTimersByTimeAsync(20_000));
-    await act(async () => {
-      document.dispatchEvent(new Event("visibilitychange"));
-      await vi.advanceTimersByTimeAsync(10);
-    });
-    expect(reload).not.toHaveBeenCalled();
-    await act(() => vi.advanceTimersByTimeAsync(41_000));
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(theirs).toBe(list("plex", "mealie", "jellyfin", "nas"));
+    expect(localStorage.getItem(FAV)).toBe(theirs);
+    // A phone again, a moment before a pin here, with no look between.
+    theirs = list("plex", "mealie", "jellyfin", "nas", "wiki");
+    time = 1000;
+    localStorage.setItem(FAV, list("plex", "mealie", "jellyfin", "nas", "photos"));
+    act(() => result.current.changed());
+    await act(() => flushAccountPrefs());
+    expect(localStorage.getItem(FAV)).toBe(list("plex", "mealie", "jellyfin", "nas", "wiki", "photos"));
+    expect(result.current.state).toBe("saved");
+  });
+
+  // Its answer lost, not the send: the account had Jellyfin, and merging it
+  // back in would undo the unpin.
+  it("takes out an app pinned in a send whose answer was lost, and unpinned since", async () => {
+    const { result } = renderHook(() => useSync("sam"));
+    await offlinePin(result);
+    localStorage.setItem(FAV, list("plex"));
+    act(() => result.current.changed());
+    answer = (b) => Response.json({ ok: true, conflicts: {}, merged: { [FAV]: mergeDashboardPref(true, b.base![FAV], b.values[FAV], list("plex", "jellyfin"), null)! }, changed: { [FAV]: 300 } });
+    await act(() => flushAccountPrefs());
+    expect(bodies.at(-1)!.values).toEqual({ [FAV]: list("plex") });
+    expect(localStorage.getItem(FAV)).toBe(list("plex"));
+    expect(pending()).toBeNull();
+    expect(result.current.state).toBe("saved");
+  });
+
+  // As sign-out has it: what the merge left out is for the next page to say.
+  it("leaves the next load to say a start board wasn't kept, when the page is about to go", async () => {
+    const DASH = "ctrlcenter:dashboard";
+    const board = (d: Record<string, unknown>) => JSON.stringify({ hiddenApps: [], hiddenGroups: [], ...d });
+    localStorage.setItem(DASH, board({ start: "home" }));
+    boot({ values: { [DASH]: board({ start: "home" }) }, changed: { [DASH]: 100 } });
+    const { result } = renderHook(() => useSync("sam"));
+    answer = () => Response.json({ error: "down" }, { status: 503 });
+    localStorage.setItem(DASH, board({ start: "media" }));
+    act(() => result.current.changed());
+    await act(() => flushAccountPrefs());
+    answer = () => Response.json({ ok: true, conflicts: {}, merged: { [DASH]: board({ start: "kitchen" }) }, replaced: [DASH], changed: { [DASH]: 300 } });
+    const stay = leavePage();
+    await act(() => flushAccountPrefs());
+    stay();
+    expect(show).not.toHaveBeenCalled();
+    expect(localStorage.getItem(DASH)).toBe(board({ start: "media" }));
+    expect(pending()).toMatchObject({ keys: [DASH], base: { [DASH]: board({ start: "media" }) }, at: { [DASH]: 100 }, replaced: [DASH], choices: ["start"] });
   });
 
   // The try-out of #1056: a start board chosen offline lost to the phone's,
   // and the page said only "Saved to your account".
-  it("says a start board chosen here wasn't kept, where the merge kept the account's, and leaves the next load to say so too", async () => {
+  it("says a start board chosen here wasn't kept, where the merge kept the account's", async () => {
     const DASH = "ctrlcenter:dashboard";
     const board = (d: Record<string, unknown>) => JSON.stringify({ hiddenApps: [], hiddenGroups: [], ...d });
     localStorage.setItem(DASH, board({ start: "home" }));
     boot({ values: { [FAV]: list("plex"), [DASH]: board({ start: "home" }) }, changed: { [FAV]: 100, [DASH]: 100 } });
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     answer = () => Response.json({ error: "down" }, { status: 503 });
     localStorage.setItem(DASH, board({ start: "media", hiddenApps: ["nas"] }));
     act(() => result.current.changed());
     await act(() => flushAccountPrefs());
     const kitchen = board({ start: "kitchen", hiddenApps: ["nas"] });
     answer = () => Response.json({ ok: true, conflicts: {}, merged: { [DASH]: kitchen }, replaced: [DASH], changed: { [DASH]: 300 } });
-    document.dispatchEvent(new Event("pointerdown"));
     await act(() => flushAccountPrefs());
     expect(result.current.state).toBe("replaced");
     expect(result.current.replaced).toEqual([DASH]);
-    // Which choice, and the one kept, for the page to name it; and which,
-    // for the next load, which can't tell from what was sent.
+    // Which choice, and the one kept, for the page to name it.
     expect(result.current.replacedChoices).toEqual({ start: "kitchen" });
-    expect(pending()).toMatchObject({ keys: [DASH], replaced: [DASH], choices: ["start"] });
-    // Only what was hidden, merged: nothing to say.
-    answer = () => Response.json({ ok: true, conflicts: {}, merged: { [DASH]: kitchen }, replaced: [], changed: { [DASH]: 300 } });
-    localStorage.setItem(DASH, board({ start: "kitchen", hiddenApps: ["nas", "wiki"] }));
-    act(() => result.current.changed());
-    await act(() => flushAccountPrefs());
-    expect(result.current.state).toBe("saved");
-    // What the next load is told stays till then.
-    expect(pending()).toMatchObject({ replaced: [DASH] });
+    expect(localStorage.getItem(DASH)).toBe(kitchen);
+    expect(pending()).toBeNull();
   });
 
   it("settles a merge that's just what this page has", async () => {
-    const { result } = renderHook(() => useAccountSync("sam"));
+    const { result } = renderHook(() => useSync("sam"));
     await offlinePin(result);
     answer = () => Response.json({ ok: true, conflicts: {}, merged: { [FAV]: list("plex", "jellyfin") }, changed: { [FAV]: 300 } });
     await online();

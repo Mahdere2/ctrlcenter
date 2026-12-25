@@ -15,6 +15,7 @@
 // of the theme rather than this render's closures (#395).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  type FirstLook,
   loadActiveTheme,
   loadActiveThemeNames,
   loadPutOn,
@@ -509,7 +510,9 @@ export function useLook(
   gate: { policy: VisitorTheming; packs: ThemePack[]; unscheduled?: DefaultTheme | null } = {
     policy: "all",
     packs: [],
-  }
+  },
+  // What the server read of the account's look, for the first render.
+  first: FirstLook = {}
 ): {
   look: LookValue;
   resetLook: () => void;
@@ -517,6 +520,9 @@ export function useLook(
   // schedule (the default), or keep its usual theme under their own choices.
   followSchedule: boolean;
   setFollowSchedule: (follow: boolean) => void;
+  // Reads what's stored again and shows it, after another device's changes
+  // are put there (#1110).
+  reread: () => void;
 } {
   const policy = gate.policy;
   const unscheduled = gate.unscheduled ?? null;
@@ -525,7 +531,7 @@ export function useLook(
   // a null per mode means "use the admin default". `previewMode` is a
   // non-persisted appearance-mode preview for the theme builder: lets the
   // visitor see a mode while editing it without changing their saved choice.
-  const { state, latest, update } = useLookState(initialLookState(defaultTheme.mode));
+  const { state, latest, update } = useLookState(initialLookState(defaultTheme.mode, policy === "none" ? { ...first, mode: undefined } : first));
   const {
     theme,
     previewMode,
@@ -1284,10 +1290,9 @@ export function useLook(
     paintSystemRef.current = paintSystem;
   });
 
-  // Load the stored theme + custom themes on mount and keep "system" in sync
-  // with OS changes. Anything the visitor hasn't set falls back to the admin
-  // default theme.
-  useEffect(() => {
+  // Reads the stored look and paints it. Anything the visitor hasn't set
+  // falls back to the admin default theme.
+  const readStored = () => {
     // What this visitor may change (#335): under "packs" the stored look is
     // the chosen pack per mode, resolved against the site's themes, and the
     // mode; under "none" nothing but the Reduce motion switch. The rest of
@@ -1378,18 +1383,28 @@ export function useLook(
       under: gated ? {} : loadUnderPalettes(),
       accentOverride: overrideAccent,
     });
-    /* eslint-disable react-hooks/set-state-in-effect */
     setCustomThemes(gated ? [] : loadThemes());
-    setSystemDark(
-      window.matchMedia("(prefers-color-scheme: dark)").matches
-    );
-    setHydrated(true);
-    /* eslint-enable react-hooks/set-state-in-effect */
     // The inline script already applied these; re-apply for consistency —
     // from the latest state, which the update above just made the stored
     // look (the React state hasn't committed yet).
     paintLook();
     paintChrome();
+  };
+  const readStoredRef = useRef(readStored);
+  useEffect(() => {
+    readStoredRef.current = readStored;
+  });
+  const reread = useCallback(() => readStoredRef.current(), []);
+
+  // The stored look on mount, and "system" kept in sync with OS changes.
+  useEffect(() => {
+    readStored();
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setSystemDark(
+      window.matchMedia("(prefers-color-scheme: dark)").matches
+    );
+    setHydrated(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
 
     // Re-apply on OS scheme change. Only "system" mode tracks the OS; the
     // repaint itself comes from the latest render (paintSystem above), not
@@ -1618,5 +1633,5 @@ export function useLook(
     resetTheme,
   ]);
 
-  return { look, resetLook, followSchedule, setFollowSchedule };
+  return { look, resetLook, followSchedule, setFollowSchedule, reread };
 }

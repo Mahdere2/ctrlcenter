@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { droppedChoices, mergeDashboardPref } from "./account-prefs-merge";
+import { droppedChoices, droppedPrefs, mergeDashboardPref, sinceSent } from "./account-prefs-merge";
 
 // #1056: Jellyfin pinned on a laptop offline, then Mealie on the phone: the
 // laptop's change, older, lost to the phone's list, and Jellyfin went.
@@ -50,7 +50,45 @@ describe("merging favorites three ways (#1056)", () => {
   });
 });
 
+// #1110: said with a change made after a send whose answer never came.
+describe("what a list was changed from, after a send that may have got there", () => {
+  const after = (base: string | null, sent: string | null, mine: string | null, theirs: string | null) => favorites(sinceSent(base, sent, mine), mine, theirs);
+
+  it("takes out what was pinned in it and unpinned since, whether or not it got there", () => {
+    const [base, sent, mine] = [list("plex"), list("plex", "jellyfin"), list("plex")];
+    expect(after(base, sent, mine, list("plex", "jellyfin"))).toBe(list("plex"));
+    expect(after(base, sent, mine, list("plex", "jellyfin", "mealie"))).toBe(list("plex", "mealie"));
+    expect(after(base, sent, mine, list("plex", "mealie"))).toBe(list("plex", "mealie"));
+  });
+
+  it("still adds what's pinned in it, and since", () => {
+    const [base, sent, mine] = [list("plex"), list("plex", "jellyfin"), list("plex", "jellyfin", "nas")];
+    expect(after(base, sent, mine, list("plex", "mealie"))).toBe(list("plex", "mealie", "jellyfin", "nas"));
+    expect(after(base, sent, mine, list("plex", "jellyfin", "mealie"))).toBe(list("plex", "jellyfin", "mealie", "nas"));
+    // Nothing pinned before.
+    expect(after(null, list("nas"), null, list("nas", "plex"))).toBe(list("plex"));
+  });
+
+  it("does the same for what's hidden, and leaves the choices as they were", () => {
+    const base = board({ start: "home", hiddenApps: ["a"] });
+    expect(JSON.parse(sinceSent(base, board({ start: "media", hiddenApps: ["a", "b"], hiddenGroups: ["g"] }), board({ start: "media", hiddenApps: ["a"], hiddenGroups: ["g"] }))!)).toEqual({
+      start: "home",
+      hiddenApps: ["a", "b"],
+      hiddenGroups: [],
+    });
+    expect(JSON.parse(sinceSent(null, board({ hiddenApps: ["b"] }), null)!)).toEqual({ hiddenApps: ["b"], hiddenGroups: [] });
+  });
+});
+
 describe("merging the rest of the dashboard (#1056)", () => {
+  // #1110: a start board chosen on this page isn't undone by one it hadn't
+  // heard of yet; what's hidden is merged either way.
+  it("keeps a choice made here just now, and only one that was", () => {
+    const latest = (mine: string) => JSON.parse(mergeDashboardPref(false, board({ start: "home" }), mine, board({ start: "kitchen", hiddenApps: ["nas"] }), null, true)!);
+    expect(latest(board({ start: "media" }))).toEqual({ hiddenApps: ["nas"], hiddenGroups: [], start: "media" });
+    expect(latest(board({ start: "home", hiddenApps: ["plex"] }))).toEqual({ hiddenApps: ["nas", "plex"], hiddenGroups: [], start: "kitchen" });
+  });
+
   it("merges hidden apps and groups as sets", () => {
     expect(
       dashboard(
@@ -133,5 +171,36 @@ describe("knowing a single choice made here wasn't kept", () => {
   it("runs as script on its own, with nothing from outside it", () => {
     const run = new Function(`return (${droppedChoices.toString()})('{"start":"a"}', '{"start":"b"}', '{"start":"c"}')`);
     expect(run()).toEqual(["start"]);
+  });
+});
+
+// The preferences are one value (#1110): a change to the units lost with
+// another device's to the time zone, and the page said "Preferences".
+describe("knowing which of the preferences changed here weren't kept", () => {
+  const text = (o: Record<string, unknown>) => JSON.stringify(o);
+  const base = text({ timezone: "Europe/Paris", units: "metric" });
+
+  it("names those changed here that the account has another way", () => {
+    const phone = text({ timezone: "Asia/Tokyo", units: "metric" });
+    expect(droppedPrefs(base, text({ timezone: "Europe/Paris", units: "imperial" }), phone)).toEqual(["units"]);
+    expect(droppedPrefs(base, text({ timezone: "Europe/Berlin", timeFormat: "24h" }), phone)).toEqual(["timezone", "timeFormat", "units"]);
+    // Taken away here.
+    expect(droppedPrefs(base, text({ timezone: "Europe/Paris" }), base)).toEqual(["units"]);
+    const here = { label: "Osaka", latitude: 34.7, longitude: 135.5 };
+    expect(droppedPrefs(base, text({ timezone: "Europe/Paris", units: "metric", location: { ...here, source: "manual" } }), phone)).toEqual(["location"]);
+  });
+
+  it("leaves out what's the same there, what wasn't changed here, and a place guessed from the connection", () => {
+    const mine = text({ timezone: "Europe/Paris", units: "imperial" });
+    expect(droppedPrefs(base, mine, text({ timezone: "Asia/Tokyo", units: "imperial" }))).toEqual([]);
+    expect(droppedPrefs(base, base, text({ timezone: "Asia/Tokyo" }))).toEqual([]);
+    expect(droppedPrefs(base, text({ timezone: "Europe/Paris", units: "metric", location: { label: "Osaka", source: "ip" } }), base)).toEqual([]);
+    expect(droppedPrefs(null, null, null)).toEqual([]);
+    expect(droppedPrefs("{", "[]", "x")).toEqual([]);
+  });
+
+  it("runs as script on its own, with nothing from outside it", () => {
+    const run = new Function(`return (${droppedPrefs.toString()})('{"units":"metric"}', '{"units":"imperial"}', '{"units":"metric","timeFormat":"24h"}')`);
+    expect(run()).toEqual(["units"]);
   });
 });

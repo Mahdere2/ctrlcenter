@@ -19,6 +19,13 @@ import {
   useCustomize,
 } from "../Customize";
 
+// A signed-in page has the server draw it again for a board changed on
+// another device (#1110), through the router.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+}));
+
 // A member's own dashboard (#643): Customize hides apps and whole groups
 // from it, for them alone, and a line under the page brings them back.
 vi.stubGlobal(

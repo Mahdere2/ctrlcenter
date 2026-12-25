@@ -297,6 +297,19 @@ describe("bringing an account's preferences in (#637)", () => {
 
   // #1056: Jellyfin pinned on the laptop, in a tab closed before it went,
   // disappeared when the phone had pinned Mealie meanwhile.
+  // The review of #1110: Light and back to Dark here, Dawn on the phone. It
+  // said a change to Mode wasn't kept, where nothing had been changed.
+  it("doesn't say a change was left out when it had been put back to what it was", () => {
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    for (const [here, replaced] of [["dark", false], ["light", true]] as const) {
+      localStorage.setItem("ctrlcenter:theme", here);
+      localStorage.setItem(PENDING_KEY, JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme"], base: { "ctrlcenter:theme": "dark" }, at: { "ctrlcenter:theme": 100 } }));
+      expect(load("sam", { "ctrlcenter:theme": "dawn" }, { changed: { "ctrlcenter:theme": 200 } })).toMatchObject({ replaced });
+      expect(localStorage.getItem("ctrlcenter:theme")).toBe("dawn");
+      expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    }
+  });
+
   describe("merging a waiting change to your dashboard (#1056)", () => {
     const FAV = "ctrlcenter:favorites";
     const DASH = "ctrlcenter:dashboard";
@@ -410,6 +423,26 @@ describe("bringing an account's preferences in (#637)", () => {
       const boot = load("sam", { [DASH]: board({ start: "kitchen", mine: ["c"] }) }, { changed: { [DASH]: 300 } });
       expect(boot).toMatchObject({ replaced: true, replacedKeys: [DASH], replacedChoices: { mine: true } });
       expect(boot).not.toHaveProperty("replacedChoices.start");
+    });
+
+    // #1110: the units, the clock and the zone are one value, and the page
+    // said only "a change to Preferences".
+    it("says which of the preferences changed here weren't kept, and nothing where the account has the same", () => {
+      const PREFS = "ctrlcenter:prefs";
+      const prefs = (o: object) => JSON.stringify(o);
+      localStorage.setItem(PREFS, prefs({ units: "metric", timeFormat: "24" }));
+      waiting([PREFS], { [PREFS]: prefs({ units: "imperial" }) }, { [PREFS]: 100 });
+      expect(load("sam", { [PREFS]: prefs({ units: "imperial", timezone: "Asia/Tokyo" }) }, { changed: { [PREFS]: 200 } })).toMatchObject({
+        replaced: true,
+        replacedKeys: [PREFS],
+        replacedChoices: { prefs: ["timeFormat", "units"] },
+      });
+      expect(JSON.parse(localStorage.getItem(PREFS)!)).toEqual({ units: "imperial", timezone: "Asia/Tokyo" });
+      // The other device chose the same units, and a zone besides.
+      localStorage.setItem(PREFS, prefs({ units: "metric" }));
+      waiting([PREFS], { [PREFS]: prefs({ units: "imperial" }) }, { [PREFS]: 100 });
+      expect(load("sam", { [PREFS]: prefs({ units: "metric", timezone: "Asia/Tokyo" }) }, { changed: { [PREFS]: 200 } })).toMatchObject({ replaced: false });
+      expect(localStorage.getItem(PENDING_KEY)).toBeNull();
     });
 
     it("merges one kept through a sign-out, and in a browser that keeps its own look", () => {

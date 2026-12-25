@@ -130,7 +130,7 @@ describe("what the admin pages share (#317, #584)", () => {
     const view = admin().open(<GeneralPage />);
     const title = screen.getByLabelText("Page title");
     // Saved as it's typed: kept once saved, so a load of the page to show
-    // another device's change loses nothing (reloadWhenFree.ts).
+    // another device's change loses nothing (whenFree.ts).
     const kept = () => title.closest("[data-text-kept]")?.getAttribute("data-text-kept");
     expect(kept()).toBe("true");
     await user.clear(title);

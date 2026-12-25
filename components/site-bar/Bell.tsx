@@ -40,17 +40,17 @@ export function useUnread(initial: number | null): number | null {
 // "3 new", for a screen reader and the menu's item.
 export const unreadWords = (n: number) => `${n > 99 ? "99+" : n} new`;
 
-// A little bell with the count, at the corner of what it sits on (the
-// menu's avatar, the account tab's), so it adds nothing to the bar's width.
+// The count, at the corner of what it sits on (the menu's avatar, the account
+// tab's), so it adds nothing to the bar's width; clear of the initials, which
+// a bell beside the number covered from two figures on (#1102).
 export function BellBadge({ unread }: { unread: number | null }) {
   if (!unread) return null;
   return (
     <span
       aria-hidden
       data-bell
-      className="absolute -top-1.5 -right-2 inline-flex h-[18px] min-w-[18px] items-center justify-center gap-0.5 rounded-full bg-fg px-1 text-[10px] leading-none font-bold text-[var(--background)] shadow-sm ring-2 ring-[var(--background)]"
+      className="absolute -top-[9px] left-[58%] inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-fg px-[3.5px] text-[10px] leading-none font-bold text-[var(--background)] shadow-sm ring-2 ring-[var(--background)]"
     >
-      <Glyph name="bell" size={9} />
       {unread > 99 ? "99+" : unread}
     </span>
   );

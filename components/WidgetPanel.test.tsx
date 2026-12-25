@@ -64,7 +64,7 @@ describe("WidgetPanel Save now", () => {
     screen.getByText("Changes save as you make them");
     const title = screen.getByRole("textbox", { name: "Card title" });
     // Kept once saved, so a load of the page to show another device's change
-    // loses nothing; not while it waits to be (reloadWhenFree.ts).
+    // loses nothing; not while it waits to be (whenFree.ts).
     const kept = () => title.closest("[data-text-kept]")?.getAttribute("data-text-kept");
     expect(kept()).toBe("true");
     await user.type(title, "!");
