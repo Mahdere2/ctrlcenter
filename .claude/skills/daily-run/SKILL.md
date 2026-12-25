@@ -106,7 +106,10 @@ runs from then, 36 hours ago by default. What to do about each, with
    then start CI on `develop`
    (`gh api -X POST $R/actions/workflows/ci.yml/dispatches -f ref=develop`),
    as dependabot-merge.yml does. A bump that needs code changes becomes an
-   issue in the week's milestone.
+   issue in the week's milestone. The fonts group needs one command where a
+   font's file changed and CI says so: land its bump on `develop` yourself,
+   with what `npm run fonts` draws again, and Dependabot closes its pull
+   request (#1271).
 5. **Releases and the site.** A Release or Docs run that failed or was
    cancelled, and that no notification has named yet (triage sends one
    within two hours): send the maintainer a push notification with the
