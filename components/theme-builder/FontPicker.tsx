@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FONT_ROWS, HEADING_FACE, fontMatches, fontVar, isUploadedFontId, uploadedMatches, type FontId } from "@/lib/fonts";
 import { useUploadedFonts } from "@/components/UploadedFonts";
 import { useRovingFocus } from "@/components/useRovingFocus";
@@ -17,7 +17,8 @@ import { FontSpecimen, useFontSpecimens } from "./FontSpecimen";
 // theme's text and its headings, and can set whatever else takes a font.
 // `lead` is a choice ahead of the fonts that is none of them: headings that
 // follow the text. `note` is what's to be said of the chosen font: it's put
-// under its kind's tiles, where it was pressed, and moves none above it.
+// under its tile where there's one across, as on a phone, whose bars covered
+// it at the end of its kind, and there where there are more.
 // `boxed` keeps the fonts in a box that scrolls, for a field of a form,
 // where 36 of them would push the next field three screens down a phone.
 
@@ -169,38 +170,39 @@ export function FontPicker({
                 </div>
                 <div className={tiles}>
                   {row.fonts.map((f) => (
-                    <OptionCard
-                      key={f.id}
-                      selected={value === f.id}
-                      onClick={() => onPick(f.id)}
-                      name={f.name}
-                      title={f.name}
-                      label={
-                        <span className={FACE}>
-                          {isUploadedFontId(f.id) ? (
-                            <UploadedSpecimen id={f.id} name={f.name} sample={specimens?.sample ?? ""} />
-                          ) : specimens ? (
-                            <>
-                              <span className="max-w-full min-w-0">
-                                <FontSpecimen specimens={specimens} font={f.id} line="name" className="text-base text-ink-90" />
+                    <Fragment key={f.id}>
+                      <OptionCard
+                        selected={value === f.id}
+                        onClick={() => onPick(f.id)}
+                        name={f.name}
+                        title={f.name}
+                        label={
+                          <span className={FACE}>
+                            {isUploadedFontId(f.id) ? (
+                              <UploadedSpecimen id={f.id} name={f.name} sample={specimens?.sample ?? ""} />
+                            ) : specimens ? (
+                              <>
+                                <span className="max-w-full min-w-0">
+                                  <FontSpecimen specimens={specimens} font={f.id} line="name" className="text-base text-ink-90" />
+                                </span>
+                                <FontSpecimen specimens={specimens} font={f.id} line="sample" className="text-[0.8125rem] text-ink-55" />
+                              </>
+                            ) : (
+                              // Until the pictures have come, and if they can't,
+                              // the name in words; the tile says it already.
+                              <span aria-hidden className="max-w-full text-sm leading-snug text-ink-90">
+                                {f.name}
                               </span>
-                              <FontSpecimen specimens={specimens} font={f.id} line="sample" className="text-[0.8125rem] text-ink-55" />
-                            </>
-                          ) : (
-                            // Until the pictures have come, and if they can't,
-                            // the name in words; the tile says it already.
-                            <span aria-hidden className="max-w-full text-sm leading-snug text-ink-90">
-                              {f.name}
-                            </span>
-                          )}
-                        </span>
-                      }
-                    >
-                      {null}
-                    </OptionCard>
+                            )}
+                          </span>
+                        }
+                      >
+                        {null}
+                      </OptionCard>
+                      {note && f.id === value && <div className="col-span-full empty:hidden @[20.75rem]:order-last">{note}</div>}
+                    </Fragment>
                   ))}
                 </div>
-                {note && row.fonts.some((f) => f.id === value) && note}
               </div>
             );
           })}
