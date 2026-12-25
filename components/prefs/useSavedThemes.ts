@@ -10,8 +10,6 @@ import {
   saveTune,
   saveSceneFx,
   saveHeadingFont,
-  loadDensity,
-  loadDensityBefore,
   saveDensity,
   wearDensity,
   saveTypography,
@@ -51,7 +49,7 @@ import type { FontId } from "@/lib/fonts";
 import { iconsEqual, type IconStyle } from "@/lib/icon-style";
 import type { Typography } from "@/lib/typography";
 import { overrideFor, resolveAccent, type Accent, type Mode } from "./themeApply";
-import { storeLook, type UpdateLook } from "./lookState";
+import { storeLook, type LookState, type UpdateLook } from "./lookState";
 
 // A theme's content, id excluded — field by field, not JSON of the whole
 // object, so the key can't silently start depending on key insertion order
@@ -361,7 +359,10 @@ export function useSavedThemes({
       const inMode = <T,>(dark: T, light: T): Partial<ModePair<T>> => (mode ? { [mode]: mode === "dark" ? dark : light } : { dark, light });
       // As a site theme's is put on (#1297): what was there before comes
       // back with a theme that has none.
-      const worn = wearDensity(loadDensity(), loadDensityBefore(), inMode<Density | null>(t.density ?? "comfortable", t.densityLight ?? "comfortable"));
+      const worn = (s: LookState) => {
+        const { pair, before } = wearDensity(s.densities, s.densityBefore, inMode<Density | null>(t.density ?? "comfortable", t.densityLight ?? "comfortable"));
+        return { densities: pair, densityBefore: before };
+      };
       const next = update((s) => ({
         designs: { ...s.designs, ...inMode(t.design, t.designLight) },
         scenes: { ...s.scenes, ...inMode(t.scene, t.sceneLight) },
@@ -369,7 +370,7 @@ export function useSavedThemes({
         tunes: { ...s.tunes, ...inMode<TuneChoice>(t.tune ?? "none", t.tuneLight ?? "none") },
         sceneFxs: { ...s.sceneFxs, ...inMode<SceneFxChoice>(t.sceneFx ?? "none", t.sceneFxLight ?? "none") },
         headings: { ...s.headings, ...inMode<HeadingChoice>(t.headingFont ?? "body", t.headingFontLight ?? "body") },
-        densities: worn.pair,
+        ...worn(s),
         typographies: { ...s.typographies, ...inMode<TypographyChoice>(t.typography ?? "none", t.typographyLight ?? "none") },
         icons: { ...s.icons, ...inMode<IconsChoice>(themeIcons(t, true) ?? "none", themeIcons(t, false) ?? "none") },
         statuses: { ...s.statuses, ...inMode<StatusChoice>(t.status ?? "none", t.statusLight ?? "none") },
@@ -381,7 +382,7 @@ export function useSavedThemes({
       saveTune(next.tunes);
       saveSceneFx(next.sceneFxs);
       saveHeadingFont(next.headings);
-      saveDensity(next.densities, worn.before);
+      saveDensity(next.densities, next.densityBefore);
       saveTypography(next.typographies);
       saveWallpaper(next.wallpapers);
       // With its name, for a device it isn't kept on (#1051). The icons and

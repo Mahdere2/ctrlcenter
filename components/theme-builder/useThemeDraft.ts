@@ -8,6 +8,7 @@ import { useConfirm } from "../admin/Confirm";
 import {
   BASE_THEMES,
   DEFAULT_SCENE_FX,
+  DENSITIES,
   newThemeEntryKey,
   resolveThemeGallery,
   colorSetsEqual,
@@ -83,7 +84,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     headingFontFor,
     setHeadingFont,
     densityFor,
-    setDensity,
+    setLookDensity,
     typographyFor,
     defaultTypographyFor,
     setTypography,
@@ -289,12 +290,14 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   }
 
   // The theme a mode's look is, or was changed from (#1353), and whether it
-  // has changes: what's told apart from the theme as it is. The density
-  // alone isn't one over the site's look, where that has none of its own.
+  // has changes: what's told apart from the theme as it is. A density chosen
+  // beside it isn't one where it has none of its own, but one set here is
+  // (#1371): it goes with the rest when another theme is put on.
   const base = (mode: Mode): Base | null => baseOf(look, packs, mode);
   const changedIn = (mode: Mode): boolean => {
     const b = base(mode);
     if (!b) return false;
+    if (!b.theme && !(b.kind === "pack" ? b.pack.density !== undefined : siteParts.densitySet(mode)) && look.densitySetInLook(mode)) return true;
     return b.theme ? !wearsSaved(look, b.theme, mode) : b.pack ? !packActive(b.pack, mode) : chosenFor(mode) && !asTheSite(look, mode);
   };
 
@@ -803,7 +806,19 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     say(said.filter(Boolean).join(" ") + besideWords(beside));
   }
 
+  // The reader's own density, set above in My account, which Use the site's
+  // theme takes too (#1371): said there, or "" where it's as the site's.
+  function ownDensitySaid(): string {
+    const [dark, light] = (["dark", "light"] as const).map((m) => {
+      const own = look.ownDensity(m);
+      return own !== null && own !== siteParts.densityFor(m) ? DENSITIES.find((x) => x.id === own)!.name : "";
+    });
+    if (!dark && !light) return "";
+    return `Your own density${dark === light ? `, ${dark},` : ""} goes back to the site's too.`;
+  }
+
   return {
+    ownDensitySaid,
     // Whether the stored look has loaded (#745): until then, the mode on
     // screen is known only to the inline theme script, so what's chosen
     // for, and what's worn, aren't claimed.
@@ -824,7 +839,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     headingFontFor,
     setHeadingFont,
     densityFor,
-    setDensity,
+    setDensity: setLookDensity,
     typographyFor,
     defaultTypographyFor,
     setTypography,

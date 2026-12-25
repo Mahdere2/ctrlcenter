@@ -60,8 +60,9 @@ const hasPackIcons = (look: LookParts, p: ThemePack, mode: Mode) => iconsEqual(l
 
 // Whether a mode has the density of a site theme that sets one (#1297). Not
 // part of wearing it: a density chosen beside a theme stays when another
-// theme is picked, so there's no look to lose, and the theme is still the
-// one that's on. It's what tells two themes apart that differ by it alone,
+// theme is picked, and one set in the theme builder is a press to have again
+// (#1371), so there's no look to lose, and the theme is still the one that's
+// on. It's what tells two themes apart that differ by it alone,
 // and a change that Undo takes back.
 export const atPackDensity = (look: LookParts, p: ThemePack, mode: Mode): boolean =>
   p.density === undefined || look.densityFor(mode) === p.density;

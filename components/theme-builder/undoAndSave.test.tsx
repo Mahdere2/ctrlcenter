@@ -519,6 +519,70 @@ describe("where the browser won't store any more", () => {
   });
 });
 
+// #1371: a density set in the theme builder was the reader's own from then
+// on, so the next theme with none was worn at it.
+describe("a density set in the theme builder", () => {
+  const OWN = "ctrlcenter:density";
+  const painted = () => document.documentElement.style.getPropertyValue("--density");
+  // Mariana, which has no density, for someone who has their own.
+  const inCompact = async (user: User) => {
+    mount();
+    await bothMariana(user);
+    localStorage.setItem(OWN, JSON.stringify({ dark: "compact", light: "compact" }));
+    again();
+  };
+  const set = async (user: User, name: string) => {
+    await user.click(screen.getByRole("tab", { name: "Font" }));
+    await user.click(group("Density").getByRole("button", { name }));
+  };
+
+  it("goes with the look it was set in, and the reader's own is back", async () => {
+    const user = userEvent.setup();
+    await inCompact(user);
+    await user.click(button("Edit Mariana"));
+    await set(user, "Spacious");
+    expect(painted()).toBe("1.15");
+    screen.getByText(/^Changed, on your pages now\./);
+    await user.click(undo()!);
+    expect([painted(), stored(OWN)]).toEqual(["0.85", { dark: "compact", light: "compact" }]);
+    await set(user, "Spacious");
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    expect([painted(), stored(OWN)]).toEqual(["0.85", { dark: "compact", light: "compact" }]);
+  });
+
+  it("isn't a change once it's as it was", async () => {
+    const user = userEvent.setup();
+    await inCompact(user);
+    await user.click(button("Edit Mariana"));
+    await set(user, "Spacious");
+    await set(user, "Compact");
+    screen.getByText(/^Dark and light: Mariana\./);
+    expect(undo()).toBeNull();
+  });
+
+  it("is told apart from the reader's own as Use the site's theme says what goes", async () => {
+    const user = userEvent.setup();
+    const asks = async () => {
+      await user.click(button("Use the site's theme"));
+      const said = ask().getByText(/^Returns the colors/).textContent;
+      await user.click(ask().getByRole("button", { name: "Cancel" }));
+      return said;
+    };
+    await inCompact(user);
+    expect(await asks()).toMatch(/with them\. Your own density, Compact, goes back to the site's too\.$/);
+    // A theme's stands in for it, and it's still theirs that goes.
+    await user.click(button("Edit Mariana"));
+    await set(user, "Spacious");
+    expect(await asks()).toMatch(/Your own density, Compact, goes back to the site's too\.$/);
+    localStorage.setItem(OWN, JSON.stringify({ dark: "compact", light: null }));
+    again();
+    expect(await asks()).toMatch(/Your own density goes back to the site's too\./);
+    localStorage.setItem(OWN, JSON.stringify({ dark: "comfortable", light: null }));
+    again();
+    expect(await asks()).not.toContain("Your own density");
+  });
+});
+
 // A copy of a site's theme is that theme but for what's changed in it, so it
 // went by the site's name, with no Undo and no Save, once it was changed in
 // its density alone, or back to what it was a copy of.

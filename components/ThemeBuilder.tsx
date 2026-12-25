@@ -333,8 +333,13 @@ export default function ThemeBuilder({
             if (
               await d.confirm({
                 title: "Use the site's theme?",
-                message:
-                  "Returns the colors, design, scene, fonts and icons to the site's, in both modes, and the look's density, text size, headings and number font with them." + (risk ? ` ${risk.says}` : ""),
+                message: [
+                  "Returns the colors, design, scene, fonts and icons to the site's, in both modes, and the look's density, text size, headings and number font with them.",
+                  d.ownDensitySaid(),
+                  risk?.says,
+                ]
+                  .filter(Boolean)
+                  .join(" "),
                 confirmLabel: "Use the site's theme",
                 danger: risk !== null,
               })

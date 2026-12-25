@@ -12,6 +12,7 @@ import {
   NO_ALONG,
   type AccentOverrides,
   type Along,
+  type DensityBefore,
   type FirstLook,
   type HeadingChoice,
   type LookNames,
@@ -49,6 +50,9 @@ export type LookState = {
   textSize: TextSize | null;
   headings: ModePair<HeadingChoice | null>;
   densities: ModePair<Density | null>;
+  // What each was before a theme's took its place (#1297). Here as well as
+  // in the browser's storage, which can be blocked (#1371).
+  densityBefore: DensityBefore;
   typographies: ModePair<TypographyChoice | null>;
   icons: ModePair<IconsChoice | null>;
   statuses: ModePair<StatusChoice | null>;
@@ -88,6 +92,7 @@ export function initialLookState(mode: Theme, first: FirstLook = {}): LookState 
     textSize: first.textSize ?? null,
     headings: NO_CHOICE,
     densities: NO_CHOICE,
+    densityBefore: {},
     typographies: NO_CHOICE,
     icons: NO_CHOICE,
     statuses: NO_CHOICE,

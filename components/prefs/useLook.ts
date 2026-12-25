@@ -235,6 +235,12 @@ export type LookValue = {
   // density (#330).
   headingFontFor: (mode: Mode) => FontId | null;
   densityFor: (mode: Mode) => Density;
+  // The reader's own density for a mode, whatever theme's is in its place,
+  // or null for the site's; and whether the one there was set as part of the
+  // look, in the theme builder, and isn't as it was before (#1371). (A theme
+  // that has its own stands in for it too.)
+  ownDensity: (mode: Mode) => Density | null;
+  densitySetInLook: (mode: Mode) => boolean;
   // The effective type settings for a mode, or null when they're all
   // standard (#824), and the site's: what the mode falls back to with none
   // chosen, as the fonts above.
@@ -313,7 +319,10 @@ export type LookValue = {
   // A heading font for a mode: a face, "body" (follow the body font, even
   // over an admin default heading face), or null (not chosen).
   setHeadingFont: (font: HeadingChoice | null, mode: Mode) => void;
+  // The reader's own density, kept as themes come and go; and a look's, set
+  // in the theme builder, which goes when another is put on (#1371).
   setDensity: (density: Density | null, mode: Mode) => void;
+  setLookDensity: (density: Density, mode: Mode) => void;
   // A mode's type settings: the ones that aren't standard, "none" (all
   // standard, even over an admin default's), or null (not chosen).
   setTypography: (typography: TypographyChoice | null, mode: Mode) => void;
@@ -656,6 +665,7 @@ export function useLook(
     textSize,
     headings,
     densities,
+    densityBefore,
     typographies,
     icons,
     statuses,
@@ -1016,14 +1026,37 @@ export function useLook(
   const setDensity = useCallback(
     (next: Density | null, mode: Mode) => {
       forgetName(mode);
-      const { densities } = update((s) => ({ densities: { ...s.densities, [mode]: next } }));
-      // Chosen by hand, so there's nothing to go back to in this mode.
-      const before = loadDensityBefore();
-      delete before[mode];
-      saveDensity(densities, before);
+      const { densities, densityBefore } = update((s) => {
+        // Chosen by hand, so there's nothing to go back to in this mode.
+        const before = { ...s.densityBefore };
+        delete before[mode];
+        return { densities: { ...s.densities, [mode]: next }, densityBefore: before };
+      });
+      saveDensity(densities, densityBefore);
       if (onScreen(mode)) paintLook();
     },
     [forgetName, update, onScreen, paintLook]
+  );
+  // A look's density in a mode, over what was there, or null: that again.
+  const wearLookDensity = useCallback(
+    (density: Density | null, mode: Mode) => {
+      const { densities, densityBefore } = update((s) => {
+        const { pair, before } = wearDensity(s.densities, s.densityBefore, { [mode]: density });
+        return { densities: pair, densityBefore: before };
+      });
+      saveDensity(densities, densityBefore);
+      if (onScreen(mode)) paintLook();
+    },
+    [update, onScreen, paintLook]
+  );
+  // Set in the theme builder, as part of the look that's edited (#1371): the
+  // reader's own was changed, and the next theme with none was worn at it.
+  const setLookDensity = useCallback(
+    (density: Density, mode: Mode) => {
+      forgetName(mode);
+      wearLookDensity(density, mode);
+    },
+    [forgetName, wearLookDensity]
   );
 
   // A theme's density put on for a mode (#1297), or null for a theme that
@@ -1032,12 +1065,13 @@ export function useLook(
   // the site's, and what's stored is kept for when it is.
   const wearPackDensity = useCallback(
     (density: Density | null, mode: Mode) => {
+      if (policy !== "packs") return wearLookDensity(density, mode);
       const worn = wearDensity(loadDensity(), loadDensityBefore(), { [mode]: density });
       saveDensity(worn.pair, worn.before);
-      update((s) => ({ densities: { ...s.densities, [mode]: policy === "packs" ? density : worn.pair[mode] } }));
+      update((s) => ({ densities: { ...s.densities, [mode]: density } }));
       if (onScreen(mode)) paintLook();
     },
-    [policy, update, onScreen, paintLook]
+    [policy, wearLookDensity, update, onScreen, paintLook]
   );
 
   // Set one mode's type settings, like setTune ("none" = all standard).
@@ -1336,6 +1370,7 @@ export function useLook(
       sceneFxs: NO_CHOICE,
       headings: NO_CHOICE,
       densities: NO_CHOICE,
+      densityBefore: {},
       typographies: NO_CHOICE,
       icons: NO_CHOICE,
       statuses: NO_CHOICE,
@@ -1370,13 +1405,15 @@ export function useLook(
   // the site as it did before it was changed (#1353): a theme put on in its
   // place would keep that look for good. A density chosen beside it stays,
   // as it does when a theme goes on (#1297), unless the site's look has its
-  // own. Colors are stored as a pair, so the other mode keeps its own.
+  // own; one set in the theme builder was part of the changes (#1371).
+  // Colors are stored as a pair, so the other mode keeps its own.
   const clearMode = useCallback(
     (mode: Mode) => {
       const s = latest();
       const dt = siteOf(s);
       const none = <T,>(pair: ModePair<T | null>): ModePair<T | null> => ({ ...pair, [mode]: null });
       const own = (mode === "dark" ? dt.density : dt.densityLight ?? dt.density) !== undefined;
+      const density = wearDensity(s.densities, s.densityBefore, { [mode]: null });
       const next = update({
         along: withoutMode(s.along, mode),
         designs: none(s.designs),
@@ -1384,7 +1421,8 @@ export function useLook(
         fonts: none(s.fonts),
         tunes: none(s.tunes),
         headings: none(s.headings),
-        densities: own ? none(s.densities) : s.densities,
+        densities: own ? none(density.pair) : density.pair,
+        densityBefore: density.before,
         typographies: none(s.typographies),
         icons: none(s.icons),
         wallpapers: none(s.wallpapers),
@@ -1395,7 +1433,7 @@ export function useLook(
       saveFont(next.fonts);
       saveTune(next.tunes);
       saveHeadingFont(next.headings);
-      if (own) saveDensity(next.densities, { ...loadDensityBefore(), [mode]: undefined });
+      saveDensity(next.densities, next.densityBefore);
       saveTypography(next.typographies);
       saveIcons(next.icons, next.along.icons);
       saveWallpaper(next.wallpapers);
@@ -1545,6 +1583,7 @@ export function useLook(
       textSize: storedTextSize,
       headings: storedHeadings,
       densities: storedDensities,
+      densityBefore: gated ? {} : loadDensityBefore(),
       typographies: storedTypographies,
       icons: storedIcons,
       statuses: storedStatuses,
@@ -1657,6 +1696,8 @@ export function useLook(
       sceneFxFor: (mode: Mode) => resolveSceneFx(mode === "dark"),
       headingFontFor: (mode: Mode) => resolveHeading(mode === "dark"),
       densityFor: (mode: Mode) => resolveDensity(mode === "dark"),
+      ownDensity: (mode: Mode) => (densityBefore[mode] === undefined ? densities[mode] : densityBefore[mode]),
+      densitySetInLook: (mode: Mode) => densityBefore[mode] !== undefined && (densityBefore[mode] ?? defDensity(rest(mode === "dark"), mode === "dark")) !== resolveDensity(mode === "dark"),
       typographyFor: (mode: Mode) => resolveTypography(mode === "dark"),
       defaultTypographyFor: (mode: Mode) => defTypography(rest(mode === "dark"), mode === "dark"),
       iconsFor: (mode: Mode) => resolveIcons(mode === "dark"),
@@ -1746,6 +1787,7 @@ export function useLook(
       setReduceMotion,
       setHeadingFont,
       setDensity,
+      setLookDensity,
       setTypography,
       setIconPart,
       iconsChosen: (mode: Mode) => icons[mode],
@@ -1797,6 +1839,7 @@ export function useLook(
     sceneFxs,
     headings,
     densities,
+    densityBefore,
     typographies,
     icons,
     statuses,
@@ -1822,6 +1865,7 @@ export function useLook(
     setReduceMotion,
     setHeadingFont,
     setDensity,
+    setLookDensity,
     setTypography,
     setIconPart,
     setIcons,
