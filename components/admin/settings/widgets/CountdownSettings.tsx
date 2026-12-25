@@ -1,6 +1,6 @@
 "use client";
 
-import { AddButton, Hint, ListPanel, RemoveButton, TextField, controlClasses } from "../../ui";
+import { AddButton, Hint, ListPanel, ListRow, RemoveButton, TextField, controlClasses } from "../../ui";
 import { useKeyedRows } from "../useKeyedRows";
 import type { InstanceEditorProps } from "./index";
 
@@ -22,23 +22,28 @@ export default function CountdownSettings({ w, label, onChange }: InstanceEditor
       />
       <ListPanel label="Dates">
         {w.items.map((item, i) => (
-          <div key={rows.keys[i] ?? i} className="flex items-center gap-2">
-            <input
-              value={item.label}
-              onChange={(e) => updateItem(i, { label: e.target.value })}
-              placeholder="Renew domain"
-              aria-label={`${label} date ${i + 1} label`}
-              className={`${controlClasses} min-w-0 flex-1`}
-            />
-            <input
-              type="date"
-              value={item.date}
-              onChange={(e) => updateItem(i, { date: e.target.value })}
-              aria-label={`${label} date ${i + 1}`}
-              className={`${controlClasses} shrink-0`}
-            />
-            <RemoveButton label={`Remove ${label} date ${i + 1}`} onClick={() => rows.removeAt(i)} />
-          </div>
+          <ListRow
+            key={rows.keys[i] ?? i}
+            first={
+              <input
+                value={item.label}
+                onChange={(e) => updateItem(i, { label: e.target.value })}
+                placeholder="Renew domain"
+                aria-label={`${label} date ${i + 1} label`}
+                className={`${controlClasses} min-w-0 flex-1`}
+              />
+            }
+            second={
+              <input
+                type="date"
+                value={item.date}
+                onChange={(e) => updateItem(i, { date: e.target.value })}
+                aria-label={`${label} date ${i + 1}`}
+                className={`${controlClasses} shrink-0 max-md:flex-1`}
+              />
+            }
+            remove={<RemoveButton label={`Remove ${label} date ${i + 1}`} onClick={() => rows.removeAt(i)} />}
+          />
         ))}
         <AddButton onClick={() => rows.add({ label: "", date: "" })}>+ Add date</AddButton>
       </ListPanel>

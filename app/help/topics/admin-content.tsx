@@ -995,7 +995,8 @@ export function CalendarFeeds() {
           things after them.{" "}
           <em>Hide when no upcoming events</em> leaves the card out while
           the calendar has none and there&apos;s nothing beside them this
-          week.
+          week. If the calendar can&apos;t be read, admins still see the
+          card, saying so.
         </P>
         <P>
           Add a calendar widget per feed, for each person or each kind of
@@ -1180,13 +1181,14 @@ export function Themes() {
           WOFF2 first; many have a WOFF2 beside it where you got them.
         </P>
         <P>
-          The list says what uses each font: the site&apos;s look, or the
-          themes in the gallery. Delete one that&apos;s in use and its text
+          The list says what uses each font: the site&apos;s look, the
+          themes in the gallery, and how many accounts. Delete one
+          that&apos;s in use and its text
           goes back to the standard font, and headings and numbers to the
           text&apos;s, until you choose another. A theme you share or
-          export doesn&apos;t carry the font, or say its name: where it&apos;s
-          brought in, the standard one shows until the font is uploaded
-          there too, and chosen again.
+          export carries the font&apos;s name and not the font: where
+          it&apos;s brought in, that&apos;s said, and the standard one shows
+          until the font is uploaded there too, and chosen again.
         </P>
       </Part>
     </>

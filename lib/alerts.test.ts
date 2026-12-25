@@ -1255,8 +1255,8 @@ describe("seedState (#391)", () => {
     expect(Object.fromEntries(seeded)).toEqual({
       up: { confirmed: "up", downStreak: 0 },
       one: { confirmed: "up", downStreak: 1 },
-      two: { confirmed: "down", downStreak: 2 },
-      five: { confirmed: "down", downStreak: 5 },
+      two: { confirmed: "down", downStreak: 2, resumed: true },
+      five: { confirmed: "down", downStreak: 5, resumed: true },
     });
   });
 });

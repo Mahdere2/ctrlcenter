@@ -13,6 +13,7 @@ export {
   pruneHistory,
   PRUNE_GRACE_MS,
   flush,
+  savePushes,
   setOutageNote,
   exportOutageNotes,
   importOutageNotes,

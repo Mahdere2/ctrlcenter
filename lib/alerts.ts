@@ -90,8 +90,9 @@ export type AlertEvent = {
 // committed to (and alerted on); `downStreak` counts consecutive failed polls so
 // a single blip doesn't trip the `confirmations` threshold.
 // `told`: the channels that already have a note of its recovery, made while no
-// channel was on (processAlerts).
-export type AppAlertState = { confirmed: "up" | "down" | null; downStreak: number; told?: string[] };
+// channel was on (processAlerts). `resumed`: down since before a restart, and
+// not checked yet since.
+export type AppAlertState = { confirmed: "up" | "down" | null; downStreak: number; told?: string[]; resumed?: boolean };
 
 // Pure transition step: given the prior per-app state and this tick's up/down
 // results, return the next state and the alerts to fire. An app is declared
@@ -1266,6 +1267,22 @@ function mergeRecovery(
   return merged;
 }
 
+// An app known to be down since before a restart isn't said to be again
+// (#1366), so a channel that never got its down alert has only that one to
+// hear by. One whose hour ran out, as it does while CtrlCenter is off, is tried
+// for another, and a kept one is back in the queue. Not one the channel failed
+// while it took others: that would hold them up.
+function renewDown(ids: ReadonlySet<string>, now: number): void {
+  const book = pendingBook();
+  for (const [key, p] of book) {
+    const o = p.out;
+    if (o.kind !== "alert" || o.event.type !== "down" || o.subject.kind !== "app" || !ids.has(o.subject.id)) continue;
+    if (p.strikes || now - p.firstAt <= RETRY_FOR_MS) continue;
+    book.set(key, { ...p, kept: undefined, due: undefined, firstAt: now, lastTry: 0 });
+  }
+  writeBook("deliveries", book);
+}
+
 // What's kept for a channel that can't take it (#875) may wait a day, and
 // goes by how things stand when it goes: what a source knows is over isn't
 // sent, such as a warning that has cleared or one about an app no longer
@@ -1672,7 +1689,7 @@ export function seedState(
   const need = Math.max(1, Math.floor(confirmations));
   const m = new Map<string, AppAlertState>();
   for (const [id, downStreak] of priorStreaks) {
-    m.set(id, { confirmed: downStreak >= need ? "down" : "up", downStreak });
+    m.set(id, downStreak >= need ? { confirmed: "down", downStreak, resumed: true } : { confirmed: "up", downStreak });
   }
   return m;
 }
@@ -1883,8 +1900,10 @@ export async function processAlerts(
   }
   if (!channels && !config.members.enabled) return [];
   g.__ctrlcenterAlertState ??= seedState(priorStreaks, config.confirmations);
-  // Recoveries are always computed; each channel decides whether it wants them.
   const before = g.__ctrlcenterAlertState;
+  const resumed = new Set(results.filter((r) => before.get(r.id)?.resumed).map((r) => r.id));
+  if (channels && resumed.size > 0) renewDown(resumed, at);
+  // Recoveries are always computed; each channel decides whether it wants them.
   const { next, events } = evaluateTransitions(before, results, {
     confirmations: config.confirmations,
     notifyOnRecovery: true,

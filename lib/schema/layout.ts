@@ -20,6 +20,7 @@ import {
   type WidgetSpace,
 } from "../layout";
 import { MAX_AREA_ID, MAX_AREA_TITLE, NEW_AREA_TITLE } from "../areas";
+import { MAX_HAD } from "../layout-merge";
 import { lenientArray } from "./shared";
 
 // A board's widget arrangement: an ordered list of placed widget instances
@@ -193,6 +194,22 @@ export const MAX_BOARD_ROWS = 128;
 // stops well before (MAX_AREAS), but a config.yaml with more is still saved.
 export const areasInputSchema = z.array(areaInputSchema).max(MAX_BOARD_ROWS).nullable();
 
+// What a save's change was made to (#1314): the board as its page had it from
+// the server, then as any save left it that got no answer, which may be
+// stored all the same. A page from before this sends none, and what it sends
+// is stored as it is.
+export const hadLayoutsSchema = z
+  .array(
+    z.object({
+      sections: z.array(layoutRowInputSchema).max(MAX_BOARD_ROWS),
+      phone: z.array(phoneRowInputSchema).max(MAX_BOARD_ROWS).nullable().optional(),
+      areas: areasInputSchema.optional(),
+    })
+  )
+  .min(1)
+  .max(MAX_HAD)
+  .optional();
+
 // The layout editor's save (PUT /api/boards/<id>/layout): the board's rows,
 // and the page-level values the editor's toolbar tunes alongside them.
 export const boardLayoutUpdateSchema = layoutUpdateSchema.extend({
@@ -202,4 +219,5 @@ export const boardLayoutUpdateSchema = layoutUpdateSchema.extend({
   sections: z.array(layoutRowInputSchema).max(MAX_BOARD_ROWS).optional(),
   phone: z.array(phoneRowInputSchema).max(MAX_BOARD_ROWS).nullable().optional(),
   areas: areasInputSchema.optional(),
+  was: hadLayoutsSchema,
 });

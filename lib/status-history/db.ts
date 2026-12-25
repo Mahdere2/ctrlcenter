@@ -11,6 +11,7 @@
 import { accessSync, chmodSync, constants, statSync } from "fs";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "url";
+import type { PushCall } from "../push";
 import type { CheckChange } from "./aggregate";
 
 export type { DatabaseSync };
@@ -40,6 +41,9 @@ export type HistoryRows = {
   // What each app was last checked for, hashed, and where that changed.
   checkedAs?: { app: string; question: string }[];
   changes?: ChangeRow[];
+  // Each push check's last call (#1360), and since when they're kept.
+  pushes?: ({ app: string } & PushCall)[];
+  pushesSince?: number;
 };
 
 // One flush's worth of changes. Apps in `dropApps` are deleted first, so a
@@ -57,6 +61,8 @@ export type HistoryChanges = {
   outages: { app: string; list: OutageRow[] }[];
   // The same for where its check changed, with what it's checked for now.
   checks?: { app: string; question: string; changes: ChangeRow[] }[];
+  // Push checks' last calls: null forgets one.
+  pushes?: { app: string; call: PushCall | null }[];
   // Retention cut-offs.
   minHour: number;
   minReadingT: number;
@@ -114,6 +120,7 @@ export function openHistoryDb(file: string): DatabaseSync {
     addMaintColumns(db);
     addReasonColumns(db);
     addCheckTables(db);
+    addPushTable(db);
     // A write SQLite refuses on a read-only handle. BEGIN IMMEDIATE alone
     // passes on one in WAL mode; the statement is what's checked. Closing
     // after a failure rolls the transaction back.
@@ -225,6 +232,23 @@ function addCheckTables(db: DatabaseSync): void {
   `);
 }
 
+// Each push check's last call (#1360), in a table of its own for the same
+// reason. An app with none here hasn't called since the table was made, and
+// that's what its first run is due from, not from each start.
+const PUSHES_SINCE = "pushCallsSince";
+function addPushTable(db: DatabaseSync): void {
+  if (hasTable(db, "push_calls")) return;
+  db.exec("BEGIN");
+  try {
+    db.exec("CREATE TABLE push_calls (app TEXT PRIMARY KEY, at INTEGER, failed INTEGER NOT NULL, missed INTEGER, resumed INTEGER, spared INTEGER)");
+    db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(PUSHES_SINCE, String(Date.now()));
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+
 const hasTable = (db: DatabaseSync, table: string): boolean =>
   db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) !== undefined;
 
@@ -294,7 +318,20 @@ export function readHistoryRows(
         )
         .all(cutoffs.minOutageEnd) as ChangeRow[])
     : [];
-  return { buckets, readings, downSince, outages, checkedAs, changes };
+  const pushes = hasTable(db, "push_calls")
+    ? (
+        db.prepare("SELECT app, at, failed, missed, resumed, spared FROM push_calls").all() as {
+          app: string;
+          at: number | null;
+          failed: number;
+          missed: number | null;
+          resumed: number | null;
+          spared: number | null;
+        }[]
+      ).map((p) => ({ app: p.app, at: p.at ?? undefined, failed: p.failed === 1, missed: p.missed ?? undefined, resumed: p.resumed ?? undefined, spared: p.spared ?? undefined }))
+    : [];
+  const pushesSince = Number(readMeta(db, PUSHES_SINCE)) || undefined;
+  return { buckets, readings, downSince, outages, checkedAs, changes, pushes, pushesSince };
 }
 
 export function readMeta(db: DatabaseSync, key: string): string | undefined {
@@ -308,7 +345,7 @@ export function readMeta(db: DatabaseSync, key: string): string | undefined {
 export function writeHistoryChanges(db: DatabaseSync, c: HistoryChanges): void {
   db.exec("BEGIN");
   try {
-    for (const table of ["buckets", "readings", "down_since", "outages", "checked_as", "check_changes"]) {
+    for (const table of ["buckets", "readings", "down_since", "outages", "checked_as", "check_changes", "push_calls"]) {
       const del = db.prepare(`DELETE FROM ${table} WHERE app = ?`);
       for (const app of c.dropApps) del.run(app);
     }
@@ -352,6 +389,12 @@ export function writeHistoryChanges(db: DatabaseSync, c: HistoryChanges): void {
       askedFor.run(app, question);
       clearChanges.run(app);
       for (const m of changes) change.run(app, m.at, m.up, m.down, m.maint ?? 0, m.msCount, m.msSum, m.msMax);
+    }
+    const forgetPush = db.prepare("DELETE FROM push_calls WHERE app = ?");
+    const push = db.prepare("INSERT INTO push_calls (app, at, failed, missed, resumed, spared) VALUES (?, ?, ?, ?, ?, ?)");
+    for (const { app, call } of c.pushes ?? []) {
+      forgetPush.run(app);
+      if (call) push.run(app, call.at ?? null, call.failed ? 1 : 0, call.missed ?? null, call.resumed ?? null, call.spared ?? null);
     }
     db.prepare("DELETE FROM check_changes WHERE at < ?").run(c.minOutageEnd);
     db.prepare("DELETE FROM buckets WHERE hour < ?").run(c.minHour);

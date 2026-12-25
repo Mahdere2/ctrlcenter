@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { readConfigInternal } from "@/lib/config";
 import { isSealed } from "@/lib/config-crypto";
 import { recordPush } from "@/lib/push";
+import { savePushes } from "@/lib/status-history";
 import { rateLimit, pruneRateLimit, clientKey } from "@/lib/rate-limit";
 
 // Push / heartbeat checks (#294): a cron job or backup script calls an app's
@@ -46,6 +47,7 @@ async function ping(request: NextRequest, { params }: { params: Promise<{ token:
   // once valid or which apps exist.
   if (!app) return NextResponse.json({ error: "Unknown push URL" }, { status: 404 });
   recordPush(app.id, Date.now(), request.nextUrl.searchParams.get("status")?.toLowerCase() === "down");
+  await savePushes([app.id]);
   return NextResponse.json({ ok: true });
 }
 

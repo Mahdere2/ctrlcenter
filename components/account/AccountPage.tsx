@@ -437,12 +437,11 @@ function Account({ account, ownHere: ownAtFirst = false, section: asked, apps, b
             {/* The way to the admin from here too (#793): an admin back
                 mid-setup looked for it on their account first. */}
             {account.isAdmin && (
-              <a href="/admin" className={`${buttonClasses("ghost", "md", { onPage: true })} inline-flex min-h-11 items-center sm:min-h-0`}>
+              <a href="/admin" className={buttonClasses("ghost", "md", { onPage: true })}>
                 Admin portal
               </a>
             )}
-            {/* A full tap target on a phone (#793). */}
-            <button type="button" onClick={() => void signOut()} className={`${buttonClasses("ghost", "md", { onPage: true })} inline-flex min-h-11 items-center sm:min-h-0`}>
+            <button type="button" onClick={() => void signOut()} className={buttonClasses("ghost", "md", { onPage: true })}>
               Sign out
             </button>
           </div>

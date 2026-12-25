@@ -229,7 +229,7 @@ export default function SiteBarClient(given: SiteBarProps) {
                 }}
                 onBlur={() => setFocused(false)}
                 onKeyDown={(e) => search.onKey(e, () => inputRef.current?.blur())}
-                className="h-8 min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-ink-50"
+                className="h-8 min-h-0 min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-ink-50"
               />
               <kbd className="inline-flex h-5 shrink-0 items-center rounded-md border border-fg/15 px-1.5 text-[11px] font-normal text-ink-50">Ctrl K</kbd>
             </div>

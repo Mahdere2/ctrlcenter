@@ -25,7 +25,7 @@ import {
   countsFrom,
   CHECK_TYPES,
   STATUS_RANGES,
-  STATUS_RANGE_MS,
+  barSpan,
   type CheckType,
   type StatusRangeKey,
   type AppStatus,
@@ -94,7 +94,7 @@ function LatencyChart({
     return <p className="text-sm text-ink-40">No response-time samples yet.</p>;
   }
   const max = Math.max(...all);
-  const bucketMs = STATUS_RANGE_MS[range] / points.length;
+  const bucketMs = barSpan(points, range);
   const rangeLabel = STATUS_RANGES.find((r) => r.key === range)?.label ?? "";
   const column = (ms: number | null, key?: string, title?: string) => (
     <span

@@ -6,7 +6,7 @@ import { DNS_PROBE_NAME, checkQuestion, gatewayWarning, isDnsName, matchesStatus
 import { readCapped, timeoutSignal } from "./fetch-body";
 import { CONTENT_REASONS, DNS_NAME_REASONS, PING_REASONS, PUSH_REASONS, failureReason } from "./check-failure";
 import { evaluateJsonQuery, parseJsonQuery } from "./json-query";
-import { firstCheckedAt, lastPushAt, pingedSinceStart, pushFailed } from "./push";
+import { firstCheckedAt, lastPushAt, pingedSinceStart, pushFailed, pushOverdue } from "./push";
 import { lastRead } from "./status-history";
 import type { AppItem } from "./schema";
 import { checkPort } from "./check-port";
@@ -168,30 +168,32 @@ function certificateExpiry(app: CheckInput): Promise<{ expiresAt: number | null;
 // then down. It read Up, at 0 ms, when the server had started within the
 // interval, and Down at once when it hadn't.
 //
-// With no ping since the server started, one that last read as up keeps the
-// grace from that start, so a restart marks none down. One that was down
-// stays down until it's pinged: it read as up after a restart, or once it was
-// given a longer interval, though nothing had called it (#775's try-out).
+// Its last ping is kept across a restart (#1360), and only a run that was due
+// while the server was off is let go, twice in a row at most (pushDue). One
+// that was down before the start stays down until it's pinged: it read as up
+// after a restart, or once it was given a longer interval, though nothing had
+// called it (#775's try-out).
 // Down says why (#873): no ping yet, the last one is overdue, or the job
 // called to say it had failed.
 const FIRST_PING_MS = 60 * 60_000;
 function checkPush(app: CheckInput, ctx: CheckContext): AppStatus {
   const id = app.id ?? "";
   const now = Date.now();
-  const graceMs = ((app.interval ?? ctx.intervalMinutes ?? 5) + 1) * 60_000;
-  const pinged = pingedSinceStart(id);
+  const every = app.interval ?? ctx.intervalMinutes ?? 5;
+  const last = lastPushAt(id);
   const none = { up: false, status: null, ms: 0, untimed: true } as const;
   const down = (reason: string): AppStatus => ({ ...none, reason });
+  const missed = last ? PUSH_REASONS.late : PUSH_REASONS.none;
   if (pushFailed(id)) return down(PUSH_REASONS.failed);
-  if (!pinged) {
+  if (!pingedSinceStart(id)) {
     const was = lastRead(id, checkQuestion({ url: "", checkType: "push" }));
-    if (was === null) return now - firstCheckedAt(id, now) <= Math.max(graceMs, FIRST_PING_MS) ? { ...none, pending: true } : down(PUSH_REASONS.none);
-    if (!was.up) return down(was.reason ?? PUSH_REASONS.none);
+    if (!last && was === null) {
+      const waitMs = Math.max((every + 1) * 60_000, FIRST_PING_MS);
+      return now - firstCheckedAt(id, now) <= waitMs ? { ...none, pending: true } : down(missed);
+    }
+    if (was && !was.up && was.at > last) return down(was.reason ?? missed);
   }
-  const sinceMs = now - lastPushAt(id);
-  return sinceMs <= graceMs
-    ? { up: true, status: null, ms: 0, untimed: true }
-    : down(pinged ? PUSH_REASONS.late : PUSH_REASONS.none);
+  return pushOverdue(id, every, now) ? down(missed) : { up: true, status: null, ms: 0, untimed: true };
 }
 
 function checkOnce(app: CheckInput): Promise<AppStatus> {

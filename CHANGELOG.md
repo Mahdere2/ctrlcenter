@@ -68,6 +68,7 @@ here.
 - **With more than a dozen themes of your own, a search finds one by name** (#1353).
 - **A search field's clear button is in the theme's colors** (#1270), where it was the browser's own blue.
 - **An alert a channel couldn't take isn't lost** (#875): with a wrong address or token, it was never sent, even once that was put right. Now the last 20 it missed, up to a day old, go out once *Send test* or another alert gets through.
+- **Alerts remember what was down through a long stop** (#1366): once CtrlCenter had been off for over 90 minutes, an app that had come back was never said to, and one still down was said to be down again.
 - **Two-factor's screens look right** (#1101): recovery codes are in the page's own font, and a button tapped on a phone no longer keeps a colored ring.
 - **Searching for a page by its name puts it first** (#1146): with bookmarks in a group called Reading, "Reading" opened one of those.
 - **The admin's search opens what you looked for** (#875): "Sonarr API key" lands on the key, not the top of Sonarr's settings, and choosing an integration or a channel opens it when you're already on its page. On a phone, what it lands on stays clear of the bottom bar.
@@ -76,7 +77,7 @@ here.
 - **A board's long name no longer widens Boards & widgets on a phone** (#1101).
 - **Settings stay in step between your devices** (#1102, #1108, #1110): a page left open shows another device's change within a minute, without loading again, pins from two devices are all kept, and a change not saved yet, or not kept, is marked on your avatar and named in My account.
 - **Long app names fit among a phone's favorites** (#1102), and My board no longer offers a group you've hidden.
-- **A push check that's down stays down until its job calls** (#766): it read as up after a restart, or once you gave it a longer interval, though nothing had called it.
+- **A push check keeps its job's last call through a restart** (#766, #1360): one that was down read as up, as it did once given a longer interval, and on a server restarted every day a daily job could stop unnoticed.
 - **On a phone, Monitors marks which apps follow the site's interval** (#1098), as its note said, and the note leaves out what isn't in the table.
 - **A letter icon keeps its shape on a phone** in the admin's Apps and Bookmarks lists, where long labels squeezed it.
 - **Small gray text reads wherever the background glows** (#1273): dates and notes on a card, such as "62% humidity", keep a contrast of 4.5:1 over every scene in every theme. In Frostbite and Daybreak, whose scenes are the brightest, less of them shows through a card.
@@ -86,9 +87,15 @@ here.
 - **The site keeps up with the theme it wears** (#937): an edit reaches your pages without a reload, light accent colors and one you leave the page straight after included. A *Light mode look* of its own keeps up too, and so does a new install when you change Default.
 - **A change to the site bar on Site look shows once it's saved** (#1269): the bar over that page kept its old backdrop, and its search field its old place, until a reload.
 - **Two tabs on Admin → Themes no longer undo each other** (#1346): an edit in one put back every other theme as that tab had loaded it, and the site's look with it. Now only the themes you change are saved.
+- **Two layout editors open on one board no longer undo each other** (#1314): the second to save put the board back as it had loaded it. Both changes are kept now, or you're asked which one to keep.
+- **Back shows an admin page first opened by a link to add something** (#1349): the address changed, and the page before it stayed on the screen.
+- **Going Back into Admin and straight on to a setting lands on it** (#1350): its page opened at the top. A page picked in the sidebar as quickly has the keyboard on its heading, too.
+- **Text typed very fast into a card's settings keeps every letter** (#1262): a barcode scanner or a text expander could lose one in fifty. The admin's other settings that save as you type had the same.
+- **A calendar set to hide when empty no longer hides from admins when it can't be read** (#1322): they see the card saying so. With an address and nothing coming up, the layout editor no longer says it has no address.
 - **Admin shows what's stored after a quick reload, and when you come Back to it** (#937): the page had the old values, and the next edit there could store those again.
 - **Trying a palette doesn't lose your theme** (#937): it's named, as in "Mariana in Fjord colors", *Undo the changes* and *Save* stay in sight, a Solid accent stays solid, and search finds the theme builder. The gallery tags the site's own default.
 - **A backup over 10 MB can be restored** (#1338): one with a few wallpapers or fonts in it was refused as not a valid file. When a reverse proxy refuses it as too large, or the disk is full, the Backup page says so.
+- **A backup with more than 300 uploaded icons can be restored** (#1344): its export carried them all, and the import said they were invalid.
 - **An icon, a font, a badge or a poster opened at its own address keeps its own, stricter security policy** (#1339), which the pages' was sent in place of. An uploaded SVG's script didn't run before either.
 - **Changing your password asks for the current one once** (#1194), with no "Confirm it's you" straight after. With a second factor on, it can still ask for that.
 - **config.yaml keeps its comments after an integration is removed by hand** (#1148): its id, left under the Media page's feeds, could make a later save rewrite the file without them.
@@ -118,6 +125,7 @@ here.
 - **A calendar's month on a board marks today** when something's on, and keeps its rows close on a wide card (#1224).
 - **The site's weather no longer stands under your own place's name** while yours loads or can't be read, a slow answer still counts, and past midnight the weather page's Today is today. A long place name leaves the header card's clock on screen (#1226).
 - **The Status page says 100.0% only of an app that never missed a check**: 99.97% was rounded up to it (#1227).
+- **An uptime over 24 hours counts 24 of them** (#1258): it counted 25, so an app could read 96.6% beside a history that was all green.
 - **A right click on the Reading page no longer marks a story read**: opening it still does, with the middle button too (#1228).
 - **A calendar event that ends at midnight says its day once** in its details: 9:00 PM – 12:00 AM, not both dates in full (#1225).
 - **The board editor's controls**: on a phone, a card's height buttons are whole and a tap on a short card's lower half selects it. Escape puts back a size you're dragging, a card's name no longer covers its link, and Auto keeps the keyboard's place (#1208, #1211, #1254).
@@ -181,6 +189,9 @@ here.
 - **Fine-tune says when a slider does nothing** (#1335), such as corners in a design with square ones, and when a design hides your scene. Beside a pale accent, its sliders' tracks were nearly black on a light page (#1330).
 - **Admin's list of scenes says which are still** (#1287), and turning a scene off in the theme builder keeps the keyboard's place, which went to the top of the page.
 - **A board whose apps are all for members says so** to a visitor and on a wall screen (#1330), rather than that there's nothing on it yet.
+- **Tapping a field on an iPhone no longer zooms the page in** (#1300): a field's text is at least 16px on a touch screen, and pinching still zooms. On a phone, settings with two fields to a row, such as a world clock's, give each its own line.
+- **Fields and buttons are tall enough for a finger on a phone** (#1309): on sign-in, My account, Help and the admin's pages, and in the layout editor's bar, where some were half as tall as they should be. They stay so on a compact page.
+- **Small buttons are as tall on a tablet as on a phone** (#1340): the admin's Upload, Rename, Delete and others were 30px for a finger, and the choices in a row beside a setting no taller.
 
 ## [3.8.0] - 2026-12-20
 

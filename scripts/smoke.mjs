@@ -3856,6 +3856,17 @@ async function phoneLayout(ctx) {
     const low = p.locator("[data-phone-view] > [data-widget-id]").nth(2);
     const bar = p.locator("[data-editor-bar]");
     const top = async (l) => (await l.boundingBox()).y;
+    // Everything in the editor's bar is a finger's target (#1309), in a compact
+    // page too, in the two rows it has.
+    for (const density of ["0.85", ""]) {
+      await p.evaluate((v) => document.documentElement.style.setProperty("--density", v), density);
+      const tools = await bar.locator("button").evaluateAll((els) =>
+        els.filter((e) => e.getClientRects().length > 0).map((e) => ({ name: e.textContent.trim(), r: e.getBoundingClientRect() })).map(({ name, r }) => ({ name, w: r.width, h: r.height, mid: r.y + r.height / 2 }))
+      );
+      const tiny = tools.filter((t) => t.w < 43.5 || t.h < 43.5).map((t) => `"${t.name}" ${Math.round(t.w)}x${Math.round(t.h)}`);
+      if (tools.length < 4 || tiny.length) throw new Error(`the editor's bar on a phone: ${tools.length} buttons, under 44px: ${tiny.join(", ")}${density && " (compact)"}`);
+      if (new Set(tools.map((t) => Math.round(t.mid))).size > 2) throw new Error(`the editor's bar on a phone takes more than two rows${density && " (compact)"}`);
+    }
     await p.evaluate((dy) => window.scrollBy(0, dy), (await top(low)) - (await top(bar)) + 60);
     await p.waitForTimeout(200);
     await low.tap({ position: { x: 20, y: 20 } });
@@ -4891,7 +4902,10 @@ async function accountsPhase(run) {
 // welcome a member lands on. Each is audited as every page is, and fails
 // if it scrolls sideways. On the dashboard the bottom bar, the sheet its
 // Boards tab opens and Customize's pins must each be a 44px tap target at
-// least. The accounts it adds are removed at the end.
+// least, and so must what's pressed on sign-in, My account and Help, and
+// every field on any of these pages (#1309), whose text is 16px or more
+// (#1300). Two of the admin's pages are held to the same for their fields.
+// The accounts it adds are removed at the end.
 async function phonePhase(run) {
   const MEMBER = { id: "smoke-phone", name: "Smoke Phone", password: "smoke-phone-password" };
   const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -4930,6 +4944,37 @@ async function phonePhase(run) {
     const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (spill > 0) failures.push(`${address} at 390px: the page scrolls ${spill}px sideways`);
   };
+  // A field an iPhone would zoom the page into: its text under 16px, at the
+  // text size it has or at the small one (#824). A search inside a frame is
+  // as tall as its frame allows, so that is what's measured.
+  const FIELDS = 'main :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="search"]), select, textarea, label:has(> input[type="search"]))';
+  const fields = async (page, address) => {
+    const tiny = await page.evaluate(() => {
+      const { style } = document.documentElement;
+      const was = style.getPropertyValue("--text-size");
+      const measure = (at) =>
+        [...document.querySelectorAll("input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea")]
+          .filter((el) => el.getClientRects().length > 0 && parseFloat(getComputedStyle(el).fontSize) < 16)
+          .map((el) => `"${el.getAttribute("aria-label") || el.labels?.[0]?.textContent.trim() || el.name}" ${getComputedStyle(el).fontSize}${at}`);
+      const found = measure("");
+      style.setProperty("--text-size", "0.9");
+      found.push(...measure(" (small text)"));
+      if (was) style.setProperty("--text-size", was);
+      else style.removeProperty("--text-size");
+      return found;
+    });
+    if (tiny.length) failures.push(`${address} at 390px: fields with text under 16px: ${tiny.join(", ")}`);
+    const low = await small(page, FIELDS);
+    if (low.length) failures.push(`${address} at 390px: fields under 44px: ${low.join(", ")}`);
+  };
+  // What's pressed on the pages #1309 found under 44px, beside their fields.
+  const PRESSED = {
+    "/login": "main button, main a",
+    "/account": 'main a:text-is("Sign in")',
+    "/account?section=dashboard": 'main button:text-is("Add")',
+    "/help": "main h3 a, main li > a",
+    "/help/themes": 'main summary, main details a, nav[aria-label="Next and previous topics"] a',
+  };
   try {
     const made = await api("post", "/api/accounts", { ...MEMBER, mustChangePassword: false });
     if (!made.ok()) throw new Error(`adding the member failed: HTTP ${made.status()}`);
@@ -4944,10 +4989,20 @@ async function phonePhase(run) {
         if (who === "member") await signInAs(ctx, MEMBER.id, MEMBER.password, welcomeOrHome(MEMBER.id));
         // A member's You with a section open, which hides the page's header
         // on a phone (#654).
-        const own = who === "visitor" ? ["/login", `/invite/${token}`] : ["/welcome", "/account?section=dashboard"];
+        const own = who === "visitor" ? ["/login", `/invite/${token}`, "/help/themes"] : ["/welcome", "/account?section=dashboard"];
         for (const address of [...pages, ...own]) {
           const name = address === "/" ? "home" : address.startsWith("/invite/") ? "invite" : address.slice(1).replace(/[^a-z0-9]+/gi, "-");
-          await run(ctx, address, `phone-${name}-${who}-${scheme}`, (page) => sideways(page, address));
+          await run(ctx, address, `phone-${name}-${who}-${scheme}`, async (page) => {
+            // A topic's list of the others is closed till it's pressed.
+            if (address === "/help/themes") await page.locator("main summary").first().click();
+            await sideways(page, address);
+            await fields(page, address);
+            const pressed = PRESSED[address];
+            if (!pressed || (address === "/account" && who === "member")) return;
+            if ((await page.locator(pressed).count()) === 0) failures.push(`${address} at 390px (${who}): nothing to measure of what's pressed there`);
+            const tiny = await small(page, pressed);
+            if (tiny.length) failures.push(`${address} at 390px (${who}): tap targets under 44px: ${tiny.slice(0, 8).join(", ")}`);
+          });
         }
         // The bottom bar, then the sheet its Menu tab opens (#641, #793).
         await run(ctx, "/", `phone-menu-${who}-${scheme}`, async (page) => {
@@ -4991,12 +5046,25 @@ async function phonePhase(run) {
               '[role="group"] > button[aria-pressed], button:text-is("Refresh"), button:text-is("My account"), button:text-is("Settings")'
             );
             if (tiny.length) failures.push(`${address} at 390px (${who}): tap targets under 44px: ${tiny.join(", ")}`);
+            await fields(page, address);
           });
         }
         await ctx.close();
       }
     }
-    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets, in a compact page too, in the bottom bar, its sheet, the pins, a board's links and My account's choices");
+    // The admin's fields, and the filters over its apps.
+    const ctx = await browser.newContext({ ...PHONE, colorScheme: "light", storageState: await admin.storageState() });
+    for (const address of ["/admin/apps", "/admin/look"]) {
+      const page = await ctx.newPage();
+      await page.goto(`${base}${address}`);
+      await page.locator("main").locator("input, select").first().waitFor({ timeout: 10_000 });
+      await fields(page, address);
+      const chips = await small(page, '[role="group"][aria-label="Show one group"] button');
+      if (chips.length) failures.push(`${address} at 390px: filters under 44px: ${chips.join(", ")}`);
+      await page.close();
+    }
+    await ctx.close();
+    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll; fields of 16px text; and 44px tap targets, in a compact page too, in the fields, the bottom bar, its sheet, the pins, a board's links, sign-in, Help and My account's choices");
   } catch (e) {
     failures.push(`phone: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {

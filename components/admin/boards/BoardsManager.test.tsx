@@ -296,6 +296,10 @@ describe("Boards & widgets: what a board shows (#588)", () => {
     expect(within(editor).getByRole("button", { name: "Half" }).getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelector<HTMLElement>('[data-block="apps"]')!.style.gridColumn).toBe("span 12 / span 12");
     await waitFor(() => expect(savedRows("home")?.find((r) => r.widget === "apps")?.span).toBe(12), { timeout: 2000 });
+    // With what it was changed from, for a change made on the board itself
+    // since to stay (#1314).
+    const [home] = (to("/api/boards").at(-1)!.body as { upsert: { layout: { was: unknown } }[] }).upsert;
+    expect(home.layout.was).toEqual([config.boards[0].layout]);
     // The other board's own width for it stays.
     expect(savedRows("media")).toBeUndefined();
   });

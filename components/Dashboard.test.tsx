@@ -252,6 +252,30 @@ describe("Customize's names for the cards", () => {
   });
 });
 
+// A calendar with an address, hidden for want of anything coming up, was said
+// to have none (#1322).
+describe("Dashboard's editor, a calendar that isn't on show", () => {
+  it.each([
+    ["https://calendar.test/a.ics", "Shown when it has content. Nothing’s coming up, and it’s set to hide then."],
+    ["", "Shown when it has content. No calendar address yet: add it in its settings."],
+  ])("says why, its address being %j", async (url, why) => {
+    const user = userEvent.setup();
+    const data = { ...DATA, instances: { cal: { type: "calendar", url } }, labels: { cal: "Calendar" }, names: { cal: "Upcoming" } } as unknown as HomeData;
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <EditModeProvider isAdmin>
+          <CustomizeProvider>
+            <Menu />
+            <Dashboard boardId="home" isHome widgets={[{ id: "cal", type: "calendar", span: 24, hidden: false }]} data={data} />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    await choose(user, "Edit this dashboard");
+    screen.getByText(why);
+  });
+});
+
 // #1056: an app pinned offline on one device as the other hid it ended up
 // pinned and hidden, and showed in the Favorites row, on a phone too, while
 // My account listed it under Hidden.
@@ -450,6 +474,59 @@ describe("Favorites in the layout editor", () => {
     expect(link.textContent).toBe("Saving first…");
     // Before the save settles, and it leaves.
     cleanup();
+  });
+});
+
+// #1314: the second of two editors saved over the first without a word.
+describe("Dashboard's editor, a board changed elsewhere", () => {
+  const theirs = { sections: [{ id: "notes-1", type: "notes" as const, span: 6, hidden: false }] };
+  const conflict = async () => {
+    const { saveBoardLayout } = await import("./admin/settingsApi");
+    vi.mocked(saveBoardLayout).mockClear();
+    vi.mocked(saveBoardLayout).mockResolvedValueOnce({ layout: theirs, refused: true });
+    const user = userEvent.setup();
+    mount();
+    await choose(user, "Edit this dashboard");
+    await user.click(screen.getByRole("group", { name: "House rules" }));
+    await user.click(screen.getByRole("button", { name: "Narrow House rules" }));
+    const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
+    return { user, alert, saves: vi.mocked(saveBoardLayout).mock.calls };
+  };
+
+  it("says both changes can't be kept, and shows the newer board when it's chosen", async () => {
+    const { user, alert, saves } = await conflict();
+    expect(alert.textContent).toContain("This board was changed elsewhere meanwhile, and both changes can't be kept. Yours isn't saved yet.");
+    // Done leads there rather than lose it.
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(document.activeElement).toBe(within(alert).getByRole("button", { name: "Show the newer one" }));
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(saves).toHaveLength(1);
+    // The change is a step back, and the keyboard is on it.
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(document.activeElement).toBe(undo);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(saves).toHaveLength(2), { timeout: 3000 });
+    expect(saves[1][1].sections?.[0].span).toBe(23);
+  });
+
+  it("saves yours over it when that's chosen, and comes back for the choice after Done", async () => {
+    const { saveBoardLayout } = await import("./admin/settingsApi");
+    let answer: (a: Awaited<ReturnType<typeof saveBoardLayout>>) => void = () => {};
+    vi.mocked(saveBoardLayout).mockClear();
+    vi.mocked(saveBoardLayout).mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const user = userEvent.setup();
+    mount();
+    await choose(user, "Edit this dashboard");
+    await user.click(screen.getByRole("group", { name: "House rules" }));
+    await user.click(screen.getByRole("button", { name: "Narrow House rules" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(vi.mocked(saveBoardLayout)).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    await act(async () => answer({ layout: theirs, refused: true }));
+    await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Keep mine" }));
+    await waitFor(() => expect(vi.mocked(saveBoardLayout)).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(vi.mocked(saveBoardLayout).mock.lastCall?.[1].sections?.[0].span).toBe(23);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

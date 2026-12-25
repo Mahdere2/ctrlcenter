@@ -94,7 +94,7 @@ export default async function HelpTopicPage({ params }: Params) {
             {(prev || next) && (
               <nav aria-label="Next and previous topics" className="on-page flex flex-wrap justify-between gap-4 border-t border-fg/10 pt-5 text-sm">
                 {prev ? (
-                  <Link href={helpHref(prev.id)} className="flex flex-col hover:underline">
+                  <Link href={helpHref(prev.id)} className="flex min-h-11 flex-col justify-center hover:underline md:not-pointer-coarse:min-h-0">
                     <span className="text-xs text-ink-60">Previous</span>
                     <span className="font-medium text-ink-85">{prev.title}</span>
                   </Link>
@@ -102,7 +102,7 @@ export default async function HelpTopicPage({ params }: Params) {
                   <span />
                 )}
                 {next && (
-                  <Link href={helpHref(next.id)} className="flex flex-col text-right hover:underline">
+                  <Link href={helpHref(next.id)} className="flex min-h-11 flex-col justify-center text-right hover:underline md:not-pointer-coarse:min-h-0">
                     <span className="text-xs text-ink-60">Next</span>
                     <span className="font-medium text-ink-85">{next.title}</span>
                   </Link>

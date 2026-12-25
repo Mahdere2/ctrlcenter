@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
+import { defaultSpanFor } from "@/lib/layout";
 import { useScratchConfig, request, adminSession, params } from "@/lib/testing/routes";
 
 // Boards (#298): the admin replaces the list; the layout editor saves one
@@ -121,6 +122,93 @@ describe("a phone's own arrangement (#828)", () => {
     expect((await home()).phone).toEqual(phone);
     expect((await putLayout("home", { sections, phone: null })).status).toBe(200);
     expect(await home()).toEqual({ sections });
+  });
+});
+
+// Two editors of one board: the second's save put it back as that editor had
+// loaded it, with the first's change gone.
+describe("a board changed elsewhere since the editor had it (#1314)", () => {
+  const home = async () => (await stored()).boards.find((b) => b.id === "home")!.layout;
+  const row = (widget: string, more = {}) => ({ widget, span: 12, hidden: false, ...more });
+  const [apps, notes, clock] = ["apps", "notes", "clock"].map((id) => row(id));
+  const loaded = { sections: [apps, notes, clock] };
+  const shown = async () => (await home()).sections.filter((r) => !r.hidden).map((r) => r.widget);
+  beforeEach(async () => {
+    expect((await putLayout("home", { ...loaded, phone: null, areas: null })).status).toBe(200);
+  });
+
+  it("keeps both changes when they're to different cards, and answers with the board", async () => {
+    expect((await putLayout("home", { sections: [clock, apps, notes], was: [loaded] })).status).toBe(200);
+    const res = await putLayout("home", { sections: [apps, row("notes", { span: 24 }), clock], was: [loaded] });
+    expect(res.status).toBe(200);
+    expect(await shown()).toEqual(["clock", "apps", "notes"]);
+    expect((await home()).sections.find((r) => r.widget === "notes")?.span).toBe(24);
+    const { layout } = await res.json();
+    expect(layout.sections.slice(0, 3)).toMatchObject([{ id: "clock", type: "clock" }, { id: "apps" }, { id: "notes", span: 24 }]);
+  });
+
+  it("stores nothing when they can't both be kept, and answers with the newer board", async () => {
+    await putLayout("home", { sections: [clock, apps, notes], was: [loaded] });
+    const before = await stored();
+    const res = await putLayout("home", { sections: [notes, apps, clock], scale: 90, was: [loaded] });
+    expect(res.status).toBe(409);
+    const { error, layout } = await res.json();
+    expect(error).toMatch(/changed elsewhere/);
+    expect(layout.sections.slice(0, 3).map((w: { id: string }) => w.id)).toEqual(["clock", "apps", "notes"]);
+    expect(await stored()).toEqual(before);
+    // Made to the newer one, it goes over it.
+    expect((await putLayout("home", { sections: [notes, apps, clock], was: [{ sections: [clock, apps, notes] }] })).status).toBe(200);
+    expect(await shown()).toEqual(["notes", "apps", "clock"]);
+  });
+
+  it("keeps the wide screen's arrangement and a phone's apart", async () => {
+    await putLayout("home", { sections: [clock, apps, notes], was: [loaded] });
+    const phone = [{ widget: "notes" }, { widget: "apps" }, { widget: "clock" }];
+    expect((await putLayout("home", { phone, was: [loaded] })).status).toBe(200);
+    expect([await shown(), (await home()).phone]).toEqual([["clock", "apps", "notes"], phone]);
+    expect((await putLayout("home", { phone: [{ widget: "clock" }, { widget: "notes" }, { widget: "apps" }], was: [loaded] })).status).toBe(409);
+  });
+
+  it("answers with no board while nobody else changed it, however quick its saves are", async () => {
+    const [first, second] = [[notes, apps, clock], [notes, clock, apps]];
+    expect(await (await putLayout("home", { sections: first, was: [loaded] })).json()).toEqual({ ok: true });
+    // The first one's answer was lost: it's stored, though the editor can't know.
+    expect(await (await putLayout("home", { sections: second, was: [loaded, { sections: first }] })).json()).toEqual({ ok: true });
+    expect(await shown()).toEqual(["notes", "clock", "apps"]);
+    // And taken back, with its answer lost too.
+    expect((await putLayout("home", { ...loaded, was: [{ sections: first }, { sections: second }] })).status).toBe(200);
+    expect(await shown()).toEqual(["apps", "notes", "clock"]);
+  });
+
+  it("isn't changed by a widget added or deleted elsewhere, or a file written by hand", async () => {
+    const { addWidget, removeWidget } = await import("@/lib/config");
+    // Rows as someone writes them: the widths are the widgets' own.
+    const plain = { sections: [{ widget: "apps" }, { widget: "notes" }] };
+    expect((await putLayout("home", plain)).status).toBe(200);
+    const page = { sections: [row("apps", { span: defaultSpanFor("apps") }), row("notes", { span: defaultSpanFor("notes") })] };
+    const added = await addWidget("notes");
+    expect(await (await putLayout("home", { sections: page.sections.toReversed(), was: [page] })).json()).toEqual({ ok: true });
+    await removeWidget(added.id);
+    const gone = { sections: [...page.sections.toReversed(), row("deleted-since")] };
+    expect(await (await putLayout("home", { ...page, was: [gone] })).json()).toEqual({ ok: true });
+    expect(await shown()).toEqual(["apps", "notes"]);
+  });
+
+  it("still saves an older page, which says nothing of what it had", async () => {
+    await putLayout("home", { sections: [clock, apps, notes], was: [loaded] });
+    expect((await putLayout("home", { sections: [notes, apps, clock] })).status).toBe(200);
+    expect(await shown()).toEqual(["notes", "apps", "clock"]);
+  });
+
+  it("holds for Boards & widgets too, which says so in words", async () => {
+    await putLayout("home", { sections: [clock, apps, notes], areas: null, was: [loaded] });
+    const save = (sections: object[]) => put({ upsert: [{ id: "home", name: "Start", visibility: "public", layout: { sections, was: [loaded] } }] });
+    expect((await save([apps, row("notes", { hidden: true }), clock])).status).toBe(200);
+    expect(await shown()).toEqual(["clock", "apps"]);
+    const refused = await save([notes, apps, clock]);
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toMatch(/^Start was changed elsewhere since you opened this page\. Reload/);
+    expect(await shown()).toEqual(["clock", "apps"]);
   });
 });
 

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { listPatchOf } from "./input";
 import { DEFAULT_SECTIONS } from "../layout";
 import { slugId } from "../slug";
-import { areasInputSchema, boardLayoutSchema, layoutRowInputSchema, phoneRowInputSchema, MAX_BOARD_ROWS } from "./layout";
+import { areasInputSchema, boardLayoutSchema, hadLayoutsSchema, layoutRowInputSchema, phoneRowInputSchema, MAX_BOARD_ROWS } from "./layout";
 
 // Board ids are the URL slug (/b/<id>), so the same rules as instance ids.
 export const BOARD_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -124,6 +124,7 @@ export const boardsUpdateSchema = z
           sections: z.array(layoutRowInputSchema).max(MAX_BOARD_ROWS),
           phone: z.array(phoneRowInputSchema).max(MAX_BOARD_ROWS).nullable().optional(),
           areas: areasInputSchema.optional(),
+          was: hadLayoutsSchema,
         })
         .optional(),
     })

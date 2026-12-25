@@ -337,18 +337,18 @@ export function toSections(widgets: readonly LayoutWidget[]): LayoutSectionRow[]
 // changed. The editor used to send its snapshot of all three page-level
 // values with every board save, so
 // switching boards inside the debounce of a Scale change had the next
-// board's editor write the old scale back. `unsure` is sent whether or not it
-// differs: what a save that failed held, which may have been stored all the
-// same and only its answer lost.
+// board's editor write the old scale back. `unsure` is what saves that failed
+// held, which may have been stored all the same and only the answer lost: what
+// differs from one of them is sent too.
 type EditorLayout = { sections: unknown; phone?: PhoneRow[]; areas?: Area[]; scale: number; gap: number; topGap: number };
 type LayoutPatch<L extends EditorLayout> = Partial<Pick<L, "sections" | "scale" | "gap" | "topGap">> & { phone?: PhoneRow[] | null; areas?: Area[] | null };
 export function boardLayoutPatch<L extends EditorLayout>(
   loaded: EditorLayout,
   layout: L,
-  unsure: ReadonlySet<string> = new Set()
+  unsure: readonly EditorLayout[] = []
 ): LayoutPatch<L> {
   const out: LayoutPatch<L> = {};
-  const goes = (key: keyof EditorLayout) => unsure.has(key) || !sameValue(layout[key], loaded[key]);
+  const goes = (key: keyof EditorLayout) => [loaded, ...unsure].some((l) => !sameValue(layout[key], l[key]));
   if (goes("sections")) out.sections = layout.sections;
   if (goes("phone")) out.phone = layout.phone ?? null;
   if (goes("areas")) out.areas = layout.areas ?? null;

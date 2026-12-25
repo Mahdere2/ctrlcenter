@@ -21,7 +21,7 @@ import type { SettingsDraft } from "./useSettingsDraft";
 // what uses it, to rename or delete. What's chosen for the site is the Fonts
 // card's; one added here is in that card's lists at once.
 
-type Item = UploadedFontConfig & { size: number | null };
+type Item = UploadedFontConfig & { size: number | null; accounts?: number };
 type Chosen = { file: File; preview: boolean };
 
 // What the file is called while it's only being looked at, in this browser.
@@ -91,7 +91,7 @@ export function FontLibrary({ theme, themePacks }: { theme: SettingsDraft["theme
       {items && items.length > 0 && (
         <ul aria-label="Uploaded fonts" className="space-y-2">
           {items.map((f) => (
-            <FontRow key={f.id} font={f} users={fontUsers(f.id, theme, themePacks)} onChanged={changed} onDeleted={() => upload.current?.focus()} />
+            <FontRow key={f.id} font={f} users={fontUsers(f.id, theme, themePacks, f.accounts)} onChanged={changed} onDeleted={() => upload.current?.focus()} />
           ))}
         </ul>
       )}
@@ -330,7 +330,7 @@ function FontRow({
           <p className="text-xs text-ink-60">
             {font.size === null ? "Its file is missing or damaged, so the standard font shows. Delete it, upload it again, and choose it again where it was used." : `${formatBytes(font.size)}, ${weights}`}
           </p>
-          <p className="text-xs text-ink-60">{users.length ? `Used by ${listed(users)}` : "Not used by the site or its themes"}</p>
+          <p className="text-xs text-ink-60">{users.length ? `Used by ${listed(users)}` : "Not used by the site, its themes or any account"}</p>
         </div>
         {name === null && (
           <div className="flex shrink-0 gap-2">

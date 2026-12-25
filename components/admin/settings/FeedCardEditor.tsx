@@ -3,7 +3,7 @@
 import type { InstanceOf } from "@/lib/schema";
 import type { InstancePatch } from "./instancePatch";
 import { MAX_FEED_URLS, type FeedReading } from "@/lib/schema";
-import { AddButton, ListPanel, MoveButtons, NumberRow, RemoveButton, SelectField, TextField, ToggleRow, controlClasses } from "../ui";
+import { AddButton, ListPanel, ListRow, MoveButtons, NumberRow, RemoveButton, SelectField, TextField, ToggleRow, controlClasses } from "../ui";
 import FeedTest from "../FeedTest";
 import { FeedHealthBadge } from "../FeedHealth";
 import type { FeedHealth } from "@/lib/feed";
@@ -36,29 +36,36 @@ export function FeedCardEditor({
       <ListPanel label="Feed URLs (RSS, Atom, or JSON Feed)">
         {feed.urls.map((url, i) => (
           <div key={urlRows.keys[i] ?? i} className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              {feed.urls.length > 1 && (
-                <MoveButtons
-                  index={i}
-                  count={feed.urls.length}
-                  label={`${label} URL ${i + 1}`}
-                  onMove={urlRows.move}
+            <ListRow
+              ruled={false}
+              move={
+                feed.urls.length > 1 && (
+                  <MoveButtons
+                    index={i}
+                    count={feed.urls.length}
+                    label={`${label} URL ${i + 1}`}
+                    onMove={urlRows.move}
+                  />
+                )
+              }
+              first={
+                <input
+                  value={url}
+                  onChange={(e) => updateUrl(i, e.target.value)}
+                  placeholder="https://example.com/feed.xml"
+                  aria-label={`${label} URL ${i + 1}`}
+                  className={`${controlClasses} min-w-0 flex-1`}
                 />
-              )}
-              <input
-                value={url}
-                onChange={(e) => updateUrl(i, e.target.value)}
-                placeholder="https://example.com/feed.xml"
-                aria-label={`${label} URL ${i + 1}`}
-                className={`${controlClasses} min-w-0 flex-1`}
-              />
-              {/* Named as its box is: the type's label is "RSS feed" already,
-                  and "Remove RSS feed feed 1" said it twice (#951). */}
-              <RemoveButton
-                label={`Remove ${label} URL ${i + 1}`}
-                onClick={() => urlRows.removeAt(i)}
-              />
-            </div>
+              }
+              // Named as its box is: the type's label is "RSS feed" already,
+              // and "Remove RSS feed feed 1" said it twice (#951).
+              remove={
+                <RemoveButton
+                  label={`Remove ${label} URL ${i + 1}`}
+                  onClick={() => urlRows.removeAt(i)}
+                />
+              }
+            />
             {url.trim() !== "" && (
               <div className="flex flex-col gap-1.5">
                 <FeedTest url={url} onPick={(picked) => updateUrl(i, picked)} />

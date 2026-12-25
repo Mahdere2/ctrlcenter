@@ -17,7 +17,7 @@ function uploadsDir(): string {
 
 // Icons are small; cap uploads so config storage can't be filled with large
 // images.
-import { UPLOADED_FONT_ID } from "./fonts";
+import { UPLOADED_FONT_ID, type UploadedFont } from "./fonts";
 import { MAX_FONT_BYTES, MAX_ICON_BYTES } from "./upload-limits";
 import { readWoff2 } from "./woff2";
 export { MAX_ICON_BYTES };
@@ -230,6 +230,27 @@ export async function fontFileSize(id: string): Promise<number | null> {
   return file && (await readWoff2(new Uint8Array(file))).ok ? file.byteLength : null;
 }
 
+// Which of some fonts have no file to show, or not a whole one, for the lists
+// that offer them on every page (#1340). A file is read through once, and
+// again only when it has changed.
+const looked = new Map<string, { stamp: string; whole: boolean }>();
+export async function markMissingFonts(fonts: readonly UploadedFont[]): Promise<UploadedFont[]> {
+  return Promise.all(
+    fonts.map(async (font): Promise<UploadedFont> => {
+      const full = fontPath(font.id);
+      const stat = full && (await fs.stat(/* turbopackIgnore: true */ full).catch(() => null));
+      if (!stat) return { ...font, missing: true };
+      const stamp = `${stat.size} ${stat.mtimeMs}`;
+      let seen = looked.get(font.id);
+      if (seen?.stamp !== stamp) {
+        seen = { stamp, whole: (await fontFileSize(font.id)) !== null };
+        looked.set(font.id, seen);
+      }
+      return seen.whole ? font : { ...font, missing: true };
+    })
+  );
+}
+
 export async function deleteFontFile(id: string): Promise<void> {
   const full = fontPath(id);
   if (full) await fs.rm(/* turbopackIgnore: true */ full, { force: true });
@@ -245,7 +266,16 @@ export type BundledIcon = { name: string; data: string };
 
 // Cap the number of bundled entries an import will accept — with the per-file
 // MAX_ICON_BYTES cap this bounds how much a hand-crafted backup can write.
-export const MAX_BUNDLED_ICONS = 300;
+// Far past any library: an export carries the whole of one, and at 300 a
+// backup with one more couldn't be restored (#1344).
+export const MAX_BUNDLED_ICONS = 2000;
+
+// Why a backup's `uploads` can't be taken for how many there are, or null.
+export function bundledIconsProblem(input: unknown): string | null {
+  if (!Array.isArray(input) || input.length <= MAX_BUNDLED_ICONS) return null;
+  const [has, takes] = [input.length, MAX_BUNDLED_ICONS].map((n) => n.toLocaleString("en-US"));
+  return `That file has ${has} icons and wallpapers in it, and CtrlCenter takes ${takes} at most, so nothing was changed. Delete some where it came from, then export it again.`;
+}
 
 // Every stored icon with its contents, for bundling into a config export.
 export async function exportIcons(): Promise<BundledIcon[]> {

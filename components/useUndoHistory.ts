@@ -15,7 +15,7 @@
 // A new step clears the redo stack (a gesture that ends where it began puts
 // it back). The stacks are bounded; the oldest steps fall off.
 import { createContext, useCallback, useContext, useRef, useState } from "react";
-import { sameValue } from "@/lib/same-value";
+import { sameValue, valueText } from "@/lib/same-value";
 
 export const UNDO_LIMIT = 50;
 
@@ -155,16 +155,18 @@ export function useUndoHistory<T>() {
   // Apply `fn` to every step on both stacks: a change no undo may take back
   // (a widget deleted for good, #318) leaves the history without it. A step
   // the rewrite makes identical to its neighbour toward `current` is dropped,
-  // so no Undo or Redo press does nothing.
+  // so no Undo or Redo press does nothing. One it can't be made in, for which
+  // `fn` has null, is dropped with all those past it.
   const rewrite = useCallback(
-    (fn: (value: T) => T, current: T) => {
+    (fn: (value: T) => T | null, current: T) => {
       const squash = (stack: T[]) => {
         const out: T[] = [];
-        let next = JSON.stringify(current);
+        let next = valueText(current);
         // From the step nearest `current` outward.
         for (let i = stack.length - 1; i >= 0; i--) {
           const value = fn(stack[i]);
-          const key = JSON.stringify(value);
+          if (value === null) break;
+          const key = valueText(value);
           if (key === next) continue;
           out.unshift(value);
           next = key;

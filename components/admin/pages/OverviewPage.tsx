@@ -166,7 +166,7 @@ function VersionLine({ version }: { version: AppVersion }) {
       <p ref={text} data-version className="select-all">
         {line}
       </p>
-      <button type="button" aria-label="Copy the version" onClick={() => void copy()} className={`${buttonClasses("ghost", "sm")} min-h-11 md:min-h-0`}>
+      <button type="button" aria-label="Copy the version" onClick={() => void copy()} className={buttonClasses("ghost", "sm")}>
         Copy
       </button>
       {/* Beside Copy, whose word it is, not after the link. Always in the

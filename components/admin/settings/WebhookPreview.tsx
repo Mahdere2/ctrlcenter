@@ -151,7 +151,7 @@ export default function WebhookPreview({
       </summary>
       <div className={`${subCardClasses} mt-3 flex flex-col gap-3 p-3`}>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0 grow basis-56">
+          <div className="min-w-0 grow basis-56 max-md:basis-[15rem]">
             <SelectField
               label="Sample event"
               value={shown}

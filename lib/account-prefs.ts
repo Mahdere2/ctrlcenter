@@ -281,6 +281,15 @@ export async function exportAccountPrefs(ids: string[]): Promise<Record<string, 
   return out;
 }
 
+// How many accounts have each of these uploaded fonts in their look or in a
+// theme they saved (#1340): a number, and never whose. A font's id is like
+// nothing else in there, so it's looked for in what's stored as it is,
+// whichever key a theme has its fonts under.
+export async function countFontAccounts(fonts: readonly string[], ids: string[]): Promise<Record<string, number>> {
+  const all = Object.values(await exportAccountPrefs(ids)).map((values) => Object.values(values).join("\n"));
+  return Object.fromEntries(fonts.map((font) => [font, all.filter((stored) => stored.includes(font)).length]));
+}
+
 // A backup's preferences, for the accounts this instance has; anything else
 // in the bundle is ignored. Null for a bundle that isn't one.
 export function parseBundledPrefs(input: unknown): Record<string, AccountPrefs> | null {

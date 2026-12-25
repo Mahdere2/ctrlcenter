@@ -1,7 +1,7 @@
 "use client";
 
 import { SEARCH_ENGINES, SEARCH_ENGINE_KEYS, type SearchEngine } from "@/lib/search";
-import { AddButton, Card, Hint, ListPanel, RemoveButton, SelectField, TextField, controlClasses, fieldLabelClasses } from "../../ui";
+import { AddButton, Card, Hint, ListPanel, ListRow, RemoveButton, SelectField, TextField, controlClasses, fieldLabelClasses } from "../../ui";
 import type { SettingsDraft } from "../useSettingsDraft";
 
 // The Search card on Admin → General (#640): search is a fixture of the
@@ -66,31 +66,40 @@ export default function SearchSettings({ d }: { d: SettingsDraft }) {
         </Hint>
         <ListPanel>
           {bangs.map((b, i) => (
-            <div key={bangRows.keys[i] ?? i} className="flex items-center gap-2">
-              <span className="text-ink-40">!</span>
-              <input
-                value={b.key}
-                onChange={(e) =>
-                  updateBang(i, {
-                    key: e.target.value.replace(/[^a-z0-9]/gi, "").toLowerCase(),
-                  })
-                }
-                placeholder="key"
-                aria-label={`Bang ${i + 1} key`}
-                className={`${controlClasses} w-24`}
-              />
-              <input
-                value={b.url}
-                onChange={(e) => updateBang(i, { url: e.target.value })}
-                placeholder="https://example.com/search?q=%s"
-                aria-label={`Bang ${i + 1} URL`}
-                className={`${controlClasses} min-w-0 flex-1`}
-              />
-              <RemoveButton
-                label={`Remove bang ${i + 1}`}
-                onClick={() => bangRows.removeAt(i)}
-              />
-            </div>
+            <ListRow
+              key={bangRows.keys[i] ?? i}
+              first={
+                <>
+                  <span className="text-ink-40">!</span>
+                  <input
+                    value={b.key}
+                    onChange={(e) =>
+                      updateBang(i, {
+                        key: e.target.value.replace(/[^a-z0-9]/gi, "").toLowerCase(),
+                      })
+                    }
+                    placeholder="key"
+                    aria-label={`Bang ${i + 1} key`}
+                    className={`${controlClasses} w-24`}
+                  />
+                </>
+              }
+              second={
+                <input
+                  value={b.url}
+                  onChange={(e) => updateBang(i, { url: e.target.value })}
+                  placeholder="https://example.com/search?q=%s"
+                  aria-label={`Bang ${i + 1} URL`}
+                  className={`${controlClasses} min-w-0 flex-1`}
+                />
+              }
+              remove={
+                <RemoveButton
+                  label={`Remove bang ${i + 1}`}
+                  onClick={() => bangRows.removeAt(i)}
+                />
+              }
+            />
           ))}
           <AddButton onClick={() => bangRows.add({ key: "", url: "" })}>
             + Add bang

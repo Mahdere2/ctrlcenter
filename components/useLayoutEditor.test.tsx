@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { LayoutWidget } from "@/lib/layout";
@@ -9,7 +9,7 @@ import { usePointerReorder } from "./usePointerReorder";
 // One router object across renders, as Next's app router provides.
 const router = vi.hoisted(() => ({ push: () => {}, refresh: () => {}, replace: () => {} }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("./admin/settingsApi", () => ({ saveBoardLayout: vi.fn(async () => {}) }));
+vi.mock("./admin/settingsApi", () => ({ saveBoardLayout: vi.fn(async () => ({})) }));
 
 // The layout editor's state hook (#290): the editing hotkeys around a drag,
 // its autosave after a gesture, the undo edge cases (#400), and the
@@ -641,5 +641,204 @@ describe("the phone's view (#828)", () => {
     } finally {
       window.matchMedia = was;
     }
+  });
+});
+
+// Two editors open on one board: the second one's save undid the first's.
+describe("useLayoutEditor, a board changed elsewhere (#1314)", () => {
+  const change = (l: LayoutWidget[]) => ({ sections: l });
+  const [notes, apps] = initial.sections;
+  // Twice: what an answer changed here goes through a save's pause of its own.
+  const settleSave = async () => {
+    for (let i = 0; i < 2; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+  };
+  const sent = () => vi.mocked(saveBoardLayout).mock.lastCall!;
+  const ids = (l: EditableLayout) => l.sections.map((w) => w.id);
+  beforeEach(() => void vi.useFakeTimers());
+
+  it("says what it had with what it changed, each save after another", async () => {
+    const { result } = setup();
+    act(() => result.current.setWidgetSpan("notes-1", 20));
+    await settleSave();
+    const rows = [{ widget: "notes-1", span: 24, hidden: false }, { widget: "apps-1", span: 12, hidden: false }];
+    expect(sent()[2]?.was).toEqual([{ sections: rows }]);
+    act(() => result.current.undoLast());
+    await settleSave();
+    expect(sent()[1]).toEqual({ sections: rows });
+    expect(sent()[2]?.was).toEqual([{ sections: [{ ...rows[0], span: 20 }, rows[1]] }]);
+    // The spacing is no board's arrangement.
+    act(() => result.current.setGap(16));
+    await settleSave();
+    expect(sent().slice(1)).toEqual([{ gap: 16 }, {}]);
+  });
+
+  it("says what a save that got no answer held too, as it may be stored", async () => {
+    const { result } = setup();
+    vi.mocked(saveBoardLayout).mockRejectedValueOnce(new Error("lost"));
+    act(() => result.current.setWidgetSpan("notes-1", 20));
+    await settleSave();
+    act(() => result.current.setWidgetSpan("notes-1", 16));
+    await settleSave();
+    expect(sent()[2]?.was?.map((l) => l.sections[0].span)).toEqual([24, 20]);
+    act(() => result.current.setWidgetSpan("notes-1", 12));
+    await settleSave();
+    expect(sent()[2]?.was?.map((l) => l.sections[0].span)).toEqual([16]);
+  });
+
+  it("takes in a change made elsewhere, which no step back undoes", async () => {
+    const { result } = setup();
+    // A card added there, and the other made wider: this one's was moved here.
+    const added: LayoutWidget = { id: "clock-1", type: "clock", span: 8, hidden: false };
+    const wide = { ...apps, span: 24 };
+    vi.mocked(saveBoardLayout).mockResolvedValueOnce({ layout: change([{ ...notes, span: 20 }, added, wide]) });
+    act(() => result.current.setWidgetSpan("notes-1", 20));
+    await settleSave();
+    expect(result.current.layout.sections).toEqual([{ ...notes, span: 20 }, added, wide]);
+    expect(result.current.saveStatus).toBe("saved");
+    expect(vi.mocked(saveBoardLayout)).toHaveBeenCalledTimes(1);
+    act(() => result.current.undoLast());
+    expect(result.current.layout.sections).toEqual([notes, added, wide]);
+    expect(result.current.canUndo).toBe(false);
+    act(() => result.current.redoLast());
+    act(() => result.current.revertLayout());
+    expect(result.current.layout.sections).toEqual([notes, added, wide]);
+  });
+
+  it("goes back no further than the change made elsewhere lets it", async () => {
+    const { result } = setup();
+    act(() => result.current.mutateSections((l) => [...l].reverse()));
+    await settleSave();
+    // Moved back there, and this one's size changed here since.
+    vi.mocked(saveBoardLayout).mockResolvedValueOnce({ layout: change([{ ...notes, span: 20 }, apps]) });
+    act(() => result.current.setWidgetSpan("notes-1", 20));
+    await settleSave();
+    expect(ids(result.current.layout)).toEqual(["notes-1", "apps-1"]);
+    act(() => result.current.undoLast());
+    expect(result.current.layout.sections).toEqual([notes, apps]);
+    // Before the move here is before the one there.
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it("leaves a card being dragged alone, and takes the change in with the next save", async () => {
+    const { result } = setup();
+    vi.mocked(saveBoardLayout).mockImplementationOnce(async () => {
+      result.current.gesture.begin();
+      return { layout: change([{ ...notes, span: 20 }, { ...apps, span: 24 }]) };
+    });
+    act(() => result.current.setWidgetSpan("notes-1", 20));
+    await settleSave();
+    expect(spanOf(result.current.layout, "apps-1")).toBe(12);
+    act(() => result.current.setWidgetSpan("notes-1", 16));
+    act(() => result.current.gesture.end());
+    await settleSave();
+    // Made to what this editor sent, so the other's change isn't undone by it.
+    expect(sent()[2]?.was?.map((l) => l.sections.map((r) => r.span))).toEqual([[20, 12]]);
+  });
+
+  const refused = async () => {
+    const hook = setup();
+    const theirs = change([apps, { ...notes, span: 6 }]);
+    vi.mocked(saveBoardLayout).mockResolvedValueOnce({ layout: theirs, refused: true });
+    act(() => hook.result.current.setWidgetSpan("notes-1", 20));
+    await settleSave();
+    return { ...hook, theirs };
+  };
+
+  it("keeps a change that can't go beside the other's, unsaved, until one is chosen", async () => {
+    const { result, setEditing } = await refused();
+    expect([result.current.newer, result.current.saveStatus]).toEqual([true, "error"]);
+    expect(spanOf(result.current.layout, "notes-1")).toBe(20);
+    // Done would lose it.
+    setEditing.mockClear();
+    act(() => result.current.doneEditing());
+    expect(setEditing).not.toHaveBeenCalled();
+    // Taken back here, there's nothing to choose.
+    act(() => result.current.undoLast());
+    await settleSave();
+    expect(result.current.newer).toBe(false);
+    expect(ids(result.current.layout)).toEqual(["apps-1", "notes-1"]);
+    act(() => result.current.doneEditing());
+    expect(setEditing).toHaveBeenCalledWith(false);
+  });
+
+  it("shows the newer board, with the change one step back", async () => {
+    const { result, theirs } = await refused();
+    act(() => result.current.takeNewer());
+    await settleSave();
+    expect(result.current.layout.sections).toEqual(theirs.sections);
+    expect([result.current.newer, result.current.saveStatus]).toEqual([false, "saved"]);
+    expect(vi.mocked(saveBoardLayout)).toHaveBeenCalledTimes(1);
+    act(() => result.current.undoLast());
+    await settleSave();
+    expect(sent()[1].sections?.map((r) => [r.widget, r.span])).toEqual([["notes-1", 20], ["apps-1", 12]]);
+    // Made to the newer one, so it's stored over it.
+    expect(sent()[2]?.was?.map((l) => l.sections.map((r) => r.span))).toEqual([[12, 6]]);
+  });
+
+  it("saves its own over the newer board when that's chosen", async () => {
+    const { result } = await refused();
+    await act(async () => result.current.keepMine());
+    expect(sent()[1].sections?.map((r) => [r.widget, r.span])).toEqual([["notes-1", 20], ["apps-1", 12]]);
+    expect(sent()[2]?.was?.map((l) => l.sections.map((r) => r.span))).toEqual([[12, 6]]);
+    await settleSave();
+    expect([result.current.newer, result.current.saveStatus]).toEqual([false, "saved"]);
+    expect(vi.mocked(saveBoardLayout)).toHaveBeenCalledTimes(2);
+    // Before the change here is the newer board.
+    act(() => result.current.undoLast());
+    expect(ids(result.current.layout)).toEqual(["apps-1", "notes-1"]);
+  });
+
+  it("saves its own when that's chosen while a later change's save is still out", async () => {
+    const { result, theirs } = await refused();
+    let answer = () => {};
+    vi.mocked(saveBoardLayout).mockImplementationOnce(async () => {
+      await new Promise<void>((done) => (answer = done));
+      return { layout: theirs, refused: true };
+    });
+    act(() => result.current.setWidgetSpan("notes-1", 18));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+    await act(async () => result.current.keepMine());
+    await act(async () => answer());
+    await settleSave();
+    expect([result.current.newer, result.current.saveStatus]).toEqual([false, "saved"]);
+    expect(sent()[1].sections?.map((r) => [r.widget, r.span])).toEqual([["notes-1", 18], ["apps-1", 12]]);
+    expect(sent()[2]?.was?.map((l) => l.sections.map((r) => r.span))).toEqual([[12, 6]]);
+  });
+
+  it("shows the newer board's own cards in the steps before it, too", async () => {
+    const { result } = setup();
+    // The other card was deleted there, and a clock made.
+    const added: LayoutWidget = { id: "clock-1", type: "clock", span: 8, hidden: false };
+    vi.mocked(saveBoardLayout).mockResolvedValueOnce({ layout: change([added, { ...notes, span: 6 }]), refused: true });
+    act(() => result.current.setWidgetSpan("notes-1", 22));
+    act(() => result.current.setWidgetSpan("notes-1", 20));
+    await settleSave();
+    act(() => result.current.takeNewer());
+    for (const span of [20, 22]) {
+      act(() => result.current.undoLast());
+      expect(result.current.layout.sections).toEqual([{ ...notes, span }, { ...added, hidden: true }]);
+    }
+  });
+
+  it("lets go of a selected card that was taken off the board there", async () => {
+    const { result } = setup();
+    act(() => result.current.select("notes-1"));
+    act(() => result.current.toggleSelected("apps-1"));
+    vi.mocked(saveBoardLayout).mockResolvedValueOnce({ layout: change([{ ...notes, span: 20 }, { ...apps, hidden: true }]) });
+    act(() => result.current.setWidgetSpan("notes-1", 20));
+    await settleSave();
+    expect(result.current.selection).toEqual(["notes-1"]);
+  });
+
+  it("keeps the step before a card was put on the board, with cards moved elsewhere", async () => {
+    const { result } = setup();
+    act(() => result.current.mutateSections((l) => l.map((w) => (w.id === "apps-1" ? { ...w, hidden: true } : w))));
+    await settleSave();
+    act(() => result.current.mutateSections((l) => l.map((w) => (w.id === "apps-1" ? { ...w, hidden: false } : w)).reverse()));
+    vi.mocked(saveBoardLayout).mockResolvedValueOnce({ layout: change([{ id: "clock-1", type: "clock", span: 8, hidden: false }, notes, apps]) });
+    await settleSave();
+    expect(ids(result.current.layout)).toEqual(["clock-1", "notes-1", "apps-1"]);
+    act(() => result.current.undoLast());
+    expect(result.current.layout.sections.map((w) => (w.hidden ? `-${w.id}` : w.id))).toEqual(["clock-1", "notes-1", "-apps-1"]);
   });
 });

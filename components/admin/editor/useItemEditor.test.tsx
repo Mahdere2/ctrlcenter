@@ -280,6 +280,24 @@ describe("useItemEditor, a link followed on its own page", () => {
     expect(hook.result.current.state.open).toEqual({ kind: "new" });
   });
 
+  // The router's own state went with the ?add=, and Back to the page left the
+  // one before on the screen (#1349).
+  it("keeps the entry one the router can go Back to as it tidies the address", () => {
+    const next = { __NA: true };
+    window.history.replaceState(next, "", "/admin/apps?add=1");
+    const open = () =>
+      renderHook(() =>
+        useItemEditor<Draft>({ basePath: "/admin/apps", initialAdd: {}, draftOf: () => ({ name: "" }), stored: (d) => d, validate: () => null, save: async () => {}, add: async () => ({ id: "x" }) })
+      );
+    const first = open();
+    expect(first.result.current.state.open).toEqual({ kind: "new" });
+    expect(window.location.search).toBe("");
+    expect(window.history.state).toEqual(next);
+    first.unmount();
+    // Back to it, the page as it was first asked for: the list.
+    expect(open().result.current.state.open).toBeNull();
+  });
+
   it("goes to the field, and the section, of the one already open", async () => {
     const editor = document.createElement("div");
     editor.dataset.inplaceEditor = "";

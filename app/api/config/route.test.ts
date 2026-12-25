@@ -288,6 +288,34 @@ describe("/api/config", () => {
     expect(res.status).toBe(401);
   });
 
+  // #1344: an export carries every icon, however many; the import took 300.
+  it("restores a library of 301 icons and wallpapers", async () => {
+    const uploads = path.join(path.dirname(configPath), "uploads");
+    await fs.rm(uploads, { recursive: true, force: true });
+    await fs.mkdir(uploads, { recursive: true });
+    const names = Array.from({ length: 301 }, (_, i) => `${i % 50 ? "icon" : "wallpaper"}-${i}.png`).sort();
+    for (const name of names) await fs.writeFile(path.join(uploads, name), name);
+    const backup = await (await route.GET(request("/api/config", { session }))).json();
+    expect(backup.uploads).toHaveLength(301);
+
+    await fs.rm(uploads, { recursive: true });
+    const res = await importConfig(backup);
+    expect([res.status, (await res.json()).error]).toEqual([200, undefined]);
+    expect((await fs.readdir(uploads)).sort()).toEqual(names);
+    for (const name of names) expect(await fs.readFile(path.join(uploads, name), "utf8")).toBe(name);
+    await fs.rm(uploads, { recursive: true });
+  });
+
+  it("says how many icons a file past the limit has, and takes none of it", async () => {
+    const data = Buffer.from("png").toString("base64");
+    const res = await importConfig({ settings: { title: "Too many" }, uploads: Array.from({ length: 2001 }, (_, i) => ({ name: `i${i}.png`, data })) });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(
+      "That file has 2,001 icons and wallpapers in it, and CtrlCenter takes 2,000 at most, so nothing was changed. Delete some where it came from, then export it again."
+    );
+    await expect(fs.access(path.join(path.dirname(configPath), "uploads"))).rejects.toThrow();
+  });
+
   describe("incident notes (#309)", () => {
     const MIN = 60_000;
     const outage = async (app: string, start: number) => {

@@ -6,10 +6,13 @@ import type { BoardTemplateId } from "../board-templates";
 import { onlyOn } from "../board-widgets";
 import { planBoard } from "../board-template-plan";
 import { areasUsed, inKnownAreas } from "../areas";
-import { withoutWidgets } from "../layout";
+import { toSections, withoutWidgets } from "../layout";
+import { arrangementOf, mergeArrangements, type Arrangement } from "../layout-merge";
+import { sameValue } from "../same-value";
 import {
   MAX_BOARDS,
   WIDGET_TOTAL_CAP,
+  boardName,
   newBoardId,
   widgetInstancesUpdateSchemaFor,
   type Board,
@@ -42,12 +45,49 @@ export async function replaceBoards(input: BoardsUpdate): Promise<Board[]> {
         ...(audienceEmpty(keptAudience) ? {} : { audience: keptAudience }),
         ...(keptKiosk === "ambient" ? { kiosk: keptKiosk } : {}),
         layout: layout
-          ? arranged(layout, stored.get(meta.id)?.layout)
+          ? arranged(broughtUp(layout, stored.get(meta.id), config.widgets).sent, stored.get(meta.id)?.layout)
           : (stored.get(meta.id)?.layout ?? { sections: [] }),
       };
     });
     return config.boards;
   });
+}
+
+export class BoardChangedError extends Error {
+  // The board as it's stored, which a save made to an older one can't go over.
+  constructor(readonly name: string, readonly now: Arrangement) {
+    super(`${name} was changed elsewhere`);
+  }
+}
+
+type Sent = Pick<z.infer<typeof boardLayoutUpdateSchema>, "sections" | "phone" | "areas" | "was">;
+
+// What a save sends with what was changed elsewhere since its page had the
+// board (`was`) in it (#1314), and, where anything was, the board that makes.
+// Only what's sent: a phone's list saved alone is no change to the rows
+// (#828). Refused when it can't be said what the two make together.
+function broughtUp(sent: Sent, stored: Board | undefined, cards: WidgetInstance[]): { sent: Sent; layout?: Arrangement } {
+  if (!sent.was || !stored) return { sent };
+  const now = arrangementOf(stored.layout, cards);
+  const had = sent.was.map((l) => arrangementOf(l, cards));
+  // One that's stored now is what it was made to, whatever came of the rest.
+  const was = had.find((l) => sameValue(l, now)) ?? (had.length === 1 ? had[0] : null);
+  const [{ sections, phone, areas }] = sent.was;
+  const mine = arrangementOf(
+    { sections: sent.sections ?? sections, phone: sent.phone === undefined ? phone : sent.phone, areas: sent.areas === undefined ? areas : sent.areas },
+    cards
+  );
+  const layout = was && mergeArrangements(was, mine, now);
+  if (!layout) throw new BoardChangedError(boardName(stored), now);
+  if (sameValue(layout, mine)) return { sent };
+  return {
+    layout,
+    sent: {
+      ...(sent.sections && { sections: toSections(layout.sections) }),
+      ...(sent.phone !== undefined && { phone: layout.phone ?? null }),
+      ...(sent.areas !== undefined && { areas: layout.areas ?? null }),
+    },
+  };
 }
 
 // A board's arrangement as sent, over the one stored: what's left out stays,
@@ -56,7 +96,7 @@ export async function replaceBoards(input: BoardsUpdate): Promise<Board[]> {
 // in none. Sent without the rows, the sections were only named or set to start
 // closed: one made meanwhile in another tab, which this one hasn't heard of,
 // stays with its cards.
-function arranged({ sections, phone, areas }: Pick<z.infer<typeof boardLayoutUpdateSchema>, "sections" | "phone" | "areas">, stored: Board["layout"] | undefined): Board["layout"] {
+function arranged({ sections, phone, areas }: Sent, stored: Board["layout"] | undefined): Board["layout"] {
   const kept = phone === undefined ? stored?.phone : phone;
   const rows = sections ?? stored?.sections ?? [];
   const used = areasUsed(areas === undefined ? stored?.areas : areas && !sections ? [...areas, ...(stored?.areas ?? [])] : areas, rows);
@@ -125,15 +165,18 @@ export async function deleteBoard(id: string, withCards: boolean): Promise<strin
 export class UnknownBoardError extends Error {}
 
 // Save one board's arrangement, plus the page-level values the editor tunes
-// alongside it (scale and spacing are site-wide, in settings.layout).
+// alongside it (scale and spacing are site-wide, in settings.layout). Answers
+// with the board when a change made elsewhere is in it too (#1314).
 export async function updateBoardLayout(
   id: string,
-  { sections, phone, areas, ...page }: z.infer<typeof boardLayoutUpdateSchema>
-): Promise<void> {
-  await mutate((config) => {
+  { sections, phone, areas, was, ...page }: z.infer<typeof boardLayoutUpdateSchema>
+): Promise<Arrangement | undefined> {
+  return mutate((config) => {
     const board = config.boards.find((b) => b.id === id);
     if (!board) throw new UnknownBoardError(id);
-    board.layout = arranged({ sections, phone, areas }, board.layout);
+    const { sent, layout } = broughtUp({ sections, phone, areas, was }, board, config.widgets);
+    board.layout = arranged(sent, board.layout);
     config.settings.layout = { ...config.settings.layout, ...page };
+    return layout;
   });
 }

@@ -1731,6 +1731,10 @@ describe("readConfigInternal stays off public surfaces", () => {
     // Which push checks there are, for their last pings (#1192): an admin's
     // alone, and it answers with times.
     "app/api/apps/pushes/route.ts",
+    // The uploaded fonts' list (#1340): an admin's alone, asked before
+    // anything is read. Reads `auth` for the accounts' ids, to count the ones
+    // that use a font, and answers with the number.
+    "app/api/fonts/route.ts",
   ];
 
   it("only allowlisted files under app/ and the site's pages use the unfiltered read", async () => {

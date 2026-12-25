@@ -130,7 +130,7 @@ export function WallpaperFields({
   const bundled = BUNDLED_BACKGROUNDS.find((b) => b.src === value?.src);
   const srcId = `${idPrefix}-src`;
   return (
-    <div className={compact ? "space-y-2" : "grid gap-x-6 gap-y-3 sm:grid-cols-2"}>
+    <div className={compact ? "space-y-2" : "grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2"}>
       {/* None and the bundled backgrounds (#348): patterns shipped with the
           app, so a wallpaper needs no address or upload. The row is sized by
           its own width, not the viewport: the tile's name is its only

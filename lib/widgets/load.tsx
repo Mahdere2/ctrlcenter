@@ -16,7 +16,7 @@ import CalendarWidget from "@/components/CalendarWidget";
 import FeedWidget from "@/components/widgets/FeedWidget";
 import MediaWidget, { MediaWidgetOff } from "@/components/widgets/MediaWidget";
 import SectionTitle from "@/components/SectionTitle";
-import { asCalendar, readCalendar, readCalendarRange } from "../calendar-fetch";
+import { asCalendar, lastReadFailed, readCalendar, readCalendarRange } from "../calendar-fetch";
 import { FEED_COLORS, LATER_LISTED, aheadRows, entryOver, eventEntries, listPicks, weekPicks, type CalendarEntry, type CalendarSource } from "../calendar-page";
 import { readCalendarExtras } from "../calendar-page-load";
 import { fetchFeeds, knownFeedTitle } from "../feed";
@@ -180,7 +180,12 @@ const LOADERS: Loader[] = [
           entries: [],
         }));
         const read = Promise.all([own, beside]);
-        return { read, answer: await within(read, BOARD_WAIT_MS) };
+        const answer = await within(read, BOARD_WAIT_MS);
+        // One set to hide when empty stays hidden while it's slow, as it may
+        // have nothing to show (#955), but not from the admin when it couldn't
+        // be read the last time (#1322).
+        const hides = answer.late && cal.hideWhenEmpty && !(ctx.isAdmin && (await asCalendar(cal.id, async () => lastReadFailed(cal.url, await getCalendarAuth(cal.id)))));
+        return { read, answer, hides };
       })
     );
     // In the board's order: each thing beside a calendar's own is listed once
@@ -190,7 +195,7 @@ const LOADERS: Loader[] = [
     const listed = new Set<string>();
     const keyOf = (e: CalendarEntry) => `${e.source}|${e.start}|${e.title}|${e.detail ?? ""}`;
     calendars.forEach((cal, i) => {
-      const { read, answer } = answers[i];
+      const { read, answer, hides } = answers[i];
       const month = cal.homeView === "month";
       const title = cal.name?.trim() ?? "";
       const made = ([events, extras]: Awaited<typeof read>) => {
@@ -206,14 +211,13 @@ const LOADERS: Loader[] = [
           enabled
           view={cal.homeView}
           count={cal.count}
-          hideWhenEmpty={cal.hideWhenEmpty}
+          // A late one has its place already.
+          hideWhenEmpty={cal.hideWhenEmpty && showTitle === undefined}
           {...(showTitle === undefined ? {} : { showTitle })}
         />
       );
       if (answer.late) {
-        // One set to hide when empty stays hidden while it's slow: it
-        // may have nothing to show (#955).
-        if (cal.hideWhenEmpty) return;
+        if (hides) return;
         const showTitle = showsTitle(ctx, cal.id);
         nodes[cal.id] = (
           <Suspense
@@ -238,9 +242,10 @@ const LOADERS: Loader[] = [
       // own guards), so its layout cell isn't left empty when it won't.
       // What's beside its own counts within the week, and not once it's
       // over: a holiday a month off, or a month ago in a month's view,
-      // would never let it hide.
+      // would never let it hide. One that can't be read isn't known to be
+      // empty: the admin, who can put it right, is told (#1322).
       const counts = (e: CalendarEntry) => e.source === CARD_SOURCE.id || (e.start < t + 7 * DAY && !entryOver(e, t, zone));
-      if (cal.hideWhenEmpty && !value.entries.some(counts)) return;
+      if (cal.hideWhenEmpty && !value.entries.some(counts) && !(ctx.isAdmin && value.unreadable)) return;
       nodes[cal.id] = card(value);
       const row = ctx.widgets[place(cal.id)];
       if (month || row.hidden) return;

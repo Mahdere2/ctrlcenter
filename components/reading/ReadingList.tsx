@@ -252,7 +252,7 @@ export default function ReadingList({ reading, now: drawn, admin = false }: { re
               aria-expanded={chipsOpen}
               aria-controls={chipsId}
               onClick={() => setChipsOpen((o) => !o)}
-              className={`${buttonClasses("ghost", "md", { tall: true, onPage: true })} sm:hidden`}
+              className={`${buttonClasses("ghost", "md", { onPage: true })} sm:hidden`}
             >
               {picked.length === 0 ? `All ${feeds.length} feeds` : `Showing ${picked.length} of ${feeds.length} feeds`}
             </button>

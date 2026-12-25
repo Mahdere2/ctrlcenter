@@ -271,14 +271,12 @@ describe("status poller tick", () => {
     expect(calls.filter((c) => c.startsWith("check:"))).toEqual(["check:b"]);
   });
 
-  it("passes each app's interval to the prior-state read", async () => {
+  it("reads how each app stood by the failed checks an alert takes", async () => {
     const { priorDownStreaks } = await import("./status-history");
+    settings.alerts = { confirmations: 3 };
     apps = [{ id: "a" }, { id: "b", interval: 1 }];
     await tick();
-    expect(vi.mocked(priorDownStreaks).mock.lastCall?.[0]).toEqual([
-      { id: "a", intervalMs: 5 * 60_000 },
-      { id: "b", intervalMs: 60_000 },
-    ]);
+    expect(vi.mocked(priorDownStreaks).mock.lastCall).toEqual([["a", "b"], 3]);
   });
 
   it("runs one round at a time: a tick during a slow round is skipped (#391)", async () => {

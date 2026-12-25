@@ -17,9 +17,8 @@ import {
   uniquePackName,
 } from "@/lib/theme";
 import { derivePalette } from "@/lib/color";
-import { goneFontNote } from "@/lib/fonts";
 import { iconsEqual, type IconStyle } from "@/lib/icon-style";
-import { listed, named } from "@/lib/theme-missing";
+import { goneFonts, listed, named } from "@/lib/theme-missing";
 import { useUploadedFonts } from "@/components/UploadedFonts";
 import type { ModeColors, Palette, SceneId, ThemePack } from "@/lib/theme";
 import {
@@ -35,8 +34,9 @@ import {
   parseThemesExport,
   sharedThemeHosts,
   siteThemeFromCustomTheme,
+  themesExport,
 } from "@/lib/prefs";
-import type { ColorParts, CustomTheme, Promote, SceneFxChoice, StatusChoice, ThemeColors, UnderPalettes } from "@/lib/prefs";
+import type { ColorParts, CustomTheme, FontAskedFor, Promote, SceneFxChoice, StatusChoice, ThemeColors, UnderPalettes } from "@/lib/prefs";
 import { saveSettingsPatch } from "../admin/settingsApi";
 import { apiErrorMessage } from "../admin/apiError";
 import type { ThemeEntryConfig } from "@/lib/schema";
@@ -476,7 +476,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // A saved theme is copied as it's saved, not as the look on screen,
   // which may be changed and unsaved (#660).
   async function copyCode(saved: CustomTheme) {
-    const code = encodeThemeCode(saved);
+    const code = encodeThemeCode(saved, uploaded);
     try {
       await navigator.clipboard.writeText(code);
       say(`Copied “${saved.name}” as a code — paste it into another browser's theme builder.`);
@@ -493,16 +493,17 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     if (!theme) say(isThemeCode(pasteText) ? "That code is damaged or cut short. Copy all of it again, then paste it here." : "That isn't a theme code. One starts with “ctc1.”", true);
     return theme;
   }
+  const notHere = (font: FontAskedFor) => !uploaded.some((f) => f.id === font.id);
   // How a theme differs from the code it came in: a part this version
   // doesn't have (#1353), which had another in its place with no word of it,
   // a font uploaded where it was made, which stays there (#825), and a name
   // that's cut or isn't there.
-  function lacks(theme: CustomTheme, code: string): string {
-    const { cut, unnamed, missing } = themeCodeNotes(code);
-    const gone = [theme.font, theme.fontLight, theme.headingFont, theme.headingFontLight, theme.typography?.numberFont, theme.typographyLight?.numberFont].some((f) => goneFontNote(f, uploaded));
+  function lacks(code: string): string {
+    const { cut, unnamed, missing, fonts } = themeCodeNotes(code);
+    const gone = fonts.filter(notHere);
     return [
       missing.length > 0 && ` It has ${listed(missing)} this version doesn't have, so it looks different here.`,
-      gone && " It uses a font uploaded where it was made, which isn't here, so the standard one shows.",
+      gone.length > 0 && ` It uses ${goneFonts(gone)}.`,
       cut && ` Its name had more than ${THEME_NAME_MAX} characters, so the end of it is cut.`,
       unnamed && " It came without a name.",
     ]
@@ -522,7 +523,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     const adopted = taken?.theme ?? null;
     say(
       adopted
-        ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.${lacks(theme, code)}${besideWords(taken?.beside ?? [])}`
+        ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.${lacks(code)}${besideWords(taken?.beside ?? [])}`
         : "Couldn't save the theme — your browser is blocking local storage (private mode or full storage).",
       !adopted
     );
@@ -554,7 +555,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     const message =
       "It will be saved to your themes and put on, in dark and light, replacing your current look." +
       (risk ? ` ${risk.says}` : "") +
-      lacks(theme, hash) +
+      lacks(hash) +
       hostsNote(theme);
     void confirm({
       title: `Apply the theme “${theme.name}” from this link?`,
@@ -724,7 +725,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // Download the saved themes as a JSON file the visitor can carry to another
   // browser (or back it up).
   function exportThemes() {
-    downloadJson("ctrlcenter-themes.json", customThemes);
+    downloadJson("ctrlcenter-themes.json", themesExport(customThemes, uploaded));
   }
 
   async function handleImportFile(e: ChangeEvent<HTMLInputElement>) {
@@ -739,7 +740,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       say("That file can't be read: it's damaged, cut short, or not a themes export. Nothing was imported.", true);
       return;
     }
-    const { themes, unreadable, unreadableNames, cut, unnamed, missing } = read;
+    const { themes, unreadable, unreadableNames, cut, unnamed, missing, fonts } = read;
     // Which they are, as far as they have names (#1353).
     const which = unreadableNames.length > 0 ? ` (${named(unreadableNames, unreadable)})` : "";
     if (themes.length === 0) {
@@ -766,6 +767,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     const cutIn = cut.filter(isIn).length;
     const unnamedIn = unnamed.filter(isIn).length;
     const lacking = taken.added.filter((t) => missing[t.id]);
+    const fontless = taken.added.filter((t) => fonts[t.id]?.some(notHere));
+    const gone = fontless.flatMap((t) => fonts[t.id].filter(notHere));
     const left = [had && `${had} already in your themes`, unreadable && `${unreadable} that can't be read${which}`].filter(Boolean).join(" and ");
     const said = [
       added > 0 && `Imported ${added} theme${added === 1 ? "" : "s"}.`,
@@ -776,6 +779,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       unnamedIn > 0 && `${unnamedIn === 1 ? "One came without a name, so it's" : `${unnamedIn} came without a name, so they're`} called “Untitled theme”.`,
       lacking.length === 1 && `${named([lacking[0].name])} has ${listed(missing[lacking[0].id])} this version doesn't have, so it looks different here.`,
       lacking.length > 1 && `${named(lacking.map((t) => t.name))} have parts this version doesn't have, so they look different here.`,
+      fontless.length > 0 && `${named(fontless.map((t) => t.name))} ${fontless.length === 1 ? "uses" : "use"} ${goneFonts(gone, fontless.length)}.`,
     ];
     say(said.filter(Boolean).join(" ") + besideWords(beside));
   }

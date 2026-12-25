@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useEffect, useState } from "react";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { configSchema } from "@/lib/schema";
 import { ADMIN_NAV, ADMIN_PAGES } from "@/lib/admin-nav";
@@ -530,5 +530,72 @@ describe("AdminShell under the site bar (#669)", () => {
     render(inSite(true, <Holding />));
     await user.click(screen.getByRole("button", { name: "Go" }));
     expect(asked).toEqual([true, false]);
+  });
+});
+
+// Back into Admin holds the page as it was until what's stored has been read
+// again (#937). What was followed meanwhile went with that copy: a setting
+// opened its page at the top, and a page left the focus on nothing (#1350).
+describe("AdminShell, gone on from while it's read again", () => {
+  const read = () => ({ apps: [], bookmarks: [], settings: config.settings, widgets: config.widgets, boards: config.boards, groups: [], integrations: [], themes: [], twoFactorEnabled: false });
+  const shell = (initial: ReturnType<typeof read>) => (
+    <AdminShell initial={initial} account={{ id: "sam", name: "Sam Okafor" }}>
+      <h1>{pathname}</h1>
+      {pathname === "/admin/general" && <section id="settings-card-site">Site</section>}
+    </AdminShell>
+  );
+  // Back to a copy that's been on the page, and gone on from.
+  async function goOn(from: string, go: (user: ReturnType<typeof userEvent.setup>) => Promise<void>) {
+    pathname = from;
+    window.history.replaceState(null, "", from);
+    const first = read();
+    render(shell(first)).unmount();
+    const view = render(shell(first));
+    expect(screen.getByRole("main").hasAttribute("inert")).toBe(true);
+    sidebar().getByRole("navigation", { name: "Admin" }).addEventListener("click", (e) => e.preventDefault());
+    await go(userEvent.setup());
+    let stored = first;
+    const steps = {
+      reread: () => view.rerender(shell((stored = read()))),
+      page: (to: string) => {
+        pathname = to;
+        window.history.replaceState(null, "", to);
+        view.rerender(shell(stored));
+      },
+    };
+    return steps;
+  }
+  const pick = async (user: ReturnType<typeof userEvent.setup>) => user.type(sidebar().getByRole("combobox"), "default time zone{Enter}");
+  const follow = async (user: ReturnType<typeof userEvent.setup>) => user.click(sidebar().getByRole("link", { name: "General" }));
+  const focused = () => document.activeElement?.id || document.activeElement?.textContent;
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
+  });
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it.each([
+    ["a setting's card", pick, "settings-card-site"],
+    ["a page's heading", follow, "/admin/general"],
+  ])("lands on %s, whichever comes first", async (_what, go, on) => {
+    const one = await goOn("/admin/apps", go);
+    one.reread();
+    one.page("/admin/general");
+    await waitFor(() => expect(focused()).toBe(on));
+    cleanup();
+
+    const other = await goOn("/admin/apps", go);
+    other.page("/admin/general");
+    other.reread();
+    await waitFor(() => expect(focused()).toBe(on));
+    cleanup();
+
+    // On the page it's on already, once that one is put up anew.
+    const same = await goOn("/admin/general", go);
+    same.reread();
+    await waitFor(() => expect(focused()).toBe(on));
   });
 });

@@ -78,11 +78,13 @@ export function Checks() {
             one is <em>Waiting for its first check</em> until its job first
             calls, and down if a whole interval, an hour at least, passes
             without it. A down one stays down until its job calls, and
-            says why: <strong>No ping yet</strong> when none has come
-            since CtrlCenter started, <strong>Ping overdue</strong> when the
-            last one is older than its interval and a minute,{" "}
-            <strong>Its job said it failed</strong> until its next call.
-            Monitors
+            says why: <strong>No ping yet</strong> when none has come,{" "}
+            <strong>Ping overdue</strong> when the last one is older than
+            its interval and a minute,{" "}
+            <strong>Its job said it failed</strong> until its next call. A
+            run that was due while CtrlCenter was off isn&apos;t counted as
+            missed: its job has a whole interval more from when CtrlCenter is
+            back, twice in a row at most. Monitors
             and the app&apos;s own editor say when its last ping came and
             when the next is due, to admins alone.
           </li>

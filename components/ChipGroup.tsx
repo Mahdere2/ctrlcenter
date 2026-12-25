@@ -89,14 +89,14 @@ export function ChipGroup<T extends string | number>({
   onPage?: boolean;
   offLabel?: (value: T) => ReactNode;
 }) {
-  // 44px tall on a phone, a finger's target (#1042, #979), and as wide: a
-  // short name ("1h") made a chip 31px across, and a theme's small text
-  // took "30d" under 44 too (#824); its label holds that width
-  // (CHIP_LABEL_MIN). A chip is never narrower than its words: the ones
+  // 44px tall for a finger, on a phone (#1042, #979) or a tablet (#1340), and
+  // on a phone as wide: a short name ("1h") made a chip 31px across, and a
+  // theme's small text took "30d" under 44 too (#824); its label holds that
+  // width (CHIP_LABEL_MIN). A chip is never narrower than its words: the ones
   // sharing a row take what's left equally, and a second line when the
   // row can't hold them all. The focus ring is drawn inside each chip,
   // where the row's rounded clip can't cut it to a line (#1025).
-  const chip = `inline-flex min-h-11 items-center justify-center -outline-offset-2 transition-colors md:min-h-0 ${
+  const chip = `inline-flex min-h-11 items-center justify-center -outline-offset-2 transition-colors md:not-pointer-coarse:min-h-0 ${
     CHIP_SIZE[size]
   }${equal ? " flex-1" : ""}${capitalize ? " capitalize" : ""}`;
   const text = `inline-flex items-center justify-center gap-1.5 ${CHIP_LABEL_MIN[size]} md:min-w-0`;
@@ -182,7 +182,7 @@ export function ChipToggles<T extends string>({
             // tablet, where a finger presses it too (#1241).
             // A long name without a space is cut short, not let push the
             // page sideways on a phone (#841's try-out).
-            className={`inline-flex min-h-11 max-w-full min-w-0 items-center gap-1 rounded-lg border transition-colors md:min-h-0 md:pointer-coarse:min-h-11 ${CHIP_SIZE[size]} ${
+            className={`inline-flex min-h-11 max-w-full min-w-0 items-center gap-1 rounded-lg border transition-colors md:not-pointer-coarse:min-h-0 ${CHIP_SIZE[size]} ${
               on ? "border-fg/40 bg-fg/15 font-medium text-fg" : "border-fg/10 text-ink-50 hover:text-ink-80"
             }${onPage ? " page-control" : ""}`}
           >

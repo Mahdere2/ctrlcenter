@@ -2,9 +2,9 @@
 // in uploads/ too, the name it's shown by, and the weights it's drawn in, as
 // the upload read them from the file (lib/woff2.ts).
 import { z } from "zod";
-import { FONT_IDS, UPLOADED_FONT_ID, isFontId, type FontId, type UploadedFontId } from "../fonts";
+import { FONT_IDS, MAX_FONT_NAME, UPLOADED_FONT_ID, isFontId, type FontId, type UploadedFontId } from "../fonts";
 
-export const MAX_FONT_NAME = 60;
+export { MAX_FONT_NAME };
 // How many can be uploaded. A backup may bring more: an import adds its fonts
 // to the ones here, and what's here then has to go in the next backup.
 export const MAX_UPLOADED_FONTS = 20;

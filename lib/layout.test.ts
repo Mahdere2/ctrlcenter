@@ -254,7 +254,7 @@ describe("boardLayoutPatch (#396)", () => {
     expect(boardLayoutPatch({ ...loaded, phone }, { ...loaded, phone: [...phone] })).toEqual({});
     expect(boardLayoutPatch(loaded, { ...loaded, sections: [] })).toEqual({ sections: [] });
     // What a failed save may have stored goes again, though it's back to what was loaded.
-    expect(boardLayoutPatch(loaded, loaded, new Set(["phone", "gap"]))).toEqual({ phone: null, gap: 16 });
+    expect(boardLayoutPatch(loaded, loaded, [{ ...loaded, phone, gap: 20 }])).toEqual({ phone: null, gap: 16 });
     // The server lists a row's values in an order of its own.
     const row = (r: object) => ({ ...loaded, sections: [r] });
     expect(boardLayoutPatch(row({ id: "n1", height: 9, space: { top: 1 } }), row({ id: "n1", space: { top: 1 }, height: 9 }))).toEqual({});

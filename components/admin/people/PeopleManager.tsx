@@ -654,7 +654,7 @@ export default function PeopleManager({
                 if (target) editor.requestClose();
                 setView(v);
               }}
-              className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${
+              className={`rounded-lg px-3 py-1.5 text-sm transition-colors max-md:min-h-11 pointer-coarse:min-h-11 ${
                 view === v ? "bg-fg/10 font-semibold text-fg" : "text-ink-70 hover:bg-fg/5 hover:text-fg"
               }`}
             >

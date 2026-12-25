@@ -2,7 +2,7 @@
 // are lib/uploads.ts's.
 import { FONTS, type UploadedFontId } from "../fonts";
 import { MAX_UPLOADED_FONTS, type UploadedFontConfig } from "../schema/fonts";
-import { mutate, NotFoundError, readConfigInternal } from "./store";
+import { mutate, NotFoundError } from "./store";
 
 // A font that can't be added or renamed, with why, for the admin.
 export class FontRefusedError extends Error {}
@@ -14,10 +14,6 @@ function checkName(fonts: UploadedFontConfig[], name: string, except?: string) {
   // chosen.
   if ([...FONTS, ...fonts].some((f) => f.id !== except && sameName(f.name, name)))
     throw new FontRefusedError(`There's already a font called ${name}. Give this one another name.`);
-}
-
-export async function listFonts(): Promise<UploadedFontConfig[]> {
-  return (await readConfigInternal()).fonts;
 }
 
 export async function addFont(font: UploadedFontConfig): Promise<UploadedFontConfig> {

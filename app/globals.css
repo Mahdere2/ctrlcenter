@@ -2304,27 +2304,47 @@ select optgroup {
   -webkit-line-clamp: 2;
   white-space: normal;
 }
-/* A field's text doesn't shrink with small text on a phone. iOS zooms the
-   page into a field whose text is under 16px, so the ones set at 16px for
-   that (the font search) must not fall to 14.4px, and the rest don't get
-   further under. They still grow with large text. A field with a size
-   class reads these tokens; one without takes the size around it, put
-   back to what it is at the standard size (in the base layer, so a size
-   class still wins). */
-@media (width < 48rem) {
+/* A field's text on a touch screen (#1300): 16px at least, whatever the
+   text's size, the density and the interface's scale. An iPhone zooms the
+   page into a field whose text is under that, and leaves it zoomed. In px,
+   which is what Safari measures: a rem is under 16 of them at a smaller
+   interface. By the pointer as well as the width, since an iPhone on its
+   side is wider than a phone's 48rem and zooms all the same. Above the
+   floor a field's text grows with large text and holds at small. A field
+   with a size class reads these tokens; one without takes the size around
+   it, put back to what it is at the standard size (in the base layer, so a
+   size class still wins); and one with its size written out, which would
+   read no token (below), is set as the page's text is. */
+@media (width < 48rem), (pointer: coarse) {
   input,
   select,
   textarea {
-    --text-xs: calc(0.75rem * var(--text-grow));
-    --text-sm: calc(0.875rem * var(--text-grow));
-    --text-base: calc(1rem * var(--text-grow));
-    --text-lg: calc(1.125rem * var(--text-grow));
+    --text-xs: max(16px, calc(0.75rem * var(--text-grow)));
+    --text-sm: max(16px, calc(0.875rem * var(--text-grow)));
+    --text-base: max(16px, calc(1rem * var(--text-grow)));
+    --text-lg: max(16px, calc(1.125rem * var(--text-grow)));
+    --text-xl: max(16px, calc(1.25rem * var(--text-size)));
+  }
+  :is(input, select, textarea)[class*="text-["] {
+    font-size: var(--text-base);
   }
   @layer base {
     input,
     select,
     textarea {
-      font-size: calc(1em / var(--text-hold));
+      font-size: max(16px, calc(1em / var(--text-hold)));
+    }
+  }
+}
+/* And 44px tall (#1309), a finger's target, compact or not: a field's
+   padding comes closer with the density, and took one to 36px. In rem, as
+   --spacing-11 is, and in the base layer, so a height of its own wins. */
+@media (width < 48rem), (pointer: coarse) {
+  @layer base {
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+    select,
+    textarea {
+      min-height: 2.75rem;
     }
   }
 }

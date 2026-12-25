@@ -198,7 +198,7 @@ export default function StatusPage({
           type="button"
           onClick={() => void refresh()}
           disabled={loading}
-          className="min-h-11 shrink-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-1.5 text-xs text-ink-70 transition-colors hover:bg-fg/10 disabled:opacity-50 md:min-h-0"
+          className="min-h-11 shrink-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-1.5 text-xs text-ink-70 transition-colors hover:bg-fg/10 disabled:opacity-50 md:not-pointer-coarse:min-h-0"
         >
           {loading ? "Refreshing…" : "Refresh"}
         </button>

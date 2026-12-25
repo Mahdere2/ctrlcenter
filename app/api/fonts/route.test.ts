@@ -67,7 +67,7 @@ describe("/api/fonts", () => {
     expect(font).toEqual({ id: expect.stringMatching(/^upload[0-9a-f]{8}$/), name: "Grand Hotel", weight: 300, weightMax: 700, size: woff2.length });
     expect(await files()).toEqual([`${font.id}.woff2`]);
     expect(await stored()).toEqual([{ id: font.id, name: "Grand Hotel", weight: 300, weightMax: 700 }]);
-    expect(await (await list.GET(request("/api/fonts", { session }))).json()).toEqual([font]);
+    expect(await (await list.GET(request("/api/fonts", { session }))).json()).toEqual([{ ...font, accounts: 0 }]);
     // It's no icon: not in their list, and not served as one.
     const icons = await import("../icons/route");
     const icon = await import("../icons/[name]/route");
@@ -170,13 +170,34 @@ describe("/api/fonts", () => {
     expect((await getSettings()).theme.font).toBe(id);
   });
 
+  it("tells an admin how many accounts use each, and not whose (#1340)", async () => {
+    const { id } = await (await upload()).json();
+    const { id: other } = await (await upload({ name: "Other" })).json();
+    const { patchAccountPrefs } = await import("@/lib/account-prefs");
+    for (const who of ["sam", "kim", "lee"]) await memberSession(who);
+    // One wears it, one has it in a theme they saved, for its light numbers.
+    await patchAccountPrefs("sam", { "ctrlcenter:font": JSON.stringify({ dark: id, light: null }) });
+    await patchAccountPrefs("kim", { "ctrlcenter:themes": JSON.stringify([{ name: "Reef", typographyLight: { numberFont: id } }, { name: "Bay", font: id }]) });
+    await patchAccountPrefs("lee", { "ctrlcenter:font": JSON.stringify({ dark: "lora", light: null }) });
+    const rows = await (await list.GET(request("/api/fonts", { session }))).json();
+    expect(rows.map((f: { id: string; accounts: number }) => [f.id, f.accounts])).toEqual([[id, 2], [other, 0]]);
+    expect(JSON.stringify(rows)).not.toMatch(/sam|kim|lee/);
+  });
+
   it("says when a font's file is missing", async () => {
     const { id } = await (await upload()).json();
     await fs.rm(path.join(uploads(), `${id}.woff2`));
     expect(await (await list.GET(request("/api/fonts", { session }))).json()).toMatchObject([{ id, size: null }]);
+    const { markMissingFonts } = await import("@/lib/uploads");
+    const listed = [{ id, name: "Rounded" }];
+    expect(await markMissingFonts(listed)).toEqual([{ id, name: "Rounded", missing: true }]);
     // Or isn't all there, as a full disk once left it.
     await fs.writeFile(path.join(uploads(), `${id}.woff2`), woff2.slice(0, 5000));
     expect(await (await list.GET(request("/api/fonts", { session }))).json()).toMatchObject([{ id, size: null }]);
+    expect(await markMissingFonts(listed)).toEqual([{ id, name: "Rounded", missing: true }]);
+    // Put back, as a restored folder does, it's one like any other.
+    await fs.writeFile(path.join(uploads(), `${id}.woff2`), woff2);
+    expect(await markMissingFonts(listed)).toEqual(listed);
     // And can still take it off the list.
     expect((await remove(id)).status).toBe(200);
     expect(await stored()).toEqual([]);

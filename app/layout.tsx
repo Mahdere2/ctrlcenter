@@ -25,6 +25,7 @@ import { viewAsPath } from "@/lib/what-they-see";
 import { siteLookOf } from "@/components/prefs/siteLook";
 import { FONT_IDS } from "@/lib/fonts";
 import { uploadedFontCss, uploadedFontNames } from "@/lib/uploaded-fonts";
+import { markMissingFonts } from "@/lib/uploads";
 import { PrefsProvider } from "@/components/PrefsProvider";
 import { UploadedFontsProvider } from "@/components/UploadedFonts";
 import IconTones from "@/components/IconTones";
@@ -147,6 +148,10 @@ export default async function RootLayout({
   const own = account ? readOwnPrefsCookie((await cookies()).get(OWN_PREFS_COOKIE)?.value, account.id) : null;
   const first = account && (own || (stored && Object.keys(stored).length > 0)) ? firstPrefsOf(stored ?? {}, own) : null;
 
+  // The names of the fonts uploaded here, for someone who may choose one, and
+  // which have lost their file (#1340).
+  const fonts = await markMissingFonts(uploadedFontNames(config.fonts, visitorTheming));
+
   // suppressHydrationWarning on <html>: the inline theme script below mutates its
   // classes/inline styles (theme-light, design-*, scene-*, font-*, color vars)
   // before hydration from values the server can't know (visitor localStorage), so
@@ -203,7 +208,7 @@ export default async function RootLayout({
           }}
         >
           {/* Their names, for someone who may choose a font. */}
-          <UploadedFontsProvider fonts={uploadedFontNames(config.fonts, visitorTheming)}>
+          <UploadedFontsProvider fonts={fonts}>
             <SceneLayer />
             {settings.announcement.enabled &&
               settings.announcement.message.trim() !== "" && (

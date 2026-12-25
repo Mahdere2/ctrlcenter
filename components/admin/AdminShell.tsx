@@ -54,11 +54,15 @@ export default function AdminShell({
   siteBar?: ReactNode;
   children: ReactNode;
 }) {
+  // Kept here, above what AdminProvider puts up anew: someone back in Admin
+  // had gone on to a setting or a page before what's stored was read again,
+  // and it opened at its top, the focus on nothing (#1350).
+  const goingRef = useRef<Going>({ card: null, heading: null });
   return (
     <ToastProvider>
       <ConfirmProvider>
         <AdminProvider initial={initial}>
-          <Frame account={account} upgradeNotice={upgradeNotice} siteBar={siteBar}>
+          <Frame account={account} upgradeNotice={upgradeNotice} siteBar={siteBar} goingRef={goingRef}>
             {children}
           </Frame>
         </AdminProvider>
@@ -68,6 +72,11 @@ export default function AdminShell({
     </ToastProvider>
   );
 }
+
+// Where the frame is on its way to: the card of a setting picked in the search,
+// and the page followed from the list, whose heading takes the keyboard, with
+// the page it was followed from.
+type Going = { card: { path: string; card: string } | null; heading: { path: string; from: string | null } | null };
 
 function Glyph({ d, className = "h-[18px] w-[18px]" }: { d: string; className?: string }) {
   return (
@@ -222,7 +231,7 @@ function NavList({
       {field && (
         <label
           className={`flex items-center gap-2 rounded-lg border border-fg/10 bg-fg/[0.06] px-2.5 text-ink-60 transition-colors focus-within:border-[var(--accent-to)] hover:border-fg/25 ${
-            roomy ? "py-2.5" : "py-1.5"
+            roomy ? "min-h-11 py-2.5" : "py-1.5"
           }`}
         >
           <Glyph d={SEARCH} className="h-4 w-4" />
@@ -264,7 +273,7 @@ function NavList({
                 setPicked(0);
               }
             }}
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink-90 outline-none placeholder:text-ink-50"
+            className="min-h-0 min-w-0 flex-1 bg-transparent text-sm text-ink-90 outline-none placeholder:text-ink-50"
           />
           {!searching && (
             <kbd aria-hidden className="rounded-md border border-fg/15 px-1.5 font-mono text-[11px] leading-[18px] text-ink-50 pointer-coarse:hidden">
@@ -376,11 +385,13 @@ function Frame({
   account,
   upgradeNotice,
   siteBar,
+  goingRef,
   children,
 }: {
   account: { id: string; name: string };
   upgradeNotice: UpgradeSummary | null;
   siteBar: ReactNode;
+  goingRef: RefObject<Going>;
   children: ReactNode;
 }) {
   const { draft, leaveGuardRef, overview, refreshOverview, rereading, siteBar: storedBar } = useAdmin();
@@ -429,8 +440,8 @@ function Frame({
   }, [pathname, refreshOverview]);
 
   // "Jump to a setting" (#591) lands on the card a setting is in: scrolled
-  // to and marked for a moment, once the page it is on is up.
-  const landing = useRef<{ path: string; card: string } | null>(null);
+  // to and marked for a moment, once the page it is on is up. Not on one
+  // held while what's stored is read again: that one is about to go.
   const land = useCallback((card: string) => {
     // A checklist row comes once the page has read the checklist in, which
     // can be a while on a slow server: it's looked for by the clock, where
@@ -483,10 +494,10 @@ function Frame({
   const jumpTo = useCallback(
     (href: string, card?: string) => {
       if (!card) return;
-      if (href === window.location.pathname) land(card);
-      else landing.current = { path: href, card };
+      if (href === window.location.pathname && !rereading) land(card);
+      else goingRef.current.card = { path: href, card };
     },
-    [land]
+    [land, rereading, goingRef]
   );
   const onJump = useCallback((target: JumpTarget) => jumpTo(target.href, target.card), [jumpTo]);
   // A page followed from the list (#794): the keyboard goes to its heading,
@@ -497,7 +508,6 @@ function Frame({
   // button as it closes. The heading draws no ring, as the page doesn't
   // after Skip to content (globals.css): the next Tab goes on from it. A
   // move by any other route forgets it.
-  const toHeading = useRef<string | null>(null);
   const headingFocus = useCallback(() => {
     const heading = document.querySelector<HTMLElement>("#main-content h1");
     if (!heading) return;
@@ -506,22 +516,24 @@ function Frame({
   }, []);
   const onFollow = useCallback(
     (href: string) => {
-      if (href === pathname) requestAnimationFrame(headingFocus);
-      else toHeading.current = href;
+      if (href === pathname && !rereading) requestAnimationFrame(headingFocus);
+      else goingRef.current.heading = { path: href, from: href === pathname ? null : pathname };
     },
-    [pathname, headingFocus]
+    [pathname, headingFocus, rereading, goingRef]
   );
   useEffect(() => {
-    const want = toHeading.current;
-    toHeading.current = null;
-    if (want === pathname) headingFocus();
-  }, [pathname, headingFocus]);
+    const want = goingRef.current.heading;
+    // Not left yet: this is the frame put up anew.
+    if (rereading || !want || want.from === pathname) return;
+    goingRef.current.heading = null;
+    if (want.path === pathname) headingFocus();
+  }, [pathname, headingFocus, rereading, goingRef]);
   useEffect(() => {
-    const due = landing.current;
-    if (!due || due.path !== pathname) return;
-    landing.current = null;
+    const due = goingRef.current.card;
+    if (rereading || !due || due.path !== pathname) return;
+    goingRef.current.card = null;
     land(due.card);
-  }, [pathname, land]);
+  }, [pathname, land, rereading, goingRef]);
   // A setting the site search found from outside the admin names its card
   // in the address (#669), and the Overview's item for a checklist row its
   // row (#960): looked for on each page the frame arrives at, as a link

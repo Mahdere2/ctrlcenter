@@ -103,7 +103,9 @@ describe("ChipGroup", () => {
       );
       for (const chip of within(screen.getByRole("group", { name: "Mode" })).getAllByRole("button")) {
         expect(chip.className).toMatch(/\bmin-h-11\b/);
-        expect(chip.className).toMatch(/\bmd:min-h-0\b/);
+        // And on a tablet (#1340): only a mouse gets a shorter one.
+        expect(chip.className).toMatch(/\bmd:not-pointer-coarse:min-h-0\b/);
+        expect(chip.className).not.toMatch(/\bmd:min-h-0\b/);
         // No minimum of its own across: its words are it.
         expect(chip.className).not.toMatch(/(^|\s)(md:)?min-w-/);
         const label = chip.firstElementChild as HTMLElement;

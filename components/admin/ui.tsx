@@ -124,7 +124,7 @@ export function SelectField({
           <select
             {...props}
             aria-describedby={describedBy(props["aria-describedby"], hint ? hintId : null)}
-            className={`${controlClasses} w-full appearance-none pr-9`}
+            className={`${controlClasses} w-full appearance-none pr-8 md:not-pointer-coarse:pr-9`}
           />
           <svg
             aria-hidden
@@ -562,7 +562,8 @@ export function AddButton({
   );
 }
 
-// The ✕ that removes one row of an editable list.
+// The ✕ that removes one row of an editable list. A finger's target on a
+// touch screen, as the arrows beside it are (MoveButtons).
 export function RemoveButton({
   label,
   onClick,
@@ -575,10 +576,30 @@ export function RemoveButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="shrink-0 rounded-md px-2 py-1 text-ink-40 transition-colors hover:bg-fg/10 hover:text-status-down"
+      className="shrink-0 rounded-md px-2 py-1 text-ink-40 transition-colors hover:bg-fg/10 hover:text-status-down pointer-coarse:h-11 pointer-coarse:w-11"
     >
       ✕
     </button>
+  );
+}
+
+// One entry of an editable list: what moves it, its field or two, what
+// removes it. On a phone each field has a line of its own: side by side,
+// two were a few letters wide, and nothing of a time zone or a date's name
+// could be read (#1300). The first shares its line with what removes the
+// entry, unless there's a pair of arrows too: then those have a line of
+// their own under the fields. A rule keeps one entry's lines from the
+// next's, or `ruled` is false for a row with more of its entry under it.
+// From md up the parts are the row's own, as if nothing were around them.
+const listRuleClasses = "max-md:border-b max-md:border-fg/10 max-md:pb-3";
+export function ListRow({ move, first, second, remove, ruled = true }: { move?: ReactNode; first: ReactNode; second?: ReactNode; remove: ReactNode; ruled?: boolean }) {
+  return (
+    <div className={`flex items-center gap-2 max-md:flex-wrap ${ruled ? listRuleClasses : ""}`}>
+      {move && <div className="order-3 md:contents">{move}</div>}
+      <div className={`order-1 flex min-w-0 flex-1 items-center gap-2 md:contents ${move ? "basis-full" : ""}`}>{first}</div>
+      {second && <div className={`flex min-w-0 basis-full md:contents ${move ? "order-2" : "order-3"}`}>{second}</div>}
+      <div className={`md:contents ${move ? "order-4 ml-auto" : "order-2"}`}>{remove}</div>
+    </div>
   );
 }
 

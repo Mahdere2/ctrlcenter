@@ -10,7 +10,7 @@ import { HEADING_CASE_IDS, HEADING_SPACING_IDS, HEADING_WEIGHT_IDS, TEXT_SIZE_ID
 
 // Everything a saved theme is written with, and what older ones were.
 const KNOWN = new Set(
-  "id name design scene font designLight sceneLight fontLight dark light tune tuneLight sceneFx sceneFxLight headingFont headingFontLight density densityLight typography typographyLight icons iconsLight status statusLight wallpaper wallpaperLight background foreground accentFrom accentTo".split(" ")
+  "id name design scene font designLight sceneLight fontLight dark light tune tuneLight sceneFx sceneFxLight headingFont headingFontLight density densityLight typography typographyLight icons iconsLight status statusLight wallpaper wallpaperLight fontNames background foreground accentFrom accentTo".split(" ")
 );
 
 type Raw = Record<string, unknown>;
@@ -61,4 +61,15 @@ export function missingParts(input: unknown): string[] {
   return [...parts.map(([name, values, known]) => ({ name, missing: values.filter((v) => isThere(v) && !known(v)) })), { name: "newer setting", missing: newer }]
     .filter(({ missing }) => missing.length > 0)
     .map(({ name, missing }) => inWords(name, missing));
+}
+
+// The uploaded fonts that aren't here (#825), of a theme brought in, or of a
+// file's: "a font uploaded where it was made (“Brand Sans”), which isn't
+// here, so the standard one shows". By name, for the ones that came with one
+// (#1340), so it can be asked for and uploaded here too.
+export function goneFonts(fonts: readonly { id: string; name: string }[], themes = 1): string {
+  const all = new Map(fonts.map((f) => [f.id, f.name]));
+  const names = [...all.values()].filter(Boolean);
+  const [what, are] = all.size > 1 ? ["fonts", "aren't"] : ["a font", "isn't"];
+  return `${what} uploaded where ${themes > 1 ? "they were" : "it was"} made${names.length > 0 ? ` (${named(names, all.size)})` : ""}, which ${are} here, so the standard one shows`;
 }

@@ -65,6 +65,8 @@ function calendarHeaders(auth?: CalendarAuth): Record<string, string> {
   return headers;
 }
 
+const targetOf = (url: string): string => url.trim().replace(/^webcal:\/\//i, "https://");
+
 // A calendar's cache key: its URL, plus a digest of the credentials the request
 // sends. Keyed by URL alone, a widget without credentials was served the events
 // another widget had fetched with them (#461). A digest, so the credential
@@ -128,7 +130,7 @@ async function readParsed(
   url: string,
   auth?: CalendarAuth
 ): Promise<ParsedCalendar | null> {
-  const target = url.trim().replace(/^webcal:\/\//i, "https://");
+  const target = targetOf(url);
   if (!/^https?:\/\//i.test(target)) return null;
   // Only a successful ICS parse replaces the entry; a failure (undefined)
   // keeps serving the last good one.
@@ -148,6 +150,11 @@ async function readParsed(
     return { events: parseICS(text), name: calendarName(text) };
   });
   return parsed ?? null;
+}
+// Whether it couldn't be read the last time it was asked, however long ago:
+// one that doesn't answer takes longer than a board waits for it (#1322).
+export function lastReadFailed(url: string, auth?: CalendarAuth): boolean {
+  return calendarFailures.has(cacheKey(targetOf(url), calendarHeaders(auth)));
 }
 async function readParsedEvents(url: string, auth?: CalendarAuth): Promise<CalendarEvent[] | null> {
   return (await readParsed(url, auth))?.events ?? null;
@@ -261,7 +268,7 @@ export async function probeCalendar(
   url: string,
   auth?: CalendarAuth
 ): Promise<{ ok: boolean; count: number; error?: string }> {
-  const target = url.trim().replace(/^webcal:\/\//i, "https://");
+  const target = targetOf(url);
   if (!/^https?:\/\//i.test(target)) {
     return { ok: false, count: 0, error: "URL must start with http(s) or webcal" };
   }

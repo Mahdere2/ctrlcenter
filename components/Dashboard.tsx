@@ -246,6 +246,9 @@ export default function Dashboard({
     saveStatus,
     saveError,
     saveNow,
+    newer,
+    takeNewer,
+    keepMine,
     keepSession,
   } = useLayoutEditor({
     boardId,
@@ -260,6 +263,7 @@ export default function Dashboard({
       announce(`${kind === "undo" ? "Undid" : "Redid"}: ${describeChange(before, after, labelFor, (w) => !w.hidden && !emptyIds.has(w.id), selection)}`);
       if (kind === "undo") dropCopies(after);
     },
+    onTakenIn: () => announce("This board was changed elsewhere too. That change is here now"),
   });
   // Below lg the board is in a phone's own order where it has one (#828), in
   // two columns on a tablet held upright (#1173) and one on a phone. The
@@ -374,8 +378,11 @@ export default function Dashboard({
   const openToVisitors = boards.find((b) => b.id === boardId)?.visibility === "public";
 
   // Why a widget's cell is empty right now — shown in its edit-mode placeholder.
-  const emptyReason = (id: WidgetType): string =>
-    widgetEmptyReason(id, { statusEnabled });
+  const emptyReason = ({ id, type }: LayoutWidget): string => {
+    // The admin's instances are whole.
+    const set = data.instances[id];
+    return widgetEmptyReason(type, { statusEnabled, address: set !== undefined && "url" in set && String(set.url).trim() !== "" });
+  };
 
   // Every widget with its rendered node. Only the visible cells — not hidden,
   // with content — enter the grid, in BOTH modes: previously edit mode gave
@@ -1017,7 +1024,7 @@ export default function Dashboard({
             rather than truncating, so the hint stays readable. */}
         {!widget.hidden && (
           <span className="basis-full text-ink-55">
-            Shown when it has content. {emptyReason(widget.type)}
+            Shown when it has content. {emptyReason(widget)}
           </span>
         )}
       </div>
@@ -1623,6 +1630,20 @@ export default function Dashboard({
           <EditToolbar
             status={saveStatus}
             error={saveError}
+            elsewhere={
+              newer
+                ? {
+                    onNewer: () => {
+                      announce("The newer board is here. Undo brings your change back");
+                      takeNewer();
+                    },
+                    onMine: () => {
+                      announce("Your change is kept");
+                      keepMine();
+                    },
+                  }
+                : null
+            }
             scale={layout.scale}
             onScale={setScale}
             gap={layout.gap}

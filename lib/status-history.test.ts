@@ -101,6 +101,7 @@ const g = globalThis as unknown as {
       downSince: Set<string>;
       outages: Set<string>;
       checks: Set<string>;
+      pushes: Set<string>;
       dropped: Set<string>;
     };
     warnedAt: Map<string, number>;
@@ -131,6 +132,7 @@ function resetHistoryState() {
       downSince: new Set(),
       outages: new Set(),
       checks: new Set(),
+      pushes: new Set(),
       dropped: new Set(),
     };
     s.warnedAt = new Map();
@@ -703,6 +705,47 @@ describe("getUptime", () => {
     expect(month.apps[0].uptime).toBeCloseTo(33.3, 1);
     expect(month.apps[0].since).toBeLessThanOrEqual(now - 20 * 24 * HOUR);
   });
+
+  // #1258: an outage from 17:00 to 17:50 yesterday, read at 17:37, said 96.6%
+  // with every bar of the card's list full.
+  it("counts the hours its bars show, 24 in a day, as the Status page does", () => {
+    const now = Date.UTC(2026, 11, 22, 17, 37);
+    vi.useFakeTimers({ now });
+    const start = Date.UTC(2026, 11, 21, 17);
+    for (let t = start; t <= now; t += 10 * MIN) check("a", t >= start + 50 * MIN, t);
+    const card = getUptime(["a"], "d1").apps[0];
+    expect(card.bars.every((b) => b === 100)).toBe(true);
+    expect(card.uptime).toBe(100);
+    const page = getHistory(["a"]).apps[0];
+    expect(page.uptime).toEqual({ h1: 100, d1: 100, d30: expect.closeTo(96.6, 1), d90: expect.closeTo(96.6, 1) });
+    // Its strip is of the same hours, so no bar of it is short either.
+    expect(page.series.d1.every((b) => b.uptime === 100)).toBe(true);
+    expect(getAppDetail("a").series.d1.every((b) => b.uptime === 100)).toBe(true);
+    // It has been watched since then all the same.
+    expect(page.since).toBe(start);
+    expect(card.since).toBe(start);
+    // An hour less than a day ago still counts, in every one of them.
+    vi.setSystemTime(Date.UTC(2026, 11, 22, 16, 59));
+    expect(getUptime(["a"], "d1").apps[0].uptime).toBeLessThan(100);
+    expect(getHistory(["a"]).apps[0].uptime.d1).toBe(getUptime(["a"], "d1").apps[0].uptime);
+    expect(getHistory(["a"]).apps[0].series.d1[0].uptime).toBeLessThan(100);
+  });
+
+  it("counts the hour it is among a week's and a month's, in the response time too", () => {
+    const now = Date.UTC(2026, 11, 22, 17, 37);
+    vi.useFakeTimers({ now });
+    for (const days of [7, 30]) {
+      resetHistoryState();
+      const last = now - days * 24 * HOUR;
+      recordResults([{ id: "a", up: false, status: null, ms: 0 }, { id: "a", up: true, status: 200, ms: 900 }], last);
+      check("a", true, now);
+      expect(getUptime(["a"], days === 7 ? "d7" : "d30").apps[0].uptime).toBe(100);
+      if (days === 30) {
+        expect(getHistory(["a"]).apps[0].uptime.d30).toBe(100);
+        expect(getHistory(["a"]).apps[0].latency.d30).toEqual({ avg: 20, max: 20 });
+      }
+    }
+  });
 });
 
 describe("recordResults maintenance (#293)", () => {
@@ -785,8 +828,7 @@ describe("priorDownStreaks (#391)", () => {
   beforeEach(resetHistoryState);
   const down = (id: string) => ({ id, up: false, status: 503, ms: 5000 });
   const up = (id: string) => ({ id, up: true, status: 200, ms: 100 });
-  const streaks = (ids: string[], intervalMs = MIN) =>
-    Object.fromEntries(priorDownStreaks(ids.map((id) => ({ id, intervalMs }))));
+  const streaks = (ids: string[], confirmations = 2) => Object.fromEntries(priorDownStreaks(ids, confirmations));
 
   it("counts the failed checks since the last good one, and leaves out apps with no readings", () => {
     const t0 = Date.now() - 10 * MIN;
@@ -810,7 +852,42 @@ describe("priorDownStreaks (#391)", () => {
     // last two checks, but the outage mark says this is the fourth.
     const now = Date.now();
     for (let h = 3; h >= 0; h--) recordResults([down("slow")], now - h * HOUR);
-    expect(streaks(["slow"], HOUR)).toEqual({ slow: 4 });
+    expect(streaks(["slow"])).toEqual({ slow: 4 });
+  });
+
+  // #1366: across CtrlCenter's own stops, by the hours that have no check.
+  describe("with a stop in the outage", () => {
+    const at = (hour: number, min: number) => Date.UTC(2026, 11, 14, hour, min);
+    afterEach(() => vi.useRealTimers());
+    const fail = (...times: number[]) => times.forEach((t) => recordResults([down("a")], t));
+    const read = (now: number, confirmations?: number) => {
+      vi.useFakeTimers({ now, toFake: ["Date"] });
+      return streaks(["a"], confirmations).a;
+    };
+
+    it("keeps a run that was long enough to be alerted on, and adds no shorter one to what came after", () => {
+      fail(at(1, 50), at(1, 55), at(2, 0));
+      fail(at(9, 0));
+      expect(read(at(9, 5), 3)).toBe(3);
+      expect(read(at(9, 5), 4)).toBe(1);
+      fail(at(9, 5));
+      expect(read(at(9, 10), 4)).toBe(2);
+    });
+
+    it("counts none of an earlier outage's failed checks in the hour it began", () => {
+      fail(at(1, 5), at(1, 10));
+      recordResults([up("a")], at(1, 15));
+      fail(at(1, 50));
+      fail(at(9, 0));
+      expect(read(at(9, 5))).toBe(1);
+    });
+
+    it("counts on through hours of maintenance, which aren't a stop", () => {
+      fail(at(1, 50));
+      for (let h = 2; h < 9; h++) recordResults([down("a")], at(h, 0), new Set(["a"]));
+      fail(at(8, 40));
+      expect(read(at(8, 45), 3)).toBe(2);
+    });
   });
 });
 

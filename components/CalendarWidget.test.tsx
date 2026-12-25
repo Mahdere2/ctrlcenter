@@ -27,6 +27,13 @@ describe("the calendar card", () => {
     expect(screen.getAllByText("No upcoming events.")).toHaveLength(2);
   });
 
+  it("leaves the card out when it's set to hide and nothing's coming up, not when it couldn't be read (#1322)", () => {
+    const { container, rerender } = render(<CalendarWidget entries={[]} now={NOW} enabled hideWhenEmpty />);
+    expect(container.innerHTML).toBe("");
+    rerender(<CalendarWidget entries={[]} now={NOW} enabled hideWhenEmpty unreadable />);
+    screen.getByText("This calendar couldn't be read just now.");
+  });
+
   it("is headed with the calendar's name, or Upcoming without one", () => {
     const { rerender } = render(<CalendarWidget title="Family" entries={[]} now={NOW} enabled />);
     screen.getByRole("heading", { name: "Family" });
