@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { answeredElsewhere, elsewhereSaid, serviceTrouble } from "../service-errors";
+import { answeredElsewhere, newAddressSaid, serviceTrouble } from "../service-errors";
 import { integrationSchema } from "../schema";
 import { SERVICE_IDS, SERVICES } from "./registry";
 import { resolveIntegration } from "./resolve";
@@ -47,8 +47,11 @@ describe("An answer at a new address", () => {
   });
 
   it("is said once, whoever's words it comes in", () => {
-    expect(elsewhereSaid("Sonarr", "HTTP 404")).toEqual({ lead: "doesn't answer as Sonarr does", why: expect.stringMatching(/^HTTP 404 — /) });
-    expect(elsewhereSaid("Unraid", "This address doesn't answer as Unraid's API: check it, and more")).toEqual({ lead: "doesn't answer as Unraid's API", why: "check it, and more" });
-    expect(elsewhereSaid("Sonarr", "The address doesn't answer as a Sonarr does")).toEqual({ lead: "doesn't answer as a Sonarr does", why: "" });
+    expect(newAddressSaid("Sonarr", "HTTP 404")).toEqual({ lead: "doesn't answer as Sonarr does", why: expect.stringMatching(/^HTTP 404 — /) });
+    expect(newAddressSaid("Unraid", "This address doesn't answer as Unraid's API: check it, and more")).toEqual({ lead: "doesn't answer as Unraid's API", why: "check it, and more" });
+    expect(newAddressSaid("Sonarr", "The address doesn't answer as a Sonarr does")).toEqual({ lead: "doesn't answer as a Sonarr does", why: "" });
+    expect(newAddressSaid("Pi-hole", "It asks for an app password: add one")).toEqual({ lead: "asks for an app password", why: "the one before didn't, so check that it's Pi-hole's" });
+    expect(newAddressSaid("Sonarr", "Connection refused")).toEqual({ lead: "can't be reached", why: "Connection refused" });
+    expect(newAddressSaid("Sonarr", "Timed out")).toEqual({ lead: "took too long to answer", why: "" });
   });
 });

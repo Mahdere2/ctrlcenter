@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import { NOT_ADDED, saveLine, type EditorState } from "./editorMachine";
 
@@ -36,6 +36,26 @@ const TONE = { quiet: "text-ink-50", ok: "text-status-up", warn: "text-status-wa
 const LINE_TYPES = new Set(["text", "url", "email", "password", "search", "number", "tel"]);
 const isLineField = (t: EventTarget | null): boolean =>
   t instanceof HTMLInputElement && LINE_TYPES.has(t.type) && t.getAttribute("role") !== "combobox";
+
+// Save now, which a save turns off: with the keyboard on it, it says so and
+// stays where it is, as one that's disabled drops the focus to the page.
+function SaveNow({ off, onSave }: { off: boolean; onSave: () => void }) {
+  const [here, setHere] = useState(false);
+  return (
+    <button
+      type="button"
+      data-editor-save
+      onClick={() => !off && onSave()}
+      onFocus={() => setHere(true)}
+      onBlur={() => setHere(false)}
+      disabled={off && !here}
+      aria-disabled={off || undefined}
+      className={`${buttonClasses("ghost", "sm")} aria-disabled:cursor-default aria-disabled:opacity-50`}
+    >
+      Save now
+    </button>
+  );
+}
 
 export default function InPlaceEditor({
   label,
@@ -333,14 +353,7 @@ export default function InPlaceEditor({
             </span>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={onSaveNow}
-                disabled={!state.dirty || !!state.invalid || state.save === "saving"}
-                className={buttonClasses("ghost", "sm")}
-              >
-                Save now
-              </button>
+              <SaveNow off={!state.dirty || !!state.invalid || state.save === "saving"} onSave={onSaveNow} />
               <button type="button" data-editor-leave onClick={onClose} className={buttonClasses("primary", "sm")}>
                 Close
               </button>

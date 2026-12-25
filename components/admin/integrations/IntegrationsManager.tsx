@@ -22,7 +22,7 @@ import {
 } from "@/lib/services/ids";
 import { MAX_OFFLINE_ALLOWED } from "@/lib/services/unifi-devices";
 import { lowerFirst } from "@/lib/services/catalog/schema";
-import { answeredElsewhere, answeredWrong, elsewhereSaid, sayError, serviceTrouble } from "@/lib/service-errors";
+import { answeredElsewhere, answeredWrong, newAddressSaid, sayError, serviceTrouble, wasAsked } from "@/lib/service-errors";
 import { integrationPath } from "@/lib/admin-nav";
 import { moveIntegration, orderIntegrations } from "@/lib/integration-order";
 import { settingsCardId } from "@/lib/nav";
@@ -161,16 +161,15 @@ function connectWhat(meta: ServiceMeta, word: string): string {
 // it, it turned it down (in its words, "Invalid API key"), or it couldn't
 // be reached, or it answered but not as it should (a 502, a page it
 // couldn't read). Null when the check couldn't run: none of which says the
-// key is wrong. Only a refusal stops a save, and at a new address an answer
-// that isn't this service's (#1159); the rest is for what Connect says once
+// key is wrong. Only a refusal stops a save, and at a new address anything
+// but the service's answer (#1159); the rest is for what Connect says once
 // it's added (#1083; #1138: a 502 was added with no word of it, where a
 // timeout said it couldn't be reached).
 // `unconfirmed`: "Confirm it's you" was closed, so the stored key wasn't
 // sent, and a save would only ask it again.
 type SignIn =
   | { answer: "taken" }
-  | { answer: "refused" | "other" | "unconfirmed"; error: string }
-  | { answer: "unreachable" }
+  | { answer: "refused" | "unreachable" | "other" | "unconfirmed"; error: string }
   | null;
 async function askSignIn(i: Integration): Promise<SignIn> {
   try {
@@ -193,11 +192,7 @@ async function askSignIn(i: Integration): Promise<SignIn> {
     if (body?.ok === true) return { answer: "taken" };
     if (body?.ok !== false || typeof body.error !== "string") return null;
     const trouble = serviceTrouble(body.error);
-    return trouble === "refused"
-      ? { answer: "refused", error: body.error }
-      : trouble === "unreachable"
-        ? { answer: "unreachable" }
-        : { answer: "other", error: body.error };
+    return { answer: trouble, error: body.error };
   } catch {
     return null;
   }
@@ -213,9 +208,11 @@ const refusalOf = (s: SignIn) => (s?.answer === "refused" ? s.error : null);
 const heldLine = (type: ServiceId, { field, error }: { field: HeldField; error: string }, isNew: boolean) =>
   field !== "url"
     ? `It refused the ${isNew ? "" : "new "}${heldWord(type, field)}.`
-    : answeredElsewhere(error)
-      ? "The new address doesn't answer as it should."
-      : "It refused the sign-in at the new address.";
+    : serviceTrouble(error) === "refused"
+      ? "It refused the sign-in at the new address."
+      : serviceTrouble(error) === "unreachable"
+        ? "Nothing answers at the new address."
+        : "The new address doesn't answer as it should.";
 
 // Which service a check asked, and as whom (#1083): a refusal stands for
 // that sign-in alone. One of a user or an address is of the key beside it
@@ -230,8 +227,11 @@ const askedOf = (d: Integration | IntegrationDraft, field: HeldField) =>
 
 // What a service said against a change to how it's read, and which part of
 // it: the key or password typed (`typed`), or else the user or address
-// changed around the one stored. Null where it's taken, can't be reached
-// (it may be down, or not moved yet) or the check couldn't run. A refusal
+// changed around the one stored. A new address has to answer as the service
+// does: a mistyped port took it down as surely as another service's (#1159's
+// try-out), and one that's only off for now has Save it anyway. Null where
+// it's taken, can't be reached where it was before (which says nothing of a
+// new user or key) or the check couldn't run. A refusal
 // at a new address tells nothing where the sign-in wasn't sent whole: a key
 // or user an environment holds goes only to the address saved.
 type Down = { field: HeldField; error: string };
@@ -240,7 +240,7 @@ async function askAbout(next: Integration, before: Integration | undefined, type
   // Closed, "Confirm it's you" isn't asked a second time by the save.
   if (heard?.answer === "unconfirmed") throw new Error(heard.error);
   const moved = before !== undefined && next.url !== before.url;
-  if (heard?.answer === "other" && moved && answeredElsewhere(heard.error)) return { field: "url", error: heard.error };
+  if ((heard?.answer === "other" || heard?.answer === "unreachable") && moved && wasAsked(heard.error)) return { field: "url", error: heard.error };
   if (heard?.answer !== "refused") return null;
   if (moved && (isEnvReference(next.username) || !SECRET_KEYS.some((k) => next[k] !== "" && !isEnvReference(next[k])))) return null;
   if (typed) return { field: typed, error: heard.error };
@@ -578,6 +578,15 @@ export default function IntegrationsManager({
   // Whether the new one open came from a service found, and so is checked
   // before it's added.
   const checkFirst = useRef(false);
+  // Turned down after Save now, the keyboard goes to the field it's about,
+  // the alert under it, as a new one's does: the next Tab was Close's, past
+  // Save it anyway. Close's own question keeps it.
+  const refusedOn = refused && refused.id !== "" ? refused.asked : null;
+  useEffect(() => {
+    if (refusedOn === null || !document.activeElement?.hasAttribute("data-editor-save")) return;
+    const field = refusedRef.current?.field;
+    (field === "url" ? urlInput : field === "username" ? userInput : secretInput).current?.focus();
+  }, [refusedOn]);
   const open = (next: Target, anchor?: Element | null) => {
     checkFirst.current = false;
     editor.requestOpen(next, { anchor });
@@ -828,9 +837,10 @@ export default function IntegrationsManager({
         : null;
     const turnedInput = turnedDown && !isSecret(turnedDown.field) ? (turnedDown.field === "url" ? urlInput : userInput) : secretInput;
     const before = turnedDown && !isNew ? (stored?.[turnedDown.field] ?? "") : "";
-    // A new address that isn't the service's says so in one of two ways.
+    // A new address the service doesn't answer at, beside one it does where
+    // it refused the sign-in.
     const elsewhere =
-      turnedDown?.field === "url" && answeredElsewhere(turnedDown.error) ? elsewhereSaid(meta.label, turnedDown.error) : null;
+      turnedDown?.field === "url" && serviceTrouble(turnedDown.error) !== "refused" ? newAddressSaid(meta.label, turnedDown.error) : null;
     const turnedWhy = !turnedDown || /^Sign-in refused\b/.test(turnedDown.error) ? "" : elsewhere ? elsewhere.why : sayError(turnedDown.error);
 
     // The user a key belongs to, or a token's ID, beside the key.

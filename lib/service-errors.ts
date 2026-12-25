@@ -46,6 +46,9 @@ const UNASKED = /^(No URL set|Probe failed|Set |Add )| set: give CtrlCenter's co
 export const answeredElsewhere = (error: string): boolean =>
   serviceTrouble(error) === "other" && !PASSING.test(error) && !UNASKED.test(error);
 
+// Whether what came back says anything of the address at all.
+export const wasAsked = (error: string): boolean => !UNASKED.test(error);
+
 export function serviceTrouble(error: string): ServiceTrouble {
   // Proxmox VE's says what to do about a certificate after the reason.
   if (NO_ANSWER.has(error) || error.startsWith(CONNECTION_LOST) || isFailureReason(error.split(": ")[0])) return "unreachable";
@@ -58,6 +61,8 @@ export function serviceTrouble(error: string): ServiceTrouble {
 // to act on (#1136). Anything else is said as it came. For showing alone:
 // what tells one failure from another reads the error itself.
 const STATUS_MEANS: Record<string, string> = {
+  "401": "it wants a sign-in, or turned down the one it was sent",
+  "403": "it won't let this sign-in read it",
   "404": "nothing is at this address, or its version is too old to have it",
   "429": "it's being asked too often",
   "500": "an error of its own, which its logs may explain",
@@ -74,8 +79,13 @@ export function sayError(error: string): string {
 
 // The same of an address just typed, as a sentence's two halves: a service
 // that says so itself ("This address doesn't answer as Unraid's API: check
-// it…") isn't said twice.
-export function elsewhereSaid(label: string, error: string): { lead: string; why: string } {
+// it…") isn't said twice. One that wants a password the address before
+// didn't is likely another's, where the service would say to add one.
+export function newAddressSaid(label: string, error: string): { lead: string; why: string } {
+  if (error === TIMED_OUT) return { lead: "took too long to answer", why: "" };
+  if (serviceTrouble(error) === "unreachable") return { lead: "can't be reached", why: error === COULDNT_CONNECT ? "" : error };
+  const wants = /^It (asks for .+?): add /.exec(error)?.[1];
+  if (wants) return { lead: wants, why: `the one before didn't, so check that it's ${label}'s` };
   const own = /^Th(?:is|e) address (doesn't answer as [^:]+)(?:: (.*))?$/.exec(error);
   return own ? { lead: own[1], why: own[2] ?? "" } : { lead: `doesn't answer as ${label} does`, why: sayError(error) };
 }
@@ -104,5 +114,5 @@ export function troubleLine(error: string | null): string {
   if (error.startsWith("Sign-in refused")) return `Refused the sign-in${error.slice("Sign-in refused".length)}`;
   const trouble = serviceTrouble(error);
   const lead = trouble === "unreachable" ? "Can't reach it" : trouble === "refused" ? "Refused the sign-in" : "Not working";
-  return `${lead}: ${sayError(error)}`;
+  return `${lead}: ${trouble === "refused" ? error : sayError(error)}`;
 }

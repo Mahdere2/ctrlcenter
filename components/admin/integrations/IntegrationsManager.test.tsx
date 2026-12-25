@@ -672,13 +672,34 @@ describe("Integrations: configuring (#586)", () => {
       expect(checks).toHaveLength(1);
     });
 
-    // It may be off, starting, or not moved yet.
-    it("saves one that can't be reached, or whose key or user only the saved address gets", async () => {
+    // A mistyped port saved with a green "Saved", and took it down.
+    it("doesn't save one nothing answers at, takes the keyboard to it, and can be told to", async () => {
       const user = userEvent.setup();
-      answer((b) => Response.json({ ok: false, error: b.url.includes("off") ? "Couldn't connect" : b.url.includes("starting") ? "HTTP 502" : "Invalid API key" }));
+      answer((b) => Response.json(b.url === nas.url ? { ok: true } : { ok: false, error: b.url.includes("starting") ? "HTTP 502" : b.url.includes("slow") ? "Timed out" : "Connection refused" }));
+      const { editor } = await open(user);
+      const url = within(editor).getByLabelText("URL");
+      for (const [next, says] of [
+        ["http://nas.lan:81", /^The new address can't be reached: Connection refused\. It isn't saved, so NAS is still read at the address before\./],
+        ["http://slow.lan", /^The new address took too long to answer\. It isn't saved/],
+        ["http://starting.lan", /^The new address doesn't answer as TrueNAS does: HTTP 502/],
+      ] as const) {
+        await retype(user, url, next);
+        await saveNow(user, editor);
+        await waitFor(() => expect(within(editor).getByRole("alert").textContent).toMatch(says), { timeout: 2000 });
+        // Put back the one before, and Save it anyway, are the next Tabs.
+        await waitFor(() => expect(document.activeElement).toBe(url));
+      }
+      expect(saves).toEqual([]);
+      await user.click(within(editor).getByRole("button", { name: "Save it anyway" }));
+      await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ url: "http://starting.lan" }));
+    });
+
+    it("saves one whose key or user only the saved address gets, or that couldn't be tried", async () => {
+      const user = userEvent.setup();
+      answer((b) => (b.url.includes("limited") ? new Response("", { status: 503 }) : Response.json({ ok: false, error: b.url.includes("unasked") ? "Probe failed" : "Invalid API key" })));
       const { editor } = await open(user, [sonarr, { ...nas, username: "${NAS_USER}" }]);
       const url = within(editor).getByLabelText("URL");
-      for (const next of ["http://off.lan", "http://starting.lan", "http://moved.lan"]) {
+      for (const next of ["http://limited.lan", "http://unasked.lan", "http://moved.lan"]) {
         await retype(user, url, next);
         await saveNow(user, editor);
         await waitFor(() => expect(saves.at(-1)?.upsert![0]).toMatchObject({ url: next }), { timeout: 2000 });
