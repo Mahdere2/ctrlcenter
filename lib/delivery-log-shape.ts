@@ -12,6 +12,9 @@ export type DeliveryEntry = {
   outcome: DeliveryOutcome;
   detail: string;
   ref?: string;
+  // The channel couldn't take it, and it's kept to go out once something
+  // gets through (#875): read from what's kept, not recorded with the line.
+  kept?: true;
   // When a held one's summary goes out, told in its reader's own time.
   until?: number;
 };
@@ -26,6 +29,10 @@ export const HELD = "quiet hours, in the next summary";
 // Overview tells a failing channel by these (#753).
 export const GAVE_UP = "after an hour: ";
 export const TOO_MANY = "too many waiting to be tried again";
+
+// How long what a channel couldn't take is kept, to be sent once a test
+// gets through (#875, lib/alerts.ts).
+export const KEPT_FOR_MS = 24 * 60 * 60_000;
 
 export const RECENT_PER_CHANNEL = 20;
 export const SKIPPED_PER_CHANNEL = 10;

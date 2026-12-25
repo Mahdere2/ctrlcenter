@@ -122,6 +122,11 @@ describe("a channel's last delivery", () => {
     expect(deliveryDetail({ detail: "quiet hours, in the summary at 7:00 AM" }, "UTC", "24h")).toBe("quiet hours, in the summary at 7:00 AM");
   });
 
+  it("says one that failed still goes out, when it's kept (#875)", () => {
+    expect(deliveryDetail({ detail: "HTTP 404", kept: true }, "UTC")).toBe("HTTP 404 · goes out once the channel works");
+    expect(deliveryDetail({ detail: "HTTP 404" }, "UTC")).toBe("HTTP 404");
+  });
+
   it("warns, saying why, when it is being tried again, waiting, failed or dropped", () => {
     expect(lastDelivery(one("retrying", "HTTP 503; trying again for up to an hour"), "UTC")).toEqual({
       text: "Trying again since Dec 2, 4:07 PM · HTTP 503",

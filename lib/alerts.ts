@@ -11,7 +11,7 @@ import {
 } from "./alert-channels";
 import { loadAlertState, readBook, writeBook } from "./alert-state";
 import { GAVE_UP, HELD, TOO_MANY, deliveryRecordsWritten, recordDelivery } from "./delivery-log";
-import type { DeliveryOutcome } from "./delivery-log-shape";
+import { KEPT_FOR_MS, RECENT_PER_CHANNEL, type DeliveryOutcome } from "./delivery-log-shape";
 import { log, hostOf, errorReason } from "./log";
 import { failureReason, PORT_REFUSED, reasonInSentence } from "./check-failure";
 import { expandEnvRefs, resolveSecret } from "./secrets";
@@ -793,6 +793,8 @@ type Outgoing =
   | { kind: "alert"; event: AlertEvent; subject: AlertSubject; at: number; site?: AlertSite }
   | { kind: "notification"; content: NotificationContent; ctx: NotificationContext };
 
+type AlertOutgoing = Extract<Outgoing, { kind: "alert" }>;
+
 // Either as the report the renderers read, with how urgent it is.
 function reportOf(out: Outgoing): { content: NotificationContent; ctx: NotificationContext; urgency: Urgency } {
   if (out.kind === "notification") return { content: out.content, ctx: out.ctx, urgency: "info" };
@@ -845,7 +847,13 @@ export type ChannelResult = { ok: boolean; detail: string };
 // (401, 403), a refused redirect or an address that isn't one won't. An
 // Apprise 424 means some of its services already took the message, so it
 // is never sent twice (runRequest below).
-type Delivery = ChannelResult & { retry: boolean };
+// `refused`: it got nowhere, and won't by being sent again. By the
+// "channel", an address or a key to put right, so it's kept for that
+// (#875); or for its "content", though the first of those may be the
+// channel's doing too (Telegram's 400 for a wrong chat). Not set where part
+// of it may have gone out.
+type Delivery = ChannelResult & { retry: boolean; refused?: "channel" | "content" };
+const CONTENT_REFUSED = new Set([400, 406, 413, 415, 422]);
 const retryableStatus = (s: number): boolean => s === 408 || s === 425 || s === 429 || (s >= 500 && s !== 501);
 const PERMANENT_ERRORS = new Set([REDIRECTED_AWAY, "Too many redirects", "Set a valid http(s) URL"]);
 
@@ -869,19 +877,23 @@ const unreached = (reason: string, host: string): string =>
 async function fire(req: AlertRequest): Promise<Delivery & { status?: number }> {
   try {
     const res = await serviceFetch(req.url, req.init, ALERT_TIMEOUT_MS);
-    return { ok: res.ok, detail: `HTTP ${res.status}`, status: res.status, retry: !res.ok && retryableStatus(res.status) };
+    const retry = !res.ok && retryableStatus(res.status);
+    const refused = res.ok || retry || (req.fanOut && res.status === 424) ? undefined : CONTENT_REFUSED.has(res.status) ? "content" : "channel";
+    return { ok: res.ok, detail: `HTTP ${res.status}`, status: res.status, retry, refused };
   } catch (e) {
     const service = e instanceof ServiceError;
     // A server that passes it on may have done so before it stopped
     // answering: sending it again would send it twice (#655).
     const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
     const reason = failureReason(e);
+    // fetch refuses a port browsers block (9, 25, 6000) before it connects:
+    // no try will ever pass, so it fails at once rather than queueing (#754).
+    const refused = (service && PERMANENT_ERRORS.has(e.message)) || reason === PORT_REFUSED;
     return {
       ok: false,
       detail: service ? e.message : timedOut ? "Timed out" : reason ? unreached(reason, hostOf(req.url)) : errorReason(e),
-      // fetch refuses a port browsers block (9, 25, 6000) before it connects:
-      // no try will ever pass, so it fails at once rather than queueing (#754).
-      retry: !(service && PERMANENT_ERRORS.has(e.message)) && !(timedOut && req.fanOut) && reason !== PORT_REFUSED,
+      retry: !refused && !(timedOut && req.fanOut),
+      refused: refused ? "channel" : undefined,
     };
   }
 }
@@ -902,10 +914,10 @@ const refusedOnce = new Set<string>();
 async function runRequest(req: AlertRequest, channel = ""): Promise<Delivery> {
   const first = await fire(req);
   if (first.ok || !req.unattached || first.status === undefined || !REFUSED_ATTACHMENT.has(first.status)) {
-    return { ok: first.ok, detail: first.detail, retry: first.retry };
+    return { ok: first.ok, detail: first.detail, retry: first.retry, refused: first.refused };
   }
   const second = await fire(req.unattached);
-  if (!second.ok) return { ok: false, detail: second.detail, retry: second.retry };
+  if (!second.ok) return { ok: false, detail: second.detail, retry: second.retry, refused: second.refused };
   if (channel && !refusedOnce.has(channel)) {
     refusedOnce.add(channel);
     log.warn("alert channel refused the poster; sent without it", { channel, reason: first.detail });
@@ -941,7 +953,8 @@ async function runEmail(cfg: SmtpConfig, out: Outgoing): Promise<Delivery> {
     return { ok: true, detail: "sent", retry: false };
   } catch (e) {
     const reason = mailReason(e);
-    return { ok: false, detail: reason ? unreached(reason, `${cfg.host}:${cfg.port}`) : errorReason(e), retry: smtpRetryable(e) };
+    const retry = smtpRetryable(e);
+    return { ok: false, detail: reason ? unreached(reason, `${cfg.host}:${cfg.port}`) : errorReason(e), retry, refused: retry ? undefined : (e as { code?: unknown } | null)?.code === "EMESSAGE" ? "content" : "channel" };
   }
 }
 
@@ -1020,6 +1033,14 @@ type Pending = {
   lastTry: number;
   tries: number;
   reason: string;
+  // Its channel couldn't take it, refused outright or for an hour (#875):
+  // it isn't tried again by itself, and nothing waits behind it.
+  kept?: boolean;
+  // When it was let go again, which starts its hour of tries over: by
+  // something else that got through (`works`), such as a test, or by its app
+  // coming back. While the channel is switched off, it's kept until it's on.
+  again?: number;
+  works?: boolean;
 };
 // Tried again for up to an hour, at the status-check interval; half a tick
 // of slack, as the poller allows its own rounds (#401).
@@ -1040,6 +1061,7 @@ function isPending(v: unknown): v is Pending {
     typeof p.lastTry === "number" &&
     typeof p.tries === "number" &&
     typeof p.reason === "string" &&
+    (p.again === undefined || typeof p.again === "number") &&
     !!p.out &&
     typeof p.out === "object" &&
     (p.out.kind === "alert" || p.out.kind === "notification")
@@ -1049,7 +1071,7 @@ function isPending(v: unknown): v is Pending {
 const pendingBook = () => readBook("deliveries", isPending);
 // A channel's waiting deliveries, oldest first (the book keeps insertion
 // order: its keys are never integer-like).
-const queueOf = (channel: string): [string, Pending][] => [...pendingBook()].filter(([, p]) => p.channel === channel);
+const queueOf = (channel: string): [string, Pending][] => [...pendingBook()].filter(([, p]) => p.channel === channel && !p.kept);
 
 // What a delivery is about, as the channel's log names it (#567).
 const titleOf = (out: Outgoing): string => reportOf(out).content.title;
@@ -1063,11 +1085,28 @@ function enqueue(
   now: number,
   reason: string,
   tried: boolean,
-  quiet?: QuietKind
+  quiet?: QuietKind,
+  kept = false
 ): string {
   const book = pendingBook();
   const ref = `${now}-${++pendingSeq}`;
-  book.set(ref, { channel: ch.id, label, out, firstAt: now, lastTry: tried ? now : 0, tries: tried ? 1 : 0, reason, ...(quiet ? { quiet } : {}) });
+  book.set(ref, {
+    channel: ch.id,
+    label,
+    out,
+    firstAt: now,
+    lastTry: tried ? now : 0,
+    tries: tried ? 1 : 0,
+    reason,
+    ...(quiet ? { quiet } : {}),
+    ...(kept ? { kept } : {}),
+  });
+  trimKept(book, ch.id);
+  // Too many: the kept go first, whose lines already say they failed.
+  for (const [key, p] of book) {
+    if (book.size <= MAX_PENDING) break;
+    if (p.kept) book.delete(key);
+  }
   for (const [key, p] of book) {
     if (book.size <= MAX_PENDING) break;
     book.delete(key);
@@ -1078,10 +1117,32 @@ function enqueue(
   return ref;
 }
 
+// What a channel is kept, no more than its log lists, so a busy relay's
+// aren't all sent at once: the oldest go.
+function trimKept(book: Map<string, Pending>, channel: string): void {
+  const kept = [...book].filter(([, p]) => p.channel === channel && p.kept);
+  for (const [key] of kept.slice(0, Math.max(0, kept.length - RECENT_PER_CHANNEL))) book.delete(key);
+}
+
+// A member's email is theirs to put right, and nobody tests it: nothing is
+// kept for it.
+const keeps = (channel: string): boolean => !channel.startsWith(MEMBER_CHANNEL_PREFIX);
+
+// Something got through, so what's kept for the channel is tried again
+// (#875), from the next round: it waited for a test, and was left behind
+// when the channel came right by itself.
+function letGo(channel: string): void {
+  const book = pendingBook();
+  const kept = [...book].filter(([, p]) => p.channel === channel && p.kept);
+  if (kept.length === 0) return;
+  for (const [key, p] of kept) book.set(key, { ...p, again: Date.now(), works: true });
+  writeBook("deliveries", book);
+}
+
 // What the channels still owe, for the tests.
-export async function pendingDeliveries(): Promise<{ channel: string; title: string; tries: number }[]> {
+export async function pendingDeliveries(): Promise<{ channel: string; title: string; tries: number; kept?: true }[]> {
   await loadAlertState();
-  return [...pendingBook().values()].map((p) => ({ channel: p.channel, title: reportOf(p.out).content.title, tries: p.tries }));
+  return [...pendingBook().values()].map((p) => ({ channel: p.channel, title: reportOf(p.out).content.title, tries: p.tries, ...(p.kept ? { kept: true as const } : {}) }));
 }
 
 // Deliver best-effort: a failed or slow channel must never disturb the poller
@@ -1120,6 +1181,7 @@ async function deliverInTurn(ch: AlertChannel, label: string, out: Outgoing, qui
   const result = await deliver(ch, out, label);
   const at = Date.now();
   if (result.ok) {
+    letGo(ch.id);
     await recordDelivery(ch.id, { at, what, outcome: "sent", detail: result.detail });
     return "sent";
   }
@@ -1134,7 +1196,9 @@ async function deliverInTurn(ch: AlertChannel, label: string, out: Outgoing, qui
     await recordDelivery(ch.id, { at, what, outcome: "retrying", detail: `${result.detail}; trying again for up to an hour`, ref });
     return "retrying";
   }
-  await recordDelivery(ch.id, { at, what, outcome: "failed", detail: result.detail });
+  // Kept until something gets through (#875).
+  const ref = result.refused && keeps(ch.id) ? enqueue(ch, label, out, at, result.detail, true, quiet, true) : undefined;
+  await recordDelivery(ch.id, { at, what, outcome: "failed", detail: result.detail, ...(ref ? { ref } : {}) });
   return "failed";
 }
 
@@ -1156,14 +1220,18 @@ export function outageSpan(from: number, to: number, timeZone: string, format: T
 // 10:02 AM to 10:07 AM": the channel hears of the outage once, and isn't
 // told late of a down that's already over. Every channel waiting on one gets
 // the note, whether or not it takes recoveries. Returns those channels.
-function mergeRecovery(subject: AlertSubject, at: number, timeZone: string, format: TimeFormat = "12h"): Set<string> {
+// `downtime`, in seconds, is how long the history says it was down: longer
+// than since the alert, which waits for its confirmations.
+function mergeRecovery(subject: Pick<AlertSubject, "kind" | "id">, at: number, timeZone: string, format: TimeFormat = "12h", downtime = 0): Set<string> {
   const book = pendingBook();
   const merged = new Set<string>();
   for (const [key, p] of book) {
     const o = p.out;
     if (o.kind !== "alert" || o.event.type !== "down" || o.subject.kind !== subject.kind || o.subject.id !== subject.id) continue;
-    const out: Outgoing = { ...o, event: { id: o.event.id, type: "up", missed: outageSpan(o.at, at, timeZone, format) }, at };
-    book.set(key, { ...p, out });
+    const out: Outgoing = { ...o, event: { id: o.event.id, type: "up", missed: outageSpan(Math.min(o.at, at - downtime * 1000), at, timeZone, format) }, at };
+    // One that's kept is tried once more (#875): the recovery goes in it, so
+    // it's how a channel put right since would hear.
+    book.set(key, { ...p, out, ...(p.kept ? { again: at } : {}) });
     merged.add(p.channel);
     void recordDelivery(p.channel, {
       at,
@@ -1175,6 +1243,16 @@ function mergeRecovery(subject: AlertSubject, at: number, timeZone: string, form
   }
   if (merged.size > 0) writeBook("deliveries", book);
   return merged;
+}
+
+// What's kept for a channel that can't take it (#875) may wait a day, and
+// goes by how things stand when it's let go: an alert about an app no
+// longer monitored isn't sent, and nor is a warning that has cleared.
+function forgetKept(over: (o: AlertOutgoing) => boolean): void {
+  const book = pendingBook();
+  const before = book.size;
+  for (const [key, p] of book) if (p.kept && p.out.kind === "alert" && over(p.out)) book.delete(key);
+  if (book.size < before) writeBook("deliveries", book);
 }
 
 // Try again what the channels couldn't take (#565), from the poller's
@@ -1203,14 +1281,24 @@ export async function retryDeliveries(
       book.delete(key);
       writeBook("deliveries", book);
     };
-    for (const id of new Set([...pendingBook().values()].map((p) => p.channel))) {
+    // What's kept goes after a day, or with its channel; and joins the queue
+    // once it's let go, if its channel is on.
+    const book = pendingBook();
+    for (const [key, p] of book) {
+      if (!p.kept) continue;
+      if (now - p.firstAt > KEPT_FOR_MS || !config.channels.some((c) => c.id === p.channel)) book.delete(key);
+      else if (p.again !== undefined && live.has(p.channel) && (config.enabled || p.out.kind !== "alert"))
+        book.set(key, { ...p, kept: undefined, again: now, lastTry: 0 });
+    }
+    writeBook("deliveries", book);
+    for (const id of new Set([...book.values()].map((p) => p.channel))) {
       const ch = live.get(id);
       for (;;) {
         const [head] = queueOf(id);
         if (!head) break;
         const [key, p] = head;
-        const line = (outcome: "sent" | "retrying" | "failed" | "dropped" | "held" | "skipped", detail: string, until?: number) =>
-          recordDelivery(id, { at: now, what: titleOf(p.out), outcome, detail, ref: key, ...(until === undefined ? {} : { until }) });
+        const line = (outcome: "sent" | "retrying" | "failed" | "dropped" | "held" | "skipped", detail: string, until?: number, inPlace = false) =>
+          recordDelivery(id, { at: now, what: titleOf(p.out), outcome, detail, ref: key, ...(until === undefined ? {} : { until }) }, { inPlace });
         if (!ch) {
           drop(key);
           log.info("alert dropped: its channel is gone or switched off", { channel: p.label });
@@ -1256,34 +1344,57 @@ export async function retryDeliveries(
             continue;
           }
         }
-        if (now - p.firstAt > RETRY_FOR_MS + RETRY_SLACK_MS) {
-          drop(key);
-          log.warn("alert dropped after an hour its channel couldn't take it", { channel: p.label, reason: p.reason, tries: p.tries });
-          await line("dropped", `${GAVE_UP}${p.reason}`);
+        // No more tries of its own: kept until something gets through
+        // (#875), or gone.
+        const stop = async (gaveUp: boolean, reason: string, tries: number, keep: boolean, inPlace = false) => {
+          const book = pendingBook();
+          if (keep) book.set(key, { ...p, lastTry: now, tries, reason, kept: true, again: undefined, works: undefined });
+          else book.delete(key);
+          trimKept(book, id);
+          writeBook("deliveries", book);
+          log.warn(gaveUp ? "alert given up on after an hour its channel couldn't take it" : "alert refused by its channel", {
+            channel: p.label,
+            reason,
+            tries,
+          });
+          await line(gaveUp && !keep ? "dropped" : "failed", gaveUp ? `${GAVE_UP}${reason}` : reason, undefined, inPlace);
+        };
+        const since = p.again ?? p.firstAt;
+        if (now - since > RETRY_FOR_MS + RETRY_SLACK_MS) {
+          await stop(true, p.reason, p.tries, keeps(id));
           continue;
         }
         if (p.lastTry > 0 && now - p.lastTry < intervalMs - RETRY_SLACK_MS) break;
         const result = await deliver(ch, p.out, p.label);
         const book = pendingBook();
-        if (!book.has(key)) break;
+        const kept = book.get(key);
+        if (!kept) break;
         const tries = p.tries + 1;
+        // Changed while this try was out: a test got through, to the address
+        // the channel has now, or its app came back. It's due again as it is.
+        if (JSON.stringify(kept) !== JSON.stringify(p) && !(result.ok && titleOf(kept.out) === titleOf(p.out))) {
+          book.set(key, { ...kept, tries, lastTry: 0 });
+          writeBook("deliveries", book);
+          if (result.ok) continue;
+          await line("retrying", `${result.detail} on try ${tries}; trying again`);
+          break;
+        }
         if (result.ok) {
           book.delete(key);
           writeBook("deliveries", book);
-          const late = `${Math.round((now - p.firstAt) / 60_000)} min`;
+          letGo(id);
+          const mins = Math.round((now - p.firstAt) / 60_000);
+          const late = mins < 120 ? `${mins} min` : `${Math.round(mins / 60)} hr`;
           log.info("alert delivered on a later try", { channel: p.label, tries, late });
-          await line("sent", `${result.detail} on try ${tries}, ${late} late`);
+          await line("sent", `${result.detail}${tries > 1 ? ` on try ${tries}` : ""}${mins > 0 ? `, ${late} late` : ""}`);
           continue;
         }
-        if (!result.retry || now + intervalMs - p.firstAt > RETRY_FOR_MS + RETRY_SLACK_MS) {
-          book.delete(key);
-          writeBook("deliveries", book);
-          log.warn(result.retry ? "alert dropped after an hour its channel couldn't take it" : "alert dropped: its channel refused it", {
-            channel: p.label,
-            reason: result.detail,
-            tries,
-          });
-          await line(result.retry ? "dropped" : "failed", result.retry ? `${GAVE_UP}${result.detail}` : result.detail);
+        if (!result.retry || now + intervalMs - since > RETRY_FOR_MS + RETRY_SLACK_MS) {
+          // One a channel refuses for its content just after it took
+          // something else isn't the channel's fault: it goes, or every
+          // alert that got through would bring its failure back.
+          const lost = result.refused === "content" && p.works;
+          await stop(result.retry, result.detail, tries, keeps(id) && !lost && (result.retry || result.refused !== undefined), lost);
           continue;
         }
         book.set(key, { ...p, lastTry: now, tries, reason: result.detail });
@@ -1483,7 +1594,7 @@ export async function sendTestAlert(
     site,
   };
   const name = channelNamer(config.channels);
-  const results = await Promise.all(channels.map(async (ch) => tried(ch, name(ch), "Test alert", await deliver(ch, out))));
+  const results = await Promise.all(channels.map(async (ch) => tried(config, ch, name(ch), "Test alert", await deliver(ch, out))));
   return { results };
 }
 
@@ -1494,28 +1605,43 @@ export async function sendTestAlert(
 //
 // A test that gets through also sends what was waiting for the channel on
 // the next round, rather than at its next try, and says so (#843): after an
-// address is fixed, the alerts held for it go to the new one.
-async function tried(ch: AlertChannel, label: string, what: string, { ok, detail }: Delivery): Promise<TestResult> {
+// address is fixed, the alerts held for it go to the new one, and those the
+// old one couldn't take (#875).
+async function tried(config: AlertConfig, ch: AlertChannel, label: string, what: string, { ok, detail }: Delivery): Promise<TestResult> {
   await recordDelivery(ch.id, { at: Date.now(), what, outcome: ok ? "sent" : "failed", detail });
-  const waiting = ok ? await tryWaitingNow(ch.id) : 0;
+  const { due, later } = ok ? await tryWaitingNow(config, ch) : { due: 0, later: 0 };
+  const them = (n: number) => (n === 1 ? "the alert waiting for it" : `the ${n} alerts waiting for it`);
   return {
     id: ch.id,
     label,
     ok,
     // Tried, not promised: quiet hours, or what the channel no longer takes,
     // can still hold or drop one.
-    detail: waiting > 0 ? `${detail} · ${waiting === 1 ? "the alert waiting for it is" : `the ${waiting} alerts waiting for it are`} tried again within a minute` : detail,
+    detail: [
+      detail,
+      due > 0 && `${them(due)} ${due === 1 ? "is" : "are"} tried again within a minute`,
+      later > 0 && `${them(later)} ${later === 1 ? "goes" : "go"} out once ${ch.enabled ? "alerts are" : "it's"} switched on`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
   };
 }
 
-// Make a channel's waiting deliveries due at the next round; how many.
-async function tryWaitingNow(channel: string): Promise<number> {
+// Make a channel's waiting deliveries due at the next round; how many are,
+// and how many of those kept for it (#875) go once it, or alerts, are on.
+async function tryWaitingNow(config: AlertConfig, ch: AlertChannel): Promise<{ due: number; later: number }> {
   await loadAlertState();
   const book = pendingBook();
-  const queue = queueOf(channel);
-  for (const [key, p] of queue) book.set(key, { ...p, lastTry: 0 });
-  if (queue.length > 0) writeBook("deliveries", book);
-  return queue.length;
+  let due = 0;
+  let later = 0;
+  for (const [key, p] of book) {
+    if (p.channel !== ch.id) continue;
+    book.set(key, { ...p, lastTry: 0, works: true, again: Date.now() });
+    if (ch.enabled && (config.enabled || p.out.kind !== "alert")) due++;
+    else if (p.kept) later++;
+  }
+  writeBook("deliveries", book);
+  return { due, later };
 }
 
 // Send a sample inbound-webhook event (#347, lib/notification-samples.ts)
@@ -1554,7 +1680,7 @@ export async function sendSampleNotification(
     },
   };
   const name = channelNamer(alerts.channels);
-  const results = await Promise.all(channels.map(async (ch) => tried(ch, name(ch), `Sample: ${titleOf(out)}`, await deliver(ch, out))));
+  const results = await Promise.all(channels.map(async (ch) => tried(alerts, ch, name(ch), `Sample: ${titleOf(out)}`, await deliver(ch, out))));
   return { results };
 }
 
@@ -1580,7 +1706,8 @@ export async function dispatchAlerts(
       // An app back before a channel got its down alert: that channel gets
       // one note in the down alert's place instead (#565).
       // A widget's or an integration's recovery too, not only an app's (#655).
-      const merged = event.type === "up" ? mergeRecovery(subject, at, site?.timeZone ?? "UTC", site?.timeFormat ?? "12h") : new Set<string>();
+      const merged = event.type === "up" ? mergeRecovery(subject, at, site?.timeZone ?? "UTC", site?.timeFormat ?? "12h", event.downtime) : new Set<string>();
+      if (event.type === "cleared") forgetKept((o) => o.event.type === "warning" && o.subject.kind === subject.kind && o.subject.id === subject.id);
       const targets = channels.filter((ch) => wantsAlert(ch, event.type, subject) && !merged.has(ch.id));
       // Each channel that didn't take it says why, in its log (#567).
       const what = alertNotification(event, subject).title;
@@ -1622,6 +1749,16 @@ export async function processAlerts(
   downtimes?: Map<string, number>
 ): Promise<AlertEvent[]> {
   const channels = config.enabled && activeChannels(config).length > 0;
+  const at = Date.now();
+  const monitored = new Set(apps.map((a) => a.id));
+  await loadAlertState();
+  // What's kept for a channel (#875) says how its app stands now, with no
+  // channel on to be told either.
+  forgetKept((o) => o.subject.kind === "app" && !monitored.has(o.subject.id));
+  if (!channels) {
+    for (const r of results) if (r.up) mergeRecovery({ kind: "app", id: r.id }, at, site?.timeZone ?? "UTC", site?.timeFormat ?? "12h", downtimes?.get(r.id));
+    await deliveryRecordsWritten();
+  }
   if (!channels && !config.members.enabled) return [];
   g.__ctrlcenterAlertState ??= seedState(priorStreaks, config.confirmations);
   // Recoveries are always computed; each channel decides whether it wants them.
@@ -1639,10 +1776,7 @@ export async function processAlerts(
   // Warnings keep their own state (#310), saved beside the config (#559) so a
   // restart neither announces an app still warning once more nor restarts
   // its daily reminder. An app no longer monitored takes its warning along.
-  const at = Date.now();
-  await loadAlertState();
   const warned = evaluateWarnings(readBook("warnings", isWarnState), results, at);
-  const monitored = new Set(apps.map((a) => a.id));
   for (const id of warned.next.keys()) if (!monitored.has(id)) warned.next.delete(id);
   writeBook("warnings", warned.next);
   events.push(...warned.events);

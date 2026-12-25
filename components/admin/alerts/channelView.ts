@@ -126,9 +126,10 @@ export const deliveryTime = (e: Pick<DeliveryEntry, "at">, timeZone: string, tag
 // The latest delivery in a few words, for the channel's row and its editor:
 // What became of it. A held one's summary has a time, told as the line's
 // own is.
-export const deliveryDetail = (e: Pick<DeliveryEntry, "detail" | "until">, timeZone: string, format: TimeFormat = "12h"): string =>
+// One that failed says it's still to go out, when it is (#875).
+export const deliveryDetail = (e: Pick<DeliveryEntry, "detail" | "until" | "kept">, timeZone: string, format: TimeFormat = "12h"): string =>
   e.until === undefined
-    ? e.detail
+    ? `${e.detail}${e.kept ? " · goes out once the channel works" : ""}`
     : `quiet hours, in the summary at ${normalizeIntlSpaces(formatInZone(new Date(e.until), timeZone, timeOpts(format)))}`;
 
 // "Last sent Dec 2, 10:07 AM", or, when it went wrong, why: "Last failed Dec
