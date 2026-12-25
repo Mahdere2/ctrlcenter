@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
+import { useClearOfFocus } from "@/components/useClearOfFocus";
+import AsideStrip from "./AsideStrip";
 import { NOT_ADDED, saveLine, type EditorState } from "./editorMachine";
 
 // What answers Escape itself, outside the editor: a field, a menu, a list
@@ -36,6 +38,10 @@ const TONE = { quiet: "text-ink-50", ok: "text-status-up", warn: "text-status-wa
 const LINE_TYPES = new Set(["text", "url", "email", "password", "search", "number", "tel"]);
 const isLineField = (t: EventTarget | null): boolean =>
   t instanceof HTMLInputElement && LINE_TYPES.has(t.type) && t.getAttribute("role") !== "combobox";
+
+// At the foot of the screen while the form runs on under it, above a phone's
+// bottom bar, as the theme builder's strip of changes is.
+const STUCK = "sticky bottom-0 z-10 max-md:bottom-[calc(3.625rem+max(0.375rem,env(safe-area-inset-bottom)))]";
 
 // Save now, which a save turns off: with the keyboard on it, it says so and
 // stays where it is, as one that's disabled drops the focus to the page.
@@ -75,6 +81,7 @@ export default function InPlaceEditor({
   deleteLabel = "Delete",
   headerExtra,
   aside,
+  asideStrip,
   footerActions,
   onClose,
   onSaveNow,
@@ -105,6 +112,9 @@ export default function InPlaceEditor({
   // Shown beside the form, whichever section is open (a theme's preview);
   // above it once the editor is narrow.
   aside?: ReactNode;
+  // The aside in a line or two, kept in sight at the top of the screen once
+  // the aside above the form has scrolled away.
+  asideStrip?: ReactNode;
   // More to do to the item, beside Delete in the footer.
   footerActions?: ReactNode;
   onClose: () => void;
@@ -119,6 +129,12 @@ export default function InPlaceEditor({
   const isNew = state.open?.kind === "new";
   const current = sections.find((s) => s.id === section) ?? sections[0];
   const line = saveLine(state);
+  // What stopped a save stays in sight (#1347): said at the foot of a long
+  // form, it was below the screen, and the change looked saved. The same for
+  // the question about leaving. What only waits to be saved doesn't: it's
+  // chosen, not wrong.
+  const wrong = line.tone === "down" || (line.tone === "warn" && line.text !== state.held);
+  const asideRef = useRef<HTMLDivElement>(null);
 
   // The question about leaving takes the footer's place, and with it the
   // Close or Cancel just pressed: the keyboard fell to the page, and the
@@ -129,6 +145,8 @@ export default function InPlaceEditor({
   const asking = state.asking !== null;
   const bar = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLDivElement>(null);
+  useClearOfFocus(bar, asking);
+  useClearOfFocus(footer, wrong && !asking);
   const wasAsking = useRef(asking);
   useLayoutEffect(() => {
     if (wasAsking.current === asking) return;
@@ -221,9 +239,15 @@ export default function InPlaceEditor({
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </button>
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10">{icon}</span>
+        {/* On a phone it gives its room to the title, where there's a control
+            in the header too. */}
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10 ${headerExtra ? "max-sm:hidden" : ""}`}>{icon}</span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base leading-tight font-semibold text-ink-90">{title}</h2>
+          {/* On up to three lines on a phone, where it's cut soonest: names
+              that start alike couldn't be told apart (#1347). */}
+          <h2 title={title} className="text-base leading-tight font-semibold text-ink-90 max-sm:line-clamp-3 max-sm:[overflow-wrap:anywhere] sm:truncate">
+            {title}
+          </h2>
           {/* Room inside for a status dot's halo, which the line's edge cut. */}
           <p className="-mx-1 -mt-0.5 -mb-1 flex min-w-0 items-center gap-2 truncate p-1 text-xs text-ink-50">
             {/* A line of words takes up to three lines on a phone rather than
@@ -244,7 +268,8 @@ export default function InPlaceEditor({
         </button>
       </div>
 
-      <div className="flex flex-col gap-x-7 gap-y-3 px-4 pt-4 pb-5 sm:px-5 @[680px]:flex-row">
+      <div className="relative flex flex-col gap-x-7 gap-y-3 px-4 pt-4 pb-5 sm:px-5 @[680px]:flex-row">
+        {asideStrip && <AsideStrip of={asideRef}>{asideStrip}</AsideStrip>}
         <div
           role="tablist"
           aria-label={`${title} settings`}
@@ -266,7 +291,7 @@ export default function InPlaceEditor({
                 tabIndex={on ? 0 : -1}
                 onClick={() => onSection(s.id)}
                 onKeyDown={(e) => onTabKey(e, i)}
-                className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors max-sm:px-2 max-md:min-h-11 pointer-coarse:min-h-11 ${
                   on ? "bg-fg/10 font-semibold text-fg" : "font-medium text-ink-70 hover:bg-fg/5 hover:text-fg"
                 }`}
               >
@@ -291,7 +316,7 @@ export default function InPlaceEditor({
         >
           {current.content}
         </div>
-        {aside && <div className="order-first shrink-0 @[900px]:sticky @[900px]:top-4 @[900px]:order-none @[900px]:w-72 @[900px]:self-start">{aside}</div>}
+        {aside && <div ref={asideRef} className="order-first shrink-0 @[900px]:sticky @[900px]:top-4 @[900px]:order-none @[900px]:w-72 @[900px]:self-start">{aside}</div>}
       </div>
 
       {state.asking ? (
@@ -299,7 +324,7 @@ export default function InPlaceEditor({
           ref={bar}
           role="group"
           aria-label={isNew ? "Not added yet" : "Changes that can't be saved"}
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-b-[inherit] border-t border-status-warning/40 bg-status-warning/10 px-4 py-3 sm:px-5"
+          className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-b-[inherit] border-t border-status-warning/40 bg-[color-mix(in_srgb,var(--status-warning)_10%,var(--background))] px-4 py-3 sm:px-5 ${STUCK}`}
         >
           {/* A new one has nothing saved to change: it isn't added yet, or
               can't be, and says why (#1116's try-out: "has changes that
@@ -320,13 +345,17 @@ export default function InPlaceEditor({
           </button>
         </div>
       ) : (
-        <div ref={footer} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-fg/10 px-4 py-3 sm:px-5">
-          {onDelete && (
-            <button type="button" onClick={onDelete} className={`${buttonClasses("danger", "sm")}`}>
-              {deleteLabel}
-            </button>
-          )}
-          {footerActions}
+        <div ref={footer} className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-fg/10 px-4 py-3 sm:px-5 ${wrong ? `glass-card-solid rounded-b-[inherit] ${STUCK}` : ""}`}>
+          {/* Away on a phone while the rest is stuck there, which leaves the
+              form more of the screen. */}
+          <span className={wrong ? "contents max-md:hidden" : "contents"}>
+            {onDelete && (
+              <button type="button" onClick={onDelete} className={buttonClasses("danger", "sm")}>
+                {deleteLabel}
+              </button>
+            )}
+            {footerActions}
+          </span>
           <span role="status" className={`min-w-0 flex-1 basis-40 text-right text-xs ${TONE[line.tone]}`}>
             {line.text}
           </span>
@@ -352,12 +381,14 @@ export default function InPlaceEditor({
               </button>
             </span>
           ) : (
-            <>
+            // Together too: at a tablet's width Close went to the left of a
+            // line of its own.
+            <span className="ml-auto flex shrink-0 gap-2">
               <SaveNow off={!state.dirty || !!state.invalid || state.save === "saving"} onSave={onSaveNow} />
               <button type="button" data-editor-leave onClick={onClose} className={buttonClasses("primary", "sm")}>
                 Close
               </button>
-            </>
+            </span>
           )}
         </div>
       )}

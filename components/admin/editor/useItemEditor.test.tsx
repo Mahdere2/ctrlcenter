@@ -300,6 +300,34 @@ describe("useItemEditor, a link followed on its own page", () => {
     }
   });
 
+  // #1347: a row opened by touch put the keyboard in its first field, and
+  // the screen's own came up over half the editor.
+  it("leaves the fields alone when a saved one is opened by touch, but for one it's opened at", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }));
+    const editor = document.createElement("section");
+    editor.dataset.inplaceEditor = "";
+    editor.tabIndex = -1;
+    editor.innerHTML = `<div data-editor-pane><input id="name"><input id="key" data-field="secret"></div>`;
+    editor.querySelector<HTMLElement>("#key")!.scrollIntoView = () => {};
+    editor.scrollIntoView = () => {};
+    document.body.append(editor);
+    try {
+      const { hook, follow } = setup("/admin/apps");
+      act(() => hook.result.current.requestOpen({ kind: "item", id: "plex" }));
+      await frame();
+      expect(document.activeElement).toBe(editor);
+      await follow("/admin/apps?edit=sonarr&field=secret");
+      expect(document.activeElement?.id).toBe("key");
+      // A new one is there to be filled in.
+      act(() => hook.result.current.requestOpen({ kind: "new" }));
+      await frame();
+      expect(document.activeElement?.id).toBe("name");
+    } finally {
+      editor.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   // The row's own entry and the link's named the same item: Close went back
   // to the first, which opened it again.
   it("closes at once after a link to the one a row had opened", async () => {

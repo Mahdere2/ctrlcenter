@@ -93,6 +93,8 @@ const fieldIn = (editor: Element, name: string | undefined) =>
 const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+const byTouch = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+
 export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   const router = useRouter();
   const opts = useRef(options);
@@ -680,10 +682,15 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       // (#875: opened from the admin's search, the switch took the
       // keyboard). A new one starts at its first, Connect's Service.
       const named = fieldIn(editor, todo.field);
+      const saved = stateRef.current.open?.kind === "item";
       const first =
         named ??
         editor.querySelector<HTMLElement>("[data-editor-start] textarea") ??
-        (stateRef.current.open?.kind === "item"
+        // By touch, a saved one is opened to be looked at first: a field
+        // with the keyboard brought the screen's own up over half of it
+        // (#1347). The editor has it, so Escape and Tab go on from there.
+        (saved && byTouch() ? editor : null) ??
+        (saved
           ? editor.querySelector<HTMLElement>(
               '[data-editor-pane] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled), [data-editor-pane] textarea:not(:disabled)'
             )

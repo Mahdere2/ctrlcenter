@@ -26,6 +26,18 @@ describe("a theme's preview", () => {
     expect(shown({ font: "inter" })).toEqual(["inter", "inter"]);
   });
 
+  // #1268: in one row, for where the card has scrolled away.
+  it("is set the same in its strip", () => {
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={theme}>
+        <PackPreview pack={{ ...THEME_PACKS[0], font: "righteous", headingFont: "lora", typography: { textSize: "large" } }} mode="dark" strip />
+      </PrefsProvider>
+    );
+    expect(screen.queryByTestId("pack-preview")).toBeNull();
+    const { style } = screen.getByTestId("pack-strip");
+    expect(["--font-sans", "--font-heading", "--text-size"].map((v) => style.getPropertyValue(v))).toEqual(["var(--font-righteous)", "var(--font-lora)", "1.15"]);
+  });
+
   it("takes what the theme leaves out from the site, as a visitor's page does", () => {
     const site = { font: "lora", headingFont: "playfair", headingFontLight: "oswald" } as const;
     expect(shown({}, site)).toEqual(["lora", "playfair"]);

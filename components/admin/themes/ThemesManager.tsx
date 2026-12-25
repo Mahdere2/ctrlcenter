@@ -282,6 +282,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
         // The theme as visitors will see it, in the look being edited: it
         // follows every change as it is made.
         aside={<PackPreview pack={pack} mode={mode} />}
+        asideStrip={<PackPreview pack={pack} mode={mode} strip />}
         footerActions={
           r && (
             <>
@@ -378,11 +379,12 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
                     {COLOR_FIELDS.map((f) => (
                       <label key={f.key} className="flex items-center gap-2 text-xs">
+                        {/* A finger's size on a phone (#1347). */}
                         <input
                           type="color"
                           value={cs[f.key]}
                           onChange={(e) => field({ [mode]: { ...cs, [f.key]: e.target.value } })}
-                          className="h-8 w-8 shrink-0 cursor-pointer rounded border border-fg/10 bg-transparent"
+                          className="h-8 w-8 shrink-0 cursor-pointer rounded border border-fg/10 bg-transparent max-md:h-11 max-md:w-11 pointer-coarse:h-11 pointer-coarse:w-11"
                         />
                         <span className="text-ink-70">{f.label}</span>
                       </label>

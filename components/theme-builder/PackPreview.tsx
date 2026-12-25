@@ -1,15 +1,19 @@
 "use client";
 
 import { useId, type CSSProperties } from "react";
-import { DENSITIES, packDesign, packFont, packHeadingFont, packScene, packTypography, type ThemePack } from "@/lib/theme";
-import { displayFontVar, fontVar } from "@/lib/fonts";
+import { DENSITIES, packDesign, packScene, type ThemePack } from "@/lib/theme";
+import { HEADING_FACE, displayFontVar, fontVar } from "@/lib/fonts";
+import { buttonClasses } from "@/lib/buttons";
+import type { IconStyle } from "@/lib/icon-style";
 import { themePaint, typeScope } from "@/lib/theme-paint";
 import { useLookPrefs } from "../PrefsProvider";
 import type { Mode } from "../prefs/themeApply";
 import IconTones from "../IconTones";
 import { deepenForLight } from "../scenes/color";
 import { PreviewCard } from "./PreviewCard";
+import { SampleIcon } from "./IconFields";
 import { scenePreview } from "./scenePreview";
+import { useWornType } from "./wornType";
 
 // A pack rendered as the builder's preview card (#334), in its own design,
 // scene, colors, tune, fonts, type settings (#824), density (#1297), icons (#832) and
@@ -20,8 +24,11 @@ import { scenePreview } from "./scenePreview";
 // way, so an edit is seen as visitors will see it. `fresh` is for a theme
 // that becomes the site's own, clearing its heading font, as the first run's
 // pick does.
-export function PackPreview({ pack, mode, fresh = false }: { pack: ThemePack; mode: Mode; fresh?: boolean }) {
-  const { ownFontFor, ownHeadingFontFor, ownTypographyFor, ownDensityFor, ownIconsFor } = useLookPrefs();
+// `strip` is the same in one row, for a form too long to keep the card in
+// sight (#1268).
+export function PackPreview({ pack, mode, fresh = false, strip = false }: { pack: ThemePack; mode: Mode; fresh?: boolean; strip?: boolean }) {
+  const { ownDensityFor, ownIconsFor } = useLookPrefs();
+  const typeOf = useWornType(fresh);
   const tones = useId().replace(/[^\w-]/g, "");
   const dark = mode === "dark";
   const cs = dark ? pack.dark : pack.light;
@@ -43,15 +50,12 @@ export function PackPreview({ pack, mode, fresh = false }: { pack: ThemePack; mo
   const to = dark ? cs.accentTo : `rgb(${deepenForLight(cs.accentTo)})`;
   // Set here, not by the classes the page has on <html>: what's inside an
   // element with one of those follows the page's own fonts, or the stock
-  // one. What the theme leaves out is the site's own (#1289), as when it's put on, not
-  // what the admin looking at it chose; without a heading font there either,
-  // headings are in the text's.
-  const text = packFont(pack, dark) ?? ownFontFor(mode);
-  const heading = packHeadingFont(pack, dark) ?? (fresh ? null : ownHeadingFontFor(mode));
+  // one. Without a heading font there either, headings are in the text's.
+  const { text, heading, typography } = typeOf(pack, mode);
   style["--font-sans"] = fontVar(text);
   style["--font-heading"] = heading ? displayFontVar(heading) : fontVar(text);
-  // And its type settings, the same way: the site's where it has none.
-  const type = typeScope(packTypography(pack, dark) ?? (fresh ? null : ownTypographyFor(mode)));
+  // And its type settings, the same way.
+  const type = typeScope(typography);
   Object.assign(style, type.style);
   // And its density (#1297), which the page's own is set on <html>.
   const density = pack.density ?? ownDensityFor(mode);
@@ -72,11 +76,31 @@ export function PackPreview({ pack, mode, fresh = false }: { pack: ThemePack; mo
     <div
       className={classes}
       style={{ ...(style as CSSProperties), background: scenePreview(scene, from, to), color: cs.foreground, fontFamily: "var(--font-sans), system-ui, sans-serif" }}
-      data-testid="pack-preview"
+      data-testid={strip ? "pack-strip" : "pack-preview"}
       {...type.attrs}
     >
       <IconTones id={tones} mode={mode} />
-      <PreviewCard mode={mode} icons={icons} tones={tones} />
+      {strip ? <PreviewStrip icons={icons} tones={tones} /> : <PreviewCard mode={mode} icons={icons} tones={tones} />}
+    </div>
+  );
+}
+
+// What changes most as a theme is edited, in one row: the card's surface over
+// the scene, an app's icon, a heading, the text and a number in their fonts,
+// and a button in the accent.
+function PreviewStrip({ icons, tones }: { icons: IconStyle | null; tones: string }) {
+  return (
+    <div className="glass-card flex items-center gap-3 px-3 py-2">
+      <SampleIcon name="play" icons={icons} tones={tones} className="[--glyph:1.25rem] [--tile-radius:0.5rem] [--tile:calc(var(--spacing)*8)]" />
+      <span className="min-w-0 flex-1">
+        <span className="type-heading block truncate text-base leading-tight font-semibold text-ink-90" style={HEADING_FACE}>
+          Media Server
+        </span>
+        <span className="block truncate text-xs text-ink-60">
+          Jellyfin, up <span className="tabular-nums">99.98%</span>
+        </span>
+      </span>
+      <span className={`${buttonClasses("primary", "sm")} shrink-0 pointer-events-none max-md:py-1.5`}>Save</span>
     </div>
   );
 }
