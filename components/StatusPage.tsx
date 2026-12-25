@@ -20,7 +20,10 @@ import {
 } from "./StatusTimeline";
 import {
   downSince,
-  isOutage,  summarize,
+  emptySummary,
+  isOutage,
+  NO_APPS,
+  summarize,
   statusSummary,
   wordsText,
   countsFrom,
@@ -149,6 +152,7 @@ export default function StatusPage({
     }),
     incidents
   );
+  const empty = apps.length === 0 ? emptySummary(incidents) : null;
   const rangeLabel = STATUS_RANGES.find((r) => r.key === range)!.label;
 
   return (
@@ -163,11 +167,11 @@ export default function StatusPage({
         <div className="flex min-w-min flex-1 items-center gap-3">
           <span
             // Round however the message wraps on a narrow phone (#645).
-            className={`h-3 w-3 shrink-0 rounded-full ${TONE_DOT[polled ? summary.tone : "checking"]}`}
+            className={`h-3 w-3 shrink-0 rounded-full ${TONE_DOT[empty ? empty.tone : polled ? summary.tone : "checking"]}`}
             aria-hidden
           />
           <div>
-            <p className="font-semibold text-ink-90">{wordsText(summary.forms[0])}</p>
+            <p className="font-semibold text-ink-90">{empty ? empty.text : wordsText(summary.forms[0])}</p>
             {checkedAt !== null && (
               <p className="text-xs text-ink-60">
                 {since && (
@@ -199,7 +203,7 @@ export default function StatusPage({
 
       {/* Per-app rows */}
       {apps.length === 0 ? (
-        <p className="text-ink-40">No applications to monitor yet.</p>
+        empty?.text !== NO_APPS && <p className="text-ink-60">{NO_APPS}</p>
       ) : (
         <>
           <div className="flex items-center justify-between gap-2 px-1">

@@ -628,6 +628,14 @@ export function namedWords(
   return forms.filter((w, i) => wordsText(w).length <= most || i === forms.length - 1);
 }
 
+const incidentWords = (incidents: readonly string[]) => (incidents.length === 1 ? incidents[0] || "Incident in progress" : "Incidents in progress");
+
+// With no app there at all for whoever is looking, nothing is being checked:
+// it's an incident, or that.
+export const NO_APPS = "No apps to show here";
+export const emptySummary = (incidents: readonly string[]): { tone: StatusTone; text: string } =>
+  incidents.length > 0 ? { tone: "incident", text: incidentWords(incidents) } : { tone: "checking", text: NO_APPS };
+
 // The summary's tone, which its mark takes (a dot, the ring's count), and
 // its words. "checking" before anything is known.
 export type StatusTone = "checking" | "down" | "incident" | "maintenance" | "warning" | "up";
@@ -647,7 +655,7 @@ export function statusSummary(
   const named = (pick: (s: AppStatus) => boolean) => apps.filter((a) => pick(a.status)).map((a) => a.name);
   const down = named(isOutage);
   if (down.length > 0) return { tone: "down", forms: namedWords(down, total, { one: "is down", many: "are down", every: some ? `${all} are down` : "Everything is down" }, most) };
-  if (incidents.length > 0) return { tone: "incident", forms: said(incidents.length === 1 ? incidents[0] || "Incident in progress" : "Incidents in progress") };
+  if (incidents.length > 0) return { tone: "incident", forms: said(incidentWords(incidents)) };
   // What isn't down is said smaller on the wall (0.8em), so more of it fits.
   const smaller = Math.floor(most / 0.8);
   const maintenance = named((s) => Boolean(s.maintenance));
