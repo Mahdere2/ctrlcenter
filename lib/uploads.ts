@@ -245,7 +245,16 @@ export type BundledIcon = { name: string; data: string };
 
 // Cap the number of bundled entries an import will accept — with the per-file
 // MAX_ICON_BYTES cap this bounds how much a hand-crafted backup can write.
-export const MAX_BUNDLED_ICONS = 300;
+// Far past any library: an export carries the whole of one, and at 300 a
+// backup with one more couldn't be restored (#1344).
+export const MAX_BUNDLED_ICONS = 2000;
+
+// Why a backup's `uploads` can't be taken for how many there are, or null.
+export function bundledIconsProblem(input: unknown): string | null {
+  if (!Array.isArray(input) || input.length <= MAX_BUNDLED_ICONS) return null;
+  const [has, takes] = [input.length, MAX_BUNDLED_ICONS].map((n) => n.toLocaleString("en-US"));
+  return `That file has ${has} icons and wallpapers in it, and CtrlCenter takes ${takes} at most, so nothing was changed. Delete some where it came from, then export it again.`;
+}
 
 // Every stored icon with its contents, for bundling into a config export.
 export async function exportIcons(): Promise<BundledIcon[]> {

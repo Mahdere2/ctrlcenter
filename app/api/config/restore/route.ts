@@ -5,7 +5,7 @@ import { requireRecentAuth } from "@/lib/reauth";
 import { migrateConfig, NewerConfigError } from "@/lib/config-migrate";
 import { bundledOutageNotesSchema, configSchema, importListError, type AuthConfig } from "@/lib/schema";
 import { flush, importOutageNotes, loadHistory } from "@/lib/status-history";
-import { sanitizeBundledFonts, sanitizeBundledIcons, writeBundledFiles } from "@/lib/uploads";
+import { bundledIconsProblem, sanitizeBundledFonts, sanitizeBundledIcons, writeBundledFiles } from "@/lib/uploads";
 import { accountsOf } from "@/lib/accounts";
 import { importAccountPrefs, parseBundledPrefs, pruneAccountPrefs } from "@/lib/account-prefs";
 import { importMemberNotifications, parseBundledNotifications, pruneMemberNotifications } from "@/lib/member-notifications";
@@ -98,9 +98,10 @@ export async function POST(request: NextRequest) {
   // Bundled icons ride beside the config fields (the schema ignores the extra
   // key). Validate them before replacing anything so a bad file is rejected
   // whole instead of half-applied.
-  const icons = sanitizeBundledIcons(
-    (body as Record<string, unknown>).uploads
-  );
+  const { uploads } = body as Record<string, unknown>;
+  const tooMany = bundledIconsProblem(uploads);
+  if (tooMany) return NextResponse.json({ error: tooMany }, { status: 400 });
+  const icons = sanitizeBundledIcons(uploads);
   if (icons === null) {
     return NextResponse.json(
       { error: "The icons bundled in that file are invalid." },
