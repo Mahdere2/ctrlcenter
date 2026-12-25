@@ -59,6 +59,7 @@ here.
 
 ### Fixed
 
+- **The theme builder says when a font couldn't be downloaded** (#1270), where the page was left in your device's own font without a word.
 - **A search field's clear button is in the theme's colors** (#1270), where it was the browser's own blue.
 - **An alert a channel couldn't take isn't lost** (#875): with a wrong address or token, it was never sent, even once that was put right. Now the last 20 it missed, up to a day old, go out once *Send test* or another alert gets through.
 - **Two-factor's screens look right** (#1101): recovery codes are in the page's own font, and a button tapped on a phone no longer keeps a colored ring.
