@@ -248,9 +248,11 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     if (shipped && openNow.current === r.key) {
       editor.adopt(draftOfTheme(shipped));
       // The button that did it goes, and the keyboard's place with it: it's on
-      // the editor instead of the top of the page.
+      // the editor instead of the top of the page. On a slow device the button
+      // may still be there a frame later, about to go.
       requestAnimationFrame(() => {
-        if (document.activeElement === document.body) document.querySelector<HTMLElement>("[data-inplace-editor]")?.focus({ preventScroll: true });
+        const at = document.activeElement;
+        if (at === document.body || at?.hasAttribute("data-theme-reset")) document.querySelector<HTMLElement>("[data-inplace-editor]")?.focus({ preventScroll: true });
       });
     }
     toast(`Reset “${r.pack.name}”`);
@@ -377,7 +379,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                 Duplicate
               </button>
               {r.builtin !== undefined && r.edited && (
-                <button type="button" onClick={() => void reset(r)} className={buttonClasses("ghost", "sm")}>
+                <button type="button" data-theme-reset onClick={() => void reset(r)} className={buttonClasses("ghost", "sm")}>
                   Reset to original
                 </button>
               )}

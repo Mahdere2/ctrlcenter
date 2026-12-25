@@ -909,6 +909,25 @@ describe("Themes: adding and the rest (#587)", () => {
     expect(lists().at(-1)!.find((e) => e.key === mariana.key)).toEqual({ key: mariana.key, builtin: mariana.builtin });
   });
 
+  it("keeps the keyboard in the editor where the next frame comes before the button is gone", async () => {
+    const user = userEvent.setup();
+    mount([{ key: mariana.key, builtin: mariana.builtin, ...mariana.pack, name: "Mariana Deep" }]);
+    await user.click(screen.getByRole("button", { name: "Edit Mariana Deep" }));
+    await user.click(within(editorOf("Edit Mariana Deep")).getByRole("button", { name: "Reset to original" }));
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((run) => {
+      run(0);
+      return 0;
+    });
+    try {
+      await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reset" }));
+      await screen.findByText("Reset “Mariana Deep”");
+      await waitFor(() => expect(within(editorOf("Edit Mariana")).queryByRole("button", { name: "Reset to original" })).toBeNull());
+      expect(document.activeElement).toBe(editorOf("Edit Mariana"));
+    } finally {
+      frame.mockRestore();
+    }
+  });
+
   // #1371: it stayed out of sight, with nothing said.
   it("says a hidden one stays hidden once it's reset", async () => {
     const user = userEvent.setup();
