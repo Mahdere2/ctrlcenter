@@ -3,21 +3,22 @@
   "version": "2.2.0",
   "image": "ghcr.io/linuxserver/deluge:latest",
   "on": "container",
-  "date": "2026-12-16",
-  "untried": [
-    "Downloading",
-    "Torrents"
-  ],
+  "date": "2026-12-25",
+  "untried": [],
   "replies": {
     "ui": {
       "result": {
         "connected": true,
-        "torrents": {},
+        "torrents": {
+          "c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7": {
+            "state": "Downloading"
+          }
+        },
         "filters": {
           "state": [
             [
               "All",
-              0
+              1
             ],
             [
               "Active",
@@ -33,7 +34,7 @@
             ],
             [
               "Downloading",
-              0
+              1
             ],
             [
               "Seeding",
@@ -58,8 +59,12 @@
           ],
           "tracker_host": [
             [
+              "",
+              1
+            ],
+            [
               "All",
-              0
+              1
             ],
             [
               "Error",
@@ -70,6 +75,10 @@
             [
               "",
               0
+            ],
+            [
+              "localclient",
+              1
             ]
           ]
         },

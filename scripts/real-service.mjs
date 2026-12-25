@@ -51,6 +51,9 @@ async function post(url, body, headers = {}) {
   }
 }
 
+// A torrent nobody has: added, it looks for its peers for good.
+const MAGNET = `magnet:?xt=urn:btih:${"c7".repeat(20)}&dn=ctrlcenter`;
+
 // The Servarr apps write their API key into config.xml on first start.
 const servarr = (image, port) => ({
   image,
@@ -62,10 +65,28 @@ const servarr = (image, port) => ({
 // Each service CtrlCenter's catalogue knows that can be started and set up
 // here: its image, the port it answers on, a path that answers once it's
 // up, what its container needs (`env`, `files` copied in before it starts,
-// `flags` for docker run, `args` for the image), and how to get the key or
-// sign-in the definition asks for.
+// `flags` for docker run, `args` for the image, `beside` for the containers it
+// can't do without, `started` for what's put right once it's running), and how
+// to get the key or sign-in the definition asks for, and its address where
+// that isn't the service's own (`url`).
 export const RECIPES = {
-  prowlarr: servarr("ghcr.io/linuxserver/prowlarr:latest", 9696),
+  prowlarr: {
+    ...servarr("ghcr.io/linuxserver/prowlarr:latest", 9696),
+    // An indexer whose address answers nothing: off as it's added, or it
+    // would be tried and refused, and then turned on with the page's own
+    // "edit several".
+    setup: async (name, url) => {
+      const login = servarr().setup(name);
+      const headers = { "X-Api-Key": login.key };
+      const schemas = await fetch(`${url}/api/v1/indexer/schema`, { headers }).then((r) => r.json());
+      const plain = schemas.find((s) => s.implementation === "Newznab");
+      const fields = plain.fields.map((f) => (f.name === "baseUrl" ? { ...f, value: "http://127.0.0.1:9" } : f));
+      const { id } = await post(`${url}/api/v1/indexer`, { ...plain, fields, name: "Nothing there", enable: false, appProfileId: 1, priority: 25 }, headers);
+      const on = await fetch(`${url}/api/v1/indexer/bulk`, { method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ ids: [id], enable: true }) });
+      if (!on.ok) throw new Error(`Prowlarr's indexer/bulk: HTTP ${on.status} ${(await on.text()).slice(0, 200)}`);
+      return login;
+    },
+  },
   lidarr: servarr("ghcr.io/linuxserver/lidarr:latest", 8686),
   transmission: {
     image: "ghcr.io/linuxserver/transmission:latest",
@@ -94,7 +115,10 @@ export const RECIPES = {
       for (let i = 0; i < 60; i++) {
         const [host] = (await call(signIn.cookie, "web.get_hosts", [])).result ?? [];
         if (host) await call(signIn.cookie, "web.connect", [host[0]]).catch(() => {});
-        if ((await call(signIn.cookie, "web.connected", [])).result === true) return { key: "deluge" };
+        if ((await call(signIn.cookie, "web.connected", [])).result === true) {
+          await call(signIn.cookie, "core.add_torrent_magnet", [MAGNET, {}]);
+          return { key: "deluge" };
+        }
         await sleep(1000);
       }
       throw new Error("Deluge's web UI never connected to its daemon");
@@ -130,7 +154,9 @@ export const RECIPES = {
     setup: async (_, url) => {
       await post(`${url}/init`, { newRoot: { username: "root", password: PASS } });
       const signedIn = await post(`${url}/login`, { username: "root", password: PASS });
-      return { key: signedIn.user?.accessToken ?? signedIn.user?.token };
+      const key = signedIn.user?.accessToken ?? signedIn.user?.token;
+      await post(`${url}/api/libraries`, { name: "Audiobooks", mediaType: "book", folders: [{ fullPath: "/audiobooks" }] }, { Authorization: `Bearer ${key}` });
+      return { key };
     },
   },
   beszel: {
@@ -139,7 +165,18 @@ export const RECIPES = {
     ready: "/api/health",
     // Its first user, from the environment, as its docs' compose file does.
     env: { USER_EMAIL: "ctrlcenter@example.com", USER_PASSWORD: PASS },
-    setup: () => ({ user: "ctrlcenter@example.com", pass: PASS }),
+    // A system with no agent at its address, which it finds down.
+    setup: async (_, url) => {
+      const { token, record } = await post(`${url}/api/collections/users/auth-with-password`, { identity: "ctrlcenter@example.com", password: PASS });
+      const bearer = { Authorization: token };
+      const { id } = await post(`${url}/api/collections/systems/records`, { name: "nas", host: "127.0.0.1", port: "9", users: [record.id] }, bearer);
+      for (let i = 0; i < 60; i++) {
+        const { status } = await fetch(`${url}/api/collections/systems/records/${id}`, { headers: bearer }).then((r) => r.json());
+        if (status === "down") break;
+        await sleep(1000);
+      }
+      return { user: "ctrlcenter@example.com", pass: PASS };
+    },
   },
 };
 
@@ -187,6 +224,11 @@ Object.assign(RECIPES, {
       const made = await post(`${url}/api/v2/users/me/api-keys`, { comment: "ctrlcenter" }, basic("ctrlcenter@example.com", PASS));
       // Its answers don't say its version, and its image's label is its
       // base's (Ubuntu's "26.04"): its actuator does.
+      await post(
+        `${url}/api/v1/libraries`,
+        { name: "Comics", root: "/config", importComicInfoBook: true, importComicInfoSeries: true, importComicInfoCollection: true, importComicInfoReadList: true, importComicInfoSeriesAppendVolume: true, importEpubBook: true, importEpubSeries: true, importMylarSeries: true, importLocalArtwork: true, importBarcodeIsbn: true, scanForceModifiedTime: false, repairExtensions: false, convertToCbz: false, emptyTrashAfterScan: false, seriesCover: "FIRST", hashFiles: true, hashPages: false, hashKoreader: false, analyzeDimensions: true, scanInterval: "DISABLED", scanOnStartup: false, scanCbx: true, scanPdf: true, scanEpub: true, scanDirectoryExclusions: [] },
+        { "X-API-Key": made.key }
+      );
       const info = await fetch(`${url}/actuator/info`, { headers: { "X-API-Key": made.key } }).then((r) => r.json());
       return { key: made.key, version: info?.build?.version };
     },
@@ -203,7 +245,13 @@ Object.assign(RECIPES, {
     image: "ghcr.io/linuxserver/syncthing:latest",
     port: 8384,
     ready: "/rest/noauth/health",
-    setup: async (name) => ({ key: await fromFile(name, "grep -o '<apikey>[^<]*' /config/config.xml | cut -d'>' -f2") }),
+    // A folder, and a device that never connects: the id in its own docs.
+    setup: async (name, url) => {
+      const key = await fromFile(name, "grep -o '<apikey>[^<]*' /config/config.xml | cut -d'>' -f2");
+      await post(`${url}/rest/config/folders`, { id: "photos", label: "Photos", path: "/config/photos" }, { "X-API-Key": key });
+      await post(`${url}/rest/config/devices`, { deviceID: "MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD", name: "laptop" }, { "X-API-Key": key });
+      return { key };
+    },
   },
   netdata: {
     image: "ghcr.io/netdata/netdata:stable",
@@ -937,13 +985,180 @@ Object.assign(RECIPES, {
   },
 });
 
+// --- The three whose first run only their own pages do (#1125) ---
+
+// Uptime Kuma is set up over its page's socket.io connection: this is as
+// much of one as that takes, a call and its answer at a time. An answer's
+// `ok: false` says why in `msg`.
+async function kumaSocket(url, work) {
+  const ws = new WebSocket(`${url.replace(/^http/, "ws")}/socket.io/?EIO=4&transport=websocket`);
+  const waiting = new Map();
+  let last = 0;
+  try {
+    const joined = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Uptime Kuma's socket didn't open")), 30_000);
+      ws.addEventListener("error", () => reject(new Error("Uptime Kuma's socket failed")));
+      ws.addEventListener("message", ({ data }) => {
+        // Engine.IO's open and ping, then Socket.IO's events and answers. It
+        // hears nothing before it says there's no user yet.
+        if (data[0] === "0") ws.send("40");
+        else if (data === "2") ws.send("3");
+        else if (data.startsWith('42["setup"')) {
+          clearTimeout(timer);
+          resolve();
+        } else if (data.startsWith("43")) {
+          const [, id, answer] = /^43(\d+)(.*)$/s.exec(data);
+          waiting.get(Number(id))?.(JSON.parse(answer)[0]);
+        }
+      });
+    });
+    await joined;
+    await sleep(1000);
+    return await work(
+      (event, ...args) =>
+        new Promise((resolve, reject) => {
+          const id = last++;
+          const timer = setTimeout(() => reject(new Error(`Uptime Kuma's ${event} didn't answer`)), 30_000);
+          waiting.set(id, (answer) => {
+            clearTimeout(timer);
+            if (answer?.ok) resolve(answer);
+            else reject(new Error(`Uptime Kuma's ${event}: ${answer?.msg}`));
+          });
+          ws.send(`42${id}${JSON.stringify([event, ...args])}`);
+        })
+    );
+  } finally {
+    ws.close();
+  }
+}
+
+// Its first user, a monitor that's up (itself) and one that's down, both on
+// a status page, whose address is what CtrlCenter is given.
+async function kumaSetup(_, url) {
+  await kumaSocket(url, async (call) => {
+    await call("setup", "ctrlcenter", `${PASS}-1A`);
+    await call("login", { username: "ctrlcenter", password: `${PASS}-1A`, token: "" });
+    const monitor = (name, port) =>
+      call("add", {
+        type: "port",
+        name,
+        hostname: "127.0.0.1",
+        port,
+        interval: 20,
+        retryInterval: 20,
+        resendInterval: 0,
+        maxretries: 0,
+        timeout: 5,
+        active: true,
+        notificationIDList: {},
+        accepted_statuscodes: ["200-299"],
+        kafkaProducerBrokers: [],
+        kafkaProducerSaslOptions: { mechanism: "None" },
+        rabbitmqNodes: [],
+        conditions: [],
+      });
+    const up = await monitor("Itself", 3001);
+    const down = await monitor("Nothing there", 9);
+    await call("addStatusPage", "Home", "home");
+    const page = await fetch(`${url}/api/status-page/home`).then((r) => r.json());
+    await call("saveStatusPage", "home", { ...page.config, domainNameList: [] }, "", [{ name: "Lab", monitorList: [{ id: up.monitorID }, { id: down.monitorID }] }]);
+  });
+  // Each monitor's first check, asked after a little late: it keeps an answer
+  // for a minute, an empty one too.
+  await sleep(6000);
+  for (let i = 0; i < 90; i++) {
+    const { heartbeatList = {} } = await fetch(`${url}/api/status-page/heartbeat/home`).then((r) => r.json());
+    const beats = Object.values(heartbeatList);
+    if (beats.length === 2 && beats.every((b) => b.length > 0)) return { url: `${url}/status/home` };
+    await sleep(1000);
+  }
+  throw new Error("Uptime Kuma's monitors were never checked");
+}
+
+// The smallest PNG there is, for a photo.
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+// Its admin, signed up as its first page does, a photo, and a key that may
+// read the statistics and nothing else.
+async function immichSetup(_, url) {
+  const admin = { email: "ctrlcenter@example.com", password: PASS };
+  await post(`${url}/api/auth/admin-sign-up`, { ...admin, name: "CtrlCenter" });
+  const { accessToken } = await post(`${url}/api/auth/login`, admin);
+  const bearer = { Authorization: `Bearer ${accessToken}` };
+  const photo = new FormData();
+  const at = "2026-12-25T08:00:00.000Z";
+  for (const [k, v] of Object.entries({ deviceAssetId: "ctrlcenter-1", deviceId: "ctrlcenter", fileCreatedAt: at, fileModifiedAt: at })) photo.set(k, v);
+  photo.set("assetData", new Blob([PIXEL], { type: "image/png" }), "pixel.png");
+  const sent = await fetch(`${url}/api/assets`, { method: "POST", headers: bearer, body: photo });
+  if (!sent.ok) throw new Error(`Immich's /api/assets: HTTP ${sent.status} ${(await sent.text()).slice(0, 200)}`);
+  const { major, minor, patch } = await fetch(`${url}/api/server/version`).then((r) => r.json());
+  const { secret } = await post(`${url}/api/api-keys`, { name: "CtrlCenter", permissions: ["server.statistics"] }, bearer);
+  // What it takes up is worked out after the photo is in.
+  for (let i = 0; i < 60; i++) {
+    const stats = await fetch(`${url}/api/server/statistics`, { headers: { "x-api-key": secret } }).then((r) => r.json());
+    if (stats.photos > 0 && stats.usage > 0) break;
+    await sleep(1000);
+  }
+  return { key: secret, version: `${major}.${minor}.${patch}` };
+}
+
+// A few lines of PHP inside Speedtest Tracker, with its own models: its image
+// leaves out Laravel's `tinker`, which is for that.
+const LARAVEL = 'require "vendor/autoload.php"; (require "bootstrap/app.php")->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); ';
+const speedtestDo = (name, php) => sh("docker", ["exec", "-w", "/app/www", name, "s6-setuidgid", "abc", "php", "-r", LARAVEL + php]);
+
+// A finished test, as its own sample data has it (running one needs a server
+// out on the internet), and a token its API tokens page would make: one that
+// may read results.
+async function speedtestSetup(name) {
+  speedtestDo(
+    name,
+    "\\App\\Models\\Result::create(['service' => 'ookla', 'ping' => 19.133, 'download' => 115625000, 'upload' => 113750000, 'download_bytes' => 230789788, 'upload_bytes' => 124297377, 'data' => ['type' => 'result'], 'status' => 'completed', 'scheduled' => false]);"
+  );
+  const key = speedtestDo(name, "echo \\App\\Models\\User::first()->createToken('CtrlCenter', ['results:read'])->plainTextToken;").split("\n").at(-1).trim();
+  return { key };
+}
+
+Object.assign(RECIPES, {
+  uptimekuma: {
+    image: "ghcr.io/louislam/uptime-kuma:2",
+    port: 3001,
+    ready: "/api/entry-page",
+    // Its database chosen, which its first page asks for otherwise.
+    env: { UPTIME_KUMA_DB_TYPE: "sqlite" },
+    setup: async (name, url) => ({ ...(await kumaSetup(name, url)), version: sh("docker", ["exec", name, "node", "-p", "require('/app/package.json').version"]) }),
+  },
+  immich: {
+    image: "ghcr.io/immich-app/immich-server:release",
+    port: 2283,
+    ready: "/api/server/ping",
+    env: { DB_HOSTNAME: "database", DB_USERNAME: "postgres", DB_PASSWORD: PASS, DB_DATABASE_NAME: "immich", REDIS_HOSTNAME: "redis" },
+    // The two its own compose file puts beside it, by the names it gives
+    // them. Its machine learning isn't needed for what's read.
+    beside: {
+      database: {
+        image: "ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0",
+        env: { POSTGRES_USER: "postgres", POSTGRES_PASSWORD: PASS, POSTGRES_DB: "immich", POSTGRES_INITDB_ARGS: "--data-checksums" },
+      },
+      redis: { image: "docker.io/valkey/valkey:8" },
+    },
+    setup: immichSetup,
+  },
+  speedtest: {
+    image: "ghcr.io/linuxserver/speedtest-tracker:latest",
+    port: 80,
+    ready: "/api/healthcheck",
+    env: { APP_KEY: `base64:${Buffer.alloc(32, "c").toString("base64")}`, APP_URL: "http://127.0.0.1", DB_CONNECTION: "sqlite" },
+    // Its web server doesn't start on a machine with no IPv6, as a cloud
+    // session is, for the address it also listens on.
+    started: (name) => fromFile(name, "f=/config/nginx/site-confs/default.conf; test -s $f && sed -i '/listen \\[::\\]/d' $f && echo done"),
+    setup: speedtestSetup,
+  },
+});
+
 // The catalogue's services with no recipe, and why: their pages say they
 // haven't been checked against a running one. Each wants a way in.
-export const UNCHECKED = {
-  uptimekuma: "its status page has to be made in its own UI (a socket.io session) first",
-  immich: "it needs its database and cache containers, and an admin signed up first",
-  speedtest: "its API token is made in its own UI",
-};
+export const UNCHECKED = {};
 
 async function waitFor(url, seconds = 180) {
   const until = Date.now() + seconds * 1000;
@@ -975,19 +1190,32 @@ async function main(args) {
   const name = `ctrlcenter-real-${id}`;
   const url = `http://127.0.0.1:${recipe.port}`;
 
-  spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+  // What it needs running beside it (Immich's database), each reached by its
+  // name on a network of their own.
+  const beside = Object.entries(recipe.beside ?? {}).map(([alias, r]) => ({ ...r, alias, name: `${name}-${alias}` }));
+  const clear = () => {
+    spawnSync("docker", ["rm", "-f", "-v", name, ...beside.map((b) => b.name)], { stdio: "ignore" });
+    if (beside.length) spawnSync("docker", ["network", "rm", name], { stdio: "ignore" });
+  };
+  clear();
   console.log(`Starting ${recipe.image}…`);
-  const env = Object.entries(recipe.env ?? {}).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
+  const envOf = (r) => Object.entries(r.env ?? {}).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
+  const env = [...envOf(recipe), ...(beside.length ? ["--network", name] : [])];
   try {
     const platform = `linux/${process.arch === "arm64" ? "arm64" : "amd64"}`;
     // Registries limit pulls, and GitHub's runners share their addresses:
     // a refused pull is tried again, a little later each time.
-    for (let attempt = 1; ; attempt++) {
-      const pulled = spawnSync("docker", ["pull", "-q", "--platform", platform, recipe.image], { encoding: "utf8" });
-      if (pulled.status === 0) break;
-      if (attempt === 4) throw new Error(`its image couldn't be pulled: ${pulled.stderr.trim().split("\n").at(-1)}`);
-      await sleep(attempt * 15_000);
-    }
+    const pull = async (image) => {
+      for (let attempt = 1; ; attempt++) {
+        const pulled = spawnSync("docker", ["pull", "-q", "--platform", platform, image], { encoding: "utf8" });
+        if (pulled.status === 0) return;
+        if (attempt === 4) throw new Error(`its image couldn't be pulled: ${pulled.stderr.trim().split("\n").at(-1)}`);
+        await sleep(attempt * 15_000);
+      }
+    };
+    for (const { image } of [recipe, ...beside]) await pull(image);
+    if (beside.length) sh("docker", ["network", "create", name]);
+    for (const b of beside) sh("docker", ["run", "-d", "--platform", platform, "--name", b.name, "--network", name, "--network-alias", b.alias, ...envOf(b), b.image]);
     const port = `127.0.0.1:${recipe.port}:${recipe.port}`;
     // A service whose files go in before it first starts is made, given
     // them, then started.
@@ -1007,6 +1235,7 @@ async function main(args) {
       const lines = started.stderr.trim().split("\n");
       throw new Error(`its image didn't start: ${lines.find((l) => /error/i.test(l)) ?? lines.at(-1)}`);
     }
+    await recipe.started?.(name);
     await waitFor(`${url}${recipe.ready}`);
     const login = await recipe.setup(name, url);
     const recording = path.join(recipe.full ? FULL_CHECKED : CHECKED, `${id}.json`);
@@ -1016,7 +1245,7 @@ async function main(args) {
       env: {
         ...process.env,
         REAL_SERVICE: id,
-        REAL_URL: url,
+        REAL_URL: login.url ?? url,
         REAL_KEY: login.key ?? "",
         REAL_USER: login.user ?? "",
         REAL_PASS: login.pass ?? "",
@@ -1046,14 +1275,14 @@ async function main(args) {
       return 1;
     }
     console.log(`ok    ${id} answers its ${recipe.full ? "client" : "definition"}${record ? `; recorded in ${path.relative(ROOT, recording)}` : ""}.`);
-    if (keep) console.log(`It's running at ${url}${login.key ? `, key ${login.key}` : ""}${login.user ? `, sign in as ${login.user} / ${login.pass}` : ""}. Stop it with: docker rm -f ${name}`);
+    if (keep) console.log(`It's running at ${login.url ?? url}${login.key ? `, key ${login.key}` : ""}${login.user ? `, sign in as ${login.user} / ${login.pass}` : ""}. Stop it with: docker rm -f ${[name, ...beside.map((b) => b.name)].join(" ")}`);
     return 0;
   } catch (e) {
     console.log(`FAIL  ${id}: ${e.message}`);
     console.log(spawnSync("docker", ["logs", "--tail", "30", name], { encoding: "utf8" }).stdout);
     return 1;
   } finally {
-    if (!keep) spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+    if (!keep) clear();
   }
 }
 

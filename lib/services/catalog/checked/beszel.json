@@ -3,19 +3,43 @@
   "version": "0.21.2",
   "image": "ghcr.io/henrygd/beszel/beszel:latest",
   "on": "container",
-  "date": "2026-12-16",
-  "untried": [
-    "Up",
-    "Down",
-    "Busiest CPU"
-  ],
+  "date": "2026-12-25",
+  "untried": [],
   "replies": {
     "systems": {
-      "items": [],
+      "items": [
+        {
+          "collectionId": "2hz5ncl8tizk5nx",
+          "collectionName": "systems",
+          "created": "2026-12-25 07:01:48.283Z",
+          "host": "127.0.0.1",
+          "id": "ppz61zjw8hzkbbq",
+          "info": {
+            "u": 0,
+            "cpu": 0,
+            "mp": 0,
+            "dp": 0,
+            "v": "",
+            "bb": 0,
+            "la": [
+              0,
+              0,
+              0
+            ]
+          },
+          "name": "nas",
+          "port": "9",
+          "status": "down",
+          "updated": "2026-12-25 07:01:59.289Z",
+          "users": [
+            "ctxwr9mpseyc4hb"
+          ]
+        }
+      ],
       "page": 1,
       "perPage": 200,
-      "totalItems": 0,
-      "totalPages": 0
+      "totalItems": 1,
+      "totalPages": 1
     }
   }
 }
