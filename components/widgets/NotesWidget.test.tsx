@@ -17,3 +17,10 @@ describe("NotesWidget headings", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Detail" })).toBeTruthy();
   });
 });
+
+// #1381's try-out: a long address or word went on past the card, and the page
+// with it.
+it("breaks a word that's wider than the card", () => {
+  const { container } = render(<NotesWidget title="Notes" content={"x".repeat(200)} />);
+  expect(container.querySelector(".glass-card")!.className).toContain("[overflow-wrap:anywhere]");
+});
