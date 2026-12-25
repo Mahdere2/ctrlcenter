@@ -14,6 +14,7 @@ import { ToastProvider } from "./Toast";
 import { ConfirmProvider } from "./Confirm";
 import ReauthDialog from "./ReauthDialog";
 import { useFocusTrap } from "./useFocusTrap";
+import { showIn, useScrollFade } from "./useScrollFade";
 import UpgradeBanner from "./UpgradeBanner";
 import { AdminProvider, useAdmin, type AdminInitial } from "./AdminContext";
 import { NO_ZONES, getBrowserZones, subscribeZonesNever } from "./settings/zones";
@@ -198,6 +199,15 @@ function NavList({
   const searching = query.trim() !== "";
   const badges = overview?.badges ?? {};
 
+  // The sidebar's scrolls when it's taller than the window: it fades where it
+  // goes on, and the page you're on is in sight. A phone's menu scrolls whole.
+  const list = useRef<HTMLDivElement>(null);
+  useScrollFade(list, !roomy);
+  useEffect(() => {
+    const here = list.current?.querySelector('[aria-current="page"]');
+    if (list.current && here) showIn(list.current, here);
+  }, [current]);
+
   const go = (target: JumpTarget) => {
     setQuery("");
     setPicked(0);
@@ -264,7 +274,7 @@ function NavList({
 
       {/* The pages scroll between the field and the links under them, which
           stay put however short the window is. */}
-      <div className={`flex flex-col gap-1 ${roomy ? "" : "-mx-1 min-h-0 flex-1 overflow-y-auto px-1"}`}>
+      <div ref={list} className={`flex flex-col gap-1 ${roomy ? "" : "-mx-1 min-h-0 flex-1 scroll-py-10 overflow-y-auto px-1"}`}>
         {searching ? (
           <>
             <div id={listId} role="listbox" aria-label="Pages and settings" className="flex flex-col gap-px pt-1">

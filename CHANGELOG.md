@@ -125,6 +125,7 @@ here.
 - **The default theme shows its name in Admin, Themes on a phone**: its "Site default" tag stood where the name should (#1268).
 - **A change Admin couldn't save says so in sight** (#1347), at the foot of the screen, not only at the end of a long form.
 - **Admin's editors work better on a phone** (#1268, #1347): a theme's preview stays in sight as you scroll, tabs and colors are easier to tap, and opening one to look at it no longer brings the keyboard up.
+- **Admin's menu fades where it goes on** (#1268): on a short screen its last pages were out of sight, with nothing to say so.
 - **The header card's clock stays inside it in a monospaced font**: on a phone about 402 to 416px wide it ran past the card's edge.
 - **The header card shows its whole focus ring** when you reach its weather or its status line with the keyboard: the card's edge cut it off.
 - **Editing the default theme's light look leaves light mode alone when that's another theme's**: its status colors, wallpaper and fonts could be written over.
