@@ -166,6 +166,9 @@
   --surface-bg-size: auto;
   --surface-bg-position: 0 0;
   --surface-bg-repeat: repeat;
+  /* The size of a design's printed dots (Poster). A theme's tile, a card in
+     miniature, has them smaller (ThemeTile). */
+  --ink-dot: calc(var(--spacing) * 0.75);
   /* The four marks Corners draws and no other design does (see its
      .glass-card rule). */
   --surface-mark: transparent;
@@ -176,6 +179,10 @@
   --sheet-line: -1px;
   --dot-down: 0px;
   --dot-in: 0px;
+  /* And how much further in on a phone, where it sits right in the corner. */
+  --dot-clear: 0px;
+  /* How round the tile behind an app's icon is, of its own corners. */
+  --tile-round: 1;
   /* A picture's corners inside a card, less round than the card's: a round
      button's would crop a view to a circle. A design whose corners aren't all
      alike gives its own: a list of them can't be multiplied. */
@@ -1007,16 +1014,17 @@
      does, to stay clear of the words. */
   --surface-radius: calc(0.125rem * var(--tune-radius));
   --control-radius: calc(0.125rem * var(--tune-radius));
+  --tile-round: 0.25;
   --surface-border-width: 0px;
   --surface-border: transparent;
   --surface-border-hover: transparent;
   --surface-bg: color-mix(in srgb, var(--accent-from) 6.5%, var(--background));
   --surface-bg-hover: color-mix(in srgb, var(--accent-from) 9.5%, var(--background));
-  --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(75% * var(--fill-share)), transparent) calc(var(--spacing) * 0.425), transparent calc(var(--spacing) * 0.525)),
-    radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(65% * var(--fill-share)), transparent) calc(var(--spacing) * 0.275), transparent calc(var(--spacing) * 0.375)),
-    radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(55% * var(--fill-share)), transparent) calc(var(--spacing) * 0.15), transparent calc(var(--spacing) * 0.25));
-  --surface-bg-size: calc(var(--spacing) * 1.25) var(--spacing), calc(var(--spacing) * 1.25) var(--spacing), calc(var(--spacing) * 1.25) var(--spacing);
-  --surface-bg-position: 0 100%, calc(var(--spacing) * 0.625) calc(100% - var(--spacing) * 0.75), 0 calc(100% - var(--spacing) * 1.5);
+  --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(75% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.425), transparent calc(var(--ink-dot) * 0.525)),
+    radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(65% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.275), transparent calc(var(--ink-dot) * 0.375)),
+    radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(55% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.15), transparent calc(var(--ink-dot) * 0.25));
+  --surface-bg-size: calc(var(--ink-dot) * 1.25) var(--ink-dot), calc(var(--ink-dot) * 1.25) var(--ink-dot), calc(var(--ink-dot) * 1.25) var(--ink-dot);
+  --surface-bg-position: 0 100%, calc(var(--ink-dot) * 0.625) calc(100% - var(--ink-dot) * 0.75), 0 calc(100% - var(--ink-dot) * 1.5);
   --surface-bg-repeat: repeat-x, repeat-x, repeat-x;
   --surface-blur: 0px;
   --wall-sharp: 1;
@@ -1088,6 +1096,7 @@
      below draws them), in the accent. */
   --dot-down: calc(2px * max(0, var(--tune-border) - 1));
   --dot-in: var(--dot-down);
+  --dot-clear: 3px;
   --surface-radius: calc(0px * var(--tune-radius));
   --control-radius: calc(0px * var(--tune-radius));
   --surface-border-width: 0px;
@@ -1698,7 +1707,7 @@
   z-index: -1;
 }
 .icon-tile::before {
-  border-radius: var(--tile-radius, 0.5rem);
+  border-radius: calc(var(--tile-radius, 0.5rem) * var(--tile-round));
   background: color-mix(in srgb, var(--fg) var(--tile-fill, 5%), transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) var(--tile-line, 10%), transparent);
   opacity: calc(1 - var(--icon-shaped, 0) - var(--icon-bare, 0));
@@ -1815,6 +1824,9 @@
    came up against it (#1335). */
 .app-dot {
   margin: var(--dot-down) var(--dot-in) 0 0;
+  @variant on-phone {
+    margin: calc(var(--dot-down) + var(--dot-clear)) calc(var(--dot-in) + var(--dot-clear)) 0 0;
+  }
 }
 /* How an app's status shows (#833, lib/status-style.ts): the state's color, and
    what each style draws with it. --state-weight is how heavy its line is: down
@@ -2791,6 +2803,8 @@ h3,
      with no border has none. */
   .design-corners .glass-card:not(:where(.design-preview:not(.design-corners) *)),
   .design-corners .glass-card-solid::after {
+    /* In the corners of an announcement too, whose stripe is a border. */
+    background-origin: border-box;
     --mark: var(--surface-mark);
     --mark-weight: calc(2px * var(--tune-border));
     background-image:

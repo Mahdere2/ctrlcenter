@@ -805,6 +805,39 @@ export function packKey(pack: ThemePack): string {
   return pack.key ?? pack.name;
 }
 
+// The built-in themes an update gave another card and icons, and the card
+// they had before (#1381). A site that has one as its default, and someone
+// who had put one on, keep the look they had, which is still known as that
+// theme's by this.
+const CARD_BEFORE: Readonly<Record<string, DesignId>> = { Observatory: "minimal", Bloom: "aero", Halftone: "paper" };
+
+export type EarlierPack = ThemePack & { earlier: true };
+export function packBefore(pack: ThemePack): EarlierPack | undefined {
+  const design = CARD_BEFORE[pack.builtin ?? pack.name];
+  return design && design !== pack.design ? { ...pack, design, icons: undefined, earlier: true } : undefined;
+}
+
+// Whether a look that doesn't say which theme it was put on from (3.8 kept no
+// such record) had this one as it was then: always, short of its new card.
+export const hadBefore = (pack: ThemePack, design: DesignId | null, dark: boolean) => packBefore(pack) !== undefined && design !== packDesign(pack, dark);
+
+// What the update gave it, in words.
+export const newParts = (pack: ThemePack) => (pack.icons ? "new cards and icons" : "new cards");
+
+// That look by name, for a site or someone still wearing it, where it's
+// neither the theme as it is nor changed by anyone.
+export const asBefore = (name: string) => `${name} as it was before 3.9`;
+export const AS_BEFORE = "As it was before 3.9";
+
+// The one theme whose colors a mode has, where they aren't a palette's, which
+// goes on any theme. It's all that tells which theme a look was put on from
+// before that was kept with it (3.8).
+export function packByColors(packs: readonly ThemePack[], colors: ColorSet, mode: "dark" | "light"): ThemePack | undefined {
+  if (BASE_THEMES.some((p) => colorSetsEqual(colors, p[mode]))) return undefined;
+  const by = packs.filter((p) => colorSetsEqual(colors, p[mode]));
+  return by.length === 1 ? by[0] : undefined;
+}
+
 // The pack a stored reference names (#395): by key first, so a renamed pack
 // is still found; then by name, for a config or a browser choice from
 // before keys were stored (3.0.x referenced packs by name).
@@ -896,10 +929,13 @@ export const THEME_PACKS: ThemePack[] = [
     light: { background: "#f4eefb", foreground: "#241430", accentFrom: "#d6219a", accentTo: "#0ea5c4" },
   },
   {
-    // Deep indigo night sky on the Starfield scene with a minimal surface.
+    // Deep indigo night sky on the Starfield scene, each card between the
+    // corner marks of an eyepiece (Corners, #1381), its icons in the accent
+    // with nothing behind them.
     name: "Observatory",
-    design: "minimal",
+    design: "corners",
     scene: "starfield",
+    icons: { color: "accent", shape: "none" },
     dark: { background: "#05070f", foreground: "#dfe4f2", accentFrom: "#7aa2ff", accentTo: "#a78bfa" },
     light: { background: "#eef1f8", foreground: "#161a2b", accentFrom: "#4f6bd6", accentTo: "#7c5cf0" },
   },
@@ -912,12 +948,14 @@ export const THEME_PACKS: ThemePack[] = [
     light: { background: "#e8f5f1", foreground: "#0d2a26", accentFrom: "#0d9488", accentTo: "#0284c7" },
   },
   {
-    // Soft rose→violet bloom under drifting cherry-blossom Petals with a glossy
-    // Aero surface. Designed light-first: a warm pale-pink wash that reads as a
-    // bright, airy theme, with a complementary plum dark.
+    // Soft rose→violet bloom under drifting cherry-blossom Petals, on cards cut
+    // as petals are (Leaf, #1381), each icon on a round of the accent. Designed
+    // light-first: a warm pale-pink wash that reads as a bright, airy theme,
+    // with a complementary plum dark.
     name: "Bloom",
-    design: "aero",
+    design: "leaf",
     scene: "petals",
+    icons: { shape: "circle" },
     light: { background: "#faedf4", foreground: "#3a172e", accentFrom: "#db2777", accentTo: "#7c3aed" },
     dark: { background: "#170e1b", foreground: "#f4e9f2", accentFrom: "#f472b6", accentTo: "#a78bfa" },
   },
@@ -946,10 +984,12 @@ export const THEME_PACKS: ThemePack[] = [
     light: { background: "#eef5fb", foreground: "#0f2230", accentFrom: "#0284c7", accentTo: "#0369a1" },
   },
   {
-    // Printed-ink monochrome: the Paper surface over a drifting Dots halftone.
+    // Printed-ink monochrome: a screen-printed Poster card (#1381) over a
+    // drifting Dots halftone, its icons in the one ink too.
     name: "Halftone",
-    design: "paper",
+    design: "poster",
     scene: "dots",
+    icons: { color: "mono" },
     dark: { background: "#111113", foreground: "#ececec", accentFrom: "#d6d3d1", accentTo: "#a8a29e" },
     light: { background: "#f4f4f2", foreground: "#1c1c1a", accentFrom: "#57534e", accentTo: "#292524" },
   },

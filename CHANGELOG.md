@@ -53,6 +53,7 @@ here.
 - **A board with nothing on it yet is only the admins' to see** (#1193): it joins everyone else's menu, and opens for them, once it has a card on show.
 - **A theme's tile has a few letters in its fonts** (#1268), at its own text size, in Admin → Themes, the theme builder and the welcome. Themes that differed only by a font looked the same.
 - **Admin → Themes says which themes are worn by day and by night** (#1347), and which is on now. *Duplicate* in a theme's editor opens the copy (#1268), where it stayed on the original.
+- **Three themes wear the new card designs and icons** (#1381): Halftone's cards are printed posters, Bloom's are cut like petals, Observatory's have an eyepiece's marks. A site's default, and a look you put on yourself, stay until you ask for the new one. Boards and schedules set to one change.
 - **A theme's scene in Admin → Themes is picked from pictures** (#1287), by kind, each saying what it is and whether it stays still, as in the theme builder. It was a list of names.
 - **Your themes keep their whole names** (#1094), up to 120 characters where it was 40, and show them in full, so two that begin alike can be told apart. *Add to site themes* says what the site's copy will be called before it's added.
 - **A tablet held upright shows a board in two columns** (#1173), where every card was as wide as the screen and much of it empty. Cards wider than half the board still have the whole row, as does one on its own between them.

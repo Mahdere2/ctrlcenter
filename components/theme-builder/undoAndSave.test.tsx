@@ -40,7 +40,7 @@ const siteWearing = (name: string): DefaultTheme => {
 type User = ReturnType<typeof userEvent.setup>;
 const mount = (defaultTheme = DEFAULT_THEME, account?: { id: string; name: string }) =>
   render(
-    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={defaultTheme} account={account}>
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={defaultTheme} packs={THEME_PACKS} account={account}>
       <ConfirmProvider>
         <ThemeBuilder packs={THEME_PACKS} />
       </ConfirmProvider>
@@ -766,5 +766,193 @@ describe("what the builder says", () => {
     expect(screen.getByText(/^That isn't a theme code\./).className).toContain("text-status-down");
     await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
     expect(screen.queryByText(/^That isn't a theme code\./)).toBeNull();
+  });
+});
+
+// #1381: put on in 3.8, which didn't keep whose look it was, Bloom has the card
+// it had then. It's told by its colors, so it was "your own look" as soon as
+// those were changed, with no way back.
+describe("a theme put on before an update gave it another card", () => {
+  const both = (v: unknown) => ({ dark: v, light: v });
+  const wear = (more: Record<string, unknown> = {}) => {
+    const { dark, light, scene } = pack("Bloom");
+    const parts = { activeTheme: { dark, light }, design: both("aero"), scene: both(scene), tune: both("none"), status: both("none"), wallpaper: both({ src: "" }), ...more };
+    for (const [k, v] of Object.entries(parts)) localStorage.setItem(`ctrlcenter:${k}`, JSON.stringify(v));
+  };
+  const editing = async (user: User) => {
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Edit Bloom" }));
+  };
+  const html = document.documentElement.classList;
+  const tile = () => site().getByRole("button", { name: /^Bloom/ });
+
+  // #1381's try-out: it went by "Bloom with changes", and Bloom's own tile
+  // warned of losing them.
+  it("goes by that theme as it was, and one press has the new one in both looks", async () => {
+    const user = userEvent.setup();
+    wear();
+    mount();
+    await screen.findByText(/^Dark and light: Bloom as it was before 3\.9\. Press Bloom again for its new cards and icons, in dark and light\. /);
+    expect(tile().getAttribute("aria-pressed")).toBe("true");
+    within(tile()).getByText("As it was before 3.9");
+    await user.click(button("Edit Bloom"));
+    screen.getByText("As it was before 3.9. Press its tile for its new cards and icons.");
+    expect(screen.queryByRole("button", { name: "Undo the changes" })).toBeNull();
+    await user.click(tile());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(html).toContain("design-leaf");
+    screen.getByText(/^Dark and light: Bloom\. Press a theme/);
+    expect(within(tile()).queryByText("As it was before 3.9")).toBeNull();
+  });
+
+  it("goes for another theme without a word, as it's nobody's changes", async () => {
+    const user = userEvent.setup();
+    wear();
+    mount();
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    // Light still has it, and its own press brings that alone.
+    screen.getByText(/^Dark: Mariana · Light: Bloom as it was before 3\.9\. Press a theme/);
+  });
+
+  it("is still that theme's under a palette, which comes off it alone", async () => {
+    const user = userEvent.setup();
+    wear();
+    await editing(user);
+    await palette(user, "Fjord");
+    within(tile()).getByText("In Fjord colors");
+    await user.click(button("Undo the changes"));
+    expect(html).toContain("design-aero");
+    screen.getByText(/^Dark and light: Bloom as it was before 3\.9\./);
+  });
+
+  it("goes back to how it was, not on to the new cards, when a change is undone", async () => {
+    const user = userEvent.setup();
+    wear();
+    await editing(user);
+    fireEvent.change(screen.getByLabelText("Background"), { target: { value: "#101820" } });
+    screen.getByText(/^Dark: Bloom with changes · Light: Bloom as it was before 3\.9\./);
+    await user.click(button("Undo the changes"));
+    expect(html).toContain("design-aero");
+    // Another card, too, which was all there was to tell it by.
+    await user.click(screen.getByRole("tab", { name: "Design" }));
+    await user.click(screen.getByRole("button", { name: /^Clay/ }));
+    expect(html).toContain("design-clay");
+    await user.click(button("Undo the changes"));
+    expect(html).toContain("design-aero");
+    // After the new one's been put on, that's what Undo goes back to.
+    await user.click(tile());
+    await user.click(screen.getByRole("button", { name: /^Clay/ }));
+    await user.click(button("Undo the changes"));
+    expect(html).toContain("design-leaf");
+  });
+
+  it("asks first where the change was there already, and says what it goes back to", async () => {
+    const user = userEvent.setup();
+    wear();
+    await editing(user);
+    fireEvent.change(screen.getByLabelText("Background"), { target: { value: "#101820" } });
+    cleanup();
+    await editing(user);
+    await user.click(button("Undo the changes"));
+    ask().getByText("Go back to Bloom as it was before 3.9?");
+    ask().getByText("Your dark look has changes that aren't saved as a theme, so they can't be recovered. Undo makes it Bloom as it was before 3.9 again.");
+  });
+
+  // The review of #1381: a new accent alone left "your own look", with
+  // nothing to go back to.
+  it("goes back there from a new accent too, alone or Solid", async () => {
+    const user = userEvent.setup();
+    wear();
+    await editing(user);
+    const changed = /^Dark: Bloom with changes · Light: Bloom as it was before 3\.9\./;
+    fireEvent.change(screen.getByLabelText("Accent end color"), { target: { value: "#00ff00" } });
+    screen.getByText(changed);
+    expect(stored("activeTheme").from.dark).toBe("before:Bloom");
+    await user.click(undo()!);
+    screen.getByText(/^Dark and light: Bloom as it was before 3\.9\./);
+    // Under a palette it's that theme's, and comes back from under it.
+    await user.click(button(/^solid/i));
+    screen.getByText(changed);
+    await palette(user, "Fjord");
+    screen.getByText(/^Dark and light: Bloom in Fjord colors\./);
+    await user.click(undo()!);
+    screen.getByText(changed);
+    expect(html).toContain("design-aero");
+  });
+
+  // Told by its cards and icons, it was the new one's once either had changed
+  // and the page was loaded again: dark went on to the new cards, light didn't.
+  it.each([
+    ["icons", "Icons", /^Large/],
+    ["card", "Design", /^Clay/],
+  ])("goes back there after a reload, whichever part was changed: %s", async (_, tab, choice) => {
+    const user = userEvent.setup();
+    wear();
+    await editing(user);
+    await user.click(screen.getByRole("tab", { name: tab }));
+    await user.click(screen.getAllByRole("button", { name: choice })[0]);
+    screen.getByText(/Bloom with changes/);
+    cleanup();
+    await editing(user);
+    await user.click(undo()!);
+    ask().getByText("Go back to Bloom as it was before 3.9?");
+    await user.click(ask().getByRole("button", { name: /^(Undo|Go back)/ }));
+    screen.getByText(/^Dark and light: Bloom as it was before 3\.9\./);
+    expect(html).toContain("design-aero");
+    expect(stored("icons")?.dark ?? null).toBeNull();
+  });
+
+  // Made to look like it from the new one, it's someone's own work.
+  it("isn't lost without a word where someone made it from the new one", async () => {
+    const user = userEvent.setup();
+    wear();
+    await editing(user);
+    await user.click(tile());
+    await user.click(screen.getByRole("tab", { name: "Design" }));
+    await user.click(screen.getAllByRole("button", { name: /^Aero/ })[0]);
+    await user.click(screen.getByRole("tab", { name: "Icons" }));
+    await user.click(group("Shape behind icons").getByRole("button", { name: "Standard" }));
+    // Drawn as the earlier one now, and named so, but changed all the same.
+    within(tile()).getByText("As it was before 3.9");
+    expect(undo()).not.toBeNull();
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+    ask().getByText(/Bloom with changes that aren't saved as a theme/);
+    await user.click(ask().getByRole("button", { name: "Cancel" }));
+    await user.click(undo()!);
+    expect(html).toContain("design-leaf");
+  });
+
+  it("isn't a theme of your own that's come to look like it", async () => {
+    const user = userEvent.setup();
+    const { dark, light, scene } = pack("Bloom");
+    keep({ id: "rb", name: "Rainy", design: "aero", designLight: "aero", scene: "rain", sceneLight: scene, font: "jakarta", fontLight: "jakarta", dark, light });
+    mount();
+    await user.click(await screen.findByRole("button", { name: /^Edit/ }));
+    await user.click(yours().getByRole("button", { name: /^Rainy/ }));
+    await user.click(screen.getByRole("tab", { name: "Scene" }));
+    await user.click(screen.getByRole("button", { name: /^Petals/ }));
+    screen.getByText(/^Dark: Rainy with changes · Light: Rainy\./);
+    expect(within(tile()).queryByText("As it was before 3.9")).toBeNull();
+  });
+
+  // Both were chosen, and light stopped following the site, with nothing said.
+  it("is one look's at a time where the other follows the site", async () => {
+    const user = userEvent.setup();
+    mount({ ...siteWearing("Bloom"), design: "aero", icons: undefined });
+    await screen.findByText(/^Dark and light: Bloom as it was before 3\.9\. Press Bloom again for its new cards and icons\. /);
+    await user.click(tile());
+    screen.getByText(/^Dark: Bloom · Light: Bloom as it was before 3\.9\./);
+    expect(stored("design").light).toBeNull();
+  });
+
+  it("isn't, where a theme of your own has the same colors", async () => {
+    const { dark, light } = pack("Bloom");
+    keep({ ...LAGOON, dark, light });
+    wear();
+    await editing(userEvent.setup());
+    fireEvent.change(screen.getByLabelText("Background"), { target: { value: "#101820" } });
+    screen.getByText(/has your own look on/);
+    expect(stored("activeTheme").from).toBeUndefined();
   });
 });

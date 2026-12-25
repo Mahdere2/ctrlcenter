@@ -43,6 +43,17 @@ describe("catalog sizes", () => {
     expect(THEME_PACKS[0].name).toBe("Default");
   });
 
+  // #1381: 3.9's new designs and icon styles could only be found in the
+  // theme builder's tabs.
+  it("has themes that wear the newer designs and draw icons their own way", () => {
+    const worn = Object.fromEntries(THEME_PACKS.filter((p) => p.icons).map((p) => [p.name, [p.design, p.icons]]));
+    expect(worn).toEqual({
+      Observatory: ["corners", { color: "accent", shape: "none" }],
+      Bloom: ["leaf", { shape: "circle" }],
+      Halftone: ["poster", { color: "mono" }],
+    });
+  });
+
   it("no pack references a retired scene id", () => {
     const ids = SCENES.map((s) => s.id) as string[];
     for (const p of THEME_PACKS) expect(ids).toContain(p.scene);

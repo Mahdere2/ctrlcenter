@@ -1147,6 +1147,20 @@ export function Themes() {
           bundled patterns ship with the app, so they are not listed there.
         </P>
         <P>
+          For what a theme can do with its cards and icons, look at{" "}
+          <em>Halftone</em> (printed posters, icons in two tones of gray),{" "}
+          <em>Bloom</em> (cards cut like petals, a round behind each icon)
+          and <em>Observatory</em> (marks at each card&apos;s corners, icons
+          in the accent). An update can give a built-in theme another look, as
+          it did these three in 3.9. A site that has one as its default or
+          its light mode look keeps it as it was: Site look says so under
+          that theme, with a button for the new look, which leaves the rest
+          of what you set there, icons of the site&apos;s own too. Someone who had put one on keeps it too,
+          until they press it again under Look. A board or a schedule set to it
+          changes with the update, as does the look of visitors who can
+          choose a theme and nothing more.
+        </P>
+        <P>
           Three of the built-in themes are made for an office, and are
           plainer than the rest: <em>Ledger</em> is squared paper in gray
           and teal, <em>Letterhead</em> navy with serif headings,

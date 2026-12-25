@@ -244,6 +244,8 @@ type Defaults = {
   units: Units;
 };
 
+const NO_PACKS: ThemePack[] = [];
+
 export function PrefsProvider({
   defaults,
   weatherEnabled,
@@ -251,7 +253,7 @@ export function PrefsProvider({
   defaultTheme: servedTheme,
   initialBoardTheme = null,
   visitorTheming = "all",
-  packs: servedPacks = [],
+  packs: servedPacks = NO_PACKS,
   schedule: servedSchedule = null,
   account = null,
   first = null,

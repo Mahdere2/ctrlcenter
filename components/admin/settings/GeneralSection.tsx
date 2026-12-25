@@ -2,16 +2,18 @@
 
 import { useConfirm } from "../Confirm";
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import { useId, type CSSProperties } from "react";
 import type { ThemePack } from "@/lib/theme";
 import { TIME_FORMATS, TIME_FORMAT_NAMES, type TimeFormat } from "@/lib/datetime";
 import { clockLabel } from "@/lib/quiet-hours";
 import type { Units } from "@/lib/weather";
-import { DEFAULT_DENSITY, DENSITIES, VISITOR_THEMING, packByRef, packKey, type Density } from "@/lib/theme";
+import { DEFAULT_DENSITY, DENSITIES, VISITOR_THEMING, newParts, packByRef, packKey, type Density } from "@/lib/theme";
 import { siteOwnType } from "@/lib/theme-schedule";
-import { isShippedLook, siteThemeKey } from "@/lib/site-theme";
+import { isShippedLook, siteBefore, siteThemeKey } from "@/lib/site-theme";
 import { Card, ControlRow, SelectField, TextField, controlClasses, fieldLabelClasses } from "../ui";
 import { ChipGroup } from "@/components/ChipGroup";
+import { focusWhereLost } from "@/components/focusWhereLost";
+import { buttonClasses } from "@/lib/buttons";
 import IconField from "../IconField";
 import { FontField } from "../FontField";
 import { HEADING_FACE, displayFontVar, fontVar } from "@/lib/fonts";
@@ -94,6 +96,7 @@ export default function GeneralSection({
     updateTheme,
     applyDefaultTheme,
     applyLightDefault,
+    applyLookNow,
   } = d;
   const confirm = useConfirm();
   // A look the admin made, which names no theme, is kept nowhere else: once a
@@ -130,6 +133,29 @@ export default function GeneralSection({
   // The site's theme by the name Themes gives it: Default on a new install,
   // which names none (#937: Custom, here).
   const wornKey = siteThemeKey(theme, themePacks) ?? "";
+  // One it still has as it was before an update (#1381): said here, as it's
+  // the one that's chosen already.
+  const before = siteBefore(theme, themePacks);
+  const newLook = (which: "theme" | "light", id: string) =>
+    before[which] && (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2.5 text-xs text-ink-70">
+        <p className="min-w-0 flex-1 basis-56 leading-relaxed">
+          {before[which].name} has {which === "theme" ? newParts(before[which]) : "new cards"} since 3.9. {which === "theme" ? "The site" : "Light mode"} still has the ones from before, until you change it here.
+        </p>
+        <button
+          type="button"
+          className={buttonClasses("ghost", "sm")}
+          onClick={() => {
+            applyLookNow(which);
+            // The note goes with it.
+            focusWhereLost(() => document.getElementById(id));
+          }}
+        >
+          Use the new {which === "theme" ? "look" : "look in light mode"}
+        </button>
+      </div>
+    );
+  const [themeId, lightId] = [useId(), useId()];
   const modeOptions = (["system", "light", "dark"] as const).map((m) => ({ value: m, label: m }));
   // How the type is set (#824). Light mode follows the default's until it
   // has its own, which is every part of it at once: `{}` there is light set
@@ -214,6 +240,7 @@ export default function GeneralSection({
         }
       >
         <SelectField
+          id={themeId}
           label="Default theme"
           value={wornKey}
           onChange={(e) => {
@@ -233,7 +260,9 @@ export default function GeneralSection({
           ))}
         </SelectField>
 
+        {newLook("theme", themeId)}
         <SelectField
+          id={lightId}
           label="Light mode look"
           value={phasePackKey(theme.presetLight ?? "")}
           onChange={(e) => {
@@ -255,6 +284,7 @@ export default function GeneralSection({
             </option>
           ))}
         </SelectField>
+        {newLook("light", lightId)}
 
         <ControlRow label="Default mode">
           <ChipGroup

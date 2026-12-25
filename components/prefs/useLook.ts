@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type FirstLook,
+  beforeRef,
   GONE_REF,
   loadActiveTheme,
   loadActiveThemeNames,
@@ -82,7 +83,7 @@ import {
   type ModePair,
   type PutOn,
 } from "@/lib/prefs";
-import { colorSetsEqual, packByRef, packDesign, packKey, packScene, sceneFxEqual, semanticEqual, tunesEqual, wallpaperEqual } from "@/lib/theme";
+import { colorSetsEqual, hadBefore, packByColors, packByRef, packDesign, packKey, packScene, sceneFxEqual, semanticEqual, tunesEqual, wallpaperEqual } from "@/lib/theme";
 import type {
   ColorSet,
   Density,
@@ -557,16 +558,22 @@ function seedFor(override: AccentOverrides, dt: DefaultTheme, dark: boolean): Co
 // it back to a look that wasn't that theme's any more, which was then lost
 // with nothing asked (#1353); but not for a `part` the palette changed as
 // well, which goes back with it.
-function changedByHand(s: LookState, mode: Mode, part?: "colors" | "sceneFx" | "status"): Pick<LookState, "lookNames" | "putOn" | "under"> | null {
+function changedByHand(s: LookState, mode: Mode, packs: readonly ThemePack[], part?: "colors" | "sceneFx" | "status"): Pick<LookState, "lookNames" | "putOn" | "under"> | null {
   const { lookNames, putOn, under } = s;
   const beneath = under[mode];
   const [ref, name] = [putOn[mode], lookNames[mode]];
   // From before the theme was kept with the look, it's known by its name:
-  // one of yours, or one that isn't here.
+  // one of yours, or one that isn't here. Else a site theme by its colors,
+  // while it has them (#1381), unless one of yours has the same.
   const before = () => {
     const known = name ?? beneath?.was.name;
     if (known !== undefined) return savedRef(loadThemes().find((t) => t.name === known)?.id ?? "");
-    return wearsWhole(s, mode === "dark") ? undefined : SITE_REF;
+    if (!wearsWhole(s, mode === "dark")) return SITE_REF;
+    const colors = beneath?.was.colors ?? s.activeLook?.[mode];
+    const pack = colors && !s.accentOverride[mode] ? packByColors(packs, colors, mode) : undefined;
+    if (!pack || loadThemes().some((t) => colorSetsEqual(t[mode], pack[mode]))) return undefined;
+    // Put on back then, it's that theme as it was: Undo has that back.
+    return (hadBefore(pack, forMode(s.designs, mode === "dark"), mode === "dark") ? beforeRef : packRef)(packKey(pack));
   };
   const from = ref === GONE_REF ? undefined : (ref ?? beneath?.theme ?? before());
   const forgets = beneath?.was.name !== undefined && part !== "colors" && !(part && paletteChanged(beneath, part));
@@ -647,6 +654,7 @@ export function useLook(
   reread: () => void;
 } {
   const policy = gate.policy;
+  const sitePacks = gate.packs;
   const unscheduled = gate.unscheduled ?? null;
   // The look state, with the live mirror the paints read (`latest`) and the
   // one way to write it (`update`). The per-mode parts are visitor overrides:
@@ -878,10 +886,10 @@ export function useLook(
   const forgetName = useCallback(
     (mode: Mode, part?: "colors" | "sceneFx" | "status") => {
       const s = latest();
-      const kept = changedByHand(s, mode, part);
+      const kept = changedByHand(s, mode, sitePacks, part);
       if (kept) storeLook(update(kept));
     },
-    [latest, update]
+    [latest, update, sitePacks]
   );
 
   // Set one mode's design/scene/font. Persists the per-mode pair and applies the
@@ -1217,7 +1225,7 @@ export function useLook(
         wearPackDensity(pack.density ?? null, mode);
         setStatusColors(status, mode);
         setWallpaper(wallpaper, mode);
-        applyThemeColors({ dark: pack.dark, light: pack.light }, mode, { ref: packRef(packKey(pack)) });
+        applyThemeColors({ dark: pack.dark, light: pack.light }, mode, { ref: ("earlier" in pack ? beforeRef : packRef)(packKey(pack)) });
       });
       // Under "themes only" (#335) the choice is the pack's gallery key
       // (stable across a rename, #395): the parts above are what this visit
@@ -1271,23 +1279,24 @@ export function useLook(
         accentTo: accent.to,
       };
       const next: ModeColors = dark ? { ...base, dark: cs } : { ...base, light: cs };
-      storeLook(update({ activeLook: next, ...changedByHand(s, dark ? "dark" : "light", "colors") }));
+      storeLook(update({ activeLook: next, ...changedByHand(s, dark ? "dark" : "light", sitePacks, "colors") }));
       // Display follows the on-screen mode (the saved `theme`, or a live builder
       // preview), so editing the previewed mode shows immediately.
       paintLook();
     },
-    [latest, liveTheme, siteOf, seedLook, update, paintLook]
+    [latest, liveTheme, siteOf, seedLook, update, paintLook, sitePacks]
   );
 
   // Set or clear one mode's accent on its own, leaving the background/foreground
   // (and the other mode's accent) as-is.
   const setAccentOverride = useCallback(
     (next: AccentColors | null, mode: Mode) => {
+      // First, while the look still has the theme's own colors to tell it by.
+      forgetName(mode, "colors");
       const { accentOverride } = update((s) => ({
         accentOverride: { ...s.accentOverride, [mode]: next },
       }));
       saveAccentOverride(accentOverride);
-      forgetName(mode, "colors");
       paintLook();
     },
     [update, paintLook, forgetName]

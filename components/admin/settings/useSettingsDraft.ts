@@ -10,7 +10,7 @@ import {
   integrationSchema,
 } from "@/lib/schema";
 import { packByRef, type ThemePack } from "@/lib/theme";
-import { followGallery, galleryPacks, withDefaultTheme, withLightTheme } from "@/lib/site-theme";
+import { followGallery, galleryPacks, withDefaultTheme, withLightTheme, withLookNow } from "@/lib/site-theme";
 import { OWN_TYPE_KEYS, editedOwnType, recordOwnType, siteOwnTypeFrom } from "@/lib/theme-schedule";
 import { newThemeId } from "@/lib/prefs";
 import { instanceLabels } from "@/lib/widgets/labels";
@@ -403,6 +403,9 @@ export function useSettingsDraft(
     const pack = ref ? packByRef(themePacks, ref) : undefined;
     if (pack || !ref) setSettings((s) => ({ ...s, theme: withLightTheme(s.theme, pack, themePacks) }));
   }
+  function applyLookNow(which: "theme" | "light") {
+    setSettings((s) => ({ ...s, theme: withLookNow(s.theme, themePacks, which) }));
+  }
 
   // Store a change to the gallery (#587). The server gives the site's copy of
   // a theme it wears the same edits, in the same write (#937); once stored,
@@ -484,6 +487,7 @@ export function useSettingsDraft(
     storeGallery,
     forgetTheme,
     applyLightDefault,
+    applyLookNow,
   };
 }
 

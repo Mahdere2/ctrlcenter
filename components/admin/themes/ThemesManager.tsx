@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
+  asBefore,
   DENSITIES,
   DESIGN_ROWS,
   SCENES,
@@ -30,7 +31,7 @@ import { tuneNotes } from "@/components/theme-builder/tuneNotes";
 import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
-import { siteThemePack } from "@/lib/site-theme";
+import { siteBefore, siteThemePack } from "@/lib/site-theme";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
 import { useWornType } from "@/components/theme-builder/wornType";
 import { isSheet } from "@/components/theme-builder/sceneFamilies";
@@ -113,6 +114,9 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   const isDefault = (pack: ThemePack) => !!defaultPack && packKey(defaultPack) === packKey(pack);
   // The one light mode has of its own, where it isn't the default's.
   const lightPack = packByRef(themePacks, site.settings.theme.presetLight);
+  // Either as it was before an update (#1381), which its tile isn't.
+  const before = siteBefore(site.settings.theme, themePacks);
+  const named = (pack: ThemePack | undefined, old: ThemePack | undefined) => pack && (old ? asBefore(pack.name) : pack.name);
   const isLight = (pack: ThemePack) => !!lightPack && !isDefault(pack) && packKey(lightPack) === packKey(pack);
 
   // The ones it wears by day and by night (#1347), where that's switched on,
@@ -672,7 +676,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
         <p className="on-page min-w-0 flex-1 basis-80 text-sm text-ink-70">
           {siteLookLine(
             site.settings,
-            { name: defaultPack?.name, light: lightPack && !isDefault(lightPack) ? lightPack.name : undefined, day: dayPack?.name, night: nightPack?.name },
+            { name: named(defaultPack, before.theme), light: lightPack && (!isDefault(lightPack) || before.theme !== before.light) ? named(lightPack, before.light) : undefined, day: dayPack?.name, night: nightPack?.name },
             timeFormat
           ).join(" · ")}
           .{" "}

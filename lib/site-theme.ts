@@ -1,5 +1,5 @@
 import { settingsSchema, type Settings, type ThemeEntryConfig } from "./schema";
-import { DEFAULT_DENSITY, DEFAULT_THEME_NAME, THEME_PACKS, packByRef, packDesign, packKey, packLightAccents, packScene, resolveThemeGallery, type ThemePack } from "./theme";
+import { DEFAULT_DENSITY, DEFAULT_THEME_NAME, THEME_PACKS, packBefore, packByRef, packDesign, packKey, packLightAccents, packScene, resolveThemeGallery, type ThemePack } from "./theme";
 import { iconsEqual, type IconStyle } from "./icon-style";
 import { lightPackType, packType, recordOwnType, siteOwnType, siteOwnTypeFrom, type OwnType } from "./theme-schedule";
 import { typographyEqual, type Typography } from "./typography";
@@ -107,6 +107,30 @@ function defaultParts(pack: ThemePack, own: OwnType) {
     // And its density (#1297), else the site's own.
     ...packType(own, pack),
   };
+}
+
+// The themes whose look from before an update the site still has, as its
+// default and as light mode's own (#1381): chosen before it, each is kept as it
+// was, which nothing said, and choosing the theme again wasn't possible, as
+// it's the one that's chosen.
+export function siteBefore(theme: SiteLook, packs: readonly ThemePack[]): { theme?: ThemePack; light?: ThemePack } {
+  const had = (ref: string | undefined, design: string | undefined, dark: boolean) => {
+    const pack = packByRef(packs, ref);
+    const old = pack && packBefore(pack);
+    // Not a light mode whose card is one of the theme's own, which no update changed.
+    return old && design === packDesign(old, dark) && design !== packDesign(pack, dark) ? pack : undefined;
+  };
+  return { theme: had(theme.preset, theme.design, true), light: had(theme.presetLight, theme.designLight, false) };
+}
+
+// And that theme as it is now, on a press: the card the update gave it, and
+// the icons unless the site has some of its own. All else stays as it is.
+export function withLookNow(theme: SiteLook, packs: readonly ThemePack[], which: "theme" | "light"): SiteLook {
+  const pack = siteBefore(theme, packs)[which];
+  if (!pack) return theme;
+  const own = siteOwnType(theme, packs);
+  const next: SiteLook = which === "light" ? { ...theme, designLight: packDesign(pack, false) } : { ...theme, design: pack.design, ...(own.icons ? {} : { icons: packType(own, pack).icons }) };
+  return recordOwnType(next, own, packByRef(packs, theme.preset), packByRef(packs, theme.presetLight));
 }
 
 // Light mode in a wholly independent look (design + scene + surfaces) from a
@@ -220,10 +244,12 @@ const sameValue = (k: string, a: unknown, b: unknown) =>
 
 // The fields an edit changed, where the site still holds what the theme had.
 // One since set differently (another font on Site look) is left as it is.
-function followed(held: Record<string, unknown>, was: Record<string, unknown>, now: Record<string, unknown>, skip: (k: string) => boolean = () => false) {
+// `before`: what the theme gave a site before an update gave it another look,
+// where that's what this one has kept (#1381).
+function followed(held: Record<string, unknown>, was: Record<string, unknown>, now: Record<string, unknown>, before?: Record<string, unknown>, skip: (k: string) => boolean = () => false) {
   const patch: Record<string, unknown> = {};
   for (const k of Object.keys(now)) {
-    if (skip(k) || !sameValue(k, held[k], was[k]) || sameValue(k, now[k], was[k])) continue;
+    if (skip(k) || !(sameValue(k, held[k], was[k]) || (before && sameValue(k, held[k], before[k]))) || sameValue(k, now[k], was[k])) continue;
     patch[k] = now[k];
   }
   return patch;
@@ -247,7 +273,9 @@ function followDefault(theme: SiteLook, prev: ThemePack, next: ThemePack, light:
   // missed: the site held its own font there, not the theme's none.
   const was: Record<string, unknown> = defaultParts(prev, own);
   const now: Record<string, unknown> = defaultParts(next, own);
-  const patch = followed(held, was, now, (k) => !!theme.presetLight && k.endsWith("Light"));
+  const old = packBefore(prev);
+  const before = old && theme.design === old.design ? defaultParts(old, own) : undefined;
+  const patch = followed(held, was, now, before, (k) => !!theme.presetLight && k.endsWith("Light"));
   // Light mode's accent was left behind by edits before 3.9 (#937), so where
   // the rest of the colors are the theme's, it's the theme's again.
   if (!theme.presetLight && COLORS.every((k) => sameValue(k, held[k], was[k]))) Object.assign(patch, packLightAccents(next));
@@ -261,7 +289,9 @@ function followDefault(theme: SiteLook, prev: ThemePack, next: ThemePack, light:
 // Light mode's own theme edited (#937).
 function followLight(theme: SiteLook, prev: ThemePack, next: ThemePack, dark: ThemePack | undefined): SiteLook {
   const own = siteOwnTypeFrom(theme, dark, prev);
-  const patch = followed(theme as Record<string, unknown>, lightParts(prev, own, theme), lightParts(next, own, theme));
+  const old = packBefore(prev);
+  const before = old && theme.designLight === packDesign(old, false) ? lightParts(old, own, theme) : undefined;
+  const patch = followed(theme as Record<string, unknown>, lightParts(prev, own, theme), lightParts(next, own, theme), before);
   return ifChanged(theme, recordOwnType({ ...theme, ...patch }, own, dark, next));
 }
 
