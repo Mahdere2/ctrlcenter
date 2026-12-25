@@ -621,7 +621,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     <div className="flex flex-col gap-4">
       <div data-steps-aside className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {/* How the site uses the gallery, at a glance. */}
-        <p className="min-w-0 flex-1 basis-80 text-sm text-ink-70">
+        <p className="on-page min-w-0 flex-1 basis-80 text-sm text-ink-70">
           {siteLookLine(
             site.settings,
             { name: defaultPack?.name, light: lightPack && !isDefault(lightPack) ? lightPack.name : undefined, day: dayPack?.name, night: nightPack?.name },
@@ -759,7 +759,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
           {target?.kind === "new" && <li className="col-span-full list-none">{editorNode}</li>}
         </ul>
       </section>
-      <p data-steps-aside className="text-xs text-ink-50">
+      <p data-steps-aside className="on-page text-xs text-ink-50">
         {gallery.filter((r) => r.builtin === DEFAULT_THEME_NAME).length > 0 ? "Default is the look CtrlCenter ships with. " : ""}
         Themes are offered to visitors in this order; drag a tile by its handle, or use its menu, to move it.
       </p>
