@@ -11,21 +11,23 @@ import { BASE_THEMES } from "./theme";
 
 export type SearchApp = { id: string; name: string; subtitle: string; url: string; icon: string; tags: string[] };
 export type SearchBookmark = { id: string; name: string; url: string; icon: string; group: string };
-// `words`: other names people look for a page by.
-export type SearchPlace = { id: string; name: string; href: string; icon?: string; words?: string };
+// `words`: other names people look for a page by, from their start. `asked`:
+// more of them, found by the whole search alone: "back" isn't "background"
+// yet, and as likely an app's or the web's.
+export type SearchPlace = { id: string; name: string; href: string; icon?: string; words?: string; asked?: readonly string[] };
 
 // Your look, by the names people look for it by (#937): "palette", "theme
 // builder" and a palette's own name found nothing, and the menu's Customize,
 // which sounds like it, hides and pins cards. `all`: colors can be changed
 // there, not only a theme picked. The fonts, the text's size and the density are
-// there too, which only an admin's search found (#1302).
+// there too, which only an admin's search found (#1302): everyday words, so by
+// the whole of one.
 export const lookPlace = (all: boolean): SearchPlace => ({
   id: "look",
   name: all ? "Theme and colors" : "Theme",
   href: "/account?section=look",
-  words: `look appearance themes dark light mode text size larger smaller density compact spacious motion animations${
-    all ? " theme builder palettes colours wallpaper fonts typeface headings scene background design cards icons" : ""
-  }`,
+  words: `look appearance themes dark light mode${all ? " theme builder palettes colours wallpaper" : ""}`,
+  asked: ["text size", "motion", "animations", ...(all ? ["font", "fonts", "typeface", "heading font", "density", "scene", "scenes", "background", "card design", "icon style"] : [])],
 });
 
 export type SearchIndex = {
@@ -105,7 +107,7 @@ function placesFor(q: string, index: SearchIndex): SearchResult[] {
     ...index.boards.filter((b) => has(q, b.name)).map((b): SearchResult => ({ id: `board:${b.id}`, kind: "board", label: b.name, meta: "Board", href: b.href, icon: b.icon, newTab: false })),
     ...index.pages.flatMap((p): SearchResult[] => {
       const palette = p.words?.includes("palettes") ? paletteNamed(q) : undefined;
-      if (!has(q, p.name) && !byWords(q, p.words) && !palette) return [];
+      if (!has(q, p.name) && !byWords(q, p.words) && !p.asked?.includes(q) && !palette) return [];
       return [
         {
           id: `page:${p.id}`,

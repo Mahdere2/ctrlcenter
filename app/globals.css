@@ -522,6 +522,12 @@
   background-position: center;
   filter: blur(var(--wallpaper-blur, 0px));
 }
+/* In a picture of the page (CardLookPreview), which clips it: behind what's in
+   the picture, not the page. */
+.wallpaper-layer.in-picture {
+  position: absolute;
+  z-index: -1;
+}
 .wallpaper-layer::after {
   content: "";
   position: absolute;

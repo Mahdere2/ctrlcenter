@@ -620,6 +620,13 @@ export function semanticEqual(a: SemanticColors | null | undefined, b: SemanticC
   if (!a || !b) return !a && !b;
   return SEMANTIC_KEYS.every((k) => a[k].toLowerCase() === b[k].toLowerCase());
 }
+// Whether a mode shows its statuses alike in two looks. A theme that names the
+// mode's standard colors shows what one that names none does: a site theme
+// writes them out for light where only dark has its own (lib/prefs.ts).
+export function statusAlike(a: SemanticColors | null | undefined, b: SemanticColors | null | undefined, mode: "dark" | "light"): boolean {
+  const standard = DEFAULT_SEMANTIC[mode];
+  return semanticEqual(a ?? standard, b ?? standard);
+}
 
 // Density (#330): how much air the layout has. Tailwind derives every spacing
 // utility (paddings, gaps, the icon boxes) from one --spacing token, so the

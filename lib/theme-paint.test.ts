@@ -533,6 +533,17 @@ describe("semantic colors (#331)", () => {
     expect(none.vars["--status-up"]).toBeNull();
   });
 
+  // #936: a light page's marks are a brighter amber than its words, and a
+  // theme with the standard colors written out hasn't an amber of its own.
+  it("leaves the marks' amber alone where a theme names the standard one", () => {
+    const mark = (dark: boolean, status: typeof set) => themePaint.computePaint({ ...base, dark, status }).vars["--status-warning-mark"];
+    expect(mark(false, set)).toBe("#ffaa00");
+    expect(mark(false, DEFAULT_SEMANTIC.light)).toBeNull();
+    expect(mark(true, DEFAULT_SEMANTIC.dark)).toBeNull();
+    // Dark's amber on a light page is a choice.
+    expect(mark(false, DEFAULT_SEMANTIC.dark)).toBe(DEFAULT_SEMANTIC.dark.warning);
+  });
+
   it("reads the stored set, else the default's, and rejects a partial one", () => {
     expect(themePaint.readStored(storage({ "ctrlcenter:status": { dark: set, light: null } }), DT, IDS, true).status).toEqual(set);
     expect(themePaint.readStored(storage({ "ctrlcenter:status": { dark: { up: "#00ff00" } } }), DT, IDS, true).status).toBeNull();

@@ -9,7 +9,7 @@ import {
   packScene,
   packTypography,
   sceneFxEqual,
-  semanticEqual,
+  statusAlike,
   tunesEqual,
   wallpaperEqual,
   type ColorSet,
@@ -51,7 +51,7 @@ export function wearsPack(look: LookParts, p: ThemePack, mode: Mode, under?: Pic
     // The site's icons are one set for both modes (#832), its default
     // theme's: a separate light theme is still the one its light mode wears.
     (hasPackIcons(look, p, mode) || (!dark && look.iconsFromSite(mode))) &&
-    semanticEqual(look.statusFor(mode), (dark ? p.status : p.statusLight ?? p.status) ?? null) &&
+    statusAlike(look.statusFor(mode), dark ? p.status : p.statusLight ?? p.status, mode) &&
     wallpaperEqual(look.wallpaperFor(mode), (dark ? p.wallpaper : p.wallpaperLight ?? p.wallpaper) ?? null)
   );
 }
@@ -152,7 +152,7 @@ export function wearsSaved(look: LookValue, t: CustomTheme, mode: Mode, under?: 
     look.densityFor(mode) === ((dark ? t.density : t.densityLight) ?? "comfortable") &&
     typographyEqual(look.typographyFor(mode), dark ? t.typography : t.typographyLight) &&
     iconsEqual(look.iconsFor(mode), themeIcons(t, dark)) &&
-    semanticEqual(look.statusFor(mode), (dark ? t.status : t.statusLight) ?? null) &&
+    statusAlike(look.statusFor(mode), dark ? t.status : t.statusLight, mode) &&
     wallpaperEqual(look.wallpaperFor(mode), (dark ? t.wallpaper : t.wallpaperLight) ?? null)
   );
 }
@@ -269,7 +269,7 @@ export function asTheSite(look: LookValue, mode: Mode): boolean {
     look.headingFontFor(mode) === site.headingFontFor(mode) &&
     typographyEqual(look.typographyFor(mode), site.typographyFor(mode)) &&
     iconsEqual(look.iconsFor(mode), site.iconsFor(mode)) &&
-    semanticEqual(look.statusFor(mode), site.statusFor(mode)) &&
+    statusAlike(look.statusFor(mode), site.statusFor(mode), mode) &&
     wallpaperEqual(look.wallpaperFor(mode), site.wallpaperFor(mode)) &&
     (!site.densitySet(mode) || look.densityFor(mode) === site.densityFor(mode))
   );

@@ -40,12 +40,15 @@ export const POLL_MS = 60_000;
 export const ANSWER_MS = 20_000;
 
 // A signal for one asking in a poll, which gives up once ANSWER_MS is past
-// as well as when the poll's own does; `done` once it's over.
-export function answerWithin(signal: AbortSignal): { own: AbortSignal; done: () => void } {
+// as well as when the poll's own does; `done` once it's over. `every`: how
+// often the poll asks, where that's sooner. The next asking takes this one's
+// place, so this one gives up a second before, or nothing would ever say
+// that no answer came.
+export function answerWithin(signal: AbortSignal, every = Infinity): { own: AbortSignal; done: () => void } {
   const own = new AbortController();
   const stop = () => own.abort();
   signal.addEventListener("abort", stop);
-  const timer = setTimeout(stop, ANSWER_MS);
+  const timer = setTimeout(stop, Math.min(ANSWER_MS, every - 1000));
   return {
     own: own.signal,
     done: () => {

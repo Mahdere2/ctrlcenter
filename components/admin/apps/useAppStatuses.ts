@@ -38,8 +38,9 @@ export function useLiveAppStatuses(enabled: boolean, pushes = false): AppStatuse
   // Set by the first answer, and left so: a recheck forgets one app's state,
   // not that the rest have been checked.
   const [loaded, setLoaded] = useState<Loaded>(false);
+  const every = pushes ? PUSH_POLL_MS : STATUS_POLL_MS;
   const load = useCallback(async (signal: AbortSignal) => {
-    const { own, done } = answerWithin(signal);
+    const { own, done } = answerWithin(signal, every);
     const failed = () => {
       if (!signal.aborted) setLoaded((was) => was === true || "failing");
     };
@@ -57,8 +58,8 @@ export function useLiveAppStatuses(enabled: boolean, pushes = false): AppStatuse
     } finally {
       done();
     }
-  }, []);
-  const refresh = usePolling(load, pushes ? PUSH_POLL_MS : STATUS_POLL_MS, { enabled });
+  }, [every]);
+  const refresh = usePolling(load, every, { enabled });
   const recheck = useCallback(
     (id: string) => {
       setStatuses((prev) => {

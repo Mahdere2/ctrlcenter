@@ -808,12 +808,14 @@ describe("ThemeBuilder: what's said, and where focus goes (#1197)", () => {
       [code.slice(0, -30), "That code is damaged or cut short. Copy all of it again, then paste it here."],
     ]) {
       await user.clear(box);
-      await user.type(box, `${text}{Enter}`);
+      await user.paste(text);
+      await user.keyboard("{Enter}");
       expect(said()).toBe(words);
       expect(document.activeElement).toBe(box);
     }
     await user.clear(box);
-    await user.type(box, `${code}{Enter}`);
+    await user.paste(code);
+    await user.keyboard("{Enter}");
     expect(said()).toBe("Applied “Lagoon” and saved it to your themes.");
     await waitFor(() => expect(document.activeElement).toBe(yours().getByRole("button", { name: "Lagoon" })));
   });
@@ -984,7 +986,7 @@ describe("ThemeBuilder: what's said, and where focus goes (#1197)", () => {
     within(ask).getByText("Your light look is your own, not saved as a theme, and can't be recovered once replaced. To keep it, close this, switch to Light, then press Edit and save it as a theme.");
     await user.click(within(ask).getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("button", { name: "Paste a code" }));
-    await user.type(screen.getByRole("textbox", { name: "Theme code" }), encodeThemeCode({ ...SAVED, name: "Reef" } as CustomTheme));
+    await user.paste(encodeThemeCode({ ...SAVED, name: "Reef" } as CustomTheme));
     await user.click(screen.getByRole("button", { name: "Apply" }));
     await user.click(within(await screen.findByRole("alertdialog", { name: "Use Reef?" })).getByRole("button", { name: "Cancel" }));
     expect(yours().queryByRole("button", { name: "Reef" })).toBeNull();

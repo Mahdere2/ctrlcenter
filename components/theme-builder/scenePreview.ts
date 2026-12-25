@@ -128,11 +128,12 @@ const SCENE_SWATCHES: Record<SceneId, (s: Swatch) => string> = {
     ].join(", "),
 };
 
-export function scenePreview(id: SceneId, from: string, to: string): string {
+// `bg`: what it's drawn on, the page's color unless a wallpaper is under it.
+export function scenePreview(id: SceneId, from: string, to: string, bg = "var(--background)"): string {
   return SCENE_SWATCHES[id]({
     from,
     to,
-    bg: "var(--background)",
+    bg,
     mix: (c, pct) => `color-mix(in srgb, ${c} ${pct}%, transparent)`,
   });
 }

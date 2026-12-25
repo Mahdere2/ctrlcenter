@@ -620,7 +620,9 @@ export function packFromCustomTheme(t: CustomTheme): ThemePack {
   // One set of icons too (#832). Where the look has two, they're dark's.
   if (t.icons || t.iconsLight) pack.icons = t.icons ?? {};
   if (t.status) pack.status = t.status;
-  if (t.statusLight) pack.statusLight = t.statusLight;
+  // A look's light side without its own has the standard ones; a site theme's
+  // takes dark's, too pale for a light page. So they're written out.
+  if (t.statusLight || t.status) pack.statusLight = t.statusLight ?? DEFAULT_SEMANTIC.light;
   if (t.wallpaper) pack.wallpaper = t.wallpaper;
   if (t.wallpaperLight) pack.wallpaperLight = t.wallpaperLight;
   return pack;

@@ -637,8 +637,11 @@ export function makeThemePaint() {
       vars["--status-" + k] = own;
       vars["--status-" + k + "-text"] = own || hasLook ? statusText(own || STATUS[input.dark ? 0 : 1][i], input) : null;
     }
-    // A theme's own amber is its marks' too (#936), in either mode.
-    vars["--status-warning-mark"] = vars["--status-warning"];
+    // A theme's own amber is its marks' too (#936), in either mode. The
+    // standard one, written out, isn't its own: light's marks are brighter
+    // than its words, which are too brown for a dot.
+    const amber = vars["--status-warning"];
+    vars["--status-warning-mark"] = amber && amber.toLowerCase() === STATUS[input.dark ? 0 : 1][2] ? null : amber;
     const wp = input.wallpaper;
     if (wp && typeof wp.src === "string" && WALLPAPER_SRC.test(wp.src) && wp.src.length <= 2048) {
       const fit = FITS[wp.fit] || FITS.cover;

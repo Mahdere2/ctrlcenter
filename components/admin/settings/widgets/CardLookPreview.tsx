@@ -14,31 +14,27 @@ import type { WidgetInstance } from "@/lib/schema";
 // Beside a board the card itself shows it; on Admin → Boards & widgets there
 // was nothing to see. A picture only: each choice says itself in words.
 export default function CardLookPreview({ w, headingHidden = false }: { w: WidgetInstance; headingHidden?: boolean }) {
-  const { surfaceIsLight, sceneFor, wallpaperFor } = useLookPrefs();
-  const mode = surfaceIsLight ? "light" : "dark";
-  const wallpaper = wallpaperFor(mode);
-  const dim = `color-mix(in srgb, var(--background) ${wallpaper?.dim ?? 0}%, transparent)`;
-  // A picker's swatch of a scene is stronger than the scene is behind a board,
+  const { resolvedMode, surfaceIsLight, sceneFor } = useLookPrefs();
+  // The scene over the page's own wallpaper layer, as the page has them. A
+  // picker's swatch of a scene is stronger than the scene is behind a board,
   // most of all on a light page, and the words here are to be judged by it.
-  const faint = (color: string) => `color-mix(in srgb, ${color} ${surfaceIsLight ? 28 : 45}%, var(--background))`;
-  const behind: CSSProperties = {
-    background: wallpaper
-      ? `linear-gradient(${dim}, ${dim}), url("${wallpaper.src}") center / cover, var(--background)`
-      : scenePreview(sceneFor(mode), faint("var(--scene-from)"), faint("var(--scene-to)")),
-    backgroundOrigin: "border-box",
-  };
+  const faint = (color: string) => `color-mix(in srgb, ${color} ${surfaceIsLight ? 28 : 45}%, transparent)`;
+  const scene: CSSProperties = { background: scenePreview(sceneFor(resolvedMode), faint("var(--scene-from)"), faint("var(--scene-to)"), "transparent"), backgroundOrigin: "border-box" };
   const heading = "title" in w && w.title.trim() ? w.title.trim() : WIDGET_LABELS[w.type];
   return (
-    <div aria-hidden inert data-testid="look-preview" className="rounded-xl border border-fg/10 px-5 py-5 text-fg" style={behind}>
-      <div className={`mx-auto max-w-sm ${lookClass(w.type, w)}`}>
-        {lookParts(w.type, w).title && !headingHidden && (
-          <p className="on-page mb-3">
-            <span style={HEADING_FACE} className="card-title text-sm font-semibold tracking-[0.2em] [overflow-wrap:anywhere] text-ink-60 section-label">
-              {heading}
-            </span>
-          </p>
-        )}
-        <Sample type={w.type} mode={mode} />
+    <div aria-hidden inert data-testid="look-preview" className="relative isolate overflow-hidden rounded-xl border border-fg/10 bg-background text-fg">
+      <div className="wallpaper-layer in-picture" />
+      <div className="px-5 py-5" style={scene}>
+        <div className={`mx-auto max-w-sm ${lookClass(w.type, w)}`}>
+          {lookParts(w.type, w).title && !headingHidden && (
+            <p className="on-page mb-3">
+              <span style={HEADING_FACE} className="card-title text-sm font-semibold tracking-[0.2em] [overflow-wrap:anywhere] text-ink-60 section-label">
+                {heading}
+              </span>
+            </p>
+          )}
+          <Sample type={w.type} surface={surfaceIsLight ? "light" : "dark"} />
+        </div>
       </div>
     </div>
   );
@@ -46,7 +42,7 @@ export default function CardLookPreview({ w, headingHidden = false }: { w: Widge
 
 // Something like what the card shows: words on the page, a grid of cards, or
 // one card, with the figure an accent colors where it has one.
-function Sample({ type, mode }: { type: WidgetInstance["type"]; mode: "dark" | "light" }) {
+function Sample({ type, surface }: { type: WidgetInstance["type"]; surface: "dark" | "light" }) {
   switch (type) {
     case "greeting":
       return (
@@ -61,7 +57,7 @@ function Sample({ type, mode }: { type: WidgetInstance["type"]; mode: "dark" | "
         <div className="grid grid-cols-2 gap-3">
           {([["Movies", "play"], ["Home", "house"]] as const).map(([name, icon]) => (
             <div key={name} className="glass-card flex min-w-0 items-center gap-3 px-3 py-3">
-              <SampleIcon name={icon} mode={mode} className="[--glyph:20px] [--tile-radius:0.625rem] [--tile:2.125rem]" />
+              <SampleIcon name={icon} mode={surface} className="[--glyph:20px] [--tile-radius:0.625rem] [--tile:2.125rem]" />
               <span className="truncate text-sm font-semibold text-ink-90">{name}</span>
             </div>
           ))}

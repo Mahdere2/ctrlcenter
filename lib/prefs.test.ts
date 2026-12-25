@@ -16,7 +16,7 @@ import {
   type CustomTheme,
 } from "./prefs";
 import { themeInputSchema, themeEntrySchema } from "./schema";
-import { DEFAULT_SEMANTIC, DEFAULT_TUNE } from "./theme";
+import { DEFAULT_SEMANTIC, DEFAULT_TUNE, statusAlike } from "./theme";
 
 const valid = {
   background: "#06070d",
@@ -188,6 +188,16 @@ describe("siteThemeFromCustomTheme", () => {
     // Nothing's written where dark has nothing either.
     const plain = siteThemeFromCustomTheme(saved, "system");
     for (const k of ["tuneLight", "sceneIntensityLight", "sceneMotionLight", "densityLight", "statusLight"] as const) expect(plain[k], k).toBeUndefined();
+  });
+
+  // The same for a copy among the site's themes.
+  it("writes out light's standard status colors in a site theme, where only dark has its own", () => {
+    expect(packFromCustomTheme({ ...saved, status: DEFAULT_SEMANTIC.dark }).statusLight).toEqual(DEFAULT_SEMANTIC.light);
+    expect(packFromCustomTheme(saved).statusLight).toBeUndefined();
+    // And it's still the same look.
+    expect(statusAlike(null, DEFAULT_SEMANTIC.light, "light")).toBe(true);
+    expect(statusAlike(null, DEFAULT_SEMANTIC.dark, "light")).toBe(false);
+    expect(statusAlike(undefined, null, "dark")).toBe(true);
   });
 
   // #1289: the look names no theme, so nothing but a record could say its
