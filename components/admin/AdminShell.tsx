@@ -231,7 +231,7 @@ function NavList({
       {field && (
         <label
           className={`flex items-center gap-2 rounded-lg border border-fg/10 bg-fg/[0.06] px-2.5 text-ink-60 transition-colors focus-within:border-[var(--accent-to)] hover:border-fg/25 ${
-            roomy ? "py-2.5" : "py-1.5"
+            roomy ? "min-h-11 py-2.5" : "py-1.5"
           }`}
         >
           <Glyph d={SEARCH} className="h-4 w-4" />
@@ -273,7 +273,7 @@ function NavList({
                 setPicked(0);
               }
             }}
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink-90 outline-none placeholder:text-ink-50"
+            className="min-h-0 min-w-0 flex-1 bg-transparent text-sm text-ink-90 outline-none placeholder:text-ink-50"
           />
           {!searching && (
             <kbd aria-hidden className="rounded-md border border-fg/15 px-1.5 font-mono text-[11px] leading-[18px] text-ink-50 pointer-coarse:hidden">

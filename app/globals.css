@@ -2336,6 +2336,18 @@ select optgroup {
     }
   }
 }
+/* And 44px tall (#1309), a finger's target, compact or not: a field's
+   padding comes closer with the density, and took one to 36px. In rem, as
+   --spacing-11 is, and in the base layer, so a height of its own wins. */
+@media (width < 48rem), (pointer: coarse) {
+  @layer base {
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+    select,
+    textarea {
+      min-height: 2.75rem;
+    }
+  }
+}
 /* Text with no size of its own is the body's. In the base layer, so a size
    class on either still wins. */
 @layer base {

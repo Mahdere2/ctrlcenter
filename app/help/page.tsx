@@ -56,7 +56,7 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
                 {hits.length === 0 ? "Nothing matches" : `${hits.length} ${hits.length === 1 ? "topic matches" : "topics match"}`}{" "}
                 <span className="text-ink-60">&ldquo;{query}&rdquo;</span>
               </h2>
-              <Link href="/help" className="text-sm text-ink-70 underline underline-offset-2 hover:text-fg">
+              <Link href="/help" className="inline-flex min-h-11 items-center text-sm text-ink-70 underline underline-offset-2 hover:text-fg md:not-pointer-coarse:min-h-0">
                 All of help
               </Link>
             </div>
@@ -67,14 +67,16 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
             )}
             <ol className="flex flex-col gap-4">
               {hits.map(({ topic, parts }) => (
-                <li key={topic.id} className="glass-card flex flex-col gap-3 p-5">
-                  <Link href={helpHref(topic.id)} className="text-base font-semibold text-ink-90 hover:underline">
+                <li key={topic.id} className="glass-card flex flex-col gap-3 p-5 max-md:pt-2.5">
+                  <Link href={helpHref(topic.id)} className="flex min-h-11 items-center text-base font-semibold text-ink-90 hover:underline md:not-pointer-coarse:min-h-0">
                     {topic.title}
                   </Link>
                   <ul className="flex flex-col gap-2.5">
                     {parts.map((p) => (
-                      <li key={p.id} className="text-sm">
-                        <Link href={helpHref(topic.id, p.id)} className="font-medium text-ink-80 hover:underline">
+                      // Pressed anywhere on it, its words too: the title alone
+                      // is a thin line under a finger (#1309).
+                      <li key={p.id} className="relative min-h-11 text-sm md:not-pointer-coarse:min-h-0">
+                        <Link href={helpHref(topic.id, p.id)} className="font-medium text-ink-80 after:absolute after:inset-0 hover:underline">
                           {p.title}
                         </Link>
                         <p className="mt-0.5 text-ink-60">
@@ -136,7 +138,7 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
                           .filter((t) => t.group === g.id)
                           .map((t) => (
                             <li key={t.id}>
-                              <Link href={helpHref(t.id)} className="group flex flex-col">
+                              <Link href={helpHref(t.id)} className="group flex min-h-11 flex-col md:not-pointer-coarse:min-h-0">
                                 <span className="font-medium text-ink-85 group-hover:underline">{t.title}</span>
                                 <span className="text-xs leading-snug text-ink-55">{t.line}</span>
                               </Link>

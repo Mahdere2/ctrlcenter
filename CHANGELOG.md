@@ -190,6 +190,7 @@ here.
 - **Admin's list of scenes says which are still** (#1287), and turning a scene off in the theme builder keeps the keyboard's place, which went to the top of the page.
 - **A board whose apps are all for members says so** to a visitor and on a wall screen (#1330), rather than that there's nothing on it yet.
 - **Tapping a field on an iPhone no longer zooms the page in** (#1300): a field's text is at least 16px on a touch screen, and pinching still zooms. On a phone, settings with two fields to a row, such as a world clock's, give each its own line.
+- **Fields and buttons are tall enough for a finger on a phone** (#1309): on sign-in, My account, Help and the admin's pages, and in the layout editor's bar, where some were half as tall as they should be. They stay so on a compact page.
 
 ## [3.8.0] - 2026-12-20
 

@@ -1220,7 +1220,7 @@ function ToolbarStepper({
   canInc: boolean;
 }) {
   const btn =
-    "px-2.5 py-1 text-sm text-ink-60 transition-colors select-none touch-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-30 pointer-coarse:py-2.5";
+    "px-2.5 py-1 text-sm text-ink-60 transition-colors select-none touch-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-30 pointer-coarse:py-2.5 max-lg:pointer-coarse:min-h-11 max-lg:pointer-coarse:min-w-11";
   const holdDec = useHoldRepeat(onDec, canDec);
   const holdInc = useHoldRepeat(onInc, canInc);
   return (
@@ -1407,8 +1407,10 @@ export function EditToolbar({
   leading?: ReactNode;
 }) {
   const confirm = useConfirm();
-  const ghostBtn =
-    "shrink-0 rounded-full border border-fg/10 bg-fg/5 px-3 py-1.5 text-sm text-ink-80 transition-colors hover:bg-fg/10 disabled:pointer-events-none disabled:opacity-40";
+  // 44px each way for a finger and on a phone, as Board and Add widget
+  // beside them are (#1309).
+  const target = "max-md:min-h-11 max-md:min-w-11 pointer-coarse:min-h-11 pointer-coarse:min-w-11";
+  const ghostBtn = `${target} shrink-0 rounded-full border border-fg/10 bg-fg/5 px-3 py-1.5 text-sm text-ink-80 transition-colors hover:bg-fg/10 disabled:pointer-events-none disabled:opacity-40`;
   return (
     <div
       role="toolbar"
@@ -1546,7 +1548,7 @@ export function EditToolbar({
         <button
           type="button"
           onClick={onDone}
-          className="btn-accent shrink-0 rounded-full px-4 py-1.5 text-sm font-medium"
+          className={`${target} btn-accent shrink-0 rounded-full px-4 py-1.5 text-sm font-medium`}
         >
           Done
         </button>

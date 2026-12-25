@@ -15,10 +15,10 @@ export default function SignedInNote({ name, id }: { name: string; id: string })
         {name !== id && <span className="text-ink-60"> ({id})</span>}.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Link href="/" className={`${buttonClasses("primary")} inline-flex min-h-11 items-center md:min-h-0`}>
+        <Link href="/" className={buttonClasses("primary")}>
           Go to your dashboard
         </Link>
-        <button type="button" onClick={() => void signOut()} className={`${buttonClasses("ghost")} inline-flex min-h-11 items-center md:min-h-0`}>
+        <button type="button" onClick={() => void signOut()} className={buttonClasses("ghost")}>
           Sign out
         </button>
       </div>

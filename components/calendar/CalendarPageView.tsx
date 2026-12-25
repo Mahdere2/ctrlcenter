@@ -260,7 +260,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
                 });
                 inBar(e, "[data-view-heading]");
               }}
-              className={buttonClasses("ghost", "md", { tall: true, onPage: true })}
+              className={buttonClasses("ghost", "md", { onPage: true })}
             >
               Today
             </button>
@@ -292,7 +292,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
               aria-expanded={chipsOpen}
               aria-controls={CHIPS_ID}
               onClick={() => setChipsOpen((o) => !o)}
-              className={`${buttonClasses("ghost", "md", { tall: true, onPage: true })} self-start sm:hidden`}
+              className={`${buttonClasses("ghost", "md", { onPage: true })} self-start sm:hidden`}
             >
               {shown.length === data.sources.length ? `Showing all ${shown.length}` : `Showing ${shown.length} of ${data.sources.length}`}
               {unread > 0 && <span className="font-normal text-ink-60">{unread === 1 ? " · 1 can't be read" : ` · ${unread} can't be read`}</span>}

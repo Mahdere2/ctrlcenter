@@ -562,7 +562,8 @@ export function AddButton({
   );
 }
 
-// The ✕ that removes one row of an editable list.
+// The ✕ that removes one row of an editable list. A finger's target on a
+// touch screen, as the arrows beside it are (MoveButtons).
 export function RemoveButton({
   label,
   onClick,
@@ -575,7 +576,7 @@ export function RemoveButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="shrink-0 rounded-md px-2 py-1 text-ink-40 transition-colors hover:bg-fg/10 hover:text-status-down"
+      className="shrink-0 rounded-md px-2 py-1 text-ink-40 transition-colors hover:bg-fg/10 hover:text-status-down pointer-coarse:h-11 pointer-coarse:w-11"
     >
       ✕
     </button>

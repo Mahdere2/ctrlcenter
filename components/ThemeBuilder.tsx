@@ -429,7 +429,7 @@ function YourThemes({
       {customThemes.length > 0 && <p className="text-xs text-ink-55">One of these goes on both looks, dark and light.</p>}
       {many && (
         <>
-          <label className="flex h-11 items-center gap-2.5 rounded-lg border border-fg/10 bg-fg/5 px-3 transition-colors focus-within:border-fg/30 md:h-9">
+          <label className="flex h-11 items-center gap-2.5 rounded-lg border border-fg/10 bg-fg/5 px-3 transition-colors focus-within:border-fg/30 md:not-pointer-coarse:h-9">
             <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-ink-60" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
               <circle cx="11" cy="11" r="7" />
               <path d="M20 20l-3.5-3.5" />
@@ -440,7 +440,7 @@ function YourThemes({
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search your themes"
               placeholder="Search your themes"
-              className="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-ink-50 md:text-sm"
+              className="h-full min-h-0 min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-ink-50 md:text-sm"
             />
           </label>
           <p role="status" className={q && found.length === 0 ? "text-xs text-ink-60" : "sr-only"}>

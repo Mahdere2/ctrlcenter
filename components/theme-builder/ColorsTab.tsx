@@ -7,6 +7,11 @@ import { BASE_FIELDS } from "./constants";
 import { PaletteTiles } from "./PaletteTiles";
 import type { ThemeDraft } from "./useThemeDraft";
 
+// A color well on the accent's bar. For a finger it's as tall as the bar, in
+// room around a well that looks the same size (#1309).
+const ACCENT_WELL =
+  "color-well absolute top-1/2 h-11 w-11 -translate-y-1/2 cursor-pointer rounded-full p-2! md:not-pointer-coarse:h-7 md:not-pointer-coarse:w-7 md:not-pointer-coarse:p-0! md:not-pointer-coarse:shadow-md";
+
 export default function ColorsTab({ d }: { d: ThemeDraft }) {
   const {
     applyPalette,
@@ -152,10 +157,10 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
                     ? "Accent color"
                     : "Accent start color"
                 }
-                className={`color-well absolute top-1/2 h-7 w-7 -translate-y-1/2 cursor-pointer rounded-full shadow-md ${
+                className={`${ACCENT_WELL} ${
                   accentStyle === "solid"
                     ? "left-1/2 -translate-x-1/2"
-                    : "left-2"
+                    : "left-0 md:not-pointer-coarse:left-2"
                 }`}
               />
               {accentStyle === "gradient" && (
@@ -164,7 +169,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
                   value={draft.accentTo}
                   onChange={(e) => updateAccent("accentTo", e.target.value)}
                   aria-label="Accent end color"
-                  className="color-well absolute top-1/2 right-2 h-7 w-7 -translate-y-1/2 cursor-pointer rounded-full shadow-md"
+                  className={`${ACCENT_WELL} right-0 md:not-pointer-coarse:right-2`}
                 />
               )}
             </div>

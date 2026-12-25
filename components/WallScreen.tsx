@@ -143,12 +143,12 @@ export default function WallScreen({ boards, signedOut }: { boards: readonly Wal
           {/* A finger's 44px on a phone or a small tablet (`tall`), and on
               a phone one over the other, as wide as each other. */}
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
-            <button type="button" className={`${buttonClasses("ghost", "md", { tall: true })} text-center`} onClick={forget}>
+            <button type="button" className={`${buttonClasses("ghost")} text-center`} onClick={forget}>
               Forget the wall screen
             </button>
             {/* A page load, as typing the address was: the kiosk sets itself
                 up from the start. */}
-            <a href={href!} className={`${buttonClasses("primary", "md", { tall: true })} text-center`}>
+            <a href={href!} className={`${buttonClasses("primary")} text-center`}>
               Back to the wall screen
             </a>
           </div>
