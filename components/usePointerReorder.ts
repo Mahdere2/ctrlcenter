@@ -98,6 +98,7 @@ const MOUSE_SLOP = 6;
 const TOUCH_SLOP = 8;
 const LONG_PRESS_MS = 250;
 const RETARGET_MS = 100;
+const SETTLE_MS = 500;
 const SCROLL_ZONE_TOP = 72;
 // Above the editor bar.
 const SCROLL_ZONE_BOTTOM = 110;
@@ -159,6 +160,8 @@ export function usePointerReorder({
   // select or toggle anything.
   const suppressClick = useRef(false);
   const cleanupRef = useRef<(() => void) | null>(null);
+  // The page's height goes back to its own a moment after a drag.
+  const settling = useRef(0);
   const callbacks = useRef({ onMove, onMoveArea, onHide, onPlace });
   useEffect(() => {
     callbacks.current = { onMove, onMoveArea, onHide, onPlace };
@@ -311,6 +314,11 @@ export function usePointerReorder({
         // happens, which took the page back by as much as it had scrolled
         // (#1320).
         document.documentElement.style.setProperty("overflow-anchor", "none");
+        // Nor does it move as what's held takes less room than it had, a tall
+        // section most of all (#1325): the page stays as long as what's in
+        // sight needs, or it would scroll back from under the pointer.
+        window.clearTimeout(settling.current);
+        document.body.style.setProperty("min-height", `${Math.ceil(window.scrollY + window.innerHeight)}px`);
         if (touch) {
           touchDragging.current = true;
           navigator.vibrate?.(10);
@@ -418,6 +426,8 @@ export function usePointerReorder({
         document.body.style.removeProperty("user-select");
         document.body.style.removeProperty("-webkit-user-select");
         document.documentElement.style.removeProperty("overflow-anchor");
+        // Once the cards are back at their own heights, and packed.
+        if (active) settling.current = window.setTimeout(() => document.body.style.removeProperty("min-height"), SETTLE_MS);
         cleanupRef.current = null;
         update(null);
       };

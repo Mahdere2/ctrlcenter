@@ -1030,6 +1030,36 @@ describe("sections (#829)", () => {
       expect(button().getAttribute("aria-expanded")).toBe("true");
     });
 
+    // #1325: "2 cards" stood for thirteen apps.
+    it("says how many apps it has, closed", () => {
+      const app = (id: string, group: string) => ({ id, name: id, url: `https://${id}.example`, icon: "", group, tags: [], private: false });
+      const some = {
+        ...data,
+        instances: { ...data.instances, b: { type: "apps", title: "", filter: { group: "Films", tag: "", private: "show" } } },
+        apps: [app("one", "Films"), app("two", "Films"), app("other", "Home")],
+      } as unknown as HomeData;
+      const holds = (inIt: string) => {
+        const { unmount } = render(
+          <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+            <CustomizeProvider>
+              <Dashboard
+                boardId="home"
+                isHome
+                widgets={ids.map((id) => ({ id, type: id === "b" ? ("apps" as const) : ("notes" as const), span: 8, hidden: false, ...(inIt.includes(id) ? { area: "s" } : {}) }))}
+                areas={[{ ...films[0], collapsed: true }]}
+                data={some}
+              />
+            </CustomizeProvider>
+          </PrefsProvider>
+        );
+        const text = screen.getByRole("button", { name: /^Films/ }).textContent;
+        unmount();
+        return text;
+      };
+      expect(holds("b")).toBe("Films 2 apps");
+      expect(holds("bcd")).toBe("Films 2 apps, 2 cards");
+    });
+
     it("starts closed when it's set to", () => {
       render(ui({ areas: [{ ...films[0], collapsed: true }] }));
       expect(screen.getByRole("button", { name: /^Films/ }).getAttribute("aria-expanded")).toBe("false");
@@ -1162,9 +1192,14 @@ describe("sections (#829)", () => {
       expect(title.value).toBe("Films");
       expect(screen.getByRole("toolbar", { name: "Layout editor" })).toBeTruthy();
       fireEvent.change(title, { target: { value: "  " } });
+      expect(screen.queryByRole("alert")).toBeNull();
       fireEvent.blur(title);
       expect(title.value).toBe("Films");
       expect(screen.getByRole("button", { name: "Undo" })).toHaveProperty("disabled", true);
+      // Said why, until it's typed in again (#1325).
+      expect(screen.getByRole("alert").textContent).toBe("A section needs a title to open it by, so it’s still Films.");
+      fireEvent.change(title, { target: { value: "Cinema" } });
+      expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("is made of all of another's cards, which is said to be gone", () => {
@@ -1405,6 +1440,13 @@ describe("sections (#829)", () => {
       const frame = () => within(screen.getByRole("group", { name: "Films, section" }));
       expect(screen.queryByRole("textbox", { name: "Section title" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Ungroup" })).toBeNull();
+      // Where those are, and the way there (#1325).
+      expect(frame().getByText(/are under Wide screen/)).toBeTruthy();
+      fireEvent.click(frame().getByRole("button", { name: "Open it under Wide screen" }));
+      expect(screen.getByRole("button", { name: "Wide screen" }).getAttribute("aria-pressed")).toBe("true");
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Films, section" }));
+      expect(frame().getAllByRole("button", { name: "Ungroup" }).length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole("button", { name: "Phone" }));
       fireEvent.click(screen.getByRole("button", { name: "Move Films down" }));
       expect(read()).toBe("ad[bc]");
       // Which cards are in it isn't a phone's to say: a new one is made under

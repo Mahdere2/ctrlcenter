@@ -1211,6 +1211,13 @@ export default function Dashboard({
   // when it leaves it out.
   const placeOnPhone = (item: FlowItem<(typeof cells)[number]>) =>
     Math.max(...item.cards.map(({ widget }) => (onPhone.get(widget.id)?.hidden ? -1 : (onPhone.get(widget.id)?.at ?? -1))));
+  // What a section has in it, said while it's closed: "2 cards" could stand
+  // for thirteen apps (#1325).
+  const whatIsIn = (list: LayoutWidget[]): string => {
+    const inside = appsOn(list, data.instances, apps).filter((a) => !hiddenApps.has(a.id)).length;
+    const others = list.filter((w) => inside === 0 || w.type !== "apps").length;
+    return [inside > 0 && (inside === 1 ? "1 app" : `${inside} apps`), others > 0 && (others === 1 ? "1 card" : `${others} cards`)].filter(Boolean).join(", ");
+  };
   const drawSection = (item: FlowItem<(typeof cells)[number]>, at: number) => {
     const area = areaOf.get(item.area!)!;
     const spans = item.cards.map(({ widget }) => widget);
@@ -1249,6 +1256,12 @@ export default function Dashboard({
           }}
           onHide={() => showOrHideArea(area.id, true)}
           onUngroup={() => ungroup(area.id)}
+          onWide={() => {
+            announce("Arranging the wide screen");
+            setDevice("wide");
+            landingSeq.current += 1;
+            setLanded({ id: area.id, area: true, seq: landingSeq.current });
+          }}
           onGrab={(e, frame) => pointer.begin(e, area.id, liveWidgets.findIndex((w) => w.area === area.id), frame, { kind: "area" })}
           landed={hasLanded(area.id, true)}
           placeholder={isHeld(area.id, "area")}
@@ -1266,7 +1279,7 @@ export default function Dashboard({
         fold={foldKey(boardId, area.id)}
         open={open}
         onToggle={allOpen ? undefined : () => setFold(foldKey(boardId, area.id), !open)}
-        count={own && !isLarge ? onIt.length : item.cards.length}
+        holds={whatIsIn(item.cards.map(({ widget }) => widget).filter((w) => !own || isLarge || !onPhone.get(w.id)?.hidden))}
         lastWide={displayFlow.slice(at + 1).every((i) => i.cards.every(({ widget }) => onlyOnPhones(widget)))}
         lastSmall={own ? displayFlow.every((i) => i === item || placeOnPhone(i) < placeOnPhone(item)) : at === displayFlow.length - 1}
         className={`${cellClass} ${item.cards.every(({ widget }) => onlyOnPhones(widget)) ? "off-phone:hidden" : ""}`}

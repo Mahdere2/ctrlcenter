@@ -8,6 +8,9 @@ import { AREA_TITLE, areaGridClass } from "./BoardSection";
 import { CardsInSection } from "./SectionTitle";
 import { bringIntoSight } from "./inSight";
 
+// How long it says why an emptied title is back.
+const EMPTIED_MS = 8_000;
+
 // A section in the layout editor (#829): its cards, always open, under a
 // header in the title's place, where it's named, moved, hidden and taken
 // apart. Dragged by the header, it moves as one. What else a section is, is
@@ -27,6 +30,7 @@ export function AreaFrame({
   onCollapsed,
   onHide,
   onUngroup,
+  onWide,
   onGrab,
   landed,
   placeholder,
@@ -49,6 +53,8 @@ export function AreaFrame({
   onCollapsed: (on: boolean) => void;
   onHide: () => void;
   onUngroup: () => void;
+  // To the wide screen's view, where the rest of what it is can be changed.
+  onWide: () => void;
   onGrab: (e: React.PointerEvent<HTMLElement>, frame: HTMLElement | null) => void;
   // It just came to where it is: outlined for a moment.
   landed: boolean;
@@ -72,9 +78,18 @@ export function AreaFrame({
     const bar = frame.current?.querySelector<HTMLElement>("[data-area-header]");
     if (bar) bringIntoSight(bar, smooth);
   };
+  // Its title was emptied, and is back: said for a moment, or until it's
+  // typed in again (#1325).
+  const [emptied, setEmptied] = useState(false);
+  useEffect(() => {
+    if (!emptied) return;
+    const timer = window.setTimeout(() => setEmptied(false), EMPTIED_MS);
+    return () => window.clearTimeout(timer);
+  }, [emptied]);
   const keep = () => {
     const next = draft.trim();
     // A section always has a title: it's what opens it.
+    if (next === "") setEmptied(true);
     if (next === "" || next === area.title) setDraft(area.title);
     else onTitle(next);
   };
@@ -142,7 +157,9 @@ export function AreaFrame({
       <span id={`${id}-keys`} hidden>
         The up and down arrow keys move it.
       </span>
-      <div className={placeholder ? "invisible" : ""}>
+      {/* Held, no taller than a few cards: a tall one's whole height filled a
+          phone's screen, with nothing in sight to put it by (#1325). */}
+      <div className={placeholder ? "invisible max-h-64 overflow-hidden" : ""}>
         <div
           data-area-header
           data-editor-keep
@@ -171,7 +188,10 @@ export function AreaFrame({
                 aria-describedby={`${id}-note`}
                 // As wide as what's in it, on a bar the rest of which drags.
                 size={Math.max(20, draft.length + 2)}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => {
+                  setEmptied(false);
+                  setDraft(e.target.value);
+                }}
                 onBlur={keep}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
@@ -197,7 +217,14 @@ export function AreaFrame({
                 onMove={(from, to) => step(`Move ${area.title} ${to < from ? "up" : "down"}`, from, to)}
               />
             </span>
-            {!onPhone && (
+            {onPhone ? (
+              <MoreMenu>
+                <p className="text-xs text-ink-70">Its title, whether it starts closed, and Ungroup are under Wide screen: a section is the same on every screen.</p>
+                <button type="button" onClick={onWide} className={toolBtn}>
+                  Open it under Wide screen
+                </button>
+              </MoreMenu>
+            ) : (
               <>
                 <div className="hidden items-center gap-1.5 sm:flex">{more}</div>
                 <div className="sm:hidden">
@@ -214,6 +241,11 @@ export function AreaFrame({
               {onPhone ? "Hide on phones" : "Hide"}
             </button>
           </div>
+          {emptied && (
+            <p role="alert" className="basis-full text-sm text-ink-80">
+              A section needs a title to open it by, so it’s still {area.title}.
+            </p>
+          )}
         </div>
         <div data-area-grid suppressHydrationWarning className={areaGridClass(onPhone)}>
           <CardsInSection>{children}</CardsInSection>
