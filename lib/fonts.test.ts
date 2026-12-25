@@ -178,6 +178,8 @@ describe("an uploaded font (#825)", () => {
     expect(fontName("uploadffffffff", mine)).toBe("A font that isn't here");
     expect(goneFontNote("uploadffffffff", mine)).toMatch(/^This font was uploaded and isn't here now/);
     expect(goneFontNote("lora", mine)).toBeNull();
+    // Or that its file isn't (#1340).
+    expect(goneFontNote("upload0a1b2c3d", [{ ...mine[0], missing: true }])).toMatch(/^This font's file is missing or damaged/);
     expect(goneFontNote(undefined, mine)).toBeNull();
     // Nothing is known of what it's made for, or of its figures.
     expect([asTextNote("upload0a1b2c3d"), asNumbersNote("upload0a1b2c3d"), isDisplayFont("upload0a1b2c3d")]).toEqual([null, null, false]);

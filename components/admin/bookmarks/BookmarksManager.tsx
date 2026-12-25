@@ -516,7 +516,7 @@ export default function BookmarksManager({
                       type="button"
                       data-steps-aside
                       onClick={(e) => open({ kind: "new", at: id }, e.currentTarget)}
-                      className="mx-2 mt-0.5 self-start rounded-lg px-2 py-1.5 text-xs text-ink-50 transition-colors hover:bg-fg/5 hover:text-ink-80"
+                      className="mx-2 mt-0.5 self-start rounded-lg px-2 py-1.5 text-xs text-ink-50 pointer-coarse:min-h-11 transition-colors hover:bg-fg/5 hover:text-ink-80"
                     >
                       + Add to {name}
                     </button>

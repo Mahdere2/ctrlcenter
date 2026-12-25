@@ -8,11 +8,12 @@ export type ButtonVariant = "primary" | "ghost" | "danger" | "plain";
 
 // "md" is the standalone button; "sm" is the compact in-card action (the
 // "+ Add …" rows and card-level links), sized to sit inside a form flow
-// rather than end one. Both are 44px tall on a phone, a finger's target
-// (#1082, #1309). "icon" is a square one holding a single glyph, 44px
-// so it is a fair target on a phone (the admin's menu button, #584); "wall"
-// is one to press from a step away on a wall tablet (the ambient view's Hold,
-// #905), its height and print following the screen.
+// rather than end one. Both are 44px tall on a phone and on any touch
+// screen, a finger's target (#1082, #1309, #1340). "icon" is a square one
+// holding a single glyph, 44px so it is a fair target on a phone (the admin's
+// menu button, #584); "wall" is one to press from a step away on a wall
+// tablet (the ambient view's Hold, #905), its height and print following the
+// screen.
 export type ButtonSize = "md" | "sm" | "icon" | "wall";
 
 // `onPage`: one set straight on the page, outside any card (#1367): over a
@@ -20,14 +21,14 @@ export type ButtonSize = "md" | "sm" | "icon" | "wall";
 // (.page-control in app/globals.css).
 export type ButtonOptions = { onPage?: boolean };
 
-// 44px on a phone, its border counted, so one beside a field is as tall as
+// 44px for a finger, its border counted, so one beside a field is as tall as
 // the field is. By padding rather than min-height, so a link and a
 // truncated label size alike: half of what the label's own line leaves of
 // it, so small text (#824) and a compact page (#1297) don't take a button
-// under it. From md up they're as compact as the page.
+// under it. From md up, with a mouse, they're as compact as the page.
 const PADDING = {
-  md: "px-4 py-[max(calc(1.375rem-0.5lh-1px),calc(var(--spacing)*3-1px))] md:py-2",
-  sm: "px-3 py-[max(calc(1.375rem-0.5lh-1px),calc(var(--spacing)*3.5-1px))] md:py-1.5",
+  md: "px-4 py-[max(calc(1.375rem-0.5lh-1px),calc(var(--spacing)*3-1px))] md:not-pointer-coarse:py-2",
+  sm: "px-3 py-[max(calc(1.375rem-0.5lh-1px),calc(var(--spacing)*3.5-1px))] md:not-pointer-coarse:py-1.5",
 };
 
 export function buttonClasses(
@@ -56,8 +57,8 @@ export function buttonClasses(
       "btn-danger border border-status-down/30 bg-status-down/10 text-status-down hover:bg-status-down/20",
     // No frame until it is pointed at: for a control repeated down a list (a
     // row's menu, #585), where a border on every row would be all you saw.
-    // On a phone it has the others' in no color, to be as tall as they are.
-    plain: "text-ink-70 hover:bg-fg/10 hover:text-fg max-md:border max-md:border-transparent",
+    // For a finger it has the others' in no color, to be as tall as they are.
+    plain: "text-ink-70 hover:bg-fg/10 hover:text-fg max-md:border max-md:border-transparent pointer-coarse:border pointer-coarse:border-transparent",
   };
   return `${base} ${variants[variant]}${onPage ? " page-control" : ""}`;
 }

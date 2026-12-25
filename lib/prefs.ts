@@ -27,7 +27,7 @@ import {
   type Tune,
   cutName,
 } from "./theme";
-import { DEFAULT_FONT, isFontId, type FontId } from "./fonts";
+import { DEFAULT_FONT, MAX_FONT_NAME, fontsIn, isFontId, isUploadedFontId, type FontId, type UploadedFont } from "./fonts";
 import { iconsEqual, sanitizeIcons, type IconStyle } from "./icon-style";
 import { TEXT_SIZE_IDS, sanitizeTypography, typographyEqual, type TextSize, type Typography } from "./typography";
 import { missingParts } from "./theme-missing";
@@ -381,8 +381,11 @@ export function sanitizeColors(input: unknown): ColorSet | null {
 // around it back to front, or a name of nothing but blanks, which is "".
 export const THEME_NAME_MAX = 120;
 export function themeName(name: string): string {
+  return keptName(name, THEME_NAME_MAX);
+}
+function keptName(name: string, max: number): string {
   const tidy = tidyName(name);
-  return SEEN.test(tidy.replace(FILLERS, "")) ? cutName(tidy, THEME_NAME_MAX) : "";
+  return SEEN.test(tidy.replace(FILLERS, "")) ? cutName(tidy, max) : "";
 }
 const tidyName = (name: string) => name.replace(UNSEEN, "").replace(/\s+/g, " ").trim();
 // Whether a name is one that's cut, for whoever gave it to be told.
@@ -778,6 +781,31 @@ export function loadThemes(): CustomTheme[] {
   }
 }
 
+// A code and a file name the uploaded fonts their themes use (#1340), by the
+// font's id, so that where one is brought in can say which it hasn't got.
+// Only the name goes: the font's file is the site's, to hand on or not. An
+// older version reads past it.
+function withFontNames(theme: Omit<CustomTheme, "id">, uploaded: readonly UploadedFont[]): object {
+  const used = fontsIn(theme);
+  const names = uploaded.filter((f) => used.includes(f.id)).map((f) => [f.id, f.name]);
+  return names.length > 0 ? { ...theme, fontNames: Object.fromEntries(names) } : theme;
+}
+export const themesExport = (themes: readonly CustomTheme[], uploaded: readonly UploadedFont[]): object[] => themes.map((t) => withFontNames(t, uploaded));
+
+// And the uploaded fonts a theme that was brought in uses, each with the name
+// it came with, if it has one. That's someone else's words, so it's kept as a
+// theme's own name is: on one line, with nothing unseen in it, and no longer
+// than a font's name is here.
+export type FontAskedFor = { id: FontId; name: string };
+function fontsAskedFor(theme: CustomTheme, input: unknown): FontAskedFor[] {
+  const given = (input as { fontNames?: unknown } | null)?.fontNames;
+  const names = given && typeof given === "object" ? (given as Record<string, unknown>) : {};
+  return [...new Set(fontsIn(theme).filter(isUploadedFontId))].map((id) => {
+    const name = Object.hasOwn(names, id) ? names[id] : "";
+    return { id, name: typeof name === "string" ? keptName(name, MAX_FONT_NAME) : "" };
+  });
+}
+
 // Parse a themes-export file into sanitized themes, forgiving about the exact
 // shape: a bare array of themes (what our own export writes), a single theme
 // object, or an object with a `themes` array. Every id is re-minted — ids from a
@@ -786,8 +814,8 @@ export function loadThemes(): CustomTheme[] {
 // #1353): `unreadable`, how many entries of a list weren't themes, and the
 // names of those that have one; and by their new ids, as some may be left out
 // for being there already, `cut`, those whose name is longer than is kept,
-// `unnamed`, those with none, and `missing`, what this version doesn't have
-// of what each asks for, in words.
+// `unnamed`, those with none, `missing`, what this version doesn't have of
+// what each asks for, in words, and `fonts`, the uploaded ones each uses.
 export type ThemesExport = {
   themes: CustomTheme[];
   unreadable: number;
@@ -795,6 +823,7 @@ export type ThemesExport = {
   cut: string[];
   unnamed: string[];
   missing: Record<string, string[]>;
+  fonts: Record<string, FontAskedFor[]>;
 };
 const writtenName = (t: unknown): string => {
   const name = t && typeof t === "object" ? (t as { name?: unknown }).name : null;
@@ -810,7 +839,7 @@ export function parseThemesExport(input: unknown): ThemesExport {
         ? [obj]
         : [];
   const many = Array.isArray(input) || Array.isArray(obj?.themes);
-  const out: ThemesExport = { themes: [], unreadable: 0, unreadableNames: [], cut: [], unnamed: [], missing: {} };
+  const out: ThemesExport = { themes: [], unreadable: 0, unreadableNames: [], cut: [], unnamed: [], missing: {}, fonts: {} };
   for (const t of list) {
     const theme = sanitizeCustomTheme(t);
     const name = writtenName(t);
@@ -825,6 +854,8 @@ export function parseThemesExport(input: unknown): ThemesExport {
     if (!name) out.unnamed.push(id);
     const parts = missingParts(t);
     if (parts.length > 0) out.missing[id] = parts;
+    const fonts = fontsAskedFor(theme, t);
+    if (fonts.length > 0) out.fonts[id] = fonts;
   }
   return out;
 }
@@ -843,7 +874,8 @@ export function saveThemes(themes: CustomTheme[]): boolean {
 }
 
 // A theme as a short text code (#329): "ctc1." plus the base64url of the
-// theme's JSON without its id, so it can be pasted into another browser or
+// theme's JSON without its id, and with the names of the uploaded fonts it
+// uses (withFontNames), so it can be pasted into another browser or
 // carried in a link (/account#theme=<code>). Decoding runs the same forgiving
 // sanitizer as a file import, so a code from a newer version with fields this
 // build doesn't know still lands; the id is minted fresh.
@@ -867,10 +899,10 @@ function base64UrlToBytes(text: string): Uint8Array | null {
   }
 }
 
-export function encodeThemeCode(theme: CustomTheme): string {
+export function encodeThemeCode(theme: CustomTheme, uploaded: readonly UploadedFont[] = []): string {
   const { id: _id, ...rest } = theme;
   void _id;
-  return CODE_PREFIX + bytesToBase64Url(new TextEncoder().encode(JSON.stringify(rest)));
+  return CODE_PREFIX + bytesToBase64Url(new TextEncoder().encode(JSON.stringify(withFontNames(rest, uploaded))));
 }
 
 // The code in what was pasted or followed: the bare code or a full
@@ -902,10 +934,12 @@ export function decodeThemeCode(input: string): CustomTheme | null {
   return theme ? { ...theme, id: newThemeId() } : null;
 }
 // What a code says that its theme doesn't: a name longer than is kept, none
-// at all, and what this version doesn't have (missingParts).
-export function themeCodeNotes(input: string): { cut: boolean; unnamed: boolean; missing: string[] } {
+// at all, what this version doesn't have (missingParts), and the uploaded
+// fonts it uses, by name.
+export function themeCodeNotes(input: string): { cut: boolean; unnamed: boolean; missing: string[]; fonts: FontAskedFor[] } {
   const raw = readCode(input);
-  return { cut: themeNameCut((raw as { name?: unknown } | null)?.name), unnamed: !writtenName(raw), missing: missingParts(raw) };
+  const theme = sanitizeCustomTheme(raw);
+  return { cut: themeNameCut((raw as { name?: unknown } | null)?.name), unnamed: !writtenName(raw), missing: missingParts(raw), fonts: theme ? fontsAskedFor(theme, raw) : [] };
 }
 
 // The hosts a theme's wallpapers would be loaded from, other than the site's

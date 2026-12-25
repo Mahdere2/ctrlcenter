@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 // what its browser would make of a file is said here.
 let readable: boolean;
 const A = "upload0a1b2c3d";
-type Row = { id: string; name: string; weight: number; weightMax?: number; size: number | null };
+type Row = { id: string; name: string; weight: number; weightMax?: number; size: number | null; accounts?: number };
 let here: Row[];
 let calls: { method: string; url: string; body: unknown }[];
 let refuse: string | null;
@@ -159,6 +159,18 @@ describe("the uploaded fonts card", () => {
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Name" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("counts the accounts that use one, there and before it's deleted", async () => {
+    const user = userEvent.setup();
+    here = [{ ...here[0], accounts: 1 }, { id: "uploadffffffff", name: "Lobby", weight: 400, size: 24_000, accounts: 3 }, { id: "upload00000000", name: "Spare", weight: 400, size: 24_000, accounts: 0 }];
+    await show({ font: "uploadffffffff" });
+    const rows = screen.getAllByRole("listitem").map((r) => r.textContent);
+    expect(rows[0]).toMatch(/Used by 1 account(?!s)/);
+    expect(rows[1]).toMatch(/Used by the site's look and 3 accounts/);
+    expect(rows[2]).toMatch(/Not used by the site, its themes or any account/);
+    await user.click(screen.getByRole("button", { name: "Delete Grand Hotel" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toMatch(/It's used by 1 account\. Wherever it's chosen/);
   });
 
   it("asks before deleting one, saying what uses it", async () => {

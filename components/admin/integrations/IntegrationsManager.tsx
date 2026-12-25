@@ -1100,7 +1100,7 @@ export default function IntegrationsManager({
                         set({ ...draft, [turnedDown.field]: before });
                         turnedInput.current?.focus();
                       }}
-                      className={`${buttonClasses("ghost", "sm")} min-h-11 md:min-h-0`}
+                      className={buttonClasses("ghost", "sm")}
                     >
                       Put back the {heldWord(draft.type, turnedDown.field)} before
                     </button>
@@ -1119,7 +1119,7 @@ export default function IntegrationsManager({
                       editor.saveNow();
                       turnedInput.current?.focus();
                     }}
-                    className={`${buttonClasses("ghost", "sm")} min-h-11 md:min-h-0`}
+                    className={buttonClasses("ghost", "sm")}
                   >
                     {isNew ? "Add it anyway" : "Save it anyway"}
                   </button>
@@ -1426,7 +1426,7 @@ export default function IntegrationsManager({
                 }}
                 // Drawn as chosen as it's said to be: a total's chip is its
                 // view, not its key, and was drawn as not chosen.
-                className={`page-control min-h-11 rounded-full border px-2.5 py-1 text-xs transition-colors md:min-h-0 ${
+                className={`page-control min-h-11 rounded-full border px-2.5 py-1 text-xs transition-colors md:not-pointer-coarse:min-h-0 ${
                   view === to ? "border-fg/25 bg-fg/10 font-medium text-fg" : "border-fg/10 text-ink-70 hover:bg-fg/5 hover:text-fg"
                 }`}
               >

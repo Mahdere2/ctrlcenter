@@ -78,8 +78,23 @@ export const UPLOADED_FONT_ID = /^upload[0-9a-f]{8}$/;
 export type FontId = BundledFontId | UploadedFontId;
 
 // What a page is told of one: its styles come from the layout's own
-// stylesheet (lib/uploaded-fonts.ts).
-export type UploadedFont = { id: UploadedFontId; name: string };
+// stylesheet (lib/uploaded-fonts.ts). `missing` is one whose file isn't there,
+// or not all of it (#1340).
+export type UploadedFont = { id: UploadedFontId; name: string; missing?: true };
+export const MAX_FONT_NAME = 60;
+
+// Everywhere a look or a theme names a font, in both its modes.
+export type ThemeFonts = {
+  font?: FontId;
+  fontLight?: FontId;
+  headingFont?: FontId;
+  headingFontLight?: FontId;
+  typography?: { numberFont?: FontId };
+  typographyLight?: { numberFont?: FontId };
+};
+export function fontsIn(t: ThemeFonts): FontId[] {
+  return [t.font, t.fontLight, t.headingFont, t.headingFontLight, t.typography?.numberFont, t.typographyLight?.numberFont].filter((f): f is FontId => !!f);
+}
 
 // The kinds of face, in the order the picker shows them.
 export type FontGroupId = "sans" | "serif" | "rounded" | "mono" | "display";
@@ -181,9 +196,12 @@ export function fontName(id: FontId, uploaded: readonly UploadedFont[]): string 
 
 // What to say of a font chosen that isn't here any more: deleted, or in a
 // theme brought from another CtrlCenter, which names its font and doesn't
-// carry it.
+// carry it. Or one that is, without its file: a config.yaml carried here
+// alone, or a disk that failed.
 export function goneFontNote(id: FontId | null | undefined, uploaded: readonly UploadedFont[]): string | null {
-  if (!id || !isUploadedFontId(id) || uploaded.some((f) => f.id === id)) return null;
+  if (!id || !isUploadedFontId(id)) return null;
+  const font = uploaded.find((f) => f.id === id);
+  if (font) return font.missing ? "This font's file is missing or damaged, so it can't be shown. Choose another." : null;
   return "This font was uploaded and isn't here now, so it can't be shown. Choose another.";
 }
 

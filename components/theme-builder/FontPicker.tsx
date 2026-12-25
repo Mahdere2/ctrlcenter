@@ -31,27 +31,33 @@ const FACE =
 
 // An uploaded font's tile (#825). No picture of it was drawn ahead of time,
 // so it's text in the font itself, once it's in sight: twenty of 2 MB were
-// all fetched as the list opened.
-function UploadedSpecimen({ id, name, sample }: { id: FontId; name: string; sample: string }) {
+// all fetched as the list opened. One whose file is gone says so where its
+// sample would be (#1340): it was drawn in the standard font, as if that
+// were the face.
+function UploadedSpecimen({ id, name, sample, missing }: { id: FontId; name: string; sample: string; missing?: boolean }) {
   const tile = useRef<HTMLSpanElement>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
-    if (seen || !tile.current) return;
+    if (seen || missing || !tile.current) return;
     const watch = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) setSeen(true);
     });
     watch.observe(tile.current);
     return () => watch.disconnect();
-  }, [seen]);
+  }, [seen, missing]);
   const face = seen ? { fontFamily: `${fontVar(id)}, system-ui, sans-serif` } : undefined;
   return (
     <>
       <span ref={tile} aria-hidden className="max-w-full min-w-0 text-base leading-tight [overflow-wrap:anywhere] text-ink-90" style={face}>
         {name}
       </span>
-      <span aria-hidden className="text-[0.8125rem] leading-none text-ink-55" style={face}>
-        {sample}
-      </span>
+      {missing ? (
+        <span className="text-xs text-ink-60">Its file can&apos;t be read</span>
+      ) : (
+        <span aria-hidden className="text-[0.8125rem] leading-none text-ink-55" style={face}>
+          {sample}
+        </span>
+      )}
     </>
   );
 }
@@ -81,7 +87,7 @@ export function FontPicker({
   // The ones uploaded here (#825) come first: someone went to the trouble of
   // adding them.
   const uploaded = useUploadedFonts();
-  const rows: { id: string; name: string; description: string; fonts: readonly { id: FontId; name: string }[] }[] = [
+  const rows: { id: string; name: string; description: string; fonts: readonly { id: FontId; name: string; missing?: boolean }[] }[] = [
     {
       id: "uploaded",
       name: "Uploaded",
@@ -179,7 +185,7 @@ export function FontPicker({
                         label={
                           <span className={FACE}>
                             {isUploadedFontId(f.id) ? (
-                              <UploadedSpecimen id={f.id} name={f.name} sample={specimens?.sample ?? ""} />
+                              <UploadedSpecimen id={f.id} name={f.name} sample={specimens?.sample ?? ""} missing={f.missing} />
                             ) : specimens ? (
                               <>
                                 <span className="max-w-full min-w-0">

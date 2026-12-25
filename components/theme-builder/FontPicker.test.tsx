@@ -177,6 +177,23 @@ describe("the font picker", () => {
     expect(names()).toEqual(["Grand Hotel", "Lobby"]);
   });
 
+  // #1340: its name was drawn in the standard font, as if that were the face.
+  it("says which uploaded font has lost its file, in the list and in a form's field", () => {
+    const fonts = [{ id: "upload0a1b2c3d", name: "Grand Hotel", missing: true }, { id: "uploadffffffff", name: "Lobby" }] as const;
+    render(
+      <UploadedFontsProvider fonts={fonts}>
+        <FontPicker label="Fonts" value="lora" onPick={() => {}} />
+        <FontField label="Heading font" value="upload0a1b2c3d" onChange={() => {}} />
+      </UploadedFontsProvider>
+    );
+    const group = screen.getByRole("group", { name: "Uploaded" });
+    expect(within(group).getByRole("button", { name: /^Grand Hotel/ }).textContent).toContain("Its file can't be read");
+    expect(within(group).getByRole("button", { name: "Lobby" }).textContent).not.toContain("can't be read");
+    // And nothing asks for it: only the other is watched for.
+    expect(watched).toHaveLength(1);
+    expect(screen.getByText(/^This font's file is missing or damaged, so it can't be shown\. Choose another\.$/)).toBeTruthy();
+  });
+
   // jsdom lays nothing out, so the chosen tile is said to be 900px down.
   it("opens a form's list at the uploaded fonts, unless one of them is chosen, and at the chosen one without any", () => {
     const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
@@ -223,7 +240,7 @@ const DEFAULT_THEME: DefaultTheme = { mode: "dark", design: "glass", scene: "aur
 function Tab({ children }: { children: (d: ThemeDraft) => ReactNode }) {
   return children(useThemeDraft());
 }
-const mount = ({ uploaded = [], canUpload }: { uploaded?: { id: `upload${string}`; name: string }[]; canUpload?: boolean } = {}) =>
+const mount = ({ uploaded = [], canUpload }: { uploaded?: { id: `upload${string}`; name: string; missing?: true }[]; canUpload?: boolean } = {}) =>
   render(
     <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
       <UploadedFontsProvider fonts={uploaded}>
@@ -315,6 +332,22 @@ describe("the Font tab", () => {
     await user.click(screen.getByRole("button", { name: "Lora" }));
     await within(screen.getByRole("group", { name: "Serif" })).findByText(words);
     expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain(words);
+    Reflect.deleteProperty(document, "fonts");
+  });
+
+  // Its file can't come by loading the page again, which that note advises.
+  it("says once that an uploaded font in use has lost its file", async () => {
+    const user = userEvent.setup();
+    document.documentElement.style.setProperty("--font-upload0a1b2c3d", '"upload0a1b2c3d", "Jakarta"');
+    const load = vi.fn(async () => Promise.reject(new DOMException("A network error occurred.", "NetworkError")));
+    Object.defineProperty(document, "fonts", { value: { load }, configurable: true });
+    mount({ uploaded: [{ id: "upload0a1b2c3d", name: "Grand Hotel", missing: true }] });
+    await user.click(screen.getByRole("button", { name: /^Grand Hotel/ }));
+    await act(async () => {});
+    const words = "This font's file is missing or damaged, so it can't be shown. Choose another.";
+    expect(part(/^Text/).textContent).toBe(`TextGrand Hotel${words}`);
+    expect(within(screen.getByRole("group", { name: "Uploaded" })).getByText(words)).toBeTruthy();
+    expect(screen.queryByText(/Load the page again/)).toBeNull();
     Reflect.deleteProperty(document, "fonts");
   });
 

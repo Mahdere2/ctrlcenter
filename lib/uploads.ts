@@ -17,7 +17,7 @@ function uploadsDir(): string {
 
 // Icons are small; cap uploads so config storage can't be filled with large
 // images.
-import { UPLOADED_FONT_ID } from "./fonts";
+import { UPLOADED_FONT_ID, type UploadedFont } from "./fonts";
 import { MAX_FONT_BYTES, MAX_ICON_BYTES } from "./upload-limits";
 import { readWoff2 } from "./woff2";
 export { MAX_ICON_BYTES };
@@ -228,6 +228,27 @@ export async function readFontFile(id: string): Promise<ArrayBuffer | null> {
 export async function fontFileSize(id: string): Promise<number | null> {
   const file = await readFontFile(id);
   return file && (await readWoff2(new Uint8Array(file))).ok ? file.byteLength : null;
+}
+
+// Which of some fonts have no file to show, or not a whole one, for the lists
+// that offer them on every page (#1340). A file is read through once, and
+// again only when it has changed.
+const looked = new Map<string, { stamp: string; whole: boolean }>();
+export async function markMissingFonts(fonts: readonly UploadedFont[]): Promise<UploadedFont[]> {
+  return Promise.all(
+    fonts.map(async (font): Promise<UploadedFont> => {
+      const full = fontPath(font.id);
+      const stat = full && (await fs.stat(/* turbopackIgnore: true */ full).catch(() => null));
+      if (!stat) return { ...font, missing: true };
+      const stamp = `${stat.size} ${stat.mtimeMs}`;
+      let seen = looked.get(font.id);
+      if (seen?.stamp !== stamp) {
+        seen = { stamp, whole: (await fontFileSize(font.id)) !== null };
+        looked.set(font.id, seen);
+      }
+      return seen.whole ? font : { ...font, missing: true };
+    })
+  );
 }
 
 export async function deleteFontFile(id: string): Promise<void> {

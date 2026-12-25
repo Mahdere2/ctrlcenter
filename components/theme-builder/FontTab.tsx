@@ -56,10 +56,13 @@ export default function FontTab({ d, canUpload = false }: { d: ThemeDraft; canUp
   const setType = (patch: Typography) => setTypography(withTypography(type, patch) ?? (defaultTypographyFor(editMode) ? "none" : null), editMode);
   const numbers = type.numberFont ?? null;
   const failed = { text: useFontFailed(text), headings: useFontFailed(heading ?? text), numbers: useFontFailed(numbers ?? text) };
+  // An uploaded font that isn't here, or whose file isn't, couldn't be
+  // downloaded either, and loading the page again won't bring it.
+  const trouble = (p: Part, font: FontId) => goneFontNote(font, uploaded) ?? (failed[p] ? fontFailedNote(font, nameOf(font)) : "");
   // Said by the part, and by the font pressed too, which can be screens below
   // it, and heard (#1353).
   const picked = part === "text" ? text : part === "headings" ? heading : numbers;
-  const failedNote = picked !== null && failed[part] ? fontFailedNote(picked, nameOf(picked)) : "";
+  const failedNote = picked !== null ? trouble(part, picked) : "";
   const display = isDisplayFont(text);
   // What the text of each look was in before a display face: a theme's own
   // font, or one picked here.
@@ -130,8 +133,7 @@ export default function FontTab({ d, canUpload = false }: { d: ThemeDraft; canUp
                   {nameOf(font)}
                 </span>
                 {same && <span className="text-[10px] text-ink-50">Same as the text</span>}
-                {!same && goneFontNote(font, uploaded) && <span className="text-xs text-ink-60">{goneFontNote(font, uploaded)}</span>}
-                {!same && failed[p.id] && <span className="text-xs text-ink-60">{fontFailedNote(font, nameOf(font))}</span>}
+                {!same && trouble(p.id, font) && <span className="text-xs text-ink-60">{trouble(p.id, font)}</span>}
                 {/* The figures themselves, in the font chosen for them. */}
                 {p.id === "numbers" && !same && (
                   <span aria-hidden className="text-xs text-ink-60 tabular-nums" style={{ fontFamily: `${fontVar(font)}, system-ui, sans-serif` }}>

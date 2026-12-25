@@ -4,9 +4,11 @@ import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 import { ConfirmProvider } from "@/components/admin/Confirm";
+import { UploadedFontsProvider } from "@/components/UploadedFonts";
 import { BASE_THEMES, THEME_PACKS, type ThemePack } from "@/lib/theme";
-import { THEMES_KEY, decodeThemeCode, encodeThemeCode, packFromCustomTheme, type CustomTheme } from "@/lib/prefs";
+import { THEMES_KEY, decodeThemeCode, encodeThemeCode, packFromCustomTheme, themeCodeNotes, themesExport, type CustomTheme } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
+import * as downloads from "@/lib/download";
 import ThemeBuilder from "../ThemeBuilder";
 import { SCENE_ROWS } from "./sceneFamilies";
 
@@ -1537,6 +1539,44 @@ describe("ThemeBuilder: what a code brings and doesn't", () => {
     expect(said()).toBe("Applied “Untitled theme” and saved it to your themes. It came without a name.");
     await paste(user, code({ name: "Cove" }));
     expect(said()).toBe("Applied “Cove” and saved it to your themes.");
+  });
+
+  // #1340: it said that a font wasn't here, and not which.
+  it("names the uploaded font a theme uses, when it came with its name and isn't here", async () => {
+    const user = userEvent.setup();
+    const fonts = [{ id: "upload0a1b2c3d", name: "Brand Sans" }] as const;
+    const made = { ...SAVED, name: "Reef", font: "upload0a1b2c3d", headingFontLight: "upload0a1b2c3d" } as unknown as CustomTheme;
+    const { unmount } = render(
+      <UploadedFontsProvider fonts={fonts}>
+        <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+          <ConfirmProvider>
+            <ThemeBuilder packs={THEME_PACKS} policy="all" />
+          </ConfirmProvider>
+        </PrefsProvider>
+      </UploadedFontsProvider>
+    );
+    await paste(user, encodeThemeCode(made, fonts));
+    expect(said()).toBe("Applied “Reef” and saved it to your themes.");
+    // It leaves with its name again, as a code and in a file.
+    await user.click(screen.getByRole("button", { name: "Edit Reef" }));
+    await user.click(within(screen.getByRole("region", { name: "Editing Reef" })).getByRole("button", { name: "Copy as code" }));
+    expect(themeCodeNotes(await navigator.clipboard.readText()).fonts).toEqual(fonts);
+    const download = vi.spyOn(downloads, "downloadJson").mockImplementation(() => {});
+    await user.click(screen.getByRole("button", { name: "Export them all" }));
+    expect(download).toHaveBeenCalledWith("ctrlcenter-themes.json", [expect.objectContaining({ name: "Reef", fontNames: { upload0a1b2c3d: "Brand Sans" } })]);
+    download.mockRestore();
+    unmount();
+    localStorage.clear();
+    mount();
+    await paste(user, encodeThemeCode(made, fonts));
+    const gone = "a font uploaded where it was made (“Brand Sans”), which isn't here, so the standard one shows.";
+    expect(said()).toBe(`Applied “Reef” and saved it to your themes. It uses ${gone}`);
+    // From an older version, which has no names in it.
+    await paste(user, encodeThemeCode({ ...made, name: "Cove" }));
+    expect(said()).toBe("Applied “Cove” and saved it to your themes. It uses a font uploaded where it was made, which isn't here, so the standard one shows.");
+    // And in a file.
+    await user.upload(screen.getByLabelText("Import themes file"), new File([JSON.stringify(themesExport([{ ...made, name: "Bay" }, SAVED as CustomTheme], fonts))], "themes.json", { type: "application/json" }));
+    await waitFor(() => expect(said()).toBe(`Imported 2 themes. “Bay” uses ${gone}`));
   });
 
   it("says it before a link's theme is taken", async () => {

@@ -257,7 +257,7 @@ export default function IconPicker({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className={`${buttonClasses("plain", "icon")} md:h-8 md:w-8`}
+              className={`${buttonClasses("plain", "icon")} md:not-pointer-coarse:h-8 md:not-pointer-coarse:w-8`}
             >
               ✕
             </button>

@@ -1,15 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/api-auth";
-import { FontRefusedError, addFont, listFonts } from "@/lib/config";
+import { countFontAccounts } from "@/lib/account-prefs";
+import { accountsOf } from "@/lib/accounts";
+import { FontRefusedError, addFont, readConfigInternal } from "@/lib/config";
 import type { UploadedFontId } from "@/lib/fonts";
 import { fontNameSchema } from "@/lib/schema";
 import { MAX_FONT_BYTES, NOT_WOFF2_NAME, uploadSizeProblem } from "@/lib/upload-limits";
 import { deleteFontFile, fontFileSize, saveFontFile } from "@/lib/uploads";
 import { readWoff2 } from "@/lib/woff2";
 
-// The fonts an admin uploaded (#825): the list, and adding one. Admin-only,
-// checked here and not by the proxy, as /api/icons is: the GET under it that
-// serves a font's file is public, since every visitor's page sets text in it.
+// The fonts an admin uploaded (#825): the list, each with how many accounts
+// use it (#1340), and adding one. Admin-only, checked here and not by the
+// proxy, as /api/icons is: the GET under it that serves a font's file is
+// public, since every visitor's page sets text in it.
 
 const refuse = (error: string) => NextResponse.json({ error }, { status: 400 });
 
@@ -17,8 +20,12 @@ export async function GET(request: NextRequest) {
   if (!(await isAdminRequest(request))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const fonts = await listFonts();
-  return NextResponse.json(await Promise.all(fonts.map(async (f) => ({ ...f, size: await fontFileSize(f.id) }))));
+  const { fonts, auth } = await readConfigInternal();
+  const accounts = await countFontAccounts(
+    fonts.map((f) => f.id),
+    accountsOf(auth).map((u) => u.id)
+  );
+  return NextResponse.json(await Promise.all(fonts.map(async (f) => ({ ...f, size: await fontFileSize(f.id), accounts: accounts[f.id] }))));
 }
 
 export async function POST(request: NextRequest) {

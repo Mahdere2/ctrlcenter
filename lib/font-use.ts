@@ -1,29 +1,19 @@
 // What uses an uploaded font (#825): the site's look and the gallery's
 // themes, in words, for the list of them and for the question before one is
-// deleted. A visitor's own theme is in their browser, or with their account,
-// and isn't known here.
-import { FONTS, type FontId, type UploadedFont } from "./fonts";
-import { MAX_FONT_NAME } from "./schema/fonts";
-import type { Typography } from "./typography";
+// deleted. And how many accounts have it in a look or a theme of theirs
+// (#1340), which the server counts: a number, never whose. A signed-out
+// visitor's is in their browser, and isn't known here.
+import { FONTS, MAX_FONT_NAME, fontsIn, type FontId, type ThemeFonts, type UploadedFont } from "./fonts";
 
-type Fonts = {
-  font?: FontId;
-  fontLight?: FontId;
-  headingFont?: FontId;
-  headingFontLight?: FontId;
-  typography?: Typography;
-  typographyLight?: Typography;
-};
+const uses = (f: ThemeFonts | undefined, id: FontId): boolean => !!f && fontsIn(f).includes(id);
 
-const uses = (f: Fonts | undefined, id: FontId): boolean =>
-  !!f && [f.font, f.fontLight, f.headingFont, f.headingFontLight, f.typography?.numberFont, f.typographyLight?.numberFont].includes(id);
-
-export function fontUsers(id: FontId, site: Fonts & { ownType?: Fonts }, themes: readonly (Fonts & { name: string })[]): string[] {
+export function fontUsers(id: FontId, site: ThemeFonts & { ownType?: ThemeFonts }, themes: readonly (ThemeFonts & { name: string })[], accounts = 0): string[] {
   return [
     // The site's own fonts too (#1289), while its default theme's stand in
     // for them: they come back with a theme that has none.
     ...(uses(site, id) || uses(site.ownType, id) ? ["the site's look"] : []),
     ...themes.filter((t) => uses(t, id)).map((t) => `the ${t.name} theme`),
+    ...(accounts > 0 ? [accounts === 1 ? "1 account" : `${accounts} accounts`] : []),
   ];
 }
 
