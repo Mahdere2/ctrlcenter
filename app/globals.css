@@ -3000,12 +3000,42 @@ h3,
   .accent-focus:focus-visible {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--scene-from) 55%, transparent);
   }
-  /* The fine-tune sliders (#326): the accent for the filled track and thumb,
-     on the design's control rounding. */
+  /* The fine-tune sliders (#326): the accent for the filled track and thumb.
+     Drawn here, as a browser's own track goes nearly black beside a pale
+     accent, on a light page too (#1330). The thumb is 1rem wide, so the fill
+     ends under its middle. */
   .tune-range {
-    accent-color: var(--accent-from);
+    --filled: calc(0.5rem + (100% - 1rem) * var(--at, 0));
+    -webkit-appearance: none;
+    appearance: none;
     height: 1.25rem;
+    background: linear-gradient(to right, var(--accent-from) var(--filled), color-mix(in srgb, var(--fg) 18%, transparent) var(--filled)) center / 100% 0.375rem
+      no-repeat;
+    border-radius: 0.375rem;
     cursor: pointer;
+  }
+  .tune-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background: var(--accent-from);
+    box-shadow: 0 0 0 2px var(--background);
+  }
+  .tune-range::-moz-range-thumb {
+    width: 1rem;
+    height: 1rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent-from);
+    box-shadow: 0 0 0 2px var(--background);
+  }
+  @media (forced-colors: active) {
+    .tune-range {
+      -webkit-appearance: auto;
+      appearance: auto;
+    }
   }
   /* The cross that empties a search field, which is the browser's own blue
      in any theme (#1270). In the field's text color, with room for a press

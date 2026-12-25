@@ -2,6 +2,7 @@
 
 import { DEFAULT_TUNE, TUNE_FIELDS, isDefaultTune, type Tune, type TuneKey } from "@/lib/theme";
 import { buttonClasses } from "@/lib/buttons";
+import { Slider } from "./Slider";
 
 // The six fine-tune sliders (#326), shared by the theme builder's Tune tab and
 // the admin pack editor. `value` null means the design untouched (every knob
@@ -40,16 +41,14 @@ export function TuneFields({
                 {tune[f.key]}%
               </output>
             </div>
-            <input
+            <Slider
               id={id}
-              type="range"
               min={0}
               max={f.max}
               step={5}
               value={tune[f.key]}
               onChange={(e) => set(f.key, Number(e.target.value))}
               aria-describedby={compact ? undefined : `${id}-desc`}
-              className="tune-range w-full"
             />
             {!compact && (
               <p id={`${id}-desc`} className="text-[10px] text-ink-40">

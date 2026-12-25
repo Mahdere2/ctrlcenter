@@ -16,6 +16,7 @@ import { SCENE_ROWS } from "./sceneFamilies";
 import { scenePreview } from "./scenePreview";
 import { WallpaperFields } from "./WallpaperFields";
 import type { ThemeDraft } from "./useThemeDraft";
+import { Slider } from "./Slider";
 
 // The Scene tab, in three blocks: the scene in use with its own controls
 // (intensity, motion, off), the scenes to pick from in labelled family rows
@@ -99,15 +100,13 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
                     {fx.intensity}%
                   </output>
                 </div>
-                <input
+                <Slider
                   id={intensityId}
-                  type="range"
                   min={0}
                   max={100}
                   step={5}
                   value={fx.intensity}
                   onChange={(e) => update({ intensity: Number(e.target.value) })}
-                  className="tune-range w-full"
                 />
                 <p className="text-[10px] text-ink-40">How strongly the backdrop shows through.</p>
               </div>

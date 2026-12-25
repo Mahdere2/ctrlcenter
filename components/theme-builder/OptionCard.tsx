@@ -92,7 +92,17 @@ export function OptionCard({
         selected || madeInto ? "border-[color:var(--accent-from)]" : "border-fg/10 hover:border-fg/30"
       }`}
     >
-      {children}
+      {badge ? (
+        // Inside the picture, whose edge it stood across (#1347), and at its
+        // foot, clear of a theme's accent and of the tick on the card's own
+        // corner (#864). On the page's color, as it's over a picture of any.
+        <span className="relative block">
+          {children}
+          <span className="absolute right-1 bottom-1 rounded bg-[var(--background)]/85 px-1 py-px text-[9px] font-medium tracking-wide text-ink-80 uppercase">{badge}</span>
+        </span>
+      ) : (
+        children
+      )}
       <span className="min-w-0">
         {label ? (
           <>
@@ -115,14 +125,6 @@ export function OptionCard({
           <span className="block text-[10px] text-ink-40">{desc}</span>
         )}
       </span>
-      {badge && (
-        // Inside the picture's corner, whose edge it stood across (#1347),
-        // which is clear of the tick on the card's own too (#864). On the
-        // page's color, as it's over a picture of any.
-        <span className="absolute top-3 right-3 rounded bg-[var(--background)]/85 px-1 py-px text-[9px] font-medium tracking-wide text-ink-80 uppercase">
-          {badge}
-        </span>
-      )}
       {selected && (
         <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[color:var(--accent-from)] text-[color:var(--accent-fg)] shadow-sm">
           <svg

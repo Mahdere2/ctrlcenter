@@ -94,7 +94,7 @@ function PreviewStrip({ icons, tones }: { icons: IconStyle | null; tones: string
       <SampleIcon name="play" icons={icons} tones={tones} className="[--glyph:1.25rem] [--tile-radius:0.5rem] [--tile:calc(var(--spacing)*8)]" />
       <span className="min-w-0 flex-1">
         <span className="type-heading block truncate text-base leading-tight font-semibold text-ink-90" style={HEADING_FACE}>
-          Media Server
+          Movies
         </span>
         <span className="block truncate text-xs text-ink-60">
           Jellyfin, up <span className="tabular-nums">99.98%</span>
