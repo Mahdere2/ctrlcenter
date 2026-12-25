@@ -186,6 +186,7 @@ here.
 - **The search finds your fonts, text size and density** (#1302): only an admin's did, though everyone has them under Look.
 - **Set as site theme keeps light mode as you made it** (#1302), where only your dark look had been fine-tuned, set denser or given its own status colors: light took them too. So does *Add to site themes*, for the status colors.
 - **Headings, buttons and figures line up** (#1302, #1308): a phone's Favorites and folded groups are headed like the rest, the calendar's arrows match the buttons beside them, and the Status page's response times end where the line under them does. A wall screen's small capitals are larger.
+- **Labels are in the heading font everywhere** (#1302): those on the weather page's tiles were in the text's, the Status page's MAINTENANCE stayed in capitals whatever the theme says, and the calendar's big date didn't take the headings' weight.
 - **Fine-tune says when a slider does nothing** (#1335), such as corners in a design with square ones, and when a design hides your scene. Beside a pale accent, its sliders' tracks were nearly black on a light page (#1330).
 - **Admin's list of scenes says which are still** (#1287), and turning a scene off in the theme builder keeps the keyboard's place, which went to the top of the page.
 - **A board whose apps are all for members says so** to a visitor and on a wall screen (#1330), rather than that there's nothing on it yet.

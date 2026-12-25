@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, type CSSProperties } from "react";
+import { HEADING_FACE } from "@/lib/fonts";
 import { parseInline } from "@/lib/markdown";
 import { withZone } from "@/lib/datetime";
 import { useLocalePrefs } from "./PrefsProvider";
@@ -62,11 +63,11 @@ export default function StatusAnnouncements({
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className="text-[0.7rem] font-semibold tracking-[0.12em] uppercase"
+                  className="text-[0.7rem] font-semibold tracking-[0.12em] section-label"
                   // The tone colours are tuned for marks, not small text: on a
                   // light surface they fall below 4.5:1. Blending toward the
                   // foreground keeps the hue and reads in both schemes.
-                  style={{ color: `color-mix(in srgb, ${color} 45%, var(--fg))` }}
+                  style={{ ...HEADING_FACE, color: `color-mix(in srgb, ${color} 45%, var(--fg))` }}
                 >
                   {label}
                 </span>

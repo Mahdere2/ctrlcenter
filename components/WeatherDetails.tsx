@@ -5,6 +5,7 @@ import { useLocalePrefs, useLookPrefs } from "./PrefsProvider";
 import { useEdgeFade } from "./useEdgeFade";
 import { usePageForecast } from "./useLiveWeather";
 import WeatherEffects, { effectFor } from "./WeatherEffects";
+import { HEADING_FACE } from "@/lib/fonts";
 import {
   placeLine,
   forecastAt,
@@ -68,7 +69,7 @@ function StatTile({
     <div className="glass-card flex flex-col gap-1 p-4">
       {/* It wraps between words, and a word wider than the tile ends in
           "…" ("Precipitation" at 320px with large text, #824). */}
-      <span className="overflow-hidden text-xs tracking-wide text-ellipsis text-ink-45 section-label">{label}</span>
+      <span style={HEADING_FACE} className="overflow-hidden text-xs tracking-wide text-ellipsis text-ink-45 section-label">{label}</span>
       <span className="text-lg font-semibold tabular-nums">{value}</span>
       {sub != null && <span className="text-xs text-ink-45">{sub}</span>}
     </div>
@@ -119,7 +120,7 @@ function SunArc({
 
   return (
     <div className="glass-card flex flex-col p-5">
-      <span className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">
+      <span style={HEADING_FACE} className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">
         Sun
       </span>
       {/* Drawn past its box: the sun's glow at either end of the arc was cut
