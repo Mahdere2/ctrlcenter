@@ -1,14 +1,11 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import { useClearOfFocus } from "@/components/useClearOfFocus";
 import AsideStrip from "./AsideStrip";
+import { useEscapeAround } from "@/components/useEscapeAround";
 import { NOT_ADDED, saveLine, type EditorState } from "./editorMachine";
-
-// What answers Escape itself, outside the editor: a field, a menu, a list
-// to pick from, a dialog.
-const OWN_ESCAPE = 'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"], [role="combobox"]';
 
 // The editor a row opens into, in place (#585): a header (what is open and
 // how it stands), its sections down the left with a line each on what they
@@ -161,27 +158,7 @@ export default function InPlaceEditor({
 
   // Escape with the keyboard still outside it, on the Configure or Connect
   // that opened it, closes it too (#1159: only Escape from inside did).
-  // Not from a field, a menu or a dialog, whose Escape is their own, nor
-  // one something has already answered.
-  const leave = useRef({ asking, onClose, onKeepEditing });
-  useLayoutEffect(() => {
-    leave.current = { asking, onClose, onKeepEditing };
-  });
-  useEffect(() => {
-    const onEscape = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      const target = e.target instanceof Element ? e.target : null;
-      // From the page's content, or with the keyboard nowhere: the site's
-      // menus and header answer Escape their own way.
-      if (target && target !== document.body && !target.closest("main")) return;
-      if (target && (ref.current?.contains(target) || target.closest(OWN_ESCAPE))) return;
-      e.preventDefault();
-      if (leave.current.asking) leave.current.onKeepEditing();
-      else leave.current.onClose();
-    };
-    document.addEventListener("keydown", onEscape);
-    return () => document.removeEventListener("keydown", onEscape);
-  }, []);
+  useEscapeAround(ref, () => (state.asking ? onKeepEditing() : onClose()));
 
   function onKeyDown(e: KeyboardEvent) {
     // A dialog opened from in here (the icon picker) is rendered elsewhere
