@@ -11,6 +11,7 @@ import { log, errorReason } from "../log";
 import type { StatusResult } from "../status";
 import type { BundledOutageNote } from "../schema";
 import { globalSingleton } from "../singleton";
+import { pushCalls, restorePushes } from "../push";
 import {
   openHistoryDb,
   openHistoryDbReadOnly,
@@ -93,6 +94,7 @@ type Dirty = {
   downSince: Set<string>;
   outages: Set<string>;
   checks: Set<string>;
+  pushes: Set<string>;
   dropped: Set<string>;
 };
 const emptyDirty = (): Dirty => ({
@@ -101,6 +103,7 @@ const emptyDirty = (): Dirty => ({
   downSince: new Set(),
   outages: new Set(),
   checks: new Set(),
+  pushes: new Set(),
   dropped: new Set(),
 });
 const bucketKey = (id: string, hour: number) => `${hour}\u0000${id}`;
@@ -132,6 +135,7 @@ state.dirty ??= emptyDirty(); // ditto — added with the database (#278)
 state.checkedAs ??= new Map(); // ditto — added with the check changes (#1196)
 state.changes ??= new Map(); // ditto
 state.dirty.checks ??= new Set(); // ditto
+state.dirty.pushes ??= new Set(); // ditto — added with the push checks' calls (#1360)
 state.warnedAt ??= new Map(); // ditto — added with the warning throttle (#401)
 
 function historyDir(): string {
@@ -357,6 +361,21 @@ function mergeRows(rows: HistoryRows): void {
       list.sort((a, b) => a.start - b.start).slice(-MAX_OUTAGES)
     );
   }
+  // An older version keeps no calls (#1360): a push check it has read as up
+  // since its job failed, or missed a run, has been called.
+  const pushes = (rows.pushes ?? []).map((call) => {
+    const { app, at, failed, missed } = call;
+    const bad = missed ?? (failed ? at : undefined);
+    return bad !== undefined && upSince(app, bad) ? { app, at } : call;
+  });
+  restorePushes(pushes, rows.pushesSince);
+}
+
+// Whether a check has found an app up after an instant, as far as its readings
+// and the whole hours after it say.
+function upSince(id: string, at: number): boolean {
+  const { buckets, readings } = appData(id);
+  return readings.some((r) => r.up && r.t > at) || buckets.some((b) => b.up > 0 && b.hour > hourOf(at));
 }
 
 // The file's check changes (#1196), before memory's readings and hours take
@@ -614,9 +633,10 @@ export function hasHistory(id: string): boolean {
 
 // How an app last read as what it's checked for now (`question`,
 // checkQuestion), in maintenance or not, and why when it was down; null for
-// one never read as that, whatever another check of it had said (#775). For a
-// push check, which has nothing to ask after a restart.
-export function lastRead(id: string, question: string): { up: boolean; reason?: string } | null {
+// one never read as that, whatever another check of it had said (#775). `at`
+// is when, or the start of the hour for one over 90 minutes ago. For a push
+// check, which has nothing to ask after a restart.
+export function lastRead(id: string, question: string): { up: boolean; at: number; reason?: string } | null {
   const asked = state.checkedAs.get(id);
   if (asked !== undefined && asked !== hashed(question)) return null;
   const change = state.changes.get(id)?.at(-1);
@@ -627,9 +647,10 @@ export function lastRead(id: string, question: string): { up: boolean; reason?: 
   const reading = readings.at(-1);
   // Its readings are kept 90 minutes; before that, its last hour's tally says.
   const hour = buckets.reduce<Bucket | undefined>((last, b) => (last && last.hour > b.hour ? last : b), undefined);
-  if (reading ? reading.up : since === undefined && (hour?.up ?? 0) > 0) return { up: true };
+  const at = reading?.t ?? hour!.hour * HOUR_MS;
+  if (reading ? reading.up : since === undefined && (hour?.up ?? 0) > 0) return { up: true, at };
   const reason = since !== undefined && since >= (change?.at ?? 0) ? state.downReason.get(id) : undefined;
-  return { up: false, ...(reason ? { reason } : {}) };
+  return { up: false, at, ...(reason ? { reason } : {}) };
 }
 
 // When each of these apps' open outage began, for those that have one. The
@@ -754,7 +775,7 @@ export function pruneHistory(keepIds: readonly string[], now = Date.now()): numb
   for (const id of state.missingSince.keys()) {
     if (keep.has(id)) state.missingSince.delete(id); // restored in time
   }
-  const maps = [state.store, state.recent, state.downSince, state.downReason, state.outages, state.checkedAs, state.changes];
+  const maps = [state.store, state.recent, state.downSince, state.downReason, state.outages, state.checkedAs, state.changes, pushCalls()];
   const gone = new Set<string>();
   for (const map of maps) {
     for (const id of map.keys()) {
@@ -780,9 +801,17 @@ function forgetDirty(d: Dirty, id: string): void {
   d.downSince.delete(id);
   d.outages.delete(id);
   d.checks.delete(id);
+  d.pushes.delete(id);
 }
 
 const WRITE_FAILED = "status history write failed";
+
+// Keep these push checks' last calls (#1360) at once: a job may be the last
+// thing that runs before a restart.
+export function savePushes(ids: readonly string[]): Promise<void> {
+  for (const id of ids) state.dirty.pushes.add(id);
+  return flush();
+}
 
 // Write what changed since the last flush, serialized and in one transaction
 // (#278). On failure the changes are kept for the next flush to retry.
@@ -848,6 +877,7 @@ function changesFrom(d: Dirty, now: number): HistoryChanges {
       const question = state.checkedAs.get(app);
       return question === undefined ? [] : [{ app, question, changes: checkChanges(app, now).map((c) => ({ app, ...c })) }];
     }),
+    pushes: [...d.pushes].map((app) => ({ app, call: pushCalls().get(app) ?? null })),
     ...retentionCutoffs(now),
   };
 }
@@ -863,6 +893,7 @@ function mergeDirty(failed: Dirty, now: number): void {
       downSince: new Set([...failed.downSince, ...since.downSince]),
       outages: new Set([...failed.outages, ...since.outages]),
       checks: new Set([...failed.checks, ...since.checks]),
+      pushes: new Set([...failed.pushes, ...since.pushes]),
       dropped: new Set([...failed.dropped, ...since.dropped]),
     },
     now

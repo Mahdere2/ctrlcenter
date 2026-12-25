@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { appItemSchema, settingsSchema, type AppItem, type Settings } from "./schema";
+import { params, request } from "./testing/routes";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -24,17 +25,20 @@ let told: string[];
 let checks: { id: string; at: number }[];
 
 vi.mock("./config", () => ({ readConfigInternal: vi.fn(async () => ({ settings, apps, auth: { users: [] } })) }));
-vi.mock("./status-check", async (original) => {
-  const real = await original<typeof import("./status-check")>();
-  return {
-    ...real,
-    checkApp: vi.fn(async (app: AppItem, ctx: Parameters<typeof real.checkApp>[1]) => {
-      checks.push({ id: app.id, at: Date.now() });
-      if (app.checkType === "push") return real.checkApp(app, ctx);
-      return up[app.id] ? { up: true, status: 200, ms: 20 } : { up: false, status: null, ms: 5000, reason: "Connection refused" };
-    }),
-  };
-});
+// Made again for each process: a mock outlives resetModules, and the real
+// one's push checks with it.
+const answering = () =>
+  vi.doMock("./status-check", async (original) => {
+    const real = await original<typeof import("./status-check")>();
+    return {
+      ...real,
+      checkApp: vi.fn(async (app: AppItem, ctx: Parameters<typeof real.checkApp>[1]) => {
+        checks.push({ id: app.id, at: Date.now() });
+        if (app.checkType === "push") return real.checkApp(app, ctx);
+        return up[app.id] ? { up: true, status: 200, ms: 20 } : { up: false, status: null, ms: 5000, reason: "Connection refused" };
+      }),
+    };
+  });
 
 const app = (id: string, over: Partial<AppItem> = {}): AppItem => appItemSchema.parse({ id, name: id, url: `http://${id}.lan`, ...over });
 const channel = (over: Record<string, unknown> = {}) => ({ id: "hook", name: "Hook", type: "webhook", enabled: true, url: "https://hook.test", ...over });
@@ -43,7 +47,7 @@ const maintenance = (ids: string[], from: number, to: number) => ({
   id: "m", kind: "maintenance", title: "Disks", body: "", startsAt: new Date(from).toISOString(), endsAt: new Date(to).toISOString(), apps: ids,
 });
 
-type Running = { tick: () => Promise<void>; push: typeof import("./push"); saved: () => Promise<void> };
+type Running = { tick: () => Promise<void>; saved: () => Promise<void> };
 let server: Running | null = null;
 
 function forget() {
@@ -56,16 +60,17 @@ function forget() {
 // The first round runs as the server starts, as the poller's does.
 async function start() {
   forget();
+  answering();
   const { tick } = await import("./status-poller");
   const { log } = await import("./log");
   vi.spyOn(log, "warn").mockImplementation(() => undefined);
   vi.spyOn(log, "info").mockImplementation(() => undefined);
-  server = { tick, push: await import("./push"), saved: (await import("./alert-state")).alertStateSaved };
+  server = { tick, saved: (await import("./alert-state")).alertStateSaved };
   await tick();
 }
 async function run(minutes: number) {
   for (let m = 0; m < minutes; m++) {
-    vi.setSystemTime((now += MIN));
+    pass(MIN);
     await server!.tick();
   }
 }
@@ -74,7 +79,12 @@ async function stop() {
   forget();
   server = null;
 }
-const pass = (ms: number) => vi.setSystemTime((now += ms));
+// Time passes for the clock on the wall and for the one that only counts, and
+// setSystemTime puts the first of them right.
+const pass = (ms: number) => {
+  now += ms;
+  vi.advanceTimersByTime(ms);
+};
 async function stopFor(ms: number, meanwhile: () => void = () => {}) {
   await stop();
   pass(ms);
@@ -85,7 +95,7 @@ async function stopFor(ms: number, meanwhile: () => void = () => {}) {
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "ctrl-restart-"));
   vi.stubEnv("CONFIG_PATH", path.join(dir, "config.yaml"));
-  vi.useFakeTimers({ toFake: ["Date"], now: (now = START) });
+  vi.useFakeTimers({ toFake: ["Date", "performance"], now: (now = START) });
   settings = alerting();
   apps = [app("Plex"), app("Sonarr")];
   up = { Plex: true, Sonarr: true };
@@ -465,4 +475,405 @@ describe("what a channel is told over days of outages and stops (#1366)", () => 
       expect(wrong).toEqual([]);
     }, 120_000);
   }
+});
+
+// #1360: a restart gave a push check a whole interval from the start, so one
+// restarted once a day never said that a daily job had stopped.
+describe("a push check, on a server that stops", () => {
+  const DAY = 24 * HOUR;
+  const LATE = "🔴 Backup is down: ping overdue";
+  const NONE = "🔴 Backup is down: no ping yet";
+  const FAILED = "🔴 Backup is down: its job said it failed";
+  const backup = (over: Partial<AppItem> = {}) => app("Backup", { url: "", checkType: "push", pushToken: "secret-token", interval: 1440, ...over });
+  // The job calls the push URL, and gets no answer while CtrlCenter is off.
+  async function call(query = "") {
+    if (!server) return;
+    const { GET } = await import("@/app/api/push/[token]/route");
+    const res = await GET(request(`/api/push/secret-token${query}`), params({ token: "secret-token" }));
+    expect(res.status).toBe(200);
+  }
+  async function reads() {
+    const { checkApp } = await import("./status-check");
+    const r = await checkApp(apps[0], { intervalMinutes: settings.statusInterval });
+    return r.pending ? "waiting" : r.up ? "up" : r.reason;
+  }
+  const until = async (at: number) => run(Math.round((at - now) / MIN));
+
+  // From 21:00 on the first day: `d` days on, at that time of day.
+  const at = (d: number, hour: number, min = 0) => Date.UTC(2026, 11, 14 + d, hour, min);
+  beforeEach(() => {
+    apps = [backup()];
+    vi.setSystemTime((now = at(0, 21)));
+  });
+  // Its job has called at 2:00, and all is well.
+  const calledAtTwo = async () => {
+    await start();
+    await until(at(1, 2));
+    await call();
+    await run(10);
+    expect(await reads()).toBe("up");
+  };
+
+  it("is said to be down when its job stops, though the server restarts every day", async () => {
+    await calledAtTwo();
+    await until(at(1, 20));
+    await stopFor(MIN);
+    await until(at(2, 1, 59));
+    expect(told).toEqual([]);
+    await run(15);
+    expect(told).toEqual([LATE]);
+    for (let d = 2; d < 5; d++) {
+      await until(at(d, 20));
+      await stopFor(MIN);
+      expect(await reads()).toBe("Ping overdue");
+    }
+    await call();
+    await run(5);
+    expect(told).toEqual([LATE, expect.stringMatching(/^🟢 Backup recovered after about /)]);
+  });
+
+  // Until `end`, with the job calling at each of `calls`, and the server off
+  // from each of `stops` for as many minutes. Returns when each start was.
+  async function live(end: number, calls: number[], stops: [number, number][]): Promise<number[]> {
+    const starts: number[] = [];
+    while (now < end) {
+      const stopped = stops.find(([from]) => from === now);
+      if (stopped) {
+        await stopFor(stopped[1] * MIN);
+        starts.push(now);
+      } else await run(1);
+      if (calls.includes(now)) await call();
+    }
+    return starts;
+  }
+
+  it("isn't, while its job calls, whenever the server restarts", async () => {
+    await start();
+    const calls = [1, 2, 3, 4, 5, 6].map((d) => at(d, 2));
+    await live(at(6, 12), calls, [[at(1, 20), 1], [at(2, 1, 58), 1], [at(3, 2), 1], [at(4, 1, 30), 45], [at(4, 20), 720], [at(6, 2, 1), 1]]);
+    expect([await reads(), told]).toEqual(["up", []]);
+  });
+
+  // The orders nobody thought of: an hourly job, a minute early or late, that
+  // stops for good or doesn't, and a server that stops at random.
+  it("is told of once a run is missed while the server's on, and never before", async () => {
+    const wrong: string[] = [];
+    for (let seed = 1; seed <= 8; seed++) {
+      let n = seed * 7919 + 1;
+      const draw = () => (n = (n * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+      apps = [backup({ interval: 60 })];
+      vi.setSystemTime((now = at(0, 21)));
+      told = [];
+      const [first, end] = [now + 30 * MIN, now + 36 * HOUR];
+      const lives = Math.floor(draw() * 36) + 1;
+      const calls = Array.from({ length: lives }, (_, i) => first + i * HOUR + Math.floor(draw() * 2) * MIN);
+      const stops: [number, number][] = [];
+      for (let t = first + 5 * MIN; t < end - HOUR; ) {
+        const off = Math.ceil(draw() < 0.6 ? draw() * 3 : draw() * 200);
+        stops.push([t, off]);
+        t += (off + 1 + Math.floor(draw() * draw() * 600)) * MIN;
+      }
+      await start();
+      const starts = await live(end, calls, stops);
+      // The last call that was heard, and the first run since that was due with
+      // the server on a while before and after.
+      const on = (from: number, to: number) => !stops.some(([s], i) => s <= to && starts[i] >= from);
+      const heard = calls.filter((c) => on(c, c)).at(-1) ?? first;
+      const dues = Array.from({ length: 40 }, (_, k) => heard + (k + 1) * HOUR).filter((d) => d > calls.at(-1)! + 3 * MIN);
+      const missed = dues.some((d) => d < end - 15 * MIN && on(d - 3 * MIN, d + 2 * MIN));
+      const maybe = dues.some((d) => d < end && on(d - MIN, d + MIN));
+      const downs = told.filter((t) => t === LATE).length;
+      if (told.length !== downs || downs > (maybe ? 1 : 0) || (missed && downs === 0))
+        wrong.push(`seed ${seed}: last call ${new Date(calls.at(-1)!).toISOString()}, ${missed ? "missed" : maybe ? "maybe" : "not missed"}, told ${told.join(", ") || "nothing"}`);
+      await stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    expect(wrong).toEqual([]);
+  }, 60_000);
+
+  it("isn't for a run that was due while the server was off, until the next is missed", async () => {
+    await calledAtTwo();
+    await until(at(2, 1, 50));
+    await stopFor(40 * MIN);
+    await until(at(3, 1, 59));
+    expect(await reads()).toBe("up");
+    await stopFor(MIN);
+    await run(2);
+    expect(told).toEqual([]);
+    await run(15);
+    expect(told).toEqual([]);
+    await until(at(4, 1, 59));
+    expect(await reads()).toBe("up");
+    await run(15);
+    expect(told).toEqual([LATE]);
+  });
+
+  // The interval is the longest its job may go without calling, not the time
+  // it calls at.
+  for (const [what, every, off] of [
+    ["calls more often than its interval", 45, 285],
+    ["is a minute late each time", 61, 1185],
+    ["starts over with the machine", 60, 200],
+  ] as const) {
+    it(`isn't for a job that ${what}, however long the server was off`, async () => {
+      apps = [backup({ interval: 60 })];
+      await start();
+      await call();
+      const last = now;
+      await run(10);
+      const from = what.startsWith("starts over") ? now + off * MIN : last;
+      await stopFor(off * MIN);
+      const calls = Array.from({ length: 60 }, (_, i) => from + (i + 1) * every * MIN).filter((t) => t > now);
+      await live(calls[3] - 5 * MIN, calls, []);
+      expect([await reads(), told]).toEqual(["up", []]);
+    });
+  }
+
+  it("isn't after days off, until a whole interval has passed since", async () => {
+    await calledAtTwo();
+    await stopFor(4 * DAY);
+    await until(at(6, 2, 10));
+    expect([await reads(), told]).toEqual(["up", []]);
+    await run(15);
+    expect(told).toEqual([LATE]);
+  });
+
+  it("has that interval once, however many restarts come within it", async () => {
+    await calledAtTwo();
+    await until(at(2, 1, 50));
+    await stopFor(40 * MIN);
+    for (const hour of [8, 14, 20]) {
+      await until(at(2, hour));
+      await stopFor(MIN);
+    }
+    await until(at(3, 2, 30));
+    expect([await reads(), told]).toEqual(["up", []]);
+    await run(15);
+    expect(told).toEqual([LATE]);
+  });
+
+  // Each start can be when the interval from the last one ends (review of #1360).
+  for (const [what, last, off, minutes] of [
+    ["is off every night, with the job due as it starts", at(1, 7, 1), at(1, 23), [480, 483, 481, 485, 480]],
+    ["restarts every night as the job is due", at(1, 4), at(2, 4), [1, 1, 1, 1, 1]],
+    ["was off for a run, and restarts every night as it came back", at(1, 3, 30), at(2, 3), [60, 1, 1, 1, 1]],
+  ] as const) {
+    it(`is told of within days when its job stops, on a server that ${what}`, async () => {
+      await start();
+      await until(last);
+      await call();
+      for (const [i, m] of minutes.entries()) {
+        const back = i === 0 ? off : off + i * DAY + (minutes[0] - m) * MIN;
+        await until(back);
+        await stopFor(m * MIN);
+        if (i === 0) expect([await reads(), told]).toEqual(["up", []]);
+      }
+      await run(15);
+      expect(told).toEqual([LATE]);
+    }, 20_000);
+  }
+
+  // A small computer with no clock of its own starts at about the time it
+  // stopped, and is put right once it has a network.
+  it("isn't when the clock was behind at the start, for a run that was due while the server was off", async () => {
+    await calledAtTwo();
+    await until(at(1, 23));
+    await stop();
+    vi.advanceTimersByTime(8 * HOUR);
+    vi.setSystemTime(now + 2 * MIN);
+    await start();
+    vi.setSystemTime((now += 8 * HOUR));
+    await run(30);
+    expect([await reads(), told]).toEqual(["up", []]);
+    await until(at(3, 2));
+    await call();
+    await run(10);
+    expect([await reads(), told]).toEqual(["up", []]);
+  });
+
+  it("is back with its job's next call when the clock was ahead at the start", async () => {
+    await calledAtTwo();
+    await until(at(2, 2, 30));
+    expect(told).toEqual([LATE]);
+    await stop();
+    vi.setSystemTime(now + 2 * HOUR);
+    await start();
+    vi.setSystemTime(now);
+    await run(5);
+    expect(await reads()).toBe("Ping overdue");
+    await call();
+    expect(await reads()).toBe("up");
+    await run(10);
+    expect(told).toEqual([LATE, expect.stringMatching(/^🟢 Backup recovered after about /)]);
+  });
+
+  it("is when its run was missed just before the restart, and not checked yet", async () => {
+    settings = { ...alerting(), statusInterval: 60 };
+    await calledAtTwo();
+    // The checks are on the half hour.
+    await until(at(1, 14, 30));
+    await stopFor(MIN);
+    await until(at(2, 2, 5));
+    expect(told).toEqual([]);
+    await stopFor(MIN);
+    expect(await reads()).toBe("Ping overdue");
+    await run(60);
+    expect(told).toEqual([LATE]);
+  });
+
+  it("is when its job said it failed, though the server stops at once", async () => {
+    await calledAtTwo();
+    await until(at(2, 2));
+    await call("?status=down");
+    await stopFor(MIN);
+    expect(await reads()).toBe("Its job said it failed");
+    await run(10);
+    expect(told).toEqual([FAILED]);
+    await stopFor(5 * HOUR);
+    expect(await reads()).toBe("Its job said it failed");
+    await call();
+    await run(5);
+    expect(told).toEqual([FAILED, expect.stringMatching(/^🟢 Backup recovered/)]);
+  });
+
+  it("is back when its job called just before the stop", async () => {
+    await calledAtTwo();
+    await until(at(2, 4));
+    expect(told).toEqual([LATE]);
+    await call();
+    for (const off of [MIN, 3 * HOUR]) {
+      await stopFor(off);
+      expect(await reads()).toBe("up");
+    }
+    expect(told).toEqual([LATE, expect.stringMatching(/^🟢 Backup recovered/)]);
+  });
+
+  it("stays down until its job calls, given longer meanwhile or not", async () => {
+    await calledAtTwo();
+    await until(at(2, 4));
+    await stopFor(3 * HOUR, () => (apps = [backup({ interval: 10080 })]));
+    await run(60);
+    expect(await reads()).toBe("Ping overdue");
+    expect(told).toEqual([LATE]);
+  });
+
+  it("isn't said to have failed again after a restart, once its job has called since", async () => {
+    await calledAtTwo();
+    await call("?status=down");
+    await run(10);
+    await call();
+    await run(10);
+    told = [];
+    await stopFor(MIN);
+    await run(10);
+    expect([await reads(), told]).toEqual(["up", []]);
+  });
+
+  it("says when it was last pinged after a restart, and when the next is due", async () => {
+    await calledAtTwo();
+    const readings = async () => (await import("./push")).pushReadings(apps, 5);
+    const one = await readings();
+    expect(one).toEqual({ Backup: { last: at(1, 2), due: at(2, 2) } });
+    await stopFor(MIN);
+    expect(await readings()).toEqual(one);
+    // Due while it was off: it has a whole interval from the start.
+    await stopFor(26 * HOUR);
+    expect(await readings()).toEqual({ Backup: { last: at(1, 2), due: now + DAY } });
+  });
+
+  // 3.8 kept no calls.
+  const from38 = () => {
+    const db = new DatabaseSync(path.join(dir, "status-history.db"));
+    db.exec("DROP TABLE IF EXISTS push_calls; DELETE FROM meta WHERE key = 'pushCallsSince'");
+    db.close();
+  };
+  it("has a whole interval from the first start after 3.8, and no more at the next", async () => {
+    await calledAtTwo();
+    await until(at(1, 12));
+    await stopFor(MIN, from38);
+    await until(at(1, 20));
+    await stopFor(MIN);
+    await until(at(2, 11, 59));
+    expect([await reads(), told]).toEqual(["up", []]);
+    await run(15);
+    expect(told).toEqual([NONE]);
+    await stopFor(MIN);
+    expect(await reads()).toBe("No ping yet");
+  });
+
+  it("goes by the checks an older version made meanwhile, which keeps no calls", async () => {
+    const older = (up: number) => {
+      const db = new DatabaseSync(path.join(dir, "status-history.db"));
+      expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 1 });
+      db.prepare("INSERT INTO readings (app, t, up, maint) VALUES ('Backup', ?, ?, 0)").run(now - MIN, up);
+      if (!up) db.prepare("INSERT INTO down_since (app, since, reason) VALUES ('Backup', ?, 'No ping yet')").run(now - MIN);
+      else db.exec("DELETE FROM down_since");
+      db.close();
+    };
+    await calledAtTwo();
+    await until(at(2, 2));
+    await call("?status=down");
+    await run(10);
+    told = [];
+    await stopFor(DAY, () => older(1));
+    expect(await reads()).toBe("up");
+    await until(at(4, 2));
+    await call();
+    await run(5);
+    await stopFor(3 * DAY, () => older(0));
+    expect(await reads()).not.toBe("up");
+  });
+
+  it("waits for its first ping when it's checked another way in between, and is forgotten with its app", async () => {
+    const kept = () => {
+      const db = new DatabaseSync(path.join(dir, "status-history.db"));
+      const rows = db.prepare("SELECT app FROM push_calls").all();
+      db.close();
+      return rows.length;
+    };
+    await calledAtTwo();
+    expect(kept()).toBe(1);
+    apps = [app("Backup")];
+    up.Backup = true;
+    await run(5);
+    expect(kept()).toBe(0);
+    apps = [backup()];
+    await stopFor(MIN);
+    expect(await reads()).toBe("waiting");
+    await call();
+    await run(5);
+    expect(kept()).toBe(1);
+    apps = [app("Plex")];
+    await run(20);
+    expect(kept()).toBe(0);
+    expect(told).toEqual([]);
+  });
+
+  it("has a whole interval from each start when nothing can be kept", async () => {
+    await calledAtTwo();
+    const db = () =>
+      vi.doMock("./status-history/db", async (original) => ({
+        ...(await original<typeof import("./status-history/db")>()),
+        openHistoryDb: () => {
+          throw new Error("attempt to write a readonly database");
+        },
+      }));
+    await until(at(1, 12));
+    await stopFor(MIN, () => {
+      const file = new DatabaseSync(path.join(dir, "status-history.db"));
+      file.exec("PRAGMA journal_mode = DELETE");
+      file.close();
+      db();
+    });
+    try {
+      await until(at(2, 2));
+      await call();
+      await run(5);
+      await stopFor(MIN);
+      await run(60);
+      expect([await reads(), told]).toEqual(["up", []]);
+    } finally {
+      vi.doUnmock("./status-history/db");
+    }
+  });
 });

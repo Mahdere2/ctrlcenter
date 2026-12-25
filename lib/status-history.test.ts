@@ -101,6 +101,7 @@ const g = globalThis as unknown as {
       downSince: Set<string>;
       outages: Set<string>;
       checks: Set<string>;
+      pushes: Set<string>;
       dropped: Set<string>;
     };
     warnedAt: Map<string, number>;
@@ -131,6 +132,7 @@ function resetHistoryState() {
       downSince: new Set(),
       outages: new Set(),
       checks: new Set(),
+      pushes: new Set(),
       dropped: new Set(),
     };
     s.warnedAt = new Map();

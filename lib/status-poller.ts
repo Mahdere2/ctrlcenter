@@ -5,6 +5,7 @@ import {
   noteChecks,
   recordResults,
   flush,
+  savePushes,
   openOutageStarts,
   priorDownStreaks,
   pruneHistory,
@@ -13,7 +14,7 @@ import {
 import { mapLimit } from "./concurrency";
 import { publishChecks } from "./status-latest";
 import { checkMinutes, monitoredApps, type AppItem } from "./schema";
-import { lastPushAt, pingedSinceStart, pushFailed } from "./push";
+import { lastPushAt, notePushes, pushFailed } from "./push";
 import { forgetUnchecked, processAlerts, retryDeliveries } from "./alerts";
 import { notifyMembers } from "./member-alerts";
 import { announceToMembers } from "./member-announcements";
@@ -54,7 +55,6 @@ let running = false;
 // up to an hour on, so a restart meanwhile can't lose it.
 const calledWithNews = (a: AppItem): boolean =>
   a.checkType === "push" &&
-  pingedSinceStart(a.id) &&
   lastPushAt(a.id) > (lastChecked.get(a.id) ?? 0) &&
   lastRead(a.id, checkQuestion(a))?.up !== !pushFailed(a.id);
 
@@ -119,6 +119,10 @@ async function round(): Promise<void> {
     if (!settings.statusChecks || apps.length === 0) return;
     const globalMinutes = settings.statusInterval ?? 5;
     const now = Date.now();
+    // Every tick, not only as each is checked: a restart in between would take
+    // a missed run for one due while the server was off (#1360).
+    const pushes = notePushes(allApps, globalMinutes, now);
+    if (pushes.length > 0) await savePushes(pushes);
     // An app is due once its interval (its own, else the global one) has
     // passed since its last check, give or take half a tick (#401): `now` is
     // read after awaits of varying length, so a round can land a few ms short
@@ -131,6 +135,9 @@ async function round(): Promise<void> {
         checkedAs.get(a.id) !== checkSignature(a) ||
         now - (lastChecked.get(a.id) ?? 0) >=
           checkMinutes(a, globalMinutes) * 60_000 - TICK_MS / 2 ||
+        // By a clock that has been put back since: nothing was checked until
+        // it got there again.
+        (lastChecked.get(a.id) ?? 0) > now ||
         calledWithNews(a)
     );
     if (due.length === 0) return;

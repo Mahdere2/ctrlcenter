@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useScratchConfig, adminSession, request } from "@/lib/testing/routes";
 import { pushReadings, recordPush, resetPushState } from "./push";
 import { pushWords } from "./status";
 
 const MIN = 60_000;
+// The server has been on throughout.
+beforeEach(() => resetPushState(0));
 afterEach(() => resetPushState());
 
 // A push check's last ping and when the next is due, for the admin (#1192).
