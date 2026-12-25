@@ -274,6 +274,9 @@ export default function ThemeBuilder({
       {open?.kind === "own" && editorFor(open)}
 
       <div className="flex flex-col gap-2">
+        {/* What came of a link, where there are no themes of yours to say it
+            under (#1371). */}
+        {packsOnly && <SaidLine status={d.status} />}
         <span id={packsLabel} className="text-[10px] font-semibold tracking-[0.15em] text-ink-50 section-label">
           The site&apos;s themes
         </span>
@@ -355,6 +358,26 @@ const folded = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLower
 // More of your themes than are found at a glance: about three rows of tiles.
 const MANY = 12;
 
+// What came of the last thing done with your themes. Always there, so what's
+// put in it is read out. Brought into view as it's said, clear of a phone's
+// bars: it was under them, or below a long list; clear of My account's line,
+// which comes over the foot of the screen a moment later.
+function SaidLine({ status }: { status: ThemeDraft["status"] }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (status.n) line.current?.scrollIntoView?.({ block: "nearest" });
+  }, [status.n]);
+  return (
+    <p ref={line} role="status" className="scroll-mb-16 max-md:scroll-mb-2 text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
+      {status.text && (
+        <span key={status.n} className={status.wrong ? "text-status-down" : undefined}>
+          {status.text}
+        </span>
+      )}
+    </p>
+  );
+}
+
 // Your own themes (#639): tiles like the site's, a code pasted in or a file
 // imported to add more, and the whole list exported to carry elsewhere.
 function YourThemes({
@@ -411,14 +434,7 @@ function YourThemes({
   const words = folded(q).split(/\s+/);
   const found = customThemes.filter((t) => words.every((w) => folded(t.name).includes(w)));
   const listed = customThemes.filter((t) => found.includes(t) || isOpen({ kind: "saved", id: t.id }));
-  // Brought into view as it's said, clear of a phone's bars: it was under
-  // them, or below a long list; clear of My account's line, which comes over
-  // the foot of the screen a moment later.
   const pasteButton = useRef<HTMLButtonElement>(null);
-  const line = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (status.n) line.current?.scrollIntoView?.({ block: "nearest" });
-  }, [status.n]);
   return (
     <div className="flex flex-col gap-2">
       <span id={labelId} className="text-[10px] font-semibold tracking-[0.15em] text-ink-50 section-label">
@@ -530,14 +546,7 @@ function YourThemes({
           </button>
         </form>
       )}
-      {/* Always there, so what's put in it is read out. */}
-      <p ref={line} role="status" className="scroll-mb-16 max-md:scroll-mb-2 text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
-        {status.text && (
-          <span key={status.n} className={status.wrong ? "text-status-down" : undefined}>
-            {status.text}
-          </span>
-        )}
-      </p>
+      <SaidLine status={status} />
     </div>
   );
 }

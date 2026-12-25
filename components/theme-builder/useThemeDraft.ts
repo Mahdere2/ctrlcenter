@@ -510,12 +510,21 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       .filter(Boolean)
       .join("");
   }
-  // Who else sees a theme on every page: the hosts of its wallpapers.
+  // Who else sees a theme on every page: the hosts of its wallpapers. Of a
+  // file's themes, which it doesn't put on, by name (#1371).
   function hostsNote(theme: CustomTheme): string {
     const hosts = sharedThemeHosts(theme, window.location.host);
     if (hosts.length === 0) return "";
     const [what, it] = hosts.length > 1 ? ["wallpapers", "them"] : ["a wallpaper", "it"];
     return ` It uses ${what} hosted at ${hosts.join(" and ")}, which will see this browser load ${it} on every page.`;
+  }
+  function hostsOf(themes: readonly CustomTheme[]): string {
+    const from = themes.filter((t) => sharedThemeHosts(t, window.location.host).length > 0);
+    const hosts = [...new Set(from.flatMap((t) => sharedThemeHosts(t, window.location.host)))];
+    if (hosts.length === 0) return "";
+    const [what, it] = hosts.length > 1 || from.length > 1 ? ["wallpapers", "them"] : ["a wallpaper", "it"];
+    const where = listed(hosts.length > 3 ? [...hosts.slice(0, 3), `${hosts.length - 3} more`] : hosts);
+    return `${named(from.map((t) => t.name))} ${from.length === 1 ? "uses" : "use"} ${what} hosted at ${where}, which will see this browser load ${it} on every page while ${from.length === 1 ? "it's" : "one's"} on.`;
   }
   // Saved among yours, and put on: a theme, from the code it came in.
   function takeTheme(theme: CustomTheme, code: string): CustomTheme | null {
@@ -546,6 +555,10 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     takeThemeRef.current = takeTheme;
   });
   function offerLink(hash: string) {
+    if (visitorTheming !== "all") {
+      say("You can pick only from the site's own themes here, so the theme in that link wasn't put on.", true);
+      return;
+    }
     const theme = decodeThemeCode(hash);
     if (!theme) {
       say(isThemeCode(hash) ? "That link's theme code is damaged or cut short, so your look is as it was. Ask for the link again." : "That link doesn't carry a theme code.", true);
@@ -571,17 +584,22 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   useEffect(() => {
     offerLinkRef.current = offerLink;
   });
-  const linkTaken = useRef(false);
+  // One pasted over the address of the page that's open doesn't load it
+  // again, and nothing happened (#1371).
   useEffect(() => {
-    if (!hydrated || linkTaken.current || visitorTheming !== "all") return;
-    const hash = window.location.hash;
-    if (!hash.startsWith("#theme=")) return;
-    linkTaken.current = true;
-    window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    // The URL is the external system here; what follows is the outcome of
-    // reading it, once.
-    offerLinkRef.current(hash);
-  }, [hydrated, visitorTheming]);
+    if (!hydrated) return;
+    const read = () => {
+      const hash = window.location.hash;
+      if (!hash.startsWith("#theme=")) return;
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      // The URL is the external system here; what follows is the outcome of
+      // reading it, once.
+      offerLinkRef.current(hash);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [hydrated]);
 
   function updateBase(key: "background" | "foreground", value: string) {
     const next = { ...draft, [key]: value };
@@ -780,6 +798,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       lacking.length === 1 && `${named([lacking[0].name])} has ${listed(missing[lacking[0].id])} this version doesn't have, so it looks different here.`,
       lacking.length > 1 && `${named(lacking.map((t) => t.name))} have parts this version doesn't have, so they look different here.`,
       fontless.length > 0 && `${named(fontless.map((t) => t.name))} ${fontless.length === 1 ? "uses" : "use"} ${goneFonts(gone, fontless.length)}.`,
+      hostsOf(taken.added),
     ];
     say(said.filter(Boolean).join(" ") + besideWords(beside));
   }

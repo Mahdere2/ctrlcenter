@@ -1608,6 +1608,22 @@ describe("ThemeBuilder: what a code brings and doesn't", () => {
     within(ask).getByText(/It has a scene \(“volcano”\) and a set of status colors \(“loud”\) this version doesn't have, so it looks different here\./);
   });
 
+  // #1371: only loading the page read it.
+  it("asks about a link that's pasted while the page is open, each time", async () => {
+    const user = userEvent.setup();
+    mount();
+    for (let i = 0; i < 2; i++) {
+      window.location.hash = `#theme=${code({})}`;
+      const ask = await screen.findByRole("alertdialog", { name: "Apply the theme “Reef” from this link?" });
+      expect(window.location.hash).toBe("");
+      await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(said()).toBe("Left your look as it was."));
+    }
+    window.location.hash = `#theme=${code({})}`;
+    await user.click(await screen.findByRole("button", { name: "Apply and save" }));
+    await waitFor(() => expect(said()).toMatch(/^Applied “Reef”/));
+  });
+
   it("names the host of a pasted code's wallpaper before it's put on", async () => {
     const user = userEvent.setup();
     mount();
@@ -1622,6 +1638,34 @@ describe("ThemeBuilder: what a code brings and doesn't", () => {
     await user.click(screen.getByRole("button", { name: "Apply" }));
     await user.click(screen.getByRole("button", { name: "Use it" }));
     expect(said()).toMatch(/^Applied “Reef”/);
+  });
+
+  // #1371: a link and a code did, and a file with the same theme didn't.
+  it("names the hosts of a file's wallpapers, and whose they are", async () => {
+    const user = userEvent.setup();
+    mount();
+    const at = (...hosts: string[]) => ({ wallpaper: { src: `https://${hosts[0]}/a.jpg` }, ...(hosts[1] ? { wallpaperLight: { src: `https://${hosts[1]}/b.jpg` } } : {}) });
+    const bring = (...themes: object[]) => user.upload(screen.getByLabelText("Import themes file"), new File([JSON.stringify(themes)], "themes.json", { type: "application/json" }));
+    await bring({ ...SAVED, name: "Reef", ...at("pictures.example") }, SAVED, { ...SAVED, name: "Quay", wallpaper: { src: "/patterns/linen.svg" } });
+    await waitFor(() => expect(said()).toBe("Imported 3 themes. “Reef” uses a wallpaper hosted at pictures.example, which will see this browser load it on every page while it's on."));
+    // Not of one that was here already.
+    await bring({ ...SAVED, name: "Reef", ...at("pictures.example") }, { ...SAVED, name: "Bay", ...at("a.example", "b.example") }, { ...SAVED, name: "Cove", ...at("c.example", "d.example") });
+    await waitFor(() => expect(said()).toBe("Imported 2 themes. Left out 1 already in your themes. “Bay” and “Cove” use wallpapers hosted at a.example, b.example, c.example and 1 more, which will see this browser load them on every page while one's on."));
+  });
+
+  it("says why a link's theme isn't put on where only the site's may be picked", async () => {
+    window.history.replaceState(null, "", `/account#theme=${code({})}`);
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME} visitorTheming="packs">
+        <ConfirmProvider>
+          <ThemeBuilder packs={THEME_PACKS} policy="packs" />
+        </ConfirmProvider>
+      </PrefsProvider>
+    );
+    await screen.findByText("You can pick only from the site's own themes here, so the theme in that link wasn't put on.");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(window.location.hash).toBe("");
+    expect(localStorage.getItem(THEMES_KEY)).toBeNull();
   });
 
   // 3.8.0 cut the name, and the theme was changed after that.

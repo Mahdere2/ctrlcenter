@@ -186,9 +186,30 @@ describe("a link that carries a theme", () => {
     expect(window.location.hash).toBe("#theme=ctc1.cut");
   });
 
-  it("leaves an account held for two-factor where it must sign in", () => {
+  // #1371: only loading the page read it, and pasting one over the address of
+  // the page that's open doesn't load it again.
+  it("opens Look when it's pasted while the page is open, whether or not the theme builder has read it by then", async () => {
+    window.history.replaceState(null, "", "/account?section=preferences");
+    const read = () => window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    window.addEventListener("hashchange", read);
+    mount();
+    for (const code of ["ctc1.cut", "ctc1.cut", "ctc1.other"]) {
+      act(() => tab(/^Profile/).click());
+      expect(panel("Look").hidden).toBe(true);
+      window.location.hash = `#theme=${code}`;
+      await waitFor(() => expect(panel("Look").hidden).toBe(false));
+      expect(window.location.hash).toBe("");
+      expect(window.location.search).toBe("?section=look");
+    }
+    window.removeEventListener("hashchange", read);
+  });
+
+  it("leaves an account held for two-factor where it must sign in", async () => {
     window.history.replaceState(null, "", "/account#theme=ctc1.cut");
     mount({ mustChangePassword: true });
+    expect(panel("Sign-in").hidden).toBe(false);
+    window.location.hash = "#theme=ctc1.other";
+    await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
     expect(panel("Sign-in").hidden).toBe(false);
   });
 });
