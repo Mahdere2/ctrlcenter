@@ -81,6 +81,9 @@ export default function SetupWizard({
   // Held here rather than in its step (#384): Back and Next remount the step,
   // which would forget the factor just turned on and offer it again.
   const [twoFactor, setTwoFactor] = useState(twoFactorEnabled);
+  // The theme picked, for the same reason (#1308): Back and on again put
+  // Default there in its place. None is the one the site wears.
+  const [theme, setTheme] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -198,7 +201,7 @@ export default function SetupWizard({
         {step === 1 && <AppsStep {...props} />}
         {step === 2 && <AlertsStep {...props} />}
         {step === 3 && <SecurityStep {...props} enabled={twoFactor} onChange={setTwoFactor} />}
-        {step === 4 && <ThemeStep {...props} packs={packs} />}
+        {step === 4 && <ThemeStep {...props} packs={packs} picked={theme} onPick={setTheme} />}
         {error && (
           <p role="alert" className="text-sm text-status-down">
             {error}
@@ -553,7 +556,7 @@ function SecurityStep({
   );
 }
 
-function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[] }) {
+function ThemeStep({ settings, onSave, packs, picked: held, onPick }: StepProps & { packs: ThemePack[]; picked: string | null; onPick: (key: string) => void }) {
   // By the pack's gallery key, as the admin records it (#446). What the
   // site wears now is chosen to start with: its pack, or Default on a fresh
   // install, which names none (#964).
@@ -561,19 +564,19 @@ function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[]
     const pack = packByRef(packs, settings.theme.preset ?? DEFAULT_THEME_NAME);
     return pack ? packKey(pack) : "";
   });
-  const [chosen, setChosen] = useState(current);
-  const typeOf = useWornType(true);
+  const chosen = held ?? current;
+  const typeOf = useWornType();
   const picked = chosen ? packByRef(packs, chosen) : null;
   // The radio pattern its role promises (#795): one Tab stop, on the theme
   // chosen, and the arrow keys choose the next or the one before.
   const radios = useRovingFocus({ select: true, hint: false });
   // On a phone the preview sits under the picked tile's row, two tiles to a
   // row, where it's seen after a tap (#792): above the grid, it was two
-  // screens up from a tile near the end. Wider, it's above the grid, as the
-  // whole grid fits beside it on the screen. It follows that row in the page
-  // too, after the row's last tile or a last tile alone in its row, so a
-  // screen reader reaches it after the theme it shows, not before all of
-  // them (WCAG 1.3.2).
+  // screens up from a tile near the end. Wider, it's above them, and stays in
+  // sight there where the window has the height (#1308): with the later
+  // themes it had scrolled away. For the eye alone: a screen reader came to
+  // its sample words in the middle of the list, and the theme's name is on
+  // its tile.
   const at = packs.findIndex((p) => packKey(p) === chosen);
   const rowEnd = Math.min(packs.length - 1, at - (at % 2) + 1);
   // The tile pressed, held where it was as the preview moves from a row
@@ -648,7 +651,7 @@ function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[]
     >
       <Hint>The look everyone sees. Visitors can still pick their own in their settings.</Hint>
       {!picked && <p className="text-sm text-ink-60">Pick one to see it, dark and light.</p>}
-      <div role="radiogroup" aria-label="Theme" {...radios.props} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div role="radiogroup" aria-label="Theme" {...radios.props} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         {packs.flatMap((p, i) => {
           const tile = (
             <button
@@ -660,9 +663,11 @@ function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[]
               data-pack={packKey(p)}
               onClick={(e) => {
                 pressed.current = { key: packKey(p), top: e.currentTarget.getBoundingClientRect().top };
-                setChosen(packKey(p));
+                onPick(packKey(p));
               }}
-              className={`flex flex-col gap-2 rounded-xl border p-2 text-left text-sm transition-colors ${
+              // Three to a row, clear of the preview over them when the
+              // keyboard comes to one (WCAG 2.4.11).
+              className={`flex flex-col gap-2 rounded-xl border p-2 text-left text-sm transition-colors sm:w-[calc((100%-var(--spacing)*4)/3-0.1px)] sm:[@media(min-height:36rem)]:scroll-mt-72 ${
                 chosen === packKey(p) ? "border-[var(--accent-from)] ring-2 ring-[var(--accent-from)]/40" : "border-fg/10 hover:border-fg/30"
               }`}
             >
@@ -679,12 +684,13 @@ function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[]
           // The chosen theme as the dashboard would wear it (#686): its
           // design, scene, colors and fonts, dark and light. Keyed the same
           // after any row, so it's moved rather than drawn again; first when
-          // wider, by its order alone.
+          // wider, by its order alone. The tiles are a flex row there, as
+          // something in a grid sticks only within its own row.
           return [
             tile,
-            <div key="preview" data-setup-preview className="col-span-2 grid gap-2 sm:order-first sm:col-span-3 sm:mb-2 sm:grid-cols-2">
-              <PackPreview pack={picked} mode="dark" fresh />
-              <PackPreview pack={picked} mode="light" fresh />
+            <div key="preview" data-setup-preview aria-hidden className="col-span-2 grid gap-2 sm:top-2 sm:z-10 sm:order-first sm:-mx-1.5 sm:mb-1 sm:w-[calc(100%+var(--spacing)*3)] sm:grid-cols-2 sm:gap-1.5 sm:rounded-xl sm:bg-[var(--background)] sm:p-1.5 sm:[@media(min-height:36rem)]:sticky">
+              <PackPreview pack={picked} mode="dark" />
+              <PackPreview pack={picked} mode="light" />
             </div>,
           ];
         })}

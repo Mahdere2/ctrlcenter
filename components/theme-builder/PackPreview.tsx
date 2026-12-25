@@ -21,14 +21,12 @@ import { useWornType } from "./wornType";
 // without touching the page: the resolver computes the same variables it paints on <html>,
 // and they're set on a wrapper instead, with the design and mode classes the
 // stylesheet keys its tokens on. The admin Themes tab shows every pack this
-// way, so an edit is seen as visitors will see it. `fresh` is for a theme
-// that becomes the site's own, clearing its heading font, as the first run's
-// pick does.
+// way, so an edit is seen as visitors will see it.
 // `strip` is the same in one row, for a form too long to keep the card in
 // sight (#1268).
-export function PackPreview({ pack, mode, fresh = false, strip = false }: { pack: ThemePack; mode: Mode; fresh?: boolean; strip?: boolean }) {
+export function PackPreview({ pack, mode, strip = false }: { pack: ThemePack; mode: Mode; strip?: boolean }) {
   const { ownDensityFor, ownIconsFor } = useLookPrefs();
-  const typeOf = useWornType(fresh);
+  const typeOf = useWornType();
   const tones = useId().replace(/[^\w-]/g, "");
   const dark = mode === "dark";
   const cs = dark ? pack.dark : pack.light;

@@ -8,12 +8,12 @@ import { savedType, useWornType } from "./wornType";
 
 const site = { mode: "dark", design: "glass", scene: "aurora", font: "lora", headingFont: "playfair", accentFrom: "#a78bfa", accentTo: "#22d3ee" } as const;
 
-function Tile({ pack, mode = "dark", fresh }: { pack: ThemePack; mode?: "dark" | "light"; fresh?: boolean }) {
-  const type = useWornType(fresh)(pack, mode);
+function Tile({ pack, mode = "dark" }: { pack: ThemePack; mode?: "dark" | "light" }) {
+  const type = useWornType()(pack, mode);
   return <ThemeTile design={packDesign(pack, mode === "dark")} scene={packScene(pack, mode === "dark")} colors={pack[mode]} mode={mode} type={type} />;
 }
 
-const letters = (own: Partial<ThemePack>, props: { mode?: "dark" | "light"; fresh?: boolean } = {}, defaults: Partial<DefaultTheme> = {}) => {
+const letters = (own: Partial<ThemePack>, props: { mode?: "dark" | "light" } = {}, defaults: Partial<DefaultTheme> = {}) => {
   const { container, unmount } = render(
     <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={{ ...site, ...defaults }}>
       <Tile pack={{ ...THEME_PACKS[0], font: undefined, headingFont: undefined, ...own }} {...props} />
@@ -41,8 +41,6 @@ describe("a theme's tile", () => {
     expect(letters({})).toMatchObject({ fonts: ["lora", "playfair"] });
     // Light mode's own.
     expect(letters({ font: "inter", fontLight: "rubik" }, { mode: "light" }).fonts[0]).toBe("rubik");
-    // The first run's pick clears the site's heading font.
-    expect(letters({ font: "inter" }, { fresh: true }).fonts).toEqual(["inter", "inter"]);
   });
 
   // Topography's rings ran through Atelier's letters: a design with next to
