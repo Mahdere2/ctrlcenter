@@ -224,6 +224,13 @@ describe("AdminShell", () => {
       expect(badge(/^Overview/)).toBe("3 to look at");
       expect(badge(/^Monitors/)).toBe("1 down");
       expect(badge(/^Integrations/)).toBe("1 error");
+      // Read out, and the number alone shown: with its word it took a line of
+      // its own on a compact page (#1308). In a phone's menu there's room.
+      const word = (nav: { getByRole: typeof screen.getByRole }) => within(nav.getByRole("link", { name: /^Integrations/ })).getByText("error").className;
+      expect(word(sidebar())).toBe("sr-only");
+      expect(within(sidebar().getByRole("link", { name: /^Monitors/ })).getByText("down").className).toBe("");
+      fireEvent.click(bar().getByRole("button", { name: /^Admin pages/ }));
+      expect(word(bar())).toBe("");
       expect(badge(/^Security/)).toBe("1 to look at");
       expect(sidebar().getByRole("link", { name: "Apps" }).querySelector("[data-nav-badge]")).toBeNull();
     });

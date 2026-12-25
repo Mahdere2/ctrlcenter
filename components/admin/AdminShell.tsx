@@ -109,6 +109,9 @@ const BADGE: Record<NavBadge["level"], string> = {
   info: "bg-fg/10 text-ink-70",
 };
 
+// "down" and "new" fit beside any page's name.
+const SHORT_WORD = 4;
+
 function NavItem({
   page,
   current,
@@ -125,6 +128,8 @@ function NavItem({
   // The page's link was followed, for the frame to take the keyboard to it.
   onFollow: (href: string) => void;
 }) {
+  // "26 problems", "1 down", "3".
+  const [, count = "", word = ""] = /^(\d+)(?: (.+))?$/.exec(badge?.text ?? "") ?? [];
   return (
     <Link
       href={page.href}
@@ -144,15 +149,21 @@ function NavItem({
           {page.label}
         </span>
         {badge && (
-          <span data-nav-badge={page.id} className={`ml-auto shrink-0 rounded-full px-2 py-px text-[11px] font-semibold whitespace-nowrap ${BADGE[badge.level]}`}>
-            {/* "3" alone says little read out after the page's name. */}
-            {/^\d+$/.test(badge.text) ? (
-              <>
-                {badge.text}
-                <span className="sr-only"> to look at</span>
-              </>
-            ) : (
+          <span
+            data-nav-badge={page.id}
+            title={count && word.length > SHORT_WORD ? badge.text : undefined}
+            className={`ml-auto shrink-0 rounded-full px-2 py-px text-[11px] font-semibold whitespace-nowrap ${BADGE[badge.level]}`}
+          >
+            {/* "3" alone says little read out after the page's name. A longer
+                word is only read out in the sidebar: "26 problems" took a line
+                of its own there (#1308). */}
+            {!count ? (
               badge.text
+            ) : (
+              <>
+                {count}
+                <span className={!word || (!roomy && word.length > SHORT_WORD) ? "sr-only" : undefined}> {word || "to look at"}</span>
+              </>
             )}
           </span>
         )}
