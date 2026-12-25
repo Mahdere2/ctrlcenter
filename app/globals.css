@@ -3374,7 +3374,7 @@ h3,
 }
 @media (width < 48rem) {
   body:has([data-bottom-bar]) :is([id^="settings-card-"], [id^="checklist-row-"]) {
-    scroll-margin-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    scroll-margin-bottom: 1rem; /* over the page's own padding for the bar */
   }
 }
 /* The card takes the keyboard on landing, so Tab carries on from it; its

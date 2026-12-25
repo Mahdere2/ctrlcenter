@@ -43,6 +43,7 @@ import {
 import type { StatusAnnouncement } from "@/lib/schema";
 import { pastWord, STATE_WORDS, stateOf, type PageStatusStyle, type State } from "@/lib/status-style";
 import StateWord from "./StateWord";
+import { answerWithin } from "./StatusProvider";
 import { activeIncidents } from "@/lib/status-announcements";
 
 export type StatusAppMeta = {
@@ -91,30 +92,29 @@ export default function StatusPage({
 
   const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
+    // One that's never answered is no answer either (StatusProvider).
+    const { own, done } = answerWithin(signal);
     try {
-      const [statusRes, historyRes] = await Promise.all([
-        fetch("/api/status", { cache: "no-store", signal }),
+      const [data, h] = await Promise.all([
+        fetch("/api/status", { cache: "no-store", signal: own }).then((r): Promise<StatusResponse> | null => (r.ok ? r.json() : null)),
         // Pass the effective time zone so the daily timeline is bucketed by the
-        // visitor's calendar day, not UTC.
-        fetch(`/api/status/history?tz=${encodeURIComponent(timezone)}`, {
-          cache: "no-store",
-          signal,
-        }),
+        // visitor's calendar day, not UTC. Without it there's still the state.
+        fetch(`/api/status/history?tz=${encodeURIComponent(timezone)}`, { cache: "no-store", signal: own })
+          .then((r): Promise<StatusHistory> | null => (r.ok ? r.json() : null))
+          .catch(() => null),
       ]);
-      if (statusRes.ok) {
-        const data: StatusResponse = await statusRes.json();
+      if (signal.aborted) return;
+      if (data) {
         setStatuses(new Map(data.results.map((d) => [d.id, d])));
         setCheckedAt(data.checkedAt);
       }
-      setFailing(!statusRes.ok);
-      if (historyRes.ok) {
-        const h: StatusHistory = await historyRes.json();
-        setHistory(new Map(h.apps.map((a) => [a.id, a])));
-      }
+      setFailing(!data);
+      if (h) setHistory(new Map(h.apps.map((a) => [a.id, a])));
     } catch {
       // Leave the previous results in place on a network hiccup.
       if (!signal.aborted) setFailing(true);
     } finally {
+      done();
       // A superseded run leaves the flag to the run that replaced it.
       if (!signal.aborted) setLoading(false);
     }

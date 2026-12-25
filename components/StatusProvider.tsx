@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { CANT_CHECK_WORDS, downSince, inPlainWords, isOutage, statusSummary, waitingWords, wordsText, type AppStatus, type StatusResponse, type StatusTone } from "@/lib/status";
+import { CANT_CHECK_WORDS, downSince, emptySummary, inPlainWords, isOutage, statusSummary, waitingWords, wordsText, type AppStatus, type StatusResponse, type StatusTone } from "@/lib/status";
 import { activeIncidents } from "@/lib/status-announcements";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { useNow } from "./useNow";
@@ -264,14 +264,18 @@ export function StatusSummary({
   const monitored = apps.filter((a) => statuses.has(a.id));
   // Answered, with nothing of the apps it's about: a card says why it has
   // nothing to say (#1227), under a heading of its own or not.
-  if (monitored.length === 0)
+  if (monitored.length === 0) {
+    // An incident the admin posted is still said while nothing answers, as on
+    // the Status page.
+    const said = unanswered && incidents.length > 0 ? emptySummary(incidents) : { tone: "checking" as const, text: unanswered ? CANT_CHECK_WORDS : waitingWords(apps.length) };
     return (variant === "card" || unanswered) && apps.length > 0 ? (
       <SiteLink href="/status" className={SUMMARY_VARIANTS[variant]}>
-        <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${TONE_DOT.checking} ${variant === "row" ? "@max-[16rem]:mr-2 @max-[16rem]:inline-block" : ""}`} />
-        <span className="min-w-0 font-medium">{unanswered ? CANT_CHECK_WORDS : waitingWords(apps.length)}</span>
+        <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${TONE_DOT[said.tone]} ${variant === "row" ? "@max-[16rem]:mr-2 @max-[16rem]:inline-block" : ""}`} />
+        <span className="min-w-0 font-medium">{said.text}</span>
         {TO_STATUS}
       </SiteLink>
     ) : null;
+  }
   const downApps = monitored.filter((a) => isOutage(statuses.get(a.id)!));
   // Since when, in the Status page's words (#819): "Old NAS is down" said
   // nothing of it here, though the same poll brings it.

@@ -94,6 +94,28 @@ describe("status detail for an app waiting for its first check", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  // It was red: a check that's waiting isn't up, but it isn't down either.
+  it("isn't drawn as down, and says it can't check when nothing answers", async () => {
+    vi.doUnmock("./usePolling");
+    vi.resetModules();
+    const { default: Detail } = await import("./StatusDetail");
+    const show = (answer: () => Response) => {
+      vi.stubGlobal("fetch", vi.fn(async () => answer()));
+      return render(<Detail app={{ id: "job", name: "Backups", icon: "", subtitle: "", url: "http://nas.lan" }} check={{ type: "push", port: null, expectStatus: "" }} defaultRange="d1" isAdmin />);
+    };
+    try {
+      const { container, unmount } = show(() => Response.json({ checkedAt: Date.now(), results: [{ id: "job", up: false, status: null, ms: 0, pending: true }] }));
+      const words = await screen.findByText("Waiting for its first check");
+      expect(words.className).not.toContain("text-status");
+      expect(container.querySelector(".glass-card")!.className).not.toContain("ring-status");
+      unmount();
+      show(() => new Response("", { status: 500 }));
+      await screen.findByText("Can’t check it right now");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 // #983: each range's uptime showed twice, in its tile and again in the

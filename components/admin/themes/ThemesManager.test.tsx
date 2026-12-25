@@ -825,4 +825,41 @@ describe("Themes: adding and the rest (#587)", () => {
     await waitFor(() => expect(document.activeElement).toBe(editor));
     expect(lists().at(-1)!.find((e) => e.key === mariana.key)).toEqual({ key: mariana.key, builtin: mariana.builtin });
   });
+
+  // The next save's answer, held till it's given.
+  const holdNext = () => {
+    let give!: (r: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => (give = resolve)));
+    return (r: Response) => give(r);
+  };
+
+  // The copy's editor went with it, and what had been typed there.
+  it("keeps a copy that couldn't be saved while it's open, with what was typed in it", async () => {
+    const user = userEvent.setup();
+    mount();
+    const answer = holdNext();
+    await user.click(screen.getByRole("button", { name: "More for Mariana" }));
+    await user.click(screen.getByRole("menuitem", { name: "Duplicate" }));
+    await user.click(screen.getByRole("button", { name: "Edit Mariana copy" }));
+    await user.type(within(editorOf("Edit Mariana copy")).getByLabelText("Name"), " Deep");
+    answer(new Response(null, { status: 500 }));
+    await screen.findByText(/^Couldn't save “Mariana copy” yet\./);
+    expect(within(editorOf("Edit Mariana copy")).getByLabelText<HTMLInputElement>("Name").value).toBe("Mariana copy Deep");
+    // And the next save takes it out, once.
+    await waitFor(() => expect(lists().at(-1)?.filter((e) => e.name?.startsWith("Mariana copy")).map((e) => e.name)).toEqual(["Mariana copy Deep"]), { timeout: 2500 });
+  });
+
+  // It filled the open theme's editor with the other one's name and look.
+  it("leaves another theme's editor alone when a reset ends after it was opened", async () => {
+    const user = userEvent.setup();
+    mount([{ key: mariana.key, builtin: mariana.builtin, ...mariana.pack, name: "Mariana Deep" }]);
+    await user.click(screen.getByRole("button", { name: "Edit Mariana Deep" }));
+    const answer = holdNext();
+    await user.click(within(editorOf("Edit Mariana Deep")).getByRole("button", { name: "Reset to original" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reset" }));
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    answer(Response.json({ ok: true }));
+    await screen.findByText("Reset “Mariana Deep”");
+    expect(within(editorOf("Edit Outrun")).getByLabelText<HTMLInputElement>("Name").value).toBe("Outrun");
+  });
 });

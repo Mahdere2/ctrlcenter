@@ -101,6 +101,8 @@ describe("an app's draft", () => {
     expect(stateWord({ up: false, status: null, ms: 0, reason: "No ping yet" }, true)).toBe("Down");
     // #1074: before the statuses have come, it's being checked, not new.
     expect(stateWord(undefined, false)).toBe("Checking");
+    // And while nothing answers, neither.
+    expect(stateWord(undefined, "failing")).toBe("Can’t check now");
     expect(appSummaries(draft(), true, undefined).monitoring).toBe("HTTP · checking");
     expect(appSummaries(draft(), true, undefined, true).monitoring).toBe("HTTP · waiting for its first check");
   });

@@ -22,7 +22,7 @@ export default function TuneTab({ d }: { d: ThemeDraft }) {
         value={tuneFor(editMode)}
         onChange={(tune) => setTune(tune ?? "none", editMode)}
         idPrefix={`tb-tune-${editMode}`}
-        notes={tuneNotes(designFor(editMode), sceneFor(editMode))}
+        notes={tuneNotes({ design: designFor(editMode), scene: sceneFor(editMode), mode: editMode })}
       />
     </div>
   );

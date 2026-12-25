@@ -326,11 +326,12 @@ export const checkLabel = (t: CheckType) => CHECK_TYPES.find((c) => c.key === t)
 // A row's and the editor's one-word read of a live status. A push app has
 // none until its first ping (#766), and its waiting reads as every page
 // says it (#873). `loaded`: whether the statuses have come; until then an
-// app without one is being checked (#1074), as the status pages say. The
-// words are every page's (#1332).
-export function stateWord(status: AppStatus | undefined, loaded: boolean): string {
+// app without one is being checked (#1074), as the status pages say, or can't
+// be while nothing answers. The words are every page's (#1332).
+export type Loaded = boolean | "failing";
+export function stateWord(status: AppStatus | undefined, loaded: Loaded): string {
   const state = stateOf(status);
-  return state ? STATE_WORDS[state] : loaded ? WAITING_WORDS : "Checking";
+  return state ? STATE_WORDS[state] : loaded === "failing" ? "Can’t check now" : loaded ? WAITING_WORDS : "Checking";
 }
 
 // What the last check got, beside the word: the HTTP code, up or down, so
@@ -350,7 +351,7 @@ export function stateDetail(status: AppStatus | undefined): string {
 }
 
 // The line under each section's name: what it holds as it stands.
-export function appSummaries(d: AppDraft, checksOn: boolean, status: AppStatus | undefined, loaded = false) {
+export function appSummaries(d: AppDraft, checksOn: boolean, status: AppStatus | undefined, loaded: Loaded = false) {
   const details = [d.subtitle.trim(), d.groupName.trim()].filter(Boolean).join(" · ") || host(d.url) || "Name and address";
   const monitoring = !d.monitor
     ? "Not checked"

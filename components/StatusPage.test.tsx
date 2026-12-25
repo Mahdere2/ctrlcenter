@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { statusAnnouncementSchema } from "@/lib/schema";
 
 // The status page on a phone (#645): a row an app, by group.
@@ -146,6 +146,23 @@ describe("the status page when nothing answers", () => {
       await screen.findByText("Can’t check the apps right now");
       expect(screen.queryByText("Checking services…")).toBeNull();
       unmount();
+    }
+  });
+
+  it("says so when an answer never comes, and shows the apps without their history when only that doesn't", async () => {
+    const never = (_url: string, init: RequestInit) => new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
+    const answered = vi.mocked(fetch).getMockImplementation()!;
+    vi.useFakeTimers();
+    try {
+      for (const [late, said] of [["/api/status", "Can’t check the apps right now"], ["/api/status/history", "NAS is down"]] as const) {
+        vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) => (url.startsWith(late) ? never(url, init) : answered(url, init))));
+        const { unmount } = render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} />);
+        await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+        screen.getByText(said);
+        unmount();
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 

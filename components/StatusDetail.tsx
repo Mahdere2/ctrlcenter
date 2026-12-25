@@ -43,10 +43,24 @@ import {
   uptimeWords,
 } from "@/lib/status";
 import type { StatusAppMeta } from "./StatusPage";
-import { stateOf, type PageStatusStyle } from "@/lib/status-style";
+import { stateOf, type PageStatusStyle, type State } from "@/lib/status-style";
 import StateWord from "./StateWord";
+import { answerWithin } from "./StatusProvider";
 
 const POLL_MS = 30_000;
+
+// The card's edge and its words, in the color of its state: none of its own
+// while it's up, or waiting for its first check.
+const STATE_RING: Record<Exclude<State, "up">, string> = {
+  maintenance: "ring-1 ring-status-info/30",
+  down: "ring-1 ring-status-down/30",
+  warning: "ring-1 ring-status-warning/30",
+};
+const STATE_INK: Record<Exclude<State, "up">, string> = {
+  maintenance: "text-status-info",
+  down: "text-status-down",
+  warning: "text-status-warning",
+};
 
 // Per-service detail body (#150): everything the recorded history supports for
 // one app, at a resolution the row strips can't afford. The /status page's
@@ -261,30 +275,34 @@ export default function StatusDetail({
   const [detail, setDetail] = useState<AppDetail | null>(null);
   const [live, setLive] = useState<AppStatus | undefined>(undefined);
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
+  // The last time it was asked, /api/status didn't answer.
+  const [failing, setFailing] = useState(false);
   const [range, setRange] = useState<StatusRangeKey>(defaultRange);
   // Times in the visitor's zone, named where it isn't the site's (#747).
   const { timezone, zoneTag, timeFormat } = useLocalePrefs();
 
   const load = useCallback(async (signal: AbortSignal) => {
+    // One that's never answered is no answer either (StatusProvider).
+    const { own, done } = answerWithin(signal);
     try {
-      const [statusRes, detailRes] = await Promise.all([
-        fetch("/api/status", { cache: "no-store", signal }),
-        fetch(
-          `/api/status/history/${app.id}?tz=${encodeURIComponent(timezone)}`,
-          { cache: "no-store", signal }
-        ),
+      const [data, d] = await Promise.all([
+        fetch("/api/status", { cache: "no-store", signal: own }).then((r): Promise<StatusResponse> | null => (r.ok ? r.json() : null)),
+        fetch(`/api/status/history/${app.id}?tz=${encodeURIComponent(timezone)}`, { cache: "no-store", signal: own })
+          .then((r): Promise<StatusDetailResponse> | null => (r.ok ? r.json() : null))
+          .catch(() => null),
       ]);
-      if (statusRes.ok) {
-        const data: StatusResponse = await statusRes.json();
+      if (signal.aborted) return;
+      if (data) {
         setLive(data.results.find((r) => r.id === app.id));
         setCheckedAt(data.checkedAt);
       }
-      if (detailRes.ok) {
-        const d: StatusDetailResponse = await detailRes.json();
-        setDetail(d.app);
-      }
+      setFailing(!data);
+      if (d) setDetail(d.app);
     } catch {
       // Leave the previous data in place on a network hiccup.
+      if (!signal.aborted) setFailing(true);
+    } finally {
+      done();
     }
   }, [app.id, timezone]);
   // The same 30s poll cadence as /status; reloads at once on a time-zone change.
@@ -328,7 +346,7 @@ export default function StatusDetail({
   // fixing it (#803). When it went down is said in words (#771): a tooltip a
   // phone can't open held it.
   const liveDetail = (() => {
-    if (!live) return checkedAt !== null ? WAITING_WORDS : "Checking…";
+    if (!live) return checkedAt !== null ? WAITING_WORDS : failing ? "Can’t check it right now" : "Checking…";
     if (live.maintenance) return "Under maintenance";
     if (live.pending) return WAITING_WORDS;
     if (live.up) {
@@ -356,13 +374,7 @@ export default function StatusDetail({
       {/* Live header: the same identity + state the row shows, full width. */}
       <div
         className={`glass-card flex items-center gap-4 px-5 py-4 ${
-          live?.maintenance
-            ? "ring-1 ring-status-info/30"
-            : live && !live.up
-              ? "ring-1 ring-status-down/30"
-              : live?.warning
-                ? "ring-1 ring-status-warning/30"
-                : ""
+          state && state !== "up" ? STATE_RING[state] : ""
         } ${style === "bar" && state ? `state-bar state-is-${state}` : ""}`}
       >
         {style === "dot" && <StateDot status={live} />}
@@ -377,13 +389,7 @@ export default function StatusDetail({
           )}
           <p
             className={`text-sm ${
-              live?.maintenance
-                ? "text-status-info"
-                : live && !live.up
-                  ? "text-status-down"
-                  : live?.warning
-                    ? "text-status-warning"
-                    : "text-ink-70"
+              state && state !== "up" ? STATE_INK[state] : "text-ink-70"
             }`}
           >
             {liveDetail}

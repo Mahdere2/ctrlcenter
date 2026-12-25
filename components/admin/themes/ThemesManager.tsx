@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useMemo, useState, type DragEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
   DENSITIES,
   DESIGN_ROWS,
@@ -170,6 +170,11 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   });
   const { target, draft, state } = editor;
   const openKey = target?.kind === "item" ? target.id : null;
+  // The one open now, for what goes on once a save is back.
+  const openNow = useRef(openKey);
+  useEffect(() => {
+    openNow.current = openKey;
+  }, [openKey]);
   const editing = target !== null;
   const open = (next: Target, anchor?: Element | null) => editor.requestOpen(next, { anchor });
 
@@ -179,12 +184,21 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   // original, and what was done next was done to that (#1268).
   function duplicate(r: ResolvedThemeEntry, pack: ThemePack, edit = false) {
     let copy: ReturnType<typeof withCopy> = { list: [], name: "", key: "" };
+    let kept = false;
     void commit(
       (list) => {
         copy = withCopy(list, r.key, pack);
         return copy.list;
       },
-      { undo: (list) => list.filter((e) => e.key !== copy.key) }
+      {
+        // One that's open, or was changed since, stays with what was typed in
+        // it, and goes out with the next save.
+        undo: (list) => {
+          const [now, made] = [list, copy.list].map((l) => l.find((e) => e.key === copy.key));
+          kept = openNow.current === copy.key || JSON.stringify(now) !== JSON.stringify(made);
+          return kept ? null : list.filter((e) => e.key !== copy.key);
+        },
+      }
     ).then(
       () => {
         const shipped = shippedOf(r);
@@ -193,7 +207,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
         const made = edit && resolveThemeGallery(copy.list).find((x) => x.key === copy.key);
         if (made) editor.requestOpen({ kind: "item", id: made.key }, { seed: draftOfTheme(made), from: r.key });
       },
-      (e) => toast(`Couldn't add “${copy.name}”. ${e instanceof Error ? e.message : ""}`.trim(), "error")
+      (e) => toast(`Couldn't ${kept ? "save" : "add"} “${copy.name}”${kept ? " yet" : ""}. ${e instanceof Error ? e.message : ""}`.trim(), "error")
     );
   }
 
@@ -216,7 +230,8 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       return;
     }
     dropOwnColors(r.key);
-    if (shipped && openKey === r.key) {
+    // Another theme's editor may have been opened while it was saved.
+    if (shipped && openNow.current === r.key) {
       editor.adopt(draftOfTheme(shipped));
       // The button that did it goes, and the keyboard's place with it: it's on
       // the editor instead of the top of the page.
@@ -275,6 +290,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     const pack = draft.pack;
     const dark = mode === "dark";
     const cs = pack[mode];
+    const lookIn = (d: boolean) => ({ design: packDesign(pack, d), scene: packScene(pack, d), mode: d ? ("dark" as const) : ("light" as const) });
     const field = (patch: Partial<ThemePack>) => set({ ...draft, pack: { ...pack, ...patch } });
     const palette = paletteWith(pack);
     const solid = accent.isSolid(pack, mode);
@@ -551,7 +567,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
             content: (
               <>
                 {/* The pack's fine-tune over its design (#326), both modes. */}
-                <TuneFields value={pack.tune ?? null} onChange={(tune) => field({ tune: tune ?? undefined })} idPrefix={idBase} notes={tuneNotes(packDesign(pack, dark), packScene(pack, dark))} compact />
+                <TuneFields value={pack.tune ?? null} onChange={(tune) => field({ tune: tune ?? undefined })} idPrefix={idBase} notes={tuneNotes(lookIn(dark), lookIn(!dark))} compact />
                 {/* Its density (#1297), both modes too. A list, as the design's
                     is: four chips took a second line on a phone. */}
                 <SelectField

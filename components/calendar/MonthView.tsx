@@ -3,6 +3,7 @@
 import { useRef, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { canPage, formatDay, monthKeyDay, monthWeeks, type CalendarEntry } from "@/lib/calendar-page";
+import { footPadding } from "@/components/inSight";
 import { useRovingFocus } from "@/components/useRovingFocus";
 import DayPanel from "./DayPanel";
 import { DayForecast, MoonMark, SourceDot, useCalendar } from "./parts";
@@ -20,7 +21,7 @@ function bringIntoView(panel: HTMLElement | null, grid: HTMLElement | null) {
   const bar = document.querySelector("[data-bottom-bar]")?.getBoundingClientRect().height ?? 0;
   if (box.top >= 0 && box.bottom <= window.innerHeight - bar) return;
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
-  panel.style.scrollMarginBottom = `${bar + 12}px`;
+  panel.style.scrollMarginBottom = `${Math.max(0, bar + 12 - footPadding())}px`;
   panel.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
 }
 // How many entries a day's cell names before it counts the rest.

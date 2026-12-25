@@ -844,8 +844,9 @@ export function WidgetFrame({
       data-fill={fills || undefined}
       // Scrolled to with room above for its toolbar and below for the
       // editor's bar, so a key move doesn't leave it cut at the window's
-      // top or under the bar (#1207).
-      className={`group/frame relative scroll-mt-24 scroll-mb-32 cursor-grab rounded-2xl outline-offset-4 transition-[outline-color] select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-violet-400 ${
+      // top or under the bar (#1207). On a phone the page's own padding for its
+      // bottom bar, which is under the editor's, is the rest of that room.
+      className={`group/frame relative scroll-mt-24 scroll-mb-32 max-md:scroll-mb-14 cursor-grab rounded-2xl outline-offset-4 transition-[outline-color] select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-violet-400 ${
         placeholder
           ? "bg-violet-400/10 outline-2 outline-dashed outline-violet-400"
           : selected || landed

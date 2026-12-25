@@ -10,10 +10,13 @@ export const IDLE_IN: Record<Exclude<TuneKey, "fill" | "glow">, { designs: reado
   border: { designs: ["soft", "clay", "aura", "emboss", "carve"], why: "which has no border" },
   blur: {
     designs: ["flat", "minimal", "bold", "soft", "cyber", "clay", "outline", "paper", "aura", "emboss", "carve", "stripe", "sketch", "console", "poster", "press", "frame", "corners", "bevel", "stack", "leaf", "metal"],
-    why: "whose cards aren't glass",
+    why: "except on a card set to Glass",
   },
   shadow: { designs: ["minimal", "sketch", "poster", "press", "corners", "bevel"], why: "which has no shadow" },
 };
+
+// The ones light mode has something for: Sketch's second stroke there.
+export const LIGHT_MOVES: Partial<Record<TuneKey, readonly DesignId[]>> = { shadow: ["sketch"] };
 
 // The designs that leave out a scene that glows, until Scene glow goes past
 // 100%, and the scenes that are one. The others keep their strength whatever
@@ -33,12 +36,18 @@ function glowNote(design: DesignId, scene: SceneId): string | undefined {
   return HIDES_GLOW.has(design) ? `${designName(design)} hides ${name}, the scene. Past 100% it shows` : undefined;
 }
 
-// What to say under a slider in place of what it does, by the design and the
-// scene it's on.
-export function tuneNotes(design: DesignId, scene: SceneId): Partial<Record<TuneKey, string>> {
+// What to say under a slider in place of what it does, by the looks it's for:
+// one mode's in the theme builder, and both of a site theme's, which has one
+// set of sliders. Where it does something in either there's nothing to say, and
+// where it does nothing in both, it's said of the first, the one on show.
+export type NotedLook = { design: DesignId; scene: SceneId; mode: "dark" | "light" };
+export function tuneNotes(...looks: [NotedLook, ...NotedLook[]]): Partial<Record<TuneKey, string>> {
   const notes: Partial<Record<TuneKey, string>> = {};
-  for (const [key, { designs, why }] of Object.entries(IDLE_IN) as [keyof typeof IDLE_IN, (typeof IDLE_IN)["radius"]][])
-    if (designs.includes(design)) notes[key] = `Does nothing in ${designName(design)}, ${why}`;
-  const glow = glowNote(design, scene);
-  return glow ? { ...notes, glow } : notes;
+  const [shown] = looks;
+  for (const [key, { designs, why }] of Object.entries(IDLE_IN) as [keyof typeof IDLE_IN, (typeof IDLE_IN)["radius"]][]) {
+    const idle = ({ design, mode }: NotedLook) => designs.includes(design) && !(mode === "light" && LIGHT_MOVES[key]?.includes(design));
+    if (looks.every(idle)) notes[key] = `Does nothing in ${designName(shown.design)}, ${why}`;
+  }
+  const glow = looks.map((l) => glowNote(l.design, l.scene));
+  return glow.every(Boolean) ? { ...notes, glow: glow[0] } : notes;
 }

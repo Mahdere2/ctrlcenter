@@ -20,7 +20,7 @@ import { AddressField, GroupField } from "../editor/fields";
 import { useNow } from "@/components/useNow";
 import { PushTimes } from "./PushTimes";
 import { usePushReadings } from "./usePushReadings";
-import { JOB_RUNS, expectForMode, isBare, isHttps, stateDetail, stateWord, watchesCert, withMethod, type AppDraft } from "./appDraft";
+import { JOB_RUNS, expectForMode, isBare, isHttps, stateDetail, stateWord, watchesCert, withMethod, type AppDraft, type Loaded } from "./appDraft";
 
 // The sections of an app's in-place editor (#585). Each edits the draft it
 // is handed; the editor decides when that is stored.
@@ -262,7 +262,7 @@ function pingNextStep(reason: string | undefined): string | null {
 
 // How the app stands now and how it has held up: the live state, and the
 // last 30 days as the status page draws them.
-function Uptime({ id, status, loaded, checkType }: { id: string; status: AppStatus | undefined; loaded: boolean; checkType: CheckType }) {
+function Uptime({ id, status, loaded, checkType }: { id: string; status: AppStatus | undefined; loaded: Loaded; checkType: CheckType }) {
   const { timezone, zoneTag, timeFormat } = useLocalePrefs();
   const ping = usePushReadings(checkType === "push")[id];
   const now = useNow(15_000);
@@ -364,7 +364,7 @@ export function AppMonitoring({
   status: AppStatus | undefined;
   // Whether the statuses have come (#1074): until then, no state is
   // "Checking", not waiting for a first check.
-  statusLoaded: boolean;
+  statusLoaded: Loaded;
   pushToken: string;
   // Whether status checks are on at all, and their interval (minutes).
   checksOn: boolean;
