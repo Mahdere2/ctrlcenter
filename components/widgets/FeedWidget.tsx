@@ -36,7 +36,7 @@ export default function FeedWidget({
   // With no picture among its stories, a card keeps no room for them.
   const pictured = pictureOf !== undefined && !!feed?.items.some((i) => i.image);
   return (
-    <section>
+    <section className="@container">
       {showTitle && (
         <SectionTitle
           action={
@@ -57,7 +57,7 @@ export default function FeedWidget({
           {title}
         </SectionTitle>
       )}
-      <div className="glass-card @container p-6">
+      <div className="glass-card p-6">
         {feed && feed.items.length > 0 ? (
           <ul className="divide-y divide-fg/10">
             {feed.items.map((item, i) => (
@@ -77,10 +77,9 @@ export default function FeedWidget({
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-ink-45">
-            {/* A feed that answers with no entries was read (#883). */}
-            {feed ? "Nothing in this feed yet." : "Couldn't load the feed right now."}
-          </p>
+          // As the calendar card says both. A feed that answers with no entries
+          // was read (#883).
+          <p className={`text-sm ${feed ? "text-ink-60" : "text-ink-70"}`}>{feed ? "Nothing in this feed yet." : "Couldn't load the feed right now."}</p>
         )}
       </div>
     </section>
