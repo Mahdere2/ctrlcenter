@@ -127,6 +127,35 @@ describe("WidgetPanel Save now", () => {
   });
 });
 
+// A barcode scanner or a text expander types like this. A letter went missing
+// at each 50th key, with React's "Maximum update depth exceeded" (#1262).
+describe("WidgetPanel, typed into with no pause between the keys", () => {
+  it("keeps every letter", async () => {
+    setup();
+    const title = await screen.findByRole<HTMLInputElement>("textbox", { name: "Card title" });
+    const thrown = vi.fn((e: ErrorEvent) => e.preventDefault());
+    window.addEventListener("error", thrown);
+    // As in a browser, where React draws in its own time.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      const type = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      const typed = Array.from({ length: 200 }, (_, i) => i % 10).join("");
+      type.call(title, "");
+      title.dispatchEvent(new Event("input", { bubbles: true }));
+      for (const letter of typed) {
+        type.call(title, title.value + letter);
+        title.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      expect(thrown).not.toHaveBeenCalled();
+      expect(title.value).toBe(typed);
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+      window.removeEventListener("error", thrown);
+    }
+  });
+});
+
 // A card's own look (#831), for every kind of card and saved with the rest of
 // it.
 describe("WidgetPanel Look", () => {

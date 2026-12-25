@@ -47,8 +47,16 @@ export function useAutosave<T>(
   save: (value: T, opts?: SaveOptions) => Promise<void>,
   delay = 600
 ): { status: SaveState; error: string | null; saveNow: () => void; canSaveNow: boolean; rebase: (change: (value: T) => T) => void; queue: <R>(task: () => Promise<R>) => Promise<R> } {
-  const [status, setStatus] = useState<SaveState>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const [{ status, error }, setShown] = useState<{ status: SaveState; error: string | null }>({ status: "idle", error: null });
+  // Set only when it changes: told "saving" again after each key, React drew
+  // once more each time, and at the 50th key it hadn't got round to that for,
+  // it threw "Maximum update depth exceeded" and lost the letter (#1262).
+  const shown = useRef({ status, error });
+  const show = (status: SaveState, error: string | null = null) => {
+    if (shown.current.status === status && shown.current.error === error) return;
+    shown.current = { status, error };
+    setShown(shown.current);
+  };
   // Only real content changes should trigger a save (and identical re-renders
   // shouldn't), so key the effect on the serialized value.
   const key = JSON.stringify(value);
@@ -91,8 +99,7 @@ export function useAutosave<T>(
     saves.add(held);
     let queued = false;
     pending.current = held;
-    setStatus("saving");
-    setError(null);
+    show("saving");
     const run = () => {
       // Committed to the chain now — the flush no longer needs to cover it.
       pending.current = null;
@@ -105,16 +112,14 @@ export function useAutosave<T>(
         try {
           saves.delete(held);
           await saveRef.current(held.value);
-          if (!cancelled && seq === latestSeq.current) setStatus("saved");
+          if (!cancelled && seq === latestSeq.current) show("saved");
         } catch (e) {
           if (!cancelled && seq === latestSeq.current) {
             queued = false;
             saves.add(held);
-            setStatus("error");
-            setError(e instanceof Error ? e.message : "Couldn't save");
+            show("error", e instanceof Error ? e.message : "Couldn't save");
             failed.current = () => {
-              setStatus("saving");
-              setError(null);
+              show("saving");
               run();
             };
           }
