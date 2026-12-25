@@ -152,6 +152,7 @@ here.
 - **An import leaves less unsaid** (#1136, #1138): an app sharing only its name with one of yours no longer counts as here already, a second widget at one address says the first covers it, and afterwards you're told which groups the home page doesn't show.
 - **A field in Admin is named for what it is** (#1144): a screen reader read out its whole explanation as its name. A link's outline no longer runs over the next word.
 - **A note such as "Gotify cam added" no longer covers the field or button you're at** on a larger screen (#1144): it shows at the top.
+- **Icons are drawn in the right one of their two files** (#1304): Portainer's was black on a dark page and white on a light one, and so were some 260 others, such as Apple's and Okta's.
 
 ## [3.8.0] - 2026-12-20
 

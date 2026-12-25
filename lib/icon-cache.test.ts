@@ -402,10 +402,24 @@ describe("compactIconMetadata (#276)", () => {
       emby: { colors: { light: "emby-light" } },
       odd: { colors: { light: 42 } },
     });
-    expect(JSON.parse(cache.compactIconMetadata(full))).toEqual({
+    expect(JSON.parse(cache.compactIconMetadata(full, { dark: [], light: [] }))).toEqual({
       plex: { colors: { light: "plex-light", dark: "plex-dark" } },
       emby: { colors: { light: "emby-light" } },
     });
+  });
+
+  it("says which files hardly show on a card, with or without two of them (#1328)", () => {
+    const full = JSON.stringify({ emby: { colors: { light: "emby-light" } }, radarr: {} });
+    expect(JSON.parse(cache.compactIconMetadata(full, { dark: ["emby", "radarr"], light: ["emby-light"] }))).toEqual({
+      emby: { colors: { light: "emby-light" }, faint: "dark" },
+      radarr: { faint: "dark" },
+      "emby-light": { faint: "light" },
+    });
+  });
+
+  it("puts right a pair the set has the wrong way round (#1304)", () => {
+    const full = JSON.stringify({ portainer: { colors: { light: "portainer", dark: "portainer-dark" } } });
+    expect(JSON.parse(cache.compactIconMetadata(full)).portainer.colors).toEqual({ light: "portainer-dark", dark: "portainer" });
   });
 
   it("degrades to an empty index on malformed input", () => {
