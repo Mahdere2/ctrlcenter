@@ -453,6 +453,59 @@ describe("Favorites in the layout editor", () => {
   });
 });
 
+// #1314: the second of two editors saved over the first without a word.
+describe("Dashboard's editor, a board changed elsewhere", () => {
+  const theirs = { sections: [{ id: "notes-1", type: "notes" as const, span: 6, hidden: false }] };
+  const conflict = async () => {
+    const { saveBoardLayout } = await import("./admin/settingsApi");
+    vi.mocked(saveBoardLayout).mockClear();
+    vi.mocked(saveBoardLayout).mockResolvedValueOnce({ layout: theirs, refused: true });
+    const user = userEvent.setup();
+    mount();
+    await choose(user, "Edit this dashboard");
+    await user.click(screen.getByRole("group", { name: "House rules" }));
+    await user.click(screen.getByRole("button", { name: "Narrow House rules" }));
+    const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
+    return { user, alert, saves: vi.mocked(saveBoardLayout).mock.calls };
+  };
+
+  it("says both changes can't be kept, and shows the newer board when it's chosen", async () => {
+    const { user, alert, saves } = await conflict();
+    expect(alert.textContent).toContain("This board was changed elsewhere meanwhile, and both changes can't be kept. Yours isn't saved yet.");
+    // Done leads there rather than lose it.
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(document.activeElement).toBe(within(alert).getByRole("button", { name: "Show the newer one" }));
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(saves).toHaveLength(1);
+    // The change is a step back, and the keyboard is on it.
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(document.activeElement).toBe(undo);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(saves).toHaveLength(2), { timeout: 3000 });
+    expect(saves[1][1].sections?.[0].span).toBe(23);
+  });
+
+  it("saves yours over it when that's chosen, and comes back for the choice after Done", async () => {
+    const { saveBoardLayout } = await import("./admin/settingsApi");
+    let answer: (a: Awaited<ReturnType<typeof saveBoardLayout>>) => void = () => {};
+    vi.mocked(saveBoardLayout).mockClear();
+    vi.mocked(saveBoardLayout).mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const user = userEvent.setup();
+    mount();
+    await choose(user, "Edit this dashboard");
+    await user.click(screen.getByRole("group", { name: "House rules" }));
+    await user.click(screen.getByRole("button", { name: "Narrow House rules" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(vi.mocked(saveBoardLayout)).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    await act(async () => answer({ layout: theirs, refused: true }));
+    await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Keep mine" }));
+    await waitFor(() => expect(vi.mocked(saveBoardLayout)).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(vi.mocked(saveBoardLayout).mock.lastCall?.[1].sections?.[0].span).toBe(23);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 // #1182: other boards' widgets read as hidden on this one.
 describe("Dashboard's editor, what's not on the live page", () => {
   it("folds away what's on other boards, says which, and tells two tiles apart", () => {

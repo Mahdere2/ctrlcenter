@@ -96,6 +96,9 @@ export function useSettingsDraft(
   // change goes out again with the next one.
   const [boards, setBoards] = useState<Board[]>(initialBoards);
   const savedBoards = useRef<Board[]>(initialBoards);
+  // What a save that failed held: stored all the same, when only its answer
+  // was lost.
+  const unsureBoards = useRef<Board[]>([]);
   // Which boards exist on the server yet: a new board's page 404s until its
   // first save lands, so its Arrange link waits for this.
   const [savedBoardIds, setSavedBoardIds] = useState<ReadonlySet<string>>(
@@ -103,8 +106,9 @@ export function useSettingsDraft(
   );
   const boardsSave = useAutosave(boards, async (next, opts) => {
     // Each board as the API takes it, its layout only when this form changed
-    // it; the diff then keeps the boards this form didn't touch out of the
-    // save (#396).
+    // it, with the one it was changed from, so a change made on the board
+    // itself since isn't undone (#1314); the diff then keeps the boards this
+    // form didn't touch out of the save (#396).
     const item = (b: Board, withLayout: boolean) => ({
       id: b.id,
       name: b.name,
@@ -115,15 +119,25 @@ export function useSettingsDraft(
       theme: b.theme ?? "",
       kiosk: b.kiosk ?? "layout",
       audience: b.audience ?? null,
-      ...(withLayout ? { layout: { sections: b.layout.sections } } : {}),
+      ...(withLayout ? { layout: { sections: b.layout.sections, was: had(b.id) } } : {}),
     });
     const before = new Map(savedBoards.current.map((b) => [b.id, b]));
+    const had = (id: string) => {
+      const layouts = [before.get(id), unsureBoards.current.find((b) => b.id === id)].flatMap((b) => b?.layout ?? []);
+      return before.has(id) ? layouts : undefined;
+    };
     const patch = diffList(
       savedBoards.current.map((b) => item(b, false)),
       next.map((b) => item(b, JSON.stringify(before.get(b.id)?.layout) !== JSON.stringify(b.layout)))
     );
     if (!patch) return;
-    await saveBoards(patch, { keepalive: opts?.keepalive });
+    try {
+      await saveBoards(patch, { keepalive: opts?.keepalive });
+    } catch (e) {
+      unsureBoards.current = next;
+      throw e;
+    }
+    unsureBoards.current = [];
     savedBoards.current = next;
     setSavedBoardIds(new Set(next.map((b) => b.id)));
   });

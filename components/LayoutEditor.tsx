@@ -32,6 +32,7 @@ import {
   type LayoutWidget,
   type SpaceSide,
 } from "@/lib/layout";
+import { buttonClasses } from "@/lib/buttons";
 import { MoveButtons } from "./admin/ui";
 import { useConfirm } from "./admin/Confirm";
 import { SaveStatus, type SaveState } from "./admin/useAutosave";
@@ -1323,6 +1324,14 @@ function stepHistory(e: React.MouseEvent<HTMLButtonElement>, step: () => void, o
   if (button.disabled) button.parentElement?.querySelector<HTMLButtonElement>(`[data-history="${other}"]`)?.focus();
 }
 
+// One of the two boards chosen (#1314), and the choice gone with its buttons:
+// the focus stays on the bar.
+function pick(e: React.MouseEvent<HTMLButtonElement>, choose: () => void) {
+  const bar = e.currentTarget.closest("[data-editor-bar]");
+  flushSync(choose);
+  bar?.querySelector<HTMLButtonElement>('[data-history="undo"]:not(:disabled)')?.focus();
+}
+
 // The edit toolbar: the page-level steppers (UI scale, card gap, top gap),
 // autosave state, undo and redo, revert to how the layout looked when edit mode was
 // entered, reset to the stock arrangement, and done.
@@ -1346,6 +1355,7 @@ function stepHistory(e: React.MouseEvent<HTMLButtonElement>, step: () => void, o
 export function EditToolbar({
   status,
   error,
+  elsewhere = null,
   scale,
   onScale,
   gap,
@@ -1367,6 +1377,9 @@ export function EditToolbar({
 }: {
   status: SaveState;
   error: string | null;
+  // The board was changed elsewhere, in a way that can't be kept along with
+  // the change just made here (#1314): which of the two it's to have.
+  elsewhere?: { onNewer: () => void; onMine: () => void } | null;
   scale: number;
   onScale: (scale: number) => void;
   gap: number;
@@ -1404,6 +1417,21 @@ export function EditToolbar({
       data-editor-bar
       className="fixed inset-x-0 bottom-0 z-[45] flex flex-col gap-2 border-t border-fg/10 bg-[var(--background)]/90 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur-xl lg:inset-x-auto lg:bottom-5 lg:left-[calc(50%-var(--editor-panel,0px)/2)] lg:w-max lg:max-w-[calc(100vw-2rem-var(--editor-panel,0px))] lg:-translate-x-1/2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-center lg:gap-x-3 lg:gap-y-1 lg:rounded-full lg:border lg:py-2 lg:pr-2 lg:pl-4"
     >
+      {elsewhere && (
+        <div
+          role="alert"
+          data-changed-elsewhere
+          className="flex flex-wrap items-center gap-2 text-sm text-ink-80 lg:absolute lg:bottom-[calc(100%+0.75rem)] lg:left-1/2 lg:w-max lg:max-w-full lg:-translate-x-1/2 lg:justify-center lg:rounded-2xl lg:border lg:border-fg/10 lg:bg-[var(--background)] lg:px-4 lg:py-3 lg:shadow-lg"
+        >
+          <p className="min-w-0 max-lg:basis-full">This board was changed elsewhere meanwhile, and both changes can&apos;t be kept. Yours isn&apos;t saved yet.</p>
+          <button type="button" onClick={(e) => pick(e, elsewhere.onNewer)} title="Undo brings your change back" className={buttonClasses("primary", "sm")}>
+            Show the newer one
+          </button>
+          <button type="button" onClick={(e) => pick(e, elsewhere.onMine)} title="Save the board as you have it here, over the other change" className={buttonClasses("ghost", "sm")}>
+            Keep mine
+          </button>
+        </div>
+      )}
       {/* Where the selected card's controls dock on small screens (#313). */}
       <div id={SELECTION_SLOT_ID} className="empty:hidden lg:hidden" />
       <div className="-mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-0.5 lg:contents">
@@ -1484,7 +1512,7 @@ export function EditToolbar({
             name says it, as it does on the narrowest phones. */}
         <span className="text-sm font-medium whitespace-nowrap text-ink-80 max-[374px]:hidden lg:order-first lg:max-2xl:hidden">Editing layout</span>
         <span>
-          <SaveStatus status={status} error={error} />
+          <SaveStatus status={status} error={elsewhere ? null : error} />
         </span>
         <span className="flex-1 lg:hidden" aria-hidden />
         <button

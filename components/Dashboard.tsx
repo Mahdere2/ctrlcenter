@@ -246,6 +246,9 @@ export default function Dashboard({
     saveStatus,
     saveError,
     saveNow,
+    newer,
+    takeNewer,
+    keepMine,
     keepSession,
   } = useLayoutEditor({
     boardId,
@@ -260,6 +263,7 @@ export default function Dashboard({
       announce(`${kind === "undo" ? "Undid" : "Redid"}: ${describeChange(before, after, labelFor, (w) => !w.hidden && !emptyIds.has(w.id), selection)}`);
       if (kind === "undo") dropCopies(after);
     },
+    onTakenIn: () => announce("This board was changed elsewhere too. That change is here now"),
   });
   // Below lg the board is in a phone's own order where it has one (#828), in
   // two columns on a tablet held upright (#1173) and one on a phone. The
@@ -1623,6 +1627,20 @@ export default function Dashboard({
           <EditToolbar
             status={saveStatus}
             error={saveError}
+            elsewhere={
+              newer
+                ? {
+                    onNewer: () => {
+                      announce("The newer board is here. Undo brings your change back");
+                      takeNewer();
+                    },
+                    onMine: () => {
+                      announce("Your change is kept");
+                      keepMine();
+                    },
+                  }
+                : null
+            }
             scale={layout.scale}
             onScale={setScale}
             gap={layout.gap}

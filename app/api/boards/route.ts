@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { isAdminRequest } from "@/lib/api-auth";
 import { BOARD_TEMPLATE_IDS } from "@/lib/board-templates";
-import { CantAddBoardError, addBoard, readConfigInternal, replaceBoards, widgetForAdmin } from "@/lib/config";
+import { BoardChangedError, CantAddBoardError, addBoard, readConfigInternal, replaceBoards, widgetForAdmin } from "@/lib/config";
 import { MAX_BOARD_NAME, boardsPatchSchema, boardsUpdateSchema } from "@/lib/schema";
 import { applyListPatch } from "@/lib/list-patch";
 
@@ -12,7 +12,8 @@ import { applyListPatch } from "@/lib/list-patch";
 // rename in one tab can't delete a board another tab created or send its
 // visibility back as it was at page load); a plain array replaces the list
 // whole. A board sent without a layout keeps its stored arrangement, and one
-// the patch doesn't name keeps its icon and theme too.
+// the patch doesn't name keeps its icon and theme too. A layout sent with the
+// one it was changed from has what was changed elsewhere since too (#1314).
 export async function PUT(request: NextRequest) {
   if (!(await isAdminRequest(request))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -39,7 +40,17 @@ export async function PUT(request: NextRequest) {
       { status: 400 }
     );
   }
-  return NextResponse.json(await replaceBoards(parsed.data));
+  try {
+    return NextResponse.json(await replaceBoards(parsed.data));
+  } catch (e) {
+    if (e instanceof BoardChangedError) {
+      return NextResponse.json(
+        { error: `${e.name} was changed elsewhere since you opened this page. Reload to see it as it is now, then make your change again.` },
+        { status: 409 }
+      );
+    }
+    throw e;
+  }
 }
 
 // Admin-only: add one board, empty or from a template (#827). Answers with
