@@ -60,7 +60,7 @@ export function host(url: string): string {
   }
 }
 
-// Whole units, counted down as downDuration counts, so "Updated 3m ago"
+// Whole units, counted down as downDuration counts, so "Checked 3m ago"
 // never reads as longer than an outage "for 3m" that began before it (#771).
 function span(ms: number): string {
   const s = Math.floor(ms / 1000);

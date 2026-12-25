@@ -189,8 +189,9 @@ export function Checks() {
           container.
         </P>
         <P>
-          A check that gets no answer says why, on the status page, in the
-          outage log, in its alert and under Admin → Monitors.{" "}
+          A check that gets no answer says why to an admin, on the status page,
+          in the outage log and under Admin → Monitors, and in its alert.
+          Everyone else reads it in plain words, such as &ldquo;Unreachable&rdquo;.{" "}
           <strong>Name not found</strong> or{" "}
           <strong>DNS server didn&apos;t answer</strong> is the case above.{" "}
           <strong>Connection refused</strong> means nothing listens on that

@@ -744,7 +744,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
       <section data-steps-aside aria-label="Layout preview" className="glass-card flex flex-col gap-2 p-3 [--surface-lift:0px]">
         <p className="flex flex-wrap items-baseline justify-between gap-x-4 text-xs text-ink-50">
           <span className="font-semibold tracking-wider text-ink-70 section-label">Layout preview</span>
-          <span>Press a widget to open it below.</span>
+          {shown.length > 0 && <span>Press a widget to open it below.</span>}
         </p>
         {shown.length === 0 ? (
           <p className="px-1 py-3 text-sm text-ink-50">Nothing is shown on this board yet.{unseen && " Until something is, only admins see it."}</p>

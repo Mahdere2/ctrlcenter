@@ -180,8 +180,9 @@ export default function StatusPage({
                     {" · "}
                   </>
                 )}
-                {/* On one line, its "ago" with it. */}
-                <span className="whitespace-nowrap">Updated {relativeTime(checkedAt, now)}</span>
+                {/* When the apps were last checked, which Refresh reads again
+                    and doesn't do (#1343). On one line, its "ago" with it. */}
+                <span className="whitespace-nowrap">Checked {relativeTime(checkedAt, now)}</span>
               </p>
             )}
           </div>

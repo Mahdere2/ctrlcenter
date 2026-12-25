@@ -391,13 +391,13 @@ export default function StatusDetail({
           {/* Under the state on a phone, which it squeezed into a narrow
               column beside it (#771). */}
           {checkedAt !== null && (
-            <p className="mt-0.5 text-xs text-ink-40 sm:hidden">Updated {relativeTime(checkedAt, now)}</p>
+            <p className="mt-0.5 text-xs text-ink-40 sm:hidden">Checked {relativeTime(checkedAt, now)}</p>
           )}
         </div>
         {style === "pill" && state && <StateWord state={state} />}
         {checkedAt !== null && (
           <p className="shrink-0 text-xs text-ink-40 max-sm:hidden">
-            Updated {relativeTime(checkedAt, now)}
+            Checked {relativeTime(checkedAt, now)}
           </p>
         )}
       </div>
