@@ -11,7 +11,8 @@ import { OptionCard, OptionGrid } from "./theme-builder/OptionCard";
 import { ThemeTile } from "./theme-builder/ThemeTile";
 import { savedType, useWornType } from "./theme-builder/wornType";
 import { focusWhereLost } from "./focusWhereLost";
-import ThemeEditor, { ModeSwitch, lookName } from "./theme-builder/ThemeEditor";
+import ThemeEditor, { ModeSwitch, lookName, type EditTab } from "./theme-builder/ThemeEditor";
+import type { Base } from "./theme-builder/wornTheme";
 import type { Mode } from "./prefs/themeApply";
 
 // Your themes (#639), in the admin's Themes pattern (#587): the site's themes
@@ -28,8 +29,8 @@ import type { Mode } from "./prefs/themeApply";
 // `own` is the look on screen when no theme holds it (#760).
 type Open = { kind: "pack"; key: string } | { kind: "saved"; id: string } | { kind: "own" };
 const tileKey = (o: Open) => (o.kind === "pack" ? `pack:${o.key}` : o.kind === "saved" ? `saved:${o.id}` : "own");
-// What Edit opens for the theme a look is, or is in a palette's colors.
-const openOf = (w: { pack?: ThemePack; theme?: CustomTheme } | null): Open =>
+// What Edit opens for a look: the theme it is, or was made from.
+const openOf = (w: Base | null): Open =>
   w?.pack ? { kind: "pack", key: packKey(w.pack) } : w?.theme ? { kind: "saved", id: w.theme.id } : { kind: "own" };
 
 // Keeps `el` where it is on the screen through a change to the page about to
@@ -95,6 +96,10 @@ export default function ThemeBuilder({
   const { editMode, customThemes } = d;
   const [open, setOpen] = useState<Open | null>(null);
   const typeOf = useWornType();
+  // The part of the theme that's open in its editor, and the theme a look
+  // was just saved as: the editor goes on to it, where it was (#1270).
+  const [tab, setTab] = useState<EditTab>("colors");
+  const [justSaved, setJustSaved] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const editorId = useId();
   const packsLabel = useId();
@@ -102,6 +107,7 @@ export default function ThemeBuilder({
 
   const close = () => {
     setOpen(null);
+    setJustSaved(null);
     // Back to the mode you chose, after looking at the other one.
     d.setPreviewMode(null);
   };
@@ -136,13 +142,16 @@ export default function ThemeBuilder({
         ? open.kind === "saved" && open.id === o.id
         : open.kind === "own");
 
-  const names = `Dark: ${wornName(d, "dark")} · Light: ${wornName(d, "light")}`;
+  // Once where it's the same in both (#1353): a long name was there twice.
+  const [inDark, inLight] = [wornName(d, "dark"), wornName(d, "light")];
+  const names = inDark === inLight ? `Dark and light: ${inDark}` : `Dark: ${inDark} · Light: ${inLight}`;
   // A name 3.8.0 cut ends the sentence with its own "…".
   const line = names.endsWith("…") ? names : `${names}.`;
-  // What Edit is for: the theme whose editor is open, else the tile the
-  // look being edited is wearing, else, a look of your own that no tile
-  // holds, that look itself (#760), to save as a theme. The site's look is
-  // one too where the admin made it, so nobody's left without Edit (#1285).
+  // What Edit is for: the theme whose editor is open, else the one the look
+  // being edited is wearing or was made from (#1353), to go on with, save
+  // into or go back to; else, a look of your own that came from none, that
+  // look itself (#760), to save as a theme. The site's look is one too where
+  // the admin made it, so nobody's left without Edit (#1285).
   const nameOf = (o: Open) =>
     o.kind === "pack"
       ? packs.find((p) => packKey(p) === o.key)?.name
@@ -150,29 +159,34 @@ export default function ThemeBuilder({
         ? customThemes.find((t) => t.id === o.id)?.name
         : lookName(d, editMode);
   const wearing = d.worn(editMode);
-  // A look of your own that no theme holds: once replaced it can't be
-  // recovered (#121). The site's look, chosen by no one here, always can,
-  // and so can a theme in a palette's colors, by pressing the two (#937).
-  const recolored = d.recolored(editMode);
+  const from = d.base(editMode);
   const openName = open ? nameOf(open) : undefined;
-  const on = openOf(d.hydrated && d.ownLook(editMode) ? null : (wearing ?? recolored));
+  const on = openOf(from);
+  // How the look stands with the theme it was made from, on that one's tile
+  // (#1347): with none marked, nothing said which it was.
+  const inPalette = d.recolored(editMode)?.palette.name;
+  const madeInto = d.hydrated && !wearing && d.chosenFor(editMode) ? (inPalette ? `In ${inPalette} colors` : "Changed") : undefined;
   const worn: { open: Open; name: string } | null =
     open && openName ? { open, name: openName } : d.hydrated || on.kind !== "own" ? { open: on, name: nameOf(on) ?? lookName(d, editMode) } : null;
 
   // The look saved as one of yours: the editor follows it there.
   const saved = (t: CustomTheme) => {
     setOpen({ kind: "saved", id: t.id });
+    setJustSaved(t.id);
     toEditor();
   };
   const editorFor = (o: Open) => {
     if (packsOnly) return null;
-    if (o.kind === "own") return <ThemeEditor id={editorId} d={d} promote={promote} onClose={leave} onSaved={saved} />;
+    const editor = (of: { pack?: ThemePack; theme?: CustomTheme }) => (
+      <ThemeEditor id={editorId} d={d} {...of} promote={promote} tab={tab} onTab={setTab} justSaved={!!of.theme && of.theme.id === justSaved} onClose={leave} onSaved={saved} />
+    );
+    if (o.kind === "own") return editor({});
     if (o.kind === "pack") {
       const pack = packs.find((p) => packKey(p) === o.key);
-      return pack ? <ThemeEditor id={editorId} d={d} pack={pack} promote={promote} onClose={leave} onSaved={saved} /> : null;
+      return pack ? editor({ pack }) : null;
     }
     const theme = customThemes.find((t) => t.id === o.id);
-    return theme ? <ThemeEditor id={editorId} d={d} theme={theme} promote={promote} onClose={leave} onSaved={saved} /> : null;
+    return theme ? editor({ theme }) : null;
   };
 
   // A tile puts its theme on, and nothing more (#717): pressing a theme
@@ -186,20 +200,24 @@ export default function ThemeBuilder({
     const tile = tileOf(tileKey(o));
     if (tile) holdInPlace(tile);
     apply();
-    if (!packsOnly && open && !isOpen(o)) setOpen(o);
+    if (!packsOnly && open && !isOpen(o)) {
+      setOpen(o);
+      setJustSaved(null);
+    }
   };
   // Whether a theme may go on: yes, unless it would replace a look that
   // can't be had back, and then as answered. One of yours goes on both
   // looks, so the one not on screen counts too, and so does a pasted code's
-  // (#1197): each was lost without a word.
-  const askFirst = async (name: string, both: boolean): Promise<boolean> => {
+  // (#1197): each was lost without a word. `note`: something else to say
+  // first, which is asked about by itself too.
+  const askFirst = async (name: string, both: boolean, note = ""): Promise<boolean> => {
     const risk = d.wouldLose(both ? ["dark", "light"] : [editMode]);
-    if (!risk) return true;
+    if (!risk) return !note || d.confirm({ title: `Use ${name}?`, message: note.trim(), confirmLabel: "Use it" });
     const { lost, one, says } = risk;
     const over = lost.includes(editMode) ? "" : `switch to ${lost[0] === "dark" ? "Dark" : "Light"}, `;
     return d.confirm({
       title: `Use ${name}?`,
-      message: says + (packsOnly ? "" : ` To keep ${one ? "it" : "them"}, close this, ${over}then ${open ? "save" : "press Edit and save"} ${one ? "it" : "them"} as a theme.`),
+      message: says + (packsOnly ? "" : ` To keep ${one ? "it" : "them"}, close this, ${over}then ${open ? "save" : "press Edit and save"} ${one ? "it" : "them"} as a theme.`) + note,
       confirmLabel: "Use it",
       danger: true,
     });
@@ -208,7 +226,8 @@ export default function ThemeBuilder({
   // for a press, and focus goes to its tile.
   const paste = async () => {
     const theme = d.readPasted();
-    if (!theme || !(await askFirst(theme.name, true))) return;
+    // Whose wallpaper it brings is said first (#1353), as for a link.
+    if (!theme || !(await askFirst(theme.name, true, d.hostsNote(theme)))) return;
     const taken = d.takeTheme(theme, d.pasteText);
     if (!taken) return;
     if (open) setOpen({ kind: "saved", id: taken.id });
@@ -240,6 +259,7 @@ export default function ThemeBuilder({
             onClick={() => {
               if (isOpen(worn.open)) return close();
               setOpen(worn.open);
+              setTab("colors");
               toEditor();
             }}
             className={`${buttonClasses("ghost", "sm")} max-w-full`}
@@ -276,6 +296,7 @@ export default function ThemeBuilder({
                     }
                     // What's worn is known once the stored look has loaded.
                     selected={d.hydrated && wearing?.pack === p}
+                    madeInto={from?.pack === p ? madeInto : undefined}
                     name={p.name}
                     // Its density too, where it sets one: no preview shows it.
                     title={[p.name, DESIGN_NAMES[packDesign(p, editMode === "dark")], DENSITIES.find((x) => x.id === p.density)?.name].filter(Boolean).join(" · ")}
@@ -296,7 +317,7 @@ export default function ThemeBuilder({
         </OptionGrid>
       </div>
 
-      {!packsOnly && <YourThemes d={d} labelId={savedLabel} grid={grid} isOpen={isOpen} press={press} paste={paste} editorFor={editorFor} />}
+      {!packsOnly && <YourThemes d={d} labelId={savedLabel} grid={grid} isOpen={isOpen} press={press} paste={paste} editorFor={editorFor} madeInto={from?.theme && madeInto ? { id: from.theme.id, how: madeInto } : null} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-fg/10 pt-4">
         <p className="text-[0.8125rem] text-ink-60">Back to the look the site gives everyone, in both modes.</p>
@@ -326,6 +347,9 @@ export default function ThemeBuilder({
   );
 }
 
+// More of your themes than are found at a glance: about three rows of tiles.
+const MANY = 12;
+
 // Your own themes (#639): tiles like the site's, a code pasted in or a file
 // imported to add more, and the whole list exported to carry elsewhere.
 function YourThemes({
@@ -336,6 +360,7 @@ function YourThemes({
   press,
   paste,
   editorFor,
+  madeInto,
 }: {
   d: ThemeDraft;
   labelId: string;
@@ -344,6 +369,8 @@ function YourThemes({
   press: (o: Open, apply: () => void) => void;
   paste: () => void;
   editorFor: (o: Open) => React.ReactNode;
+  // The one the look was made from, and how it stands with it.
+  madeInto: { id: string; how: string } | null;
 }) {
   // Taken apart first: the draft holds a ref (the file input's), and reading
   // through it during render reads like reading that ref.
@@ -365,8 +392,23 @@ function YourThemes({
   } = d;
   // Once for them all: each look at it goes through every theme there is.
   const wornId = worn(editMode)?.theme?.id;
+  // Found by name once there are many (#1353): a file can bring hundreds.
+  // One just added, with its tile gone to, is in sight whatever was searched
+  // for before; the one being edited too, or its editor would go.
+  const many = customThemes.length > MANY;
+  const [query, setQuery] = useState("");
+  const [had, setHad] = useState(customThemes.length);
+  if (had !== customThemes.length) {
+    setHad(customThemes.length);
+    if (customThemes.length > had) setQuery("");
+  }
+  const q = many ? query.trim().toLowerCase() : "";
+  const found = customThemes.filter((t) => t.name.toLowerCase().includes(q));
+  const listed = customThemes.filter((t) => found.includes(t) || isOpen({ kind: "saved", id: t.id }));
   // Brought into view as it's said, clear of a phone's bars: it was under
-  // them, or below a long list.
+  // them, or below a long list; clear of My account's line, which comes over
+  // the foot of the screen a moment later.
+  const pasteButton = useRef<HTMLButtonElement>(null);
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (status.n) line.current?.scrollIntoView?.({ block: "nearest" });
@@ -379,6 +421,27 @@ function YourThemes({
       {/* The switch above is for the site's: one of these brings its own
           dark and light, and took the other look's theme off unsaid (#1197). */}
       {customThemes.length > 0 && <p className="text-xs text-ink-55">One of these goes on both looks, dark and light.</p>}
+      {many && (
+        <>
+          <label className="flex h-11 items-center gap-2.5 rounded-lg border border-fg/10 bg-fg/5 px-3 transition-colors focus-within:border-fg/30 md:h-9">
+            <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-ink-60" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search your themes"
+              placeholder="Search your themes"
+              className="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-ink-50 md:text-sm"
+            />
+          </label>
+          <p role="status" className={q && found.length === 0 ? "text-xs text-ink-60" : "sr-only"}>
+            {q ? (found.length === 0 ? `None of your themes has “${query.trim()}” in its name.` : `${found.length} ${found.length === 1 ? "theme" : "themes"} found.`) : ""}
+          </p>
+        </>
+      )}
       {customThemes.length === 0 ? (
         <p className="text-[0.8125rem] text-ink-60">
           None yet. Change a theme above and save it as yours, paste a code, or import a file from another browser.
@@ -386,7 +449,7 @@ function YourThemes({
       ) : (
         <OptionGrid labelledBy={labelId}>
         <ul className={grid}>
-          {customThemes.map((t: CustomTheme) => {
+          {listed.map((t: CustomTheme) => {
             const o: Open = { kind: "saved", id: t.id };
             return (
               <Fragment key={t.id}>
@@ -394,6 +457,7 @@ function YourThemes({
                   <OptionCard
                     onClick={() => press(o, () => applyNamedTheme(t.id))}
                     selected={wornId === t.id}
+                    madeInto={madeInto?.id === t.id ? madeInto.how : undefined}
                     name={t.name}
                     title={`${t.name} · ${DESIGN_NAMES[t.design]}`}
                   >
@@ -417,7 +481,7 @@ function YourThemes({
           differ); Save overwrites by id, so it's only a nudge (#144). */}
       {hasDuplicateNames && <p className="text-xs text-ink-55">Some of your themes share a name: {cutNamesShared ? "import the file they came from again for their whole names, or rename one" : "rename one"} so you can tell them apart.</p>}
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button type="button" data-paste onClick={() => setPasteOpen(!pasteOpen)} aria-expanded={pasteOpen} className={buttonClasses("ghost", "sm")}>
+        <button ref={pasteButton} type="button" data-paste onClick={() => setPasteOpen(!pasteOpen)} aria-expanded={pasteOpen} className={buttonClasses("ghost", "sm")}>
           Paste a code
         </button>
         <button type="button" onClick={() => fileInputRef.current?.click()} className={buttonClasses("ghost", "sm")}>
@@ -435,6 +499,12 @@ function YourThemes({
           onSubmit={(e) => {
             e.preventDefault();
             paste();
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            pasteButton.current?.focus();
+            setPasteOpen(false);
           }}
           className="flex flex-wrap items-center gap-2"
         >
@@ -455,7 +525,7 @@ function YourThemes({
         </form>
       )}
       {/* Always there, so what's put in it is read out. */}
-      <p ref={line} role="status" className="scroll-mb-2 max-md:scroll-mb-[calc(4.5rem+env(safe-area-inset-bottom)+var(--stuck-line,0px))] text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
+      <p ref={line} role="status" className="scroll-mb-16 max-md:scroll-mb-[calc(4.5rem+env(safe-area-inset-bottom)+var(--stuck-line,0px))] text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
         {status.text && <span key={status.n}>{status.text}</span>}
       </p>
     </div>

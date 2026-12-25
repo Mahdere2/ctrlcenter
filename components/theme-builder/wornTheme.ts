@@ -21,8 +21,8 @@ import {
 } from "@/lib/theme";
 import { iconsEqual } from "@/lib/icon-style";
 import { typographyEqual } from "@/lib/typography";
-import { GONE_REF, nameFromElsewhere, packRef, savedRef, themeIcons, type CustomTheme } from "@/lib/prefs";
-import type { LookValue } from "../prefs/useLook";
+import { GONE_REF, SITE_REF, nameFromElsewhere, packRef, savedRef, themeIcons, type CustomTheme } from "@/lib/prefs";
+import type { LookParts, LookValue } from "../prefs/useLook";
 import type { Mode } from "../prefs/themeApply";
 import { isSheet } from "./sceneFamilies";
 
@@ -36,7 +36,7 @@ import { isSheet } from "./sceneFamilies";
 // mode by the theme's own fonts and type where it has them (#1265). What
 // the theme leaves out is the site's own (#1289), as when it's put on. With
 // `under`, a palette over it: everything but the colors (#937).
-export function wearsPack(look: LookValue, p: ThemePack, mode: Mode, under?: Pick<Palette, "intensity">): boolean {
+export function wearsPack(look: LookParts, p: ThemePack, mode: Mode, under?: Pick<Palette, "intensity">): boolean {
   const dark = mode === "dark";
   const scene = packScene(p, dark);
   return (
@@ -56,14 +56,14 @@ export function wearsPack(look: LookValue, p: ThemePack, mode: Mode, under?: Pic
   );
 }
 
-const hasPackIcons = (look: LookValue, p: ThemePack, mode: Mode) => iconsEqual(look.iconsFor(mode), p.icons ?? look.ownIconsFor(mode));
+const hasPackIcons = (look: LookParts, p: ThemePack, mode: Mode) => iconsEqual(look.iconsFor(mode), p.icons ?? look.ownIconsFor(mode));
 
 // Whether a mode has the density of a site theme that sets one (#1297). Not
 // part of wearing it: a density chosen beside a theme stays when another
 // theme is picked, so there's no look to lose, and the theme is still the
 // one that's on. It's what tells two themes apart that differ by it alone,
 // and a change that Undo takes back.
-export const atPackDensity = (look: LookValue, p: ThemePack, mode: Mode): boolean =>
+export const atPackDensity = (look: LookParts, p: ThemePack, mode: Mode): boolean =>
   p.density === undefined || look.densityFor(mode) === p.density;
 
 // The site themes that have a mode's look: more than one where they're the same,
@@ -184,7 +184,7 @@ export type Recolored = { palette: Palette; name: string; colors: ColorSet; scen
 // theme's gallery key or a saved one's id, or "site" where nothing's chosen,
 // and null for a look none of them holds.
 export function themeRef(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
-  if (!look.chosenFor(mode)) return "site";
+  if (!look.chosenFor(mode)) return SITE_REF;
   const w = worn(look, packs, mode);
   return w && refOf(w);
 }
@@ -204,7 +204,7 @@ export function solidRef(look: LookValue, packs: readonly ThemePack[], mode: Mod
   );
   return w && refOf(w);
 }
-export const refUnder = (r: Recolored): string => (r.kind === "site" ? "site" : refOf(r));
+export const refUnder = (r: Recolored): string => (r.kind === "site" ? SITE_REF : refOf(r));
 
 // Which theme is under the palette: the one that was on when it was pressed,
 // while the rest of the look is still that theme's. For a look from before
@@ -222,7 +222,7 @@ export function recolored(look: LookValue, packs: readonly ThemePack[], mode: Mo
   // Over the site's look, it's the site's theme that's under it, if it has
   // one, whatever else is drawn alike.
   const site = look.siteUnder(mode);
-  if ((!known || known.theme === "site") && site && sceneFxEqual(look.sceneFxFor(mode), sceneFxUnder(site.sceneFx, look.sceneFor(mode), palette))) {
+  if ((!known || known.theme === SITE_REF) && site && sceneFxEqual(look.sceneFxFor(mode), sceneFxUnder(site.sceneFx, look.sceneFor(mode), palette))) {
     const pack = here.find((p) => colorSetsEqual(p[mode], site.colors));
     return { kind: "site", pack, palette, name: pack?.name ?? "the site's look", ...site };
   }
@@ -236,11 +236,68 @@ export function recolored(look: LookValue, packs: readonly ThemePack[], mode: Mo
   return first && found.every((f) => colorSetsEqual(f.colors, first.colors)) ? first : null;
 }
 
+// The site's theme a mode has with nothing chosen, where it's one of these.
+export function siteTheme(look: LookValue, packs: readonly ThemePack[], mode: Mode): ThemePack | undefined {
+  const alike = packs.filter((p) => wearsPack(look.siteParts, p, mode));
+  return alike.find((p) => atPackDensity(look.siteParts, p, mode)) ?? alike[0];
+}
+// Whether a mode looks as the site has it, whatever was chosen on the way.
+// Its density counts only where the site's look has one (atPackDensity).
+export function asTheSite(look: LookValue, mode: Mode): boolean {
+  const site = look.siteParts;
+  return (
+    look.designFor(mode) === site.designFor(mode) &&
+    look.sceneFor(mode) === site.sceneFor(mode) &&
+    colorSetsEqual(look.colorsFor(mode), site.colorsFor(mode)) &&
+    tunesEqual(look.tuneFor(mode), site.tuneFor(mode)) &&
+    sceneFxEqual(look.sceneFxFor(mode), site.sceneFxFor(mode)) &&
+    look.fontFor(mode) === site.fontFor(mode) &&
+    look.headingFontFor(mode) === site.headingFontFor(mode) &&
+    typographyEqual(look.typographyFor(mode), site.typographyFor(mode)) &&
+    iconsEqual(look.iconsFor(mode), site.iconsFor(mode)) &&
+    semanticEqual(look.statusFor(mode), site.statusFor(mode)) &&
+    wallpaperEqual(look.wallpaperFor(mode), site.wallpaperFor(mode)) &&
+    (!site.densitySet(mode) || look.densityFor(mode) === site.densityFor(mode))
+  );
+}
+
+// What a mode's look is, or was made from (#1353, #1347): the theme it's
+// wearing or is in a palette's colors, else the one its changes were made
+// over, for as long as they aren't saved. Changed and left, the look was
+// "your own", with no way back to its theme and none to save into it.
+// `site`: changes made straight over the site's look, which is one of its
+// themes or its own. Null for a look from before this was kept, or whose
+// theme isn't here any more: nothing says what it came from.
+export type Base = Worn | { kind: "site"; pack?: ThemePack; theme?: undefined };
+export function baseOf(look: LookValue, packs: readonly ThemePack[], mode: Mode): Base | null {
+  const is = worn(look, packs, mode) ?? recolored(look, packs, mode);
+  if (is) return is;
+  const site = (): Base => ({ kind: "site", pack: siteTheme(look, packs, mode) });
+  if (!look.chosenFor(mode)) return site();
+  // A palette over a look no theme holds says nothing of what's under that.
+  const ref = look.under[mode]?.theme ?? look.putOn[mode];
+  if (ref === SITE_REF) return site();
+  if (ref) {
+    const pack = packs.find((p) => packRef(packKey(p)) === ref);
+    const theme = pack ? undefined : look.customThemes.find((t) => savedRef(t.id) === ref);
+    return pack ? asPack(pack) : theme ? asSaved(theme) : null;
+  }
+  // From before the theme was kept with the look: one of yours by its name.
+  const name = look.lookNames[mode];
+  const theme = name === undefined ? undefined : look.customThemes.find((t) => t.name === name);
+  if (theme) return asSaved(theme);
+  return name === undefined && !look.wearsWhole(mode) ? site() : null;
+}
+export const baseName = (b: Base | null): string | null => (b?.pack ?? b?.theme)?.name ?? null;
+
 // What a mode's look goes by: the theme it's wearing, that theme in a
-// palette's colors, or null for a look that's neither.
+// palette's colors or with changes that aren't saved, or null for a look
+// that's none of these.
 export function lookLabel(look: LookValue, packs: readonly ThemePack[], mode: Mode): string | null {
-  const worn = wornTheme(look, packs, mode);
-  if (worn) return worn;
+  const is = wornTheme(look, packs, mode);
+  if (is) return is;
   const r = recolored(look, packs, mode);
-  return r && `${r.name} in ${r.palette.name} colors`;
+  if (r) return `${r.name} in ${r.palette.name} colors`;
+  const from = look.chosenFor(mode) ? baseName(baseOf(look, packs, mode)) : null;
+  return from && `${from} with changes`;
 }

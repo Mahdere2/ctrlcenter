@@ -44,6 +44,7 @@ export function OptionCard({
   onClick,
   name,
   selected,
+  madeInto,
   desc,
   title,
   badge,
@@ -56,6 +57,9 @@ export function OptionCard({
   onClick?: () => void;
   name: string;
   selected?: boolean;
+  // Not the choice as it is, but what's on was made from it, and how
+  // ("Changed"): marked as the one, without its tick.
+  madeInto?: string;
   // A theme tile whose editor opens under its row (#639): whether it's open,
   // and the editor it opens.
   expanded?: boolean;
@@ -85,7 +89,7 @@ export function OptionCard({
       aria-controls={expanded ? controls : undefined}
       title={title}
       className={`group relative ${CARD_SHELL} text-left transition-colors ${
-        selected ? "border-[color:var(--accent-from)]" : "border-fg/10 hover:border-fg/30"
+        selected || madeInto ? "border-[color:var(--accent-from)]" : "border-fg/10 hover:border-fg/30"
       }`}
     >
       {children}
@@ -100,22 +104,22 @@ export function OptionCard({
           // couldn't be told apart, and a phone has no tooltip to say.
           <span
             className={`block text-xs [overflow-wrap:anywhere] ${
-              selected ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
+              selected || madeInto ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
             }`}
           >
             {name}
           </span>
         )}
+        {madeInto && <span className="block text-[11px] text-ink-60">{madeInto}</span>}
         {desc && (
           <span className="block text-[10px] text-ink-40">{desc}</span>
         )}
       </span>
       {badge && (
-        // Clear of the tick when the card is chosen too: the site's own
-        // theme in use had its Default under it (#864).
-        <span
-          className={`absolute top-1 ${selected ? "right-3.5" : "right-1"} rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase`}
-        >
+        // Inside the picture's corner, whose edge it stood across (#1347),
+        // which is clear of the tick on the card's own too (#864). On the
+        // page's color, as it's over a picture of any.
+        <span className="absolute top-3 right-3 rounded bg-[var(--background)]/85 px-1 py-px text-[9px] font-medium tracking-wide text-ink-80 uppercase">
           {badge}
         </span>
       )}

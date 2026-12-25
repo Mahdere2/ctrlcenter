@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { ChipGroup } from "../ChipGroup";
-import { DEFAULT_SEMANTIC, SAFE_SEMANTIC, SEMANTIC_FIELDS, semanticEqual } from "@/lib/theme";
+import { DEFAULT_SEMANTIC, SEMANTIC_FIELDS } from "@/lib/theme";
 import { buttonClasses } from "@/lib/buttons";
 import { BASE_FIELDS } from "./constants";
 import { PaletteTiles } from "./PaletteTiles";
@@ -21,17 +20,12 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
     asWorn,
     statusFor,
     setStatusColors,
+    safe,
+    toggleSafe,
     autoPair,
   } = d;
   const status = statusFor(editMode);
   const statusShown = status ?? DEFAULT_SEMANTIC[editMode];
-  const safe = (["dark", "light"] as const).every((m) => semanticEqual(statusFor(m), SAFE_SEMANTIC[m]));
-  // What the safe set took the place of, which a second press brings back.
-  const [own, setOwn] = useState<Record<"dark" | "light", ReturnType<typeof statusFor>> | null>(null);
-  const toggleSafe = () => {
-    if (!safe) setOwn({ dark: statusFor("dark"), light: statusFor("light") });
-    for (const m of ["dark", "light"] as const) setStatusColors(safe ? own?.[m] ?? "none" : SAFE_SEMANTIC[m], m);
-  };
   return (
     <div
       role="tabpanel"

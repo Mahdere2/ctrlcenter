@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { ChipGroup } from "../ChipGroup";
 import { RenameField } from "../InlineRename";
 import { buttonClasses } from "@/lib/buttons";
@@ -18,6 +18,8 @@ import IconsTab from "./IconsTab";
 import { PreviewCard } from "./PreviewCard";
 import { useLookPrefs } from "../PrefsProvider";
 import { useClearOfFocus } from "../useClearOfFocus";
+import { useEscapeAround } from "../useEscapeAround";
+import { focusWhereLost } from "../focusWhereLost";
 
 // A theme's editor, under its tile's row (#639): which theme, whether the
 // look still is it, Dark and Light, the parts of the theme as tabs that wrap
@@ -25,8 +27,9 @@ import { useClearOfFocus } from "../useClearOfFocus";
 // as it is: the changes become a theme of your own. One of yours saves over
 // itself.
 
+const BOTH: readonly Mode[] = ["dark", "light"];
 const EDIT_TABS = TABS.filter((t) => t.id !== "themes");
-type EditTab = (typeof EDIT_TABS)[number]["id"];
+export type EditTab = (typeof EDIT_TABS)[number]["id"];
 
 const GLYPH = (mode: Mode) =>
   mode === "dark" ? (
@@ -47,7 +50,9 @@ const GLYPH = (mode: Mode) =>
 export function ModeSwitch({ d, label, hint }: { d: ThemeDraft; label: string; hint: string }) {
   return (
     <div className="flex shrink-0 items-center gap-2">
-      <span aria-hidden className="text-xs text-ink-60">
+      {/* Without it where there's no room for both: in the editor on a 320px
+          phone, the button to close it stood out over the edge. */}
+      <span aria-hidden className="text-xs text-ink-60 @max-[15.5rem]:hidden">
         {label}
       </span>
       <ChipGroup
@@ -87,12 +92,28 @@ const SaveFailed = () => (
   </p>
 );
 
+// Whether an element is in sight, where the browser can say.
+function useInSight(ref: { current: HTMLElement | null }): boolean {
+  const [inSight, setInSight] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const watch = new IntersectionObserver(([entry]) => setInSight(entry.isIntersecting), { threshold: 1 });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [ref]);
+  return inSight;
+}
+
 export default function ThemeEditor({
   id,
   d,
   pack,
   theme,
   promote,
+  tab,
+  onTab,
+  justSaved = false,
   onClose,
   onSaved,
 }: {
@@ -101,6 +122,12 @@ export default function ThemeEditor({
   pack?: ThemePack;
   theme?: CustomTheme;
   promote?: Promote;
+  // The part that's open, which outlives this editor: saving a look as a
+  // theme goes on in that theme's (#1270).
+  tab: EditTab;
+  onTab: (tab: EditTab) => void;
+  // Opened on a look that was just saved as this theme.
+  justSaved?: boolean;
   onClose: () => void;
   // The look saved as one of yours: that theme.
   onSaved: (theme: CustomTheme) => void;
@@ -108,38 +135,62 @@ export default function ThemeEditor({
   // Neither: the look on screen, colors of your own that no theme holds
   // (#760), to be saved as a theme, or the site's look before you change it.
   const own = !pack && !theme;
+  const mode = d.editMode;
+  const other: Mode = mode === "dark" ? "light" : "dark";
   const { textSize: ownTextSize } = useLookPrefs();
-  const [tab, setTab] = useState<EditTab>("colors");
-  const [saveName, setSaveName] = useState(() => (pack ? themeName(`My ${pack.name}`) : own ? "My look" : ""));
+  const offered = pack ? themeName(`My ${pack.name}`) : "My look";
+  const [saveName, setSaveName] = useState(offered);
   const [renaming, setRenaming] = useState(false);
-  // What a rename came to, where it isn't what was typed: said until the
-  // look's own line has something new to say.
-  const [renamed, setRenamed] = useState<{ text: string; over: string } | null>(null);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const name = theme?.name ?? pack?.name ?? lookName(d, d.editMode);
+  // The name as it's being typed, for what's wrong with it.
+  const [typing, setTyping] = useState("");
+  const name = theme?.name ?? pack?.name ?? lookName(d, mode);
+  // Where the look on screen comes from: the theme this is, or another one,
+  // after the switch to a look that has its own.
+  const from = d.base(mode);
+  // What Undo goes back to: the theme, or the one the look was made from.
+  const back = theme ?? from?.pack;
   // Whether the look on screen is still the theme as it is.
-  const same = theme ? d.savedActive(theme) : pack ? d.packActive(pack, d.editMode) : true;
-  // Over a look that's no theme, a palette is the only change there is to
+  const same = theme ? d.savedActive(theme) : pack ? d.packActive(pack, mode) : true;
+  // Over a look from no theme, a palette is the only change there is to
   // undo (#937). It's named where it's not the theme's own colors.
-  const changed = own ? d.canUndoPalette(d.editMode) : !same;
-  const mine = theme ?? pack;
-  const palette = changed && !(mine && colorSetsEqual(d.colorsFor(d.editMode), mine[d.editMode])) ? d.paletteOn(d.editMode) : null;
-  const how = palette ? `In ${palette.name} colors` : "Changed";
+  const changed = theme ? !same : d.changedIn(mode) ? !from?.theme : own && d.canUndoPalette(mode);
+  // Another theme's, on this look (#1353): it said "Changed", and Undo put
+  // this one in its place.
+  const away = !theme && !same ? from?.pack !== pack : own && !!(from?.theme ?? (from?.pack && d.chosenFor(mode)));
+  const palette = changed && !(back && colorSetsEqual(d.colorsFor(mode), back[mode])) ? d.paletteOn(mode) : null;
+  const paletteAlone = !!palette && (back ? d.onlyPalette(back, mode) : !from || d.recolored(mode) !== null);
+  // Which of the two looks the changes are in, where it's not only the one
+  // on screen: Save and Undo are for both.
+  const both = theme ? !d.savedIn(theme, other) : d.undoesBoth(mode);
+  const where = !both ? "" : theme && d.savedIn(theme, mode) ? ` in ${other}` : " in dark and light";
+  const how = paletteAlone ? `In ${palette.name} colors` : `Changed${where}${palette ? `, in ${palette.name} colors` : ""}`;
   // How the look on screen stands with the theme.
-  const standing = own
-    ? d.chosenFor(d.editMode)
-      ? palette
-        ? `${how}, not saved as a theme yet`
-        : "Not saved as a theme yet"
-      : "As the site has it"
-    : same
-      ? theme
-        ? "As you saved it"
+  const standing = away
+    ? `Not on in ${mode}: that's ${d.lookLabel(mode) ?? lookName(d, mode)}.`
+    : own
+      ? d.chosenFor(mode)
+        ? changed
+          ? `${how}, not saved as a theme yet`
+          : "Not saved as a theme yet"
         : "As the site has it"
-      : theme
-        ? `${how}, not saved yet`
-        : how;
-  if (renamed && renamed.over !== standing) setRenamed(null);
+      : !changed
+        ? theme
+          ? "As you saved it"
+          : "As the site has it"
+        : theme
+          ? `${how}, not saved yet`
+          : how;
+  // What a rename or a save came to, where the look's own line doesn't say:
+  // said until that has something new to say.
+  const [said, setSaid] = useState<{ text: string; over: string } | null>(justSaved ? { text: "Saved as one of your themes", over: standing } : null);
+  if (said && said.over !== standing) setSaid(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  // The looks that had changes when this was opened: not made just now, so
+  // Undo asks before they're gone (#1353). One that's been put back since
+  // starts over.
+  const isChanged = (m: Mode) => (theme ? !d.savedIn(theme, m) : d.changedIn(m));
+  const [found, setFound] = useState<Record<Mode, boolean>>(() => ({ dark: isChanged("dark"), light: isChanged("light") }));
+  if ((found.dark && !isChanged("dark")) || (found.light && !isChanged("light"))) setFound({ dark: found.dark && isChanged("dark"), light: found.light && isChanged("light") });
   const nameField = useRef<HTMLTextAreaElement>(null);
   const pressed = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -150,30 +201,55 @@ export default function ThemeEditor({
   // not once it's saved.
   const kept = themeName(saveName);
   const nameNote = kept ? tooLong(saveName) : "Give it a name to save it.";
+  const typingNote = !renaming ? null : themeName(typing) ? tooLong(typing) : "A name can't be blank.";
   const nameNoteId = useId();
   const bar = useRef<HTMLDivElement>(null);
   useClearOfFocus(bar, changed);
+  const section = useRef<HTMLElement>(null);
+  useEscapeAround(section, onClose);
+  const nameInSight = useInSight(nameField);
 
   // The strip goes once there's nothing changed, and focus with it: to the
   // tab it was in. Pressed from the keyboard (a click of no count), back to
   // the part it came from, in sight: the tab was above the screen.
-  function leaveStrip(e: MouseEvent) {
+  function leaveStrip(e: MouseEvent, asked = false) {
     const part = e.detail === 0 && lastAt.current?.isConnected ? lastAt.current : null;
-    if (part) part.focus();
-    else document.getElementById(`tb-tab-${tab}`)?.focus({ preventScroll: true });
+    const tabButton = () => document.getElementById(`tb-tab-${tab}`);
+    // Once a question has closed, and handed focus back to what asked it.
+    if (asked) focusWhereLost(() => (part?.isConnected ? part : tabButton()));
+    else if (part) part.focus();
+    else tabButton()?.focus({ preventScroll: true });
   }
 
-  function revert(e: MouseEvent) {
-    leaveStrip(e);
+  async function revert(e: MouseEvent) {
     // A palette goes on dark and light at once, and comes off both, leaving
-    // each as it was before it. More than that changed, the theme goes back
-    // on.
-    if (!mine || d.onlyPalette(mine, d.editMode)) d.takeOffPalette(d.editMode);
-    else if (theme) d.applyNamedTheme(theme.id);
-    else if (pack) {
-      d.takeOffPalette(d.editMode, true);
-      d.applyPack(pack, d.editMode);
+    // each as it was before it. Over changes that were there already, it
+    // comes off by itself first.
+    if (d.canUndoPalette(mode) && (paletteAlone || !from || (palette && found[mode]))) {
+      if (paletteAlone || !from) leaveStrip(e);
+      return d.takeOffPalette(mode);
     }
+    // More than that changed, the theme goes back on. Asked first where that
+    // takes what wasn't changed just now (#1353), or what the other look is
+    // of its own, which one of yours goes on over (#1347).
+    const lost = theme
+      ? BOTH.filter((m) => !d.savedIn(theme, m) && (found[m] || (d.base(m)?.theme !== theme && d.ownLook(m))))
+      : found[mode]
+        ? [mode]
+        : [];
+    const goesTo = theme ? `“${theme.name}”` : (from?.pack?.name ?? "the site's look");
+    const ok =
+      lost.length === 0 ||
+      (await d.confirm({
+        title: `Go back to ${goesTo}?`,
+        message: `Your ${lost.length === 2 ? "dark and light looks have" : `${lost[0]} look has`} changes that aren't saved as a theme, so they can't be recovered. ${theme ? "It goes back on in dark and light, as you saved it." : `It goes back on in ${mode}, as the site has it.`}`,
+        confirmLabel: "Undo the changes",
+        danger: true,
+      }));
+    if (!ok) return;
+    leaveStrip(e, lost.length > 0);
+    if (theme) d.applyNamedTheme(theme.id);
+    else d.putBack(mode, from?.pack);
   }
 
   async function saveAsMine() {
@@ -203,6 +279,15 @@ export default function ThemeEditor({
     if (ok) leaveStrip(e);
   }
 
+  function endRename(typed: string) {
+    if (!theme) return;
+    const blank = !themeName(typed);
+    if (!blank) setSaveFailed(!d.renameNamedTheme(theme.id, typed));
+    const note = blank ? `A name can't be blank, so it's still “${theme.name}”.` : tooLong(typed);
+    setSaid(note ? { text: note, over: standing } : null);
+    setRenaming(false);
+  }
+
   async function remove() {
     if (!theme) return;
     const ok = await d.confirm({
@@ -222,12 +307,13 @@ export default function ThemeEditor({
     if (to === undefined) return;
     e.preventDefault();
     const next = EDIT_TABS[(to + EDIT_TABS.length) % EDIT_TABS.length].id;
-    setTab(next);
+    onTab(next);
     document.getElementById(`tb-tab-${next}`)?.focus();
   }
 
   return (
     <section
+      ref={section}
       id={id}
       aria-label={`Editing ${name}`}
       // As the admin's editors do (#1197). Not a dialog's own, opened from in
@@ -247,13 +333,8 @@ export default function ThemeEditor({
             <RenameField
               initialValue={theme.name}
               label={`Rename ${theme.name}`}
-              onCommit={(v) => {
-                const blank = !themeName(v);
-                if (!blank) setSaveFailed(!d.renameNamedTheme(theme.id, v));
-                const note = blank ? `A name can't be blank, so it's still “${theme.name}”.` : tooLong(v);
-                setRenamed(note ? { text: note, over: standing } : null);
-                setRenaming(false);
-              }}
+              onType={setTyping}
+              onCommit={endRename}
               onCancel={() => setRenaming(false)}
               // To the name, where it was: Rename is a screen or more below,
               // and what came of it is said here.
@@ -265,7 +346,7 @@ export default function ThemeEditor({
             <h3 ref={heading} tabIndex={-1} className="accent-focus rounded text-base font-bold [overflow-wrap:anywhere] outline-none">Editing {name}</h3>
           )}
           <p className="text-xs [overflow-wrap:anywhere] text-ink-60" role="status">
-            {renamed?.text ?? standing}
+            {typingNote ?? said?.text ?? standing}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -295,7 +376,7 @@ export default function ThemeEditor({
             aria-selected={tab === t.id}
             aria-controls={`tb-panel-${t.id}`}
             tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => setTab(t.id)}
+            onClick={() => onTab(t.id)}
             onKeyDown={(e) => onTabKey(e, i)}
             className={`min-h-9 rounded-full border px-3.5 text-xs font-medium transition-colors pointer-coarse:min-h-11 ${
               tab === t.id ? "border-fg/25 bg-fg/10 text-fg" : "border-fg/10 text-ink-60 hover:bg-fg/5 hover:text-ink-90"
@@ -345,16 +426,19 @@ export default function ThemeEditor({
               Save
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                nameField.current?.scrollIntoView?.({ block: "center" });
-                nameField.current?.focus({ preventScroll: true });
-              }}
-              className={buttonClasses("primary", "sm")}
-            >
-              Name and save
-            </button>
+            // Save as my theme is what it goes to, so not beside it (#1347).
+            !nameInSight && (
+              <button
+                type="button"
+                onClick={() => {
+                  nameField.current?.scrollIntoView?.({ block: "center" });
+                  nameField.current?.focus({ preventScroll: true });
+                }}
+                className={buttonClasses("primary", "sm")}
+              >
+                Name and save
+              </button>
+            )
           )}
           {theme && saveFailed && <SaveFailed />}
         </div>
@@ -366,7 +450,8 @@ export default function ThemeEditor({
             <p className="w-full text-xs text-ink-60">
               {pack
                 ? "A site theme is kept as it is: your changes become a theme of your own, both modes."
-                : "Save it to keep it: a theme of your own, both modes, to put back on whenever you like."}
+                : "Save it to keep it: a theme of your own, both modes, to put back on whenever you like."}{" "}
+              It has every part as it is now, the fonts too, whatever the site changes later.
             </p>
             {/* On as many lines as the name takes, as Rename is. */}
             <textarea
@@ -382,9 +467,16 @@ export default function ThemeEditor({
                 pressed.current = false;
               }}
               onKeyDown={(e) => {
-                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-                e.preventDefault();
-                void saveAsMine();
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void saveAsMine();
+                } else if (e.key === "Escape" && saveName !== offered) {
+                  // What's typed goes first, as in Rename, and the editor
+                  // with the next (#1353).
+                  e.preventDefault();
+                  setSaveName(offered);
+                }
               }}
               aria-label="Name for your theme"
               aria-describedby={nameNote ? nameNoteId : undefined}
@@ -407,7 +499,8 @@ export default function ThemeEditor({
             <button
               type="button"
               onClick={() => {
-                setRenamed(null);
+                setSaid(null);
+                setTyping(theme.name);
                 setRenaming(true);
               }}
               className={buttonClasses("ghost", "sm")}

@@ -59,7 +59,11 @@ here.
 
 ### Fixed
 
+- **What you change in a theme can be undone however much later** (#1270, #1347, #1353): *Undo the changes*, and *Save* in a theme of yours, were gone once you left the editor or reloaded. Until it's saved, your look goes by its theme, as in "Mariana with changes".
+- **A theme you save stays as you saved it** (#1270, #1353): what it took from the site, its fonts among them, went on changing with the site's. Putting on another no longer warns that you'd lose a look you've saved, or whose theme you've just deleted.
+- **A theme from a code, a link or a file says what's missing** (#1270, #1353): a design, font or other part this version doesn't have, or a name. A pasted code names the site its wallpaper comes from first, and an import the themes it can't read.
 - **The theme builder says when a font couldn't be downloaded** (#1270), where the page was left in your device's own font without a word.
+- **With more than a dozen themes of your own, a search finds one by name** (#1353).
 - **A search field's clear button is in the theme's colors** (#1270), where it was the browser's own blue.
 - **An alert a channel couldn't take isn't lost** (#875): with a wrong address or token, it was never sent, even once that was put right. Now the last 20 it missed, up to a day old, go out once *Send test* or another alert gets through.
 - **Two-factor's screens look right** (#1101): recovery codes are in the page's own font, and a button tapped on a phone no longer keeps a colored ring.

@@ -413,8 +413,13 @@ export function YourSettings() {
           as it is: change it and <em>Save as my theme</em> keeps your
           version among your own, where <em>Save</em> updates it, and{" "}
           <em>Undo the changes</em> goes back to the theme as it was. Both
-          stay in sight at the foot of the editor once something is changed.
-          A theme of yours keeps its name whole, up to 120 characters.
+          stay in sight at the foot of the editor once something is changed,
+          and are there however much later you come back: until then the look
+          goes by its theme&apos;s name, as in &ldquo;Mariana with
+          changes&rdquo;. A theme of yours is kept whole, its fonts included,
+          whatever the site&apos;s look becomes later, and so is its name, up
+          to 120 characters. Once you have more than a dozen, a search over
+          them finds one by name.
         </P>
         <ul className={LIST_CLASS}>
           <li>
@@ -521,8 +526,10 @@ export function YourSettings() {
           one of your themes&apos; editors puts it on the clipboard as a short
           code; <em>Paste a code</em> in another browser applies and saves
           it, and a link of the form <Code>/account#theme=&lt;code&gt;</Code>{" "}
-          offers to do the same on arrival, naming any wallpaper host that
-          isn&apos;t this site&apos;s, and changes nothing until you accept.{" "}
+          offers to do the same on arrival, and changes nothing until you
+          accept. Both name any wallpaper host that isn&apos;t this
+          site&apos;s first, and say when the theme has a part this version
+          doesn&apos;t.{" "}
           <em>Import a file</em> and <em>Export them all</em> move your whole
           list as a file. A signed-in admin&apos;s own themes have two more:{" "}
           <em>Set as site theme</em> makes that look the default every

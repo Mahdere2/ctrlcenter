@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type FocusEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, type ChangeEvent, type FocusEvent, type KeyboardEvent } from "react";
 import { focusWhereLost } from "./focusWhereLost";
 
 // The pencil that swaps a label for an inline rename field. Callers position it
@@ -64,6 +64,7 @@ export function RenameField({
   placeholder,
   back,
   wraps = false,
+  onType,
 }: {
   initialValue: string;
   onCommit: (value: string, keyed: boolean) => void;
@@ -76,6 +77,9 @@ export function RenameField({
   // On as many lines as what's in it takes, where that can be long: a
   // browser that can't size it so scrolls it, as one line does.
   wraps?: boolean;
+  // What's in it as it's typed, for what's wrong with a name to be said
+  // before it's entered.
+  onType?: (value: string) => void;
 }) {
   const cancelled = useRef(false);
   const keyed = useRef(false);
@@ -100,6 +104,7 @@ export function RenameField({
       maxLength={maxLength}
       placeholder={placeholder}
       aria-label={label}
+      onChange={onType && ((e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onType(e.target.value))}
       onKeyDown={(e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         if (e.nativeEvent.isComposing) return;
         if (e.key === "Enter") {

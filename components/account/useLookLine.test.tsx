@@ -81,7 +81,7 @@ describe("My account's line about the look (#637)", () => {
     expect(await line({ ...worn, theme: "dark" })).toBe("Bloom, dark");
     expect(await line({ ...worn, theme: "light" })).toBe("The site's theme, light");
     // Its colors under another scene are no longer Bloom.
-    expect(await line({ ...worn, scene: { dark: "aurora", light: null } })).toBe("Your own look");
+    expect(await line({ ...worn, scene: { dark: "aurora", light: null } })).toBe(`${stock.name} with changes`);
   });
 
   // #937: a palette over a theme read as a look no theme holds.
@@ -91,17 +91,17 @@ describe("My account's line about the look (#637)", () => {
     expect(await line(worn)).toBe(`${stock.name} in Fjord colors, dark`);
     expect(await line(worn, { dt: { accentFrom: "#112233" } })).toBe("The site's look in Fjord colors, dark");
     expect(await line({ ...worn, design: { dark: bloom.design, light: null }, scene: { dark: bloom.scene, light: null } })).toBe("Bloom in Fjord colors, dark");
-    expect(await line({ ...worn, scene: { dark: "aurora", light: null }, design: { dark: bloom.design, light: null } })).toBe("Your own look, dark");
+    expect(await line({ ...worn, scene: { dark: "aurora", light: null }, design: { dark: bloom.design, light: null } })).toBe(`${stock.name} with changes, dark`);
   });
 
   // #823: with only a font chosen it said the site's theme, and a theme of
   // your own that differs by its font went by the name of the one under it.
   it("goes by the font too", async () => {
-    expect(await line({ font: { dark: "lora", light: null } })).toBe("Your own look");
+    expect(await line({ font: { dark: "lora", light: null } })).toBe(`${stock.name} with changes`);
     const lora = saved({ name: "My Lora", font: "lora", fontLight: "lora" });
     const worn = { activeTheme: { dark: stock.dark, light: stock.light }, font: { dark: "lora", light: "lora" } };
     expect(await line({ ...worn, themes: [lora] })).toBe("My Lora");
-    expect(await line({ ...worn, themes: [lora], heading: { dark: "bebas", light: null } })).toBe("Your own look");
+    expect(await line({ ...worn, themes: [lora], heading: { dark: "bebas", light: null } })).toBe(`${stock.name} with changes`);
   });
 
   // #1289: a theme without fonts is worn in the site's own, not in the
@@ -122,16 +122,16 @@ describe("My account's line about the look (#637)", () => {
   // #824: and by how the type is set, each part of it.
   it("goes by the text size, the headings and the number font too", async () => {
     for (const part of [{ textSize: "large" }, { headingWeight: "bold" }, { headingSpacing: "wide" }, { headingCase: "smallcaps" }, { numberFont: "jetbrains" }]) {
-      expect(await line({ typography: { dark: part, light: null } })).toBe("Your own look");
+      expect(await line({ typography: { dark: part, light: null } })).toBe(`${stock.name} with changes`);
     }
     // Standard over the site's is a choice as well: the stock theme's look
     // where the site's is standard too, and your own where it isn't.
     expect(await line({ typography: { dark: "none", light: null } })).toBe(stock.name);
-    expect(await line({ typography: { dark: "none", light: null } }, { dt: { typography: { textSize: "large" } } })).toBe("Your own look");
+    expect(await line({ typography: { dark: "none", light: null } }, { dt: { typography: { textSize: "large" } } })).toBe(`${stock.name} with changes`);
     const large = saved({ name: "My Large", typography: { textSize: "large", numberFont: "jetbrains" } });
     const worn = { activeTheme: { dark: stock.dark, light: stock.light }, typography: { dark: { textSize: "large", numberFont: "jetbrains" }, light: null } };
     expect(await line({ ...worn, themes: [large] })).toBe("My Large");
-    expect(await line({ ...worn, themes: [large], typography: { dark: { textSize: "large" }, light: null } })).toBe("Your own look");
+    expect(await line({ ...worn, themes: [large], typography: { dark: { textSize: "large" }, light: null } })).toBe(`${stock.name} with changes`);
     // A site theme's own are part of wearing it.
     const set = { ...bloom, typography: { headingCase: "smallcaps" as const } };
     const bloomed = {
@@ -152,21 +152,21 @@ describe("My account's line about the look (#637)", () => {
       await waitFor(() => expect(result.current).not.toBe(""));
       return result.current;
     };
-    expect(await lineWith(bloomed)).toBe("Your own look");
+    expect(await lineWith(bloomed)).toBe(`${stock.name} with changes`);
     expect(await lineWith({ ...bloomed, typography: { dark: { headingCase: "smallcaps" }, light: null } })).toBe("Bloom");
   });
 
   it("names a theme of your own kept in another browser (#1051), until the look is changed", async () => {
     const carried = { activeTheme: { ...harbor, names: { dark: "Harbor", light: "Harbor" } } };
     expect(await line(carried)).toBe("Harbor");
-    expect(await line({ activeTheme: { ...harbor, names: { light: "Harbor" } } })).toBe("Your own look");
+    expect(await line({ activeTheme: { ...harbor, names: { light: "Harbor" } } })).toBe(`${stock.name} with changes`);
     // One of that name kept here is named by matching it.
-    expect(await line({ ...carried, themes: [saved()] })).toBe("Your own look");
+    expect(await line({ ...carried, themes: [saved()] })).toBe("Harbor with changes");
   });
 
   it("follows what the site lets visitors change", async () => {
     const values = { theme: "light", font: { dark: "lora", light: "lora" }, pack: { dark: packKey(bloom), light: packKey(bloom) } };
-    expect(await line(values)).toBe("Your own look, light");
+    expect(await line(values)).toBe(`${stock.name} with changes, light`);
     expect(await line(values, { policy: "packs" })).toBe("Bloom, light");
     expect(await line(values, { policy: "none" })).toBe("The site's theme");
     // A font this release doesn't have isn't worn.

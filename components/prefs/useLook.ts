@@ -16,11 +16,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type FirstLook,
+  GONE_REF,
   loadActiveTheme,
   loadActiveThemeNames,
   loadPutOn,
   loadUnderPalettes,
   packRef,
+  savedRef,
+  SITE_REF,
   type ColorParts,
   type UnderPalettes,
   saveActiveTheme,
@@ -165,6 +168,28 @@ export type DefaultTheme = {
   wallpaperLight?: Wallpaper;
 };
 
+// The parts of a look a theme is matched by, for a mode.
+export type LookParts = Pick<
+  LookValue,
+  | "designFor"
+  | "sceneFor"
+  | "colorsFor"
+  | "tuneFor"
+  | "sceneFxFor"
+  | "fontFor"
+  | "headingFontFor"
+  | "typographyFor"
+  | "iconsFor"
+  | "iconsFromSite"
+  | "statusFor"
+  | "wallpaperFor"
+  | "densityFor"
+  | "ownFontFor"
+  | "ownHeadingFontFor"
+  | "ownTypographyFor"
+  | "ownIconsFor"
+>;
+
 export type LookValue = {
   theme: Theme;
   // The appearance mode actually displayed now ("dark"/"light"). A live theme-
@@ -242,6 +267,12 @@ export type LookValue = {
   // The site's own colors and scene effects for a mode, where those are all
   // that was changed here, or null (#937): a palette over the site's look.
   siteUnder: (mode: Mode) => { colors: ColorSet; sceneFx: SceneFx | null } | null;
+  // The site's look as it is with nothing chosen here, and whether it has a
+  // density of its own: what changes made straight over it started from.
+  siteParts: LookParts & { densitySet: (mode: Mode) => boolean };
+  // Whether a whole theme was put on a mode (restOf), rather than parts
+  // chosen one by one over the site's look.
+  wearsWhole: (mode: Mode) => boolean;
   // Whether the effective background reads as light (for theme-aware icons).
   surfaceIsLight: boolean;
   customThemes: CustomTheme[];
@@ -281,6 +312,10 @@ export type LookValue = {
   setTypography: (typography: TypographyChoice | null, mode: Mode) => void;
   // One part of how a mode's icons are drawn, which the other's then are too (#832).
   setIconPart: (patch: IconStyle, mode: Mode) => void;
+  // A mode's icons as they're stored, null where nothing was chosen, and
+  // the setter for them alone: for putting back what a press changed.
+  iconsChosen: (mode: Mode) => IconsChoice | null;
+  setIcons: (icons: IconsChoice | null, mode: Mode) => void;
   setStatusColors: (status: StatusChoice | null, mode: Mode) => void;
   // A wallpaper for a mode: an image, "none" (no wallpaper, even over an
   // admin default), or null (not chosen).
@@ -309,19 +344,22 @@ export type LookValue = {
   saveNamedTheme: (name: string, overwriteId?: string) => CustomTheme | null;
   applyNamedTheme: (id: string) => void;
   // Save (unless already saved) and apply a theme from a code or link; null
-  // when it couldn't be stored.
-  adoptTheme: (theme: CustomTheme) => CustomTheme | null;
+  // when it couldn't be stored. `beside`: as for an import, below.
+  adoptTheme: (theme: CustomTheme) => { theme: CustomTheme; beside: string[] } | null;
   // Rename a saved theme in place. Returns false for an empty name, an unknown
   // id, or a failed write.
   renameNamedTheme: (id: string, name: string) => boolean;
   deleteNamedTheme: (id: string) => void;
   // Append already-sanitized imported themes, skipping any that duplicate an
   // existing or just-imported one. Returns how many were added, and how many
-  // kept here were given the whole of a name they had cut (#1094), or null when
-  // the write couldn't be persisted.
-  importNamedThemes: (themes: CustomTheme[]) => { added: number; renamed: number } | null;
+  // kept here were given the whole of a name they had cut (#1094), with the cut
+  // names kept beside a whole one (`beside`), or null when the write couldn't
+  // be persisted.
+  importNamedThemes: (themes: CustomTheme[]) => { added: number; renamed: number; beside: string[] } | null;
   clearCustomTheme: () => void;
   resetTheme: () => void;
+  // One mode back to the site's look, following it again (#1353).
+  clearMode: (mode: Mode) => void;
 };
 
 // The admin default parts for a mode, from a site default theme: light
@@ -481,6 +519,25 @@ function seedFor(override: AccentOverrides, dt: DefaultTheme, dark: boolean): Co
     accentFrom: a.from,
     accentTo: a.to,
   };
+}
+
+// What's kept beside a look once a mode of it is changed by hand, or null
+// where that's as it was. It's no longer the saved theme it was put on from,
+// so it forgets that theme's name (#1051), but not which theme it was
+// changed from, nor that it was the site's look (#1353): Undo goes back
+// there. The look a deleted theme left is from nowhere: changed, it's yours.
+function changedByHand(s: LookState, mode: Mode): Pick<LookState, "lookNames" | "putOn"> | null {
+  const { lookNames, putOn } = s;
+  const [ref, name] = [putOn[mode], lookNames[mode]];
+  // From before the theme was kept with the look, it's known by its name:
+  // one of yours, or one that isn't here.
+  const before = () => {
+    if (name !== undefined) return savedRef(loadThemes().find((t) => t.name === name)?.id ?? "");
+    return wearsWhole(s, mode === "dark") ? undefined : SITE_REF;
+  };
+  const from = ref === GONE_REF ? undefined : (ref ?? before());
+  if (name === undefined && from === ref) return null;
+  return { lookNames: { ...lookNames, [mode]: undefined }, putOn: { ...putOn, [mode]: from } };
 }
 
 // Whether the visitor chose an appearance mode of their own, which a site
@@ -749,15 +806,12 @@ export function useLook(
     [update, paintLook, paintChrome]
   );
 
-  // A mode's look changed by hand is no longer the saved theme it was put
-  // on from, so it forgets that theme's name (#1051).
+  // A mode's look is about to be changed by hand (changedByHand).
   const forgetName = useCallback(
     (mode: Mode) => {
       const s = latest();
-      if (!s.lookNames[mode]) return;
-      const lookNames = { ...s.lookNames };
-      delete lookNames[mode];
-      storeLook(update({ lookNames }));
+      const kept = changedByHand(s, mode);
+      if (kept) storeLook(update(kept));
     },
     [latest, update]
   );
@@ -1107,9 +1161,7 @@ export function useLook(
       // mode never overwrites the other.
       const base = s.activeLook ?? seedLook();
       const next: ModeColors = dark ? { ...base, dark: cs } : { ...base, light: cs };
-      const lookNames = { ...s.lookNames };
-      delete lookNames[dark ? "dark" : "light"];
-      storeLook(update({ activeLook: next, lookNames }));
+      storeLook(update({ activeLook: next, ...changedByHand(s, dark ? "dark" : "light") }));
       // Display follows the on-screen mode (the saved `theme`, or a live builder
       // preview), so editing the previewed mode shows immediately.
       paintLook();
@@ -1239,6 +1291,51 @@ export function useLook(
     paintLook();
     paintChrome();
   }, [clearParts, paintLook, paintChrome]);
+
+  // One mode back to the site's look, chosen parts and all, so it follows
+  // the site as it did before it was changed (#1353): a theme put on in its
+  // place would keep that look for good. A density chosen beside it stays,
+  // as it does when a theme goes on (#1297), unless the site's look has its
+  // own. Colors are stored as a pair, so the other mode keeps its own.
+  const clearMode = useCallback(
+    (mode: Mode) => {
+      const s = latest();
+      const dt = siteOf(s);
+      const none = <T,>(pair: ModePair<T | null>): ModePair<T | null> => ({ ...pair, [mode]: null });
+      const own = (mode === "dark" ? dt.density : dt.densityLight ?? dt.density) !== undefined;
+      const next = update({
+        designs: none(s.designs),
+        scenes: none(s.scenes),
+        fonts: none(s.fonts),
+        tunes: none(s.tunes),
+        headings: none(s.headings),
+        densities: own ? none(s.densities) : s.densities,
+        typographies: none(s.typographies),
+        icons: none(s.icons),
+        wallpapers: none(s.wallpapers),
+        putOn: { ...s.putOn, [mode]: undefined },
+      });
+      saveDesign(next.designs);
+      saveScene(next.scenes);
+      saveFont(next.fonts);
+      saveTune(next.tunes);
+      saveHeadingFont(next.headings);
+      if (own) saveDensity(next.densities, { ...loadDensityBefore(), [mode]: undefined });
+      saveTypography(next.typographies);
+      saveIcons(next.icons);
+      saveWallpaper(next.wallpapers);
+      // The other mode was given the site's colors when this one's were
+      // changed: with nothing else to keep them for, it follows them too.
+      const other: Mode = mode === "dark" ? "light" : "dark";
+      const given = !s.under[other] && (s.putOn[other] ?? SITE_REF) === SITE_REF && s.activeLook !== null && colorSetsEqual(s.activeLook[other], seedFor(NO_ACCENT_OVERRIDES, dt, other === "dark"));
+      wearColorParts({
+        [mode]: { colors: null, accent: null, sceneFx: null, status: null },
+        ...(given ? { [other]: { colors: null, accent: s.accentOverride[other], name: s.lookNames[other], sceneFx: s.sceneFxs[other], status: s.statuses[other] } } : {}),
+      });
+      paintChrome();
+    },
+    [latest, siteOf, update, wearColorParts, paintChrome]
+  );
 
   const resetLook = useCallback(() => {
     // Drop all theme customizations so the visitor falls back to the admin
@@ -1513,6 +1610,27 @@ export function useLook(
         if ([designs, scenes, fonts, tunes, headings, densities, typographies, icons, statuses, wallpapers].some((pair) => pair[mode] !== null)) return null;
         return { colors: seedFor(NO_ACCENT_OVERRIDES, site, dark), sceneFx: sceneFxOf({ dark: null, light: null }, site, dark) };
       },
+      siteParts: {
+        designFor: (mode: Mode) => defDesign(site, mode === "dark"),
+        sceneFor: (mode: Mode) => defScene(site, mode === "dark"),
+        colorsFor: (mode: Mode) => seedFor(NO_ACCENT_OVERRIDES, site, mode === "dark"),
+        tuneFor: (mode: Mode) => defTune(site, mode === "dark"),
+        sceneFxFor: (mode: Mode) => defSceneFx(site, mode === "dark"),
+        fontFor: (mode: Mode) => defFont(site, mode === "dark"),
+        headingFontFor: (mode: Mode) => defHeading(site, mode === "dark"),
+        typographyFor: (mode: Mode) => defTypography(site, mode === "dark"),
+        iconsFor: () => defIcons(site),
+        iconsFromSite: () => true,
+        statusFor: (mode: Mode) => defStatus(site, mode === "dark"),
+        wallpaperFor: (mode: Mode) => defWallpaper(site, mode === "dark"),
+        densityFor: (mode: Mode) => defDensity(site, mode === "dark"),
+        densitySet: (mode: Mode) => (mode === "dark" ? site.density : site.densityLight ?? site.density) !== undefined,
+        ownFontFor: (mode: Mode) => defFont(ownOf(site), mode === "dark"),
+        ownHeadingFontFor: (mode: Mode) => defHeading(ownOf(site), mode === "dark"),
+        ownTypographyFor: (mode: Mode) => defTypography(ownOf(site), mode === "dark"),
+        ownIconsFor: () => defIcons(ownOf(site)),
+      },
+      wearsWhole: (mode: Mode) => wearsWhole({ designs, scenes, tunes, statuses, wallpapers }, mode === "dark"),
       under,
       colorPartsFor: (mode: Mode) => ({
         colors: activeLook?.[mode] ?? null,
@@ -1546,6 +1664,8 @@ export function useLook(
       setDensity,
       setTypography,
       setIconPart,
+      iconsChosen: (mode: Mode) => icons[mode],
+      setIcons,
       setStatusColors,
       setWallpaper,
       applyPack,
@@ -1561,6 +1681,7 @@ export function useLook(
       importNamedThemes,
       clearCustomTheme,
       resetTheme,
+      clearMode,
     };
   }, [
     defaultAccent,
@@ -1616,6 +1737,7 @@ export function useLook(
     setDensity,
     setTypography,
     setIconPart,
+    setIcons,
     setStatusColors,
     setWallpaper,
     applyPack,
@@ -1631,6 +1753,7 @@ export function useLook(
     importNamedThemes,
     clearCustomTheme,
     resetTheme,
+    clearMode,
   ]);
 
   return { look, resetLook, followSchedule, setFollowSchedule, reread };

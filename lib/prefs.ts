@@ -27,6 +27,7 @@ import {
 import { DEFAULT_FONT, isFontId, type FontId } from "./fonts";
 import { iconsEqual, sanitizeIcons, type IconStyle } from "./icon-style";
 import { TEXT_SIZE_IDS, sanitizeTypography, typographyEqual, type TextSize, type Typography } from "./typography";
+import { missingParts } from "./theme-missing";
 import { recordOwnType, type OwnType } from "./theme-schedule";
 import { TIME_FORMATS, isValidTimeZone, type TimeFormat } from "./datetime";
 
@@ -485,6 +486,8 @@ export const savedRef = (id: string) => `saved:${id}`;
 // A look whose theme has been deleted: it stays as it is, and isn't another
 // theme that happens to look the same.
 export const GONE_REF = "gone";
+// The site's own look, which changes were made straight over (#1353).
+export const SITE_REF = "site";
 
 // The parts of a mode's look that a palette changes, as they're stored: null
 // where nothing was chosen, so the site's shows (#937).
@@ -766,10 +769,24 @@ export function loadThemes(): CustomTheme[] {
 // shape: a bare array of themes (what our own export writes), a single theme
 // object, or an object with a `themes` array. Every id is re-minted — ids from a
 // file can collide with themes already in this browser's list, and the importer
-// de-dupes on content, not id. `unreadable`: how many entries of a list
-// weren't themes, and `cut` how many had a name longer than is kept, for the
-// import to say (#1197).
-export function parseThemesExport(input: unknown): { themes: CustomTheme[]; unreadable: number; cut: number } {
+// de-dupes on content, not id. The rest is for the import to say (#1197,
+// #1353): `unreadable`, how many entries of a list weren't themes, and the
+// names of those that have one; `cut`, how many had a name longer than is
+// kept; `unnamed`, how many had none; and `missing`, those that ask for what
+// this version doesn't have.
+export type ThemesExport = {
+  themes: CustomTheme[];
+  unreadable: number;
+  unreadableNames: string[];
+  cut: number;
+  unnamed: number;
+  missing: { name: string; parts: string[] }[];
+};
+const writtenName = (t: unknown): string => {
+  const name = t && typeof t === "object" ? (t as { name?: unknown }).name : null;
+  return typeof name === "string" || typeof name === "number" ? themeName(String(name)) : "";
+};
+export function parseThemesExport(input: unknown): ThemesExport {
   const obj = input && typeof input === "object" ? (input as Record<string, unknown>) : null;
   const list: unknown[] = Array.isArray(input)
     ? input
@@ -778,14 +795,23 @@ export function parseThemesExport(input: unknown): { themes: CustomTheme[]; unre
       : obj
         ? [obj]
         : [];
-  let cut = 0;
-  const themes = list.flatMap((t) => {
-    const theme = sanitizeCustomTheme(t);
-    if (theme && themeNameCut((t as { name?: unknown }).name)) cut++;
-    return theme ? [{ ...theme, id: newThemeId() }] : [];
-  });
   const many = Array.isArray(input) || Array.isArray(obj?.themes);
-  return { themes, unreadable: many ? list.length - themes.length : 0, cut };
+  const out: ThemesExport = { themes: [], unreadable: 0, unreadableNames: [], cut: 0, unnamed: 0, missing: [] };
+  for (const t of list) {
+    const theme = sanitizeCustomTheme(t);
+    const name = writtenName(t);
+    if (!theme) {
+      if (many) out.unreadable++;
+      if (many && name) out.unreadableNames.push(name);
+      continue;
+    }
+    out.themes.push({ ...theme, id: newThemeId() });
+    if (themeNameCut((t as { name?: unknown }).name)) out.cut++;
+    if (!name) out.unnamed++;
+    const parts = missingParts(t);
+    if (parts.length > 0) out.missing.push({ name: theme.name, parts });
+  }
+  return out;
 }
 
 // Returns whether the write landed, so the theme builder can tell the visitor
@@ -860,7 +886,12 @@ export function decodeThemeCode(input: string): CustomTheme | null {
   const theme = sanitizeCustomTheme(readCode(input));
   return theme ? { ...theme, id: newThemeId() } : null;
 }
-export const themeCodeNameCut = (input: string): boolean => themeNameCut((readCode(input) as { name?: unknown } | null)?.name);
+// What a code says that its theme doesn't: a name longer than is kept, none
+// at all, and what this version doesn't have (missingParts).
+export function themeCodeNotes(input: string): { cut: boolean; unnamed: boolean; missing: string[] } {
+  const raw = readCode(input);
+  return { cut: themeNameCut((raw as { name?: unknown } | null)?.name), unnamed: !writtenName(raw), missing: missingParts(raw) };
+}
 
 // The hosts a theme's wallpapers would be loaded from, other than the site's
 // own (#413). A theme arriving by link is offered with these named: once it's
