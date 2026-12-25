@@ -604,6 +604,17 @@ describe("a density set in the theme builder", () => {
     again();
     expect(await asks()).not.toContain("Your own density");
   });
+
+  // Over a site's look that's none of its themes, a density alone was "your
+  // own look", which a theme's tile warned of losing.
+  it("isn't a look to lose, for someone who has only their own over the site's", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(OWN, JSON.stringify({ dark: "compact", light: "compact" }));
+    mount({ ...DEFAULT_THEME, background: "#101820", foreground: "#f0f0f0" });
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    expect(screen.queryByRole("alertdialog") ?? screen.queryByRole("dialog")).toBeNull();
+    expect(painted()).toBe("0.85");
+  });
 });
 
 // A copy of a site's theme is that theme but for what's changed in it, so it

@@ -416,6 +416,9 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     if (!chosenFor(mode)) return false;
     if (under[mode]?.theme === null) return !heldByAny(beforePalette(mode), packs, mode);
     if (under[mode]) return themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode);
+    // The site's, with a density of the reader's own beside it at most: Use
+    // the site's theme has it back.
+    if (asTheSite(look, mode)) return false;
     const [ref, name] = [look.putOn[mode], lookNames[mode]];
     if (ref === GONE_REF || (name !== undefined && customThemes.some((t) => t.name === name && (ref ?? savedRef(t.id)) === savedRef(t.id)))) return false;
     return themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode);
