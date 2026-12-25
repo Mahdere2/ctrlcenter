@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/api-auth";
-import { TooManyThemesError, getThemeOverrides, patchThemes, setThemeOverrides } from "@/lib/config";
-import { themesInputSchema, themesPatchSchema } from "@/lib/schema";
+import { ThemeNameTakenError, TooManyThemesError, getThemeOverrides, patchThemes, setThemeOverrides } from "@/lib/config";
+import { themesInputSchema, themesPatchSchema, type ThemeEntryConfig } from "@/lib/schema";
 
 export async function GET(request: NextRequest) {
   if (!(await isAdminRequest(request))) {
@@ -24,17 +24,21 @@ export async function PUT(request: NextRequest) {
     if (!patch.success) {
       return NextResponse.json({ error: patch.error.issues[0]?.message ?? "Invalid themes" }, { status: 400 });
     }
-    try {
-      return NextResponse.json(await patchThemes(patch.data));
-    } catch (e) {
-      if (e instanceof TooManyThemesError) return NextResponse.json({ error: e.message }, { status: 400 });
-      throw e;
-    }
+    return answer(patchThemes(patch.data));
   }
   const parsed = themesInputSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
-  const themes = await setThemeOverrides(parsed.data);
-  return NextResponse.json(themes);
+  return answer(setThemeOverrides(parsed.data));
+}
+
+// The gallery as it's stored now, or why it isn't.
+async function answer(themes: Promise<ThemeEntryConfig[]>) {
+  try {
+    return NextResponse.json(await themes);
+  } catch (e) {
+    if (e instanceof TooManyThemesError || e instanceof ThemeNameTakenError) return NextResponse.json({ error: e.message }, { status: 400 });
+    throw e;
+  }
 }

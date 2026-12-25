@@ -142,7 +142,7 @@ here.
 - **Choosing a default theme leaves the site's density alone**: it went back to comfortable each time (#1297).
 - **A compact page no longer shrinks the buttons made for a finger on a phone**: on boards, in the menus and in Look they went from 44px to about 37px (#1297).
 - **Themes show their whole names in Admin → Themes** (#1268, #1347): on a phone "Site default" stood where a name should, and the editor cut long ones, so two that begin alike couldn't be told apart.
-- **Two of the site's themes can't share a name** (#1353): one could be renamed to another's, and they couldn't be told apart.
+- **Two of the site's themes can't share a name** (#1353, #1302): one could be renamed to another's, and they couldn't be told apart. The API refuses a built-in theme's name too.
 - **A change Admin couldn't save says so in sight** (#1347), at the foot of the screen, not only at the end of a long form.
 - **Admin's editors work better on a phone** (#1268, #1347): a theme's preview stays in sight as you scroll, tabs and colors are easier to tap, and opening one to look at it no longer brings the keyboard up.
 - **Admin → Themes says more of what it does** (#1371): deleting the theme worn by day or night says what the site goes back to, and *Reset to original* that a hidden one stays hidden. On a small phone its menus and tiles are no longer cut or cramped.

@@ -2,6 +2,7 @@
 import type { ListPatch } from "../list-patch";
 import { MAX_THEMES, type Config, type ThemeEntryConfig } from "../schema";
 import { followGallery, galleryPacks } from "../site-theme";
+import { resolveThemeGallery } from "../theme";
 import { applyGalleryPatch } from "../theme-patch";
 import { mutate, readConfigInternal } from "./store";
 
@@ -11,10 +12,30 @@ export async function getThemeOverrides(): Promise<ThemeEntryConfig[]> {
   return (await readConfigInternal()).themes;
 }
 
+export class ThemeNameTakenError extends Error {}
+
+// A theme given a built-in one's name (#1302), which the admin's own pages
+// refuse, as the two can't be told apart: its name, or null. One that's stored
+// so already still takes its other edits. Two of your own alike aren't minded
+// here: two tabs can each have added a "New theme".
+function takenName(before: ThemeEntryConfig[], after: ThemeEntryConfig[]): string | null {
+  const plain = (name: string) => name.trim().toLowerCase();
+  const was = new Map(resolveThemeGallery(before).map((r) => [r.key, plain(r.pack.name)]));
+  const now = resolveThemeGallery(after);
+  const builtins = new Map(now.filter((r) => r.builtin !== undefined && plain(r.pack.name) === plain(r.builtin)).map((r) => [plain(r.pack.name), r.key]));
+  const wrong = now.find((r) => {
+    const name = plain(r.pack.name);
+    return (builtins.get(name) ?? r.key) !== r.key && was.get(r.key) !== name;
+  });
+  return wrong ? wrong.pack.name : null;
+}
+
 // The site's copy of a theme it wears takes the edits to it in the same write:
 // sent by the page after this one, they were lost when the page was left
 // first, and the site and its theme stayed apart from then on (#937).
 function store(config: Config, themes: ThemeEntryConfig[]): ThemeEntryConfig[] {
+  const taken = takenName(config.themes, themes);
+  if (taken !== null) throw new ThemeNameTakenError(`Another theme is called “${taken}”.`);
   config.settings.theme = followGallery(config.settings.theme, galleryPacks(config.themes), galleryPacks(themes));
   config.themes = themes;
   return config.themes;
