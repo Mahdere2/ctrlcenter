@@ -179,6 +179,8 @@
      a stripe of its own across it (.glass-card-solid). */
   --surface-band-image: none;
   --surface-blur: 24px;
+  /* 1 where a design has no blur: a wallpaper shows through as it is. */
+  --wall-sharp: 0;
   --surface-shadow: 0 8px 30px rgba(var(--shadow-tint), calc(0.35 * var(--tune-shadow)));
   /* Two layered glows — one per accent stop — so hovering a card reveals the
      whole accent gradient, not just the primary color. */
@@ -246,7 +248,6 @@
      preview has no wallpaper in it. */
   --wall-lit: 0;
   --wall-lit-sharp: 0;
-  --wall-sharp: 0;
   /* Card opacity (#444): how much of the backdrop shows through a card. At
      0% a card is clear glass: .glass-card fades the design's tint, its
      texture (the --surface-bg-image gradients below multiply --fill-share
