@@ -15,6 +15,7 @@ import {
   Button,
   Hint,
   ListPanel,
+  ListRow,
   NumberField,
   NumberRow,
   RemoveButton,
@@ -79,32 +80,39 @@ export default function ApiSettings({ w, onChange, boards }: InstanceEditorProps
       </div>
       <ListPanel label="Headers">
         {api.headers.map((h, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <input
-              value={h.name}
-              onChange={(e) =>
-                onChange({ headers: api.headers.map((x, idx) => (idx === i ? { ...x, name: e.target.value } : x)) })
-              }
-              placeholder="Authorization"
-              aria-label={`Header ${i + 1} name`}
-              className={`${controlClasses} min-w-0 flex-1`}
-            />
-            <input
-              type="password"
-              autoComplete="off"
-              value={h.value}
-              onChange={(e) =>
-                onChange({ headers: api.headers.map((x, idx) => (idx === i ? { ...x, value: e.target.value } : x)) })
-              }
-              placeholder="Bearer ${NAS_TOKEN}"
-              aria-label={`Header ${i + 1} value`}
-              className={`${controlClasses} min-w-0 flex-1`}
-            />
-            <RemoveButton
-              label={`Remove header ${i + 1}`}
-              onClick={() => onChange({ headers: api.headers.filter((_, idx) => idx !== i) })}
-            />
-          </div>
+          <ListRow
+            key={i}
+            first={
+              <input
+                value={h.name}
+                onChange={(e) =>
+                  onChange({ headers: api.headers.map((x, idx) => (idx === i ? { ...x, name: e.target.value } : x)) })
+                }
+                placeholder="Authorization"
+                aria-label={`Header ${i + 1} name`}
+                className={`${controlClasses} min-w-0 flex-1`}
+              />
+            }
+            second={
+              <input
+                type="password"
+                autoComplete="off"
+                value={h.value}
+                onChange={(e) =>
+                  onChange({ headers: api.headers.map((x, idx) => (idx === i ? { ...x, value: e.target.value } : x)) })
+                }
+                placeholder="Bearer ${NAS_TOKEN}"
+                aria-label={`Header ${i + 1} value`}
+                className={`${controlClasses} min-w-0 flex-1`}
+              />
+            }
+            remove={
+              <RemoveButton
+                label={`Remove header ${i + 1}`}
+                onClick={() => onChange({ headers: api.headers.filter((_, idx) => idx !== i) })}
+              />
+            }
+          />
         ))}
         {api.headers.length < MAX_API_HEADERS && (
           <AddButton onClick={() => onChange(addHeader)}>
@@ -185,7 +193,7 @@ export default function ApiSettings({ w, onChange, boards }: InstanceEditorProps
                 onChange={(e) => setField(i, { unit: e.target.value })}
                 placeholder="Unit"
                 aria-label={`Field ${i + 1} unit`}
-                className={`${controlClasses} w-20`}
+                className={`${controlClasses} w-20 max-sm:flex-1`}
               />
               {!single && fields.length > 1 && (
                 <RemoveButton

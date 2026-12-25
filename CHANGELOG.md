@@ -189,6 +189,7 @@ here.
 - **Fine-tune says when a slider does nothing** (#1335), such as corners in a design with square ones, and when a design hides your scene. Beside a pale accent, its sliders' tracks were nearly black on a light page (#1330).
 - **Admin's list of scenes says which are still** (#1287), and turning a scene off in the theme builder keeps the keyboard's place, which went to the top of the page.
 - **A board whose apps are all for members says so** to a visitor and on a wall screen (#1330), rather than that there's nothing on it yet.
+- **Tapping a field on an iPhone no longer zooms the page in** (#1300): a field's text is at least 16px on a touch screen, and pinching still zooms. On a phone, settings with two fields to a row, such as a world clock's, give each its own line.
 
 ## [3.8.0] - 2026-12-20
 

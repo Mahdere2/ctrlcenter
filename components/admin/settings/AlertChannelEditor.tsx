@@ -378,8 +378,8 @@ function ChannelFields({
     case "email":
       return (
         <>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
               <TextField
                 data-field="address"
                 label="SMTP host"

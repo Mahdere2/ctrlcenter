@@ -267,7 +267,7 @@ export function BulkBar<T extends Row>({
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <form
-          className="flex items-end gap-2"
+          className="flex max-w-full items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (groupRequired && !group.trim()) return;
@@ -282,7 +282,7 @@ export function BulkBar<T extends Row>({
             placeholder={groupRequired ? "Group" : "Group (empty for none)"}
             aria-label={`Group to move the selected ${noun.many} to`}
             // Wide enough for its placeholder, which was cut short (#934).
-            className={`${controlClasses} w-56 py-1.5 text-sm`}
+            className={`${controlClasses} w-60 min-w-0 py-1.5 text-sm md:not-pointer-coarse:w-56`}
           />
           <datalist id={`bulk-${kind}-groups`}>
             {groups.map((g) => (
@@ -295,7 +295,7 @@ export function BulkBar<T extends Row>({
         </form>
         {tags && (
           <form
-            className="flex items-end gap-2"
+            className="flex max-w-full items-end gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               if (!tag.trim()) return;

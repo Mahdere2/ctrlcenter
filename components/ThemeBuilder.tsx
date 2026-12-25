@@ -523,7 +523,7 @@ function YourThemes({
             placeholder="Paste a theme code or link"
             aria-label="Theme code"
             spellCheck={false}
-            className="accent-focus min-w-0 flex-1 basis-56 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 font-mono text-xs text-fg outline-none transition-colors"
+            className="accent-focus min-w-0 flex-1 basis-56 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 font-mono text-xs text-fg outline-none transition-colors max-md:placeholder:font-sans"
           />
           <button type="submit" disabled={!pasteText.trim()} className={buttonClasses("primary", "sm")}>
             Apply

@@ -209,21 +209,29 @@ describe("text sized to its card holds until the card has room for it larger", (
   });
 });
 
-// The review: the font search, set at 16px on a phone so iOS doesn't zoom
-// the page into it, fell to 14.4px at small text. No field shrinks with
-// small text on a phone.
-describe("a field's text doesn't shrink on a phone", () => {
+// #1300: an iPhone zooms the page into a field whose text is under 16px,
+// and leaves it zoomed. On a phone, and on any touch screen, since an
+// iPhone on its side is wider than the stylesheet's phone.
+describe("a field's text is 16px or more on a touch screen", () => {
   const css = readFileSync(join(__dirname, "..", "app/globals.css"), "utf8");
-  const at = css.indexOf("@media (width < 48rem) {\n  input,\n  select,\n  textarea {");
+  const at = css.indexOf("@media (width < 48rem), (pointer: coarse) {\n  input,\n  select,\n  textarea {");
+  const block = css.slice(at, css.indexOf("\n}\n", at));
 
-  it("restates the sizes a field reads so they only grow, and undoes the shrink on one that takes its size from around it", () => {
+  it("has a floor in px under every size a field reads, and grows from there", () => {
     expect(at).toBeGreaterThan(-1);
-    const block = css.slice(at, css.indexOf("\n}\n", at));
     for (const [token, rem] of [["--text-xs", "0.75"], ["--text-sm", "0.875"], ["--text-base", "1"], ["--text-lg", "1.125"]]) {
-      expect(block).toContain(`${token}: calc(${rem}rem * var(--text-grow));`);
+      expect(block).toContain(`${token}: max(16px, calc(${rem}rem * var(--text-grow)));`);
     }
-    expect(block).toMatch(/@layer base \{\s*input,\s*select,\s*textarea \{\s*font-size: calc\(1em \/ var\(--text-hold\)\);/);
-    // The font search is the one field set for a phone: 16px there.
-    expect(readFileSync(join(__dirname, "..", "components/theme-builder/FontPicker.tsx"), "utf8")).toMatch(/placeholder="Search the fonts"\s*className="[^"]*\btext-base\b[^"]*\bmd:text-sm\b/);
+    expect(block).toContain("--text-xl: max(16px,");
+  });
+
+  it("and under one that takes its size from around it, or has it written out", () => {
+    expect(block).toMatch(/@layer base \{\s*input,\s*select,\s*textarea \{\s*font-size: max\(16px, calc\(1em \/ var\(--text-hold\)\)\);/);
+    expect(block).toMatch(/:is\(input, select, textarea\)\[class\*="text-\["\] \{\s*font-size: var\(--text-base\);/);
+  });
+
+  it("never by stopping a pinch from zooming", () => {
+    const layout = readFileSync(join(__dirname, "..", "app/layout.tsx"), "utf8");
+    expect(layout).not.toMatch(/maximumScale|userScalable|maximum-scale|user-scalable/);
   });
 });
