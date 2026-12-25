@@ -4,6 +4,7 @@ import IconTile from "../IconTile";
 import { useCustomize } from "../Customize";
 import { useInSection } from "../SectionTitle";
 import type { AppItem } from "@/lib/schema";
+import { nameLines } from "@/lib/name-lines";
 
 // Favorites on a phone (#642): first on the board, four across as icons,
 // with Customize beside the title, which puts a pin on every app (#633).
@@ -28,7 +29,7 @@ export default function PhoneFavorites({ apps, showTitle }: { apps: AppItem[]; s
                 {/* No wider than its column on the narrowest phone. */}
                 <IconTile icon={app.icon} name={app.name} className="[--glyph:30px] [--tile-max:21vw] [--tile-radius:1rem] [--tile:calc(var(--spacing)*14)]" />
                 {/* "Home Assist…" on one line (#1102). */}
-                <span className="on-page-plain line-clamp-2 w-full wrap-break-word">{app.name}</span>
+                <span className={`on-page-plain w-full ${nameLines(app.name)}`}>{app.name}</span>
               </a>
             </li>
           ))}

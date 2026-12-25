@@ -362,27 +362,29 @@ function Details({
           <h2 className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">
             7-day forecast
           </h2>
-          <ul className="divide-y divide-fg/10">
+          {/* One set of columns for every day, each as wide as the widest in
+              it, so the bars line up in any font (#1267). */}
+          <ul className="grid grid-cols-[auto_auto_auto_1fr_auto] gap-x-3 divide-y divide-fg/10 sm:grid-cols-[auto_auto_auto_auto_1fr_auto]">
             {daily.map((d, i) => {
               const lo = ((d.min - weekMin) / span) * 100;
               const hi = ((d.max - weekMin) / span) * 100;
               return (
-                <li key={d.date} className="flex items-center gap-3 py-2.5 text-sm">
-                  {/* The columns' widths follow a theme's text size, as
-                      what's in them does (#824). */}
-                  <span className="w-[calc(3rem*var(--text-size))] shrink-0 text-ink-70">
+                <li key={d.date} className="col-span-full grid grid-cols-subgrid items-center py-2.5 text-sm">
+                  {/* The columns' least widths follow a theme's text size,
+                      as what's in them does (#824). */}
+                  <span className="min-w-[calc(3rem*var(--text-size))] text-ink-70">
                     {dayLabel(d.date, i)}
                   </span>
-                  <span className="wx-icon w-[calc(1.5rem*var(--text-size))] shrink-0 text-center text-lg" aria-hidden>
+                  <span className="wx-icon min-w-[calc(1.5rem*var(--text-size))] text-center text-lg" aria-hidden>
                     {weatherCodeToIcon(d.code)}
                   </span>
-                  <span className="hidden w-[calc(2.5rem*var(--text-size))] shrink-0 text-right text-xs tabular-nums text-ink-45 sm:block">
+                  <span className="hidden min-w-[calc(2.5rem*var(--text-size))] text-right text-xs tabular-nums text-ink-45 sm:block">
                     {d.precipProbabilityMax > 0 ? `${d.precipProbabilityMax}%` : ""}
                   </span>
-                  <span className="shrink-0 text-right tabular-nums text-ink-40">
+                  <span className="text-right tabular-nums text-ink-40">
                     {Math.round(d.min)}°
                   </span>
-                  <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-fg/10">
+                  <span className="relative h-1.5 overflow-hidden rounded-full bg-fg/10">
                     <span
                       className="absolute inset-y-0 rounded-full"
                       style={{
@@ -393,7 +395,7 @@ function Details({
                       }}
                     />
                   </span>
-                  <span className="shrink-0 text-right font-medium tabular-nums">
+                  <span className="text-right font-medium tabular-nums">
                     {Math.round(d.max)}°
                   </span>
                 </li>

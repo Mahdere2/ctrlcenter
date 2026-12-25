@@ -123,12 +123,21 @@ describe("Complication", () => {
     expect(size("12.5k")).toBe("xl");
   });
 
-  it("wraps a badge's caption at its spaces, within the badge", () => {
+  it("wraps a badge's caption at its spaces, as wide as its longest word", () => {
     render(<Complication label="Speedtest Tracker" state="live" center="912" caption="Mbps download" lines={["Upload 88 Mbps"]} />);
     const caption = screen.getByText("Mbps download");
     expect(caption.className).not.toMatch(/\btruncate\b/);
     expect(caption.className).toContain("line-clamp-2");
-    expect(caption.className).toContain("max-w-full");
+    // At least the badge's width, and more only for a word a wide font makes
+    // wider than that (#1267).
+    expect(caption.className).toContain("w-min min-w-full");
+  });
+
+  it("widens for a figure too wide for it, rather than cut a digit (#1267)", () => {
+    render(<Complication label="Immich" state="live" center="6318" caption="photos" lines={[]} />);
+    const figure = screen.getByText("6318");
+    expect(figure.className).not.toMatch(/\btruncate\b/);
+    expect(figure.parentElement!.className).toContain("min-w-16");
   });
 
   // #1173: "MB/S DOWN" beside "Up 257 KB/s", in 7px capitals.

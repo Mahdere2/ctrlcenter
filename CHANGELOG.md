@@ -112,7 +112,7 @@ here.
 - **The board editor's controls**: on a phone, a card's height buttons are whole and a tap on a short card's lower half selects it. Escape puts back a size you're dragging, a card's name no longer covers its link, and Auto keeps the keyboard's place (#1208, #1211, #1254).
 - **Fonts show where they're set**: a theme's preview uses its text font, a phone's app group titles the heading font, and Site look has light mode's heading font. My account names a look by its fonts too (#823).
 - **A scrolling group of apps keeps its distance from the next heading** (#1319): in Glass, Aero, Frost and Gradient, a row cut off at the end ran right up against it.
-- **A 320px phone cuts less**: the status page's 90d, the calendar's day number and a day's moon and forecast stay inside their cards, in a wide font too, and Reading's date no longer runs into its story count (#1267).
+- **A wide font or a 320px phone cuts less** (#1267): the status page's 90d, the calendar's day number, an integration's figure and an app's name stay whole or end in an ellipsis, the weather page's bars line up, and Reading's date keeps clear of its story count.
 - **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
 - **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
 - **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.

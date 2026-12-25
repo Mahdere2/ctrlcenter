@@ -314,11 +314,11 @@ describe("Alerts: each channel's recent deliveries (#567)", () => {
     const user = userEvent.setup();
     mount(CHANNELS, "chat");
     const line = within(editorOf("Edit Chat")).getByText("Webhook · Every kind of event, about everything");
-    expect(line.className).toContain("max-sm:line-clamp-2");
+    expect(line.className).toContain("max-sm:line-clamp-3");
     await user.click(within(editorOf("Edit Chat")).getAllByRole("button", { name: /^Close/ })[0]);
     await user.click(screen.getByRole("button", { name: "Edit Webhook 2" }));
     const problem = within(editorOf("Edit Webhook 2")).getAllByText(/^Needs a/)[0];
-    expect(problem.className).toContain("max-sm:line-clamp-2");
+    expect(problem.className).toContain("max-sm:line-clamp-3");
     expect(problem.className).toContain("text-status-warning");
   });
 

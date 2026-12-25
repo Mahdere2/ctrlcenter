@@ -226,11 +226,11 @@ export default function InPlaceEditor({
           <h2 className="truncate text-base leading-tight font-semibold text-ink-90">{title}</h2>
           {/* Room inside for a status dot's halo, which the line's edge cut. */}
           <p className="-mx-1 -mt-0.5 -mb-1 flex min-w-0 items-center gap-2 truncate p-1 text-xs text-ink-50">
-            {/* A line of words takes two lines on a phone rather than
+            {/* A line of words takes up to three lines on a phone rather than
                 stopping mid-list ("Integration · for members · a third
                 width ·", #1173), and ends in an ellipsis where it's cut. */}
             {typeof statusLine === "string" ? (
-              <span className={`min-w-0 max-sm:line-clamp-2 max-sm:whitespace-normal sm:truncate ${statusWarn ? "text-status-warning" : ""}`}>{statusLine}</span>
+              <span className={`min-w-0 max-sm:line-clamp-3 max-sm:whitespace-normal sm:truncate ${statusWarn ? "text-status-warning" : ""}`}>{statusLine}</span>
             ) : (
               statusLine
             )}

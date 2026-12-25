@@ -233,8 +233,10 @@ const TONE_STATE: Record<StatusTone, State | null> = {
   down: "down",
 };
 
+// Not in a header card narrower than 20rem either (a third of a small kiosk's
+// width), where it squeezed what's down into six short lines (#1267).
 const TO_STATUS = (
-  <span className="ml-auto hidden text-xs whitespace-nowrap text-ink-40 transition-colors group-hover:text-ink-75 group-focus-visible:text-ink-75 off-small:inline">
+  <span className="ml-auto hidden @max-[20rem]:hidden! text-xs whitespace-nowrap text-ink-40 transition-colors group-hover:text-ink-75 group-focus-visible:text-ink-75 off-small:inline">
     Uptime & outages
   </span>
 );

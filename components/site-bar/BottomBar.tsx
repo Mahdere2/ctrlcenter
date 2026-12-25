@@ -34,11 +34,11 @@ import { signOut } from "@/lib/sign-out";
 // What View as's bar sends to open the member's search (#953).
 export const VIEW_AS_SEARCH = "ctrlcenter:view-as-search";
 
-// The labels stay 11px at a theme's large text (#824): each has a fifth of
-// the screen, and "My account" a size larger takes a second line in a wide
-// font, which lifts the bar over the page's last row.
+// The labels stay 11px at a theme's large text (#824), each on one line: a
+// tab is a fifth of the screen, or as wide as its label where that's more, as
+// "My account" is on a 320px phone (#1267).
 const TAB =
-  "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[length:11px] font-semibold transition-colors focus-visible:bg-fg/[0.06]";
+  "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap text-[length:11px] font-semibold transition-colors focus-visible:bg-fg/[0.06]";
 
 // A shade along the sheet's foot while more of it is below (#940): cut at a
 // row's edge, nothing said that Help wasn't its end. The shade is fixed to
