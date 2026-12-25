@@ -15,6 +15,7 @@ import { alertChannelSchema, ALERT_TYPES, type AlertType } from "@/lib/schema";
 import { DEFAULT_THEME_NAME, packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
 import { packType, recordOwnType, siteOwnType } from "@/lib/theme-schedule";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
+import { useWornType } from "@/components/theme-builder/wornType";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
 import { SETUP_STEPS, appNameFromUrl, parsePasted } from "@/lib/setup";
 import CitySearch from "./CitySearch";
@@ -561,6 +562,7 @@ function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[]
     return pack ? packKey(pack) : "";
   });
   const [chosen, setChosen] = useState(current);
+  const typeOf = useWornType(true);
   const picked = chosen ? packByRef(packs, chosen) : null;
   // The radio pattern its role promises (#795): one Tab stop, on the theme
   // chosen, and the arrow keys choose the next or the one before.
@@ -667,8 +669,8 @@ function ThemeStep({ settings, onSave, packs }: StepProps & { packs: ThemePack[]
               {/* Each mode's card in its design over its scene, as the
                   admin's gallery shows them. */}
               <span aria-hidden className="grid grid-cols-2 gap-1">
-                <ThemeTile design={packDesign(p, true)} scene={packScene(p, true)} colors={p.dark} mode="dark" />
-                <ThemeTile design={packDesign(p, false)} scene={packScene(p, false)} colors={p.light} mode="light" />
+                <ThemeTile design={packDesign(p, true)} scene={packScene(p, true)} colors={p.dark} mode="dark" type={typeOf(p, "dark")} />
+                <ThemeTile design={packDesign(p, false)} scene={packScene(p, false)} colors={p.light} mode="light" type={typeOf(p, "light")} />
               </span>
               <span className="font-medium text-ink-80">{p.name}</span>
             </button>

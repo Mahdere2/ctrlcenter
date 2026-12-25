@@ -33,6 +33,7 @@ import { PackPreview } from "@/components/theme-builder/PackPreview";
 import { siteThemePack } from "@/lib/site-theme";
 import type { SaveOptions } from "../useAutosave";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
+import { useWornType } from "@/components/theme-builder/wornType";
 import { SCENE_ROWS, isSheet } from "@/components/theme-builder/sceneFamilies";
 import { useAdmin } from "../AdminContext";
 import { PaletteField, paletteWith } from "./PaletteField";
@@ -91,6 +92,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   const { timeFormat } = useViewerZone();
   const confirm = useConfirm();
   const fontName = useFontName();
+  const typeOf = useWornType();
   const toast = useToast();
   const gallery = useMemo(() => resolveThemeGallery(entries), [entries]);
   // Which look the open editor edits and previews.
@@ -602,8 +604,8 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                   }`}
                 >
                   <div className="grid grid-cols-2 gap-1">
-                    <ThemeTile tall design={packDesign(pack, true)} scene={packScene(pack, true)} colors={pack.dark} mode="dark" />
-                    <ThemeTile tall design={packDesign(pack, false)} scene={packScene(pack, false)} colors={pack.light} mode="light" />
+                    <ThemeTile tall design={packDesign(pack, true)} scene={packScene(pack, true)} colors={pack.dark} mode="dark" type={typeOf(pack, "dark")} />
+                    <ThemeTile tall design={packDesign(pack, false)} scene={packScene(pack, false)} colors={pack.light} mode="light" type={typeOf(pack, "light")} />
                   </div>
                   {/* On a phone's two columns the name has a line to itself,
                       over the handle and the menu: beside them, at

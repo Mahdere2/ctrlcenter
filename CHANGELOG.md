@@ -51,6 +51,7 @@ here.
 - **Addresses and error codes are shown only to those who can use them**: on the Status page's list, only admins see the address checked (#1190), and a tile's status dot gives a signed-out visitor plain words, such as "Not working" (#1191).
 - **An app's history marks where its check changed** (#1196): change what a check asks, such as its address or its kind, and the app's charts draw a line there. The uptime and average count from it, so an old mistake no longer drags them down. The old results are kept.
 - **A board with nothing on it yet is only the admins' to see** (#1193): it joins everyone else's menu, and opens for them, once it has a card on show.
+- **A theme's tile has a few letters in its fonts** (#1268), at its own text size, in Admin → Themes, the theme builder and the welcome. Themes that differed only by a font looked the same.
 - **Your themes keep their whole names** (#1094), up to 120 characters where it was 40, and show them in full, so two that begin alike can be told apart. *Add to site themes* says what the site's copy will be called before it's added.
 - **A tablet held upright shows a board in two columns** (#1173), where every card was as wide as the screen and much of it empty. Cards wider than half the board still have the whole row, as does one on its own between them.
 - **The security checklist shows what signed-out visitors see** (#1101): apps, bookmarks, boards and the Media page, on lines that lead to them. The filter on Apps and Bookmarks finds who sees one, too: type *everyone*, *members* or *admins*.

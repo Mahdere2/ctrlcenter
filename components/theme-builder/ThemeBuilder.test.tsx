@@ -221,7 +221,8 @@ describe("ThemeBuilder: themes of the same look (#1197)", () => {
   const twin = { ...marianaPack, name: "Trench", key: "custom-trench" };
   const mariana = { id: "m", name: "Deep water", design: marianaPack.design, scene: marianaPack.scene, font: marianaPack.font ?? "jakarta", tune: marianaPack.tune, dark: marianaPack.dark, light: marianaPack.light };
   const tile = (group: string, name: string) => within(screen.getByRole("group", { name: group })).getByRole("button", { name });
-  const marked = () => [...document.querySelectorAll('[data-theme-tile] [aria-pressed="true"]')].map((b) => b.textContent);
+  // Its name, not the picture's letters.
+  const marked = () => [...document.querySelectorAll('[data-theme-tile] [aria-pressed="true"]')].map((b) => [...b.children].filter((c) => !c.hasAttribute("aria-hidden")).map((c) => c.textContent).join(""));
   const edit = () => screen.getByRole("button", { name: /^Edit / }).textContent;
 
   it("marks the one that was pressed, names it and edits it, after a reload too", async () => {

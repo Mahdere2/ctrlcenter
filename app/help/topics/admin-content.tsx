@@ -1065,7 +1065,8 @@ export function Themes() {
         <P>
           The <strong>Themes</strong> page is the gallery visitors choose
           from in their theme builder, in the order shown: a tile for each
-          theme, with its dark and light looks side by side. Click a tile
+          theme, with its dark and light looks side by side, each with a few
+          letters in its fonts. Click a tile
           and its editor opens under that row, with a preview that follows
           every change: <strong>Look</strong> (name, design, scene and
           colors, for the Dark or the Light look picked in its header, with

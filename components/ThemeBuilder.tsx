@@ -9,6 +9,7 @@ import { DESIGN_NAMES } from "./theme-builder/constants";
 import { useThemeDraft, type ThemeDraft } from "./theme-builder/useThemeDraft";
 import { OptionCard, OptionGrid } from "./theme-builder/OptionCard";
 import { ThemeTile } from "./theme-builder/ThemeTile";
+import { savedType, useWornType } from "./theme-builder/wornType";
 import { focusWhereLost } from "./focusWhereLost";
 import ThemeEditor, { ModeSwitch, lookName } from "./theme-builder/ThemeEditor";
 import type { Mode } from "./prefs/themeApply";
@@ -93,6 +94,7 @@ export default function ThemeBuilder({
   const d = useThemeDraft(promote, packs, () => router.refresh());
   const { editMode, customThemes } = d;
   const [open, setOpen] = useState<Open | null>(null);
+  const typeOf = useWornType();
   const root = useRef<HTMLDivElement>(null);
   const editorId = useId();
   const packsLabel = useId();
@@ -282,7 +284,7 @@ export default function ThemeBuilder({
                     <ForMode
                       hydrated={d.hydrated}
                       mode={editMode}
-                      render={(m) => <ThemeTile design={packDesign(p, m === "dark")} scene={packScene(p, m === "dark")} colors={p[m]} mode={m} />}
+                      render={(m) => <ThemeTile design={packDesign(p, m === "dark")} scene={packScene(p, m === "dark")} colors={p[m]} mode={m} type={typeOf(p, m)} />}
                     />
                   </OptionCard>
                 </li>
@@ -400,6 +402,7 @@ function YourThemes({
                       scene={editMode === "dark" ? t.scene : t.sceneLight}
                       colors={t[editMode]}
                       mode={editMode}
+                      type={savedType(t, editMode)}
                     />
                   </OptionCard>
                 </li>
