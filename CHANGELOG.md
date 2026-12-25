@@ -88,6 +88,7 @@ here.
 - **A change to the site bar on Site look shows once it's saved** (#1269): the bar over that page kept its old backdrop, and its search field its old place, until a reload.
 - **Two tabs on Admin → Themes no longer undo each other** (#1346): an edit in one put back every other theme as that tab had loaded it, and the site's look with it. Now only the themes you change are saved.
 - **Two layout editors open on one board no longer undo each other** (#1314): the second to save put the board back as it had loaded it. Both changes are kept now, or you're asked which one to keep.
+- **Back shows an admin page first opened by a link to add something** (#1349): the address changed, and the page before it stayed on the screen.
 - **Admin shows what's stored after a quick reload, and when you come Back to it** (#937): the page had the old values, and the next edit there could store those again.
 - **Trying a palette doesn't lose your theme** (#937): it's named, as in "Mariana in Fjord colors", *Undo the changes* and *Save* stay in sight, a Solid accent stays solid, and search finds the theme builder. The gallery tags the site's own default.
 - **A backup over 10 MB can be restored** (#1338): one with a few wallpapers or fonts in it was refused as not a valid file. When a reverse proxy refuses it as too large, or the disk is full, the Backup page says so.

@@ -419,6 +419,7 @@ describe("Apps: adding (#585)", () => {
   it("opens it when a link on the page asks, too", () => {
     const view = mount();
     expect(screen.queryByRole("region", { name: "New app" })).toBeNull();
+    window.history.pushState(null, "", "/admin/apps?add=1");
     view.rerender(tree([plex, nas, wiki], undefined, undefined, "1"));
     expect(editorOf("New app")).toBeTruthy();
   });

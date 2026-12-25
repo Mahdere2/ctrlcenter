@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { OPEN_AGAIN } from "@/lib/admin-search";
+import { replaceAddress } from "@/lib/replace-address";
 import { useLeaveGuard } from "../AdminContext";
 import {
   CLOSED,
@@ -158,7 +159,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       // with ?section=, #613): tidied in place, not pushed over. Pushing
       // over it would make Close go Back to it, and that opens it again.
       const named = new URLSearchParams(window.location.search).get("edit") === target.id;
-      if (pushed.current || named) window.history.replaceState(null, "", want);
+      if (pushed.current || named) replaceAddress(want);
       else {
         window.history.pushState(null, "", want);
         pushed.current = true;
@@ -169,7 +170,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       pushed.current = false;
       window.history.back();
     } else {
-      window.history.replaceState(null, "", want);
+      replaceAddress(want);
     }
   }, []);
 
@@ -569,10 +570,12 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
 
   // A new item, when the address asks for one: on load, and when a link on
   // this page asks (a Jump to a setting result, #735). Opening it tidies
-  // the address back to the list's, so Back doesn't open it again.
+  // the address back to the list's, so Back doesn't open it again: the page
+  // comes back as it was first asked for, the ?add= with it (#1349).
   const wantsAdd = Boolean(options.initialAdd);
   useEffect(() => {
     if (!wantsAdd || opts.current.initialEdit || stateRef.current.open?.kind === "new") return;
+    if (!new URLSearchParams(window.location.search).has("add")) return;
     // The editor that was open made the entry behind this one: going Back to
     // it would open it again in the new one's place.
     pushed.current = false;
