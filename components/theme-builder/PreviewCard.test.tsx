@@ -27,9 +27,9 @@ describe("PreviewCard", () => {
   });
 
   // #824's try-out: at a theme's large text the app's name read "Media Ser…".
-  it("shows the app's name whole, on two lines if need be", () => {
+  it("shows the app's name whole", () => {
     render(<PreviewCard mode="dark" />);
-    expect(screen.getByText("Media Server").className).not.toMatch(/\btruncate\b/);
+    expect(screen.getByText("Movies").className).not.toMatch(/\btruncate\b/);
   });
 
   it("says good morning in the morning", async () => {

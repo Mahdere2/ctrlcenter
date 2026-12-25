@@ -80,7 +80,7 @@ describe("CardLookSettings", () => {
   it("has no heading's size for a card without a heading", () => {
     setup("notes", { title: "" }, { hidden: false });
     expect(screen.queryByRole("group", { name: "Heading" })).toBeNull();
-    expect(screen.getByText(/This card has no heading to color/)).toBeTruthy();
+    expect(screen.getByText(/This card shows no heading to color/)).toBeTruthy();
   });
 
   it("offers Hidden only where it's edited on a board, which keeps it rather than the look", async () => {
@@ -112,5 +112,7 @@ describe("CardLookSettings", () => {
     expect(lookSummary({ ...newInstance("apps", "a"), look: { fill: "solid", title: "large" } })).toBe("Solid fill, large heading");
     // Nothing the greeting can wear.
     expect(lookSummary({ ...newInstance("greeting", "g"), look: { fill: "none" } })).toBe("As themed");
+    // Hidden on this board, which was said nowhere outside the tab.
+    expect(lookSummary({ ...newInstance("apps", "a"), look: { accent: "amber", title: "large" } }, true)).toBe("Amber, no heading");
   });
 });

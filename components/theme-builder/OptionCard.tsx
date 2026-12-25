@@ -33,7 +33,7 @@ export function OptionGrid({
 const CARD_SHELL = "flex h-full scroll-my-2 w-full flex-col gap-1.5 rounded-lg border p-2";
 
 // The shared shape of every option tile: swatch on top (children), name +
-// optional description below, an optional corner badge, and an accent check
+// optional description below, an optional tag after the name, and an accent check
 // when it's the active choice. Options that are one-shot actions rather than
 // state (packs, palettes) simply omit `selected`. Pass `editingField` to render
 // the same shell as a non-interactive card with an inline rename input where the
@@ -44,6 +44,7 @@ export function OptionCard({
   onClick,
   name,
   selected,
+  madeInto,
   desc,
   title,
   badge,
@@ -56,6 +57,9 @@ export function OptionCard({
   onClick?: () => void;
   name: string;
   selected?: boolean;
+  // Not the choice as it is, but what's on was made from it, and how
+  // ("Changed"): marked as the one, without its tick.
+  madeInto?: string;
   // A theme tile whose editor opens under its row (#639): whether it's open,
   // and the editor it opens.
   expanded?: boolean;
@@ -85,7 +89,7 @@ export function OptionCard({
       aria-controls={expanded ? controls : undefined}
       title={title}
       className={`group relative ${CARD_SHELL} text-left transition-colors ${
-        selected ? "border-[color:var(--accent-from)]" : "border-fg/10 hover:border-fg/30"
+        selected || madeInto ? "border-[color:var(--accent-from)]" : "border-fg/10 hover:border-fg/30"
       }`}
     >
       {children}
@@ -99,26 +103,22 @@ export function OptionCard({
           // Whole, on as many lines as it takes (#1094): cut, two alike
           // couldn't be told apart, and a phone has no tooltip to say.
           <span
-            className={`block text-xs [overflow-wrap:anywhere] ${
-              selected ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
+            className={`text-xs [overflow-wrap:anywhere] ${badge ? "mr-1.5" : "block"} ${
+              selected || madeInto ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
             }`}
           >
             {name}
           </span>
         )}
+        {/* After the name, under it where there's no room: on the picture it
+            hid what the picture shows (#1347), a theme's accent and letters
+            whatever corner it was put in. */}
+        {badge && <span className="inline-block rounded bg-fg/10 px-1 py-px align-[1px] text-[9px] font-medium tracking-wide whitespace-nowrap text-ink-70 uppercase">{badge}</span>}
+        {madeInto && <span className="block text-[11px] text-ink-60">{madeInto}</span>}
         {desc && (
           <span className="block text-[10px] text-ink-40">{desc}</span>
         )}
       </span>
-      {badge && (
-        // Clear of the tick when the card is chosen too: the site's own
-        // theme in use had its Default under it (#864).
-        <span
-          className={`absolute top-1 ${selected ? "right-3.5" : "right-1"} rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase`}
-        >
-          {badge}
-        </span>
-      )}
       {selected && (
         <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[color:var(--accent-from)] text-[color:var(--accent-fg)] shadow-sm">
           <svg

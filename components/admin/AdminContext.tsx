@@ -17,6 +17,7 @@ import { resolveThemeGallery, type ThemePack } from "@/lib/theme";
 import { isOverview, type Overview } from "@/lib/admin-overview";
 import { useShowSiteLook } from "../PrefsProvider";
 import { siteLookOf } from "../prefs/siteLook";
+import { siteBarOf, type SiteBarSettings } from "../site-bar/stored";
 import { usePolling } from "../usePolling";
 import { useGroups, type GroupMerges, type GroupsState } from "./useGroups";
 import { useItems, useThemeGallery, type ItemsState, type ThemeGalleryState } from "./useAdminData";
@@ -73,6 +74,8 @@ export type AdminState = {
   // request. Null until the first reading.
   overview: Overview | null;
   refreshOverview: () => void;
+  // The site bar as it's stored, for the one over these pages (#1269).
+  siteBar: SiteBarSettings;
   // What the open in-place editor has to say about leaving the page (#585):
   // set by the page that holds one, asked by the frame before a link is
   // followed. See useLeaveGuard.
@@ -155,6 +158,9 @@ function AdminData({ initial, rereading, children }: { initial: AdminInitial; re
   // boards: hidden packs included, since the site default may well be one
   // visitors can't pick themselves.
   const showSiteLook = useShowSiteLook();
+  // As the layout read it, until it's changed here or read again.
+  const [bar, setBar] = useState({ of: initial.settings, siteBar: siteBarOf(initial.settings) });
+  if (bar.of !== initial.settings) setBar({ of: initial.settings, siteBar: siteBarOf(initial.settings) });
   const themes = useThemeGallery(initial.themes);
   const themesSave = themes.save;
   const themePacks = useMemo(() => resolveThemeGallery(themes.entries).map((r) => r.pack), [themes.entries]);
@@ -167,7 +173,11 @@ function AdminData({ initial, rereading, children }: { initial: AdminInitial; re
     groupMerges,
     // This page wears the site's look too, and so does the one gone to next:
     // both kept the old one until they were loaded again (#937).
-    (settings) => showSiteLook(siteLookOf(settings, themes.stored()))
+    // The site bar over it is the same (#1269).
+    (settings) => {
+      showSiteLook(siteLookOf(settings, themes.stored()));
+      setBar((b) => ({ ...b, siteBar: siteBarOf(settings) }));
+    }
   );
   // Read after the look this page was drawn in (app/admin/(portal)/layout.tsx).
   useEffect(() => {
@@ -213,6 +223,7 @@ function AdminData({ initial, rereading, children }: { initial: AdminInitial; re
         me,
         overview,
         refreshOverview,
+        siteBar: bar.siteBar,
         leaveGuardRef,
         rereading,
       }}

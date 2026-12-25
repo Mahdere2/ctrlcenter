@@ -63,6 +63,25 @@ describe("View as (#786)", () => {
     expect(await ids({ visitor: true, emptyBoards: true })).toContain("garden");
   });
 
+  // #1330: a board of nothing but these says they're for someone else.
+  it("names the cards with nothing left for whoever is looking, never to an admin", async () => {
+    const { readPublicConfig } = await import("./api-auth");
+    const { mutate } = await import("./config/store");
+    const { widgetInstanceSchema } = await import("./schema");
+    const only = (id: string, app: string) => widgetInstanceSchema.parse({ id, type: "status", filter: { apps: [app] } });
+    await mutate((c) => {
+      c.widgets = [...c.widgets, only("pve-up", "proxmox"), only("photos-up", "photos"), only("plex-up", "plex")];
+      for (const a of c.apps) a.monitor = true;
+    });
+    jar.session = admin;
+    expect((await readPublicConfig()).emptied).toEqual([]);
+    // A wall screen is read as a visitor, whoever is signed in. Admins' own
+    // is named to nobody: "Sign in to see its cards" would give it away, and
+    // a member would find none.
+    expect((await readPublicConfig(undefined, { visitor: true })).emptied).toEqual(["photos-up"]);
+    expect((await readConfigAs("jordan"))?.emptied).toEqual([]);
+  });
+
   it("is nothing for anyone but an admin", async () => {
     jar.session = member;
     expect(await readConfigAs("jordan")).toBeNull();

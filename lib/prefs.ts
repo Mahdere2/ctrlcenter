@@ -3,8 +3,11 @@
 // only — nothing is written to the server, so any visitor can correct their own
 // view without auth and without affecting anyone else.
 import {
+  DEFAULT_DENSITY,
   DEFAULT_DESIGN,
   DEFAULT_SCENE,
+  DEFAULT_SEMANTIC,
+  DEFAULT_TUNE,
   isDensity,
   isDesignId,
   isSceneId,
@@ -27,6 +30,7 @@ import {
 import { DEFAULT_FONT, isFontId, type FontId } from "./fonts";
 import { iconsEqual, sanitizeIcons, type IconStyle } from "./icon-style";
 import { TEXT_SIZE_IDS, sanitizeTypography, typographyEqual, type TextSize, type Typography } from "./typography";
+import { missingParts } from "./theme-missing";
 import { recordOwnType, type OwnType } from "./theme-schedule";
 import { TIME_FORMATS, isValidTimeZone, type TimeFormat } from "./datetime";
 
@@ -485,6 +489,8 @@ export const savedRef = (id: string) => `saved:${id}`;
 // A look whose theme has been deleted: it stays as it is, and isn't another
 // theme that happens to look the same.
 export const GONE_REF = "gone";
+// The site's own look, which changes were made straight over (#1353).
+export const SITE_REF = "site";
 
 // The parts of a mode's look that a palette changes, as they're stored: null
 // where nothing was chosen, so the site's shows (#937).
@@ -511,6 +517,9 @@ export type UnderPalette = {
   put: ColorParts;
 };
 export type UnderPalettes = { dark?: UnderPalette; light?: UnderPalette };
+// Whether the palette changed this part. Where it did, Undo puts it back;
+// where it didn't, Undo leaves it as it is by then, changed by hand or not.
+export const paletteChanged = (u: UnderPalette, part: "sceneFx" | "status"): boolean => JSON.stringify(u.put[part]) !== JSON.stringify(u.was[part]);
 
 export function underOf(input: unknown): UnderPalettes {
   const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : null);
@@ -611,7 +620,9 @@ export function packFromCustomTheme(t: CustomTheme): ThemePack {
   // One set of icons too (#832). Where the look has two, they're dark's.
   if (t.icons || t.iconsLight) pack.icons = t.icons ?? {};
   if (t.status) pack.status = t.status;
-  if (t.statusLight) pack.statusLight = t.statusLight;
+  // A look's light side without its own has the standard ones; a site theme's
+  // takes dark's, too pale for a light page. So they're written out.
+  if (t.statusLight || t.status) pack.statusLight = t.statusLight ?? DEFAULT_SEMANTIC.light;
   if (t.wallpaper) pack.wallpaper = t.wallpaper;
   if (t.wallpaperLight) pack.wallpaperLight = t.wallpaperLight;
   return pack;
@@ -638,6 +649,11 @@ export function siteThemeFromCustomTheme(
 }
 
 function siteLookFromCustomTheme(theme: CustomTheme, mode: "system" | "light" | "dark") {
+  // A saved theme's light side stands by itself, and the site's takes dark's
+  // where it has none: what dark has and light doesn't is written out as the
+  // standard, or light mode changed as it became the site's (#1302). There's
+  // no way to write no wallpaper, so dark's shows in light there.
+  const plainLight = <T,>(light: T | undefined, dark: T | undefined, standard: T): T | undefined => light ?? (dark === undefined ? undefined : standard);
   return {
     mode,
     design: theme.design,
@@ -655,25 +671,25 @@ function siteLookFromCustomTheme(theme: CustomTheme, mode: "system" | "light" | 
     backgroundLight: theme.light.background,
     foregroundLight: theme.light.foreground,
     tune: theme.tune,
-    tuneLight: theme.tuneLight,
+    tuneLight: plainLight(theme.tuneLight, theme.tune, DEFAULT_TUNE),
     sceneIntensity: theme.sceneFx?.intensity,
     sceneMotion: theme.sceneFx?.motion,
-    sceneIntensityLight: theme.sceneFxLight?.intensity,
-    sceneMotionLight: theme.sceneFxLight?.motion,
+    sceneIntensityLight: plainLight(theme.sceneFxLight?.intensity, theme.sceneFx?.intensity, 100),
+    sceneMotionLight: plainLight(theme.sceneFxLight?.motion, theme.sceneFx?.motion, "normal"),
     headingFont: theme.headingFont,
     // A light mode with no heading font, under a dark one that has one,
     // says so with its text's font: left out, light would take dark's
     // (#1265).
     headingFontLight: theme.headingFontLight ?? (theme.headingFont ? theme.fontLight : undefined),
     density: theme.density,
-    densityLight: theme.densityLight,
+    densityLight: plainLight(theme.densityLight, theme.density, DEFAULT_DENSITY),
     // Light follows dark's where it has none: `{}` is light set standard
     // under a dark mode that isn't.
     typography: theme.typography,
     typographyLight: typographyEqual(theme.typographyLight, theme.typography) ? undefined : (theme.typographyLight ?? {}),
     icons: theme.icons,
     status: theme.status,
-    statusLight: theme.statusLight,
+    statusLight: plainLight(theme.statusLight, theme.status, DEFAULT_SEMANTIC.light),
     wallpaper: theme.wallpaper,
     wallpaperLight: theme.wallpaperLight,
   };
@@ -766,10 +782,25 @@ export function loadThemes(): CustomTheme[] {
 // shape: a bare array of themes (what our own export writes), a single theme
 // object, or an object with a `themes` array. Every id is re-minted — ids from a
 // file can collide with themes already in this browser's list, and the importer
-// de-dupes on content, not id. `unreadable`: how many entries of a list
-// weren't themes, and `cut` how many had a name longer than is kept, for the
-// import to say (#1197).
-export function parseThemesExport(input: unknown): { themes: CustomTheme[]; unreadable: number; cut: number } {
+// de-dupes on content, not id. The rest is for the import to say (#1197,
+// #1353): `unreadable`, how many entries of a list weren't themes, and the
+// names of those that have one; and by their new ids, as some may be left out
+// for being there already, `cut`, those whose name is longer than is kept,
+// `unnamed`, those with none, and `missing`, what this version doesn't have
+// of what each asks for, in words.
+export type ThemesExport = {
+  themes: CustomTheme[];
+  unreadable: number;
+  unreadableNames: string[];
+  cut: string[];
+  unnamed: string[];
+  missing: Record<string, string[]>;
+};
+const writtenName = (t: unknown): string => {
+  const name = t && typeof t === "object" ? (t as { name?: unknown }).name : null;
+  return typeof name === "string" || typeof name === "number" ? themeName(String(name)) : "";
+};
+export function parseThemesExport(input: unknown): ThemesExport {
   const obj = input && typeof input === "object" ? (input as Record<string, unknown>) : null;
   const list: unknown[] = Array.isArray(input)
     ? input
@@ -778,14 +809,24 @@ export function parseThemesExport(input: unknown): { themes: CustomTheme[]; unre
       : obj
         ? [obj]
         : [];
-  let cut = 0;
-  const themes = list.flatMap((t) => {
-    const theme = sanitizeCustomTheme(t);
-    if (theme && themeNameCut((t as { name?: unknown }).name)) cut++;
-    return theme ? [{ ...theme, id: newThemeId() }] : [];
-  });
   const many = Array.isArray(input) || Array.isArray(obj?.themes);
-  return { themes, unreadable: many ? list.length - themes.length : 0, cut };
+  const out: ThemesExport = { themes: [], unreadable: 0, unreadableNames: [], cut: [], unnamed: [], missing: {} };
+  for (const t of list) {
+    const theme = sanitizeCustomTheme(t);
+    const name = writtenName(t);
+    if (!theme) {
+      if (many) out.unreadable++;
+      if (many && name) out.unreadableNames.push(name);
+      continue;
+    }
+    const id = newThemeId();
+    out.themes.push({ ...theme, id });
+    if (themeNameCut((t as { name?: unknown }).name)) out.cut.push(id);
+    if (!name) out.unnamed.push(id);
+    const parts = missingParts(t);
+    if (parts.length > 0) out.missing[id] = parts;
+  }
+  return out;
 }
 
 // Returns whether the write landed, so the theme builder can tell the visitor
@@ -860,7 +901,12 @@ export function decodeThemeCode(input: string): CustomTheme | null {
   const theme = sanitizeCustomTheme(readCode(input));
   return theme ? { ...theme, id: newThemeId() } : null;
 }
-export const themeCodeNameCut = (input: string): boolean => themeNameCut((readCode(input) as { name?: unknown } | null)?.name);
+// What a code says that its theme doesn't: a name longer than is kept, none
+// at all, and what this version doesn't have (missingParts).
+export function themeCodeNotes(input: string): { cut: boolean; unnamed: boolean; missing: string[] } {
+  const raw = readCode(input);
+  return { cut: themeNameCut((raw as { name?: unknown } | null)?.name), unnamed: !writtenName(raw), missing: missingParts(raw) };
+}
 
 // The hosts a theme's wallpapers would be loaded from, other than the site's
 // own (#413). A theme arriving by link is offered with these named: once it's
@@ -986,20 +1032,48 @@ function loadModePair<T>(
 
 function saveModePair<T extends string | object>(
   key: string,
-  pair: ModePair<T | null> | null
+  pair: ModePair<T | null> | null,
+  before: Before<T> = {}
 ): void {
   if (typeof window === "undefined") return;
   try {
-    if (pair && (pair.dark || pair.light)) {
+    const had = before.dark !== undefined || before.light !== undefined;
+    if (pair && (pair.dark || pair.light || before.dark || before.light)) {
       window.localStorage.setItem(
         key,
-        JSON.stringify({ dark: pair.dark, light: pair.light })
+        JSON.stringify({ dark: pair.dark, light: pair.light, ...(had ? { before } : {}) })
       );
     } else {
       window.localStorage.removeItem(key);
     }
   } catch {
     // ignore
+  }
+}
+
+// What a mode had of a part before something that can be taken off again took
+// its place, kept as `before` beside it, under the same key: the no-flash
+// script and an older copy of the app read the pair as they always have, and
+// an older copy that changes the part drops this with it. Null is a mode that
+// had chosen none; a mode that's left out has nothing to go back to.
+type Before<T> = Partial<ModePair<T | null>>;
+
+// `read`: a value as it's kept, or null for one that isn't valid.
+function loadBefore<T>(key: string, read: (v: unknown) => T | null): Before<T> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw: unknown = JSON.parse(window.localStorage.getItem(key) ?? "null");
+    const before = raw && typeof raw === "object" ? (raw as Record<string, unknown>).before : null;
+    if (!before || typeof before !== "object") return {};
+    const out: Before<T> = {};
+    for (const mode of ["dark", "light"] as const) {
+      const v = (before as Record<string, unknown>)[mode];
+      const was = v === undefined ? null : read(v);
+      if (v === null || was !== null) out[mode] = was;
+    }
+    return out;
+  } catch {
+    return {};
   }
 }
 
@@ -1163,17 +1237,8 @@ export function loadStatusColors(): ModePair<StatusChoice | null> {
   return loadModePair(STATUS_KEY, isStatusChoice);
 }
 
-export function saveStatusColors(pair: ModePair<StatusChoice | null> | null): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (pair && (pair.dark || pair.light)) {
-      window.localStorage.setItem(STATUS_KEY, JSON.stringify({ dark: pair.dark, light: pair.light }));
-    } else {
-      window.localStorage.removeItem(STATUS_KEY);
-    }
-  } catch {
-    // ignore
-  }
+export function saveStatusColors(pair: ModePair<StatusChoice | null> | null, before: Along["status"] = {}): void {
+  saveModePair(STATUS_KEY, pair, before);
 }
 
 // A wallpaper (#333), per mode: a Wallpaper, "none" (the visitor cleared an
@@ -1271,8 +1336,22 @@ export function loadIcons(): ModePair<IconsChoice | null> {
   return { dark: read(pair.dark), light: read(pair.light) };
 }
 
-export function saveIcons(pair: ModePair<IconsChoice | null> | null): void {
-  saveModePair(ICONS_KEY, pair && (pair.dark || pair.light) ? pair : null);
+export function saveIcons(pair: ModePair<IconsChoice | null> | null, before: Along["icons"] = {}): void {
+  saveModePair(ICONS_KEY, pair, before);
+}
+
+// The color-blind safe status colors (#833) and the icons go on dark and
+// light with one press: what each mode had before the first, for Undo to take
+// them off both (#1353), however much later. Kept beside the part it is, so
+// it's there with no colors chosen too.
+export type Along = { status: Before<StatusChoice>; icons: Before<IconsChoice> };
+export const NO_ALONG: Along = { status: {}, icons: {} };
+
+export function loadAlong(): Along {
+  return {
+    status: loadBefore(STATUS_KEY, (v): StatusChoice | null => (v === "none" ? v : sanitizeSemantic(v))),
+    icons: loadBefore(ICONS_KEY, (v): IconsChoice | null => (v === "none" ? v : sanitizeIcons(v))),
+  };
 }
 
 // The layout density (#330), per mode. While a theme with a density of its
@@ -1282,36 +1361,18 @@ export function saveIcons(pair: ModePair<IconsChoice | null> | null): void {
 // the app read the density as they always have.
 export const DENSITY_KEY = "ctrlcenter:density";
 
-export type DensityBefore = Partial<ModePair<Density | null>>;
+export type DensityBefore = Before<Density>;
 
 export function loadDensity(): ModePair<Density | null> {
   return loadModePair(DENSITY_KEY, isDensity);
 }
 
 export function loadDensityBefore(): DensityBefore {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw: unknown = JSON.parse(window.localStorage.getItem(DENSITY_KEY) ?? "null");
-    const before = raw && typeof raw === "object" ? (raw as Record<string, unknown>).before : null;
-    if (!before || typeof before !== "object") return {};
-    const out: DensityBefore = {};
-    for (const mode of ["dark", "light"] as const) {
-      const v = (before as Record<string, unknown>)[mode];
-      if (v === null || isDensity(v)) out[mode] = v;
-    }
-    return out;
-  } catch {
-    return {};
-  }
+  return loadBefore(DENSITY_KEY, (v) => (isDensity(v) ? v : null));
 }
 
 export function saveDensity(pair: ModePair<Density | null> | null, before: DensityBefore = {}): void {
-  if (!pair || Object.keys(before).length === 0) return saveModePair(DENSITY_KEY, pair);
-  try {
-    window.localStorage.setItem(DENSITY_KEY, JSON.stringify({ dark: pair.dark, light: pair.light, before }));
-  } catch {
-    // ignore
-  }
+  saveModePair(DENSITY_KEY, pair, before);
 }
 
 // A theme's density put on for some modes, over what's stored: its own, with

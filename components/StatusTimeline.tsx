@@ -17,6 +17,7 @@ import {
   type UptimeBar,
 } from "@/lib/status";
 import { formatInZone, timeOpts, withZone, type TimeFormat } from "@/lib/datetime";
+import { stateOf, type State } from "@/lib/status-style";
 import { addressPort, checkPort } from "@/lib/check-port";
 import { useViewerZone } from "./PrefsProvider";
 import { useNow } from "./useNow";
@@ -126,13 +127,22 @@ export function downSinceLine(
   return went.all ? when : went.name ? `${went.name} the longest, ${when}` : `the first ${when}`;
 }
 
+// A state's dot, on every page: up is solid, and down and maintenance are hollow
+// rings, so it reads by its shape as well as its color (#273, #1332).
+export const STATE_DOT: Record<State, string> = {
+  up: "bg-status-up",
+  warning: "bg-status-warning-mark",
+  maintenance: "border-2 border-status-info",
+  down: "border-2 border-status-down",
+};
+
 // A status summary's dot, by its tone (statusSummary): a warning amber, as
 // on a tile (#819's second try-out: green beside an amber tile).
 export const TONE_DOT: Record<StatusTone, string> = {
   checking: "bg-fg/25",
-  down: "bg-status-down",
+  down: STATE_DOT.down,
   incident: "bg-status-warning-mark",
-  maintenance: "bg-status-info",
+  maintenance: STATE_DOT.maintenance,
   warning: "bg-status-warning-mark",
   up: "bg-status-up",
 };
@@ -155,22 +165,13 @@ const barColor = (p: Pick<BarPoint, "uptime" | "maint">): string => (p.maint ? M
 const cardColor = (bar: UptimeBar): string => (bar === "maint" ? MAINT_BAR : uptimeColor(bar));
 
 export function StateDot({ status }: { status: AppStatus | undefined }) {
-  const warn = Boolean(status?.up && status.warning);
-  const cls = !status
-    ? "bg-fg/25"
-    : warn
-      ? "bg-status-warning-mark"
-      : status.up
-        ? "bg-status-up"
-        : status.maintenance
-          ? "bg-status-info"
-          : "bg-status-down";
+  const state = stateOf(status);
   return (
     <span className="relative flex h-2.5 w-2.5 shrink-0">
-      {status?.up && !warn && (
+      {state === "up" && (
         <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-status-up/60" />
       )}
-      <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${cls}`} />
+      <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${state ? STATE_DOT[state] : "bg-fg/25"}`} />
     </span>
   );
 }

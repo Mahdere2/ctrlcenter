@@ -122,6 +122,8 @@ export type SaveLine = {
   shows: boolean;
   // One to see from any section, not only the ones it can be about.
   anywhere: boolean;
+  // Nothing to do about it: a change on its way, or saved without being asked.
+  routine: boolean;
   save: (() => void) | null;
   dismiss: (() => void) | null;
 };
@@ -137,20 +139,19 @@ export function useSaveLine(boardName: (id: string) => string | undefined): Save
   const clear = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(clear.current), []);
   // A change just saved: the line says so a moment before it goes back to
-  // the section's foot.
+  // the section's foot. Worked out as it's drawn, not after: the line went
+  // for a moment each time a change was saved, the page showing in its place.
   const [settled, setSettled] = useState(false);
-  const was = useRef(state);
+  const [was, setWas] = useState(state);
+  if (was !== state) {
+    setWas(state);
+    setSettled(state === "saved" && (was === "saving" || was === "unsent"));
+  }
   useEffect(() => {
-    const from = was.current;
-    was.current = state;
-    if (state !== "saved" || (from !== "saving" && from !== "unsent")) return;
-    setSettled(true);
+    if (!settled) return;
     const t = setTimeout(() => setSettled(false), SETTLED_MS);
-    return () => {
-      clearTimeout(t);
-      setSettled(false);
-    };
-  }, [state]);
+    return () => clearTimeout(t);
+  }, [settled]);
   const failed = said === "failed" && state === "unsent";
   const pending = changeTo(sectionsOf(left.keys.filter((k) => !left.kept.includes(k))));
   const kept = changeTo(sectionsOf(left.kept));
@@ -196,6 +197,7 @@ export function useSaveLine(boardName: (id: string) => string | undefined): Save
     words,
     trouble: troubled(state) || (failed && !offline()),
     shows: (state !== "saved" && state !== "checking") || said !== null || settled,
+    routine: (state === "saving" || state === "saved") && said === null && !replaced,
     anywhere: state === "unsent" || state === "signed-out" || saysNotKept || said !== null || settled,
     // Offered only with a change to send (#1049).
     save:
@@ -320,7 +322,10 @@ export function SaveBar({
 // On a phone, the same as a strip across the screen, on the bottom bar
 // (#1110): as part of the card it was a box set in from its edges over what
 // was under it, which showed between it and the bar. Its foot is just under
-// the bar's top edge, whose height follows the density.
+// the bar's top edge, whose height follows the density. While the theme
+// builder's own bar says a look isn't saved as a theme, there's no strip only
+// to say the change is on its way (#1347): the two and the menu bar were 44%
+// of the screen.
 export function SaveStrip({ line, section, onSection }: { line: SaveLine; section: AccountSection; onSection: (id: AccountSection) => void }) {
   const strip = useRef<HTMLDivElement>(null);
   useClearOfFocus(strip, true, true);
@@ -328,12 +333,12 @@ export function SaveStrip({ line, section, onSection }: { line: SaveLine; sectio
     <div
       ref={strip}
       data-save-strip
-      className="fixed inset-x-0 bottom-[calc(var(--spacing)*14+max(0.375rem,env(safe-area-inset-bottom)))] z-30 flex min-h-14 items-center justify-between gap-3 border-t border-fg/15 bg-[var(--background)] px-4 pt-2 pb-2.5 text-[0.8125rem] leading-snug md:hidden"
+      className={`${line.routine ? "[body:has(section:not([hidden])_[data-changed-bar])_&]:hidden " : ""}fixed inset-x-0 bottom-[calc(var(--spacing)*14+max(0.375rem,env(safe-area-inset-bottom)))] z-30 flex min-h-14 items-center justify-between gap-3 border-t border-fg/15 bg-[var(--background)] px-4 pt-2 pb-2.5 text-[0.8125rem] leading-snug md:hidden`}
     >
       <span data-save-words tabIndex={-1} className={`min-w-0 text-balance outline-none ${line.trouble ? "text-status-down" : "text-ink-60"}`}>
         <Words line={line} section={section} onSection={onSection} />
       </span>
-      <Buttons line={line} />
+      {!(line.routine && !line.save) && <Buttons line={line} />}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useMemo, useState, type DragEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
   DENSITIES,
   DESIGN_ROWS,
@@ -25,21 +25,24 @@ import {
 import { buttonClasses } from "@/lib/buttons";
 import { withTypography, type Typography } from "@/lib/typography";
 import { ChipGroup } from "@/components/ChipGroup";
-import { useViewerZone } from "@/components/PrefsProvider";
+import { useLookPrefs, useViewerZone } from "@/components/PrefsProvider";
 import { TuneFields } from "@/components/theme-builder/TuneFields";
+import { tuneNotes } from "@/components/theme-builder/tuneNotes";
 import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
 import { siteThemePack } from "@/lib/site-theme";
-import type { SaveOptions } from "../useAutosave";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
+import { useWornType } from "@/components/theme-builder/wornType";
 import { SCENE_ROWS, isSheet } from "@/components/theme-builder/sceneFamilies";
 import { useAdmin } from "../AdminContext";
-import { PaletteField, paletteWith } from "./PaletteField";
+import { PaletteField } from "./PaletteField";
+import { AccentStyle, useAccentStyle } from "./AccentStyle";
+import { paletteWith, sameColors } from "./paletteColors";
 import { copyOwnColors, dropOwnColors } from "./ownColors";
 import { useConfirm } from "../Confirm";
 import { useToast } from "../Toast";
-import { Hint, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
+import { DragGrip, Hint, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
 import InPlaceEditor from "../editor/InPlaceEditor";
 import { FontField } from "../FontField";
 import type { FontId } from "@/lib/fonts";
@@ -50,6 +53,7 @@ import { useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
 import {
   draftOfTheme,
+  nameTaken,
   newThemeDraft,
   siteLookLine,
   storedTheme,
@@ -72,25 +76,32 @@ import {
 // The gallery is the admin frame's (useThemeGallery), changed through
 // its `commit`; a theme being edited is a draft here until it saves.
 
-const COLOR_FIELDS: { key: keyof ColorSet; label: string }[] = [
+const BASE_COLORS: { key: keyof ColorSet; label: string }[] = [
   { key: "background", label: "Background" },
   { key: "foreground", label: "Text & surfaces" },
+];
+// The accent's two ends, or its one color where that's all it is.
+const GRADIENT: typeof BASE_COLORS = [
   { key: "accentFrom", label: "Accent start" },
   { key: "accentTo", label: "Accent end" },
 ];
+const SOLID: typeof BASE_COLORS = [{ key: "accentFrom", label: "Accent" }];
+
+const shippedOf = (r: ResolvedThemeEntry | undefined) => (r?.builtin === undefined ? undefined : THEME_PACKS.find((p) => p.name === r.builtin));
 
 // The scenes with no glow to dull black and white.
 const PLAIN = new Set(SCENES.filter((s) => s.id === "none" || isSheet(s.id)).map((s) => s.id));
 
-const badge = "shrink-0 rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase";
+const badge = "rounded whitespace-nowrap bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase";
 
 export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit?: string; initialAdd?: string }) {
   const { themes, themePacks, draft: site } = useAdmin();
   const { entries } = themes;
-  const commit = (change: Parameters<typeof themes.commit>[0], opts?: SaveOptions) => site.storeGallery(() => themes.commit(change, opts), opts);
+  const commit = (change: Parameters<typeof themes.commit>[0], opts?: Parameters<typeof themes.commit>[1]) => site.storeGallery(() => themes.commit(change, opts), opts);
   const { timeFormat } = useViewerZone();
   const confirm = useConfirm();
   const fontName = useFontName();
+  const typeOf = useWornType();
   const toast = useToast();
   const gallery = useMemo(() => resolveThemeGallery(entries), [entries]);
   // Which look the open editor edits and previews.
@@ -104,7 +115,28 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   const lightPack = packByRef(themePacks, site.settings.theme.presetLight);
   const isLight = (pack: ThemePack) => !!lightPack && !isDefault(pack) && packKey(lightPack) === packKey(pack);
 
+  // The ones it wears by day and by night (#1347), where that's switched on,
+  // each the default's unless it has a theme of its own.
+  const schedule = site.settings.themeSchedule;
+  const dayPack = schedule.enabled ? packByRef(themePacks, schedule.day) : undefined;
+  const nightPack = schedule.enabled ? packByRef(themePacks, schedule.night) : undefined;
+  const now = useLookPrefs().themeSchedule?.phase;
+  // What the site uses a theme as, for its tile's tags and its editor.
+  function rolesOf(pack: ThemePack): string[] {
+    const is = (p: ThemePack | undefined) => !!p && packKey(p) === packKey(pack);
+    const by = { day: is(dayPack ?? defaultPack), night: is(nightPack ?? defaultPack) };
+    const phase = (p: "day" | "night", name: string) => (by[p] ? [now === p ? `${name}, on now` : name] : []);
+    return [
+      ...(isDefault(pack) ? ["Site default"] : []),
+      ...(isLight(pack) ? ["Light mode look"] : []),
+      ...(!schedule.enabled ? [] : by.day && by.night ? (isDefault(pack) ? [] : ["Day and night"]) : [...phase("day", "Day"), ...phase("night", "Night")]),
+    ];
+  }
+
   const failed = (e: unknown, what: string) => toast(e instanceof Error ? e.message : what, "error");
+
+  const othersThan = (key: string) => gallery.filter((r) => r.key !== key).map((r) => r.pack.name);
+  const accent = useAccentStyle();
 
   const editor = useItemEditor<ThemeDraft>({
     basePath: "/admin/themes",
@@ -121,11 +153,16 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       return r ? draftOfTheme(r) : null;
     },
     stored: storedTheme,
-    validate: validateTheme,
+    validate: (d, target) => {
+      if (target.kind === "new") return validateTheme(d);
+      return validateTheme(d, othersThan(target.id), gallery.find((r) => r.key === target.id)?.pack.name);
+    },
     save: (key, d, opts) => commit((list) => withTheme(list, key, d), opts),
     add: async (d) => {
       const key = newThemeEntryKey();
-      await commit((list) => withNewTheme(list, key, d));
+      // Not stored, it isn't in the gallery either: it's still the draft, and
+      // adding it again would make two.
+      await commit((list) => withNewTheme(list, key, d), { undo: (list) => list.filter((e) => e.key !== key) });
       copyOwnColors("new", key);
       toast("Theme added");
       return { id: key };
@@ -133,23 +170,44 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   });
   const { target, draft, state } = editor;
   const openKey = target?.kind === "item" ? target.id : null;
+  // The one open now, for what goes on once a save is back.
+  const openNow = useRef(openKey);
+  useEffect(() => {
+    openNow.current = openKey;
+  }, [openKey]);
   const editing = target !== null;
   const open = (next: Target, anchor?: Element | null) => editor.requestOpen(next, { anchor });
 
   const move = (key: string, to: number) => void commit((list) => withMove(list, key, to)).catch((e) => failed(e, "Couldn't save the order"));
 
-  function duplicate(r: ResolvedThemeEntry, pack: ThemePack) {
-    let copy = { name: "", key: "" };
-    void commit((list) => {
-      const made = withCopy(list, r.key, pack);
-      copy = made;
-      return made.list;
-    }).then(
-      () => {
-        copyOwnColors(r.key, copy.key);
-        toast(`Added “${copy.name}”`);
+  // `edit`: from its editor, which goes on to the copy: it stayed on the
+  // original, and what was done next was done to that (#1268).
+  function duplicate(r: ResolvedThemeEntry, pack: ThemePack, edit = false) {
+    let copy: ReturnType<typeof withCopy> = { list: [], name: "", key: "" };
+    let kept = false;
+    void commit(
+      (list) => {
+        copy = withCopy(list, r.key, pack);
+        return copy.list;
       },
-      (e) => failed(e, "Couldn't duplicate it")
+      {
+        // One that's open, or was changed since, stays with what was typed in
+        // it, and goes out with the next save.
+        undo: (list) => {
+          const [now, made] = [list, copy.list].map((l) => l.find((e) => e.key === copy.key));
+          kept = openNow.current === copy.key || JSON.stringify(now) !== JSON.stringify(made);
+          return kept ? null : list.filter((e) => e.key !== copy.key);
+        },
+      }
+    ).then(
+      () => {
+        const shipped = shippedOf(r);
+        copyOwnColors(r.key, copy.key, shipped && !sameColors(pack, shipped) ? shipped : undefined);
+        toast(`Added “${copy.name}”`);
+        const made = edit && resolveThemeGallery(copy.list).find((x) => x.key === copy.key);
+        if (made) editor.requestOpen({ kind: "item", id: made.key }, { seed: draftOfTheme(made), from: r.key });
+      },
+      (e) => toast(`Couldn't ${kept ? "save" : "add"} “${copy.name}”${kept ? " yet" : ""}. ${e instanceof Error ? e.message : ""}`.trim(), "error")
     );
   }
 
@@ -172,7 +230,15 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       return;
     }
     dropOwnColors(r.key);
-    if (shipped && openKey === r.key) editor.adopt(draftOfTheme(shipped));
+    // Another theme's editor may have been opened while it was saved.
+    if (shipped && openNow.current === r.key) {
+      editor.adopt(draftOfTheme(shipped));
+      // The button that did it goes, and the keyboard's place with it: it's on
+      // the editor instead of the top of the page.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) document.querySelector<HTMLElement>("[data-inplace-editor]")?.focus({ preventScroll: true });
+      });
+    }
     toast(`Reset “${r.pack.name}”`);
   }
 
@@ -224,10 +290,13 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     const pack = draft.pack;
     const dark = mode === "dark";
     const cs = pack[mode];
+    const lookIn = (d: boolean) => ({ design: packDesign(pack, d), scene: packScene(pack, d), mode: d ? ("dark" as const) : ("light" as const) });
     const field = (patch: Partial<ThemePack>) => set({ ...draft, pack: { ...pack, ...patch } });
     const palette = paletteWith(pack);
+    const solid = accent.isSolid(pack, mode);
     const siteDefault = !isNew && isDefault(pack);
-    const summaries = themeSummaries(draft, mode, siteDefault ? "Site default" : !isNew && isLight(pack) ? "Light mode look" : null, fontName);
+    const summaries = themeSummaries(draft, mode, (!isNew && rolesOf(pack).join(" · ")) || null, fontName);
+    const taken = !isNew && nameTaken(pack.name, othersThan(target.id), openEntry?.pack.name);
     const wallpaper = (dark ? pack.wallpaper : pack.wallpaperLight) ?? null;
     // The look being edited's type settings (#824). A theme has its own
     // or leaves them to the site, as it does a font: the dark look says
@@ -280,10 +349,11 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
         // The theme as visitors will see it, in the look being edited: it
         // follows every change as it is made.
         aside={<PackPreview pack={pack} mode={mode} />}
+        asideStrip={<PackPreview pack={pack} mode={mode} strip />}
         footerActions={
           r && (
             <>
-              <button type="button" onClick={() => duplicate(r, pack)} className={buttonClasses("ghost", "sm")}>
+              <button type="button" onClick={() => duplicate(r, pack, true)} className={buttonClasses("ghost", "sm")}>
                 Duplicate
               </button>
               {r.builtin !== undefined && r.edited && (
@@ -311,7 +381,15 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
             summary: summaries.look,
             content: (
               <>
-                <TextField label="Name" required maxLength={40} value={pack.name} onChange={(e) => field({ name: e.target.value.slice(0, 40) })} />
+                <TextField
+                  label="Name"
+                  required
+                  maxLength={40}
+                  value={pack.name}
+                  aria-invalid={taken || undefined}
+                  hint={taken ? <span className="text-status-warning">Another theme has this name, so it isn&apos;t saved.</span> : undefined}
+                  onChange={(e) => field({ name: e.target.value.slice(0, 40) })}
+                />
                 {/* Design and scene for the look being edited: light can
                     diverge from dark (#334); setting light to the same as
                     dark folds it back. */}
@@ -351,7 +429,8 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                       <optgroup key={row.id} label={row.name}>
                         {row.scenes.map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.name}
+                            {/* What someone making a calm theme looks for (#1287). */}
+                            {s.still ? `${s.name} (still)` : s.name}
                           </option>
                         ))}
                       </optgroup>
@@ -365,22 +444,27 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                   key={idBase}
                   theme={openKey ?? "new"}
                   colors={pack}
-                  shipped={r?.builtin === undefined ? undefined : THEME_PACKS.find((p) => p.name === r.builtin)}
+                  shipped={shippedOf(r)}
+                  solid={accent.chosen(pack)}
                   onPick={(colors) => field(colors)}
                   note={palette?.intensity !== undefined && !PLAIN.has(packScene(pack, dark)) ? "Black and white read best over a Paper & texture scene, or none." : undefined}
                 />
                 <div role="group" aria-labelledby={`${idBase}-colors`} className="flex flex-col gap-2">
-                  <span id={`${idBase}-colors`} className={fieldLabelClasses}>
-                    Colors of the {mode} look
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                    <span id={`${idBase}-colors`} className={fieldLabelClasses}>
+                      Colors of the {mode} look
+                    </span>
+                    <AccentStyle solid={solid} onChange={(one) => field({ [mode]: accent.choose(pack, mode, one, shippedOf(r)) })} />
+                  </div>
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
-                    {COLOR_FIELDS.map((f) => (
+                    {[...BASE_COLORS, ...(solid ? SOLID : GRADIENT)].map((f) => (
                       <label key={f.key} className="flex items-center gap-2 text-xs">
+                        {/* A finger's size on a phone (#1347). */}
                         <input
                           type="color"
                           value={cs[f.key]}
-                          onChange={(e) => field({ [mode]: { ...cs, [f.key]: e.target.value } })}
-                          className="h-8 w-8 shrink-0 cursor-pointer rounded border border-fg/10 bg-transparent"
+                          onChange={(e) => field({ [mode]: accent.colored(pack, mode, f.key, e.target.value) })}
+                          className="h-8 w-8 shrink-0 cursor-pointer rounded border border-fg/10 bg-transparent max-md:h-11 max-md:w-11 pointer-coarse:h-11 pointer-coarse:w-11"
                         />
                         <span className="text-ink-70">{f.label}</span>
                       </label>
@@ -483,7 +567,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
             content: (
               <>
                 {/* The pack's fine-tune over its design (#326), both modes. */}
-                <TuneFields value={pack.tune ?? null} onChange={(tune) => field({ tune: tune ?? undefined })} idPrefix={idBase} compact />
+                <TuneFields value={pack.tune ?? null} onChange={(tune) => field({ tune: tune ?? undefined })} idPrefix={idBase} notes={tuneNotes(lookIn(dark), lookIn(!dark))} compact />
                 {/* Its density (#1297), both modes too. A list, as the design's
                     is: four chips took a second line on a phone. */}
                 <SelectField
@@ -566,8 +650,13 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     <div className="flex flex-col gap-4">
       <div data-steps-aside className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {/* How the site uses the gallery, at a glance. */}
-        <p className="min-w-0 flex-1 basis-80 text-sm text-ink-70">
-          {siteLookLine(site.settings, { name: defaultPack?.name, light: lightPack && !isDefault(lightPack) ? lightPack.name : undefined }, timeFormat).join(" · ")}.{" "}
+        <p className="on-page min-w-0 flex-1 basis-80 text-sm text-ink-70">
+          {siteLookLine(
+            site.settings,
+            { name: defaultPack?.name, light: lightPack && !isDefault(lightPack) ? lightPack.name : undefined, day: dayPack?.name, night: nightPack?.name },
+            timeFormat
+          ).join(" · ")}
+          .{" "}
           <Link href="/admin/look" className="underline underline-offset-2 hover:text-fg">
             Site look
           </Link>
@@ -587,6 +676,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
             // The open theme's tile follows its draft as it is edited.
             const pack = isOpen && draft ? draft.pack : r.pack;
             const hidden = isOpen && draft ? draft.hidden : r.hidden;
+            const tags = [...rolesOf(r.pack), ...(hidden ? ["Hidden"] : [])];
             return (
               <Fragment key={r.key}>
                 <li
@@ -598,23 +688,34 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                   }}
                   onDrop={(e) => onDrop(e, r.key)}
                   className={`glass-card relative flex flex-col gap-2 p-2 [--surface-lift:0px] ${dragKey === r.key ? "opacity-50" : ""} ${
-                    isOpen ? "border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)]" : ""
+                    // Whose editor is open, plainly: at 45% it was hard to find.
+                    isOpen ? "border-[color:var(--accent-from)] ring-1 ring-[color:var(--accent-from)]" : ""
                   }`}
                 >
                   <div className="grid grid-cols-2 gap-1">
-                    <ThemeTile tall design={packDesign(pack, true)} scene={packScene(pack, true)} colors={pack.dark} mode="dark" />
-                    <ThemeTile tall design={packDesign(pack, false)} scene={packScene(pack, false)} colors={pack.light} mode="light" />
+                    <ThemeTile tall design={packDesign(pack, true)} scene={packScene(pack, true)} colors={pack.dark} mode="dark" type={typeOf(pack, "dark")} />
+                    <ThemeTile tall design={packDesign(pack, false)} scene={packScene(pack, false)} colors={pack.light} mode="light" type={typeOf(pack, "light")} />
                   </div>
-                  {/* On a phone's two columns the name has a line to itself,
-                      over the handle and the menu: beside them, at
-                      large text, the menu hung out of the card and
-                      "Mariana" was cut (#824). The tags have a line under
-                      those at any width, level with the name: beside it,
-                      "Site default" left "Def…" of it (#1268). Keyed to the list's width,
+                  {/* Over the pictures: beside the name, it sent the name onto
+                      a second line for the moment it's there. */}
+                  {editor.flashId === r.key && (
+                    <span role="status" className="saved-tag absolute top-3 right-3 rounded-md bg-[var(--background)] px-1.5 py-0.5 text-xs font-semibold text-status-up">
+                      Saved
+                    </span>
+                  )}
+                  {/* The tags stand beside the name where there's room, and
+                      under it where there isn't: beside a long one, "Site
+                      default" left "Def…" of it (#1268). They have what
+                      height the row leaves, so beside a tile that says more
+                      the name is in the middle of it, not over an empty strip
+                      (#1347). On a phone's two columns the name and the menu
+                      share a line where they fit and the tags have the next:
+                      at large text the menu hung out of the card and
+                      "Mariana" was cut (#824). Keyed to the list's width,
                       which is what makes the cards narrow. */}
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 pl-1">
+                  <div className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-1 pl-1 @max-[27rem]:flex-wrap @max-[27rem]:content-start @max-[27rem]:gap-x-1">
                     {!editing && (
-                      <span
+                      <DragGrip
                         draggable
                         onDragStart={(e) => {
                           setDragKey(r.key);
@@ -622,37 +723,33 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                           e.dataTransfer.effectAllowed = "move";
                         }}
                         onDragEnd={() => setDragKey(null)}
-                        title="Drag to reorder"
-                        aria-hidden
-                        className="relative z-10 cursor-grab text-ink-40 select-none"
+                        // Over the name's button, which covers the tile.
+                        className="relative z-10 cursor-grab text-ink-40 select-none active:cursor-grabbing max-sm:hidden"
+                      />
+                    )}
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 @max-[27rem]:contents">
+                      {/* The name is the button, stretched over the tile: whole,
+                          on as many lines as it takes (#1094). */}
+                      <button
+                        type="button"
+                        data-row-open
+                        aria-label={isOpen ? `Close ${pack.name}` : `Edit ${pack.name}`}
+                        aria-expanded={isOpen}
+                        onClick={(e) => (isOpen ? editor.requestClose() : open({ kind: "item", id: r.key }, e.currentTarget.closest("[data-card]")))}
+                        className="row-open min-w-0 text-left text-sm font-medium [overflow-wrap:anywhere] @max-[27rem]:flex-auto"
                       >
-                        ⋮⋮
-                      </span>
-                    )}
-                    {/* The name is the button, stretched over the tile: whole,
-                        on as many lines as it takes (#1094). */}
-                    <button
-                      type="button"
-                      data-row-open
-                      aria-label={isOpen ? `Close ${pack.name}` : `Edit ${pack.name}`}
-                      aria-expanded={isOpen}
-                      onClick={(e) => (isOpen ? editor.requestClose() : open({ kind: "item", id: r.key }, e.currentTarget.closest("[data-card]")))}
-                      className="row-open min-w-0 flex-1 text-left text-sm font-medium [overflow-wrap:anywhere] @max-[27rem]:order-first @max-[27rem]:basis-full"
-                    >
-                      {pack.name}
-                    </button>
-                    {(isDefault(r.pack) || isLight(r.pack) || hidden) && (
-                      <span data-tags className={`order-last flex min-w-0 basis-full flex-wrap gap-1.5 ${editing ? "" : "@[27rem]:pl-[2.375rem]"}`}>
-                        {isDefault(r.pack) && <span className={badge}>Site default</span>}
-                        {isLight(r.pack) && <span className={badge}>Light mode look</span>}
-                        {hidden && <span className={badge}>Hidden</span>}
-                      </span>
-                    )}
-                    {editor.flashId === r.key && (
-                      <span role="status" className="saved-tag shrink-0 text-xs font-semibold text-status-up">
-                        Saved
-                      </span>
-                    )}
+                        {pack.name}
+                      </button>
+                      {tags.length > 0 && (
+                        <span data-tags className="flex min-w-0 flex-wrap gap-1 @max-[27rem]:order-last @max-[27rem]:basis-full">
+                          {tags.map((tag) => (
+                            <span key={tag} className={badge}>
+                              {tag}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </span>
                     <span className="relative z-10 -my-1.5 @max-[27rem]:ml-auto">
                       <RowMenu
                         label={`More for ${pack.name}`}
@@ -686,9 +783,10 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
           {target?.kind === "new" && <li className="col-span-full list-none">{editorNode}</li>}
         </ul>
       </section>
-      <p data-steps-aside className="text-xs text-ink-50">
+      <p data-steps-aside className="on-page text-xs text-ink-50">
         {gallery.filter((r) => r.builtin === DEFAULT_THEME_NAME).length > 0 ? "Default is the look CtrlCenter ships with. " : ""}
-        Themes are offered to visitors in this order; drag a tile by its handle, or use its menu, to move it.
+        Themes are offered to visitors in this order; <span className="max-sm:hidden">drag a tile by its handle, or use its menu,</span>
+        <span className="sm:hidden">use a tile&apos;s menu</span> to move it.
       </p>
     </div>
   );

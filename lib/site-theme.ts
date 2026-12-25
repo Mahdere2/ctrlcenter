@@ -40,6 +40,10 @@ const isStock = (pack: ThemePack) =>
 export const siteThemePack = (theme: SiteLook, packs: readonly ThemePack[]): ThemePack | undefined =>
   packByRef(packs, theme.preset) ?? (!theme.preset && isShippedLook(theme) ? packs.find(isStock) : undefined);
 
+// The theme an admin's search for "palette" opens: the site's, or the
+// gallery's first where the site wears a look of the admin's own.
+export const paletteTheme = (theme: SiteLook, packs: readonly ThemePack[]): string | undefined => siteThemeKey(theme, packs) ?? (packs[0] && packKey(packs[0]));
+
 export function siteThemeKey(theme: SiteLook, packs: readonly ThemePack[]): string | undefined {
   const pack = siteThemePack(theme, packs);
   return pack && packKey(pack);

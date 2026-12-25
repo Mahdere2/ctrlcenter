@@ -21,12 +21,16 @@ import {
   saveSceneFx,
   loadStatusColors,
   saveStatusColors,
+  loadIcons,
+  saveIcons,
+  loadAlong,
   loadTypography,
   saveTypography,
   TYPOGRAPHY_KEY,
   TUNE_KEY,
   SCENE_FX_KEY,
   STATUS_KEY,
+  ICONS_KEY,
   THEMES_KEY,
   DESIGN_KEY,
   FAVORITES_KEY,
@@ -170,6 +174,36 @@ describe("tune, scene effects and status storage with an explicit none (#395)", 
     expect(loadStatusColors()).toEqual({ dark: "none", light: null });
     saveTune({ dark: null, light: null });
     expect(store.raw(TUNE_KEY)).toBeNull();
+  });
+});
+
+// What the safe status colors and the icons, which go on both modes with one
+// press, took the place of: beside them, where an older version reads the
+// parts as before.
+describe("what a press on both looks took the place of (#1353)", () => {
+  const status = { up: "#004400", down: "#440000", warning: "#444400", info: "#000044" };
+
+  it("is kept beside the part, a mode at a time", () => {
+    saveStatusColors({ dark: status, light: status }, { dark: "none", light: null });
+    saveIcons({ dark: { shape: "circle" }, light: { shape: "circle" } }, { dark: undefined, light: "none" });
+    expect(loadAlong()).toEqual({ status: { dark: "none", light: null }, icons: { light: "none" } });
+    expect(loadStatusColors()).toEqual({ dark: status, light: status });
+    expect(JSON.parse(store.raw(STATUS_KEY)!)).toMatchObject({ dark: status, light: status });
+    expect(loadIcons()).toEqual({ dark: { shape: "circle" }, light: { shape: "circle" } });
+  });
+
+  it("goes with the part, and drops what it can't read", () => {
+    saveStatusColors({ dark: status, light: null }, { dark: status });
+    // As a version from before this was kept writes it.
+    saveStatusColors({ dark: "none", light: null });
+    expect(loadAlong().status).toEqual({});
+    saveIcons({ dark: null, light: null }, { dark: null, light: null });
+    expect(store.raw(ICONS_KEY)).toBeNull();
+    for (const before of [3, [], { dark: "blue" }, { dark: 3, light: { up: "red" } }]) {
+      store.setItem(STATUS_KEY, JSON.stringify({ dark: status, light: null, before }));
+      store.setItem(ICONS_KEY, JSON.stringify({ dark: { shape: "circle" }, light: null, before }));
+      expect(loadAlong()).toEqual({ status: {}, icons: {} });
+    }
   });
 });
 
@@ -414,7 +448,7 @@ describe("parseThemesExport", () => {
   });
 
   it("has no themes for empty wrappers, garbage, and non-objects, nor any to say it left out", () => {
-    for (const input of [{ themes: [] }, "nope", null, 42, { colors: "none" }]) expect(parseThemesExport(input)).toEqual({ themes: [], unreadable: 0, cut: 0 });
+    for (const input of [{ themes: [] }, "nope", null, 42, { colors: "none" }]) expect(parseThemesExport(input)).toEqual({ themes: [], unreadable: 0, unreadableNames: [], cut: [], unnamed: [], missing: {} });
   });
 
   it("drops invalid entries but keeps the valid ones, and counts what it dropped", () => {

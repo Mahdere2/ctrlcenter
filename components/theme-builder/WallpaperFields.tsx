@@ -14,6 +14,7 @@ import {
 import { buttonClasses } from "@/lib/buttons";
 import { ChipGroup } from "../ChipGroup";
 import { OptionCard, OptionGrid } from "./OptionCard";
+import { Slider } from "./Slider";
 
 // The wallpaper controls (#333), shared by the theme builder's Scene tab, the
 // admin pack editor and Settings → General. In the order a choice is made: a
@@ -256,15 +257,13 @@ export function WallpaperFields({
                 {wp.blur}px
               </output>
             </div>
-            <input
+            <Slider
               id={`${idPrefix}-blur`}
-              type="range"
               min={0}
               max={MAX_WALLPAPER_BLUR}
               step={2}
               value={wp.blur}
               onChange={(e) => patch({ blur: Number(e.target.value) })}
-              className="tune-range w-full"
             />
           </div>
           <div className="space-y-1">
@@ -276,15 +275,13 @@ export function WallpaperFields({
                 {wp.dim}%
               </output>
             </div>
-            <input
+            <Slider
               id={`${idPrefix}-dim`}
-              type="range"
               min={0}
               max={100}
               step={5}
               value={wp.dim}
               onChange={(e) => patch({ dim: Number(e.target.value) })}
-              className="tune-range w-full"
             />
             {!compact && (
               <p className="text-[10px] text-ink-40">Fades the image toward the page color so cards stay readable.</p>

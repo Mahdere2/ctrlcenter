@@ -1294,7 +1294,8 @@ export default function Dashboard({
       className={`grid grid-cols-1 gap-x-8 gap-y-8 ${phoneView ? "" : "md:max-lg:grid-cols-2 lg:grid-cols-24 md:items-start"}`}
       // How far a sized cell may let its cards' shadows (and a cut-off row's
       // fade) reach past its edge: the row gap, capped (#353).
-      style={{ "--cell-bleed": cellBleed(layout.gap) } as React.CSSProperties}
+      // And how far it's slid aside for a card's settings (keepBeside).
+      style={{ "--cell-bleed": cellBleed(layout.gap), marginInline: "calc(-1 * var(--board-shift, 0px)) var(--board-shift, 0px)" } as React.CSSProperties}
     >
       <PackFirst grid={gridRef} gap={layout.gap} drawn={drawnSignature} linear={phoneView} />
       {drawn}

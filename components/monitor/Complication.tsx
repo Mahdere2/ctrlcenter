@@ -204,9 +204,11 @@ const ARC_KEY: Record<ArcTone, string> = { down: "bg-status-down", warn: "bg-sta
 // beside "Up 257 KB/s", and capitals fit the ring's 64px column only at
 // the 7px nobody could read ("DOWNLOADING" takes 73px at 9px, 57 in its
 // own case at 10).
+// As wide as its longest word, so a wide font cuts none ("downloading" in
+// Orbitron, #1267), and at least the readout's own width.
 function Caption({ children }: { children: string }) {
   return (
-    <span className="mt-1 line-clamp-2 max-w-full text-center text-[10px] leading-tight font-medium text-ink-45">
+    <span className="mt-1 line-clamp-2 w-min min-w-full text-center text-[10px] leading-tight font-medium text-ink-45">
       {children}
     </span>
   );
@@ -237,7 +239,7 @@ function Gauge({
   return (
     // A 64px column, which a theme's large text would be cut by: the
     // figure and its caption hold their sizes (`type-hold`, #824).
-    <span className="type-hold flex w-16 shrink-0 flex-col items-center">
+    <span className="type-hold flex min-w-16 shrink-0 flex-col items-center">
       <span className="relative inline-flex h-16 w-16 items-center justify-center">
         {/* Drawn only: its number and caption are read out (#1168). */}
         <svg aria-hidden viewBox="0 0 36 36" className="absolute inset-0 h-full w-full -rotate-90">
@@ -288,9 +290,11 @@ function NumberBadge({
   // wide one cut "58k" to "5…".
   const size = center.length >= 5 ? "text-xl" : center.length === 4 ? "text-2xl" : "text-3xl";
   return (
-    <span className="type-hold flex h-16 w-16 shrink-0 flex-col items-center justify-center leading-none">
+    // A figure wider than the badge still widens it rather than lose a digit:
+    // Orbitron's four do (#1267). The name beside it gives way.
+    <span className="type-hold flex h-16 min-w-16 shrink-0 flex-col items-center justify-center leading-none">
       <span
-        className={`max-w-full truncate ${size} font-bold ${alert ? "text-status-down" : "text-ink-90"}`}
+        className={`whitespace-nowrap ${size} font-bold ${alert ? "text-status-down" : "text-ink-90"}`}
       >
         {center}
       </span>

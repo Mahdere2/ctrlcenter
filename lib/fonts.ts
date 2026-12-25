@@ -1,7 +1,8 @@
 // The fonts a theme can pick from, for its text and for its headings (#823).
 // Each is loaded with next/font/local in app/fonts.ts from its Fontsource
-// package (#412), which gives it a CSS variable; a `font-<id>` class on
-// <html> points --font-sans at that variable, and `heading-<id>` points
+// package (#412), and app/font-letters.css makes its CSS variable of it and
+// of its file of further letters (#1266); a `font-<id>` class on <html>
+// points --font-sans at that variable, and `heading-<id>` points
 // --font-heading at it (app/globals.css). "jakarta" is the app's default and
 // carries no class (it's the :root token).
 //
@@ -17,8 +18,8 @@
 //   5. Add it here, in its group, and to the site's reference
 //      (site/src/content/docs/reference/config.md).
 //   6. Run `npm run fonts` (scripts/font-specimens.mjs), which draws its
-//      name for the picker and checks what's said of it here against its
-//      file.
+//      name for the picker, writes its lines of app/font-letters.css, and
+//      checks what's said of it here against its files.
 // lib/fonts.test.ts fails on a step left out. The inline pre-paint script
 // takes FONT_IDS, so it knows a new id with no more said.
 //
@@ -104,8 +105,11 @@ export type FontDef = {
   oneWeight?: true;
   // No small letters: they're drawn as capitals.
   capsOnly?: true;
-  // Letters of Western European languages it doesn't have, which come from
-  // another font. The site's reference says so of each.
+  // It has the letters of Western European languages alone: the ones of
+  // Central European languages and Turkish come from another font.
+  westernOnly?: true;
+  // Which of the letters it should have it doesn't. The site's reference
+  // says so of each, and of the ones that are westernOnly.
   lacks?: string;
 };
 
@@ -135,7 +139,7 @@ export const FONTS: FontDef[] = [
   { id: "playfair", name: "Playfair Display", group: "serif", tabular: false },
   { id: "sourceserif", name: "Source Serif 4", group: "serif", tabular: true },
   { id: "comfortaa", name: "Comfortaa", group: "rounded", tabular: false },
-  { id: "fredoka", name: "Fredoka", group: "rounded", tabular: false },
+  { id: "fredoka", name: "Fredoka", group: "rounded", tabular: false, westernOnly: true },
   { id: "nunito", name: "Nunito", group: "rounded", tabular: true },
   { id: "quicksand", name: "Quicksand", group: "rounded", tabular: false },
   { id: "firacode", name: "Fira Code", group: "mono", tabular: true },
@@ -145,9 +149,9 @@ export const FONTS: FontDef[] = [
   { id: "spacemono", name: "Space Mono", group: "mono", tabular: true },
   { id: "bebas", name: "Bebas Neue", group: "display", tabular: true, oneWeight: true, capsOnly: true },
   { id: "dmserif", name: "DM Serif Display", group: "display", tabular: false, oneWeight: true },
-  { id: "orbitron", name: "Orbitron", group: "display", tabular: false, lacks: "ÐØÞðøþ" },
+  { id: "orbitron", name: "Orbitron", group: "display", tabular: false, westernOnly: true, lacks: "ÐØÞðøþ" },
   { id: "oswald", name: "Oswald", group: "display", tabular: false },
-  { id: "righteous", name: "Righteous", group: "display", tabular: false, oneWeight: true },
+  { id: "righteous", name: "Righteous", group: "display", tabular: false, oneWeight: true, lacks: "ȘșȚț" },
 ];
 
 export const FONT_IDS = FONTS.map((f) => f.id) as [BundledFontId, ...BundledFontId[]];

@@ -5,7 +5,12 @@ import { act, fireEvent, render } from "@testing-library/react";
 vi.mock("./PrefsProvider", () => ({ useLookPrefs: () => ({ surfaceIsLight: false }) }));
 vi.mock("@/lib/icons", async (original) => ({
   ...(await original<typeof import("@/lib/icons")>()),
-  loadIconMetadata: () => Promise.resolve({ synology: { colors: { light: "synology-light" } } }),
+  loadIconMetadata: () =>
+    Promise.resolve({
+      synology: { colors: { light: "synology-light" }, faint: "dark" },
+      radarr: { faint: "dark" },
+      rclone: { faint: "light" },
+    }),
 }));
 
 import Icon from "./Icon";
@@ -40,5 +45,30 @@ describe("an icon whose variant the CDN refuses (#1093)", () => {
     fireEvent.error(container.querySelector("img")!);
     expect(container.textContent).toBe("A");
     expect(onMissing).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an icon that hardly shows on the page's cards (#1328)", () => {
+  const faint = async (icon: string) => {
+    const { container } = render(<Icon icon={icon} name="app" />);
+    await act(async () => {});
+    return container.querySelector("img")!;
+  };
+
+  it("is marked, for the stylesheet to draw an edge around it", async () => {
+    expect((await faint("radarr")).dataset.faint).toBeDefined();
+    // Lost on a light page, and this one is dark.
+    expect((await faint("rclone")).dataset.faint).toBeUndefined();
+    expect((await faint("plex")).dataset.faint).toBeUndefined();
+    expect((await faint("/api/icons/radarr.png")).dataset.faint).toBeUndefined();
+  });
+
+  it("is marked by the file it's drawn from: the pale one isn't, and the base in its place is", async () => {
+    const img = await faint("synology");
+    expect(img.getAttribute("src")).toMatch(/\/synology-light$/);
+    expect(img.dataset.faint).toBeUndefined();
+    fireEvent.error(img);
+    expect(img.getAttribute("src")).toMatch(/\/synology$/);
+    expect(img.dataset.faint).toBeDefined();
   });
 });

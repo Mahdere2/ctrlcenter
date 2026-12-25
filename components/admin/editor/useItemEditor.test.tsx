@@ -248,7 +248,7 @@ describe("useItemEditor, a link followed on its own page", () => {
         initialEdit: new URLSearchParams(at.split("?")[1]).get("edit") ?? undefined,
         draftOf: (t) => ({ name: t.kind === "new" ? "" : t.id }),
         stored: (d) => d,
-        validate: () => null,
+        validate: (d, t) => (t.kind === "item" && !d.name ? "It needs a name." : null),
         save: async () => {},
         add: added,
       })
@@ -300,6 +300,34 @@ describe("useItemEditor, a link followed on its own page", () => {
     }
   });
 
+  // #1347: a row opened by touch put the keyboard in its first field, and
+  // the screen's own came up over half the editor.
+  it("leaves the fields alone when a saved one is opened by touch, but for one it's opened at", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }));
+    const editor = document.createElement("section");
+    editor.dataset.inplaceEditor = "";
+    editor.tabIndex = -1;
+    editor.innerHTML = `<div data-editor-pane><input id="name"><input id="key" data-field="secret"></div>`;
+    editor.querySelector<HTMLElement>("#key")!.scrollIntoView = () => {};
+    editor.scrollIntoView = () => {};
+    document.body.append(editor);
+    try {
+      const { hook, follow } = setup("/admin/apps");
+      act(() => hook.result.current.requestOpen({ kind: "item", id: "plex" }));
+      await frame();
+      expect(document.activeElement).toBe(editor);
+      await follow("/admin/apps?edit=sonarr&field=secret");
+      expect(document.activeElement?.id).toBe("key");
+      // A new one is there to be filled in.
+      act(() => hook.result.current.requestOpen({ kind: "new" }));
+      await frame();
+      expect(document.activeElement?.id).toBe("name");
+    } finally {
+      editor.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   // The row's own entry and the link's named the same item: Close went back
   // to the first, which opened it again.
   it("closes at once after a link to the one a row had opened", async () => {
@@ -334,6 +362,35 @@ describe("useItemEditor, a link followed on its own page", () => {
     expect(shown).toHaveBeenCalledWith({ behavior: "auto", block: "start" });
     expect(document.activeElement).toBe(editor.querySelector("input"));
     editor.remove();
+  });
+
+  // Duplicate goes on to the copy once it's saved: by then another may be open.
+  it("goes on from an item only while that's the one open", () => {
+    const { hook } = setup("/admin/apps");
+    act(() => hook.result.current.requestOpen({ kind: "item", id: "plex" }));
+    act(() => hook.result.current.requestOpen({ kind: "item", id: "copy" }, { from: "sonarr", seed: { name: "A copy" } }));
+    expect(hook.result.current.state.open).toEqual({ kind: "item", id: "plex" });
+    act(() => hook.result.current.requestOpen({ kind: "item", id: "copy" }, { from: "plex", seed: { name: "A copy" } }));
+    expect(hook.result.current.state.open).toEqual({ kind: "item", id: "copy" });
+    expect(hook.result.current.draft).toEqual({ name: "A copy" });
+    act(() => hook.result.current.requestClose());
+    act(() => hook.result.current.requestOpen({ kind: "item", id: "copy" }, { from: "copy" }));
+    expect(hook.result.current.state.open).toBeNull();
+  });
+
+  // The draft one was to open with stayed for whatever opened next.
+  it("forgets the draft of one that Keep editing left unopened", async () => {
+    const { hook } = setup("/admin/apps");
+    act(() => hook.result.current.requestOpen({ kind: "item", id: "plex" }));
+    act(() => hook.result.current.update({ name: "" }));
+    act(() => hook.result.current.requestOpen({ kind: "item", id: "copy" }, { seed: { name: "A copy" } }));
+    expect(hook.result.current.state.asking).not.toBeNull();
+    act(() => hook.result.current.keepEditing());
+    act(() => hook.result.current.update({ name: "plex" }));
+    act(() => hook.result.current.requestClose());
+    window.history.replaceState(null, "", "/admin/apps?edit=sonarr");
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(hook.result.current.draft).toEqual({ name: "sonarr" });
   });
 
   it("opens a new one over one a row had opened, for good", async () => {

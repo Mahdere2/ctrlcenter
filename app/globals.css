@@ -522,6 +522,12 @@
   background-position: center;
   filter: blur(var(--wallpaper-blur, 0px));
 }
+/* In a picture of the page (CardLookPreview), which clips it: behind what's in
+   the picture, not the page. */
+.wallpaper-layer.in-picture {
+  position: absolute;
+  z-index: -1;
+}
 .wallpaper-layer::after {
   content: "";
   position: absolute;
@@ -1541,10 +1547,13 @@
    ones that need nothing behind them anywhere else (.on-page-plain: a board's
    name, the greeting), as a halo there would only smudge the scene.
 
+   Not in a picture of a theme (.design-preview), which is of its own scene:
+   Atelier's tile was another one with Daybreak on the page.
+
    Of the row or the card as a whole, not a text-shadow like .on-page's: each
    line's own, dense enough to hold 4.5:1, dimmed the line above it, a cut-off
    name's stopped at its box, and the greeting's would cover its colored mark. */
-:root:is([data-wallpaper], .scene-horizon, .scene-nebula) :is(.on-page, .on-page-plain, [data-phone-fold]),
+:root:is([data-wallpaper], .scene-horizon, .scene-nebula) :is(.on-page, .on-page-plain, [data-phone-fold]):not(.design-preview *),
 :root .card-look.look-fill-none .glass-card,
 :root .card-look:is(.look-fill-none, .look-accent) :is(.on-page, [data-phone-fold]) {
   text-shadow: none;
@@ -1555,7 +1564,7 @@
 /* A browser's own high-contrast colors come with a page behind the words, and
    this in the site's color would smudge it. */
 @media (forced-colors: active) {
-  :root:is([data-wallpaper], .scene-horizon, .scene-nebula) :is(.on-page, .on-page-plain, [data-phone-fold]),
+  :root:is([data-wallpaper], .scene-horizon, .scene-nebula) :is(.on-page, .on-page-plain, [data-phone-fold]):not(.design-preview *),
   :root .card-look.look-fill-none .glass-card,
   :root .card-look:is(.look-fill-none, .look-accent) :is(.on-page, [data-phone-fold]) {
     filter: none;
@@ -1650,6 +1659,7 @@
       min(var(--glyph) * var(--icon-scale, 1), var(--tile-size) * 0.62) * var(--icon-shaped, 0) + var(--tile-size) *
       0.82 * var(--icon-bare, 0)
   );
+  --glyph-tall: calc(var(--tile-size) * 0.9);
   position: relative;
   isolation: isolate;
   display: inline-flex;
@@ -1692,6 +1702,7 @@
     var(--glyph) * var(--icon-scale, 1) * (1 - var(--icon-shaped, 0)) + var(--tile) * var(--icon-scale, 1) *
       var(--icon-shaped, 0)
   );
+  --glyph-tall: 100rem;
   margin-block: calc((var(--glyph) * var(--icon-scale, 1) - var(--tile-size)) / 2);
 }
 .icon-tile-bare::before,
@@ -1712,15 +1723,38 @@
   width: var(--glyph-size);
   height: var(--glyph-size);
 }
-/* One taller than it's wide (Portainer's) stands as tall as it comes, but
-   fits the square in a shape, or alone, or where that's asked for
-   (--glyph-max). */
+/* One taller than it's wide (Portainer's) stands as tall as it comes, within
+   its tile (#1332: Pi-hole's ran out of a phone's), but fits the square in a
+   shape, or alone, or where that's asked for (--glyph-max). */
 .icon-tile > .app-icon {
   height: auto;
   max-height: calc(
-    var(--glyph-max, 100rem) * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0)) + var(--glyph-size) *
+    var(--glyph-max, max(var(--glyph-size), var(--glyph-tall, 100rem))) * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0)) + var(--glyph-size) *
       (var(--icon-shaped, 0) + var(--icon-bare, 0))
   );
+}
+/* An icon that hardly shows on the card it's on, such as Radarr's on a dark
+   one (#1328, components/Icon.tsx): a thin line of the text's color around
+   it. The rest are as they come. Where the theme puts a shape behind every
+   icon, or nothing, that's how they look and there's no line, nor on one drawn
+   in a color, whose rule further down wins. On a screen of single pixels a
+   line half as thick came out as specks. */
+.app-icon[data-faint] {
+  --edge: color-mix(in srgb, var(--fg) calc(60% * var(--edge-share, 1)), transparent);
+  --edge-line: drop-shadow(0 0 1px var(--edge));
+  filter: var(--edge-line) var(--edge-line);
+}
+.icon-tile > .app-icon[data-faint] {
+  --edge-share: calc(1 - var(--icon-shaped, 0) - var(--icon-bare, 0));
+}
+.app-icon[data-faint].grayscale {
+  filter: grayscale(1) var(--edge-line) var(--edge-line);
+}
+@media (min-resolution: 1.5dppx) {
+  .app-icon[data-faint] {
+    --edge: color-mix(in srgb, var(--fg) calc(100% * var(--edge-share, 1)), transparent);
+    --edge-line: drop-shadow(0 0 0.5px var(--edge));
+  }
 }
 /* The line drawing of a search result that isn't an app, sized with them. */
 .icon-tile > .icon-glyph {
@@ -1734,6 +1768,32 @@
   background: color-mix(in srgb, var(--fg) calc(10% * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0))), transparent);
 }
 
+/* A status word on a card the scene glows behind, or a wallpaper (#1351): taken
+   toward the text's own color as quiet text is, by --ink-lit, but only a part of
+   the way, or down's red would end up pink in dark and maroon in light. The
+   page's color round the letters does the rest: an edge that can't be seen where
+   nothing glows. */
+:root,
+.design-preview {
+  --status-lift-most: 16%;
+}
+.theme-light {
+  --status-lift-most: 36%;
+}
+:root,
+.design-preview,
+.card-look,
+[class~="bg-[var(--background)]"] {
+  --status-lift: calc(var(--status-lift-most) * min(1, var(--ink-lit)));
+}
+.glass-card :is([class*="text-status-"], .state-word) {
+  --status-edge: color-mix(in srgb, var(--background) calc(100% * min(1, 1.5 * var(--ink-lit))), transparent);
+  text-shadow:
+    0 0 2px var(--status-edge),
+    0 0 2px var(--status-edge),
+    0 0 4px var(--status-edge),
+    0 0 8px var(--status-edge);
+}
 /* How an app's status shows (#833, lib/status-style.ts): the state's color, and
    what each style draws with it. --state-weight is how heavy its line is: down
    is the heaviest, so it differs by more than its color. Lines are inside the
@@ -1741,22 +1801,22 @@
    put around one, which is drawn over a glow. */
 .state-is-up {
   --state: var(--status-up);
-  --state-text: var(--status-up-text);
+  --state-text: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-up-text));
   --state-weight: 2px;
 }
 .state-is-warning {
   --state: var(--status-warning-mark);
-  --state-text: var(--status-warning-text);
+  --state-text: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-warning-text));
   --state-weight: 3px;
 }
 .state-is-maintenance {
   --state: var(--status-info);
-  --state-text: var(--status-info-text);
+  --state-text: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-info-text));
   --state-weight: 3px;
 }
 .state-is-down {
   --state: var(--status-down);
-  --state-text: var(--status-down-text);
+  --state-text: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-down-text));
   --state-weight: 4px;
 }
 /* The card's own border in the color, and as much inside it as makes the line
@@ -2096,10 +2156,10 @@
   --color-status-warning: var(--status-warning);
   --color-status-warning-mark: var(--status-warning-mark);
   --color-status-info: var(--status-info);
-  --text-color-status-up: var(--status-up-text);
-  --text-color-status-down: var(--status-down-text);
-  --text-color-status-warning: var(--status-warning-text);
-  --text-color-status-info: var(--status-info-text);
+  --text-color-status-up: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-up-text));
+  --text-color-status-down: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-down-text));
+  --text-color-status-warning: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-warning-text));
+  --text-color-status-info: color-mix(in srgb, var(--fg) var(--status-lift), var(--status-info-text));
   --font-sans: var(--font-jakarta);
   /* 44px, a finger's target, is what these sizes are for (min-h-11, h-11,
      w-11): a compact page brings the rest closer, not a button under a
@@ -2139,6 +2199,12 @@ body {
     content: "";
     display: block;
     height: calc(4rem + env(safe-area-inset-bottom));
+  }
+  /* And what the keyboard reaches is scrolled clear of it, not left under it
+     (WCAG 2.4.11). A line that sticks above the bar sets more
+     (components/useClearOfFocus.ts). */
+  :root:has([data-bottom-bar]) {
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
 }
 
@@ -2796,6 +2862,14 @@ h3,
   [data-area-grid] .widget-sized.look-fill-none.look-borderless > section > .glass-card {
     --bleed-bottom: min(var(--cell-bleed, 2rem), 1.5rem);
   }
+  /* The frosted designs can't fade what's cut off (below), and 2rem past the
+     card's foot the cut ran right up against the next heading (#1319): there
+     it's made at the foot, but for the room a tile's focus ring takes. */
+  :root:is(:not([class*="design-"]), .design-aero, .design-frost, .design-gradient)
+    .widget-sized:not(.look-fill-none) > section > .widget-tiles[data-overflow],
+  .widget-sized.look-fill-glass > section > .widget-tiles[data-overflow] {
+    --bleed-bottom: 6px;
+  }
   /* A card with neither fill nor border is such a box too (#831): what's cut
      off at its ends is cut off in the open, so it fades there. */
   .widget-sized.look-fill-none.look-borderless > section > .glass-card {
@@ -2814,7 +2888,7 @@ h3,
      mask the tiles inside sample nothing behind them and lose their blur
      (#356). Glass is the stock look (no design-* class on <html>) and Aero,
      Frost and Gradient blur too; on those four the cut-off row stops at the
-     padded edge instead, as it does in a card set to glass itself (#831). With
+     card's foot instead, as it does in a card set to glass itself (#831). With
      no fill there's no frost to lose, on any design. A grid whose rows fit
      has nothing to fade. Eased, so the cut-
      off row dissolves rather than stops. */
@@ -2943,12 +3017,59 @@ h3,
   .accent-focus:focus-visible {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--scene-from) 55%, transparent);
   }
-  /* The fine-tune sliders (#326): the accent for the filled track and thumb,
-     on the design's control rounding. */
+  /* The fine-tune sliders (#326): the accent for the filled track and thumb.
+     Drawn here, as a browser's own track goes nearly black beside a pale
+     accent, on a light page too (#1330). The thumb is 1rem wide, so the fill
+     ends under its middle. */
   .tune-range {
-    accent-color: var(--accent-from);
+    --filled: calc(0.5rem + (100% - 1rem) * var(--at, 0));
+    -webkit-appearance: none;
+    appearance: none;
     height: 1.25rem;
+    background: linear-gradient(to right, var(--accent-from) var(--filled), color-mix(in srgb, var(--fg) 18%, transparent) var(--filled)) center / 100% 0.375rem
+      no-repeat;
+    border-radius: 0.375rem;
     cursor: pointer;
+  }
+  .tune-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background: var(--accent-from);
+    box-shadow: 0 0 0 2px var(--background);
+  }
+  .tune-range::-moz-range-thumb {
+    width: 1rem;
+    height: 1rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent-from);
+    box-shadow: 0 0 0 2px var(--background);
+  }
+  @media (forced-colors: active) {
+    .tune-range {
+      -webkit-appearance: auto;
+      appearance: auto;
+    }
+  }
+  /* The cross that empties a search field, which is the browser's own blue
+     in any theme (#1270). In the field's text color, with room for a press
+     around it. */
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-inline-start: 0.25rem;
+    background: currentColor;
+    opacity: 0.6;
+    cursor: pointer;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M7.5 7.5l9 9M16.5 7.5l-9 9'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  input[type="search"]::-webkit-search-cancel-button:hover {
+    opacity: 1;
   }
   /* Native color inputs in the theme builder. The UA renders a bordered square
      swatch inside the control's padding; strip that chrome so the chosen color
@@ -3262,7 +3383,7 @@ h3,
 }
 @media (width < 48rem) {
   body:has([data-bottom-bar]) :is([id^="settings-card-"], [id^="checklist-row-"]) {
-    scroll-margin-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    scroll-margin-bottom: 1rem; /* over the page's own padding for the bar */
   }
 }
 /* The card takes the keyboard on landing, so Tab carries on from it; its

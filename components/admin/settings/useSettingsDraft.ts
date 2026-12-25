@@ -34,8 +34,8 @@ import { useKeyedRows } from "./useKeyedRows";
 
 type Row = Board["layout"]["sections"][number];
 
-// The settings the site's look is made of.
-const LOOK_KEYS = ["theme", "themeSchedule", "timezone", "weather"] as const satisfies readonly (keyof Settings)[];
+// The settings the site's look is made of, and its bar's.
+const LOOK_KEYS = ["theme", "themeSchedule", "timezone", "weather", "siteBar", "search"] as const satisfies readonly (keyof Settings)[];
 
 export function useSettingsDraft(
   initialSettings: Settings,

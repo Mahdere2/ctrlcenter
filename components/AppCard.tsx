@@ -5,6 +5,7 @@ import { TileMark, useAppMark } from "./StatusProvider";
 import { stateCard } from "@/lib/status-style";
 import { useFavorites, useMyDashboard } from "./PrefsProvider";
 import { useCustomize } from "./Customize";
+import { nameLines } from "@/lib/name-lines";
 import type { AppItem } from "@/lib/schema";
 
 // `top` marks the search's top match — the card Enter opens — with the same
@@ -79,7 +80,7 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
               toggleFavorite(app.id);
             }
           }}
-          className="line-clamp-2 break-words font-semibold text-ink-90 outline-none on-phone:text-sm after:absolute after:inset-0 after:rounded-[var(--surface-radius)] group-hover:text-fg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-[color:var(--scene-from)]"
+          className={`${nameLines(app.name)} font-semibold text-ink-90 outline-none on-phone:text-sm after:absolute after:inset-0 after:rounded-[var(--surface-radius)] group-hover:text-fg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-[color:var(--scene-from)]`}
         >
           {app.name}
         </a>

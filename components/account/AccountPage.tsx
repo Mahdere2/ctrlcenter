@@ -216,6 +216,15 @@ function Account({ account, ownHere: ownAtFirst = false, section: asked, apps, b
     // Once, as the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // A link with a theme in it (#329) opens Look, where the theme builder
+  // answers it: what it said of a damaged one was in a section out of sight
+  // (#1353). The server isn't told of what follows a #.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the address after mount
+    if (!mustSignIn && window.location.hash.startsWith("#theme=")) choose("look", null);
+    // Once, as the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const sections: Section[] = [
     ...(account

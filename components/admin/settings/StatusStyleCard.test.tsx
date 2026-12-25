@@ -4,6 +4,11 @@ import { settingsSchema } from "@/lib/schema";
 import StatusStyleCard from "./StatusStyleCard";
 import type { SettingsDraft } from "./useSettingsDraft";
 
+vi.mock("@/components/PrefsProvider", async (original) => ({
+  ...(await original<typeof import("@/components/PrefsProvider")>()),
+  useLookPrefs: () => ({ surfaceIsLight: false }),
+}));
+
 // #833: the boards and the Status page are set apart, each with a preview.
 function show(settings: object = {}) {
   const setSettings = vi.fn();

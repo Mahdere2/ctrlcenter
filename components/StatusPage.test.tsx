@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { statusAnnouncementSchema } from "@/lib/schema";
 
 // The status page on a phone (#645): a row an app, by group.
@@ -137,6 +137,44 @@ describe("the status page with no app to show", () => {
   });
 });
 
+// #1332: with no answer from the start it went on saying "Checking services…".
+describe("the status page when nothing answers", () => {
+  it("says it can't check, whether refused or unreachable", async () => {
+    for (const answer of [async () => new Response("", { status: 500 }), async () => Promise.reject(new TypeError("fetch failed"))]) {
+      vi.stubGlobal("fetch", vi.fn(answer));
+      const { unmount } = render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} />);
+      await screen.findByText("Can’t check the apps right now");
+      expect(screen.queryByText("Checking services…")).toBeNull();
+      unmount();
+    }
+  });
+
+  it("says so when an answer never comes, and shows the apps without their history when only that doesn't", async () => {
+    const never = (_url: string, init: RequestInit) => new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
+    const answered = vi.mocked(fetch).getMockImplementation()!;
+    vi.useFakeTimers();
+    try {
+      for (const [late, said] of [["/api/status", "Can’t check the apps right now"], ["/api/status/history", "NAS is down"]] as const) {
+        vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) => (url.startsWith(late) ? never(url, init) : answered(url, init))));
+        const { unmount } = render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} />);
+        await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+        screen.getByText(said);
+        unmount();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("draws down and maintenance as rings, as a board does", async () => {
+    const { container } = render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} />);
+    await screen.findAllByText("Not working");
+    expect(container.querySelectorAll(".rounded-full.border-status-down").length).toBeGreaterThan(1);
+    expect(container.querySelectorAll(".rounded-full.border-status-info").length).toBeGreaterThan(1);
+    expect(container.querySelector(".rounded-full.bg-status-down")).toBeNull();
+  });
+});
+
 describe("the status page for the household (#803)", () => {
   it("says each answer in plain words, on a phone and from sm up", async () => {
     render(<StatusPage apps={APPS} defaultRange="d1" announcements={[]} groups={["Media", "Tools"]} />);
@@ -176,7 +214,7 @@ describe("the status page for the household (#803)", () => {
     // Sized by the text (em) and a least width, so a theme's large text
     // and a wide font for numbers don't run past it (#824: at 5.75rem
     // "avg 208 ms" did).
-    expect(figures.lastElementChild?.className).toContain("lg:min-w-[7.667em]");
+    expect(figures.lastElementChild?.className).toContain("lg:min-w-[6.5em]");
     expect(figures.lastElementChild?.className).toMatch(/\btext-xs\b/);
     expect(figures.lastElementChild?.className).not.toMatch(/lg:w-\[/);
     // Their column grows with them: at a fixed 10rem, large text pushed

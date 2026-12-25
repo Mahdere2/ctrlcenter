@@ -11,19 +11,25 @@ import {
   newThemeEntryKey,
   resolveThemeGallery,
   colorSetsEqual,
+  SAFE_SEMANTIC,
   sceneFxEqual,
+  semanticEqual,
   uniquePackName,
 } from "@/lib/theme";
 import { derivePalette } from "@/lib/color";
 import { goneFontNote } from "@/lib/fonts";
+import { iconsEqual, type IconStyle } from "@/lib/icon-style";
+import { listed, named } from "@/lib/theme-missing";
 import { useUploadedFonts } from "@/components/UploadedFonts";
 import type { ModeColors, Palette, SceneId, ThemePack } from "@/lib/theme";
 import {
   decodeThemeCode,
   encodeThemeCode,
   isThemeCode,
+  GONE_REF,
+  savedRef,
   THEME_NAME_MAX,
-  themeCodeNameCut,
+  themeCodeNotes,
   nameFromElsewhere,
   packFromCustomTheme,
   parseThemesExport,
@@ -36,9 +42,9 @@ import { apiErrorMessage } from "../admin/apiError";
 import type { ThemeEntryConfig } from "@/lib/schema";
 import { downloadJson } from "@/lib/download";
 import { deepenForLight } from "../scenes/color";
-import { DEFAULT_DRAFT, MODE_DEFAULTS } from "./constants";
+import { DEFAULT_DRAFT } from "./constants";
 import { isSheet } from "./sceneFamilies";
-import { atPackDensity, heldByAny, lookLabel, paletteOf, recolored, refUnder, sceneFxUnder, solidRef, themeRef, wearsPack, wearsSaved, worn } from "./wornTheme";
+import { asTheSite, atPackDensity, baseName, baseOf, heldByAny, lookLabel, paletteOf, recolored, refUnder, sceneFxUnder, solidRef, themeRef, wearsPack, wearsSaved, worn, type Base } from "./wornTheme";
 
 // The theme builder's state: the visitor-prefs actions it edits through, the
 // color draft behind the pickers, the save/rename/import/promote flows and
@@ -49,6 +55,13 @@ import { atPackDensity, heldByAny, lookLabel, paletteOf, recolored, refUnder, sc
 // are the site's themes, which a look in a palette's colors is one of, and
 // `siteChanged` is told when an admin adds to them or changes the default.
 const BOTH: readonly Mode[] = ["dark", "light"];
+const otherMode = (mode: Mode): Mode => (mode === "dark" ? "light" : "dark");
+// Why two themes begin alike (#1353): one whose name 3.8.0 cut, changed since
+// then, beside the one of its whole name.
+const besideWords = (names: readonly string[]): string =>
+  names.length === 0
+    ? ""
+    : ` ${named(names)} ${names.length === 1 ? "is kept too: its name was cut short, and its look is" : "are kept too: their names were cut short, and their looks are"} different.`;
 const alike = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [], siteChanged: () => void = () => {}) {
@@ -82,12 +95,18 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     setWallpaper,
     applyPack,
     customThemes,
-    activeLook,
     lookNames,
     activeAccent,
     under,
+    along,
+    setAlong,
+    arrived,
+    siteParts,
     colorPartsFor,
     wearColorParts,
+    iconsChosen,
+    setIcons,
+    clearMode,
     sceneFxAs,
     setBaseColors,
     setAccentOverride,
@@ -135,10 +154,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   });
   useEffect(() => () => dropPreview.current(null), []);
 
-  // Whether the look is still a theme as it is, for its editor (#328): a
-  // site theme in one mode, a saved one in both.
+  // Whether a mode's look is still a site theme as it is, for its editor (#328).
   const packActive = (p: ThemePack, mode: Mode) => wearsPack(look, p, mode) && atPackDensity(look, p, mode);
-  const savedActive = (t: CustomTheme) => BOTH.every((mode) => wearsSaved(look, t, mode));
   const paletteActive = (p: Palette) => BOTH.every((mode) => paletteOf(colorsFor(mode), mode) === p);
   // The accent Gradient was asked for on while it was one color, whose second
   // is still to be picked.
@@ -266,15 +283,126 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     if (!turns) return;
     const sceneFx = fxUnder(full, mode, scene, p);
     const known = under[mode];
-    if (known) wearColorParts({ [mode]: { ...colorPartsFor(mode), sceneFx } }, { [mode]: { ...known, full, put: { ...known.put, sceneFx } } });
+    // In another scene, it isn't the theme by its name once it's back.
+    if (known) wearColorParts({ [mode]: { ...colorPartsFor(mode), sceneFx } }, { [mode]: { ...known, was: { ...known.was, name: undefined }, full, put: { ...known.put, sceneFx } } });
     else setSceneFx(sceneFx, mode);
+  }
+
+  // The theme a mode's look is, or was changed from (#1353), and whether it
+  // has changes: what's told apart from the theme as it is. The density
+  // alone isn't one over the site's look, where that has none of its own.
+  const base = (mode: Mode): Base | null => baseOf(look, packs, mode);
+  const changedIn = (mode: Mode): boolean => {
+    const b = base(mode);
+    if (!b) return false;
+    return b.theme ? !wearsSaved(look, b.theme, mode) : b.pack ? !packActive(b.pack, mode) : chosenFor(mode) && !asTheSite(look, mode);
+  };
+
+  // The color-blind safe status colors (#833) and the icons (#832) go on
+  // dark and light at once, so Undo takes them off both, as it does a
+  // palette (#1353): `along` is what each look had before the first press,
+  // until a theme is put on it or saved.
+  const isSafe = (choice: StatusChoice | null, mode: Mode) =>
+    semanticEqual(choice === null ? siteParts.statusFor(mode) : choice === "none" ? null : choice, SAFE_SEMANTIC[mode]);
+  const safe = BOTH.every((mode) => semanticEqual(statusFor(mode), SAFE_SEMANTIC[mode]));
+  // Whether these status colors are what a press made a mode's: the safe set,
+  // or the standard ones over a safe set of the site's. Not ones picked since.
+  const byPress = (mode: Mode, status: StatusChoice | null) => {
+    const was = along.status[mode];
+    return was !== undefined && !alike(status, was) && (status === "none" ? isSafe(was, mode) : status !== null && isSafe(status, mode));
+  };
+  function toggleSafe() {
+    if (!safe) {
+      // One that has the safe set still, the other being changed since, keeps
+      // what it had before that.
+      const before = (mode: Mode) => {
+        const now = colorPartsFor(mode).status;
+        return byPress(mode, now) ? (along.status[mode] ?? null) : now;
+      };
+      setAlong({ ...along, status: { dark: before("dark"), light: before("light") } });
+      for (const mode of BOTH) setStatusColors(SAFE_SEMANTIC[mode], mode);
+      return;
+    }
+    // What the safe set took the place of, or with none kept, the theme's
+    // own. Where those are the safe set too, as the site's can be, it's the
+    // standard colors, or it never went off (#1353).
+    const back = (mode: Mode) => (along.status[mode] === undefined ? ownStatus(mode) : along.status[mode]) ?? null;
+    const was = { dark: back("dark"), light: back("light") };
+    const still = BOTH.every((mode) => isSafe(was[mode], mode));
+    setAlong({ ...along, status: still ? was : {} });
+    for (const mode of BOTH) setStatusColors(still ? "none" : was[mode], mode);
+  }
+  // The status colors of the theme a mode's look is from.
+  function ownStatus(mode: Mode): StatusChoice | null {
+    const b = base(mode);
+    if (b?.kind === "site") return null;
+    const dark = mode === "dark";
+    return (b?.theme ? (dark ? b.theme.status : b.theme.statusLight) : dark ? b?.pack?.status : (b?.pack?.statusLight ?? b?.pack?.status)) ?? "none";
+  }
+  function changeIcons(patch: IconStyle, mode: Mode) {
+    if (along.icons.dark === undefined || along.icons.light === undefined) setAlong({ ...along, icons: { dark: iconsChosen("dark"), light: iconsChosen("light") } });
+    setIconPart(patch, mode);
+  }
+  // Which of the other look's parts a press here changed with this one's, for
+  // Undo to put back: not one that's been given its own since, nor one that
+  // went on before the theme that's on here did.
+  const wentAlong = (mode: Mode) => {
+    const other = otherMode(mode);
+    // As it is once a palette is off it too.
+    const status = ((wearsPalette(other) && beneath(other)?.was) || colorPartsFor(other)).status;
+    return {
+      status: along.status[mode] !== undefined && byPress(other, status),
+      icons: along.icons[mode] !== undefined && along.icons[other] !== undefined && iconsEqual(iconsFor(other), iconsFor(mode)) && !alike(along.icons[other], iconsChosen(other)),
+    };
+  };
+  // The parts of the other look that Undo in a mode puts back too, in words.
+  const goesAlong = (mode: Mode): string[] => {
+    const { status, icons } = wentAlong(mode);
+    const colors = canUndoPalette(mode) && wearsPalette(otherMode(mode)) && canUndoPalette(otherMode(mode));
+    return [colors && "colors", status && "status colors", icons && "icons"].filter((x) => x !== false);
+  };
+  // A mode back to the theme it was changed from, or to the site's own look,
+  // as that was before the changes, and the other look too in what changed
+  // with it. One that was the site's follows it again.
+  function putBack(mode: Mode, to: Base | null) {
+    const other = otherMode(mode);
+    const { status, icons } = wentAlong(mode);
+    takeOffPalette(mode, true);
+    if (status) setStatusColors(along.status[other] ?? null, other);
+    if (icons) setIcons(along.icons[other] ?? null, other);
+    if (status || icons) setAlong({ status: status ? {} : along.status, icons: icons ? {} : along.icons });
+    if (to?.theme) applyNamedTheme(to.theme.id, mode);
+    else if (to?.kind === "pack") applyPack(to.pack, mode);
+    else clearMode(mode);
+  }
+
+  // The look as it is in a mode once the palette on it is off.
+  function beforePalette(mode: Mode): typeof look {
+    const was = beneath(mode)?.was;
+    if (!was) return look;
+    const cs = was.colors ?? siteParts.colorsFor(mode);
+    const colors = was.accent ? { ...cs, accentFrom: was.accent.from, accentTo: was.accent.to } : cs;
+    return {
+      ...look,
+      colorsFor: () => colors,
+      sceneFxFor: () => sceneFxAs(was.sceneFx, mode),
+      statusFor: () => (was.status === null ? siteParts.statusFor(mode) : was.status === "none" ? null : was.status),
+    };
   }
 
   // Whether a mode's look is one that's lost once another is put over it:
   // yours, and no theme's here, on screen or under a palette that Undo
-  // takes off (#937).
-  const ownLook = (mode: Mode) =>
-    chosenFor(mode) && (under[mode]?.theme === null || (themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode)));
+  // takes off (#937). Not the look of a theme that's here by its name, but
+  // looks another way since the site changed (#1270), nor the one that a
+  // deleted theme left: that was asked when it was deleted (#1353).
+  const ownLook = (mode: Mode) => {
+    if (!chosenFor(mode)) return false;
+    if (under[mode]?.theme === null) return !heldByAny(beforePalette(mode), packs, mode);
+    if (under[mode]) return themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode);
+    const [ref, name] = [look.putOn[mode], lookNames[mode]];
+    if (ref === GONE_REF || (name !== undefined && customThemes.some((t) => t.name === name && (ref ?? savedRef(t.id)) === savedRef(t.id)))) return false;
+    return themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode);
+  };
   // Which of these modes' looks would be lost, and that said, or null where
   // none would. A theme another browser keeps (#1051) isn't one this browser
   // can put back either. Both looks are said as one where they're the same.
@@ -282,7 +410,10 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     const lost = hydrated ? modes.filter(ownLook) : [];
     if (lost.length === 0) return null;
     const from = lost.map((mode) => nameFromElsewhere(lookNames, mode, customThemes));
-    const is = from.map((name) => (name ? `${name}, a theme saved in another browser, not this one,` : "your own, not saved as a theme,"));
+    const is = from.map((name, i) => {
+      const made = baseName(base(lost[i]));
+      return name ? `${name}, a theme saved in another browser, not this one,` : made ? `${made} with changes that aren't saved as a theme,` : "your own, not saved as a theme,";
+    });
     const one = is.every((x) => x === is[0]);
     return {
       lost,
@@ -298,9 +429,14 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // pasted, a link, an import, or an admin's "set as site theme" and "add to
   // site themes". One line for them all, so the last import's isn't still
   // there beside the next thing's (#1197).
-  // Counted, so the same words said again are heard again.
-  const [status, setStatus] = useState<{ text: string; n: number }>({ text: "", n: 0 });
-  const say = (text: string) => setStatus((s) => ({ text, n: s.n + 1 }));
+  // Counted, so the same words said again are heard again. `wrong`: what was
+  // asked for wasn't done, which looks like it (#1353).
+  const [status, setStatus] = useState<{ text: string; n: number; wrong: boolean }>({ text: "", n: 0, wrong: false });
+  const say = (text: string, wrong = false) => setStatus((s) => ({ text, n: s.n + 1, wrong }));
+  // Taken away, where it isn't so any more, or is of a theme before the one
+  // that's put on now (#1353): with nothing new said, the page stays where it
+  // is.
+  const unsay = () => setStatus((s) => ({ ...s, text: "" }));
   const [promoting, setPromoting] = useState(false);
   // An admin's "add to site themes" (#334).
   const [addingToGallery, setAddingToGallery] = useState(false);
@@ -314,19 +450,14 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     activeAccent.from.toLowerCase() === activeAccent.to.toLowerCase() && asGradient !== accentKey(editMode, activeAccent.from, activeAccent.to) ? "solid" : "gradient";
 
   // Keep the pickers in sync with the edit mode's colorset. Background/text come
-  // from the active look's chosen-mode variant (or that mode's defaults when
-  // there's no custom look yet); activeAccent resolves for the edit mode too.
+  // from what that mode wears, the site's own where nothing's chosen: they
+  // showed the app's, and changing one stored the other (#1353);
+  // activeAccent resolves for the edit mode too.
+  const { background: wornBackground, foreground: wornForeground } = colorsFor(editMode);
   useEffect(() => {
-    const cs = activeLook ? activeLook[editMode] : null;
-    const dflt = MODE_DEFAULTS[editMode];
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDraft({
-      background: cs?.background ?? dflt.background,
-      foreground: cs?.foreground ?? dflt.foreground,
-      accentFrom: activeAccent.from,
-      accentTo: activeAccent.to,
-    });
-  }, [activeLook, editMode, activeAccent]);
+    setDraft({ background: wornBackground, foreground: wornForeground, accentFrom: activeAccent.from, accentTo: activeAccent.to });
+  }, [wornBackground, wornForeground, editMode, activeAccent]);
 
   // Auto-pair (#332): a whole palette from the accent being edited — surfaces
   // tinted toward its hue, ink and the second stop fitted for contrast, and
@@ -359,18 +490,41 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // The theme in the box, or what's wrong with what's there (#1197).
   function readPasted(): CustomTheme | null {
     const theme = decodeThemeCode(pasteText);
-    if (!theme) say(isThemeCode(pasteText) ? "That code is damaged or cut short. Copy all of it again, then paste it here." : "That isn't a theme code. One starts with “ctc1.”");
+    if (!theme) say(isThemeCode(pasteText) ? "That code is damaged or cut short. Copy all of it again, then paste it here." : "That isn't a theme code. One starts with “ctc1.”", true);
     return theme;
+  }
+  // How a theme differs from the code it came in: a part this version
+  // doesn't have (#1353), which had another in its place with no word of it,
+  // a font uploaded where it was made, which stays there (#825), and a name
+  // that's cut or isn't there.
+  function lacks(theme: CustomTheme, code: string): string {
+    const { cut, unnamed, missing } = themeCodeNotes(code);
+    const gone = [theme.font, theme.fontLight, theme.headingFont, theme.headingFontLight, theme.typography?.numberFont, theme.typographyLight?.numberFont].some((f) => goneFontNote(f, uploaded));
+    return [
+      missing.length > 0 && ` It has ${listed(missing)} this version doesn't have, so it looks different here.`,
+      gone && " It uses a font uploaded where it was made, which isn't here, so the standard one shows.",
+      cut && ` Its name had more than ${THEME_NAME_MAX} characters, so the end of it is cut.`,
+      unnamed && " It came without a name.",
+    ]
+      .filter(Boolean)
+      .join("");
+  }
+  // Who else sees a theme on every page: the hosts of its wallpapers.
+  function hostsNote(theme: CustomTheme): string {
+    const hosts = sharedThemeHosts(theme, window.location.host);
+    if (hosts.length === 0) return "";
+    const [what, it] = hosts.length > 1 ? ["wallpapers", "them"] : ["a wallpaper", "it"];
+    return ` It uses ${what} hosted at ${hosts.join(" and ")}, which will see this browser load ${it} on every page.`;
   }
   // Saved among yours, and put on: a theme, from the code it came in.
   function takeTheme(theme: CustomTheme, code: string): CustomTheme | null {
-    const adopted = adoptTheme(theme);
-    // An uploaded font stays with the site it's on (#825).
-    const gone = [theme.font, theme.fontLight, theme.headingFont, theme.headingFontLight, theme.typography?.numberFont, theme.typographyLight?.numberFont].some((f) => goneFontNote(f, uploaded));
+    const taken = adoptTheme(theme);
+    const adopted = taken?.theme ?? null;
     say(
       adopted
-        ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.${gone ? " It uses a font uploaded where it was made, which isn't here, so the standard one shows." : ""}${themeCodeNameCut(code) ? ` Its name had more than ${THEME_NAME_MAX} characters, so the end of it is cut.` : ""}`
-        : "Couldn't save the theme — your browser is blocking local storage (private mode or full storage)."
+        ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.${lacks(theme, code)}${besideWords(taken?.beside ?? [])}`
+        : "Couldn't save the theme — your browser is blocking local storage (private mode or full storage).",
+      !adopted
     );
     if (adopted) {
       setPasteText("");
@@ -393,17 +547,15 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   function offerLink(hash: string) {
     const theme = decodeThemeCode(hash);
     if (!theme) {
-      say(isThemeCode(hash) ? "That link's theme code is damaged or cut short, so your look is as it was. Ask for the link again." : "That link doesn't carry a theme code.");
+      say(isThemeCode(hash) ? "That link's theme code is damaged or cut short, so your look is as it was. Ask for the link again." : "That link doesn't carry a theme code.", true);
       return;
     }
-    const hosts = sharedThemeHosts(theme, window.location.host);
     const risk = wouldLose(BOTH);
     const message =
-      "It will be saved to your themes and applied in this browser, replacing your current look." +
+      "It will be saved to your themes and put on, in dark and light, replacing your current look." +
       (risk ? ` ${risk.says}` : "") +
-      (hosts.length > 0
-        ? ` It uses a wallpaper hosted at ${hosts.join(" and ")}, which will see this browser load it on every page.`
-        : "");
+      lacks(theme, hash) +
+      hostsNote(theme);
     void confirm({
       title: `Apply the theme “${theme.name}” from this link?`,
       message,
@@ -504,9 +656,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       say(`“${t.name}” is now the site theme.`);
       siteChanged();
     } catch (e) {
-      say(
-        e instanceof Error ? e.message : "Couldn't set the site theme."
-      );
+      say(e instanceof Error ? e.message : "Couldn't set the site theme.", true);
     } finally {
       setPromoting(false);
     }
@@ -565,7 +715,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       siteChanged();
     } catch (e) {
       // The browser's own words for no answer are "Failed to fetch".
-      say(e instanceof TypeError ? `Couldn't reach the server, so “${t.name}” isn't added. Try again.` : e instanceof Error ? e.message : "Couldn't add it to the site's themes.");
+      say(e instanceof TypeError ? `Couldn't reach the server, so “${t.name}” isn't added. Try again.` : e instanceof Error ? e.message : "Couldn't add it to the site's themes.", true);
     } finally {
       setAddingToGallery(false);
     }
@@ -586,35 +736,48 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     try {
       read = parseThemesExport(JSON.parse(await file.text()));
     } catch {
-      say("That file can't be read: it's damaged, cut short, or not a themes export. Nothing was imported.");
+      say("That file can't be read: it's damaged, cut short, or not a themes export. Nothing was imported.", true);
       return;
     }
-    const { themes, unreadable, cut } = read;
+    const { themes, unreadable, unreadableNames, cut, unnamed, missing } = read;
+    // Which they are, as far as they have names (#1353).
+    const which = unreadableNames.length > 0 ? ` (${named(unreadableNames, unreadable)})` : "";
     if (themes.length === 0) {
       say(
         unreadable === 0
           ? "That file doesn't contain any saved themes."
-          : `Nothing was imported: ${unreadable === 1 ? "the one theme in that file can't be read" : `none of the ${unreadable} themes in that file can be read`}.`
+          : `Nothing was imported: ${unreadable === 1 ? "the one theme in that file can't be read" : `none of the ${unreadable} themes in that file can be read`}${which}.`,
+        true
       );
       return;
     }
     const taken = importNamedThemes(themes);
     if (taken === null) {
-      say("Couldn't import — your browser is blocking local storage (private mode or full storage).");
+      say("Couldn't import — your browser is blocking local storage (private mode or full storage).", true);
       return;
     }
     // What was left out, and why: "Imported 38 themes." of 40 said neither.
-    const { added, renamed } = taken;
+    // The rest is of the ones taken in alone (#1353): "Untitled theme" was
+    // said of one that was left out.
+    const { renamed, beside } = taken;
+    const added = taken.added.length;
     const had = themes.length - added - renamed;
-    const left = [had && `${had} already in your themes`, unreadable && `${unreadable} that can't be read`].filter(Boolean).join(" and ");
+    const isIn = (id: string) => taken.added.some((t) => t.id === id);
+    const cutIn = cut.filter(isIn).length;
+    const unnamedIn = unnamed.filter(isIn).length;
+    const lacking = taken.added.filter((t) => missing[t.id]);
+    const left = [had && `${had} already in your themes`, unreadable && `${unreadable} that can't be read${which}`].filter(Boolean).join(" and ");
     const said = [
       added > 0 && `Imported ${added} theme${added === 1 ? "" : "s"}.`,
       renamed > 0 && `Gave ${renamed} you already have ${renamed === 1 ? "its whole name" : "their whole names"}.`,
       !added && !renamed && "Nothing new to import.",
       left && `Left out ${left}.`,
-      cut > 0 && `${cut === 1 ? "A name" : `${cut} names`} had more than ${THEME_NAME_MAX} characters, so the end is cut.`,
+      cutIn > 0 && `${cutIn === 1 ? "A name" : `${cutIn} names`} had more than ${THEME_NAME_MAX} characters, so the end is cut.`,
+      unnamedIn > 0 && `${unnamedIn === 1 ? "One came without a name, so it's" : `${unnamedIn} came without a name, so they're`} called “Untitled theme”.`,
+      lacking.length === 1 && `${named([lacking[0].name])} has ${listed(missing[lacking[0].id])} this version doesn't have, so it looks different here.`,
+      lacking.length > 1 && `${named(lacking.map((t) => t.name))} have parts this version doesn't have, so they look different here.`,
     ];
-    say(said.filter(Boolean).join(" "));
+    say(said.filter(Boolean).join(" ") + besideWords(beside));
   }
 
   return {
@@ -643,19 +806,38 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     defaultTypographyFor,
     setTypography,
     iconsFor,
-    setIconPart,
+    setIconPart: changeIcons,
     statusFor,
     setStatusColors,
+    safe,
+    toggleSafe,
     wallpaperFor,
     setWallpaper,
-    applyPack,
+    applyPack: (pack: ThemePack, mode: Mode) => {
+      applyPack(pack, mode);
+      unsay();
+    },
     customThemes,
     activeAccent,
-    applyNamedTheme,
+    // On both looks, or one of them.
+    applyNamedTheme: (id: string, mode?: Mode) => {
+      applyNamedTheme(id, mode);
+      unsay();
+    },
     deleteNamedTheme,
     saveNamedTheme,
-    renameNamedTheme,
+    // What was said of a theme had its old name (#1353).
+    renameNamedTheme: (id: string, name: string) => {
+      const ok = renameNamedTheme(id, name);
+      if (ok) unsay();
+      return ok;
+    },
     packActive,
+    base,
+    changedIn,
+    arrived,
+    goesAlong,
+    putBack,
     // The one theme a mode is wearing, whatever else has the same look (#1197).
     worn: (mode: Mode) => worn(look, packs, mode),
     // The theme a mode is, in a palette's colors (#937), and what the look
@@ -671,7 +853,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     paletteOn: (mode: Mode) => paletteOf(colorsFor(mode), mode),
     asWorn,
     lookLabel: (mode: Mode) => lookLabel(look, packs, mode),
-    savedActive,
+    savedIn: (t: CustomTheme, mode: Mode) => wearsSaved(look, t, mode),
     paletteActive,
     applyPalette,
     resetTheme,
@@ -683,6 +865,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     draft,
     status,
     say,
+    unsay,
     promoting,
     addingToGallery,
     pasteOpen,
@@ -691,6 +874,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     setPasteText,
     copyCode,
     readPasted,
+    hostsNote,
     takeTheme,
     autoPair,
     fileInputRef,

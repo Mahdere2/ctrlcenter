@@ -126,6 +126,17 @@ describe("the admin's own integrations and channels", () => {
     expect(two.map((t) => t.label)).toEqual(["SABnzbd", "SABnzbd 2"]);
   });
 
+  // #1347: "palette" found only where to add a theme.
+  it("have the palette of the site's theme among them, in its editor", () => {
+    const themed = [...targets, ...ownTargets({ integrations: [], channels: [], theme: "Deep water" })];
+    expect(searchJump("palette", 8, themed)[0]).toMatchObject({ label: "Palette of a theme", where: "Themes", href: "/admin/themes?edit=Deep%20water&field=palette" });
+    expect(searchJump("accent", 8, themed).map((t) => t.label)).toContain("Palette of a theme");
+    expect(searchJump("palette", 8, themed).map((t) => t.label)).toContain("Add a theme");
+    expect(searchJump("default theme", 8, themed)[0].label).toBe("Default theme");
+    // With no theme to open, it isn't there.
+    expect(searchJump("palette", 8, targets).map((t) => t.label)).not.toContain("Palette of a theme");
+  });
+
   it("are where a service's key is changed", () => {
     expect(first("sonarr key")).toMatchObject({ where: "Integration" });
     expect(first("sonarr api")).toMatchObject({ where: "Integration" });

@@ -186,7 +186,7 @@ describe("Ambient", () => {
       cleanup();
       statuses.health = { at: null, failing: true };
       render(<Ambient data={data()} apps={APPS} />);
-      expect(words()).toBe("Can't check the apps right now");
+      expect(words()).toBe("Can’t check the apps right now");
       cleanup();
       // Known, and last answered three minutes ago: what it shows is
       // said with when it was checked, in place of since when.

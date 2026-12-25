@@ -9,15 +9,18 @@ import type { NavBadge, Overview } from "@/lib/admin-overview";
 import { buttonClasses } from "@/lib/buttons";
 import { landsOn } from "@/lib/nav";
 import { signOut } from "@/lib/sign-out";
+import { paletteTheme } from "@/lib/site-theme";
 import type { UpgradeSummary } from "@/lib/config/upgrade";
 import { ToastProvider } from "./Toast";
 import { ConfirmProvider } from "./Confirm";
 import ReauthDialog from "./ReauthDialog";
 import { useFocusTrap } from "./useFocusTrap";
+import { showIn, useScrollFade } from "./useScrollFade";
 import UpgradeBanner from "./UpgradeBanner";
 import { AdminProvider, useAdmin, type AdminInitial } from "./AdminContext";
 import { NO_ZONES, getBrowserZones, subscribeZonesNever } from "./settings/zones";
 import { SiteNavigateContext, type SiteNavigate } from "../site-bar/navigate";
+import { StoredSiteBarContext } from "../site-bar/stored";
 
 // The admin's frame (#584): one sidebar listing every page, in place of the
 // site strip, the header buttons, the tabs and the Settings rail that used
@@ -40,7 +43,6 @@ export default function AdminShell({
   account,
   upgradeNotice = null,
   siteBar = null,
-  siteSearch = false,
   children,
 }: {
   initial: AdminInitial;
@@ -50,15 +52,13 @@ export default function AdminShell({
   upgradeNotice?: UpgradeSummary | null;
   // The site bar, from the layout.
   siteBar?: ReactNode;
-  // Whether it shows its search field.
-  siteSearch?: boolean;
   children: ReactNode;
 }) {
   return (
     <ToastProvider>
       <ConfirmProvider>
         <AdminProvider initial={initial}>
-          <Frame account={account} upgradeNotice={upgradeNotice} siteBar={siteBar} siteSearch={siteSearch}>
+          <Frame account={account} upgradeNotice={upgradeNotice} siteBar={siteBar}>
             {children}
           </Frame>
         </AdminProvider>
@@ -185,11 +185,12 @@ function NavList({
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(0);
   // The admin's own integrations and channels too, by name (#784).
-  const { draft } = useAdmin();
+  const { draft, themePacks } = useAdmin();
   const channels = draft.settings.alerts.channels;
+  const theme = paletteTheme(draft.settings.theme, themePacks);
   const targets = useMemo(
-    () => [...JUMP_TARGETS, ...ownTargets({ integrations: draft.integrations, channels })],
-    [draft.integrations, channels]
+    () => [...JUMP_TARGETS, ...ownTargets({ integrations: draft.integrations, channels, theme })],
+    [draft.integrations, channels, theme]
   );
   // The first eight, and how many more there are (#875).
   const matches = useMemo(() => jumpMatches(query, targets), [query, targets]);
@@ -199,6 +200,15 @@ function NavList({
   const listId = useId();
   const searching = query.trim() !== "";
   const badges = overview?.badges ?? {};
+
+  // The sidebar's scrolls when it's taller than the window: it fades where it
+  // goes on, and the page you're on is in sight. A phone's menu scrolls whole.
+  const list = useRef<HTMLDivElement>(null);
+  useScrollFade(list, !roomy);
+  useEffect(() => {
+    const here = list.current?.querySelector('[aria-current="page"]');
+    if (list.current && here) showIn(list.current, here);
+  }, [current]);
 
   const go = (target: JumpTarget) => {
     setQuery("");
@@ -266,7 +276,7 @@ function NavList({
 
       {/* The pages scroll between the field and the links under them, which
           stay put however short the window is. */}
-      <div className={`flex flex-col gap-1 ${roomy ? "" : "-mx-1 min-h-0 flex-1 overflow-y-auto px-1"}`}>
+      <div ref={list} className={`flex flex-col gap-1 ${roomy ? "" : "-mx-1 min-h-0 flex-1 scroll-py-10 overflow-y-auto px-1"}`}>
         {searching ? (
           <>
             <div id={listId} role="listbox" aria-label="Pages and settings" className="flex flex-col gap-px pt-1">
@@ -366,24 +376,22 @@ function Frame({
   account,
   upgradeNotice,
   siteBar,
-  siteSearch,
   children,
 }: {
   account: { id: string; name: string };
   upgradeNotice: UpgradeSummary | null;
   siteBar: ReactNode;
-  siteSearch: boolean;
   children: ReactNode;
 }) {
+  const { draft, leaveGuardRef, overview, refreshOverview, rereading, siteBar: storedBar } = useAdmin();
   // Under the site bar, the sidebar is the admin's pages alone; it keeps its
   // own field only when the site bar has none.
   const inSite = siteBar !== null && siteBar !== undefined;
-  const field = !(inSite && siteSearch);
+  const field = !(inSite && storedBar.searchField);
   // A labelled region rather than a second banner (#669).
   const SlimBar = inSite ? "section" : "header";
   const pathname = usePathname();
   const current = adminPageAt(pathname);
-  const { draft, leaveGuardRef, overview, refreshOverview, rereading } = useAdmin();
 
   // A page with an in-place editor open gets a say before a link takes the
   // admin away from it (#585): it saves what is pending first, and asks
@@ -645,7 +653,11 @@ function Frame({
 
   return (
     <>
-      {inSite && <SiteNavigateContext.Provider value={navigate}>{siteBar}</SiteNavigateContext.Provider>}
+      {inSite && (
+        <StoredSiteBarContext.Provider value={storedBar}>
+          <SiteNavigateContext.Provider value={navigate}>{siteBar}</SiteNavigateContext.Provider>
+        </StoredSiteBarContext.Provider>
+      )}
       <div className="mx-auto flex min-h-screen w-full max-w-8xl flex-col md:flex-row md:items-start md:gap-4 md:px-4 md:pt-6 min-[900px]:gap-6 min-[900px]:px-6">
         {/* Shared zone suggestions for every `list="settings-tz"` input (the
             default time zone, the world clocks), here so no one page owns it. */}

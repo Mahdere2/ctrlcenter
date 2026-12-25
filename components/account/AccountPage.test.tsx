@@ -172,6 +172,27 @@ const panel = (title: string) => {
   return el;
 };
 
+// A link with a theme in it (#329) opened Profile, or on a phone the list,
+// with what came of it said in Look, unseen (#1353).
+describe("a link that carries a theme", () => {
+  it.each([[false], [true]])("opens Look, which answers it (a visitor: %s)", (visitor) => {
+    window.history.replaceState(null, "", "/account#theme=ctc1.cut");
+    mount({ visitor });
+    expect(panel("Look").hidden).toBe(false);
+    // Full screen on a phone, as any link to a section is.
+    expect(tab(/^Look/).parentElement!.className).toContain("max-md:hidden");
+    expect(window.location.search).toBe("?section=look");
+    // The code's still there for the theme builder to read.
+    expect(window.location.hash).toBe("#theme=ctc1.cut");
+  });
+
+  it("leaves an account held for two-factor where it must sign in", () => {
+    window.history.replaceState(null, "", "/account#theme=ctc1.cut");
+    mount({ mustChangePassword: true });
+    expect(panel("Sign-in").hidden).toBe(false);
+  });
+});
+
 describe("My account: one page for your own settings (#638)", () => {
   it("lists an account's sections down the side, each saying where it stands, and opens one at a time", async () => {
     const user = userEvent.setup();
@@ -723,6 +744,30 @@ describe("My account: one page for your own settings (#638)", () => {
     expect(scrolls).toEqual([{ preventScroll: true }, { preventScroll: true }]);
     spy.mockRestore();
   });
+
+  // #1347: beside the theme builder's own bar, two of them and the menu bar
+  // were 44% of a phone's screen. The class is what hides it, as jsdom
+  // doesn't draw.
+  it("gives way on a phone to the theme builder's bar while there's nothing to see to, with no Save now that does nothing", async () => {
+    const user = userEvent.setup();
+    let answer: () => Promise<Response> = async () => Response.json({ ok: true });
+    mount({ section: "look", prefsAnswer: () => answer() });
+    const strip = () => document.querySelector<HTMLElement>("[data-save-strip]")!;
+    const givesWay = () => strip().className.includes("[data-changed-bar]");
+    const look = within(document.getElementById("you-panel-look")!);
+    await user.click(look.getByRole("button", { name: "Reduced" }));
+    await waitFor(() => expect(strip().textContent).toBe("Saved to your account · follows you to every device"), { timeout: 3000 });
+    expect(givesWay()).toBe(true);
+    answer = async () => Response.json({ error: "down" }, { status: 503 });
+    await user.click(look.getAllByRole("button", { name: "As themed" })[0]);
+    await waitFor(() => expect(strip().textContent).toMatch(/^Not saved to your account yet.*Save now$/), { timeout: 3000 });
+    expect(givesWay()).toBe(false);
+    // Asked for, what it did stays in sight, with the button that did it.
+    answer = async () => Response.json({ ok: true });
+    await user.click(within(strip()).getByRole("button", { name: "Save now" }));
+    await waitFor(() => expect(strip().textContent).toBe("Saved to your account just nowSave now"));
+    expect(givesWay()).toBe(false);
+  }, 15_000);
 
   it("goes to the section's title, in a section with no line of its own", async () => {
     const user = userEvent.setup();

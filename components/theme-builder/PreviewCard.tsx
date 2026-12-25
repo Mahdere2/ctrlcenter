@@ -55,9 +55,8 @@ export function PreviewCard({ mode, textSize, icons, tones }: { mode: Mode; text
         </span>
         <SampleIcon name="play" icons={icons} tones={tones} className="[--glyph:1.25rem] [--tile-radius:0.5rem] [--tile:calc(var(--spacing)*8)]" />
         <span className="min-w-0 flex-1">
-          {/* On two lines where one doesn't hold it: a theme's large
-              text cut it to "Media Ser…" (#824). */}
-          <span className="block text-sm leading-tight font-semibold text-ink-90">Media Server</span>
+          {/* One word, which one line holds at a theme's large text (#1330). */}
+          <span className="block text-sm leading-tight font-semibold text-ink-90">Movies</span>
           <span className="block truncate text-xs text-ink-55">Jellyfin</span>
         </span>
         {/* A number, as a stat is one: in the theme's font for numbers

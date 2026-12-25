@@ -10,15 +10,20 @@
 // what a font draws, as in any picture of text; the fonts themselves ship
 // whole, as their packages give them, each in the third-party notices.
 //
-// It also checks what lib/fonts.ts says of each font against its file:
-// whether its figures can share a width, whether it has small letters, how
-// many weights it's drawn in, and the weights app/fonts.ts declares.
+// It also writes app/font-letters.css, the styles for the letters of Central
+// European languages, Turkish and others, which each family keeps in a file
+// of its own (#1266).
 //
-//   npm run fonts              draw them, and check
-//   npm run fonts -- --check   only check, and say if the file is stale
+// And it checks what lib/fonts.ts says of each font against its files:
+// whether its figures can share a width, whether it has small letters, how
+// many weights it's drawn in, the letters it lacks, and the weights
+// app/fonts.ts declares.
+//
+//   npm run fonts              write both files, and check
+//   npm run fonts -- --check   only check, and say if either is stale
 //
 // Run it after adding a font or updating a font's package: lib/fonts.test.ts
-// fails while the file is older than the fonts it was drawn from.
+// fails while the files are older than the fonts they come from.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -26,6 +31,7 @@ import { pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 export const SPECIMENS = path.join(ROOT, "components", "theme-builder", "fontSpecimens.json");
+export const MORE_LETTERS = path.join(ROOT, "app", "font-letters.css");
 
 // What every tile shows under the name: two letters that tell faces apart,
 // and the figures a dashboard is full of.
@@ -51,7 +57,7 @@ export function declaredFonts() {
   const onPage = new Set(source.match(/export const fontVariables = \[([\s\S]*?)\]/)?.[1].match(/\w+/g));
   for (const m of source.matchAll(/const (\w+) = localFont\(\{([\s\S]*?)\n\}\);/g)) {
     const [, id, body] = m;
-    const variable = body.match(/variable: "--font-(\w+)"/)?.[1];
+    const variable = body.match(/variable: "--face-(\w+)"/)?.[1];
     const files = [...body.matchAll(/"\.\.\/(node_modules\/[^"]+\.woff2)"(?:, weight: "(\d+)")?/g)].map((f) => ({
       file: f[1],
       weight: f[2] ? Number(f[2]) : null,
@@ -60,6 +66,38 @@ export function declaredFonts() {
     out.set(id, { id, variable, files, range, preload: !/preload: false/.test(body), onPage: onPage.has(id) });
   }
   return out;
+}
+
+// A family's other Latin letters, in the file beside the one app/fonts.ts
+// takes: null for a family that has none.
+export function moreLettersFile(file) {
+  const more = file.replace("-latin-", "-latin-ext-");
+  return more !== file && fs.existsSync(path.join(ROOT, more)) ? more : null;
+}
+
+// The styles that add them. next/font can't: it stands its own stand-in for
+// a face, a font on the device made to its size, right after the face in the
+// variable, and that one has these letters, so a file named after it would
+// never be asked for. Named before it, with the letters it's for, a file is
+// downloaded only by a page that uses one of them, and the face draws the
+// rest as ever.
+export function moreLettersCss(declared = declaredFonts()) {
+  const faces = [];
+  const vars = [];
+  for (const d of declared.values()) {
+    const files = d.files.map((f) => ({ ...f, more: moreLettersFile(f.file) })).filter((f) => f.more);
+    for (const f of files) {
+      const pkg = f.more.split("/files/")[0];
+      const range = JSON.parse(fs.readFileSync(path.join(ROOT, pkg, "unicode.json"), "utf8"))["latin-ext"];
+      faces.push(
+        `@font-face {\n  font-family: "${d.id} letters";\n  font-display: swap;\n  font-weight: ${f.weight ?? d.range};\n  src: url("../${f.more}") format("woff2");\n  unicode-range: ${range};\n}\n`
+      );
+    }
+    vars.push(`  --font-${d.id}: ${files.length ? `"${d.id} letters", ` : ""}var(--face-${d.id});\n`);
+  }
+  return `/* Written by \`npm run fonts\` (scripts/font-specimens.mjs), which says why: the
+   letters each font keeps in a second file, downloaded only by a page that
+   uses one. */\n${faces.join("")}:root {\n${vars.join("")}}\n`;
 }
 
 // The file a font's specimen is drawn from: its only one, or the weight
@@ -146,6 +184,9 @@ function lines(font, name) {
 // The letters of Western European languages past ASCII: À to ÿ but for the
 // two signs among them, and Œ and œ.
 const LETTERS = [...Array(0x40).keys()].map((i) => String.fromCodePoint(0xc0 + i)).filter((c) => !"×÷".includes(c)).concat("Œ", "œ");
+// And the ones past those of Polish, Czech, Slovak, Hungarian, Romanian, the
+// South Slavic languages in Latin letters, the Baltic ones and Turkish.
+const MORE_LETTERS_OF = [..."ĄąĆćĘęŁłŃńŚśŹźŻżĚěŠšČčŘřŽžŮůĎďŤťŇňĽľĹĺŔŕŐőŰűĂăȘșȚțĐđĞğİıŞşĀāĒēĢģĪīĶķĻļŅņŪūĖėĮįŲų"];
 
 // What a font's files say of it, against what lib/fonts.ts and app/fonts.ts
 // do. lib/fonts.test.ts runs it for every font, so a wrong claim fails there.
@@ -162,7 +203,15 @@ export async function facts(def, declared) {
   if (tabular !== def.tabular) problems.push(`its figures ${tabular ? "can" : "can't"} share one width: lib/fonts.ts should say tabular: ${tabular}`);
   const capsOnly = font.glyphForCodePoint(97).id === font.glyphForCodePoint(65).id || sameShape(font.glyphForCodePoint(97), font.glyphForCodePoint(65));
   if (capsOnly !== !!def.capsOnly) problems.push(`it ${capsOnly ? "has no" : "has"} small letters: lib/fonts.ts should ${capsOnly ? "say capsOnly: true" : "not say capsOnly"}`);
-  const missing = LETTERS.filter((c) => !font.hasGlyphForCodePoint(c.codePointAt(0))).join("");
+  const more = moreLettersFile(specimenFile(declared));
+  const moreFont = more && fontkit.openSync(path.join(ROOT, more));
+  const has = (c) => font.hasGlyphForCodePoint(c.codePointAt(0)) || !!moreFont?.hasGlyphForCodePoint(c.codePointAt(0));
+  const lacksMore = MORE_LETTERS_OF.filter((c) => !has(c));
+  // A few missing are named; most of them missing is a font for Western
+  // European languages.
+  const westernOnly = lacksMore.length > MORE_LETTERS_OF.length / 2;
+  if (westernOnly !== !!def.westernOnly) problems.push(`it has ${westernOnly ? "few or none" : "most"} of the Central European letters: lib/fonts.ts should ${westernOnly ? "say westernOnly: true" : "not say westernOnly"}`);
+  const missing = [...LETTERS.filter((c) => !has(c)), ...(westernOnly ? [] : lacksMore)].join("");
   if (missing !== (def.lacks ?? "")) problems.push(`it lacks ${missing || "no letter"}: lib/fonts.ts should ${missing ? `say lacks: "${missing}"` : "not say lacks"}`);
   const axis = font.variationAxes?.wght;
   const oneWeight = !axis && declared.files.length === 1;
@@ -209,18 +258,19 @@ async function main() {
   }
   // How far any of them reaches above and below the baseline, so every
   // specimen sits on the same line in a box none is cut by.
-  const out = JSON.stringify({ em: EM, sample: SAMPLE, top, bottom, fonts }) + "\n";
-  const current = fs.existsSync(SPECIMENS) ? fs.readFileSync(SPECIMENS, "utf8") : "";
+  const files = [
+    [SPECIMENS, JSON.stringify({ em: EM, sample: SAMPLE, top, bottom, fonts }) + "\n"],
+    [MORE_LETTERS, moreLettersCss(declared)],
+  ].map(([file, out]) => ({ name: path.relative(ROOT, file), file, out, same: fs.existsSync(file) && fs.readFileSync(file, "utf8") === out }));
   if (check) {
-    if (out !== current) {
-      console.error("fonts: components/theme-builder/fontSpecimens.json is stale: run `npm run fonts`");
-      return 1;
-    }
-    console.log(`fonts: ${FONTS.length} checked against their files, and their specimens are current`);
+    const stale = files.filter((f) => !f.same);
+    for (const f of stale) console.error(`fonts: ${f.name} is stale: run \`npm run fonts\``);
+    if (stale.length) return 1;
+    console.log(`fonts: ${FONTS.length} checked against their files, and what's made from them is current`);
     return 0;
   }
-  fs.writeFileSync(SPECIMENS, out);
-  console.log(`fonts: ${FONTS.length} drawn → ${path.relative(ROOT, SPECIMENS)} (${out.length} bytes${out === current ? ", unchanged" : ""})`);
+  for (const f of files) fs.writeFileSync(f.file, f.out);
+  console.log(`fonts: ${FONTS.length} read → ${files.map((f) => `${f.name} (${f.out.length} bytes${f.same ? ", unchanged" : ""})`).join(", ")}`);
   return 0;
 }
 

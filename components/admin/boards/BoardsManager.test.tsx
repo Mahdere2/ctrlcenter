@@ -5,7 +5,7 @@ import { configSchema, newInstance, type WidgetInstance } from "@/lib/schema";
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
-  useLookPrefs: () => ({ surfaceIsLight: false }),
+  useLookPrefs: () => ({ surfaceIsLight: false, sceneFor: () => "aurora", wallpaperFor: () => null }),
 }));
 // The logo decodes its image after mount, which jsdom can't: a mark that
 // says which icon it is instead.
@@ -262,7 +262,7 @@ describe("Boards & widgets: a widget's editor (#588)", () => {
     const editor = editorOf("Edit Sonarr");
     expect(editor.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("sonarr");
     // Its line under the name wraps on a phone, where it stopped mid-list.
-    expect(within(editor).getByText("Integration · a third width").className).toContain("max-sm:line-clamp-2");
+    expect(within(editor).getByText("Integration · a third width").className).toContain("max-sm:line-clamp-3");
   });
 
   it("says where a widget with nothing of its own is set up", () => {
@@ -309,11 +309,18 @@ describe("Boards & widgets: what a board shows (#588)", () => {
     await user.click(within(editor).getByRole("tab", { name: /^Look/ }));
     await user.click(within(within(editor).getByRole("group", { name: "Accent" })).getByRole("button", { name: "Rose" }));
     expect(within(editor).getByRole("tab", { name: /^Look/ }).textContent).toContain("Rose");
+    // And a card like it wears it (#1324), for the eye alone.
+    const picture = within(editor).getByTestId("look-preview");
+    expect(picture.getAttribute("aria-hidden")).toBe("true");
+    expect(picture.hasAttribute("inert")).toBe(true);
+    expect(picture.querySelector(".card-look.look-accent-rose .glass-card")).not.toBeNull();
+    expect(picture.querySelector(".card-title")!.textContent).toBe("Applications");
     await waitFor(() => expect(to("/api/widgets/apps").at(-1)?.body).toMatchObject({ id: "apps", look: { accent: "rose" } }), { timeout: 2000 });
     expect(to("/api/boards")).toHaveLength(0);
     await user.click(within(within(editor).getByRole("group", { name: "Heading" })).getByRole("button", { name: "Hidden" }));
     await waitFor(() => expect(savedRows("home")?.find((r) => r.widget === "apps")).toMatchObject({ hideLabel: true }), { timeout: 2000 });
     expect(savedRows("media")).toBeUndefined();
+    expect(picture.querySelector(".card-title")).toBeNull();
   });
 
   it("offers no hiding of a heading on a board the widget isn't on", async () => {

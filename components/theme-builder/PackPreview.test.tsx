@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
 import { THEME_PACKS, type ThemePack } from "@/lib/theme";
 import { PackPreview } from "./PackPreview";
@@ -24,6 +24,20 @@ describe("a theme's preview", () => {
     expect(shown({ font: "righteous", headingFont: "lora" })).toEqual(["righteous", "lora"]);
     // Headings without one of their own are in the text's.
     expect(shown({ font: "inter" })).toEqual(["inter", "inter"]);
+  });
+
+  // #1268: in one row, for where the card has scrolled away.
+  it("is set the same in its strip", () => {
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={theme}>
+        <PackPreview pack={{ ...THEME_PACKS[0], font: "righteous", headingFont: "lora", typography: { textSize: "large" } }} mode="dark" strip />
+      </PrefsProvider>
+    );
+    expect(screen.queryByTestId("pack-preview")).toBeNull();
+    const { style } = screen.getByTestId("pack-strip");
+    // Which look it is, as the whole one says: by itself it could be either.
+    within(screen.getByTestId("pack-strip")).getByText("Dark");
+    expect(["--font-sans", "--font-heading", "--text-size"].map((v) => style.getPropertyValue(v))).toEqual(["var(--font-righteous)", "var(--font-lora)", "1.15"]);
   });
 
   it("takes what the theme leaves out from the site, as a visitor's page does", () => {

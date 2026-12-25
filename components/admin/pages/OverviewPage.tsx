@@ -221,8 +221,9 @@ export default function OverviewPage({
         mounted && (
           <span className="page-control inline-flex shrink-0 items-center gap-2 rounded-full border border-fg/10 bg-fg/5 px-3 py-1 text-xs whitespace-nowrap">
             <LiveDot state={now - overview.checkedAt > STALE_MS ? "stale" : "live"} />
-            <span className="font-medium text-ink-80">Live</span>
-            <span className="text-ink-50">· checked {sinceLabel(now - overview.checkedAt)}</span>
+            <span className="text-ink-50">
+              <span className="font-medium text-ink-80">Live</span> · checked {sinceLabel(now - overview.checkedAt)}
+            </span>
           </span>
         )
       }

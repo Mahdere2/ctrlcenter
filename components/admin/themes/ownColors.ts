@@ -1,11 +1,14 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { sanitizeModeColors } from "@/lib/prefs";
 import type { ModeColors } from "@/lib/theme";
+import { sameColors } from "./paletteColors";
 
 // The colors each site theme had before a palette, or as last changed by
 // hand, by its key ("new" for one not added yet): a palette saves as it's
 // picked, so they're all there is to go back to (#937). This browser's, and
-// so there when the page is opened again.
+// so there when the page is opened again. Behind them, the ones from before
+// those (#1347): one color changed over a palette makes a look of its own,
+// which took the place of the theme's.
 const KEY = "ctrlcenter:theme-own-colors";
 
 // What the browser wouldn't store (full, or refused): kept while the page is
@@ -38,14 +41,31 @@ function store(kept: Record<string, unknown>) {
   for (const listener of listeners) listener();
 }
 
-const readOf = (colors: unknown): ModeColors | undefined => sanitizeModeColors(colors) ?? undefined;
+export type OwnColors = ModeColors & { before?: ModeColors };
 
-export function useOwnColors(theme: string): ModeColors | undefined {
+function readOf(kept: unknown): OwnColors | undefined {
+  const colors = sanitizeModeColors(kept);
+  if (!colors) return undefined;
+  const before = sanitizeModeColors((kept as { before?: unknown }).before);
+  return before ? { ...colors, before } : colors;
+}
+
+// What's kept once `colors`, changed by hand, are given up for others: they
+// lead, and the ones they'd replace stay behind them. Of three, the first
+// and the last: the look from before any palette, and the latest.
+export function withOwnColors(kept: OwnColors | undefined, { dark, light }: ModeColors): OwnColors {
+  const colors = { dark, light };
+  if (!kept || sameColors(kept, colors)) return kept ?? colors;
+  const before = kept.before ?? { dark: kept.dark, light: kept.light };
+  return sameColors(before, colors) ? kept : { ...colors, before };
+}
+
+export function useOwnColors(theme: string): OwnColors | undefined {
   const kept = useSyncExternalStore(subscribe, () => JSON.stringify(all()[theme] ?? null), () => "null");
   return useMemo(() => readOf(JSON.parse(kept)), [kept]);
 }
 
-export const keepOwnColors = (theme: string, { dark, light }: ModeColors) => store({ ...all(), [theme]: { dark, light } });
+export const keepOwnColors = (theme: string, colors: ModeColors) => store({ ...all(), [theme]: withOwnColors(readOf(all()[theme]), colors) });
 
 export function dropOwnColors(theme: string) {
   const { [theme]: gone, ...rest } = all();
@@ -53,7 +73,11 @@ export function dropOwnColors(theme: string) {
 }
 
 // For a copy of a theme, or one just added, which gets a key of its own.
-export function copyOwnColors(from: string, to: string) {
+// `shipped`: what a built-in came with, where the copy isn't in it, as a copy
+// has no original to go back to (#1347).
+export function copyOwnColors(from: string, to: string, shipped?: ModeColors) {
   const colors = readOf(all()[from]);
-  if (colors) keepOwnColors(to, colors);
+  const back = shipped && { dark: shipped.dark, light: shipped.light };
+  const kept = colors && back && !colors.before && !sameColors(colors, back) ? { ...colors, before: back } : (colors ?? back);
+  if (kept) store({ ...all(), [to]: kept });
 }

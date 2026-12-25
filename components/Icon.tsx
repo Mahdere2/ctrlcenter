@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
+  isFaintIcon,
   loadIconMetadata,
   resolveIconUrl,
   resolveThemedIconUrl,
@@ -98,6 +99,7 @@ export default function Icon({ icon, name, size = 28, className = "", filter, on
       alt=""
       width={size}
       height={size}
+      data-faint={(metadata && isFaintIcon(url, metadata, surfaceIsLight)) || undefined}
       className={`app-icon object-contain ${className}`}
       style={filter ? { filter } : undefined}
       onError={() => fail(url)}

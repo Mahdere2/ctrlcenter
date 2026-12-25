@@ -532,8 +532,8 @@ describe("the site's own fonts and type settings, recorded (#1289)", () => {
 // The Fonts card on Site look (#824): how the type is set sits with the
 // fonts it's set in, and the sample shows it.
 describe("Site look's Fonts card (#824)", () => {
-  function Look({ theme }: { theme: Partial<Settings["theme"]> }) {
-    const base = settingsSchema.parse({});
+  function Look({ theme, site }: { theme: Partial<Settings["theme"]>; site?: { timeFormat: "24h"; weather: { units: "metric" | "imperial" } } }) {
+    const base = settingsSchema.parse(site ?? {});
     const d = useSettingsDraft({ ...base, theme: { ...base.theme, ...theme } }, [], [], [], [plain]);
     return (
       <>
@@ -566,6 +566,16 @@ describe("Site look's Fonts card (#824)", () => {
     press("Heading weight", "Standard");
     press("Case of section labels", "Capitals");
     expect(theme()).toEqual({});
+  });
+
+  // #1268: a site in Fahrenheit was shown "24°".
+  it("tells the sample's temperature and time as the site does", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const { unmount } = render(<Look theme={{}} />);
+    expect(sample()[0].textContent).toMatch(/Clear, 75° until 7:45\sPM\./);
+    unmount();
+    render(<Look theme={{}} site={{ timeFormat: "24h", weather: { units: "metric" } }} />);
+    expect(sample()[0].textContent).toContain("Clear, 24° until 19:45.");
   });
 
   it("gives light mode its own only when asked, starting from the default's", () => {

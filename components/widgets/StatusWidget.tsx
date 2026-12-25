@@ -10,7 +10,7 @@ import { useNow } from "../useNow";
 import { useUptime } from "../useUptime";
 import { useViewerZone } from "../PrefsProvider";
 import { daysBetween } from "@/lib/datetime";
-import { WAITING_WORDS, cardRange, formatSince, isOutage, outagesFirst, uptimeWords, type AppStatus, type CardRangeKey } from "@/lib/status";
+import { CANT_CHECK_WORDS, WAITING_WORDS, cardRange, formatSince, isOutage, outagesFirst, uptimeWords, type AppStatus, type CardRangeKey } from "@/lib/status";
 
 type Listed = { id: string; name: string };
 
@@ -162,7 +162,7 @@ function StatusList({ apps, title, range, showTitle }: { apps: Listed[]; title: 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 border-t border-fg/10 pt-3 text-xs text-ink-60">
           <span>
             {health.failing
-              ? "Can’t check the apps right now"
+              ? CANT_CHECK_WORDS
               : failed && !uptime
                 ? "Can’t read the uptime right now"
                 : `Uptime over ${label}${allSince ? ` (checked since ${allSince})` : ""}${responses ? ", last response time" : ""}`}

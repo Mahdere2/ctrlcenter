@@ -14,7 +14,7 @@ here.
 
 ### Added
 
-- **A site theme can take a palette** (#937): *Palette*, in a theme's Look in Admin → Themes, sets its dark and light colors at once, to change from there.
+- **A site theme can take a palette** (#937): *Palette*, in a theme's Look in Admin → Themes, sets its dark and light colors at once, to change from there. The accent there can be one color or two, as in the theme builder (#1347).
 - **With the Media page on, its rows go on any board as cards** (#1202): Added lately, This week's episodes and Films coming. A wide card is a row of posters, a narrow one a list. Only those who may open the page see them, a kiosk while that's everyone.
 - **View a board as a visitor** (#1206): the layout editor's Board menu opens it as someone who isn't signed in gets it, read-only. Your favorites there are now marked as your own: others have theirs, or no row at all, and what's below moves.
 - **A card for the sun, the moon and the next holidays** (#1229): sunrise, sunset and the day's length, the moon's phase, and the next three public holidays of the country chosen on General. It needs no calendar, which suits a wall tablet.
@@ -28,7 +28,7 @@ here.
 - **Duplicate a card, and select several at once** (#830): in the layout editor, More has Duplicate, which puts a copy with the same settings right after a card. Shift-click others, or Select more on a touch screen, to move, resize or hide them together, undone in one go.
 - **Phones can have their own arrangement of a board** (#828): while editing a dashboard, press Phone to see it as a phone shows it, and move or hide cards there. Most upright tablets follow it too. Wide screens stay as they were.
 - **Group a board's cards into sections** (#829): while editing a dashboard, select cards and choose New section, under More. A section has a title, and its cards move, hide and fold away together. It can start closed, and each device remembers what was opened on it.
-- **Give one card its own look** (#831): its fill, border, accent and heading size, under Look in its settings. A clock can float on the backdrop with no card around it, still easy to read. What you leave alone follows the theme.
+- **Give one card its own look** (#831, #1324): its fill, border, accent and heading size, under Look in its settings, which show it as you choose. A clock can float on the backdrop with no card around it, still easy to read. What you leave alone follows the theme.
 - **A theme can restyle your icons** (#832): in their own colors, in one color or in the theme's accent, with a circle, a rounded square or nothing behind them, small or large. It covers apps, bookmarks, search and the Status page.
 - **Choose how it shows that an app is up or down** (#833): the dot as now, or the card's border, a ring, a pill with the word, a bar or a glow, in Site look. The Status page has its own choice. The theme builder has color-blind safe status colors.
 - **Eight more card designs** (#834): Poster, Press, Frame, Corners, Bevel, Stack, Leaf and Metal. The theme builder's Design tab sorts all 26 into glass, solid, lines, raised and materials.
@@ -51,12 +51,22 @@ here.
 - **Addresses and error codes are shown only to those who can use them**: on the Status page's list, only admins see the address checked (#1190), and a tile's status dot gives a signed-out visitor plain words, such as "Not working" (#1191).
 - **An app's history marks where its check changed** (#1196): change what a check asks, such as its address or its kind, and the app's charts draw a line there. The uptime and average count from it, so an old mistake no longer drags them down. The old results are kept.
 - **A board with nothing on it yet is only the admins' to see** (#1193): it joins everyone else's menu, and opens for them, once it has a card on show.
+- **A theme's tile has a few letters in its fonts** (#1268), at its own text size, in Admin → Themes, the theme builder and the welcome. Themes that differed only by a font looked the same.
+- **Admin → Themes says which themes are worn by day and by night** (#1347), and which is on now. *Duplicate* in a theme's editor opens the copy (#1268), where it stayed on the original.
 - **Your themes keep their whole names** (#1094), up to 120 characters where it was 40, and show them in full, so two that begin alike can be told apart. *Add to site themes* says what the site's copy will be called before it's added.
 - **A tablet held upright shows a board in two columns** (#1173), where every card was as wide as the screen and much of it empty. Cards wider than half the board still have the whole row, as does one on its own between them.
 - **The security checklist shows what signed-out visitors see** (#1101): apps, bookmarks, boards and the Media page, on lines that lead to them. The filter on Apps and Bookmarks finds who sees one, too: type *everyone*, *members* or *admins*.
 
 ### Fixed
 
+- **What you change in a theme can be undone however much later** (#1270, #1347, #1353): *Undo the changes*, and *Save* in a theme of yours, were gone once you left the editor or reloaded. Until it's saved, your look goes by its theme, as in "Mariana with changes".
+- **A theme you save stays as you saved it** (#1270, #1353): what it took from the site, its fonts among them, went on changing with the site's. Putting on another, or the site's, no longer warns that you'd lose a look you've saved, or whose theme you've just deleted.
+- **Your own themes aren't written over by mistake** (#1353): *Save* put the other look's theme over that half of yours, and one saved in another tab since was dropped. The color pickers start from the site's own colors, where changing the background reset the text's.
+- **A theme from a code, a link or a file says what's missing** (#1270, #1353): a design, font or other part this version doesn't have, or a name. A pasted code names the site its wallpaper comes from first, and an import the themes it can't read.
+- **A link with a theme in it opens Look** (#1353), where it's asked about or, if it's damaged, said to be. It opened Profile, or a phone's list of settings, and a damaged one seemed to do nothing.
+- **The theme builder says when a font couldn't be downloaded** (#1270), where the page was left in your device's own font without a word.
+- **With more than a dozen themes of your own, a search finds one by name** (#1353).
+- **A search field's clear button is in the theme's colors** (#1270), where it was the browser's own blue.
 - **An alert a channel couldn't take isn't lost** (#875): with a wrong address or token, it was never sent, even once that was put right. Now the last 20 it missed, up to a day old, go out once *Send test* or another alert gets through.
 - **Two-factor's screens look right** (#1101): recovery codes are in the page's own font, and a button tapped on a phone no longer keeps a colored ring.
 - **Searching for a page by its name puts it first** (#1146): with bookmarks in a group called Reading, "Reading" opened one of those.
@@ -71,9 +81,10 @@ here.
 - **A letter icon keeps its shape on a phone** in the admin's Apps and Bookmarks lists, where long labels squeezed it.
 - **Small gray text reads wherever the background glows** (#1273): dates and notes on a card, such as "62% humidity", keep a contrast of 4.5:1 over every scene in every theme. In Frostbite and Daybreak, whose scenes are the brightest, less of them shows through a card.
 - **Words read over any wallpaper** (#1318, #1323, #1367): headings, chips and buttons on every page have the page's color behind them, and cards let less of a bright picture through where their text needs it. Headings read over Horizon's sun and Nebula's clouds too.
-- **"Saved", "Up" and other colored words are easier to read** (#1305): in light mode the green and blue were too pale for small text on a card, as red was in a few dark themes, Moss and Fjord among them. Dots and bars keep their colors.
+- **"Saved", "Up" and other colored words are easier to read** (#1305, #1351): green and blue were too pale on a light card, red in a few dark themes, and all of them where the background glows. Dots and bars keep their colors.
 - **What you've just added in Admin stays** (#1336): if the page saved an earlier change at that same moment, it could take the new integration, board or setting away again.
 - **The site keeps up with the theme it wears** (#937): an edit reaches your pages without a reload, light accent colors and one you leave the page straight after included. A *Light mode look* of its own keeps up too, and so does a new install when you change Default.
+- **A change to the site bar on Site look shows once it's saved** (#1269): the bar over that page kept its old backdrop, and its search field its old place, until a reload.
 - **Two tabs on Admin → Themes no longer undo each other** (#1346): an edit in one put back every other theme as that tab had loaded it, and the site's look with it. Now only the themes you change are saved.
 - **Admin shows what's stored after a quick reload, and when you come Back to it** (#937): the page had the old values, and the next edit there could store those again.
 - **Trying a palette doesn't lose your theme** (#937): it's named, as in "Mariana in Fjord colors", *Undo the changes* and *Save* stay in sight, a Solid accent stays solid, and search finds the theme builder. The gallery tags the site's own default.
@@ -84,7 +95,7 @@ here.
 - **An integration's page says what's so**: its charts no longer give an old figure as now once a service stops sending it, or label a scale 1, 1, 0, and the way to its settings is called what the button is (#1138).
 - **Site look asks before a theme replaces a look of the site's own** (#1299), which it dropped without a word.
 - **Dragging a tall card down a long board no longer jumps back up** (#1320), and the dashed box always shows where a card will land, however fast it got there.
-- **Arranging a board on a phone, the card you pick stays in sight** (#1312): its controls opened over it when it was low on the screen.
+- **Arranging a board, the card you pick stays in sight** (#1312, #1324): on a phone its controls opened over it when it was low on the screen, and on any screen its settings could cover it.
 - **The calendar fits a phone and a small tablet**: a long place name no longer widens its top cards past the screen, and in the month a word isn't broken a letter short of its end and the forecast stays inside its day (#1301).
 - **Edit is there whatever the site's look** (#1285): with a look the admin made themselves, My account's Look tab had no Edit button until you picked another theme.
 - **Escape closes only "Confirm it's you"** and leaves your password form open with its fields intact (#865). Thanks, @kekubhai.
@@ -111,7 +122,9 @@ here.
 - **A calendar event that ends at midnight says its day once** in its details: 9:00 PM – 12:00 AM, not both dates in full (#1225).
 - **The board editor's controls**: on a phone, a card's height buttons are whole and a tap on a short card's lower half selects it. Escape puts back a size you're dragging, a card's name no longer covers its link, and Auto keeps the keyboard's place (#1208, #1211, #1254).
 - **Fonts show where they're set**: a theme's preview uses its text font, a phone's app group titles the heading font, and Site look has light mode's heading font. My account names a look by its fonts too (#823).
-- **A 320px phone cuts less**: the status page's 90d, the calendar's day number and a day's moon and forecast stay inside their cards, in a wide font too, and Reading's date no longer runs into its story count (#1267).
+- **Polish, Czech, Turkish and other Central European letters are in the font chosen** (#1266), where they came from another one in the middle of a word. Only a page that uses one downloads them. Fredoka and Orbitron don't have them.
+- **A scrolling group of apps keeps its distance from the next heading** (#1319): in Glass, Aero, Frost and Gradient, a row cut off at the end ran right up against it.
+- **A wide font or a 320px phone cuts less** (#1267): the status page's 90d, the calendar's day number, a palette's name, an integration's figure and an app's name stay whole or end in an ellipsis, the weather page's bars line up, and Reading's date keeps clear of its story count.
 - **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
 - **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
 - **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.
@@ -119,8 +132,17 @@ here.
 - **Default's and Mariana's pictures are their own again**: in the lists of themes they took on the card of the theme you were using (#1299).
 - **Choosing a default theme leaves the site's density alone**: it went back to comfortable each time (#1297).
 - **A compact page no longer shrinks the buttons made for a finger on a phone**: on boards, in the menus and in Look they went from 44px to about 37px (#1297).
-- **The default theme shows its name in Admin, Themes on a phone**: its "Site default" tag stood where the name should (#1268).
+- **Themes show their whole names in Admin → Themes** (#1268, #1347): on a phone "Site default" stood where a name should, and the editor cut long ones, so two that begin alike couldn't be told apart.
+- **Two of the site's themes can't share a name** (#1353): one could be renamed to another's, and they couldn't be told apart.
+- **A change Admin couldn't save says so in sight** (#1347), at the foot of the screen, not only at the end of a long form.
+- **Admin's editors work better on a phone** (#1268, #1347): a theme's preview stays in sight as you scroll, tabs and colors are easier to tap, and opening one to look at it no longer brings the keyboard up.
+- **A theme that couldn't be added or copied isn't left in Admin's list** (#1268), where each further try left one more, all stored with the next save.
+- **A theme's changes stay its own in Admin** (#1268): a reset that finished after you'd opened another theme filled that one's editor, and after a failed save the site's old look could come back.
+- **On a phone with a keyboard, Tab doesn't stop under the bottom bar** (#1268).
+- **Admin's menu fades where it goes on** (#1268): on a short screen its last pages were out of sight, with nothing to say so.
 - **The header card's clock stays inside it in a monospaced font**: on a phone about 402 to 416px wide it ran past the card's edge.
+- **An app's status looks and reads the same everywhere** (#1332): the Status page and Admin draw down and maintenance as rings too, and Admin says what needs a look, not "Warning". An app waiting for its first check isn't red. When nothing answers, each page says so.
+- **A phone's app tiles have room for what's on them** (#1332, #1335): the status dot covered a long name's last letter, and a tall icon such as Pi-hole's ran out of its square.
 - **The header card shows its whole focus ring** when you reach its weather or its status line with the keyboard: the card's edge cut it off.
 - **Editing the default theme's light look leaves light mode alone when that's another theme's**: its status colors, wallpaper and fonts could be written over.
 - **Trying a default theme that brings its own fonts no longer loses the site's**, and a long count in the admin's menu no longer covers a page's name (#823).
@@ -151,6 +173,14 @@ here.
 - **An import leaves less unsaid** (#1136, #1138): an app sharing only its name with one of yours no longer counts as here already, a second widget at one address says the first covers it, and afterwards you're told which groups the home page doesn't show.
 - **A field in Admin is named for what it is** (#1144): a screen reader read out its whole explanation as its name. A link's outline no longer runs over the next word.
 - **A note such as "Gotify cam added" no longer covers the field or button you're at** on a larger screen (#1144): it shows at the top.
+- **Icons are drawn in the right one of their two files** (#1304): Portainer's was black on a dark page and white on a light one, and so were some 260 others, such as Apple's and Okta's.
+- **A dark icon shows on a dark card** (#1328): Radarr's and Paperless's have a thin edge there, as a pale one has on a light card. The rest are as they were, and so is a theme with an icon style of its own.
+- **The search finds your fonts, text size and density** (#1302): only an admin's did, though everyone has them under Look.
+- **Set as site theme keeps light mode as you made it** (#1302), where only your dark look had been fine-tuned, set denser or given its own status colors: light took them too. So does *Add to site themes*, for the status colors.
+- **Headings, buttons and figures line up** (#1302, #1308): a phone's Favorites and folded groups are headed like the rest, the calendar's arrows match the buttons beside them, and the Status page's response times end where the line under them does. A wall screen's small capitals are larger.
+- **Fine-tune says when a slider does nothing** (#1335), such as corners in a design with square ones, and when a design hides your scene. Beside a pale accent, its sliders' tracks were nearly black on a light page (#1330).
+- **Admin's list of scenes says which are still** (#1287), and turning a scene off in the theme builder keeps the keyboard's place, which went to the top of the page.
+- **A board whose apps are all for members says so** to a visitor and on a wall screen (#1330), rather than that there's nothing on it yet.
 
 ## [3.8.0] - 2026-12-20
 

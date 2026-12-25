@@ -7,7 +7,7 @@ import { isOutage, passingOnGateway, type AppStatus } from "@/lib/status";
 import { useNow } from "@/components/useNow";
 import { PushTimes } from "../apps/PushTimes";
 import { StateDot } from "@/components/StatusTimeline";
-import { stateDetail, stateWord } from "../apps/appDraft";
+import { stateDetail, stateWord, type Loaded } from "../apps/appDraft";
 import { checkHref, everyText as everyWords, intervalOf, methodLabel, upRule } from "./checksView";
 
 // Every app's check in one table (#589): how it is checked, what counts as
@@ -24,7 +24,7 @@ export default function ChecksTable({
   apps: AppItem[];
   statuses: Map<string, AppStatus>;
   // Whether the statuses have come (#1074).
-  loaded: boolean;
+  loaded: Loaded;
   // When each push check was last pinged and is next due (#1192).
   pushes?: Record<string, PushReading>;
   checksOn: boolean;

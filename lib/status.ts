@@ -762,6 +762,9 @@ export const WAITING_WORDS = "Waiting for its first check";
 // And of what's about several, none with one yet (#1227).
 export const waitingWords = (apps: number): string => (apps === 1 ? WAITING_WORDS : "Waiting for their first check");
 
+// And when /api/status itself has given no answer: nothing is known of any app.
+export const CANT_CHECK_WORDS = "Can’t check the apps right now";
+
 // A sign-in page's answer: the service is there, behind its login.
 const SIGN_IN_CODES: ReadonlySet<number> = new Set([401, 403]);
 

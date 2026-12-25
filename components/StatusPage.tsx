@@ -36,12 +36,14 @@ import {
   type UptimeWindows,
   type LatencyWindows,
   inPlainWords,
+  CANT_CHECK_WORDS,
   WAITING_WORDS,
   uptimeWords,
 } from "@/lib/status";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { pastWord, STATE_WORDS, stateOf, type PageStatusStyle, type State } from "@/lib/status-style";
 import StateWord from "./StateWord";
+import { answerWithin } from "./StatusProvider";
 import { activeIncidents } from "@/lib/status-announcements";
 
 export type StatusAppMeta = {
@@ -80,6 +82,8 @@ export default function StatusPage({
   const [history, setHistory] = useState<Map<string, AppHistory>>(new Map());
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  // The last time it was asked, /api/status didn't answer.
+  const [failing, setFailing] = useState(false);
   const [range, setRange] = useState<StatusRangeKey>(defaultRange);
   // Render timeline times in the visitor's effective time zone, like the rest of
   // the app (the header clock, greeting), rather than UTC, and name it where
@@ -88,28 +92,29 @@ export default function StatusPage({
 
   const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
+    // One that's never answered is no answer either (StatusProvider).
+    const { own, done } = answerWithin(signal);
     try {
-      const [statusRes, historyRes] = await Promise.all([
-        fetch("/api/status", { cache: "no-store", signal }),
+      const [data, h] = await Promise.all([
+        fetch("/api/status", { cache: "no-store", signal: own }).then((r): Promise<StatusResponse> | null => (r.ok ? r.json() : null)),
         // Pass the effective time zone so the daily timeline is bucketed by the
-        // visitor's calendar day, not UTC.
-        fetch(`/api/status/history?tz=${encodeURIComponent(timezone)}`, {
-          cache: "no-store",
-          signal,
-        }),
+        // visitor's calendar day, not UTC. Without it there's still the state.
+        fetch(`/api/status/history?tz=${encodeURIComponent(timezone)}`, { cache: "no-store", signal: own })
+          .then((r): Promise<StatusHistory> | null => (r.ok ? r.json() : null))
+          .catch(() => null),
       ]);
-      if (statusRes.ok) {
-        const data: StatusResponse = await statusRes.json();
+      if (signal.aborted) return;
+      if (data) {
         setStatuses(new Map(data.results.map((d) => [d.id, d])));
         setCheckedAt(data.checkedAt);
       }
-      if (historyRes.ok) {
-        const h: StatusHistory = await historyRes.json();
-        setHistory(new Map(h.apps.map((a) => [a.id, a])));
-      }
+      setFailing(!data);
+      if (h) setHistory(new Map(h.apps.map((a) => [a.id, a])));
     } catch {
       // Leave the previous results in place on a network hiccup.
+      if (!signal.aborted) setFailing(true);
     } finally {
+      done();
       // A superseded run leaves the flag to the run that replaced it.
       if (!signal.aborted) setLoading(false);
     }
@@ -153,6 +158,8 @@ export default function StatusPage({
     incidents
   );
   const empty = apps.length === 0 ? emptySummary(incidents) : null;
+  // It said "Checking services…" for good when no answer came (#1332).
+  const unanswered = failing && checkedAt === null && incidents.length === 0;
   const rangeLabel = STATUS_RANGES.find((r) => r.key === range)!.label;
 
   return (
@@ -171,7 +178,7 @@ export default function StatusPage({
             aria-hidden
           />
           <div>
-            <p className="font-semibold text-ink-90">{empty ? empty.text : wordsText(summary.forms[0])}</p>
+            <p className="font-semibold text-ink-90">{empty ? empty.text : unanswered ? CANT_CHECK_WORDS : wordsText(summary.forms[0])}</p>
             {checkedAt !== null && (
               <p className="text-xs text-ink-60">
                 {since && (
@@ -276,24 +283,23 @@ export default function StatusPage({
                     <>
                       {/* Uptime % and its range-average latency (#137): the %
                           anchors it in semibold, the latency trails muted. From
-                          lg up they share a line, the latency in a fixed width
-                          so every row's % lines up (#917: "· avg 89 ms" moved
-                          it by its width). The width is in em, 92px at the
-                          text's standard size, so it grows with a theme's
+                          lg up they share a line, the latency in a column of
+                          its own so every row's % lines up (#917: "avg 89 ms"
+                          moved it by its width), and it ends where "since …"
+                          under it does (#1302). The width is in em, 78px at
+                          the text's standard size, so it grows with a theme's
                           large text, and it's a least width, so a wide font
-                          for numbers widens it: at 5.75rem "avg 208 ms" ran
-                          past it (#824). Below lg, the latency takes a line of
+                          for numbers widens it: "avg 208 ms" ran past a fixed
+                          one (#824). Below lg, the latency takes a line of
                           its own under the %, both right-aligned. Latency
                           renders only when the range has a sample, so a range
                           with no latency data shows nothing (not a dash). */}
                       <p className="flex flex-col items-end tabular-nums lg:flex-row lg:items-baseline lg:justify-end lg:gap-x-1">
                         <span className="font-semibold">{uptimeWords(uptime)}</span>
                         {latency ? (
-                          <span className="text-xs whitespace-nowrap text-ink-45 lg:min-w-[7.667em] lg:text-left">
-                            <span className="max-lg:hidden">· </span>avg {latency.avg} ms
-                          </span>
+                          <span className="text-xs whitespace-nowrap text-ink-45 lg:min-w-[6.5em]">avg {latency.avg} ms</span>
                         ) : (
-                          <span className="hidden text-xs lg:block lg:min-w-[7.667em]" aria-hidden />
+                          <span className="hidden text-xs lg:block lg:min-w-[6.5em]" aria-hidden />
                         )}
                       </p>
                       {/* How far back the data actually reaches, shown only when the
@@ -435,7 +441,7 @@ export default function StatusPage({
                             so the reserved 128px only squeezed the name to a stub
                             ("Home A…") — there the figures move to the second row
                             and the name gets the full width (#110). From lg up the
-                            column has room for "100.0% · avg 116 ms" on one line,
+                            column has room for "100.0% avg 116 ms" on one line,
                             so rows don't wrap by how many digits their latency
                             has. Its width there is a least one that grows with
                             the text's size: at a fixed 10rem, large text

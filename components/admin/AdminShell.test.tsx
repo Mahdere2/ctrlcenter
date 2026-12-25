@@ -254,6 +254,15 @@ describe("AdminShell", () => {
   describe("jump to a setting (#591)", () => {
     const field = () => sidebar().getByRole("combobox", { name: "Jump to a page or setting" });
 
+    // #1347: it found only where to add a theme.
+    it("finds the palette of the site's theme", async () => {
+      const user = userEvent.setup();
+      render(frame());
+      await user.type(field(), "palette");
+      const [first] = within(sidebar().getByRole("listbox", { name: "Pages and settings" })).getAllByRole("option");
+      expect(first.textContent).toBe("Palette of a themeThemes");
+    });
+
     it("swaps the pages for what it finds, and goes there on Enter", async () => {
       const user = userEvent.setup();
       render(frame());
@@ -384,7 +393,7 @@ describe("AdminShell under the site bar (#669)", () => {
       initial={{
         apps: [],
         bookmarks: [],
-        settings: config.settings,
+        settings: { ...config.settings, search: { ...config.settings.search, field: siteSearch } },
         widgets: config.widgets,
         boards: config.boards,
         groups: [],
@@ -394,7 +403,6 @@ describe("AdminShell under the site bar (#669)", () => {
       }}
       account={{ id: "sam", name: "Sam Okafor" }}
       siteBar={<Probe />}
-      siteSearch={siteSearch}
     >
       {page}
     </AdminShell>

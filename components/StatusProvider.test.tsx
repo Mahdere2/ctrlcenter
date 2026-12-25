@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { ANSWER_MS, StatusProvider, StatusSummary, TileMark, useAppMark, useStatusHealth } from "./StatusProvider";
 import { gatewayWarning } from "@/lib/status";
+import { statusAnnouncementSchema } from "@/lib/schema";
 
 function StatusDot({ id }: { id: string }) {
   const mark = useAppMark(id);
@@ -155,6 +156,28 @@ describe("a board's status line", () => {
     // "down" once (#819's second try-out: "Old NAS is down · Down since"),
     // and a duration on one line.
     expect(line.textContent).toMatch(/^Old NAS is down · since .+, for\u00a02h\u00a03m/);
+  });
+
+  // #1332: the header card had an empty strip.
+  it("says it can't check when nothing answers, in the header card and on a card of its own", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    for (const variant of ["row", "card"] as const) {
+      const { unmount } = render(
+        <StatusProvider>
+          <StatusSummary apps={APPS} variant={variant} />
+        </StatusProvider>
+      );
+      expect((await screen.findByRole("link")).textContent, variant).toMatch(/^Can’t check the apps right now/);
+      unmount();
+    }
+    // An incident the admin posted is said all the same, as on the Status page.
+    const incident = statusAnnouncementSchema.parse({ id: "wifi", kind: "incident", title: "The Wi-Fi is down", body: "" });
+    render(
+      <StatusProvider incidents={[incident]}>
+        <StatusSummary apps={APPS} />
+      </StatusProvider>
+    );
+    expect((await screen.findByRole("link")).textContent).toMatch(/^The Wi-Fi is down/);
   });
 
   it("names the one down longest when several are, and says nothing of since when unmarked", async () => {

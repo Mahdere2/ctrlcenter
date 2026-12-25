@@ -9,7 +9,9 @@
 import { useCallback, useRef, useState } from "react";
 import {
   NO_ACCENT_OVERRIDES,
+  NO_ALONG,
   type AccentOverrides,
+  type Along,
   type FirstLook,
   type HeadingChoice,
   type LookNames,
@@ -59,6 +61,8 @@ export type LookState = {
   accentOverride: AccentOverrides;
   // What each mode wore under the palette on it (#937).
   under: UnderPalettes;
+  // What a press that changes both modes at once took the place of (#1353).
+  along: Along;
   followSchedule: boolean;
 };
 
@@ -93,6 +97,7 @@ export function initialLookState(mode: Theme, first: FirstLook = {}): LookState 
     putOn: {},
     accentOverride: NO_ACCENT_OVERRIDES,
     under: {},
+    along: NO_ALONG,
     followSchedule: true,
   };
 }

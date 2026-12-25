@@ -3,6 +3,7 @@ import { configSchema, settingsSchema, themesInputSchema } from "@/lib/schema";
 import { resolveThemeGallery } from "@/lib/theme";
 import {
   draftOfTheme,
+  nameTaken,
   newThemeDraft,
   siteLookLine,
   storedTheme,
@@ -73,6 +74,31 @@ describe("the theme gallery", () => {
     expect(validateTheme(draft)).toBeNull();
   });
 
+  // #1353: two themes could go by one name, and couldn't be told apart.
+  it("won't have a theme renamed to another's name", () => {
+    const named = (name: string) => ({ ...draftOfTheme(mariana), pack: { ...mariana.pack, name } });
+    const others = shipped.filter((r) => r.key !== mariana.key).map((r) => r.pack.name);
+    expect(validateTheme(named("Outrun"), others, "Mariana")).toBe("Another theme is called “Outrun”.");
+    // However it's written: a name that's added is numbered by the same rule.
+    expect(validateTheme(named(" outrun "), others, "Mariana")).toBe("Another theme is called “outrun”.");
+    expect(validateTheme(named("Outrun 2"), others, "Mariana")).toBeNull();
+    expect(validateTheme(named("mariana"), others, "Mariana")).toBeNull();
+    // Two of one name from before this can each still be edited.
+    expect(nameTaken("Outrun", others, "Outrun")).toBe(false);
+    expect(validateTheme(named("Hearth"), others, "Outrun")).toBe("Another theme is called “Hearth”.");
+  });
+
+  it("numbers a copy of a copy as the next one", () => {
+    const first = withCopy([], mariana.key, mariana.pack);
+    const again = (from: typeof first) => {
+      const r = resolveThemeGallery(from.list).find((x) => x.key === from.key)!;
+      return withCopy(from.list, r.key, r.pack);
+    };
+    const second = again(first);
+    expect(second.name).toBe("Mariana copy 2");
+    expect(again(second).name).toBe("Mariana copy 3");
+  });
+
   it("puts a copy straight after the theme it copies", () => {
     const { list, name } = withCopy([], mariana.key, mariana.pack);
     expect(name).toBe("Mariana copy");
@@ -91,6 +117,20 @@ describe("the theme gallery", () => {
     const reset = resolveThemeGallery(withReset(edited, mariana.key));
     expect(reset[0]).toMatchObject({ key: mariana.key, edited: false, hidden: true });
     expect(reset[0].pack.dark).toEqual(mariana.pack.dark);
+  });
+
+  // Reset gave a second theme the name (#1353).
+  it("resets a built-in under the name it has, when another theme has taken its own", () => {
+    const draft = draftOfTheme(mariana);
+    const renamed = withTheme([], mariana.key, { ...draft, pack: { ...draft.pack, name: "Sea" } });
+    const { list, key } = { key: "mine", list: withNewTheme(renamed, "mine", { ...draft, pack: { ...draft.pack, name: "Mariana" } }) };
+    expect(resolveThemeGallery(list).find((r) => r.key === key)!.pack.name).toBe("Mariana");
+    const reset = resolveThemeGallery(withReset(list, mariana.key)).find((r) => r.key === mariana.key)!;
+    expect(reset).toMatchObject({ edited: false, pack: { name: "Sea", dark: mariana.pack.dark } });
+    const hidden = withTheme(withReset(list, mariana.key), mariana.key, { ...draftOfTheme(reset), hidden: true });
+    expect(resolveThemeGallery(hidden).find((r) => r.key === mariana.key)).toMatchObject({ hidden: true, pack: { name: "Sea" } });
+    // Free again, it's the built-in's.
+    expect(names(withReset(renamed, mariana.key))).toContain("Mariana");
   });
 
   it("moves a theme, and hides or shows one, without touching the others", () => {
@@ -143,5 +183,9 @@ describe("the theme gallery", () => {
       "Visitors can change: nothing",
     ]);
     expect(siteLookLine(scheduled, {}, "24h")[1]).toBe("Day and night: 07:00 and 19:00");
+    // And which themes those are (#1347): the default's where it has none.
+    expect(siteLookLine(scheduled, { name: "Mariana", day: "Observatory", night: "Outrun" }, "24h")[1]).toBe("Day and night: Observatory from 07:00, Outrun from 19:00");
+    expect(siteLookLine(scheduled, { name: "Mariana", night: "Outrun" }, "24h")[1]).toBe("Day and night: Mariana from 07:00, Outrun from 19:00");
+    expect(siteLookLine(scheduled, { name: "Mariana", day: "Outrun", night: "Outrun" }, "24h")[1]).toContain("both Outrun");
   });
 });

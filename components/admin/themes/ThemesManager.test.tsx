@@ -9,10 +9,12 @@ import type { IconStyle } from "@/lib/icon-style";
 
 // How the site draws icons (#832), which a theme's own start as.
 let siteIcons: IconStyle | null = null;
+// Whether it's day or night here, where the site keeps to them.
+let phase: "day" | "night" | null = null;
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
-  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable", ownIconsFor: () => siteIcons }),
+  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable", ownIconsFor: () => siteIcons, themeSchedule: phase && { phase, follow: true, setFollow: () => {} } }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -28,8 +30,8 @@ const { default: ThemesPage } = await import("../pages/ThemesPage");
 const shipped = resolveThemeGallery([]);
 const mariana = shipped.find((r) => r.pack.name === "Mariana")!;
 
-function mount(themes: ThemeEntryConfig[] = [], preset = mariana.key, theme: Record<string, unknown> = {}) {
-  const config = configSchema.parse({ settings: { theme: { preset, ...theme } } });
+function mount(themes: ThemeEntryConfig[] = [], preset = mariana.key, theme: Record<string, unknown> = {}, settings: Record<string, unknown> = {}) {
+  const config = configSchema.parse({ settings: { theme: { preset, ...theme }, ...settings } });
   start = themes;
   return render(
     <AdminShell
@@ -76,6 +78,7 @@ beforeEach(() => {
   puts = {};
   window.localStorage.clear();
   siteIcons = null;
+  phase = null;
   window.history.replaceState(null, "", "/admin/themes");
   vi.stubGlobal(
     "ResizeObserver",
@@ -297,6 +300,71 @@ describe("Themes: the gallery (#587)", () => {
     const copy = lists().at(-1)!.find((t) => t.name === "Outrun copy")!.key!;
     expect(JSON.parse(localStorage.getItem("ctrlcenter:theme-own-colors")!)[copy].dark.background).toBe("#123456");
   }, 15_000);
+
+  // #1347: a palette over an accent of one color brought its gradient back,
+  // and there was no way to ask for one color but to set both alike.
+  it("has an accent in one color or two, and keeps to one through a palette", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    const editor = within(editorOf("Edit Outrun"));
+    const outrun = shipped.find((r) => r.pack.name === "Outrun")!.pack;
+    const navy = BASE_THEMES.find((p) => p.name === "Navy")!;
+    const saved = () => resolveThemeGallery(lists().at(-1) ?? []).find((r) => r.key === "Outrun")!.pack;
+    const style = (name: string) => within(editor.getByRole("group", { name: "Accent style" })).getByRole("button", { name });
+    const pick = (name: string) => user.click(within(editor.getByRole("group", { name: "Palette" })).getByRole("button", { name }));
+    expect(style("Gradient").getAttribute("aria-pressed")).toBe("true");
+    editor.getByLabelText("Accent end");
+    await user.click(style("Solid"));
+    expect(editor.queryByLabelText("Accent end")).toBeNull();
+    fireEvent.change(editor.getByLabelText("Accent"), { target: { value: "#ff0055" } });
+    await waitFor(() => expect(saved().dark).toEqual({ ...outrun.dark, accentFrom: "#ff0055", accentTo: "#ff0055" }), { timeout: 2000 });
+    expect(saved().light).toEqual(outrun.light);
+    await user.click(editor.getByRole("button", { name: /^Palette / }));
+    await pick("Navy");
+    expect(editor.getByRole("button", { name: /^Palette / }).textContent).toContain("Navy");
+    await waitFor(() => expect(saved()).toMatchObject({ dark: { ...navy.dark, accentTo: navy.dark.accentFrom }, light: navy.light }), { timeout: 2000 });
+    expect(style("Solid").getAttribute("aria-pressed")).toBe("true");
+    // Two again: the palette's own.
+    await user.click(style("Gradient"));
+    await waitFor(() => expect(saved()).toMatchObject({ dark: navy.dark, light: navy.light }), { timeout: 2000 });
+  }, 15_000);
+
+  // #1347: a color changed over a palette was the only one of its own a
+  // theme had to go back to, and a copy had none at all.
+  it("keeps the colors a theme had before any palette, and a copy the ones it came from", async () => {
+    const user = userEvent.setup();
+    mount([{ ...mariana.pack, builtin: undefined, key: "t-den", name: "Den", dark: { ...mariana.pack.dark, accentFrom: "#ff0055" } }]);
+    const open = async (name: string) => {
+      await user.click(screen.getByRole("button", { name: `Edit ${name}` }));
+      const editor = within(editorOf(`Edit ${name}`));
+      await user.click(editor.getByRole("button", { name: /^Palette / }));
+      return { editor, tile: (t: string) => within(editor.getByRole("group", { name: "Palette" })).queryByRole("button", { name: t }) };
+    };
+    const den = await open("Den");
+    expect(den.tile("Its earlier colors")).toBeNull();
+    await user.click(den.tile("Navy")!);
+    fireEvent.change(den.editor.getByLabelText("Background"), { target: { value: "#123456" } });
+    await user.click(den.tile("Ink")!);
+    expect(den.tile("Its own colors")).not.toBeNull();
+    await user.click(den.tile("Its earlier colors")!);
+    expect(den.editor.getByLabelText<HTMLInputElement>("Accent start").value).toBe("#ff0055");
+    await user.click(screen.getByRole("button", { name: "Close Den" }));
+
+    // Outrun in Navy: its copy has no original to go back to, so it brings
+    // Outrun's colors with it.
+    const outrun = shipped.find((r) => r.pack.name === "Outrun")!.pack;
+    const first = await open("Outrun");
+    await user.click(first.tile("Navy")!);
+    await user.click(first.editor.getByRole("button", { name: "Duplicate" }));
+    await screen.findByRole("region", { name: "Edit Outrun copy" });
+    const copy = within(editorOf("Edit Outrun copy"));
+    await user.click(copy.getByRole("button", { name: /^Palette / }));
+    const tiles = within(copy.getByRole("group", { name: "Palette" }));
+    expect(tiles.queryByRole("button", { name: "Original colors" })).toBeNull();
+    await user.click(tiles.getByRole("button", { name: "Its own colors" }));
+    expect(copy.getByLabelText<HTMLInputElement>("Background").value).toBe(outrun.dark.background.toLowerCase());
+  }, 20_000);
 });
 
 // #1265: the Fonts section set the dark look's fonts whichever look the
@@ -497,20 +565,42 @@ describe("Themes: a tile's row", () => {
     within(editorOf("Edit Hearth")).getByRole("tab", { name: /^Gallery\s*Light mode look · Shown to visitors/ });
   });
 
-  it("gives the name a line to itself where the cards are narrow, the tags and the menu under it", () => {
+  // #1347: which themes day and night are was only on Site look.
+  it("tags the themes day and night are, and which is on now, and names them in the line above", () => {
+    phase = "night";
+    const outrun = shipped.find((r) => r.pack.name === "Outrun")!;
+    const tagsOf = (name: string) => [...tileOf(name).querySelectorAll("[data-tags] > span")].map((t) => t.textContent);
+    const first = mount([], mariana.key, {}, { themeSchedule: { enabled: true, mode: "fixed", night: outrun.key } });
+    expect(tagsOf("Mariana")).toEqual(["Site default", "Day"]);
+    expect(tagsOf("Outrun")).toEqual(["Night, on now"]);
+    screen.getByText(/Day and night: Mariana from 7:00 AM, Outrun from 7:00 PM/);
+    first.unmount();
+    // Both the default's: nothing more to say on its tile.
+    const second = mount([], mariana.key, {}, { themeSchedule: { enabled: true, mode: "fixed" } });
+    expect(tagsOf("Mariana")).toEqual(["Site default"]);
+    second.unmount();
+    mount([], mariana.key, {}, { themeSchedule: { enabled: true, mode: "fixed", day: outrun.key, night: outrun.key } });
+    expect(tagsOf("Outrun")).toEqual(["Day and night"]);
+  });
+
+  it("keeps the name whole where the cards are narrow, with the menu beside or under it and the tags below", () => {
     mount();
     const name = screen.getByRole("button", { name: "Edit Mariana" });
-    expect(name.className).toMatch(/@max-\[27rem\]:order-first/);
-    expect(name.className).toMatch(/@max-\[27rem\]:basis-full/);
-    const row = name.parentElement!;
+    // As wide as it asks for, so the menu goes under it rather than break a word.
+    expect(name.className).toMatch(/@max-\[27rem\]:flex-auto/);
+    const row = name.parentElement!.parentElement!;
     expect(row.className).toMatch(/\bflex-wrap\b/);
-    // The menu keeps to the right of the line it shares with the handle and the tags.
+    // The menu keeps to the right of its line.
     expect(screen.getByRole("button", { name: "More for Mariana" }).closest("span.relative")!.className).toMatch(/@max-\[27rem\]:ml-auto/);
-    // The tags go under them, on a line of their own.
+    // The tags stand beside it where there's room, and else under it.
     const tags = document.querySelector<HTMLElement>("[data-tags]")!;
     expect(tags.textContent).toBe("Site default");
-    expect(tags.className).toMatch(/(^| )order-last/);
-    expect(tags.className).toMatch(/(^| )basis-full/);
+    expect(tags.previousElementSibling).toBe(name);
+    expect(tags.parentElement!.className).toMatch(/\bflex-wrap\b/);
+    expect(tags.className).toMatch(/@max-\[27rem\]:order-last/);
+    expect(tags.className).toMatch(/@max-\[27rem\]:basis-full/);
+    // Whole, however long.
+    expect(name.className).not.toMatch(/truncate|line-clamp/);
     // And the list is the container those are keyed to.
     expect(row.closest("section")!.className).toMatch(/@container/);
   });
@@ -619,6 +709,41 @@ describe("Themes: adding and the rest (#587)", () => {
     expect(screen.queryByRole("region", { name: "New theme" })).toBeNull();
   });
 
+  // #1268: the editor stayed on the original, and what was changed next was
+  // changed there.
+  it("goes on to the copy when it's duplicated from its editor", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
+    await user.click(within(editorOf("Edit Mariana")).getByRole("button", { name: "Duplicate" }));
+    const editor = await screen.findByRole("region", { name: "Edit Mariana copy" });
+    expect(screen.queryByRole("region", { name: "Edit Mariana" })).toBeNull();
+    const name = within(editor).getByLabelText<HTMLInputElement>("Name");
+    expect(name.value).toBe("Mariana copy");
+    await user.type(name, " mine");
+    await waitFor(() => expect(lists().at(-1)!.map((t) => t.name)).toContain("Mariana copy mine"), { timeout: 2000 });
+    expect(lists().at(-1)!.find((t) => t.key === mariana.key)).toEqual({ key: mariana.key, builtin: mariana.builtin });
+  });
+
+  // #1353
+  it("doesn't take another theme's name in a rename, and says so where it's typed and where it saves", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
+    const editor = within(editorOf("Edit Mariana"));
+    const name = editor.getByLabelText<HTMLInputElement>("Name");
+    await user.clear(name);
+    await user.type(name, "outrun");
+    editor.getByText("Not saved: Another theme is called “outrun”.");
+    editor.getByText("Another theme has this name, so it isn't saved.");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    await new Promise((r) => setTimeout(r, 800));
+    expect(patches()).toHaveLength(0);
+    await user.type(name, " two");
+    expect(name.getAttribute("aria-invalid")).toBeNull();
+    await waitFor(() => expect(lists().at(-1)?.find((t) => t.key === mariana.key)?.name).toBe("outrun two"), { timeout: 2000 });
+  });
+
   it("duplicates from a tile's menu, and hides a theme from there too", async () => {
     const user = userEvent.setup();
     mount();
@@ -632,6 +757,35 @@ describe("Themes: adding and the rest (#587)", () => {
     await user.click(screen.getByRole("menuitem", { name: "Hide from visitors" }));
     await within(tileOf("Outrun")).findByText("Hidden");
     expect(lists().at(-1)!.find((e) => e.builtin === "Outrun")).toMatchObject({ hidden: true });
+  });
+
+  // A copy that couldn't be saved stood in the gallery, and went with the next
+  // save: three tries made three.
+  it("takes back a copy that couldn't be saved, or a new theme, and says so", async () => {
+    const user = userEvent.setup();
+    mount();
+    const working = fetch;
+    const duplicate = async () => {
+      await user.click(screen.getByRole("button", { name: "More for Mariana" }));
+      await user.click(screen.getByRole("menuitem", { name: "Duplicate" }));
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    await duplicate();
+    await screen.findByText("Couldn't add “Mariana copy”. Failed to save themes");
+    expect(tiles()).toEqual(shipped.map((r) => r.pack.name));
+    // Nothing's left unsaved, so the page's heading doesn't say there is.
+    expect(within(screen.getByRole("main")).queryByText(/couldn't save|not saved/i)).toBeNull();
+
+    // A new one is still the draft, to add once it can be.
+    await user.click(screen.getByRole("button", { name: "New theme" }));
+    await user.click(within(editorOf("New theme")).getByRole("button", { name: "Add theme" }));
+    await waitFor(() => expect(tiles()).toEqual(shipped.map((r) => r.pack.name)));
+    editorOf("New theme");
+
+    vi.stubGlobal("fetch", working);
+    await user.click(within(editorOf("New theme")).getByRole("button", { name: "Add theme" }));
+    await screen.findByText("Theme added");
+    expect(lists().at(-1)!.filter((e) => e.name)).toHaveLength(1);
   });
 
   // #1346: the whole gallery went with every edit, as this page had it.
@@ -667,6 +821,45 @@ describe("Themes: adding and the rest (#587)", () => {
     const editor = editorOf("Edit Mariana");
     expect(within(editor).getByLabelText<HTMLInputElement>("Name").value).toBe("Mariana");
     expect(within(editor).queryByRole("button", { name: "Reset to original" })).toBeNull();
+    // The button's gone, and the keyboard is still in the editor.
+    await waitFor(() => expect(document.activeElement).toBe(editor));
     expect(lists().at(-1)!.find((e) => e.key === mariana.key)).toEqual({ key: mariana.key, builtin: mariana.builtin });
+  });
+
+  // The next save's answer, held till it's given.
+  const holdNext = () => {
+    let give!: (r: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => (give = resolve)));
+    return (r: Response) => give(r);
+  };
+
+  // The copy's editor went with it, and what had been typed there.
+  it("keeps a copy that couldn't be saved while it's open, with what was typed in it", async () => {
+    const user = userEvent.setup();
+    mount();
+    const answer = holdNext();
+    await user.click(screen.getByRole("button", { name: "More for Mariana" }));
+    await user.click(screen.getByRole("menuitem", { name: "Duplicate" }));
+    await user.click(screen.getByRole("button", { name: "Edit Mariana copy" }));
+    await user.type(within(editorOf("Edit Mariana copy")).getByLabelText("Name"), " Deep");
+    answer(new Response(null, { status: 500 }));
+    await screen.findByText(/^Couldn't save “Mariana copy” yet\./);
+    expect(within(editorOf("Edit Mariana copy")).getByLabelText<HTMLInputElement>("Name").value).toBe("Mariana copy Deep");
+    // And the next save takes it out, once.
+    await waitFor(() => expect(lists().at(-1)?.filter((e) => e.name?.startsWith("Mariana copy")).map((e) => e.name)).toEqual(["Mariana copy Deep"]), { timeout: 2500 });
+  });
+
+  // It filled the open theme's editor with the other one's name and look.
+  it("leaves another theme's editor alone when a reset ends after it was opened", async () => {
+    const user = userEvent.setup();
+    mount([{ key: mariana.key, builtin: mariana.builtin, ...mariana.pack, name: "Mariana Deep" }]);
+    await user.click(screen.getByRole("button", { name: "Edit Mariana Deep" }));
+    const answer = holdNext();
+    await user.click(within(editorOf("Edit Mariana Deep")).getByRole("button", { name: "Reset to original" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reset" }));
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    answer(Response.json({ ok: true }));
+    await screen.findByText("Reset “Mariana Deep”");
+    expect(within(editorOf("Edit Outrun")).getByLabelText<HTMLInputElement>("Name").value).toBe("Outrun");
   });
 });

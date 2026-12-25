@@ -172,6 +172,9 @@ const ADDRESS = { id: "address", words: "address url host server ip port" };
 export function ownTargets(own: {
   integrations: { id: string; type: ServiceId; name: string }[];
   channels: { id: string; type: ChannelType; name: string }[];
+  // The key of the theme whose palette "palette" opens: the one the site
+  // gives everyone (paletteTheme).
+  theme?: string;
 }): JumpTarget[] {
   const edit = (page: string, id: string) => `/admin/${page}?edit=${encodeURIComponent(id)}`;
   // Named as their cards are, so two SABnzbds read "SABnzbd" and "SABnzbd
@@ -204,6 +207,20 @@ export function ownTargets(own: {
         channel: true,
       };
     }),
+    // In a theme's editor, not on a page of its own, so "palette" found only
+    // where to add a theme (#1347).
+    ...(own.theme === undefined
+      ? []
+      : [
+          {
+            id: "theme:palette",
+            label: "Palette of a theme",
+            where: adminPage("themes").label,
+            href: `${edit("themes", own.theme)}&field=palette`,
+            words: "palettes colors colours accent gradient solid swatches",
+            kind: "setting" as const,
+          },
+        ]),
   ];
 }
 

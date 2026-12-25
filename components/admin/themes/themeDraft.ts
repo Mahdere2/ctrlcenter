@@ -36,8 +36,21 @@ export const draftOfTheme = (r: ResolvedThemeEntry): ThemeDraft => ({ pack: r.pa
 // What is stored of a draft: drafts that store alike are alike.
 export const storedTheme = (d: ThemeDraft) => ({ ...packFields(d.pack), name: d.pack.name.trim(), hidden: d.hidden });
 
-export function validateTheme(d: ThemeDraft): string | null {
-  return d.pack.name.trim() ? null : "It needs a name.";
+// `others`: the names of the gallery's other themes; `was`: this one's, as
+// it's stored. A new theme's is numbered as it's added, so it has none.
+export function validateTheme(d: ThemeDraft, others: readonly string[] = [], was?: string): string | null {
+  const name = d.pack.name.trim();
+  if (!name) return "It needs a name.";
+  return nameTaken(name, others, was) ? `Another theme is called “${name}”.` : null;
+}
+
+// Whether another theme goes by a name (#1353): two of one name can't be told
+// apart, here or in the theme builder. Alike as uniquePackName has it, which
+// numbers the ones that are added. A pair from before this still takes its
+// other edits.
+export function nameTaken(name: string, others: readonly string[], was?: string): boolean {
+  const same = (a: string) => a.trim().toLowerCase() === name.trim().toLowerCase();
+  return others.some(same) && !(was !== undefined && same(was));
 }
 
 const samePack = (a: ThemePack, b: ThemePack) => JSON.stringify(packFields(a)) === JSON.stringify(packFields(b));
@@ -52,7 +65,9 @@ export function withTheme(list: ThemeEntryConfig[], key: string, d: ThemeDraft):
     const r = gallery[i];
     const hidden = d.hidden ? { hidden: true as const } : {};
     const base = THEME_PACKS.find((p) => p.name === e.builtin);
-    if ((!r.edited && samePack(r.pack, d.pack)) || (base && samePack(base, d.pack))) return { key: e.key, builtin: e.builtin, ...hidden };
+    if (base && samePack(base, d.pack)) return { key: e.key, builtin: e.builtin, ...hidden };
+    // As shipped but for its name, which it keeps.
+    if (!r.edited && samePack(r.pack, d.pack)) return { key: e.key, builtin: e.builtin, ...(e.name ? { name: e.name } : {}), ...hidden };
     return { key: e.key, builtin: e.builtin, ...packFields(d.pack), name: d.pack.name.trim(), ...hidden };
   });
 }
@@ -79,17 +94,22 @@ export function withCopy(list: ThemeEntryConfig[], key: string, pack: ThemePack)
   const gallery = resolveThemeGallery(list);
   const entries = materialize(gallery);
   const at = entries.findIndex((e) => e.key === key);
-  const name = uniquePackName(`${pack.name} copy`, gallery.map((x) => x.pack.name));
+  // A copy of a copy is the next of them: "Ledger copy 2", not "Ledger copy
+  // copy" or "Ledger copy 2 2".
+  const name = uniquePackName(`${pack.name.replace(/ copy( \d+)?$/i, "")} copy`, gallery.map((x) => x.pack.name));
   const copy = { key: newThemeEntryKey(), ...packFields(pack), name };
   return { list: [...entries.slice(0, at + 1), copy, ...entries.slice(at + 1)], name, key: copy.key };
 }
 
 // A built-in back to what it shipped as, keeping its place and whether it is
-// hidden.
+// hidden, and the name it has where another theme has taken its own (#1353).
 export function withReset(list: ThemeEntryConfig[], key: string): ThemeEntryConfig[] {
-  return materialize(resolveThemeGallery(list)).map((e) =>
-    e.key === key ? { key: e.key, builtin: e.builtin, ...(e.hidden ? { hidden: true } : {}) } : e
-  );
+  const gallery = resolveThemeGallery(list);
+  return materialize(gallery).map((e, i) => {
+    if (e.key !== key) return e;
+    const taken = e.builtin !== undefined && nameTaken(e.builtin, gallery.filter((x) => x.key !== key).map((x) => x.pack.name));
+    return { key: e.key, builtin: e.builtin, ...(taken ? { name: gallery[i].pack.name } : {}), ...(e.hidden ? { hidden: true } : {}) };
+  });
 }
 
 export function withMove(list: ThemeEntryConfig[], key: string, to: number): ThemeEntryConfig[] {
@@ -136,15 +156,23 @@ export function themeSummaries(d: ThemeDraft, mode: Mode, role: string | null, n
   return { look, fonts, tune, icons, gallery };
 }
 
-// One line on the site's default look, for the strip above the gallery.
-export function siteLookLine(settings: Settings, theme: { name?: string; light?: string }, format: TimeFormat = "12h"): string[] {
+// One line on the site's default look, for the strip above the gallery. By
+// day and night, which theme it wears when (#1347); `day` and `night` are the
+// names of the ones it's given for those, none where that's the default.
+export function siteLookLine(settings: Settings, theme: { name?: string; light?: string; day?: string; night?: string }, format: TimeFormat = "12h"): string[] {
   const mode = settings.theme.mode === "system" ? "follows the device" : `${settings.theme.mode} mode`;
   const schedule = settings.themeSchedule;
+  const phase = (name: string | undefined, in_: Settings["themeSchedule"]["dayMode"]) =>
+    `${name ?? theme.name ?? "the default look"}${in_ && in_ !== "system" ? ` in ${in_} mode` : ""}`;
+  const [day, night] = [phase(theme.day, schedule.dayMode), phase(theme.night, schedule.nightMode)];
+  const [rise, set] = schedule.mode === "sun" ? ["sunrise", "sunset"] : [clockLabel(schedule.dayStart, format), clockLabel(schedule.nightStart, format)];
   const dayNight = !schedule.enabled
     ? "Day and night: off"
-    : schedule.mode === "sun"
-      ? "Day and night: by sunrise and sunset"
-      : `Day and night: ${clockLabel(schedule.dayStart, format)} and ${clockLabel(schedule.nightStart, format)}`;
+    : day !== night
+      ? `Day and night: ${day} from ${rise}, ${night} from ${set}`
+      : theme.day || theme.night
+        ? `Day and night: both ${day}`
+        : `Day and night: ${schedule.mode === "sun" ? "by sunrise and sunset" : `${rise} and ${set}`}`;
   const visitors = `Visitors can change: ${(VISITOR_THEMING.find((v) => v.id === settings.visitorTheming)?.name ?? "everything").toLowerCase()}`;
   return [`Site default: ${theme.name ?? "a custom look"}${theme.light ? ` (${theme.light} in light mode)` : ""}, ${mode}`, dayNight, visitors];
 }

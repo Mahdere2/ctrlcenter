@@ -133,9 +133,11 @@ function StatusCore({
         </g>
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        <span className="text-3xl font-bold tracking-tight tabular-nums text-ink-90 sm:text-4xl">
+        {/* Two figures of two digits are a little smaller on a phone's dial,
+            which a wide font's ran over (#1267). */}
+        <span className={`${n > 9 ? "text-2xl" : "text-3xl"} font-bold tracking-tight tabular-nums text-ink-90 sm:text-4xl`}>
           {online}
-          {n > 0 && <span className="text-base font-semibold text-ink-45 sm:text-lg">/{n}</span>}
+          {n > 0 && <span className="text-sm font-semibold text-ink-45 sm:text-lg">/{n}</span>}
         </span>
         <span className="mt-1.5 text-[10px] font-semibold tracking-[0.18em] text-ink-50 section-label">
           {n > 0 ? "online" : "connected"}

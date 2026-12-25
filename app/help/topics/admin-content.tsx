@@ -185,10 +185,12 @@ export function Apps() {
             dashboard-icons project. The server fetches each icon once and
             keeps a copy in its data folder, so every icon in use keeps
             rendering with no internet at all — only <em>browsing</em> the
-            full set in the icon picker needs a connection. On a fully
-            offline install you can still upload your own: PNG, JPG, WebP,
-            GIF, SVG, or ICO up to 512&nbsp;KB, auto-squared so it sits
-            cleanly. The browser-tab <strong>favicon</strong> is set the
+            full set in the icon picker needs a connection. An icon too dark
+            to show on a dark card, or too pale for a light one, has a thin
+            edge there. On a fully offline install you can still upload your
+            own: PNG, JPG, WebP, GIF, SVG, or ICO up to 512&nbsp;KB,
+            auto-squared so it sits cleanly, and shown as it is. The
+            browser-tab <strong>favicon</strong> is set the
             same way.
           </li>
         </ul>
@@ -1063,11 +1065,14 @@ export function Themes() {
         <P>
           The <strong>Themes</strong> page is the gallery visitors choose
           from in their theme builder, in the order shown: a tile for each
-          theme, with its dark and light looks side by side. Click a tile
+          theme, with its dark and light looks side by side, each with a few
+          letters in its fonts. A tag says where the site wears one: as its
+          default, in light mode, by day or by night. Click a tile
           and its editor opens under that row, with a preview that follows
           every change: <strong>Look</strong> (name, design, scene and
           colors, for the Dark or the Light look picked in its header, with
-          a <em>Palette</em> that colors both at once; the colors the theme
+          an accent of one color or two, and
+          a <em>Palette</em> that colors both looks at once; the colors the theme
           had stay the first of them in this browser, to go back to),{" "}
           <strong>Fonts</strong>, <strong>Fine-tune</strong> (the
           design&apos;s sliders, the density and a wallpaper),{" "}
@@ -1075,7 +1080,7 @@ export function Themes() {
           <strong>Gallery</strong> (whether visitors are offered it, and
           whether it is the site default). Changes save as you make them.
           Reset a built-in to its original, duplicate a theme as a starting
-          point, add one of your own with <strong>New theme</strong>, and
+          point (from its editor, that opens the copy), add one of your own with <strong>New theme</strong>, and
           drag a tile by its handle, or use its menu, to reorder. The site
           follows edits to the theme it wears, as its default or as its
           light mode look. Someone who had put that theme on themselves keeps

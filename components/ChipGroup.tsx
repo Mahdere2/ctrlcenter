@@ -8,7 +8,7 @@ export type ChipOption<T extends string | number> = {
   label: ReactNode;
 };
 
-type ChipSize = "2xs" | "xs" | "sm" | "md" | "lg";
+type ChipSize = "2xs" | "xs" | "snug" | "sm" | "md" | "lg";
 
 // What makes a chip a finger's width on a phone (#979, #824): its label is
 // at least 44px less the chip's own padding. On the label, not the chip: a
@@ -19,6 +19,7 @@ type ChipSize = "2xs" | "xs" | "sm" | "md" | "lg";
 const CHIP_LABEL_MIN: Record<ChipSize, string> = {
   "2xs": "min-w-[calc(2.75rem-var(--spacing)*5)]",
   xs: "min-w-[calc(2.75rem-var(--spacing)*5)]",
+  snug: "min-w-[calc(2.75rem-var(--spacing)*3.5)]",
   sm: "min-w-[calc(2.75rem-var(--spacing)*6)]",
   md: "min-w-[calc(2.75rem-var(--spacing)*6)]",
   lg: "min-w-[calc(2.75rem-var(--spacing)*8)]",
@@ -29,6 +30,9 @@ const CHIP_LABEL_MIN: Record<ChipSize, string> = {
 const CHIP_SIZE: Record<ChipSize, string> = {
   "2xs": "px-2.5 py-1 text-[10px]",
   xs: "px-2.5 py-1 text-xs",
+  // sm, closer on a phone, where five choices (what's behind the icons,
+  // "Standard" to "Squircle") put the last on a line of its own (#1330).
+  snug: "px-1.75 py-1.5 text-xs md:px-3",
   sm: "px-3 py-1.5 text-xs",
   // Closer on a phone, where four choices ("As themed" to "Large") took a
   // second line by a few pixels.

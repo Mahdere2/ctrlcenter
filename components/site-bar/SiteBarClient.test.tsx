@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { EditModeProvider } from "@/components/EditMode";
 import SiteBarClient, { type SiteBarProps } from "./SiteBarClient";
 import { SiteNavigateContext } from "./navigate";
+import { StoredSiteBarContext } from "./stored";
 import { CustomizeProvider, useCustomize } from "@/components/Customize";
 
 // The site bar (#640): search in the middle, one menu on the right.
@@ -207,6 +208,23 @@ describe("an admin's search (#669)", () => {
     await user.keyboard("{Enter}");
     expect(calls[1]).toEqual(["/admin/backup", undefined]);
     expect(push).toHaveBeenCalledWith("/admin/backup");
+  });
+
+  // #1269: over Site look, it's as that page has just stored it.
+  it("takes its own settings from the admin's frame over the layout's", () => {
+    const bar = () => document.querySelector<HTMLElement>("[data-site-bar]")!;
+    const { rerender } = render(<SiteBarClient {...base} admin current="admin" />);
+    expect(bar().className).not.toContain("backdrop-blur");
+    screen.getByRole("button", { name: "Search" });
+    rerender(
+      <StoredSiteBarContext.Provider value={{ searchField: false, searchAlign: "left", backdrop: "toolbar" }}>
+        <SiteBarClient {...base} admin current="admin" />
+      </StoredSiteBarContext.Provider>
+    );
+    expect(bar().className).toContain("backdrop-blur");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    // The phone's bar has no Search either.
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
   });
 
   it("names the setting's card in the address from outside the admin", async () => {

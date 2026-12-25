@@ -17,12 +17,13 @@ describe("RenameField", () => {
     expect(onCommit).toHaveBeenLastCalledWith("Streaming", false);
   });
 
-  // One of several lines started before the name, so typing went in front.
-  it("starts at the end of the name, on one line or several", () => {
+  // One of several lines started before the name, so typing went in front:
+  // it's selected to type over, as Name and save has it (#1353).
+  it("starts at the end of the name on one line, and with it selected on several", () => {
     for (const wraps of [false, true]) {
       const { unmount } = render(<RenameField initialValue="Deep water" onCommit={() => {}} onCancel={() => {}} label="Rename" wraps={wraps} />);
       const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Rename" });
-      expect([field.tagName, field.selectionStart, field.selectionEnd]).toEqual([wraps ? "TEXTAREA" : "INPUT", 10, 10]);
+      expect([field.tagName, field.selectionStart, field.selectionEnd]).toEqual([wraps ? "TEXTAREA" : "INPUT", wraps ? 0 : 10, 10]);
       unmount();
     }
   });

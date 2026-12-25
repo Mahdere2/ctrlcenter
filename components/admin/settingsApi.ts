@@ -178,14 +178,5 @@ async function postWidget(body: { type: string; integration?: string } | { copyO
 // Save what changed in the theme gallery (#1346). Called by the admin frame's autosave, so
 // an edit still saves after the Themes page is left (#584).
 export async function saveThemes(patch: ListPatch<ThemeEntryConfig>, opts?: { keepalive?: boolean }): Promise<void> {
-  const res = await fetch("/api/themes", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(patch),
-    keepalive: opts?.keepalive,
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => null);
-    throw new Error(apiErrorMessage(data, "Failed to save themes"));
-  }
+  await putJson("/api/themes", patch, "Failed to save themes", opts?.keepalive);
 }

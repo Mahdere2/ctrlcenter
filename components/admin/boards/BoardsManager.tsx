@@ -27,6 +27,7 @@ import { createBoard as storeBoard, createWidget, deleteWidget, saveWidget } fro
 import { DragGrip, Hint, MaxLengthNote, Switch, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
 import { useReorder, dropIndicatorClass } from "../useReorder";
 import { INSTANCE_GROUPS } from "../settings/widgets";
+import CardLookPreview from "../settings/widgets/CardLookPreview";
 import CardLookSettings, { lookSummary } from "../settings/widgets/CardLookSettings";
 import { applyInstancePatch, type InstancePatch } from "../settings/instancePatch";
 import InPlaceEditor from "../editor/InPlaceEditor";
@@ -337,7 +338,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
               <p className="text-sm text-ink-70">
                 {isMediaCard(w.type) && mediaCards[w.type] === "off" && "The Media page is off, so only admins see this card. "}
                 {isMediaCard(w.type) && mediaCards[w.type] === "unfed" && "Nothing feeds this card, so only admins see it. "}
-                {NOTHING[w.type] ?? "This widget has nothing to set up: it shows what it shows."}{" "}
+                {NOTHING[w.type] ?? "This widget has nothing to set up but its look: it shows what it shows."}{" "}
                 {isMediaCard(w.type) && (
                   <Link href="/admin/general#settings-card-media-page" className="underline underline-offset-2 hover:text-fg">
                     Media page
@@ -351,17 +352,20 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
           {
             id: "look",
             label: "Look",
-            summary: lookSummary(w),
+            summary: lookSummary(w, !row.hidden && Boolean(row.hideLabel)),
             content: (
-              <CardLookSettings
-                w={w}
-                heading={
-                  row.hidden
-                    ? undefined
-                    : { hidden: Boolean(row.hideLabel), setHidden: (hidden) => updateBoardRows(board.id, (list) => withHeading(list, row.id, !hidden)) }
-                }
-                onChange={(look) => patch({ look })}
-              />
+              <>
+                <CardLookPreview w={w} headingHidden={!row.hidden && Boolean(row.hideLabel)} />
+                <CardLookSettings
+                  w={w}
+                  heading={
+                    row.hidden
+                      ? undefined
+                      : { hidden: Boolean(row.hideLabel), setHidden: (hidden) => updateBoardRows(board.id, (list) => withHeading(list, row.id, !hidden)) }
+                  }
+                  onChange={(look) => patch({ look })}
+                />
+              </>
             ),
           },
           {

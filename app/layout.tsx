@@ -31,6 +31,7 @@ import IconTones from "@/components/IconTones";
 import SceneLayer from "@/components/scenes/SceneLayer";
 import AnnouncementBanner from "@/components/AnnouncementBanner";
 import { fontVariables } from "./fonts";
+import "./font-letters.css";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {

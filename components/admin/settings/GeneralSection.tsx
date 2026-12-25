@@ -4,7 +4,9 @@ import { useConfirm } from "../Confirm";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { ThemePack } from "@/lib/theme";
-import { TIME_FORMATS, TIME_FORMAT_NAMES } from "@/lib/datetime";
+import { TIME_FORMATS, TIME_FORMAT_NAMES, type TimeFormat } from "@/lib/datetime";
+import { clockLabel } from "@/lib/quiet-hours";
+import type { Units } from "@/lib/weather";
 import { DEFAULT_DENSITY, DENSITIES, VISITOR_THEMING, packByRef, packKey, type Density } from "@/lib/theme";
 import { siteOwnType } from "@/lib/theme-schedule";
 import { isShippedLook, siteThemeKey } from "@/lib/site-theme";
@@ -26,10 +28,11 @@ import type { SettingsDraft } from "./useSettingsDraft";
 
 // The site's fonts as they go together, set as the site sets its type
 // (#824): a section's label and a greeting as headings are, the text at its
-// size, the numbers in their font. The page around the fields keeps what it
-// was drawn with until it's loaded again. Two samples only where light
-// mode's differ.
-function FontSample({ theme }: { theme: SettingsDraft["theme"] }) {
+// size, the numbers in their font, the temperature and the time as the site
+// tells them (#1268). It shows a choice at once, and the page around the
+// fields once it's saved, unless the admin wears a look of their own. Two
+// samples only where light mode's differ.
+function FontSample({ theme, units, timeFormat }: { theme: SettingsDraft["theme"]; units: Units; timeFormat: TimeFormat }) {
   const faces = {
     dark: { text: theme.font, heading: theme.headingFont, type: theme.typography },
     light: {
@@ -64,7 +67,7 @@ function FontSample({ theme }: { theme: SettingsDraft["theme"] }) {
               Good evening
             </p>
             <p className="text-sm text-ink-70">
-              Clear, {n("24°")} until {n("7:45 PM")}. {n("16")} of {n("17")} apps are up.
+              Clear, {n(units === "metric" ? "24°" : "75°")} until {n(clockLabel("19:45", timeFormat))}. {n("16")} of {n("17")} apps are up.
             </p>
           </div>
         );
@@ -328,7 +331,7 @@ export default function GeneralSection({
         title="Fonts"
         intro="The site's typefaces and how its type is set, until a visitor picks their own. Open a font to see them all, each in its own face."
       >
-        <FontSample theme={theme} />
+        <FontSample theme={theme} units={settings.weather.units} timeFormat={settings.timeFormat} />
         {/* A pack may carry fonts (#330) but most don't, so the default font
             is its own control beside the pack selects above. */}
         <FontField text numberFont={type.numberFont} label="Default font" value={theme.font} onChange={(font) => font && updateTheme({ font })} />

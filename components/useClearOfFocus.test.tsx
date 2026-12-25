@@ -5,10 +5,10 @@ import { useClearOfFocus } from "./useClearOfFocus";
 
 afterEach(() => vi.restoreAllMocks());
 
-function Bar({ height, lifts }: { height: number; lifts?: boolean }) {
+function Bar({ height, lifts, unseen }: { height: number; lifts?: boolean; unseen?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useClearOfFocus(ref, true, lifts);
-  return <div ref={ref} data-height={height} />;
+  return <div ref={ref} data-height={height} style={unseen ? { visibility: "hidden" } : undefined} />;
 }
 
 // My account has a saving line per section, and only the open one is drawn:
@@ -29,6 +29,14 @@ describe("the lines that stick to the foot of the screen", () => {
     );
     expect(root.getPropertyValue("--stuck-line")).toBe("56px");
     expect(root.getPropertyValue("scroll-padding-bottom")).toBe("64px");
+    // One that only keeps the room for a phone's strip (#1347).
+    rerender(
+      <>
+        <Bar key="room" height={56} lifts unseen />
+        <Bar key="strip" height={51} />
+      </>
+    );
+    expect(root.getPropertyValue("--stuck-line")).toBe("");
     rerender(<Bar key="strip" height={51} />);
     expect(root.getPropertyValue("--stuck-line")).toBe("");
     expect(root.getPropertyValue("scroll-padding-bottom")).toBe("59px");

@@ -15,6 +15,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { readCappedBytes } from "./fetch-body";
+import { FAINT_ICONS, rightPair } from "./icon-facts";
 import { log, hostOf, errorReason } from "./log";
 import { globalSingleton } from "./singleton";
 
@@ -420,12 +421,14 @@ export async function getCdnIconMetadata(): Promise<string | null> {
   }
 }
 
-// The dashboard pages only need one thing from metadata.json: which slugs have
-// light/dark variants, and their names. The full index is ~1.2 MB (aliases,
-// categories, authors for ~3,400 icons) and was downloaded by every public
-// page that rendered an icon (#276); the variant-only subset is ~40 KB. Same
-// `{ slug: { colors } }` shape, so the client's lookup is unchanged.
-export function compactIconMetadata(text: string): string {
+// What a page needs of the icon set: from metadata.json, which slugs have
+// light and dark variants, and their names; and from what the app has measured
+// (lib/icon-facts.ts), which icons hardly show on a dark card or a light one
+// (#1328), with the pairs the index has the wrong way round put right
+// (#1304). The full index is ~1.2 MB (aliases, categories, authors for ~3,400
+// icons) and was downloaded by every public page that rendered an icon (#276);
+// this is ~14 KB gzipped.
+export function compactIconMetadata(text: string, faint = FAINT_ICONS): string {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -433,7 +436,7 @@ export function compactIconMetadata(text: string): string {
     return "{}";
   }
   if (!parsed || typeof parsed !== "object") return "{}";
-  const out: Record<string, { colors: { light?: string; dark?: string } }> = {};
+  const out: Record<string, { colors?: { light?: string; dark?: string }; faint?: "dark" | "light" }> = {};
   for (const [slug, entry] of Object.entries(parsed as Record<string, unknown>)) {
     const colors = (entry as { colors?: { light?: unknown; dark?: unknown } } | null)
       ?.colors;
@@ -441,8 +444,10 @@ export function compactIconMetadata(text: string): string {
     const light = typeof colors.light === "string" ? colors.light : undefined;
     const dark = typeof colors.dark === "string" ? colors.dark : undefined;
     if (!light && !dark) continue;
-    out[slug] = { colors: { ...(light && { light }), ...(dark && { dark }) } };
+    out[slug] = { colors: rightPair(slug, { ...(light && { light }), ...(dark && { dark }) }) };
   }
+  // By file, so a variant's too: one can be chosen by its own name.
+  for (const card of ["dark", "light"] as const) for (const name of faint[card]) out[name] = { ...out[name], faint: card };
   return JSON.stringify(out);
 }
 

@@ -3,6 +3,7 @@
 import { useId, type CSSProperties } from "react";
 import { ChipGroup } from "../ChipGroup";
 import IconTones, { toneFilter } from "../IconTones";
+import { useLookPrefs } from "../PrefsProvider";
 import { iconScope, themePaint } from "@/lib/theme-paint";
 import { MODE_DEFAULTS } from "./constants";
 import { ICON_COLORS, ICON_SHAPES, ICON_SIZES, normalizeIcons, type IconShape, type IconStyle } from "@/lib/icon-style";
@@ -47,6 +48,7 @@ export function IconFields({ value, onChange }: { value: IconStyle | null | unde
       <Row label="Behind them" hint={`${said}.`}>
         <ChipGroup
           label="Shape behind icons"
+          size="snug"
           fit
           options={[{ value: AS_DRAWN as IconShape | typeof AS_DRAWN, label: whole("Standard") }, ...ICON_SHAPES.map((x) => ({ value: x.id, label: whole(x.name) }))]}
           value={shape}
@@ -97,14 +99,38 @@ const SAMPLES: Record<SampleName, React.ReactNode> = {
   ),
 };
 
+// The surface each hardly shows on, where the app draws an icon a thin edge
+// (#1328, lib/icons.ts isFaintIcon).
+const FAINT_ON: Partial<Record<SampleName, "dark" | "light">> = { dark: "dark", pale: "light" };
+
 // One of them in its tile. Drawn in the page's style unless it's given one
 // (`icons`, null for as the app draws them) and the id of the filters that
-// go with it.
-export function SampleIcon({ name, icons, tones, className }: { name: SampleName; icons?: IconStyle | null; tones?: string; className: string }) {
+// go with it. `mode` is the surface it's on, for the edge.
+export function SampleIcon({
+  name,
+  icons,
+  tones,
+  mode,
+  className,
+}: {
+  name: SampleName;
+  icons?: IconStyle | null;
+  tones?: string;
+  mode?: "dark" | "light";
+  className: string;
+}) {
   const own = icons !== undefined && tones !== undefined;
+  const faint = mode !== undefined && FAINT_ON[name] === mode;
+  const drawn = toneFilter(icons?.color, tones ?? "");
   return (
     <span className={`icon-tile ${className}`} style={own ? (iconScope(icons) as CSSProperties) : undefined} aria-hidden>
-      <svg viewBox="0 0 24 24" className="app-icon" style={own ? { filter: toneFilter(icons?.color, tones) } : undefined}>
+      <svg
+        viewBox="0 0 24 24"
+        className="app-icon"
+        data-faint={faint || undefined}
+        // Said here, a filter wins over the stylesheet's, the edge's too.
+        style={own ? { filter: faint && drawn === "none" ? "var(--edge-line) var(--edge-line)" : drawn } : undefined}
+      >
         {SAMPLES[name]}
       </svg>
     </span>
@@ -117,11 +143,12 @@ const ROW: SampleName[] = ["play", "house", "dark", "pale"];
 // of what they're in and its `mode`; without, in the page's own.
 export function IconSamples({ icons, mode, label }: { icons?: IconStyle | null; mode?: "dark" | "light"; label: string }) {
   const id = useId().replace(/[^\w-]/g, "");
+  const { surfaceIsLight } = useLookPrefs();
   return (
     <div role="img" aria-label={label} className="flex min-h-14 flex-wrap items-center gap-3">
       {icons !== undefined && <IconTones id={id} mode={mode} />}
       {ROW.map((name) => (
-        <SampleIcon key={name} name={name} icons={icons} tones={icons === undefined ? undefined : id} className="[--glyph:26px] [--tile-radius:0.75rem] [--tile:2.75rem]" />
+        <SampleIcon key={name} name={name} icons={icons} tones={icons === undefined ? undefined : id} mode={mode ?? (surfaceIsLight ? "light" : "dark")} className="[--glyph:26px] [--tile-radius:0.75rem] [--tile:2.75rem]" />
       ))}
     </div>
   );
