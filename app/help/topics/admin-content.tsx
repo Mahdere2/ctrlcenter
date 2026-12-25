@@ -1070,9 +1070,9 @@ export function Themes() {
           letters in its fonts. A tag says where the site wears one: as its
           default, in light mode, by day or by night. Click a tile
           and its editor opens under that row, with a preview that follows
-          every change: <strong>Look</strong> (name, design, scene and
-          colors, for the Dark or the Light look picked in its header, with
-          an accent of one color or two, and
+          every change: <strong>Look</strong> (name, design, a scene picked
+          from pictures, and colors, for the Dark or the Light look picked in
+          its header, with an accent of one color or two, and
           a <em>Palette</em> that colors both looks at once; the colors the theme
           had stay the first of them in this browser, to go back to),{" "}
           <strong>Fonts</strong>, <strong>Fine-tune</strong> (the

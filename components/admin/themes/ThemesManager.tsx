@@ -19,7 +19,6 @@ import {
   type Density,
   type DesignId,
   type ResolvedThemeEntry,
-  type SceneId,
   type ThemePack,
 } from "@/lib/theme";
 import { buttonClasses } from "@/lib/buttons";
@@ -34,9 +33,10 @@ import { PackPreview } from "@/components/theme-builder/PackPreview";
 import { siteThemePack } from "@/lib/site-theme";
 import { ThemeTile } from "@/components/theme-builder/ThemeTile";
 import { useWornType } from "@/components/theme-builder/wornType";
-import { SCENE_ROWS, isSheet } from "@/components/theme-builder/sceneFamilies";
+import { isSheet } from "@/components/theme-builder/sceneFamilies";
 import { useAdmin } from "../AdminContext";
 import { PaletteField } from "./PaletteField";
+import { SceneField } from "./SceneField";
 import { AccentStyle, useAccentStyle } from "./AccentStyle";
 import { paletteWith, sameColors } from "./paletteColors";
 import { copyOwnColors, dropOwnColors } from "./ownColors";
@@ -432,30 +432,13 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                       </optgroup>
                     ))}
                   </SelectField>
-                  <SelectField
-                    label="Scene"
+                  <SceneField
+                    key={idBase}
                     value={packScene(pack, dark)}
-                    onChange={(e) => {
-                      const scene = e.target.value as SceneId;
-                      field(dark ? { scene } : { sceneLight: scene === pack.scene ? undefined : scene });
-                    }}
-                  >
-                    {SCENES.filter((s) => s.id === "none").map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                    {SCENE_ROWS.map((row) => (
-                      <optgroup key={row.id} label={row.name}>
-                        {row.scenes.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {/* What someone making a calm theme looks for (#1287). */}
-                            {s.still ? `${s.name} (still)` : s.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </SelectField>
+                    colors={cs}
+                    mode={mode}
+                    onPick={(scene) => field(dark ? { scene } : { sceneLight: scene === pack.scene ? undefined : scene })}
+                  />
                 </div>
                 {/* The builder's palettes (#937): a site theme's colors
                     could only be picked one by one, or made in your own

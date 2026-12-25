@@ -7,14 +7,11 @@ import {
   SCENES,
   isDefaultSceneFx,
   type MotionLevel,
-  type SceneId,
 } from "@/lib/theme";
 import { ChipGroup } from "../ChipGroup";
 import { buttonClasses } from "@/lib/buttons";
-import { OptionCard, OptionGrid } from "./OptionCard";
 import { SectionHeading } from "./SectionHeading";
-import { SCENE_ROWS } from "./sceneFamilies";
-import { scenePreview } from "./scenePreview";
+import { SceneSwatch, SceneTiles } from "./SceneTiles";
 import { WallpaperFields } from "./WallpaperFields";
 import type { ThemeDraft } from "./useThemeDraft";
 import { Slider } from "./Slider";
@@ -23,7 +20,7 @@ import { isHidden } from "./tuneNotes";
 
 // The Scene tab, in three blocks: the scene in use with its own controls
 // (intensity, motion, off), the scenes to pick from in labelled family rows
-// (sceneFamilies.ts), and the wallpaper behind it. Each block is a labelled
+// (SceneTiles.tsx), and the wallpaper behind it. Each block is a labelled
 // region, so a screen reader hears which set a tile belongs to (#350).
 export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canUpload?: boolean }) {
   const {
@@ -53,13 +50,7 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
     const next = { ...fx, ...patch };
     setSceneFx(isDefaultSceneFx(next) ? "none" : next, editMode);
   };
-  const swatch = (id: SceneId, tall = false) => (
-    <span
-      className={`block w-full overflow-hidden rounded-md ring-1 ring-fg/10 ${tall ? "h-full" : "h-10"}`}
-      style={{ background: scenePreview(id, sceneFrom, sceneTo) }}
-      aria-hidden
-    />
-  );
+  const ink = { from: sceneFrom, to: sceneTo };
   const intensityId = `tb-scene-intensity-${editMode}`;
   const box = useRef<HTMLDivElement>(null);
   return (
@@ -84,7 +75,7 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
           className="accent-focus grid gap-x-6 gap-y-3 rounded-lg border border-fg/10 p-3 outline-none sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
         >
           <div className="flex min-w-0 items-center gap-3">
-            <span className="h-12 w-20 shrink-0">{swatch(current.id, true)}</span>
+            <SceneSwatch id={current.id} ink={ink} className="h-12 w-20 shrink-0" />
             <span className="min-w-0">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="text-sm font-semibold text-ink-90">{current.name}</span>
@@ -186,34 +177,13 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
           Every scene takes your palette&apos;s colors. Still scenes never move. One picked here is for your {editMode} theme alone: your {other}{" "}
           one has {otherHas}.
         </SectionHeading>
-        {SCENE_ROWS.map((row) => {
-          const labelId = `tb-scene-family-${row.id}`;
-          return (
-            <div key={row.id} className="space-y-1.5">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <span id={labelId} className="text-xs font-medium text-ink-70">
-                  {row.name}
-                </span>
-                <span className="text-[10px] text-ink-40">{row.description}</span>
-              </div>
-              <OptionGrid labelledBy={labelId} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                {row.scenes.map((s) => (
-                  <OptionCard
-                    key={s.id}
-                    selected={scene === s.id}
-                    onClick={() => setScene(s.id, editMode)}
-                    name={s.name}
-                    desc={s.description}
-                    title={s.description}
-                    badge={s.still ? "Still" : undefined}
-                  >
-                    {swatch(s.id)}
-                  </OptionCard>
-                ))}
-              </OptionGrid>
-            </div>
-          );
-        })}
+        <SceneTiles
+          id="tb-scene"
+          selected={scene}
+          onPick={(id) => setScene(id, editMode)}
+          ink={ink}
+          columns="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+        />
       </section>
 
       {/* A wallpaper (#333): an image behind the scene for the mode being

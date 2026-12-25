@@ -267,8 +267,10 @@ describe("Themes: the gallery (#587)", () => {
     expect(field().textContent).toContain("Ink");
     expect(tile("Ink").getAttribute("aria-pressed")).toBe("true");
     editor.getByText(/Black and white read best over a Paper & texture scene, or none\./);
-    // Those are a group of the Scene list.
-    expect([...editor.getByLabelText<HTMLSelectElement>("Scene").querySelectorAll("optgroup")].map((g) => g.label)).toContain("Paper & texture");
+    // Those are a kind of scene in the Scene field.
+    await user.click(editor.getByRole("button", { name: /^Scene / }));
+    editor.getByRole("group", { name: "Paper & texture" });
+    await user.click(editor.getByRole("button", { name: /^Scene / }));
     await user.click(tile("Navy"));
     expect(editor.queryByText(/Black and white read best/)).toBeNull();
     // The ones it came with are still there to go back to, however many are
