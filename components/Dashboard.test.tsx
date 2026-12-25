@@ -950,6 +950,43 @@ describe("a phone's own arrangement (#828)", () => {
     expect(scrolled).toHaveBeenCalledTimes(2);
   });
 
+  // #1313: the slot it would leave stayed open among the cards.
+  it("has no slot for a card held over the tray beside them", async () => {
+    render(ui(undefined, { editing: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+    const card = screen.getByRole("group", { name: "Card a" });
+    const tray = screen.getByText("Not on phones and upright tablets").parentElement!;
+    tray.getBoundingClientRect = () => ({ left: 500, top: 0, right: 800, bottom: 300, width: 300, height: 300 }) as DOMRect;
+    fireEvent.pointerDown(card, { button: 0, clientX: 0, clientY: 0, pointerType: "mouse" });
+    fireEvent.pointerMove(window, { clientX: 40, clientY: 40, pointerType: "mouse" });
+    expect(card.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    fireEvent.pointerMove(window, { clientX: 600, clientY: 100, pointerType: "mouse" });
+    await waitFor(() => expect(card.className).toMatch(/(^|\s)hidden(\s|$)/));
+    fireEvent.pointerUp(window, { clientX: 600, clientY: 100, pointerType: "mouse" });
+    expect(tray.textContent).toContain("Card a");
+  });
+
+  it("leaves a board that all but fits at its top after Done, and a longer one where it was", () => {
+    const scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const page = vi.spyOn(document.documentElement, "scrollHeight", "get");
+    const was = window.scrollY;
+    Object.defineProperty(window, "scrollY", { value: 64, configurable: true });
+    try {
+      for (const [over, times] of [[64, 1], [window.innerHeight, 0]]) {
+        page.mockReturnValue(window.innerHeight + over);
+        scrolled.mockClear();
+        const { unmount } = render(ui(undefined, { editing: true }));
+        fireEvent.click(screen.getByRole("button", { name: "Done" }));
+        expect(scrolled).toHaveBeenCalledTimes(times);
+        unmount();
+      }
+    } finally {
+      Object.defineProperty(window, "scrollY", { value: was, configurable: true });
+      scrolled.mockRestore();
+      page.mockRestore();
+    }
+  });
+
   it("leads to the cards the board doesn't have", () => {
     render(ui(undefined, { editing: true, off: "c" }));
     fireEvent.click(screen.getByRole("button", { name: "Phone" }));

@@ -34,6 +34,7 @@ export function AreaFrame({
   onGrab,
   landed,
   placeholder,
+  leaving,
   over,
   children,
 }: {
@@ -60,6 +61,8 @@ export function AreaFrame({
   landed: boolean;
   // It's being dragged: its slot. Or a card is, and would land in it.
   placeholder: boolean;
+  // It's held over the tray beside the cards, and has no slot.
+  leaving: boolean;
   over: boolean;
   children: ReactNode;
 }) {
@@ -152,7 +155,7 @@ export function AreaFrame({
       suppressHydrationWarning
       className={`relative rounded-2xl outline-offset-[11px] transition-[outline-color] focus-visible:outline-2 focus-visible:outline-violet-400 ${
         placeholder ? "bg-violet-400/10 outline-2 outline-dashed outline-violet-400" : over || landed ? "outline-2 outline-solid outline-violet-400" : "outline-1 outline-solid outline-fg/20"
-      } ${cellClass}`}
+      } ${cellClass} ${leaving ? "hidden" : ""}`}
     >
       <span id={`${id}-keys`} hidden>
         The up and down arrow keys move it.

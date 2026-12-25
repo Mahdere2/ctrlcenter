@@ -212,6 +212,7 @@ export default function Dashboard({
     device,
     setDevice,
     cards,
+    switchBoard,
     resetPhone,
     placeNew,
     setCardsArea,
@@ -634,6 +635,10 @@ export default function Dashboard({
         ];
     }
   }
+  // Held over the tray, where that's beside the cards (#1313): there's no slot
+  // for it among them. Under them, the tray would come up from under the
+  // pointer as they close up.
+  const leaving = phoneView && isLarge && cardDrag !== null && cardDrag.overTray && cardDrag.from !== null;
   const displayFlow = flowOf(displayCells, (c) => c.widget);
   const draggedCell = cardDrag?.kind === "card" ? cells.find((c) => c.widget.id === cardDrag.id) : undefined;
   // A card held over somewhere its own cell isn't: in another section, or out
@@ -822,6 +827,10 @@ export default function Dashboard({
     if (editedBefore.current === editing) return;
     editedBefore.current = editing;
     if (!editing) {
+      // The editor's room under the board is gone, and the page was left
+      // scrolled as far as it still goes: on a board that all but fits, just
+      // enough to cut its name off (#1313).
+      if (window.scrollY > 0 && document.documentElement.scrollHeight - window.innerHeight < window.innerHeight / 3) window.scrollTo(0, 0);
       focusSiteMenu();
       return;
     }
@@ -1202,6 +1211,7 @@ export default function Dashboard({
         clickEndsDrag={pointer.clickEndsDrag}
         placeholder={isHeld(widget.id)}
         moving={cardDrag !== null}
+        leaving={leaving && isHeld(widget.id)}
         away={gone}
         sections={gone ? undefined : sectionMenu(widget)}
       />
@@ -1265,6 +1275,7 @@ export default function Dashboard({
           onGrab={(e, frame) => pointer.begin(e, area.id, liveWidgets.findIndex((w) => w.area === area.id), frame, { kind: "area" })}
           landed={hasLanded(area.id, true)}
           placeholder={isHeld(area.id, "area")}
+          leaving={leaving && isHeld(area.id, "area")}
           over={cardDrag?.kind === "card" && cardDrag.to !== null && cardDrag.area === area.id && cardDrag.home !== area.id}
         >
           {inside}
@@ -1319,6 +1330,7 @@ export default function Dashboard({
     </div>
   );
 
+  const heldTogether = draggedCell && together(draggedCell.widget) > 1 ? "them" : "it";
   const tray = (
     <div
       ref={trayRef}
@@ -1327,7 +1339,7 @@ export default function Dashboard({
       }`}
     >
       <p className="text-xs font-medium text-ink-70">
-        {cardDrag && cardDrag.from !== null ? (phoneView ? "Drop here to leave it out on phones" : "Drop here to hide it") : phoneView ? "Not on phones" : "Not on the live page"}
+        {cardDrag && cardDrag.from !== null ? `Drop here to ${phoneView ? `leave ${heldTogether} out on phones` : `hide ${heldTogether}`}` : phoneView ? "Not on phones and upright tablets" : "Not on the live page"}
       </p>
       <p className="mt-0.5 max-w-prose text-xs text-ink-55">
         {phoneView ? (
@@ -1460,9 +1472,10 @@ export default function Dashboard({
       )}
       {phoneView ? (
         // A phone, with what it leaves out beside it, in reach however far
-        // down the board is scrolled.
-        <div className="flex flex-col gap-12 lg:flex-row lg:items-start lg:justify-center lg:gap-10">
-          <div className="md:mx-auto md:w-[390px] md:shrink-0 md:rounded-[2.5rem] md:border md:border-fg/20 md:px-6 md:py-8 lg:mx-0">
+        // down the board is scrolled. A card's settings, when they're open,
+        // are beside both where there's room (#1313).
+        <div className={`flex flex-col gap-12 lg:flex-row lg:items-start lg:gap-10 ${panelWidget ? "max-xl:lg:justify-center xl:justify-end xl:pr-[26rem]" : "lg:justify-center"}`}>
+          <div data-phone-outline className="md:mx-auto md:w-[390px] md:shrink-0 md:rounded-[2.5rem] md:border md:border-fg/20 md:px-6 md:py-8 lg:mx-0">
             {displayCells.length === 0 && (
               <p className="text-sm text-ink-60">
                 {trayHere.length + trayAreas.length > 0 ? "Phones have no cards from this board. Show one, or drag it here." : "This board has no cards to show. Add a widget, or show one under Wide screen."}
@@ -1679,7 +1692,7 @@ export default function Dashboard({
             onDone={doneEditing}
             leading={
               <>
-                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={leave} own={layout.sections.filter((w) => !w.hidden && !elsewhere[w.id]).map((w) => w.id)} />}
+                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={leave} onSwitch={switchBoard} own={layout.sections.filter((w) => !w.hidden && !elsewhere[w.id]).map((w) => w.id)} />}
                 <WidgetPalette onAdd={addWidget} full={full} notOffered={notOffered} className="shrink-0" />
               </>
             }

@@ -53,6 +53,10 @@ export type EditableLayout = {
 // until it's given an arrangement of its own, or the phone.
 export type Device = "wide" | "phone";
 
+// A phone's view, when another board's editor is opened from it (#1313): that
+// one opens on it too.
+let nextOnPhone = false;
+
 // The board's cards as that screen has them: a phone's in its own order, with
 // `hidden` for one it leaves out, and none the board doesn't show.
 const cardsOn = (device: Device, l: EditableLayout): LayoutWidget[] => (device === "phone" ? phoneWidgets(l.sections, l.phone) : l.sections);
@@ -354,7 +358,11 @@ export function useLayoutEditor({
   // as the server guessed first.
   useEffect(() => {
     if (!editing) return;
-    const frame = requestAnimationFrame(() => setPicked((p) => p ?? (isPhoneNow() || (!isLargeNow() && latestRef.current.phone) ? "phone" : "wide")));
+    const frame = requestAnimationFrame(() => {
+      const onPhone = nextOnPhone || isPhoneNow() || (!isLargeNow() && latestRef.current.phone);
+      nextOnPhone = false;
+      setPicked((p) => p ?? (onPhone ? "phone" : "wide"));
+    });
     return () => cancelAnimationFrame(frame);
   }, [editing]);
   type Update<T> = T | ((prev: T) => T);
@@ -794,6 +802,10 @@ export function useLayoutEditor({
       setSelectedId(null);
     },
     cards: cardsOn(device, layout),
+    // To another board's editor, from the menu of boards.
+    switchBoard: () => {
+      nextOnPhone = device === "phone";
+    },
     resetPhone,
     placeNew,
     setCardsArea,

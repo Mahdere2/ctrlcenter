@@ -891,7 +891,8 @@ export function Boards() {
           </li>
           <li>
             Select a card and press <strong>Hide on phones</strong>, or drag
-            it to <strong>Not on phones</strong>, to leave it out there.
+            it to <strong>Not on phones and upright tablets</strong>, to
+            leave it out there.
           </li>
           <li>
             Press <strong>Done</strong>.

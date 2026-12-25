@@ -254,6 +254,10 @@ export function MoreMenu({ children, up = false, label = "More" }: { children: R
       return;
     }
     menu.style.maxHeight = "";
+    // By its button's right, and whole: beside the picture of a phone that can
+    // be close to the window's edge.
+    menu.style.right = "";
+    menu.style.right = `${Math.min(0, menu.getBoundingClientRect().left - 8)}px`;
     const button = ref.current!.getBoundingClientRect();
     const under = (document.querySelector("[data-editor-bar]")?.getBoundingClientRect().top ?? window.innerHeight) - button.bottom - 12;
     const over = button.top - 12;
@@ -392,6 +396,7 @@ export function WidgetFrame({
   clickEndsDrag,
   placeholder = false,
   away = false,
+  leaving = false,
   moving = false,
   landed = false,
   sections,
@@ -478,6 +483,8 @@ export function WidgetFrame({
   // placeholder of its own stands: this one stays in the page unseen, as a
   // finger's drag ends when what it pressed is taken away.
   away?: boolean;
+  // Held over the tray beside it, which it would go to: it has no slot.
+  leaving?: boolean;
   // Some card is being dragged: toolbars and handles stand down.
   moving?: boolean;
   // Just shown from the tray (#315): outlined for a moment.
@@ -853,7 +860,7 @@ export function WidgetFrame({
           : selected || landed
             ? "outline-2 outline-solid outline-violet-400"
             : "outline-1 outline-dashed outline-fg/25 hover:outline-fg/50"
-      } ${cellClass} ${away ? "hidden" : ""}`}
+      } ${cellClass} ${away || leaving ? "hidden" : ""}`}
     >
       {/* The live card, as visitors get it. Inert: the editor owns every
           click and Tab stop here. */}
