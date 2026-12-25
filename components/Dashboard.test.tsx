@@ -1179,8 +1179,9 @@ describe("sections (#829)", () => {
       localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["other", "one"]));
       try {
         await closed("b", "Films 2 apps · 1 down");
-        // The one pinned of its own two counts once.
-        await closed("bc", "Films 2 apps, 1 card · 2 down");
+        // The one pinned of its own two counts once, and the other isn't one
+        // of those two.
+        await closed("bc", "Films 2 apps, 1 card · 2 apps down");
         await closed("c", "Films 1 card · 2 apps down");
         await closed("d", "Films 1 card");
       } finally {

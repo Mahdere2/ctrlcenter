@@ -1231,7 +1231,9 @@ export default function Dashboard({
     return {
       words: [inside > 0 && (inside === 1 ? "1 app" : `${inside} apps`), others > 0 && (others === 1 ? "1 card" : `${others} cards`)].filter(Boolean).join(", "),
       apps: [...shown, ...pinned].map((a) => a.id),
-      counted: inside > 0,
+      // Which ones they are only where all of them were counted: a favorite
+      // may be from outside it, and "1 app · 3 down" isn't so.
+      counted: inside > 0 && pinned.every((p) => shown.some((a) => a.id === p.id)),
     };
   };
   const drawSection = (item: FlowItem<(typeof cells)[number]>, at: number) => {
