@@ -96,6 +96,30 @@ function firstOf<T>(all: T[]): { list: T[]; more?: number } {
 // search never named.
 const ACTION_VERBS = new Set(["start", "stop", "restart", "pause", "resume", "recheck", "delete", "approve", "decline", "run", "wake", "request"]);
 
+// The boards and pages a search finds.
+function placesFor(q: string, index: SearchIndex): SearchResult[] {
+  return [
+    ...index.boards.filter((b) => has(q, b.name)).map((b): SearchResult => ({ id: `board:${b.id}`, kind: "board", label: b.name, meta: "Board", href: b.href, icon: b.icon, newTab: false })),
+    ...index.pages.flatMap((p): SearchResult[] => {
+      const palette = p.words?.includes("palettes") ? paletteNamed(q) : undefined;
+      if (!has(q, p.name) && !byWords(q, p.words) && !palette) return [];
+      return [
+        {
+          id: `page:${p.id}`,
+          kind: "page",
+          label: p.name,
+          meta: "Page",
+          ...(palette ? { why: `${palette} is a palette: edit your theme, then Colors.` } : {}),
+          href: p.href,
+          newTab: false,
+        },
+      ];
+    }),
+  ];
+}
+
+const named = (r: SearchResult, q: string): number => (r.kind === "page" && r.label.toLowerCase() === q ? 1 : 0);
+
 // The groups for a query, in the order they show; the first result of the
 // first group is what Enter opens.
 export function siteSearch(query: string, index: SearchIndex, actions: readonly PaletteAction[] = []): SearchGroup[] {
@@ -162,6 +186,15 @@ export function siteSearch(query: string, index: SearchIndex, actions: readonly 
   const admin = adminGroup && adminGroup.results.length > 0 ? adminGroup : null;
   if (admin && index.admin?.first) groups.push(admin);
 
+  // A page searched for by its whole name comes before what only has the word
+  // somewhere else, its group, a tag or its address (#1146): "Reading" opened
+  // the first bookmark of a group called that. An app or a bookmark with the
+  // word in its own name still leads.
+  const exact = index.pages.some((p) => p.name.toLowerCase() === q) && !index.apps.some((a) => has(q, a.name)) && !index.bookmarks.some((b) => has(q, b.name));
+  const places = placesFor(q, index);
+  const placeGroup: SearchGroup | null = places.length ? { name: "Go to", results: exact ? [...places].sort((a, b) => named(b, q) - named(a, q)) : places } : null;
+  if (placeGroup && exact) groups.push(placeGroup);
+
   const apps = firstOf(index.apps.filter((a) => has(q, a.name, a.subtitle, a.url, ...a.tags)));
   if (apps.list.length) {
     groups.push({
@@ -178,25 +211,7 @@ export function siteSearch(query: string, index: SearchIndex, actions: readonly 
       ...(bookmarks.more ? { more: bookmarks.more } : {}),
     });
   }
-  const places = [
-    ...index.boards.filter((b) => has(q, b.name)).map((b): SearchResult => ({ id: `board:${b.id}`, kind: "board", label: b.name, meta: "Board", href: b.href, icon: b.icon, newTab: false })),
-    ...index.pages.flatMap((p): SearchResult[] => {
-      const palette = p.words?.includes("palettes") ? paletteNamed(q) : undefined;
-      if (!has(q, p.name) && !byWords(q, p.words) && !palette) return [];
-      return [
-        {
-          id: `page:${p.id}`,
-          kind: "page",
-          label: p.name,
-          meta: "Page",
-          ...(palette ? { why: `${palette} is a palette: edit your theme, then Colors.` } : {}),
-          href: p.href,
-          newTab: false,
-        },
-      ];
-    }),
-  ];
-  if (places.length) groups.push({ name: "Go to", results: places });
+  if (placeGroup && !exact) groups.push(placeGroup);
   if (admin && !index.admin?.first) groups.push(admin);
 
   // No key named on it (#706): Enter runs the highlighted row, which is the

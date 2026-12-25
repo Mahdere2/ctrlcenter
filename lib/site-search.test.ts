@@ -43,6 +43,18 @@ describe("siteSearch", () => {
     expect(go.results[0]).toMatchObject({ kind: "page", href: "/status", newTab: false });
   });
 
+  it("puts a page called just that before what only has the word elsewhere (#1146)", () => {
+    const pages = [...index.pages, { id: "reading", name: "Reading", href: "/reading" }, { id: "media", name: "Media", href: "/media" }];
+    const search = (q: string, over: Partial<SearchIndex> = {}) => siteSearch(q, { ...index, pages, ...over }).map((g) => [g.name, g.results.map((r) => `${r.label} ${r.meta ?? ""}`.trim())]);
+    // Hacker News is only in a group called Reading.
+    expect(search("Reading").slice(0, 2)).toEqual([["Go to", ["Reading Page"]], ["Bookmarks", ["Hacker News Reading"]]]);
+    // Plex by its tag, Jellyfin by its subtitle; the page before a board of its name.
+    expect(search("media").slice(0, 2)).toEqual([["Go to", ["Media Page", "Media Board"]], ["Apps", ["Plex Movies and shows", "Jellyfin Media server"]]]);
+    // Not for part of its name, nor over an app with the word in its own.
+    expect(search("readin")[0][0]).toBe("Bookmarks");
+    expect(search("reading", { apps: [{ id: "r", name: "Reading list", subtitle: "", url: "https://r.example", icon: "", tags: [] }] })[0][0]).toBe("Apps");
+  });
+
   // #937: none of these found the theme builder.
   it("finds your look by what it's called, and by a palette's name", () => {
     const go = (q: string, all = true) =>
