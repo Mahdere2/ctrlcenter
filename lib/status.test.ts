@@ -355,10 +355,21 @@ describe("timelineSummary", () => {
   it("summarizes average uptime and calls out the worst bucket by its range", () => {
     // Bucket width derives from the strip given: two buckets over the 24h view
     // are 12h each, and the worst one reads as the range it really spans.
-    const points = [bar("2026-07-07T17:06", 100), bar("2026-07-07T17:54", 0)];
+    const points = [bar("2026-07-07T05:54", 100), bar("2026-07-07T17:54", 0)];
     expect(timelineSummary(points, "UTC", "d1")).toBe(
       "24h uptime timeline: 50.0% up, worst Jul 7, 5:54 PM – Jul 8, 5:54 AM at 0.0% up"
     );
+  });
+
+  // #1258: a day's strip starts on the hour its figure counts from, so at
+  // 5:36 PM it's 23 hours and 36 minutes, its bars 47 minutes 12 seconds each.
+  it("ends a bar of the 24h strip where the next one starts", () => {
+    const from = Date.UTC(2026, 6, 6, 18);
+    const points = Array.from({ length: 30 }, (_, i) =>
+      bar(new Date(from + i * 47.2 * 60_000).toISOString().slice(0, 16), i === 5 ? 0 : 100)
+    );
+    expect(points[6].at).toBe("2026-07-06T22:43");
+    expect(timelineSummary(points, "UTC", "d1")).toBe("24h uptime timeline: 96.7% up, worst Jul 6, 9:56 – 10:43 PM at 0.0% up");
   });
 
   it("calls out a day-scale bar by its calendar date, or dates (#401)", () => {
@@ -393,7 +404,7 @@ describe("timelineSummary", () => {
   // #769: the worst window began before the first check, and on the 30d
   // strip ended in the future.
   it("keeps the worst window between the first check and now", () => {
-    const points = [bar("2026-07-07T17:06", 100), bar("2026-07-07T17:54", 0)];
+    const points = [bar("2026-07-07T05:54", 100), bar("2026-07-07T17:54", 0)];
     const from = Date.UTC(2026, 6, 7, 18, 26);
     const to = Date.UTC(2026, 6, 7, 18, 40);
     expect(timelineSummary(points, "UTC", "d1", null, "", { from, to })).toBe(
@@ -406,7 +417,7 @@ describe("timelineSummary", () => {
   });
 
   it("averages only the buckets that carry data, ignoring no-data gaps", () => {
-    const points = [bar("2026-07-07T17:06", 100), bar("2026-07-07T17:54", null)];
+    const points = [bar("2026-07-07T17:06", 100), bar("2026-07-08T05:06", null)];
     expect(timelineSummary(points, "UTC", "d1")).toBe(
       "24h uptime timeline: 100.0% up, worst Jul 7, 5:06 PM – Jul 8, 5:06 AM at 100.0% up"
     );
@@ -422,7 +433,7 @@ describe("timelineSummary", () => {
   it("quotes the displayed windowed % over the bucket mean when given", () => {
     // Bucket mean would say 50.0%; the row's windowed figure (weighted by real
     // sample counts) says 90.5% — the spoken summary must match the visible one.
-    const points = [bar("2026-07-07T17:06", 100), bar("2026-07-07T17:54", 0)];
+    const points = [bar("2026-07-07T05:54", 100), bar("2026-07-07T17:54", 0)];
     expect(timelineSummary(points, "UTC", "d1", 90.5)).toBe(
       "24h uptime timeline: 90.5% up, worst Jul 7, 5:54 PM – Jul 8, 5:54 AM at 0.0% up"
     );

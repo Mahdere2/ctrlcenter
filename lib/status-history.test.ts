@@ -703,6 +703,47 @@ describe("getUptime", () => {
     expect(month.apps[0].uptime).toBeCloseTo(33.3, 1);
     expect(month.apps[0].since).toBeLessThanOrEqual(now - 20 * 24 * HOUR);
   });
+
+  // #1258: an outage from 17:00 to 17:50 yesterday, read at 17:37, said 96.6%
+  // with every bar of the card's list full.
+  it("counts the hours its bars show, 24 in a day, as the Status page does", () => {
+    const now = Date.UTC(2026, 11, 22, 17, 37);
+    vi.useFakeTimers({ now });
+    const start = Date.UTC(2026, 11, 21, 17);
+    for (let t = start; t <= now; t += 10 * MIN) check("a", t >= start + 50 * MIN, t);
+    const card = getUptime(["a"], "d1").apps[0];
+    expect(card.bars.every((b) => b === 100)).toBe(true);
+    expect(card.uptime).toBe(100);
+    const page = getHistory(["a"]).apps[0];
+    expect(page.uptime).toEqual({ h1: 100, d1: 100, d30: expect.closeTo(96.6, 1), d90: expect.closeTo(96.6, 1) });
+    // Its strip is of the same hours, so no bar of it is short either.
+    expect(page.series.d1.every((b) => b.uptime === 100)).toBe(true);
+    expect(getAppDetail("a").series.d1.every((b) => b.uptime === 100)).toBe(true);
+    // It has been watched since then all the same.
+    expect(page.since).toBe(start);
+    expect(card.since).toBe(start);
+    // An hour less than a day ago still counts, in every one of them.
+    vi.setSystemTime(Date.UTC(2026, 11, 22, 16, 59));
+    expect(getUptime(["a"], "d1").apps[0].uptime).toBeLessThan(100);
+    expect(getHistory(["a"]).apps[0].uptime.d1).toBe(getUptime(["a"], "d1").apps[0].uptime);
+    expect(getHistory(["a"]).apps[0].series.d1[0].uptime).toBeLessThan(100);
+  });
+
+  it("counts the hour it is among a week's and a month's, in the response time too", () => {
+    const now = Date.UTC(2026, 11, 22, 17, 37);
+    vi.useFakeTimers({ now });
+    for (const days of [7, 30]) {
+      resetHistoryState();
+      const last = now - days * 24 * HOUR;
+      recordResults([{ id: "a", up: false, status: null, ms: 0 }, { id: "a", up: true, status: 200, ms: 900 }], last);
+      check("a", true, now);
+      expect(getUptime(["a"], days === 7 ? "d7" : "d30").apps[0].uptime).toBe(100);
+      if (days === 30) {
+        expect(getHistory(["a"]).apps[0].uptime.d30).toBe(100);
+        expect(getHistory(["a"]).apps[0].latency.d30).toEqual({ avg: 20, max: 20 });
+      }
+    }
+  });
 });
 
 describe("recordResults maintenance (#293)", () => {

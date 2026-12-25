@@ -661,6 +661,12 @@ export function extractOutages(
   return merged.reverse().slice(0, maxEntries);
 }
 
+// The first hour a window of `hours` counts. The hour it is now is the last, so
+// a day is 24 hourly tallies: starting from `nowHour - 24` counted 25 (#1258),
+// and an outage in the one too many left a figure below 100% beside a history
+// that was all green.
+export const windowStart = (nowHour: number, hours: number): number => nowHour - hours + 1;
+
 // Day-scale windows from the hourly buckets. `h1` is added at read time from the
 // raw recent ring (see getHistory), since the buckets are only hourly.
 export function dayWindows(
@@ -668,9 +674,9 @@ export function dayWindows(
   nowHour: number
 ): Omit<UptimeWindows, "h1"> {
   return {
-    d1: uptimePct(buckets, nowHour - 24),
-    d30: uptimePct(buckets, nowHour - 24 * 30),
-    d90: uptimePct(buckets, nowHour - 24 * 90),
+    d1: uptimePct(buckets, windowStart(nowHour, 24)),
+    d30: uptimePct(buckets, windowStart(nowHour, 24 * 30)),
+    d90: uptimePct(buckets, windowStart(nowHour, 24 * 90)),
   };
 }
 
@@ -681,8 +687,8 @@ export function latencyDayWindows(
   nowHour: number
 ): Omit<LatencyWindows, "h1"> {
   return {
-    d1: latencyOverBuckets(buckets, nowHour - 24),
-    d30: latencyOverBuckets(buckets, nowHour - 24 * 30),
-    d90: latencyOverBuckets(buckets, nowHour - 24 * 90),
+    d1: latencyOverBuckets(buckets, windowStart(nowHour, 24)),
+    d30: latencyOverBuckets(buckets, windowStart(nowHour, 24 * 30)),
+    d90: latencyOverBuckets(buckets, windowStart(nowHour, 24 * 90)),
   };
 }

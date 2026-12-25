@@ -3,7 +3,6 @@
 import { TIMELINE_BARS, DETAIL_BARS, CARD_BARS, cardRange } from "../status";
 import type { StatusHistory, AppHistory, AppDetail, OutageEntry, CardRangeKey, StatusUptime, BarPoint, UptimeBar } from "../status";
 import {
-  DAY_MS,
   HOUR_MS,
   MIN_MS,
   RECENT_VIEW_MS,
@@ -14,6 +13,7 @@ import {
   recentLatency,
   dayWindows,
   latencyDayWindows,
+  windowStart,
   uptimePct,
   fixedBarsFromReadings,
   fixedBarsFromBuckets,
@@ -41,12 +41,14 @@ function dayEdgesFor(now: number, timeZone: string, bars: number): DayEdges {
 
 // One app's history payload: uptime/latency windows (h1 from the raw ring, the
 // rest from the hourly buckets) plus one `bars`-long strip per range. The 1h
-// and 24h strips are rolling windows ending now; the 30d and 90d strips are
-// whole calendar days in `timeZone` (#401), so a bar reads as the date it is
-// labelled with — a rolling 24 h span labelled by its start date put an
-// outage at 08:00 on the 12th under the 11th. `intervalMinutes` is the poller
-// cadence: a 1h reading holds for up to twice that, so normal polling paints a
-// continuous strip while a stalled poller still shows a gap.
+// strip is a rolling window ending now, and the 24h one runs to now from the
+// hour its figure counts from (#1258), so neither shows an outage the other
+// leaves out. The 30d and 90d strips are whole calendar days in `timeZone`
+// (#401), so a bar reads as the date it is labelled with — a rolling 24 h span
+// labelled by its start date put an outage at 08:00 on the 12th under the
+// 11th. `intervalMinutes` is the poller cadence: a 1h reading holds for up to
+// twice that, so normal polling paints a continuous strip while a stalled
+// poller still shows a gap.
 function appHistory(
   id: string,
   now: number,
@@ -69,7 +71,8 @@ function appHistory(
   // is one check's.
   const parts = stretches(buckets, readings, changes);
   const counted = parts[changes.length];
-  const even = (ms: number) => Array.from({ length: bars + 1 }, (_, i) => now - ms + (i * ms) / bars);
+  const dayFrom = windowStart(nowHour, 24) * HOUR_MS;
+  const even = (from: number) => Array.from({ length: bars + 1 }, (_, i) => from + (i * (now - from)) / bars);
   return {
     id,
     uptime: {
@@ -83,8 +86,8 @@ function appHistory(
       ...latencyDayWindows(counted.buckets, nowHour),
     },
     series: {
-      h1: barsByCheck(parts, changes, even(RECENT_VIEW_MS), (p) => fixedBarsFromReadings(p.readings, recentSince, now, bars, holdMs)),
-      d1: barsByCheck(parts, changes, even(DAY_MS), (p) => fixedBarsFromBuckets(p.buckets, now - DAY_MS, now, bars, minuteStr)),
+      h1: barsByCheck(parts, changes, even(recentSince), (p) => fixedBarsFromReadings(p.readings, recentSince, now, bars, holdMs)),
+      d1: barsByCheck(parts, changes, even(dayFrom), (p) => fixedBarsFromBuckets(p.buckets, dayFrom, now, bars, minuteStr)),
       d30: barsByCheck(parts, changes, dayEdges.d30, (p) => barsFromBuckets(p.buckets, dayEdges.d30, dayLabel(30))),
       d90: barsByCheck(parts, changes, dayEdges.d90, (p) => barsFromBuckets(p.buckets, dayEdges.d90, dayLabel(90))),
     },
@@ -130,10 +133,10 @@ const barOf = (b: Pick<BarPoint, "uptime" | "maint">): UptimeBar => (b.maint ? "
 // hour, so over a day each is one hour's checks, and the one it is now is
 // the last.
 export function getUptime(ids: string[], range: CardRangeKey): StatusUptime {
-  const nowHour = hourOf(Date.now());
   const { ms } = cardRange(range);
   const barMs = ms / CARD_BARS;
-  const from = (nowHour + 1) * HOUR_MS - ms;
+  const firstHour = windowStart(hourOf(Date.now()), ms / HOUR_MS);
+  const from = firstHour * HOUR_MS;
   const edges = Array.from({ length: CARD_BARS + 1 }, (_, i) => from + i * barMs);
   return {
     range,
@@ -150,7 +153,7 @@ export function getUptime(ids: string[], range: CardRangeKey): StatusUptime {
       return {
         id,
         // The Status page's own figure for the same window.
-        uptime: uptimePct(counted.buckets, nowHour - ms / HOUR_MS),
+        uptime: uptimePct(counted.buckets, firstHour),
         since: countedSince(counted, change),
         ...(changed.length > 0 ? { changed } : {}),
         bars: points.map(barOf),

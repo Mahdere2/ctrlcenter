@@ -6,7 +6,7 @@ import {
   sinceWhen,
   timelineSummary,
   uptimeWords,
-  STATUS_RANGE_MS,
+  barSpan,
   type StatusRangeKey,
   type AppStatus,
   type AppUptime,
@@ -248,7 +248,7 @@ export const StatusTimeline = memo(function StatusTimeline({
   // so a sub-day bucket reads as a range ("Jul 7, 5:54 – 6:42 PM") and a bar
   // of several days as its dates ("Oct 10 – 12", the 90d strip, #401); a
   // single day stays a single date.
-  const bucketMs = STATUS_RANGE_MS[range] / points.length;
+  const bucketMs = barSpan(points, range);
   // The detail line for one bar — the same text the mouse tooltip shows, reused
   // for the traversal's live region and its visible readout so keyboard, touch,
   // and screen-reader users all get exactly what a hover reveals.

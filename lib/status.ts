@@ -398,6 +398,17 @@ function calendarDay(ms: number, timeZone: string): number {
   return Date.UTC(Number(y), Number(m) - 1, Number(d));
 }
 
+// How long each bar of a strip lasts: its range's window shared out. A 24h
+// strip starts on the hour its figure counts from (#1258), up to an hour less
+// than a day ago, so its bars go by their own starts.
+export function barSpan(points: readonly Pick<BarPoint, "at">[], range: StatusRangeKey): number {
+  const even = STATUS_RANGE_MS[range] / points.length;
+  if (range !== "d1" || points.length < 2) return even;
+  const start = (p: Pick<BarPoint, "at">) => Date.parse(`${p.at}:00Z`);
+  const own = (start(points[points.length - 1]) - start(points[0])) / (points.length - 1);
+  return own > 0 ? own : even;
+}
+
 // Build the timeline strip's screen-reader summary from its bars, so the whole
 // heartbeat carries one spoken text alternative (an `aria-label` on the
 // `role="img"` strip) instead of thirty silent, mouse-only tooltips — see the
@@ -442,7 +453,7 @@ export function timelineSummary(
   // Bucket width from the strip actually given: the row strips are
   // TIMELINE_BARS long but the detail page's large graph is DETAIL_BARS, and
   // the worst-bucket callout must span what its bar really covers.
-  const bucketMs = STATUS_RANGE_MS[range] / points.length;
+  const bucketMs = barSpan(points, range);
   // Never missed since: no bar is the worst.
   if (last >= 0 && worst.uptime === 100) return `${rangeLabel} uptime timeline: ${uptimeWords(pct)} up${change}`;
   const worstLabel = formatBarLabel(worst.at, timeZone, bucketMs, tag, within, format);
