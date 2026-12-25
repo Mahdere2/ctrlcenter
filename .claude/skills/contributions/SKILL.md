@@ -42,12 +42,13 @@ what it needs lives in the repository and on GitHub.
 
 ## 1. Set up
 
-First, what waits, which costs next to nothing:
+First, what waits, and where each open one stands (its last review, its CI,
+whether it merges, and when a nudge is due), which costs next to nothing:
 
 ```sh
 R=repos/boostctrl/ctrlcenter
 node scripts/claims.mjs --waiting
-gh api "$R/pulls?state=open&sort=created&direction=asc&per_page=100" --jq '.[] | select(.user.type != "Bot" and ((.author_association | IN("OWNER","MEMBER","COLLABORATOR")) | not)) | "\(.number) \(.created_at) \(.updated_at) \(.head.sha[0:7]) \([.labels[].name] | join(",")) \(.user.login)"'
+node scripts/outside-prs.mjs
 ```
 
 If no `review` waits, no approved one waits to be merged (step 4) and none

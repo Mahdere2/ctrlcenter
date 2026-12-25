@@ -24,7 +24,7 @@
 // date, or its author asked to, and nobody waits past 4 hours.
 import { execFileSync } from "node:child_process";
 
-const REPO = "repos/boostctrl/ctrlcenter";
+export const REPO = "repos/boostctrl/ctrlcenter";
 const OURS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const KEYWORD = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/gi;
 
@@ -49,7 +49,7 @@ const HOUR = 3_600_000;
 // What we wrote that answers nobody: a run's report, posted where the work
 // is tracked, and a try-out's. A question above one is still a question.
 const REPORT = /^\s*(\*\*Tried\*\*|#*\s*\**(Daily run|Daily review|Review run|Security pass)\b)/i;
-const answers = (s) => s.ours && !REPORT.test(s.body);
+export const answers = (s) => s.ours && !REPORT.test(s.body);
 
 // What a pull request waits on us for, and since when. `said` is everything
 // people wrote on it, `{ who, ours, at, body, commit, review }`: a comment,
@@ -84,11 +84,11 @@ export function issueWait(comments) {
   return open.length ? { who: open.at(-1).who, since: open[0].at } : null;
 }
 
-const gh = (path) => JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
+export const gh = (path) => JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 // The open pull requests from outside the project, page by page.
-function outsidePulls() {
+export function outsidePulls() {
   const out = [];
   for (let page = 1; ; page++) {
     const batch = gh(`${REPO}/pulls?state=open&per_page=100&page=${page}`);
@@ -164,19 +164,19 @@ function said(c, kind) {
   return { who: c.user?.login, ours, at: Date.parse(c.created_at), body: c.body ?? "", seen: !ours && thumbed(c, kind) };
 }
 
-function saidOn(n) {
+export function saidOn(n) {
   return [
     ...gh(`${REPO}/issues/${n}/comments?per_page=100`).filter(person).map((c) => said(c, "issues")),
     ...gh(`${REPO}/pulls/${n}/comments?per_page=100`).filter(person).map((c) => said(c, "pulls")),
     ...gh(`${REPO}/pulls/${n}/reviews?per_page=100`)
       .filter((r) => person(r) && (r.body || r.state !== "COMMENTED"))
-      .map((r) => ({ who: r.user?.login, ours: OURS.has(r.author_association), at: Date.parse(r.submitted_at), body: r.body ?? "", commit: r.commit_id, review: true })),
+      .map((r) => ({ who: r.user?.login, ours: OURS.has(r.author_association), at: Date.parse(r.submitted_at), body: r.body ?? "", commit: r.commit_id, review: true, state: r.state })),
   ];
 }
 
 // When a commit was pushed: when GitHub first made a run for it, since a
 // commit's own date is when it was made, which can be days before.
-function pushedAt(sha) {
+export function pushedAt(sha) {
   const runs = gh(`${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs.map((r) => Date.parse(r.created_at));
   return runs.length ? Math.min(...runs) : Date.parse(gh(`${REPO}/commits/${sha}`).commit.committer.date);
 }

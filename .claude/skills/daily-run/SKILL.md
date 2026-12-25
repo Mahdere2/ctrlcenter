@@ -78,7 +78,10 @@ fixes the environment.
 
 ## 2. Health
 
-With `R=repos/boostctrl/ctrlcenter`:
+`node scripts/health.mjs` says how all of it stands, a line each (#1115),
+and LOOK is what needs you. `--since <time>` counts the Release and Docs
+runs from then, 36 hours ago by default. What to do about each, with
+`R=repos/boostctrl/ctrlcenter`:
 
 1. **CI on `develop`**
    (`node scripts/wait-ci.mjs origin/develop --branch develop --max 1`:
@@ -89,16 +92,12 @@ With `R=repos/boostctrl/ctrlcenter`:
    command to re-run the failed jobs: re-run them once, and look at the
    code only if they fail again (December 16's `develop` went red on a
    package mirror's 403).
-2. **The nightly**
-   (`gh api "$R/actions/workflows/nightly.yml/runs?per_page=10" --jq '.workflow_runs[] | "\(.id) \(.event) \(.head_sha[0:7]) \(.conclusion) \(.created_at)"'`).
-   It starts after each CI run on `develop` and builds only the day's first
-   green one, so most runs pass having skipped their image (`check`
-   decides): look at the jobs (`gh api $R/actions/runs/<id>/jobs`) of the
-   latest runs to find the one that built, before calling the image built. A failure gets a fix if it's quick, an issue otherwise.
-3. **Pull requests are open to everyone**
-   (`gh api $R --jq .pull_request_creation_policy` says `all`). Anything
-   else stops outside contributors at the door: say so at the top
-   of the report.
+2. **The nightly.** It starts after each CI run on `develop` and builds only
+   the day's first green one, so most runs pass having skipped their image:
+   the line names the last that built. A failure gets a fix if it's quick,
+   an issue otherwise.
+3. **Pull requests are open to everyone.** Anything else stops outside
+   contributors at the door: say so at the top of the report.
 4. **Dependabot.** Its minor-and-patch group merges itself. Single bumps,
    majors, the base image and the Actions group are the developer's: read
    the release notes of what changed, check CI on the pull request, and
@@ -108,18 +107,14 @@ With `R=repos/boostctrl/ctrlcenter`:
    (`gh api -X POST $R/actions/workflows/ci.yml/dispatches -f ref=develop`),
    as dependabot-merge.yml does. A bump that needs code changes becomes an
    issue in the week's milestone.
-5. **Releases and the site**: the Release and Docs workflows' runs since
-   the last daily run
-   (`gh api "$R/actions/workflows/release.yml/runs?per_page=5"`, the same
-   for `docs.yml`). One that failed or was cancelled, and that no
-   notification has named yet (triage sends one within two hours): send
-   the maintainer a push notification with the PushNotification tool, one
-   line, and put it at the top of the report (#1012).
-6. **The scheduled workflows**: Claims should have run on its schedule in
-   the last 36 hours, and Cleanup in the last 8 days
-   (`gh api "$R/actions/workflows/claims.yml/runs?per_page=3"`, the same
-   for `cleanup.yml`). GitHub sometimes drops a schedule: start one that
-   didn't run by hand
+5. **Releases and the site.** A Release or Docs run that failed or was
+   cancelled, and that no notification has named yet (triage sends one
+   within two hours): send the maintainer a push notification with the
+   PushNotification tool, one line, and put it at the top of the report
+   (#1012).
+6. **The scheduled workflows**: Claims should have run in the last 36
+   hours, and Cleanup and Services in the last 8 days. GitHub sometimes
+   drops a schedule: start one that didn't run by hand
    (`gh api -X POST $R/actions/workflows/claims.yml/dispatches -f ref=develop -f 'inputs[act]=true'`;
    Cleanup's input is `delete`), and say so in the report (#1018).
    Services checks each lighter integration against its real service's
@@ -137,8 +132,6 @@ With `R=repos/boostctrl/ctrlcenter`:
    `wip/<issue>` branch once its issue is closed as completed and no open
    pull request uses it. Before it, `wip/756`, `wip/793`, `wip/804` and
    `wip/919` stayed until the maintainer had them removed on December 15.
-   List what's left (`gh api "$R/git/matching-refs/heads/wip"` and
-   `.../heads/gate`; without a trailing slash, which the proxy refuses).
    If one it should have taken is still there, start it
    (`gh api -X POST $R/actions/workflows/branches.yml/dispatches -f ref=develop -f 'inputs[delete]=true'`).
    What it keeps is work that hasn't landed: an open issue's `wip/` branch
@@ -213,16 +206,14 @@ no tracker, the order the table names them), and for each:
      wakes you, push to `develop` as before, and say why in the report.
    - **Every commit pushed builds on its own.** The nightly, a release
      and a later bisect can land on any one of them. When a change spans
-     several commits, type-check each one in a worktree of its own
-     (`git rebase -x "npx tsc --noEmit" <base>`, which is quick after the
-     first as it's incremental), and build the last and each that adds,
-     deletes or renames a file (`git show --name-status --diff-filter=ADR
-     <commit>` lists them): that's how 16994cf failed its build, on a file
-     its successor deleted. Building every commit of a long series takes
-     hours, so don't. A commit that relies on a file a later one removes,
-     or adds, is reordered or folded in first. Push them together, once
-     the gate has passed on the last.
-
+     several commits, `node scripts/check-commits.mjs` checks each in a
+     worktree of its own (#1114): it type-checks those that change code, and
+     builds the last and each that adds, deletes or renames a file, which
+     is how 16994cf failed, on a file its successor deleted. Commit first,
+     as it looks at nothing else, and run a long series in the background.
+     A commit that relies on a file a later one removes, or adds, is
+     reordered or folded in first. Push them together, once the gate has
+     passed on the last.
    - **A new or changed feature is tried** with the try-out skill, and what
      it finds is fixed, before it's pushed (#848).
    - **Nothing noticed is dropped**: what looked off in any picture is fixed
