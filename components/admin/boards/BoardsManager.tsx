@@ -27,6 +27,7 @@ import { createBoard as storeBoard, createWidget, deleteWidget, saveWidget } fro
 import { DragGrip, Hint, MaxLengthNote, Switch, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
 import { useReorder, dropIndicatorClass } from "../useReorder";
 import { INSTANCE_GROUPS } from "../settings/widgets";
+import CardLookPreview from "../settings/widgets/CardLookPreview";
 import CardLookSettings, { lookSummary } from "../settings/widgets/CardLookSettings";
 import { applyInstancePatch, type InstancePatch } from "../settings/instancePatch";
 import InPlaceEditor from "../editor/InPlaceEditor";
@@ -353,15 +354,18 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
             label: "Look",
             summary: lookSummary(w),
             content: (
-              <CardLookSettings
-                w={w}
-                heading={
-                  row.hidden
-                    ? undefined
-                    : { hidden: Boolean(row.hideLabel), setHidden: (hidden) => updateBoardRows(board.id, (list) => withHeading(list, row.id, !hidden)) }
-                }
-                onChange={(look) => patch({ look })}
-              />
+              <>
+                <CardLookPreview w={w} headingHidden={!row.hidden && Boolean(row.hideLabel)} />
+                <CardLookSettings
+                  w={w}
+                  heading={
+                    row.hidden
+                      ? undefined
+                      : { hidden: Boolean(row.hideLabel), setHidden: (hidden) => updateBoardRows(board.id, (list) => withHeading(list, row.id, !hidden)) }
+                  }
+                  onChange={(look) => patch({ look })}
+                />
+              </>
             ),
           },
           {
