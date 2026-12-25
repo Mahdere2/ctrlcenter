@@ -593,7 +593,7 @@ export function Pages() {
             into the months either side, <Kbd>Page Up</Kbd> and{" "}
             <Kbd>Page Down</Kbd> go a month at a time, and{" "}
             <Kbd>Enter</Kbd> picks a day. Each calendar and each kind of date
-            has a colour and a chip: press a chip to hide it or show it
+            has a color and a chip: press a chip to hide it or show it
             again (on a phone, the chips fold under a <strong>Showing</strong> button). Press an event for its details: its time in your own time
             zone, its place, its notes, with any links in them, and which calendar it&apos;s from. The
             view and what you hid are remembered in this browser.

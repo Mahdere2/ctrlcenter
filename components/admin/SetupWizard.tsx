@@ -333,7 +333,7 @@ function LocationStep({ settings, onSave }: StepProps) {
         value={timezone}
         placeholder={detected || "UTC"}
         onChange={(e) => setTimezone(e.target.value)}
-        hint="An IANA name like Europe/Berlin. Leave it empty to use this browser's, shown greyed out."
+        hint="An IANA name like Europe/Berlin. Leave it empty to use this browser's, shown grayed out."
       />
       <datalist id="setup-zones">
         {zones.map((z) => (

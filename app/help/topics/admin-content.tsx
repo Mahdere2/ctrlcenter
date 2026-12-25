@@ -223,7 +223,7 @@ export function Apps() {
           </li>
           <li>
             <strong>Docker, through Portainer</strong>: each container
-            labelled for a dashboard, in every Docker environment Portainer
+            labeled for a dashboard, in every Docker environment Portainer
             manages. The labels are <Code>ctrlcenter.name</Code>,{" "}
             <Code>ctrlcenter.url</Code>, <Code>ctrlcenter.icon</Code>,{" "}
             <Code>ctrlcenter.group</Code> and{" "}
@@ -259,7 +259,7 @@ export function Apps() {
             isn&apos;t offered again.
           </li>
           <li>
-            A labelled container with no address in its labels is offered at
+            A labeled container with no address in its labels is offered at
             the first port it publishes, on the environment&apos;s{" "}
             <strong>Public IP</strong> as Portainer has it, else the address
             Portainer reaches it at. On a Docker host, it&apos;s the
@@ -1135,7 +1135,7 @@ export function Themes() {
         </P>
         <P>
           Three of the built-in themes are made for an office, and are
-          plainer than the rest: <em>Ledger</em> is squared paper in grey
+          plainer than the rest: <em>Ledger</em> is squared paper in gray
           and teal, <em>Letterhead</em> navy with serif headings,
           and <em>Envelope</em> a warm brown paper. Each is light first,
           with a dark side: solid cards, easy-to-read type and a background

@@ -98,7 +98,7 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           an hour each over 24 hours, 7 over 7 days, 30 over 30 days. A
           green bar is time it was up, paler or amber where it missed some
           checks and red where it missed most; blue is maintenance, and
-          grey is time it wasn&apos;t checked. An app checked for less time than
+          gray is time it wasn&apos;t checked. An app checked for less time than
           that says since when.
         </P>
         <P>
@@ -175,7 +175,7 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           feed it links to), pick how many entries to show, then show the
           card from the home-page layout editor. Add several cards for
           topical sources — a News card and a Releases card, say — and
-          place each one separately on the dashboard. With several feeds each entry is labelled by its
+          place each one separately on the dashboard. With several feeds each entry is labeled by its
           source; entries are fetched server-side and cached for a few
           minutes, and a slow or unreachable feed drops out rather than
           emptying the card. A <strong>Show summaries</strong> toggle adds

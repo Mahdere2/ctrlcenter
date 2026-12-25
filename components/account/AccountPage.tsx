@@ -298,7 +298,7 @@ function Account({ account, section: asked, apps, boards = [], groups = [], widg
             title: "Sessions",
             blurb: account.isAdmin
               ? "Where you're signed in. Only your own; Admin → Security lists everyone's."
-              : "Where you're signed in. End one you don't recognise, or sign out everywhere else.",
+              : "Where you're signed in. End one you don't recognize, or sign out everywhere else.",
             body: <Sessions idleControl={false} signIn="/login" own onCount={setSessions} />,
           },
           ...(hasTokens
