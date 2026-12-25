@@ -96,8 +96,8 @@ describe("ChipGroup", () => {
   // chip it stood in for the width of its words, so chips sharing a row
   // shrank under them and overlapped (the review's 5).
   it("makes each chip a finger's target on a phone, across as well as down, and no narrower than its words", () => {
-    const PAD: Record<string, number> = { "px-2.5": 2.5, "px-3": 3, "px-4": 4 };
-    for (const size of ["2xs", "xs", "sm", "md", "lg"] as const) {
+    const PAD: Record<string, number> = { "px-1.75": 1.75, "px-2.5": 2.5, "px-3": 3, "px-4": 4 };
+    for (const size of ["2xs", "xs", "snug", "sm", "md", "lg"] as const) {
       const { unmount } = render(
         <ChipGroup label="Mode" size={size} equal options={[{ value: "a", label: "1h" }, { value: "b", label: "Standard" }]} value="a" onChange={() => {}} />
       );

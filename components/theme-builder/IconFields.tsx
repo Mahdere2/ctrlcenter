@@ -47,6 +47,7 @@ export function IconFields({ value, onChange }: { value: IconStyle | null | unde
       <Row label="Behind them" hint={`${said}.`}>
         <ChipGroup
           label="Shape behind icons"
+          size="snug"
           fit
           options={[{ value: AS_DRAWN as IconShape | typeof AS_DRAWN, label: whole("Standard") }, ...ICON_SHAPES.map((x) => ({ value: x.id, label: whole(x.name) }))]}
           value={shape}
