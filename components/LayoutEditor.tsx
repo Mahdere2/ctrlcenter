@@ -631,13 +631,18 @@ export function WidgetFrame({
     <FrameToolbar
       label={who}
       named={!many && !adding}
+      nameOver={onPhone}
       docked={!isLarge}
       frameRef={frameRef}
       note={
         many || adding ? (
           <>
-            <span className="font-medium text-ink-80">{many ? `${together} cards selected` : `${label} selected`}</span>
-            <span>{adding ? "Press other cards to add them, or one of these to leave it out." : onPhone ? "They move and hide together." : "They move, resize and hide together."}</span>
+            {/* Docked, beside the button: under it they were half a phone's
+                screen with the rest (#1295). */}
+            <span className="flex min-w-0 flex-1 flex-col lg:flex-initial lg:flex-row lg:flex-wrap lg:gap-x-3">
+              <span className="font-medium text-ink-80">{many ? `${together} cards selected` : `${label} selected`}</span>
+              <span>{adding ? "Press other cards to add them, or one of these to leave it out." : onPhone ? "They move and hide together." : "They move, resize and hide together."}</span>
+            </span>
             <button type="button" aria-pressed={adding} onClick={() => onAdding(!adding)} className={toolBtn}>
               {adding ? "Done selecting" : "Select more"}
             </button>
@@ -833,7 +838,7 @@ export function WidgetFrame({
       role="group"
       aria-label={label}
       aria-roledescription="widget"
-      aria-describedby={`${yours ? "layout-yours-help " : ""}${selected ? (sizes ? "layout-selected-help" : "layout-selected-sizeless-help") : "layout-card-help"}`}
+      aria-describedby={`${yours ? "layout-yours-help " : ""}${selected ? (widths ? "layout-selected-help" : sizes ? "layout-selected-height-help" : "layout-selected-sizeless-help") : "layout-card-help"}`}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerDown={onGrab}
@@ -872,6 +877,11 @@ export function WidgetFrame({
       >
         {previewClip ? <div className="widget-clip">{node}</div> : node}
       </div>
+      {placeholder && many && (
+        <span aria-hidden className="absolute inset-0 flex items-center justify-center p-2 text-center text-sm font-medium text-ink-80">
+          {together} cards go here
+        </span>
+      )}
       {/* The name tag, on the outline at the card's top-right corner, clear
           of a heading's link there ("View calendar"). The group's own label already names the
           card, so the tag is hidden from assistive tech. */}
@@ -910,7 +920,7 @@ export function WidgetFrame({
               </span>
               {sizes && (
                 <span>
-                  <KeyCap>Shift</KeyCap>+<KeyCap>Arrows</KeyCap> resize
+                  <KeyCap>Shift</KeyCap>+<KeyCap>{widths ? "Arrows" : "↑ ↓"}</KeyCap> {widths ? "resize" : "height"}
                 </span>
               )}
               <span>
@@ -1089,14 +1099,22 @@ export const toolBtn =
 // A button that stays on, said by more than its shade.
 export const toggleBtn = `${toolBtn} aria-pressed:border-fg/40 aria-pressed:bg-fg/10 aria-pressed:text-fg`;
 
+// The least room beside the picture of a phone (px) that the controls go in:
+// less, and each would have a row of its own.
+const MIN_BESIDE = 176;
+
 // The selected card's toolbar. On large screens it floats over the page just
 // above the card — below it when there's no room above, and in the first row
 // of a section, whose own bar is there (#829) — and lines up with
-// the card's right edge when it would run off the screen. On small screens it
-// docks into the bottom editor bar instead.
+// the card's right edge when it would run off the screen. With several
+// selected it's clear of them all where there's room for that (#1295). Beside
+// the picture of a phone, where there's room, as over it the bar covered the
+// cards under the one picked (#1313). On small screens it docks into the
+// bottom editor bar instead.
 function FrameToolbar({
   label,
   named = true,
+  nameOver = false,
   docked,
   frameRef,
   note,
@@ -1105,6 +1123,8 @@ function FrameToolbar({
   label: string;
   // Whether a docked bar says it beside the controls; its note may already.
   named?: boolean;
+  // On a line over them, which leaves the few a phone's view has one row.
+  nameOver?: boolean;
   docked: boolean;
   frameRef: React.RefObject<HTMLDivElement | null>;
   // A line about the card, over its controls.
@@ -1125,19 +1145,31 @@ function FrameToolbar({
     const bar = ref.current;
     const frame = frameRef.current;
     if (!bar || !frame || docked) return;
-    const b = bar.getBoundingClientRect();
     if (held.current) {
+      const b = bar.getBoundingClientRect();
       const { left, top } = held.current;
       Object.assign(bar.style, { position: "fixed", left: `${Math.max(8, Math.min(left, window.innerWidth - 8 - b.width))}px`, top: `${top}px`, bottom: "auto", margin: "0" });
       return;
     }
-    Object.assign(bar.style, { position: "", top: "", bottom: "", margin: "" });
+    Object.assign(bar.style, { position: "", top: "", bottom: "", margin: "", maxWidth: "" });
+    bar.dataset.beside = "false";
+    const b = bar.getBoundingClientRect();
     const f = frame.getBoundingClientRect();
+    const foot = document.querySelector("[data-editor-bar]")?.getBoundingClientRect().top ?? window.innerHeight;
+    const phone = frame.closest("[data-phone-outline]")?.getBoundingClientRect();
+    if (phone && phone.left - 20 >= MIN_BESIDE) {
+      bar.dataset.beside = "true";
+      bar.style.maxWidth = `${phone.left - 20}px`;
+      const own = bar.getBoundingClientRect();
+      const at = Math.max(8, Math.min(f.top, foot - 12 - own.height));
+      Object.assign(bar.style, { left: `${phone.left - 12 - own.width - f.left}px`, top: `${at - f.top}px`, bottom: "auto", margin: "0" });
+      return;
+    }
     const top = f.top - b.height - 24;
     const header = frame.closest("[data-area-id]")?.querySelector("[data-area-header]")?.getBoundingClientRect();
     // Below is where it's seen: a card that goes on past the editor's own bar
     // has it over the section's.
-    const fits = f.bottom + b.height + 40 < (document.querySelector("[data-editor-bar]")?.getBoundingClientRect().top ?? window.innerHeight);
+    const fits = f.bottom + b.height + 40 < foot;
     const over = header !== undefined && top < header.bottom;
     bar.dataset.below = top < 0 || (over && fits) ? "true" : "false";
     if (over && !fits && header.top - b.height - 12 >= 0) bar.style.marginBottom = `${f.top - header.top + 12}px`;
@@ -1148,7 +1180,17 @@ function FrameToolbar({
     const most = window.innerWidth - 8 - b.width;
     const room = bar.querySelector("[data-fill-row]") ? 0 : 5 * parseFloat(getComputedStyle(document.documentElement).fontSize || "16");
     const left = f.left > most ? f.right - b.width : f.left;
-    bar.style.left = `${Math.max(8, Math.min(left, most - room)) - f.left}px`;
+    const x = Math.max(8, Math.min(left, most - room));
+    bar.style.left = `${x - f.left}px`;
+    // Clear of the others selected, their tags and the section's own bar.
+    const others = [...document.querySelectorAll<HTMLElement>("[data-selected]")].filter((el) => el !== frame).map((el) => el.getBoundingClientRect());
+    if (others.length === 0) return;
+    const inTheWay = [...others.map((o) => ({ left: o.left, right: o.right, top: o.top - 14, bottom: o.bottom })), ...(header ? [header] : [])];
+    const clear = (y: number) => inTheWay.every((o) => o.bottom <= y || o.top >= y + b.height || o.right <= x || o.left >= x + b.width);
+    if (clear(bar.getBoundingClientRect().top)) return;
+    const all = [f, ...others];
+    const to = [top, f.bottom + 12, Math.min(...all.map((o) => o.top)) - b.height - 24, Math.max(...all.map((o) => o.bottom)) + 12].find((y) => y >= 8 && y + b.height <= foot - 8 && clear(y));
+    if (to !== undefined) Object.assign(bar.style, { top: `${to - f.top}px`, bottom: "auto", margin: "0" });
   };
   useLayoutEffect(place);
   const hold = () => {
@@ -1185,15 +1227,34 @@ function FrameToolbar({
       className={
         docked
           ? "flex flex-col gap-1.5 text-xs text-ink-60"
-          : "absolute bottom-full left-0 z-30 mb-6 flex w-max flex-col gap-1.5 rounded-xl border border-fg/10 bg-[var(--background)] p-1.5 text-xs text-ink-60 shadow-lg data-[below=true]:top-full data-[below=true]:bottom-auto data-[below=true]:mt-3 data-[below=true]:mb-0 data-[below=true]:group-focus-visible/frame:mt-9"
+          : "group/bar absolute bottom-full left-0 z-30 mb-6 flex w-max flex-col gap-1.5 rounded-xl border border-fg/10 bg-[var(--background)] p-1.5 text-xs text-ink-60 shadow-lg data-[below=true]:top-full data-[below=true]:bottom-auto data-[below=true]:mt-3 data-[below=true]:mb-0 data-[below=true]:group-focus-visible/frame:mt-9"
       }
     >
+      {/* The next card is past every one of the controls, up to 17 Tab presses
+          of them: this is the first (#1295). */}
+      {!docked && (
+        <button
+          type="button"
+          onClick={() => {
+            // A section's own bar comes before its cards. The tray's are
+            // after them all, and the editor's bar after those.
+            const stops = [...document.querySelectorAll<HTMLElement>("[data-widget-id][role='group'], [data-area-id][role='group']")];
+            const next = stops[frameRef.current ? stops.indexOf(frameRef.current) + 1 : 0];
+            (next ?? document.querySelector<HTMLElement>("[data-editor-tools]"))?.focus({ preventScroll: true });
+            if (next) bringIntoSight(next);
+          }}
+          className="sr-only rounded-lg underline underline-offset-2 focus:not-sr-only focus:absolute focus:bottom-full focus:left-0 focus:mb-1 focus:border focus:border-fg/10 focus:bg-[var(--background)] focus:px-3 focus:py-2 focus:whitespace-nowrap"
+        >
+          Skip these controls
+        </button>
+      )}
       {/* As wide as the controls and no wider, wrapping within that: on one
           line it pushed the bar past the window's edge. */}
       {note && <div className="flex w-0 min-w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-1 text-ink-70">{note}</div>}
-      <div className={`flex items-center gap-1.5 ${docked ? "flex-wrap pb-0.5" : ""}`}>
+      {docked && named && nameOver && <span className="truncate font-medium text-ink-80 max-[374px]:hidden">{label}</span>}
+      <div className={`flex items-center gap-1.5 ${docked ? "flex-wrap pb-0.5" : "group-data-[beside=true]/bar:flex-wrap"}`}>
         {/* The card's own tag has its name too, on a screen too narrow for both. */}
-        {docked && named && <span className="max-w-full min-w-0 truncate pr-1 font-medium text-ink-80 max-[374px]:hidden">{label}</span>}
+        {docked && named && !nameOver && <span className="max-w-full min-w-0 truncate pr-1 font-medium text-ink-80 max-[374px]:hidden">{label}</span>}
         {children}
       </div>
     </div>

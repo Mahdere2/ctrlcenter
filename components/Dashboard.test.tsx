@@ -760,6 +760,43 @@ describe("Dashboard's editor with several cards selected", () => {
     expect(spans()).toEqual(["6", "6", "6", "6"]);
   });
 
+  // #1295: 17 Tab presses past a card's controls to the next one.
+  it("skips a card's controls to the next card, and from the last to the editor's bar", () => {
+    render(ui());
+    const skip = () => fireEvent.click(screen.getByRole("button", { name: "Skip these controls" }));
+    fireEvent.click(card("a"));
+    expect(within(screen.getByRole("toolbar", { name: "Card a controls" })).getAllByRole("button")[0].textContent).toBe("Skip these controls");
+    skip();
+    expect(document.activeElement).toBe(card("b"));
+    // It's only passed: the selection stays.
+    expect(selected()).toBe("a");
+    fireEvent.click(card("d"));
+    skip();
+    expect(document.activeElement).toBe(document.querySelector("[data-editor-tools]"));
+  });
+
+  it("says how many land where they're held, and in the tray", () => {
+    render(ui());
+    fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+    const drag = () => {
+      fireEvent.pointerDown(card("a"), { button: 0, clientX: 0, clientY: 0, pointerType: "mouse" });
+      fireEvent.pointerMove(window, { clientX: 40, clientY: 40, pointerType: "mouse" });
+    };
+    fireEvent.click(card("a"));
+    drag();
+    expect(screen.queryByText(/cards go here/)).toBeNull();
+    expect(screen.getByText("Drop here to leave it out on phones")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(window);
+    fireEvent.click(card("a"));
+    fireEvent.click(card("c"), { shiftKey: true });
+    drag();
+    expect(within(card("a")).getByText("2 cards go here")).toBeTruthy();
+    expect(screen.getByText("Drop here to leave them out on phones")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(window);
+  });
+
   it("ends Select more with the selection", () => {
     render(ui());
     fireEvent.click(card("a"));

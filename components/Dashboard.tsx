@@ -1635,9 +1635,10 @@ export default function Dashboard({
           <p id="layout-card-help">Press Enter to select this widget, Shift with Enter to select it beside others, or Escape to leave the editor.</p>
           <p id="layout-selected-help">
             Selected. Arrow keys move it, Shift with the arrow keys resizes it,
-            and Escape deselects it, with any others selected. Its controls follow.
+            and Escape deselects it, with any others selected. Its controls follow, after a button that skips them.
           </p>
-          <p id="layout-selected-sizeless-help">Selected. Arrow keys move it, and Escape deselects it. Its controls follow.</p>
+          <p id="layout-selected-height-help">Selected. Arrow keys move it, Shift with the up and down arrow keys sets its height, and Escape deselects it. Its controls are in the editor&apos;s bar.</p>
+          <p id="layout-selected-sizeless-help">Selected. Arrow keys move it, and Escape deselects it. {isLarge ? "Its controls follow, after a button that skips them." : "Its controls are in the editor’s bar."}</p>
         </div>
       )}
       {/* The editor's live region (#313), there after it closes too, to say

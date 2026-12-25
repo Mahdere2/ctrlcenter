@@ -43,7 +43,9 @@ export function keepBeside(el: HTMLElement, panel: HTMLElement): () => void {
 // picked, so the room it takes is measured rather than known (#1312).
 export function bringIntoSight(el: HTMLElement, smooth = false) {
   const bar = document.querySelector("[data-editor-bar]")?.getBoundingClientRect();
-  el.style.scrollMarginBottom = bar ? `${Math.max(0, Math.round(window.innerHeight - bar.top + 16 - footPadding()))}px` : "";
+  // With what the keys do under it, where that shows (#1355).
+  const hint = el.querySelector<HTMLElement>(":scope > [data-key-hint]")?.offsetHeight ?? 0;
+  el.style.scrollMarginBottom = bar ? `${Math.max(0, Math.round(window.innerHeight - bar.top + 16 + hint - footPadding()))}px` : "";
   const still = !smooth || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   el.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
 }
