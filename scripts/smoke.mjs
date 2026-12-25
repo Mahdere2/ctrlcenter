@@ -5374,10 +5374,11 @@ async function fontsPhase(run) {
   const { theme, visitorTheming } = await (await api("get", "/api/settings")).json();
   const file = path.join(ROOT, "node_modules/@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2");
   // What the text of a page is drawn in, and whether that font's file came.
+  // A font's file of further letters is named before it (#1266).
   const drawn = (page) =>
     page.evaluate(async () => {
       await document.fonts.ready;
-      const [first] = getComputedStyle(document.body).fontFamily.split(",").map((f) => f.replaceAll('"', "").trim());
+      const first = getComputedStyle(document.body).fontFamily.split(",").map((f) => f.replaceAll('"', "").trim()).find((f) => !f.endsWith(" letters"));
       return { first, loaded: [...document.fonts].some((f) => f.family.replaceAll('"', "") === first && f.status === "loaded") };
     });
   let id = null;
@@ -5424,6 +5425,23 @@ async function fontsPhase(run) {
     const got = await drawn(after);
     if (got.first === id || !got.loaded) failures.push(`/ after its font was deleted: drawn in ${got.first}${got.loaded ? "" : ", which didn't load"}`);
     id = null;
+    // Łódź and İzmir are in the font too, from its file of further letters,
+    // which a page without such a letter doesn't download (#1266).
+    const letters = () => after.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts].filter((f) => f.family.includes(" letters") && f.status !== "unloaded").map((f) => `${f.family.replaceAll('"', "")} ${f.status}`);
+    });
+    const none = await letters();
+    if (none.length) failures.push(`/ downloads letters it has no use for: ${none.join(", ")}`);
+    await after.evaluate(() => {
+      const p = document.createElement("p");
+      p.textContent = "Łódź, Příbram, İzmir";
+      document.body.append(p);
+      // The stand-in, a font of the device's, may not be on this one.
+      return document.fonts.load("16px " + getComputedStyle(p).fontFamily, p.textContent).then(() => {}, () => {});
+    });
+    const some = await letters();
+    if (some.join() !== `${got.first} letters loaded`) failures.push(`/ with Łódź and İzmir on it has ${some.join(", ") || "no more letters"}, not ${got.first}'s`);
     await visitor.close();
     console.log("ok    an uploaded font: added on Site look, a visitor's page drawn in it, and the standard one once it's deleted");
   } catch (e) {

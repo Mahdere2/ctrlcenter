@@ -290,8 +290,8 @@ describe("the Font tab", () => {
   it("says when a font in use couldn't be downloaded, until another is chosen", async () => {
     const user = userEvent.setup();
     const root = document.documentElement.style;
-    root.setProperty("--font-jakarta", '"Jakarta", "Jakarta Fallback"');
-    root.setProperty("--font-lora", '"Lora", "Lora Fallback"');
+    root.setProperty("--face-jakarta", '"Jakarta", "Jakarta Fallback"');
+    root.setProperty("--face-lora", '"Lora", "Lora Fallback"');
     const load = vi.fn(async (font: string) => {
       if (font.includes("Lora")) throw new DOMException("A network error occurred.", "NetworkError");
       return [];

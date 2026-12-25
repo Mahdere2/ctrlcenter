@@ -496,7 +496,7 @@ In `themeSchedule`, `dayStart` and `nightStart` are times such as `"07:00"`, and
 | Mono | `firacode` (Fira Code), `plexmono` (IBM Plex Mono), `jetbrains` (JetBrains Mono), `sourcecode` (Source Code Pro), `spacemono` (Space Mono) |
 | Display | `bebas` (Bebas Neue), `dmserif` (DM Serif Display), `orbitron` (Orbitron), `oswald` (Oswald), `righteous` (Righteous) |
 
-A display font is made for headings: Bebas Neue has capitals only, and it, DM Serif Display and Righteous have one weight. The fonts have the letters of Western European languages, but Orbitron lacks Ø, Ð and Þ. Others, such as the Polish Ł or Cyrillic, and the ones a font lacks, come from a font on the device. A font this release doesn't have, such as one from a newer release's file, is read as `jakarta` in `font`, and as not set in `fontLight` or `headingFont`.
+A display font is made for headings: Bebas Neue has capitals only, and it, DM Serif Display and Righteous have one weight. The fonts have the letters of Western and Central European languages and of Turkish, but for two that have the Western ones alone, Fredoka and Orbitron. Righteous lacks the Romanian Ș and Ț, and Orbitron lacks Ø, Ð and Þ. Others, such as Cyrillic or Greek, and the ones a font lacks, come from a font on the device. A font this release doesn't have, such as one from a newer release's file, is read as `jakarta` in `font`, and as not set in `fontLight` or `headingFont`.
 
 The fonts you upload, on **Admin → Site look**, are listed under `fonts:`, and each can be chosen by its `id` wherever a font is:
 

@@ -6,7 +6,7 @@ import { themeEntrySchema, themeInputSchema, themeSchema } from "./schema/theme"
 import { sanitizeCustomTheme } from "./prefs";
 import { themePaint, type PaintDefaults, type PaintIds } from "./theme-paint";
 import { DENSITY_IDS, DESIGN_IDS, SCENE_IDS } from "./theme";
-import { EM, SAMPLE, declaredFonts, facts, fingerprint, specimenFile } from "../scripts/font-specimens.mjs";
+import { EM, MORE_LETTERS, SAMPLE, declaredFonts, facts, fingerprint, moreLettersCss, moreLettersFile, specimenFile } from "../scripts/font-specimens.mjs";
 
 // A font is declared in five places (lib/fonts.ts says which). Each test
 // here is one of them left out, or two that disagree.
@@ -103,11 +103,31 @@ describe("the fonts a theme can pick (#823)", () => {
     // And the reference names the ones that lack letters it says they have.
     const reference = read("site", "src", "content", "docs", "reference", "config.md");
     for (const f of FONTS) expect(reference.includes(`${f.name} lacks`), f.name).toBe(!!f.lacks);
+    expect(FONTS.filter((f) => f.westernOnly).map((f) => f.name)).toEqual(["Fredoka", "Orbitron"]);
+    expect(reference).toContain("two that have the Western ones alone, Fredoka and Orbitron.");
   });
 
   it("reads the notices' fonts from where they're declared", () => {
     expect(read("scripts", "notices.mjs")).toContain('path.join(ROOT, "app", "fonts.ts")');
     expect(read("app", "layout.tsx")).not.toContain("next/font");
+  });
+
+  // #1266: Ł, ř and ğ are in a second file of the family's. next/font can't
+  // take it (scripts/font-specimens.mjs says why), so these styles do, and
+  // they give each font the variable the rest of the app uses.
+  it("adds each one's further letters, for only the pages that have one", () => {
+    const css = fs.readFileSync(MORE_LETTERS, "utf8");
+    expect(css, "run `npm run fonts` to write it again").toBe(moreLettersCss());
+    for (const id of FONT_IDS) expect(css, id).toMatch(new RegExp(`^ {2}--font-${id}: ("${id} letters", )?var\\(--face-${id}\\);$`, "m"));
+    const faces = css.match(/@font-face \{[^}]*\}/g)!;
+    expect(faces.length).toBe([...declared.values()].flatMap((d) => d.files.filter((f) => moreLettersFile(f.file))).length);
+    for (const face of faces) {
+      // None of ASCII or Latin-1, or every page would fetch it.
+      const from = /unicode-range: ([^;]+);/.exec(face)![1].split(",").map((r) => parseInt(r.slice(2), 16));
+      expect(Math.min(...from), face).toBeGreaterThanOrEqual(0x100);
+      expect(fs.existsSync(path.join(ROOT, "app", /url\("([^"]+)"\)/.exec(face)![1])), face).toBe(true);
+    }
+    expect(read("app", "layout.tsx")).toContain('import "./font-letters.css";');
   });
 
   // The picker draws each font from this file rather than fetch the font

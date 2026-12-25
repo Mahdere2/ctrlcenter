@@ -1,17 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fontVar, isUploadedFontId, type FontId } from "@/lib/fonts";
+import { isUploadedFontId, type FontId } from "@/lib/fonts";
 
 // Whether a font in use couldn't be downloaded (#1270): the page is left in
 // the device's own, under the name of the one chosen, with nothing said.
 
-// The browser's name for the font, which the variable holds first, before
-// what stands in for it. Null when it isn't here: an uploaded one that's been
-// deleted, which goneFontNote says.
+// The browser's name for the font, which its variable holds first, before
+// what stands in for it: --face-<id> (app/fonts.ts), since --font-<id> has
+// the file of further letters first, which few pages need (#1266). Null when
+// it isn't here: an uploaded one that's been deleted, which goneFontNote says.
 function familyOf(font: FontId): string | null {
-  const name = /var\((--[\w-]+)/.exec(fontVar(font))?.[1];
-  const value = name ? getComputedStyle(document.body).getPropertyValue(name).trim() : "";
+  const value = getComputedStyle(document.body).getPropertyValue(`--${isUploadedFontId(font) ? "font" : "face"}-${font}`).trim();
   return /^("[^"]+"|'[^']+'|[^,]+)/.exec(value)?.[0] ?? null;
 }
 
