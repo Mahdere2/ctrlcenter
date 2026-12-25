@@ -162,6 +162,7 @@ export function usePointerReorder({
   const cleanupRef = useRef<(() => void) | null>(null);
   // The page's height goes back to its own a moment after a drag.
   const settling = useRef(0);
+  const beside = useRef<HTMLElement | null>(null);
   const callbacks = useRef({ onMove, onMoveArea, onHide, onPlace });
   useEffect(() => {
     callbacks.current = { onMove, onMoveArea, onHide, onPlace };
@@ -319,6 +320,11 @@ export function usePointerReorder({
         // sight needs, or it would scroll back from under the pointer.
         window.clearTimeout(settling.current);
         document.body.style.setProperty("min-height", `${Math.ceil(window.scrollY + window.innerHeight)}px`);
+        // Nor does the tray beside a phone's view, which goes no further down
+        // than that does: with the card held over it out of there, it slid
+        // off from under the pointer, and the card came back.
+        beside.current = el.closest<HTMLElement>("[data-drag-room]");
+        beside.current?.style.setProperty("min-height", `${beside.current.offsetHeight}px`);
         if (touch) {
           touchDragging.current = true;
           navigator.vibrate?.(10);
@@ -427,7 +433,11 @@ export function usePointerReorder({
         document.body.style.removeProperty("-webkit-user-select");
         document.documentElement.style.removeProperty("overflow-anchor");
         // Once the cards are back at their own heights, and packed.
-        if (active) settling.current = window.setTimeout(() => document.body.style.removeProperty("min-height"), SETTLE_MS);
+        if (active)
+          settling.current = window.setTimeout(() => {
+            document.body.style.removeProperty("min-height");
+            beside.current?.style.removeProperty("min-height");
+          }, SETTLE_MS);
         cleanupRef.current = null;
         update(null);
       };

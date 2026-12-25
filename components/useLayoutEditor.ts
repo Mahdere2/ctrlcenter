@@ -133,8 +133,8 @@ export function shownAgain(was: readonly LayoutWidget[], now: readonly LayoutWid
   const before = new Map(was.map((w) => [w.id, w]));
   const only = was.length === now.length && now.every((w) => before.has(w.id) && (!w.hidden || before.get(w.id)!.hidden) && sameValue({ ...before.get(w.id), hidden: w.hidden }, w));
   const back = only ? now.filter((w) => !w.hidden && before.get(w.id)!.hidden) : [];
-  // None were left on show: a board that was cleared.
-  if (back.length === 0 || was.every((w) => w.hidden)) return null;
+  // None were left on show: a board that was cleared, unless it had the one.
+  if (back.length === 0 || (back.length > 1 && was.every((w) => w.hidden))) return null;
   const { area } = back[0];
   const whole = area !== undefined && now.filter((w) => w.area === area).length === back.length && back.every((w) => w.area === area);
   return { ids: back.map((w) => w.id), ...(whole ? { area } : {}) };
@@ -699,17 +699,8 @@ export function useLayoutEditor({
     [rewrite]
   );
 
-  const { snapshot } = history;
-  // Whether a card is on the board, or in a step back or forward.
-  const canReach = useCallback(
-    (id: string) => {
-      const { undo, redo } = snapshot();
-      return [latestRef.current, ...undo, ...redo].some((l) => l.sections.some((w) => w.id === id));
-    },
-    [snapshot]
-  );
-
   // Leaving for a look at the board as a visitor, to come back to this.
+  const { snapshot } = history;
   const keepSession = useCallback(
     () => keepEditorSession(boardId, latestRef.current, { entry: entryRef.current, ...snapshot(), selected: selectedRef.current, scroll: window.scrollY, device }),
     [boardId, snapshot, device]
@@ -838,7 +829,6 @@ export function useLayoutEditor({
     toggleWidgetLabel,
     adoptWidget,
     forgetWidget,
-    canReach,
     saveStatus,
     saveError,
     saveNow,

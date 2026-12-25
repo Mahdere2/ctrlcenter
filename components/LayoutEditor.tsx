@@ -1165,14 +1165,6 @@ function FrameToolbar({
       Object.assign(bar.style, { left: `${phone.left - 12 - own.width - f.left}px`, top: `${at - f.top}px`, bottom: "auto", margin: "0" });
       return;
     }
-    const top = f.top - b.height - 24;
-    const header = frame.closest("[data-area-id]")?.querySelector("[data-area-header]")?.getBoundingClientRect();
-    // Below is where it's seen: a card that goes on past the editor's own bar
-    // has it over the section's.
-    const fits = f.bottom + b.height + 40 < foot;
-    const over = header !== undefined && top < header.bottom;
-    bar.dataset.below = top < 0 || (over && fits) ? "true" : "false";
-    if (over && !fits && header.top - b.height - 12 >= 0) bar.style.marginBottom = `${f.top - header.top + 12}px`;
     // By the card's right edge where it would run off the right, and never
     // off the left: a tablet's is wider than a card in the middle leaves.
     // With room for Fill row, which a new width can bring: pushed along by
@@ -1182,6 +1174,17 @@ function FrameToolbar({
     const left = f.left > most ? f.right - b.width : f.left;
     const x = Math.max(8, Math.min(left, most - room));
     bar.style.left = `${x - f.left}px`;
+    const top = f.top - b.height - 24;
+    // What a card of the first row has above it: its section's bar, or the
+    // board's switch to the phone's view, which the controls had covered.
+    const screens = [...document.querySelectorAll("[data-editor-device] > *")].map((el) => el.getBoundingClientRect()).find((s) => s.left < x + b.width && s.right > x);
+    const header = frame.closest("[data-area-id]")?.querySelector("[data-area-header]")?.getBoundingClientRect() ?? screens;
+    // Below is where it's seen: a card that goes on past the editor's own bar
+    // has it over what's there.
+    const fits = f.bottom + b.height + 40 < foot;
+    const over = header !== undefined && top < header.bottom;
+    bar.dataset.below = top < 0 || (over && fits) ? "true" : "false";
+    if (over && !fits && header.top - b.height - 12 >= 0) bar.style.marginBottom = `${f.top - header.top + 12}px`;
     // Clear of the others selected, their tags and the section's own bar.
     const others = [...document.querySelectorAll<HTMLElement>("[data-selected]")].filter((el) => el !== frame).map((el) => el.getBoundingClientRect());
     if (others.length === 0) return;
@@ -1193,6 +1196,13 @@ function FrameToolbar({
     if (to !== undefined) Object.assign(bar.style, { top: `${to - f.top}px`, bottom: "auto", margin: "0" });
   };
   useLayoutEffect(place);
+  // Beside the picture of a phone it goes by where that is, which the window's
+  // width decides, with nothing here drawn again.
+  useEffect(() => {
+    const again = () => place();
+    window.addEventListener("resize", again);
+    return () => window.removeEventListener("resize", again);
+  });
   const hold = () => {
     if (docked || held.current || !ref.current) return;
     held.current = ref.current.getBoundingClientRect();
@@ -1248,10 +1258,10 @@ function FrameToolbar({
           Skip these controls
         </button>
       )}
+      {docked && named && nameOver && <span className="truncate px-1 font-medium text-ink-80 max-[374px]:hidden">{label}</span>}
       {/* As wide as the controls and no wider, wrapping within that: on one
           line it pushed the bar past the window's edge. */}
       {note && <div className="flex w-0 min-w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-1 text-ink-70">{note}</div>}
-      {docked && named && nameOver && <span className="truncate font-medium text-ink-80 max-[374px]:hidden">{label}</span>}
       <div className={`flex items-center gap-1.5 ${docked ? "flex-wrap pb-0.5" : "group-data-[beside=true]/bar:flex-wrap"}`}>
         {/* The card's own tag has its name too, on a screen too narrow for both. */}
         {docked && named && !nameOver && <span className="max-w-full min-w-0 truncate pr-1 font-medium text-ink-80 max-[374px]:hidden">{label}</span>}

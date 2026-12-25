@@ -245,7 +245,6 @@ export default function Dashboard({
     toggleWidgetLabel,
     adoptWidget,
     forgetWidget,
-    canReach,
     saveStatus,
     saveError,
     saveNow,
@@ -301,9 +300,10 @@ export default function Dashboard({
     dragging,
   });
   const cardDrag = pointer.drag;
-  const copies = useCopies({ layout, editing, canReach, forgetWidget, adoptWidget });
+  const copies = useCopies({ layout, editing, forgetWidget, adoptWidget });
   const leave = () => {
-    copies.settle(true);
+    // Coming back, a step can still be to before one was made.
+    copies.keepAll();
     keepSession();
   };
   // Which sections are open on this device (#829).
@@ -747,7 +747,7 @@ export default function Dashboard({
   }
 
   // A copy of a card, right after it and as large (#830), selected in its
-  // place. Undo takes it off the board, and Redo puts it back (useCopies).
+  // place. Undo takes it off the board and deletes it (useCopies).
   async function duplicate(id: string) {
     const from = layout.sections.find((w) => w.id === id);
     if (!from || copying) return;
@@ -1474,7 +1474,7 @@ export default function Dashboard({
         // A phone, with what it leaves out beside it, in reach however far
         // down the board is scrolled. A card's settings, when they're open,
         // are beside both where there's room (#1313).
-        <div className={`flex flex-col gap-12 lg:flex-row lg:items-start lg:gap-10 ${panelWidget ? "max-xl:lg:justify-center xl:justify-end xl:pr-[26rem]" : "lg:justify-center"}`}>
+        <div data-drag-room className={`flex flex-col gap-12 lg:flex-row lg:items-start lg:gap-10 ${panelWidget ? "max-xl:lg:justify-center xl:justify-end xl:pr-[26rem]" : "lg:justify-center"}`}>
           <div data-phone-outline className="md:mx-auto md:w-[390px] md:shrink-0 md:rounded-[2.5rem] md:border md:border-fg/20 md:px-6 md:py-8 lg:mx-0">
             {displayCells.length === 0 && (
               <p className="text-sm text-ink-60">

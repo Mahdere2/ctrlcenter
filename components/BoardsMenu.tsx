@@ -149,9 +149,10 @@ export default function BoardsMenu({
     [next[index], next[to]] = [next[to], next[index]];
     // Becoming (or leaving) the first board may change this board's
     // address: its own sends it on to `/` when that's where it is.
-    save(next, () =>
-      router.replace(editorHref(currentId), { scroll: false }),
-    );
+    save(next, () => {
+      if (index === 0 || to === 0) onSwitch?.();
+      router.replace(editorHref(currentId), { scroll: false });
+    });
   }
 
   function setVisibility(visibility: EditorBoard["visibility"]) {
@@ -185,6 +186,7 @@ export default function BoardsMenu({
       try {
         await deleteBoardAndCards(currentId);
         setOpen(false);
+        onSwitch?.();
         router.push(editorHref(next[0].id));
       } catch (e) {
         setError(e instanceof Error ? e.message : "Couldn't delete the board");
@@ -195,6 +197,7 @@ export default function BoardsMenu({
     }
     save(next, () => {
       setOpen(false);
+      onSwitch?.();
       router.push(editorHref(next[0].id));
     });
   }

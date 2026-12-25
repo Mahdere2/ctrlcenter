@@ -143,7 +143,8 @@ export async function deleteWidget(id: string, { keepalive }: { keepalive?: bool
   } catch {
     throw new Error("Couldn't remove the widget");
   }
-  if (!res.ok) {
+  // One that's gone already, as from another tab, is as asked for.
+  if (!res.ok && res.status !== 404) {
     const data = await res.json().catch(() => null);
     throw new Error(apiErrorMessage(data, "Couldn't remove the widget"));
   }

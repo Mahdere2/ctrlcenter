@@ -671,7 +671,7 @@ describe("Dashboard's editor with several cards selected", () => {
     return { deleteWidget, unmount };
   }
 
-  it("takes a copy off the board when it's undone, and Redo has it again (#1295)", async () => {
+  it("takes a copy off the board and deletes it when it's undone (#1295)", async () => {
     const { deleteWidget } = await copied();
     // By the keys, from the copy itself.
     fireEvent.keyDown(document.activeElement!, { key: "z", ctrlKey: true });
@@ -681,25 +681,27 @@ describe("Dashboard's editor with several cards selected", () => {
     // Back to the card it was of.
     expect(selected()).toBe("a");
     expect(document.activeElement).toBe(card("a"));
-    expect(deleteWidget).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
-    expect(order()).toBe("aebcd");
-    expect(said()).toBe("Redid: Card a 2 is back");
-  });
-
-  it("deletes a copy once nothing can bring it back, and as the editor's left", async () => {
-    const { deleteWidget } = await copied();
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    fireEvent.keyDown(card("b"), { key: "Enter" });
-    fireEvent.click(screen.getByRole("button", { name: "Move Card b later" }));
-    expect(deleteWidget).toHaveBeenCalledExactlyOnceWith("e", { keepalive: false });
+    // At once: another board's editor could offer it otherwise.
+    expect(deleteWidget).toHaveBeenCalledExactlyOnceWith("e", { keepalive: true });
+    // Nor is there a Redo to a card that's gone.
+    expect(screen.getByRole("button", { name: "Redo" })).toHaveProperty("disabled", true);
     cleanup();
     const again = await copied();
     fireEvent.click(screen.getByRole("button", { name: "Revert" }));
     expect(order()).toBe("abcd");
-    expect(again.deleteWidget).not.toHaveBeenCalled();
+    expect(again.deleteWidget).toHaveBeenCalledExactlyOnceWith("e", { keepalive: true });
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(again.deleteWidget).toHaveBeenCalledExactlyOnceWith("e", { keepalive: false });
+    expect(again.deleteWidget).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts a copy that couldn't be deleted in the tray", async () => {
+    const { deleteWidget } = await copied();
+    vi.mocked(deleteWidget).mockRejectedValueOnce(new Error("Couldn't remove the widget"));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(order()).toBe("abcd");
+    await act(async () => {});
+    expect(order()).toBe("abcde");
+    screen.getByRole("button", { name: "Show Card a 2" });
   });
 
   it("keeps a copy that's on the board, or was hidden or configured there", async () => {
@@ -718,6 +720,16 @@ describe("Dashboard's editor with several cards selected", () => {
     expect(order()).toBe("abcde");
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(deleteWidget).not.toHaveBeenCalled();
+  });
+
+  it("selects the last card of a board, when its Hide is taken back", () => {
+    render(ui());
+    for (const id of ["b", "c", "d", "a"]) {
+      fireEvent.click(card(id));
+      fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(selected()).toBe("a");
   });
 
   it("selects the cards of a Hide taken back, as they were (#1295)", () => {
