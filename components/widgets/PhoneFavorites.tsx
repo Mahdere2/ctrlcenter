@@ -19,7 +19,7 @@ export default function PhoneFavorites({ apps, showTitle }: { apps: AppItem[]; s
       </div>
       {apps.length === 0 ? (
         <p className="on-page text-sm text-ink-60">{/* In a read-only View as, as long as what they read (#1206). */}
-          {locked ? "Nothing pinned yet. They're asked to press Customize, then the star on an app." : "Nothing pinned yet. Press Customize, then the star on an app."}</p>
+          No favorites pinned. {locked ? "They're asked to press Customize, then the star on an app." : "Press Customize, then the star on an app."}</p>
       ) : (
         <ul className="grid grid-cols-4 gap-1">
           {apps.map((app) => (
@@ -27,7 +27,8 @@ export default function PhoneFavorites({ apps, showTitle }: { apps: AppItem[]; s
               <a href={app.url} target="_blank" rel="noreferrer" className="flex flex-col items-center gap-1.5 rounded-xl py-1.5 text-center text-xs font-semibold text-ink-90">
                 {/* No wider than its column on the narrowest phone. */}
                 <IconTile icon={app.icon} name={app.name} className="[--glyph:30px] [--tile-max:21vw] [--tile-radius:1rem] [--tile:calc(var(--spacing)*14)]" />
-                <span className="line-clamp-1 w-full break-all">{app.name}</span>
+                {/* "Home Assist…" on one line (#1102). */}
+                <span className="line-clamp-2 w-full wrap-break-word">{app.name}</span>
               </a>
             </li>
           ))}

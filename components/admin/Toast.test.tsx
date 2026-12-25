@@ -35,6 +35,25 @@ describe("ToastProvider", () => {
     expect(screen.queryByText("Deleted “Plex”")).toBeNull();
   });
 
+  // #1110: "…password addedNew Wi-Fi password added", as one line.
+  it("reads several at once as sentences of their own", () => {
+    const Two = () => {
+      const toast = useToast();
+      return (
+        <button type="button" onClick={() => ["“Wi-Fi” added", "Couldn't save “TV”.", "“Bins” added"].forEach((m) => toast(m))}>
+          go
+        </button>
+      );
+    };
+    const { container } = render(
+      <ToastProvider>
+        <Two />
+      </ToastProvider>
+    );
+    fireEvent.click(screen.getByText("go"));
+    expect(container.querySelector("[data-toasts]")!.textContent).toBe("“Wi-Fi” added.Couldn't save “TV”.“Bins” added.");
+  });
+
   it("keeps an action toast up longer, runs the action once, and dismisses", () => {
     vi.useFakeTimers();
     const onUndo = vi.fn();

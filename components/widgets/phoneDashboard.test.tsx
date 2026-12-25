@@ -91,7 +91,7 @@ describe("the dashboard on a phone (#642)", () => {
         {WIDGET_RENDERERS.apps(widget("media", "apps"), ctx())}
       </CustomizeProvider>
     );
-    screen.getByText(/Nothing pinned yet/);
+    screen.getByText(/No favorites pinned/);
     // No pin to find on a phone's compact tile until Customize is on.
     expect(screen.getByRole("button", { name: "Pin Plex to favorites" }).className).toContain("on-phone:hidden");
     await user.click(screen.getAllByRole("button", { name: "Customize" })[0]);

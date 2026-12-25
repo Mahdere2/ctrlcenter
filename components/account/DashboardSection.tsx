@@ -102,7 +102,7 @@ export default function DashboardSection({
         </Row>
       )}
       <FavoritesSection apps={apps} />
-      <MyBoardRow widgets={widgets} />
+      <MyBoardRow widgets={widgets} hiddenGroups={hiddenGroupList.map((g) => g.id)} />
       <Row label="Hidden" hint="Apps, groups and cards you hid from your dashboard with Customize." stacked>
         {hiddenAppList.length + hiddenGroupList.length + hiddenCardList.length === 0 ? (
           <p className="text-sm text-ink-60">Nothing hidden. Press Customize on your dashboard to hide an app, a group or a card.</p>
@@ -169,7 +169,7 @@ export default function DashboardSection({
 
 // My board (#643): made here, then filled with the site's widgets, in
 // order. The menus list it once it's made, so the page loads again then.
-function MyBoardRow({ widgets }: { widgets: AccountWidget[] }) {
+function MyBoardRow({ widgets, hiddenGroups }: { widgets: AccountWidget[]; hiddenGroups: string[] }) {
   const { mine, setMine } = useMyDashboard();
   const router = useRouter();
   const confirm = useConfirm();
@@ -179,7 +179,8 @@ function MyBoardRow({ widgets }: { widgets: AccountWidget[] }) {
   // Only the widgets this person can still see; one gone stays stored,
   // out of the way, as a favorite does.
   const chosen = (mine ?? []).filter((id) => byId.has(id));
-  const rest = widgets.filter((w) => !mine?.includes(w.id));
+  // A group they've hidden shows nothing here either (#1102).
+  const rest = widgets.filter((w) => !mine?.includes(w.id) && !hiddenGroups.includes(w.id));
   const keep = (ids: string[]) => track(setMine([...ids, ...(mine ?? []).filter((id) => !byId.has(id))]));
   const move = (i: number, by: number) => {
     const next = [...chosen];

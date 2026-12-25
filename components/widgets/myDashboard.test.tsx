@@ -171,7 +171,7 @@ describe("hiding from your dashboard (#643)", () => {
     expect(screen.getAllByRole("button", { name: "Hide Plex" })).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Hide Plex" }));
     expect(JSON.parse(localStorage.getItem("ctrlcenter:favorites")!)).toEqual([]);
-    screen.getByText(/Nothing pinned yet/);
+    screen.getByText(/No favorites pinned/);
   });
 
   it("hides a whole group, and counts it with the apps", async () => {
