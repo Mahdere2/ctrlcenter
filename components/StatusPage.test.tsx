@@ -197,7 +197,7 @@ describe("the status page for the household (#803)", () => {
     // Sized by the text (em) and a least width, so a theme's large text
     // and a wide font for numbers don't run past it (#824: at 5.75rem
     // "avg 208 ms" did).
-    expect(figures.lastElementChild?.className).toContain("lg:min-w-[7.667em]");
+    expect(figures.lastElementChild?.className).toContain("lg:min-w-[6.5em]");
     expect(figures.lastElementChild?.className).toMatch(/\btext-xs\b/);
     expect(figures.lastElementChild?.className).not.toMatch(/lg:w-\[/);
     // Their column grows with them: at a fixed 10rem, large text pushed

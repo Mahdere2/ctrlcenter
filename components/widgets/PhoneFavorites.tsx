@@ -15,7 +15,7 @@ export default function PhoneFavorites({ apps, showTitle }: { apps: AppItem[]; s
   return (
     <div className="off-phone:hidden">
       <div className="on-page mb-1 flex min-h-11 items-center justify-between gap-3">
-        {showTitle ? <Heading className="card-title text-xs font-bold tracking-[0.16em] text-ink-70 section-label">Favorites</Heading> : <span />}
+        {showTitle ? <Heading className="card-title text-sm font-semibold tracking-[0.2em] text-ink-60 section-label">Favorites</Heading> : <span />}
         <CustomizeToggle />
       </div>
       {apps.length === 0 ? (

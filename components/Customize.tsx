@@ -138,7 +138,7 @@ export function PhoneFold({
           onClick={() => setOpen((o) => !o)}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
         >
-          <span style={HEADING_FACE} className="card-title min-w-0 text-xs font-bold tracking-[0.16em] text-ink-70 section-label [overflow-wrap:anywhere]">{title}</span>
+          <span style={HEADING_FACE} className="card-title min-w-0 text-sm font-semibold tracking-[0.2em] text-ink-60 section-label [overflow-wrap:anywhere]">{title}</span>
           {/* "12 apps" stays on one line beside a long name (#900). */}
           <span className="shrink-0 text-[0.8125rem] whitespace-nowrap text-ink-55">{count}</span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="ml-auto shrink-0 text-ink-55">

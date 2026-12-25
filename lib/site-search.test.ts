@@ -64,6 +64,11 @@ describe("siteSearch", () => {
     for (const q of ["theme builder", "Palette", "colors", "colours", "neon night", "Fjord"]) expect(go(q)?.href, q).toBe("/account?section=look");
     expect(go("fjord")?.why).toBe("Fjord is a palette: edit your theme, then Colors.");
     expect(go("palettes")?.why).toBeUndefined();
+    // #1302: an admin's search found these, and nobody else's did.
+    for (const q of ["font", "fonts", "density", "text size", "scene"]) expect(go(q)?.id, q).toBe("page:look");
+    // With the site's themes alone to pick from, the text's size is still theirs.
+    expect(go("text size", false)?.id).toBe("page:look");
+    expect(go("font", false)).toBeUndefined();
     // The start of a palette's name is likelier an app's.
     for (const q of ["fjo", "san", "da", "builder plex"]) expect(go(q), q).toBeUndefined();
     // Where only the site's themes can be picked, there are no palettes.

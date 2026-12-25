@@ -198,7 +198,9 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
       });
       if (!canPage(view, next, dir, data.from, data.to)) inBar(e, `[data-page="${dir < 0 ? "next" : "prev"}"]`);
     };
-    const nav = `${buttonClasses("ghost", "icon", { onPage: true })} text-lg leading-none`;
+    // As tall as the buttons beside them under a mouse, and a finger's size
+    // under one (#1308).
+    const nav = `${buttonClasses("ghost", "icon", { onPage: true })} text-lg leading-none md:pointer-fine:h-auto md:pointer-fine:w-10 md:pointer-fine:self-stretch`;
     return (
       <div className="flex flex-col gap-4">
         {/* A phone's bar is two rows: the views across it, then what's

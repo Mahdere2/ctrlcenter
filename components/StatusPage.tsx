@@ -283,24 +283,23 @@ export default function StatusPage({
                     <>
                       {/* Uptime % and its range-average latency (#137): the %
                           anchors it in semibold, the latency trails muted. From
-                          lg up they share a line, the latency in a fixed width
-                          so every row's % lines up (#917: "· avg 89 ms" moved
-                          it by its width). The width is in em, 92px at the
-                          text's standard size, so it grows with a theme's
+                          lg up they share a line, the latency in a column of
+                          its own so every row's % lines up (#917: "avg 89 ms"
+                          moved it by its width), and it ends where "since …"
+                          under it does (#1302). The width is in em, 78px at
+                          the text's standard size, so it grows with a theme's
                           large text, and it's a least width, so a wide font
-                          for numbers widens it: at 5.75rem "avg 208 ms" ran
-                          past it (#824). Below lg, the latency takes a line of
+                          for numbers widens it: "avg 208 ms" ran past a fixed
+                          one (#824). Below lg, the latency takes a line of
                           its own under the %, both right-aligned. Latency
                           renders only when the range has a sample, so a range
                           with no latency data shows nothing (not a dash). */}
                       <p className="flex flex-col items-end tabular-nums lg:flex-row lg:items-baseline lg:justify-end lg:gap-x-1">
                         <span className="font-semibold">{uptimeWords(uptime)}</span>
                         {latency ? (
-                          <span className="text-xs whitespace-nowrap text-ink-45 lg:min-w-[7.667em] lg:text-left">
-                            <span className="max-lg:hidden">· </span>avg {latency.avg} ms
-                          </span>
+                          <span className="text-xs whitespace-nowrap text-ink-45 lg:min-w-[6.5em]">avg {latency.avg} ms</span>
                         ) : (
-                          <span className="hidden text-xs lg:block lg:min-w-[7.667em]" aria-hidden />
+                          <span className="hidden text-xs lg:block lg:min-w-[6.5em]" aria-hidden />
                         )}
                       </p>
                       {/* How far back the data actually reaches, shown only when the
@@ -442,7 +441,7 @@ export default function StatusPage({
                             so the reserved 128px only squeezed the name to a stub
                             ("Home A…") — there the figures move to the second row
                             and the name gets the full width (#110). From lg up the
-                            column has room for "100.0% · avg 116 ms" on one line,
+                            column has room for "100.0% avg 116 ms" on one line,
                             so rows don't wrap by how many digits their latency
                             has. Its width there is a least one that grows with
                             the text's size: at a fixed 10rem, large text

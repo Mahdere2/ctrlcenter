@@ -17,12 +17,15 @@ export type SearchPlace = { id: string; name: string; href: string; icon?: strin
 // Your look, by the names people look for it by (#937): "palette", "theme
 // builder" and a palette's own name found nothing, and the menu's Customize,
 // which sounds like it, hides and pins cards. `all`: colors can be changed
-// there, not only a theme picked.
+// there, not only a theme picked. The fonts, the text's size and the density are
+// there too, which only an admin's search found (#1302).
 export const lookPlace = (all: boolean): SearchPlace => ({
   id: "look",
   name: all ? "Theme and colors" : "Theme",
   href: "/account?section=look",
-  words: `look appearance themes dark light mode${all ? " theme builder palettes colours wallpaper" : ""}`,
+  words: `look appearance themes dark light mode text size larger smaller density compact spacious motion animations${
+    all ? " theme builder palettes colours wallpaper fonts typeface headings scene background design cards icons" : ""
+  }`,
 });
 
 export type SearchIndex = {
