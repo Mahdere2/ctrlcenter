@@ -1018,12 +1018,12 @@ export function Alerts() {
           couldn&apos;t take is kept for a day, and so is one it refused, as
           with a wrong address or a rejected token: the last 20 go out once a
           test, or any other alert, gets through, unless they&apos;re no
-          longer so, such as a warning that has cleared. One the channel turns
-          down three more times while it takes others is dropped. A
-          channel&apos;s alerts go out in the order they happened, so a down alert is never overtaken by its recovery, and
-          when the app is back before its down alert got through, the
-          channel gets one note instead: &ldquo;Plex was down from 10:02 AM
-          to 10:07 AM&rdquo;. Inbound webhook events and security notices
+          longer so, such as a warning that has cleared. One the channel keeps
+          turning down while it takes others is dropped. A channel&apos;s
+          alerts go out in the order they happened, so a down alert is never
+          overtaken by its recovery, and when the app is back before its down
+          alert got through, the channel gets one note instead: &ldquo;Plex
+          was down from 10:02 AM to 10:07 AM&rdquo;. Inbound webhook events and security notices
           are tried again the same way. An Apprise server&apos;s answer that
           some of its services already have the message ends it. What is
           waiting survives a restart.

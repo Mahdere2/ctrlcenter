@@ -108,8 +108,10 @@ export function evaluateTransitions(
   const events: AlertEvent[] = [];
   for (const r of results) {
     const cur = next.get(r.id) ?? { confirmed: null, downStreak: 0 };
-    let confirmed = cur.confirmed;
-    let downStreak = cur.downStreak;
+    // Down again after a recovery some were told of: an outage of its own.
+    const anew = cur.told !== undefined && !r.up;
+    let confirmed = anew ? "up" : cur.confirmed;
+    let downStreak = anew ? 0 : cur.downStreak;
     if (r.up) {
       downStreak = 0;
       if (confirmed === "down" && opts.notifyOnRecovery) {
@@ -1129,7 +1131,7 @@ function trimKept(book: Map<string, Pending>, channel: string): void {
 const keeps = (channel: string): boolean => !channel.startsWith(MEMBER_CHANNEL_PREFIX);
 
 // One the channel won't take while it takes others isn't the channel's fault:
-// it goes after this many tries.
+// it goes after failing this many times.
 const KEPT_TRIES = 3;
 
 // Something got through, so what's kept for the channel is tried again
@@ -1225,14 +1227,23 @@ export function outageSpan(from: number, to: number, timeZone: string, format: T
 // told late of a down that's already over. Every channel waiting on one gets
 // the note, whether or not it takes recoveries. Returns those channels.
 // `downtime`, in seconds, is how long the history says it was down: longer
-// than since the alert, which waits for its confirmations.
-function mergeRecovery(subject: Pick<AlertSubject, "kind" | "id">, at: number, timeZone: string, format: TimeFormat = "12h", downtime = 0): Set<string> {
+// than since the alert, which waits for its confirmations. `stands`: what the
+// recovery says of a widget, whose number may still be past its warning.
+function mergeRecovery(
+  subject: Pick<AlertSubject, "kind" | "id">,
+  at: number,
+  timeZone: string,
+  format: TimeFormat = "12h",
+  downtime = 0,
+  stands = ""
+): Set<string> {
   const book = pendingBook();
   const merged = new Set<string>();
   for (const [key, p] of book) {
     const o = p.out;
     if (o.kind !== "alert" || o.event.type !== "down" || o.subject.kind !== subject.kind || o.subject.id !== subject.id) continue;
-    const out: Outgoing = { ...o, event: { id: o.event.id, type: "up", missed: outageSpan(Math.min(o.at, at - downtime * 1000), at, timeZone, format) }, at };
+    const missed = outageSpan(Math.min(o.at, at - downtime * 1000), at, timeZone, format) + (stands && `: ${stands}`);
+    const out: Outgoing = { ...o, event: { id: o.event.id, type: "up", missed }, at };
     merged.add(p.channel);
     // One that's kept is tried now (#875): the recovery goes in it, so it's
     // how a channel put right since would hear. Its line still says what the
@@ -1275,14 +1286,15 @@ export async function forgetUnchecked(checked: ReadonlySet<string>): Promise<voi
 // The newest word on something replaces what's kept on it, or a recovery
 // would go out after the next outage began. An app's outages and its warnings
 // are two things, and so are an integration's warnings; a widget's are one
-// number. A note of an outage that's over stays true.
-function replaceKept(event: AlertEvent, subject: AlertSubject): void {
+// number. A note of an outage that's over stays true. `channel`: only what's
+// kept for that one.
+function replaceKept(event: AlertEvent, subject: AlertSubject, channel?: string): void {
   const outage = (t: AlertEventType) => t === "down" || t === "up";
   const about = new Set(event.covers ?? [event.id]);
   const book = pendingBook();
   let changed = false;
   for (const [key, p] of book) {
-    if (!p.kept || p.out.kind !== "alert") continue;
+    if (!p.kept || p.out.kind !== "alert" || (channel !== undefined && p.channel !== channel)) continue;
     const { event: e, subject: s } = p.out;
     if (e.missed || s.kind !== subject.kind || s.id !== subject.id) continue;
     if (s.kind !== "widget" && outage(e.type) !== outage(event.type)) continue;
@@ -1290,7 +1302,9 @@ function replaceKept(event: AlertEvent, subject: AlertSubject): void {
     const left = covers.filter((id) => !about.has(id));
     if (left.length === covers.length) continue;
     changed = true;
-    if (left.length === 0) book.delete(key);
+    // One message about several goes once none of it holds, or, when it's
+    // good news, once some of it doesn't.
+    if (left.length === 0 || e.type === "cleared") book.delete(key);
     else book.set(key, { ...p, out: { ...p.out, event: { ...e, covers: left } } });
   }
   if (changed) writeBook("deliveries", book);
@@ -1392,17 +1406,20 @@ export async function retryDeliveries(
         }
         if (!held) continue;
         const strikes = (p.strikes ?? 0) + (p.due === "works" ? 1 : 0);
+        // A busy relay's 429, say: once more next round, as nothing else may
+        // come along to let it go.
+        const again = held.due ?? (result.retry && p.due === "works" ? "news" : undefined);
         const over = same && strikes >= KEPT_TRIES;
         // Nor is it kept where some may have it already (Apprise).
         if (over || !(result.retry || result.refused)) book.delete(key);
-        else book.set(key, { ...held, strikes, reason: result.detail });
+        else book.set(key, { ...held, due: again, strikes, reason: result.detail });
         writeBook("deliveries", book);
         log.warn(over ? "alert dropped: its channel takes others but not this one" : "alert still refused by its channel", {
           channel: p.label,
           reason: result.detail,
           tries,
         });
-        if (over) await note(key, held, "dropped", `${result.detail}, ${KEPT_TRIES} times, while others got through`, { inPlace: true });
+        if (over) await note(key, held, "dropped", `${result.detail}, though others got through`, { inPlace: true });
         else await note(key, held, "failed", result.detail, { inPlace: true });
         // It may be the channel again: the rest wait for the next round.
         if (result.retry) break;
@@ -1452,6 +1469,8 @@ export async function retryDeliveries(
           else book.delete(key);
           trimKept(book, id);
           writeBook("deliveries", book);
+          // What waited behind it is newer, and may replace it.
+          for (const [, q] of queueOf(id)) if (q.out.kind === "alert") replaceKept(q.out.event, q.out.subject, id);
           log.warn(gaveUp ? "alert given up on after an hour its channel couldn't take it" : "alert refused by its channel", {
             channel: p.label,
             reason,
@@ -1799,7 +1818,7 @@ export async function dispatchAlerts(
       // An app back before a channel got its down alert: that channel gets
       // one note in the down alert's place instead (#565).
       // A widget's or an integration's recovery too, not only an app's (#655).
-      const merged = event.type === "up" ? mergeRecovery(subject, at, site?.timeZone ?? "UTC", site?.timeFormat ?? "12h", event.downtime) : new Set<string>();
+      const merged = event.type === "up" ? mergeRecovery(subject, at, site?.timeZone ?? "UTC", site?.timeFormat ?? "12h", event.downtime, event.detail) : new Set<string>();
       for (const id of told ?? []) merged.add(id);
       replaceKept(event, subject);
       const targets = channels.filter((ch) => wantsAlert(ch, event.type, subject) && !merged.has(ch.id));

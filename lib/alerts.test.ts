@@ -2199,17 +2199,21 @@ describe("trying failed deliveries again (#565)", () => {
         await next(cfg, 61);
         expect(await pendingDeliveries()).toMatchObject([{ kept: true }]);
         const before = odd();
+        // One that may pass is tried a second time each round.
+        const each = status === 500 ? 2 : 1;
         for (let i = 1; i <= 5; i++) {
           await sendNotification(cfg, { title: `Event ${i}` });
           expect(bodies().at(-1)).toContain(`Event ${i}`);
-          await next(cfg, 61 + i);
+          await next(cfg, 61 + 3 * i);
+          await next(cfg, 62 + 3 * i);
+          await next(cfg, 63 + 3 * i);
           // The one that got through leads, so nothing says the channel fails.
           expect((await deliveryLogs(["hook"])).hook.recent[0]).toMatchObject({ outcome: "sent", what: `Event ${i}` });
-          expect(odd()).toBe(before + Math.min(i, 3));
+          expect(odd()).toBe(before + Math.min(i * each, 2 * each + 1));
         }
         expect(await pendingDeliveries()).toEqual([]);
         const line = (await deliveryLogs(["hook"])).hook.recent.at(-1);
-        expect(line).toMatchObject({ what: "Odd event", outcome: "dropped", detail: `HTTP ${status}, 3 times, while others got through` });
+        expect(line).toMatchObject({ what: "Odd event", outcome: "dropped", detail: `HTTP ${status}, though others got through` });
         expect(line).not.toHaveProperty("kept");
       });
     }
@@ -2225,6 +2229,67 @@ describe("trying failed deliveries again (#565)", () => {
       await processAlerts([{ id: "a", up: false }], apps, cfg, prior);
       await next(cfg);
       expect(sent().at(-1)).toBe("🔴 Alpha is down");
+      expect(await pendingDeliveries()).toEqual([]);
+    });
+
+    // The same, when both waited in the queue before the hour was up.
+    it("doesn't keep a recovery given up on when the next outage is queued behind it", async () => {
+      const cfg = config();
+      const start = Date.now();
+      const at = (min: number) => vi.setSystemTime(start + min * MIN);
+      vi.useFakeTimers({ toFake: ["Date"], now: start });
+      try {
+        answer(200);
+        await processAlerts([{ id: "a", up: false }], apps, cfg, prior);
+        answer(503);
+        at(5);
+        await processAlerts([{ id: "a", up: true }], apps, cfg, prior);
+        at(30);
+        await processAlerts([{ id: "a", up: false }], apps, cfg, prior);
+        at(66);
+        await retryDeliveries(cfg, 5, Date.now());
+        answer(200);
+        for (const min of [72, 73, 74]) {
+          at(min);
+          await retryDeliveries(cfg, 5, Date.now());
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(sent().at(-1)).toBe("🔴 Alpha is down");
+      expect(await pendingDeliveries()).toEqual([]);
+    });
+
+    it("tries one again the next round when a busy channel put it off", async () => {
+      const cfg = await refused();
+      await sendTestAlert(cfg, "hook");
+      answer(429);
+      await next(cfg);
+      expect(await pendingDeliveries()).toMatchObject([{ kept: true }]);
+      answer(200);
+      await next(cfg, 2);
+      expect(sent().at(-1)).toBe("🔴 Alpha is down");
+      expect(await pendingDeliveries()).toEqual([]);
+      // Not for good, when the channel is down again.
+      answer(404);
+      await processAlerts([{ id: "b", up: false }], apps, cfg, prior);
+      answer(200);
+      await sendTestAlert(cfg, "hook");
+      answer(503);
+      const already = sent().length;
+      for (let i = 3; i < 10; i++) await next(cfg, i);
+      expect(sent()).toHaveLength(already + 2);
+      expect(await pendingDeliveries()).toHaveLength(1);
+    });
+
+    it("says an app is down again, after an outage whose end only its note told", async () => {
+      const cfg = await refused();
+      await processAlerts([{ id: "a", up: true }], apps, off(cfg), prior);
+      await processAlerts([{ id: "a", up: false }], apps, off(cfg), prior);
+      await processAlerts([{ id: "a", up: false }], apps, cfg, prior);
+      expect(sent().at(-1)).toBe("🔴 Alpha is down");
+      await next(cfg);
+      expect(sent().at(-1)).toMatch(/^🟢 Alpha was down from /);
       expect(await pendingDeliveries()).toEqual([]);
     });
 
@@ -2278,6 +2343,13 @@ describe("trying failed deliveries again (#565)", () => {
       expect(await left()).toEqual(["Pool tank is degraded"]);
       await next(cfg);
       expect(sent().at(-1)).toContain("Pool tank is degraded");
+      // Good news about two goes once one of them is bad again.
+      answer(404);
+      await say("cleared", "nas|disk|", "sda has cooled down; sdb has cooled down", ["nas|disk|sda", "nas|disk|sdb"]);
+      expect(await left()).toHaveLength(1);
+      answer(200);
+      await say("warning", "nas|disk|sda", "sda is hot");
+      expect(await left()).toEqual([]);
     });
 
     it("drops a warning that went without a word, after a failed check", async () => {
@@ -2303,6 +2375,14 @@ describe("trying failed deliveries again (#565)", () => {
       await next(cfg);
       expect(sent().slice(1)).toEqual(["🔴 Disk: 95 % (critical ≥ 90)", "🟢 Disk: 20 %, back under 80"]);
       expect(await pendingDeliveries()).toEqual([]);
+      // One it never heard of says where the number stands since: it may
+      // still be past its warning, and says nothing more until it moves.
+      answer(404);
+      await say("down", "95 % (critical ≥ 90)");
+      answer(200);
+      await say("up", "85 %, back under 90");
+      await next(cfg);
+      expect(sent().at(-1)).toMatch(/^🟢 Disk was down from .+ to .+: 85 %, back under 90$/);
     });
 
     it("tells of an outage once when it ended with the channels off, and the others of its end", async () => {
