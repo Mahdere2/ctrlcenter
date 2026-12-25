@@ -2822,6 +2822,14 @@ h3,
   [data-area-grid] .widget-sized.look-fill-none.look-borderless > section > .glass-card {
     --bleed-bottom: min(var(--cell-bleed, 2rem), 1.5rem);
   }
+  /* The frosted designs can't fade what's cut off (below), and 2rem past the
+     card's foot the cut ran right up against the next heading (#1319): there
+     it's made at the foot, but for the room a tile's focus ring takes. */
+  :root:is(:not([class*="design-"]), .design-aero, .design-frost, .design-gradient)
+    .widget-sized:not(.look-fill-none) > section > .widget-tiles[data-overflow],
+  .widget-sized.look-fill-glass > section > .widget-tiles[data-overflow] {
+    --bleed-bottom: 6px;
+  }
   /* A card with neither fill nor border is such a box too (#831): what's cut
      off at its ends is cut off in the open, so it fades there. */
   .widget-sized.look-fill-none.look-borderless > section > .glass-card {
@@ -2840,7 +2848,7 @@ h3,
      mask the tiles inside sample nothing behind them and lose their blur
      (#356). Glass is the stock look (no design-* class on <html>) and Aero,
      Frost and Gradient blur too; on those four the cut-off row stops at the
-     padded edge instead, as it does in a card set to glass itself (#831). With
+     card's foot instead, as it does in a card set to glass itself (#831). With
      no fill there's no frost to lose, on any design. A grid whose rows fit
      has nothing to fade. Eased, so the cut-
      off row dissolves rather than stops. */
