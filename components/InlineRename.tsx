@@ -85,11 +85,10 @@ export function RenameField({
   const keyed = useRef(false);
   const Field = wraps ? "textarea" : "input";
   const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
-  // At the end of the name, where a field of one line starts: one of several
-  // starts before it.
+  // A field of one line starts at the end of the name; one of several starts
+  // before it, so the name is selected, to type over or move from.
   useEffect(() => {
-    const el = field.current;
-    if (wraps && el) el.setSelectionRange(el.value.length, el.value.length);
+    if (wraps) field.current?.select();
   }, [wraps]);
   const handBack = (field: HTMLElement) => {
     const place = field.parentElement;

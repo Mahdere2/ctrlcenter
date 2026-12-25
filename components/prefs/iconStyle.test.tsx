@@ -32,6 +32,7 @@ function Probe() {
         </button>
       ))}
       <button onClick={() => look.applyPack(MONO, "light")}>Mono light</button>
+      <button onClick={() => look.applyPack(PLAIN, "light")}>Plain light</button>
       <button onClick={() => look.setIconPart({ size: "large" }, "dark")}>large</button>
       <button onClick={() => look.setIconPart({ size: "large" }, "light")}>large, from light</button>
       <button onClick={() => look.setIconPart({ color: "original", shape: undefined, size: "standard" }, "dark")}>as drawn</button>
@@ -105,12 +106,15 @@ describe("the icons of a look (#832)", () => {
 
   // A theme and a copy of it given icons: each is only itself, in both modes.
   it("tell a theme from its copy with other icons", () => {
-    // Put on, then set back to how the app draws them: Mono no longer.
+    // Put on, then set back to how the app draws them: Mono no longer, but
+    // changed from it (#1353), though it's just like Plain.
     show(BASE);
     for (const mode of ["", " light"]) {
       click(`Mono${mode}`);
       expect(screen.getByTestId(`active${mode}`).textContent).toBe("Mono");
       click("as drawn");
+      expect(screen.getByTestId(`active${mode}`).textContent).toBe("");
+      click(`Plain${mode}`);
       expect(screen.getByTestId(`active${mode}`).textContent).toBe("Plain");
     }
   });

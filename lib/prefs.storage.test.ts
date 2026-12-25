@@ -448,7 +448,7 @@ describe("parseThemesExport", () => {
   });
 
   it("has no themes for empty wrappers, garbage, and non-objects, nor any to say it left out", () => {
-    for (const input of [{ themes: [] }, "nope", null, 42, { colors: "none" }]) expect(parseThemesExport(input)).toEqual({ themes: [], unreadable: 0, unreadableNames: [], cut: 0, unnamed: 0, missing: [] });
+    for (const input of [{ themes: [] }, "nope", null, 42, { colors: "none" }]) expect(parseThemesExport(input)).toEqual({ themes: [], unreadable: 0, unreadableNames: [], cut: [], unnamed: [], missing: {} });
   });
 
   it("drops invalid entries but keeps the valid ones, and counts what it dropped", () => {

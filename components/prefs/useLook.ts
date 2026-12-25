@@ -365,11 +365,11 @@ export type LookValue = {
   renameNamedTheme: (id: string, name: string) => boolean;
   deleteNamedTheme: (id: string) => void;
   // Append already-sanitized imported themes, skipping any that duplicate an
-  // existing or just-imported one. Returns how many were added, and how many
+  // existing or just-imported one. Returns those added, and how many
   // kept here were given the whole of a name they had cut (#1094), with the cut
   // names kept beside a whole one (`beside`), or null when the write couldn't
   // be persisted.
-  importNamedThemes: (themes: CustomTheme[]) => { added: number; renamed: number; beside: string[] } | null;
+  importNamedThemes: (themes: CustomTheme[]) => { added: CustomTheme[]; renamed: number; beside: string[] } | null;
   clearCustomTheme: () => void;
   resetTheme: () => void;
   // One mode back to the site's look, following it again (#1353).

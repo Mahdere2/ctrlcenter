@@ -774,16 +774,17 @@ export function loadThemes(): CustomTheme[] {
 // file can collide with themes already in this browser's list, and the importer
 // de-dupes on content, not id. The rest is for the import to say (#1197,
 // #1353): `unreadable`, how many entries of a list weren't themes, and the
-// names of those that have one; `cut`, how many had a name longer than is
-// kept; `unnamed`, how many had none; and `missing`, those that ask for what
-// this version doesn't have.
+// names of those that have one; and by their new ids, as some may be left out
+// for being there already, `cut`, those whose name is longer than is kept,
+// `unnamed`, those with none, and `missing`, what this version doesn't have
+// of what each asks for, in words.
 export type ThemesExport = {
   themes: CustomTheme[];
   unreadable: number;
   unreadableNames: string[];
-  cut: number;
-  unnamed: number;
-  missing: { name: string; parts: string[] }[];
+  cut: string[];
+  unnamed: string[];
+  missing: Record<string, string[]>;
 };
 const writtenName = (t: unknown): string => {
   const name = t && typeof t === "object" ? (t as { name?: unknown }).name : null;
@@ -799,7 +800,7 @@ export function parseThemesExport(input: unknown): ThemesExport {
         ? [obj]
         : [];
   const many = Array.isArray(input) || Array.isArray(obj?.themes);
-  const out: ThemesExport = { themes: [], unreadable: 0, unreadableNames: [], cut: 0, unnamed: 0, missing: [] };
+  const out: ThemesExport = { themes: [], unreadable: 0, unreadableNames: [], cut: [], unnamed: [], missing: {} };
   for (const t of list) {
     const theme = sanitizeCustomTheme(t);
     const name = writtenName(t);
@@ -808,11 +809,12 @@ export function parseThemesExport(input: unknown): ThemesExport {
       if (many && name) out.unreadableNames.push(name);
       continue;
     }
-    out.themes.push({ ...theme, id: newThemeId() });
-    if (themeNameCut((t as { name?: unknown }).name)) out.cut++;
-    if (!name) out.unnamed++;
+    const id = newThemeId();
+    out.themes.push({ ...theme, id });
+    if (themeNameCut((t as { name?: unknown }).name)) out.cut.push(id);
+    if (!name) out.unnamed.push(id);
     const parts = missingParts(t);
-    if (parts.length > 0) out.missing.push({ name: theme.name, parts });
+    if (parts.length > 0) out.missing[id] = parts;
   }
   return out;
 }

@@ -253,7 +253,8 @@ export default function ThemeEditor({
     // More than that changed, the theme goes back on. Asked first where that
     // takes what wasn't changed just now (#1353), but not a palette's colors,
     // which one press has back.
-    const lost = undone.filter((m) => found[m] && !d.recolored(m));
+    const gone = undone.filter((m) => !d.recolored(m));
+    const lost = gone.some((m) => found[m]) ? gone : [];
     const goesTo = theme ? `“${theme.name}”` : (from?.pack?.name ?? "the site's look");
     const looks = (modes: readonly Mode[]) => (modes.length === 2 ? "dark and light looks" : `${modes[0]} look`);
     const ok =

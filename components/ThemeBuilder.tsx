@@ -324,17 +324,20 @@ export default function ThemeBuilder({
         <button
           type="button"
           onClick={async () => {
-            // An unsaved look can't be recovered (#121).
+            // An unsaved look can't be recovered (#121). Said where there is
+            // one: it warned of it over a look a press has back (#1353).
+            const risk = d.wouldLose(["dark", "light"]);
             if (
               await d.confirm({
                 title: "Use the site's theme?",
                 message:
-                  "Returns the colors, design, scene, fonts and icons to the site's, in both modes, and the look's density, text size, headings and number font with them. A look you haven't saved as a theme can't be recovered.",
+                  "Returns the colors, design, scene, fonts and icons to the site's, in both modes, and the look's density, text size, headings and number font with them." + (risk ? ` ${risk.says}` : ""),
                 confirmLabel: "Use the site's theme",
-                danger: true,
+                danger: risk !== null,
               })
             ) {
               d.resetTheme();
+              d.unsay();
               close();
             }
           }}
@@ -347,6 +350,8 @@ export default function ThemeBuilder({
   );
 }
 
+// A name as it's searched: "cafe" finds "Café Noël" (#1353).
+const folded = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 // More of your themes than are found at a glance: about three rows of tiles.
 const MANY = 12;
 
@@ -402,8 +407,9 @@ function YourThemes({
     setHad(customThemes.length);
     if (customThemes.length > had) setQuery("");
   }
-  const q = many ? query.trim().toLowerCase() : "";
-  const found = customThemes.filter((t) => t.name.toLowerCase().includes(q));
+  const q = many ? query.trim() : "";
+  const words = folded(q).split(/\s+/);
+  const found = customThemes.filter((t) => words.every((w) => folded(t.name).includes(w)));
   const listed = customThemes.filter((t) => found.includes(t) || isOpen({ kind: "saved", id: t.id }));
   // Brought into view as it's said, clear of a phone's bars: it was under
   // them, or below a long list; clear of My account's line, which comes over
@@ -526,7 +532,11 @@ function YourThemes({
       )}
       {/* Always there, so what's put in it is read out. */}
       <p ref={line} role="status" className="scroll-mb-16 max-md:scroll-mb-[calc(4.5rem+env(safe-area-inset-bottom)+var(--stuck-line,0px))] text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
-        {status.text && <span key={status.n}>{status.text}</span>}
+        {status.text && (
+          <span key={status.n} className={status.wrong ? "text-status-down" : undefined}>
+            {status.text}
+          </span>
+        )}
       </p>
     </div>
   );

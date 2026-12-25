@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { missingParts, missingWords } from "./theme-missing";
+import { missingParts } from "./theme-missing";
 import { encodeThemeCode, parseThemesExport, themeCodeNotes, type CustomTheme } from "./prefs";
 import { ICON_COLOR_IDS } from "./icon-style";
 
@@ -38,7 +38,7 @@ describe("what a theme asks for that this version doesn't have", () => {
     expect(themeCodeNotes(encodeThemeCode(whole as unknown as CustomTheme))).toEqual({ cut: false, unnamed: false, missing: [] });
   });
 
-  it("names each part once, whichever mode it's in", () => {
+  it("names each part once, whichever mode it's in, and which it is", () => {
     const newer = {
       ...whole,
       design: "origami",
@@ -53,14 +53,31 @@ describe("what a theme asks for that this version doesn't have", () => {
       wallpaperLight: { src: "javascript:alert(1)" },
       sparkles: true,
     };
-    expect(missingParts(newer)).toEqual(["design", "scene", "scene motion", "wallpaper", "font", "heading case", "density", "icon shape", "set of status colors", "newer setting"]);
-    expect(missingWords(["design"])).toBe("a design");
-    expect(missingWords(["design", "font", "icon shape"])).toBe("a design, a font and an icon shape");
+    expect(missingParts(newer)).toEqual([
+      "a design (“origami”)",
+      "a scene (“volcano”)",
+      "a scene motion (“wild”)",
+      "a wallpaper",
+      "a font (“nosuch”)",
+      "a heading case (“sponge”)",
+      "a density (“tiny”)",
+      "an icon shape (“star”)",
+      "a set of status colors (“loud”)",
+      "a newer setting (“sparkles”)",
+    ]);
+    expect(missingParts({ ...whole, font: "gone", headingFont: "lost", density: "airy", densityLight: "tight" })).toEqual(["fonts (“gone” and “lost”)", "densities (“airy” and “tight”)"]);
+  });
+
+  it("shows only what's an id, cut short, as a file can hold anything", () => {
+    expect(missingParts({ ...whole, design: "x".repeat(200) })).toEqual([`a design (“${"x".repeat(24)}…”)`]);
+    for (const design of ["Sign in at evil.example", "a\u202eb", "<b>", "", 7, {}]) expect(missingParts({ ...whole, design })).toEqual(["a design"]);
+    expect(missingParts({ ...whole, font: "a1", fontLight: "b2", headingFont: "c3", headingFontLight: "d4" })).toEqual(["fonts (“a1”, “b2”, “c3” and 1 more)"]);
   });
 
   it("is said of each theme in a file, with the ones that can't be read and have no name", () => {
     const read = parseThemesExport([whole, { ...whole, name: "Bay", scene: "volcano" }, { ...whole, name: " " }, { name: "Cove" }, 7]);
     expect(read.themes.map((t) => t.name)).toEqual(["Reef", "Bay", "Untitled theme"]);
-    expect({ ...read, themes: undefined }).toEqual({ themes: undefined, unreadable: 2, unreadableNames: ["Cove"], cut: 0, unnamed: 1, missing: [{ name: "Bay", parts: ["scene"] }] });
+    const [, bay, nameless] = read.themes.map((t) => t.id);
+    expect({ ...read, themes: undefined }).toEqual({ themes: undefined, unreadable: 2, unreadableNames: ["Cove"], cut: [], unnamed: [nameless], missing: { [bay]: ["a scene (“volcano”)"] } });
   });
 });

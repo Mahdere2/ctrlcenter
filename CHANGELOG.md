@@ -60,7 +60,7 @@ here.
 ### Fixed
 
 - **What you change in a theme can be undone however much later** (#1270, #1347, #1353): *Undo the changes*, and *Save* in a theme of yours, were gone once you left the editor or reloaded. Until it's saved, your look goes by its theme, as in "Mariana with changes".
-- **A theme you save stays as you saved it** (#1270, #1353): what it took from the site, its fonts among them, went on changing with the site's. Putting on another no longer warns that you'd lose a look you've saved, or whose theme you've just deleted.
+- **A theme you save stays as you saved it** (#1270, #1353): what it took from the site, its fonts among them, went on changing with the site's. Putting on another, or the site's, no longer warns that you'd lose a look you've saved, or whose theme you've just deleted.
 - **Your own themes aren't written over by mistake** (#1353): *Save* put the other look's theme over that half of yours, and one saved in another tab since was dropped. The color pickers start from the site's own colors, where changing the background reset the text's.
 - **A theme from a code, a link or a file says what's missing** (#1270, #1353): a design, font or other part this version doesn't have, or a name. A pasted code names the site its wallpaper comes from first, and an import the themes it can't read.
 - **A link with a theme in it opens Look** (#1353), where it's asked about or, if it's damaged, said to be. It opened Profile, or a phone's list of settings, and a damaged one seemed to do nothing.

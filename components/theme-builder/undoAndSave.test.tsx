@@ -483,3 +483,54 @@ describe("a copy of one of the site's themes", () => {
     expect(asked()).toBeNull();
   });
 });
+
+// The rest of the second try-out's small ones (#1353).
+describe("what the builder says", () => {
+  it("names both looks where Undo would lose changes in both", async () => {
+    const user = userEvent.setup();
+    keep(LAGOON);
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    await user.click(button("Edit Lagoon"));
+    background("#123456");
+    await user.click(button("Close the editor"));
+    await user.click(button("Edit Lagoon"));
+    await user.click(look("light"));
+    background("#fafafa");
+    await user.click(undo()!);
+    ask().getByText("Your dark and light looks have changes that aren't saved as a theme, so they can't be recovered. Undo makes them “Lagoon” again, as you saved it.");
+  });
+
+  it("warns of a look that Use the site's theme would lose, and of which", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+    const toSite = async () => {
+      await user.click(button("Use the site's theme"));
+      return screen.getByRole("alertdialog").textContent;
+    };
+    expect(await toSite()).not.toContain("recovered");
+    await user.click(ask().getByRole("button", { name: "Cancel" }));
+    await user.click(button("Edit Mariana"));
+    background("#123456");
+    expect(await toSite()).toContain("Your dark look is Mariana with changes that aren't saved as a theme, and can't be recovered once replaced.");
+  });
+
+  it("stops saying what came of one theme once another is put on, and says what's wrong as wrong", async () => {
+    const user = userEvent.setup();
+    keep(LAGOON, HARBOR);
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Harbor/ }));
+    await user.click(button("Edit Harbor"));
+    await user.click(button("Delete"));
+    await user.click(ask().getByRole("button", { name: "Delete" }));
+    expect(screen.getByText("Deleted “Harbor”.").className).not.toContain("text-status-down");
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+    expect(screen.queryByText("Deleted “Harbor”.")).toBeNull();
+    await user.click(button("Paste a code"));
+    await user.type(screen.getByRole("textbox", { name: "Theme code" }), "xyz{Enter}");
+    expect(screen.getByText(/^That isn't a theme code\./).className).toContain("text-status-down");
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    expect(screen.queryByText(/^That isn't a theme code\./)).toBeNull();
+  });
+});

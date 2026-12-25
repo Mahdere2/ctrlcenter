@@ -19,7 +19,7 @@ import {
 import { derivePalette } from "@/lib/color";
 import { goneFontNote } from "@/lib/fonts";
 import { iconsEqual, type IconStyle } from "@/lib/icon-style";
-import { listed, missingWords } from "@/lib/theme-missing";
+import { listed, named } from "@/lib/theme-missing";
 import { useUploadedFonts } from "@/components/UploadedFonts";
 import type { ModeColors, Palette, SceneId, ThemePack } from "@/lib/theme";
 import {
@@ -56,17 +56,12 @@ import { asTheSite, atPackDensity, baseName, baseOf, heldByAny, lookLabel, palet
 // `siteChanged` is told when an admin adds to them or changes the default.
 const BOTH: readonly Mode[] = ["dark", "light"];
 const otherMode = (mode: Mode): Mode => (mode === "dark" ? "light" : "dark");
-// The first few of some themes by name, and how many more there are.
-const named = (names: readonly string[], all: number): string => {
-  const shown = names.slice(0, 3).map((n) => `“${n}”`);
-  return listed(all > shown.length ? [...shown, `${all - shown.length} more`] : shown);
-};
 // Why two themes begin alike (#1353): one whose name 3.8.0 cut, changed since
 // then, beside the one of its whole name.
 const besideWords = (names: readonly string[]): string =>
   names.length === 0
     ? ""
-    : ` ${named(names, names.length)} ${names.length === 1 ? "is kept too: its name was cut short, and its look is" : "are kept too: their names were cut short, and their looks are"} different.`;
+    : ` ${named(names)} ${names.length === 1 ? "is kept too: its name was cut short, and its look is" : "are kept too: their names were cut short, and their looks are"} different.`;
 const alike = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [], siteChanged: () => void = () => {}) {
@@ -434,11 +429,13 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // pasted, a link, an import, or an admin's "set as site theme" and "add to
   // site themes". One line for them all, so the last import's isn't still
   // there beside the next thing's (#1197).
-  // Counted, so the same words said again are heard again.
-  const [status, setStatus] = useState<{ text: string; n: number }>({ text: "", n: 0 });
-  const say = (text: string) => setStatus((s) => ({ text, n: s.n + 1 }));
-  // Taken away, where it isn't so any more (#1353): with nothing new said,
-  // the page stays where it is.
+  // Counted, so the same words said again are heard again. `wrong`: what was
+  // asked for wasn't done, which looks like it (#1353).
+  const [status, setStatus] = useState<{ text: string; n: number; wrong: boolean }>({ text: "", n: 0, wrong: false });
+  const say = (text: string, wrong = false) => setStatus((s) => ({ text, n: s.n + 1, wrong }));
+  // Taken away, where it isn't so any more, or is of a theme before the one
+  // that's put on now (#1353): with nothing new said, the page stays where it
+  // is.
   const unsay = () => setStatus((s) => ({ ...s, text: "" }));
   const [promoting, setPromoting] = useState(false);
   // An admin's "add to site themes" (#334).
@@ -493,7 +490,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // The theme in the box, or what's wrong with what's there (#1197).
   function readPasted(): CustomTheme | null {
     const theme = decodeThemeCode(pasteText);
-    if (!theme) say(isThemeCode(pasteText) ? "That code is damaged or cut short. Copy all of it again, then paste it here." : "That isn't a theme code. One starts with “ctc1.”");
+    if (!theme) say(isThemeCode(pasteText) ? "That code is damaged or cut short. Copy all of it again, then paste it here." : "That isn't a theme code. One starts with “ctc1.”", true);
     return theme;
   }
   // How a theme differs from the code it came in: a part this version
@@ -504,7 +501,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     const { cut, unnamed, missing } = themeCodeNotes(code);
     const gone = [theme.font, theme.fontLight, theme.headingFont, theme.headingFontLight, theme.typography?.numberFont, theme.typographyLight?.numberFont].some((f) => goneFontNote(f, uploaded));
     return [
-      missing.length > 0 && ` It has ${missingWords(missing)} this version doesn't have, so it looks different here.`,
+      missing.length > 0 && ` It has ${listed(missing)} this version doesn't have, so it looks different here.`,
       gone && " It uses a font uploaded where it was made, which isn't here, so the standard one shows.",
       cut && ` Its name had more than ${THEME_NAME_MAX} characters, so the end of it is cut.`,
       unnamed && " It came without a name.",
@@ -515,7 +512,9 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // Who else sees a theme on every page: the hosts of its wallpapers.
   function hostsNote(theme: CustomTheme): string {
     const hosts = sharedThemeHosts(theme, window.location.host);
-    return hosts.length > 0 ? ` It uses a wallpaper hosted at ${hosts.join(" and ")}, which will see this browser load it on every page.` : "";
+    if (hosts.length === 0) return "";
+    const [what, it] = hosts.length > 1 ? ["wallpapers", "them"] : ["a wallpaper", "it"];
+    return ` It uses ${what} hosted at ${hosts.join(" and ")}, which will see this browser load ${it} on every page.`;
   }
   // Saved among yours, and put on: a theme, from the code it came in.
   function takeTheme(theme: CustomTheme, code: string): CustomTheme | null {
@@ -524,7 +523,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     say(
       adopted
         ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.${lacks(theme, code)}${besideWords(taken?.beside ?? [])}`
-        : "Couldn't save the theme — your browser is blocking local storage (private mode or full storage)."
+        : "Couldn't save the theme — your browser is blocking local storage (private mode or full storage).",
+      !adopted
     );
     if (adopted) {
       setPasteText("");
@@ -547,7 +547,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   function offerLink(hash: string) {
     const theme = decodeThemeCode(hash);
     if (!theme) {
-      say(isThemeCode(hash) ? "That link's theme code is damaged or cut short, so your look is as it was. Ask for the link again." : "That link doesn't carry a theme code.");
+      say(isThemeCode(hash) ? "That link's theme code is damaged or cut short, so your look is as it was. Ask for the link again." : "That link doesn't carry a theme code.", true);
       return;
     }
     const risk = wouldLose(BOTH);
@@ -656,9 +656,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       say(`“${t.name}” is now the site theme.`);
       siteChanged();
     } catch (e) {
-      say(
-        e instanceof Error ? e.message : "Couldn't set the site theme."
-      );
+      say(e instanceof Error ? e.message : "Couldn't set the site theme.", true);
     } finally {
       setPromoting(false);
     }
@@ -717,7 +715,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       siteChanged();
     } catch (e) {
       // The browser's own words for no answer are "Failed to fetch".
-      say(e instanceof TypeError ? `Couldn't reach the server, so “${t.name}” isn't added. Try again.` : e instanceof Error ? e.message : "Couldn't add it to the site's themes.");
+      say(e instanceof TypeError ? `Couldn't reach the server, so “${t.name}” isn't added. Try again.` : e instanceof Error ? e.message : "Couldn't add it to the site's themes.", true);
     } finally {
       setAddingToGallery(false);
     }
@@ -738,7 +736,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     try {
       read = parseThemesExport(JSON.parse(await file.text()));
     } catch {
-      say("That file can't be read: it's damaged, cut short, or not a themes export. Nothing was imported.");
+      say("That file can't be read: it's damaged, cut short, or not a themes export. Nothing was imported.", true);
       return;
     }
     const { themes, unreadable, unreadableNames, cut, unnamed, missing } = read;
@@ -748,28 +746,36 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
       say(
         unreadable === 0
           ? "That file doesn't contain any saved themes."
-          : `Nothing was imported: ${unreadable === 1 ? "the one theme in that file can't be read" : `none of the ${unreadable} themes in that file can be read`}${which}.`
+          : `Nothing was imported: ${unreadable === 1 ? "the one theme in that file can't be read" : `none of the ${unreadable} themes in that file can be read`}${which}.`,
+        true
       );
       return;
     }
     const taken = importNamedThemes(themes);
     if (taken === null) {
-      say("Couldn't import — your browser is blocking local storage (private mode or full storage).");
+      say("Couldn't import — your browser is blocking local storage (private mode or full storage).", true);
       return;
     }
     // What was left out, and why: "Imported 38 themes." of 40 said neither.
-    const { added, renamed, beside } = taken;
+    // The rest is of the ones taken in alone (#1353): "Untitled theme" was
+    // said of one that was left out.
+    const { renamed, beside } = taken;
+    const added = taken.added.length;
     const had = themes.length - added - renamed;
+    const isIn = (id: string) => taken.added.some((t) => t.id === id);
+    const cutIn = cut.filter(isIn).length;
+    const unnamedIn = unnamed.filter(isIn).length;
+    const lacking = taken.added.filter((t) => missing[t.id]);
     const left = [had && `${had} already in your themes`, unreadable && `${unreadable} that can't be read${which}`].filter(Boolean).join(" and ");
     const said = [
       added > 0 && `Imported ${added} theme${added === 1 ? "" : "s"}.`,
       renamed > 0 && `Gave ${renamed} you already have ${renamed === 1 ? "its whole name" : "their whole names"}.`,
       !added && !renamed && "Nothing new to import.",
       left && `Left out ${left}.`,
-      cut > 0 && `${cut === 1 ? "A name" : `${cut} names`} had more than ${THEME_NAME_MAX} characters, so the end is cut.`,
-      unnamed > 0 && `${unnamed === 1 ? "One came without a name, so it's" : `${unnamed} came without a name, so they're`} called “Untitled theme”.`,
-      missing.length === 1 && `${named([missing[0].name], 1)} has ${missingWords(missing[0].parts)} this version doesn't have, so it looks different here.`,
-      missing.length > 1 && `${named(missing.map((m) => m.name), missing.length)} have parts this version doesn't have, so they look different here.`,
+      cutIn > 0 && `${cutIn === 1 ? "A name" : `${cutIn} names`} had more than ${THEME_NAME_MAX} characters, so the end is cut.`,
+      unnamedIn > 0 && `${unnamedIn === 1 ? "One came without a name, so it's" : `${unnamedIn} came without a name, so they're`} called “Untitled theme”.`,
+      lacking.length === 1 && `${named([lacking[0].name])} has ${listed(missing[lacking[0].id])} this version doesn't have, so it looks different here.`,
+      lacking.length > 1 && `${named(lacking.map((t) => t.name))} have parts this version doesn't have, so they look different here.`,
     ];
     say(said.filter(Boolean).join(" ") + besideWords(beside));
   }
@@ -807,10 +813,16 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     toggleSafe,
     wallpaperFor,
     setWallpaper,
-    applyPack,
+    applyPack: (pack: ThemePack, mode: Mode) => {
+      applyPack(pack, mode);
+      unsay();
+    },
     customThemes,
     activeAccent,
-    applyNamedTheme,
+    applyNamedTheme: (id: string) => {
+      applyNamedTheme(id);
+      unsay();
+    },
     deleteNamedTheme,
     saveNamedTheme,
     // What was said of a theme had its old name (#1353).
@@ -852,6 +864,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     draft,
     status,
     say,
+    unsay,
     promoting,
     addingToGallery,
     pasteOpen,

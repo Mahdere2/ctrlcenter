@@ -129,7 +129,7 @@ function takeIn(list: readonly CustomTheme[], themes: readonly CustomTheme[]) {
   const added = next.slice(list.length);
   const whole = [...added.map((t) => t.name), ...renamed.map(([, to]) => to)];
   const beside = next.slice(0, list.length).flatMap((t) => (whole.some((name) => wasCutTo(t.name, name)) ? [t.name] : []));
-  return { list: next, added: added.length, renamed, kept, beside };
+  return { list: next, added, renamed, kept, beside };
 }
 
 // The list with a theme in its own place, or at the end where it has none: a
@@ -450,7 +450,7 @@ export function useSavedThemes({
       const taken = takeIn(loadThemes(), themes);
       // Nothing new: the stored list is already correct, so that's a success,
       // not a storage failure.
-      if (taken.added === 0 && taken.renamed.length === 0) setCustomThemes(taken.list);
+      if (taken.added.length === 0 && taken.renamed.length === 0) setCustomThemes(taken.list);
       else if (!commitThemes(taken.list)) return null;
       for (const [from, to] of taken.renamed) followName(from, taken.list, to);
       return taken;

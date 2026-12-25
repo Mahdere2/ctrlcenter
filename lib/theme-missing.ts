@@ -15,10 +15,28 @@ const KNOWN = new Set(
 
 type Raw = Record<string, unknown>;
 const isRaw = (v: unknown): v is Raw => typeof v === "object" && v !== null;
+const isThere = (v: unknown) => v !== undefined && v !== null;
 const oneOf = (ids: readonly string[]) => (v: unknown) => typeof v === "string" && ids.includes(v);
 
-// Each part as the words name it, with its values and what makes one good. A
-// part that isn't there is no loss: an older version left it out.
+export const listed = (names: readonly string[]): string => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+// The first few of some names, and how many more there are.
+export const named = (names: readonly string[], all: number = names.length): string => {
+  const shown = names.slice(0, 3).map((n) => `“${n}”`);
+  return listed(all > shown.length ? [...shown, `${all - shown.length} more`] : shown);
+};
+
+// What isn't here goes by what it's called where it was made, as far as
+// that's an id: a code or a file can hold anything, and this is said as ours.
+const idOf = (v: unknown): string[] => (typeof v !== "string" || !/^[\w-]+$/.test(v) ? [] : [v.length > 24 ? `${v.slice(0, 24)}…` : v]);
+// "a design (“velvet”)", "fonts (“ink” and “quill”)", "a wallpaper".
+function inWords(name: string, missing: readonly unknown[]): string {
+  const ids = [...new Set(missing.flatMap(idOf))];
+  const which = ids.length > 0 ? ` (${named(ids)})` : "";
+  return ids.length > 1 ? `${name.replace(/y$/, "ie")}s${which}` : `${/^[aeiou]/.test(name) ? "an" : "a"} ${name}${which}`;
+}
+
+// Each part in words, with its values and what makes one good. A part that
+// isn't there is no loss: an older version left it out.
 export function missingParts(input: unknown): string[] {
   if (!isRaw(input)) return [];
   const both = (key: string) => [input[key], input[`${key}Light`]];
@@ -39,11 +57,8 @@ export function missingParts(input: unknown): string[] {
     ["icon size", inside("icons", "size"), oneOf(ICON_SIZE_IDS)],
     ["set of status colors", both("status"), (v) => sanitizeSemantic(v) !== null],
   ];
-  const missing = parts.filter(([, values, known]) => values.some((v) => v !== undefined && v !== null && !known(v))).map(([name]) => name);
-  return Object.entries(input).some(([k, v]) => !KNOWN.has(k) && v !== undefined && v !== null) ? [...missing, "newer setting"] : missing;
+  const newer = Object.keys(input).filter((k) => !KNOWN.has(k) && isThere(input[k]));
+  return [...parts.map(([name, values, known]) => ({ name, missing: values.filter((v) => isThere(v) && !known(v)) })), { name: "newer setting", missing: newer }]
+    .filter(({ missing }) => missing.length > 0)
+    .map(({ name, missing }) => inWords(name, missing));
 }
-
-export const listed = (names: readonly string[]): string => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
-// "a design and an icon shape".
-const withArticle = (name: string) => `${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
-export const missingWords = (parts: readonly string[]): string => listed(parts.map(withArticle));
