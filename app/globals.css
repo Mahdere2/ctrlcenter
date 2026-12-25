@@ -3007,6 +3007,23 @@ h3,
     height: 1.25rem;
     cursor: pointer;
   }
+  /* The cross that empties a search field, which is the browser's own blue
+     in any theme (#1270). In the field's text color, with room for a press
+     around it. */
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-inline-start: 0.25rem;
+    background: currentColor;
+    opacity: 0.6;
+    cursor: pointer;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M7.5 7.5l9 9M16.5 7.5l-9 9'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  input[type="search"]::-webkit-search-cancel-button:hover {
+    opacity: 1;
+  }
   /* Native color inputs in the theme builder. The UA renders a bordered square
      swatch inside the control's padding; strip that chrome so the chosen color
      fills the whole (circular) well. */

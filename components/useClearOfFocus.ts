@@ -10,11 +10,12 @@ import { useEffect } from "react";
 const stuckBars = new Set<HTMLElement>();
 // The ones the others stand on (#937): the height of the one in sight is
 // --stuck-line, so the theme editor's changes sit above My account's word on
-// saving, not under it. Each section has one of its own.
+// saving, not under it. Each section has one of its own. On a phone the
+// section's is there unseen, for the room it takes, and lifts nothing (#1347).
 const lifting = new Set<HTMLElement>();
 function padForStuckBars() {
   const root = document.documentElement.style;
-  const under = Math.max(0, ...[...lifting].map((el) => el.getBoundingClientRect().height));
+  const under = Math.max(0, ...[...lifting].map((el) => (getComputedStyle(el).visibility === "hidden" ? 0 : el.getBoundingClientRect().height)));
   if (under > 0) root.setProperty("--stuck-line", `${Math.ceil(under)}px`);
   else root.removeProperty("--stuck-line");
   // A section out of sight has a line of no height.
