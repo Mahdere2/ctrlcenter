@@ -140,6 +140,7 @@ here.
 - **On a phone, the Status page says why an app is amber**: "Certificate expires in 5 days", say, where its row read "Working" (#833).
 - **A theme's small picture is closer to the page**: Default's and Mariana's took on the card of the theme you were using (#1299), scenes were far stronger than behind a page, and Halftone's had dots that its page doesn't show (#1308, #1335).
 - **Choosing a default theme leaves the site's density alone**: it went back to comfortable each time (#1297).
+- **Site look says what *Themes only* does to a visitor's density** (#1308): one they chose waits, and is back once visitors can change everything again.
 - **A compact page no longer shrinks the buttons made for a finger on a phone**: on boards, in the menus and in Look they went from 44px to about 37px (#1297).
 - **Themes show their whole names in Admin → Themes** (#1268, #1347): on a phone "Site default" stood where a name should, and the editor cut long ones, so two that begin alike couldn't be told apart.
 - **Two of the site's themes can't share a name** (#1353, #1302): one could be renamed to another's, and they couldn't be told apart. The API refuses a built-in theme's name too.
