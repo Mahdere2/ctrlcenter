@@ -18,6 +18,7 @@ import {
   runProbe,
   type ProbeResult,
 } from "./http";
+import { PORTAINER_CONTAINER_CAP } from "./ids";
 import { streamCapped } from "../fetch-body";
 import { log, hostOf, errorReason } from "../log";
 import { COULDNT_CONNECT, TIMED_OUT } from "../service-errors";
@@ -244,11 +245,6 @@ export type PortainerContainer = {
 // log tail into a GET proxy for the rest of the Docker API.
 export const CONTAINER_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{64})$/;
 
-// The drill-down lists a whole environment, so cap it — a big host can run
-// hundreds of containers, and the card is a control surface, not an inventory.
-// As many as a Docker host's (#1138: at 100, one failing its health check
-// could be past the end).
-export const PORTAINER_CONTAINER_CAP = 500;
 
 // How much log tail to pull and how much to keep. `tail` bounds the line
 // count at the source, not the bytes: a container writing enormous lines can

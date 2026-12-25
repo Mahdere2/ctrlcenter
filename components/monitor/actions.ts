@@ -83,6 +83,8 @@ const DONE: Record<string, string> = {
 };
 export const actionDone = (doing: string): string => doing.replace(/^\w+/, (verb) => DONE[verb] ?? verb);
 
+const NONE: ReadonlySet<string> = new Set();
+
 // How long a page says so.
 const DONE_MS = 8_000;
 
@@ -165,8 +167,8 @@ export async function fetchDockerLogs(integration: string, container: string): P
   }
 }
 
-// Per-card action state: which control is mid-flight (`busy`, an opaque key the
-// card picks — a torrent hash, a request id, …), the latest failure, and a
+// Per-card action state: which controls are mid-flight (`busy`, opaque keys the
+// card picks — a torrent hash, a request id, …; two can be under way at once), the latest failure, and a
 // `run` that fires one action, marks its control busy, and calls `onActed` (a
 // snapshot refetch) on success so the card reflects the change promptly rather
 // than waiting for the next poll. A failure is said in words, naming the
@@ -176,7 +178,7 @@ export async function fetchDockerLogs(integration: string, container: string): P
 export function useMonitorAction(onActed?: () => void) {
   const integration = useMonitorIntegration();
   const named = useContext(MonitorLabelContext);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(NONE);
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [done, setDone] = useState<{ key: string; did: string; said: string } | null>(null);
@@ -192,13 +194,13 @@ export function useMonitorAction(onActed?: () => void) {
     async (key: string, body: MonitorActionBody, doing: string): Promise<boolean> => {
       if (running.current.has(key)) return false;
       running.current.add(key);
-      setBusy(key);
+      setBusy(new Set(running.current));
       setError(null);
       setFailed(null);
       setDone(null);
       const res = await runMonitorAction({ ...body, integration });
       running.current.delete(key);
-      setBusy(null);
+      setBusy(new Set(running.current));
       if (res.ok) {
         const said = actionDone(doing);
         setDone({ key, did: said.split(" ")[0], said });

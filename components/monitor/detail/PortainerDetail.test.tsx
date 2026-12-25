@@ -136,6 +136,39 @@ describe("PortainerDetail's refused action", () => {
   });
 });
 
+// Opened in an outage on what it last had (#1138), its first environment's
+// list couldn't be read, and said so long after Portainer was back.
+describe("PortainerDetail back from an outage", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads the open environment's list again with the page's numbers", async () => {
+    let up = false;
+    vi.stubGlobal("fetch", vi.fn(async () => (up ? Response.json({ containers: [box("plex")] }) : Response.json({ error: "Couldn't connect" }, { status: 502 }))));
+    const page = (d: PortainerDetailData) => (
+      <ConfirmProvider>
+        <PortainerDetail data={d} actionsAllowed />
+      </ConfirmProvider>
+    );
+    const { rerender } = render(page(data));
+    expect(await screen.findByText(/Couldn't connect/)).toBeTruthy();
+    up = true;
+    rerender(page({ ...data }));
+    expect(await screen.findByText("plex")).toBeTruthy();
+    expect(screen.queryByText(/Couldn't connect/)).toBeNull();
+  });
+
+  it("counts its containers by the list it read, not by Portainer's last count", async () => {
+    const containers = Array.from({ length: 22 }, (_, i) => box(`app-${i + 1}`));
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ containers })));
+    render(
+      <ConfirmProvider>
+        <PortainerDetail data={{ ...data, endpoints: [{ ...env(1, "slow-env"), total: 25 }] }} actionsAllowed />
+      </ConfirmProvider>
+    );
+    expect(await screen.findByRole("button", { name: "Show all 22" })).toBeTruthy();
+  });
+});
+
 // #1138: the list was read again after each action, and went back to
 // "Loading…" and its first containers while it was.
 describe("PortainerDetail after an action", () => {
@@ -166,7 +199,7 @@ describe("PortainerDetail after an action", () => {
     const search = screen.getByRole("searchbox", { name: "Filter containers" });
     await user.type(search, "plex");
     await user.click(screen.getByRole("button", { name: "Start plex" }));
-    expect(await screen.findByText("Started ·")).toBeTruthy();
+    expect(await screen.findByText("Started")).toBeTruthy();
     expect(search.isConnected).toBe(true);
     await act(async () => again(Response.json({ containers: containers.map((c) => (c.name === "plex" ? { ...box("plex") } : c)) })));
     expect(screen.getByRole("button", { name: "Stop plex" })).toBeTruthy();

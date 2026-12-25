@@ -15,7 +15,7 @@ const box = (name: string, over: Partial<ListedContainer> = {}): ListedContainer
   ...over,
 });
 const many = (n: number) => Array.from({ length: n }, (_, i) => box(`app-${String(i + 1).padStart(3, "0")}`));
-const idle = { busy: null, error: null, failed: null, done: null };
+const idle = { busy: new Set<string>(), error: null, failed: null, done: null };
 const names = () => screen.getAllByRole("listitem").map((li) => li.querySelector("p")!.textContent);
 
 describe("Containers", () => {
@@ -89,5 +89,39 @@ describe("Containers", () => {
     expect(screen.queryByRole("button", { name: "More for backup" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Start backup" }));
     expect(onAction).toHaveBeenLastCalledWith("start", list[1]);
+  });
+
+  it("keeps one that's well again where it was acted on, far down the list", async () => {
+    const user = userEvent.setup();
+    const onAction = vi.fn();
+    const db = box("db", { state: "exited", status: "Exited (137) 1 hour ago", health: "stopped" });
+    const list = [...many(40), db];
+    const { rerender } = render(<Containers containers={list} total={41} acting={idle} onAction={onAction} />);
+    await user.click(screen.getByRole("button", { name: "Start db" }));
+    // Said alone until its status is read again, which was from before.
+    const done = { key: "id-db", did: "Started", said: "Started db" };
+    rerender(<Containers containers={list} total={41} acting={{ ...idle, done }} onAction={onAction} />);
+    const row = () => screen.getByText("db").closest("li")!;
+    expect(row().textContent).toContain("Started");
+    expect(row().textContent).not.toContain("Exited");
+    const well = [...many(40), box("db", { status: "Up 1 second" })];
+    rerender(<Containers containers={well} total={41} acting={{ ...idle, done }} onAction={onAction} />);
+    expect(row().textContent).toContain("Started · Up 1 second");
+    // And once that's no longer said.
+    rerender(<Containers containers={well} total={41} acting={idle} onAction={onAction} />);
+    expect(row().textContent).toContain("Up 1 second");
+    expect(names()).toHaveLength(CONTAINERS_SHOWN + 1);
+  });
+
+  it("says each of two under way at once", async () => {
+    const user = userEvent.setup();
+    const list = [box("plex"), box("sonarr")];
+    const { rerender } = render(<Containers containers={list} total={2} acting={idle} onAction={() => {}} />);
+    for (const name of ["plex", "sonarr"]) {
+      await user.click(screen.getByRole("button", { name: `More for ${name}` }));
+      await user.click(screen.getByRole("menuitem", { name: "Restart" }));
+    }
+    rerender(<Containers containers={list} total={2} acting={{ ...idle, busy: new Set(["id-plex", "id-sonarr"]) }} onAction={() => {}} />);
+    expect(screen.getAllByText("Restarting…")).toHaveLength(2);
   });
 });

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PortainerContainer, PortainerDetail as PortainerDetailData, PortainerEndpoint } from "@/lib/services/portainer";
 import { formatBytes } from "@/lib/format";
+import { PORTAINER_CONTAINER_CAP } from "@/lib/services/ids";
 import { Button } from "@/components/admin/ui";
 import { useConfirm } from "@/components/admin/Confirm";
 import { fetchContainerLogs, fetchContainers, useMonitorAction, useMonitorIntegration } from "../actions";
@@ -121,20 +122,35 @@ export default function PortainerDetail({
   const logSeq = useRef(0);
 
   const loadContainers = useCallback(
-    async (endpointId: number) => {
+    async (endpointId: number, again = false) => {
       // An action's reload for an environment closed since doesn't take over.
       if (shown.current !== endpointId) return;
       const seq = ++listSeq.current;
-      setLoadingList(true);
-      setListError(null);
+      if (!again) {
+        setLoadingList(true);
+        setListError(null);
+      }
       const res = await fetchContainers(integration, endpointId);
       if (seq !== listSeq.current || shown.current !== endpointId) return;
       setLoadingList(false);
-      if (res.error) setListError(res.error);
-      else setContainers(res.containers ?? []);
+      setListError(res.error ?? null);
+      if (!res.error) setContainers(res.containers ?? []);
     },
     [integration]
   );
+
+  // A list that couldn't be read is asked for again each time the page's
+  // numbers are: opened in an outage (#1138), the page went back to Live with
+  // "Couldn't connect" still in the open environment. What it says stays
+  // until there's an answer.
+  const readFor = useRef(data);
+  useEffect(() => {
+    if (readFor.current === data) return;
+    readFor.current = data;
+    if (listError === null || expanded === null) return;
+    const raf = requestAnimationFrame(() => void loadContainers(expanded, true));
+    return () => cancelAnimationFrame(raf);
+  }, [data, listError, expanded, loadContainers]);
 
   // Open the first environment that can open, so the page starts on real
   // containers rather than a column of closed rows (#234). Once only: a later
@@ -168,7 +184,7 @@ export default function PortainerDetail({
   };
 
   const onAction = async (endpointId: number, action: ContainerAction, c: PortainerContainer) => {
-    if (acting.busy === c.id) return;
+    if (acting.busy.has(c.id)) return;
     if (action !== "start") {
       const ok = await confirm({
         title: `${action === "stop" ? "Stop" : "Restart"} container`,
@@ -356,7 +372,10 @@ export default function PortainerDetail({
                         <Containers
                           inset
                           containers={containers}
-                          total={Math.max(e.total, containers.length)}
+                          // Portainer counts now and then, and this list is
+                          // read live: its count says more only when the
+                          // list was cut.
+                          total={containers.length < PORTAINER_CONTAINER_CAP ? containers.length : Math.max(e.total, containers.length)}
                           acting={acting}
                           onAction={(action, c) => onAction(e.id, action, c)}
                           onLogs={(c) => openLogs(e.id, c)}

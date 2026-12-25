@@ -170,7 +170,7 @@ export default function UnraidDetail({
   const confirm = useConfirm();
   const { run, ...acting } = useMonitorAction(onActed);
   const onAction = async (action: ContainerAction, c: UnraidContainer) => {
-    if (acting.busy === c.id) return;
+    if (acting.busy.has(c.id)) return;
     if (action !== "start") {
       const verb = action === "stop" ? "Stop" : "Restart";
       const ok = await confirm({ title: `${verb} container`, message: `${verb} “${c.name}”?`, confirmLabel: verb, danger: action === "stop" });

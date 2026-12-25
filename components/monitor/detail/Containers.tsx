@@ -63,15 +63,15 @@ function ContainerRow<C extends ListedContainer>({
 }) {
   // What was last pressed, said while it's under way: on a phone the menu
   // has closed on it by then.
-  const [last, setLast] = useState<ContainerAction | null>(null);
-  const busy = acting.busy === c.id;
+  const [last, setLast] = useState<{ action: ContainerAction; status: string } | null>(null);
+  const busy = acting.busy.has(c.id);
   const act = (action: ContainerAction) => ({
     label: LABEL[action],
     named: `${LABEL[action]} ${c.name}`,
     danger: action === "stop",
     disabled: busy,
     onSelect: () => {
-      if (!busy) setLast(action);
+      if (!busy) setLast({ action, status: c.status });
       onAction?.(action, c);
     },
   });
@@ -84,6 +84,7 @@ function ContainerRow<C extends ListedContainer>({
   // every row twice as tall (#1138).
   const menu = actions.length > 1;
   const status = [c.project, c.status || c.state].filter(Boolean).join(" · ");
+  const did = acting.done?.key === c.id ? acting.done.did : null;
   return (
     <li className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${inset ? "py-2.5 pr-5 pl-8 sm:pl-[4.25rem]" : "px-5 py-3"} ${menu ? "@max-md:py-2 @max-md:pr-2.5" : ""}`}>
       <Dot tone={toneOf(c)} />
@@ -93,13 +94,14 @@ function ContainerRow<C extends ListedContainer>({
         </p>
         <p className="truncate text-xs text-ink-50" title={c.image || undefined}>
           {busy && last ? (
-            DOING[last]
+            DOING[last.action]
           ) : (
             <>
               {/* What was done, for a moment: a restart only changed the
-                  status after it (#1138). */}
-              {acting.done?.key === c.id && <span className="font-medium text-status-up">{acting.done.did} · </span>}
-              {status}
+                  status after it (#1138). On its own until the status is
+                  read again: "Started · Exited (0) 1 hour ago". */}
+              {did && <span className="font-medium text-status-up">{did}</span>}
+              {did && c.status === last?.status ? null : did ? ` · ${status}` : status}
             </>
           )}
         </p>
@@ -161,13 +163,20 @@ export default function Containers<C extends ListedContainer>({
 }) {
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
+  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
   const long = containers.length > CONTAINERS_SHOWN;
   const q = long ? query.trim().toLowerCase() : "";
   const rows = [...containers].sort((x, y) => Number(y.health === "unhealthy") - Number(x.health === "unhealthy"));
-  // One whose action failed stays, as its row says why.
-  const held = (c: C) => c.id !== "" && (c.id === acting.failed || c.id === acting.busy);
+  // One acted on stays where its row says what came of it, whatever's
+  // looked for; and once it's well, it isn't gone from under the button that
+  // was just pressed, as one far down the list would be.
+  const held = (c: C) => c.id !== "" && (c.id === acting.failed || acting.busy.has(c.id) || c.id === acting.done?.key);
+  const act = onAction && ((action: ContainerAction, c: C) => {
+    if (!touched.has(c.id)) setTouched(new Set(touched).add(c.id));
+    onAction(action, c);
+  });
   const found = q ? rows.filter((c) => held(c) || [c.name, c.image, c.project].some((t) => t?.toLowerCase().includes(q))) : rows;
-  const listed = all ? found : found.filter((c, i) => i < CONTAINERS_SHOWN || needsALook(c) || held(c));
+  const listed = all ? found : found.filter((c, i) => i < CONTAINERS_SHOWN || needsALook(c) || touched.has(c.id) || held(c));
   const capped = total > containers.length;
   return (
     <div className="@container">
@@ -194,7 +203,7 @@ export default function Containers<C extends ListedContainer>({
       {listed.length > 0 ? (
         <ul className="divide-y divide-fg/[0.07]">
           {listed.map((c) => (
-            <ContainerRow key={c.id || c.name} container={c} acting={acting} startable={startable(c)} inset={inset} onAction={onAction} onLogs={onLogs} />
+            <ContainerRow key={c.id || c.name} container={c} acting={acting} startable={startable(c)} inset={inset} onAction={act} onLogs={onLogs} />
           ))}
         </ul>
       ) : (

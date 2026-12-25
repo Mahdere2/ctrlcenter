@@ -802,3 +802,9 @@ export function keepNumberedNames<T extends { id: string; type: ServiceId; name:
   const pin = new Map(before.filter((i) => !renamed.has(i.id) && !i.name.trim() && now[i.id] !== was[i.id]).map((i) => [i.id, was[i.id]]));
   return after.map((i) => (pin.has(i.id) && !i.name.trim() ? { ...i, name: pin.get(i.id)! } : i));
 }
+
+// A Portainer environment's page lists its containers whole, so cap it: a big
+// host can run hundreds. As many as a Docker host's (#1138: at 100, one
+// failing its health check could be past the end). Here, as the page says
+// so when it's reached.
+export const PORTAINER_CONTAINER_CAP = 500;

@@ -147,14 +147,14 @@ function TorrentRow({
   // What its last action didn't do, said in its row (#869).
   error?: string | null;
   actions?: {
-    busy: string | null;
+    busy: ReadonlySet<string>;
     onPauseResume: (t: QbittorrentTorrent) => void;
     onRecheck: (t: QbittorrentTorrent) => void;
     onDelete: (t: QbittorrentTorrent) => void;
   };
 }) {
   const state = torrent.missingFiles ? { ...STATE.error, label: "Files missing" } : STATE[torrent.state];
-  const busy = actions?.busy === torrent.hash;
+  const busy = actions?.busy.has(torrent.hash) ?? false;
   return (
     <Row
       leading={<GlyphBubble name={state.glyph} tone={state.tone} />}
@@ -312,7 +312,7 @@ export default function QbittorrentDetail({
         },
         onRecheck: (t: QbittorrentTorrent) =>
           run(t.hash, { service: "qbittorrent" as const, action: "recheck", hash: t.hash }, `recheck ${t.name}`),
-        onDelete: (t: QbittorrentTorrent) => busy !== t.hash && setPendingDelete(t),
+        onDelete: (t: QbittorrentTorrent) => !busy.has(t.hash) && setPendingDelete(t),
       }
     : undefined;
 
@@ -474,7 +474,7 @@ export default function QbittorrentDetail({
       {pendingDelete && (
         <DeleteTorrentModal
           torrent={pendingDelete}
-          busy={busy === pendingDelete.hash}
+          busy={busy.has(pendingDelete.hash)}
           error={failed === pendingDelete.hash ? actionError : null}
           onConfirm={confirmDelete}
           onCancel={() => setPendingDelete(null)}

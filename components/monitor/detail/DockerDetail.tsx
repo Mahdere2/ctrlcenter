@@ -37,7 +37,7 @@ export default function DockerDetail({
   const logSeq = useRef(0);
 
   const onAction = async (action: ContainerAction, c: DockerContainer) => {
-    if (acting.busy === c.id) return;
+    if (acting.busy.has(c.id)) return;
     if (action !== "start") {
       const verb = action === "stop" ? "Stop" : "Restart";
       const ok = await confirm({
