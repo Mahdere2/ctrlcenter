@@ -107,6 +107,8 @@ function appFor<A extends { name: string; url: string }>(url: string, names: str
   const host = hostOf(url);
   const one = (list: A[]) => (list.length === 1 ? list[0] : undefined);
   const keys = names.map(nameKey).filter(Boolean);
+  // One with no address (#775) is a job that calls in, not the service.
+  apps = apps.filter((a) => a.url !== "");
   return (
     one(apps.filter((a) => samePlace(a.url, url))) ??
     (host ? one(apps.filter((a) => hostOf(a.url) === host)) : undefined) ??

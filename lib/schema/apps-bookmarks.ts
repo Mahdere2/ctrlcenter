@@ -10,6 +10,16 @@ import { secretFields } from "./meta";
 import { cleanTags, groupNameInput, tagsInput } from "./groups";
 import { isIpv4, isMac, normalizeMac } from "../mac";
 
+// An app's address (#775): one it opens, or "" for a push check, which waits
+// for its job to call and may have no page to open. needsUrl is that rule.
+const appUrl = z.string().superRefine((v, ctx) => {
+  // Not a union with "", whose refusal says only "Invalid input".
+  const wrong = v === "" ? undefined : httpUrl.safeParse(v).error?.issues[0];
+  if (wrong) ctx.addIssue({ code: "custom", message: wrong.message });
+});
+export const needsUrl = (app: { url: string; checkType?: string }): boolean => app.url === "" && app.checkType !== "push";
+export const NEEDS_URL = "It needs a URL: only a push check can go without one";
+
 // The longest a push check waits between its job's runs: a week (#775).
 export const PUSH_MAX_MINUTES = 7 * 24 * 60;
 
@@ -31,7 +41,8 @@ export const appItemSchema = z.object({
   id: z.string(),
   name: z.string().min(1),
   subtitle: z.string().default(""),
-  url: httpUrl,
+  // Written by hand with nothing after it, `url:` is null.
+  url: appUrl.nullable().default("").transform((v) => v ?? ""),
   icon: z.string().default(""),
   expectStatus: z.string().default(""),
   checkType: z.enum(CHECK_TYPE_KEYS).catch("http").default("http"),
@@ -89,7 +100,7 @@ export const appItemSchema = z.object({
   // reaches a visitor, and a backup without secrets leaves them out.
   mac: z.string().catch("").default("").register(secretFields, { redact: "blank" }),
   wakeAddress: z.string().catch("").default("").register(secretFields, { redact: "blank" }),
-});
+}).refine((a) => !needsUrl(a), { message: NEEDS_URL, path: ["url"] });
 
 export const bookmarkItemSchema = z.object({
   id: z.string(),
@@ -112,8 +123,6 @@ export function monitoredApps<T extends { monitor?: boolean }>(apps: T[]): T[] {
   return apps.filter((a) => a.monitor !== false);
 }
 
-// The apps a board can show (#662): every list of apps to open (a card,
-// the favorites, the search) goes through this; a check alone is in none.
 // How often an app is checked, in minutes: its own interval, else the
 // global one. A check runs at most an hour apart; a push check, whose
 // interval is how often its job runs (up to a week, #775), is looked at on
@@ -125,8 +134,14 @@ export function checkMinutes(app: { checkType?: string; interval?: number }, glo
   return app.checkType === "push" ? Math.min(own, global) : Math.min(own, CHECK_MAX_MINUTES);
 }
 
-export function boardApps<T extends { onBoards?: boolean }>(apps: T[]): T[] {
-  return apps.filter((a) => a.onBoards !== false);
+// The apps a board can show (#662): every list of apps to open (a card,
+// the favorites, the search) goes through this; a check alone is in none,
+// nor is one with no address to open (#775), whatever its switch says.
+export function onABoard(app: { onBoards?: boolean; url?: string }): boolean {
+  return app.onBoards !== false && app.url?.trim() !== "";
+}
+export function boardApps<T extends { onBoards?: boolean; url?: string }>(apps: T[]): T[] {
+  return apps.filter(onABoard);
 }
 export type BookmarkItem = z.infer<typeof bookmarkItemSchema>;
 
@@ -165,7 +180,7 @@ export const appInputSchema = z
   .object({
     name: z.string().min(1),
     subtitle: z.string().optional().default(""),
-    url: httpUrl,
+    url: appUrl.optional().default(""),
     icon: z.string().optional().default(""),
     expectStatus: z.string().optional().default(""),
     checkType: z.enum(CHECK_TYPE_KEYS).optional().default("http"),
@@ -191,6 +206,7 @@ export const appInputSchema = z
     message: `Interval must be a whole number from 1 to ${CHECK_MAX_MINUTES}`,
     path: ["interval"],
   })
+  .refine((v) => !needsUrl(v), { message: NEEDS_URL, path: ["url"] })
   .transform(membersByDefault);
 
 export const bookmarkInputSchema = z
@@ -207,7 +223,8 @@ export const bookmarkInputSchema = z
 export const appUpdateSchema = z.object({
   name: z.string().min(1).optional(),
   subtitle: z.string().optional(),
-  url: httpUrl.optional(),
+  // Checked against the app as it will be once merged (updateApp).
+  url: appUrl.optional(),
   icon: z.string().optional(),
   expectStatus: z.string().optional(),
   checkType: z.enum(CHECK_TYPE_KEYS).optional(),

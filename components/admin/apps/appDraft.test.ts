@@ -145,7 +145,10 @@ describe("an app's draft", () => {
   it("says what stops a draft from being stored, and nothing when it can be", () => {
     expect(validateApp(draft())).toBeNull();
     expect(validateApp(draft({ name: "  " }))).toBe("It needs a name.");
-    expect(validateApp(draft({ url: "" }))).toBe("It needs a URL.");
+    expect(validateApp(draft({ url: "" }))).toBe("It needs a URL, under Details. Only a push check can go without one.");
+    // #775: a backup job has none, but one that's typed is still an address.
+    expect(validateApp(draft({ url: " ", checkType: "push" }))).toBeNull();
+    expect(validateApp(draft({ url: "ftp://files.lan", checkType: "push" }))).toBe("The URL isn't a web address (http:// or https://).");
     expect(validateApp(draft({ url: "ftp://files.lan" }))).toBe("The URL isn't a web address (http:// or https://).");
     expect(validateApp(draft({ url: "http://" }))).toBe("The URL isn't a web address (http:// or https://).");
     // A bare host is one: it gets its scheme when stored.

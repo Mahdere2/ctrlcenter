@@ -37,13 +37,25 @@ const BACKUP = JSON.stringify({
 describe("Uptime Kuma's backup (#544)", () => {
   const p = readImport([{ name: "Uptime_Kuma_Backup.json", text: BACKUP }], { icons }, nothing);
 
+  // #775's try-out: it was dropped without a word.
+  it("says a monitor with no name wasn't brought in", () => {
+    const text = JSON.stringify({ version: "1.23.16", notificationList: [], monitorList: [{ id: 1, name: " ", type: "push" }] });
+    const got = readImport([{ name: "k.json", text }], { icons }, nothing);
+    expect(got.apps).toEqual([]);
+    expect(got.skipped).toEqual([{ what: "A push monitor with no name", why: "An app needs one: name it in Uptime Kuma and export again." }]);
+  });
+
   it("is recognised", () => {
     // What its ping checks need is said once, not on each (#874).
     expect(p.files).toEqual([
       {
         name: "Uptime_Kuma_Backup.json",
         as: "Uptime Kuma backup",
-        notes: ["Its ping check needs CtrlCenter's container to be allowed to ping, as Docker allows by default; where it isn't, set the net.ipv4.ping_group_range sysctl."],
+        notes: [
+          "Its ping check needs CtrlCenter's container to be allowed to ping, as Docker allows by default; where it isn't, set the net.ipv4.ping_group_range sysctl.",
+          // And what its push check needs (#775).
+          "Its push check gets a new address, for its job to call in place of Uptime Kuma's: it's shown here once it's added.",
+        ],
       },
     ]);
   });
@@ -75,9 +87,11 @@ describe("Uptime Kuma's backup (#544)", () => {
     expect(by.get("SSH")).toMatchObject({ url: "http://10.0.0.5", check: { checkType: "tcp", port: 22 } });
     expect(by.get("Router")).toMatchObject({ url: "http://192.168.1.1", check: { checkType: "icmp" } });
     expect(by.get("Router")!.note).toBeUndefined();
-    expect(p.skipped.map((s) => s.what)).toEqual(["Backups", "Database", "Down is up", "Matrix"]);
-    // A push monitor's note carries how often Kuma expected it (#873).
-    expect(p.skipped[0].why).toMatch(/expected it every 1440 minutes: set that as its interval under Advanced check settings\.$/);
+    // A push monitor comes in without an address, expected as often as Kuma
+    // expected it (#775).
+    expect(by.get("Backups")).toMatchObject({ url: "", check: { monitor: true, checkType: "push", interval: 1440 } });
+    expect(by.get("Backups")!.note).toBeUndefined();
+    expect(p.skipped.map((s) => s.what)).toEqual(["Database", "Down is up", "Matrix"]);
     // Each a check, on no board (#662).
     expect(p.apps.every((a) => a.onBoards === false)).toBe(true);
   });
@@ -260,11 +274,74 @@ describe("Uptime Kuma's certificate expiry and long intervals", () => {
     expect(p.apps[2].check.interval).toBe(60);
     expect(p.apps[2].note).toMatch(/every 120 minutes.*every 60/);
   });
-  // #873: a push monitor's interval, for the app to be added by hand.
-  it("says a push interval longer than a week waits a week, and says nothing of one Kuma didn't set", () => {
-    const why = (what: string) => p.skipped.find((s) => s.what === what)!.why;
-    expect(why("Monthly")).toMatch(/every 43200 minutes; CtrlCenter waits up to a week, so set its interval under Advanced check settings to 10080\.$/);
-    expect(why("Unset")).toMatch(/for a new address to send to\.$/);
+  // #775: one whose job runs less than weekly would be down in between.
+  it("leaves a push monitor expected less than once a week unticked, and says nothing of one Kuma didn't set", () => {
+    const by = new Map(p.apps.map((a) => [a.name, a]));
+    expect(by.get("Monthly")).toMatchObject({
+      held: true,
+      check: { checkType: "push", interval: 10080 },
+      note: "Uptime Kuma expected it every 30 days; CtrlCenter waits a week at most, so it would read as down between runs.",
+    });
+    expect(by.get("Unset")).toMatchObject({ url: "", check: { monitor: true, checkType: "push" } });
+    expect(by.get("Unset")!.check.interval).toBeUndefined();
+    expect(by.get("Unset")!.held).toBeUndefined();
+    expect(p.files[0].notes).toEqual([expect.stringMatching(/^Its 2 push checks get new addresses/)]);
+  });
+});
+
+// #775: a push monitor has no address, so it's told apart by its name.
+describe("Uptime Kuma's push monitors", () => {
+  const text = JSON.stringify({
+    version: "1.23.16",
+    notificationList: [],
+    monitorList: [{ id: 1, name: "NAS", type: "push", url: "https://", interval: 90, timeout: 48, maxretries: 2, active: 1 }],
+  });
+  const read = (apps: Existing["apps"], files: { name: string; text: string }[] = []) =>
+    readImport([...files, { name: "kuma.json", text }], { icons }, { ...nothing, apps }).apps;
+
+  it("bring no timeout or retries, and say what counts as down here", () => {
+    const [nas] = read([]);
+    expect(nas.check).toEqual({ monitor: true, checkType: "push", interval: 2 });
+    expect(nas.note).toBe(
+      "Uptime Kuma expected it every 90 seconds; CtrlCenter counts in minutes, so it's every 2 min. Uptime Kuma waited 2 more times before calling it down; CtrlCenter does after one missed run."
+    );
+  });
+
+  it("come in weekly with a little slack in Kuma, and say nothing of an address while paused", () => {
+    const weekly = (extra: object) =>
+      readImport([{ name: "kuma.json", text: JSON.stringify({ version: "1.23.16", notificationList: [], monitorList: [{ id: 1, name: "Offsite", type: "push", interval: 608_400, active: 1, ...extra }] }) }], { icons }, nothing);
+    const [app] = weekly({}).apps;
+    expect(app).toMatchObject({ check: { interval: 10080 }, note: "Uptime Kuma waited a little over a week for it; CtrlCenter waits a week at most, and a minute more." });
+    expect(app.held).toBeUndefined();
+    expect(weekly({ active: 0 }).files[0].notes).toBeUndefined();
+    // One a fortnight apart still says why it isn't ticked, beside an app of its name.
+    const there = { ...nothing, apps: [{ name: "Offsite", url: "https://nas.lan", checkType: "http", monitor: true }] };
+    const file = JSON.stringify({ version: "1.23.16", notificationList: [], monitorList: [{ id: 1, name: "Offsite", type: "push", interval: 1_209_600, active: 1 }] });
+    expect(readImport([{ name: "kuma.json", text: file }], { icons }, there).apps[0].note).toBe(
+      "Offsite here is at nas.lan: tick it to add this one as well. Uptime Kuma expected it every 14 days; CtrlCenter waits a week at most, so it would read as down between runs."
+    );
+  });
+
+  it("are here already as a push app of that name, with an address or without", () => {
+    for (const url of ["", "https://nas.lan"]) {
+      const [nas] = read([{ name: "nas", url, checkType: "push", monitor: true }]);
+      expect(nas).toMatchObject({ exists: true, note: undefined });
+      expect(nas.elsewhere).toBeUndefined();
+    }
+  });
+
+  it("stay a check of their own beside an app of that name", () => {
+    expect(read([{ name: "NAS", url: "https://nas.lan", checkType: "http", monitor: true }])[0]).toMatchObject({
+      exists: true,
+      elsewhere: true,
+      note: "NAS here is at nas.lan: tick it to add this one as well.",
+    });
+    const both = read([], [{ name: "services.yaml", text: "- Lab:\n    - NAS:\n        href: https://nas.lan\n" }]);
+    expect(both.map((a) => [a.name, a.url, a.check.checkType])).toEqual([
+      ["NAS", "https://nas.lan", "http"],
+      ["NAS", "", "push"],
+    ]);
+    expect(both[1].note).toMatch(/NAS in the other file is an app to open, and this waits for a job to call, so this comes in as a check of its own\.$/);
   });
 });
 

@@ -9,7 +9,7 @@ import { visibleTo, type Viewing } from "./visibility";
 import type { Audience } from "./schema/audience";
 import { UNGROUPED_LABEL } from "./groups";
 
-type Item = { name: string; group: string; private: boolean; audience?: Board["audience"]; onBoards?: boolean };
+type Item = { name: string; group: string; private: boolean; audience?: Board["audience"]; onBoards?: boolean; url?: string };
 type Source = {
   boards: readonly Pick<Board, "id" | "name" | "visibility" | "audience" | "layout">[];
   widgets: readonly WidgetInstance[];

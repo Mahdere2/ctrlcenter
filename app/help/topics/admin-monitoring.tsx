@@ -69,13 +69,20 @@ export function Checks() {
             <strong>Push (heartbeat).</strong> For cron jobs and backups:
             the app gets a secret URL that your job calls each time it runs
             (<code>curl -fsS</code> is enough), and it counts as down when a
-            run is missed. Set its interval to how often the job runs, up to
-            a week: 1440 minutes for a nightly backup. A new
+            run is missed. Say how often the job runs, up to a week. A job
+            that failed can say so by adding <code>?status=down</code>, as
+            one written for Uptime Kuma may already. It needs no URL:
+            without one, no Applications card shows it, and an alert about
+            it opens its page here instead, once <strong>Site address</strong>{" "}
+            is set under General. A new
             one is <em>Waiting for its first check</em> until its job first
-            calls, and down if a whole interval passes without it. A down
-            one says why: <strong>No ping yet</strong> when none has come
+            calls, and down if a whole interval, an hour at least, passes
+            without it. A down one stays down until its job calls, and
+            says why: <strong>No ping yet</strong> when none has come
             since CtrlCenter started, <strong>Ping overdue</strong> when the
-            last one is older than its interval and a minute. Monitors
+            last one is older than its interval and a minute,{" "}
+            <strong>Its job said it failed</strong> until its next call.
+            Monitors
             and the app&apos;s own editor say when its last ping came and
             when the next is due, to admins alone.
           </li>

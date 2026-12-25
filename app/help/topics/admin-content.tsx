@@ -136,7 +136,10 @@ export function Apps() {
             alone, such as a router&apos;s ping or a DNS server: it&apos;s
             still checked, alerted on and listed on the status page and on
             Monitors, but no Applications card, favorite or search shows it,
-            for anyone. Its row says <em>Not on boards</em>.
+            for anyone. Its row says <em>Not on boards</em>. A{" "}
+            <strong>Push</strong> check, such as a nightly backup&apos;s,
+            needs no URL: choose Push under <strong>Monitoring</strong> and
+            leave it empty. With nothing to open, it&apos;s a check alone.
           </li>
           <li>
             <strong>Groups and tags.</strong> An app can belong to a{" "}

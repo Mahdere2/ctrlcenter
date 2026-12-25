@@ -11,7 +11,9 @@ import type { AlertType } from "@/lib/schema/alerts";
 import { BINARY_IMPORT, IMPORTED_ICON, IMPORT_UP_OK, MAX_IMPORT_BINARY_BYTES, MAX_IMPORT_FILES, type ImportFile, type ImportPreview } from "@/lib/import/types";
 import { MAX_INTEGRATIONS } from "@/lib/schema/integrations";
 import { Button, Card, TextArea, subCardClasses } from "./ui";
+import { CopyUrlField, useOrigin } from "./CopyUrlField";
 import { useToast } from "./Toast";
+import { checkHref, intervalWords } from "./checks/checksView";
 import { apiErrorMessage } from "./apiError";
 import { fetchWithReauth } from "./reauth";
 
@@ -53,7 +55,7 @@ const CHECK_WORDS: Record<CheckType, string> = {
   tcp: "port checked",
   icmp: "ping",
   dns: "DNS check",
-  push: "push",
+  push: "push check",
   tls: "certificate check",
 };
 // The checks whose answer has a status code to be up on.
@@ -83,7 +85,7 @@ function detail(kind: Kind, item: ImportPreview[Kind][number]): string {
     const settings = c.monitor
       ? [
           c.expectStatus ? `up on ${c.expectStatus}` : CODED.has(c.checkType) ? `up on ${IMPORT_UP_OK}` : "",
-          c.interval ? `every ${plural(c.interval, "min", "min")}` : "",
+          c.interval ? (c.checkType === "push" ? `expected every ${intervalWords(c.interval)}` : `every ${plural(c.interval, "min", "min")}`) : "",
           c.timeout ? `gives up after ${c.timeout} s` : "",
           c.retries ? plural(c.retries, "retry", "retries") : "",
           c.certWarnDays ? "certificate watched" : "",
@@ -239,6 +241,9 @@ const labelOf = (kind: Kind, item: ImportPreview[Kind][number]): string =>
 // in the tab doesn't say it again. `at` tells one import's from the next.
 const ADDED_KEY = "ctrlcenter:imported";
 const ADDED_SHOWN_MS = 5000;
+// How many push checks' addresses the note opens with; the rest are a press
+// away.
+const PUSHES_FIRST = 5;
 
 // Forgets the note in storage, unless it's another import's by now.
 const forgetAdded = (raw: string | undefined) => {
@@ -253,6 +258,8 @@ const forgetAdded = (raw: string | undefined) => {
 // `iconNote`: icons that came with the files and didn't fit (#756).
 // `offHome`: the apps no card on the home page shows, and their groups
 // (#1136).
+// `pushes`: the push checks among them, whose jobs need their new addresses
+// (#775).
 // `left`, `leftMore`: what the files held that wasn't brought in (#914).
 // `raw`: the note as stored, to forget it by.
 type AddedCounts = Record<Kind, number> & {
@@ -260,6 +267,7 @@ type AddedCounts = Record<Kind, number> & {
   layoutNote?: string;
   iconNote?: string;
   offHome?: { apps: number; groups: string[] };
+  pushes?: { id: string; name: string }[];
   left?: ImportPreview["skipped"];
   leftMore?: number;
   raw?: string;
@@ -282,6 +290,7 @@ function readAdded(): AddedCounts | null {
       layoutNote: v.layoutNote,
       iconNote: v.iconNote,
       offHome: v.offHome,
+      pushes: Array.isArray(v.pushes) ? v.pushes : [],
       left: Array.isArray(v.left) ? v.left : [],
       leftMore: v.leftMore ?? 0,
       raw,
@@ -313,6 +322,52 @@ function offHomeLine({ apps, groups }: { apps: number; groups: string[] }, added
   const loose = named.length < groups.length ? "apps in no group" : "";
   const what = named.length === 0 ? "" : named.length === 1 ? `the group ${list}` : `their groups, ${list}`;
   return `${who} on the home page: no card there shows ${[what, loose].filter(Boolean).join(", or ")}.`;
+}
+
+// A push check hears nothing until its job calls it (#775): each one's new
+// address, to copy from here. One at a time from each app's own page, the
+// note was gone after the first (its try-out). They're asked for as it shows,
+// never kept with it: they're as good as keys.
+function PushAddresses({ pushes }: { pushes: { id: string; name: string }[] }) {
+  const id = useId();
+  const origin = useOrigin();
+  const [all, setAll] = useState(false);
+  const [tokens, setTokens] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    const gone = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch("/api/apps", { cache: "no-store", signal: gone.signal });
+        const apps = res.ok ? ((await res.json()) as { id: string; pushToken?: string }[]) : [];
+        if (!gone.signal.aborted) setTokens(new Map(apps.flatMap((a) => (a.pushToken ? [[a.id, a.pushToken] as const] : []))));
+      } catch {
+        // Each one's own page still has it.
+      }
+    })();
+    return () => gone.abort();
+  }, []);
+  const shown = all ? pushes : pushes.slice(0, PUSHES_FIRST);
+  return (
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 border-t border-fg/10 pt-3">
+      <p id={`${id}-title`} className="text-ink-60">
+        {pushes.length === 1 ? "A push check waits for its job to call its new address:" : `${pushes.length} push checks wait for their jobs to call their new addresses:`}
+      </p>
+      <ul className="flex flex-col gap-3">
+        {shown.map((p, i) => (
+          <li key={p.id} id={`${id}-${i}`} tabIndex={-1} className="flex flex-col gap-1 outline-none">
+            {origin && tokens.has(p.id) ? (
+              <CopyUrlField label={p.name} ariaLabel={`Push URL for ${p.name}`} url={`${origin}/api/push/${tokens.get(p.id)}`} />
+            ) : (
+              <Link href={checkHref(p.id)} className="self-start underline underline-offset-2 hover:text-ink-90">
+                {p.name}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+      {shown.length < pushes.length && <ShowRest left={pushes.length - shown.length} firstId={`${id}-${shown.length}`} onShow={() => setAll(true)} />}
+    </section>
+  );
 }
 
 // After the reload: what came in, where it is, and what still keeps it
@@ -396,6 +451,7 @@ function AddedNote({ counts, checksOn, alertsOn }: { counts: AddedCounts; checks
           </p>
         )}
       </div>
+      {!!counts.pushes?.length && <PushAddresses pushes={counts.pushes} />}
       {/* What was left behind, such as a Docker socket, said again: the
           reload took the preview's list with it (#914). */}
       {!!counts.left?.length && <Skipped list={counts.left} more={counts.leftMore} open={counts.left.length <= 5} />}
@@ -727,7 +783,8 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
                         ? "One of these comes in as a check"
                         : `${offBoards} of these come in as checks`}
                     , on no board: checked, alerted on and listed on the status page. An app&apos;s{" "}
-                    <strong>On boards</strong> switch, under Visibility, puts it on the boards.
+                    <strong>On boards</strong> switch, under Visibility, puts it on the boards
+                    {(items as ImportPreview["apps"]).some((a) => a.onBoards === false && a.url === "") ? "; a push check needs a URL as well, to open." : "."}
                   </p>
                 )}
                 <ul className={`${subCardClasses} flex flex-col p-1`}>

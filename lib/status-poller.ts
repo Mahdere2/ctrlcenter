@@ -8,10 +8,12 @@ import {
   openOutageStarts,
   priorDownStreaks,
   pruneHistory,
+  lastRead,
 } from "./status-history";
 import { mapLimit } from "./concurrency";
 import { publishChecks } from "./status-latest";
-import { checkMinutes, monitoredApps } from "./schema";
+import { checkMinutes, monitoredApps, type AppItem } from "./schema";
+import { lastPushAt, pingedSinceStart, pushFailed } from "./push";
 import { processAlerts, retryDeliveries } from "./alerts";
 import { notifyMembers } from "./member-alerts";
 import { announceToMembers } from "./member-announcements";
@@ -46,6 +48,15 @@ const FIRST_DELAY_MS = 8_000;
 // recovered app could alert as down. A tick that finds a round running is
 // skipped; the apps it would have checked are due on the next one.
 let running = false;
+
+// A push check whose job has called since it was last checked, to say it
+// failed, or after it was down (#775): checked now rather than when it's due,
+// up to an hour on, so a restart meanwhile can't lose it.
+const calledWithNews = (a: AppItem): boolean =>
+  a.checkType === "push" &&
+  pingedSinceStart(a.id) &&
+  lastPushAt(a.id) > (lastChecked.get(a.id) ?? 0) &&
+  lastRead(a.id, checkQuestion(a))?.up !== !pushFailed(a.id);
 
 // Re-reads config every tick so changing an interval (or toggling status
 // checks) takes effect without restarting the timer. Exported for tests.
@@ -117,7 +128,8 @@ async function round(): Promise<void> {
       (a) =>
         checkedAs.get(a.id) !== checkSignature(a) ||
         now - (lastChecked.get(a.id) ?? 0) >=
-          checkMinutes(a, globalMinutes) * 60_000 - TICK_MS / 2
+          checkMinutes(a, globalMinutes) * 60_000 - TICK_MS / 2 ||
+        calledWithNews(a)
     );
     if (due.length === 0) return;
     // Claim the slots before the awaits, so a slow round can't be re-entered.
@@ -177,7 +189,7 @@ async function round(): Promise<void> {
       apps,
       settings.alerts,
       prior,
-      { title: settings.title, timeZone: settings.timezone, timeFormat: settings.timeFormat },
+      { title: settings.title, timeZone: settings.timezone, timeFormat: settings.timeFormat, url: settings.siteUrl },
       downtimes
     );
     // And the people who follow those apps (#635).

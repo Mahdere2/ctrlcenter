@@ -208,6 +208,7 @@ function WidgetEditor({
             groups={context.groups}
             tags={context.tags}
             apps={context.apps}
+            tiles={context.tiles}
             checksOn={context.checksOn}
             holidaysOn={context.holidaysOn}
             integrations={context.integrations}

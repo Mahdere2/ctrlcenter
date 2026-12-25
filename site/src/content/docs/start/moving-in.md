@@ -27,6 +27,6 @@ CtrlCenter reads other dashboards' own files. Nothing you already have is replac
 - **Flame's public items.** Flame showed most things to everyone; here they come in for members, like every import, unless you tick **Show them to everyone** in the preview.
 - **Homepage's variables.** A key written `{{HOMEPAGE_VAR_NAME}}` comes in as `${HOMEPAGE_VAR_NAME}`. Give CtrlCenter's container the same variable, in the `environment:` list of its Compose file (in `.env` alone, it isn't passed on).
 - **Uptime Kuma's checks** come in without a tile on the dashboard. Turn on **On boards** for any you want there.
-- **Uptime Kuma's push monitors** have to be added by hand, as the address to call is a new one.
+- **Uptime Kuma's push monitors** get new addresses to call. The note after **Add** shows each one: copy it, and have the job call that in place of Uptime Kuma's. A job that reports a failure with `status=down` still can.
 
 [Every detail of what comes in](/guide/backup/#bringing-in-another-dashboard).

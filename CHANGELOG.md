@@ -45,6 +45,7 @@ here.
 - **The board editor sizes a card in one press** (#1211): a quarter, a third, a half, two thirds or the full width, from the card's toolbar. Heights stop level with the card beside it, so a greeting can match the header card.
 - **A theme picks from 36 fonts, each shown in its own face** (#823): 24 more, sorted as sans, serif, rounded, mono and display, with a search. Pick one for the text and one for the headings, in the theme builder or the admin's Site look and Themes.
 - **A theme picked in the welcome is for light and dark alike** (#980): it went on only one of them, so switching later brought the other look back.
+- **A push check needs no URL** (#775): leave it empty for a job with no page to open, such as a nightly backup. You say how often it runs, the job can say it failed, and an Uptime Kuma backup's push monitors come in too, each with a new address.
 - **A push check says when it was last pinged and when the next is due** (#1192), on Monitors and in the app's editor. Only admins see it.
 - **Four card designs look more like their names** (#834): Paper is a finely lined sheet, Clay is chunkier, Emboss stands out on a dark page, and Minimal is only a hairline in light mode too. A theme that uses one changes with it.
 - **Addresses and error codes are shown only to those who can use them**: on the Status page's list, only admins see the address checked (#1190), and a tile's status dot gives a signed-out visitor plain words, such as "Not working" (#1191).
@@ -55,6 +56,8 @@ here.
 
 ### Fixed
 
+- **A push check that's down stays down until its job calls** (#766): it read as up after a restart, or once you gave it a longer interval, though nothing had called it.
+- **A letter icon keeps its shape on a phone** in the admin's Apps and Bookmarks lists, where long labels squeezed it.
 - **Small gray text reads wherever the background glows** (#1273): dates and notes on a card, such as "62% humidity", keep a contrast of 4.5:1 over every scene in every theme. In Frostbite and Daybreak, whose scenes are the brightest, less of them shows through a card.
 - **"Saved", "Up" and other colored words are easier to read** (#1305): in light mode the green and blue were too pale for small text on a card, as red was in a few dark themes, Moss and Fjord among them. Dots and bars keep their colors.
 - **What you've just added in Admin stays** (#1336): if the page saved an earlier change at that same moment, it could take the new integration, board or setting away again.

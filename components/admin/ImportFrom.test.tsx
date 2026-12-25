@@ -353,6 +353,52 @@ describe("Bring in from another dashboard (#544)", () => {
     expect(within(note).getByRole("link", { name: "Boards & widgets" }).getAttribute("href")).toBe("/admin/boards");
   });
 
+  // #775: a push check hears nothing until its job calls its new address.
+  it("says how often a push check is expected, and after adding where its address is", async () => {
+    const user = userEvent.setup();
+    previewed = {
+      ...PREVIEW,
+      apps: [{ ref: "app:0", name: "Nightly backup", subtitle: "", url: "", icon: "", group: "Jobs", onBoards: false, check: { monitor: true, checkType: "push", interval: 1440 } }],
+      integrations: [],
+    };
+    const { unmount } = render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    await screen.findByText("Jobs · push check · expected every day · not on boards");
+    unmount();
+    const pushes = Array.from({ length: 10 }, (_, i) => ({ id: `job ${i}`, name: `Job ${i}` }));
+    const note = async (n: number) => {
+      sessionStorage.setItem("ctrlcenter:imported", JSON.stringify({ apps: n, bookmarks: 0, integrations: 0, channels: 0, pushes: pushes.slice(0, n), at: n }));
+      const shown = render(
+        <ToastProvider>
+          <ImportFrom />
+        </ToastProvider>
+      );
+      const said = await screen.findByText(/new address/);
+      const list = screen.getByRole("region", { name: said.textContent! });
+      return { list, said: said.textContent, unmount: shown.unmount };
+    };
+    // Without them, as when they can't be had, each one's own page has it.
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: 500 })));
+    const one = await note(1);
+    expect(one.said).toBe("A push check waits for its job to call its new address:");
+    expect(within(one.list).getByRole("link", { name: "Job 0" }).getAttribute("href")).toBe("/admin/apps?edit=job%200&section=monitoring");
+    one.unmount();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(pushes.map((p, i) => ({ ...p, pushToken: `tok${i}` })))));
+    const ten = await note(10);
+    expect(ten.said).toBe("10 push checks wait for their jobs to call their new addresses:");
+    expect((await within(ten.list).findByLabelText<HTMLTextAreaElement>("Push URL for Job 4")).value).toBe(`${window.location.origin}/api/push/tok4`);
+    expect(within(ten.list).queryByLabelText("Push URL for Job 5")).toBeNull();
+    await user.click(within(ten.list).getByRole("button", { name: "Show the other 5" }));
+    within(ten.list).getByLabelText("Push URL for Job 9");
+    // As good as keys, they aren't kept with the note.
+    expect(JSON.stringify(sessionStorage)).not.toContain("tok4");
+  });
+
   // #934: ticking the kind's box took the rows already here, and adding
   // made second copies of them.
   it("leaves what's here already to be ticked on purpose", async () => {

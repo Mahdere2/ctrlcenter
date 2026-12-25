@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { CHECK_MAX_MINUTES, PUSH_MAX_MINUTES, type Group } from "@/lib/schema";
 import { alertDelay, delayWords, failuresNeeded } from "@/lib/alert-delay";
 import { countsFrom, CHECK_TYPES, DNS_PROBE_NAME, dnsNameProblem, isDnsName, passingOnGateway, type AppStatus, type BarPoint, type CheckType } from "@/lib/status";
@@ -20,7 +20,7 @@ import { AddressField, GroupField } from "../editor/fields";
 import { useNow } from "@/components/useNow";
 import { PushTimes } from "./PushTimes";
 import { usePushReadings } from "./usePushReadings";
-import { expectForMode, isHttps, stateDetail, stateWord, watchesCert, type AppDraft } from "./appDraft";
+import { JOB_RUNS, expectForMode, isBare, isHttps, stateDetail, stateWord, watchesCert, withMethod, type AppDraft } from "./appDraft";
 
 // The sections of an app's in-place editor (#585). Each edits the draft it
 // is handed; the editor decides when that is stored.
@@ -88,6 +88,10 @@ export function AppDetails({ d, set, groups, tags }: PaneProps & { groups: Group
       </div>
       <AddressField
         value={d.url}
+        // A push check waits for its job to call (#775): a backup has no
+        // page to open.
+        required={d.checkType !== "push"}
+        hint={d.checkType === "push" ? "Optional for a push check. Without one there's nothing to open, so no Applications card shows it." : undefined}
         onChange={(url) => set({ ...d, url })}
         // The check method is guessed from what was typed, before the scheme
         // is added.
@@ -180,9 +184,47 @@ function checkTypeHint(t: CheckType): string {
   }
 }
 
+// How often a push check's job runs (#775): what makes a missed run one. It
+// was the interval, under Advanced, at the site's five minutes: a nightly
+// backup went red before its first night.
+function JobRuns({ d, set, defaultInterval, children }: PaneProps & { defaultInterval: number; children?: ReactNode }) {
+  const named = JOB_RUNS.find((r) => r.value === d.interval)?.value;
+  // Custom stays open on a number that has a name of its own.
+  const [own, setOwn] = useState(!named);
+  const custom = own || !named;
+  return (
+    <div className="flex flex-col gap-2">
+      <span className={fieldLabelClasses}>How often its job runs</span>
+      <ChipGroup
+        label="How often its job runs"
+        equal
+        options={[...JOB_RUNS, { value: "custom", label: "Custom" }] as { value: string; label: string }[]}
+        value={custom ? "custom" : named}
+        onChange={(v) => {
+          setOwn(v === "custom");
+          if (v !== "custom") set({ ...d, interval: v });
+        }}
+      />
+      {custom && (
+        <DraftNumber
+          d={d}
+          set={set}
+          field="interval"
+          label="Minutes between runs"
+          min={1}
+          max={PUSH_MAX_MINUTES}
+          placeholder={`${defaultInterval} (the site's interval)`}
+          hint="Up to a week, 10080."
+        />
+      )}
+      <Hint>It counts as down when a run is missed by more than a minute.</Hint>
+      {children}
+    </div>
+  );
+}
+
 // A push-checked app's secret URL (#294), once the app is stored (the server
-// mints the token). How to set its interval shows before then too (#873),
-// while the app is being added.
+// mints the token).
 function PushUrl({ token }: { token: string }) {
   const origin = useOrigin();
   const url = origin && token ? `${origin}/api/push/${token}` : "";
@@ -192,16 +234,12 @@ function PushUrl({ token }: { token: string }) {
       <Hint>
         {token ? (
           <>
-            Have your job call it each time it runs — e.g. <code>curl -fsS &lt;url&gt;</code> at the end of a backup script —
-            and set
+            Have your job call it each time it runs, such as with <code>curl -fsS &lt;url&gt;</code> at the end of a backup
+            script. A job that failed can say so: add <code>?status=down</code>.
           </>
         ) : (
-          <>
-            Add the app to get its push URL, for your job to call each time it runs. Set
-          </>
-        )}{" "}
-        the interval under Advanced to how often it runs, in minutes, up to a week (1440 for once a day). Missing a run plus
-        a minute counts as down.
+          "Add the app to get its push URL, for your job to call each time it runs."
+        )}
       </Hint>
     </div>
   );
@@ -342,7 +380,8 @@ export function AppMonitoring({
     <>
       <ToggleRow
         label="Monitor this app"
-        hint="Check it with the status checks: whether it's up on the boards, a row on the status page, and alerts. Off for things that don't need watching."
+        // One with no tile has nowhere on the boards to say it (#775).
+        hint={`Check it with the status checks: ${isBare(d) ? "" : "whether it's up on the boards, "}a row on the status page, and alerts. Off for things that don't need watching.`}
         checked={d.monitor}
         onChange={(monitor) => set({ ...d, monitor })}
       />
@@ -365,7 +404,7 @@ export function AppMonitoring({
             label="Check method"
             hint={checkTypeHint(d.checkType)}
             value={d.checkType}
-            onChange={(e) => set({ ...d, methodChosen: true, checkType: e.target.value as CheckType })}
+            onChange={(e) => set(withMethod(d, e.target.value as CheckType))}
           >
             {CHECK_TYPES.map((c) => (
               <option key={c.key} value={c.key}>
@@ -422,7 +461,18 @@ export function AppMonitoring({
             />
           )}
 
-          {d.checkType === "push" && <PushUrl token={pushToken} />}
+          {/* Where a push app just added, or one opened from an import's
+              note, shows from: its address is what's wanted. */}
+          {d.checkType === "push" && (
+            <div data-editor-start className="flex flex-col gap-4">
+              <PushUrl token={pushToken} />
+              <JobRuns d={d} set={set} defaultInterval={defaultInterval}>
+                {checksOn && confirmations !== null && (
+                  <HeardAfter d={d} defaultInterval={defaultInterval} confirmations={confirmations} />
+                )}
+              </JobRuns>
+            </div>
+          )}
 
           {d.checkType === "json" && (
             <TextField
@@ -489,28 +539,15 @@ export function AppMonitoring({
             </div>
           )}
           {/* Per-app overrides of the global check settings (#292), tucked
-              away: the defaults suit almost every app. */}
-          <details
+              away: the defaults suit almost every app. A push check sends
+              nothing, so it has nothing to time or retry (#873). */}
+          {d.checkType !== "push" && <details
             className="rounded-lg border border-fg/10 px-3 py-2"
             open={advancedOpen}
             onToggle={(e) => onAdvancedOpen(e.currentTarget.open)}
           >
             <summary className="cursor-pointer text-sm text-ink-70 select-none">Advanced check settings</summary>
             <div className="mt-3 mb-1 flex flex-col gap-3">
-              {d.checkType === "push" ? (
-                // A push check sends nothing, so it has nothing to time or
-                // retry (#873).
-                <DraftNumber
-                  d={d}
-                  set={set}
-                  field="interval"
-                  label="Interval (min)"
-                  min={1}
-                  max={PUSH_MAX_MINUTES}
-                  placeholder={`${defaultInterval} (default)`}
-                  hint="How often your job runs, in minutes, up to a week (1440 for once a day): a run missed by more than a minute counts as down. Leave blank to use the site's interval."
-                />
-              ) : (
                 <div className="grid gap-3 @[520px]:grid-cols-3">
                   <DraftNumber
                     d={d}
@@ -543,7 +580,6 @@ export function AppMonitoring({
                     hint="Quick extra tries before a check fails."
                   />
                 </div>
-              )}
               {checksOn && confirmations !== null && (
                 <HeardAfter d={d} defaultInterval={defaultInterval} confirmations={confirmations} />
               )}
@@ -560,7 +596,7 @@ export function AppMonitoring({
                 />
               )}
             </div>
-          </details>
+          </details>}
         </>
       )}
     </>

@@ -62,7 +62,7 @@ apps:
 | Setting | What it does |
 | --- | --- |
 | `id` | Any name that no other app has |
-| `name`, `subtitle`, `url` | What the tile says, and what it opens |
+| `name`, `subtitle`, `url` | What the tile says, and what it opens. Only a `push` check can go without a `url`, and then it has no tile. |
 | `icon` | A name from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons), or an image's address |
 | `group` | A group's `id` |
 | `tags` | Words an Applications card can filter by |

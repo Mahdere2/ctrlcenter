@@ -10,8 +10,10 @@ import {
   MAX_INTEGRATIONS,
   MAX_WIDGET_INSTANCES,
   alertChannelSchema,
+  boardApps,
   integrationSchema,
   newInstance,
+  onABoard,
   type AlertChannel,
   type AppItem,
   type BookmarkItem,
@@ -43,6 +45,8 @@ export type ImportMerge = {
 // `iconNote`: why some icons that came with the files didn't (#756).
 // `offHome`: the apps for the boards that no card on the home page shows, and
 // the groups they're in, "" for none (#1136).
+// `pushes`: the push checks among them, each with an address its job has to
+// be given (#775).
 export type ImportCounts = {
   apps: number;
   bookmarks: number;
@@ -52,6 +56,7 @@ export type ImportCounts = {
   layoutNote?: string;
   iconNote?: string;
   offHome?: { apps: number; groups: string[] };
+  pushes?: { id: string; name: string }[];
 };
 
 // A new integration's id: its type's while that's free, else the type and a
@@ -86,9 +91,13 @@ export async function mergeImport(picks: ImportMerge): Promise<ImportCounts> {
     if (config.groups.length + added.size > MAX_GROUPS) {
       throw new ImportRoomError(`That would make more than the ${MAX_GROUPS} groups CtrlCenter keeps: read the files again to fit them.`);
     }
+    const pushes: { id: string; name: string }[] = [];
     for (const { groupName, ...rest } of picks.apps) {
       const item = { ...rest, group: resolveGroupName(config, groupName), id: randomUUID(), pushToken: "" } as AppItem;
-      config.apps.push(item.checkType === "push" ? { ...item, pushToken: newPushToken() } : item);
+      const push = item.checkType === "push";
+      // A paused one waits for no job, and shows no address till it's on.
+      if (push && item.monitor !== false) pushes.push({ id: item.id, name: item.name });
+      config.apps.push(push ? { ...item, pushToken: newPushToken() } : item);
     }
     for (const { groupName, ...rest } of picks.bookmarks) {
       config.bookmarks.push({ ...rest, group: resolveGroupName(config, groupName), id: randomUUID() } as BookmarkItem);
@@ -109,12 +118,13 @@ export async function mergeImport(picks: ImportMerge): Promise<ImportCounts> {
       : picks.card
         ? cardForGroup(config, picks.card)
         : { cards: 0 };
-    const unseen = picks.apps.filter((a) => a.onBoards !== false && !homeShowsGroup(config, a.groupName));
+    const unseen = picks.apps.filter((a) => onABoard(a) && !homeShowsGroup(config, a.groupName));
     const groups = [...new Set(unseen.map((a) => config.groups.find((g) => key(g.name) === key(a.groupName))?.name ?? ""))];
     return {
       cards: laid.cards,
       ...(laid.note ? { layoutNote: laid.note } : {}),
       ...(unseen.length > 0 ? { offHome: { apps: unseen.length, groups } } : {}),
+      ...(pushes.length > 0 ? { pushes } : {}),
       apps: picks.apps.length,
       bookmarks: picks.bookmarks.length,
       integrations: picks.integrations.length,
@@ -167,7 +177,7 @@ function layOutByGroup(config: Config, groupNames: string[]): LayoutResult {
   let privacy: "any" | "hide" | "only" = "any";
   if (everyGroup.length === 1) {
     const [row, i] = everyGroup[0];
-    const onBoards = config.apps.filter((a) => a.onBoards !== false);
+    const onBoards = boardApps(config.apps);
     const loose = onBoards.filter((a) => !a.group);
     if (loose.length > 0) {
       const names = loose.slice(0, 3).map((a) => a.name).join(", ");

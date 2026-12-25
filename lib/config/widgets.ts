@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import {
   boardName,
+  boardApps,
   monitoredApps,
   newInstance,
   setLook,
@@ -65,6 +66,8 @@ export type WidgetEditContext = {
   tags: string[];
   // The apps with status checks (#1227).
   apps: Pick<AppItem, "id" | "name" | "group" | "tags">[];
+  // The apps with a tile to show, for an Applications card (#775).
+  tiles: Pick<AppItem, "group" | "tags" | "private">[];
   checksOn: boolean;
   // Whether a country is chosen for public holidays (#1229).
   holidaysOn: boolean;
@@ -82,6 +85,7 @@ export async function widgetForEditing(id: string): Promise<WidgetEditContext | 
     groups: config.groups,
     tags: allTags(config.apps),
     apps: monitoredApps(config.apps).map(({ id, name, group, tags }) => ({ id, name, group, tags })),
+    tiles: boardApps(config.apps).map(({ group, tags, private: hidden }) => ({ group, tags, private: hidden })),
     checksOn: config.settings.statusChecks,
     holidaysOn: config.settings.calendarPage.holidays !== "",
     integrations: tileChoices(config.integrations),

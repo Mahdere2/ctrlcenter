@@ -98,7 +98,7 @@ const TOOLS: Tool[] = [
           return {
             name: a.name,
             group: groups.find((g) => g.id === a.group)?.name ?? null,
-            url: a.url,
+            url: a.url || null,
             state,
             ...(s?.warning ? { warning: s.warning } : {}),
             ...(s && !s.up && s.reason ? { reason: s.reason } : {}),
