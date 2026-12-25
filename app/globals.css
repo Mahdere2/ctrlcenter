@@ -412,7 +412,7 @@
    (components/scenes/texture.ts), so the letters need no more than their own
    edges cleared: the halo took its lines and its grain away in a patch around
    each heading, darker or lighter than the sheet (#1308). */
-:root:is(.scene-graph, .scene-noise, .scene-vellum, .scene-wash) .on-page {
+:root:is(.scene-graph, .scene-noise, .scene-vellum, .scene-wash) .on-page:not(.design-preview *) {
   text-shadow: 0 0 2px var(--background), 0 0 2px var(--background);
 }
 /* A chip, a button or a tab set straight on the page (#1367), and a column of

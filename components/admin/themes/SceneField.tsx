@@ -103,7 +103,7 @@ export function SceneField({ value, colors, mode, onPick }: { value: SceneId; co
         </button>
       </div>
       {open && (
-        <div ref={panel} id={`${id}-tiles`} className="col-span-full max-h-[min(32rem,60vh)] scroll-py-10 overflow-y-auto rounded-lg border border-fg/10">
+        <div ref={panel} id={`${id}-tiles`} className="col-span-full max-h-[max(14rem,min(32rem,60vh,100vh-20rem))] scroll-py-10 overflow-y-auto rounded-lg border border-fg/10">
           <div className="@container p-3">
             <SceneTiles
               id={id}

@@ -451,6 +451,38 @@ describe("the site's own look, where it's one of its themes", () => {
   });
 });
 
+describe("a density chosen in another tab since this one was opened", () => {
+  // Each change writes both looks, from what this tab had of them.
+  const SPACIOUS = JSON.stringify({ dark: "spacious", light: "spacious" });
+  it("is still the reader's after a theme that has none, and after Undo", async () => {
+    const user = userEvent.setup();
+    mount(siteWearing("Outrun"));
+    localStorage.setItem("ctrlcenter:density", SPACIOUS);
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+    expect(stored("density")).toMatchObject({ dark: "spacious", light: "spacious" });
+    cleanup();
+    localStorage.clear();
+    mount(siteWearing("Outrun"));
+    await user.click(button("Edit Outrun"));
+    background("#101010");
+    localStorage.setItem("ctrlcenter:density", SPACIOUS);
+    await user.click(undo()!);
+    expect(stored("density")).toMatchObject({ dark: "spacious", light: "spacious" });
+  });
+  it("comes back when a theme with its own goes, one of the site's or a saved one", async () => {
+    const user = userEvent.setup();
+    keep({ ...LAGOON, density: "compact", densityLight: "compact" });
+    mount();
+    for (const [theme, density] of [[() => site().getByRole("button", { name: /^Ledger/ }), "compact"], [() => yours().getByRole("button", { name: /^Lagoon/ }), "compact"]] as const) {
+      localStorage.setItem("ctrlcenter:density", SPACIOUS);
+      await user.click(theme());
+      expect(stored("density").dark).toBe(density);
+      await user.click(site().getByRole("button", { name: /^Mariana/ }));
+      expect(stored("density").dark).toBe("spacious");
+    }
+  });
+});
+
 describe("a theme saved in another tab since this one was opened", () => {
   it.each(["Update", "Delete"])("is still there after %s", async (what) => {
     const user = userEvent.setup();
@@ -495,6 +527,18 @@ describe("a theme saved in another tab since this one was opened", () => {
     background("#303030");
     await user.click(button("Save"));
     expect(names()).toEqual(["t1 Lagoon #202020", "new Lagoon 2 #303030"]);
+  });
+  // The rename takes the list as it's stored, and Save thought it had seen it.
+  it("is kept beside this one's after a rename here too", async () => {
+    const user = userEvent.setup();
+    await changeLagoon(user);
+    keep({ ...LAGOON, dark: { ...LAGOON.dark, background: "#202020" } });
+    await user.click(button("Rename"));
+    const field = screen.getByRole("textbox", { name: "Rename Lagoon" });
+    fireEvent.change(field, { target: { value: "Cove" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await user.click(button("Save"));
+    expect(names()).toEqual(["t1 Cove #202020", "new Cove 2 #101010"]);
   });
   it("is saved over where nothing would be lost: the same change, or another name", async () => {
     const user = userEvent.setup();

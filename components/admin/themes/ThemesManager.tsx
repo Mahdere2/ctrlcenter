@@ -412,34 +412,40 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                 />
                 {/* Design and scene for the look being edited: light can
                     diverge from dark (#334); setting light to the same as
-                    dark folds it back. */}
-                <div className="grid gap-4 @[520px]:grid-cols-2">
-                  <SelectField
-                    label="Design"
-                    value={packDesign(pack, dark)}
-                    onChange={(e) => {
-                      const design = e.target.value as DesignId;
-                      field(dark ? { design } : { designLight: design === pack.design ? undefined : design });
-                    }}
-                  >
-                    {DESIGN_ROWS.map((row) => (
-                      <optgroup key={row.id} label={row.name}>
-                        {row.designs.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </SelectField>
-                  <SceneField
-                    key={idBase}
-                    value={packScene(pack, dark)}
-                    colors={cs}
-                    mode={mode}
-                    onPick={(scene) => field(dark ? { scene } : { sceneLight: scene === pack.scene ? undefined : scene })}
-                  />
+                    dark folds it back. Beside each other only where the
+                    scene's name has room by its picture (#1287). */}
+                <div className="@container">
+                  <div className="grid gap-4 @[28rem]:grid-cols-2">
+                    <SelectField
+                      label="Design"
+                      value={packDesign(pack, dark)}
+                      onChange={(e) => {
+                        const design = e.target.value as DesignId;
+                        field(dark ? { design } : { designLight: design === pack.design ? undefined : design });
+                      }}
+                    >
+                      {DESIGN_ROWS.map((row) => (
+                        <optgroup key={row.id} label={row.name}>
+                          {row.designs.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </SelectField>
+                    <SceneField
+                      key={idBase}
+                      value={packScene(pack, dark)}
+                      colors={cs}
+                      mode={mode}
+                      onPick={(scene) => field(dark ? { scene } : { sceneLight: scene === pack.scene ? undefined : scene })}
+                    />
+                  </div>
                 </div>
+                {dark && !(pack.designLight && pack.sceneLight) && (
+                  <Hint>The light look has the same {pack.designLight ? "scene" : pack.sceneLight ? "design" : "design and scene"} until it&apos;s given its own.</Hint>
+                )}
                 {/* The builder's palettes (#937): a site theme's colors
                     could only be picked one by one, or made in your own
                     look and added from there. */}

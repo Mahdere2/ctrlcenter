@@ -1399,7 +1399,19 @@ export const DENSITY_KEY = "ctrlcenter:density";
 
 export type DensityBefore = Before<Density>;
 
+// The stored density as this page last read or wrote it, to tell when another
+// tab has changed it since. What can't be read hasn't.
+let densitySeen: string | null = null;
+function rawDensity(): string | null {
+  try {
+    return window.localStorage.getItem(DENSITY_KEY);
+  } catch {
+    return densitySeen;
+  }
+}
+
 export function loadDensity(): ModePair<Density | null> {
+  if (typeof window !== "undefined") densitySeen = rawDensity();
   return loadModePair(DENSITY_KEY, isDensity);
 }
 
@@ -1409,6 +1421,16 @@ export function loadDensityBefore(): DensityBefore {
 
 export function saveDensity(pair: ModePair<Density | null> | null, before: DensityBefore = {}): void {
   saveModePair(DENSITY_KEY, pair, before);
+  densitySeen = rawDensity();
+}
+
+// What a change here starts from: the page's own, or the stored one where
+// another tab has changed that since. Both looks are written at each change,
+// so a density chosen there was gone with the next theme put on here. With the
+// storage blocked it's the page's own.
+export function densityNow<T extends { densities: ModePair<Density | null>; densityBefore: DensityBefore }>(own: T): Pick<T, "densities" | "densityBefore"> {
+  if (rawDensity() === densitySeen) return own;
+  return { densities: loadDensity(), densityBefore: loadDensityBefore() } as Pick<T, "densities" | "densityBefore">;
 }
 
 // A theme's density put on for some modes, over what's stored: its own, with

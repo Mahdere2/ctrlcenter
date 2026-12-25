@@ -335,7 +335,8 @@ export default function ThemeBuilder({
                 title: "Use the site's theme?",
                 message: [
                   "Returns the colors, design, scene, fonts and icons to the site's, in both modes, and the look's density, text size, headings and number font with them.",
-                  d.ownDensitySaid(),
+                  // It waits under "Themes only".
+                  !packsOnly && d.ownDensitySaid(),
                   risk?.says,
                 ]
                   .filter(Boolean)

@@ -52,6 +52,7 @@ import {
   saveHeadingFont,
   loadDensity,
   loadDensityBefore,
+  densityNow,
   saveDensity,
   wearDensity,
   loadTypography,
@@ -1028,9 +1029,10 @@ export function useLook(
       forgetName(mode);
       const { densities, densityBefore } = update((s) => {
         // Chosen by hand, so there's nothing to go back to in this mode.
-        const before = { ...s.densityBefore };
+        const now = densityNow(s);
+        const before = { ...now.densityBefore };
         delete before[mode];
-        return { densities: { ...s.densities, [mode]: next }, densityBefore: before };
+        return { densities: { ...now.densities, [mode]: next }, densityBefore: before };
       });
       saveDensity(densities, densityBefore);
       if (onScreen(mode)) paintLook();
@@ -1041,7 +1043,8 @@ export function useLook(
   const wearLookDensity = useCallback(
     (density: Density | null, mode: Mode) => {
       const { densities, densityBefore } = update((s) => {
-        const { pair, before } = wearDensity(s.densities, s.densityBefore, { [mode]: density });
+        const now = densityNow(s);
+        const { pair, before } = wearDensity(now.densities, now.densityBefore, { [mode]: density });
         return { densities: pair, densityBefore: before };
       });
       saveDensity(densities, densityBefore);
@@ -1317,7 +1320,7 @@ export function useLook(
 
   const {
     customThemes,
-    setCustomThemes,
+    loadList,
     saveNamedTheme,
     applyNamedTheme,
     adoptTheme,
@@ -1355,7 +1358,7 @@ export function useLook(
 
   // Every part back to the admin default — what both resets share. The
   // mode and the Reduce motion switch are the global reset's own.
-  const clearParts = useCallback(() => {
+  const clearParts = useCallback((keepsDensity = false) => {
     update({
       activeLook: null,
       lookNames: {},
@@ -1384,7 +1387,9 @@ export function useLook(
     saveTune(null);
     saveSceneFx(null);
     saveHeadingFont(null);
-    saveDensity(null);
+    // One the reader chose waits while it isn't read (wearPackDensity).
+    const own = keepsDensity ? wearDensity(loadDensity(), loadDensityBefore(), { dark: null, light: null }) : null;
+    saveDensity(own && own.pair, own?.before);
     saveTypography(null);
     saveIcons(null);
     saveStatusColors(null);
@@ -1396,10 +1401,10 @@ export function useLook(
   // to the admin defaults, leaving mode/location/greeting alone — the theme
   // builder's own reset, distinct from the global `reset`.
   const resetTheme = useCallback(() => {
-    clearParts();
+    clearParts(policy === "packs");
     paintLook();
     paintChrome();
-  }, [clearParts, paintLook, paintChrome]);
+  }, [policy, clearParts, paintLook, paintChrome]);
 
   // One mode back to the site's look, chosen parts and all, so it follows
   // the site as it did before it was changed (#1353): a theme put on in its
@@ -1413,7 +1418,8 @@ export function useLook(
       const dt = siteOf(s);
       const none = <T,>(pair: ModePair<T | null>): ModePair<T | null> => ({ ...pair, [mode]: null });
       const own = (mode === "dark" ? dt.density : dt.densityLight ?? dt.density) !== undefined;
-      const density = wearDensity(s.densities, s.densityBefore, { [mode]: null });
+      const now = densityNow(s);
+      const density = wearDensity(now.densities, now.densityBefore, { [mode]: null });
       const next = update({
         along: withoutMode(s.along, mode),
         designs: none(s.designs),
@@ -1595,7 +1601,7 @@ export function useLook(
       along: gated ? NO_ALONG : loadAlong(),
       accentOverride: overrideAccent,
     });
-    setCustomThemes(gated ? [] : loadThemes());
+    loadList(gated ? [] : loadThemes());
     // The inline script already applied these; re-apply for consistency —
     // from the latest state, which the update above just made the stored
     // look (the React state hasn't committed yet).

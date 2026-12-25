@@ -1670,6 +1670,28 @@ describe("ThemeBuilder: what a code brings and doesn't", () => {
     expect(localStorage.getItem(THEMES_KEY)).toBeNull();
   });
 
+  // "Themes only" says a density of theirs waits (#1308): the question named
+  // the worn theme's as theirs, and the button took the one that waited.
+  it.each([null, "spacious"])("leaves a density of %s waiting where only the site's may be picked", async (own) => {
+    const user = userEvent.setup();
+    const kept = { dark: own, light: own };
+    if (own) localStorage.setItem("ctrlcenter:density", JSON.stringify(kept));
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME} visitorTheming="packs" packs={THEME_PACKS}>
+        <ConfirmProvider>
+          <ThemeBuilder packs={THEME_PACKS} policy="packs" />
+        </ConfirmProvider>
+      </PrefsProvider>
+    );
+    await user.click(screen.getByRole("button", { name: /^Ledger/ }));
+    await user.click(screen.getByRole("button", { name: "Use the site's theme" }));
+    const ask = screen.getByRole("alertdialog");
+    expect(ask.textContent).not.toContain("Your own density");
+    await user.click(within(ask).getByRole("button", { name: "Use the site's theme" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(JSON.parse(localStorage.getItem("ctrlcenter:density") ?? "null") ?? { dark: null, light: null }).toEqual(kept);
+  });
+
   // 3.8.0 cut the name, and the theme was changed after that.
   it("says why a theme whose name was cut is kept beside the one of its whole name", async () => {
     const user = userEvent.setup();

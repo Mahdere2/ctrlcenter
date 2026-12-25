@@ -89,7 +89,8 @@ export function OptionCard({
       aria-pressed={picked}
       aria-expanded={expanded}
       aria-controls={expanded ? controls : undefined}
-      title={title}
+      // Not what's under the name anyway, which it was read out after.
+      title={title === desc ? undefined : title}
       className={`group relative ${CARD_SHELL} text-left transition-colors ${
         picked ? "border-[color:var(--accent-from)]" : "border-fg/10 hover:border-fg/30"
       }`}
@@ -115,7 +116,7 @@ export function OptionCard({
         {/* After the name, under it where there's no room: on the picture it
             hid what the picture shows (#1347), a theme's accent and letters
             whatever corner it was put in. */}
-        {badge && <span className="inline-block rounded bg-fg/10 px-1 py-px align-[1px] text-[9px] font-medium tracking-wide whitespace-nowrap text-ink-70 uppercase">{badge}</span>}
+        {badge && <span className="inline-block rounded bg-fg/10 px-1 py-px align-[1px] text-[9px] leading-3 font-medium tracking-wide whitespace-nowrap text-ink-70 uppercase">{badge}</span>}
         {madeInto && <span className="block text-[11px] text-ink-60">{madeInto}</span>}
         {desc && (
           <span className="block text-[10px] text-ink-40">{desc}</span>

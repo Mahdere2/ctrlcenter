@@ -55,7 +55,7 @@ export type DesignGroupId = (typeof DESIGN_GROUPS)[number]["id"];
 
 // A group's designs show in this order.
 export const DESIGNS: { id: DesignId; group: DesignGroupId; name: string; description: string }[] = [
-  { id: "glass", group: "glass", name: "Glass", description: "Frosted and blurred (default)" },
+  { id: "glass", group: "glass", name: "Glass", description: "Frosted and blurred" },
   { id: "aero", group: "glass", name: "Aero", description: "Glossy translucent sheen" },
   { id: "frost", group: "glass", name: "Frost", description: "Heavy frosted glass" },
   { id: "gradient", group: "glass", name: "Gradient", description: "Accent-washed surface" },
@@ -138,7 +138,7 @@ export type SceneId =
 // motion controls have nothing to do for it).
 export const SCENES: { id: SceneId; name: string; description: string; still?: true }[] = [
   { id: "none", name: "None", description: "A plain surface, no backdrop" },
-  { id: "aurora", name: "Aurora", description: "Floating accent glow (default)" },
+  { id: "aurora", name: "Aurora", description: "Floating accent glow" },
   { id: "abyss", name: "Abyss", description: "Deep sea — drifting marine snow" },
   { id: "nebula", name: "Nebula", description: "Drifting clouds of accent light" },
   { id: "grid", name: "Grid", description: "Perspective grid to the horizon" },

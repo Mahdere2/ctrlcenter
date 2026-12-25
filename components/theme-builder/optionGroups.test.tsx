@@ -90,7 +90,7 @@ describe("the theme builder's option grids are named groups (#350)", () => {
     expect(within(group).getByRole("button", { name: /^Glass/ })).toBeTruthy();
     for (const row of DESIGN_ROWS) {
       const kind = within(group).getByRole("group", { name: row.name });
-      expect(tiles(kind).map((b) => b.title)).toEqual(row.designs.map((d) => d.description));
+      expect(tiles(kind).map((b) => b.textContent)).toEqual(row.designs.map((d) => expect.stringContaining(d.name + d.description)));
     }
   });
 

@@ -247,7 +247,9 @@ export default function InPlaceEditor({
         </button>
       </div>
 
-      <div className="relative flex flex-col gap-x-7 gap-y-3 px-4 pt-4 pb-5 sm:px-5 @[680px]:flex-row">
+      {/* An aside is above the rest until there's room for three columns: beside
+          them it left the fields some 200px (#1287). */}
+      <div className="relative flex flex-col gap-x-7 gap-y-3 px-4 pt-4 pb-5 sm:px-5 @[680px]:flex-row @[680px]:flex-wrap @[900px]:flex-nowrap">
         {asideStrip && <AsideStrip of={asideRef}>{asideStrip}</AsideStrip>}
         <div
           role="tablist"
@@ -295,7 +297,7 @@ export default function InPlaceEditor({
         >
           {current.content}
         </div>
-        {aside && <div ref={asideRef} className="order-first shrink-0 @[900px]:sticky @[900px]:top-4 @[900px]:order-none @[900px]:w-72 @[900px]:self-start">{aside}</div>}
+        {aside && <div ref={asideRef} className="order-first shrink-0 @[680px]:basis-full @[900px]:sticky @[900px]:top-4 @[900px]:order-none @[900px]:w-72 @[900px]:basis-auto @[900px]:self-start">{aside}</div>}
       </div>
 
       {state.asking ? (

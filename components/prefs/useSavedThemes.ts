@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   loadThemes,
   saveThemes,
@@ -10,6 +10,7 @@ import {
   saveTune,
   saveSceneFx,
   saveHeadingFont,
+  densityNow,
   saveDensity,
   wearDensity,
   saveTypography,
@@ -99,6 +100,7 @@ function sameLook(a: CustomTheme, b: CustomTheme): boolean {
 // where one of them has that.
 const nameBeside = (name: string, list: readonly CustomTheme[]) => uniquePackName(name, list.map((t) => t.name), THEME_NAME_MAX);
 const NUMBERED = new RegExp(`^${UNTITLED}( \\d+)?$`);
+const numbered = (name: string, list: readonly CustomTheme[]) => (list.some((t) => t.name === name) ? nameBeside(UNTITLED, list) : name);
 
 // A mode's type settings, part by part in one order (see themeKey).
 function typographyKey(t: Typography | undefined) {
@@ -133,11 +135,11 @@ function takeIn(list: readonly CustomTheme[], themes: readonly CustomTheme[]) {
   const renamed: [from: string, to: string][] = [];
   const kept = themes.map((t) => {
     const key = themeKey(t);
-    const nameless = t.name === UNTITLED;
+    const nameless = NUMBERED.test(t.name);
     let i = at.get(key) ?? (nameless ? untitled.get(lookKey(t)) : undefined);
     if (i === undefined) {
       i = cut.get(lookKey(t))?.find((x) => next[x] === list[x] && wasCutTo(next[x].name, t.name));
-      if (i === undefined) i = next.push(nameless ? { ...t, name: nameBeside(t.name, next) } : t) - 1;
+      if (i === undefined) i = next.push(nameless ? { ...t, name: numbered(t.name, next) } : t) - 1;
       else {
         renamed.push([next[i].name, t.name]);
         next[i] = { ...next[i], name: t.name };
@@ -241,6 +243,23 @@ export function useSavedThemes({
   resolveWallpaper: (dark: boolean) => Wallpaper | null;
 }) {
   const [customThemes, setCustomThemes] = useState<CustomTheme[]>([]);
+  // Each theme as it was when the look here was made from it, where that's not
+  // as the list has it (#1371): a rename or an import takes in what another tab
+  // did to it since, which the next Save then didn't see.
+  const madeFrom = useRef(new Map<string, CustomTheme>());
+
+  const takeList = useCallback(
+    (next: CustomTheme[]) => {
+      for (const t of customThemes) if (!madeFrom.current.has(t.id)) madeFrom.current.set(t.id, t);
+      setCustomThemes(next);
+    },
+    [customThemes]
+  );
+  // The list as a page loads it, with the look that's worn.
+  const loadList = useCallback((list: CustomTheme[]) => {
+    madeFrom.current.clear();
+    setCustomThemes(list);
+  }, []);
 
   // Persist-before-commit for every saved-themes mutation: a list that can't
   // be stored would vanish on reload, so state only advances (and true is only
@@ -248,11 +267,14 @@ export function useSavedThemes({
   // Each starts from the list as it's stored now, not as it was drawn: one
   // that another tab or device had put there since, while a question was
   // open, was gone with the next save here (#1353).
-  const commitThemes = useCallback((next: CustomTheme[]) => {
-    if (!saveThemes(next)) return false;
-    setCustomThemes(next);
-    return true;
-  }, []);
+  const commitThemes = useCallback(
+    (next: CustomTheme[]) => {
+      if (!saveThemes(next)) return false;
+      takeList(next);
+      return true;
+    },
+    [takeList]
+  );
 
   // A theme's old name, once no theme kept here has it, isn't the look's
   // any more: a device that doesn't keep the theme would show a name
@@ -360,7 +382,8 @@ export function useSavedThemes({
       // As a site theme's is put on (#1297): what was there before comes
       // back with a theme that has none.
       const worn = (s: LookState) => {
-        const { pair, before } = wearDensity(s.densities, s.densityBefore, inMode<Density | null>(t.density ?? "comfortable", t.densityLight ?? "comfortable"));
+        const now = densityNow(s);
+        const { pair, before } = wearDensity(now.densities, now.densityBefore, inMode<Density | null>(t.density ?? "comfortable", t.densityLight ?? "comfortable"));
         return { densities: pair, densityBefore: before };
       };
       const next = update((s) => ({
@@ -389,6 +412,8 @@ export function useSavedThemes({
       // status colors are stored with it, beside what they took the place of.
       applyThemeColors({ dark: t.dark, light: t.light }, mode, { ref: savedRef(t.id), name: t.name });
       paintChrome();
+      const was = madeFrom.current.get(t.id);
+      madeFrom.current.set(t.id, mode && was ? withLookOf(was, t, mode) : t);
     },
     [update, applyThemeColors, paintChrome]
   );
@@ -400,10 +425,12 @@ export function useSavedThemes({
       // new save would. With a `mode`, that look's parts alone: what the other
       // has on is another theme's, which this one didn't ask for (#1353).
       const list = loadThemes();
-      const [kept, known] = [list, customThemes].map((from) => (overwriteId ? from.find((t) => t.id === overwriteId) : undefined));
-      const existing = kept ?? known;
+      const kept = overwriteId ? list.find((t) => t.id === overwriteId) : undefined;
+      const listed = overwriteId ? customThemes.find((t) => t.id === overwriteId) : undefined;
+      const known = (overwriteId && madeFrom.current.get(overwriteId)) || listed;
+      const existing = kept ?? listed;
       // Renamed in another tab since, it keeps that name.
-      const look = captureTheme(kept && name === known?.name ? kept.name : name, overwriteId ?? newThemeId());
+      const look = captureTheme(kept && name === listed?.name ? kept.name : name, overwriteId ?? newThemeId());
       let entry = existing && mode ? { ...withLookOf(existing, look, mode), name: look.name } : look;
       // Changed there too, and saved, it's no longer the theme this look was
       // made from: both are kept (#1371), where this one took the other's
@@ -480,12 +507,12 @@ export function useSavedThemes({
       const taken = takeIn(loadThemes(), themes);
       // Nothing new: the stored list is already correct, so that's a success,
       // not a storage failure.
-      if (taken.added.length === 0 && taken.renamed.length === 0) setCustomThemes(taken.list);
+      if (taken.added.length === 0 && taken.renamed.length === 0) takeList(taken.list);
       else if (!commitThemes(taken.list)) return null;
       for (const [from, to] of taken.renamed) followName(from, taken.list, to);
       return taken;
     },
-    [commitThemes, followName]
+    [takeList, commitThemes, followName]
   );
   const importNamedThemes = useCallback(
     (themes: CustomTheme[]) => {
@@ -512,7 +539,7 @@ export function useSavedThemes({
 
   return {
     customThemes,
-    setCustomThemes,
+    loadList,
     saveNamedTheme,
     applyTheme,
     applyNamedTheme,
