@@ -604,7 +604,7 @@ function GroupRows({
             </span>
             {/* As on Apps: the button is the name, stretched over the cell. */}
             <div className="relative flex min-w-0 flex-1 items-center gap-3 py-1">
-              <Icon icon={bookmark.icon} name={bookmark.name} size={24} />
+              <Icon icon={bookmark.icon} name={bookmark.name} size={24} className="shrink-0" />
               <span className="min-w-0">
                 <span className="flex items-center gap-2 font-medium">
                   <button

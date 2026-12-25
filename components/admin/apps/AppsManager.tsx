@@ -555,7 +555,7 @@ export default function AppsManager({
                   so its accessible name ("Edit Plex") holds the text it
                   shows, and a press anywhere on the cell opens the app. */}
               <div className="relative flex min-w-0 flex-1 items-center gap-3 py-1">
-                <Icon icon={app.icon} name={app.name} size={24} />
+                <Icon icon={app.icon} name={app.name} size={24} className="shrink-0" />
                 <span className="min-w-0">
                   {/* Wraps, so on a phone the chips go under the name rather
                       than squeezing it out of sight. */}
