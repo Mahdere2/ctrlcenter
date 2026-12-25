@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { Hint, NumberField, NumberRow, SelectField, TextArea, TextField } from "./ui";
 
@@ -16,6 +17,26 @@ function Harness({ clampOnInput = false }: { clampOnInput?: boolean }) {
     />
   );
 }
+
+describe("a number out of range", () => {
+  // 90 minutes was marked, then was 60 without a word.
+  it("says what it became as it's left, until the next change", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const field = screen.getByRole<HTMLInputElement>("spinbutton");
+    await user.clear(field);
+    await user.type(field, "90");
+    expect(screen.getByRole("alert")).toBeTruthy();
+    await user.tab();
+    expect(field.value).toBe("50");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("Set to 50, the most it takes.");
+    await user.clear(field);
+    await user.type(field, "7");
+    await user.tab();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
 
 describe("NumberField At most announcement", () => {
   it("keeps a live region mounted on a clamping field and re-announces", async () => {

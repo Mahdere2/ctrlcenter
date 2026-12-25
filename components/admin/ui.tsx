@@ -246,6 +246,13 @@ function settle(n: number, { min, max, decimal, positive }: NumberSpec): number 
   return v;
 }
 
+// What leaving the field made of a number it doesn't take: 90 minutes, said
+// to be too many as it was typed, was 60 without a word (#1144's try-out).
+function settledMessage(n: number, settled: number, { min, max }: NumberSpec): string {
+  const why = max !== undefined && n > max ? "the most it takes" : min !== undefined && n < min ? "the least it takes" : "as it takes whole numbers";
+  return `Set to ${settled}, ${why}.`;
+}
+
 function useNumberInput(props: NumberProps) {
   const {
     value,
@@ -275,6 +282,8 @@ function useNumberInput(props: NumberProps) {
   // when the value changes under it (a city search sets the coordinates), the
   // text is dropped for the new value.
   const [draft, setDraft] = useState<{ text: string; value: number | null } | null>(null);
+  // And what was made of it on leaving, while that's still its value.
+  const [settled, setSettled] = useState<{ text: string; value: number } | null>(null);
   const typing = draft !== null && draft.value === value;
   const text = typing ? draft.text : value === null ? "" : String(value);
   // The stored value too: one the field no longer takes, as when a push
@@ -288,6 +297,7 @@ function useNumberInput(props: NumberProps) {
     if (announcementTimer.current !== null) window.clearTimeout(announcementTimer.current);
     announcementTimer.current = null;
     setAnnouncement(null);
+    setSettled(null);
     const n = readNumber(raw);
     if (n === null && optional) {
       setDraft({ text: raw, value: null });
@@ -309,8 +319,9 @@ function useNumberInput(props: NumberProps) {
   const commit = () => {
     if (typing) {
       const n = readNumber(draft.text);
-      const settled = n === null || Number.isNaN(n) ? null : settle(n, spec);
-      if (settled !== null && settled !== value) emit(settled);
+      const taken = n === null || Number.isNaN(n) ? null : settle(n, spec);
+      if (taken !== null && taken !== value) emit(taken);
+      if (n !== null && taken !== null && taken !== n) setSettled({ text: settledMessage(n, taken, spec), value: taken });
     }
     setDraft(null);
   };
@@ -329,7 +340,8 @@ function useNumberInput(props: NumberProps) {
     },
     "aria-invalid": error ? true : undefined,
   };
-  return { id, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement: clampOnInput ? (announcement?.value === value ? announcement.text : "") : undefined, input };
+  const note = !error && settled !== null && settled.value === value ? settled.text : null;
+  return { id, note, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement: clampOnInput ? (announcement?.value === value ? announcement.text : "") : undefined, input };
 }
 
 // Stacked (label above) number field, for grid layouts beside text fields.
@@ -343,7 +355,7 @@ export function NumberField({
   hint?: ReactNode;
   placeholder?: string;
 }) {
-  const { id, errorId, hintId, error, announcement, input } = useNumberInput(props);
+  const { id, note, errorId, hintId, error, announcement, input } = useNumberInput(props);
   return (
     <div className="flex flex-col gap-1.5 text-sm">
       <label htmlFor={id} className={fieldLabelClasses}>
@@ -358,6 +370,11 @@ export function NumberField({
       {error && (
         <p id={errorId} role="alert" className="text-xs text-status-down">
           {error}
+        </p>
+      )}
+      {note && (
+        <p role="status" className="text-xs text-ink-70">
+          {note}
         </p>
       )}
       {hint && (
@@ -384,7 +401,7 @@ export function NumberRow({
   label: ReactNode;
   hint?: ReactNode;
 }) {
-  const { id, errorId, hintId, error, announcement, input } = useNumberInput(props);
+  const { id, note, errorId, hintId, error, announcement, input } = useNumberInput(props);
   return (
     <div className="flex flex-col gap-1 text-sm">
       <div className="flex items-center justify-between gap-4">
@@ -405,6 +422,11 @@ export function NumberRow({
       {error && (
         <p id={errorId} role="alert" className="text-right text-xs text-status-down">
           {error}
+        </p>
+      )}
+      {note && (
+        <p role="status" className="text-right text-xs text-ink-70">
+          {note}
         </p>
       )}
       {announcement !== undefined && (

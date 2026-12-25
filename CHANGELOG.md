@@ -130,7 +130,7 @@ here.
 - **Unraid's page raises a VM that crashed** at its top, and says about how long a running parity check has left (#1138).
 - **Open on a second Pi-hole no longer goes to the first** (#1136): an app at another integration's address, or named only for the kind where there are two, isn't taken for its own.
 - **Search says which server an action is on**, however long the container's name (#1138).
-- **An app's check settings say when you'd hear** (#1144): how long it can be down before an alert goes out, for the interval, retries and confirmations you've set. A number out of range is marked where you typed it.
+- **An app's check settings say when you'd hear** (#1144): how long it can be down before an alert goes out, for the interval, retries and confirmations you've set. A number out of range is marked where you typed it, and you're told what it became.
 - **Alerts say more plainly what they mean** (#1144, #1159): a channel's failure reads "Name not found (smtp.example.com:587)", whole on a phone too, and the switch for a lighter integration's alert says what it watches for.
 - **An import leaves less unsaid** (#1136, #1138): an app sharing only its name with one of yours no longer counts as here already, a second widget at one address says the first covers it, and afterwards you're told which groups the home page doesn't show.
 - **A field in Admin is named for what it is** (#1144): a screen reader read out its whole explanation as its name. A link's outline no longer runs over the next word.
