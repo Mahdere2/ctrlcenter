@@ -252,6 +252,30 @@ describe("Customize's names for the cards", () => {
   });
 });
 
+// A calendar with an address, hidden for want of anything coming up, was said
+// to have none (#1322).
+describe("Dashboard's editor, a calendar that isn't on show", () => {
+  it.each([
+    ["https://calendar.test/a.ics", "Shown when it has content. Nothing’s coming up, and it’s set to hide then."],
+    ["", "Shown when it has content. No calendar address yet: add it in its settings."],
+  ])("says why, its address being %j", async (url, why) => {
+    const user = userEvent.setup();
+    const data = { ...DATA, instances: { cal: { type: "calendar", url } }, labels: { cal: "Calendar" }, names: { cal: "Upcoming" } } as unknown as HomeData;
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <EditModeProvider isAdmin>
+          <CustomizeProvider>
+            <Menu />
+            <Dashboard boardId="home" isHome widgets={[{ id: "cal", type: "calendar", span: 24, hidden: false }]} data={data} />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    await choose(user, "Edit this dashboard");
+    screen.getByText(why);
+  });
+});
+
 // #1056: an app pinned offline on one device as the other hid it ended up
 // pinned and hidden, and showed in the Favorites row, on a phone too, while
 // My account listed it under Hidden.

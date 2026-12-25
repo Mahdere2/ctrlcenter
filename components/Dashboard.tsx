@@ -378,8 +378,11 @@ export default function Dashboard({
   const openToVisitors = boards.find((b) => b.id === boardId)?.visibility === "public";
 
   // Why a widget's cell is empty right now — shown in its edit-mode placeholder.
-  const emptyReason = (id: WidgetType): string =>
-    widgetEmptyReason(id, { statusEnabled });
+  const emptyReason = ({ id, type }: LayoutWidget): string => {
+    // The admin's instances are whole.
+    const set = data.instances[id];
+    return widgetEmptyReason(type, { statusEnabled, address: set !== undefined && "url" in set && String(set.url).trim() !== "" });
+  };
 
   // Every widget with its rendered node. Only the visible cells — not hidden,
   // with content — enter the grid, in BOTH modes: previously edit mode gave
@@ -1021,7 +1024,7 @@ export default function Dashboard({
             rather than truncating, so the hint stays readable. */}
         {!widget.hidden && (
           <span className="basis-full text-ink-55">
-            Shown when it has content. {emptyReason(widget.type)}
+            Shown when it has content. {emptyReason(widget)}
           </span>
         )}
       </div>

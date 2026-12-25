@@ -995,7 +995,8 @@ export function CalendarFeeds() {
           things after them.{" "}
           <em>Hide when no upcoming events</em> leaves the card out while
           the calendar has none and there&apos;s nothing beside them this
-          week.
+          week. If the calendar can&apos;t be read, admins still see the
+          card, saying so.
         </P>
         <P>
           Add a calendar widget per feed, for each person or each kind of

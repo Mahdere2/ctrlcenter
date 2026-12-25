@@ -91,6 +91,7 @@ here.
 - **Back shows an admin page first opened by a link to add something** (#1349): the address changed, and the page before it stayed on the screen.
 - **Going Back into Admin and straight on to a setting lands on it** (#1350): its page opened at the top. A page picked in the sidebar as quickly has the keyboard on its heading, too.
 - **Text typed very fast into a card's settings keeps every letter** (#1262): a barcode scanner or a text expander could lose one in fifty. The admin's other settings that save as you type had the same.
+- **A calendar set to hide when empty no longer hides from admins when it can't be read** (#1322): they see the card saying so. With an address and nothing coming up, the layout editor no longer says it has no address.
 - **Admin shows what's stored after a quick reload, and when you come Back to it** (#937): the page had the old values, and the next edit there could store those again.
 - **Trying a palette doesn't lose your theme** (#937): it's named, as in "Mariana in Fjord colors", *Undo the changes* and *Save* stay in sight, a Solid accent stays solid, and search finds the theme builder. The gallery tags the site's own default.
 - **A backup over 10 MB can be restored** (#1338): one with a few wallpapers or fonts in it was refused as not a valid file. When a reverse proxy refuses it as too large, or the disk is full, the Backup page says so.

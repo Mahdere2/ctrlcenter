@@ -257,6 +257,57 @@ describe("loadHomeData: what a calendar's card shows beside its calendar (#1224)
   });
 });
 
+// Set to hide when nothing's coming up, one with a wrong address or its server
+// down was gone from the board as if nothing were on (#1322).
+describe("loadHomeData: a calendar set to hide that can't be read", () => {
+  let before: WidgetInstance[];
+  beforeAll(async () => {
+    before = (await (await import("@/lib/config")).readConfigInternal()).widgets;
+  });
+  afterAll(async () => {
+    await (await import("@/lib/config")).replaceWidgets(before);
+  });
+  const draw = async (isAdmin: boolean, url: string, answer: () => Response) => {
+    const { replaceWidgets, stripSecrets, readConfigInternal } = await import("@/lib/config");
+    await replaceWidgets([{ ...newInstance("calendar", "hides"), url, hideWhenEmpty: true, sources: [] }]);
+    // The weather, say, has its own answer.
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => (String(input instanceof Request ? input.url : input).startsWith(url) ? answer() : new Response("", { status: 503 }))));
+    const config = stripSecrets(await readConfigInternal());
+    const widgets = [{ id: "hides", type: "calendar" as const, span: 24, hidden: false }];
+    return (await loadHomeData({ settings: config.settings, instances: config.widgets, apps: [], bookmarks: [], groups: [], widgets, isAdmin, now: new Date() })).nodes.hides ?? null;
+  };
+
+  it("says so to the admin, and stays hidden for everyone else", async () => {
+    const gone = () => new Response("Not here", { status: 404 });
+    expect(props(await draw(true, "https://calendar.gone.test/basic.ics", gone))).toMatchObject({ entries: [], unreadable: true });
+    expect(await draw(false, "https://calendar.gone.test/basic.ics", gone)).toBeNull();
+  });
+
+  // A server that's off is slower to fail than a board waits for it.
+  it("is there for the admin while it's slow, once it couldn't be read, however long ago", async () => {
+    const url = "https://calendar.off.test/basic.ics";
+    expect(await draw(true, url, () => new Response("", { status: 502 }))).not.toBeNull();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 3 * 3600_000 });
+    try {
+      let release: (answer: Response) => void = () => {};
+      const slow = new Promise<Response>((done) => (release = done));
+      const node = (await draw(true, url, () => slow as unknown as Response)) as ReactElement | null;
+      expect(node?.type).toBe(Suspense);
+      expect(await draw(false, url, () => slow as unknown as Response)).toBeNull();
+      // One it knows nothing of may have nothing coming up.
+      expect(await draw(true, "https://calendar.new.test/basic.ics", () => slow as unknown as Response)).toBeNull();
+      release(new Response("", { status: 502 }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("hides from the admin too when it was read, with nothing coming up", async () => {
+    const quiet = () => new Response(["BEGIN:VCALENDAR", "END:VCALENDAR"].join("\r\n"));
+    expect(await draw(true, "https://calendar.nothing.test/basic.ics", quiet)).toBeNull();
+  });
+});
+
 // #955: a slow calendar or feed held the whole board. Past a short wait the
 // board is drawn without it, its card saying it's loading, and the card
 // streams in when the source answers.

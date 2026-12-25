@@ -10,7 +10,8 @@ import { RELEASE_WORDS, type CalendarEntry, type CalendarSource } from "@/lib/ca
 // side by side where it's wide; or, with view="month", a compact month that
 // links to /calendar. Its heading is the calendar's own name, when an admin
 // gave it one. With nothing on it says so, unless `hideWhenEmpty` leaves it
-// out; a disabled calendar always renders nothing.
+// out, which it doesn't when it couldn't be read; a disabled calendar always
+// renders nothing.
 
 // A calendar whose feed couldn't be read, without its address (#954).
 const UNREADABLE = "This calendar couldn't be read just now.";
@@ -54,7 +55,7 @@ export default function CalendarWidget({
   showTitle?: boolean;
 }) {
   if (!enabled) return null;
-  if (hideWhenEmpty && entries.length === 0) return null;
+  if (hideWhenEmpty && !unreadable && entries.length === 0) return null;
   const missing = missingWords(sources);
   const quiet = !unreadable && !missing;
 

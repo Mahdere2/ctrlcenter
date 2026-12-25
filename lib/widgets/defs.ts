@@ -8,6 +8,10 @@
 // component, server data loader and admin editor sit beside its entry in the
 // other registries (see the new-widget skill).
 
+// What a card's reason for being empty goes by: whether apps are checked, and
+// whether a calendar has been given its address.
+type EmptyContext = { statusEnabled: boolean; address?: boolean };
+
 // Every type can be placed any number of times (#297): each placement is an
 // instance with its own content (lib/schema/instances.ts).
 export type WidgetDef = {
@@ -32,7 +36,7 @@ export type WidgetDef = {
   // Extra classes for the widget's grid cell (vertical alignment).
   align?: string;
   // The edit-mode placeholder: why the cell is empty and where to fix it.
-  empty: string | ((ctx: { statusEnabled: boolean }) => string);
+  empty: string | ((ctx: EmptyContext) => string);
   // No stock instance: a fresh config doesn't get one, because it means
   // nothing until the admin configures it (an integration tile, #301).
   noStock?: true;
@@ -110,7 +114,7 @@ export const WIDGET_DEFS = [
     hidden: false,
     titled: true,
     sized: true,
-    empty: "No calendar address yet: add it in its settings. With one, nothing’s coming up, and it’s set to hide then.",
+    empty: ({ address }) => (address ? "Nothing’s coming up, and it’s set to hide then." : "No calendar address yet: add it in its settings."),
   },
   // Ship dormant (hidden) so upgrades don't surprise existing dashboards; the
   // admin shows them from the layout editor or Admin → Boards & widgets.
@@ -283,7 +287,7 @@ export function widgetsWith(
 }
 
 // The edit-mode placeholder text for an empty widget cell.
-export function emptyReason(id: WidgetId, ctx: { statusEnabled: boolean }): string {
+export function emptyReason(id: WidgetId, ctx: EmptyContext): string {
   const { empty } = widgetDef(id);
   return typeof empty === "function" ? empty(ctx) : empty;
 }
