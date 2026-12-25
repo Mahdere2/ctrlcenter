@@ -310,6 +310,49 @@ describe("Bring in from another dashboard (#544)", () => {
     expect(screen.getByText(/^192\.168\.1\.2\/admin · Media/)).toBeTruthy();
   });
 
+  // #1138: with only an app of the same name, at another address, it said
+  // everything was here already.
+  it("doesn't take an app of the same name elsewhere for one that's here", async () => {
+    const user = userEvent.setup();
+    previewed = {
+      ...PREVIEW,
+      files: [{ name: "config.yml", as: "Homer" }],
+      apps: [{ ...PREVIEW.apps[0], exists: true, elsewhere: true, note: "Plex here is at 10.0.0.9:32400: tick it to add this one as well." }],
+      integrations: [],
+    };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const row = await screen.findByRole("checkbox", { name: /Plex same name here/ });
+    expect((row as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByText(/is here already/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Nothing picked" })).toHaveProperty("disabled", true);
+    await user.click(row);
+    expect(screen.getByRole("button", { name: "Add 1 item" })).toHaveProperty("disabled", false);
+  });
+
+  // #1136: the note spoke only of the integrations' cards.
+  it.each([
+    [{ apps: 7, groups: ["Media", "Network"] }, "7 of the apps aren't on the home page: no card there shows their groups, Media and Network. Add an Applications card for them under Boards & widgets."],
+    [{ apps: 10, groups: ["A", "B", "C", "D", "E"] }, "The apps aren't on the home page: no card there shows their groups, A, B, C and 2 more. Add an Applications card for them under Boards & widgets."],
+    [{ apps: 1, groups: ["Media"] }, "One of the apps isn't on the home page: no card there shows the group Media. Add an Applications card for it under Boards & widgets."],
+    [{ apps: 2, groups: ["Media", ""] }, "2 of the apps aren't on the home page: no card there shows the group Media, or apps in no group. Add an Applications card for them under Boards & widgets."],
+  ])("says after adding which apps the home page doesn't show: %o", async (offHome, line) => {
+    sessionStorage.setItem("ctrlcenter:imported", JSON.stringify({ apps: 10, bookmarks: 0, integrations: 0, channels: 0, cards: 0, offHome, at: 1 }));
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    const note = await screen.findByText(/on the home page: no card/);
+    expect(note.textContent).toBe(line);
+    expect(within(note).getByRole("link", { name: "Boards & widgets" }).getAttribute("href")).toBe("/admin/boards");
+  });
+
   // #934: ticking the kind's box took the rows already here, and adding
   // made second copies of them.
   it("leaves what's here already to be ticked on purpose", async () => {

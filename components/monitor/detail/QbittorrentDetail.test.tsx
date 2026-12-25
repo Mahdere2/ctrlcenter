@@ -102,9 +102,55 @@ describe("a refused action", () => {
     answer(Response.json({ error: "HTTP 404" }, { status: 502 }));
     const row = recheck.closest("li")!;
     const alert = await within(row).findByRole("alert");
-    expect(alert.textContent).toBe("Seedbox didn't recheck linuxmint-22.1-cinnamon-64bit.iso: it answered 404");
+    expect(alert.textContent).toBe("Seedbox didn't recheck linuxmint-22.1-cinnamon-64bit.iso: it's no longer there (404)");
     await waitFor(() => expect(recheck.getAttribute("aria-disabled")).toBeNull());
     expect(document.activeElement).toBe(recheck);
+  });
+});
+
+// #1138: one that worked only changed the row's pill, and a torrent deleted
+// was gone without a word.
+describe("an action that worked", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is said in its row, over the list it moves down in, and to a screen reader", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+    mount();
+    const pause = screen.getByRole("button", { name: "Pause Severance.S02E07.1080p" });
+    await user.click(pause);
+    expect(await within(pause.closest("li")!).findByText(/^Paused/)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Paused Severance.S02E07.1080p");
+    expect(screen.getAllByText("Paused Severance.S02E07.1080p")).toHaveLength(2);
+  });
+
+  it("keeps its row on show, and the keyboard on its button, as it moves down a long list", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+    const many = Array.from({ length: 30 }, (_, i) => torrent(`file-${i}`, { hash: `h${i}`, downSpeed: 100 - i }));
+    const page = (torrents: QbittorrentTorrent[]) => (
+      <MonitorIntegrationContext.Provider value="qbittorrent">
+        <QbittorrentDetail data={{ ...data, torrents }} actionsAllowed />
+      </MonitorIntegrationContext.Provider>
+    );
+    const { rerender } = render(page(many));
+    await user.click(screen.getByRole("button", { name: "Pause file-0" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Paused file-0"));
+    rerender(page([{ ...many[0], state: "paused", downSpeed: 0 }, ...many.slice(1)]));
+    const resume = screen.getByRole("button", { name: "Resume file-0" });
+    expect(resume.closest("li")!.textContent).toContain("Paused · ");
+    expect(document.activeElement).toBe(resume);
+  });
+
+  it("is said over the list once its torrent has gone from it", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+    const page = (d: QbittorrentDetailData) => <QbittorrentDetail data={d} actionsAllowed />;
+    const { rerender } = render(page(data));
+    await user.click(screen.getByRole("button", { name: "Delete Severance.S02E07.1080p" }));
+    await user.click(screen.getByRole("button", { name: "Remove torrent, keep files" }));
+    rerender(page({ ...data, torrents: data.torrents.filter((t) => t.name !== "Severance.S02E07.1080p") }));
+    expect(await screen.findAllByText("Removed Severance.S02E07.1080p")).toHaveLength(2);
   });
 });
 

@@ -1,12 +1,22 @@
 "use client";
 
 import type { UnraidContainer, UnraidDetail as UnraidDetailData, UnraidDisk, UnraidDiskKind, UnraidParity, UnraidVm } from "@/lib/services/unraid";
-import { OPERATION_NAMES, arraySetUp, arrayStateWords, diskIssue, diskState, grouped, parityIssue, unraidProblemList } from "@/lib/services/unraid-health";
+import {
+  OPERATION_NAMES,
+  arraySetUp,
+  arrayStateWords,
+  crashedVms,
+  diskIssue,
+  diskState,
+  grouped,
+  parityIssue,
+  parityTimeLeft,
+  unraidProblemList,
+} from "@/lib/services/unraid-health";
 import { formatBytes } from "@/lib/format";
 import { useNow } from "@/components/useNow";
-import { Button } from "@/components/admin/ui";
 import { useConfirm } from "@/components/admin/Confirm";
-import { BUSY, useMonitorAction } from "../actions";
+import { useMonitorAction } from "../actions";
 import {
   Donut,
   Dot,
@@ -27,7 +37,7 @@ import {
   type Tone,
 } from "../kit";
 import { HistoryCharts } from "../kit/timeline";
-import { containerTone } from "./PortainerDetail";
+import Containers, { type ContainerAction } from "./Containers";
 
 // Unraid's page (#1133), on the page kit: the array and its space, the
 // parity check, each disk with its status, temperature and errors, the
@@ -148,64 +158,6 @@ function DiskRow({ disk: d, parity }: { disk: UnraidDisk; parity: UnraidParity }
   );
 }
 
-type ContainerAction = "start" | "stop" | "restart";
-
-function ContainerRow({
-  container: c,
-  actionsAllowed,
-  busy,
-  error,
-  onAction,
-}: {
-  container: UnraidContainer;
-  actionsAllowed: boolean;
-  busy: boolean;
-  error: string | null;
-  onAction: (action: ContainerAction, c: UnraidContainer) => void;
-}) {
-  const tone: Tone = c.health === "unhealthy" ? "down" : containerTone(c.state);
-  const running = c.state === "running";
-  return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
-      <Dot tone={tone} />
-      {/* Wide enough for a name and its status on a phone: the buttons wrap
-          under it there. */}
-      <div className="min-w-[13rem] flex-1">
-        <p className="truncate text-sm text-ink-85" title={c.name}>
-          {c.name}
-        </p>
-        <p className="truncate text-xs text-ink-50" title={c.image || undefined}>
-          {c.status || c.state}
-        </p>
-      </div>
-      {c.updateAvailable && <Pill tone="info">Update</Pill>}
-      {actionsAllowed && c.id && (
-        <span className="ml-auto flex shrink-0 gap-2">
-          {running ? (
-            <>
-              <Button aria-label={`Restart ${c.name}`} variant="ghost" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("restart", c)}>
-                Restart
-              </Button>
-              <Button aria-label={`Stop ${c.name}`} variant="danger" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("stop", c)}>
-                Stop
-              </Button>
-            </>
-          ) : c.state === "exited" ? (
-            <Button aria-label={`Start ${c.name}`} variant="ghost" size="sm" className={BUSY} aria-disabled={busy || undefined} onClick={() => onAction("start", c)}>
-              Start
-            </Button>
-          ) : null}
-        </span>
-      )}
-      {error && (
-        <p role="alert" className="basis-full pl-5 text-xs text-status-down">
-          {error}
-        </p>
-      )}
-    </li>
-  );
-}
-
 export default function UnraidDetail({
   data,
   actionsAllowed = false,
@@ -216,9 +168,9 @@ export default function UnraidDetail({
   onActed?: () => void;
 }) {
   const confirm = useConfirm();
-  const { busy, error, failed, run } = useMonitorAction(onActed);
+  const { run, ...acting } = useMonitorAction(onActed);
   const onAction = async (action: ContainerAction, c: UnraidContainer) => {
-    if (busy === c.id) return;
+    if (acting.busy.has(c.id)) return;
     if (action !== "start") {
       const verb = action === "stop" ? "Stop" : "Restart";
       const ok = await confirm({ title: `${verb} container`, message: `${verb} “${c.name}”?`, confirmLabel: verb, danger: action === "stop" });
@@ -259,13 +211,15 @@ export default function UnraidDetail({
   const pill = noParity ? { tone: "muted" as Tone, label: "None" } : parityPill(p);
   const issue = parityIssue(p);
   const operation = OPERATION_NAMES[p.operation];
+  const left = parityTimeLeft(p, data.disks)?.replaceAll(" ", NBSP) ?? null;
+  const crashed = crashedVms(data);
+  // One that crashed first, then as Unraid lists them.
+  const vms = [...(data.vms ?? [])].sort((x, y) => Number(crashed.includes(y)) - Number(crashed.includes(x)));
   // Space by data disk: the five fullest by name, the rest together, and
   // what's free across them all.
   const filled = dataDisks.filter((d) => d.fsUsed !== null && d.fsSize);
   const shown = [...filled].sort((x, y) => (y.fsUsed ?? 0) - (x.fsUsed ?? 0)).slice(0, 5);
   const others = filled.filter((d) => !shown.includes(d)).reduce((sum, d) => sum + (d.fsUsed ?? 0), 0);
-  // Problem containers first, then by name.
-  const containers = [...data.containers].sort((x, y) => Number(y.health === "unhealthy") - Number(x.health === "unhealthy"));
   const notices = data.notifications.notices;
   const listed = notices.slice(0, NOTICES_SHOWN);
   const alerting = n.alert + n.warning;
@@ -311,7 +265,7 @@ export default function UnraidDetail({
             noParity && !(p.running || p.paused)
               ? "No parity disk protects the array"
               : p.running
-                ? [p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.errors ? plural(p.errors, "error") + " so far" : null].filter(Boolean).join(" · ") || "Running"
+                ? [left, p.errors ? plural(p.errors, "error") + " so far" : null, p.speed !== null ? `${p.speed}${NBSP}MB/s` : null].filter(Boolean).join(" · ") || "Running"
                 : p.paused
                   ? "Paused"
                   : stoppedAt(p)
@@ -349,7 +303,7 @@ export default function UnraidDetail({
         <Stat
           label="Alerts and warnings"
           value={unread("notifications") ? "—" : alerting}
-          tone={n.alert > 0 ? "down" : n.warning > 0 ? "warn" : undefined}
+          tone={n.alert > 0 ? "down" : n.warning > 0 || unread("notifications") ? "warn" : undefined}
           hint={
             refused.notifications
               ? "The key can't read them"
@@ -372,6 +326,14 @@ export default function UnraidDetail({
           }
         />
       </StatGrid>
+
+      {/* Before the charts, as no number above counts it: in its list it was
+          only a red chip, at the page's foot (#1138). */}
+      {crashed.length > 0 && (
+        <Section title="Crashed VMs" count={crashed.length} flush>
+          <Notices items={crashed.map((v) => ({ tone: "down", label: "Crashed", message: `${v.name} crashed`, detail: "Start it again in Unraid, whose log for it may say why." }))} />
+        </Section>
+      )}
 
       <HistoryCharts
         charts={[
@@ -471,7 +433,7 @@ export default function UnraidDetail({
               primary={p.running || p.paused ? operation : "Parity check"}
               secondary={
                 p.running || p.paused
-                  ? [`${p.progress ?? 0}% done`, p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.startedAt !== null && now !== null ? `started ${since(p.startedAt, now)}` : null, p.errors ? `${plural(p.errors, "error")} so far` : null]
+                  ? [`${p.progress ?? 0}% done`, left, p.speed !== null ? `${p.speed}${NBSP}MB/s` : null, p.startedAt !== null && now !== null ? `started ${since(p.startedAt, now)}` : null, p.errors ? `${plural(p.errors, "error")} so far` : null]
                       .filter(Boolean)
                       .join(" · ")
                   : noParity
@@ -587,28 +549,14 @@ export default function UnraidDetail({
               <EmptyRow>Docker starts with the array: start the array to run its containers.</EmptyRow>
             ) : unread("containers") ? (
               <EmptyRow>Unraid didn&apos;t list its containers: Docker may be off, or the API key can&apos;t read them.</EmptyRow>
-            ) : containers.length > 0 ? (
-              <>
-                <ul className="divide-y divide-fg/[0.07]">
-                  {containers.map((c) => (
-                    <ContainerRow
-                      key={c.id || c.name}
-                      container={c}
-                      actionsAllowed={actionsAllowed}
-                      busy={busy === c.id}
-                      error={failed === c.id ? error : null}
-                      onAction={onAction}
-                    />
-                  ))}
-                </ul>
-                {t.total > containers.length && (
-                  <p className="border-t border-fg/[0.07] px-5 py-3 text-xs text-ink-50">
-                    The first {containers.length} of {t.total}, by name.
-                  </p>
-                )}
-              </>
             ) : (
-              <EmptyRow>No containers.</EmptyRow>
+              <Containers
+                containers={data.containers}
+                total={t.total}
+                acting={acting}
+                startable={(c) => c.state === "exited"}
+                onAction={actionsAllowed ? onAction : undefined}
+              />
             )}
           </Section>
 
@@ -621,9 +569,9 @@ export default function UnraidDetail({
                   ? "Unraid didn't list its VMs: the VM Manager may be off, or the API key can't read them."
                   : "VMs start with the array: start the array to run them."}
               </EmptyRow>
-            ) : data.vms.length > 0 ? (
+            ) : vms.length > 0 ? (
               <List>
-                {data.vms.map((v) => {
+                {vms.map((v) => {
                   const s = vmState(v);
                   return <Row key={v.id} leading={<Dot tone={s.tone} />} primary={v.name} title={v.name} trailing={<Pill tone={s.tone}>{s.label}</Pill>} />;
                 })}

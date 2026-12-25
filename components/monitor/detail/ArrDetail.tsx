@@ -135,7 +135,10 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
           hint={now === null ? undefined : `${grabbed} grabbed · ${imported} imported`}
           visual={<DayStrip values={week.values} className="h-6 gap-1" />}
         />
-        {errors > 0 ? (
+        {data.unread?.includes("health") ? (
+          // Not "Healthy": it isn't known (#1138).
+          <Stat label="Health" value="—" tone="warn" hint="Couldn't be read" />
+        ) : errors > 0 ? (
           <Stat label="Health" value={errors} unit={errors === 1 ? "error" : "errors"} tone="down" hint={warnings ? plural(warnings, "warning") : undefined} />
         ) : warnings > 0 ? (
           <Stat label="Health" value={warnings} unit={warnings === 1 ? "warning" : "warnings"} tone="warn" hint={notices ? plural(notices, "notice") : undefined} />

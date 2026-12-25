@@ -546,6 +546,26 @@ describe("a health rule's reply that doesn't hold what it reads", () => {
     expect(snap.unread).toEqual([0]);
     expect(snap.trouble).toEqual([]);
   });
+
+  // #1136: Emby's sessions, come back as an error's object, read "0
+  // streams" beside a green dot.
+  it("doesn't count what isn't a list as none, in a field or a rule", () => {
+    const d = def({
+      fields: [
+        { label: "Streams", from: "main", path: "$[*]", reduce: "count" },
+        { label: "Alerts", from: "main", path: "$.alerts[*]", reduce: "count" },
+      ],
+      health: [{ from: "main", path: "$.alerts[*]", reduce: "count", test: "> 0", says: "{n} alerts" }],
+    });
+    const read = (main: unknown) => {
+      const snap = mapLiteSnapshot(d, { main });
+      return { fields: snap.fields.map((f) => f.number), unread: snap.unread ?? [] };
+    };
+    expect(read({ alerts: "Sign in first" })).toEqual({ fields: [null, null], unread: [0] });
+    // Nothing there, or null, is an empty list: some services write one so.
+    expect(read({ alerts: null })).toEqual({ fields: [null, 0], unread: [] });
+    expect(read([])).toEqual({ fields: [0, 0], unread: [] });
+  });
 });
 
 describe("Uptime Kuma's addresses", () => {

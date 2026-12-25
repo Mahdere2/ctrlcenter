@@ -424,11 +424,11 @@ export default function PeopleManager({
         icon={<Avatar text={initials({ id: a.id, name: d.name })} />}
         title={label}
         statusLine={
-          <>
+          <span className="truncate">
             <span className="font-mono">{a.id}</span>
             {" · "}
             {lastSeen}
-          </>
+          </span>
         }
         listName="Accounts"
         noun="account"

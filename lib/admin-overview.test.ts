@@ -203,7 +203,7 @@ describe("the Overview (#591)", () => {
     );
     expect(o.attention.map((a) => [a.level, a.title, a.detail])).toEqual([
       // One that can't be read is listed once, by its error.
-      ["bad", "Seerr isn't working", "HTTP 500"],
+      ["bad", "Seerr isn't working", "HTTP 500 — an error of its own, which its logs may explain"],
       ["bad", "TrueNAS needs attention", "Pool 'tank' state is DEGRADED. Pool tank is 93% full."],
       ["warn", "qBittorrent is worth a look", "A torrent errored: Big.iso."],
     ]);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import { NOT_ADDED, saveLine, type EditorState } from "./editorMachine";
 
@@ -37,11 +37,32 @@ const LINE_TYPES = new Set(["text", "url", "email", "password", "search", "numbe
 const isLineField = (t: EventTarget | null): boolean =>
   t instanceof HTMLInputElement && LINE_TYPES.has(t.type) && t.getAttribute("role") !== "combobox";
 
+// Save now, which a save turns off: with the keyboard on it, it says so and
+// stays where it is, as one that's disabled drops the focus to the page.
+function SaveNow({ off, onSave }: { off: boolean; onSave: () => void }) {
+  const [here, setHere] = useState(false);
+  return (
+    <button
+      type="button"
+      data-editor-save
+      onClick={() => !off && onSave()}
+      onFocus={() => setHere(true)}
+      onBlur={() => setHere(false)}
+      disabled={off && !here}
+      aria-disabled={off || undefined}
+      className={`${buttonClasses("ghost", "sm")} aria-disabled:cursor-default aria-disabled:opacity-50`}
+    >
+      Save now
+    </button>
+  );
+}
+
 export default function InPlaceEditor({
   label,
   icon,
   title,
   statusLine,
+  statusWarn = false,
   // What the back button on a phone says: the list's name.
   listName,
   sections,
@@ -66,6 +87,8 @@ export default function InPlaceEditor({
   icon: ReactNode;
   title: string;
   statusLine: ReactNode;
+  // A line of words that says what's wrong, in the warning's color.
+  statusWarn?: boolean;
   listName: string;
   sections: EditorSection[];
   section: string;
@@ -201,12 +224,13 @@ export default function InPlaceEditor({
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10">{icon}</span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base leading-tight font-semibold text-ink-90">{title}</h2>
-          <p className="mt-0.5 flex min-w-0 items-center gap-2 truncate text-xs text-ink-50">
+          {/* Room inside for a status dot's halo, which the line's edge cut. */}
+          <p className="-mx-1 -mt-0.5 -mb-1 flex min-w-0 items-center gap-2 truncate p-1 text-xs text-ink-50">
             {/* A line of words takes two lines on a phone rather than
                 stopping mid-list ("Integration · for members · a third
                 width ·", #1173), and ends in an ellipsis where it's cut. */}
             {typeof statusLine === "string" ? (
-              <span className="min-w-0 max-sm:line-clamp-2 max-sm:whitespace-normal sm:truncate">{statusLine}</span>
+              <span className={`min-w-0 max-sm:line-clamp-2 max-sm:whitespace-normal sm:truncate ${statusWarn ? "text-status-warning" : ""}`}>{statusLine}</span>
             ) : (
               statusLine
             )}
@@ -329,14 +353,7 @@ export default function InPlaceEditor({
             </span>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={onSaveNow}
-                disabled={!state.dirty || !!state.invalid || state.save === "saving"}
-                className={buttonClasses("ghost", "sm")}
-              >
-                Save now
-              </button>
+              <SaveNow off={!state.dirty || !!state.invalid || state.save === "saving"} onSave={onSaveNow} />
               <button type="button" data-editor-leave onClick={onClose} className={buttonClasses("primary", "sm")}>
                 Close
               </button>

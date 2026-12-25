@@ -3,7 +3,8 @@
 import { guessIcon, labelIcon, type IconIndex } from "../discovery";
 import { matchesStatus } from "../status";
 import { MAX_GROUP_NAME } from "../schema/groups";
-import type { ImportCheck } from "./types";
+import { SERVICE_META } from "../services/ids";
+import type { ImportCheck, ImportedIntegration } from "./types";
 
 // What a reader is given beside the file: the icon set's names, to match
 // icons by. `cutGroups`: where a reader puts the groups whose names it cut
@@ -148,3 +149,18 @@ export const hostOf = (u: string): string => {
 // Allow self-signed certificate off, as a choice to make (#651's try-out).
 export const PROXMOX_TLS_NOTE =
   "It comes in with Allow self-signed certificate off: turn that on in its settings if Proxmox VE uses the certificate it made itself.";
+
+// The name an integration comes in under: its own, or its service's.
+export const integrationName = (n: { type: string; name: string }): string =>
+  n.name.trim() || (SERVICE_META[n.type as keyof typeof SERVICE_META]?.label ?? n.type);
+
+// A second widget (Homer's are cards) at an address the file has already
+// given an integration for comes in as that one, which says so (#1138): it
+// was gone without a word. `other`: a sign-in of its own, which is left
+// behind with it. The same service listed twice, in two groups, needs no
+// word.
+export function noteTwin(kept: ImportedIntegration, service: string, what: "widget" | "card", other: "key" | "sign-in" | null): void {
+  if (!other && service.toLowerCase() === integrationName(kept).toLowerCase()) return;
+  const said = `${service}'s ${what} reads this address too, ${other ? `with another ${other}, which isn't brought in` : "so this covers it"}.`;
+  kept.note = kept.note ? `${kept.note} ${said}` : said;
+}

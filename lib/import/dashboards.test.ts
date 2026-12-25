@@ -170,6 +170,31 @@ services:
   });
 });
 
+// #1138: as in Homepage's import, a second card at one address says where it
+// went, and an app that shares only a name isn't here already.
+describe("Homer's cards beside others", () => {
+  const card = (name: string, key: string) => [
+    `      - name: "${name}"`,
+    "        type: Radarr",
+    `        url: "https://${name.toLowerCase().replace(" ", "-")}.lan"`,
+    '        endpoint: "http://radarr:7878"',
+    `        apikey: "${key}"`,
+  ];
+  const file = (...cards: string[][]) => ['title: "Home"', "services:", '  - name: "Media"', "    items:", ...cards.flat(), ""].join("\n");
+
+  it("says a second card at an address comes in as the first's integration", () => {
+    const both = read("config.yml", file(card("Films", "k"), card("Films 4K", "k")));
+    expect(both.integrations.map((i) => i.note)).toEqual(["Films 4K's card reads this address too, so this covers it."]);
+    const keyed = read("config.yml", file(card("Films", "k"), card("Films 4K", "other")));
+    expect(keyed.integrations.map((i) => i.note)).toEqual(["Films 4K's card reads this address too, with another key, which isn't brought in."]);
+  });
+
+  it("tells an app that shares only a name from one that's here", () => {
+    const [app] = readImport([{ name: "config.yml", text: file(card("Films", "k")) }], { icons }, { ...nothing, apps: [{ name: "Films", url: "http://10.0.0.9:7878" }] }).apps;
+    expect(app).toMatchObject({ exists: true, elsewhere: true, note: "Films here is at 10.0.0.9:7878: tick it to add this one as well." });
+  });
+});
+
 describe("Homer's Home Assistant card (#651)", () => {
   it("makes a Home Assistant integration of it, with its token", () => {
     const p = read("config.yml", `

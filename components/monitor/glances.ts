@@ -17,10 +17,10 @@ import { serviceState, type ServiceState } from "@/lib/monitor-state";
 import { sinceLabel } from "./state";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { guardVerdict } from "@/lib/vpn-guard";
-import { serviceTrouble } from "@/lib/service-errors";
+import { sayError, serviceTrouble, TIMED_OUT } from "@/lib/service-errors";
 import { daysBetween, localZone, weekdayBefore } from "@/lib/datetime";
 import { METHOD_LABELS, type StreamMethod } from "@/lib/stream-method";
-import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
+import { OPERATION_NAMES, UNRAID_FULL, arraySetUp, arrayStateWords, unraidPartsNotRead, unraidProblemList, unraidTrouble } from "@/lib/services/unraid-health";
 import { clusterUse, proxmoxBackupsUnsure, proxmoxPartsNotRead, proxmoxProblemList, proxmoxTrouble } from "@/lib/services/proxmox-health";
 import { HELD_CARD, counted, grouped, haLead, haTrouble } from "@/lib/services/homeassistant-health";
 
@@ -57,6 +57,9 @@ export type SegmentTone = "pending" | "processing" | "available";
 //             beside one line (the kiosk's ambient view, #883): "Grabbed or
 //             imported" under "20 this week", "15 wifi · 5 wired" under "20
 //             clients"
+//   wrong   — what turned the public tile red, of its own lines, for that
+//             same view, which has room for one of them (#1138: "5 guests
+//             running" with "5 problems" in grey)
 //   visual  — the purposeful bottom visual, when the service has one
 export type Glance = {
   center: string;
@@ -68,6 +71,7 @@ export type Glance = {
   arc?: string;
   lines: string[];
   counts?: string;
+  wrong?: string;
   visual?: GlanceVisual;
 };
 
@@ -267,7 +271,8 @@ export const GLANCES: {
     return {
       center: String(d.enabled),
       caption: "proxy hosts",
-      alert: d.expired > 0 || d.offline > 0,
+      // The headline counts the hosts that are on, never the trouble (#1136).
+      ...(d.expired > 0 || d.offline > 0 ? { alert: true, calm: true } : {}),
       trouble: npmTrouble(d),
       lines: [
         d.expired > 0
@@ -405,6 +410,7 @@ export const GLANCES: {
       );
     // Third line, in priority order: trouble, then updates, then scale.
     if (d.alerts.length > 0) lines.push(plural(d.alerts.length, "alert"));
+    else if (d.unread?.includes("alerts")) lines.push("Couldn't read its alerts");
     else if (upgrades > 0) lines.push(`${plural(upgrades, "update")} ready`);
     else if (containers > 0) lines.push(plural(containers, "container"));
     return {
@@ -442,6 +448,31 @@ export const GLANCES: {
   ...liteGlances(),
 };
 
+// Whether a problem's line gives a figure already: it opens with the value,
+// and has the label's words in it, however many it counts.
+const wordsOf = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((w) => w.replace(/s$/, ""));
+function saysFigure(text: string, value: string, label: string): boolean {
+  if (!text.startsWith(`${value} `)) return false;
+  const said = new Set(wordsOf(text));
+  return wordsOf(label).every((w) => said.has(w));
+}
+
+// Figures in the lines left for them: one to a line, and what's over beside
+// the last, as long as that isn't cut. A problem's line used to push the
+// last one off the card, often the figure it was about ("The root disk is
+// over 95% full", and no Root disk; Prometheus's "1 up" with no "of 2",
+// #1159).
+function fitted(figures: string[], room: number): string[] {
+  if (room <= 0) return [];
+  const lines = figures.slice(0, room);
+  for (const f of figures.slice(room)) {
+    const together = `${lines[room - 1]} · ${f}`;
+    if (together !== line(together)) break;
+    lines[room - 1] = together;
+  }
+  return lines;
+}
+
 // A lite integration's tile (#755): its first field as the headline, with a
 // ring when that's a percentage, the rest as lines, and what its health
 // rules found ahead of them. The fields are what the definition chose to
@@ -464,20 +495,20 @@ export function liteGlance(d: LiteSnapshot, amber = true): Glance {
         ? red.map((t, i) => (i === 0 ? t : lowerFirst(t))).join("; ")
         : `${red[0]}, and ${red.length - 1} more problems`;
   const said = d.trouble.filter((t) => amber || !t.warn).map((t) => t.text);
-  const lines = [
-    ...said.map(line),
-    ...rest.flatMap((f) => {
-      if (f.value === null) return [];
-      // Not a second time: "Down 1" under "1 monitor is down".
-      if (said.some((t) => t.startsWith(`${f.value} `) && t.toLowerCase().includes(f.label.toLowerCase()))) return [];
-      if (!f.of) return [line(`${f.label} ${f.value}`)];
-      // A part of another field: "1 of 3 transcoding" (#1159), or nothing
-      // when there's nothing it could be a part of.
-      const whole = d.fields.find((w) => w.label === f.of);
-      if (!whole?.value || whole.number === 0) return [];
-      return [line(f.number === 0 ? `None ${lowerFirst(f.label)}` : `${f.value} of ${whole.value} ${lowerFirst(f.label)}`)];
-    }),
-  ].slice(0, 3);
+  // The three a card has room for; a fifth field is read beside them.
+  const figures = rest.slice(0, 3).flatMap((f) => {
+    if (f.value === null) return [];
+    // Not a second time: "Down 1" under "1 monitor is down", "Servers down
+    // 1" under "1 server is down behind it" (#1159).
+    if (said.some((t) => saysFigure(t, f.value!, f.label))) return [];
+    if (!f.of) return [line(`${f.label} ${f.value}`)];
+    // A part of another field: "1 of 3 transcoding" (#1159), or nothing
+    // when there's nothing it could be a part of.
+    const whole = d.fields.find((w) => w.label === f.of);
+    if (!whole?.value || whole.number === 0) return [];
+    return [line(f.number === 0 ? `None ${lowerFirst(f.label)}` : `${f.value} of ${whole.value} ${lowerFirst(f.label)}`)];
+  });
+  const lines = [...said.map(line).slice(0, 3), ...fitted(figures, 3 - said.length)];
   // The headline's unit goes to its caption, so the number fits its badge:
   // "912 Mbps" reads 912 over "Mbps download", and "8.7k/s" 8.7k over
   // "requests a second" (#818's try-out: "8.8k…").
@@ -491,7 +522,7 @@ export function liteGlance(d: LiteSnapshot, amber = true): Glance {
     center: figure,
     caption: unit.length > 0 ? `${unit.join(" ")} ${caption}` : caption,
     ...(d.share !== null ? { ring: d.share } : {}),
-    ...(trouble ? { alert: true, calm: true, trouble } : {}),
+    ...(trouble ? { alert: true, calm: true, trouble, wrong: line(red[0]) } : {}),
     lines: lines.length > 0 ? lines : ["Connected"],
   };
 }
@@ -533,9 +564,10 @@ function unraidGlance(d: ServiceSnapshotMap["unraid"]): Glance {
   const updates = d.containers.filter((c) => c.updateAvailable).length;
   const space = a.started ? `${a.free !== null ? `${formatBytes(a.free)} free · ` : ""}${plural(dataDisks, "data disk")}` : null;
   // First what's wrong (a red card names it): the problems, else the unread
-  // alerts. Then its space, a check under way or else the containers, and
-  // what's unread, else the containers the check put off, else updates.
-  const lead = problems.length > 0 ? problems.map((x) => x.line) : n.alert > 0 ? [notices] : [];
+  // alerts, then what wasn't read (#1138). Then its space, a check under way
+  // or else the containers, and what's unread, else the containers the check
+  // put off, else updates.
+  const lead = [...(problems.length > 0 ? problems.map((x) => x.line) : n.alert > 0 ? [notices] : []), ...unraidPartsNotRead(d).map((x) => x.line)];
   const rest = [space, parity ?? containers, lead.includes(notices) ? null : notices || null, parity ? containers : null, updates > 0 ? `${plural(updates, "update")} ready` : null];
   const lines = [...lead, ...rest.filter((x): x is string => Boolean(x))].map(line).slice(0, 3);
   const ratio = a.started ? a.usedRatio : null;
@@ -651,13 +683,15 @@ function dockerGlance(d: ServiceSnapshotMap["docker"]): Glance {
     ring: total > 0 ? running / total : undefined,
     alert: unhealthy > 0,
     trouble: unhealthy > 0 ? some(unhealthy, "container", "containers", "is", "are") + " unhealthy" : undefined,
+    ...(unhealthy > 0 ? { wrong: `${unhealthy} unhealthy` } : {}),
     lines: [stopped > 0 ? `${stopped} stopped` : `${total} total`, ...(unhealthy > 0 ? [`${unhealthy} unhealthy`] : [])],
   };
 }
 
 // Its health in a line: the errors, else the warnings, and a notice as
-// neither (#491).
+// neither (#491). Unread, it says so (#1138).
 function arrHealthLine(d: ServiceSnapshotMap["sonarr"]): string[] {
+  if (d.unread?.includes("health")) return ["Couldn't read its health"];
   const errors = d.health.filter((h) => h.type === "error").length;
   const warnings = d.health.filter((h) => h.type === "warning").length;
   return errors > 0 ? [plural(errors, "error")] : warnings > 0 ? [plural(warnings, "warning")] : [];
@@ -827,7 +861,11 @@ export const PUBLIC_GLANCES: {
   npm: (d) => ({
     center: String(d.enabled),
     caption: "proxy hosts",
-    alert: d.expired > 0 || d.offline > 0,
+    ...(d.expired > 0
+      ? { alert: true, calm: true, wrong: "A certificate expired" }
+      : d.offline > 0
+        ? { alert: true, calm: true, wrong: `${plural(d.offline, "host")} offline` }
+        : {}),
     lines: [
       d.expired > 0 ? "A certificate expired" : d.expiring > 0 ? `${plural(d.expiring, "certificate")} expiring` : "Certificates valid",
       ...(d.offline > 0 ? [`${plural(d.offline, "host")} offline`] : []),
@@ -871,6 +909,7 @@ export const PUBLIC_GLANCES: {
       alert: !d.internet.up || devicesDown(d.devices),
       calm: d.internet.up,
       counts: `${wireless} wifi · ${d.clients.wired} wired`,
+      ...(!d.internet.up ? { wrong: "Internet down" } : devicesDown(d.devices) ? { wrong: unifiDevicesLine(d.devices) } : {}),
       ...unifiLines(d, d.internet.up ? "Internet up" : "Internet down"),
     };
   },
@@ -894,6 +933,7 @@ export const PUBLIC_GLANCES: {
       caption: fullest != null ? "capacity" : "pools",
       ring: fullest ?? undefined,
       alert: (fullest ?? 0) >= 0.9 || d.alerts.some((a) => a.level === "critical"),
+      ...(d.alerts.some((a) => a.level === "critical") ? { wrong: plural(d.alerts.length, "alert") } : {}),
       lines: [
         plural(d.pools.length, "pool"),
         ...(d.apps.length > 0 ? [`${running}/${d.apps.length} apps up`] : []),
@@ -913,6 +953,7 @@ export const PUBLIC_GLANCES: {
       ring: g.ring,
       alert: g.alert,
       ...(g.calm ? { calm: true } : {}),
+      ...(n.alert > 0 ? { wrong: plural(n.alert, "alert") } : {}),
       lines: [
         d.array.started ? (d.array.free !== null ? `${formatBytes(d.array.free)} free` : "Array started") : arraySetUp(d) ? "Array stopped" : "No array yet",
         ...(t.total > 0 ? [`${t.running}/${t.total} containers up`] : []),
@@ -931,6 +972,7 @@ export const PUBLIC_GLANCES: {
       caption: g.caption,
       alert: g.alert,
       ...(g.calm ? { calm: true } : {}),
+      ...(g.alert && problems > 0 ? { wrong: plural(problems, "problem") } : {}),
       lines: [
         ...(problems > 0 ? [plural(problems, "problem")] : []),
         proxmoxNodesLine(d),
@@ -945,6 +987,7 @@ export const PUBLIC_GLANCES: {
       caption: "running",
       ring: total > 0 ? running / total : undefined,
       alert: unhealthy > 0,
+      ...(unhealthy > 0 ? { wrong: `${unhealthy} unhealthy` } : {}),
       lines: [stopped > 0 ? `${stopped} stopped` : `${total} total`, ...(unhealthy > 0 ? [`${unhealthy} unhealthy`] : [])],
     };
   },
@@ -957,11 +1000,14 @@ export const PUBLIC_GLANCES: {
     if (d.held && d.carriedFrom === undefined) return { center: g.center, caption: g.caption, alert: g.alert, lines: [HELD_CARD[d.held].lines[0]] };
     // Only what turns its card red is counted, as Unraid's alerts are: what's
     // worth a look stays the admin's (#935).
+    const failed = d.integrations.failed > 0 ? `${counted(d.integrations.failed, "integration")} didn't set up` : null;
+    const repairs = d.repairCounts.red > 0 ? `${counted(d.repairCounts.red, "repair")} needed` : null;
+    const wrong = g.alert ? (failed ?? repairs) : null;
     const lines = [
       // Restarting, its last counts stand, said as that.
       d.held ? HELD_CARD[d.held].lines[0] : null,
-      d.integrations.failed > 0 ? `${counted(d.integrations.failed, "integration")} didn't set up` : null,
-      d.repairCounts.red > 0 ? `${counted(d.repairCounts.red, "repair")} needed` : null,
+      failed,
+      repairs,
       d.updateCount > 0 ? `${counted(d.updateCount, "update")} ready` : null,
       d.automations.total > 0 ? `${counted(d.automations.total, "automation")}` : null,
     ].filter((x): x is string => x !== null);
@@ -970,6 +1016,7 @@ export const PUBLIC_GLANCES: {
       caption: g.caption,
       alert: g.alert,
       ...(g.calm ? { calm: true } : {}),
+      ...(wrong ? { wrong } : {}),
       lines: lines.length > 0 ? lines.slice(0, 3) : ["Connected"],
     };
   },
@@ -1055,9 +1102,9 @@ export function tileContent(entry: MonitorEntry, now: number | null, audience: "
       center: "!",
       // Not "offline", which a port CtrlCenter won't ask, or a certificate
       // it doesn't trust, isn't (#1187).
-      caption: trouble === "refused" ? "refused" : trouble === "other" ? "not working" : "out of reach",
+      caption: trouble === "refused" ? "refused" : trouble === "other" ? "not working" : audience === "admin" && entry.error === TIMED_OUT ? "no answer" : "out of reach",
       alert: true,
-      lines: [(audience === "admin" ? entry.error : null) ?? "CtrlCenter can’t reach it"],
+      lines: [audience === "admin" && entry.error !== null ? sayError(entry.error) : "CtrlCenter can’t reach it"],
     };
   }
   const table = (audience === "admin" ? GLANCES : audience === "member" ? MEMBER_GLANCES : PUBLIC_GLANCES)[entry.type] as (
@@ -1071,7 +1118,7 @@ export function tileContent(entry: MonitorEntry, now: number | null, audience: "
   // why comes first.
   if (state === "stale" && audience === "admin" && entry.error !== null) {
     const trouble = serviceTrouble(entry.error);
-    const why = trouble === "unreachable" ? "Can’t reach" : trouble === "refused" ? "Key refused" : "Not working";
+    const why = entry.error === TIMED_OUT ? "No answer" : trouble === "unreachable" ? "Can’t reach" : trouble === "refused" ? "Key refused" : "Not working";
     // And how old it is (#1136: STALE never said since when), once mounted.
     const age = entry.readAt != null && now !== null ? ` ${sinceLabel(now - entry.readAt)}` : "";
     return { state, ...glance, lines: [`${why} · last reading${age}`, ...glance.lines].slice(0, 3) };

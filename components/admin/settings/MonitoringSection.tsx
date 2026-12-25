@@ -2,6 +2,7 @@
 
 import { STATUS_RANGES } from "@/lib/status";
 import { channelNamer } from "@/lib/alert-channels";
+import { alertDelay, delayWords } from "@/lib/alert-delay";
 import { Card, ControlRow, NumberRow, SelectField } from "../ui";
 import { ChipGroup } from "@/components/ChipGroup";
 import { INTERVAL_PRESETS } from "./constants";
@@ -81,7 +82,16 @@ export default function MonitoringSection({ d, only }: { d: SettingsDraft; only:
           <>
             <NumberRow
               label="Confirmations before down"
-              hint="How many whole checks in a row must fail first, or readings past an API widget's threshold or with an integration's problem. Each check makes one try plus the app's Retries, so Retries 2 and Confirmations 2 take six failed tries before the alert fires."
+              hint={[
+                "How many whole checks in a row must fail first, or readings past an API widget's threshold or with an integration's problem.",
+                settings.statusChecks &&
+                  `As set, an app checked every ${settings.statusInterval === 1 ? "minute" : `${settings.statusInterval} minutes`} can be down for ${delayWords(
+                    alertDelay({}, { interval: settings.statusInterval, confirmations: alerts.confirmations })
+                  )} before an alert goes out.`,
+                "An app's own Interval changes that, and its Retries are extra tries within each check.",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               min={1}
               max={10}
               value={alerts.confirmations}

@@ -115,7 +115,8 @@ export function Checks() {
           <strong>Confirmations before down</strong>, on{" "}
           <strong>Admin → Alerts</strong>, counts whole checks: Retries 2 makes
           each check try three times, and Confirmations 2 needs two such checks
-          in a row, so six failed tries before an alert fires.
+          in a row, so six failed tries before an alert fires. Both places
+          say how long an app can be down before you hear, as they&apos;re set.
           Switch off <strong>Monitor this app</strong> for anything that
           doesn&apos;t need watching; its history is kept for when it&apos;s
           back on.
@@ -276,10 +277,12 @@ export function Integrations() {
           (or Ctrl/⌘+S) or <strong>Close</strong>, and closing the tab
           before then asks first. A stored key or password is never shown
           again: leave the field blank to keep it, or type to replace it. A
-          new one is tried against the service as it&apos;s saved. One the
-          service turns down isn&apos;t saved: the one before stays in use,
-          and the form says so, with <strong>Put back the key before</strong>{" "}
-          and <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
+          new one is tried against the service as it&apos;s saved, and so is
+          a new username or address. One the service turns down, or an
+          address it doesn&apos;t answer at, isn&apos;t saved: the one before
+          stays in use, and the form says so, with{" "}
+          <strong>Put back the key before</strong> and{" "}
+          <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
           narrows the cards to the red and amber ones, under a heading
           that says how many of how many with <strong>Show all</strong>;
           it stays in the page&apos;s address, so a reload keeps it. The cards start
@@ -378,8 +381,9 @@ export function Integrations() {
           pending&rdquo;) for Sonarr and Radarr; and every torrent for
           qBittorrent.
           If a service stops
-          answering, its page keeps showing the last data it had and says
-          how old it is, and its card says why and when it was read
+          answering, its page keeps showing the last data it had, from when
+          it was last open, and says how old it is. Its card says why, and
+          when it was read
           (&ldquo;Can&rsquo;t reach · last reading 12m ago&rdquo;).
         </P>
       </Part>
@@ -499,7 +503,10 @@ export function Integrations() {
           just what CtrlCenter reads: Array, Vars (the parity check&apos;s
           errors), Docker, VMs, Notifications and Info. A part the key
           can&apos;t read, Docker while it&apos;s off, or the VMs while the
-          VM Manager is, is left out, and the page says so.
+          VM Manager is, is left out, and the page says so. When that&apos;s
+          the disks, the parity check&apos;s errors or the notifications,
+          the card and the page are worth a look, in amber, as a problem
+          there would go unseen.
         </P>
         <P>
           Its card shows how full the array is, and turns red, saying why,
@@ -508,7 +515,8 @@ export function Integrations() {
           raises an alert you haven&apos;t read; a warning you haven&apos;t
           read is worth a look. Archive a notification in Unraid once
           it&apos;s dealt with, and the card lets it go. A server with no
-          array set up yet isn&apos;t red. The deck&apos;s{" "}
+          array set up yet isn&apos;t red. A VM that crashed is raised at
+          the top of the page alone, as the card doesn&apos;t read the VMs. The deck&apos;s{" "}
           <strong>Storage</strong> and <strong>Containers</strong> totals
           count its free space and its containers.
         </P>
@@ -946,7 +954,10 @@ export function Alerts() {
           alerts it skipped and the reason, such as switched off, not one of
           the events it sends, or narrowed to other apps. A test or a
           sample is listed too. Its row in the list says how its last
-          delivery went. The last 20 deliveries and the last 10 skips are
+          delivery went, and what stopped it when it failed: a name that
+          can&apos;t be found, or a port web requests refuse, such as 25 or
+          6000. For a refused port, enter the channel&apos;s URL again with
+          another one. The last 20 deliveries and the last 10 skips are
           kept, across restarts.
         </P>
         <P>

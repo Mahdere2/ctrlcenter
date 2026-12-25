@@ -43,7 +43,7 @@ export default function AlertTest({
         if (!r) return <span className="text-xs text-status-down">✗ Not sent</span>;
         return (
           <span className={`text-xs ${r.ok ? "text-status-up" : "text-status-down"}`}>
-            {r.ok ? "✓ Sent" : "✗ Failed"} ({r.detail})
+            {r.ok ? `✓ Sent (${r.detail})` : `✗ Failed: ${r.detail}`}
           </span>
         );
       }}

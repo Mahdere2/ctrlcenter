@@ -481,6 +481,24 @@ describe("large numbers", () => {
     });
   });
 
+  // #1138: "5 guests running" large, "5 problems" in grey, nothing red.
+  it("says what's wrong in red beside a headline that's fine, and before what it counts", () => {
+    const proxmox = { label: "Proxmox VE", center: "5", caption: "guests running", alert: true, calm: true, lines: ["5 problems", "2 of 3 nodes online"], wrong: "5 problems" };
+    expect(tileNumber(proxmox)).toEqual({ name: "Proxmox VE", value: "5", unit: "guests running", detail: "5 problems", detailTone: "critical" });
+    const unifi = { label: "UniFi", center: "20", caption: "clients", alert: true, calm: true, lines: ["Internet up", "1 device down"], counts: "15 wifi · 5 wired", wrong: "1 device down" };
+    expect(tileNumber(unifi)).toMatchObject({ detail: "1 device down", detailTone: "critical" });
+    expect(tileNumber({ ...unifi, alert: false, calm: undefined, wrong: undefined })).toEqual({ name: "UniFi", value: "20", unit: "clients", detail: "15 wifi · 5 wired" });
+    // Red on the board, where a visitor isn't told by what.
+    expect(tileNumber({ label: "Sonarr", center: "20", caption: "this week", alert: true, calm: true, lines: ["6 upcoming"], counts: "grabbed or imported" })).toMatchObject({
+      detail: "Something needs fixing",
+      detailTone: "critical",
+    });
+    // The headline itself red: once is enough.
+    const npm = tileNumber({ label: "Proxy", center: "5", caption: "proxy hosts", alert: true, lines: ["Certificates valid", "1 host offline"], wrong: "1 host offline" });
+    expect(npm).toMatchObject({ detail: "1 host offline", tone: "critical" });
+    expect(npm.detailTone).toBeUndefined();
+  });
+
   // #883: Sonarr's read "20 this week" beside "20 grabbed or imported".
   it("doesn't say a tile's headline twice", () => {
     // What the headline counts, where the tile says, without the figure.

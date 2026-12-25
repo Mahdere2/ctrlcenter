@@ -270,21 +270,32 @@ export function ResultsList({
                       />
                     </span>
                   )}
-                  {r.why ? (
+                  {r.kind === "action" ? (
+                    // What it's on goes under a name too long to sit beside
+                    // (#1138): squeezed there, "Tower · Up 3 days" was a
+                    // stray "…", and the question lost its "on Tower?". The
+                    // name wraps, as what tells two apart may be its end.
+                    <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 py-1.5">
+                      <span className={`min-w-0 max-w-full [overflow-wrap:anywhere] ${asking ? "" : "line-clamp-3"}`}>{asking ? asked(r) : r.label}</span>
+                      {/* "Press": Enter, or a tap on a phone. */}
+                      {asking ? (
+                        <span className="text-[0.8125rem] font-semibold text-status-warning">Press again to confirm</span>
+                      ) : (
+                        r.meta && <span className="min-w-0 max-w-full truncate text-[0.8125rem] text-ink-55">{r.meta}</span>
+                      )}
+                    </span>
+                  ) : r.why ? (
                     // Why it was found, when its name doesn't say (#875).
                     <span className="min-w-0 py-1.5">
-                      <span className="block truncate">{asking ? asked(r) : r.label}</span>
+                      <span className="block truncate">{r.label}</span>
                       <span className="line-clamp-2 text-[0.8125rem] text-ink-55">{r.why}</span>
                     </span>
                   ) : (
-                    <span className="min-w-0 truncate">{asking ? asked(r) : r.label}</span>
+                    <span className="min-w-0 truncate">{r.label}</span>
                   )}
-                  {/* "Press": Enter, or a tap on a phone. */}
-                  {asking ? (
-                    <span className="ml-auto shrink-0 pl-3 text-[0.8125rem] font-semibold text-status-warning">Press again to confirm</span>
-                  ) : (
-                    // The details give way before the name does.
-                    r.meta && <span className="ml-auto min-w-0 shrink-[3] truncate pl-3 text-[0.8125rem] text-ink-55">{r.meta}</span>
+                  {/* The details give way before the name does. */}
+                  {r.kind !== "action" && r.meta && (
+                    <span className="ml-auto min-w-0 shrink-[3] truncate pl-3 text-[0.8125rem] text-ink-55">{r.meta}</span>
                   )}
                 </div>
               );

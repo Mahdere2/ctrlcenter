@@ -226,6 +226,9 @@ describe("Uptime Kuma's backup read with a Homepage file", () => {
     const port = p.apps.find((a) => a.name === "Proxmox port")!;
     expect(port.exists).toBe(true);
     expect(port.note).toBe("It's here as Proxmox, so its TCP port check isn't brought in: set it on that app's Monitoring section.");
+    // One that only shares the name comes in whole when it's ticked.
+    const elsewhere = readImport([files[1]], { icons }, { ...nothing, apps: [{ name: "Proxmox port", url: "https://10.9.9.9:8006" }] });
+    expect(elsewhere.apps.find((a) => a.name === "Proxmox port")!.note).toBe("Proxmox port here is at 10.9.9.9:8006: tick it to add this one as well.");
     // Already checked that way: nothing to ask for.
     const again = readImport([files[1]], { icons }, { ...nothing, apps: [{ name: "Wiki", url: "https://wiki.lan", checkType: "http", monitor: true }] });
     expect(again.apps.find((a) => a.name === "Wiki")).toMatchObject({ exists: true });

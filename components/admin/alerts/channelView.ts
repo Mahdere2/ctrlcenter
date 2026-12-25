@@ -131,8 +131,9 @@ export const deliveryDetail = (e: Pick<DeliveryEntry, "detail" | "until">, timeZ
     ? e.detail
     : `quiet hours, in the summary at ${normalizeIntlSpaces(formatInZone(new Date(e.until), timeZone, timeOpts(format)))}`;
 
-// "Last sent Dec 2, 10:07 AM", or, when it went wrong, why. Null before the
-// channel has been sent anything.
+// "Last sent Dec 2, 10:07 AM", or, when it went wrong, why: "Last failed Dec
+// 2, 10:07 AM · Name not found (ntfy.lan)". Null before the channel has been
+// sent anything.
 export function lastDelivery(log: ChannelLog | undefined, timeZone: string, tag = "", format: TimeFormat = "12h"): { text: string; warn: boolean } | null {
   const last = log?.recent[0];
   if (!last) return null;
@@ -143,10 +144,10 @@ export function lastDelivery(log: ChannelLog | undefined, timeZone: string, tag 
     case "held":
       return { text: `Last held for quiet hours ${when}`, warn: false };
     case "retrying":
-      return { text: `Trying again since ${when}: ${last.detail.split(";")[0]}`, warn: true };
+      return { text: `Trying again since ${when} · ${last.detail.split(";")[0]}`, warn: true };
     case "waiting":
       return { text: `Waiting since ${when}`, warn: true };
     default:
-      return { text: `Last ${OUTCOMES[last.outcome].label.toLowerCase()} ${when}: ${last.detail}`, warn: true };
+      return { text: `Last ${OUTCOMES[last.outcome].label.toLowerCase()} ${when} · ${last.detail}`, warn: true };
   }
 }

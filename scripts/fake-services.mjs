@@ -2211,7 +2211,8 @@ export function unraidRoot(actions = actionState(), now = Date.now()) {
         kilobytes: { free: unraidSum("fsFree"), used: unraidSum("fsUsed"), total: unraidSum("fsSize") },
         disks: { free: String(28 - UNRAID_DATA.length), used: String(UNRAID_DATA.length), total: "28" },
       },
-      parityCheckStatus: { status: "RUNNING", progress: 63, date: iso(now - 9.2 * HOUR), duration: Math.round(9.2 * 3600), speed: "187" },
+      // 63% of 18 TB at 187 MB/s takes 16.8 hours.
+      parityCheckStatus: { status: "RUNNING", progress: 63, date: iso(now - 16.8 * HOUR), duration: Math.round(16.8 * 3600), speed: "187" },
       parities: UNRAID_PARITIES,
       disks: UNRAID_DATA,
       caches: UNRAID_CACHES,

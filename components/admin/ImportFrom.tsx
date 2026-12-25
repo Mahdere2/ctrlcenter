@@ -123,6 +123,9 @@ async function base64Of(f: File): Promise<string> {
 // What starts picked, and what a kind's box takes: not what's here already,
 // nor what won't work as it comes (#914), which are ticked on purpose.
 const takes = (item: { exists?: boolean; held?: boolean }) => !item.exists && !item.held;
+// What's here already: not one that shares only its name with an app at
+// another address (#1138), which left unpicked still isn't here.
+const isHere = (item: { exists?: boolean; elsewhere?: boolean }) => !!item.exists && !item.elsewhere;
 
 // The picks a preview starts with: what isn't here already, the integrations
 // no more than fit (#914): all of them were picked, past the room, and the
@@ -143,7 +146,7 @@ function layoutLeftOut(p: ImportPreview, picked: Set<string>): string {
   if (out.length === 0) return "";
   const named = out.length === 1 ? out[0] : out.length === 2 ? `${out[0]} and ${out[1]}` : `${out[0]}, ${out[1]} and ${out.length - 2} more`;
   const appsOf = (g: string) => p.apps.filter((a) => a.onBoards !== false && a.group.trim().toLowerCase() === g.trim().toLowerCase());
-  const here = out.every((g) => appsOf(g).every((a) => a.exists));
+  const here = out.every((g) => appsOf(g).every(isHere));
   const one = out.length === 1;
   return `${named} ${one ? "isn't" : "aren't"} among them: ${here ? `${one ? "its" : "their"} apps are here already` : `none of ${one ? "its" : "their"} apps are picked`}.`;
 }
@@ -248,12 +251,15 @@ const forgetAdded = (raw: string | undefined) => {
 // `cards`: Applications cards put on the home board (#778).
 // `layoutNote`: why the home page was left as it was, when asked (#778).
 // `iconNote`: icons that came with the files and didn't fit (#756).
+// `offHome`: the apps no card on the home page shows, and their groups
+// (#1136).
 // `left`, `leftMore`: what the files held that wasn't brought in (#914).
 // `raw`: the note as stored, to forget it by.
 type AddedCounts = Record<Kind, number> & {
   cards?: number;
   layoutNote?: string;
   iconNote?: string;
+  offHome?: { apps: number; groups: string[] };
   left?: ImportPreview["skipped"];
   leftMore?: number;
   raw?: string;
@@ -275,6 +281,7 @@ function readAdded(): AddedCounts | null {
       cards: v.cards ?? 0,
       layoutNote: v.layoutNote,
       iconNote: v.iconNote,
+      offHome: v.offHome,
       left: Array.isArray(v.left) ? v.left : [],
       leftMore: v.leftMore ?? 0,
       raw,
@@ -294,6 +301,19 @@ const addedLine = (c: AddedCounts): string => {
   ].filter(Boolean) as string[];
   return said.length < 2 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)}`;
 };
+
+// The apps the home page doesn't show yet, and why: "7 of the apps aren't on
+// the home page: no card there shows their groups, Media and Network."
+function offHomeLine({ apps, groups }: { apps: number; groups: string[] }, added: number): string {
+  const one = apps === 1;
+  const who = added === apps ? (one ? "The app isn't" : "The apps aren't") : one ? "One of the apps isn't" : `${apps} of the apps aren't`;
+  const named = groups.filter(Boolean);
+  const listed = [...named.slice(0, 3), ...(named.length > 3 ? [`${named.length - 3} more`] : [])];
+  const list = listed.length < 2 ? listed.join("") : `${listed.slice(0, -1).join(", ")} and ${listed.at(-1)}`;
+  const loose = named.length < groups.length ? "apps in no group" : "";
+  const what = named.length === 0 ? "" : named.length === 1 ? `the group ${list}` : `their groups, ${list}`;
+  return `${who} on the home page: no card there shows ${[what, loose].filter(Boolean).join(", or ")}.`;
+}
 
 // After the reload: what came in, where it is, and what still keeps it
 // from doing anything (#739): checks and alerts are off on a new install.
@@ -332,6 +352,17 @@ function AddedNote({ counts, checksOn, alertsOn }: { counts: AddedCounts; checks
                 Open {p.label}
               </Link>
             ))}
+          </p>
+        )}
+        {/* What came in and can't be seen there (#1136): Homepage's groups
+            had no card, and only the integrations were spoken of. */}
+        {!!counts.offHome?.apps && (
+          <p className="text-ink-60">
+            {offHomeLine(counts.offHome, counts.apps)} Add an Applications card for {counts.offHome.apps === 1 ? "it" : "them"} under{" "}
+            <Link href={adminPage("boards").href} className="underline underline-offset-2 hover:text-ink-90">
+              {adminPage("boards").label}
+            </Link>
+            .
           </p>
         )}
         {/* Where an integration's numbers go on a board (#934): Homepage
@@ -551,7 +582,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
   // What the file holds, and how much of it isn't here already: the button
   // says which of them left nothing to add (#934).
   const inFile = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].length, 0) : 0;
-  const fresh = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].filter((i) => !i.exists).length, 0) : 0;
+  const fresh = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].filter((i) => !isHere(i)).length, 0) : 0;
   // Read, and every item in it here already (#934).
   const allHere = inFile > 0 && fresh === 0;
   // More integrations picked than the config has room for (#657).
@@ -713,8 +744,10 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
                         {kind !== "channels" && <Icon icon={iconOf(kind, item, preview.icons ?? {})} name={labelOf(kind, item)} size={20} />}
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-center gap-x-2 text-sm font-medium">
-                            {labelOf(kind, item)}
-                            {item.exists && <span className="text-xs font-normal text-status-warning">already here</span>}
+                            {labelOf(kind, item)}{" "}
+                            {item.exists && (
+                              <span className="text-xs font-normal text-status-warning">{isHere(item) ? "already here" : "same name here"}</span>
+                            )}
                           </span>
                           <span className="block text-xs text-ink-55 [overflow-wrap:anywhere]">{detail(kind, item)}</span>
                           {item.note && <span className="block text-xs text-ink-70 [overflow-wrap:anywhere]">{item.note}</span>}

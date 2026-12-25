@@ -87,7 +87,7 @@ These matter only when `statusChecks` is on.
 | `certWarnDays` | Warn this many days before its certificate expires |
 | `interval` | Minutes between checks, 1 to 60. For a push check, how often its job runs, up to 10080 (a week) |
 | `timeout` | Seconds to wait for an answer, 1 to 60 |
-| `retries` | Extra tries before it counts as down, 0 to 5 |
+| `retries` | Quick extra tries within each check, 0 to 5: a check fails once they all have. `confirmations`, under [Alerts](#alerts), counts whole checks, so `retries: 2` and `confirmations: 2` take six failed tries before an alert. |
 
 A `push` check needs an address that CtrlCenter makes, so set that one up in the admin. [What each check does](/guide/checks/).
 
@@ -399,7 +399,7 @@ Each of its rows can be a widget on a board too: `mediaAdded` (added lately), `m
 settings:
   alerts:
     enabled: true
-    confirmations: 2     # failed checks in a row before an alert
+    confirmations: 2     # failed checks in a row before an alert, each with all its retries
     channels:
       - id: discord
         type: webhook

@@ -87,7 +87,8 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
     save: (id, c, opts) => storeSettings(withChannels((list) => list.map((x) => (x.id === id ? c : x))), opts),
     add: async (c) => {
       await storeSettings(withChannels((list) => [...list, c]));
-      toast(`${c.name.trim() || channelKind(c)} added`);
+      // As the list names it: a second of one name is "Gotify cam 2".
+      toast(`${channelNamer([...channels.filter((x) => x.id !== c.id), c])(c)} added`);
       return { id: c.id };
     },
   });
@@ -147,7 +148,8 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
           </span>
         }
         title={isNew ? ch.name.trim() || `New ${channelKind(ch)} channel` : name}
-        statusLine={<span className={line.warn ? "text-status-warning" : undefined}>{line.text}</span>}
+        statusLine={line.text}
+        statusWarn={line.warn}
         listName="Alerts"
         noun="channel"
         deleteLabel="Remove channel"
@@ -268,9 +270,13 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
                     </span>
                   )}
                 </span>
-                <span className={`block truncate text-xs ${line.warn ? "text-status-warning" : "text-ink-50"}`}>{line.text}</span>
+                {/* What's wrong is told whole, on as many lines as it takes:
+                    a phone cut it off before the reason (#1144). */}
+                <span className={`block text-xs ${line.warn ? "text-status-warning" : "truncate text-ink-50"}`}>{line.text}</span>
                 {delivered && (
-                  <span className={`block truncate text-xs ${delivered.warn ? "text-status-warning" : "text-ink-50"}`}>{delivered.text}</span>
+                  <span className={`block text-xs ${delivered.warn ? "[overflow-wrap:anywhere] text-status-warning" : "truncate text-ink-50"}`}>
+                    {delivered.text}
+                  </span>
                 )}
               </span>
             </div>

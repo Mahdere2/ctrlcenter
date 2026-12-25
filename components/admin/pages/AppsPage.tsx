@@ -13,6 +13,8 @@ export default function AppsPage({ edit, section, add }: { edit?: string; sectio
         groupsState={groupsState}
         statusChecksEnabled={draft.settings.statusChecks}
         statusInterval={draft.settings.statusInterval}
+        // Members' notifications wait for the same checks as the channels'.
+        confirmations={draft.alerts.enabled || draft.alerts.members.enabled ? draft.alerts.confirmations : null}
         widgets={draft.widgets}
         integrations={draft.integrations}
         initialEdit={edit}

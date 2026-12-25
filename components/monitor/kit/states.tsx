@@ -8,7 +8,7 @@ import { INTEGRATIONS_PATH } from "@/lib/admin-nav";
 import { useMonitorIntegration } from "../actions";
 import { Glyph } from "./glyphs";
 import { STATE_DOT, type ServiceState } from "../state";
-import { serviceTrouble } from "@/lib/service-errors";
+import { sayError, serviceTrouble, TIMED_OUT, troubleTitle } from "@/lib/service-errors";
 import { SERVICE_META, credentialWord, type ServiceId } from "@/lib/services/ids";
 
 // Can't be reached, and nothing to show from before. A service that answered
@@ -27,7 +27,8 @@ export function OfflineState({
   service?: ServiceId;
 }) {
   const trouble = error ? serviceTrouble(error) : "unreachable";
-  const word = service ? credentialWord(service) : "key or password";
+  // Which of a user and a password was wrong, the service doesn't say.
+  const word = !service ? "key or password" : SERVICE_META[service].credentials === "apiKey" ? credentialWord(service) : "username or password";
   return (
     <section className="glass-card flex flex-col items-center gap-5 px-6 py-16 text-center [--surface-lift:0px]">
       <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-status-down/12 text-status-down">
@@ -35,13 +36,15 @@ export function OfflineState({
       </span>
       <div className="flex flex-col gap-1.5">
         <h2 className="text-lg font-semibold text-ink-90">
-          {trouble === "unreachable"
+          {error === TIMED_OUT
+            ? troubleTitle(label, error)
+            : trouble === "unreachable"
             ? `Can’t reach ${label}`
             : trouble === "refused"
               ? `${label} refused the sign-in`
               : `${label} isn’t working`}
         </h2>
-        {error && <p className="font-mono text-xs text-ink-55">{error}</p>}
+        {error && error !== TIMED_OUT && <p className={sayError(error) === error ? "font-mono text-xs text-ink-55" : "text-sm text-ink-70"}>{sayError(error)}</p>}
       </div>
       <p className="max-w-md text-sm text-ink-55">
         {trouble === "refused" && service && SERVICE_META[service].asksOnce
@@ -49,6 +52,9 @@ export function OfflineState({
             `${label} answered, and turned down the ${word}: change it in its settings, and CtrlCenter tries the new one.`
           : trouble === "refused"
           ? `This page tries again every 30 seconds. ${label} answered, and turned down the ${word}: check it in its settings.`
+          : error === TIMED_OUT
+          ? // It may well be running, only slow (#1138).
+            `This page tries again every 30 seconds. CtrlCenter waits a few seconds for an answer: ${label} may be busy, or not running, or its address in its settings may be wrong.`
           : `This page tries again every 30 seconds. Check that ${label} is running, and that the address and credentials in its settings are right.`}
       </p>
       <Link href={settingsHref} className={buttonClasses("ghost", "sm")}>
@@ -58,19 +64,25 @@ export function OfflineState({
   );
 }
 
-// The last refresh failed; the data shown is from the one before.
-export function StaleNotice({ error, since }: { error: string | null; since: string | null }) {
+// The last refresh failed; the data shown is from the one before. With the
+// way to its settings, as when there's no data to show: a key changed on the
+// service is put right there.
+export function StaleNotice({ error, since, settingsHref }: { error: string | null; since: string | null; settingsHref: string }) {
   return (
-    <p
-      role="status"
-      className="flex items-start gap-2.5 rounded-xl border border-status-warning/30 bg-status-warning/10 px-4 py-3 text-sm text-ink-85"
-    >
+    <p className="flex items-start gap-2.5 rounded-xl border border-status-warning/30 bg-status-warning/10 px-4 py-3 text-sm text-ink-85">
       <span className="mt-0.5 shrink-0 text-status-warning">
         <Glyph name="alert" />
       </span>
       <span>
-        Couldn’t refresh{since ? `; showing what came back ${since}` : ""}.
-        {error && <span className="text-ink-55"> {error}</span>}
+        {/* Read out once: the age beside it changes every few seconds. */}
+        <span role="status">
+          Couldn’t refresh.
+          {error && <span className="text-ink-55"> {sayError(error)}{/[.!?]$/.test(error) ? "" : "."}</span>}
+        </span>{" "}
+        {since ? `Showing what came back ${since}. ` : ""}
+        <Link href={settingsHref} className="whitespace-nowrap underline underline-offset-2 hover:text-fg">
+          Check the settings
+        </Link>
       </span>
     </p>
   );

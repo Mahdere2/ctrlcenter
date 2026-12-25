@@ -44,6 +44,7 @@ function Harness({ apps, edit, section, add, checks = checksOn }: { apps: AppIte
       groupsState={groupsState}
       statusChecksEnabled={checks}
       statusInterval={5}
+      confirmations={2}
       integrations={integrations}
       initialEdit={edit}
       initialSection={section}

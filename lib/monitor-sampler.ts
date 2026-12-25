@@ -14,6 +14,22 @@ import { log, errorReason } from "./log";
 
 const TICK_MS = 60_000;
 const FIRST_DELAY_MS = 15_000;
+// Where in its minute each sample is taken (#1138). An interval's ticks
+// slide a little later each time, and once they pass a minute's edge that
+// minute had no reading: a gap in the charts, though the service was up.
+// This far in, a snapshot still fresh enough to be served without asking
+// again (30 seconds, for the services charted) was read in the same minute
+// too, and one that takes a few seconds still lands in it.
+export const SAMPLE_AT_MS = 45_000;
+
+// How long from `now` until the next sample. Worked out again each time, so
+// a late one doesn't make the next late.
+export function untilNextSample(now: number): number {
+  const wait = SAMPLE_AT_MS - (now % TICK_MS);
+  // Past it this minute, or at it: a timer can ring a moment early, and a
+  // minute isn't sampled twice.
+  return wait > 1_000 ? wait : wait + TICK_MS;
+}
 
 let started = false;
 let running = false;
@@ -45,6 +61,10 @@ export async function sample(): Promise<void> {
 export function startMonitorSampler(): void {
   if (started) return;
   started = true;
-  setTimeout(() => void sample(), FIRST_DELAY_MS).unref?.();
-  setInterval(() => void sample(), TICK_MS).unref?.();
+  const next = (wait: number) =>
+    setTimeout(() => {
+      void sample();
+      next(untilNextSample(Date.now()));
+    }, wait).unref?.();
+  next(FIRST_DELAY_MS);
 }

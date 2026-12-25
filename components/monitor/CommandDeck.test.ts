@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { MonitorEntry, MonitorSnapshot } from "@/lib/monitor";
-import { deckTrouble, listedProblems, needFixing, vitalsOf } from "./CommandDeck";
+import { deckTrouble, listedProblems, needFixing, vitalColumns, vitalsOf } from "./CommandDeck";
 import { shadowedTautullis } from "@/lib/streams";
 import { STREAMS_PATH } from "@/lib/admin-nav";
 import { LITE_CATALOG } from "@/lib/services/catalog";
@@ -139,6 +139,20 @@ describe("the deck's red tiles", () => {
 
   it("has nothing to say of a tile that isn't red", () => {
     expect(deckTrouble([adguard(true), npm(0, 0), portainer(0)])).toMatchObject({ attention: false, problems: [] });
+  });
+
+  // #1136: Scrutiny's failing drive was in "and 14 more", under the ones
+  // that couldn't be reached.
+  it("puts a failing drive and a critical alert ahead of one out of reach", () => {
+    const off = { ...npm(0, 0), data: null, error: "Couldn't connect" } as MonitorEntry;
+    const tripped = (type: "scrutiny" | "prometheus", rule: number) => {
+      const { says, pressing } = LITE_CATALOG[type].health[rule];
+      const trouble = [{ rule, text: says, ...(pressing ? { pressing: true } : {}) }];
+      return { id: type, type, label: type, ...status, data: { fields: [], share: null, trouble } } as unknown as MonitorEntry;
+    };
+    const critical = LITE_CATALOG.prometheus.health.findIndex((h) => h.says.includes("critical"));
+    const t = deckTrouble([portainer(1), off, tripped("prometheus", critical), tripped("scrutiny", 0)]);
+    expect(t.problems.map((p) => p.source)).toEqual(["prometheus", "scrutiny", "Proxy", "Portainer"]);
   });
 
   it("puts red before amber, so the few it shows are the worst", () => {
@@ -293,9 +307,10 @@ describe("the totals with the lighter integrations", () => {
 
   it("counts Pi-hole's queries with AdGuard's, and what each blocked", () => {
     // 1,000 at 10% and 3,000 at 30%: 1,000 of 4,000 blocked.
-    expect(vital([adguard(1000, 0.1), lite("pihole", { "Queries today": 3000, Blocked: 30 })], "DNS queries")).toMatchObject({
+    expect(vital([adguard(1000, 0.1), lite("pihole", { "Queries in 24 hours": 3000, Blocked: 30 })], "DNS queries")).toMatchObject({
       value: "4000",
-      sub: "25% blocked",
+      // Both count their last 24 hours (#1136).
+      sub: "25% blocked\u00a0· last 24 hours",
       // Both, not AdGuard's page alone (#797).
       sums: ["adguard", "pihole"],
     });
@@ -304,21 +319,33 @@ describe("the totals with the lighter integrations", () => {
   // #797's review: two Pi-holes, one not saying its queries, and an
   // AdGuard read "DNS queries 3" over the two it added up.
   it("opens the cards of the ones it adds up, not every one of their kinds", () => {
-    const main = { ...lite("pihole", { "Queries today": 3000, Blocked: 30 }), id: "pihole-main" } as MonitorEntry;
+    const main = { ...lite("pihole", { "Queries in 24 hours": 3000, Blocked: 30 }), id: "pihole-main" } as MonitorEntry;
     const quiet = { ...lite("pihole", {}), id: "pihole-garage" } as MonitorEntry;
     expect(vital([adguard(1000, 0.1), main, quiet], "DNS queries")).toMatchObject({ value: "4000", sums: ["adguard", "pihole-main"] });
   });
 
   it("shows DNS queries for a Pi-hole alone, and says when its blocking is off", () => {
-    expect(vital([lite("pihole", { "Queries today": 500, Blocked: 12 })], "DNS queries")).toMatchObject({
+    expect(vital([lite("pihole", { "Queries in 24 hours": 500, Blocked: 12 })], "DNS queries")).toMatchObject({
       value: "500",
-      sub: "12% blocked",
+      sub: "12% blocked\u00a0· last 24 hours",
       href: "/admin/integrations/pihole",
       // Its address is Pi-hole's own: a tab of its own, as its card's Open
       // (the try-out of #797).
       newTab: true,
     });
-    expect(vital([lite("pihole", { "Queries today": 500, Blocked: 0 }, ["Blocking is off"])], "DNS queries")).toMatchObject({ sub: "Protection off", tone: "down" });
+    expect(vital([lite("pihole", { "Queries in 24 hours": 500, Blocked: 0 }, ["Blocking is off"])], "DNS queries")).toMatchObject({ sub: "Protection off", tone: "down" });
+  });
+
+  // One of two off read "Protection off" for both, the share blocked gone.
+  it("says which one isn't blocking, where the others are", () => {
+    const at = (name: string, trouble: string[] = []) => ({ ...lite("pihole", { "Queries in 24 hours": 1000, Blocked: 20 }, trouble), id: name, label: name }) as MonitorEntry;
+    expect(vital([at("Upstairs"), at("Attic", ["Blocking is off"])], "DNS queries")).toMatchObject({
+      value: "2000",
+      sub: "Attic isn't blocking. 20% blocked",
+      tone: "down",
+    });
+    expect(vital([at("Upstairs"), at("Attic", ["Blocking is off"]), at("Shed", ["Blocking is off"])], "DNS queries")!.sub).toBe("2 aren't blocking. 20% blocked");
+    expect(vital([at("Attic", ["Blocking is off"]), at("Shed", ["Blocking is off"])], "DNS queries")!.sub).toBe("Protection off");
   });
 
   it("adds Transmission's and Deluge's speeds to qBittorrent's", () => {
@@ -331,13 +358,24 @@ describe("the totals with the lighter integrations", () => {
     expect(vital([qbit(1, 1, 1)], "Downloads")!.trend).toEqual([1, 2]);
   });
 
+  // #1136: an AdGuard Home set to keep a week beside a Pi-hole's day.
+  it("says which time the queries are over, and when that isn't one", () => {
+    const over = (windowLabel: string | null) => {
+      const e = adguard(1000, 0.1);
+      return { ...e, data: { ...e.data, windowLabel } } as MonitorEntry;
+    };
+    expect(vital([over("last 7 days")], "DNS queries")!.sub).toBe("10% blocked\u00a0· last 7 days");
+    expect(vital([over("last 7 days"), lite("pihole", { "Queries in 24 hours": 1000, Blocked: 10 })], "DNS queries")!.sub).toBe("10% blocked, over different times");
+    expect(vital([over(null)], "DNS queries")!.sub).toBe("10% blocked");
+  });
+
   // #1131: Technitium says how many it blocked, where Pi-hole says the share.
   it("counts Technitium's queries and what it blocked with the others'", () => {
     const tech = lite("technitium", { "Queries in 24 hours": 6000, Blocked: 1500 });
     // 3,000 at 30% from the Pi-hole and 1,500 of 6,000 from Technitium: 2,400 of 9,000.
-    expect(vital([lite("pihole", { "Queries today": 3000, Blocked: 30 }), tech], "DNS queries")).toMatchObject({
+    expect(vital([lite("pihole", { "Queries in 24 hours": 3000, Blocked: 30 }), tech], "DNS queries")).toMatchObject({
       value: "9000",
-      sub: "27% blocked",
+      sub: "27% blocked\u00a0· last 24 hours",
       sums: ["pihole", "technitium"],
     });
   });
@@ -356,6 +394,21 @@ describe("the totals with the lighter integrations", () => {
     const sub = vital([qbit(1_000_000, 0, 1), lite("transmission", { Down: 1_000_000, Up: 0, Active: 5 })], "Downloads")!.sub;
     expect(sub).not.toContain("downloading");
     expect(vital([lite("deluge", { Down: 0, Up: 0, Downloading: 0 })], "Downloads")).toMatchObject({ href: "/admin/integrations/deluge", newTab: true });
+  });
+});
+
+// #1136: Downloads had a row to itself.
+describe("how many totals to a row", () => {
+  it("never leaves one alone on the last, on a tablet or a desktop", () => {
+    for (let n = 2; n <= 10; n++) {
+      const classes = vitalColumns(n).split(" ");
+      const at = (prefix: string) => Number(classes.find((c) => c.startsWith(`${prefix}:`))?.replace(/\D+/g, "") ?? 0);
+      const sm = at("sm");
+      const lg = at("lg") || sm;
+      const xl = at("xl") || lg;
+      // Seven are too many for the narrowest, where four wouldn't fit.
+      for (const columns of n === 7 ? [lg, xl] : [sm, lg, xl]) expect(n % columns, `${n} in ${columns}`).not.toBe(1);
+    }
   });
 });
 
@@ -456,7 +509,7 @@ describe("Unraid on the deck", () => {
     // Red, it says why in red, as any integration does.
     const t = deckTrouble([unraid({}, [{ level: "alert", message: "Disk 4 has read errors" }, { level: "warning", message: "Disk 2 is hot (51 C)" }])]);
     expect(t.problems.map((p) => [p.tone, p.message, p.source])).toEqual([["down", "Disk 4 has read errors", "Tower"]]);
-    expect(t.alerts).toEqual([{ type: "unraid", word: "alert", count: 1 }]);
+    expect(t.alerts).toEqual([{ of: "Unraid", word: "alert", count: 1 }]);
   });
 
   it("counts the alerts and warnings further back than it reads", () => {
@@ -466,7 +519,7 @@ describe("Unraid on the deck", () => {
     expect(deckTrouble([e]).problems.map((p) => [p.tone, p.message])).toEqual([["down", "1 more unread alert in Unraid"]]);
     // Counted as the notifications they are, not as one line (#1133's review).
     n.unread = { alert: 3, warning: 1, info: 900, total: 904 };
-    expect(deckTrouble([e]).alerts).toEqual([{ type: "unraid", word: "alert", count: 3 }]);
+    expect(deckTrouble([e]).alerts).toEqual([{ of: "Unraid", word: "alert", count: 3 }]);
     n.unread = { alert: 0, warning: 3, info: 900, total: 903 };
     expect(deckTrouble([e]).problems.map((p) => [p.tone, p.message])).toEqual([
       ["warn", "Disk 2 is hot (51 C)"],
@@ -477,7 +530,16 @@ describe("Unraid on the deck", () => {
   it("calls Unraid's amber ones warnings, where another integration is red", () => {
     const portainer = { id: "portainer", type: "portainer", label: "Portainer", ...status, data: { totals: { running: 1, stopped: 0, unhealthy: 1, total: 2 }, endpoints: [], containers: [] } } as unknown as MonitorEntry;
     const t = deckTrouble([portainer, unraid({}, [{ level: "warning", message: "Disk 2 is hot (51 C)" }, { level: "warning", message: "Disk 3 is hot (50 C)" }])]);
-    expect(t.alerts).toEqual([{ type: "unraid", word: "warning", count: 2 }]);
+    expect(t.alerts).toEqual([{ of: "Unraid", word: "warning", count: 2 }]);
+  });
+
+  // #1138: "4 Unraid alerts" of a Tower with three and a Backup with one.
+  it("says which server's its alerts are, where there are two", () => {
+    const named = (label: string, n: number) => ({ ...unraid({}, Array.from({ length: n }, (_, i) => ({ level: "alert", message: `Disk ${i}` }))), id: label, label }) as MonitorEntry;
+    expect(deckTrouble([named("Tower", 3), named("Backup", 1)]).alerts).toEqual([
+      { of: "Tower", word: "alert", count: 3 },
+      { of: "Backup", word: "alert", count: 1 },
+    ]);
   });
 
   it("adds its containers to the Containers total, while Docker answers", () => {

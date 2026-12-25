@@ -121,6 +121,20 @@ here.
 - **The theme builder says what it did**: what an import left out, that a code or file is damaged, that a name can't be blank. It asks before replacing a look of your own in either mode, *Escape* closes the editor, and the keyboard keeps its place (#1197).
 - **Cards on a board keep the order you gave them** (#1187): one a few pixels taller made the two under it swap sides, and the Tab key went to the right-hand one first. Cards that are nearly level now line up.
 - **An integration tile says what its parts are** (#1173, #1187): what a ring's arc counts, which day each bar is, and "out of reach" when CtrlCenter can't connect. A long name is shown whole, and Sonarr's and Radarr's tiles no longer give one number twice.
+- **An integration that fails says what to look at** (#1136, #1138): an error such as "HTTP 404" comes with what it means, one that's slow isn't called unreachable, and a page opened during an outage shows what it last had, and how old that is.
+- **A mistyped username or address no longer takes an integration down** (#1099, #1159): it's tried when you save, as a new key is, and one the service turns down or doesn't answer at isn't saved. The one before stays in use, and *Save it anyway* is there.
+- **The Integrations page puts what can't wait first** (#1136, #1138): a failing drive or a critical alert leads, alerts name their server when there are two, one that couldn't be read whole is worth a look, and DNS queries say what time they cover.
+- **Cards and wall screens say what's wrong beside the figures** (#1138, #1159): a problem no longer pushes a lighter integration's figures off its card, and a wall says it in red, where "5 problems" stood in gray.
+- **An integration is read when it's due** (#1138): its charts no longer skip a minute now and then, and one read once a minute, such as Prowlarr or Nginx Proxy Manager, was read every other minute, which held its alerts back.
+- **Long lists of containers are quick to get through** on Docker's, Portainer's and Unraid's pages (#1138): the first 20 show, with any in trouble, a filter, and the rest a press away. An action says when it's done, qBittorrent's too.
+- **Unraid's page raises a VM that crashed** at its top, and says about how long a running parity check has left (#1138).
+- **Open on a second Pi-hole no longer goes to the first** (#1136): an app at another integration's address, or named only for the kind where there are two, isn't taken for its own.
+- **Search says which server an action is on**, however long the container's name (#1138).
+- **An app's check settings say when you'd hear** (#1144): how long it can be down before an alert goes out, for the interval, retries and confirmations you've set. A number out of range is marked where you typed it, and you're told what it became.
+- **Alerts say more plainly what they mean** (#1144, #1159): a channel's failure reads "Name not found (smtp.example.com:587)", whole on a phone too, and the switch for a lighter integration's alert says what it watches for.
+- **An import leaves less unsaid** (#1136, #1138): an app sharing only its name with one of yours no longer counts as here already, a second widget at one address says the first covers it, and afterwards you're told which groups the home page doesn't show.
+- **A field in Admin is named for what it is** (#1144): a screen reader read out its whole explanation as its name. A link's outline no longer runs over the next word.
+- **A note such as "Gotify cam added" no longer covers the field or button you're at** on a larger screen (#1144): it shows at the top.
 
 ## [3.8.0] - 2026-12-20
 

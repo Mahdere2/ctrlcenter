@@ -111,7 +111,8 @@ export default function RowMenu({
                 buttonRef.current?.focus();
                 a.onSelect();
               }}
-              className={`rounded-lg px-3 py-2 text-left text-sm transition-colors disabled:opacity-40 ${
+              // 44px tall on a phone, as the row's buttons are.
+              className={`rounded-lg px-3 py-2 text-left text-sm transition-colors max-md:min-h-11 disabled:opacity-40 ${
                 a.disabled && a.hint ? "cursor-not-allowed text-ink-40" : a.danger ? "text-status-down hover:bg-status-down/10" : "text-ink-80 hover:bg-fg/10 hover:text-fg"
               }`}
             >

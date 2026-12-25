@@ -22,7 +22,7 @@ import {
 } from "@/lib/services/ids";
 import { MAX_OFFLINE_ALLOWED } from "@/lib/services/unifi-devices";
 import { lowerFirst } from "@/lib/services/catalog/schema";
-import { answeredWrong, serviceTrouble } from "@/lib/service-errors";
+import { answeredElsewhere, answeredWrong, newAddressSaid, sayError, serviceTrouble, wasAsked } from "@/lib/service-errors";
 import { integrationPath } from "@/lib/admin-nav";
 import { moveIntegration, orderIntegrations } from "@/lib/integration-order";
 import { settingsCardId } from "@/lib/nav";
@@ -134,6 +134,20 @@ const typedIn = (v: string) => v !== "" && v !== SECRET_PLACEHOLDER && !isEnvRef
 // field's label does (Home Assistant's access token, Plex's token, #651).
 const secretWord = (type: ServiceId, field: SecretKey) => (field === "apiKey" ? credentialWord(type) : "password");
 
+// The user's field by its label on the form ("a new key's user" read as a
+// possessive, so plain "user" without one).
+const userWord = (type: ServiceId) => {
+  const meta = SERVICE_META[type];
+  return lowerFirst(meta.credentials === "userPass" ? (meta.usernameLabel ?? "Username") : (meta.keyUserLabel ?? "User"));
+};
+
+// What a save can be turned down for: a key or password typed, or the user
+// or address changed around the one stored (#1099, #1159), which took the
+// integration down as a wrong key would, and said "Saved".
+type HeldField = SecretKey | "username" | "url";
+const isSecret = (field: HeldField): field is SecretKey => field === "apiKey" || field === "password";
+const heldWord = (type: ServiceId, field: HeldField) => (field === "url" ? "address" : field === "username" ? userWord(type) : secretWord(type, field));
+
 // What "How to connect" says it covers besides the address: "address and
 // token", or "address, and any sign-in" where the form may be left blank
 // (metrics behind no sign-in, #818's try-out).
@@ -147,10 +161,16 @@ function connectWhat(meta: ServiceMeta, word: string): string {
 // it, it turned it down (in its words, "Invalid API key"), or it couldn't
 // be reached, or it answered but not as it should (a 502, a page it
 // couldn't read). Null when the check couldn't run: none of which says the
-// key is wrong. Only a refusal stops a save; the rest is for what Connect
-// says once it's added (#1083; #1138: a 502 was added with no word of it,
-// where a timeout said it couldn't be reached).
-type SignIn = { answer: "taken" } | { answer: "refused"; error: string } | { answer: "unreachable" } | { answer: "other" } | null;
+// key is wrong. Only a refusal stops a save, and at a new address anything
+// but the service's answer (#1159); the rest is for what Connect says once
+// it's added (#1083; #1138: a 502 was added with no word of it, where a
+// timeout said it couldn't be reached).
+// `unconfirmed`: "Confirm it's you" was closed, so the stored key wasn't
+// sent, and a save would only ask it again.
+type SignIn =
+  | { answer: "taken" }
+  | { answer: "refused" | "unreachable" | "other" | "unconfirmed"; error: string }
+  | null;
 async function askSignIn(i: Integration): Promise<SignIn> {
   try {
     const res = await fetchConfirming("/api/monitor/test", {
@@ -166,18 +186,13 @@ async function askSignIn(i: Integration): Promise<SignIn> {
         allowInsecureTls: i.allowInsecureTls,
       }),
     });
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: unknown; reauthRequired?: boolean } | null;
+    if (res.status === 403 && body?.reauthRequired) return { answer: "unconfirmed", error: apiErrorMessage(body, "it wasn't confirmed") };
     if (!res.ok) return null;
-    const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: unknown } | null;
     if (body?.ok === true) return { answer: "taken" };
     if (body?.ok !== false || typeof body.error !== "string") return null;
     const trouble = serviceTrouble(body.error);
-    return trouble === "refused"
-      ? { answer: "refused", error: body.error }
-      : trouble === "unreachable"
-        ? { answer: "unreachable" }
-        : answeredWrong(body.error)
-          ? { answer: "other" }
-          : null;
+    return { answer: trouble, error: body.error };
   } catch {
     return null;
   }
@@ -190,11 +205,56 @@ const refusalOf = (s: SignIn) => (s?.answer === "refused" ? s.error : null);
 // (#975's try-out). What the service said is in the alert by the field,
 // once: the footer said it too, and Test connection a third time (#651's
 // try-out).
-const refusedLine = (type: ServiceId, field: SecretKey, isNew: boolean) => `It refused the ${isNew ? "" : "new "}${secretWord(type, field)}.`;
+const heldLine = (type: ServiceId, { field, error }: { field: HeldField; error: string }, isNew: boolean) =>
+  field !== "url"
+    ? `It refused the ${isNew ? "" : "new "}${heldWord(type, field)}.`
+    : serviceTrouble(error) === "refused"
+      ? "It refused the sign-in at the new address."
+      : serviceTrouble(error) === "unreachable"
+        ? "Nothing answers at the new address."
+        : "The new address doesn't answer as it should.";
 
 // Which service a check asked, and as whom (#1083): a refusal stands for
-// that sign-in alone.
-const askedOf = (d: Pick<Integration, "type" | "url" | "username">) => JSON.stringify([d.type, d.url.trim(), d.username]);
+// that sign-in alone. One of a user or an address is of the key beside it
+// and the certificate's switch too.
+const askedOf = (d: Integration | IntegrationDraft, field: HeldField) =>
+  JSON.stringify([
+    d.type,
+    d.url.trim(),
+    d.username,
+    ...(isSecret(field) ? [] : [...SECRET_KEYS.map((k) => (d[k] === SECRET_PLACEHOLDER ? "" : d[k])), d.allowInsecureTls]),
+  ]);
+
+// What a service said against a change to how it's read, and which part of
+// it: the key or password typed (`typed`), or else the user or address
+// changed around the one stored. A new address has to answer as the service
+// does: a mistyped port took it down as surely as another service's (#1159's
+// try-out), and one that's only off for now has Save it anyway. Null where
+// it's taken, can't be reached where it was before (which says nothing of a
+// new user or key) or the check couldn't run. A refusal
+// at a new address tells nothing where the sign-in wasn't sent whole: a key
+// or user an environment holds goes only to the address saved.
+type Down = { field: HeldField; error: string };
+async function askAbout(next: Integration, before: Integration | undefined, typed: SecretKey | undefined): Promise<Down | null> {
+  const heard = await askSignIn(next);
+  // Closed, "Confirm it's you" isn't asked a second time by the save.
+  if (heard?.answer === "unconfirmed") throw new Error(heard.error);
+  const moved = before !== undefined && next.url !== before.url;
+  if ((heard?.answer === "other" || heard?.answer === "unreachable") && moved && wasAsked(heard.error)) return { field: "url", error: heard.error };
+  if (heard?.answer !== "refused") return null;
+  if (moved && (isEnvReference(next.username) || !SECRET_KEYS.some((k) => next[k] !== "" && !isEnvReference(next[k])))) return null;
+  if (typed) return { field: typed, error: heard.error };
+  return { field: next.username !== before?.username ? "username" : "url", error: heard.error };
+}
+
+// What's saved of a change turned down: the rest, a rename not lost with
+// it (#1099), and all it was asked with as it was: a new user, or a new
+// address, beside the key before is a sign-in nobody tried, turned down
+// from then on.
+function withoutDown(next: Integration, before: Integration | undefined, field: HeldField): Integration {
+  if (!before) return isSecret(field) ? { ...next, [field]: "" } : next;
+  return { ...next, url: before.url, username: before.username, apiKey: before.apiKey, password: before.password, allowInsecureTls: before.allowInsecureTls };
+}
 
 // A service found on a server (#543) whose integration the admin chose to
 // set up: its type, address and name, to start a new one from.
@@ -224,7 +284,7 @@ async function connectionProblem(d: IntegrationDraft): Promise<string | null> {
   // The check itself refused, which says nothing of the service (#658).
   if (res.status === 401) return "your sign-in has ended: sign in again, then add it.";
   if (!res.ok) return `the connection couldn't be checked: ${apiErrorMessage(body, `HTTP ${res.status}`)}`;
-  return body?.ok ? null : `the connection check didn't pass${typeof body?.error === "string" && body.error ? `: ${body.error}` : "."}`;
+  return body?.ok ? null : `the connection check didn't pass${typeof body?.error === "string" && body.error ? `: ${sayError(body.error)}` : "."}`;
 }
 
 export default function IntegrationsManager({
@@ -294,7 +354,10 @@ export default function IntegrationsManager({
   // each ask is another failed sign-in, and qBittorrent shuts an address
   // out after five. Kept in a ref too, for a save that runs before the next
   // render (the page going away).
-  type Refusal = { id: string; field: SecretKey; value: string; error: string; asked: string };
+  // A user or an address changed on its own is asked about too, with the
+  // key stored (#1099, #1159): one it turns down, or that reaches something
+  // else, isn't saved either.
+  type Refusal = { id: string; field: HeldField; value: string; error: string; asked: string };
   const [refused, setRefusedState] = useState<Refusal | null>(null);
   // The draft whose name a paste didn't fit, cut at the limit (#1159), and
   // whether the change under way is that paste's: the next edit forgets it.
@@ -308,7 +371,12 @@ export default function IntegrationsManager({
   // What the service already said of this sign-in, if it turned it down.
   const knownRefusal = (id: string, field: SecretKey, i: Integration) => {
     const r = refusedRef.current;
-    return r && r.id === id && r.field === field && r.value === i[field] && r.asked === askedOf(i) ? r.error : null;
+    return r && r.id === id && r.field === field && r.value === i[field] && r.asked === askedOf(i, field) ? r.error : null;
+  };
+  // The same of a user or an address, whichever it was.
+  const knownHeld = (id: string, i: Integration) => {
+    const r = refusedRef.current;
+    return r && r.id === id && !isSecret(r.field) && r.asked === askedOf(i, r.field) ? { field: r.field as "username" | "url", error: r.error } : null;
   };
   // Whether the page is still here to say a refusal: a save can finish
   // after it's gone (Back to another page).
@@ -320,8 +388,12 @@ export default function IntegrationsManager({
     };
   }, []);
   const sent = useRef<Record<string, Partial<Record<SecretKey, string>>>>({});
-  const accepted = useRef<{ id: string; field: SecretKey; value: string } | null>(null);
+  const accepted = useRef<{ id: string; field: HeldField; value: string; asked: string } | null>(null);
+  // The ones being disconnected.
+  const dropped = useRef(new Set<string>());
   const secretInput = useRef<HTMLInputElement>(null);
+  const userInput = useRef<HTMLInputElement>(null);
+  const urlInput = useRef<HTMLInputElement>(null);
   // Once a new one is added, what was said of it is done with.
   const forgetNew = () => {
     setRefused((r) => (r?.id === "" ? null : r));
@@ -358,22 +430,20 @@ export default function IntegrationsManager({
     hold: (d, saved) => {
       const next = integrationPayload(d);
       const before = integrationPayload(saved);
-      const meta = SERVICE_META[d.type];
-      // The user's field by its label on the form ("a new key's user" read
-      // as a possessive, so plain "user" without one).
-      const user = meta.credentials === "userPass" ? (meta.usernameLabel ?? "Username") : (meta.keyUserLabel ?? "User");
+      // Turned down already, with all it was asked with: not sent again.
+      const known = knownHeld(d.id, next) !== null || SECRET_KEYS.some((k) => knownRefusal(d.id, k, next) !== null);
       const changed = [
-        next.url !== before.url ? "address" : null,
-        next.username !== before.username ? lowerFirst(user) : null,
+        next.url !== before.url && !known ? "address" : null,
+        next.username !== before.username && !known ? userWord(d.type) : null,
         // The switches the server asks about too (changesTarget in
         // app/api/integrations): the certificate's either way, actions only
         // turned on (#1164's review).
-        next.allowInsecureTls !== before.allowInsecureTls ? "certificate setting" : null,
+        next.allowInsecureTls !== before.allowInsecureTls && !known ? "certificate setting" : null,
         next.allowActions && !before.allowActions ? "actions setting" : null,
         // An environment variable's name too, as the save asks all the
         // same; not a field emptied to keep the stored one.
         ...SECRET_KEYS.map((k) =>
-          next[k] !== before[k] && next[k] !== SECRET_PLACEHOLDER && !knownRefusal(d.id, k, next) ? secretWord(d.type, k) : null
+          next[k] !== before[k] && next[k] !== SECRET_PLACEHOLDER && !known ? secretWord(d.type, k) : null
         ),
       ].filter((w) => w !== null);
       if (changed.length === 0) return null;
@@ -382,17 +452,25 @@ export default function IntegrationsManager({
     },
     save: async (id, d, opts) => {
       let next = integrationPayload(d);
-      const field = SECRET_KEYS.find((k) => typedIn(next[k]) && next[k] !== sent.current[id]?.[k]);
-      const taken = (k: SecretKey) => accepted.current?.id === id && accepted.current.field === k && accepted.current.value === next[k];
-      if (field && !taken(field)) {
+      const before = integrations.find((i) => i.id === id);
+      const typed = SECRET_KEYS.find((k) => typedIn(next[k]) && next[k] !== sent.current[id]?.[k]);
+      const around = before !== undefined && (next.username !== before.username || next.url !== before.url);
+      const yes = accepted.current;
+      const anyway =
+        yes?.id === id && (isSecret(yes.field) ? yes.field === typed && yes.value === next[yes.field] : yes.asked === askedOf(next, yes.field));
+      if ((typed || around) && !anyway) {
+        const gone = opts?.leaving || !present.current;
+        const known = (typed && knownRefusal(id, typed, next)) || null;
         // Leaving the page, with no time to ask the service, one not asked
-        // about yet is saved as typed.
-        const error = knownRefusal(id, field, next) ?? (opts?.keepalive ? null : refusalOf(await askSignIn(next)));
-        if (error) {
-          // The key before stays in use, and the rest is saved, a rename
-          // not lost with it (#1099).
-          const before = integrations.find((i) => i.id === id);
-          const rest = { ...next, [field]: before?.[field] ?? "" };
+        // about yet is saved as typed; so is a user or an address, which
+        // the editor, gone, couldn't say anything of.
+        const down =
+          knownHeld(id, next) ??
+          (typed && known ? { field: typed, error: known } : opts?.keepalive || (gone && !typed) ? null : await askAbout(next, before, typed));
+        // Disconnected while it was asked, a save would bring it back.
+        if (dropped.current.has(id)) throw new Error("it's being disconnected");
+        if (down) {
+          const rest = withoutDown(next, before, down.field);
           if (opts?.leaving || !present.current) {
             // The editor is gone and can't say so.
             next = rest;
@@ -401,13 +479,23 @@ export default function IntegrationsManager({
               await saveIntegrations({ upsert: [rest] });
               adoptIntegrations((list) => keepNumberedNames(list, list.map((i) => (i.id === id ? asStored(rest) : i))));
             }
-            setRefused({ id, field, value: next[field], error, asked: askedOf(next) });
+            setRefused({ id, field: down.field, value: next[down.field], error: down.error, asked: askedOf(next, down.field) });
             // What's stored now, for what's held next (#1167's review).
-            throw new PartlySaved(refusedLine(d.type, field, false), { ...d, [field]: before?.[field] ?? "" });
+            const { url, username, allowInsecureTls } = rest;
+            // One typed and stored earlier in this editor is as typed still.
+            const kept = (k: SecretKey) => (d[k] !== "" && d[k] === sent.current[id]?.[k] ? d[k] : rest[k]);
+            throw new PartlySaved(heldLine(d.type, down, false), { ...d, url, username, apiKey: kept("apiKey"), password: kept("password"), allowInsecureTls });
           }
         }
       }
-      await saveIntegrations({ upsert: [next] }, { keepalive: opts?.keepalive });
+      try {
+        await saveIntegrations({ upsert: [next] }, { keepalive: opts?.keepalive });
+      } catch (e) {
+        // "Save it anyway" was for this save: one that failed leaves the
+        // alert saying it isn't saved, and a rename mustn't then save it.
+        accepted.current = null;
+        throw e;
+      }
       sent.current[id] = { apiKey: next.apiKey, password: next.password };
       setRefused((r) => (r?.id === id ? null : r));
       // Another of its type named for it ("Audiobookshelf 2") keeps that
@@ -450,22 +538,24 @@ export default function IntegrationsManager({
           const heard = known ? null : await askSignIn(typed);
           const error = known ?? refusalOf(heard);
           if (error) {
-            setRefused({ id: d.id, field, value: typed[field], error, asked: askedOf(d) });
+            setRefused({ id: d.id, field, value: typed[field], error, asked: askedOf(d, field) });
             // The keyboard to the field, the alert under it, as with a key
             // changed on one already added (#975): Connect, pressed, was
             // held off while the service was asked, and the focus fell to
             // the page, its next Tab past the form to the deck.
             secretInput.current?.focus();
-            throw new Error(refusedLine(d.type, field, true));
+            throw new Error(heldLine(d.type, { field, error }, true));
           }
           said =
             heard?.answer === "taken"
               ? `${name} connected`
               : heard?.answer === "unreachable"
                 ? `${name} added; it can't be reached yet`
-                : heard?.answer === "other"
-                  ? `${name} added; it answers, but not as it should yet`
-                  : null;
+                : heard?.answer === "other" && answeredElsewhere(heard.error)
+                  ? `${name} added, but its address doesn't answer as ${SERVICE_META[d.type].label} does`
+                  : heard?.answer === "other" && answeredWrong(heard.error)
+                    ? `${name} added; it answers, but not as it should yet`
+                    : null;
         }
       }
       const next = { ...typed, id };
@@ -488,6 +578,15 @@ export default function IntegrationsManager({
   // Whether the new one open came from a service found, and so is checked
   // before it's added.
   const checkFirst = useRef(false);
+  // Turned down after Save now, the keyboard goes to the field it's about,
+  // the alert under it, as a new one's does: the next Tab was Close's, past
+  // Save it anyway. Close's own question keeps it.
+  const refusedOn = refused && refused.id !== "" ? refused.asked : null;
+  useEffect(() => {
+    if (refusedOn === null || !document.activeElement?.hasAttribute("data-editor-save")) return;
+    const field = refusedRef.current?.field;
+    (field === "url" ? urlInput : field === "username" ? userInput : secretInput).current?.focus();
+  }, [refusedOn]);
   const open = (next: Target, anchor?: Element | null) => {
     checkFirst.current = false;
     editor.requestOpen(next, { anchor });
@@ -528,9 +627,11 @@ export default function IntegrationsManager({
       danger: true,
     });
     if (!ok) return;
+    dropped.current.add(id);
     try {
       await saveIntegrations({ remove: [id] });
     } catch (e) {
+      dropped.current.delete(id);
       toast(e instanceof Error ? e.message : "Couldn't disconnect it", "error");
       return;
     }
@@ -731,12 +832,21 @@ export default function IntegrationsManager({
     // one in the field (#975), and what was stored before it. A new one's
     // (#1083) too. Either while the form asks the same service with it.
     const turnedDown =
-      refused?.id === draft.id && draft[refused.field] === refused.value && refused.asked === askedOf(draft) ? refused : null;
+      refused?.id === draft.id && (refused.field === "url" ? draft.url.trim() : draft[refused.field]) === refused.value && refused.asked === askedOf(draft, refused.field)
+        ? refused
+        : null;
+    const turnedInput = turnedDown && !isSecret(turnedDown.field) ? (turnedDown.field === "url" ? urlInput : userInput) : secretInput;
     const before = turnedDown && !isNew ? (stored?.[turnedDown.field] ?? "") : "";
+    // A new address the service doesn't answer at, beside one it does where
+    // it refused the sign-in.
+    const elsewhere =
+      turnedDown?.field === "url" && serviceTrouble(turnedDown.error) !== "refused" ? newAddressSaid(meta.label, turnedDown.error) : null;
+    const turnedWhy = !turnedDown || /^Sign-in refused\b/.test(turnedDown.error) ? "" : elsewhere ? elsewhere.why : sayError(turnedDown.error);
 
     // The user a key belongs to, or a token's ID, beside the key.
     const keyUserField = meta.keyUserHint ? (
       <TextField
+        ref={userInput}
         label={meta.keyUserLabel ?? "Key's user"}
         autoComplete="off"
         autoCapitalize="off"
@@ -797,7 +907,7 @@ export default function IntegrationsManager({
             )}
             {entry?.error && draft.enabled && (
               <p role="status" className="rounded-lg border border-status-down/30 bg-status-down/10 px-3 py-2 text-xs text-ink-90">
-                {entry.error}
+                {sayError(entry.error)}
               </p>
             )}
             {/* Where to find the address and key this form asks for (#860). */}
@@ -842,6 +952,7 @@ export default function IntegrationsManager({
                 }}
               />
               <TextField
+                ref={urlInput}
                 label={meta.urlLabel}
                 placeholder={meta.placeholder}
                 inputMode="url"
@@ -857,6 +968,7 @@ export default function IntegrationsManager({
             {meta.credentials === "userPass" ? (
               <div className="grid gap-4 @[520px]:grid-cols-2">
                 <TextField
+                  ref={userInput}
                   label={meta.usernameLabel ?? "Username"}
                   type={meta.usernameLabel === "Email" ? "email" : "text"}
                   autoComplete="off"
@@ -957,19 +1069,22 @@ export default function IntegrationsManager({
               <div role="alert" className="rounded-lg border border-status-down/30 bg-status-down/10 px-3 py-2.5 text-sm text-ink-90">
                 <p className="[overflow-wrap:anywhere]">
                   <strong className="font-semibold">
-                    {label} refused the {isNew ? "" : "new "}
-                    {secretWord(draft.type, turnedDown.field)}
+                    {elsewhere
+                      ? `The new address ${elsewhere.lead}`
+                      : turnedDown.field !== "url"
+                        ? `${label} refused the ${isNew ? "" : "new "}${heldWord(draft.type, turnedDown.field)}`
+                        : `${label} refused the sign-in at the new address`}
                   </strong>
                   {/* The lighter integrations' own "Sign-in refused — check
                       the API token" says the heading again (Mealie's
                       try-out, #1116): said once. */}
-                  {/^Sign-in refused\b/.test(turnedDown.error) ? "." : `: ${turnedDown.error.replace(/\.$/, "")}.`}{" "}
+                  {turnedWhy === "" ? "." : `: ${turnedWhy}${/[.?!]$/.test(turnedWhy) ? "" : "."}`}{" "}
                   {isNew ? (
                     NOT_ADDED
                   ) : (
                     <>
                       It isn&apos;t saved
-                      {before !== "" ? `, so ${label} is still read with the ${secretWord(draft.type, turnedDown.field)} before` : ""}.
+                      {before !== "" ? `, so ${label} is still read ${turnedDown.field === "url" ? "at" : turnedDown.field === "username" ? "as" : "with"} the ${heldWord(draft.type, turnedDown.field)} before${isSecret(turnedDown.field) && stored?.url !== draft.url.trim() ? ", at the address before" : ""}` : ""}.
                     </>
                   )}
                 </p>
@@ -979,17 +1094,17 @@ export default function IntegrationsManager({
                       type="button"
                       onClick={() => {
                         set({ ...draft, [turnedDown.field]: before });
-                        secretInput.current?.focus();
+                        turnedInput.current?.focus();
                       }}
                       className={`${buttonClasses("ghost", "sm")} min-h-11 md:min-h-0`}
                     >
-                      Put back the {secretWord(draft.type, turnedDown.field)} before
+                      Put back the {heldWord(draft.type, turnedDown.field)} before
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => {
-                      accepted.current = { id: draft.id, field: turnedDown.field, value: turnedDown.value };
+                      accepted.current = { id: draft.id, field: turnedDown.field, value: turnedDown.value, asked: turnedDown.asked };
                       // Once added, the editor closes and the new card
                       // takes the keyboard; once saved, the alert goes,
                       // so the field takes it.
@@ -998,7 +1113,7 @@ export default function IntegrationsManager({
                         return;
                       }
                       editor.saveNow();
-                      secretInput.current?.focus();
+                      turnedInput.current?.focus();
                     }}
                     className={`${buttonClasses("ghost", "sm")} min-h-11 md:min-h-0`}
                   >
@@ -1035,13 +1150,13 @@ export default function IntegrationsManager({
                 const asked = integrationPayload({ ...draft, ...sent });
                 const field = SECRET_KEYS.find((k) => typedIn(asked[k]));
                 if (!field) return false;
-                setRefused({ id: draft.id, field, value: asked[field], error, asked: askedOf(asked) });
+                setRefused({ id: draft.id, field, value: asked[field], error, asked: askedOf(asked, field) });
                 recheck();
                 // Said by the field only while the field still holds what was
                 // sent: typed over during a slow test, the alert there wouldn't
                 // show, and Test connection says it itself.
                 const now = latestDraft.current;
-                return !!now && now.id === draft.id && now[field] === asked[field] && askedOf(now) === askedOf(asked);
+                return !!now && now.id === draft.id && now[field] === asked[field] && askedOf(now, field) === askedOf(asked, field);
               }}
             />
             {meta.credentials !== "none" && (

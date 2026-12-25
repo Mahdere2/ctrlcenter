@@ -41,6 +41,7 @@ export const prometheus = defineLite({
       where: ['.state == "firing"', '.labels.severity == "critical"'],
       test: "> 0",
       says: "{n} critical {alert is|alerts are} firing",
+      pressing: true,
     },
     {
       from: "alerts",

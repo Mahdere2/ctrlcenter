@@ -848,11 +848,15 @@ type Delivery = ChannelResult & { retry: boolean };
 const retryableStatus = (s: number): boolean => s === 408 || s === 425 || s === 429 || (s >= 500 && s !== 501);
 const PERMANENT_ERRORS = new Set([REDIRECTED_AWAY, "Too many redirects", "Set a valid http(s) URL"]);
 
-// A channel's own address is the reader's to change, so the delivery detail says
-// what to do about a port fetch refuses (#974). An app's check gets the plain
-// reason: a camera on 554 cannot move, and its Help points at a TCP check.
-const withPortAdvice = (e: unknown, why: string): string =>
-  failureReason(e) === PORT_REFUSED ? `${reasonInSentence(why)}: change the port in the address` : reasonInSentence(why);
+// Why nothing reached a channel, and where it was going (#666): "Name not
+// found (ntfy.lan)". The reason leads, as it follows a time or "Failed"
+// everywhere it's shown, where "ntfy.lan: name not found" made a chain of
+// colons (#1144). A channel's own URL is the reader's to change, so a port
+// fetch refuses says what to do (#974): the whole URL again, as a saved one
+// isn't shown. An app's check gets the plain reason: a camera on 554 cannot
+// move, and its Help points at a TCP check.
+const unreached = (reason: string, host: string): string =>
+  `${reason} (${host})${reason === PORT_REFUSED ? ". Enter its URL again, with another port." : ""}`;
 
 // Fire one request, time-boxed, and report the outcome instead of throwing so
 // both the poller (which logs) and the test path (which shows the result) share
@@ -870,15 +874,13 @@ async function fire(req: AlertRequest): Promise<Delivery & { status?: number }> 
     // A server that passes it on may have done so before it stopped
     // answering: sending it again would send it twice (#655).
     const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
-    // fetch's bare "fetch failed" becomes the reason it wraps, with the host
-    // it was for (#666): "ntfy.lan: name not found".
-    const why = errorReason(e);
+    const reason = failureReason(e);
     return {
       ok: false,
-      detail: service ? e.message : timedOut ? "Timed out" : failureReason(e) ? `${hostOf(req.url)}: ${withPortAdvice(e, why)}` : why,
+      detail: service ? e.message : timedOut ? "Timed out" : reason ? unreached(reason, hostOf(req.url)) : errorReason(e),
       // fetch refuses a port browsers block (9, 25, 6000) before it connects:
       // no try will ever pass, so it fails at once rather than queueing (#754).
-      retry: !(service && PERMANENT_ERRORS.has(e.message)) && !(timedOut && req.fanOut) && failureReason(e) !== PORT_REFUSED,
+      retry: !(service && PERMANENT_ERRORS.has(e.message)) && !(timedOut && req.fanOut) && reason !== PORT_REFUSED,
     };
   }
 }
@@ -937,8 +939,20 @@ async function runEmail(cfg: SmtpConfig, out: Outgoing): Promise<Delivery> {
     await transport.sendMail({ from: cfg.from, to: cfg.to, subject, text, html });
     return { ok: true, detail: "sent", retry: false };
   } catch (e) {
-    return { ok: false, detail: errorReason(e), retry: smtpRetryable(e) };
+    const reason = mailReason(e);
+    return { ok: false, detail: reason ? unreached(reason, `${cfg.host}:${cfg.port}`) : errorReason(e), retry: smtpRetryable(e) };
   }
+}
+
+// Why the mail server wasn't reached, in the same words as any channel's
+// (#1144): it read "getaddrinfo ENOTFOUND smtp.example.com". nodemailer puts
+// a code of its own over the system's, which it keeps beside it, and has one
+// for each of its waits. What the server answered, a refused login say, is
+// told as it said it.
+function mailReason(e: unknown): string | null {
+  const err = e as { originalCode?: unknown; timeoutType?: unknown } | null;
+  if (err?.timeoutType && err.timeoutType !== "CONNECT_TIMEOUT") return "Timed out waiting for an answer";
+  return failureReason(err?.originalCode ? { code: err.originalCode } : e);
 }
 
 // An SMTP server's 4xx is a "try later" and its 5xx a refusal; a refused

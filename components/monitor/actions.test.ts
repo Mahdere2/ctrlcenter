@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { actionFailure } from "./actions";
+import { actionDone, actionFailure } from "./actions";
 
 // #869: a refused action read as a bare "HTTP 404".
 describe("actionFailure", () => {
   it("says what didn't happen, and why in words", () => {
-    expect(actionFailure("qBittorrent", "recheck Aftersun", "HTTP 404")).toBe("qBittorrent didn't recheck Aftersun: it answered 404");
+    expect(actionFailure("qBittorrent", "recheck Aftersun", "HTTP 404")).toBe("qBittorrent didn't recheck Aftersun: it's no longer there (404)");
+    expect(actionFailure("qBittorrent", "recheck Aftersun", "HTTP 500")).toBe("qBittorrent didn't recheck Aftersun: it answered 500");
     expect(actionFailure("Seerr", "approve Dune", "Couldn't connect")).toBe("Seerr didn't approve Dune: it couldn't be reached");
     expect(actionFailure("Seerr", "approve Dune", "Timed out")).toBe("Seerr didn't approve Dune: it didn't answer in time");
     expect(actionFailure("Docker", "stop plex", "Network error")).toBe("Docker didn't stop plex: CtrlCenter couldn't be reached");
@@ -16,5 +17,15 @@ describe("actionFailure", () => {
     );
     expect(actionFailure("Portainer", "restart plex", "Action failed")).toBe("Portainer didn't restart plex.");
     expect(actionFailure("Portainer", "restart plex", undefined)).toBe("Portainer didn't restart plex.");
+  });
+});
+
+// #1138: once it had worked, only the status line under a name changed.
+describe("actionDone", () => {
+  it("says what was done, by the action's own words", () => {
+    expect(actionDone("restart plex")).toBe("Restarted plex");
+    expect(actionDone("stop start-page")).toBe("Stopped start-page");
+    expect(actionDone("delete Aftersun and its files")).toBe("Deleted Aftersun and its files");
+    expect(actionDone("recheck Aftersun")).toBe("Rechecking Aftersun");
   });
 });

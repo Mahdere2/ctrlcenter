@@ -3,7 +3,7 @@
 // page, the deck and the alerts say the same thing in the same words. Each
 // problem comes as a sentence, for the deck's list, the Overview and the
 // alerts, and as a line short enough for a card (34 characters).
-import type { UnraidArray, UnraidDisk, UnraidDiskKind, UnraidParity, UnraidSnapshot } from "./unraid";
+import type { UnraidArray, UnraidDetail, UnraidDisk, UnraidDiskKind, UnraidParity, UnraidSnapshot } from "./unraid";
 
 // Past this share used, the array is nearly full: red on its card, as a
 // TrueNAS pool is. The array's share, not a disk's: Unraid fills its data
@@ -185,4 +185,59 @@ export const unraidProblems = (d: Health): string[] => unraidProblemList(d).map(
 export function unraidTrouble(d: Health): string | undefined {
   const parts = unraidProblems(d);
   return parts.length ? parts.map((x, i) => (i ? lower(x) : x)).join(", and ") : undefined;
+}
+
+// What can't be watched as it wasn't read (#1138), as Proxmox VE's parts are
+// (proxmox-health.ts): what Unraid refused the key, with what to give it,
+// and what it didn't send this time. Amber, worth a look: nothing is known
+// to be wrong, but what's wrong there would go unseen. Only the parts that
+// can turn the card red or amber: Docker is often off, or left out of a
+// key's permissions, on purpose, and the VMs are the page's alone.
+type Watched = Exclude<NonNullable<UnraidSnapshot["unread"]>[number], "containers">;
+const WATCHED: Record<Watched, { name: string; short: string }> = {
+  notifications: { name: "the notifications", short: "notifications" },
+  "disks:parity": { name: "the parity disks", short: "the parity disks" },
+  "disks:data": { name: "the data disks", short: "the data disks" },
+  "disks:cache": { name: "the pools' disks", short: "the pools' disks" },
+  parity: { name: "the parity check's errors", short: "parity's errors" },
+};
+const listedParts = (parts: Watched[]) => {
+  const names = parts.map((p) => WATCHED[p].name);
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+};
+export function unraidPartsNotRead(d: Pick<UnraidSnapshot, "unread" | "refused">): { says: string; line: string }[] {
+  const isRefused = (p: Watched) => (p === "notifications" || p === "parity") && d.refused?.[p] !== undefined;
+  const unread = (Object.keys(WATCHED) as Watched[]).filter((p) => d.unread?.includes(p));
+  const refused = unread.filter(isRefused);
+  const missed = unread.filter((p) => !isRefused(p));
+  const out: { says: string; line: string }[] = [];
+  if (refused.length > 0)
+    out.push({
+      says: `The API key can't read ${listedParts(refused)}, so what's wrong there goes unseen: in Unraid, give it the Viewer role`,
+      line: refused.length === 1 ? cut(`Key can't read ${WATCHED[refused[0]].short}`) : `Key can't read ${refused.length} parts`,
+    });
+  if (missed.length > 0)
+    out.push({
+      says: `Unraid didn't send ${listedParts(missed)} this time, so what's wrong there goes unseen until it does`,
+      line: missed.length === 1 ? cut(`Couldn't read ${WATCHED[missed[0]].short}`) : `${missed.length} parts not read`,
+    });
+  return out;
+}
+
+// The VMs that crashed, which the page alone reads.
+export const crashedVms = (d: Pick<UnraidDetail, "vms">) => (d.vms ?? []).filter((v) => v.state === "CRASHED");
+
+// About how long a running parity check or sync has left (#1138), in words:
+// what's left of the largest parity disk, which it reads end to end, at the
+// speed it's going. Null for a rebuild or a clear, which go by their own
+// disk. As rough as its percent, which is whole: to the hour, or to ten
+// minutes near the end.
+export function parityTimeLeft(p: UnraidParity, disks: readonly Pick<UnraidDisk, "kind" | "size">[]): string | null {
+  if (!p.running || (p.operation !== "check" && p.operation !== "sync") || p.progress === null || !p.speed) return null;
+  const size = Math.max(0, ...disks.filter((d) => d.kind === "parity").map((d) => d.size ?? 0));
+  if (size === 0) return null;
+  const minutes = (size * (1 - p.progress / 100)) / (p.speed * 1e6) / 60;
+  if (minutes < 10) return "under 10m left";
+  if (minutes < 115) return `about ${Math.round(minutes / 10) * 10}m left`;
+  return `about ${Math.round(minutes / 60)}h left`;
 }

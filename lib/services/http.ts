@@ -11,7 +11,7 @@ import { isIP } from "node:net";
 import { readCapped, timeoutSignal } from "../fetch-body";
 import { log, hostOf, errorReason } from "../log";
 import { DNS_REASONS, failureReason } from "../check-failure";
-import { COULDNT_CONNECT, TIMED_OUT } from "../service-errors";
+import { COULDNT_CONNECT, NOT_JSON, TIMED_OUT } from "../service-errors";
 
 export const SERVICE_TIMEOUT_MS = 6000;
 // Default cap on a service response body — enough for the small status/queue
@@ -327,7 +327,7 @@ export function parseJson<T>(text: string): T {
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new ServiceError("Not a JSON response");
+    throw new ServiceError(NOT_JSON);
   }
 }
 

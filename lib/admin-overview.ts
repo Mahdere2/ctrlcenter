@@ -10,7 +10,7 @@
 import type { AppItem, StatusAnnouncement } from "./schema";
 import { isOutage, passingOnGateway, type AppStatus } from "./status";
 import { reasonInSentence } from "./check-failure";
-import { troubleTitle } from "./service-errors";
+import { sayError, TIMED_OUT, troubleTitle } from "./service-errors";
 import { announcementWindowLabel, visibleAnnouncements } from "./status-announcements";
 import type { TimeFormat } from "./datetime";
 import type { ChecklistRow } from "./security-checklist";
@@ -348,7 +348,8 @@ export function buildOverview(f: OverviewFacts): Overview {
       level: "bad",
       area: "integrations",
       title: troubleTitle(i.label, i.error ?? ""),
-      detail: i.error ?? "",
+      // A slow one's title already says what its error does.
+      detail: i.error === TIMED_OUT ? "It may be busy, or not running" : i.error ? sayError(i.error) : "",
       where: "Integrations",
       action: "Configure",
       href: edit("integrations", i.id),
@@ -546,7 +547,7 @@ export function buildOverview(f: OverviewFacts): Overview {
         : connected.length === 0
           ? "Connect a service to watch it here."
           : failing.length === 1 && troubled.length === 0
-            ? `${failing[0].label}: ${failing[0].error}`
+            ? `${failing[0].label}: ${sayError(failing[0].error!)}`
             : failing.length > 0 && troubled.length === 0
               ? `${failing.length} aren't working`
               : failing.length + troubled.length === 1
