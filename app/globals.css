@@ -2815,8 +2815,11 @@ h3,
     color: var(--accent-fg);
     border: 1px solid transparent;
   }
-  .btn-accent:hover {
-    border-color: var(--accent-to);
+  /* Only where a pointer hovers: a finger's tap left the ring on (#1101). */
+  @media (hover: hover) {
+    .btn-accent:hover {
+      border-color: var(--accent-to);
+    }
   }
   .accent-focus:focus {
     border-color: var(--accent-to);
