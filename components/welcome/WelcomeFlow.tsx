@@ -18,7 +18,7 @@ import Icon from "@/components/Icon";
 import { buttonClasses } from "@/lib/buttons";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import { passkeyObstacle } from "@/lib/passkey-obstacles";
-import { useDisplayName } from "@/components/account/ProfileCard";
+import { NameLine, useDisplayName } from "@/components/account/ProfileCard";
 
 export type WelcomeApp = { id: string; name: string; icon: string };
 type StepId = "password" | "look" | "pins" | "passkey" | "done";
@@ -430,7 +430,7 @@ function Done({
 // now, would send it home (#1062). Once one is given, `givenRef` holds what
 // waits for it.
 function NameField({ id, givenRef }: { id: string; givenRef: React.RefObject<(() => Promise<boolean>) | null> }) {
-  const { name, setName, line, trouble, status, settle } = useDisplayName(id, "", { refresh: false });
+  const { name, setName, line, idle, trouble, status, settle } = useDisplayName(id, "", { refresh: false });
   useEffect(() => {
     givenRef.current = status === "idle" ? null : settle;
   }, [givenRef, status, settle]);
@@ -445,9 +445,7 @@ function NameField({ id, givenRef }: { id: string; givenRef: React.RefObject<(()
         onChange={(e) => setName(e.target.value)}
         hint="The greeting on your dashboard uses it: “Good morning, Sam!”. Change it any time on the My account page."
       />
-      <span role="status" className={`text-xs ${trouble ? "text-status-down" : "text-ink-50"}`}>
-        {line}
-      </span>
+      <NameLine line={line} idle={idle} className={`text-xs ${trouble ? "text-status-down" : "text-ink-50"}`} />
     </div>
   );
 }

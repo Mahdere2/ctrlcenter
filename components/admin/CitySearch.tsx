@@ -29,7 +29,7 @@ function label(r: Result): string {
 // Escape closes the list, and how many came back is announced. With `zone`
 // (#684), a city picked in another time zone than the one set offers its own.
 // `savedOnPick`: a pick is saved as it's made (My account), so the box then
-// holds nothing a load of the page would lose, unlike a form's (reloadWhenFree.ts).
+// holds nothing a load of the page would lose, unlike a form's (whenFree.ts).
 export default function CitySearch({
   label: name,
   onSelect,
@@ -158,7 +158,7 @@ export default function CitySearch({
         onFocus={() => results.length > 0 && setOpen(true)}
         onKeyDown={onKeyDown}
         // A search holds a load of the page while it holds what was typed
-        // (reloadWhenFree.ts); a city picked and saved is nothing to lose.
+        // (whenFree.ts); a city picked and saved is nothing to lose.
         data-text-kept={savedOnPick && isPick ? "true" : undefined}
         placeholder="Search a city…"
         className={`${controlClasses} w-full`}

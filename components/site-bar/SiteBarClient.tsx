@@ -13,7 +13,7 @@ import { ResultsList, optionId, useSiteSearchState } from "./Results";
 import { CURRENT, DROP, GROUP, GROUP_NAME, ITEM, ITEM_ICON } from "./styles";
 import BottomBar from "./BottomBar";
 import { BellBadge, NotificationsItem, unreadWords, useUnread } from "./Bell";
-import { UNSAVED_WORDS, UnsavedMark, useUnsaved } from "./Unsaved";
+import { UnsavedMark, WAITS_NOTE, useAccountMark, useWaitsForSignIn } from "./Unsaved";
 import PlaceNote from "./PlaceNote";
 import ReauthDialog from "@/components/admin/ReauthDialog";
 
@@ -65,8 +65,10 @@ const RESULTS_AT: Record<SearchAlign, string> = {
 export default function SiteBarClient(props: SiteBarProps) {
   const { index, searchField, searchAlign = "center", backdrop, boards, pages, you, admin, onBoard, here } = props;
   const unread = useUnread(props.unread ?? null);
-  // A change that hasn't reached the account (#1043).
-  const unsaved = useUnsaved() && Boolean(you);
+  // A change that hasn't reached the account (#1043), or wasn't kept.
+  const accountMark = useAccountMark();
+  const mark = you ? accountMark : null;
+  const waits = useWaitsForSignIn(!you);
   // The board's editor is on offer (an admin's, never on My board, #643).
   const { editing, setEditing, isAdmin: canEdit } = useEditMode();
   const customize = useCustomize();
@@ -270,18 +272,19 @@ export default function SiteBarClient(props: SiteBarProps) {
               <span className="sr-only">
                 {you ? `Menu, ${you.name}` : "Menu"}
                 {unread ? `, ${unreadWords(unread)} notifications` : ""}
-                {unsaved ? UNSAVED_WORDS : ""}
+                {mark ? mark.words : ""}
               </span>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
                 <path d="M4 7h16M4 12h16M4 17h16" />
               </svg>
               <span
                 aria-hidden
+                title={mark?.tip}
                 className="relative inline-flex h-[1.625rem] w-[1.625rem] items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--accent-from),var(--accent-to))] text-[10px] font-extrabold text-[var(--accent-fg,#0b0712)]"
               >
                 {you ? you.initials : <Glyph name="account" size={14} />}
+                <UnsavedMark on={mark !== null} />
                 <BellBadge unread={unread} />
-                <UnsavedMark on={unsaved} />
               </span>
             </button>
             </div>
@@ -329,7 +332,12 @@ export default function SiteBarClient(props: SiteBarProps) {
                       <span className={ITEM_ICON}>
                         <Glyph name="account" />
                       </span>
-                      My account
+                      {/* At a large text size the note goes under the
+                          name, rather than the name over two lines. */}
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="whitespace-nowrap">My account</span>
+                        {mark && <PlaceNote note={mark.note} />}
+                      </span>
                     </Link>
                     {unread !== null && <NotificationsItem unread={unread} current={props.current === "notifications"} />}
                     {customizeItem}
@@ -386,6 +394,7 @@ export default function SiteBarClient(props: SiteBarProps) {
                         <Glyph name="signIn" />
                       </span>
                       Sign in
+                      {waits && <PlaceNote note={WAITS_NOTE} />}
                     </Link>
                   </>
                 )}

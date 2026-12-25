@@ -56,7 +56,7 @@ describe("Bring in from another dashboard (#544)", () => {
     );
     expect(screen.getByRole("button", { name: "Read" })).toHaveProperty("disabled", true);
     // What's pasted is saved only by Read: it holds a load of the page for
-    // good (reloadWhenFree.ts), nothing marking it kept.
+    // good (whenFree.ts), nothing marking it kept.
     expect(screen.getByLabelText("Or paste a file").closest("[data-text-kept]")).toBeNull();
     await user.type(screen.getByLabelText("Or paste a file"), "- Media: x");
     await user.click(screen.getByRole("button", { name: "Read" }));

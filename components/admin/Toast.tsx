@@ -91,7 +91,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             }`}
           >
             <span className="flex items-center gap-3">
-              {t.message}
+              <span>
+                {t.message}
+                {/* Several at once were read as one line (#1110). */}
+                {!/[.!?…]$/.test(t.message) && <span className="sr-only">.</span>}
+              </span>
               {t.action && (
                 <button
                   type="button"

@@ -662,7 +662,7 @@ export function Integrations() {
           couldn&apos;t be unloaded (it&apos;s still running until Home
           Assistant restarts), safe mode, and repairs, notifications or
           integrations it couldn&apos;t read are worth a look. Entities unavailable, low batteries and
-          updates waiting are shown and counted but don&apos;t colour the
+          updates waiting are shown and counted but don&apos;t color the
           card, since most homes have a few of each all the time; the
           alerts can tell you of an entity that stays unavailable. Visitors
           see counts alone, of what needs fixing, and nothing of what&apos;s
@@ -1067,7 +1067,7 @@ export function Alerts() {
           tries, one a minute and five a day), and it stays off until they
           turn it on. Their quiet hours are their own, by their own time
           zone: their email waits and comes as one when the window ends,
-          while the bell counts as it happens. An email that fails is tried
+          while the count in the app goes up as it happens. An email that fails is tried
           again for an hour, as an alert is.
         </P>
       </Part>
@@ -1308,7 +1308,7 @@ export function InboundWebhooks() {
           Apprise passes Markdown to ntfy and Gotify as plain text unless
           their URL asks for it: add <code>?format=markdown</code> to it in
           Apprise. On a Discord URL the same switch turns the message into
-          an embed, its edge coloured by the event — blue for a grab, green
+          an embed, its edge colored by the event — blue for a grab, green
           for an import, yellow for a warning, red for a failure. Should
           the Apprise server refuse the poster (attachments turned off, or
           the image out of reach), the event goes again without it. A

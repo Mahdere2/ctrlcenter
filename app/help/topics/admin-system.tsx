@@ -513,8 +513,8 @@ export function Upgrading() {
           with it filled in.
         </P>
         <P>
-          CtrlCenter is under the MIT licence. The packages and fonts it
-          ships, each with its own licence, are listed in its{" "}
+          CtrlCenter is under the MIT license. The packages and fonts it
+          ships, each with its own license, are listed in its{" "}
           <A href="/third-party-notices.txt" external>
             third-party notices
           </A>{" "}

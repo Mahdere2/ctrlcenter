@@ -10,6 +10,7 @@ import { useCallback, useRef, useState } from "react";
 import {
   NO_ACCENT_OVERRIDES,
   type AccentOverrides,
+  type FirstLook,
   type HeadingChoice,
   type LookNames,
   type ModePair,
@@ -67,18 +68,20 @@ export const storeLook = (s: LookState) => saveActiveTheme(s.activeLook, s.lookN
 // No visitor choice for either mode.
 export const NO_CHOICE: ModePair<null> = { dark: null, light: null };
 
-// The look before anything stored is read: the site's mode, nothing chosen.
-export function initialLookState(mode: Theme): LookState {
+// The look before anything stored is read: the site's mode, nothing chosen;
+// but for a signed-in account's own mode, motion and text size, which the
+// server read for the page (#1108).
+export function initialLookState(mode: Theme, first: FirstLook = {}): LookState {
   return {
-    theme: mode,
+    theme: first.mode ?? mode,
     previewMode: null,
     designs: NO_CHOICE,
     scenes: NO_CHOICE,
     fonts: NO_CHOICE,
     tunes: NO_CHOICE,
     sceneFxs: NO_CHOICE,
-    reduceMotion: false,
-    textSize: null,
+    reduceMotion: first.reduceMotion ?? false,
+    textSize: first.textSize ?? null,
     headings: NO_CHOICE,
     densities: NO_CHOICE,
     typographies: NO_CHOICE,

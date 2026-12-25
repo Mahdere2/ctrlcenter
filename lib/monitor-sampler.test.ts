@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { historyOf, metricsOf, recordSnapshot, resetHistory } from "./monitor-history";
+import { historyOf, loadHistory, metricsOf, recordSnapshot, resetHistory } from "./monitor-history";
 import { SAMPLE_AT_MS, startMonitorSampler, untilNextSample } from "./monitor-sampler";
 import { SERVICE_IDS, SERVICE_META } from "./services/ids";
 
@@ -34,6 +34,9 @@ describe("the Monitor's sampler", () => {
     Object.assign(service, { took: 40, late: 25 });
     const from = NOON + 20 * MINUTE;
     service.down = () => Date.now() >= from && Date.now() < from + 3 * MINUTE;
+    // The saved history is read from the disk, in real time: on a busy machine
+    // the first minutes here had gone by before it was.
+    await loadHistory();
     startMonitorSampler();
     while (Date.now() < NOON + 59 * MINUTE + 59_000) await vi.advanceTimersByTimeAsync(1_000);
     const { at, series } = historyOf("nas", "hour", NOON + 59 * MINUTE);

@@ -2,16 +2,21 @@
 // this browser's copy, send what changed, and finish sending before the
 // page goes or the person signs out. The page-load half, which brings the
 // account's copy before the first paint, is mirrorAccountPrefs.
+import { loadPrefs } from "./prefs";
+import { fingerprint } from "./fingerprint";
+import { OWN_PREFS_COOKIE, ownPrefsCookie } from "./own-prefs-cookie";
 import {
   ACCOUNT_MARK_KEY,
   ACCOUNT_PREF_KEYS,
   DASHBOARD_KEYS,
+  NOT_KEPT_KEY,
   OWN_PREFS_KEY,
   PENDING_KEY,
   VISITOR_KEY,
   type AccountPrefs,
   type AccountPrefsBoot,
   type PrefTimes,
+  type ReplacedChoices,
 } from "./account-prefs-keys";
 
 declare global {
@@ -31,6 +36,24 @@ export function readLocalPrefs(): AccountPrefs {
     // Storage refused: nothing to send.
   }
   return out;
+}
+
+// Puts these keys' values in this browser's copy, leaving the rest as they
+// are; false when storage refused, with what it had put back.
+export function putLocalPrefs(values: Record<string, string | null>): boolean {
+  const before = readLocalPrefs();
+  const put = (k: string, v: string | null | undefined) => (typeof v === "string" ? window.localStorage.setItem(k, v) : window.localStorage.removeItem(k));
+  try {
+    for (const [k, v] of Object.entries(values)) put(k, v);
+    return true;
+  } catch {
+    try {
+      for (const k of Object.keys(values)) put(k, before[k as keyof AccountPrefs]);
+    } catch {
+      // Refused outright: nothing was put.
+    }
+    return false;
+  }
 }
 
 export function writeLocalPrefs(values: AccountPrefs): void {
@@ -190,6 +213,53 @@ export function mergedPending(
   });
 }
 
+// A change made here that the account didn't keep, still to be read (#1110):
+// kept across pages until My account has shown it, as the page it's found
+// on may be one that says nothing of it.
+export type NotKept = { keys: string[]; choices: ReplacedChoices | null };
+
+export function readNotKept(id: string): NotKept | null {
+  try {
+    const r = JSON.parse(window.localStorage.getItem(NOT_KEPT_KEY) ?? "null") as { id?: unknown; keys?: unknown; choices?: unknown } | null;
+    if (!r || r.id !== id || !Array.isArray(r.keys)) return null;
+    const keys = r.keys.filter((k): k is string => (ACCOUNT_PREF_KEYS as readonly unknown[]).includes(k));
+    if (keys.length === 0) return null;
+    const c = (r.choices && typeof r.choices === "object" ? r.choices : {}) as Record<string, unknown>;
+    const choices: ReplacedChoices = {};
+    if ("start" in c) choices.start = typeof c.start === "string" ? c.start : null;
+    if (c.mine === true) choices.mine = true;
+    if (Array.isArray(c.prefs)) choices.prefs = c.prefs.filter((x): x is string => typeof x === "string");
+    return { keys, choices: Object.keys(choices).length > 0 ? choices : null };
+  } catch {
+    return null;
+  }
+}
+
+export function writeNotKept(id: string, r: NotKept | null): void {
+  try {
+    if (r && r.keys.length > 0) window.localStorage.setItem(NOT_KEPT_KEY, JSON.stringify({ id, keys: r.keys, ...(r.choices ? { choices: r.choices } : {}) }));
+    else window.localStorage.removeItem(NOT_KEPT_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+// Whether a change waits here for an account that's signed out of this
+// browser (#1102): its session ended from elsewhere (#1022), and it goes
+// once it signs in again. Not one the account refused as too big, which
+// stays here whoever signs in.
+export function waitsForSignIn(): boolean {
+  try {
+    const p = JSON.parse(window.localStorage.getItem(PENDING_KEY) ?? "null") as { id?: unknown; keys?: unknown; values?: unknown } | null;
+    if (!p || !Array.isArray(p.keys) || !p.values || typeof p.values !== "object") return false;
+    const refused = typeof p.id === "string" ? readRefused(p.id) : null;
+    const values = p.values as Record<string, string | null>;
+    return p.keys.some((k) => !(refused && refused.key === k && refused.hash === fingerprint(values[k] ?? null)));
+  } catch {
+    return false;
+  }
+}
+
 export function clearPending(): void {
   try {
     window.localStorage.removeItem(PENDING_KEY);
@@ -232,7 +302,7 @@ export const KEEPALIVE_MAX = 60_000;
 export async function sendPrefs(
   method: "PUT" | "PATCH",
   values: Record<string, string | null>,
-  opts: { keepalive?: boolean; base?: Record<string, string | null>; at?: Record<string, number> } = {}
+  opts: { keepalive?: boolean; base?: Record<string, string | null>; at?: Record<string, number>; fresh?: string[] } = {}
 ): Promise<{
   result: SendResult;
   message?: string;
@@ -245,7 +315,8 @@ export async function sendPrefs(
   try {
     const base = opts.base && Object.keys(opts.base).length > 0 ? opts.base : undefined;
     const at = opts.at && Object.keys(opts.at).length > 0 ? opts.at : undefined;
-    const payload = JSON.stringify({ values, ...(base ? { base } : {}), ...(at ? { at } : {}) });
+    const fresh = opts.fresh && opts.fresh.length > 0 ? opts.fresh : undefined;
+    const payload = JSON.stringify({ values, ...(base ? { base } : {}), ...(at ? { at } : {}), ...(fresh ? { fresh } : {}) });
     const res = await fetch("/api/account/prefs", {
       method,
       headers: { "Content-Type": "application/json" },
@@ -323,14 +394,6 @@ export function pendingFrom(id: string, keys: string[]): { base: Record<string, 
 const REFUSED_KEY = "ctrlcenter:prefs-too-large";
 export type Refused = { id: string; key: string; hash: string; message: string };
 
-// A short fingerprint of a value, to know it again without keeping it twice.
-export function fingerprint(v: string | null): string {
-  if (v === null) return "null";
-  let h = 5381;
-  for (let i = 0; i < v.length; i++) h = ((h << 5) + h + v.charCodeAt(i)) | 0;
-  return `${v.length}:${(h >>> 0).toString(36)}`;
-}
-
 export function readRefused(id: string): Refused | null {
   try {
     const r = JSON.parse(window.localStorage.getItem(REFUSED_KEY) ?? "null") as Partial<Refused> | null;
@@ -358,10 +421,9 @@ export type FlushResult = SendResult | "inactive";
 
 // The page is about to go, or load again, by itself: sign-out, and the
 // switch under On this browser, once what's waiting is sent. Until then it
-// doesn't load again on its own to show the account's copy
-// (components/prefs/reloadWhenFree.ts): a load as sign-out's request was
-// out lost the provider's sign-out (#504) and could come back signed in,
-// and one before the switch was written lost the switch. The function
+// takes nothing of the account's in place, nor draws itself again
+// (components/prefs/whenFree.ts): what's here is about to be put away, or
+// written over. The function
 // given back ends it, for a switch that couldn't be made.
 let leaving = 0;
 export function leavePage(): () => void {
@@ -386,6 +448,17 @@ export async function flushAccountPrefs(): Promise<FlushResult> {
   return flusher().catch((): SendResult => "failed");
 }
 
+// Whether this browser's copy is still `accountId`'s. Not once another
+// account has signed in, in another tab, or this one is signed out: a page
+// left open from before then neither records nor sends what's here.
+export function copyIsFor(accountId: string): boolean {
+  try {
+    return window.localStorage.getItem(ACCOUNT_MARK_KEY) === accountId;
+  } catch {
+    return false;
+  }
+}
+
 // Whether this browser keeps its own choices for this account instead of
 // following it (#1020).
 export function keepsOwnPrefs(accountId: string): boolean {
@@ -394,6 +467,14 @@ export function keepsOwnPrefs(accountId: string): boolean {
   } catch {
     return false;
   }
+}
+
+// Tells the server whether this browser keeps its own for the account, and
+// what the first paint shows of it (#1108): lib/own-prefs-cookie.ts.
+export function tellOwnPrefs(accountId: string): void {
+  const own = keepsOwnPrefs(accountId);
+  if (!own && !document.cookie.includes(`${OWN_PREFS_COOKIE}=`)) return;
+  document.cookie = ownPrefsCookie(accountId, own ? loadPrefs() : null, window.location.protocol === "https:");
 }
 
 // What of `values` a page that syncs `accountId` may send now (#1020): all
@@ -457,6 +538,7 @@ export async function keepOwnPrefsHere(accountId: string): Promise<"ok" | "faile
     stay();
     return "failed";
   }
+  tellOwnPrefs(accountId);
   window.location.reload();
   // Loading again already: a second ask is the same load.
   stay();
@@ -484,6 +566,7 @@ export async function followAccountPrefs(): Promise<"ok" | "failed"> {
     stay();
     return "failed";
   }
+  tellOwnPrefs("");
   window.location.reload();
   // Loading again already: a second ask is the same load.
   stay();

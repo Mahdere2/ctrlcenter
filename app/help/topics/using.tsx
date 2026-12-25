@@ -173,11 +173,13 @@ export function Favorites() {
           </span>
           ) to pin it, then click again to unpin. Pinned apps collect in a{" "}
           <strong>Favorites</strong> row on the dashboard, in the order you
-          pinned them. On a phone, press <strong>Customize</strong> beside
-          Favorites: every app shows its star, big enough to tap, until{" "}
-          <strong>Done</strong>. A phone shows your favorites first, four
-          across as icons; the apps sit two across, and each group of them
-          folds to its count, the first one open. No account is needed: a visitor&apos;s favorites live in
+          pinned them, or put them in on{" "}
+          <A href="/account?section=dashboard">My account</A>. On a phone,
+          press <strong>Customize</strong> beside Favorites: every app shows
+          its star, big enough to tap, until <strong>Done</strong>. A phone
+          shows your favorites first, four across as icons; the apps sit two
+          across, and each group of them folds to its count, the first one
+          open. No account is needed: a visitor&apos;s favorites live in
           their browser, and a signed-in account&apos;s go with it to every
           device. <strong>Customize</strong> is in the menu too, on any
           screen, and beside the Favorites title on a larger one.
@@ -237,8 +239,9 @@ export function Favorites() {
           from the ones you can see that have a status check, and whether
           you want the site&apos;s maintenance and announcements.
           Maintenance on an app you follow comes either way. When a
-          followed app goes down or comes back, a little bell with the
-          count shows on your menu (on a phone, on the My account tab), and{" "}
+          followed app goes down or comes back, the count of what&apos;s
+          new shows on your avatar, in the site bar or, on a phone, on the
+          My account tab, and{" "}
           <strong>Notifications</strong> in the menu opens the list: what
           happened, when, and for maintenance when it ends, in your own time
           zone. Opening it marks everything read; <strong>Clear all</strong>{" "}
@@ -252,7 +255,7 @@ export function Favorites() {
           address until its code is entered. <strong>Quiet hours</strong>{" "}
           hold your email back through a daily window, by your own time
           zone from Preferences, and what waited comes as one email when it
-          ends. The bell still counts as things happen.
+          ends. Your avatar still counts as things happen.
         </P>
       </Part>
     </>
@@ -276,9 +279,11 @@ export function YourSettings() {
           your look, favorites and settings follow you to every device and
           are there from the first moment a page appears. A page left open
           picks up what you change on another device when you come back to
-          it, and within five minutes while it&apos;s in sight, as on a wall
-          tablet: it loads again once it hasn&apos;t been used for a minute,
-          never over text you&apos;re typing or an open dialog. The line at the
+          it, and within a minute while it&apos;s in sight, as on a wall
+          tablet. It shows in place: nothing you have open is closed. A
+          start board or My board changed elsewhere waits until you
+          haven&apos;t used the page for a minute, and never comes over
+          text you&apos;re typing or an open dialog. The line at the
           foot of a section says whether your account has a change yet:
           saving, saved, or not saved yet, kept in this browser and tried
           again, naming the section it was made in; <em>Save now</em> sends a change at once.
@@ -286,9 +291,10 @@ export function YourSettings() {
           wasn&apos;t kept, the line stays in sight at the foot of the
           screen as you scroll, and for a few seconds once a change is
           saved.
-          A section with a change not saved yet is marked in the list, and
-          so is your avatar, in the site bar and the bottom bar, wherever
-          the change was made.
+          A section with a change not saved yet has a cloud beside it in
+          the list, and your avatar has a ring, in the site bar and the
+          bottom bar, wherever the change was made: the menu says why
+          beside My account.
           A change that waited, made offline or on a page closed before it
           went, is only saved if nothing has changed that setting in your
           account since it was made. A change another device saved to your
@@ -296,18 +302,18 @@ export function YourSettings() {
           even when the one here was made later, or the other device set it
           back to what it was: your account goes by what reached it first,
           as a device&apos;s clock can&apos;t be trusted. The page shows
-          what your account kept once it loads again, or at once with{" "}
-          <em>Show it now</em> on the line at the foot of My account&apos;s
-          section. Your favorites and
-          what you hide are merged instead: what each device pinned,
-          unpinned, hid or showed is kept, in your account&apos;s order
-          with what was pinned here after it. An app that&apos;s hidden
+          what your account kept at once, and My account names the setting
+          until you press <em>Got it</em> or change something. Your
+          favorites and what you hide are merged instead: what each device
+          pinned, unpinned, hid or showed is kept, in your account&apos;s
+          order with what was pinned here after it. An app that&apos;s hidden
           isn&apos;t shown among your favorites: where one device pinned it
           as another hid it, the pin is kept out of sight, and it&apos;s
-          among your favorites again once you show the app. Where both chose a start
-          board, or changed My board, the one that reached your account
-          first is kept, and the page says so. One waiting when you&apos;re signed out from
-          elsewhere is sent when you sign in there again.
+          among your favorites again once you show the app. Where both
+          chose a start board, or changed My board, the one that reached
+          your account first is kept, and the page says so. One waiting
+          when you&apos;re signed out from elsewhere is sent when you sign
+          in there again: the menu says so beside <em>Sign in</em>.
         </P>
         <P>
           Signed in, your account&apos;s choices come first: a browser you
@@ -593,7 +599,7 @@ export function Pages() {
             into the months either side, <Kbd>Page Up</Kbd> and{" "}
             <Kbd>Page Down</Kbd> go a month at a time, and{" "}
             <Kbd>Enter</Kbd> picks a day. Each calendar and each kind of date
-            has a colour and a chip: press a chip to hide it or show it
+            has a color and a chip: press a chip to hide it or show it
             again (on a phone, the chips fold under a <strong>Showing</strong> button). Press an event for its details: its time in your own time
             zone, its place, its notes, with any links in them, and which calendar it&apos;s from. The
             view and what you hid are remembered in this browser.

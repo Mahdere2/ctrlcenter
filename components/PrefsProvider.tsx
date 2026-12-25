@@ -6,10 +6,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type Context,
   type ReactNode,
 } from "react";
+import { useRouter } from "next/navigation";
 import {
   detectTimezone,
   loadPrefs,
@@ -35,7 +37,8 @@ import type { SiteLook } from "./prefs/siteLook";
 import { NOTHING_WAITING, useAccountSync, type AccountSyncState, type Waiting } from "./prefs/useAccountSync";
 import { useOtherTabs } from "./prefs/useOtherTabs";
 import { PrefsTooLarge } from "./prefs/PrefsTooLarge";
-import { flushAccountPrefs, readLocalPrefs, sendPrefs } from "@/lib/account-prefs-client";
+import { flushAccountPrefs, readLocalPrefs, sendPrefs, tellOwnPrefs } from "@/lib/account-prefs-client";
+import { NAME_SETTLED, nameWaits } from "@/lib/pending-name";
 import { reloadWhenShownAfterSignOut } from "@/lib/sign-out";
 import type { ReplacedChoices } from "@/lib/account-prefs-keys";
 
@@ -170,8 +173,7 @@ const MyDashboardContext = createContext<MyDashboardValue | null>(null);
 // Where a signed-in account's changes stand (#1022), for My account to say,
 // with what the account said of one too big to keep (#1023), which keys are
 // still to reach it (#1043), and those whose change made here wasn't kept
-// while that's still to say (null: nothing to say), and whether the page
-// waits to load again to show the account's copy.
+// while that's still to say (null: nothing to say).
 type AccountSyncStatus = {
   state: AccountSyncState;
   tooLarge: string | null;
@@ -179,9 +181,15 @@ type AccountSyncStatus = {
   replaced: readonly string[] | null;
   // Which of the dashboard's single choices weren't kept (#1056).
   replacedChoices: ReplacedChoices | null;
-  reloadWaiting: boolean;
-  // Whether loading the page now would lose a draft typed on it.
-  hasDraft: () => boolean;
+  // Whether My account has shown them, which it says once it has, and their
+  // notice put away (#1110).
+  replacedSeen: boolean;
+  seeNotKept: () => void;
+  dismissNotKept: () => void;
+  // Whether a display name typed here is still to reach the account
+  // (#1102): it has a route of its own, so its card says so.
+  nameUnsent: boolean;
+  setNameUnsent: (unsent: boolean) => void;
 };
 const AccountSyncContext = createContext<AccountSyncStatus>({
   state: "saved",
@@ -189,8 +197,11 @@ const AccountSyncContext = createContext<AccountSyncStatus>({
   waiting: NOTHING_WAITING,
   replaced: null,
   replacedChoices: null,
-  reloadWaiting: false,
-  hasDraft: () => false,
+  replacedSeen: false,
+  seeNotKept: () => {},
+  dismissNotKept: () => {},
+  nameUnsent: false,
+  setNameUnsent: () => {},
 });
 export const useAccountSyncStatus = (): AccountSyncStatus => useContext(AccountSyncContext);
 
@@ -297,16 +308,42 @@ export function PrefsProvider({
   // is open — whatever the switch says, as the no-flash script paints it.
   const scheduled = useScheduledTheme(schedule ?? null);
   const [boardTheme, setBoardTheme] = useState<DefaultTheme | null>(initialBoardTheme);
-  const { look, resetLook, followSchedule, setFollowSchedule } = useLook(
+  const { look, resetLook, followSchedule, setFollowSchedule, reread } = useLook(
     boardTheme ?? scheduled.theme ?? defaultTheme,
     {
       policy: visitorTheming,
       packs,
       unscheduled: boardTheme || !schedule ? null : schedule.base,
-    }
+    },
+    first?.look
   );
 
-  const sync = useAccountSync(account?.id ?? null);
+  // Another device's changes, put in this browser's copy, shown in place
+  // (#1110).
+  const show = useCallback(() => {
+    setPrefs(loadPrefs());
+    setFavorites(loadFavorites());
+    setDashboard(loadDashboard());
+    reread();
+  }, [reread]);
+  const redrawRef = useRef<(() => void) | null>(null);
+  const redraw = useCallback(() => redrawRef.current?.(), []);
+  const sync = useAccountSync(account?.id ?? null, show, redraw);
+  const [nameUnsent, setNameUnsent] = useState(false);
+  const signedInAs = account?.id;
+  const signedInName = account?.name ?? "";
+  useEffect(() => {
+    if (!signedInAs) return;
+    const look = () => setNameUnsent(nameWaits(signedInAs, signedInName));
+    look();
+    window.addEventListener(NAME_SETTLED, look);
+    return () => window.removeEventListener(NAME_SETTLED, look);
+  }, [signedInAs, signedInName]);
+  // For the next page's first paint (#1108), as the zone, clock and units
+  // change.
+  useEffect(() => {
+    if (signedInAs) tellOwnPrefs(signedInAs);
+  }, [signedInAs, prefs]);
   useOtherTabs();
 
   const persist = useCallback((next: VisitorPrefs) => {
@@ -571,15 +608,19 @@ export function PrefsProvider({
       waiting: sync.waiting,
       replaced: sync.replaced,
       replacedChoices: sync.replacedChoices,
-      reloadWaiting: sync.reloadWaiting,
-      hasDraft: sync.hasDraft,
+      replacedSeen: sync.replacedSeen,
+      seeNotKept: sync.seeNotKept,
+      dismissNotKept: sync.dismissNotKept,
+      nameUnsent,
+      setNameUnsent,
     }),
-    [sync.state, sync.tooLarge, sync.waiting, sync.replaced, sync.replacedChoices, sync.reloadWaiting, sync.hasDraft]
+    [sync.state, sync.tooLarge, sync.waiting, sync.replaced, sync.replacedChoices, sync.replacedSeen, sync.seeNotKept, sync.dismissNotKept, nameUnsent]
   );
   useEffect(() => changed(), [prefs, favorites, dashboard, look, changed]);
 
   return (
     <SiteLookContext.Provider value={showSiteLook}>
+    {account && <Redraw byRef={redrawRef} />}
     <LocaleContext.Provider value={locale}>
       <BoardThemeContext.Provider value={setBoardTheme}>
       <LookContext.Provider value={lookValue}>
@@ -594,6 +635,18 @@ export function PrefsProvider({
     </LocaleContext.Provider>
     </SiteLookContext.Provider>
   );
+}
+
+// Has the server draw the page again, keeping what's open and typed on it.
+function Redraw({ byRef }: { byRef: { current: (() => void) | null } }) {
+  const router = useRouter();
+  useEffect(() => {
+    byRef.current = () => router.refresh();
+    return () => {
+      byRef.current = null;
+    };
+  }, [byRef, router]);
+  return null;
 }
 
 const NO_FAVORITES: FavoritesValue = { favorites: [], loaded: true, toggleFavorite: () => {}, orderFavorites: () => {} };

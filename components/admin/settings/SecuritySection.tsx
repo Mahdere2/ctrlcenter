@@ -38,7 +38,7 @@ export default function SecuritySection({ me }: { me: { twoFactor: boolean; pass
   const sessions = (
     <Card
       title="Sessions"
-      intro="Where everyone is signed in. End a session you don't recognise, and set how long an unused one lasts."
+      intro="Where everyone is signed in. End a session you don't recognize, and set how long an unused one lasts."
     >
       <Sessions />
     </Card>

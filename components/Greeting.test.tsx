@@ -1,7 +1,14 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { PrefsProvider, type DefaultTheme } from "./PrefsProvider";
 import Greeting from "./Greeting";
+
+// A signed-in page has the server draw it again for a board changed on
+// another device (#1110), through the router.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+}));
 
 // Whose name the greeting says.
 const DEFAULTS = { timezone: "UTC", latitude: 0, longitude: 0, units: "metric" as const };

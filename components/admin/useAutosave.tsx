@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
 
-// For data-text-kept (components/prefs/reloadWhenFree.ts): what's typed in
+// For data-text-kept (components/prefs/whenFree.ts): what's typed in
 // fields an autosave saves is kept once it's saved, so a load of the page to
 // show another device's change loses nothing; not while it's waiting out its
 // pause, on its way, or refused.

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { readPublicConfig } from "@/lib/api-auth";
 import { resolveThemeGallery, resolveThemePacks } from "@/lib/theme";
 import { siteOwnType } from "@/lib/theme-schedule";
+import { OWN_PREFS_COOKIE, readOwnPrefsCookie } from "@/lib/own-prefs-cookie";
 import { siteThemeKey } from "@/lib/site-theme";
 import { providerName } from "@/lib/oidc";
 import { sessionNeedsTwoFactor, usesEnvPassword } from "@/lib/accounts";
@@ -110,6 +112,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-8 px-4 pt-10 pb-24 sm:px-8 md:pt-7">
         <AccountPage
           account={account}
+          ownHere={account !== null && readOwnPrefsCookie((await cookies()).get(OWN_PREFS_COOKIE)?.value, account.id) !== null}
           section={openingSection(query)}
           // Not a check alone, which no board shows (#662, #775).
           apps={boardApps(config.apps).map((a) => ({ id: a.id, name: a.name, subtitle: a.subtitle, icon: a.icon }))}

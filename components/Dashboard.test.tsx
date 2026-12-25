@@ -311,7 +311,7 @@ describe("Dashboard's editor with nothing pinned", () => {
     );
     expect(document.body.textContent).toContain("Plex");
     expect(screen.queryByRole("region", { name: "Favorites" })).toBeNull();
-    expect(document.body.textContent).toContain("Nothing pinned yet; on a phone it offers Customize");
+    expect(document.body.textContent).toContain("No favorites pinned; on a phone it offers Customize");
   });
 });
 

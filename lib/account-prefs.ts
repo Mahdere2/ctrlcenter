@@ -201,11 +201,15 @@ export async function patchAccountPrefs(id: string, changes: Record<string, stri
 // older is merged with the newer one (#1056), and comes back in `merged`;
 // and in `replaced` too where a single choice made with it, the start board
 // or My board, wasn't kept, as the account's other change to it stayed.
+// `fresh` names the ones of those just made (#1110): merged the same, but
+// a choice made with one is the latest, and stays, as all of it does where
+// there are no times to merge by.
 export function patchAccountPrefsFrom(
   id: string,
   changes: Record<string, string | null>,
   base: Record<string, string | null>,
-  at: Record<string, number> = {}
+  at: Record<string, number> = {},
+  fresh: readonly string[] = []
 ): Promise<StoredPrefs & { conflicts: Record<string, string | null>; merged: Record<string, string | null>; replaced: string[] }> {
   return queue(id, async () => {
     const was = (await load(id)) ?? NOTHING_STORED;
@@ -226,9 +230,9 @@ export function patchAccountPrefsFrom(
       if (held === v) continue;
       const time = was.changed[k];
       const timed = typeof time === "number" && typeof at[k] === "number";
-      const newer = timed ? time > at[k] : k in base && held !== base[k];
+      const newer = timed ? time > at[k] : k in base && held !== base[k] && !fresh.includes(k);
       if (newer && timed && k in base && (k === FAVORITES_KEY || k === DASHBOARD_KEY)) {
-        merged[k] = mergeDashboardPref(k === FAVORITES_KEY, base[k], v, held, next[DASHBOARD_KEY] ?? null);
+        merged[k] = mergeDashboardPref(k === FAVORITES_KEY, base[k], v, held, next[DASHBOARD_KEY] ?? null, fresh.includes(k));
         if (k === DASHBOARD_KEY && droppedChoices(base[k], v, merged[k]).length > 0) replaced.push(k);
         set(k, merged[k]);
       } else if (newer) conflicts[k] = held;

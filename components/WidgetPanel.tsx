@@ -195,7 +195,7 @@ function WidgetEditor({
   const siteWide = SITE_WIDE[widget.type];
   return (
     // Its fields save as they're typed: kept once saved, so a load of the
-    // page to show another device's change loses nothing (reloadWhenFree.ts).
+    // page to show another device's change loses nothing (whenFree.ts).
     <div data-text-kept={keptOnceSaved(status)} className="flex flex-col gap-4">
       {group ? (
         <>
