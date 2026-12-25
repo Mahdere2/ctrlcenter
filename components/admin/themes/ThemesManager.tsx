@@ -92,7 +92,7 @@ const shippedOf = (r: ResolvedThemeEntry | undefined) => (r?.builtin === undefin
 // The scenes with no glow to dull black and white.
 const PLAIN = new Set(SCENES.filter((s) => s.id === "none" || isSheet(s.id)).map((s) => s.id));
 
-const badge = "rounded whitespace-nowrap bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase";
+const badge = "max-w-full rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase";
 
 export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit?: string; initialAdd?: string }) {
   const { themes, themePacks, draft: site } = useAdmin();
@@ -125,11 +125,16 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   function rolesOf(pack: ThemePack): string[] {
     const is = (p: ThemePack | undefined) => !!p && packKey(p) === packKey(pack);
     const by = { day: is(dayPack ?? defaultPack), night: is(nightPack ?? defaultPack) };
-    const phase = (p: "day" | "night", name: string) => (by[p] ? [now === p ? `${name}, on now` : name] : []);
+    const tag = (name: string, on: boolean) => (on ? `${name}, on now` : name);
     return [
       ...(isDefault(pack) ? ["Site default"] : []),
       ...(isLight(pack) ? ["Light mode look"] : []),
-      ...(!schedule.enabled ? [] : by.day && by.night ? (isDefault(pack) ? [] : ["Day and night"]) : [...phase("day", "Day"), ...phase("night", "Night")]),
+      // One for both is on now whichever it is, the default too (#1371).
+      ...(!schedule.enabled
+        ? []
+        : by.day && by.night
+          ? [tag("Day and night", !!now)]
+          : [...(by.day ? [tag("Day", now === "day")] : []), ...(by.night ? [tag("Night", now === "night")] : [])]),
     ];
   }
 
@@ -137,6 +142,10 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
 
   const othersThan = (key: string) => gallery.filter((r) => r.key !== key).map((r) => r.pack.name);
   const accent = useAccentStyle();
+  // The key of a theme that couldn't be added, by the one it was copied from
+  // ("new" for one made here), for the next try: the server may have stored
+  // it and only its answer been lost, and a key of its own made it two (#1371).
+  const tried = useRef<Record<string, string>>({});
 
   const editor = useItemEditor<ThemeDraft>({
     basePath: "/admin/themes",
@@ -159,10 +168,11 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     },
     save: (key, d, opts) => commit((list) => withTheme(list, key, d), opts),
     add: async (d) => {
-      const key = newThemeEntryKey();
+      const key = (tried.current.new ??= newThemeEntryKey());
       // Not stored, it isn't in the gallery either: it's still the draft, and
       // adding it again would make two.
       await commit((list) => withNewTheme(list, key, d), { undo: (list) => list.filter((e) => e.key !== key) });
+      delete tried.current.new;
       copyOwnColors("new", key);
       toast("Theme added");
       return { id: key };
@@ -187,7 +197,8 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     let kept = false;
     void commit(
       (list) => {
-        copy = withCopy(list, r.key, pack);
+        copy = withCopy(list, r.key, pack, tried.current[r.key]);
+        delete tried.current[r.key];
         return copy.list;
       },
       {
@@ -207,7 +218,10 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
         const made = edit && resolveThemeGallery(copy.list).find((x) => x.key === copy.key);
         if (made) editor.requestOpen({ kind: "item", id: made.key }, { seed: draftOfTheme(made), from: r.key });
       },
-      (e) => toast(`Couldn't ${kept ? "save" : "add"} “${copy.name}”${kept ? " yet" : ""}. ${e instanceof Error ? e.message : ""}`.trim(), "error")
+      (e) => {
+        if (!kept) tried.current[r.key] = copy.key;
+        toast(`Couldn't ${kept ? "save" : "add"} “${copy.name}”${kept ? " yet" : ""}. ${e instanceof Error ? e.message : ""}`.trim(), "error");
+      }
     );
   }
 
@@ -217,7 +231,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   async function reset(r: ResolvedThemeEntry) {
     const ok = await confirm({
       title: `Reset “${r.pack.name}”?`,
-      message: "Restores the built-in theme, discarding your edits to it.",
+      message: `Restores the built-in theme, discarding your edits to it.${r.hidden ? " It stays hidden from visitors." : ""}`,
       confirmLabel: "Reset",
       danger: true,
     });
@@ -244,14 +258,20 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
 
   async function remove(r: ResolvedThemeEntry) {
     const named = isDefault(r.pack) ? "the site's default theme" : isLight(r.pack) ? "the site's light mode look" : null;
+    // The day or night it's given (#1371), where the site goes back to its
+    // default; that one keeps its look, by day and night too.
+    const is = (p: ThemePack | undefined) => !!p && packKey(p) === packKey(r.pack);
+    const phases = isDefault(r.pack) ? [] : [...(is(dayPack) ? ["day" as const] : []), ...(is(nightPack) ? ["night" as const] : [])];
+    const by = phases.map((p) => `by ${p}`).join(" and ");
+    const worn = by ? `It's the site's theme ${by}${now && phases.includes(now) ? ", on now" : ""}. The site goes back to its default look then. ` : "";
     const ok = await confirm({
       title: `Delete “${r.pack.name}”?`,
       // What the site keeps of it, said where it's the site's: "keeps its
       // colors" left out the design, the scene, the fonts and how the
       // type is set, all of which stay until another theme is chosen.
-      message: named
+      message: worn + (named
         ? `It's ${named}. The site keeps the look it took from it, its fonts, text settings, density and icons too, until you choose another, but no longer names it. Visitors who applied it keep their copy.`
-        : "Visitors who applied it keep their copy.",
+        : "Visitors who applied it keep their copy."),
       confirmLabel: "Delete",
       danger: true,
     });
@@ -470,8 +490,16 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                       </label>
                     ))}
                   </div>
+                  {!solid && cs.accentFrom.toLowerCase() === cs.accentTo.toLowerCase() && <Hint>Both ends are the same color, so it looks solid. Change one of them.</Hint>}
                 </div>
-                <Hint>These are the {mode} look&apos;s. Switch to {dark ? "Light" : "Dark"} above for the other.</Hint>
+                {/* The switch itself: on a phone the one in the header has
+                    scrolled away by here, which this said was "above" (#1371). */}
+                <Hint>
+                  These are the {mode} look&apos;s.{" "}
+                  <button type="button" onClick={() => setMode(dark ? "light" : "dark")} className="underline underline-offset-2 hover:text-ink-80 max-md:min-h-11 pointer-coarse:min-h-11">
+                    Switch to the {dark ? "light" : "dark"} look
+                  </button>
+                </Hint>
               </>
             ),
           },
@@ -670,7 +698,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
           in the markup and spans every column; the grid is dense, so it sits
           under the tile's own row and the tiles after it close the row up. */}
       <section aria-label="Themes" className="@container">
-        <ul className="grid grid-flow-row-dense grid-cols-2 gap-3 @[40rem]:grid-cols-3 @[56rem]:grid-cols-4 @[72rem]:grid-cols-5">
+        <ul className="grid grid-flow-row-dense grid-cols-2 gap-3 @max-[19rem]:gap-2 @[40rem]:grid-cols-3 @[56rem]:grid-cols-4 @[72rem]:grid-cols-5">
           {gallery.map((r, index) => {
             const isOpen = r.key === openKey;
             // The open theme's tile follows its draft as it is edited.
@@ -687,7 +715,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                     if (dragKey && dragKey !== r.key) e.preventDefault();
                   }}
                   onDrop={(e) => onDrop(e, r.key)}
-                  className={`glass-card relative flex flex-col gap-2 p-2 [--surface-lift:0px] ${dragKey === r.key ? "opacity-50" : ""} ${
+                  className={`glass-card relative flex flex-col gap-2 p-2 @max-[19rem]:p-1.5 [--surface-lift:0px] ${dragKey === r.key ? "opacity-50" : ""} ${
                     // Whose editor is open, plainly: at 45% it was hard to find.
                     isOpen ? "border-[color:var(--accent-from)] ring-1 ring-[color:var(--accent-from)]" : ""
                   }`}
@@ -696,10 +724,11 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                     <ThemeTile tall design={packDesign(pack, true)} scene={packScene(pack, true)} colors={pack.dark} mode="dark" type={typeOf(pack, "dark")} glow={pack.tune?.glow} />
                     <ThemeTile tall design={packDesign(pack, false)} scene={packScene(pack, false)} colors={pack.light} mode="light" type={typeOf(pack, "light")} glow={pack.tune?.glow} />
                   </div>
-                  {/* Over the pictures: beside the name, it sent the name onto
-                      a second line for the moment it's there. */}
+                  {/* On the card's edge: beside the name, it sent the name onto
+                      a second line for the moment it's there, and over the
+                      pictures it hid one on a small phone (#1371). */}
                   {editor.flashId === r.key && (
-                    <span role="status" className="saved-tag absolute top-3 right-3 rounded-md bg-[var(--background)] px-1.5 py-0.5 text-xs font-semibold text-status-up">
+                    <span role="status" className="saved-tag absolute -top-3 right-3 z-10 rounded-md bg-[var(--background)] px-1.5 py-0.5 text-xs font-semibold text-status-up">
                       Saved
                     </span>
                   )}
@@ -713,7 +742,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                       at large text the menu hung out of the card and
                       "Mariana" was cut (#824). Keyed to the list's width,
                       which is what makes the cards narrow. */}
-                  <div className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-1 pl-1 @max-[27rem]:flex-wrap @max-[27rem]:content-start @max-[27rem]:gap-x-1">
+                  <div className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-1 pl-1 @max-[27rem]:flex-wrap @max-[27rem]:content-start @max-[27rem]:gap-x-1 @max-[19rem]:gap-x-0 @max-[19rem]:pl-0.5">
                     {!editing && (
                       <DragGrip
                         draggable
@@ -750,7 +779,10 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                         </span>
                       )}
                     </span>
-                    <span className="relative z-10 -my-1.5 @max-[27rem]:ml-auto">
+                    {/* On a phone's two columns the button's blank left side is
+                        given to the name, so a middling one ("Letterhead")
+                        shares its line (#1371). */}
+                    <span className="relative z-10 -my-1.5 @max-[27rem]:ml-auto @max-[27rem]:flex @max-[27rem]:w-8 @max-[27rem]:justify-end @max-[19rem]:-mr-2">
                       <RowMenu
                         label={`More for ${pack.name}`}
                         actions={[

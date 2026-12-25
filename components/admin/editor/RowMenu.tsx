@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { buttonClasses } from "@/lib/buttons";
+import { useScrollFade } from "../useScrollFade";
 import { placeMenu } from "./menuPlacement";
 
 // A row's "…" menu (#585): what can be done to the row without opening it.
@@ -29,11 +30,15 @@ export default function RowMenu({
   const ref = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const id = useId();
 
   useLayoutEffect(() => {
     if (open && buttonRef.current && menuRef.current) placeMenu(buttonRef.current, menuRef.current);
   }, [open]);
+  // Where it goes on below what fits, its edge fades: on a phone a theme's
+  // Delete was cut off at the foot, with nothing to say so (#1371).
+  useScrollFade(listRef, open);
 
   useEffect(() => {
     if (!open) return;
@@ -94,32 +99,34 @@ export default function RowMenu({
           role="menu"
           data-row-menu
           aria-label={label}
-          className={`absolute top-full z-20 mt-1 flex max-h-[min(24rem,60vh)] flex-col overflow-y-auto rounded-xl border border-fg/10 bg-[var(--background)] p-1 shadow-lg ${
+          className={`absolute top-full z-20 mt-1 flex max-h-96 flex-col rounded-xl border border-fg/10 bg-[var(--background)] shadow-lg ${
             actions.some((a) => a.hint) ? "w-72 max-w-[calc(100vw-2rem)]" : "min-w-44"
           } ${align === "left" ? "left-0" : "right-0"}`}
         >
-          {actions.map((a) => (
-            <button
-              key={a.label}
-              type="button"
-              role="menuitem"
-              disabled={a.disabled && !a.hint}
-              aria-disabled={(a.disabled && a.hint !== undefined) || undefined}
-              onClick={() => {
-                if (a.disabled) return;
-                setOpen(false);
-                buttonRef.current?.focus();
-                a.onSelect();
-              }}
-              // 44px tall on a phone, as the row's buttons are.
-              className={`rounded-lg px-3 py-2 text-left text-sm transition-colors max-md:min-h-11 disabled:opacity-40 ${
-                a.disabled && a.hint ? "cursor-not-allowed text-ink-40" : a.danger ? "text-status-down hover:bg-status-down/10" : "text-ink-80 hover:bg-fg/10 hover:text-fg"
-              }`}
-            >
-              {a.label}
-              {a.hint && <span className={`block text-xs ${a.disabled ? "text-ink-60" : "text-ink-50"}`}>{a.hint}</span>}
-            </button>
-          ))}
+          <div ref={listRef} role="none" className="flex min-h-0 scroll-py-10 flex-col overflow-y-auto rounded-xl p-1">
+            {actions.map((a) => (
+              <button
+                key={a.label}
+                type="button"
+                role="menuitem"
+                disabled={a.disabled && !a.hint}
+                aria-disabled={(a.disabled && a.hint !== undefined) || undefined}
+                onClick={() => {
+                  if (a.disabled) return;
+                  setOpen(false);
+                  buttonRef.current?.focus();
+                  a.onSelect();
+                }}
+                // 44px tall on a phone, as the row's buttons are.
+                className={`rounded-lg px-3 py-2 text-left text-sm transition-colors max-md:min-h-11 disabled:opacity-40 ${
+                  a.disabled && a.hint ? "cursor-not-allowed text-ink-40" : a.danger ? "text-status-down hover:bg-status-down/10" : "text-ink-80 hover:bg-fg/10 hover:text-fg"
+                }`}
+              >
+                {a.label}
+                {a.hint && <span className={`block text-xs ${a.disabled ? "text-ink-60" : "text-ink-50"}`}>{a.hint}</span>}
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>

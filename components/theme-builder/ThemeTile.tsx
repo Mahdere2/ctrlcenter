@@ -55,7 +55,9 @@ export function ThemeTile({
   } as CSSProperties;
   return (
     <span
-      className={`theme-${mode} block ${tall ? "h-16" : "h-12"} w-full overflow-hidden rounded-md p-1.5 ring-1 ring-fg/10`}
+      // In the admin's gallery on the smallest phones, more of the little there
+      // is goes to the card: its accent was a dot (#1371).
+      className={`theme-${mode} block ${tall ? "h-16 @max-[19rem]:p-1" : "h-12"} w-full overflow-hidden rounded-md p-1.5 ring-1 ring-fg/10`}
       style={vars}
       aria-hidden
     >
@@ -104,8 +106,8 @@ const Letters = memo(function Letters({ text, heading, typography, colors, tall,
     color: colors.foreground,
   } as CSSProperties;
   return (
-    <span {...set.attrs} style={style} className={`type-scope glass-card ${bare ? "on-page" : ""} flex h-full flex-col justify-center overflow-hidden px-2 whitespace-nowrap`}>
-      <span className="flex items-center gap-1.5">
+    <span {...set.attrs} style={style} className={`type-scope glass-card ${bare ? "on-page" : ""} flex h-full flex-col justify-center overflow-hidden px-2 whitespace-nowrap ${tall ? "@max-[19rem]:px-1.5" : ""}`}>
+      <span className={`flex items-center gap-1.5 ${tall ? "@max-[19rem]:gap-1" : ""}`}>
         <span className={`type-heading leading-tight font-semibold ${tall ? "text-base" : "text-sm"}`} style={HEADING_FACE}>
           Aa
         </span>

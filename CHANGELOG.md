@@ -145,7 +145,8 @@ here.
 - **Two of the site's themes can't share a name** (#1353): one could be renamed to another's, and they couldn't be told apart.
 - **A change Admin couldn't save says so in sight** (#1347), at the foot of the screen, not only at the end of a long form.
 - **Admin's editors work better on a phone** (#1268, #1347): a theme's preview stays in sight as you scroll, tabs and colors are easier to tap, and opening one to look at it no longer brings the keyboard up.
-- **A theme that couldn't be added or copied isn't left in Admin's list** (#1268), where each further try left one more, all stored with the next save.
+- **Admin → Themes says more of what it does** (#1371): deleting the theme worn by day or night says what the site goes back to, and *Reset to original* that a hidden one stays hidden. On a small phone its menus and tiles are no longer cut or cramped.
+- **A theme that couldn't be added or copied isn't left in Admin's list** (#1268, #1371), where each further try left one more, all stored with the next save.
 - **A theme's changes stay its own in Admin** (#1268): a reset that finished after you'd opened another theme filled that one's editor, and after a failed save the site's old look could come back.
 - **On a phone with a keyboard, Tab doesn't stop under the bottom bar** (#1268).
 - **Admin's menu fades where it goes on** (#1268): on a short screen its last pages were out of sight, with nothing to say so.
