@@ -20,6 +20,7 @@ vi.mock("next/navigation", async (original) => ({
 }));
 
 const { default: AdminShell } = await import("./AdminShell");
+const { useStoredSiteBar } = await import("../site-bar/stored");
 const { default: AppsPage } = await import("./pages/AppsPage");
 const { default: BookmarksPage } = await import("./pages/BookmarksPage");
 const { default: GeneralPage } = await import("./pages/GeneralPage");
@@ -38,7 +39,7 @@ const saved: AppItem = configSchema.parse({ apps: [{ id: "a1", name: "Jellyfin",
 const qb = (patch: Partial<Integration> = {}) =>
   integrationSchema.parse({ id: "qb", type: "qbittorrent", url: "http://q", username: "u", password: "p", ...patch });
 
-function admin({ twoFactorEnabled = false, integrations = [] as Integration[], me = undefined as { twoFactor: boolean; passkeys: number; twoFactorRequired: boolean } | undefined } = {}) {
+function admin({ twoFactorEnabled = false, siteBar = undefined as ReactNode, integrations = [] as Integration[], me = undefined as { twoFactor: boolean; passkeys: number; twoFactorRequired: boolean } | undefined } = {}) {
   const frame = (page: ReactNode) => (
     <AdminShell
       initial={{
@@ -54,6 +55,7 @@ function admin({ twoFactorEnabled = false, integrations = [] as Integration[], m
         me,
       }}
       account={{ id: "admin", name: "Admin" }}
+      siteBar={siteBar}
     >
       {page}
     </AdminShell>
@@ -273,6 +275,27 @@ describe("a settings page's cards (#670)", () => {
     within(main.getByRole("region", { name: "Icons" })).getByRole("group", { name: "Icon color" });
     within(main.getByRole("region", { name: "Wallpaper" })).getByText("Uploaded wallpapers");
     within(main.getByRole("region", { name: "Site bar" })).getByRole("group", { name: "Search field" });
+  });
+
+  // #1269: the bar over these pages kept the old ones until a reload, as
+  // nothing draws the layout it's in again.
+  it("gives the site bar its settings once they're stored", async () => {
+    const user = userEvent.setup();
+    const Bar = () => <output data-testid="bar">{JSON.stringify(useStoredSiteBar())}</output>;
+    admin({ siteBar: <Bar /> }).open(<LookPage />);
+    const bar = () => JSON.parse(screen.getByTestId("bar").textContent!);
+    expect(bar()).toEqual({ searchField: true, searchAlign: "center", backdrop: "fade" });
+    // The bar has the search, so the sidebar's own field is away.
+    expect(screen.queryByRole("combobox", { name: "Jump to a page or setting" })).toBeNull();
+    const card = within(screen.getByRole("region", { name: "Site bar" }));
+    const choose = (group: string, name: string) => user.click(within(card.getByRole("group", { name: group })).getByRole("button", { name }));
+    await choose("Backdrop", "Toolbar");
+    // Not before it's stored: the bar is what everyone else has.
+    expect(bar()).toMatchObject({ backdrop: "fade" });
+    await waitFor(() => expect(bar()).toEqual({ searchField: true, searchAlign: "center", backdrop: "toolbar" }), { timeout: 3000 });
+    await choose("Search field", "Off");
+    await waitFor(() => expect(bar()).toMatchObject({ searchField: false }), { timeout: 3000 });
+    screen.getByRole("combobox", { name: "Jump to a page or setting" });
   });
 
   it("keeps a switched-off feature's card to its header, and opens it with the switch there", async () => {

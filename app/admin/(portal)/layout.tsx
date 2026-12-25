@@ -67,7 +67,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       account={{ id: viewer.account.id, name: viewer.account.name }}
       upgradeNotice={upgradeNotice}
       siteBar={<SiteBar site={site} current="admin" here={here} />}
-      siteSearch={config.settings.search.field}
     >
       {children}
     </AdminShell>

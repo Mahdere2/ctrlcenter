@@ -74,6 +74,7 @@ here.
 - **"Saved", "Up" and other colored words are easier to read** (#1305, #1351): green and blue were too pale on a light card, red in a few dark themes, and all of them where the background glows. Dots and bars keep their colors.
 - **What you've just added in Admin stays** (#1336): if the page saved an earlier change at that same moment, it could take the new integration, board or setting away again.
 - **The site keeps up with the theme it wears** (#937): an edit reaches your pages without a reload, light accent colors and one you leave the page straight after included. A *Light mode look* of its own keeps up too, and so does a new install when you change Default.
+- **A change to the site bar on Site look shows once it's saved** (#1269): the bar over that page kept its old backdrop, and its search field its old place, until a reload.
 - **Two tabs on Admin → Themes no longer undo each other** (#1346): an edit in one put back every other theme as that tab had loaded it, and the site's look with it. Now only the themes you change are saved.
 - **Admin shows what's stored after a quick reload, and when you come Back to it** (#937): the page had the old values, and the next edit there could store those again.
 - **Trying a palette doesn't lose your theme** (#937): it's named, as in "Mariana in Fjord colors", *Undo the changes* and *Save* stay in sight, a Solid accent stays solid, and search finds the theme builder. The gallery tags the site's own default.

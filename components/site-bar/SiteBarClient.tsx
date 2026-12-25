@@ -15,6 +15,7 @@ import BottomBar from "./BottomBar";
 import { BellBadge, NotificationsItem, unreadWords, useUnread } from "./Bell";
 import { UnsavedMark, WAITS_NOTE, useAccountMark, useWaitsForSignIn } from "./Unsaved";
 import PlaceNote from "./PlaceNote";
+import { useStoredSiteBar } from "./stored";
 import ReauthDialog from "@/components/admin/ReauthDialog";
 
 // The site bar (#640): along the top of every page on a larger screen, flush
@@ -62,7 +63,9 @@ const RESULTS_AT: Record<SearchAlign, string> = {
   right: "right-6 sm:right-10",
 };
 
-export default function SiteBarClient(props: SiteBarProps) {
+export default function SiteBarClient(given: SiteBarProps) {
+  // In Admin, its settings as Site look has just stored them.
+  const props: SiteBarProps = { ...given, ...useStoredSiteBar() };
   const { index, searchField, searchAlign = "center", backdrop, boards, pages, you, admin, onBoard, here } = props;
   const unread = useUnread(props.unread ?? null);
   // A change that hasn't reached the account (#1043), or wasn't kept.

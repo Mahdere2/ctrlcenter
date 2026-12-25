@@ -384,7 +384,7 @@ describe("AdminShell under the site bar (#669)", () => {
       initial={{
         apps: [],
         bookmarks: [],
-        settings: config.settings,
+        settings: { ...config.settings, search: { ...config.settings.search, field: siteSearch } },
         widgets: config.widgets,
         boards: config.boards,
         groups: [],
@@ -394,7 +394,6 @@ describe("AdminShell under the site bar (#669)", () => {
       }}
       account={{ id: "sam", name: "Sam Okafor" }}
       siteBar={<Probe />}
-      siteSearch={siteSearch}
     >
       {page}
     </AdminShell>

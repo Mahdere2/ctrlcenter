@@ -18,6 +18,7 @@ import UpgradeBanner from "./UpgradeBanner";
 import { AdminProvider, useAdmin, type AdminInitial } from "./AdminContext";
 import { NO_ZONES, getBrowserZones, subscribeZonesNever } from "./settings/zones";
 import { SiteNavigateContext, type SiteNavigate } from "../site-bar/navigate";
+import { StoredSiteBarContext } from "../site-bar/stored";
 
 // The admin's frame (#584): one sidebar listing every page, in place of the
 // site strip, the header buttons, the tabs and the Settings rail that used
@@ -40,7 +41,6 @@ export default function AdminShell({
   account,
   upgradeNotice = null,
   siteBar = null,
-  siteSearch = false,
   children,
 }: {
   initial: AdminInitial;
@@ -50,15 +50,13 @@ export default function AdminShell({
   upgradeNotice?: UpgradeSummary | null;
   // The site bar, from the layout.
   siteBar?: ReactNode;
-  // Whether it shows its search field.
-  siteSearch?: boolean;
   children: ReactNode;
 }) {
   return (
     <ToastProvider>
       <ConfirmProvider>
         <AdminProvider initial={initial}>
-          <Frame account={account} upgradeNotice={upgradeNotice} siteBar={siteBar} siteSearch={siteSearch}>
+          <Frame account={account} upgradeNotice={upgradeNotice} siteBar={siteBar}>
             {children}
           </Frame>
         </AdminProvider>
@@ -366,24 +364,22 @@ function Frame({
   account,
   upgradeNotice,
   siteBar,
-  siteSearch,
   children,
 }: {
   account: { id: string; name: string };
   upgradeNotice: UpgradeSummary | null;
   siteBar: ReactNode;
-  siteSearch: boolean;
   children: ReactNode;
 }) {
+  const { draft, leaveGuardRef, overview, refreshOverview, rereading, siteBar: storedBar } = useAdmin();
   // Under the site bar, the sidebar is the admin's pages alone; it keeps its
   // own field only when the site bar has none.
   const inSite = siteBar !== null && siteBar !== undefined;
-  const field = !(inSite && siteSearch);
+  const field = !(inSite && storedBar.searchField);
   // A labelled region rather than a second banner (#669).
   const SlimBar = inSite ? "section" : "header";
   const pathname = usePathname();
   const current = adminPageAt(pathname);
-  const { draft, leaveGuardRef, overview, refreshOverview, rereading } = useAdmin();
 
   // A page with an in-place editor open gets a say before a link takes the
   // admin away from it (#585): it saves what is pending first, and asks
@@ -645,7 +641,11 @@ function Frame({
 
   return (
     <>
-      {inSite && <SiteNavigateContext.Provider value={navigate}>{siteBar}</SiteNavigateContext.Provider>}
+      {inSite && (
+        <StoredSiteBarContext.Provider value={storedBar}>
+          <SiteNavigateContext.Provider value={navigate}>{siteBar}</SiteNavigateContext.Provider>
+        </StoredSiteBarContext.Provider>
+      )}
       <div className="mx-auto flex min-h-screen w-full max-w-8xl flex-col md:flex-row md:items-start md:gap-4 md:px-4 md:pt-6 min-[900px]:gap-6 min-[900px]:px-6">
         {/* Shared zone suggestions for every `list="settings-tz"` input (the
             default time zone, the world clocks), here so no one page owns it. */}
