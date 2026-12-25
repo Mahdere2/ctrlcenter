@@ -686,7 +686,9 @@ function liteMeta(id: LiteServiceId): ServiceMeta {
     liveMs: d.liveMs,
   };
   if (d.health.length > 0) {
-    const watched = d.health.map((h) => lowerFirst(sayRule(h.says, null))).join("; ");
+    // "Health warnings", where it only names them: "some health warnings" of
+    // a rule that says no more read oddly.
+    const watched = d.health.map((h) => lowerFirst(sayRule(h.says, null)).replace(/^some ((?:[a-z]+ )?(?:warnings|alerts))$/, "$1")).join("; ");
     meta.alertConditions = [
       {
         id: LITE_HEALTH_CONDITION,

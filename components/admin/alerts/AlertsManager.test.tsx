@@ -220,6 +220,8 @@ describe("Alerts: a channel's editor (#589)", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "New channel" })).toBeNull());
     expect(rows().slice(0, 3)).toEqual(["chat", "hook-a", "hook-b"]);
     expect(rows()).toHaveLength(4);
+    // Said by the name the list gives it, the third with none of its own.
+    expect(screen.getByText("Webhook 3 added")).toBeTruthy();
   });
 });
 

@@ -23,6 +23,11 @@ describe("OfflineState", () => {
     ).toBeTruthy();
   });
 
+  it("says either could be wrong of a service signed in to with both", () => {
+    render(<OfflineState error="Sign-in refused — check the username and password" service="adguard" label="AdGuard Home" settingsHref="/x" />);
+    expect(screen.getByText(/turned down the username or password: check it in its settings/)).toBeTruthy();
+  });
+
   it("says a key or password where it doesn't know which service", () => {
     render(<OfflineState label="Sonarr" error="Invalid API key" settingsHref="/admin/integrations/sonarr" />);
     expect(screen.getByText(/turned down the key or password: check it in its settings/)).toBeTruthy();

@@ -53,6 +53,8 @@ describe("the catalogue of lite integrations", () => {
   it("says what the switch watches for, not that it's so", () => {
     const hint = (id: LiteServiceId) => SERVICE_META[id].alertConditions?.[0].hint;
     expect(hint("caddy")).toBe("It watches for any of these: its last config reload failed; some upstreams are down. Cleared when it's well again.");
+    // Not "some warnings", of a rule that only names them.
+    expect(hint("bazarr")).toBe("It watches for any of these: health warnings; some providers are resting. Cleared when it's well again.");
     expect(hint("komga")).toBe("It watches for this: some libraries are out of reach. Cleared when it's well again.");
   });
 

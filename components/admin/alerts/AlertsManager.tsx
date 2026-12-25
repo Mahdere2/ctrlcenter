@@ -87,7 +87,8 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
     save: (id, c, opts) => storeSettings(withChannels((list) => list.map((x) => (x.id === id ? c : x))), opts),
     add: async (c) => {
       await storeSettings(withChannels((list) => [...list, c]));
-      toast(`${c.name.trim() || channelKind(c)} added`);
+      // As the list names it: a second of one name is "Gotify cam 2".
+      toast(`${channelNamer([...channels.filter((x) => x.id !== c.id), c])(c)} added`);
       return { id: c.id };
     },
   });

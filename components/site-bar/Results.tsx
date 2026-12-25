@@ -273,9 +273,10 @@ export function ResultsList({
                   {r.kind === "action" ? (
                     // What it's on goes under a name too long to sit beside
                     // (#1138): squeezed there, "Tower · Up 3 days" was a
-                    // stray "…", and the question lost its "on Tower?".
+                    // stray "…", and the question lost its "on Tower?". The
+                    // name wraps, as what tells two apart may be its end.
                     <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 py-1.5">
-                      <span className={`min-w-0 max-w-full ${asking ? "[overflow-wrap:anywhere]" : "truncate"}`}>{asking ? asked(r) : r.label}</span>
+                      <span className={`min-w-0 max-w-full [overflow-wrap:anywhere] ${asking ? "" : "line-clamp-3"}`}>{asking ? asked(r) : r.label}</span>
                       {/* "Press": Enter, or a tap on a phone. */}
                       {asking ? (
                         <span className="text-[0.8125rem] font-semibold text-status-warning">Press again to confirm</span>
