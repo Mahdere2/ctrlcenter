@@ -4,6 +4,7 @@ import { useId, type CSSProperties } from "react";
 import { ChipGroup } from "../ChipGroup";
 import IconTones, { toneFilter } from "../IconTones";
 import { useLookPrefs } from "../PrefsProvider";
+import { stretch } from "@/lib/icon-range";
 import { iconScope, themePaint } from "@/lib/theme-paint";
 import { MODE_DEFAULTS } from "./constants";
 import { ICON_COLORS, ICON_SHAPES, ICON_SIZES, normalizeIcons, type IconShape, type IconStyle } from "@/lib/icon-style";
@@ -103,6 +104,10 @@ const SAMPLES: Record<SampleName, React.ReactNode> = {
 // (#1328, lib/icons.ts isFaintIcon).
 const FAINT_ON: Partial<Record<SampleName, "dark" | "light">> = { dark: "dark", pale: "light" };
 
+// How light each is at its darkest and lightest, as an icon's is read
+// (components/Icon.tsx).
+const RANGES: Record<SampleName, string | undefined> = { play: stretch([0.52, 1]), house: stretch([0.56, 0.83]), dark: stretch([0.14, 0.39]), pale: stretch([0.51, 0.94]) };
+
 // One of them in its tile. Drawn in the page's style unless it's given one
 // (`icons`, null for as the app draws them) and the id of the filters that
 // go with it. `mode` is the surface it's on, for the edge.
@@ -129,7 +134,12 @@ export function SampleIcon({
         className="app-icon"
         data-faint={faint || undefined}
         // Said here, a filter wins over the stylesheet's, the edge's too.
-        style={own ? { filter: faint && drawn === "none" ? "var(--edge-line) var(--edge-line)" : drawn } : undefined}
+        style={
+          {
+            "--icon-range": RANGES[name],
+            filter: !own ? undefined : drawn !== "none" ? `var(--icon-range) ${drawn}` : faint ? "var(--edge-line) var(--edge-line)" : drawn,
+          } as CSSProperties
+        }
       >
         {SAMPLES[name]}
       </svg>

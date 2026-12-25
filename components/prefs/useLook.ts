@@ -290,6 +290,8 @@ export type LookValue = {
   wearsWhole: (mode: Mode) => boolean;
   // Whether the effective background reads as light (for theme-aware icons).
   surfaceIsLight: boolean;
+  // Whether the page draws its icons in two tones of one color (#832).
+  iconsToned: boolean;
   customThemes: CustomTheme[];
   // The active look's full light+dark pair, and the color set resolved for the
   // current mode (what the builder's pickers show).
@@ -1781,6 +1783,7 @@ export function useLook(
       }),
       sceneFxAs: (choice: SceneFxChoice | null, mode: Mode) => sceneFxOf({ dark: choice, light: choice }, site, mode === "dark"),
       surfaceIsLight,
+      iconsToned: ["mono", "accent"].includes(resolveIcons(displayDark)?.color ?? ""),
       customThemes,
       activeLook,
       lookNames,
