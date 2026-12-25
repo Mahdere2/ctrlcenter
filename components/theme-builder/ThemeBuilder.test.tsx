@@ -1422,7 +1422,7 @@ describe("ThemeBuilder: the theme a look was made from", () => {
     expect([stored("status"), stored("icons")]).toEqual(before);
   });
 
-  it("says when one of yours is changed in the other look, and asks before a look of its own there is gone", async () => {
+  it("says when one of yours is changed in the other look, and leaves another theme's there alone", async () => {
     const user = userEvent.setup();
     lagoon();
     mount();
@@ -1448,9 +1448,8 @@ describe("ThemeBuilder: the theme a look was made from", () => {
     await user.click(button("Close the editor"));
     await user.click(look("dark"));
     await user.click(button("Edit Lagoon"));
-    screen.getByText("Changed in light, not saved yet");
-    await user.click(button("Undo the changes"));
-    ask().getByText(/^Your light look has changes/);
+    screen.getByText("As you saved it. Light has Mariana with changes on.");
+    expect(screen.queryByRole("button", { name: "Undo the changes" })).toBeNull();
   });
 
   it("doesn't ask about the look of a theme just deleted, until it's changed", async () => {

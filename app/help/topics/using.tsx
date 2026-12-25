@@ -416,7 +416,9 @@ export function YourSettings() {
           stay in sight at the foot of the editor once something is changed,
           and are there however much later you come back: until then the look
           goes by its theme&apos;s name, as in &ldquo;Mariana with
-          changes&rdquo;. A theme of yours is kept whole, its fonts included,
+          changes&rdquo;. With a theme of yours on dark and another on light,
+          or the other way round, they&apos;re for the one that&apos;s yours, and the
+          theme keeps what it has for the other. A theme of yours is kept whole, its fonts included,
           whatever the site&apos;s look becomes later, and so is its name, up
           to 120 characters. Once you have more than a dozen, a search over
           them finds one by name.

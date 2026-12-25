@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import {
+  loadThemes,
   saveThemes,
   saveDesign,
   saveScene,
@@ -14,9 +15,7 @@ import {
   saveDensity,
   wearDensity,
   saveTypography,
-  saveIcons,
   themeIcons,
-  saveStatusColors,
   saveWallpaper,
   newThemeId,
   themeName,
@@ -133,6 +132,45 @@ function takeIn(list: readonly CustomTheme[], themes: readonly CustomTheme[]) {
   return { list: next, added: added.length, renamed, kept, beside };
 }
 
+// The list with a theme in its own place, or at the end where it has none: a
+// theme deleted elsewhere and saved over here is kept.
+const putInto = (list: readonly CustomTheme[], theme: CustomTheme): CustomTheme[] =>
+  list.some((t) => t.id === theme.id) ? list.map((t) => (t.id === theme.id ? theme : t)) : [...list, theme];
+
+// Each part of a theme, by its name in the dark look, and in the light one.
+// A part that isn't here is a type error. Icons are told apart by themeIcons.
+type PartOfLook = Exclude<keyof CustomTheme, "id" | "name" | "light" | "icons" | `${string}Light`>;
+const IN_LIGHT: Record<PartOfLook, keyof CustomTheme> = {
+  design: "designLight",
+  scene: "sceneLight",
+  font: "fontLight",
+  dark: "light",
+  tune: "tuneLight",
+  sceneFx: "sceneFxLight",
+  headingFont: "headingFontLight",
+  density: "densityLight",
+  typography: "typographyLight",
+  status: "statusLight",
+  wallpaper: "wallpaperLight",
+};
+
+// How a theme's icons are kept (#832): one set, unless the modes have two.
+const iconParts = (dark: IconStyle | null, light: IconStyle | null): Pick<CustomTheme, "icons" | "iconsLight"> => ({
+  ...(dark ? { icons: dark } : {}),
+  ...(iconsEqual(dark, light) ? {} : { iconsLight: light ?? {} }),
+});
+
+// A theme with its look in one mode from another, and the other mode's as it
+// was (#1353).
+function withLookOf(t: CustomTheme, from: CustomTheme, mode: Mode): CustomTheme {
+  const { icons: _icons, iconsLight: _iconsLight, ...rest } = t;
+  void _icons;
+  void _iconsLight;
+  const parts = (Object.keys(IN_LIGHT) as PartOfLook[]).map((part) => (mode === "dark" ? part : IN_LIGHT[part]));
+  const icons = (m: Mode) => themeIcons(m === mode ? from : t, m === "dark");
+  return { ...rest, ...Object.fromEntries(parts.map((part) => [part, from[part]])), ...iconParts(icons("dark"), icons("light")) };
+}
+
 // The visitor's saved (named) themes: the list itself and its CRUD — save the
 // current look, restore one, rename, delete, import. The live look these read
 // and write (colors, per-mode design/scene/font) stays in useLook and is
@@ -187,6 +225,9 @@ export function useSavedThemes({
   // Persist-before-commit for every saved-themes mutation: a list that can't
   // be stored would vanish on reload, so state only advances (and true is only
   // returned) when the write lands.
+  // Each starts from the list as it's stored now, not as it was drawn: one
+  // that another tab or device had put there since, while a question was
+  // open, was gone with the next save here (#1353).
   const commitThemes = useCallback((next: CustomTheme[]) => {
     if (!saveThemes(next)) return false;
     setCustomThemes(next);
@@ -251,10 +292,7 @@ export function useSavedThemes({
       if (typography) entry.typography = typography;
       if (typographyLight) entry.typographyLight = typographyLight;
       // How icons are drawn (#832): one set, unless the modes wear two.
-      const icons = resolveIcons(true);
-      const iconsLight = resolveIcons(false);
-      if (icons) entry.icons = icons;
-      if (!iconsEqual(icons, iconsLight)) entry.iconsLight = iconsLight ?? {};
+      Object.assign(entry, iconParts(resolveIcons(true), resolveIcons(false)));
       // Semantic colors (#331), when a mode has its own.
       const status = resolveStatus(true);
       const statusLight = resolveStatus(false);
@@ -295,72 +333,54 @@ export function useSavedThemes({
   // drawn, the scene as designed, the standard status colors, the body font,
   // type as the app sets it or no wallpaper when it was saved, so each is cleared outright with its
   // sentinel rather than left to the site default (#395).
+  // With a `mode`, in that look alone, and the other stays as it is (#1353).
   const applyTheme = useCallback(
-    (t: CustomTheme) => {
-      const designs = { dark: t.design, light: t.designLight };
-      const scenes = { dark: t.scene, light: t.sceneLight };
-      const fonts = { dark: t.font, light: t.fontLight };
-      const tunes: ModePair<TuneChoice | null> = { dark: t.tune ?? "none", light: t.tuneLight ?? "none" };
-      const sceneFxs: ModePair<SceneFxChoice | null> = {
-        dark: t.sceneFx ?? "none",
-        light: t.sceneFxLight ?? "none",
-      };
-      const headings: ModePair<HeadingChoice | null> = {
-        dark: t.headingFont ?? "body",
-        light: t.headingFontLight ?? "body",
-      };
+    (t: CustomTheme, mode?: Mode) => {
+      const inMode = <T,>(dark: T, light: T): Partial<ModePair<T>> => (mode ? { [mode]: mode === "dark" ? dark : light } : { dark, light });
       // As a site theme's is put on (#1297): what was there before comes
       // back with a theme that has none.
-      const worn = wearDensity(loadDensity(), loadDensityBefore(), {
-        dark: t.density ?? "comfortable",
-        light: t.densityLight ?? "comfortable",
-      });
-      const densities: ModePair<Density | null> = worn.pair;
-      const typographies: ModePair<TypographyChoice | null> = {
-        dark: t.typography ?? "none",
-        light: t.typographyLight ?? "none",
-      };
-      const icons: ModePair<IconsChoice | null> = {
-        dark: themeIcons(t, true) ?? "none",
-        light: themeIcons(t, false) ?? "none",
-      };
-      const statuses: ModePair<StatusChoice | null> = {
-        dark: t.status ?? "none",
-        light: t.statusLight ?? "none",
-      };
-      const wallpapers: ModePair<WallpaperChoice | null> = {
-        dark: t.wallpaper ?? "none",
-        light: t.wallpaperLight ?? "none",
-      };
-      update({ designs, scenes, fonts, tunes, sceneFxs, headings, densities, typographies, icons, statuses, wallpapers });
-      saveDesign(designs);
-      saveScene(scenes);
-      saveFont(fonts);
-      saveTune(tunes);
-      saveSceneFx(sceneFxs);
-      saveHeadingFont(headings);
-      saveDensity(densities, worn.before);
-      saveTypography(typographies);
-      saveIcons(icons);
-      saveStatusColors(statuses);
-      saveWallpaper(wallpapers);
-      // With its name, for a device it isn't kept on (#1051).
-      applyThemeColors({ dark: t.dark, light: t.light }, undefined, { ref: savedRef(t.id), name: t.name });
+      const worn = wearDensity(loadDensity(), loadDensityBefore(), inMode<Density | null>(t.density ?? "comfortable", t.densityLight ?? "comfortable"));
+      const next = update((s) => ({
+        designs: { ...s.designs, ...inMode(t.design, t.designLight) },
+        scenes: { ...s.scenes, ...inMode(t.scene, t.sceneLight) },
+        fonts: { ...s.fonts, ...inMode(t.font, t.fontLight) },
+        tunes: { ...s.tunes, ...inMode<TuneChoice>(t.tune ?? "none", t.tuneLight ?? "none") },
+        sceneFxs: { ...s.sceneFxs, ...inMode<SceneFxChoice>(t.sceneFx ?? "none", t.sceneFxLight ?? "none") },
+        headings: { ...s.headings, ...inMode<HeadingChoice>(t.headingFont ?? "body", t.headingFontLight ?? "body") },
+        densities: worn.pair,
+        typographies: { ...s.typographies, ...inMode<TypographyChoice>(t.typography ?? "none", t.typographyLight ?? "none") },
+        icons: { ...s.icons, ...inMode<IconsChoice>(themeIcons(t, true) ?? "none", themeIcons(t, false) ?? "none") },
+        statuses: { ...s.statuses, ...inMode<StatusChoice>(t.status ?? "none", t.statusLight ?? "none") },
+        wallpapers: { ...s.wallpapers, ...inMode<WallpaperChoice>(t.wallpaper ?? "none", t.wallpaperLight ?? "none") },
+      }));
+      saveDesign(next.designs);
+      saveScene(next.scenes);
+      saveFont(next.fonts);
+      saveTune(next.tunes);
+      saveSceneFx(next.sceneFxs);
+      saveHeadingFont(next.headings);
+      saveDensity(next.densities, worn.before);
+      saveTypography(next.typographies);
+      saveWallpaper(next.wallpapers);
+      // With its name, for a device it isn't kept on (#1051). The icons and
+      // status colors are stored with it, beside what they took the place of.
+      applyThemeColors({ dark: t.dark, light: t.light }, mode, { ref: savedRef(t.id), name: t.name });
       paintChrome();
     },
     [update, applyThemeColors, paintChrome]
   );
 
   const saveNamedTheme = useCallback(
-    (name: string, overwriteId?: string) => {
+    (name: string, overwriteId?: string, mode?: Mode) => {
       // Overwriting keeps the target's id (and its slot in the list); everything
       // else — name and both modes' parts — is recaptured fresh, exactly as a
-      // new save would.
-      const existing = overwriteId
-        ? customThemes.find((t) => t.id === overwriteId)
-        : undefined;
-      const entry = captureTheme(name, existing ? existing.id : newThemeId());
-      const next = existing ? customThemes.map((t) => (t.id === existing.id ? entry : t)) : [...customThemes, entry];
+      // new save would. With a `mode`, that look's parts alone: what the other
+      // has on is another theme's, which this one didn't ask for (#1353).
+      const list = loadThemes();
+      const existing = overwriteId ? [...list, ...customThemes].find((t) => t.id === overwriteId) : undefined;
+      const look = captureTheme(name, overwriteId ?? newThemeId());
+      const entry = existing && mode ? { ...withLookOf(existing, look, mode), name: look.name } : look;
+      const next = putInto(list, entry);
       if (!commitThemes(next)) return null;
       if (existing) followName(existing.name, next, entry.name);
       // The look on screen is the theme now, on both modes, with nothing
@@ -368,24 +388,25 @@ export function useSavedThemes({
       // Every part of it, as when its tile is pressed (#1270): one left to
       // the site changed with the site's, and the look was the theme no
       // more.
-      applyTheme(entry);
+      applyTheme(entry, existing && mode);
       return entry;
     },
     [customThemes, commitThemes, captureTheme, followName, applyTheme]
   );
 
   const applyNamedTheme = useCallback(
-    (id: string) => {
+    (id: string, mode?: Mode) => {
       const t = customThemes.find((x) => x.id === id);
-      if (t) applyTheme(t);
+      if (t) applyTheme(t, mode);
     },
     [customThemes, applyTheme]
   );
 
   const deleteNamedTheme = useCallback(
     (id: string) => {
-      const gone = customThemes.find((t) => t.id === id);
-      const next = customThemes.filter((t) => t.id !== id);
+      const list = loadThemes();
+      const gone = [...list, ...customThemes].find((t) => t.id === id);
+      const next = list.filter((t) => t.id !== id);
       saveThemes(next);
       setCustomThemes(next);
       if (!gone) return;
@@ -411,9 +432,10 @@ export function useSavedThemes({
   const renameNamedTheme = useCallback(
     (id: string, name: string) => {
       const trimmed = themeName(name);
-      const was = customThemes.find((t) => t.id === id);
+      const list = loadThemes();
+      const was = [...list, ...customThemes].find((t) => t.id === id);
       if (!trimmed || !was) return false;
-      const next = customThemes.map((t) => (t.id === id ? { ...t, name: trimmed } : t));
+      const next = putInto(list, { ...was, name: trimmed });
       if (!commitThemes(next)) return false;
       followName(was.name, next, trimmed);
       return true;
@@ -425,14 +447,15 @@ export function useSavedThemes({
   // takeIn). Null where the list couldn't be stored.
   const commitTaken = useCallback(
     (themes: CustomTheme[]) => {
-      const taken = takeIn(customThemes, themes);
+      const taken = takeIn(loadThemes(), themes);
       // Nothing new: the stored list is already correct, so that's a success,
       // not a storage failure.
-      if ((taken.added > 0 || taken.renamed.length > 0) && !commitThemes(taken.list)) return null;
+      if (taken.added === 0 && taken.renamed.length === 0) setCustomThemes(taken.list);
+      else if (!commitThemes(taken.list)) return null;
       for (const [from, to] of taken.renamed) followName(from, taken.list, to);
       return taken;
     },
-    [customThemes, commitThemes, followName]
+    [commitThemes, followName]
   );
   const importNamedThemes = useCallback(
     (themes: CustomTheme[]) => {

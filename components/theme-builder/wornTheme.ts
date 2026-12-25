@@ -270,9 +270,17 @@ export function asTheSite(look: LookValue, mode: Mode): boolean {
 // theme isn't here any more: nothing says what it came from.
 export type Base = Worn | { kind: "site"; pack?: ThemePack; theme?: undefined };
 export function baseOf(look: LookValue, packs: readonly ThemePack[], mode: Mode): Base | null {
-  const is = worn(look, packs, mode) ?? recolored(look, packs, mode);
-  if (is) return is;
   const site = (): Base => ({ kind: "site", pack: siteTheme(look, packs, mode) });
+  // Beneath a palette, the name is kept with what comes back.
+  const name = look.lookNames[mode] ?? look.under[mode]?.was.name;
+  const is = worn(look, packs, mode) ?? recolored(look, packs, mode);
+  if (is) {
+    // The site's theme, where it's there as the site's look and only a part
+    // of it that's no part of wearing it was chosen, its density: put back,
+    // it follows the site again, and isn't that theme for good (#1353).
+    const overSite = look.putOn[mode] === SITE_REF || (look.putOn[mode] === undefined && name === undefined && !look.wearsWhole(mode));
+    return overSite && is.kind === "pack" && is.pack === siteTheme(look, packs, mode) ? site() : is;
+  }
   if (!look.chosenFor(mode)) return site();
   // A palette over a look no theme holds says nothing of what's under that.
   const ref = look.under[mode]?.theme ?? look.putOn[mode];
@@ -283,7 +291,6 @@ export function baseOf(look: LookValue, packs: readonly ThemePack[], mode: Mode)
     return pack ? asPack(pack) : theme ? asSaved(theme) : null;
   }
   // From before the theme was kept with the look: one of yours by its name.
-  const name = look.lookNames[mode];
   const theme = name === undefined ? undefined : look.customThemes.find((t) => t.name === name);
   if (theme) return asSaved(theme);
   return name === undefined && !look.wearsWhole(mode) ? site() : null;

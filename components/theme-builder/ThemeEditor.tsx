@@ -7,6 +7,7 @@ import { buttonClasses } from "@/lib/buttons";
 import { colorSetsEqual, type ThemePack } from "@/lib/theme";
 import { THEME_NAME_MAX, themeName, themeNameCut, type CustomTheme, type Promote } from "@/lib/prefs";
 import type { Mode } from "../prefs/themeApply";
+import { listed } from "@/lib/theme-missing";
 import { TABS } from "./constants";
 import type { ThemeDraft } from "./useThemeDraft";
 import ColorsTab from "./ColorsTab";
@@ -28,6 +29,8 @@ import { focusWhereLost } from "../focusWhereLost";
 // itself.
 
 const BOTH: readonly Mode[] = ["dark", "light"];
+const otherOf = (mode: Mode): Mode => (mode === "dark" ? "light" : "dark");
+const capital = (mode: Mode) => (mode === "dark" ? "Dark" : "Light");
 const EDIT_TABS = TABS.filter((t) => t.id !== "themes");
 export type EditTab = (typeof EDIT_TABS)[number]["id"];
 
@@ -136,7 +139,6 @@ export default function ThemeEditor({
   // (#760), to be saved as a theme, or the site's look before you change it.
   const own = !pack && !theme;
   const mode = d.editMode;
-  const other: Mode = mode === "dark" ? "light" : "dark";
   const { textSize: ownTextSize } = useLookPrefs();
   const offered = pack ? themeName(`My ${pack.name}`) : "My look";
   const [saveName, setSaveName] = useState(offered);
@@ -144,29 +146,39 @@ export default function ThemeEditor({
   // The name as it's being typed, for what's wrong with it.
   const [typing, setTyping] = useState("");
   const name = theme?.name ?? pack?.name ?? lookName(d, mode);
-  // Where the look on screen comes from: the theme this is, or another one,
-  // after the switch to a look that has its own.
-  const from = d.base(mode);
+  // One of yours is in both looks, but each can have another theme on: what's
+  // changed is the look that was made from this one, and Undo and Save are
+  // for that alone (#1353). A site theme on dark was called a change to
+  // yours, and Save wrote it over yours.
+  const isIn = (m: Mode) => !theme || d.savedIn(theme, m) || d.base(m)?.theme?.id === theme.id;
+  const isChanged = (m: Mode) => (theme ? isIn(m) && !d.savedIn(theme, m) : d.changedIn(m));
+  // The look the changes are in: the one on screen, or only the other.
+  const at = theme && !isChanged(mode) && isChanged(otherOf(mode)) ? otherOf(mode) : mode;
+  const other = otherOf(at);
+  // Where that look comes from: the theme this is, or another one, after the
+  // switch to a look that has its own.
+  const from = d.base(at);
   // What Undo goes back to: the theme, or the one the look was made from.
   const back = theme ?? from?.pack;
-  // Whether the look on screen is still the theme as it is.
-  const same = theme ? d.savedActive(theme) : pack ? d.packActive(pack, mode) : true;
   // Over a look from no theme, a palette is the only change there is to
   // undo (#937). It's named where it's not the theme's own colors.
-  const changed = theme ? !same : d.changedIn(mode) ? !from?.theme : own && d.canUndoPalette(mode);
+  const changed = theme ? isChanged(at) : d.changedIn(mode) ? !from?.theme : own && d.canUndoPalette(mode);
   // Another theme's, on this look (#1353): it said "Changed", and Undo put
   // this one in its place.
-  const away = !theme && !same ? from?.pack !== pack : own && !!(from?.theme ?? (from?.pack && d.chosenFor(mode)));
-  const palette = changed && !(back && colorSetsEqual(d.colorsFor(mode), back[mode])) ? d.paletteOn(mode) : null;
+  const away = theme ? !isIn(mode) : pack && !d.packActive(pack, mode) ? from?.pack !== pack : own && !!(from?.theme ?? (from?.pack && d.chosenFor(mode)));
+  const nameOf = (m: Mode) => d.lookLabel(m) ?? lookName(d, m);
+  const palette = changed && at === mode && !(back && colorSetsEqual(d.colorsFor(mode), back[mode])) ? d.paletteOn(mode) : null;
   const paletteAlone = !!palette && (back ? d.onlyPalette(back, mode) : !from || d.recolored(mode) !== null);
-  // Which of the two looks the changes are in, where it's not only the one
-  // on screen: Save and Undo are for both.
-  const both = theme ? !d.savedIn(theme, other) : d.undoesBoth(mode);
-  const where = !both ? "" : theme && d.savedIn(theme, mode) ? ` in ${other}` : " in dark and light";
+  // Which looks Undo puts back whole, and what of the other one goes back
+  // with it, having changed along with it.
+  const undone = theme ? BOTH.filter(isChanged) : [mode];
+  const along = changed && undone.length === 1 ? d.goesAlong(at) : [];
+  const where = undone.length === 2 || along.length > 0 ? " in dark and light" : at === mode ? "" : ` in ${at}`;
   const how = paletteAlone ? `In ${palette.name} colors` : `Changed${where}${palette ? `, in ${palette.name} colors` : ""}`;
   // How the look on screen stands with the theme.
+  const elsewhere = theme && isIn(mode) && !isIn(otherOf(mode)) ? `. ${capital(otherOf(mode))} has ${nameOf(otherOf(mode))} on.` : "";
   const standing = away
-    ? `Not on in ${mode}: that's ${d.lookLabel(mode) ?? lookName(d, mode)}.`
+    ? `Not on in ${mode}: that's ${nameOf(mode)}.`
     : own
       ? d.chosenFor(mode)
         ? changed
@@ -175,22 +187,31 @@ export default function ThemeEditor({
         : "As the site has it"
       : !changed
         ? theme
-          ? "As you saved it"
+          ? `As you saved it${elsewhere}`
           : "As the site has it"
         : theme
-          ? `${how}, not saved yet`
+          ? `${how}, not saved yet${elsewhere}`
           : how;
   // What a rename or a save came to, where the look's own line doesn't say:
   // said until that has something new to say.
   const [said, setSaid] = useState<{ text: string; over: string } | null>(justSaved ? { text: "Saved as one of your themes", over: standing } : null);
   if (said && said.over !== standing) setSaid(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  // The looks that had changes when this was opened: not made just now, so
-  // Undo asks before they're gone (#1353). One that's been put back since
-  // starts over.
-  const isChanged = (m: Mode) => (theme ? !d.savedIn(theme, m) : d.changedIn(m));
+  // The looks that had changes when this was opened, or were given some by
+  // another device since: not made here just now, so Undo asks before
+  // they're gone (#1353). One that's been put back since starts over.
+  const [seen, setSeen] = useState(d.arrived);
   const [found, setFound] = useState<Record<Mode, boolean>>(() => ({ dark: isChanged("dark"), light: isChanged("light") }));
-  if ((found.dark && !isChanged("dark")) || (found.light && !isChanged("light"))) setFound({ dark: found.dark && isChanged("dark"), light: found.light && isChanged("light") });
+  const stillFound = (m: Mode) => (found[m] || seen[m] !== d.arrived[m]) && isChanged(m);
+  const [darkFound, lightFound] = [stillFound("dark"), stillFound("light")];
+  if (found.dark !== darkFound || found.light !== lightFound) setFound({ dark: darkFound, light: lightFound });
+  if (seen !== d.arrived) setSeen(d.arrived);
+  // The look as it is once a question is answered: another device's can have
+  // come in while it was open.
+  const latest = useRef(d);
+  useEffect(() => {
+    latest.current = d;
+  });
   const nameField = useRef<HTMLTextAreaElement>(null);
   const pressed = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -230,26 +251,29 @@ export default function ThemeEditor({
       return d.takeOffPalette(mode);
     }
     // More than that changed, the theme goes back on. Asked first where that
-    // takes what wasn't changed just now (#1353), or what the other look is
-    // of its own, which one of yours goes on over (#1347).
-    const lost = theme
-      ? BOTH.filter((m) => !d.savedIn(theme, m) && (found[m] || (d.base(m)?.theme !== theme && d.ownLook(m))))
-      : found[mode]
-        ? [mode]
-        : [];
+    // takes what wasn't changed just now (#1353), but not a palette's colors,
+    // which one press has back.
+    const lost = undone.filter((m) => found[m] && !d.recolored(m));
     const goesTo = theme ? `“${theme.name}”` : (from?.pack?.name ?? "the site's look");
+    const looks = (modes: readonly Mode[]) => (modes.length === 2 ? "dark and light looks" : `${modes[0]} look`);
     const ok =
       lost.length === 0 ||
       (await d.confirm({
         title: `Go back to ${goesTo}?`,
-        message: `Your ${lost.length === 2 ? "dark and light looks have" : `${lost[0]} look has`} changes that aren't saved as a theme, so they can't be recovered. ${theme ? "It goes back on in dark and light, as you saved it." : `It goes back on in ${mode}, as the site has it.`}`,
+        message: [
+          `Your ${looks(lost)} ${lost.length === 2 ? "have" : "has"} changes that aren't saved as a theme, so they can't be recovered.`,
+          `Undo makes ${lost.length < undone.length ? "both looks" : lost.length === 2 ? "them" : "it"} ${goesTo} again${theme ? ", as you saved it" : from?.pack ? ", as the site has it" : ""}.`,
+          along.length > 0 && `Your ${other} look's ${listed(along)} go back to what they were too.`,
+        ]
+          .filter(Boolean)
+          .join(" "),
         confirmLabel: "Undo the changes",
         danger: true,
       }));
     if (!ok) return;
     leaveStrip(e, lost.length > 0);
-    if (theme) d.applyNamedTheme(theme.id);
-    else d.putBack(mode, from?.pack);
+    if (theme && undone.length === 2) latest.current.applyNamedTheme(theme.id);
+    else latest.current.putBack(at, theme ? { kind: "saved", theme } : from);
   }
 
   async function saveAsMine() {
@@ -267,14 +291,15 @@ export default function ThemeEditor({
       }))
     )
       return;
-    const saved = d.saveNamedTheme(n, existing?.id);
+    const saved = latest.current.saveNamedTheme(n, existing?.id);
     setSaveFailed(!saved);
     if (saved) onSaved(saved);
   }
 
   function saveOver(e: MouseEvent) {
     if (!theme) return;
-    const ok = d.saveNamedTheme(theme.name, theme.id);
+    // The half of it that another theme is on stays as it was saved.
+    const ok = d.saveNamedTheme(theme.name, theme.id, isIn(other) ? undefined : at);
     setSaveFailed(!ok);
     if (ok) leaveStrip(e);
   }
@@ -297,7 +322,7 @@ export default function ThemeEditor({
       danger: true,
     });
     if (!ok) return;
-    d.deleteNamedTheme(theme.id);
+    latest.current.deleteNamedTheme(theme.id);
     d.say(`Deleted “${theme.name}”.`);
     onClose();
   }
@@ -417,6 +442,7 @@ export default function ThemeEditor({
         >
           <p className="min-w-0 flex-1 basis-40 text-xs text-ink-70">
             {how}, on your pages now. {theme ? "Not saved in the theme." : "Not saved as a theme."}
+            {theme && !isIn(other) && ` ${capital(other)} has another look on, so Save is for ${at} alone.`}
           </p>
           <button type="button" onClick={revert} className={buttonClasses("ghost", "sm")}>
             Undo the changes

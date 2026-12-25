@@ -1,0 +1,428 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
+import { ConfirmProvider } from "@/components/admin/Confirm";
+import { siteLookOf } from "@/components/prefs/siteLook";
+import { ACCOUNT_MARK_KEY } from "@/lib/account-prefs-keys";
+import { ACTIVE_THEME_KEY, STATUS_KEY, THEMES_KEY, encodeThemeCode, type CustomTheme } from "@/lib/prefs";
+import { configSchema } from "@/lib/schema";
+import { withDefaultTheme } from "@/lib/site-theme";
+import { SAFE_SEMANTIC, THEME_PACKS } from "@/lib/theme";
+import ThemeBuilder from "../ThemeBuilder";
+
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: () => {} }),
+}));
+
+// What Undo and Save do to a look that was changed, and what's asked before
+// either loses something (#1270, #1353): a change was lost with no question,
+// a question came where nothing was, and the editor named the wrong look.
+const DEFAULT_THEME: DefaultTheme = { mode: "dark", design: "glass", scene: "aurora", font: "jakarta", accentFrom: "#a5f3fc", accentTo: "#4ade80" };
+const LAGOON = {
+  id: "t1",
+  name: "Lagoon",
+  design: "flat",
+  scene: "dots",
+  font: "inter",
+  dark: { background: "#000000", foreground: "#ffffff", accentFrom: "#a78bfa", accentTo: "#22d3ee" },
+  light: { background: "#ffffff", foreground: "#000000", accentFrom: "#a78bfa", accentTo: "#22d3ee" },
+};
+const HARBOR = { ...LAGOON, id: "t2", name: "Harbor", scene: "none" };
+const pack = (name: string) => THEME_PACKS.find((p) => p.name === name)!;
+// The site with one of its themes as the default, as the server gives it.
+const siteWearing = (name: string): DefaultTheme => {
+  const { settings } = configSchema.parse({});
+  return siteLookOf({ ...settings, theme: { ...withDefaultTheme(settings.theme, pack(name), THEME_PACKS), mode: "dark" } }, []).defaultTheme;
+};
+
+type User = ReturnType<typeof userEvent.setup>;
+const mount = (defaultTheme = DEFAULT_THEME, account?: { id: string; name: string }) =>
+  render(
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={defaultTheme} account={account}>
+      <ConfirmProvider>
+        <ThemeBuilder packs={THEME_PACKS} />
+      </ConfirmProvider>
+    </PrefsProvider>
+  );
+const again = (defaultTheme = DEFAULT_THEME) => {
+  cleanup();
+  mount(defaultTheme);
+};
+const stored = (key: string) => JSON.parse(localStorage.getItem(key.startsWith("ctrlcenter:") ? key : `ctrlcenter:${key}`) ?? "null");
+const keep = (...themes: object[]) => localStorage.setItem(THEMES_KEY, JSON.stringify(themes));
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const group = (name: string) => within(screen.getByRole("group", { name }));
+const site = () => group("The site's themes");
+const yours = () => group("Your themes");
+const look = (mode: string) => within(screen.getAllByRole("group", { name: /^(Theme for|Editing): which look/ })[0]).getByRole("button", { name: mode });
+const palette = (user: User, name: string) => user.click(group("Palettes").getByRole("button", { name }));
+const background = (value: string) => fireEvent.change(screen.getByLabelText("Background"), { target: { value } });
+const font = async (user: User, name: RegExp) => {
+  await user.click(screen.getByRole("tab", { name: "Font" }));
+  await user.click(screen.getAllByRole("button", { name })[0]);
+};
+const asked = () => screen.queryByRole("alertdialog");
+const ask = () => within(screen.getByRole("alertdialog"));
+const undo = () => screen.queryByRole("button", { name: "Undo the changes" });
+const bothMariana = async (user: User) => {
+  for (const mode of ["light", "dark"]) {
+    await user.click(look(mode));
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+  }
+};
+// What's kept here of a look, but for the themes saved.
+const chosen = () => Object.entries(localStorage).filter(([k, v]) => k !== THEMES_KEY && v !== "null" && !/^\{"dark":null,"light":null\}$/.test(v)).map(([k]) => k);
+
+beforeEach(() => {
+  localStorage.clear();
+  document.documentElement.removeAttribute("style");
+  document.documentElement.className = "";
+  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+});
+
+// Signed in, with the account's copy as another device leaves it: this page
+// asks for it when it's come back to (#1110).
+describe("with another device", () => {
+  let account: Record<string, string>;
+  const signedIn = () => {
+    account = { ...localStorage };
+    window.__ccAccountPrefs = { id: "sam", values: { ...account }, state: "ok" };
+    localStorage.setItem(ACCOUNT_MARK_KEY, "sam");
+    return mount(DEFAULT_THEME, { id: "sam", name: "Sam" });
+  };
+  const arrives = async (key: string, value: unknown) => {
+    account[key] = typeof value === "string" ? value : JSON.stringify(value);
+    vi.setSystemTime(Date.now() + 20_000);
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(localStorage.getItem(key)).toBe(account[key]));
+  };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit = {}) => {
+        if (!init.method) return Response.json({ values: account, changed: null });
+        for (const [k, v] of Object.entries(JSON.parse(String(init.body)).values as Record<string, string | null>)) {
+          if (v === null) delete account[k];
+          else account[k] = v;
+        }
+        return Response.json({ ok: true });
+      })
+    );
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete window.__ccAccountPrefs;
+  });
+
+  it("keeps a theme saved there while a question here was open", async () => {
+    const user = userEvent.setup();
+    keep(LAGOON);
+    signedIn();
+    await user.click(button("Paste a code"));
+    await user.click(screen.getByRole("textbox", { name: "Theme code" }));
+    await user.paste(encodeThemeCode({ ...LAGOON, name: "Reef", wallpaper: { src: "https://pictures.example/sea.jpg" } } as unknown as CustomTheme));
+    await user.click(button("Apply"));
+    await arrives(THEMES_KEY, [LAGOON, HARBOR]);
+    await user.click(ask().getByRole("button", { name: "Use it" }));
+    expect(stored(THEMES_KEY).map((t: CustomTheme) => t.name)).toEqual(["Lagoon", "Harbor", "Reef"]);
+    yours().getByRole("button", { name: /^Harbor/ });
+  });
+
+  it("asks before Undo drops a change made there while the editor was open, and not over one made just now", async () => {
+    const user = userEvent.setup();
+    keep(LAGOON);
+    signedIn();
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    await waitFor(() => expect(account[ACTIVE_THEME_KEY]).toBe(localStorage.getItem(ACTIVE_THEME_KEY)), { timeout: 3000 });
+    await user.click(button("Edit Lagoon"));
+    background("#123456");
+    // Nothing of the look's: what was changed here is as fresh as it was.
+    await arrives("ctrlcenter:favorites", ["plex"]);
+    await user.click(undo()!);
+    expect(asked()).toBeNull();
+    screen.getByText(/^Dark and light: Lagoon\./);
+    await waitFor(() => expect(account[ACTIVE_THEME_KEY]).toBe(localStorage.getItem(ACTIVE_THEME_KEY)), { timeout: 3000 });
+    await arrives("ctrlcenter:font", { dark: "lora", light: "inter" });
+    await screen.findByText("Changed, not saved yet");
+    await user.click(undo()!);
+    ask().getByText(/^Your dark look has changes that aren't saved as a theme/);
+    await user.click(ask().getByRole("button", { name: "Cancel" }));
+    expect(stored("font").dark).toBe("lora");
+  });
+});
+
+describe("a palette taken off a look that was changed too", () => {
+  it.each(["at once", "after a reload"])("leaves a look that's asked about before another theme replaces it, %s", async (when) => {
+    const user = userEvent.setup();
+    keep(LAGOON);
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    await user.click(button("Edit Lagoon"));
+    await palette(user, "Fjord");
+    await font(user, /^Lora/);
+    await user.click(button("Close the editor"));
+    if (when === "after a reload") again();
+    await user.click(await screen.findByRole("button", { name: "Edit Lagoon" }));
+    await user.click(undo()!);
+    screen.getByText(/^Dark: Lagoon with changes · Light: Lagoon\./);
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    ask().getByText(/^Your dark look is Lagoon with changes that aren't saved as a theme/);
+  });
+
+  it("asks about the look that isn't on screen too", async () => {
+    const user = userEvent.setup();
+    keep(LAGOON, HARBOR);
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    await user.click(button("Edit Lagoon"));
+    await palette(user, "Fjord");
+    await user.click(look("light"));
+    await font(user, /^Lora/);
+    await user.click(look("dark"));
+    await user.click(undo()!);
+    await user.click(yours().getByRole("button", { name: /^Harbor/ }));
+    ask().getByText(/^Your light look is Lagoon with changes that aren't saved as a theme/);
+  });
+
+  it("doesn't ask where all that was changed came off with it", async () => {
+    const user = userEvent.setup();
+    keep(LAGOON);
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    const before = stored("activeTheme");
+    await user.click(button("Edit Lagoon"));
+    await palette(user, "Fjord");
+    background("#123456");
+    await user.click(undo()!);
+    expect(asked()).toBeNull();
+    expect(stored("activeTheme")).toEqual(before);
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    expect(asked()).toBeNull();
+  });
+});
+
+describe("the color-blind safe colors", () => {
+  const safe = () => button("Color-blind safe");
+
+  it("go off where they're the site's own look's", async () => {
+    const user = userEvent.setup();
+    mount({ ...DEFAULT_THEME, status: SAFE_SEMANTIC.dark, statusLight: SAFE_SEMANTIC.light });
+    await user.click(button("Edit the site's look"));
+    expect(safe().getAttribute("aria-pressed")).toBe("true");
+    await user.click(safe());
+    expect(safe().getAttribute("aria-pressed")).toBe("false");
+    expect(document.documentElement.style.getPropertyValue("--status-up")).toBe("");
+    // And on again, and off, however often.
+    await user.click(safe());
+    expect(safe().getAttribute("aria-pressed")).toBe("true");
+    await user.click(safe());
+    expect(safe().getAttribute("aria-pressed")).toBe("false");
+    await user.click(undo()!);
+    expect(safe().getAttribute("aria-pressed")).toBe("true");
+    expect(chosen()).toEqual([]);
+  });
+
+  it("come off both looks, and the icons with them, once the page was left and come back to", async () => {
+    const user = userEvent.setup();
+    mount();
+    await bothMariana(user);
+    const before = [stored("status"), stored("icons")];
+    await user.click(button("Edit Mariana"));
+    await user.click(safe());
+    await user.click(screen.getByRole("tab", { name: "Icons" }));
+    await user.click(within(screen.getByRole("tabpanel")).getAllByRole("button").find((b) => b.getAttribute("aria-pressed") === "false")!);
+    again();
+    await user.click(await screen.findByRole("button", { name: "Edit Mariana" }));
+    screen.getByText("Changed in dark and light");
+    await user.click(undo()!);
+    // Said of the other look too, as it's changed with this one.
+    ask().getByText(/Undo makes it Mariana again, as the site has it\. Your light look's status colors and icons go back to what they were too\.$/);
+    await user.click(ask().getByRole("button", { name: "Undo the changes" }));
+    screen.getByText(/^Dark and light: Mariana\./);
+    expect([stored("status"), stored("icons")]).toEqual(before);
+  });
+
+  it("bring back colors picked by hand after a reload too", async () => {
+    const user = userEvent.setup();
+    mount();
+    await bothMariana(user);
+    await user.click(button("Edit Mariana"));
+    fireEvent.change(screen.getByLabelText("Up color"), { target: { value: "#004400" } });
+    const before = stored("status");
+    await user.click(safe());
+    // An older version reads the colors as they are, and nothing else.
+    expect(stored(STATUS_KEY)).toMatchObject({ dark: SAFE_SEMANTIC.dark, light: SAFE_SEMANTIC.light });
+    again();
+    await user.click(await screen.findByRole("button", { name: "Edit Mariana" }));
+    await user.click(safe());
+    expect(stored("status")).toEqual(before);
+  });
+});
+
+describe("one of yours, with another theme on for the other look", () => {
+  const lagoonAndBloom = async (user: User) => {
+    keep(LAGOON);
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    await user.click(look("light"));
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    await user.click(look("dark"));
+    await user.click(button("Edit Lagoon"));
+  };
+  const light = () => [stored("activeTheme").light, stored("design").light, stored("font")?.light];
+
+  it("isn't called changed, and says which is on there", async () => {
+    const user = userEvent.setup();
+    await lagoonAndBloom(user);
+    screen.getByText("As you saved it. Light has Bloom on.");
+    expect(undo()).toBeNull();
+    await user.click(look("light"));
+    screen.getByText("Not on in light: that's Bloom.");
+    expect(undo()).toBeNull();
+  });
+
+  it("goes back with Undo in its own look alone, with nothing asked", async () => {
+    const user = userEvent.setup();
+    await lagoonAndBloom(user);
+    const bloom = light();
+    background("#123456");
+    screen.getByText("Changed, not saved yet. Light has Bloom on.");
+    // From the other look too, whose own theme stays.
+    await user.click(look("light"));
+    screen.getByText(/^Changed in dark, on your pages now\./);
+    await user.click(undo()!);
+    expect(asked()).toBeNull();
+    screen.getByText(/^Dark: Lagoon · Light: Bloom\./);
+    expect(stored("activeTheme").dark).toEqual(LAGOON.dark);
+    expect(light()).toEqual(bloom);
+  });
+
+  it("is saved in its own look alone, and keeps the other as it has it", async () => {
+    const user = userEvent.setup();
+    await lagoonAndBloom(user);
+    const [before] = [stored(THEMES_KEY)[0]];
+    const bloom = light();
+    background("#123456");
+    await font(user, /^Lora/);
+    screen.getByText(/Not saved in the theme\. Light has another look on, so Save is for dark alone\.$/);
+    await user.click(button("Save"));
+    const [after] = stored(THEMES_KEY);
+    expect(after).toMatchObject({ id: "t1", name: "Lagoon", font: "lora", dark: { background: "#123456" }, design: before.design, light: before.light, designLight: "flat", sceneLight: "dots", fontLight: "inter" });
+    screen.getByText(/^Dark: Lagoon · Light: Bloom\./);
+    expect(light()).toEqual(bloom);
+    screen.getByText("As you saved it. Light has Bloom on.");
+    // And after a reload.
+    again();
+    await screen.findByText(/^Dark: Lagoon · Light: Bloom\./);
+  });
+
+  it("takes a palette off both looks, as it went on both", async () => {
+    const user = userEvent.setup();
+    await lagoonAndBloom(user);
+    const before = stored("activeTheme");
+    await palette(user, "Fjord");
+    await font(user, /^Lora/);
+    await user.click(undo()!);
+    expect(asked()).toBeNull();
+    screen.getByText(/^Dark: Lagoon · Light: Bloom\./);
+    expect(stored("activeTheme")).toEqual(before);
+  });
+});
+
+describe("Undo, for one look alone", () => {
+  it("says so where the other's palette had nothing to do with it", async () => {
+    const user = userEvent.setup();
+    mount();
+    await bothMariana(user);
+    await user.click(button("Edit Mariana"));
+    await palette(user, "Fjord");
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    await font(user, /^Lora/);
+    screen.getByText(/^Changed, on your pages now\./);
+    await user.click(undo()!);
+    screen.getByText(/^Dark: Bloom · Light: Mariana in Fjord colors\./);
+  });
+
+  it("leaves the other's safe colors where they went on before this theme did", async () => {
+    const user = userEvent.setup();
+    mount();
+    await bothMariana(user);
+    await user.click(button("Edit Mariana"));
+    await user.click(button("Color-blind safe"));
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    await user.click(ask().getByRole("button", { name: "Use it" }));
+    await font(user, /^Lora/);
+    screen.getByText(/^Changed, on your pages now\./);
+    await user.click(undo()!);
+    screen.getByText(/^Dark: Bloom · Light: Mariana with changes\./);
+    expect(stored("status").light).toEqual(SAFE_SEMANTIC.light);
+  });
+});
+
+describe("the site's own look, where it's one of its themes", () => {
+  it("is followed again once a density put over it is undone", async () => {
+    const user = userEvent.setup();
+    const ledger = siteWearing("Ledger");
+    mount(ledger);
+    await user.click(button("Edit Ledger"));
+    await user.click(screen.getByRole("tab", { name: "Font" }));
+    await user.click(group("Density").getByRole("button", { name: "Spacious" }));
+    for (const reload of [false, true]) {
+      if (reload) {
+        await user.click(group("Density").getByRole("button", { name: "Spacious" }));
+        again(ledger);
+        await user.click(await screen.findByRole("button", { name: "Edit Ledger" }));
+        await user.click(screen.getByRole("tab", { name: "Font" }));
+      }
+      await user.click(undo()!);
+      if (reload) await user.click(ask().getByRole("button", { name: "Undo the changes" }));
+      expect(chosen()).toEqual([]);
+    }
+  });
+
+  // The pickers had the app's own colors, and changing one of them stored
+  // the other: Outrun's text went from pale pink to near white.
+  it("has its own colors in the pickers, and keeps the others when one is changed", async () => {
+    const user = userEvent.setup();
+    const outrun = pack("Outrun");
+    const served = { ...siteWearing("Outrun"), accentFromLight: "#aa0055", accentToLight: "#0055aa" };
+    mount(served);
+    await user.click(button(/^Edit /));
+    const well = (name: string) => screen.getByLabelText<HTMLInputElement>(name).value;
+    for (const mode of ["dark", "light"] as const) {
+      await user.click(look(mode));
+      expect([well("Background"), well("Text & surfaces")]).toEqual([outrun[mode].background, outrun[mode].foreground]);
+    }
+    background("#fafafa");
+    expect(stored("activeTheme").light).toEqual({ background: "#fafafa", foreground: outrun.light.foreground, accentFrom: "#aa0055", accentTo: "#0055aa" });
+    await user.click(look("dark"));
+    background("#101010");
+    expect(stored("activeTheme").dark).toEqual({ ...outrun.dark, background: "#101010" });
+  });
+});
+
+describe("a theme saved in another tab since this one was opened", () => {
+  it.each(["Update", "Delete"])("is still there after %s", async (what) => {
+    const user = userEvent.setup();
+    keep(LAGOON);
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Lagoon/ }));
+    if (what === "Delete") {
+      await user.click(button("Edit Lagoon"));
+      await user.click(button("Delete"));
+    } else {
+      await user.click(site().getByRole("button", { name: /^Mariana/ }));
+      await user.click(button("Edit Mariana"));
+      fireEvent.change(screen.getByRole("textbox", { name: "Name for your theme" }), { target: { value: "Lagoon" } });
+      await user.click(button("Save as my theme"));
+    }
+    keep(LAGOON, HARBOR);
+    await user.click(ask().getByRole("button", { name: what }));
+    expect(stored(THEMES_KEY).map((t: CustomTheme) => t.name)).toEqual(what === "Delete" ? ["Harbor"] : ["Lagoon", "Harbor"]);
+    yours().getByRole("button", { name: /^Harbor/ });
+  });
+});

@@ -36,13 +36,13 @@ import {
   sharedThemeHosts,
   siteThemeFromCustomTheme,
 } from "@/lib/prefs";
-import type { ColorParts, CustomTheme, IconsChoice, Promote, SceneFxChoice, StatusChoice, ThemeColors, UnderPalettes } from "@/lib/prefs";
+import type { ColorParts, CustomTheme, Promote, SceneFxChoice, StatusChoice, ThemeColors, UnderPalettes } from "@/lib/prefs";
 import { saveSettingsPatch } from "../admin/settingsApi";
 import { apiErrorMessage } from "../admin/apiError";
 import type { ThemeEntryConfig } from "@/lib/schema";
 import { downloadJson } from "@/lib/download";
 import { deepenForLight } from "../scenes/color";
-import { DEFAULT_DRAFT, MODE_DEFAULTS } from "./constants";
+import { DEFAULT_DRAFT } from "./constants";
 import { isSheet } from "./sceneFamilies";
 import { asTheSite, atPackDensity, baseName, baseOf, heldByAny, lookLabel, paletteOf, recolored, refUnder, sceneFxUnder, solidRef, themeRef, wearsPack, wearsSaved, worn, type Base } from "./wornTheme";
 
@@ -56,8 +56,6 @@ import { asTheSite, atPackDensity, baseName, baseOf, heldByAny, lookLabel, palet
 // `siteChanged` is told when an admin adds to them or changes the default.
 const BOTH: readonly Mode[] = ["dark", "light"];
 const otherMode = (mode: Mode): Mode => (mode === "dark" ? "light" : "dark");
-// What the parts one press changes on both looks were before it.
-type Along = { status?: Record<Mode, StatusChoice | null>; icons?: Record<Mode, IconsChoice | null> };
 // The first few of some themes by name, and how many more there are.
 const named = (names: readonly string[], all: number): string => {
   const shown = names.slice(0, 3).map((n) => `“${n}”`);
@@ -102,10 +100,13 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     setWallpaper,
     applyPack,
     customThemes,
-    activeLook,
     lookNames,
     activeAccent,
     under,
+    along,
+    setAlong,
+    arrived,
+    siteParts,
     colorPartsFor,
     wearColorParts,
     iconsChosen,
@@ -158,10 +159,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   });
   useEffect(() => () => dropPreview.current(null), []);
 
-  // Whether the look is still a theme as it is, for its editor (#328): a
-  // site theme in one mode, a saved one in both.
+  // Whether a mode's look is still a site theme as it is, for its editor (#328).
   const packActive = (p: ThemePack, mode: Mode) => wearsPack(look, p, mode) && atPackDensity(look, p, mode);
-  const savedActive = (t: CustomTheme) => BOTH.every((mode) => wearsSaved(look, t, mode));
   const paletteActive = (p: Palette) => BOTH.every((mode) => paletteOf(colorsFor(mode), mode) === p);
   // The accent Gradient was asked for on while it was one color, whose second
   // is still to be picked.
@@ -289,7 +288,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     if (!turns) return;
     const sceneFx = fxUnder(full, mode, scene, p);
     const known = under[mode];
-    if (known) wearColorParts({ [mode]: { ...colorPartsFor(mode), sceneFx } }, { [mode]: { ...known, full, put: { ...known.put, sceneFx } } });
+    // In another scene, it isn't the theme by its name once it's back.
+    if (known) wearColorParts({ [mode]: { ...colorPartsFor(mode), sceneFx } }, { [mode]: { ...known, was: { ...known.was, name: undefined }, full, put: { ...known.put, sceneFx } } });
     else setSceneFx(sceneFx, mode);
   }
 
@@ -305,60 +305,80 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
 
   // The color-blind safe status colors (#833) and the icons (#832) go on
   // dark and light at once, so Undo takes them off both, as it does a
-  // palette (#1353): what each look had before the first press, until a
-  // theme is put on or saved.
-  const [along, setAlong] = useState<Along>({});
-  const safeIn = (mode: Mode) => semanticEqual(statusFor(mode), SAFE_SEMANTIC[mode]);
-  const safe = BOTH.every(safeIn);
+  // palette (#1353): `along` is what each look had before the first press,
+  // until a theme is put on it or saved.
+  const isSafe = (choice: StatusChoice | null, mode: Mode) =>
+    semanticEqual(choice === null ? siteParts.statusFor(mode) : choice === "none" ? null : choice, SAFE_SEMANTIC[mode]);
+  const safe = BOTH.every((mode) => semanticEqual(statusFor(mode), SAFE_SEMANTIC[mode]));
+  // Whether these status colors are what a press made a mode's: the safe set,
+  // or the standard ones over a safe set of the site's. Not ones picked since.
+  const byPress = (mode: Mode, status: StatusChoice | null) => {
+    const was = along.status[mode];
+    return was !== undefined && !alike(status, was) && (status === "none" ? isSafe(was, mode) : status !== null && isSafe(status, mode));
+  };
   function toggleSafe() {
-    // One that has the safe set still, the other being changed since, keeps
-    // what it had before that.
-    const was = (mode: Mode) => (along.status && safeIn(mode) ? along.status[mode] : colorPartsFor(mode).status);
-    if (!safe) setAlong((a) => ({ ...a, status: { dark: was("dark"), light: was("light") } }));
-    for (const mode of BOTH) setStatusColors(safe ? statusBefore(mode) : SAFE_SEMANTIC[mode], mode);
+    if (!safe) {
+      // One that has the safe set still, the other being changed since, keeps
+      // what it had before that.
+      const before = (mode: Mode) => {
+        const now = colorPartsFor(mode).status;
+        return byPress(mode, now) ? (along.status[mode] ?? null) : now;
+      };
+      setAlong({ ...along, status: { dark: before("dark"), light: before("light") } });
+      for (const mode of BOTH) setStatusColors(SAFE_SEMANTIC[mode], mode);
+      return;
+    }
+    // What the safe set took the place of, or with none kept, the theme's
+    // own. Where those are the safe set too, as the site's can be, it's the
+    // standard colors, or it never went off (#1353).
+    const back = (mode: Mode) => (along.status[mode] === undefined ? ownStatus(mode) : along.status[mode]) ?? null;
+    const was = { dark: back("dark"), light: back("light") };
+    const still = BOTH.every((mode) => isSafe(was[mode], mode));
+    setAlong({ ...along, status: still ? was : {} });
+    for (const mode of BOTH) setStatusColors(still ? "none" : was[mode], mode);
   }
-  // What the safe set took the place of. After a reload, the theme's own.
-  function statusBefore(mode: Mode): StatusChoice | null {
-    if (along.status) return along.status[mode];
+  // The status colors of the theme a mode's look is from.
+  function ownStatus(mode: Mode): StatusChoice | null {
     const b = base(mode);
+    if (b?.kind === "site") return null;
     const dark = mode === "dark";
-    const own = b?.kind === "site" ? null : ((b?.theme ? (dark ? b.theme.status : b.theme.statusLight) : dark ? b?.pack?.status : (b?.pack?.statusLight ?? b?.pack?.status)) ?? "none");
-    // Its own can be the safe set: then it's the standard ones.
-    return own && own !== "none" && semanticEqual(own, SAFE_SEMANTIC[mode]) ? "none" : own;
+    return (b?.theme ? (dark ? b.theme.status : b.theme.statusLight) : dark ? b?.pack?.status : (b?.pack?.statusLight ?? b?.pack?.status)) ?? "none";
   }
   function changeIcons(patch: IconStyle, mode: Mode) {
-    if (!along.icons) setAlong((a) => ({ ...a, icons: { dark: iconsChosen("dark"), light: iconsChosen("light") } }));
+    if (along.icons.dark === undefined || along.icons.light === undefined) setAlong({ ...along, icons: { dark: iconsChosen("dark"), light: iconsChosen("light") } });
     setIconPart(patch, mode);
   }
-  // The other look's parts that a press here changed with this one's, for
-  // Undo to put back: not one that's been given its own since.
-  const wentAlong = (mode: Mode): Along => {
+  // Which of the other look's parts a press here changed with this one's, for
+  // Undo to put back: not one that's been given its own since, nor one that
+  // went on before the theme that's on here did.
+  const wentAlong = (mode: Mode) => {
     const other = otherMode(mode);
     // As it is once a palette is off it too.
     const status = ((wearsPalette(other) && beneath(other)?.was) || colorPartsFor(other)).status;
-    const isSafe = status !== "none" && semanticEqual(status, SAFE_SEMANTIC[other]);
     return {
-      status: along.status && isSafe && !alike(status, along.status[other]) ? along.status : undefined,
-      icons: along.icons && iconsEqual(iconsFor(other), iconsFor(mode)) && !alike(along.icons[other], iconsChosen(other)) ? along.icons : undefined,
+      status: along.status[mode] !== undefined && byPress(other, status),
+      icons: along.icons[mode] !== undefined && along.icons[other] !== undefined && iconsEqual(iconsFor(other), iconsFor(mode)) && !alike(along.icons[other], iconsChosen(other)),
     };
   };
-  // Whether Undo in a mode puts back more than that look.
-  const undoesBoth = (mode: Mode) => {
+  // The parts of the other look that Undo in a mode puts back too, in words.
+  const goesAlong = (mode: Mode): string[] => {
     const { status, icons } = wentAlong(mode);
-    return !!status || !!icons || (wearsPalette(otherMode(mode)) && canUndoPalette(otherMode(mode)));
+    const colors = canUndoPalette(mode) && wearsPalette(otherMode(mode)) && canUndoPalette(otherMode(mode));
+    return [colors && "colors", status && "status colors", icons && "icons"].filter((x) => x !== false);
   };
-  // A mode back to a site theme, or the site's own look, as it was before
-  // the changes made to it, and the other look too in what changed with it.
-  // One that was the site's follows it again.
-  function putBack(mode: Mode, pack?: ThemePack) {
+  // A mode back to the theme it was changed from, or to the site's own look,
+  // as that was before the changes, and the other look too in what changed
+  // with it. One that was the site's follows it again.
+  function putBack(mode: Mode, to: Base | null) {
     const other = otherMode(mode);
     const { status, icons } = wentAlong(mode);
     takeOffPalette(mode, true);
-    if (status) setStatusColors(status[other], other);
-    if (icons) setIcons(icons[other], other);
-    if (pack && base(mode)?.kind !== "site") applyPack(pack, mode);
+    if (status) setStatusColors(along.status[other] ?? null, other);
+    if (icons) setIcons(along.icons[other] ?? null, other);
+    if (status || icons) setAlong({ status: status ? {} : along.status, icons: icons ? {} : along.icons });
+    if (to?.theme) applyNamedTheme(to.theme.id, mode);
+    else if (to?.kind === "pack") applyPack(to.pack, mode);
     else clearMode(mode);
-    setAlong({});
   }
 
   // Whether a mode's look is one that's lost once another is put over it:
@@ -418,19 +438,14 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     activeAccent.from.toLowerCase() === activeAccent.to.toLowerCase() && asGradient !== accentKey(editMode, activeAccent.from, activeAccent.to) ? "solid" : "gradient";
 
   // Keep the pickers in sync with the edit mode's colorset. Background/text come
-  // from the active look's chosen-mode variant (or that mode's defaults when
-  // there's no custom look yet); activeAccent resolves for the edit mode too.
+  // from what that mode wears, the site's own where nothing's chosen: they
+  // showed the app's, and changing one stored the other (#1353);
+  // activeAccent resolves for the edit mode too.
+  const { background: wornBackground, foreground: wornForeground } = colorsFor(editMode);
   useEffect(() => {
-    const cs = activeLook ? activeLook[editMode] : null;
-    const dflt = MODE_DEFAULTS[editMode];
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDraft({
-      background: cs?.background ?? dflt.background,
-      foreground: cs?.foreground ?? dflt.foreground,
-      accentFrom: activeAccent.from,
-      accentTo: activeAccent.to,
-    });
-  }, [activeLook, editMode, activeAccent]);
+    setDraft({ background: wornBackground, foreground: wornForeground, accentFrom: activeAccent.from, accentTo: activeAccent.to });
+  }, [wornBackground, wornForeground, editMode, activeAccent]);
 
   // Auto-pair (#332): a whole palette from the accent being edited — surfaces
   // tinted toward its hue, ink and the second stop fitted for contrast, and
@@ -491,7 +506,6 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   function takeTheme(theme: CustomTheme, code: string): CustomTheme | null {
     const taken = adoptTheme(theme);
     const adopted = taken?.theme ?? null;
-    setAlong({});
     say(
       adopted
         ? `Applied “${adopted.name}”${adopted.id === theme.id ? " and saved it to your themes" : ""}.${lacks(theme, code)}${besideWords(taken?.beside ?? [])}`
@@ -778,22 +792,12 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     toggleSafe,
     wallpaperFor,
     setWallpaper,
-    applyPack: (pack: ThemePack, mode: Mode) => {
-      applyPack(pack, mode);
-      setAlong({});
-    },
+    applyPack,
     customThemes,
     activeAccent,
-    applyNamedTheme: (id: string) => {
-      applyNamedTheme(id);
-      setAlong({});
-    },
+    applyNamedTheme,
     deleteNamedTheme,
-    saveNamedTheme: (name: string, overwriteId?: string) => {
-      const saved = saveNamedTheme(name, overwriteId);
-      if (saved) setAlong({});
-      return saved;
-    },
+    saveNamedTheme,
     // What was said of a theme had its old name (#1353).
     renameNamedTheme: (id: string, name: string) => {
       const ok = renameNamedTheme(id, name);
@@ -803,7 +807,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     packActive,
     base,
     changedIn,
-    undoesBoth,
+    arrived,
+    goesAlong,
     putBack,
     // The one theme a mode is wearing, whatever else has the same look (#1197).
     worn: (mode: Mode) => worn(look, packs, mode),
@@ -820,14 +825,10 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     paletteOn: (mode: Mode) => paletteOf(colorsFor(mode), mode),
     asWorn,
     lookLabel: (mode: Mode) => lookLabel(look, packs, mode),
-    savedActive,
     savedIn: (t: CustomTheme, mode: Mode) => wearsSaved(look, t, mode),
     paletteActive,
     applyPalette,
-    resetTheme: () => {
-      resetTheme();
-      setAlong({});
-    },
+    resetTheme,
     setPreviewMode,
     confirm,
     editMode,

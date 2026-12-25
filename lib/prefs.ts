@@ -514,6 +514,9 @@ export type UnderPalette = {
   put: ColorParts;
 };
 export type UnderPalettes = { dark?: UnderPalette; light?: UnderPalette };
+// Whether the palette changed this part. Where it did, Undo puts it back;
+// where it didn't, Undo leaves it as it is by then, changed by hand or not.
+export const paletteChanged = (u: UnderPalette, part: "sceneFx" | "status"): boolean => JSON.stringify(u.put[part]) !== JSON.stringify(u.was[part]);
 
 export function underOf(input: unknown): UnderPalettes {
   const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : null);
@@ -1017,20 +1020,48 @@ function loadModePair<T>(
 
 function saveModePair<T extends string | object>(
   key: string,
-  pair: ModePair<T | null> | null
+  pair: ModePair<T | null> | null,
+  before: Before<T> = {}
 ): void {
   if (typeof window === "undefined") return;
   try {
-    if (pair && (pair.dark || pair.light)) {
+    const had = before.dark !== undefined || before.light !== undefined;
+    if (pair && (pair.dark || pair.light || before.dark || before.light)) {
       window.localStorage.setItem(
         key,
-        JSON.stringify({ dark: pair.dark, light: pair.light })
+        JSON.stringify({ dark: pair.dark, light: pair.light, ...(had ? { before } : {}) })
       );
     } else {
       window.localStorage.removeItem(key);
     }
   } catch {
     // ignore
+  }
+}
+
+// What a mode had of a part before something that can be taken off again took
+// its place, kept as `before` beside it, under the same key: the no-flash
+// script and an older copy of the app read the pair as they always have, and
+// an older copy that changes the part drops this with it. Null is a mode that
+// had chosen none; a mode that's left out has nothing to go back to.
+type Before<T> = Partial<ModePair<T | null>>;
+
+// `read`: a value as it's kept, or null for one that isn't valid.
+function loadBefore<T>(key: string, read: (v: unknown) => T | null): Before<T> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw: unknown = JSON.parse(window.localStorage.getItem(key) ?? "null");
+    const before = raw && typeof raw === "object" ? (raw as Record<string, unknown>).before : null;
+    if (!before || typeof before !== "object") return {};
+    const out: Before<T> = {};
+    for (const mode of ["dark", "light"] as const) {
+      const v = (before as Record<string, unknown>)[mode];
+      const was = v === undefined ? null : read(v);
+      if (v === null || was !== null) out[mode] = was;
+    }
+    return out;
+  } catch {
+    return {};
   }
 }
 
@@ -1194,17 +1225,8 @@ export function loadStatusColors(): ModePair<StatusChoice | null> {
   return loadModePair(STATUS_KEY, isStatusChoice);
 }
 
-export function saveStatusColors(pair: ModePair<StatusChoice | null> | null): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (pair && (pair.dark || pair.light)) {
-      window.localStorage.setItem(STATUS_KEY, JSON.stringify({ dark: pair.dark, light: pair.light }));
-    } else {
-      window.localStorage.removeItem(STATUS_KEY);
-    }
-  } catch {
-    // ignore
-  }
+export function saveStatusColors(pair: ModePair<StatusChoice | null> | null, before: Along["status"] = {}): void {
+  saveModePair(STATUS_KEY, pair, before);
 }
 
 // A wallpaper (#333), per mode: a Wallpaper, "none" (the visitor cleared an
@@ -1302,8 +1324,22 @@ export function loadIcons(): ModePair<IconsChoice | null> {
   return { dark: read(pair.dark), light: read(pair.light) };
 }
 
-export function saveIcons(pair: ModePair<IconsChoice | null> | null): void {
-  saveModePair(ICONS_KEY, pair && (pair.dark || pair.light) ? pair : null);
+export function saveIcons(pair: ModePair<IconsChoice | null> | null, before: Along["icons"] = {}): void {
+  saveModePair(ICONS_KEY, pair, before);
+}
+
+// The color-blind safe status colors (#833) and the icons go on dark and
+// light with one press: what each mode had before the first, for Undo to take
+// them off both (#1353), however much later. Kept beside the part it is, so
+// it's there with no colors chosen too.
+export type Along = { status: Before<StatusChoice>; icons: Before<IconsChoice> };
+export const NO_ALONG: Along = { status: {}, icons: {} };
+
+export function loadAlong(): Along {
+  return {
+    status: loadBefore(STATUS_KEY, (v): StatusChoice | null => (v === "none" ? v : sanitizeSemantic(v))),
+    icons: loadBefore(ICONS_KEY, (v): IconsChoice | null => (v === "none" ? v : sanitizeIcons(v))),
+  };
 }
 
 // The layout density (#330), per mode. While a theme with a density of its
@@ -1313,36 +1349,18 @@ export function saveIcons(pair: ModePair<IconsChoice | null> | null): void {
 // the app read the density as they always have.
 export const DENSITY_KEY = "ctrlcenter:density";
 
-export type DensityBefore = Partial<ModePair<Density | null>>;
+export type DensityBefore = Before<Density>;
 
 export function loadDensity(): ModePair<Density | null> {
   return loadModePair(DENSITY_KEY, isDensity);
 }
 
 export function loadDensityBefore(): DensityBefore {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw: unknown = JSON.parse(window.localStorage.getItem(DENSITY_KEY) ?? "null");
-    const before = raw && typeof raw === "object" ? (raw as Record<string, unknown>).before : null;
-    if (!before || typeof before !== "object") return {};
-    const out: DensityBefore = {};
-    for (const mode of ["dark", "light"] as const) {
-      const v = (before as Record<string, unknown>)[mode];
-      if (v === null || isDensity(v)) out[mode] = v;
-    }
-    return out;
-  } catch {
-    return {};
-  }
+  return loadBefore(DENSITY_KEY, (v) => (isDensity(v) ? v : null));
 }
 
 export function saveDensity(pair: ModePair<Density | null> | null, before: DensityBefore = {}): void {
-  if (!pair || Object.keys(before).length === 0) return saveModePair(DENSITY_KEY, pair);
-  try {
-    window.localStorage.setItem(DENSITY_KEY, JSON.stringify({ dark: pair.dark, light: pair.light, before }));
-  } catch {
-    // ignore
-  }
+  saveModePair(DENSITY_KEY, pair, before);
 }
 
 // A theme's density put on for some modes, over what's stored: its own, with
