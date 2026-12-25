@@ -1650,6 +1650,7 @@
       min(var(--glyph) * var(--icon-scale, 1), var(--tile-size) * 0.62) * var(--icon-shaped, 0) + var(--tile-size) *
       0.82 * var(--icon-bare, 0)
   );
+  --glyph-tall: calc(var(--tile-size) * 0.9);
   position: relative;
   isolation: isolate;
   display: inline-flex;
@@ -1692,6 +1693,7 @@
     var(--glyph) * var(--icon-scale, 1) * (1 - var(--icon-shaped, 0)) + var(--tile) * var(--icon-scale, 1) *
       var(--icon-shaped, 0)
   );
+  --glyph-tall: 100rem;
   margin-block: calc((var(--glyph) * var(--icon-scale, 1) - var(--tile-size)) / 2);
 }
 .icon-tile-bare::before,
@@ -1712,13 +1714,13 @@
   width: var(--glyph-size);
   height: var(--glyph-size);
 }
-/* One taller than it's wide (Portainer's) stands as tall as it comes, but
-   fits the square in a shape, or alone, or where that's asked for
-   (--glyph-max). */
+/* One taller than it's wide (Portainer's) stands as tall as it comes, within
+   its tile (#1332: Pi-hole's ran out of a phone's), but fits the square in a
+   shape, or alone, or where that's asked for (--glyph-max). */
 .icon-tile > .app-icon {
   height: auto;
   max-height: calc(
-    var(--glyph-max, 100rem) * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0)) + var(--glyph-size) *
+    var(--glyph-max, max(var(--glyph-size), var(--glyph-tall, 100rem))) * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0)) + var(--glyph-size) *
       (var(--icon-shaped, 0) + var(--icon-bare, 0))
   );
 }

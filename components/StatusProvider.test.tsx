@@ -157,6 +157,20 @@ describe("a board's status line", () => {
     expect(line.textContent).toMatch(/^Old NAS is down · since .+, for\u00a02h\u00a03m/);
   });
 
+  // #1332: the header card had an empty strip.
+  it("says it can't check when nothing answers, in the header card and on a card of its own", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    for (const variant of ["row", "card"] as const) {
+      const { unmount } = render(
+        <StatusProvider>
+          <StatusSummary apps={APPS} variant={variant} />
+        </StatusProvider>
+      );
+      expect((await screen.findByRole("link")).textContent, variant).toMatch(/^Can’t check the apps right now/);
+      unmount();
+    }
+  });
+
   it("names the one down longest when several are, and says nothing of since when unmarked", async () => {
     answer([
       { id: "plex", up: false, status: 502, ms: 5, downSince: Date.now() - 10 * 60_000 },

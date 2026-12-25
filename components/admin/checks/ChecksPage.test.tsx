@@ -92,7 +92,7 @@ describe("Checks: every app's check (#589)", () => {
     expect(cells("plex")).toEqual(["HTTP", "A 2xx or 3xx response", "Every 5 min (site)", "UpHTTP 200 · 41 ms"]);
     // Its own interval, and a real outage.
     expect(cells("nas")).toEqual(["TCP port", "Port 22 accepts a connection", "Every 1 min", "Down"]);
-    expect(cells("db").at(-1)).toContain("Warning");
+    expect(cells("db").at(-1)).toContain("Needs a look");
     // One that isn't checked says so across the row.
     expect(cells("wiki")).toEqual(["Not checked: no status on the boards, no row on the status page, no alerts.", "Off"]);
     // The count over the table follows.

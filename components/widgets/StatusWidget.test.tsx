@@ -105,7 +105,7 @@ describe("a status card's list", () => {
     show(results, [], {}, { style: "border" });
     await screen.findByText("Down for 2h 5m");
     expect(document.querySelectorAll("[class*='state-is-']")).toHaveLength(0);
-    expect(rows()[0].querySelector(".rounded-full.bg-status-down")).toBeTruthy();
+    expect(rows()[0].querySelector(".rounded-full.border-status-down")).toBeTruthy();
   });
 
   it("holds twelve, with what's down among them however far down the site's list, and says how many more", async () => {

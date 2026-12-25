@@ -26,7 +26,7 @@ import {
 } from "@/lib/ambient";
 import { dayKeyAt } from "@/lib/calendar";
 import { formatInZone, isValidTimeZone, timeOpts, type TimeFormat } from "@/lib/datetime";
-import { STATUS_WORDS_MOST, downSince, downSinceWords, isOutage, lastCheckedWords, statusSummary, waitingWords, type StatusWords } from "@/lib/status";
+import { CANT_CHECK_WORDS, STATUS_WORDS_MOST, downSince, downSinceWords, isOutage, lastCheckedWords, statusSummary, waitingWords, type StatusWords } from "@/lib/status";
 import { placeName, unitSymbol, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import type { AppItem } from "@/lib/schema";
 
@@ -547,7 +547,7 @@ function StatusRing({ apps, only, now, timezone, timeFormat }: { apps: AppItem[]
       : null;
   // Answered, with nothing of the apps it's about: they've not been checked
   // yet (#1227).
-  const unknown = health.failing ? "Can't check the apps right now" : health.at === null ? "Checking the apps…" : waitingWords(only?.length ?? 2);
+  const unknown = health.failing ? CANT_CHECK_WORDS : health.at === null ? "Checking the apps…" : waitingWords(only?.length ?? 2);
   const forms: StatusWords[] = known ? summary.forms : [{ names: unknown, verb: "" }];
   const wordsBox = useRef<HTMLSpanElement>(null);
   const words = useFitted(forms, wordsBox);

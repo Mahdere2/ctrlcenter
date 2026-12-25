@@ -137,6 +137,8 @@ here.
 - **Admin's editors work better on a phone** (#1268, #1347): a theme's preview stays in sight as you scroll, tabs and colors are easier to tap, and opening one to look at it no longer brings the keyboard up.
 - **Admin's menu fades where it goes on** (#1268): on a short screen its last pages were out of sight, with nothing to say so.
 - **The header card's clock stays inside it in a monospaced font**: on a phone about 402 to 416px wide it ran past the card's edge.
+- **An app's status looks and reads the same everywhere** (#1332): the Status page and Admin draw down and maintenance as rings too, and Admin says what needs a look, where it said "Warning". When nothing answers, the Status page and the header card say so.
+- **A phone's app tiles have room for what's on them** (#1332, #1335): the status dot covered a long name's last letter, and a tall icon such as Pi-hole's ran out of its square.
 - **The header card shows its whole focus ring** when you reach its weather or its status line with the keyboard: the card's edge cut it off.
 - **Editing the default theme's light look leaves light mode alone when that's another theme's**: its status colors, wallpaper and fonts could be written over.
 - **Trying a default theme that brings its own fonts no longer loses the site's**, and a long count in the admin's menu no longer covers a page's name (#823).

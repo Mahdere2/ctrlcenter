@@ -1,5 +1,6 @@
 import { CHECK_MAX_MINUTES, PUSH_MAX_MINUTES, type AppItem, type Audience, type Group } from "@/lib/schema";
 import { CHECK_TYPES, WAITING_WORDS, dnsNameProblem, isDnsName, type AppStatus, type CheckType } from "@/lib/status";
+import { STATE_WORDS, stateOf } from "@/lib/status-style";
 import { groupName } from "@/lib/groups";
 import { parseJsonQuery } from "@/lib/json-query";
 import { withHttpScheme } from "@/lib/urls";
@@ -325,21 +326,22 @@ export const checkLabel = (t: CheckType) => CHECK_TYPES.find((c) => c.key === t)
 // A row's and the editor's one-word read of a live status. A push app has
 // none until its first ping (#766), and its waiting reads as every page
 // says it (#873). `loaded`: whether the statuses have come; until then an
-// app without one is being checked (#1074), as the status pages say.
+// app without one is being checked (#1074), as the status pages say. The
+// words are every page's (#1332).
 export function stateWord(status: AppStatus | undefined, loaded: boolean): string {
-  if (!status) return loaded ? WAITING_WORDS : "Checking";
-  if (status.up) return status.warning ? "Warning" : "Up";
-  return status.maintenance ? "Maintenance" : "Down";
+  const state = stateOf(status);
+  return state ? STATE_WORDS[state] : loaded ? WAITING_WORDS : "Checking";
 }
 
 // What the last check got, beside the word: the HTTP code, up or down, so
 // it's clear which "counts as up" choice an app needs (#569), or why it got
-// no answer (#666), and the time a check that got through took. A keyword
+// no answer (#666) or needs a look (#1332), and the time a check that got
+// through took. A keyword
 // or JSON check that got the code it expected but not what it looks for
 // says that first (#1071): "Keyword not found · HTTP 200".
 export function stateDetail(status: AppStatus | undefined): string {
   if (!status) return "";
-  const why = !status.up ? (status.reason ?? null) : null;
+  const why = (status.up ? status.warning : status.reason) ?? null;
   const code = status.status != null ? `HTTP ${status.status}` : null;
   // A push check times nothing (#766): no "0 ms".
   return [why, code, status.up && status.ms != null && !status.untimed ? `${status.ms} ms` : null]

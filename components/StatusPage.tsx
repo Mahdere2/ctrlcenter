@@ -36,6 +36,7 @@ import {
   type UptimeWindows,
   type LatencyWindows,
   inPlainWords,
+  CANT_CHECK_WORDS,
   WAITING_WORDS,
   uptimeWords,
 } from "@/lib/status";
@@ -80,6 +81,8 @@ export default function StatusPage({
   const [history, setHistory] = useState<Map<string, AppHistory>>(new Map());
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  // The last time it was asked, /api/status didn't answer.
+  const [failing, setFailing] = useState(false);
   const [range, setRange] = useState<StatusRangeKey>(defaultRange);
   // Render timeline times in the visitor's effective time zone, like the rest of
   // the app (the header clock, greeting), rather than UTC, and name it where
@@ -103,12 +106,14 @@ export default function StatusPage({
         setStatuses(new Map(data.results.map((d) => [d.id, d])));
         setCheckedAt(data.checkedAt);
       }
+      setFailing(!statusRes.ok);
       if (historyRes.ok) {
         const h: StatusHistory = await historyRes.json();
         setHistory(new Map(h.apps.map((a) => [a.id, a])));
       }
     } catch {
       // Leave the previous results in place on a network hiccup.
+      if (!signal.aborted) setFailing(true);
     } finally {
       // A superseded run leaves the flag to the run that replaced it.
       if (!signal.aborted) setLoading(false);
@@ -153,6 +158,8 @@ export default function StatusPage({
     incidents
   );
   const empty = apps.length === 0 ? emptySummary(incidents) : null;
+  // It said "Checking services…" for good when no answer came (#1332).
+  const unanswered = failing && checkedAt === null && incidents.length === 0;
   const rangeLabel = STATUS_RANGES.find((r) => r.key === range)!.label;
 
   return (
@@ -171,7 +178,7 @@ export default function StatusPage({
             aria-hidden
           />
           <div>
-            <p className="font-semibold text-ink-90">{empty ? empty.text : wordsText(summary.forms[0])}</p>
+            <p className="font-semibold text-ink-90">{empty ? empty.text : unanswered ? CANT_CHECK_WORDS : wordsText(summary.forms[0])}</p>
             {checkedAt !== null && (
               <p className="text-xs text-ink-60">
                 {since && (

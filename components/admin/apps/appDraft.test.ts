@@ -86,6 +86,8 @@ describe("an app's draft", () => {
     expect(stateDetail({ up: false, status: null, ms: 5000, reason: "Name not found" })).toBe("Name not found");
     // A TCP or DNS check has no code.
     expect(stateDetail({ up: true, status: null, ms: 3 })).toBe("3 ms");
+    // What's to look at, which it said nothing of (#1332).
+    expect(stateDetail({ up: true, status: 200, ms: 7, warning: "Certificate expires in 5 days" })).toBe("Certificate expires in 5 days · HTTP 200 · 7 ms");
     // #1071: a keyword or JSON check's miss first, then the code it expected.
     expect(stateDetail({ up: false, status: 200, ms: 30, reason: "The JSON query didn't match" })).toBe(
       "The JSON query didn't match · HTTP 200"

@@ -8,12 +8,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { downSince, inPlainWords, isOutage, statusSummary, waitingWords, wordsText, type AppStatus, type StatusResponse, type StatusTone } from "@/lib/status";
+import { CANT_CHECK_WORDS, downSince, inPlainWords, isOutage, statusSummary, waitingWords, wordsText, type AppStatus, type StatusResponse, type StatusTone } from "@/lib/status";
 import { activeIncidents } from "@/lib/status-announcements";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { useNow } from "./useNow";
 import { useViewerZone } from "./PrefsProvider";
-import { TONE_DOT, downSinceLine } from "./StatusTimeline";
+import { STATE_DOT, TONE_DOT, downSinceLine } from "./StatusTimeline";
 import { usePolling } from "./usePolling";
 import type { Who } from "@/lib/visibility";
 import StateWord from "./StateWord";
@@ -172,16 +172,6 @@ export function useAppMark(id: string): AppMark | null {
   return { style, state, label: more ? `${word}: ${more}` : word, title: rest ? `${word} · ${rest}` : word };
 }
 
-// Up with a warning (a certificate near expiry, #294) shows amber; down for
-// maintenance (#293) a sky ring. Up is a solid dot, down a hollow ring, so the
-// state reads by shape as well as color for color-blind visitors (#273).
-const DOT: Record<State, string> = {
-  up: "bg-status-up",
-  warning: "bg-status-warning-mark",
-  maintenance: "border-2 border-status-info",
-  down: "border-2 border-status-down",
-};
-
 // What an app's tile draws of its mark, beside the classes the tile itself
 // takes (stateCard) and the ring around its icon (StateRing). A dot has its
 // own corner. The others take none: anything but up has its word on the
@@ -191,9 +181,11 @@ export function TileMark({ mark }: { mark: AppMark }) {
   const { style, state, label, title } = mark;
   if (style === "dot")
     return (
-      <span className="app-dot absolute top-3 right-3 flex h-2.5 w-2.5" title={title} role="img" aria-label={label}>
+      // Smaller on a phone's tile, and above the name, whose first line runs
+      // to the tile's edge: it covered a long name's last letter (#1332).
+      <span className="app-dot absolute top-3 right-3 flex h-2.5 w-2.5 on-phone:top-1 on-phone:h-2 on-phone:w-2" title={title} role="img" aria-label={label}>
         {state === "up" && <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-status-up/60" />}
-        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${DOT[state]}`} />
+        <span className={`relative inline-flex h-full w-full rounded-full ${STATE_DOT[state]}`} />
       </span>
     );
   return (
@@ -260,7 +252,10 @@ export function StatusSummary({
   // Until the first poll, its room, with nothing said in it: the card is its
   // full height from the first paint, so the board's layout doesn't move
   // when the words come (#957).
-  if (!statuses || (statuses.size === 0 && (variant === "row" || health.at === null)))
+  // Unless nothing answers: both then say so, where the header card had an
+  // empty strip (#1332).
+  const unanswered = health.failing && health.at === null;
+  if (!statuses || (statuses.size === 0 && !unanswered && (variant === "row" || health.at === null)))
     return apps.length > 0 ? (
       <div aria-hidden className={SUMMARY_VARIANTS[variant]}>
         <span className="invisible">{"\u00a0"}</span>
@@ -270,10 +265,10 @@ export function StatusSummary({
   // Answered, with nothing of the apps it's about: a card says why it has
   // nothing to say (#1227), under a heading of its own or not.
   if (monitored.length === 0)
-    return variant === "card" && apps.length > 0 ? (
-      <SiteLink href="/status" className={SUMMARY_VARIANTS.card}>
-        <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${TONE_DOT.checking}`} />
-        <span className="min-w-0 font-medium">{waitingWords(apps.length)}</span>
+    return (variant === "card" || unanswered) && apps.length > 0 ? (
+      <SiteLink href="/status" className={SUMMARY_VARIANTS[variant]}>
+        <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${TONE_DOT.checking} ${variant === "row" ? "@max-[16rem]:mr-2 @max-[16rem]:inline-block" : ""}`} />
+        <span className="min-w-0 font-medium">{unanswered ? CANT_CHECK_WORDS : waitingWords(apps.length)}</span>
         {TO_STATUS}
       </SiteLink>
     ) : null;
