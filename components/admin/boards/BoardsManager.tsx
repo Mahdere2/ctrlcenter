@@ -338,7 +338,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
               <p className="text-sm text-ink-70">
                 {isMediaCard(w.type) && mediaCards[w.type] === "off" && "The Media page is off, so only admins see this card. "}
                 {isMediaCard(w.type) && mediaCards[w.type] === "unfed" && "Nothing feeds this card, so only admins see it. "}
-                {NOTHING[w.type] ?? "This widget has nothing to set up: it shows what it shows."}{" "}
+                {NOTHING[w.type] ?? "This widget has nothing to set up but its look: it shows what it shows."}{" "}
                 {isMediaCard(w.type) && (
                   <Link href="/admin/general#settings-card-media-page" className="underline underline-offset-2 hover:text-fg">
                     Media page

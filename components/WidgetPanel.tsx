@@ -24,7 +24,7 @@ import { INSTANCE_GROUPS } from "./admin/settings/widgets";
 import CardLookSettings, { type HeadingOnBoard } from "./admin/settings/widgets/CardLookSettings";
 import { applyInstancePatch, type InstancePatch } from "./admin/settings/instancePatch";
 import { Hint } from "./admin/ui";
-import { showAbove } from "./inSight";
+import { keepBeside, showAbove } from "./inSight";
 import { isLargeNow } from "./useIsLarge";
 
 // A card of the Media page's (#1202) has the page's settings.
@@ -71,6 +71,7 @@ export default function WidgetPanel({
   const [context, setContext] = useState<WidgetEditContext | null>(null);
   const [error, setError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -84,12 +85,14 @@ export default function WidgetPanel({
   }, [id]);
 
   // Focus lands on the panel when it opens (and on each widget switched to).
-  // On a small screen it's a sheet over the board, and the card goes above it.
+  // The card stays in sight while it's changed: above the sheet this is on a
+  // small screen, and beside the panel on a large one.
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
-    if (isLargeNow()) return;
     const card = document.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(id)}"]`);
-    if (card) showAbove(card);
+    if (!card || !panelRef.current) return;
+    if (!isLargeNow()) showAbove(card);
+    return keepBeside(card, panelRef.current);
   }, [id]);
 
   // On large screens the panel takes the right edge; the editor bar centers
@@ -124,6 +127,7 @@ export default function WidgetPanel({
       {/* Room under the page for the last card on it to come up above the sheet. */}
       <div aria-hidden className="h-[72vh] lg:hidden" />
       <div
+        ref={panelRef}
         data-editor-keep
         data-widget-panel
         role="dialog"

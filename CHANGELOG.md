@@ -95,7 +95,7 @@ here.
 - **An integration's page says what's so**: its charts no longer give an old figure as now once a service stops sending it, or label a scale 1, 1, 0, and the way to its settings is called what the button is (#1138).
 - **Site look asks before a theme replaces a look of the site's own** (#1299), which it dropped without a word.
 - **Dragging a tall card down a long board no longer jumps back up** (#1320), and the dashed box always shows where a card will land, however fast it got there.
-- **Arranging a board on a phone, the card you pick stays in sight** (#1312, #1324): its controls opened over it when it was low on the screen, and its settings covered it.
+- **Arranging a board, the card you pick stays in sight** (#1312, #1324): on a phone its controls opened over it when it was low on the screen, and on any screen its settings could cover it.
 - **The calendar fits a phone and a small tablet**: a long place name no longer widens its top cards past the screen, and in the month a word isn't broken a letter short of its end and the forecast stays inside its day (#1301).
 - **Edit is there whatever the site's look** (#1285): with a look the admin made themselves, My account's Look tab had no Edit button until you picked another theme.
 - **Escape closes only "Confirm it's you"** and leaves your password form open with its fields intact (#865). Thanks, @kekubhai.

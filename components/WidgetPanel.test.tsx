@@ -20,12 +20,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 function setup() {
   const onRemoved = vi.fn();
-  render(
+  const { unmount } = render(
     <ConfirmProvider>
       <WidgetPanel id="notes-2" label="Notes 2" onClose={vi.fn()} onSaved={vi.fn()} onRemoved={onRemoved} />
     </ConfirmProvider>
   );
-  return { onRemoved };
+  return { onRemoved, unmount };
 }
 
 describe("WidgetPanel Remove", () => {
@@ -51,30 +51,50 @@ describe("WidgetPanel Remove", () => {
   });
 });
 
-// On a phone the panel is a sheet over the board, and hid the card whose look
-// was being chosen (#1324).
-describe("WidgetPanel over a small screen", () => {
+// Its card stays in sight while it's changed (#1324): on a phone the panel is a
+// sheet, which was over the card, and on a desktop it covered the right of the
+// board.
+describe("WidgetPanel and its card", () => {
   const scrolled = vi.fn();
-  const open = (large: boolean) => {
+  const shift = () => document.documentElement.style.getPropertyValue("--board-shift");
+  const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 100, width: right - left, height: 100, x: left, y: 0 }) as DOMRect;
+  const open = (large: boolean, at: DOMRect = box(700, 1000)) => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: large && query.includes("min-width"), addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.hasAttribute("data-widget-panel") ? box(864, 1280) : at;
+    });
     Element.prototype.scrollIntoView = function (this: Element, opts) {
       scrolled(this.getAttribute("data-widget-id"), (opts as ScrollIntoViewOptions).block);
     };
     const card = document.createElement("div");
     card.dataset.widgetId = "notes-2";
     document.body.append(card);
-    setup();
+    const { unmount } = setup();
     card.remove();
+    return unmount;
   };
   beforeEach(() => scrolled.mockClear());
+  afterEach(() => vi.restoreAllMocks());
 
-  it("brings its card up above the sheet", () => {
+  it("brings it up above the sheet on a small screen", () => {
     open(false);
     expect(scrolled.mock.calls).toEqual([["notes-2", "start"]]);
+    expect(shift()).toBe("");
   });
-  it("leaves the page where it is beside a panel", () => {
-    open(true);
+
+  it("slides the board aside on a large one, and back once it's closed", () => {
+    const close = open(true);
     expect(scrolled).not.toHaveBeenCalled();
+    expect(shift()).toBe("160px");
+    close();
+    expect(shift()).toBe("");
+  });
+
+  it("moves nothing for a card that's clear of the panel, nor one as wide as the board past its start", () => {
+    open(true, box(40, 600))();
+    expect(shift()).toBe("");
+    open(true, box(80, 1200));
+    expect(shift()).toBe("56px");
   });
 });
 

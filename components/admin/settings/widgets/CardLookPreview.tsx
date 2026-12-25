@@ -70,8 +70,18 @@ function Sample({ w, small, surface }: { w: WidgetInstance; small: boolean; surf
           Good evening<span className="gradient-text">!</span>
         </p>
       );
-    case "apps":
     case "bookmarks":
+      return (
+        <div className={`glass-card flex flex-col gap-2 ${small ? "px-4 py-2.5" : "px-5 py-4"}`}>
+          {([["Recipes", "house"], ["Films to see", "play"]] as const).slice(0, small ? 1 : 2).map(([name, icon]) => (
+            <div key={name} className="flex min-w-0 items-center gap-3">
+              <SampleIcon name={icon} mode={surface} className="[--glyph:14px] [--tile-radius:0.375rem] [--tile:1.5rem]" />
+              <span className="truncate text-sm text-ink-90">{name}</span>
+            </div>
+          ))}
+        </div>
+      );
+    case "apps":
     case "favorites":
       return (
         <div className="grid grid-cols-2 gap-3">

@@ -48,6 +48,9 @@ export function PackPreview({ pack, mode, fresh = false, strip = false }: { pack
   for (const [k, v] of Object.entries(paint.vars)) if (v !== null) style[k] = v;
   const from = dark ? cs.accentFrom : `rgb(${deepenForLight(cs.accentFrom)})`;
   const to = dark ? cs.accentTo : `rgb(${deepenForLight(cs.accentTo)})`;
+  // The strip's few words stand on the scene itself, which is quieter behind a
+  // page than in a swatch.
+  const drawn = (color: string) => (strip ? `color-mix(in srgb, ${color} 50%, transparent)` : color);
   // Set here, not by the classes the page has on <html>: what's inside an
   // element with one of those follows the page's own fonts, or the stock
   // one. Without a heading font there either, headings are in the text's.
@@ -75,7 +78,7 @@ export function PackPreview({ pack, mode, fresh = false, strip = false }: { pack
   return (
     <div
       className={classes}
-      style={{ ...(style as CSSProperties), background: scenePreview(scene, from, to), color: cs.foreground, fontFamily: "var(--font-sans), system-ui, sans-serif" }}
+      style={{ ...(style as CSSProperties), background: scenePreview(scene, drawn(from), drawn(to)), color: cs.foreground, fontFamily: "var(--font-sans), system-ui, sans-serif" }}
       data-testid={strip ? "pack-strip" : "pack-preview"}
       {...type.attrs}
     >
