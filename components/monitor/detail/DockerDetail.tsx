@@ -65,6 +65,8 @@ export default function DockerDetail({
   };
 
   const t = data.totals;
+  // Paused, or starting over and over: neither running nor stopped.
+  const between = t.total - t.running - t.stopped;
   const projects = new Set(data.containers.map((c) => c.project).filter(Boolean)).size;
   return (
     <div className="flex flex-col gap-6">
@@ -72,7 +74,7 @@ export default function DockerDetail({
         <Stat
           label="Running"
           value={t.running}
-          hint={`of ${t.total} container${t.total === 1 ? "" : "s"}`}
+          hint={`of ${t.total} container${t.total === 1 ? "" : "s"}${between > 0 ? `, ${between} paused or restarting` : ""}`}
           visual={<UsageBar ratio={t.total ? t.running / t.total : 0} tone="up" />}
         />
         <Stat label="Stopped" value={t.stopped} hint={t.stopped ? "Exited or never started" : "None stopped"} />

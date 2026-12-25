@@ -214,6 +214,8 @@ export default function PortainerDetail({
   };
 
   const t = data.totals;
+  // Paused, or starting over and over: neither running nor stopped.
+  const between = t.total - t.running - t.stopped;
   // Whether the container an action failed on has its row on screen, to say
   // it there. `containers` keeps the last list after its environment closes.
   const failedShown = expanded !== null && !listError && containers.some((c) => c.id === acting.failed);
@@ -228,7 +230,7 @@ export default function PortainerDetail({
         <Stat
           label="Running"
           value={t.running}
-          hint={`of ${t.total} containers`}
+          hint={`of ${t.total} container${t.total === 1 ? "" : "s"}${between > 0 ? `, ${between} paused or restarting` : ""}`}
           visual={<UsageBar ratio={t.total ? t.running / t.total : 0} tone="up" />}
         />
         <Stat label="Stopped" value={t.stopped} hint={t.stopped ? "Exited or created" : "None stopped"} />
@@ -274,9 +276,7 @@ export default function PortainerDetail({
                 { label: "Unhealthy", value: t.unhealthy, color: "down" },
                 { label: "Stopped", value: t.stopped, color: "muted" },
                 // Created, paused or restarting: the rest of the total.
-                ...(t.total > t.running + t.stopped
-                  ? [{ label: "Other", value: t.total - t.running - t.stopped, color: 4 as const }]
-                  : []),
+                ...(between > 0 ? [{ label: "Other", value: between, color: 4 as const }] : []),
               ]}
             />
           </Section>

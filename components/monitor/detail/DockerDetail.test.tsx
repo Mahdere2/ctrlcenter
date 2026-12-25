@@ -45,11 +45,11 @@ const rowOf = (name: string) => screen.getByText(name).closest("li")!;
 describe("DockerDetail (#650)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("lists the containers, one failing its health check first, read-only until actions are on", () => {
+  it("lists the containers, any in trouble first, read-only until actions are on", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(false);
     const names = [...document.querySelectorAll("li p:first-child")].map((p) => p.textContent);
-    expect(names).toEqual(["zigbee2mqtt", "homeassistant", "uptime-kuma"]);
+    expect(names).toEqual(["zigbee2mqtt", "uptime-kuma", "homeassistant"]);
     expect(within(rowOf("uptime-kuma")).getByText("monitoring · Exited (1) 3 hours ago")).toBeTruthy();
     expect(screen.getByText("Docker 28.1.1")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^(Start|Stop|Restart|Logs)/ })).toBeNull();

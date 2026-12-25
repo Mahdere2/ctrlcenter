@@ -4,7 +4,8 @@ import { actionDone, actionFailure } from "./actions";
 // #869: a refused action read as a bare "HTTP 404".
 describe("actionFailure", () => {
   it("says what didn't happen, and why in words", () => {
-    expect(actionFailure("qBittorrent", "recheck Aftersun", "HTTP 404")).toBe("qBittorrent didn't recheck Aftersun: it answered 404");
+    expect(actionFailure("qBittorrent", "recheck Aftersun", "HTTP 404")).toBe("qBittorrent didn't recheck Aftersun: it's no longer there (404)");
+    expect(actionFailure("qBittorrent", "recheck Aftersun", "HTTP 500")).toBe("qBittorrent didn't recheck Aftersun: it answered 500");
     expect(actionFailure("Seerr", "approve Dune", "Couldn't connect")).toBe("Seerr didn't approve Dune: it couldn't be reached");
     expect(actionFailure("Seerr", "approve Dune", "Timed out")).toBe("Seerr didn't approve Dune: it didn't answer in time");
     expect(actionFailure("Docker", "stop plex", "Network error")).toBe("Docker didn't stop plex: CtrlCenter couldn't be reached");

@@ -51,9 +51,16 @@ export const MonitorLabelContext = createContext("");
 const GENERIC = "Action failed";
 // This page's own request didn't get through.
 const NETWORK_ERROR = "Network error";
+// What the ones an action meets mean of it: a container or a torrent gone
+// since the page was read, or a sign-in that only reads.
+const ANSWERED: Record<string, string> = {
+  "401": "it turned down the sign-in (401)",
+  "403": "its sign-in isn't allowed to (403)",
+  "404": "it's no longer there (404)",
+};
 function reasonInWords(reason: string): string {
   const status = /^HTTP (\d{3})$/.exec(reason);
-  if (status) return `it answered ${status[1]}`;
+  if (status) return ANSWERED[status[1]] ?? `it answered ${status[1]}`;
   if (reason === COULDNT_CONNECT) return "it couldn't be reached";
   if (reason === TIMED_OUT) return "it didn't answer in time";
   if (reason === NETWORK_ERROR) return "CtrlCenter couldn't be reached";
@@ -215,4 +222,43 @@ export function useMonitorAction(onActed?: () => void) {
   );
 
   return { busy, error, failed, done, run };
+}
+
+// Keeps the keyboard's place in a row whose buttons an action changes:
+// Start, once pressed, is gone for Restart and Stop, and the next Tab began
+// the page again (#1138's try-out). `ref` is the row. Only where the button
+// that had the focus is gone: one left for the page itself stays left.
+export function useKeptFocus<E extends HTMLElement>() {
+  const ref = useRef<E>(null);
+  const held = useRef<Element | null>(null);
+  useEffect(() => {
+    const row = ref.current;
+    if (!row) return;
+    const came = (e: FocusEvent) => {
+      held.current = e.target as Element;
+    };
+    // A browser may say so of one taken off the page too: a frame on, one
+    // still there was left on purpose.
+    const went = (e: FocusEvent) => {
+      const was = e.target as Element;
+      requestAnimationFrame(() => {
+        if (held.current === was && was.isConnected) held.current = null;
+      });
+    };
+    row.addEventListener("focusin", came);
+    row.addEventListener("focusout", went);
+    return () => {
+      row.removeEventListener("focusin", came);
+      row.removeEventListener("focusout", went);
+    };
+  }, []);
+  useEffect(() => {
+    if (!held.current || held.current.isConnected) return;
+    held.current = null;
+    if (document.activeElement !== document.body) return;
+    const buttons = [...(ref.current?.querySelectorAll("button") ?? [])];
+    // The menu or the buttons it stands for, whichever shows.
+    (buttons.find((b) => b.offsetParent !== null) ?? buttons[0])?.focus({ preventScroll: true });
+  });
+  return ref;
 }

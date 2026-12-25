@@ -329,10 +329,11 @@ export default function QbittorrentDetail({
   const s = data.session;
   const c = data.counts;
   const sorted = sortTorrents(data.torrents, sortBy);
-  const listed = all ? sorted : sorted.slice(0, SHOWN);
+  // One just acted on stays on show, the keyboard on it: paused, it moves
+  // down a list sorted by activity, past the end of a long one.
+  const listed = all ? sorted : sorted.filter((t, i) => i < SHOWN || t.hash === done?.key || busy.has(t.hash));
   // A failure is said in the row it was for, or here when that row isn't
-  // on show. What an action did is said in both: one paused moves down a list
-  // sorted by activity, and one deleted is gone from it.
+  // on show. What an action did is said in both, as one deleted is gone.
   const failedListed = listed.some((t) => t.hash === failed);
   return (
     <div className="flex flex-col gap-6">
@@ -455,9 +456,11 @@ export default function QbittorrentDetail({
         </p>
         {sorted.length > 0 ? (
           <List>
-            {listed.map((t, i) => (
+            {listed.map((t) => (
+              // By its hash alone: with its place too, one that moved was
+              // drawn anew, and lost the keyboard's place on its button.
               <TorrentRow
-                key={`${t.hash}-${i}`}
+                key={t.hash}
                 torrent={t}
                 actions={actions}
                 did={t.hash === done?.key ? done.did : undefined}

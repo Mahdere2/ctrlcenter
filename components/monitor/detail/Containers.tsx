@@ -4,14 +4,14 @@ import { useState } from "react";
 import type { ContainerHealth } from "@/lib/services/portainer";
 import { Button, controlClasses } from "@/components/admin/ui";
 import RowMenu from "@/components/admin/editor/RowMenu";
-import { BUSY, type useMonitorAction } from "../actions";
+import { BUSY, useKeptFocus, type useMonitorAction } from "../actions";
 import { Dot, EmptyRow, MoreButton, Pill, type Tone } from "../kit";
 
 // The containers a page lists, the same on a Docker host's (#650), an open
-// Portainer environment's (#514) and an Unraid's (#1133): one failing its
-// health check first, each with what it's doing and, with actions on, its
-// buttons. A long list shows its first few with a filter over it (#1138:
-// 140 of them ran to 25,000 px on a phone).
+// Portainer environment's (#514) and an Unraid's (#1133): any in trouble
+// first, each with what it's doing and, with actions on, its buttons. A long
+// list shows its first few with a filter over it (#1138: 140 of them ran to
+// 25,000 px on a phone).
 
 export type ContainerAction = "start" | "stop" | "restart";
 
@@ -37,6 +37,14 @@ const toneOf = (c: ListedContainer): Tone => (c.health === "unhealthy" ? "down" 
 // What may need fixing: failing its health check, stopped by something
 // going wrong, or between the two. Shown however long the list.
 const needsALook = (c: ListedContainer) => c.health === "unhealthy" || c.health === "stopped" || toneOf(c) === "warn";
+
+// Where it comes: failing its health check, then in trouble otherwise, then
+// the rest as listed.
+const rankOf = (c: ListedContainer) => (c.health === "unhealthy" ? 0 : needsALook(c) ? 1 : 2);
+
+// One to restart or stop, rather than start: going, or on the way there
+// (one that keeps restarting had only Start, which does nothing for it).
+const GOING = new Set(["running", "restarting", "paused"]);
 
 // How many show before "Show all".
 export const CONTAINERS_SHOWN = 20;
@@ -65,6 +73,7 @@ function ContainerRow<C extends ListedContainer>({
   // has closed on it by then.
   const [last, setLast] = useState<{ action: ContainerAction; status: string } | null>(null);
   const busy = acting.busy.has(c.id);
+  const ref = useKeptFocus<HTMLLIElement>();
   const act = (action: ContainerAction) => ({
     label: LABEL[action],
     named: `${LABEL[action]} ${c.name}`,
@@ -76,7 +85,7 @@ function ContainerRow<C extends ListedContainer>({
     },
   });
   const actions = [
-    ...(onAction && c.id ? (c.state === "running" ? [act("restart"), act("stop")] : startable ? [act("start")] : []) : []),
+    ...(onAction && c.id ? (GOING.has(c.state) ? [act("restart"), act("stop")] : startable ? [act("start")] : []) : []),
     ...(onLogs && c.id ? [{ label: "Logs", named: `Logs for ${c.name}`, danger: false, disabled: false, onSelect: () => onLogs(c) }] : []),
   ];
   // Where there isn't room for them beside the name and its status, as on a
@@ -86,7 +95,7 @@ function ContainerRow<C extends ListedContainer>({
   const status = [c.project, c.status || c.state].filter(Boolean).join(" · ");
   const did = acting.done?.key === c.id ? acting.done.did : null;
   return (
-    <li className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${inset ? "py-2.5 pr-5 pl-8 sm:pl-[4.25rem]" : "px-5 py-3"} ${menu ? "@max-md:py-2 @max-md:pr-2.5" : ""}`}>
+    <li ref={ref} className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${inset ? "py-2.5 pr-5 pl-8 sm:pl-[4.25rem]" : "px-5 py-3"} ${menu ? "@max-md:py-2 @max-md:pr-2.5" : ""}`}>
       <Dot tone={toneOf(c)} />
       <div className="min-w-[10rem] flex-1">
         <p className="text-sm text-ink-85 @max-md:line-clamp-2 @max-md:[overflow-wrap:anywhere] @md:truncate" title={c.name}>
@@ -143,17 +152,17 @@ export default function Containers<C extends ListedContainer>({
   containers,
   total,
   acting,
-  startable = (c) => c.state !== "running",
+  startable = () => true,
   inset = false,
   onAction,
   onLogs,
 }: {
-  // In the order listed, one failing its health check aside: that's first.
+  // In the order listed, any in trouble aside: they're first.
   containers: C[];
   // How many there are, where that's more than are listed.
   total: number;
   acting: Acting;
-  // Which of those not running can be started.
+  // Which of those not going can be started.
   startable?: (c: C) => boolean;
   // Under an environment's own row.
   inset?: boolean;
@@ -163,16 +172,19 @@ export default function Containers<C extends ListedContainer>({
 }) {
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
-  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
+  // Those acted on, and where each came as it was: "Restarted" is said in
+  // its row, which stays put for it.
+  const [touched, setTouched] = useState<ReadonlyMap<string, number>>(() => new Map());
   const long = containers.length > CONTAINERS_SHOWN;
   const q = long ? query.trim().toLowerCase() : "";
-  const rows = [...containers].sort((x, y) => Number(y.health === "unhealthy") - Number(x.health === "unhealthy"));
+  const place = (c: C) => touched.get(c.id) ?? rankOf(c);
+  const rows = [...containers].sort((x, y) => place(x) - place(y));
   // One acted on stays where its row says what came of it, whatever's
   // looked for; and once it's well, it isn't gone from under the button that
   // was just pressed, as one far down the list would be.
   const held = (c: C) => c.id !== "" && (c.id === acting.failed || acting.busy.has(c.id) || c.id === acting.done?.key);
   const act = onAction && ((action: ContainerAction, c: C) => {
-    if (!touched.has(c.id)) setTouched(new Set(touched).add(c.id));
+    if (!touched.has(c.id)) setTouched(new Map(touched).set(c.id, rankOf(c)));
     onAction(action, c);
   });
   const found = q ? rows.filter((c) => held(c) || [c.name, c.image, c.project].some((t) => t?.toLowerCase().includes(q))) : rows;
