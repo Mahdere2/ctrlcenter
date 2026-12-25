@@ -6,6 +6,8 @@ import { boardApps, boardName } from "@/lib/schema";
 import { readMemberNotifications, unreadCount } from "@/lib/member-notifications";
 import { readConfigInternal } from "@/lib/config";
 import { ownTargets } from "@/lib/admin-search";
+import { paletteTheme } from "@/lib/site-theme";
+import { resolveThemeGallery } from "@/lib/theme";
 import { lookPlace } from "@/lib/site-search";
 import WallScreen from "../WallScreen";
 import { visibleBoards } from "@/lib/nav";
@@ -13,10 +15,11 @@ import SiteBarClient, { type MenuPlace } from "./SiteBarClient";
 
 // The admin's integrations and alert channels, by id, type and name only.
 async function ownOf() {
-  const { integrations, settings } = await readConfigInternal();
+  const { integrations, settings, themes } = await readConfigInternal();
   return ownTargets({
     integrations: integrations.map(({ id, type, name }) => ({ id, type, name })),
     channels: settings.alerts.channels.map(({ id, type, name }) => ({ id, type, name })),
+    theme: paletteTheme(settings.theme, resolveThemeGallery(themes).map((r) => r.pack)),
   });
 }
 

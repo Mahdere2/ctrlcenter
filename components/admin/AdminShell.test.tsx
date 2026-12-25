@@ -254,6 +254,15 @@ describe("AdminShell", () => {
   describe("jump to a setting (#591)", () => {
     const field = () => sidebar().getByRole("combobox", { name: "Jump to a page or setting" });
 
+    // #1347: it found only where to add a theme.
+    it("finds the palette of the site's theme", async () => {
+      const user = userEvent.setup();
+      render(frame());
+      await user.type(field(), "palette");
+      const [first] = within(sidebar().getByRole("listbox", { name: "Pages and settings" })).getAllByRole("option");
+      expect(first.textContent).toBe("Palette of a themeThemes");
+    });
+
     it("swaps the pages for what it finds, and goes there on Enter", async () => {
       const user = userEvent.setup();
       render(frame());

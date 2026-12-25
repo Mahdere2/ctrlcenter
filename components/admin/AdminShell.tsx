@@ -9,6 +9,7 @@ import type { NavBadge, Overview } from "@/lib/admin-overview";
 import { buttonClasses } from "@/lib/buttons";
 import { landsOn } from "@/lib/nav";
 import { signOut } from "@/lib/sign-out";
+import { paletteTheme } from "@/lib/site-theme";
 import type { UpgradeSummary } from "@/lib/config/upgrade";
 import { ToastProvider } from "./Toast";
 import { ConfirmProvider } from "./Confirm";
@@ -184,11 +185,12 @@ function NavList({
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(0);
   // The admin's own integrations and channels too, by name (#784).
-  const { draft } = useAdmin();
+  const { draft, themePacks } = useAdmin();
   const channels = draft.settings.alerts.channels;
+  const theme = paletteTheme(draft.settings.theme, themePacks);
   const targets = useMemo(
-    () => [...JUMP_TARGETS, ...ownTargets({ integrations: draft.integrations, channels })],
-    [draft.integrations, channels]
+    () => [...JUMP_TARGETS, ...ownTargets({ integrations: draft.integrations, channels, theme })],
+    [draft.integrations, channels, theme]
   );
   // The first eight, and how many more there are (#875).
   const matches = useMemo(() => jumpMatches(query, targets), [query, targets]);
