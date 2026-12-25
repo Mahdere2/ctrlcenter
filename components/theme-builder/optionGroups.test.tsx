@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
@@ -146,6 +146,38 @@ describe("the theme builder's option grids are named groups (#350)", () => {
     const patterns = screen.getByRole("group", { name: "Pattern" });
     expect(tiles(patterns)).toHaveLength(BUNDLED_BACKGROUNDS.length + 1);
     expect(within(patterns).getByRole("button", { name: /^None/ })).toBeTruthy();
+  });
+});
+
+describe("the scene in use", () => {
+  const inUse = () => screen.getByRole("group", { name: "The scene in use" });
+
+  // #1287: the button went with the scene, and the keyboard's place with it.
+  it("keeps the keyboard's place when it's turned off or put back as it was", async () => {
+    const user = userEvent.setup();
+    renderTab((d) => <SceneTab d={d} />);
+    expect(within(inUse()).queryByRole("button", { name: "Reset to the scene" })).toBeNull();
+    fireEvent.change(within(inUse()).getByLabelText("Intensity"), { target: { value: "50" } });
+    await user.click(within(inUse()).getByRole("button", { name: "Reset to the scene" }));
+    expect((within(inUse()).getByLabelText("Intensity") as HTMLInputElement).value).toBe("100");
+    expect(document.activeElement).toBe(inUse());
+    await user.click(within(inUse()).getByRole("button", { name: "Turn the scene off" }));
+    expect(document.activeElement).toBe(inUse());
+    within(inUse()).getByText("Off");
+  });
+
+  // #1335: nothing said why it was gone.
+  it("says when the design hides it", async () => {
+    const user = userEvent.setup();
+    renderTab((d) => (
+      <>
+        <DesignTab d={d} />
+        <SceneTab d={d} />
+      </>
+    ));
+    expect(screen.queryByText(/design hides it/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Flat/ }));
+    within(inUse()).getByText("The Flat design hides it. Scene glow past 100%, on the Tune tab, shows it.");
   });
 });
 

@@ -27,6 +27,7 @@ import { withTypography, type Typography } from "@/lib/typography";
 import { ChipGroup } from "@/components/ChipGroup";
 import { useLookPrefs, useViewerZone } from "@/components/PrefsProvider";
 import { TuneFields } from "@/components/theme-builder/TuneFields";
+import { tuneNotes } from "@/components/theme-builder/tuneNotes";
 import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { PackPreview } from "@/components/theme-builder/PackPreview";
@@ -401,7 +402,8 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                       <optgroup key={row.id} label={row.name}>
                         {row.scenes.map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.name}
+                            {/* What someone making a calm theme looks for (#1287). */}
+                            {s.still ? `${s.name} (still)` : s.name}
                           </option>
                         ))}
                       </optgroup>
@@ -538,7 +540,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
             content: (
               <>
                 {/* The pack's fine-tune over its design (#326), both modes. */}
-                <TuneFields value={pack.tune ?? null} onChange={(tune) => field({ tune: tune ?? undefined })} idPrefix={idBase} compact />
+                <TuneFields value={pack.tune ?? null} onChange={(tune) => field({ tune: tune ?? undefined })} idPrefix={idBase} notes={tuneNotes(packDesign(pack, dark), packScene(pack, dark))} compact />
                 {/* Its density (#1297), both modes too. A list, as the design's
                     is: four chips took a second line on a phone. */}
                 <SelectField

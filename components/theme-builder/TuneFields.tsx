@@ -31,6 +31,7 @@ export function TuneFields({
     <div className={compact ? "space-y-2" : "grid gap-x-6 gap-y-3 sm:grid-cols-2"}>
       {TUNE_FIELDS.map((f) => {
         const id = `${idPrefix}-${f.key}`;
+        const said = notes?.[f.key] ?? (compact ? null : f.description);
         return (
           <div key={f.key} className="space-y-1">
             <div className="flex items-baseline justify-between gap-2">
@@ -48,11 +49,11 @@ export function TuneFields({
               step={5}
               value={tune[f.key]}
               onChange={(e) => set(f.key, Number(e.target.value))}
-              aria-describedby={compact ? undefined : `${id}-desc`}
+              aria-describedby={said ? `${id}-desc` : undefined}
             />
-            {!compact && (
+            {said && (
               <p id={`${id}-desc`} className="text-[10px] text-ink-40">
-                {notes?.[f.key] ?? f.description}
+                {said}
               </p>
             )}
           </div>
