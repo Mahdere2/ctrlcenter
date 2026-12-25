@@ -531,7 +531,7 @@ function YourThemes({
         </form>
       )}
       {/* Always there, so what's put in it is read out. */}
-      <p ref={line} role="status" className="scroll-mb-16 max-md:scroll-mb-[calc(4.5rem+env(safe-area-inset-bottom)+var(--stuck-line,0px))] text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
+      <p ref={line} role="status" className="scroll-mb-16 max-md:scroll-mb-2 text-xs [overflow-wrap:anywhere] text-ink-60 empty:-mt-2">
         {status.text && (
           <span key={status.n} className={status.wrong ? "text-status-down" : undefined}>
             {status.text}
