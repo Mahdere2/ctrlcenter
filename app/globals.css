@@ -3154,9 +3154,16 @@ h3,
   color: color-mix(in srgb, var(--status-warning) 75%, var(--foreground));
 }
 /* "Jump to a setting" (#591) lands on the card a setting is in, clear of the
-   bar that sticks to the top of a narrow screen, and marks it for a moment. */
-[id^="settings-card-"] {
+   bar that sticks to the top of a narrow screen, and marks it for a moment.
+   On a phone it's clear of the bottom bar too, which hid a row's last lines. */
+[id^="settings-card-"],
+[id^="checklist-row-"] {
   scroll-margin: 4.5rem 0 1.5rem;
+}
+@media (width < 48rem) {
+  body:has([data-bottom-bar]) :is([id^="settings-card-"], [id^="checklist-row-"]) {
+    scroll-margin-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
 }
 /* The card takes the keyboard on landing, so Tab carries on from it; its
    mark is the ring below, not a focus ring that would stay. */
