@@ -178,8 +178,8 @@ export function Favorites() {
           press <strong>Customize</strong> beside Favorites: every app shows
           its star, big enough to tap, until <strong>Done</strong>. A phone
           shows your favorites first, four across as icons; the apps sit two
-          across, and each group of them folds to its count, the first one
-          open. No account is needed: a visitor&apos;s favorites live in
+          across, and each group of them folds to its count, and how many are
+          down, the first one open. No account is needed: a visitor&apos;s favorites live in
           their browser, and a signed-in account&apos;s go with it to every
           device. <strong>Customize</strong> is in the menu too, on any
           screen, and beside the Favorites title on a larger one.

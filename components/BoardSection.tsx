@@ -2,6 +2,7 @@
 
 import { useId, type ReactNode } from "react";
 import type { Area } from "@/lib/areas";
+import { FoldedApps, useFoldedApps } from "./FoldedApps";
 import { CardsInSection } from "./SectionTitle";
 
 // A section's cards, laid out as the board's are (packGrid.ts), on the page
@@ -10,6 +11,10 @@ export const areaGridClass = (phoneView = false) => `grid grid-cols-1 gap-x-8 ga
 
 // What its title looks like, over cards' own headings.
 export const AREA_TITLE = "min-w-0 text-xl font-semibold text-ink-90 [overflow-wrap:anywhere]";
+
+// "13 apps, 2 cards"; the ids of the apps in it, its favorites too, for what it
+// says of them that are down (#1221); and whether the words count apps.
+export type SectionHolds = { words: string; apps: readonly string[]; counted: boolean };
 
 // A section on the board (#829): its title, which folds and opens it, over its
 // cards. What's folded goes by `data-open` alone, so the first paint can have
@@ -34,8 +39,8 @@ export function BoardSection({
   fold: string;
   open: boolean;
   onToggle?: () => void;
-  // What's in it ("13 apps"), said while it's folded away.
-  holds: string;
+  // What's in it, said while it's folded away.
+  holds: SectionHolds;
   // Nothing comes after it on a wide screen, and on a small one, which may
   // have an order of its own (#828).
   lastWide: boolean;
@@ -45,6 +50,7 @@ export function BoardSection({
   children: ReactNode;
 }) {
   const id = useId();
+  const said = useFoldedApps(holds.apps, holds.counted);
   return (
     <div
       data-area-id={area.id}
@@ -70,9 +76,14 @@ export function BoardSection({
             // wide screen that was a board's width of nothing to press.
             className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 text-left lg:w-fit lg:max-w-[calc(100%+1rem)] outline-offset-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-[color:var(--scene-from)]"
           >
-            <span className="min-w-0">{area.title}</span>{" "}
-            <span className="shrink-0 text-sm font-normal whitespace-nowrap text-ink-60 group-data-[open=true]/area:hidden">
-              {holds}
+            {/* With an app down to say too, what's in it goes under a title it
+                would squeeze (#1221). */}
+            <span className={`flex min-w-0 items-center gap-x-2 ${said.length > 0 ? "flex-wrap" : ""}`}>
+              <span className="min-w-0">{area.title}</span>{" "}
+              <span className={`text-sm font-normal text-ink-60 group-data-[open=true]/area:hidden ${said.length > 0 ? "" : "shrink-0 whitespace-nowrap"}`}>
+                {holds.words}
+                <FoldedApps said={said} />
+              </span>
             </span>
             <svg
               width="20"

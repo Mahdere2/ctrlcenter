@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { newInstance } from "@/lib/schema/instances";
@@ -7,6 +7,7 @@ import type { AppItem } from "@/lib/schema";
 import type { HomeData } from "@/lib/widgets/data";
 import type { LayoutWidget } from "@/lib/layout";
 import { CustomizeBanner, CustomizeProvider } from "../Customize";
+import { StatusProvider } from "../StatusProvider";
 
 // The dashboard on a phone (#642): favorites first as icons, with
 // Customize to pin by touch (#633); apps widgets that fold.
@@ -197,6 +198,44 @@ describe("the dashboard on a phone (#642)", () => {
     await user.click(tools);
     expect(tools.getAttribute("aria-expanded")).toBe("true");
     expect(toolsBox.className).not.toContain("on-phone:hidden");
+  });
+
+  // #1221: "Tools 3 apps" gave no sign that the NAS in it was down.
+  it("says when an app in a folded group is down, or in maintenance, and not once it's open", async () => {
+    const user = userEvent.setup();
+    const asked = vi.spyOn(globalThis, "fetch");
+    const answer = (results: object[]) => asked.mockImplementation(async () => Response.json({ checkedAt: Date.now(), results }));
+    const nas = { id: "nas", up: false, status: null, ms: 0 };
+    const plex = { id: "plex", up: true, status: 200, ms: 20 };
+    const show = () =>
+      render(
+        <StatusProvider>
+          <CustomizeProvider>{WIDGET_RENDERERS.apps(widget("tools", "apps"), ctx())}</CustomizeProvider>
+        </StatusProvider>
+      );
+    const said = () => screen.getByRole("button", { name: /^Tools/ }).textContent;
+    try {
+      // An app of another group, which this viewer's answer has too.
+      answer([plex, nas, { ...nas, id: "elsewhere" }]);
+      const one = show();
+      await waitFor(() => expect(said()).toBe("Tools3 apps · 1 down"));
+      await user.click(screen.getByRole("button", { name: /^Tools/ }));
+      expect(said()).toBe("Tools3 apps");
+      one.unmount();
+
+      answer([{ ...plex, up: false }, { ...nas, maintenance: true }]);
+      const two = show();
+      await waitFor(() => expect(said()).toBe("Tools3 apps · 1 down · 1 in maintenance"));
+      two.unmount();
+
+      // Not one still waiting for its first check, nor one with a warning.
+      answer([{ ...plex, warning: "Certificate expires in 5 days" }, { ...nas, pending: true }]);
+      show();
+      await screen.findByRole("img", { name: /Certificate/, hidden: true });
+      expect(said()).toBe("Tools3 apps");
+    } finally {
+      asked.mockRestore();
+    }
   });
 
   it("leaves an apps widget unfolded in the layout editor", () => {

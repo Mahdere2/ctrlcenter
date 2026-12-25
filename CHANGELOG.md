@@ -138,6 +138,7 @@ here.
 - **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
 - **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
 - **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.
+- **A folded group of apps on a phone says when one of them is down** (#1221), "7 apps · 1 down", or in maintenance, and so does a closed section of a board. Folded away, nothing showed it.
 - **On a phone, the Status page says why an app is amber**: "Certificate expires in 5 days", say, where its row read "Working" (#833).
 - **A theme's small picture is closer to the page**: Default's and Mariana's took on the card of the theme you were using (#1299), scenes were far stronger than behind a page, and Halftone's had dots that its page doesn't show (#1308, #1335).
 - **Choosing a default theme leaves the site's density alone**: it went back to comfortable each time (#1297).

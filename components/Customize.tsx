@@ -8,6 +8,7 @@ import { accountHref } from "@/lib/account-page";
 import { appMatches } from "@/lib/groups";
 import type { AppItem } from "@/lib/schema";
 import type { InstanceOf } from "@/lib/schema/instances";
+import { FoldedApps, useFoldedApps } from "./FoldedApps";
 import { focusLost, focusSiteMenu, handFocus } from "./handFocus";
 
 // Customize (#642): your own changes to the dashboard, which only you see.
@@ -109,6 +110,7 @@ export function CustomizeBanner({ cards = false }: { cards?: boolean }) {
 export function PhoneFold({
   title,
   count,
+  apps,
   initiallyOpen,
   action,
   desktopTitle,
@@ -116,6 +118,8 @@ export function PhoneFold({
 }: {
   title: string;
   count: string;
+  // The ids of the apps in it, for what it says of them while it's folded.
+  apps: readonly string[];
   initiallyOpen: boolean;
   // Beside the fold's button, not in it: Customize's Hide (#643).
   action?: ReactNode;
@@ -126,6 +130,8 @@ export function PhoneFold({
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const id = useId();
+  const troubled = useFoldedApps(apps);
+  const said = open ? [] : troubled;
   return (
     <>
       {/* Folded, no room is kept for the content under it, and the next
@@ -138,9 +144,15 @@ export function PhoneFold({
           onClick={() => setOpen((o) => !o)}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
         >
-          <span style={HEADING_FACE} className="card-title min-w-0 text-sm font-semibold tracking-[0.2em] text-ink-60 section-label [overflow-wrap:anywhere]">{title}</span>
-          {/* "12 apps" stays on one line beside a long name (#900). */}
-          <span className="shrink-0 text-[0.8125rem] whitespace-nowrap text-ink-55">{count}</span>
+          {/* "12 apps" stays on one line beside a long name (#900). With more
+              to say it goes under one it would squeeze (#1221). */}
+          <span className={`flex min-w-0 items-center gap-x-2 ${said.length > 0 ? "flex-wrap" : ""}`}>
+            <span style={HEADING_FACE} className="card-title min-w-0 text-sm font-semibold tracking-[0.2em] text-ink-60 section-label [overflow-wrap:anywhere]">{title}</span>
+            <span className={`text-[0.8125rem] text-ink-55 ${said.length > 0 ? "" : "shrink-0 whitespace-nowrap"}`}>
+              {count}
+              <FoldedApps said={said} />
+            </span>
+          </span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="ml-auto shrink-0 text-ink-55">
             <path d={open ? "M6 9l6 6 6-6" : "M9 18l6-6-6-6"} />
           </svg>

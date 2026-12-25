@@ -861,10 +861,10 @@ export function Boards() {
           </li>
           <li>
             <strong>Starts closed.</strong> Turn this on and only the title
-            shows, with how many apps and cards it has, until someone opens
-            it. On a kiosk every section stays
-            open, and an ambient view, which draws panels of its own, has
-            none.
+            shows, with how many apps and cards it has and how many of the
+            apps are down, until someone opens it. On a kiosk every section
+            stays open, and an ambient view, which draws panels of its own,
+            has none.
           </li>
           <li>
             <strong>Hide</strong> takes the whole section off the board, and{" "}

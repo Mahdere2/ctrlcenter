@@ -46,7 +46,7 @@ import { forWhom } from "./admin/boards/boardView";
 import { gatherAt, placeAmong, stepTogether } from "./moveTogether";
 import { MAX_AREAS, flowOf, gathered, type Area, type FlowItem } from "@/lib/areas";
 import { AreaFrame } from "./AreaFrame";
-import { BoardSection } from "./BoardSection";
+import { BoardSection, type SectionHolds } from "./BoardSection";
 import { FOLDS_KEY, foldKey, setFold, useFolds } from "./areaFolds";
 
 // The widget settings panel (#303) loads only when the admin opens it, so
@@ -1223,10 +1223,16 @@ export default function Dashboard({
     Math.max(...item.cards.map(({ widget }) => (onPhone.get(widget.id)?.hidden ? -1 : (onPhone.get(widget.id)?.at ?? -1))));
   // What a section has in it, said while it's closed: "2 cards" could stand
   // for thirteen apps (#1325).
-  const whatIsIn = (list: LayoutWidget[]): string => {
-    const inside = appsOn(list, data.instances, apps).filter((a) => !hiddenApps.has(a.id)).length;
+  const whatIsIn = (list: LayoutWidget[]): SectionHolds => {
+    const shown = appsOn(list, data.instances, apps).filter((a) => !hiddenApps.has(a.id));
+    const inside = shown.length;
     const others = list.filter((w) => inside === 0 || w.type !== "apps").length;
-    return [inside > 0 && (inside === 1 ? "1 app" : `${inside} apps`), others > 0 && (others === 1 ? "1 card" : `${others} cards`)].filter(Boolean).join(", ");
+    const pinned = list.some((w) => w.type === "favorites") ? favoriteApps : [];
+    return {
+      words: [inside > 0 && (inside === 1 ? "1 app" : `${inside} apps`), others > 0 && (others === 1 ? "1 card" : `${others} cards`)].filter(Boolean).join(", "),
+      apps: [...shown, ...pinned].map((a) => a.id),
+      counted: inside > 0,
+    };
   };
   const drawSection = (item: FlowItem<(typeof cells)[number]>, at: number) => {
     const area = areaOf.get(item.area!)!;

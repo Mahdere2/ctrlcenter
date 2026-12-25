@@ -331,6 +331,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
             key={String(phoneView && widget.id === firstAppsId)}
             title={title}
             count={list.length === 1 ? "1 app" : `${list.length} apps`}
+            apps={list.map((a) => a.id)}
             initiallyOpen={widget.id === firstAppsId}
             action={hide}
             desktopTitle={
