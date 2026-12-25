@@ -102,9 +102,23 @@ function theOne<T extends { pack?: ThemePack; theme?: CustomTheme }>(look: LookV
   );
 }
 
+// The theme of yours or the site's that a mode's look was last put on from,
+// where it's here.
+function putOnFrom(look: LookValue, packs: readonly ThemePack[], ref: string | null | undefined): Worn | null {
+  if (!ref) return null;
+  const pack = packs.find((p) => packRef(packKey(p)) === ref);
+  const theme = pack ? undefined : look.customThemes.find((t) => savedRef(t.id) === ref);
+  return pack ? asPack(pack) : theme ? asSaved(theme) : null;
+}
+
 // The theme a mode is wearing, one alone, or null where it's none of them.
+// One that was put on and changed since isn't another that now has the same
+// look (#1353): a copy of Mariana in another density went by Mariana's name,
+// with neither Undo nor Save.
 export function worn(look: LookValue, packs: readonly ThemePack[], mode: Mode): Worn | null {
-  return theOne<Worn>(look, [...packsAlike(look, packs, mode).map(asPack), ...look.customThemes.filter((t) => wearsSaved(look, t, mode)).map(asSaved)], mode);
+  const is = theOne<Worn>(look, [...packsAlike(look, packs, mode).map(asPack), ...look.customThemes.filter((t) => wearsSaved(look, t, mode)).map(asSaved)], mode);
+  const from = putOnFrom(look, packs, look.putOn[mode]);
+  return is && from && refOf(from) !== refOf(is) ? null : is;
 }
 
 // Whether any theme here has a mode's look, worn or not: one press has it back.
@@ -285,11 +299,7 @@ export function baseOf(look: LookValue, packs: readonly ThemePack[], mode: Mode)
   // A palette over a look no theme holds says nothing of what's under that.
   const ref = look.under[mode]?.theme ?? look.putOn[mode];
   if (ref === SITE_REF) return site();
-  if (ref) {
-    const pack = packs.find((p) => packRef(packKey(p)) === ref);
-    const theme = pack ? undefined : look.customThemes.find((t) => savedRef(t.id) === ref);
-    return pack ? asPack(pack) : theme ? asSaved(theme) : null;
-  }
+  if (ref) return putOnFrom(look, packs, ref);
   // From before the theme was kept with the look: one of yours by its name.
   const theme = name === undefined ? undefined : look.customThemes.find((t) => t.name === name);
   if (theme) return asSaved(theme);

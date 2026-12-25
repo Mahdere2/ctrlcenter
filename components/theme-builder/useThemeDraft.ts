@@ -381,6 +381,20 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     else clearMode(mode);
   }
 
+  // The look as it is in a mode once the palette on it is off.
+  function beforePalette(mode: Mode): typeof look {
+    const was = beneath(mode)?.was;
+    if (!was) return look;
+    const cs = was.colors ?? siteParts.colorsFor(mode);
+    const colors = was.accent ? { ...cs, accentFrom: was.accent.from, accentTo: was.accent.to } : cs;
+    return {
+      ...look,
+      colorsFor: () => colors,
+      sceneFxFor: () => sceneFxAs(was.sceneFx, mode),
+      statusFor: () => (was.status === null ? siteParts.statusFor(mode) : was.status === "none" ? null : was.status),
+    };
+  }
+
   // Whether a mode's look is one that's lost once another is put over it:
   // yours, and no theme's here, on screen or under a palette that Undo
   // takes off (#937). Not the look of a theme that's here by its name, but
@@ -388,7 +402,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   // deleted theme left: that was asked when it was deleted (#1353).
   const ownLook = (mode: Mode) => {
     if (!chosenFor(mode)) return false;
-    if (under[mode]) return under[mode].theme === null || (themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode));
+    if (under[mode]?.theme === null) return !heldByAny(beforePalette(mode), packs, mode);
+    if (under[mode]) return themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode);
     const [ref, name] = [look.putOn[mode], lookNames[mode]];
     if (ref === GONE_REF || (name !== undefined && customThemes.some((t) => t.name === name && (ref ?? savedRef(t.id)) === savedRef(t.id)))) return false;
     return themeRef(look, packs, mode) === null && recoloredIn(mode) === null && !heldByAny(look, packs, mode);

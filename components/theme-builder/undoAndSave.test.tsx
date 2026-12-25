@@ -426,3 +426,60 @@ describe("a theme saved in another tab since this one was opened", () => {
     yours().getByRole("button", { name: /^Harbor/ });
   });
 });
+
+// A copy of a site's theme is that theme but for what's changed in it, so it
+// went by the site's name, with no Undo and no Save, once it was changed in
+// its density alone, or back to what it was a copy of.
+describe("a copy of one of the site's themes", () => {
+  const copy = async (user: User) => {
+    mount();
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+    await user.click(button("Edit Mariana"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Name for your theme" }), { target: { value: "Mine" } });
+    await user.click(button("Save as my theme"));
+  };
+  const pressed = (tile: HTMLElement) => tile.getAttribute("aria-pressed");
+
+  it("is still yours with another density, and has its Undo and Save", async () => {
+    const user = userEvent.setup();
+    await copy(user);
+    await user.click(screen.getByRole("tab", { name: "Font" }));
+    await user.click(group("Density").getByRole("button", { name: "Compact" }));
+    screen.getByText(/^Dark: Mine with changes · Light: Mine\./);
+    screen.getByText("Changed, not saved yet");
+    expect(pressed(site().getByRole("button", { name: /^Mariana/ }))).toBe("false");
+    again();
+    await user.click(await screen.findByRole("button", { name: "Edit Mine" }));
+    screen.getByText("Changed, not saved yet");
+    await user.click(button("Save"));
+    expect(stored(THEMES_KEY)[0]).toMatchObject({ name: "Mine", density: "compact" });
+    screen.getByText(/^Dark and light: Mine\./);
+  });
+
+  it("isn't asked about in a palette's colors either, as nothing of it would be lost", async () => {
+    const user = userEvent.setup();
+    await copy(user);
+    await user.click(screen.getByRole("tab", { name: "Font" }));
+    await user.click(group("Density").getByRole("button", { name: "Compact" }));
+    await user.click(screen.getByRole("tab", { name: "Colors" }));
+    await palette(user, "Fjord");
+    screen.getByText("Changed in dark and light, in Fjord colors, not saved yet");
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    expect(asked()).toBeNull();
+  });
+
+  it("is still yours where it's changed to just what another is", async () => {
+    const user = userEvent.setup();
+    keep(LAGOON, { ...LAGOON, id: "t3", name: "Lagoon in Lora", font: "lora", fontLight: "lora" });
+    mount();
+    await user.click(yours().getByRole("button", { name: /^Lagoon Edit|^Lagoon$/ }));
+    await user.click(button("Edit Lagoon"));
+    await font(user, /^Lora/);
+    screen.getByText(/^Dark: Lagoon with changes · Light: Lagoon\./);
+    await user.click(undo()!);
+    // Nothing to lose, though: a press of the other has it back.
+    await font(user, /^Lora/);
+    await user.click(site().getByRole("button", { name: /^Bloom/ }));
+    expect(asked()).toBeNull();
+  });
+});
