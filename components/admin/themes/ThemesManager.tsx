@@ -25,7 +25,7 @@ import {
 import { buttonClasses } from "@/lib/buttons";
 import { withTypography, type Typography } from "@/lib/typography";
 import { ChipGroup } from "@/components/ChipGroup";
-import { useViewerZone } from "@/components/PrefsProvider";
+import { useLookPrefs, useViewerZone } from "@/components/PrefsProvider";
 import { TuneFields } from "@/components/theme-builder/TuneFields";
 import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
@@ -51,6 +51,7 @@ import { useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
 import {
   draftOfTheme,
+  nameTaken,
   newThemeDraft,
   siteLookLine,
   storedTheme,
@@ -83,7 +84,7 @@ const COLOR_FIELDS: { key: keyof ColorSet; label: string }[] = [
 // The scenes with no glow to dull black and white.
 const PLAIN = new Set(SCENES.filter((s) => s.id === "none" || isSheet(s.id)).map((s) => s.id));
 
-const badge = "shrink-0 rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase";
+const badge = "rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase";
 
 export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit?: string; initialAdd?: string }) {
   const { themes, themePacks, draft: site } = useAdmin();
@@ -106,7 +107,27 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   const lightPack = packByRef(themePacks, site.settings.theme.presetLight);
   const isLight = (pack: ThemePack) => !!lightPack && !isDefault(pack) && packKey(lightPack) === packKey(pack);
 
+  // The ones it wears by day and by night (#1347), where that's switched on,
+  // each the default's unless it has a theme of its own.
+  const schedule = site.settings.themeSchedule;
+  const dayPack = schedule.enabled ? packByRef(themePacks, schedule.day) : undefined;
+  const nightPack = schedule.enabled ? packByRef(themePacks, schedule.night) : undefined;
+  const now = useLookPrefs().themeSchedule?.phase;
+  // What the site uses a theme as, for its tile's tags and its editor.
+  function rolesOf(pack: ThemePack): string[] {
+    const is = (p: ThemePack | undefined) => !!p && packKey(p) === packKey(pack);
+    const by = { day: is(dayPack ?? defaultPack), night: is(nightPack ?? defaultPack) };
+    const phase = (p: "day" | "night", name: string) => (by[p] ? [now === p ? `${name}, on now` : name] : []);
+    return [
+      ...(isDefault(pack) ? ["Site default"] : []),
+      ...(isLight(pack) ? ["Light mode look"] : []),
+      ...(!schedule.enabled ? [] : by.day && by.night ? (isDefault(pack) ? [] : ["Day and night"]) : [...phase("day", "Day"), ...phase("night", "Night")]),
+    ];
+  }
+
   const failed = (e: unknown, what: string) => toast(e instanceof Error ? e.message : what, "error");
+
+  const othersThan = (key: string) => gallery.filter((r) => r.key !== key).map((r) => r.pack.name);
 
   const editor = useItemEditor<ThemeDraft>({
     basePath: "/admin/themes",
@@ -123,7 +144,10 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       return r ? draftOfTheme(r) : null;
     },
     stored: storedTheme,
-    validate: validateTheme,
+    validate: (d, target) => {
+      if (target.kind === "new") return validateTheme(d);
+      return validateTheme(d, othersThan(target.id), gallery.find((r) => r.key === target.id)?.pack.name);
+    },
     save: (key, d, opts) => commit((list) => withTheme(list, key, d), opts),
     add: async (d) => {
       const key = newThemeEntryKey();
@@ -140,16 +164,19 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
 
   const move = (key: string, to: number) => void commit((list) => withMove(list, key, to)).catch((e) => failed(e, "Couldn't save the order"));
 
-  function duplicate(r: ResolvedThemeEntry, pack: ThemePack) {
-    let copy = { name: "", key: "" };
+  // `edit`: from its editor, which goes on to the copy: it stayed on the
+  // original, and what was done next was done to that (#1268).
+  function duplicate(r: ResolvedThemeEntry, pack: ThemePack, edit = false) {
+    let copy: ReturnType<typeof withCopy> = { list: [], name: "", key: "" };
     void commit((list) => {
-      const made = withCopy(list, r.key, pack);
-      copy = made;
-      return made.list;
+      copy = withCopy(list, r.key, pack);
+      return copy.list;
     }).then(
       () => {
         copyOwnColors(r.key, copy.key);
         toast(`Added “${copy.name}”`);
+        const made = edit && resolveThemeGallery(copy.list).find((x) => x.key === copy.key);
+        if (made) editor.requestOpen({ kind: "item", id: made.key }, { seed: draftOfTheme(made), from: r.key });
       },
       (e) => failed(e, "Couldn't duplicate it")
     );
@@ -229,7 +256,8 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     const field = (patch: Partial<ThemePack>) => set({ ...draft, pack: { ...pack, ...patch } });
     const palette = paletteWith(pack);
     const siteDefault = !isNew && isDefault(pack);
-    const summaries = themeSummaries(draft, mode, siteDefault ? "Site default" : !isNew && isLight(pack) ? "Light mode look" : null, fontName);
+    const summaries = themeSummaries(draft, mode, (!isNew && rolesOf(pack).join(" · ")) || null, fontName);
+    const taken = !isNew && nameTaken(pack.name, othersThan(target.id), openEntry?.pack.name);
     const wallpaper = (dark ? pack.wallpaper : pack.wallpaperLight) ?? null;
     // The look being edited's type settings (#824). A theme has its own
     // or leaves them to the site, as it does a font: the dark look says
@@ -286,7 +314,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
         footerActions={
           r && (
             <>
-              <button type="button" onClick={() => duplicate(r, pack)} className={buttonClasses("ghost", "sm")}>
+              <button type="button" onClick={() => duplicate(r, pack, true)} className={buttonClasses("ghost", "sm")}>
                 Duplicate
               </button>
               {r.builtin !== undefined && r.edited && (
@@ -314,7 +342,15 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
             summary: summaries.look,
             content: (
               <>
-                <TextField label="Name" required maxLength={40} value={pack.name} onChange={(e) => field({ name: e.target.value.slice(0, 40) })} />
+                <TextField
+                  label="Name"
+                  required
+                  maxLength={40}
+                  value={pack.name}
+                  aria-invalid={taken || undefined}
+                  hint={taken ? <span className="text-status-warning">Another theme has this name, so it isn&apos;t saved.</span> : undefined}
+                  onChange={(e) => field({ name: e.target.value.slice(0, 40) })}
+                />
                 {/* Design and scene for the look being edited: light can
                     diverge from dark (#334); setting light to the same as
                     dark folds it back. */}
@@ -571,7 +607,12 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
       <div data-steps-aside className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {/* How the site uses the gallery, at a glance. */}
         <p className="min-w-0 flex-1 basis-80 text-sm text-ink-70">
-          {siteLookLine(site.settings, { name: defaultPack?.name, light: lightPack && !isDefault(lightPack) ? lightPack.name : undefined }, timeFormat).join(" · ")}.{" "}
+          {siteLookLine(
+            site.settings,
+            { name: defaultPack?.name, light: lightPack && !isDefault(lightPack) ? lightPack.name : undefined, day: dayPack?.name, night: nightPack?.name },
+            timeFormat
+          ).join(" · ")}
+          .{" "}
           <Link href="/admin/look" className="underline underline-offset-2 hover:text-fg">
             Site look
           </Link>
@@ -591,6 +632,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
             // The open theme's tile follows its draft as it is edited.
             const pack = isOpen && draft ? draft.pack : r.pack;
             const hidden = isOpen && draft ? draft.hidden : r.hidden;
+            const tags = [...rolesOf(r.pack), ...(hidden ? ["Hidden"] : [])];
             return (
               <Fragment key={r.key}>
                 <li
@@ -605,18 +647,29 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                     isOpen ? "border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)]" : ""
                   }`}
                 >
-                  <div className="grid grid-cols-2 gap-1">
+                  {/* They take the row's spare height, beside a tile whose
+                      name or tags have a line more: it was an empty strip
+                      along the bottom (#1347). */}
+                  <div className="grid flex-1 grid-cols-2 gap-1">
                     <ThemeTile tall design={packDesign(pack, true)} scene={packScene(pack, true)} colors={pack.dark} mode="dark" type={typeOf(pack, "dark")} />
                     <ThemeTile tall design={packDesign(pack, false)} scene={packScene(pack, false)} colors={pack.light} mode="light" type={typeOf(pack, "light")} />
                   </div>
-                  {/* On a phone's two columns the name has a line to itself,
-                      over the handle and the menu: beside them, at
-                      large text, the menu hung out of the card and
-                      "Mariana" was cut (#824). The tags have a line under
-                      those at any width, level with the name: beside it,
-                      "Site default" left "Def…" of it (#1268). Keyed to the list's width,
-                      which is what makes the cards narrow. */}
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 pl-1">
+                  {/* Over the pictures: beside the name, it sent the name onto
+                      a second line for the moment it's there. */}
+                  {editor.flashId === r.key && (
+                    <span role="status" className="saved-tag absolute top-3 right-3 rounded-md bg-[var(--background)] px-1.5 py-0.5 text-xs font-semibold text-status-up">
+                      Saved
+                    </span>
+                  )}
+                  {/* The tags stand beside the name where there's room, and
+                      under it where there isn't: beside a long one, "Site
+                      default" left "Def…" of it (#1268). On a phone's two
+                      columns the name has a line to itself, over the handle,
+                      the tags and the menu: beside them, at large text, the
+                      menu hung out of the card and "Mariana" was cut (#824).
+                      Keyed to the list's width, which is what makes the cards
+                      narrow. */}
+                  <div className="flex min-w-0 items-center gap-x-1.5 gap-y-1 pl-1 @max-[27rem]:flex-wrap @max-[27rem]:gap-x-1">
                     {!editing && (
                       <span
                         draggable
@@ -633,30 +686,31 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
                         ⋮⋮
                       </span>
                     )}
-                    {/* The name is the button, stretched over the tile: whole,
-                        on as many lines as it takes (#1094). */}
-                    <button
-                      type="button"
-                      data-row-open
-                      aria-label={isOpen ? `Close ${pack.name}` : `Edit ${pack.name}`}
-                      aria-expanded={isOpen}
-                      onClick={(e) => (isOpen ? editor.requestClose() : open({ kind: "item", id: r.key }, e.currentTarget.closest("[data-card]")))}
-                      className="row-open min-w-0 flex-1 text-left text-sm font-medium [overflow-wrap:anywhere] @max-[27rem]:order-first @max-[27rem]:basis-full"
-                    >
-                      {pack.name}
-                    </button>
-                    {(isDefault(r.pack) || isLight(r.pack) || hidden) && (
-                      <span data-tags className={`order-last flex min-w-0 basis-full flex-wrap gap-1.5 ${editing ? "" : "@[27rem]:pl-[2.375rem]"}`}>
-                        {isDefault(r.pack) && <span className={badge}>Site default</span>}
-                        {isLight(r.pack) && <span className={badge}>Light mode look</span>}
-                        {hidden && <span className={badge}>Hidden</span>}
-                      </span>
-                    )}
-                    {editor.flashId === r.key && (
-                      <span role="status" className="saved-tag shrink-0 text-xs font-semibold text-status-up">
-                        Saved
-                      </span>
-                    )}
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 @max-[27rem]:contents">
+                      {/* The name is the button, stretched over the tile: whole,
+                          on as many lines as it takes (#1094). */}
+                      <button
+                        type="button"
+                        data-row-open
+                        aria-label={isOpen ? `Close ${pack.name}` : `Edit ${pack.name}`}
+                        aria-expanded={isOpen}
+                        onClick={(e) => (isOpen ? editor.requestClose() : open({ kind: "item", id: r.key }, e.currentTarget.closest("[data-card]")))}
+                        className="row-open min-w-0 text-left text-sm font-medium [overflow-wrap:anywhere] @max-[27rem]:order-first @max-[27rem]:basis-full"
+                      >
+                        {pack.name}
+                      </button>
+                      {tags.length > 0 && (
+                        // Into the menu button's own margin on a phone, where
+                        // "Site default" took two lines for 4px.
+                        <span data-tags className="flex min-w-0 flex-wrap gap-1 @max-[27rem]:-mr-2 @max-[27rem]:flex-1">
+                          {tags.map((tag) => (
+                            <span key={tag} className={badge}>
+                              {tag}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </span>
                     <span className="relative z-10 -my-1.5 @max-[27rem]:ml-auto">
                       <RowMenu
                         label={`More for ${pack.name}`}

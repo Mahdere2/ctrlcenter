@@ -78,6 +78,9 @@ export type ItemEditorOptions<D> = {
 type OpenOptions<D> = {
   // The element the admin pressed, so the page can hold it still (rule 7).
   anchor?: Element | null;
+  // Only if this item is still the open one, for what's asked once a save is
+  // back.
+  from?: string;
   // Start from this draft instead of the stored item's.
   seed?: D;
   section?: string;
@@ -344,6 +347,8 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
 
   const requestOpen = useCallback(
     (target: Target, how: OpenOptions<D> = {}) => {
+      const open = stateRef.current.open;
+      if (how.from !== undefined && !(open?.kind === "item" && open.id === how.from)) return;
       seed.current = how;
       dispatch({ type: "leave", leave: { to: "open", target } });
       // Held back (a save first, or a question): the seed waits with it.
@@ -391,6 +396,9 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   }, [dispatch, flash]);
 
   const keepEditing = useCallback(() => {
+    // What was to open next isn't now, and nor is the draft it came with: the
+    // next one opened took it for its own.
+    seed.current = null;
     dispatch({ type: "keepEditing" });
     // Back was pressed and then thought better of: the address is the item's
     // again.
@@ -448,6 +456,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
         // Arrived by Back or Forward: there is an entry behind this one.
         pushed.current = true;
         if (open?.kind === "item" && open.id === id) return;
+        seed.current = null;
         dispatch({ type: "leave", leave: { to: "open", target: { kind: "item", id } } });
       } else if (open?.kind === "item") {
         pushed.current = false;

@@ -9,10 +9,12 @@ import type { IconStyle } from "@/lib/icon-style";
 
 // How the site draws icons (#832), which a theme's own start as.
 let siteIcons: IconStyle | null = null;
+// Whether it's day or night here, where the site keeps to them.
+let phase: "day" | "night" | null = null;
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
-  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable", ownIconsFor: () => siteIcons }),
+  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable", ownIconsFor: () => siteIcons, themeSchedule: phase && { phase, follow: true, setFollow: () => {} } }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -28,8 +30,8 @@ const { default: ThemesPage } = await import("../pages/ThemesPage");
 const shipped = resolveThemeGallery([]);
 const mariana = shipped.find((r) => r.pack.name === "Mariana")!;
 
-function mount(themes: ThemeEntryConfig[] = [], preset = mariana.key, theme: Record<string, unknown> = {}) {
-  const config = configSchema.parse({ settings: { theme: { preset, ...theme } } });
+function mount(themes: ThemeEntryConfig[] = [], preset = mariana.key, theme: Record<string, unknown> = {}, settings: Record<string, unknown> = {}) {
+  const config = configSchema.parse({ settings: { theme: { preset, ...theme }, ...settings } });
   start = themes;
   return render(
     <AdminShell
@@ -76,6 +78,7 @@ beforeEach(() => {
   puts = {};
   window.localStorage.clear();
   siteIcons = null;
+  phase = null;
   window.history.replaceState(null, "", "/admin/themes");
   vi.stubGlobal(
     "ResizeObserver",
@@ -497,20 +500,40 @@ describe("Themes: a tile's row", () => {
     within(editorOf("Edit Hearth")).getByRole("tab", { name: /^Gallery\s*Light mode look · Shown to visitors/ });
   });
 
+  // #1347: which themes day and night are was only on Site look.
+  it("tags the themes day and night are, and which is on now, and names them in the line above", () => {
+    phase = "night";
+    const outrun = shipped.find((r) => r.pack.name === "Outrun")!;
+    const tagsOf = (name: string) => [...tileOf(name).querySelectorAll("[data-tags] > span")].map((t) => t.textContent);
+    const first = mount([], mariana.key, {}, { themeSchedule: { enabled: true, mode: "fixed", night: outrun.key } });
+    expect(tagsOf("Mariana")).toEqual(["Site default", "Day"]);
+    expect(tagsOf("Outrun")).toEqual(["Night, on now"]);
+    screen.getByText(/Day and night: Mariana from 7:00 AM, Outrun from 7:00 PM/);
+    first.unmount();
+    // Both the default's: nothing more to say on its tile.
+    const second = mount([], mariana.key, {}, { themeSchedule: { enabled: true, mode: "fixed" } });
+    expect(tagsOf("Mariana")).toEqual(["Site default"]);
+    second.unmount();
+    mount([], mariana.key, {}, { themeSchedule: { enabled: true, mode: "fixed", day: outrun.key, night: outrun.key } });
+    expect(tagsOf("Outrun")).toEqual(["Day and night"]);
+  });
+
   it("gives the name a line to itself where the cards are narrow, the tags and the menu under it", () => {
     mount();
     const name = screen.getByRole("button", { name: "Edit Mariana" });
     expect(name.className).toMatch(/@max-\[27rem\]:order-first/);
     expect(name.className).toMatch(/@max-\[27rem\]:basis-full/);
-    const row = name.parentElement!;
+    const row = name.parentElement!.parentElement!;
     expect(row.className).toMatch(/\bflex-wrap\b/);
     // The menu keeps to the right of the line it shares with the handle and the tags.
     expect(screen.getByRole("button", { name: "More for Mariana" }).closest("span.relative")!.className).toMatch(/@max-\[27rem\]:ml-auto/);
-    // The tags go under them, on a line of their own.
+    // The tags stand beside it where there's room, and else under it.
     const tags = document.querySelector<HTMLElement>("[data-tags]")!;
     expect(tags.textContent).toBe("Site default");
-    expect(tags.className).toMatch(/(^| )order-last/);
-    expect(tags.className).toMatch(/(^| )basis-full/);
+    expect(tags.previousElementSibling).toBe(name);
+    expect(tags.parentElement!.className).toMatch(/\bflex-wrap\b/);
+    // Whole, however long.
+    expect(name.className).not.toMatch(/truncate|line-clamp/);
     // And the list is the container those are keyed to.
     expect(row.closest("section")!.className).toMatch(/@container/);
   });
@@ -617,6 +640,41 @@ describe("Themes: adding and the rest (#587)", () => {
     expect(lists()[0].at(-1)).toMatchObject({ name: "Harbour" });
     expect(tiles().at(-1)).toBe("Harbour");
     expect(screen.queryByRole("region", { name: "New theme" })).toBeNull();
+  });
+
+  // #1268: the editor stayed on the original, and what was changed next was
+  // changed there.
+  it("goes on to the copy when it's duplicated from its editor", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
+    await user.click(within(editorOf("Edit Mariana")).getByRole("button", { name: "Duplicate" }));
+    const editor = await screen.findByRole("region", { name: "Edit Mariana copy" });
+    expect(screen.queryByRole("region", { name: "Edit Mariana" })).toBeNull();
+    const name = within(editor).getByLabelText<HTMLInputElement>("Name");
+    expect(name.value).toBe("Mariana copy");
+    await user.type(name, " mine");
+    await waitFor(() => expect(lists().at(-1)!.map((t) => t.name)).toContain("Mariana copy mine"), { timeout: 2000 });
+    expect(lists().at(-1)!.find((t) => t.key === mariana.key)).toEqual({ key: mariana.key, builtin: mariana.builtin });
+  });
+
+  // #1353
+  it("doesn't take another theme's name in a rename, and says so where it's typed and where it saves", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
+    const editor = within(editorOf("Edit Mariana"));
+    const name = editor.getByLabelText<HTMLInputElement>("Name");
+    await user.clear(name);
+    await user.type(name, "outrun");
+    editor.getByText("Not saved: Another theme is called “outrun”.");
+    editor.getByText("Another theme has this name, so it isn't saved.");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    await new Promise((r) => setTimeout(r, 800));
+    expect(patches()).toHaveLength(0);
+    await user.type(name, " two");
+    expect(name.getAttribute("aria-invalid")).toBeNull();
+    await waitFor(() => expect(lists().at(-1)?.find((t) => t.key === mariana.key)?.name).toBe("outrun two"), { timeout: 2000 });
   });
 
   it("duplicates from a tile's menu, and hides a theme from there too", async () => {

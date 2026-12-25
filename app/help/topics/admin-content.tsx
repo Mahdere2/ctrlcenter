@@ -1066,7 +1066,8 @@ export function Themes() {
           The <strong>Themes</strong> page is the gallery visitors choose
           from in their theme builder, in the order shown: a tile for each
           theme, with its dark and light looks side by side, each with a few
-          letters in its fonts. Click a tile
+          letters in its fonts. A tag says where the site wears one: as its
+          default, in light mode, by day or by night. Click a tile
           and its editor opens under that row, with a preview that follows
           every change: <strong>Look</strong> (name, design, scene and
           colors, for the Dark or the Light look picked in its header, with
@@ -1078,7 +1079,7 @@ export function Themes() {
           <strong>Gallery</strong> (whether visitors are offered it, and
           whether it is the site default). Changes save as you make them.
           Reset a built-in to its original, duplicate a theme as a starting
-          point, add one of your own with <strong>New theme</strong>, and
+          point (from its editor, that opens the copy), add one of your own with <strong>New theme</strong>, and
           drag a tile by its handle, or use its menu, to reorder. The site
           follows edits to the theme it wears, as its default or as its
           light mode look. Someone who had put that theme on themselves keeps
