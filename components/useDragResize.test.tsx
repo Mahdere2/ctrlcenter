@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useDragResize } from "./useDragResize";
+import { packGrid } from "./packGrid";
+import { fillSpan, useDragResize } from "./useDragResize";
 import { UndoGestureContext } from "./useUndoHistory";
 
 // Drag-to-resize (#312): how a drag ends, and that it always does (#400).
@@ -128,5 +129,54 @@ describe("useDragResize", () => {
     const { gesture, unmount } = setup();
     unmount();
     expect(gesture.end).toHaveBeenCalledOnce();
+  });
+});
+
+// Fill row (#1259): the board, laid out as it is, and the width that takes the
+// space beside a card. Each card is its span and its height.
+describe("fillSpan", () => {
+  const fills = (...cards: [span: number, height: number][]) => {
+    const grid = document.createElement("div");
+    const cells = cards.map(([, height]) => {
+      const cell = document.createElement("div");
+      cell.getBoundingClientRect = () => ({ height }) as DOMRect;
+      grid.append(cell);
+      return cell;
+    });
+    vi.stubGlobal("getComputedStyle", (el: HTMLElement) => ({ order: "0", gridColumnEnd: `span ${cards[cells.indexOf(el as HTMLDivElement)][0]}` }));
+    packGrid(grid, 32, true);
+    const widths = cells.map(fillSpan);
+    vi.unstubAllGlobals();
+    return widths;
+  };
+
+  it("takes the room to the board's edge, or to the next card", () => {
+    expect(fills([8, 100])).toEqual([24]);
+    expect(fills([12, 100], [12, 100])).toEqual([12, 12]);
+    // Beside the second, as the wide one is under them.
+    expect(fills([8, 100], [8, 100], [24, 100])).toEqual([8, 16, 24]);
+    expect(fills([16, 100], [16, 100])).toEqual([24, 24]);
+  });
+
+  it("goes by where the cards are, not by their order", () => {
+    // The third goes up beside the first, under the second: in order it began
+    // a row of its own, and was offered a board's width it hadn't got.
+    expect(fills([16, 600], [8, 100], [6, 100])).toEqual([16, 8, 8]);
+    // The last is under the first, with the tall one of the row over it still
+    // beside it, and nothing between the two.
+    expect(fills([6, 100], [6, 100], [12, 600], [6, 100], [12, 700])).toEqual([6, 6, 12, 12, 12]);
+  });
+
+  it("isn't stopped by a card that's over or under it by a little", () => {
+    expect(fills([6, 100], [18, 130], [6, 100])).toEqual([6, 18, 24]);
+  });
+
+  it("leaves the card where it is", () => {
+    const board: [number, number][] = [[16, 600], [8, 100], [6, 100], [8, 300], [12, 100], [5, 420]];
+    board.forEach((_, i) => {
+      const wide = board.map((c, at): [number, number] => (at === i ? [fills(...board)[i], c[1]] : c));
+      // As wide as it gets, with nothing more to take.
+      expect(fills(...wide)[i]).toBe(wide[i][0]);
+    });
   });
 });

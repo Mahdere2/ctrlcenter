@@ -50,6 +50,10 @@ export type HomeData = {
   // Widgets rendered server-side (calendar, feed, the Media page's cards), by instance id. A missing
   // entry means off or empty, and its layout cell renders nothing.
   nodes: Record<string, ReactNode>;
+  // The calendars left out of `nodes` as they hadn't answered yet, and hide
+  // when nothing's coming up: what the editor says of one (#1374). The
+  // admin's alone.
+  unanswered?: string[];
   // System Stats snapshots by instance id; null when collection was skipped
   // (hidden for a guest) or failed.
   systemStats: Record<string, SystemStats | null>;

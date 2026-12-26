@@ -278,15 +278,16 @@ describe("loadHomeData: a calendar set to hide that can't be read", () => {
   afterAll(async () => {
     await (await import("@/lib/config")).replaceWidgets(before);
   });
-  const draw = async (isAdmin: boolean, url: string, answer: () => Response) => {
+  const load = async (isAdmin: boolean, url: string, answer: () => Response) => {
     const { replaceWidgets, stripSecrets, readConfigInternal } = await import("@/lib/config");
     await replaceWidgets([{ ...newInstance("calendar", "hides"), url, hideWhenEmpty: true, sources: [] }]);
     // The weather, say, has its own answer.
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => (String(input instanceof Request ? input.url : input).startsWith(url) ? answer() : new Response("", { status: 503 }))));
     const config = stripSecrets(await readConfigInternal());
     const widgets = [{ id: "hides", type: "calendar" as const, span: 24, hidden: false }];
-    return (await loadHomeData({ settings: config.settings, instances: config.widgets, apps: [], bookmarks: [], groups: [], widgets, isAdmin, now: new Date() })).nodes.hides ?? null;
+    return loadHomeData({ settings: config.settings, instances: config.widgets, apps: [], bookmarks: [], groups: [], widgets, isAdmin, now: new Date() });
   };
+  const draw = async (...args: Parameters<typeof load>) => (await load(...args)).nodes.hides ?? null;
 
   it("says so to the admin, and stays hidden for everyone else", async () => {
     const gone = () => new Response("Not here", { status: 404 });
@@ -315,7 +316,19 @@ describe("loadHomeData: a calendar set to hide that can't be read", () => {
 
   it("hides from the admin too when it was read, with nothing coming up", async () => {
     const quiet = () => new Response(["BEGIN:VCALENDAR", "END:VCALENDAR"].join("\r\n"));
-    expect(await draw(true, "https://calendar.nothing.test/basic.ics", quiet)).toBeNull();
+    const { nodes, unanswered } = await load(true, "https://calendar.nothing.test/basic.ics", quiet);
+    expect(nodes.hides).toBeUndefined();
+    expect(unanswered).toBeUndefined();
+  });
+
+  // The editor said nothing was coming up, which wasn't known (#1374).
+  it("tells the admin alone which one hadn't answered yet", async () => {
+    let release: (answer: Response) => void = () => {};
+    const held = new Promise<Response>((done) => (release = done));
+    const slow = () => held as unknown as Response;
+    expect((await load(true, "https://calendar.unanswered.test/basic.ics", slow)).unanswered).toEqual(["hides"]);
+    expect(await load(false, "https://calendar.unanswered.test/basic.ics", slow)).not.toHaveProperty("unanswered");
+    release(new Response("", { status: 502 }));
   });
 });
 

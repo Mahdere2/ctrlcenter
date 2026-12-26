@@ -43,6 +43,7 @@ const config = configSchema.parse({
 });
 
 function mount(edit?: string, board?: string, boards = config.boards) {
+  if (edit) window.history.replaceState(null, "", `/admin/boards?edit=${edit}`);
   return render(
     <AdminShell
       initial={{
@@ -258,6 +259,7 @@ describe("Boards & widgets: a widget's editor (#588)", () => {
       widgets: [{ id: "tile", type: "integration", integration: "sonarr" }],
       boards: [{ id: "home", name: "Home", layout: { sections: [{ widget: "tile", span: 8 }] } }],
     });
+    window.history.replaceState(null, "", "/admin/boards?edit=tile");
     render(
       <AdminShell
         initial={{

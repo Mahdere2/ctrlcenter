@@ -724,8 +724,8 @@ export function Boards() {
             beside them go a step at a time. So do <Kbd>Shift</Kbd>+arrow keys on a selected card, as
             if moving its right and bottom edges: <Kbd>Shift</Kbd>+
             <Kbd>→</Kbd> wider, <Kbd>Shift</Kbd>+<Kbd>↓</Kbd> taller. A{" "}
-            <strong>Fill row</strong> button widens a card to close the gap
-            when it doesn&apos;t reach the end of its row.
+            <strong>Fill row</strong> button, there when a card has empty
+            space to its right, widens it to take all of it.
           </li>
           <li>
             <strong>On a tablet held upright</strong> a board has two

@@ -95,9 +95,11 @@ here.
 - **Two tabs on Admin → Themes no longer undo each other** (#1346): an edit in one put back every other theme as that tab had loaded it, and the site's look with it. Now only the themes you change are saved.
 - **Two layout editors open on one board no longer undo each other** (#1314): the second to save put the board back as it had loaded it. Both changes are kept now, or you're asked which one to keep.
 - **Back shows an admin page first opened by a link to add something** (#1349): the address changed, and the page before it stayed on the screen.
+- **Back to an admin page a link had opened an item on leaves its editor closed** (#1374), when it was closed before you left. With another one opened since, that's the one that opens.
+- **On a phone, Tab goes down a list's row in Admin as you see it** (#1313): its fields, then the arrows that move it. The arrows came first.
 - **Going Back into Admin and straight on to a setting lands on it** (#1350): its page opened at the top. A page picked in the sidebar as quickly has the keyboard on its heading, too.
 - **Text typed very fast into a card's settings keeps every letter** (#1262): a barcode scanner or a text expander could lose one in fifty. The admin's other settings that save as you type had the same.
-- **A calendar set to hide when empty no longer hides from admins when it can't be read** (#1322): they see the card saying so. With an address and nothing coming up, the layout editor no longer says it has no address.
+- **A calendar set to hide when empty no longer hides from admins when it can't be read** (#1322, #1374): they see the card saying so. The layout editor says when nothing's coming up, or when it hadn't answered yet, not that it has no address.
 - **Admin shows what's stored after a quick reload, and when you come Back to it** (#937): the page had the old values, and the next edit there could store those again.
 - **Trying a palette doesn't lose your theme** (#937): it's named, as in "Mariana in Fjord colors", *Undo the changes* and *Save* stay in sight, a Solid accent stays solid, and search finds the theme builder. The gallery tags the site's own default.
 - **A backup over 10 MB can be restored** (#1338): one with a few wallpapers or fonts in it was refused as not a valid file. When a reverse proxy refuses it as too large, or the disk is full, the Backup page says so.
@@ -135,12 +137,15 @@ here.
 - **An uptime over 24 hours counts 24 of them** (#1258): it counted 25, so an app could read 96.6% beside a history that was all green.
 - **A right click on the Reading page no longer marks a story read**: opening it still does, with the middle button too (#1228).
 - **A calendar event that ends at midnight says its day once** in its details: 9:00 PM – 12:00 AM, not both dates in full (#1225).
+- **Fill row takes all the room beside a card** (#1259), and the board editor offers it wherever there is some: it could stop short, or not be there.
+- **The board editor fits a tablet and a phone better** (#1250, #1259, #1313): the buttons over a card are as big as a finger needs, the site bar's words keep clear of its search, and *Done* stays on the screen when a save fails or the text is large.
 - **The board editor's controls**: on a phone, a card's height buttons are whole and a tap on a short card's lower half selects it. Escape puts back a size you're dragging, a card's name no longer covers its link, and Auto keeps the keyboard's place (#1208, #1211, #1254).
 - **Fonts show where they're set**: a theme's preview uses its text font, a phone's app group titles the heading font, and Site look has light mode's heading font. My account names a look by its fonts too (#823).
 - **Polish, Czech, Turkish and other Central European letters are in the font chosen** (#1266), where they came from another one in the middle of a word. Only a page that uses one downloads them. Fredoka and Orbitron don't have them.
 - **A scrolling group of apps keeps its distance from the next heading** (#1319): in Glass, Aero, Frost and Gradient, a row cut off at the end ran right up against it.
 - **A wide font or a 320px phone cuts less** (#1267): the status page's 90d, the calendar's day number, a palette's name, an integration's figure and an app's name stay whole or end in an ellipsis, the weather page's bars line up, and Reading's date keeps clear of its story count.
 - **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
+- **A long board no longer jumps as it opens** (#1311): on a slow connection or a busy machine, its cards could be drawn before they were in their places.
 - **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
 - **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.
 - **A folded group of apps on a phone says when one of them is down** (#1221), "7 apps · 1 down", or in maintenance, and so does a closed section of a board. Folded away, nothing showed it.

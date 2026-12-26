@@ -102,6 +102,9 @@ const reducedMotion = () =>
 
 const byTouch = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 
+// The item the address names now.
+export const editInAddress = () => new URLSearchParams(window.location.search).get("edit");
+
 export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   const router = useRouter();
   const opts = useRef(options);
@@ -162,7 +165,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       // An entry already naming this item is the one it opened on (a link
       // with ?section=, #613): tidied in place, not pushed over. Pushing
       // over it would make Close go Back to it, and that opens it again.
-      const named = new URLSearchParams(window.location.search).get("edit") === target.id;
+      const named = editInAddress() === target.id;
       if (pushed.current || named) replaceAddress(want);
       else {
         window.history.pushState(null, "", want);
@@ -449,6 +452,9 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   });
 
   // The address names an item: open it on load, and follow Back and Forward.
+  // On load it's the address that says which, if any: Back brings the page as
+  // it was first asked for, the item it was opened on with it, though that's
+  // been closed since (#1374).
   useEffect(() => {
     const fromAddress = () => {
       // Back or Forward to another page altogether: it's the router's to
@@ -456,7 +462,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       // the page went: Back after View as's Done showed Accounts on the way
       // back to View as (#958).
       if (window.location.pathname !== opts.current.basePath) return;
-      const id = new URLSearchParams(window.location.search).get("edit");
+      const id = editInAddress();
       const open = stateRef.current.open;
       if (id) {
         // Arrived by Back or Forward: there is an entry behind this one.
@@ -469,14 +475,15 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
         dispatch({ type: "leave", leave: { to: "close" } });
       }
     };
-    if (opts.current.initialEdit) {
+    const asked = opts.current.initialEdit && editInAddress();
+    if (asked) {
       // On the section the address names, when it names one, and the field.
       seed.current = {
-        section: opts.current.initialSection,
+        section: asked === opts.current.initialEdit ? opts.current.initialSection : undefined,
         field: new URLSearchParams(window.location.search).get("field") ?? undefined,
         linked: true,
       };
-      dispatch({ type: "leave", leave: { to: "open", target: { kind: "item", id: opts.current.initialEdit } } });
+      dispatch({ type: "leave", leave: { to: "open", target: { kind: "item", id: asked } } });
     }
     window.addEventListener("popstate", fromAddress);
     return () => window.removeEventListener("popstate", fromAddress);
@@ -563,7 +570,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     const open = stateRef.current.open;
     const base = opts.current.basePath;
     if (open?.kind !== "item" || window.location.pathname !== base) return;
-    const named = new URLSearchParams(window.location.search).get("edit");
+    const named = editInAddress();
     if (named === open.id) {
       const here = window.location.pathname + window.location.search + window.location.hash;
       window.history.replaceState(null, "", base);

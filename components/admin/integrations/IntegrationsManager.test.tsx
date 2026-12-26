@@ -125,6 +125,7 @@ describe("Integrations: the cards (#586)", () => {
   // keyboard landed on the Turned on switch, then in its Name box, which the
   // next key typed changed (#1364).
   it("opens one the address names with the keyboard on the editor, not in a field", async () => {
+    window.history.replaceState(null, "", "/admin/integrations?edit=nas");
     mount(undefined, <IntegrationsPage snapshot={SNAPSHOT} edit="nas" />);
     const editor = await screen.findByRole("region", { name: "Configure NAS" });
     await waitFor(() => expect(document.activeElement).toBe(editor));
