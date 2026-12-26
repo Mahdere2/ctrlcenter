@@ -255,6 +255,17 @@ describe("loadHomeData: what a calendar's card shows beside its calendar (#1224)
     expect(await draw({ hideWhenEmpty: true, homeView: "month" }, swap(-20))).toBeNull();
     expect((await draw({ homeView: "month" }, swap(-20)))?.entries).toHaveLength(1);
   });
+
+  // It stayed empty until it had an address, which none of these need (#1294).
+  it("has them with no address yet, and isn't there with none of them", async () => {
+    const card = await draw({ url: "" }, swap(2));
+    expect(card).toMatchObject({ unreadable: false, hideWhenEmpty: false });
+    expect((card?.entries as { title: string }[]).map((e) => e.title)).toEqual(["Router swap"]);
+    // Nothing coming up within the month, or set to show none of it.
+    expect(await draw({ url: "" }, swap(60))).toBeNull();
+    expect(await draw({ url: "", sources: [] }, swap(2))).toBeNull();
+    expect(await draw({ url: "", hideWhenEmpty: true }, swap(20))).toBeNull();
+  });
 });
 
 // Set to hide when nothing's coming up, one with a wrong address or its server

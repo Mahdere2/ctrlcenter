@@ -79,6 +79,7 @@ here.
 - **The Status page says when apps were checked** (#1343): "Updated 2m ago" stayed put when you pressed Refresh, which reads the last check rather than making one.
 - **An outage names its day once** (#1260): "Dec 22, 9:35 – 10:01 PM" on its app's status page. The status feed gives an announcement's words without the asterisks of its Markdown.
 - **A board's long name no longer widens Boards & widgets on a phone** (#1101).
+- **A board with cards on it no longer says "Nothing here yet"** (#1294) on a site with no apps or bookmarks. Deleting a board puts its name in quotes, where one called "The Den" read "Delete the The Den board?".
 - **Settings stay in step between your devices** (#1102, #1108, #1110): a page left open shows another device's change within a minute, without loading again, pins from two devices are all kept, and a change not saved yet, or not kept, is marked on your avatar and named in My account.
 - **Long app names fit among a phone's favorites** (#1102), and My board no longer offers a group you've hidden.
 - **A push check keeps its job's last call through a restart** (#766, #1360): one that was down read as up, as it did once given a longer interval, and on a server restarted every day a daily job could stop unnoticed.

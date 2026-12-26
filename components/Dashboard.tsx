@@ -410,6 +410,9 @@ export default function Dashboard({
   const liveCells = cells.filter(({ widget, node }) => !widget.hidden && node !== null);
   const trayCells = cells.filter(({ widget, node }) => widget.hidden || node === null);
   const liveWidgets = liveCells.map(({ widget }) => widget);
+  // Whether there's more on show than what heads every new home, so the page
+  // under it isn't one with nothing on it yet (#1294).
+  const hasCards = liveWidgets.some((w) => w.type !== "greeting" && w.type !== "headerCard");
   // Which of them a phone has, and in what order; and the page's own order
   // for this screen.
   const onPhone = new Map(phoneCards.map((w, i) => [w.id, { at: i, hidden: w.hidden }]));
@@ -1605,7 +1608,8 @@ export default function Dashboard({
         <DragGhost drag={cardDrag} phoneView={phoneView} label={labelFor(draggedCell.widget)} count={cardDrag.from === null ? 1 : together(draggedCell.widget)} look={lookOf(draggedCell.widget)} node={draggedCell.node} />
       )}
 
-      {!editing && !hasAnyContent && !forOthers && (
+      {/* The apps kept from a visitor are said whatever else is on the board. */}
+      {!editing && !hasAnyContent && !forOthers && (empty === "signIn" || empty === "members" || !hasCards) && (
         <p className="text-ink-40">
           {empty === "signIn" ? (
             <>
@@ -1701,7 +1705,7 @@ export default function Dashboard({
             onDone={doneEditing}
             leading={
               <>
-                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={leave} onSwitch={switchBoard} own={layout.sections.filter((w) => !w.hidden && !elsewhere[w.id]).map((w) => w.id)} />}
+                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={leave} onSwitch={switchBoard} mediaPage={!notOffered?.includes("mediaAdded")} own={layout.sections.filter((w) => !w.hidden && !elsewhere[w.id]).map((w) => w.id)} />}
                 <WidgetPalette onAdd={addWidget} full={full} notOffered={notOffered} className="shrink-0" />
               </>
             }

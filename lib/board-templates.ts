@@ -4,15 +4,22 @@
 export const BOARD_TEMPLATE_IDS = ["empty", "media", "lab", "family", "office"] as const;
 export type BoardTemplateId = (typeof BOARD_TEMPLATE_IDS)[number];
 
+// What Media adds while the Media page is on.
+const MEDIA_ROWS = "what's new and coming from the Media page, ";
+
 export const BOARD_TEMPLATES: readonly { id: BoardTemplateId; label: string; blurb: string }[] = [
   { id: "empty", label: "Empty", blurb: "No cards: show or add them yourself." },
-  { id: "media", label: "Media", blurb: "Up to six tiles for your media servers and downloads, what's new and coming from the Media page, and your media apps. Everyone can open it, but the tiles are for admins until you choose who sees each." },
+  { id: "media", label: "Media", blurb: `Up to six tiles for your media servers and downloads, ${MEDIA_ROWS}and your media apps. Everyone can open it, but the tiles are for admins until you choose who sees each.` },
   { id: "lab", label: "Lab", blurb: "Your apps' status, this server's CPU, memory and disks, and up to six tiles for your storage, containers, network and smart home. Private, so only admins open it until you change that." },
   { id: "family", label: "Family", blurb: "The days' weather, the time, a calendar, favorites, a card for notes and your apps, less the lab's. Everyone can open it until you change that." },
   { id: "office", label: "Office", blurb: "A card for announcements, a clock for each office, a calendar, whether everything is up, and your bookmarks. Everyone can open it until you change that." },
 ];
 
 export const templateOf = (id: string) => BOARD_TEMPLATES.find((t) => t.id === id) ?? BOARD_TEMPLATES[0];
+
+// What it says it puts on the board, on this site: with the Media page off,
+// none of its rows (#1294).
+export const blurbOf = (id: string, mediaPage: boolean): string => (mediaPage ? templateOf(id).blurb : templateOf(id).blurb.replace(MEDIA_ROWS, ""));
 
 // The name a template offers: its own, numbered when a board has it.
 function ownName(id: BoardTemplateId, taken: readonly string[]): string {

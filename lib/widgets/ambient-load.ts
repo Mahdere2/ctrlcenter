@@ -217,8 +217,10 @@ export async function loadAmbient({
   // forecast's; holidays alone don't need it.
   const skies = of("sky", widgets.flatMap((row) => (row.hidden ? [] : [row.id])));
 
-  // A calendar or a feed on the board with no address yet is none.
-  const calendars = of("calendar", parts.calendars).filter((c) => c.url.trim() !== "");
+  // A calendar or a feed on the board with no address yet is none, but for
+  // what a calendar's card shows beside its events, which needs none (#1294).
+  const calendarCards = of("calendar", parts.calendars);
+  const calendars = calendarCards.filter((c) => c.url.trim() !== "");
   const feeds = of("feed", parts.feeds).filter((f) => feedUrls(f).length > 0);
   // Never the admin's view: a kiosk shows what a visitor sees.
   const asVisitor = { settings, instances, widgets, isAdmin: false, now };
@@ -246,7 +248,7 @@ export async function loadAmbient({
   const { latitude, longitude, units } = settings.weather;
   const mediaTypes = widgets.flatMap((row) => (!row.hidden && isMediaCard(row.type) ? [row.type] : []));
   // What the board's calendars show beside their own, together: once each.
-  const kinds = CALENDAR_EXTRAS.filter((k) => calendars.some((c) => c.sources.includes(k)));
+  const kinds = CALENDAR_EXTRAS.filter((k) => calendarCards.some((c) => c.sources.includes(k)));
   const [forecastRead, calendarReads, feedReads, numberReads, media, extras] = await Promise.all([
     // The same forecast the weather page reads, so the two share its cache.
     weather || (settings.weather.enabled && skies.some((s) => s.parts.some((p) => p !== "holidays"))) ? inTime(`forecast|${latitude}|${longitude}|${units}`, () => fetchForecast(latitude, longitude, units), deadlineMs) : null,
@@ -380,7 +382,7 @@ export async function loadAmbient({
     } else if (w.type === "notes") {
       if (w.content.trim() !== "") panels.push({ kind: "note", id: w.id, title: w.title.trim(), content: w.content });
     } else if (w.type === "calendar" || w.type === "countdown") {
-      const any = w.type === "calendar" ? calendars.includes(w) : w.items.some((i) => isCalendarDate(i.date));
+      const any = w.type === "calendar" ? calendars.includes(w) || (w.sources.length > 0 && extras.entries.length > 0) : w.items.some((i) => isCalendarDate(i.date));
       if (any && !comingUp) panels.push({ kind: "comingUp", id: COMING_UP_ID });
       comingUp ||= any;
     } else if (w.type === "systemStats" || w.type === "integration" || w.type === "api") {

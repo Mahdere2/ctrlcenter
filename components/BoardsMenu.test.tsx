@@ -73,6 +73,15 @@ describe("BoardsMenu: a new board", () => {
     await user.click(screen.getByRole("button", { name: "Delete this board" }));
     const tick = screen.getByRole("checkbox", { name: "Also delete its 2 cards that are on no other board" }) as HTMLInputElement;
     expect(tick.checked).toBe(false);
+    // What's asked follows the tick: it went on saying the widgets stay
+    // (#1294).
+    const dialog = screen.getByRole("alertdialog", { name: "Delete the board “Lab”?" });
+    expect(dialog.textContent).toContain("its widgets stay");
+    await user.click(tick);
+    expect(dialog.textContent).toContain("so do its cards that are on no other board");
+    expect(dialog.textContent).not.toContain("stay");
+    await user.click(tick);
+    expect(dialog.textContent).toContain("its widgets stay");
     await user.click(tick);
     await user.click(screen.getByRole("button", { name: "Delete board" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/b/home?edit=1"));

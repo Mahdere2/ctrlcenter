@@ -81,7 +81,12 @@ export function widthLabel(span: number): string {
 const defOf = (type: WidgetType) => WIDGET_DEFS.find((d) => d.id === type);
 export const typeLabel = (type: WidgetType): string => defOf(type)?.label ?? type;
 
-// The choice to delete them with it, in words.
+// The question before a board is deleted: its name in quotes, since one can
+// start with "The", or end with "board" (#1294).
+export const deleteBoardTitle = (name: string) => `Delete the board “${name}”?`;
+
+// The choice to delete its own cards with it, in words, and what goes then.
+export const CARDS_GO_TOO = "Its arrangement goes, and so do its cards that are on no other board.";
 export const alsoTheirCards = (count: number) => (count === 1 ? "Also delete its one card that's on no other board" : `Also delete its ${count} cards that are on no other board`);
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

@@ -986,7 +986,9 @@ export function CalendarFeeds() {
           holidays, announcements and maintenance, and, where you switch
           them on in its settings, countdowns, Sonarr&apos;s episodes for
           the week and Radarr&apos;s films, each to the people that page
-          shows it to and up to a month ahead. With several calendars on a
+          shows it to and up to a month ahead. They need no calendar: a
+          card with no address yet is there while it has any of them to
+          show. With several calendars on a
           board, each of them is listed once, on the first card with room
           for it. A kiosk&apos;s ambient view has them on its week too,
           saying what each episode, film and announcement is.

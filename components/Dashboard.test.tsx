@@ -253,6 +253,42 @@ describe("Customize's names for the cards", () => {
   });
 });
 
+// With no apps on the site, "Nothing here yet" stood under a board's real
+// cards (#1294).
+describe("Dashboard with no apps on the site yet", () => {
+  const page = (widgets: { id: string; type: "notes" | "greeting" | "headerCard" }[], empty: "add" | "plain" | "signIn") =>
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <EditModeProvider isAdmin>
+          <CustomizeProvider>
+            <Dashboard boardId="home" isHome empty={empty} widgets={widgets.map((w) => ({ ...w, span: 24, hidden: false }))} data={DATA} />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+  const HEAD = [{ id: "greeting", type: "greeting" as const }, { id: "headerCard", type: "headerCard" as const }];
+  const NOTE = { id: "notes-1", type: "notes" as const };
+
+  it("asks for the first app where there's nothing but the greeting and the clock", () => {
+    page(HEAD, "add");
+    screen.getByRole("link", { name: "Add your first app or bookmark" });
+  });
+
+  it("says nothing of the kind under a card", () => {
+    page([...HEAD, NOTE], "add");
+    screen.getByText("Be kind.");
+    expect(screen.queryByText(/Nothing here yet/)).toBeNull();
+    cleanup();
+    page([NOTE], "plain");
+    expect(screen.queryByText(/Nothing here yet/)).toBeNull();
+  });
+
+  it("still tells a visitor there are apps to sign in for", () => {
+    page([NOTE], "signIn");
+    screen.getByText(/to see this dashboard's apps/);
+  });
+});
+
 // A calendar with an address, hidden for want of anything coming up, was said
 // to have none (#1322).
 describe("Dashboard's editor, a calendar that isn't on show", () => {

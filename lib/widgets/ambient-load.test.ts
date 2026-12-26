@@ -333,6 +333,12 @@ describe("loadAmbient", () => {
       const alone = await load([row("down-cal", "calendar")]);
       expect(alone.events?.map((e) => e.summary)).toEqual(["Slow uploads", "Router swap"]);
       expect(alone).toMatchObject({ eventsUnsure: true, troubles: ["Can't read the calendar"] });
+      // Nor do they need a calendar with an address (#1294).
+      const unaddressed = await load([row("unset-cal", "calendar")]);
+      expect(unaddressed.events?.map((e) => e.summary)).toEqual(["Slow uploads", "Router swap"]);
+      expect(unaddressed.panels).toEqual([{ kind: "comingUp", id: "ambient.coming-up" }]);
+      expect(unaddressed).toMatchObject({ troubles: [] });
+      expect(unaddressed.eventsUnsure).toBeUndefined();
     } finally {
       await config.updateSettings({ statusAnnouncements: [] });
     }

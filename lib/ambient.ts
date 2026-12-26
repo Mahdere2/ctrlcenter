@@ -196,8 +196,10 @@ export function ambientPlan(
     site.holidays !== false &&
     listed.some((r) => {
       const w = byId.get(r.id)!;
-      return w.type === "calendar" && w.url.trim() !== "" && w.sources.includes("holidays");
+      return w.type === "calendar" && w.sources.includes("holidays");
     });
+  // One with no address yet has them all the same (#1294).
+  const holidaysAlone = (w: WidgetInstance) => site.holidays === true && w.type === "calendar" && w.url.trim() === "" && w.sources.includes("holidays");
   for (const [i, r] of listed.entries()) {
     const w = byId.get(r.id)!;
     const label = names[i];
@@ -209,6 +211,8 @@ export function ambientPlan(
         `Only ${w.visibility === "members" ? "those signed in" : "admins"} see it, and a kiosk is signed out. Set it to Everyone to show ${w.type === "integration" ? "its counts" : "it"} there.`
       );
     else if (w.type === "apps" && w.filter.private === "only") out("Private apps aren't shown on a kiosk, which is signed out.");
+    else if (holidaysAlone(w))
+      plan.shows.push({ id: r.id, label, how: "The holidays, and the rest it's set to show, on the week's seven days. Later ones are listed under Coming up. It has no calendar address yet." });
     else if (empty) out(empty);
     else if (isMediaCard(w.type) && mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])) out(mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])!);
     else if (w.type === "weather" && !site.weather) out("The weather is off for the site.");
