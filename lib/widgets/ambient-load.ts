@@ -356,6 +356,9 @@ export async function loadAmbient({
       // that a source is down: its last week's episodes, by now all past.
       const unread = !got || got.unread || (got.cards.length === 0 && got.notes.length > 0);
       if (unread) troubles.push(`Can't read ${MEDIA_WORDS[w.type]}`);
+      // Nor one of several that's down, which the board's card says under its
+      // titles (#1246). One that's only slow is asked for again soon.
+      else if (got.notes.length > 0 && !got.late) troubles.push(`Can't read some of ${MEDIA_WORDS[w.type]}`);
       panels.push({
         ...base,
         items: (got?.cards ?? []).map(({ key, name, year, detail, at, allDay, release, on }) => ({

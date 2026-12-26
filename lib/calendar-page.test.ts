@@ -161,7 +161,7 @@ describe("a day's entries (#839)", () => {
   });
 
   it("lists what Sonarr and Radarr have coming in the same order as the rest: all day first, then by the clock", () => {
-    const withReleases: CalendarSource[] = [...sources, { id: "episodes", kind: "episodes", label: "Episodes", color: 7 }, { id: "movies", kind: "movies", label: "Movies", color: 8 }];
+    const withReleases: CalendarSource[] = [...sources, { id: "episodes", kind: "episodes", label: "Episodes", color: 7 }, { id: "movies", kind: "movies", label: "Films", color: 8 }];
     const day = [
       entry({ id: "film", source: "movies", title: "Dune: Part Two", start: at("2026-12-25T00:00Z"), allDay: true }),
       entry({ id: "early", source: "episodes", title: "Severance", start: at("2026-12-25T02:00Z") }),

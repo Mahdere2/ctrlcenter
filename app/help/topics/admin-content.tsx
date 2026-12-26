@@ -1050,7 +1050,7 @@ export function CalendarFeeds() {
           page already reads.
         </P>
         <P>
-          <strong>Upcoming episodes and movies</strong> from Sonarr and
+          <strong>Upcoming episodes and films</strong> from Sonarr and
           Radarr go by the{" "}
           <A href="/help/integrations#the-media-page">Media page&apos;s</A>{" "}
           setting, on the same page of the admin: nobody sees them until

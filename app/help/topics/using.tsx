@@ -606,7 +606,7 @@ export function Pages() {
             everything with a date: the events of the calendars on your
             boards, announcements and maintenance, countdowns, public
             holidays where the admin chose a country, and upcoming episodes
-            and movies where the admin shows them. The next seven days carry
+            and films where the admin shows them. The next seven days carry
             their forecast, and the moon is marked at its quarters (in a phone&apos;s
             month, press the day for both). It&apos;s
             always there, with a calendar or without. Choose{" "}
