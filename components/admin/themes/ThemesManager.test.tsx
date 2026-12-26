@@ -11,10 +11,12 @@ import type { IconStyle } from "@/lib/icon-style";
 let siteIcons: IconStyle | null = null;
 // Whether it's day or night here, where the site keeps to them.
 let phase: "day" | "night" | null = null;
+// The look the page has, once what this browser holds is read.
+let page: { hydrated: boolean; resolvedMode: "dark" | "light" } = { hydrated: true, resolvedMode: "dark" };
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
-  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable", ownIconsFor: () => siteIcons, themeSchedule: phase && { phase, follow: true, setFollow: () => {} } }),
+  useLookPrefs: () => ({ ...page, surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable", ownIconsFor: () => siteIcons, themeSchedule: phase && { phase, follow: true, setFollow: () => {} } }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -79,6 +81,7 @@ beforeEach(() => {
   window.localStorage.clear();
   siteIcons = null;
   phase = null;
+  page = { hydrated: true, resolvedMode: "dark" };
   window.history.replaceState(null, "", "/admin/themes");
   vi.stubGlobal(
     "ResizeObserver",
@@ -244,6 +247,50 @@ describe("Themes: the gallery (#587)", () => {
       if (discard) await user.click(discard);
     }
   }, 20_000);
+
+  // #1371: it opened on Dark, on a light page too.
+  it("opens on the look the page has, then on the one last chosen", async () => {
+    const user = userEvent.setup();
+    page = { hydrated: true, resolvedMode: "light" };
+    const { unmount } = mount();
+    const looks = (region: string) => {
+      const editor = within(editorOf(region));
+      const on = (name: string) => editor.getByRole("button", { name }).getAttribute("aria-pressed");
+      return { dark: on("dark"), light: on("light"), press: (name: string) => user.click(editor.getByRole("button", { name })) };
+    };
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    expect(looks("Edit Outrun")).toMatchObject({ dark: "false", light: "true" });
+    await looks("Edit Outrun").press("dark");
+    await user.click(screen.getByRole("button", { name: "Close Outrun" }));
+    await user.click(screen.getByRole("button", { name: "Edit Mariana" }));
+    expect(looks("Edit Mariana")).toMatchObject({ dark: "true", light: "false" });
+    unmount();
+    page = { hydrated: true, resolvedMode: "dark" };
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    expect(looks("Edit Outrun")).toMatchObject({ dark: "true", light: "false" });
+  });
+
+  // #1371: open, the palettes were two screens of a phone, where the scenes
+  // are no taller than a list.
+  it("keeps the open palettes within a list's height, as the scenes are", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Edit Outrun" }));
+    const editor = within(editorOf("Edit Outrun"));
+    const panel = async (name: RegExp) => {
+      const field = editor.getByRole("button", { name });
+      await user.click(field);
+      return document.getElementById(field.getAttribute("aria-controls")!)!;
+    };
+    const palettes = await panel(/^Palette /);
+    expect(palettes.className).toContain("overflow-y-auto");
+    const limit = (el: Element) => [...el.classList].filter((c) => c.startsWith("max-h-"));
+    expect(limit(palettes)).toHaveLength(1);
+    const palettesLimit = limit(palettes);
+    await user.click(editor.getByRole("tab", { name: /^Look/ }));
+    expect(limit(await panel(/^Scene /))).toEqual(palettesLimit);
+  });
 
   // #937: a palette was only in the theme builder of My account.
   it("takes a palette's colors for both looks, and says when they're changed", async () => {
@@ -831,7 +878,7 @@ describe("Themes: adding and the rest (#587)", () => {
     };
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
     await duplicate();
-    await screen.findByText("Couldn't add “Mariana copy”. Failed to save themes");
+    await screen.findByText("Couldn't add “Mariana copy”. Try again in a moment.");
     expect(tiles()).toEqual(shipped.map((r) => r.pack.name));
     // Nothing's left unsaved, so the page's heading doesn't say there is.
     expect(within(screen.getByRole("main")).queryByText(/couldn't save|not saved/i)).toBeNull();
@@ -864,7 +911,7 @@ describe("Themes: adding and the rest (#587)", () => {
     const named = (name: string) => lists().at(-1)!.filter((e) => e.name?.startsWith(name)).map((e) => e.name);
     vi.mocked(fetch).mockImplementationOnce(lostAnswer);
     await duplicate();
-    await screen.findByText("Couldn't add “Mariana copy”. Failed to save themes");
+    await screen.findByText("Couldn't add “Mariana copy”. Try again in a moment.");
     expect(named("Mariana copy")).toEqual(["Mariana copy"]);
     await duplicate();
     await screen.findByText("Added “Mariana copy”");
@@ -899,7 +946,9 @@ describe("Themes: adding and the rest (#587)", () => {
     await waitFor(() => expect(patches()).toEqual([{ upsert: [{ key: "Outrun", builtin: "Outrun", hidden: true }] }]));
     vi.mocked(fetch).mockImplementationOnce(async () => new Response(null, { status: 500 }));
     await hide("Mariana");
-    await screen.findAllByText("Failed to save themes");
+    // Once, and what to do (#1371): "Couldn't save: Failed to save themes".
+    await screen.findByText("Couldn't save it. Try again in a moment.");
+    expect(screen.queryByText(/Failed to save/)).toBeNull();
     vi.mocked(fetch).mockImplementation(answer);
     await hide("Harbour");
     await waitFor(() => expect(patches()).toHaveLength(2));

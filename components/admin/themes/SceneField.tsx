@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { deepenForLight } from "@/components/scenes/color";
 import { OptionCard } from "@/components/theme-builder/OptionCard";
@@ -8,7 +8,7 @@ import { SCENE_ROWS } from "@/components/theme-builder/sceneFamilies";
 import { SceneSwatch, SceneTiles, type SceneInk } from "@/components/theme-builder/SceneTiles";
 import { SCENES, type ColorSet, type SceneId } from "@/lib/theme";
 import { controlClasses, fieldLabelClasses } from "../ui";
-import { useScrollFade } from "../useScrollFade";
+import { TilesPanel } from "./TilesPanel";
 import type { Mode } from "./themeDraft";
 
 const NONE = SCENES.find((s) => s.id === "none")!;
@@ -20,8 +20,7 @@ const TYPING_MS = 700;
 // The scene of a site theme's look, picked from the builder's own tiles
 // (#1287): it was a list of 29 names, with nothing to say what "Prisms" or
 // "Wash" is. They open under the field, across its row, in the colors of the
-// look being edited, no taller than a list: whole, they were three screens of a
-// phone, with the rest of the form below.
+// look being edited, no taller than a list (TilesPanel).
 //
 // To the keyboard it's the list it was: one Tab stop, the down arrow opens it
 // at the scene in use, and typing a name goes to it.
@@ -35,18 +34,6 @@ export function SceneField({ value, colors, mode, onPick }: { value: SceneId; co
   // The accent deepened on light, as the scenes paint it there.
   const paint = (c: string) => (mode === "light" ? `rgb(${deepenForLight(c)})` : c);
   const ink: SceneInk = { from: paint(colors.accentFrom), to: paint(colors.accentTo), bg: colors.background };
-
-  // They open at the scene in use, as a list does, and in sight: pressed at the
-  // foot of a phone's screen, the field opened them below it.
-  useLayoutEffect(() => {
-    const box = panel.current;
-    const tile = open && box?.querySelector('[aria-pressed="true"]');
-    if (!box || !tile) return;
-    const [b, t] = [box.getBoundingClientRect(), tile.getBoundingClientRect()];
-    box.scrollTop += t.top - b.top - (b.height - t.height) / 2;
-    box.scrollIntoView?.({ block: "nearest" });
-  }, [open]);
-  useScrollFade(panel, open);
 
   const goTo = (index: number) => {
     if (!open) flushSync(() => setOpen(true));
@@ -103,25 +90,23 @@ export function SceneField({ value, colors, mode, onPick }: { value: SceneId; co
         </button>
       </div>
       {open && (
-        <div ref={panel} id={`${id}-tiles`} className="col-span-full max-h-[max(14rem,min(32rem,60vh,100vh-20rem))] scroll-py-10 overflow-y-auto rounded-lg border border-fg/10">
-          <div className="@container p-3">
-            <SceneTiles
-              id={id}
-              labelledBy={`${id}-label`}
-              selected={current.id}
-              onPick={onPick}
-              ink={ink}
-              columns={COLUMNS}
-              first={
-                <div className={COLUMNS}>
-                  <OptionCard selected={current.id === "none"} onClick={() => onPick("none")} name={NONE.name} desc={NONE.description} title={NONE.description}>
-                    <SceneSwatch id="none" ink={ink} />
-                  </OptionCard>
-                </div>
-              }
-            />
-          </div>
-        </div>
+        <TilesPanel id={`${id}-tiles`} tiles={panel} className="col-span-full">
+          <SceneTiles
+            id={id}
+            labelledBy={`${id}-label`}
+            selected={current.id}
+            onPick={onPick}
+            ink={ink}
+            columns={COLUMNS}
+            first={
+              <div className={COLUMNS}>
+                <OptionCard selected={current.id === "none"} onClick={() => onPick("none")} name={NONE.name} desc={NONE.description} title={NONE.description}>
+                  <SceneSwatch id="none" ink={ink} />
+                </OptionCard>
+              </div>
+            }
+          />
+        </TilesPanel>
       )}
     </div>
   );

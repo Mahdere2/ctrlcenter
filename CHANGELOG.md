@@ -202,6 +202,7 @@ here.
 - **Small buttons are as tall on a tablet as on a phone** (#1340): the admin's Upload, Rename, Delete and others were 30px for a finger, and the choices in a row beside a setting no taller.
 - **A long word or address in a note stays in its card** (#1381). It ran out of it, and the page scrolled sideways.
 - **A scene takes a new theme's colors at once** (#1371): Site look's theme changed, and the stars, petals and other moving scenes stayed in the former one's until a reload.
+- **The admin's theme editor opens on Light where the page is light** (#1371), not always on Dark. Its preview's section label is gray, as on a board, and a change that couldn't be saved says to try again.
 
 ## [3.8.0] - 2026-12-20
 

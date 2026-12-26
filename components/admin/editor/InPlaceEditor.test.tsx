@@ -36,8 +36,8 @@ describe("InPlaceEditor, what stopped a save", () => {
   it("stays in sight until it's put right", () => {
     const { rerender } = render(editor());
     expect(sticks()).toBe(false);
-    rerender(editor({ dirty: true, save: "error", error: "Failed to save themes" }));
-    screen.getByText("Couldn't save: Failed to save themes");
+    rerender(editor({ dirty: true, save: "error", error: "Try again in a moment." }));
+    screen.getByText("Couldn't save: Try again in a moment.");
     expect(sticks()).toBe(true);
     rerender(editor({ dirty: true, invalid: "It needs a name." }));
     screen.getByText("Not saved: It needs a name.");

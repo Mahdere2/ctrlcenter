@@ -32,6 +32,14 @@ describe("PreviewCard", () => {
     expect(screen.getByText("Movies").className).not.toMatch(/\btruncate\b/);
   });
 
+  // #1371: it was in the accent, as only a bookmark group's name is.
+  it("has its section's label in a card heading's gray", () => {
+    render(<PreviewCard mode="dark" />);
+    const label = screen.getByText(/^Applications$/i).closest("p")!;
+    expect(label.className).toContain("text-ink-60");
+    expect(label.outerHTML).not.toContain("accent-label");
+  });
+
   it("says good morning in the morning", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 11, 14, 9, 0));

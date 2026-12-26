@@ -73,7 +73,7 @@ export function useThemeGallery(initial: ThemeEntryConfig[]) {
           return stored;
         },
         (e: unknown) => {
-          const message = e instanceof Error ? e.message : "Failed to save themes";
+          const message = e instanceof Error ? e.message : "Try again in a moment.";
           const undone = opts?.undo?.(latest.current) ?? null;
           if (undone) {
             // As it was, where nothing has changed since: the same list, not one like it.

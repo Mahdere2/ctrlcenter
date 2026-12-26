@@ -45,7 +45,9 @@ export function PreviewCard({ mode, textSize, icons, tones }: { mode: Mode; text
         <span suppressHydrationWarning>{greeting}</span>
         <span className="gradient-text">!</span>
       </p>
-      <p className="accent-label mt-2 text-[10px] font-semibold tracking-[0.2em] section-label" style={HEADING_FACE}>
+      {/* Gray, as a card's heading is (SectionTitle): of a board's, only a
+          bookmark group's is in the accent (#1371). */}
+      <p className="mt-2 text-[10px] font-semibold tracking-[0.2em] text-ink-60 section-label" style={HEADING_FACE}>
         Applications
       </p>
       <div className="glass-card mt-2 flex items-center gap-3 px-3 py-2.5">

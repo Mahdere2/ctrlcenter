@@ -93,7 +93,7 @@ function PreviewStrip({ mode, icons, tones }: { mode: Mode; icons: IconStyle | n
   return (
     <div className="flex flex-col gap-1">
       <p className="flex items-baseline justify-between gap-3 px-1 text-[10px] text-ink-70">
-        <span className="accent-label section-label font-semibold tracking-[0.2em]" style={HEADING_FACE}>
+        <span className="on-page section-label font-semibold tracking-[0.2em] text-ink-60" style={HEADING_FACE}>
           Applications
         </span>
         <span className="on-page">{mode === "dark" ? "Dark" : "Light"}</span>
