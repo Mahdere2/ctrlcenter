@@ -147,7 +147,6 @@ function frameProps(overrides: Partial<Parameters<typeof WidgetFrame>[0]> = {}) 
     count: 3,
     cellClass: "",
     node: <a href="https://example.com">a link</a>,
-    fillTo: 8,
     titled: true,
     previewClass: "",
     selected: false,
@@ -288,6 +287,24 @@ describe("WidgetFrame", () => {
       cleanup();
       expect(beside(120).style.maxWidth).toBe("");
     });
+  });
+
+  // #1259: worked out from the cards' order, it wasn't there with room beside
+  // the card, and stopped short of the board's edge.
+  it("offers Fill row while there's room beside the card, as the board has it", () => {
+    const props = frameProps({ selected: true });
+    const { rerender } = render(<WidgetFrame {...props} />);
+    const card = screen.getByRole("group", { name: "Notes" });
+    const put = (column: string, span: number) => {
+      card.style.cssText = `grid-column-start: ${column}; grid-column-end: span ${span}; grid-row-start: 1; grid-row-end: span 40`;
+      rerender(<WidgetFrame {...props} widget={{ ...props.widget, span }} />);
+      return screen.queryByRole("button", { name: "Fill row" });
+    };
+    expect(put("17", 8)).toBeNull();
+    fireEvent.click(put("9", 8)!);
+    expect(props.onSpan).toHaveBeenCalledWith("notes-1", 16);
+    expect(props.onAnnounce).toHaveBeenCalledWith("Notes width 16 of 24 columns", "width:notes-1");
+    expect(put("9", 16)).toBeNull();
   });
 
   // #1206: the admin's own favorites, which others don't have.

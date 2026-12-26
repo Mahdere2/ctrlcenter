@@ -39,7 +39,7 @@ import { SaveStatus, type SaveState } from "./admin/useAutosave";
 import { bringIntoSight } from "./inSight";
 import { useSizedBox } from "./widgets/SizedCell";
 import { useIsLarge } from "./useIsLarge";
-import { useDragResize, levelHeights, naturalHeight, stepHeight, CORNERS, type Corner, type ResizeDrag } from "./useDragResize";
+import { useDragResize, fillSpan, levelHeights, naturalHeight, stepHeight, CORNERS, type Corner, type ResizeDrag } from "./useDragResize";
 
 // Where each diagonal handle sits, just off the card's corner, with the
 // cursor for its diagonal.
@@ -361,7 +361,6 @@ export function WidgetFrame({
   cellClass,
   node,
   effectiveCards,
-  fillTo,
   titled,
   sizedOnPhones = true,
   yours,
@@ -414,9 +413,6 @@ export function WidgetFrame({
   // Only the card-grid widgets pass one; it gates the stepper and anchors the
   // first −/+ step so adjusting from "Auto" starts at what's on screen.
   effectiveCards?: number;
-  // The span that would fill this widget to the end of its row; the Fill button
-  // shows only when that's wider than the current span (i.e. there's dead space).
-  fillTo: number;
   // Whether the widget has a section heading that can be toggled off.
   titled: boolean;
   // What it shows is the admin's own, not everyone's (#1206: their favorites):
@@ -511,6 +507,14 @@ export function WidgetFrame({
     }
   );
   useSizedBox(previewRef);
+  // How wide the empty space beside it would make it, which its own width and
+  // the cards around it change: read once the board is laid out, at every
+  // render. Fill row shows when that's wider than it is.
+  const [fillTo, setFillTo] = useState(widget.span);
+  const measure = () => {
+    if (frameRef.current && lead && widths) setFillTo(fillSpan(frameRef.current));
+  };
+  useLayoutEffect(measure);
   // A keyboard move re-inserts the cell in the DOM, which drops its focus;
   // take it back once the move has rendered.
   const refocus = useRef(false);
@@ -702,10 +706,10 @@ export function WidgetFrame({
           // It goes once the row's full: the keyboard's left on the widths.
           onClick={(e) => {
             const widths = e.currentTarget.previousElementSibling;
-            flushSync(() => spanTo(fillTo));
+            flushSync(() => spanTo(fillSpan(frameRef.current!)));
             if (!document.activeElement || document.activeElement === document.body) widths?.querySelector<HTMLButtonElement>("button:last-of-type")?.focus();
           }}
-          title={`Widen ${label} to fill the empty space in its row`}
+          title={`Widen ${label} to fill the empty space beside it`}
           className={toolBtn}
         >
           Fill row

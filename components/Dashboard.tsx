@@ -16,7 +16,6 @@ import {
   GRID_COLUMNS,
   WIDGET_LABELS,
   betweenRows,
-  fillSpan,
   phoneWidgets,
   tabletPlaces,
   type LayoutWidget,
@@ -1092,10 +1091,9 @@ export default function Dashboard({
     tabletPlaces(there.map(spanOf)).forEach((place, i) => there[i].area === null && tablet.set(there[i].cards[0].id, place));
     for (const { area, cards } of there) if (area !== null) tabletPlaces(cards).forEach((place, i) => tablet.set(cards[i].id, place));
   }
-  // One card, on the page or in the editor, among those `beside` it: the
-  // board's, or its section's. `gone`: held over somewhere else, where it's
-  // drawn too.
-  const drawCell = ({ widget, node }: (typeof cells)[number], at: number, beside: readonly { span: number }[], gone = false) => {
+  // One card, on the page or in the editor, one of `count`: the board's, or
+  // its section's. `gone`: held over somewhere else, where it's drawn too.
+  const drawCell = ({ widget, node }: (typeof cells)[number], at: number, count: number, gone = false) => {
     // Favorites with none pinned shows nothing on a larger screen, so a
     // height or space set for the pins isn't kept for it (#1206): it
     // was a gap for everyone without any.
@@ -1152,7 +1150,7 @@ export default function Dashboard({
         widget={widget}
         label={labelFor(widget)}
         index={at}
-        count={beside.length}
+        count={count}
         cellClass={cellClass}
         node={node}
         effectiveCards={
@@ -1160,7 +1158,6 @@ export default function Dashboard({
             ? cardsFor(widget)
             : undefined
         }
-        fillTo={fillSpan(beside, at)}
         titled={hasHeading(widget.type, data.instances[widget.id])}
         sizedOnPhones={sizedOnPhones(widget.type, data.instances[widget.id])}
         onPhone={phoneView}
@@ -1238,11 +1235,10 @@ export default function Dashboard({
   };
   const drawSection = (item: FlowItem<(typeof cells)[number]>, at: number) => {
     const area = areaOf.get(item.area!)!;
-    const spans = item.cards.map(({ widget }) => widget);
     // One list, so React keeps the frame of a card held over somewhere else,
     // which has the finger's press.
-    const inside = item.cards.map((c, i) => drawCell(c, i, spans));
-    if (away && cardDrag?.home === area.id) inside.push(drawCell(away, item.cards.length, spans, true));
+    const inside = item.cards.map((c, i) => drawCell(c, i, item.cards.length));
+    if (away && cardDrag?.home === area.id) inside.push(drawCell(away, item.cards.length, item.cards.length, true));
     // A phone with its own order has the section where its first card is, and
     // not at all when it leaves every card of it out (#828).
     const there = item.cards.map(({ widget }) => onPhone.get(widget.id)).filter((p) => p !== undefined);
@@ -1309,10 +1305,8 @@ export default function Dashboard({
     );
   };
 
-  // How wide each thing on the board is, a section taking a row of its own.
-  const flowSpans = displayFlow.map((i) => ({ span: i.area === null ? i.cards[0].widget.span : GRID_COLUMNS }));
-  const drawn = displayFlow.map((item, at) => (item.area === null ? drawCell(item.cards[0], at, flowSpans) : drawSection(item, at)));
-  if (away && cardDrag?.home === null) drawn.push(drawCell(away, displayFlow.length, flowSpans, true));
+  const drawn = displayFlow.map((item, at) => (item.area === null ? drawCell(item.cards[0], at, displayFlow.length) : drawSection(item, at)));
+  if (away && cardDrag?.home === null) drawn.push(drawCell(away, displayFlow.length, displayFlow.length, true));
   // What the cards are drawn in: a drag's preview changes only this, and the
   // first pin only how wide a tablet's cards are.
   const drawnSignature = `${gridSignature}|${displayFlow.map((i) => `${i.area ?? ""}:${i.cards.map(({ widget: { id } }) => `${id}${tablet.get(id)?.span ?? ""}${tablet.get(id)?.fill ? "+" : ""}`).join(",")}`).join(";")}`;
