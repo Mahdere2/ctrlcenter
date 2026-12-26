@@ -217,6 +217,12 @@ here.
 - **Cards look right in more places** (#1371, #1250): on a phone, one no longer keeps its hover color after a tap; a header card's shadow isn't cut off at its sides; and in square designs, posters and *Refresh* are square too.
 - **A scene takes a new theme's colors at once** (#1371): Site look's theme changed, and the stars, petals and other moving scenes stayed in the former one's until a reload.
 - **Themes and Site look show what you'll get** (#1371): a theme's editor opens on the look the page has, Site look's strips draw the site's scene, and the scenes' pictures look like the scenes, with high contrast on too. The words under them are larger.
+- **An outage says which HTTP error caused it** (#1343), as it did a timeout, to admins in an app's list of outages.
+- **Tdarr's Test connection notices a missing or wrong key** (#1368). With Tdarr's sign-in on it passed, and the card then couldn't be read.
+
+### Security
+
+- **Next.js and Nodemailer have their latest security fixes** (#1378), among them ones for requests that could slow or stop a server you host yourself, and for email addresses that two programs could read differently.
 
 ## [3.8.0] - 2026-12-20
 

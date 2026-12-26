@@ -115,6 +115,9 @@ runs from then, 36 hours ago by default. What to do about each, with
    within two hours): send the maintainer a push notification with the
    PushNotification tool, one line, and put it at the top of the report
    (#1012).
+   A scheduled run that ended without its report goes there too (#1277):
+   `node scripts/reports.mjs` names each since 36 hours ago, and triage
+   has already sent the notification.
 6. **The scheduled workflows**: Claims should have run in the last 36
    hours, and Cleanup and Services in the last 8 days. GitHub sometimes
    drops a schedule: start one that didn't run by hand
@@ -340,6 +343,9 @@ On a Sunday in America/New_York, start no new work. Instead:
 5. Move what's still open in this week's milestone to the next one.
 6. Run `scripts/release.sh X.Y.Z --dry-run --at "<the same time>"` with the
    version the release skill would pick, and put its plan in the report.
+7. Put the week's scorecard at the top of the report, as
+   `node scripts/scorecard.mjs` prints it (#1276). Run it before moving
+   anything (5), so it counts what the week had.
 
 ## 6. Report
 

@@ -956,7 +956,7 @@ describe("recordResults completed-outage records (#175)", () => {
     recordResults([{ id, up: true, status: 200, ms: 100 }], t0 + 10 * MIN);
     // One entry, not one recorded + one re-derived from the ring.
     expect(getAppDetail(id, "UTC", 5).outages).toEqual([
-      { startMs: t0, endMs: t0 + 10 * MIN, downMs: 10 * MIN, exact: true, recorded: true },
+      { startMs: t0, endMs: t0 + 10 * MIN, downMs: 10 * MIN, exact: true, recorded: true, reason: "HTTP 503" },
     ]);
   });
 
@@ -970,7 +970,7 @@ describe("recordResults completed-outage records (#175)", () => {
     // before #175 the outage degraded to hour-granular bucket bounds here.
     recordResults([{ id, up: true, status: 200, ms: 100 }], now);
     expect(getAppDetail(id, "UTC", 5).outages).toEqual([
-      { startMs: t0, endMs: t0 + 10 * MIN, downMs: 10 * MIN, exact: true, recorded: true },
+      { startMs: t0, endMs: t0 + 10 * MIN, downMs: 10 * MIN, exact: true, recorded: true, reason: "HTTP 503" },
     ]);
   });
 
@@ -1103,7 +1103,7 @@ describe("loadHistory / flush persistence", () => {
     resetHistoryState();
     await loadHistory();
     expect(getAppDetail("d", "UTC", 5).outages).toEqual([
-      { startMs: t0, endMs: t0 + 5 * MIN, downMs: 5 * MIN, exact: true, recorded: true },
+      { startMs: t0, endMs: t0 + 5 * MIN, downMs: 5 * MIN, exact: true, recorded: true, reason: "HTTP 503" },
     ]);
   });
 
@@ -1949,11 +1949,11 @@ describe("an outage's reason (#666)", () => {
     ]);
   });
 
-  it("gives an outage whose checks got an HTTP code no reason", () => {
+  it("gives an outage whose check got an HTTP code that code (#1343)", () => {
     const t0 = Date.now() - 30 * MIN;
     recordResults([{ id: "web", up: false, status: 503, ms: 40 }], t0);
     recordResults([{ id: "web", up: true, status: 200, ms: 40 }], t0 + 5 * MIN);
-    expect(getAppDetail("web", "UTC", 5).outages[0].reason).toBeUndefined();
+    expect(getAppDetail("web", "UTC", 5).outages[0].reason).toBe("HTTP 503");
   });
 
   it("keeps it across a restart, open and recorded", async () => {

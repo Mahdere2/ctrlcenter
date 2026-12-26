@@ -225,7 +225,7 @@ function JobRuns({ d, set, defaultInterval, children }: PaneProps & { defaultInt
 
 // A push-checked app's secret URL (#294), once the app is stored (the server
 // mints the token).
-function PushUrl({ token }: { token: string }) {
+function PushUrl({ token, stored }: { token: string; stored: boolean }) {
   const origin = useOrigin();
   const url = origin && token ? `${origin}/api/push/${token}` : "";
   return (
@@ -237,6 +237,8 @@ function PushUrl({ token }: { token: string }) {
             Have your job call it each time it runs, such as with <code>curl -fsS &lt;url&gt;</code> at the end of a backup
             script. A job that failed can say so: add <code>?status=down</code>.
           </>
+        ) : stored ? (
+          "Its push URL is here once this is saved, for your job to call each time it runs."
         ) : (
           "Add the app to get its push URL, for your job to call each time it runs."
         )}
@@ -465,7 +467,7 @@ export function AppMonitoring({
               note, shows from: its address is what's wanted. */}
           {d.checkType === "push" && (
             <div data-editor-start className="flex flex-col gap-4">
-              <PushUrl token={pushToken} />
+              <PushUrl token={pushToken} stored={id !== null} />
               <JobRuns d={d} set={set} defaultInterval={defaultInterval}>
                 {checksOn && confirmations !== null && (
                   <HeardAfter d={d} defaultInterval={defaultInterval} confirmations={confirmations} />

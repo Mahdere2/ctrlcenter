@@ -170,14 +170,14 @@ describe("the app editor's check, on a name not found", () => {
 
 // #873, #775: how often its job runs, before the app is saved and after.
 describe("the app editor's push check", () => {
-  const Push = ({ pushToken = "", start = {} }: { pushToken?: string; start?: Partial<AppDraft> }) => {
+  const Push = ({ pushToken = "", start = {}, id = null }: { pushToken?: string; start?: Partial<AppDraft>; id?: string | null }) => {
     const [d, set] = useState<AppDraft>({ ...BLANK_APP, name: "Backups", url: "https://nas.lan", monitor: true, ...start });
     return (
       <>
         <AppMonitoring
           d={d}
           set={set}
-          id={null}
+          id={id}
           status={undefined}
           statusLoaded
           pushToken={pushToken}
@@ -209,6 +209,12 @@ describe("the app editor's push check", () => {
     expect(runs("Custom").getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByLabelText("Push URL")).toBeNull();
     screen.getByText(/Add the app to get its push URL/);
+  });
+
+  it("says an app already here gets its push URL by being saved (#1342)", () => {
+    render(<Push id="backups" start={{ checkType: "push" }} />);
+    screen.getByText(/Its push URL is here once this is saved/);
+    expect(screen.queryByText(/Add the app/)).toBeNull();
   });
 
   it("shows one at the site's interval as it is, and leaves it", () => {

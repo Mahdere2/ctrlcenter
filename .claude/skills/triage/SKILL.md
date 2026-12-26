@@ -63,6 +63,8 @@ gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:pr is:open label:
 gh api -X GET search/issues -f q='repo:boostctrl/ctrlcenter is:issue is:open label:"later: good first issue"' --jq '.items[] | "\(.number) \(.created_at) \(.title)"'
 # Release and Docs runs that failed or were cancelled (keep those since the last triage run).
 gh api "$R/actions/runs?per_page=30" --jq '.workflow_runs[] | select((.name == "Release" or .name == "Docs") and (.conclusion == "failure" or .conclusion == "cancelled")) | "\(.id) \(.name) \(.head_branch) \(.conclusion) \(.updated_at)"'
+# Scheduled runs that ended without their report: NEW ones are yours to tell.
+node scripts/reports.mjs
 ```
 
 - **Everything the first command lists gets an answer in this run**
@@ -206,6 +208,12 @@ pull request GitHub refuses, is always this: it's a setting.
   for `docs.yml`): send the maintainer a push notification with the
   PushNotification tool, one line naming it and its version, and put it
   first in the report. Twice is better than never: the runs overlap.
+- **A scheduled run that ended without its report** (#1277): for each one
+  `scripts/reports.mjs` marks NEW, send the maintainer a push
+  notification, one line naming the run and its day, and put it first in
+  the report. If this session can read the run's last result (a tool that
+  lists scheduled tasks or their sessions), say why it stopped, a usage
+  limit included. One marked `gone` was told by an earlier triage.
 - **What someone holds**: their open issues here
   (`gh api "$R/issues?assignee=<login>&state=open&per_page=100" --jq '[.[] | select(.pull_request | not)] | length'`:
   that list holds pull requests too, which don't count), and
