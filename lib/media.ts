@@ -74,6 +74,8 @@ export type MediaRow = {
   notes: string[];
   // Whether a source of it hadn't answered yet, so there may be more soon.
   late?: true;
+  // Whether some of its sources could be read and some not.
+  partly?: true;
   // The admin's alone: which integration it was, and why.
   trouble?: MediaTrouble[];
 };
@@ -418,6 +420,7 @@ export function mediaRows(
       unread,
       notes: [...new Set(notes)],
       ...(troubled.some((x) => x.t === "late") ? { late: true as const } : {}),
+      ...(troubled.length > 0 && troubled.length < fs.length ? { partly: true as const } : {}),
       ...(admin
         ? {
             trouble: [

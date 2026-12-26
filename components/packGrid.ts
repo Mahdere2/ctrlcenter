@@ -291,6 +291,12 @@ function prepack(script: Element | null, pack: (grid: HTMLElement) => void, fold
     soon();
   });
   arrivals.observe(script.parentNode, { childList: true });
+  // A page cut short has no script after the grid: what came of it is shown.
+  if (waits)
+    document.addEventListener("DOMContentLoaded", () => {
+      whole = true;
+      if (grid) show();
+    });
 }
 
 // The inline scripts for just before the grid and just after it.

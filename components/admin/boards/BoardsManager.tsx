@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { boardsWithCards } from "@/lib/nav";
 import { MAX_BOARDS, MAX_BOARD_NAME, MEMBERS, boardApps, boardName, capReached, monitoredApps, newBoardId, type KioskView, type WidgetInstance } from "@/lib/schema";
 import { ambientPlan } from "@/lib/ambient";
@@ -32,7 +32,7 @@ import CardLookSettings, { lookSummary } from "../settings/widgets/CardLookSetti
 import { applyInstancePatch, type InstancePatch } from "../settings/instancePatch";
 import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
-import { useItemEditor } from "../editor/useItemEditor";
+import { editInAddress, useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
 import { WIDTHS, boardRows, landing, rowLine, shownElsewhere, typeLabel, statusShows, visibilityOf, weatherAhead, widthLabel, withHeading, withPlace, withShown, withSpan } from "./boardView";
 
@@ -63,13 +63,24 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   const confirm = useConfirm();
   const router = useRouter();
 
+  const rowOn = (id: string, widget: string) => boards.some((b) => b.id === id && b.layout.sections.some((r) => r.widget === widget && !r.hidden));
+  const showing = (widget: string) => boards.find((b) => rowOn(b.id, widget));
   // The board named in the address; else, for a link to one widget, the
   // first board that shows it; else the home board.
   const [boardId, setBoardId] = useState(() => {
     if (initialBoard && boards.some((b) => b.id === initialBoard)) return initialBoard;
-    const showing = initialEdit ? boards.find((b) => b.layout.sections.some((r) => r.widget === initialEdit && !r.hidden)) : undefined;
-    return (showing ?? boards[0]).id;
+    return ((initialEdit && showing(initialEdit)) || boards[0]).id;
   });
+  // Back to this page, the address names the widget last open on it, not the
+  // one the page was first opened for (#1374): on a board that has it.
+  useLayoutEffect(() => {
+    const named = initialEdit && editInAddress();
+    if (!named || named === initialEdit || rowOn(boardId, named)) return;
+    const on = showing(named);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, as the page opens
+    if (on) setBoardId(on.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the page opens
+  }, []);
   const boardIndex = Math.max(0, boards.findIndex((b) => b.id === boardId));
   const board = boards[boardIndex];
   const name = boardName(board);

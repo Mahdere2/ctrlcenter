@@ -135,6 +135,7 @@ describe("useDragResize", () => {
 // Fill row (#1259): the board, laid out as it is, and the width that takes the
 // space beside a card. Each card is its span and its height.
 describe("fillSpan", () => {
+  let gap = 32;
   const fills = (...cards: [span: number, height: number][]) => {
     const grid = document.createElement("div");
     const cells = cards.map(([, height]) => {
@@ -144,7 +145,7 @@ describe("fillSpan", () => {
       return cell;
     });
     vi.stubGlobal("getComputedStyle", (el: HTMLElement) => ({ order: "0", gridColumnEnd: `span ${cards[cells.indexOf(el as HTMLDivElement)][0]}` }));
-    packGrid(grid, 32, true);
+    packGrid(grid, gap, true);
     const widths = cells.map(fillSpan);
     vi.unstubAllGlobals();
     return widths;
@@ -165,6 +166,14 @@ describe("fillSpan", () => {
     // The last is under the first, with the tall one of the row over it still
     // beside it, and nothing between the two.
     expect(fills([6, 100], [6, 100], [12, 600], [6, 100], [12, 700])).toEqual([6, 6, 12, 12, 12]);
+  });
+
+  // A greeting is 48px tall, all of which was "a little".
+  it("stops at a card beside a short one", () => {
+    gap = 0;
+    expect(fills([12, 48], [12, 48])).toEqual([12, 12]);
+    expect(fills([12, 20], [12, 300])).toEqual([12, 12]);
+    gap = 32;
   });
 
   it("isn't stopped by a card that's over or under it by a little", () => {

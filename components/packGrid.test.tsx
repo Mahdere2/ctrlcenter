@@ -351,6 +351,14 @@ describe("the grid's first layout, as an inline script (#957)", () => {
     expect(shown()).toEqual([true, true, true, true]);
   });
 
+  it("shows what came of a page cut short", async () => {
+    const { grid, piece } = board(32, undefined, [0, 1, 2]);
+    await piece(() => grid.append(cellOf(40, 2), cellOf(40, 0)));
+    expect((grid.children[0] as HTMLElement).style.visibility).toBe("hidden");
+    document.dispatchEvent(new Event("DOMContentLoaded"));
+    expect([...grid.children].map((c) => (c as HTMLElement).style.visibility)).toEqual(["", ""]);
+  });
+
   it("shows them all where it's the phone's order, or once the hook takes over", async () => {
     const { grid, piece } = board(32, undefined, [0, 1]);
     await piece(() => grid.append(cellOf(40, 1)));

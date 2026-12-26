@@ -29,7 +29,7 @@ import {
   type WeekSeen,
 } from "./ambient";
 import type { CalendarEvent } from "./calendar";
-import { newInstance, type WidgetInstance } from "./schema";
+import { newInstance, type CalendarExtra, type WidgetInstance } from "./schema";
 import { WIDGET_DEFS } from "./widgets/defs";
 import { instanceLabels } from "./widgets/labels";
 
@@ -161,9 +161,13 @@ describe("what the board's settings say it shows (#847)", () => {
     expect(out.status).toBe("Status checks are off, or no app is checked.");
     // Every row is in one list or the other.
     expect(plan.shows.length + plan.leavesOut.length).toBe(rows.length);
-    // With a country chosen, one with no address has its holidays (#1294).
-    const holidays = ambientPlan(rows, instances, labels, { weather: true, status: [], holidays: true });
-    expect(holidays.shows.find((s) => s.id === "unset")?.how).toMatch(/^The holidays, .*no calendar address yet\.$/);
+    // Without another calendar on the board to show them, one with no address
+    // has what it's set to show beside its events (#1294).
+    const alone = (sources: CalendarExtra[], holidays?: boolean) =>
+      ambientPlan([{ id: "unset", type: "calendar", hidden: false }], [{ ...newInstance("calendar", "unset"), sources }], labels, { weather: true, status: [], holidays }).shows[0]?.how;
+    expect(alone(["holidays", "notices"], true)).toBe("While there are any, public holidays and announcements on the week's seven days. Later ones are listed under Coming up. It has no calendar address yet.");
+    expect(alone(["holidays", "notices", "movies"])).toMatch(/^While there are any, announcements and films on/);
+    expect(alone(["holidays"])).toBeUndefined();
     // Its header card says the clock is drawn.
     expect(plan.clockUnsaid).toBe(false);
   });

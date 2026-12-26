@@ -298,6 +298,7 @@ describe("what a row says of a source it couldn't read", () => {
   it("names no kind where two of it feed the row, nor one the cards don't name", () => {
     const rows = page({ ...answered({ sonarr: [episode] }), "sonarr-4k": failed([]) });
     expect(rows.episodes.notes).toEqual(["Some of this can't be read just now, so it may not be everything."]);
+    expect(rows.episodes.partly).toBe(true);
     expect(page({ sonarr: failed([episode]), "sonarr-4k": failed([episode]) }).episodes.notes).toEqual(["Can't be read just now, so this is as it was when last read."]);
     expect(page({ sonarr: "late", "sonarr-4k": "late" }).episodes).toMatchObject({ cards: [], notes: ["Slow to answer just now. Reload the page in a moment to look again."] });
   });
@@ -662,6 +663,8 @@ describe("against the sample services", () => {
       const kept = await readMediaPage(all, integrations);
       expect(kept.episodes.cards.map((c) => c.name)).toEqual(first.episodes.cards.map((c) => c.name));
       expect(kept.episodes.notes).toEqual(["Can't be read just now, so this is as it was when last read."]);
+      // All of it, so a wall doesn't say "some of".
+      expect(kept.episodes.partly).toBeUndefined();
     });
 
     // #840's second try-out: a poster whose server never answered held its

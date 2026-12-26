@@ -41,7 +41,8 @@ const INLINE_PATTERNS: {
     make: (m) => ({ kind: "italic", children: parseInline(m[1]) }),
   },
   {
-    re: /_([^\s_](?:[^_]*[^\s_])?)_/,
+    // Not inside a word: file_name_here is a name (#1260).
+    re: /(?<![\p{L}\p{N}_])_([^\s_](?:[^_]*[^\s_])?)_(?![\p{L}\p{N}_])/u,
     make: (m) => ({ kind: "italic", children: parseInline(m[1]) }),
   },
   {
@@ -51,6 +52,11 @@ const INLINE_PATTERNS: {
         ? { kind: "link", href: m[2], children: parseInline(m[1]) }
         : // Unsafe scheme (javascript:, data:, …): keep the literal source text.
           { kind: "text", text: m[0] },
+  },
+  {
+    // An address on its own is as it was typed, whatever is in it.
+    re: /https?:\/\/[^\s`<>()[\]]+/i,
+    make: (m) => ({ kind: "text", text: m[0] }),
   },
 ];
 

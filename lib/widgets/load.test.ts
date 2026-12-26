@@ -265,6 +265,32 @@ describe("loadHomeData: what a calendar's card shows beside its calendar (#1224)
     expect(await draw({ url: "" }, swap(60))).toBeNull();
     expect(await draw({ url: "", sources: [] }, swap(2))).toBeNull();
     expect(await draw({ url: "", hideWhenEmpty: true }, swap(20))).toBeNull();
+    // Nor for one that's over, still read for a zone behind, or for a month's
+    // past days, unless they're this month's.
+    expect(await draw({ url: "" }, swap(-0.1))).toBeNull();
+    expect(await draw({ url: "", homeView: "month" }, swap(-32))).toBeNull();
+    expect(await draw({ url: "", homeView: "month" }, swap(0.01))).not.toBeNull();
+  });
+
+  // The stock card, never set up, was a second "Upcoming" over the calendar
+  // added since, and had its holidays.
+  it("leaves them to a calendar with an address on the same board", async () => {
+    const { replaceWidgets, updateSettings, stripSecrets, readConfigInternal } = await import("@/lib/config");
+    await replaceWidgets([newInstance("calendar", "calendar"), { ...newInstance("calendar", "family"), url: NOTHING_CAL }]);
+    await updateSettings({ statusAnnouncements: [swap(2)] });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(["BEGIN:VCALENDAR", "END:VCALENDAR"].join("\r\n"))));
+    const config = stripSecrets(await readConfigInternal());
+    const load = async (hidden: boolean) => {
+      const widgets = [
+        { id: "calendar", type: "calendar" as const, span: 24, hidden: false },
+        { id: "family", type: "calendar" as const, span: 24, hidden },
+      ];
+      return (await loadHomeData({ settings: config.settings, instances: config.widgets, apps: [], bookmarks: [], groups: [], widgets, isAdmin: true, now: new Date() })).nodes;
+    };
+    const both = await load(false);
+    expect(both.calendar).toBeUndefined();
+    expect(props(both.family)?.entries).toHaveLength(1);
+    expect(props((await load(true)).calendar)?.entries).toHaveLength(1);
   });
 });
 
