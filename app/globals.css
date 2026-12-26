@@ -209,6 +209,9 @@
      with no fill keeps them without the shadow under it (#831). */
   --surface-edge: 0 0 transparent;
   --surface-edge-hover: 0 0 transparent;
+  /* How far down such a line reaches under the card, for what's placed in the
+     gap there (a wall screen's page dots). */
+  --surface-foot: 0px;
   /* What a card set to solid or to glass takes under this design (#831). A
      design with a solid fill keeps it, and lets this much of it stand as
      glass; one that's glass already gets this opaque layer under its fill;
@@ -619,6 +622,7 @@
   --surface-edge-hover: calc(7px * var(--tune-shadow)) calc(7px * var(--tune-shadow)) 0 0 var(--accent-from);
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
+  --surface-foot: calc(5px * var(--tune-shadow));
   --glass-share: 0.55;
   --surface-clear: 0;
   --solid-under: transparent;
@@ -1038,6 +1042,7 @@
   --surface-edge-hover: calc(-6px * var(--tune-border)) calc(6px * var(--tune-border)) 0 0 var(--accent-to);
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
+  --surface-foot: calc(4px * var(--tune-border));
   --glass-share: 0.55;
   --surface-clear: 0;
   --solid-under: transparent;
@@ -1180,6 +1185,7 @@
     calc(8px * var(--tune-shadow)) calc(8px * var(--tune-shadow)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background));
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
+  --surface-foot: calc(6px * var(--tune-shadow));
   --glass-share: 0.55;
   --surface-clear: 0;
   --solid-under: transparent;
@@ -2886,14 +2892,15 @@ h3,
   .glass-card:hover > .glass-card-solid::after {
     box-shadow: var(--surface-edge-hover);
   }
-  /* One with more of the card under it (the theme editor's) isn't at its foot:
-     Poster's dots made a seam across the card, and Corners' marks two ticks. */
-  .glass-card-solid.within::after {
+  /* One with more of the card under it (the theme editor's, or the save line
+     while it's held at the window's foot) isn't at the card's: Poster's dots
+     made a seam across it, and Corners' marks two ticks. */
+  .glass-card-solid:is(.within, [data-held])::after {
     content: none;
   }
-  /* Level with the card's own, whose border they're drawn over. */
+  /* In step with the card's own, which start at its outer edge. */
   :is(.design-poster, .design-corners) .glass-card-solid::after {
-    bottom: calc(-1px * var(--tune-border));
+    inset: -1.5rem calc(-1px * var(--tune-border)) calc(-1px * var(--tune-border));
   }
   .design-poster .glass-card-solid::after {
     background-image: var(--surface-bg-image);

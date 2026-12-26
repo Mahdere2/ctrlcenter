@@ -296,6 +296,19 @@ export function SaveBar({
   // bar, as the strip does on a phone, and is at the section's foot (#1371):
   // the two said "Not saved" and "Saved" at once.
   useClearOfFocus(bar, shows, true, line.routine);
+  // Held at the foot of the window, there's more of the card under it: the
+  // card's edge (Poster's dots, Corners' marks) isn't drawn on it there. Its
+  // clip counts as out of sight, some 1% of it, so all of it never is in.
+  useEffect(() => {
+    const el = bar.current;
+    if (!el || !shows || typeof IntersectionObserver === "undefined") return;
+    const watch = new IntersectionObserver(([entry]) => el.toggleAttribute("data-held", entry.intersectionRatio < 0.95), { rootMargin: "0px 0px -8px", threshold: 0.95 });
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+      el.removeAttribute("data-held");
+    };
+  }, [shows]);
   if (!saves && !shows) return null;
   return (
     <div

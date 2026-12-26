@@ -70,6 +70,21 @@ describe("a theme an update gave another card", () => {
 // Poster's dots made a seam across the theme editor, and Corners' marks two
 // ticks, under a strip that has more of the card below it.
 it("draws a card's foot on a band only where the band is at its foot", () => {
-  expect(css).toMatch(/\n {2}\.glass-card-solid\.within::after \{\n {4}content: none;/);
+  expect(css).toMatch(/\n {2}\.glass-card-solid:is\(\.within, \[data-held\]\)::after \{\n {4}content: none;/);
   expect(readFileSync("components/theme-builder/ThemeEditor.tsx", "utf8")).toContain('data-changed-bar\n          className="glass-card-solid within ');
+  expect(readFileSync("components/account/SaveLine.tsx", "utf8")).toContain('el.toggleAttribute("data-held", entry.intersectionRatio < 0.95)');
+});
+
+// Poster's was a pixel from a wall screen's page dots, which sit in the middle
+// of the gap under the cards.
+it("says how far a solid edge reaches under a card, and keeps a wall screen's page dots clear of it", () => {
+  for (const { id } of DESIGNS) {
+    if (id === "glass") continue;
+    const block = new RegExp(`\\n\\.design-${id},\\n\\.design-${id} \\.card-look \\{([^}]*)\\n\\}`).exec(css)![1];
+    // A shadow with neither blur nor inset, down from the card's foot.
+    const edge = /--surface-edge: ([^;]+);/.exec(block)?.[1] ?? "";
+    const reach = [...edge.matchAll(/calc\(-?\d+px \* var\(--tune-\w+\)\) (calc\(\d+px \* var\(--tune-\w+\)\)) 0 /g)].map((m) => m[1]);
+    expect([id, /--surface-foot: ([^;]+);/.exec(block)?.[1]], id).toEqual([id, edge.includes("inset") ? undefined : reach.at(-1)]);
+  }
+  expect(readFileSync("components/ambient/turns.tsx", "utf8").match(/min\(var\(--surface-foot\),0\.5rem\)/g)).toHaveLength(2);
 });
