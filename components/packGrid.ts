@@ -1,3 +1,4 @@
+import { serializeForScript } from "@/lib/serialize";
 import { applyFolds } from "./areaFolds";
 import { LARGE_QUERY, TABLET_QUERY } from "./useIsLarge";
 
@@ -301,8 +302,8 @@ function prepack(script: Element | null, pack: (grid: HTMLElement) => void, fold
 
 // The inline scripts for just before the grid and just after it.
 export function prepackScript(gap: number, foldKey?: string, order?: number[]): string {
-  const pack = `function(g){(${packGrid.toString()})(g,${JSON.stringify(gap)},true,!matchMedia("${LARGE_QUERY}").matches)}`;
-  const fold = foldKey === undefined ? "null" : `function(g){(${applyFolds.toString()})(g,localStorage.getItem(${JSON.stringify(foldKey)}))}`;
-  return `(${prepack.toString()})(document.currentScript,${pack},${fold},${JSON.stringify(order ?? null)},"${TABLET_QUERY}","${LARGE_QUERY}")`;
+  const pack = `function(g){(${packGrid.toString()})(g,${serializeForScript(gap)},true,!matchMedia("${LARGE_QUERY}").matches)}`;
+  const fold = foldKey === undefined ? "null" : `function(g){(${applyFolds.toString()})(g,localStorage.getItem(${serializeForScript(foldKey)}))}`;
+  return `(${prepack.toString()})(document.currentScript,${pack},${fold},${serializeForScript(order ?? null)},"${TABLET_QUERY}","${LARGE_QUERY}")`;
 }
 export const PREPACKED_SCRIPT = `(function(){var g=document.currentScript&&document.currentScript.previousElementSibling;g&&g.__prepack&&g.__prepack.whole()})()`;

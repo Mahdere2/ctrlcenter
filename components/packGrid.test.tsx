@@ -351,6 +351,10 @@ describe("the grid's first layout, as an inline script (#957)", () => {
     expect(shown()).toEqual([true, true, true, true]);
   });
 
+  it("can't be closed early by a value written into it", () => {
+    expect(prepackScript(32, "</script><b>")).not.toContain("</script>");
+  });
+
   it("shows what came of a page cut short", async () => {
     const { grid, piece } = board(32, undefined, [0, 1, 2]);
     await piece(() => grid.append(cellOf(40, 2), cellOf(40, 0)));
