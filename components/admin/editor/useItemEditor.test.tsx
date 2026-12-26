@@ -368,6 +368,7 @@ describe("useItemEditor, a link followed on its own page", () => {
     act(() => hook.result.current.requestOpen({ kind: "item", id: "plex" }));
     const editor = document.createElement("div");
     editor.setAttribute("data-inplace-editor", "");
+    editor.tabIndex = -1;
     editor.innerHTML = "<div data-editor-pane><input /></div>";
     editor.getBoundingClientRect = () => ({ top: 3300, bottom: 3900 }) as DOMRect;
     const shown = vi.fn();
@@ -378,7 +379,9 @@ describe("useItemEditor, a link followed on its own page", () => {
       await new Promise((r) => requestAnimationFrame(r));
     });
     expect(shown).toHaveBeenCalledWith({ behavior: "auto", block: "start" });
-    expect(document.activeElement).toBe(editor.querySelector("input"));
+    // The editor has the keyboard, not its name, which the next key typed
+    // changed (#1364).
+    expect(document.activeElement).toBe(editor);
     editor.remove();
   });
 

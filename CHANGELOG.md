@@ -74,7 +74,8 @@ here.
 - **Alerts remember what was down through a long stop** (#1366): once CtrlCenter had been off for over 90 minutes, an app that had come back was never said to, and one still down was said to be down again.
 - **Two-factor's screens look right** (#1101): recovery codes are in the page's own font, and a button tapped on a phone no longer keeps a colored ring.
 - **Searching for a page by its name puts it first** (#1146): with bookmarks in a group called Reading, "Reading" opened one of those.
-- **The admin's search opens what you looked for** (#875): "Sonarr API key" lands on the key, not the top of Sonarr's settings, and choosing an integration or a channel opens it when you're already on its page. On a phone, what it lands on stays clear of the bottom bar.
+- **The admin's search opens what you looked for** (#875, #1364): "Sonarr API key" lands on the key and "Phone quiet hours" on those, as the result says, and choosing a service or a channel opens it when you're already on its page. On a phone, it clears the bottom bar.
+- **Opening a service or a channel from the search doesn't leave the cursor in its name** (#1364), where the next key typed renamed it.
 - **The Status page says when it has no apps to show** (#1101), as to a visitor when they're all for members: it said *Checking services…* for good.
 - **The Status page says when apps were checked** (#1343): "Updated 2m ago" stayed put when you pressed Refresh, which reads the last check rather than making one.
 - **A board's long name no longer widens Boards & widgets on a phone** (#1101).

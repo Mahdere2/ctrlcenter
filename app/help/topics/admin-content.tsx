@@ -62,8 +62,9 @@ export function AdminPortal() {
           takes you there. Something to add (<em>add an app</em>,{" "}
           <em>maintenance windows</em>) opens its form. Your own integrations
           and alert channels are there by the names you gave them: type{" "}
-          <em>sonarr</em> to change Sonarr&apos;s API key. It finds them from a
-          board too. With the site
+          <em>sonarr</em> to change Sonarr&apos;s API key, or{" "}
+          <em>phone quiet hours</em> to open the channel called Phone there.
+          It finds them from a board too. With the site
           bar&apos;s search field turned off, the sidebar keeps its own{" "}
           <strong>Jump to a setting</strong> field instead.
         </P>
@@ -194,6 +195,12 @@ export function Apps() {
             same way.
           </li>
         </ul>
+        <P>
+          Apps and bookmarks aren&apos;t all a signed-out visitor can see:{" "}
+          <A href="/help/boards#boards">a board</A> and{" "}
+          <A href="/help/integrations#the-media-page">the Media page</A>{" "}
+          each have their own choice of who sees them.
+        </P>
       </Part>
       <Part title="Found on your servers">
         <P>

@@ -701,7 +701,9 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
         // By touch, a saved one is opened to be looked at first: a field
         // with the keyboard brought the screen's own up over half of it
         // (#1347). The editor has it, so Escape and Tab go on from there.
-        (saved && byTouch() ? editor : null) ??
+        // So is one a link or a search leads to by name alone (#1364): the
+        // next key typed renamed it.
+        (saved && (byTouch() || todo.anchorTop === undefined) ? editor : null) ??
         (saved
           ? editor.querySelector<HTMLElement>(
               '[data-editor-pane] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled), [data-editor-pane] textarea:not(:disabled)'

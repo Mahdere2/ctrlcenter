@@ -26,12 +26,17 @@ export type JumpTarget = {
   about?: string;
   kind: "page" | "setting";
   // The fields of its editor a search can name (#875), by their data-field:
-  // "sonarr api key" opens Sonarr's settings on its API key.
-  fields?: readonly { id: string; words: string }[];
+  // "sonarr api key" opens Sonarr's settings on its API key. `label`: what
+  // the form calls it, said under the name (#1364); none where that service
+  // or channel has no such field, and the search opens its settings as they
+  // are. `section`: one of the editor's sections instead, by its id.
+  fields?: readonly JumpField[];
   // An integration's service, by its logo (#875); an alert channel, a bell.
   icon?: string;
   channel?: true;
 };
+
+type JumpField = { id: string; words: string; label?: string; section?: true };
 
 const ACCOUNT = "My account";
 const STATUS = "Status page";
@@ -161,10 +166,47 @@ export const JUMP_TARGETS: JumpTarget[] = [
 ];
 
 // What each field of an integration's or a channel's connection is looked
-// for by. The names the form gives them differ from service to service.
+// for by. The names the form gives them differ from service to service, and
+// not each has them all.
 const SECRET = { id: "secret", words: "api key token access password credentials secret rotate" };
 const USERNAME = { id: "username", words: "username user login" };
-const ADDRESS = { id: "address", words: "address url host server ip port" };
+const ADDRESS = { id: "address", words: "address url host server ip port webhook smtp" };
+const CHAT = { id: "chat", words: "chat id" };
+const TO = { id: "to", words: "to recipient" };
+
+function serviceFields(type: ServiceId): JumpField[] {
+  const m = SERVICE_META[type];
+  const signsIn = m?.credentials === "userPass";
+  const secret = signsIn ? "Password" : m?.credentials === "apiKey" ? (m.keyLabel ?? "API key") : undefined;
+  const user = signsIn ? (m.usernameLabel ?? "Username") : m?.keyUserHint ? (m.keyUserLabel ?? "Key's user") : undefined;
+  return [
+    { ...SECRET, label: secret },
+    { ...USERNAME, label: user },
+    { ...ADDRESS, label: m?.urlLabel },
+    { id: "alerts", section: true, words: "alerts alert notify", label: "Alerts" },
+    { id: "dashboard", section: true, words: "tile dashboard", label: m?.lite ? "Tile" : "Page and tile" },
+  ];
+}
+
+// What ChannelFields calls each.
+const CHANNEL_FIELDS: Record<ChannelType, Record<string, string>> = {
+  webhook: { address: "Webhook URL" },
+  telegram: { secret: "Bot token", chat: "Chat ID" },
+  gotify: { address: "Server URL", secret: "App token" },
+  pushover: { secret: "API token" },
+  apprise: { address: "Apprise API URL" },
+  email: { address: "SMTP host", username: "Username", secret: "Password", to: "To address" },
+};
+const CHANNEL_PARTS: JumpField[] = [
+  { id: "destination", section: true, words: "send test", label: "Send test" },
+  { id: "events", section: true, words: "hears events outages warnings", label: "What it hears" },
+  { id: "quiet", section: true, words: "quiet hours night", label: "Quiet hours" },
+  { id: "deliveries", section: true, words: "recent deliveries delivery log", label: "Recent deliveries" },
+];
+const channelFields = (type: ChannelType): JumpField[] => [
+  ...[SECRET, USERNAME, ADDRESS, CHAT, TO].map((f) => ({ ...f, label: CHANNEL_FIELDS[type]?.[f.id] })),
+  ...CHANNEL_PARTS,
+];
 
 // The admin's own integrations and alert channels, by the names they gave
 // them (#784): "Sonarr" opens Sonarr's integration, where its API key is
@@ -190,7 +232,7 @@ export function ownTargets(own: {
         href: edit("integrations", i.id),
         words: `${service} ${i.type} api key token password credentials rotate change connection`,
         kind: "setting",
-        fields: [SECRET, USERNAME, ADDRESS],
+        fields: serviceFields(i.type),
         ...(SERVICE_META[i.type]?.icon ? { icon: SERVICE_META[i.type].icon } : {}),
       };
     }),
@@ -203,7 +245,7 @@ export function ownTargets(own: {
         href: edit("alerts", c.id),
         words: `${type} alert channel notification address token`,
         kind: "setting",
-        fields: [SECRET, USERNAME, { ...ADDRESS, words: `${ADDRESS.words} webhook smtp` }, { id: "chat", words: "chat id" }, { id: "to", words: "to recipient" }],
+        fields: channelFields(c.type),
         channel: true,
       };
     }),
@@ -296,14 +338,18 @@ export function jumpMatches(query: string, targets: JumpTarget[] = JUMP_TARGETS)
 // names, when it names one (#875). The words that name the target don't
 // count, so a channel called "Phone token" is no search for its token.
 export function jumpHref(t: JumpTarget, query: string): string {
+  const on = fieldFor(t, query);
+  return on ? `${t.href}&${on.section ? "section" : "field"}=${on.id}` : t.href;
+}
+function fieldFor(t: JumpTarget, query: string): JumpField | null {
   const label = ` ${fold(t.label)}`;
   const words = fold(query).split(" ").filter((w) => w.length > 1 && !label.includes(` ${w}`));
-  let best: { id: string; n: number } | null = null;
+  let best: { f: JumpField; n: number } | null = null;
   for (const f of t.fields ?? []) {
-    const n = words.filter((w) => holds(f, w)).length;
-    if (n > (best?.n ?? 0)) best = { id: f.id, n };
+    const n = f.label ? words.filter((w) => holds(f, w)).length : 0;
+    if (n > (best?.n ?? 0)) best = { f, n };
   }
-  return best ? `${t.href}&field=${best.id}` : t.href;
+  return best?.f ?? null;
 }
 
 // Sent on the window when a result names what's open already, for its editor
@@ -325,9 +371,10 @@ export function searchJump(query: string, limit = 8, targets: JumpTarget[] = JUM
 // for. "sonarr" lists Inbound webhooks, whose name holds no "sonarr", with
 // "Events pushed in by Sonarr, Radarr and Seerr…" under it. A word of the
 // name says it when one typed starts it, and is three letters or more: the
-// "in" of "sonarr in" doesn't make "Inbound" say why it came up.
+// "in" of "sonarr in" doesn't make "Inbound" say why it came up. An editor
+// that opens on a field or a part of itself names it (#1364): "API key".
 export function jumpWhy(t: JumpTarget, query: string): string | undefined {
-  if (!t.about) return undefined;
+  if (!t.about) return fieldFor(t, query)?.label;
   const label = ` ${fold(t.label)}`;
   return fold(query).split(" ").some((w) => w.length > 2 && label.includes(` ${w}`)) ? undefined : t.about;
 }

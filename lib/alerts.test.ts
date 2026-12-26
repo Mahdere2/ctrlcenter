@@ -1947,6 +1947,26 @@ describe("trying failed deliveries again (#565)", () => {
   });
 
   // #843: once a test gets through (a fixed address), what waits goes next round.
+  // #1364: it said "within a minute" of what quiet hours then held.
+  it("says what waits goes once quiet hours end, when a test gets through during them", async () => {
+    const night = { enabled: true, start: "22:00", end: "07:00", hold: ["outages"] };
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 14, 21, 58) });
+    try {
+      await processAlerts([{ id: "a", up: false }], apps, config({ quiet: night }), prior);
+      vi.setSystemTime(Date.now() + 5 * MIN);
+      answer(200);
+      const { results } = await sendTestAlert(config({ quiet: night }), "hook");
+      expect(results[0].detail).toMatch(/ · the alert waiting for it goes out once its quiet hours end$/);
+      // By the site's clock, where it's still afternoon.
+      const west = { title: "Home", timeZone: "America/Los_Angeles", timeFormat: "12h" as const };
+      expect((await sendTestAlert(config({ quiet: night }), "hook", west)).results[0].detail).toMatch(/ is tried again within a minute$/);
+      // Set to send nothing, they'd drop it.
+      expect((await sendTestAlert(config({ quiet: { ...night, drop: true } }), "hook")).results[0].detail).not.toMatch(/waiting/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("sends what waits for a channel at the next round once a test gets through, and says so", async () => {
     const cfg = config();
     await processAlerts([{ id: "a", up: false }], apps, cfg, prior);

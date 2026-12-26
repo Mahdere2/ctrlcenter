@@ -122,12 +122,12 @@ describe("Integrations: the cards (#586)", () => {
   });
 
   // #875: opened from the admin's search (its address names it), the
-  // keyboard landed on the Turned on switch; now on its first field to
-  // type in, its name.
-  it("opens one the address names on its first field to type in", async () => {
+  // keyboard landed on the Turned on switch, then in its Name box, which the
+  // next key typed changed (#1364).
+  it("opens one the address names with the keyboard on the editor, not in a field", async () => {
     mount(undefined, <IntegrationsPage snapshot={SNAPSHOT} edit="nas" />);
     const editor = await screen.findByRole("region", { name: "Configure NAS" });
-    await waitFor(() => expect(document.activeElement).toBe(within(editor).getByRole("textbox", { name: "Name" })));
+    await waitFor(() => expect(document.activeElement).toBe(editor));
   });
 
   it("opens a card's settings straight after it, and the button closes them again", async () => {
